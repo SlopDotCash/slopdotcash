@@ -1,7 +1,7 @@
-// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/projects.md, "An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/backlogRule.md, "A catch-up pause keeps a project in rotation for at most fourteen days"
+// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/projects.md, "An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/backlogRule.md, "A catch-up pause keeps a project in rotation for at most fourteen days"; spec/backend/projects.md, "An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts"; spec/backend/projects.md, "An external prize keeps its event window and founder, and its pledge only rises once the event starts"
 import { catchUpCanMove, catchUpCanStart } from "../../../gen/backend__backlogRule.ts";
 import { maxCap, minCap } from "../../../gen/backend__intakeCap.ts";
-import { honorSystemValid, maxShareBasisPoints } from "../../../gen/backend__projects.ts";
+import { honorSystemValid, maxShareBasisPoints, pledgeWithinLimits, type PrizeTerms, prizeRevisionAccepted } from "../../../gen/backend__projects.ts";
 import { githubUserIdFromNodeId } from "../nodeId.ts";
 import { legacyHolder } from "../store/legacy.ts";
 import { readyLabelProblem } from "./readyLabel.ts";
@@ -711,10 +711,19 @@ function validateReward(value: unknown, field: string, { allowLegacyExternalPriz
     )
       fail(`${field} external opportunity policy is inconsistent`);
     const external = record(reward.externalOpportunity, `${field}.externalOpportunity`);
-    exactKeys(external, ["advertisedAmountDisplay", "name", "url"], `${field}.externalOpportunity`);
+    const event = ["deadlineAt", "founderPledge"].filter((key) => Object.hasOwn(external, key));
+    exactKeys(external, ["advertisedAmountDisplay", "name", "url", ...event], `${field}.externalOpportunity`);
     text(external.name, `${field}.externalOpportunity.name`, { max: 160 });
     text(external.advertisedAmountDisplay, `${field}.externalOpportunity.advertisedAmountDisplay`, { max: 80 });
     url(external.url, `${field}.externalOpportunity.url`);
+    if (event.length === 1) fail(`${field}.externalOpportunity records its deadline and the founder's pledge together`);
+    if (event.length === 2) {
+      if (Date.parse(timestamp(external.deadlineAt, `${field}.externalOpportunity.deadlineAt`)) <= Date.parse(String(reward.rewardStartAt))) fail(`${field}.externalOpportunity.deadlineAt must be later than the event start`);
+      const pledge = record(external.founderPledge, `${field}.externalOpportunity.founderPledge`);
+      exactKeys(pledge, ["basisPoints", "githubId"], `${field}.externalOpportunity.founderPledge`);
+      numericId(pledge.githubId, `${field}.externalOpportunity.founderPledge.githubId`);
+      if (typeof pledge.basisPoints !== "number" || !Number.isInteger(pledge.basisPoints) || !pledgeWithinLimits(pledge.basisPoints)) fail(`${field}.externalOpportunity.founderPledge.basisPoints must be whole basis points from 1 to 10000`);
+    }
   } else {
     fail(`${field}.kind is unsupported`);
   }
@@ -1123,11 +1132,39 @@ function assertCatchUpTransition(previous: unknown, next: unknown, nowIso: strin
 }
 
 /** @throws {never} */
+export function prizeTermsOf(project: unknown): PrizeTerms | undefined {
+  const reward = isRecord(project) && isRecord(project.reward) ? project.reward : undefined;
+  const external = isRecord(reward?.externalOpportunity) ? reward.externalOpportunity : undefined;
+  const pledge = isRecord(external?.founderPledge) ? external.founderPledge : undefined;
+  if (reward?.kind !== "external-prize-share" || pledge === undefined || typeof external?.deadlineAt !== "string" || typeof reward.rewardStartAt !== "string") return undefined;
+  const terms = isRecord(project) && isRecord(project.terms) ? project.terms : undefined;
+  const prize = isRecord(terms?.externalPrize) ? terms.externalPrize : undefined;
+  return {
+    organizer: typeof prize?.organizer === "string" && prize.organizer !== "",
+    rulesRecorded: typeof prize?.rulesSha256 === "string" && typeof prize.rulesCapturedAt === "string",
+    startsAt: Date.parse(reward.rewardStartAt),
+    deadline: Date.parse(external.deadlineAt),
+    founder: Number(pledge.githubId),
+    pledge: typeof pledge.basisPoints === "number" ? pledge.basisPoints : 0,
+  };
+}
+
+function assertPrizeTransition(previous: unknown, next: unknown, nowIso: string): void {
+  const prior = prizeTermsOf(previous);
+  if (prior === undefined) return;
+  const following = prizeTermsOf(next);
+  const now = Date.parse(nowIso);
+  if (following === undefined || !prizeRevisionAccepted(now, prior, { ...following, pledge: Math.max(following.pledge, prior.pledge) })) fail("An external prize keeps its event start, deadline, founder and the founder's pledge");
+  if (!prizeRevisionAccepted(now, prior, following)) fail("The founder's pledge cannot be lowered once the event has started");
+}
+
+/** @throws {never} */
 export function transitionProblem(previous: unknown, next: unknown, nowIso: string, trusted: Trusted = ownSections(previous)): string | undefined {
   return problemOf(() => {
     assertPolicyTransition(previous, next, trusted);
     assertPayoutExclusionTransition(previous, next, nowIso);
     assertCatchUpTransition(previous, next, nowIso);
+    assertPrizeTransition(previous, next, nowIso);
   });
 }
 

@@ -200,6 +200,56 @@ pure def lawDecidedLegacyApplicationsRefuse(p: Project, by: int, creation: Creat
   p.application == ApplicationDecidedLegacy implies not(canPublishApplication(p, by, creation)) and not(canCancelApplication(p, by))
 ```
 
+### An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts
+
+The partner hackathon pilot (owner approval, 5 December 2026; #4040,
+#4055) runs on the `external-prize-share` project type. It is created and
+published as every project is, above: current GitHub authority on the
+repository, its license facts, a paused Community revision 1, and later the
+setup check's Slopbot installation and admission clearance before it is
+active. Its reward stays the external opportunity the registry already
+validates (no currency, network or amount, payments disabled, funding state
+`external-opportunity`, the 10% fee), with no honor-system promise and no
+maintainer share. Self-service adds what an event needs, and refuses the
+creation without it (422 `invalid_manifest`):
+
+- the organizer and the rules in `terms.externalPrize`, the rules recorded
+  by their URL, SHA-256 and capture time (`rulesSha256` and
+  `rulesCapturedAt`; unverified rules are refused, "An external prize records
+  its rules with their SHA-256");
+- the event's start, `reward.rewardStartAt`, later than the moment of
+  creation ("An external prize is created before its event starts"), and its
+  deadline, `reward.externalOpportunity.deadlineAt`, later than the start;
+- the founder's pledge, `reward.externalOpportunity.founderPledge`: the
+  creating account's GitHub id and the share of any prize the project wins
+  that goes to its contributors, in whole basis points from 1 to 10,000. A
+  pledge naming another account is refused ("The founder's pledge names the
+  account that creates the project").
+
+The pledge, the start and the deadline are part of the manifest, so each is
+in the immutable revision that records it. Funding, escrow and payment are
+not offered: a vault is still refused ("External prize shares must be
+funded and converted before escrow activation"), and the prize's pages keep
+"External prize · not paid by Slop". An administrator exception may record a
+prize without these fields, as before; such a prize keeps its earlier
+standing ([projections](../frontend/projections.md)).
+
+```quint
+type PrizeTerms = { organizer: bool, rulesRecorded: bool, startsAt: int, deadline: int, founder: int, pledge: int }
+pure val maxPledgeBasisPoints = 10000
+pure def pledgeWithinLimits(pledge: int): bool = pledge >= 1 and pledge <= maxPledgeBasisPoints
+pure def prizeOpens(by: int, now: int, prize: PrizeTerms): bool =
+  by > 0 and prize.founder == by and prize.organizer and prize.rulesRecorded and
+  now < prize.startsAt and prize.startsAt < prize.deadline and pledgeWithinLimits(prize.pledge)
+pure def lawPrizeOpensBeforeItsStartWithItsFoundersPledge(by: int, now: int, prize: PrizeTerms): bool =
+  prizeOpens(by, now, prize) implies (now < prize.startsAt and prize.startsAt < prize.deadline and prize.founder == by and prize.pledge > 0)
+pure val prize1: PrizeTerms = { organizer: true, rulesRecorded: true, startsAt: 10, deadline: 20, founder: 1, pledge: 5000 }
+pure val prizeValues = Set(prize1, { ...prize1, founder: 2 }, { ...prize1, rulesRecorded: false }, { ...prize1, organizer: false },
+  { ...prize1, startsAt: 0 }, { ...prize1, deadline: 10 }, { ...prize1, pledge: 0 }, { ...prize1, pledge: 10001 },
+  { ...prize1, pledge: 7000 }, { ...prize1, pledge: 3000 })
+pure val nowValues = Set(0, 9, 10, 15, 25)
+```
+
 ### An applicant cancels a pending application or update without GitHub access
 
 Cancellation competes atomically with publication; the first committed
@@ -482,6 +532,39 @@ pure def lawShareChangeStartsNextMonth(p: Project, share: int): bool =
 pure def sometimesShareChangedForNextMonth(p: Project): bool =
   p.shareHistory.length() > 0 and p.share > 0 and shareOf(p, p.month) != p.share
 pure val shareValues = Set(0, 2000, 3000)
+```
+
+### An external prize keeps its event window and founder, and its pledge only rises once the event starts
+
+Every revision of an external prize that records a pledge, an owner's or an
+administrator's, keeps the start, the deadline and the founder of the
+revision before it and keeps a pledge of 1 to 10,000 basis points; once the
+start has passed, a revision may raise the pledge and never lowers it
+("The founder's pledge cannot be lowered once the event has started"). The
+registry checks this for every revision (`transitionProblem`). Through an
+owner save the founder alone changes the pledge, and a save that changes
+anything else of an external prize's reward is refused as before (422
+`financial_change_restricted`); the change is an immutable owner revision,
+so the revisions are the pledge's history. A pledge belongs to the event,
+not to a month: unlike other financial terms it applies at once.
+
+```quint
+pure def prizeRevisionAccepted(now: int, priorPrize: PrizeTerms, nextPrize: PrizeTerms): bool =
+  nextPrize.startsAt == priorPrize.startsAt and nextPrize.deadline == priorPrize.deadline and
+  nextPrize.founder == priorPrize.founder and pledgeWithinLimits(nextPrize.pledge) and
+  (now >= priorPrize.startsAt implies nextPrize.pledge >= priorPrize.pledge)
+pure def ownerPledgeChange(by: int, now: int, priorPrize: PrizeTerms, nextPrize: PrizeTerms): bool =
+  by == priorPrize.founder and nextPrize.pledge != priorPrize.pledge and prizeRevisionAccepted(now, priorPrize, nextPrize)
+pure def lawPledgeNeverLoweredOnceStarted(now: int, priorPrize: PrizeTerms, nextPrize: PrizeTerms): bool =
+  (prizeRevisionAccepted(now, priorPrize, nextPrize) and now >= priorPrize.startsAt) implies nextPrize.pledge >= priorPrize.pledge
+pure def lawRaisingAPledgeIsAccepted(now: int, priorPrize: PrizeTerms, nextPrize: PrizeTerms): bool =
+  (nextPrize == { ...priorPrize, pledge: nextPrize.pledge } and nextPrize.pledge >= priorPrize.pledge and
+    pledgeWithinLimits(nextPrize.pledge)) implies prizeRevisionAccepted(now, priorPrize, nextPrize)
+pure def lawOnlyTheFounderChangesThePledge(by: int, now: int, priorPrize: PrizeTerms, nextPrize: PrizeTerms): bool =
+  (by != priorPrize.founder) implies not(ownerPledgeChange(by, now, priorPrize, nextPrize))
+pure val priorPrizeValues = Set(prize1, { ...prize1, pledge: 7000 })
+pure val nextPrizeValues = Set(prize1, { ...prize1, pledge: 7000 }, { ...prize1, pledge: 3000 }, { ...prize1, pledge: 0 },
+  { ...prize1, startsAt: 12 }, { ...prize1, deadline: 30 }, { ...prize1, founder: 2 })
 ```
 
 ### Appending a repository pauses the project and its work counts from next month
