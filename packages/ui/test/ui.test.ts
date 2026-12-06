@@ -1,4 +1,3 @@
-// The design tokens against the design system's roles and contrast requirements, in both themes.
 import tokens from "@repo/design-system/tokens.json" with { type: "json" };
 import { contrast, parseTokens } from "vibestack/design/tokens";
 import { expect, test } from "vitest";

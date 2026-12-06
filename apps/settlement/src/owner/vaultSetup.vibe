@@ -8,6 +8,7 @@ import { first, sql } from "@repo/platform/d1"
 import { Refused, handle } from "@repo/platform/http"
 import { Authority, type Json, type Network, type ProjectView, Registry, RegistryManifests, Restrictions, type VaultRegistrationRefused, Wallets } from "@repo/ports/backend"
 import { type ProgramFundsView, type ProgramTerms, SecurityProgramFunds } from "@repo/ports/security"
+import { securityFeeOnTopBasisPoints } from "../../gen/settlement__money.ts"
 import { type Creation, type Purpose, type RequestRow, canCloseRegisteredCreation, noIdentity, requestRow, savedFor } from "../../gen/settlement__vaultSnapshots.effect.vibe"
 import { type EvmAddress, decodeAddress, decodeUint, escrowGetter, evmAddress, factoryGetter, isZero } from "../chain/evm/abi.ts"
 import { CREATION_REFUSALS, type CreationIssue, creationOf, creationPlan, evmCreationId, minedCreationIssue, monthlyPolicyIssue, roleConflict } from "../chain/evm/creation.ts"
@@ -94,6 +95,11 @@ interface Terms {
 function termsOf(manifest: Fields): Terms {
   const bounty = fieldsOf(manifest.securityBounty)
   return { manifest, reward: fieldsOf(manifest.reward) ?? {}, bounty, bountyAmount: fieldsOf(bounty?.amount) ?? {} }
+}
+
+function chargesFeeOnTop(terms: Terms): boolean {
+  const split = fieldsOf(terms.bounty?.split)
+  return split?.researcherBasisPoints === 10000 && split.slopBasisPoints === securityFeeOnTopBasisPoints
 }
 
 function deploymentsOf(terms: Terms, scope: PolicyScope): ReadonlyArray<unknown> {
@@ -307,6 +313,7 @@ effect function creatorOf(actor: VaultActor, input: VaultSetupInput, terms: Term
   const cap = parseBaseUnits(textOf(terms.reward.monthlyCapMinor) ?? "")
   const unavailable = refused(rows.vaultSetupUnavailableNoStore, bounty ? "Save the USDC bounty terms and network before creating a bounty vault." : "Choose a monthly reward amount and network before creating a vault.")
   if (key === undefined) throw unavailable
+  if (bounty && chargesFeeOnTop(terms)) throw refused(rows.sponsoredVaultUnavailable)
   const network = NETWORKS[key]
   if (bounty ? terms.bountyAmount.currency !== "USDC" || network.chain !== terms.bountyAmount.network || input.automatic
     : terms.manifest.escrow === undefined || terms.reward.kind !== "monthly-pool" || network.chain !== terms.reward.chain || cap === undefined || cap <= 0n)
@@ -764,6 +771,7 @@ function registrationRefusal(error: VaultRegistrationRefused, project: VaultProj
     case "vault_already_registered": return refused(scope === "security-bounty" ? rows.vaultAlreadyRegisteredThisProjectAlreadyHas : rows.vaultAlreadyRegistered)
     case "vault_policy_changed": return refused(rows.vaultPolicyChanged)
     case "vault_setup_unavailable": return refused(scope === "security-bounty" ? rows.vaultSetupUnavailableSaveTheUSDCBounty : rows.vaultSetupUnavailableSaveTheMonthlyReward)
+    case "sponsored_vault_unavailable": return refused(rows.sponsoredVaultUnavailable)
     case "stale_revision": return refused(rows.staleRevision)
     default: {
       const _exhaustive: never = error.code
@@ -907,7 +915,7 @@ effect function bountyRead(projectId: string, actor: VaultActor) {
   const restrictions = try Restrictions
   const canSetup = !isRetired(project) && !(try restrictions.project(projectId)).restricted && !(try restrictions.account(actor.githubId)).banned && !(try restrictions.account(project.view.stewardGithubId)).banned
   const program = programTermsOf(project.terms)
-  const open = canSetup && deploymentsOf(project.terms, "security-bounty").length === 0 && (try PaymentNetworks).served.length > 0
+  const open = canSetup && !chargesFeeOnTop(project.terms) && deploymentsOf(project.terms, "security-bounty").length === 0 && (try PaymentNetworks).served.length > 0
   const networks = open ? try setupNetworks(project, "security-bounty") : []
   const funds: ProgramFundsView | null = program === undefined ? null : (try (try SecurityProgramFunds).read({ projectId, terms: program })).funds ?? null
   return { revision: project.view.revision, canSetup, networks, funds }

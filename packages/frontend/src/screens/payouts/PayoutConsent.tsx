@@ -13,13 +13,9 @@ import { useFeed } from "./feed.ts";
 import { authorize, type BindingView, claimAward, claimRuntime, claimTarget, type ConsentRuntime, type ConsentServices, closeConsent, consentRuntime, openConsent, reservedPayment, watchOffers } from "./payoutDesk.vibe";
 
 export type PayoutConsentProps = {
-  /** The page's runtime, which knows the signed-in account. */
   runtime: PageRuntime;
-  /** The signed-in account's payouts. */
   account: PaymentsAccount;
-  /** The payout whose vault the consent binds. */
   payment: AccountPayment;
-  /** Shows how the account was lost: signed out or changed. */
   onAccessLost: (lost: AccessLost) => void;
   onRefresh: () => void;
 };
@@ -130,7 +126,6 @@ function ConsentControl({ runtime, account, payment, claim, onAccessLost, onRefr
   );
 }
 
-/** Lets the payee claim a reserved award, or sign the consent that binds their confirmed wallet to the vault holding it; the award stays reserved whatever happens here. */
 export function PayoutConsent(props: PayoutConsentProps) {
   const { account, payment } = props;
   const claim = account.wallets.find((wallet) => wallet.chain === payment.chain && wallet.authorized);

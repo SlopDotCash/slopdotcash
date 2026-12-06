@@ -2866,7 +2866,7 @@
     },
     {
       "path": "spec/backend/projects.md",
-      "sha256": "63c7a19880a743fed976b74e758319f35623d574dc88332acf7acd09e06efba7",
+      "sha256": "8287a7950188c85b93412cf773214022527511cf33d783b96868facd60c68cce",
       "module": "backend__projects",
       "stories": [
         {
@@ -2879,7 +2879,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval",
-          "line": 821
+          "line": 832
         }
       ],
       "rules": [
@@ -3126,12 +3126,13 @@
             "registrationValues",
             "alwaysOrdinaryVaultFunds",
             "stepVaultRecordsRetained",
-            "lawUnfinalizedCreationRegistersNothing"
+            "lawUnfinalizedCreationRegistersNothing",
+            "lawFeeOnTopProgramRegistersNoBountyVault"
           ]
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A current repository administrator moves the integration branch with a committed declaration",
-          "line": 756,
+          "line": 767,
           "definitions": [
             "BranchChange",
             "canMoveBranch",
@@ -3146,7 +3147,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Administrators hold, delist, change the steward or place a project",
-          "line": 823,
+          "line": 834,
           "definitions": [
             "Exception",
             "exceptionAppendsValid",
@@ -3165,7 +3166,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / A restriction retires the listing and reinstatement restores only a paused Community listing",
-          "line": 947,
+          "line": 958,
           "definitions": [
             "retirableForRestriction",
             "withRestrictionRetirement",
@@ -3178,7 +3179,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Funding is a fact of the current revision and the clock only advances",
-          "line": 976,
+          "line": 987,
           "definitions": [
             "canAdvanceMonth",
             "advanceMonth",
@@ -3189,7 +3190,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Reachable registry outcomes",
-          "line": 1002,
+          "line": 1013,
           "definitions": [
             "listed",
             "sometimesCreatedPaused",
@@ -3311,8 +3312,12 @@
           "line": 721
         },
         {
+          "target": "../security/program.md",
+          "line": 725
+        },
+        {
           "target": "./projectComposition.md",
-          "line": 766
+          "line": 777
         }
       ]
     },
@@ -4629,7 +4634,7 @@
     },
     {
       "path": "spec/contracts/evmEscrow.md",
-      "sha256": "94ec556b02a4fca87e23386446b17c8168792ca852da930f6ece25d8e6cd2726",
+      "sha256": "d4a9f9c6b66d034af05c0d118f5824b1ff36cd106c61386df9d9e2ba612e0b06",
       "module": "contracts__evmEscrow",
       "stories": [
         {
@@ -4650,19 +4655,19 @@
         },
         {
           "heading": "Story: Admit one monthly allocation per period within the owner's cap",
-          "line": 358
+          "line": 378
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably",
-          "line": 603
+          "line": 623
         },
         {
           "heading": "Story: Bind each actor's destination with the attester and the wallet",
-          "line": 667
+          "line": 687
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly",
-          "line": 730
+          "line": 750
         }
       ],
       "rules": [
@@ -4801,8 +4806,17 @@
           ]
         },
         {
-          "heading": "Story: Commit awards from free funds / Reserved principal and fees are exactly the unpaid awards, and paid totals are exactly the paid awards",
+          "heading": "Story: Commit awards from free funds / The owner commits a sponsored bounty award with the security fee charged on top",
           "line": 331,
+          "definitions": [
+            "canCommitSponsoredBountyAward",
+            "commitSponsoredBountyAward",
+            "sometimesSponsoredBountyPaid"
+          ]
+        },
+        {
+          "heading": "Story: Commit awards from free funds / Reserved principal and fees are exactly the unpaid awards, and paid totals are exactly the paid awards",
+          "line": 350,
           "definitions": [
             "alwaysReservedMatchesAwards",
             "alwaysPaidMatchesAwards",
@@ -4813,7 +4827,7 @@
         },
         {
           "heading": "Story: Admit one monthly allocation per period within the owner's cap / The owner sets the cap and turns monthly commitments on or off",
-          "line": 360,
+          "line": 380,
           "definitions": [
             "canSetMonthlyCommitment",
             "setMonthlyCommitment",
@@ -4822,7 +4836,7 @@
         },
         {
           "heading": "Story: Admit one monthly allocation per period within the owner's cap / A legacy allocation commits all its new awards at once and counts an existing identical award once",
-          "line": 377,
+          "line": 397,
           "definitions": [
             "noMonth",
             "hasMonth",
@@ -4842,7 +4856,7 @@
         },
         {
           "heading": "Story: Admit one monthly allocation per period within the owner's cap / A version-2 reservation reserves the unfunded remainder against the current source sequence",
-          "line": 426,
+          "line": 446,
           "definitions": [
             "canReserveMonthly",
             "reserveMonthly",
@@ -4851,7 +4865,7 @@
         },
         {
           "heading": "Story: Admit one monthly allocation per period within the owner's cap / Anyone commits a proved leaf from its period's reserve without charging the free balance again",
-          "line": 466,
+          "line": 486,
           "definitions": [
             "leafProves",
             "canCommitMonthlyLeaf",
@@ -4863,7 +4877,7 @@
         },
         {
           "heading": "Story: Admit one monthly allocation per period within the owner's cap / The owner releases the whole untouched reserve of a wrong-total period once, with the attester's signature",
-          "line": 494,
+          "line": 514,
           "definitions": [
             "canReleaseMonthlyReserve",
             "releaseMonthlyReserve",
@@ -4872,7 +4886,7 @@
         },
         {
           "heading": "Story: Admit one monthly allocation per period within the owner's cap / Each period has one root, its gross stays within the cap at admission, and the pending reserve is the sum of remainders",
-          "line": 518,
+          "line": 538,
           "definitions": [
             "alwaysMonthsWellFormed",
             "alwaysPendingMatchesMonths",
@@ -4883,7 +4897,7 @@
         },
         {
           "heading": "Story: Admit one monthly allocation per period within the owner's cap / Each committed leaf's award traces to a leaf of its own period, and a period's committed gross is exactly the gross of those awards",
-          "line": 542,
+          "line": 562,
           "definitions": [
             "originGross",
             "alwaysCommittedLeavesTraced",
@@ -4892,7 +4906,7 @@
         },
         {
           "heading": "Story: Admit one monthly allocation per period within the owner's cap / A proved leaf whose source another award consumed never settles, and a touched period never releases",
-          "line": 572,
+          "line": 592,
           "definitions": [
             "evmStrandedLeaf",
             "lawStrandedLeafNeverCommits",
@@ -4903,7 +4917,7 @@
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably / The owner pledges an amount to each of up to twelve months, raising but never lowering an open pledge",
-          "line": 605,
+          "line": 625,
           "definitions": [
             "noPledge",
             "pledgeOf",
@@ -4919,7 +4933,7 @@
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably / Anyone expires a pledge whose period's window closed without admission",
-          "line": 642,
+          "line": 662,
           "definitions": [
             "canExpirePledge",
             "expirePledge",
@@ -4929,7 +4943,7 @@
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably / Free funds always cover the open pledges, a pledged month is never admitted, and a pledge only rises until it closes",
-          "line": 654,
+          "line": 674,
           "definitions": [
             "alwaysPledgesCovered",
             "alwaysPledgedMonthUnadmitted",
@@ -4938,7 +4952,7 @@
         },
         {
           "heading": "Story: Bind each actor's destination with the attester and the wallet / The identity authority binds a wallet that co-signed the exact binding, activating it at once",
-          "line": 669,
+          "line": 689,
           "definitions": [
             "noBinding",
             "hasBinding",
@@ -4951,7 +4965,7 @@
         },
         {
           "heading": "Story: Bind each actor's destination with the attester and the wallet / The owner cancels the latest unpaid binding only inside a review window and within the cap",
-          "line": 699,
+          "line": 719,
           "definitions": [
             "lastCommittedAt",
             "canCancelBinding",
@@ -4962,7 +4976,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / Anyone pays a matured award to its actor's latest uncancelled binding",
-          "line": 732,
+          "line": 752,
           "definitions": [
             "canPay",
             "pay",
@@ -4972,7 +4986,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / The owner withdraws free funds to itself less the 2% fee",
-          "line": 763,
+          "line": 783,
           "definitions": [
             "canWithdrawUnused",
             "withdrawUnused",
@@ -4983,7 +4997,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / Anyone moves all accrued fees to the fee recipient",
-          "line": 790,
+          "line": 810,
           "definitions": [
             "canClaimFees",
             "claimFees",
@@ -4992,7 +5006,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / Simulation samples cover distinct and colliding keys, windows, allocations and signatures",
-          "line": 803,
+          "line": 823,
           "definitions": [
             "byValues",
             "registrarValues",
@@ -5031,6 +5045,7 @@
             "weight_deposit",
             "weight_commitAward",
             "weight_commitBountyAward",
+            "weight_commitSponsoredBountyAward",
             "weight_bindDestination",
             "weight_pay",
             "weight_tick",
@@ -5089,34 +5104,35 @@
     },
     {
       "path": "spec/contracts/ledger.md",
-      "sha256": "e359b68635f4739a9f93668f78044cf696f764ecd263f4d54127a88648a1e743",
+      "sha256": "3c15a5eae271a65166a5397941408e932ac1bbb8b99f42c8dfd11cee5fefcf43",
       "module": "contracts__ledger",
       "stories": [
         {
           "heading": "Story: Charge the published fee once per award or withdrawal",
-          "line": 13
+          "line": 14
         },
         {
           "heading": "Story: Reserve each award until it is paid",
-          "line": 51
+          "line": 83
         },
         {
           "heading": "Story: Bound the owner's binding cancellations",
-          "line": 106
+          "line": 138
         },
         {
           "heading": "Story: Admit one monthly allocation per period inside its window",
-          "line": 126
+          "line": 158
         }
       ],
       "rules": [
         {
           "heading": "Story: Charge the published fee once per award or withdrawal / An ordinary award or withdrawal pays ceil(gross / 50) and a bounty award pays a quarter",
-          "line": 15,
+          "line": 16,
           "definitions": [
             "Purpose",
             "awardFee",
             "awardGrossAdmissible",
+            "awardFeeMatches",
             "lawFeeRoundsUp",
             "lawBountyQuarter",
             "grossValues",
@@ -5124,8 +5140,19 @@
           ]
         },
         {
+          "heading": "Story: Charge the published fee once per award or withdrawal / A sponsored bounty award reserves the whole award plus the fee on top and pays the award in full",
+          "line": 48,
+          "definitions": [
+            "sponsoredGross",
+            "lawSponsoredBountyPaysTheAward",
+            "lawMatchedFeeWithinGross",
+            "awardValues",
+            "feeValues"
+          ]
+        },
+        {
           "heading": "Story: Charge the published fee once per award or withdrawal / The ordinary fee never exceeds the gross and splitting never lowers it",
-          "line": 39,
+          "line": 71,
           "definitions": [
             "lawFeeWithinGross",
             "lawSplitNeverLowersFee"
@@ -5133,7 +5160,7 @@
         },
         {
           "heading": "Story: Reserve each award until it is paid / An award reserves its principal and fee and is paid at most once",
-          "line": 53,
+          "line": 85,
           "definitions": [
             "Award",
             "Leaf",
@@ -5152,7 +5179,7 @@
         },
         {
           "heading": "Story: Reserve each award until it is paid / Paying one unique unpaid award moves exactly its principal and fee from reserved to paid",
-          "line": 83,
+          "line": 115,
           "definitions": [
             "lawPayMovesOneAward",
             "sourceValues",
@@ -5163,7 +5190,7 @@
         },
         {
           "heading": "Story: Bound the owner's binding cancellations / An owner cancels at most three bindings of an actor between payments unless a rotation is pending",
-          "line": 108,
+          "line": 140,
           "definitions": [
             "maxCancels",
             "cancelAllowed",
@@ -5174,7 +5201,7 @@
         },
         {
           "heading": "Story: Admit one monthly allocation per period inside its window / A period's window opens 72 hours after its month ends and closes 72 hours after the next month ends",
-          "line": 128,
+          "line": 160,
           "definitions": [
             "cutoffDelay",
             "validPeriod",
@@ -5190,7 +5217,7 @@
         },
         {
           "heading": "Story: Admit one monthly allocation per period inside its window / The November 2026 window opens on 4 December 2026 and closes on 4 January 2027",
-          "line": 158,
+          "line": 190,
           "definitions": [
             "lawNovember2026Window"
           ]
@@ -5202,13 +5229,13 @@
       "references": [
         {
           "target": "../settlement/money.md",
-          "line": 9
+          "line": 10
         }
       ]
     },
     {
       "path": "spec/contracts/solanaEscrow.md",
-      "sha256": "7d9d76dd1943812e4c8dbca341456488bf72e83f23d8bbf9a5b5c434141b2cf3",
+      "sha256": "33e3b1476358a767f40756e4af9b1ef75452f907f6339cdf5bdba9d3184f7b5c",
       "module": "contracts__solanaEscrow",
       "stories": [
         {
@@ -5237,19 +5264,19 @@
         },
         {
           "heading": "Story: Admit one funded monthly allocation per period within the owner's cap",
-          "line": 389
+          "line": 410
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably",
-          "line": 551
+          "line": 572
         },
         {
           "heading": "Story: Bind each actor's wallet with the attester and the wallet",
-          "line": 672
+          "line": 693
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly",
-          "line": 739
+          "line": 760
         }
       ],
       "rules": [
@@ -5396,8 +5423,17 @@
           ]
         },
         {
-          "heading": "Story: Commit awards from free funds / Reserves are exactly the unpaid awards plus outstanding monthly gross, and paid totals are exactly the paid awards",
+          "heading": "Story: Commit awards from free funds / The owner commits a sponsored bounty award with the security fee charged on top",
           "line": 362,
+          "definitions": [
+            "canCommitSponsoredBounty",
+            "commitSponsoredBounty",
+            "sometimesSponsoredBountyPaid"
+          ]
+        },
+        {
+          "heading": "Story: Commit awards from free funds / Reserves are exactly the unpaid awards plus outstanding monthly gross, and paid totals are exactly the paid awards",
+          "line": 381,
           "definitions": [
             "alwaysReservedMatches",
             "alwaysPaidMatches",
@@ -5408,7 +5444,7 @@
         },
         {
           "heading": "Story: Admit one funded monthly allocation per period within the owner's cap / The owner sets the cap and turns monthly commitments on or off",
-          "line": 391,
+          "line": 412,
           "definitions": [
             "canSetMonthlyCommitment",
             "setMonthlyCommitment"
@@ -5416,7 +5452,7 @@
         },
         {
           "heading": "Story: Admit one funded monthly allocation per period within the owner's cap / Anyone records a signed, fully funded allocation once per period inside its window",
-          "line": 403,
+          "line": 424,
           "definitions": [
             "noSolMonth",
             "hasMonth",
@@ -5432,7 +5468,7 @@
         },
         {
           "heading": "Story: Admit one funded monthly allocation per period within the owner's cap / Anyone commits a proved leaf from its month's reserve",
-          "line": 457,
+          "line": 478,
           "definitions": [
             "leafProves",
             "settleable",
@@ -5444,7 +5480,7 @@
         },
         {
           "heading": "Story: Admit one funded monthly allocation per period within the owner's cap / Anyone returns a leaf that can never commit, and never a selective refund",
-          "line": 486,
+          "line": 507,
           "definitions": [
             "neverCommits",
             "canReleaseMonthlyAward",
@@ -5454,7 +5490,7 @@
         },
         {
           "heading": "Story: Admit one funded monthly allocation per period within the owner's cap / The owner releases the whole untouched reserve of a wrong-total month once, with the attester's signature",
-          "line": 507,
+          "line": 528,
           "definitions": [
             "canReleaseMonthlyReserve",
             "releaseMonthlyReserve",
@@ -5463,7 +5499,7 @@
         },
         {
           "heading": "Story: Admit one funded monthly allocation per period within the owner's cap / Each period has one month within the cap at admission, and outstanding gross is the sum of unsettled totals",
-          "line": 528,
+          "line": 549,
           "definitions": [
             "alwaysMonthsWellFormed",
             "alwaysOutstandingMatchesMonths",
@@ -5473,7 +5509,7 @@
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably / The owner pledges free funds to one period from the current one to eleven months ahead, raising and never lowering",
-          "line": 556,
+          "line": 577,
           "definitions": [
             "noPledge",
             "pledgeOf",
@@ -5489,7 +5525,7 @@
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably / Anyone closes an open pledge once its period is committed or the period's window has closed",
-          "line": 598,
+          "line": 619,
           "definitions": [
             "closePledge",
             "canExpirePledge",
@@ -5499,7 +5535,7 @@
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably / The owner deletes a closed pledge account for its rent, and its ended period is never pledged again",
-          "line": 618,
+          "line": 639,
           "definitions": [
             "canCloseMonthPledge",
             "closeMonthPledge",
@@ -5508,7 +5544,7 @@
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably / Open pledges never exceed the free balance, and a closed pledge's period was committed or its window closed",
-          "line": 632,
+          "line": 653,
           "definitions": [
             "alwaysPledgesCovered",
             "alwaysClosedPledgeEnded",
@@ -5520,7 +5556,7 @@
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably / A pledge's open amount never falls, and only a commit, a lapse or the owner's deletion ends it",
-          "line": 657,
+          "line": 678,
           "definitions": [
             "stepPledgeIrrevocable",
             "stepPledgeRecordKept"
@@ -5528,7 +5564,7 @@
         },
         {
           "heading": "Story: Bind each actor's wallet with the attester and the wallet / The identity authority and the destination both sign a binding for the project's network",
-          "line": 674,
+          "line": 695,
           "definitions": [
             "noSolBinding",
             "hasBinding",
@@ -5541,7 +5577,7 @@
         },
         {
           "heading": "Story: Bind each actor's wallet with the attester and the wallet / The owner vetoes the latest unpaid binding version once, inside a review window and within the cap",
-          "line": 707,
+          "line": 728,
           "definitions": [
             "vetoed",
             "canVetoBinding",
@@ -5552,7 +5588,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / Anyone pays a matured obligation to its actor's latest unvetoed binding",
-          "line": 741,
+          "line": 762,
           "definitions": [
             "payable",
             "paidOut",
@@ -5569,7 +5605,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / The owner withdraws free funds to its own account less the 2% fee",
-          "line": 785,
+          "line": 806,
           "definitions": [
             "refundable",
             "refunded",
@@ -5582,7 +5618,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / Anyone moves all accrued fees to the fee recipient",
-          "line": 809,
+          "line": 830,
           "definitions": [
             "feesClaimed",
             "canClaimFees",
@@ -5594,7 +5630,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / Simulation samples cover admitted and refused assets, windows, allocations and signers",
-          "line": 826,
+          "line": 847,
           "definitions": [
             "byValues",
             "successorValues",
@@ -5635,6 +5671,7 @@
             "weight_depositNative",
             "weight_commit",
             "weight_commitBounty",
+            "weight_commitSponsoredBounty",
             "weight_bindWallet",
             "weight_pay",
             "weight_payNative",
@@ -21558,7 +21595,7 @@
     },
     {
       "path": "spec/points/keptNodeAnswers.md",
-      "sha256": "27e3b9a26828caaea468fb4c808582bd2acbd65769402c9fa593dfb901f2faa5",
+      "sha256": "d9e1c8ba6a2ffef989fec2e2af2d39785512053d644947b6b006caad0018087d",
       "module": "points__keptNodeAnswers",
       "stories": [
         {
@@ -21591,7 +21628,7 @@
         },
         {
           "heading": "Story: Read only the pull requests and issues that changed / A verifying collection reads every node live, counts each reusable answer that differs from GitHub's, and uses only the live answer",
-          "line": 75,
+          "line": 79,
           "definitions": [
             "verifyEveryMs",
             "Folder",
@@ -22710,7 +22747,7 @@
     },
     {
       "path": "spec/points/recovery.md",
-      "sha256": "59ec3e04f3c5c50a3ff907c9d72d210a66ed8889a4095d2c38156c4d9a62365b",
+      "sha256": "d2379f7d822a8e19b8cae448dbe54ef42922f418ed66c4b01a49cc365e557317",
       "module": "points__recovery",
       "stories": [
         {
@@ -22787,8 +22824,17 @@
           ]
         },
         {
-          "heading": "Story: Resume generation from the complete published journal / Coverage-only recovery and all refusal reasons can occur",
+          "heading": "Story: Resume generation from the complete published journal / Recover an already published payout-recognition suffix",
           "line": 157,
+          "definitions": [
+            "recognitionRepairExtends",
+            "lawRecognitionRepairOnlyExtends",
+            "lawRecognitionRepairPreservesCoverage"
+          ]
+        },
+        {
+          "heading": "Story: Resume generation from the complete published journal / Coverage-only recovery and all refusal reasons can occur",
+          "line": 189,
           "definitions": [
             "firstCoverage",
             "refreshedCoverage",
@@ -24688,7 +24734,7 @@
     },
     {
       "path": "spec/security/bounty.md",
-      "sha256": "e8370c20f456032265ae5a937cfcef9de09f5977e12e9e0961df47aa2aa509f4",
+      "sha256": "c9e81996af4678970026a201c61fefbd47b559170a475b82736aae6cc32db075",
       "module": "security__bounty",
       "stories": [
         {
@@ -24757,12 +24803,13 @@
             "railFor",
             "clearanceFor",
             "holdFor",
-            "withHold"
+            "withHold",
+            "sometimesOnTopAwaitsRail"
           ]
         },
         {
           "heading": "Story: Award each underlying finding once, to its first qualifying report / A finalized vault payout settles its hold and keeps the record",
-          "line": 131,
+          "line": 140,
           "definitions": [
             "VaultPayout",
             "openVaultHold",
@@ -24776,7 +24823,7 @@
         },
         {
           "heading": "Story: Award each underlying finding once, to its first qualifying report / Awards, related-party reviews and appeals go through the case with project clearance",
-          "line": 159,
+          "line": 168,
           "definitions": [
             "rootCauseFreeFor",
             "canDecide",
@@ -24795,7 +24842,7 @@
         },
         {
           "heading": "Story: Award each underlying finding once, to its first qualifying report / One root cause holds at most one proposal or award obligation",
-          "line": 196,
+          "line": 205,
           "definitions": [
             "holdMatches",
             "alwaysHoldsMatchCases",
@@ -24813,7 +24860,7 @@
         },
         {
           "heading": "Story: Award each underlying finding once, to its first qualifying report / Simulation samples cover both orders of receipt, stale funds and both routes",
-          "line": 233,
+          "line": 242,
           "definitions": [
             "idValues",
             "receiptTerms",
@@ -24855,7 +24902,7 @@
     },
     {
       "path": "spec/security/cases.md",
-      "sha256": "e74b88a0e8c5ee7494e0a8b6586920a9a5809721b73d26c738e0b311d65cf5a5",
+      "sha256": "62261339a5bbafd69e09f5f51b652220a1d04b4ca295b0f453918d10ed85bcd5",
       "module": "security__cases",
       "stories": [
         {
@@ -24868,11 +24915,11 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator",
-          "line": 452
+          "line": 455
         },
         {
           "heading": "Story: Import reports filed straight on GitHub without a maintainer pressing import",
-          "line": 612
+          "line": 615
         }
       ],
       "rules": [
@@ -25047,7 +25094,7 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator / Slopbot drafts advice for each appeal and always escalates a private case",
-          "line": 454,
+          "line": 457,
           "definitions": [
             "TriageOutcome",
             "appealable",
@@ -25069,7 +25116,7 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator / An independent moderator upholds or returns the appeal",
-          "line": 515,
+          "line": 518,
           "definitions": [
             "canDecideAppeal",
             "decideAppeal",
@@ -25082,7 +25129,7 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator / Simulation samples cover roles, revocation, bans and every decision shape",
-          "line": 539,
+          "line": 542,
           "definitions": [
             "staff",
             "snapshotValues",
@@ -25116,7 +25163,7 @@
         },
         {
           "heading": "Story: Import reports filed straight on GitHub without a maintainer pressing import / The queue job imports GitHub reports of active security programs only, five programs a run",
-          "line": 618,
+          "line": 621,
           "definitions": [
             "ImportProject",
             "imported",
@@ -25164,15 +25211,15 @@
         },
         {
           "target": "../settlement/directBounty.md",
-          "line": 385
+          "line": 387
         },
         {
           "target": "./terms.md",
-          "line": 465
+          "line": 468
         },
         {
           "target": "./screening.md",
-          "line": 620
+          "line": 623
         }
       ]
     },
@@ -26732,7 +26779,7 @@
     },
     {
       "path": "spec/security/program.md",
-      "sha256": "46fcf9f12c7b80a0c36b58e3e536c169974fb662b70901e614f546d2b564c154",
+      "sha256": "649b849402bd91a2937bfe59732d2e252347c7fa13a7ee82b9b2525ae9d75a96",
       "module": "security__program",
       "stories": [
         {
@@ -26757,6 +26804,10 @@
             "bindProject",
             "ownerMatches",
             "offerShapeValid",
+            "feeModeKept",
+            "earlierRecord",
+            "canRecordEarlierProgram",
+            "recordEarlierProgram",
             "fundedEnough",
             "canPublish",
             "publish"
@@ -26764,7 +26815,7 @@
         },
         {
           "heading": "Story: Publish, pause and close an offer without changing received reports / Administrators approve a split exception for one exact future revision",
-          "line": 74,
+          "line": 97,
           "definitions": [
             "canApproveFullSplit",
             "approveFullSplit"
@@ -26772,7 +26823,7 @@
         },
         {
           "heading": "Story: Publish, pause and close an offer without changing received reports / Funding state comes only from a fresh finalized bounty-vault snapshot",
-          "line": 90,
+          "line": 113,
           "definitions": [
             "FundingSnapshot",
             "fundingObserver",
@@ -26785,7 +26836,7 @@
         },
         {
           "heading": "Story: Publish, pause and close an offer without changing received reports / Receipt terms come only from the open published revision",
-          "line": 124,
+          "line": 147,
           "definitions": [
             "receiptTerms",
             "alwaysFullAwardPlatformOnly",
@@ -26793,6 +26844,9 @@
             "alwaysUnpublishedHasNoRevision",
             "stepRevisionsAppendOnly",
             "stepNoRemoval",
+            "stepFeeModeFixed",
+            "sometimesOnTopOpen",
+            "sometimesStandardRevised",
             "lawReceiptTermsValid",
             "sometimesOpenPledge",
             "sometimesOpenPrefunded",
@@ -26803,13 +26857,14 @@
           ]
         },
         {
-          "heading": "Story: Publish, pause and close an offer without changing received reports / Simulation samples cover both projects, both splits and stale funds",
-          "line": 164,
+          "heading": "Story: Publish, pause and close an offer without changing received reports / Simulation samples cover both projects, every split and stale funds",
+          "line": 194,
           "definitions": [
             "ownerValues",
             "byValues",
             "projectValues",
             "standardOffer",
+            "onTopOffer",
             "eurcPrefundedOffer",
             "offerValues",
             "snapshotValues",
@@ -26830,7 +26885,7 @@
         },
         {
           "target": "./terms.md",
-          "line": 34
+          "line": 36
         }
       ]
     },
@@ -28030,7 +28085,7 @@
     },
     {
       "path": "spec/security/terms.md",
-      "sha256": "d2496fab6e5f88dcf9e518040417fc5392e10458b591ba1cc939dd60a2cc0376",
+      "sha256": "15094e0b8dd32a1542c71efdbf3731ab5a35ab4840a3621ff876832cb5025e4d",
       "module": "security__terms",
       "stories": [
         {
@@ -28054,7 +28109,7 @@
         },
         {
           "heading": "Story: Decide an award under the terms that accompanied the report / Exclusions are frozen with the terms and stay advice",
-          "line": 42,
+          "line": 46,
           "definitions": [
             "ExclusionContext",
             "slopDefaultExclusionCount",
@@ -28067,7 +28122,7 @@
         },
         {
           "heading": "Story: Decide an award under the terms that accompanied the report / A finding qualifies only under its frozen eligibility class",
-          "line": 72,
+          "line": 76,
           "definitions": [
             "Severity",
             "LossFinding",
@@ -28078,7 +28133,7 @@
         },
         {
           "heading": "Story: Decide an award under the terms that accompanied the report / A fixed offer permits its receipt-time gross amount or no award",
-          "line": 92,
+          "line": 96,
           "definitions": [
             "fixedOffer",
             "amountAllowed",
@@ -28089,10 +28144,11 @@
         },
         {
           "heading": "Story: Decide an award under the terms that accompanied the report / Simulation samples include absent, early and current paid terms",
-          "line": 109,
+          "line": 115,
           "definitions": [
             "standardTerms",
             "fullTerms",
+            "onTopTerms",
             "historicalTerms",
             "unpaidSample",
             "pausedTerms",
@@ -29139,7 +29195,7 @@
     },
     {
       "path": "spec/settlement/escrow.md",
-      "sha256": "7bdaddc2028d3db74694faef6b46c3a86c1ff536965582a60c98536b8ed17db3",
+      "sha256": "ddfdbaa3a9502b972e9f3dd76de8412823035f3293be3c09d37176ad9c4a82d5",
       "module": "settlement__escrow",
       "stories": [
         {
@@ -29156,15 +29212,15 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period",
-          "line": 255
+          "line": 282
         },
         {
           "heading": "Story: Pay each award once to the binding the contract selects",
-          "line": 579
+          "line": 606
         },
         {
           "heading": "Story: Every base unit is accounted for",
-          "line": 634
+          "line": 661
         }
       ],
       "rules": [
@@ -29255,8 +29311,17 @@
           ]
         },
         {
+          "heading": "Story: Commit awards without double reservation / A sponsored bounty award reserves the accepted award plus the security fee on top",
+          "line": 256,
+          "definitions": [
+            "canCommitSponsoredAward",
+            "commitSponsoredAward",
+            "sometimesSponsoredAwardPaid"
+          ]
+        },
+        {
           "heading": "Story: Reserve one attested monthly pool per period / The owner turns monthly commitments on with a positive cap or off",
-          "line": 257,
+          "line": 284,
           "definitions": [
             "canSetMonthly",
             "setMonthly"
@@ -29264,7 +29329,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / The owner pledges free funds to coming months, raising but never lowering an open pledge",
-          "line": 270,
+          "line": 297,
           "definitions": [
             "noPledge",
             "pledgeOf",
@@ -29282,7 +29347,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / A pledge closes when its period is admitted or its window has closed",
-          "line": 318,
+          "line": 345,
           "definitions": [
             "closesAt",
             "closePledge",
@@ -29292,7 +29357,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / Anyone may admit an attester-signed root once per period inside its window",
-          "line": 340,
+          "line": 367,
           "definitions": [
             "RootAuthorization",
             "validPeriod",
@@ -29313,7 +29378,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / On EVM a legacy V1 root commits every leaf at once and counts an identical existing award once",
-          "line": 416,
+          "line": 443,
           "definitions": [
             "LegacyEntry",
             "LegacyCommitment",
@@ -29329,7 +29394,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / A proven leaf reclassifies pool gross into one award without debiting free funds",
-          "line": 461,
+          "line": 488,
           "definitions": [
             "LeafProof",
             "noMonth",
@@ -29342,7 +29407,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / On Solana an uncommittable leaf returns to free funds and a later hand commit strands it",
-          "line": 495,
+          "line": 522,
           "definitions": [
             "consumedFor",
             "leafReleasable",
@@ -29354,7 +29419,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / Only an owner request co-signed by the current authority releases a month's whole reserve",
-          "line": 528,
+          "line": 555,
           "definitions": [
             "ReleaseAuthorization",
             "canReleaseReserve",
@@ -29368,7 +29433,7 @@
         },
         {
           "heading": "Story: Pay each award once to the binding the contract selects / Anyone may pay a matured award; net goes to the destination and the fee accrues",
-          "line": 581,
+          "line": 608,
           "definitions": [
             "PayableBinding",
             "noAward",
@@ -29382,7 +29447,7 @@
         },
         {
           "heading": "Story: Pay each award once to the binding the contract selects / An identity-authority rotation observed at the factory changes only who signs next",
-          "line": 620,
+          "line": 647,
           "definitions": [
             "canObserveAuthority",
             "observeAuthority"
@@ -29390,7 +29455,7 @@
         },
         {
           "heading": "Story: Every base unit is accounted for / Gross buckets conserve every deposit and the fee buckets conserve every fee",
-          "line": 636,
+          "line": 663,
           "definitions": [
             "alwaysValidCounters",
             "alwaysGrossConserved",
@@ -29401,8 +29466,9 @@
         },
         {
           "heading": "Story: Every base unit is accounted for / Every award and withdrawal keeps its exact fee and immutable identity",
-          "line": 663,
+          "line": 690,
           "definitions": [
+            "feeSplits",
             "validAward",
             "alwaysAwards",
             "alwaysWithdrawalFees",
@@ -29415,7 +29481,7 @@
         },
         {
           "heading": "Story: Every base unit is accounted for / Identity, history and cumulative counters never go backwards",
-          "line": 701,
+          "line": 732,
           "definitions": [
             "stepIdentityFixed",
             "sameAwardTerms",
@@ -29438,7 +29504,7 @@
         },
         {
           "heading": "Story: Every base unit is accounted for / Pool deposits, withdrawals, leaves after opt-out, releases, pledges and fee claims are reachable",
-          "line": 763,
+          "line": 794,
           "definitions": [
             "sometimesDepositWhilePoolPending",
             "sometimesWithdrawWhilePoolPending",
@@ -29456,7 +29522,7 @@
         },
         {
           "heading": "Story: Every base unit is accounted for / Simulation samples reach the November 2026 window",
-          "line": 793,
+          "line": 824,
           "definitions": [
             "evValues",
             "solanaAsset",
@@ -29490,6 +29556,7 @@
             "weight_observeAuthority",
             "weight_releaseLeaf",
             "weight_commitAward",
+            "weight_commitSponsoredAward",
             "weight_admitLegacyMonth",
             "weight_upgradeToRelease",
             "weight_pledgeMonths",
@@ -29497,6 +29564,7 @@
             "fromPeriodValues",
             "countValues",
             "amountValues",
+            "acceptedValues",
             "periodValues",
             "legacyValues",
             "eval_witness_sometimesLegacyMonthCountsExistingOnce",
@@ -29540,11 +29608,11 @@
         },
         {
           "target": "./reserveRelease.md",
-          "line": 538
+          "line": 565
         },
         {
           "target": "./bindingAuthority.md",
-          "line": 625
+          "line": 652
         }
       ]
     },
@@ -30701,7 +30769,7 @@
     },
     {
       "path": "spec/settlement/money.md",
-      "sha256": "17fa1b60b0077d81ef7b4330b8ddec9c27c2724c7c1e40d2481b6f02fdf9e283",
+      "sha256": "009bcc04e423a2ee31902e7e554fa50fe38522b7dc4e9834e0f89c634d262922",
       "module": "settlement__money",
       "stories": [
         {
@@ -30710,11 +30778,11 @@
         },
         {
           "heading": "Story: Admit the exact supported token behavior",
-          "line": 219
+          "line": 265
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values",
-          "line": 241
+          "line": 287
         }
       ],
       "rules": [
@@ -30806,6 +30874,7 @@
             "withdrawalFeeBasisPoints",
             "unvaultedPoolFeeBasisPoints",
             "externalPrizeFeeBasisPoints",
+            "securityFeeOnTopBasisPoints",
             "historicalFeeDivisor",
             "historicalFeeBasisPoints",
             "lawOrdinaryFeeIsThePayoutRate",
@@ -30814,7 +30883,7 @@
         },
         {
           "heading": "Story: Preserve every base unit / Ordinary fees round upward and private splits require exact division",
-          "line": 192,
+          "line": 197,
           "definitions": [
             "ordinaryFee",
             "ordinaryNet",
@@ -30825,8 +30894,24 @@
           ]
         },
         {
+          "heading": "Story: Preserve every base unit / A security fee charged on top rounds up and leaves the whole award to the researcher",
+          "line": 210,
+          "definitions": [
+            "securityFeeOnTop",
+            "sponsoredReserved",
+            "lawSecurityFeeOnTopIsTheRate",
+            "lawSecurityFeeOnTopWithinAward",
+            "securityFeeOnTopAmount",
+            "sponsoredReservedAmount",
+            "lawFullSecurityFeeOnTopRoundsUp",
+            "lawFullSponsoredConservation",
+            "sponsoredSplit",
+            "lawSponsoredSplitHolds"
+          ]
+        },
+        {
           "heading": "Story: Preserve every base unit / Contract amounts stay inside the unsigned integer range of their network",
-          "line": 205,
+          "line": 251,
           "definitions": [
             "maxU64",
             "maxU128",
@@ -30836,7 +30921,7 @@
         },
         {
           "heading": "Story: Admit the exact supported token behavior / Token-2022 admission permits only immutable metadata and immutable token ownership",
-          "line": 221,
+          "line": 267,
           "definitions": [
             "AssetKind",
             "token2022Admissible",
@@ -30845,7 +30930,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Multiplication accumulates shifted limb products without converting the amount to a number",
-          "line": 243,
+          "line": 289,
           "definitions": [
             "multiplySmall",
             "multiplyAmounts",
@@ -30855,7 +30940,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Full-width products preserve value, distributivity, and exact cancellation",
-          "line": 264,
+          "line": 310,
           "definitions": [
             "lawMultiplyCongruence",
             "lawMultiplyCommutative",
@@ -30867,7 +30952,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Long division chooses each quotient limb by ten fixed binary decisions",
-          "line": 288,
+          "line": 334,
           "definitions": [
             "quotientBits",
             "quotientCandidate",
@@ -30882,7 +30967,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Full-width ordinary and private fee calculations conserve every base unit",
-          "line": 319,
+          "line": 365,
           "definitions": [
             "ordinaryFeeAmount",
             "ordinaryNetAmount",
@@ -30895,7 +30980,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / The legacy floor fee is exactly one base unit below the ordinary fee when 50 does not divide the gross, and equal to it otherwise",
-          "line": 335,
+          "line": 381,
           "definitions": [
             "legacyFloorFeeAmount",
             "ordinaryFeeEvidenceMatches",
@@ -30904,7 +30989,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Multiplication, division and derived fees preserve valid limb representations",
-          "line": 368,
+          "line": 414,
           "definitions": [
             "lawMultiplySmallValid",
             "lawMultiplyValid",
@@ -30915,7 +31000,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 387,
+          "line": 433,
           "definitions": [
             "assetValues",
             "decimalsValues",
@@ -30925,6 +31010,7 @@
             "expectedProgramValues",
             "factorValues",
             "scalarGrossValues",
+            "scalarAwardValues",
             "grossValues",
             "mintBytesValues",
             "nValues",
@@ -30937,11 +31023,11 @@
       "references": [
         {
           "target": "../contracts/evmEscrow.md",
-          "line": 341
+          "line": 387
         },
         {
           "target": "./payment.md",
-          "line": 352
+          "line": 398
         }
       ]
     },
@@ -32538,7 +32624,7 @@
     },
     {
       "path": "spec/settlement/octoberImport.md",
-      "sha256": "178892338245118b91d7a4dad002d6ac0107ca720f3223b6a9958188175bbb98",
+      "sha256": "bbd067b31fedb6cf769005f88bd7750192daba37a5d4deaf30abdc279598d8d5",
       "module": "settlement__octoberImport",
       "stories": [
         {
@@ -32572,7 +32658,7 @@
         },
         {
           "heading": "Story: Write each reviewed October proposal once / An apply run writes only under the reviewed digest, current main and the production lock",
-          "line": 75,
+          "line": 76,
           "definitions": [
             "entryFor",
             "eligibleNow",
@@ -32590,7 +32676,7 @@
         },
         {
           "heading": "Story: Write each reviewed October proposal once / A proposal already written is never added to or replaced",
-          "line": 118,
+          "line": 119,
           "definitions": [
             "canMonthlyPropose",
             "monthlyPropose",
@@ -32605,7 +32691,7 @@
         },
         {
           "heading": "Story: Write each reviewed October proposal once / Imports, kept workflow proposals, withheld recipients and replays are reachable",
-          "line": 149,
+          "line": 150,
           "definitions": [
             "sometimesImported",
             "sometimesWorkflowProposalKept",
@@ -32634,7 +32720,7 @@
         },
         {
           "target": "./payoutExclusions.md",
-          "line": 81
+          "line": 82
         }
       ]
     },
@@ -33414,7 +33500,7 @@
     },
     {
       "path": "spec/settlement/privateAward.md",
-      "sha256": "ab19cc107660c984e0b6104c168368f9b8f36b738d85eec820c712e067f545e7",
+      "sha256": "b09483fee48541ff40281b1a08b4a528ff3606577ada0d2ef4565ecbcebb2959",
       "module": "settlement__privateAward",
       "stories": [
         {
@@ -33560,7 +33646,7 @@
         },
         {
           "heading": "Story: Show exact amounts and notify every party / Award and payment progress notify the reporter, current maintainers and financial approvers",
-          "line": 346,
+          "line": 349,
           "definitions": [
             "AwardNotice",
             "noticeCode",
@@ -33577,7 +33663,7 @@
         },
         {
           "heading": "Story: Show exact amounts and notify every party / Simulation samples",
-          "line": 394,
+          "line": 397,
           "definitions": [
             "awardTerms",
             "idValues",
@@ -33672,6 +33758,10 @@
         {
           "target": "../operations/notifications.md",
           "line": 11
+        },
+        {
+          "target": "../security/bounty.md",
+          "line": 304
         }
       ]
     },

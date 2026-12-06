@@ -10,8 +10,16 @@ function declaredByteLength(response: Response): number | undefined {
 }
 
 export async function readText(origin: string, pathname: string, maxBytes: number): Promise<string> {
-  const response = await fetch(new URL(pathname, origin), { headers: { accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
-  if (!response.ok) throw new Error(`${pathname} answered ${String(response.status)}`);
+  const baseOrigin = new URL(origin).origin;
+  const target = new URL(pathname, baseOrigin);
+  if (target.origin !== baseOrigin) {
+    throw new Error(`${pathname} escapes origin ${baseOrigin}`);
+  }
+  const response = await fetch(target, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error(`${pathname} answered ${String(response.status)}`);
+  }
   const tooLarge = () => new Error(`${pathname} is larger than ${String(maxBytes)} bytes`);
   const declared = declaredByteLength(response);
   if (declared !== undefined && declared > maxBytes) {

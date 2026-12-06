@@ -28,7 +28,6 @@ export type PendingApplicationProps = {
   onAccountLost: (message: string) => void;
 };
 
-/** One saved application: create or publish it, or cancel it after an explicit confirm. */
 export function PendingApplication({ runtime, application, actorId, onAccountLost }: PendingApplicationProps) {
   const [publication, setPublication] = useState<Publication>({ status: "idle" });
   const [confirmation, sendConfirmation] = useConfirmation();
@@ -142,7 +141,6 @@ function AccountApplications({ runtime, actorId }: { runtime: PageRuntime; actor
   );
 }
 
-/** The signed-in account's saved applications, kept available apart from any inventory of existing projects. */
 export function PendingApplications({ runtime }: { runtime: PageRuntime }) {
   const view = useSession(runtime)?.view;
   return view?.status === "signedIn" ? <AccountApplications key={view.session.githubId} runtime={runtime} actorId={view.session.githubId} /> : null;

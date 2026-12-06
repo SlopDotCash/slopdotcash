@@ -1,0 +1,228 @@
+// spec/operations/escrowQualification.md, "Story: Keep previously approved scope and evidence exceptions attached to their specific controls"; spec/operations/upgradeVerification.md, "Story: Qualify an executed EVM upgrade from finalized evidence without signing"; spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { repoRoot } from "@repo/platform/testing/paths"
+import { assetActionAuthorized, assetFlowQualified, solanaUpgradeQualified, tokenAdmitted } from "../gen/operations__escrowQualification.effect.vibe"
+import { passingEvidence } from "../gen/operations__upgradeVerification.effect.vibe"
+import { createLedger, loadLedger, recordEntry } from "../src/qualification/escrow/ledger.vibe"
+import type { Registry } from "../src/qualification/escrow/registry.ts"
+import { exclusiveReportWriter, openUpgradeVerifier, writeExclusiveReport } from "../src/qualification/escrow/upgradeVerification.vibe"
+import { migrationLedger, monotonicPrefixAfter } from "../src/release/publish/migrations.vibe"
+
+const Services = Layer.mergeAll(NodeServices.layer, webCrypto)
+
+const zeroAddress = `0x${"0".repeat(40)}`
+const zeroHash = "0".repeat(64)
+const emptyRegistry: Registry = {
+  evm: [{
+    network: "Base",
+    sourceCommit: "0".repeat(40),
+    factory: zeroAddress,
+    proxyCodeSha256: zeroHash,
+    vaultImplementation: zeroAddress,
+    vaultImplementationCodeSha256: zeroHash,
+    factoryImplementation: zeroAddress,
+    factoryImplementationCodeSha256: zeroHash,
+    authority: zeroAddress,
+  }],
+  solana: [],
+}
+
+layer(Services, { excludeTestServices: true })((it) => {
+  it.effect('Escrow qualification keeps Token-2022 admission, action authorization, and Solana historical upgrade exceptions attached to their exact controls (spec/operations/escrowQualification.md, "Story: Keep previously approved scope and evidence exceptions attached to their specific controls")', () => effect {
+    const fs = try FileSystem.FileSystem
+    const files = try Path.Path
+    const dir = try fs.makeTempDirectoryScoped({ prefix: "slop-escrow-exceptions-" })
+    const ledgerPath = files.join(dir, "ledger.json")
+    try createLedger(ledgerPath)
+
+    const admittedMint = {
+      kind: "Token2022" as const,
+      mintBytes: 512,
+      mintAuthority: false,
+      freezeAuthority: false,
+      pointerAuthority: false,
+      updateAuthority: false,
+      selfHosted: true,
+      mintExtensions: ["MetadataPointer", "TokenMetadata"],
+      accountExtensions: ["ImmutableOwner"],
+    }
+    const completeFlow = { created: true, deposited: true, refunded: true, reserved: true, paid: true, claimed: true, accounted: true, conversionInspected: true }
+
+    const mintAdmitted = tokenAdmitted(admittedMint)
+    const hookRefused = tokenAdmitted({ ...admittedMint, mintExtensions: ["TransferHook"] })
+    const freezeRefused = tokenAdmitted({ ...admittedMint, freezeAuthority: true })
+    const token2022NeedsConversion = assetFlowQualified(admittedMint, { ...completeFlow, conversionInspected: false })
+    const token2022Qualified = assetFlowQualified(admittedMint, completeFlow)
+    const unreviewedRefused = assetActionAuthorized(admittedMint, completeFlow, false, true)
+    const unauthorizedRefused = assetActionAuthorized(admittedMint, completeFlow, true, false)
+    const fullyAuthorized = assetActionAuthorized(admittedMint, completeFlow, true, true)
+
+    const badUpgrade = { deterministicPinnedBuild: true, exactOnChainBytes: false, publicTestnet: true, ownerAuthorized: true }
+    const goodUpgrade = { deterministicPinnedBuild: true, exactOnChainBytes: true, publicTestnet: true, ownerAuthorized: true }
+    const upgradeChecks = [solanaUpgradeQualified(badUpgrade), solanaUpgradeQualified(goodUpgrade)]
+
+    const loaded0 = try loadLedger(ledgerPath, emptyRegistry)
+    const badProgramUpgrade = try exit(recordEntry(loaded0, { type: "recordHistoricalSolana", prior: "ProgramUpgrade", upgrade: badUpgrade }, "RepositoryOwner", {}))
+    try recordEntry(loaded0, { type: "recordHistoricalSolana", prior: "ControlsRelease", upgrade: goodUpgrade }, "RepositoryOwner", {})
+    const loaded1 = try loadLedger(ledgerPath, emptyRegistry)
+    try recordEntry(loaded1, { type: "recordHistoricalSolana", prior: "ProgramUpgrade", upgrade: goodUpgrade }, "RepositoryOwner", {})
+    const loaded2 = try loadLedger(ledgerPath, emptyRegistry)
+    try recordEntry(loaded2, { type: "recordHistoricalSolana", prior: "GasTopUp", upgrade: goodUpgrade }, "RepositoryOwner", {})
+    const loaded3 = try loadLedger(ledgerPath, emptyRegistry)
+    const duplicateHistorical = try exit(recordEntry(loaded3, { type: "recordHistoricalSolana", prior: "GasTopUp", upgrade: goodUpgrade }, "RepositoryOwner", {}))
+
+    assert.deepStrictEqual({
+      mintAdmitted,
+      hookRefused,
+      freezeRefused,
+      token2022NeedsConversion,
+      token2022Qualified,
+      unreviewedRefused,
+      unauthorizedRefused,
+      fullyAuthorized,
+      upgradeChecks,
+      badProgramUpgradeRejected: Exit.isFailure(badProgramUpgrade),
+      duplicateHistoricalRejected: Exit.isFailure(duplicateHistorical),
+      historicalSolana: loaded3.state.historicalSolana,
+      signedTransactions: loaded3.state.transactions.length,
+      spentGas: loaded3.state.spent,
+    }, {
+      mintAdmitted: true,
+      hookRefused: false,
+      freezeRefused: false,
+      token2022NeedsConversion: false,
+      token2022Qualified: true,
+      unreviewedRefused: false,
+      unauthorizedRefused: false,
+      fullyAuthorized: true,
+      upgradeChecks: [false, true],
+      badProgramUpgradeRejected: true,
+      duplicateHistoricalRejected: true,
+      historicalSolana: ["ControlsRelease", "ProgramUpgrade", "GasTopUp"],
+      signedTransactions: 0,
+      spentGas: 0,
+    })
+  })
+
+  it.effect('EVM upgrade verification forwards only read-only RPCs, refuses signing before the network, and writes one new report only on exact preservation (spec/operations/upgradeVerification.md, "Story: Qualify an executed EVM upgrade from finalized evidence without signing")', () => effect {
+    const fs = try FileSystem.FileSystem
+    const files = try Path.Path
+    const dir = try fs.makeTempDirectoryScoped({ prefix: "slop-upgrade-verify-story-" })
+    const reportPath = files.join(dir, "verified.json")
+    const forwarded: string[] = []
+
+    const verifier = try openUpgradeVerifier({
+      rpc: {
+        call: (method) => sync(() => {
+          forwarded.push(method)
+          return "0x1"
+        }),
+      },
+      writer: try exclusiveReportWriter(reportPath),
+    })
+    try verifier.requestJsonRpc("eth_chainId")
+    try verifier.requestJsonRpc("eth_getBlockByNumber")
+    try verifier.requestJsonRpc("eth_getStorageAt")
+    const verified = try verifier.send({ type: "conclude", evidence: passingEvidence })
+    const reportExists = try fs.exists(reportPath)
+    const overwriteRefused = try exit(writeExclusiveReport(reportPath, { tampered: true }))
+
+    const signingForwarded: string[] = []
+    const signingVerifier = try openUpgradeVerifier({
+      rpc: {
+        call: (method) => sync(() => {
+          signingForwarded.push(method)
+          return "0x1"
+        }),
+      },
+    })
+    const protoRefused = try exit(signingVerifier.requestJsonRpc("toString"))
+    const sendRefused = try exit(signingVerifier.requestJsonRpc("eth_sendRawTransaction"))
+    const afterJsonRpcRefusal = try signingVerifier.state()
+    const recordedSignRefusal = try signingVerifier.send({ type: "request", method: "SendRawTransaction" })
+
+    const badReportPath = files.join(dir, "unqualified.json")
+    const badVerifier = try openUpgradeVerifier({
+      writer: try exclusiveReportWriter(badReportPath),
+    })
+    const refused = try badVerifier.send({ type: "conclude", evidence: { ...passingEvidence, laterActivity: "UnqualifiedActivity" } })
+    const badReportExists = try fs.exists(badReportPath)
+
+    const collisionVerifier = try openUpgradeVerifier({
+      writer: try exclusiveReportWriter(reportPath),
+    })
+    const collisionConclude = try exit(collisionVerifier.send({ type: "conclude", evidence: passingEvidence }))
+    const collisionState = try collisionVerifier.state()
+
+    assert.deepStrictEqual({
+      forwarded,
+      verifiedPhase: verified.phase,
+      verifiedReports: verified.reports,
+      reportExists,
+      overwriteRefused: Exit.isFailure(overwriteRefused),
+      protoRefused: Exit.isFailure(protoRefused),
+      sendRefused: Exit.isFailure(sendRefused),
+      signingForwarded,
+      afterJsonRpcRefusalPhase: afterJsonRpcRefusal.phase,
+      recordedSignRefusalPhase: recordedSignRefusal.phase,
+      refusedRequests: recordedSignRefusal.refusedRequests,
+      badPhase: refused.phase,
+      badReportExists,
+      collisionFailed: Exit.isFailure(collisionConclude),
+      collisionPhaseUnchanged: collisionState.phase,
+    }, {
+      forwarded: ["ChainIdRead", "BlockRead", "StorageRead"],
+      verifiedPhase: "Verified",
+      verifiedReports: 1,
+      reportExists: true,
+      overwriteRefused: true,
+      protoRefused: true,
+      sendRefused: true,
+      signingForwarded: [],
+      afterJsonRpcRefusalPhase: "Verifying",
+      recordedSignRefusalPhase: "VerificationRefused",
+      refusedRequests: 1,
+      badPhase: "VerificationRefused",
+      badReportExists: false,
+      collisionFailed: true,
+      collisionPhaseUnchanged: "Verifying",
+    })
+  })
+
+  it.effect('Migration ledger accepts the repository ledger and refuses newly appended duplicate numeric prefixes past the shipped baseline (spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled")', () => effect {
+    const fs = try FileSystem.FileSystem
+    const files = try Path.Path
+    const live = try migrationLedger(repoRoot)
+    const tempRoot = try fs.makeTempDirectoryScoped({ prefix: "slop-migration-ledger-" })
+    const tempMigrations = files.join(tempRoot, "migrations")
+    try fs.copy(files.join(repoRoot, "migrations"), tempMigrations)
+    const dupShippedPrefix = String(monotonicPrefixAfter + 1).padStart(4, "0")
+    try fs.writeFileString(files.join(tempMigrations, `${dupShippedPrefix}_duplicate_shipped.sql`), "SELECT 0;\n")
+    const shippedDuplicateRejected = try exit(migrationLedger(tempRoot))
+    try fs.remove(files.join(tempMigrations, `${dupShippedPrefix}_duplicate_shipped.sql`))
+
+    const nextPrefix = String(Number(live.at(-1)?.slice(0, 4)) + 1).padStart(4, "0")
+    try fs.writeFileString(files.join(tempMigrations, `${nextPrefix}_unique_append.sql`), "SELECT 1;\n")
+    const withOneAppend = try migrationLedger(tempRoot)
+    try fs.writeFileString(files.join(tempMigrations, `${nextPrefix}_duplicate_append.sql`), "SELECT 2;\n")
+    const duplicateRejected = try exit(migrationLedger(tempRoot))
+
+    assert.deepStrictEqual({
+      monotonicPrefixAfter,
+      liveCountAtLeast187: live.length >= 187,
+      shippedDuplicateRejected: Exit.isFailure(shippedDuplicateRejected),
+      oneAppendCount: withOneAppend.length - live.length,
+      duplicateRejected: Exit.isFailure(duplicateRejected),
+    }, {
+      monotonicPrefixAfter: 222,
+      liveCountAtLeast187: true,
+      shippedDuplicateRejected: true,
+      oneAppendCount: 1,
+      duplicateRejected: true,
+    })
+    assert.ok(Exit.isFailure(shippedDuplicateRejected) && String(Cause.squash(shippedDuplicateRejected.cause)).includes(`duplicates numeric prefix ${dupShippedPrefix}`))
+    assert.ok(Exit.isFailure(duplicateRejected) && String(Cause.squash(duplicateRejected.cause)).includes(`duplicates numeric prefix ${nextPrefix}`))
+  })
+})

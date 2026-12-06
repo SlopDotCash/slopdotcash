@@ -13,16 +13,11 @@ export type SubmissionList =
 
 export type SubmissionsPanelProps = {
   list: SubmissionList;
-  /** The reporter's cases, which name each report's next step and award. */
   cases: ReadonlyArray<CaseSummary>;
-  /** The report a link points at, shown first even when it was abandoned. */
   focusId: string | null;
-  /** The code GitHub's authorization callback returned, when it failed. */
   grantError: string | null;
-  /** Whether a report is shown under the current filter, given its case. */
   shows?: (record: CaseSummary | undefined) => boolean;
   onRefresh: () => void;
-  /** One report, as `SubmissionEntry` shows it: its row and, when open, what lies below it. */
   entry: (submission: SubmissionView, caseRecord: CaseSummary | undefined, focused: boolean) => ReactNode;
   controls?: ReactNode;
   caseRows?: ReactNode;
@@ -40,7 +35,6 @@ function Refresh({ label, onRefresh }: { label: string; onRefresh: () => void })
 
 const everyReport = () => true;
 
-/** `#security-submissions`: the private reports, the linked one first, then those that need the viewer, then the cases no report shows, all in one list. */
 export function SubmissionsPanel({ list, cases, focusId, grantError, shows = everyReport, onRefresh, entry, controls, caseRows, hasCaseRows = false, empty = null }: SubmissionsPanelProps) {
   if (list.status === "loading") return <Skeleton shape="list" count={2} label="Loading private reports" />;
   if (list.status === "failed")

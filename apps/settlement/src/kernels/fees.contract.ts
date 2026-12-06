@@ -1,9 +1,9 @@
-// spec/settlement/money.md, "Each fee rate is named once"; spec/settlement/money.md, "Full-width ordinary and private fee calculations conserve every base unit"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"
+// spec/settlement/money.md, "Each fee rate is named once"; spec/settlement/money.md, "Full-width ordinary and private fee calculations conserve every base unit"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/settlement/money.md, "A security fee charged on top rounds up and leaves the whole award to the researcher"
 import { Arbitrary, Schema } from "effect";
 import { contract } from "vibestack/testing";
-import { ordinaryFeeAmount, ordinaryNetAmount, privateFeeAmount, privateResearcherAmount } from "../../gen/settlement__money.ts";
+import { ordinaryFeeAmount, ordinaryNetAmount, privateFeeAmount, privateResearcherAmount, securityFeeOnTopAmount, sponsoredReservedAmount } from "../../gen/settlement__money.ts";
 import { fromAmount, MAX_BASE_UNITS, toAmount } from "./amounts.ts";
-import { bountyFeeBase, bountyResearcherBase, ordinaryFeeBase, ordinaryNetBase, payoutAmountsAccepted } from "./fees.ts";
+import { bountyFeeBase, bountyResearcherBase, onTopFeeAccepted, ordinaryFeeBase, ordinaryNetBase, payoutAmountsAccepted, securityFeeOnTopBase, sponsoredReservedBase } from "./fees.ts";
 
 const gross = Schema.BigInt.check(Schema.isBetweenBigInt({ minimum: 0n, maximum: MAX_BASE_UNITS }));
 
@@ -41,6 +41,28 @@ export const bountySplitMatchesTheFullWidthRule = contract({
     && fee === fromAmount(privateFeeAmount(toAmount(value)))
     && researcher === fromAmount(privateResearcherAmount(toAmount(value)))
     && payoutAmountsAccepted(value, fee, researcher, true, MAX_BASE_UNITS),
+});
+
+const award = Schema.BigInt.check(Schema.isBetweenBigInt({ minimum: 1n, maximum: MAX_BASE_UNITS }));
+
+const onTop = (value: bigint) => ({ fee: securityFeeOnTopBase(value), reserved: sponsoredReservedBase(value) });
+
+export const onTopFeeMatchesTheFullWidthRule = contract({
+  input: award,
+  run: onTop,
+  invariant: (value, { fee, reserved }) =>
+    reserved - fee === value
+    && fee === fromAmount(securityFeeOnTopAmount(toAmount(value)))
+    && reserved === fromAmount(sponsoredReservedAmount(toAmount(value)))
+    && onTopFeeAccepted(reserved, fee),
+});
+
+const deployedSponsoredFee = (value: bigint) => (value / 20n) * 3n + ((value % 20n) * 3n + 19n) / 20n;
+
+export const onTopFeeMatchesTheDeployedEscrow = contract({
+  input: award,
+  run: securityFeeOnTopBase,
+  invariant: (value, fee) => fee === deployedSponsoredFee(value),
 });
 
 export const baseUnitsSurviveLimbs = contract({ input: gross, run: toAmount, inverse: fromAmount });

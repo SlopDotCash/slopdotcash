@@ -17,7 +17,7 @@ function objectOf(value: unknown): Readonly<Record<string, unknown>> | undefined
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Readonly<Record<string, unknown>>) : undefined;
 }
 
-/** The listed names of the projects each verified steward maintains, by GitHub node id. @throws {never} */
+/** @throws {never} */
 export function stewardsOf(projects: ReadonlyArray<RegistryProject>): ReadonlyMap<string, ReadonlyArray<string>> {
   const stewards = new Map<string, string[]>();
   for (const project of projects) {
@@ -29,7 +29,7 @@ export function stewardsOf(projects: ReadonlyArray<RegistryProject>): ReadonlyMa
   return stewards;
 }
 
-/** Everyone with a recorded pull request and every public member, once each by id, in login order. @throws {never} */
+/** @throws {never} */
 export function listedPeople(census: ProfileIndex | undefined, members: ReadonlyArray<Person> | undefined): ReadonlyArray<ListedPerson> {
   const byId = new Map<string, ListedPerson>();
   for (const person of census?.people ?? []) byId.set(person.id, { id: person.id, login: person.login, merged: profileCounts(person).merged });

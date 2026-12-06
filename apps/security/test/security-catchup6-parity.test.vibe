@@ -184,7 +184,7 @@ effect function same(actual: unknown, expected: unknown) {
 }
 
 layer(Started, { excludeTestServices: true, timeout: "120 seconds" })("security parity features", (it) => {
-  it.effect("Security read keys manage personal Bearer read access on cases and submissions only", () => effect {
+  it.effect('Security read keys manage personal Bearer read access on cases and submissions only (spec/security/privacy.md, "Story: Read my own Inbox from a script with a personal read key"; spec/security/privacy.md, "A read key reads only what its account reads, on two GET routes, and nothing else")', () => effect {
     const parity = try Parity
     const initial = try call(parity, "GET", "/api/v1/security-read-key", { actor: maintainer })
     const created = try call(parity, "POST", "/api/v1/security-read-key", { actor: maintainer, body: {} })
@@ -200,23 +200,33 @@ layer(Started, { excludeTestServices: true, timeout: "120 seconds" })("security 
     const subsRead = try call(parity, "GET", "/api/v1/security-submissions", { bearer: createdBody.secret })
     const writeBlocked = try call(parity, "POST", "/api/v1/security-cases", { bearer: createdBody.secret, body: { mode: "import", projectId: project } })
     const mintBlocked = try call(parity, "POST", "/api/v1/security-read-key", { bearer: createdBody.secret, body: {} })
+    const deeperBlocked = try call(parity, "GET", "/api/v1/security-cases/case-1/extra", { bearer: createdBody.secret })
     const afterUse = try call(parity, "GET", "/api/v1/security-read-key", { actor: maintainer })
     const afterUseBody = afterUse.body as { readonly key: { readonly lastUsedAt: string | null } | null }
     try same(
-      { cases: casesRead.status, lowerCaseScheme: lowerCaseScheme.status, subs: subsRead.status, writeBlocked: writeBlocked.status, mintBlocked: mintBlocked.status, used: afterUseBody.key?.lastUsedAt !== null },
-      { cases: 200, lowerCaseScheme: 200, subs: 200, writeBlocked: 401, mintBlocked: 401, used: true },
+      { cases: casesRead.status, lowerCaseScheme: lowerCaseScheme.status, subs: subsRead.status, writeBlocked: writeBlocked.status, mintBlocked: mintBlocked.status, deeperBlocked: deeperBlocked.status, used: afterUseBody.key?.lastUsedAt !== null },
+      { cases: 200, lowerCaseScheme: 200, subs: 200, writeBlocked: 401, mintBlocked: 401, deeperBlocked: 404, used: true },
+    )
+
+    const rotated = try call(parity, "POST", "/api/v1/security-read-key", { actor: maintainer, body: {} })
+    const rotatedBody = rotated.body as { readonly secret: string }
+    const oldAfterRotate = try call(parity, "GET", "/api/v1/security-cases", { bearer: createdBody.secret })
+    const newAfterRotate = try call(parity, "GET", "/api/v1/security-cases", { bearer: rotatedBody.secret })
+    try same(
+      { rotatedStatus: rotated.status, oldAfterRotate: oldAfterRotate.status, newAfterRotate: newAfterRotate.status },
+      { rotatedStatus: 201, oldAfterRotate: 401, newAfterRotate: 200 },
     )
 
     const revoked = try call(parity, "DELETE", "/api/v1/security-read-key", { actor: maintainer })
-    const afterRevoke = try call(parity, "GET", "/api/v1/security-cases", { bearer: createdBody.secret })
-    const afterRevokeLowerCase = try call(parity, "GET", "/api/v1/security-cases", { bearer: createdBody.secret, scheme: "bearer" })
+    const afterRevoke = try call(parity, "GET", "/api/v1/security-cases", { bearer: rotatedBody.secret })
+    const afterRevokeLowerCase = try call(parity, "GET", "/api/v1/security-cases", { bearer: rotatedBody.secret, scheme: "bearer" })
     try same(
       { revoked: [revoked.status, revoked.body], afterRevoke: afterRevoke.status, afterRevokeLowerCase: afterRevokeLowerCase.status },
       { revoked: [200, { key: null }], afterRevoke: 401, afterRevokeLowerCase: 401 },
     )
   })
 
-  it.effect("Operator security queue imports GitHub advisories with state sync, sends weekly reminders, and retries analyses", () => effect {
+  it.effect('Operator security queue imports GitHub advisories with state sync, sends weekly reminders, and retries analyses (spec/security/cases.md, "Story: Import reports filed straight on GitHub without a maintainer pressing import"; spec/security/cases.md, "The queue job imports GitHub reports of active security programs only, five programs a run"; spec/security/reportNotices.md, "Story: Remind a program\'s reviewers of reports left waiting"; spec/security/reportNotices.md, "Each ISO week a project with reports undecided 7+ days sends its reviewers one Inbox notice")', () => effect {
     const parity = try Parity
     const ghsa = try orDie(Effect.try(() => parity.github.world.addAdvisory("slop-test/intake", {
       author: `member-${reporter}`,

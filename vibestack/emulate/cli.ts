@@ -10,6 +10,12 @@ import {
   saveManifest,
   upsertManifestEntry,
 } from "./registry.ts";
+import { tryParseJsonHeuristic } from "./server.ts";
+import {
+  listEmulatorProcesses,
+  startEmulators,
+  stopEmulators,
+} from "./runtime.ts";
 import {
   captureExchange,
   type CapturedExchange,
@@ -44,7 +50,16 @@ Commands:
       Perform an opt-in live HTTP request, strictly redact all secrets, and write a contract capture.
 
   verify --service <name> --capture <file|dir> --emulator-url <url> [--path <path>] [--method <m>] [--header K:V]... [--body JSON] [--allow-extra-keys] [--manifest <path>] [--json]
-      Compare a local emulator response against one or a directory of redacted real-API captures; stamps verified + contractHash on pass.`;
+      Compare a local emulator response against one or a directory of redacted real-API captures; stamps verified + contractHash on pass.
+
+  start [service] [--service <name>] [--manifest <path>] [--timeout <ms>] [--json]
+      Start one registered emulator (or all emulators with startCommand) and wait for readiness; tracked under .spec-cache/emulate/.
+
+  stop [service] [--service <name>] [--timeout <ms>] [--json]
+      Stop one running emulator (or all tracked emulators) cleanly.
+
+  ps [service] [--service <name>] [--json]
+      List running emulators tracked under .spec-cache/emulate/ and prune stale PID files.`;
 
 class CliUsageError extends Error {
   constructor(message: string) {
@@ -71,6 +86,7 @@ const VALUE_FLAGS = new Set([
   "path",
   "manifest",
   "ignore-key",
+  "timeout",
 ]);
 
 const BOOLEAN_FLAGS = new Set([
@@ -154,17 +170,8 @@ function parseHeaderFlags(rawHeaders: readonly string[]): Record<string, string>
 }
 
 function parseBodyFlag(raw: string | undefined): unknown {
-  if (raw === undefined) return undefined;
-  const trimmed = raw.trim();
-  if (trimmed === "") return undefined;
-  if (trimmed.startsWith("{") || trimmed.startsWith("[") || trimmed === "null" || trimmed === "true" || trimmed === "false") {
-    try {
-      return JSON.parse(trimmed) as unknown;
-    } catch {
-      return raw;
-    }
-  }
-  return raw;
+  if (raw === undefined || raw.trim() === "") return undefined;
+  return tryParseJsonHeuristic(raw, { primitives: true });
 }
 
 function sanitizeFilenameSegment(input: string): string {
@@ -306,33 +313,41 @@ async function runVerifySubcommand(
   const allOk = runs.every((r) => r.parity.ok);
   const latestVerifiedAt = runs[runs.length - 1]!.parity.verifiedAt;
   let stampedEntry: EmulatorEntry | undefined;
+  let manifestWarning: string | undefined;
 
   if (allOk) {
     const manifest = loadManifest(resolvedRoot, manifestPath);
     const existing = manifest.entries.find((e) => e.service === service);
     const files = existing?.files ?? [];
-    const contractHash = computeContractHash(resolvedRoot, files);
-    const newEndpoints = runs.map((r) => `${r.method} ${r.requestPath.split("?")[0]}`);
-    const endpoints = [...new Set([...(existing?.verifiedEndpoints ?? []), ...newEndpoints])].sort();
-    const defaultCapturesDir = path
-      .relative(resolvedRoot, isDir ? captureAbs : path.dirname(captureAbs))
-      .split(path.sep)
-      .join("/");
-    stampedEntry = {
-      service,
-      kind: existing?.kind ?? "http",
-      provider: existing?.provider ?? "vibestack-custom",
-      baseUrlEnv: existing?.baseUrlEnv ?? envNameForService(service),
-      ...(existing?.docsUrl ? { docsUrl: existing.docsUrl } : {}),
-      files,
-      status: "verified",
-      contractHash,
-      verifiedAt: latestVerifiedAt,
-      verifiedEndpoints: endpoints,
-      ...(existing?.capturesDir ? { capturesDir: existing.capturesDir } : { capturesDir: defaultCapturesDir }),
-      ...(existing?.notes ? { notes: existing.notes } : {}),
-    };
-    saveManifest(resolvedRoot, upsertManifestEntry(manifest, stampedEntry), manifestPath);
+    if (files.length === 0) {
+      manifestWarning = `not stamped verified in ${manifestPath}: emulator entry "${service}" has no tracked files; register its source files in entries[].files first`;
+    } else {
+      const contractHash = computeContractHash(resolvedRoot, files);
+      const newEndpoints = runs.map((r) => `${r.method} ${r.requestPath.split("?")[0]}`);
+      const endpoints = [...new Set([...(existing?.verifiedEndpoints ?? []), ...newEndpoints])].sort();
+      const defaultCapturesDir = path
+        .relative(resolvedRoot, isDir ? captureAbs : path.dirname(captureAbs))
+        .split(path.sep)
+        .join("/");
+      stampedEntry = {
+        service,
+        kind: existing?.kind ?? "http",
+        provider: existing?.provider ?? "vibestack-custom",
+        baseUrlEnv: existing?.baseUrlEnv ?? envNameForService(service),
+        ...(existing?.docsUrl ? { docsUrl: existing.docsUrl } : {}),
+        files,
+        status: "verified",
+        contractHash,
+        verifiedAt: latestVerifiedAt,
+        verifiedEndpoints: endpoints,
+        ...(existing?.capturesDir ? { capturesDir: existing.capturesDir } : { capturesDir: defaultCapturesDir }),
+        ...(existing?.notes ? { notes: existing.notes } : {}),
+        ...(existing?.startCommand ? { startCommand: existing.startCommand } : {}),
+        ...(existing?.port !== undefined ? { port: existing.port } : {}),
+        ...(existing?.healthPath ? { healthPath: existing.healthPath } : {}),
+      };
+      saveManifest(resolvedRoot, upsertManifestEntry(manifest, stampedEntry), manifestPath);
+    }
   }
 
   if (!isDir) {
@@ -348,6 +363,7 @@ async function runVerifySubcommand(
             verifiedAt: single.parity.verifiedAt,
             issues: single.parity.issues,
             ...(stampedEntry ? { manifestEntry: stampedEntry } : {}),
+            ...(manifestWarning ? { warning: manifestWarning } : {}),
           },
           null,
           2,
@@ -355,7 +371,11 @@ async function runVerifySubcommand(
       );
     } else if (single.parity.ok) {
       out(`✓ Verified ${service} (${single.method} ${single.requestPath}) against ${captureFlag}`);
-      out(`  stamped verified in ${manifestPath} (contractHash: ${stampedEntry!.contractHash.slice(0, 12)}…)`);
+      if (stampedEntry) {
+        out(`  stamped verified in ${manifestPath} (contractHash: ${stampedEntry.contractHash.slice(0, 12)}…)`);
+      } else if (manifestWarning) {
+        out(`  note: ${manifestWarning}`);
+      }
     } else {
       out(`✗ Parity mismatch for ${service} (${single.method} ${single.requestPath}):`);
       for (const issue of single.parity.issues) {
@@ -384,6 +404,7 @@ async function runVerifySubcommand(
           })),
           issues: allIssues,
           ...(stampedEntry ? { manifestEntry: stampedEntry } : {}),
+          ...(manifestWarning ? { warning: manifestWarning } : {}),
         },
         null,
         2,
@@ -401,9 +422,13 @@ async function runVerifySubcommand(
       }
     }
     if (allOk) {
-      out(
-        `  stamped verified in ${manifestPath} (${runs.length} captures, contractHash: ${stampedEntry!.contractHash.slice(0, 12)}…)`,
-      );
+      if (stampedEntry) {
+        out(
+          `  stamped verified in ${manifestPath} (${runs.length} captures, contractHash: ${stampedEntry.contractHash.slice(0, 12)}…)`,
+        );
+      } else if (manifestWarning) {
+        out(`  note: ${manifestWarning}`);
+      }
     }
   }
   return allOk ? 0 : 1;
@@ -559,8 +584,80 @@ export async function runEmulateCommand(
     if (subcommand === "verify") {
       return await runVerifySubcommand(parsed, resolvedRoot, manifestPath, json, out, io?.fetchImpl);
     }
+
+    if (subcommand === "start" || subcommand === "stop") {
+      const service = getFlag(parsed, "service") ?? parsed.positionals[0];
+      const timeoutRaw = getFlag(parsed, "timeout");
+      let timeoutMs: number | undefined;
+      if (timeoutRaw !== undefined) {
+        const parsedTimeout = Number.parseInt(timeoutRaw, 10);
+        if (!Number.isFinite(parsedTimeout) || parsedTimeout <= 0) {
+          throw new CliUsageError(`--timeout must be a positive integer (got ${timeoutRaw})`);
+        }
+        timeoutMs = parsedTimeout;
+      }
+      if (subcommand === "start") {
+        const started = await startEmulators(resolvedRoot, {
+          service,
+          manifestPath,
+          timeoutMs,
+          fetchImpl: io?.fetchImpl,
+        });
+        if (json) {
+          out(JSON.stringify({ ok: true, started }, null, 2));
+        } else {
+          for (const proc of started) {
+            const verb = proc.alreadyRunning ? "Already running" : "Started";
+            const where = proc.url ? ` at ${proc.url}` : "";
+            out(`✓ ${verb} ${proc.service} (pid ${proc.pid}${where}) [${proc.baseUrlEnv}]`);
+          }
+        }
+        return 0;
+      }
+      const stopped = await stopEmulators(resolvedRoot, { service, timeoutMs });
+      if (json) {
+        out(JSON.stringify({ ok: true, stopped }, null, 2));
+      } else if (stopped.length === 0) {
+        out("No running emulators to stop.");
+      } else {
+        for (const item of stopped) {
+          if (item.wasRunning) out(`✓ Stopped ${item.service} (pid ${item.pid})`);
+          else if (item.stopped) out(`- Cleaned stale state for ${item.service}`);
+          else out(`- ${item.service} is not running`);
+        }
+      }
+      return 0;
+    }
+
+    if (subcommand === "ps") {
+      const service = getFlag(parsed, "service") ?? parsed.positionals[0];
+      const status = await listEmulatorProcesses(resolvedRoot, { service, fetchImpl: io?.fetchImpl });
+      if (json) {
+        out(
+          JSON.stringify(
+            {
+              ok: true,
+              total: status.running.length,
+              running: status.running,
+              pruned: status.pruned,
+            },
+            null,
+            2,
+          ),
+        );
+      } else if (status.running.length === 0) {
+        out("No running emulators.");
+      } else {
+        for (const proc of status.running) {
+          const badge = proc.healthy ? "✓" : "!";
+          const where = proc.url ? ` ${proc.url}` : "";
+          out(`  ${badge} ${proc.service} (pid ${proc.pid}${where}) [${proc.baseUrlEnv}]`);
+        }
+      }
+      return 0;
+    }
   } catch (error) {
-    return fail(error, json);
+    return fail(error, json, error instanceof CliUsageError ? 2 : 1);
   }
 
   if (json) {

@@ -39,7 +39,7 @@ export function solanaTerms(deployment: FundingDeployment): SolanaVaultTerms | u
   return { program: programId, project: projectPda, owner: deployment.owner, mint: deployment.asset === SOLANA_NATIVE_ASSET ? null : deployment.asset, tokenProgram: null };
 }
 
-/** The operations a saved single-call plan could be, each to be verified against the vault before it is used. @throws {never} */
+/** @throws {never} */
 export function transferCandidates(plan: OwnerPlan | undefined): ReadonlyArray<SavedTransfer> {
   const call = plan?.kind === "evmDeposit" ? plan.call : plan?.kind === "evmCall" ? plan : undefined;
   if (call === undefined) return [];
@@ -62,7 +62,7 @@ export function sameBatch(saved: EvmBatchPlan, expected: EvmBatchPlan): boolean 
   );
 }
 
-/** The setting a saved plan asks for; the chain check verifies the plan against it before it counts. @throws {never} */
+/** @throws {never} */
 export function savedSetting(plan: OwnerPlan | undefined): MonthlySetting | undefined {
   if (plan?.kind === "solanaSetting" || plan?.kind === "evmSetting") return { cap: BigInt(plan.cap), enabled: plan.enabled };
   return plan?.kind === "evmCall" ? settingOf(`0x${plan.data.slice(10, 74)}`, `0x${plan.data.slice(74, 138)}`) : undefined;

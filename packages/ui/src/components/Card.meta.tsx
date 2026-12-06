@@ -16,11 +16,8 @@ export const meta: ComponentMeta<CardProps> = {
       </>
     ),
   },
-  // `asChild` needs an element to become, which no type can supply.
   examples: { AsChild: { asChild: true, children: <a href="#order-1042"><CardTitle>Order 1042</CardTitle></a> } },
   play: {
-    // spec/ui/controls.md, "The keyboard reaches a row of links in the order shown, and one navigation tab at most is current":
-    // the card is the link it becomes, reached once, with its title inside.
     AsChild: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
       const card = within(canvasElement).getByRole("link", { name: "Order 1042" });
       await userEvent.tab();

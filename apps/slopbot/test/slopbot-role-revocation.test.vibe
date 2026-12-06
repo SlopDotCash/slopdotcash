@@ -1,0 +1,265 @@
+// spec/slopbot/historicalImport.md, "The import needs an administrator, a deployed producer and registered accepted work before the API start"; spec/slopbot/assessmentInbox.md, "Denial clears the item and uncertain authority is retryable"; spec/slopbot/pointsDisputes.md, "Triage runs under an expiring lease and every outcome escalates to a moderator"
+import { assert, it } from "@effect/vitest"
+import { HttpRouter } from "effect/http"
+import { Request as WebRequest } from "miniflare"
+import { webCrypto } from "@repo/platform/crypto"
+import { d1, sql } from "@repo/platform/d1"
+import { type Actor, Caller, Unauthenticated } from "@repo/platform/http"
+import { Roles } from "@repo/platform/roles"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import { settableClock } from "@repo/platform/testing/clock"
+import { readMigrations } from "@repo/platform/testing/paths"
+import { noticePorts } from "@repo/operations/live"
+import { type ProjectView, Registry, RegistryManifests } from "@repo/ports/backend"
+import { pointsDisputeRoutes } from "../src/disputes/internalRoute.vibe"
+import { HistoricalValueImport, importRoutes } from "../src/import/routes.vibe"
+import { type AccessAnswer, RepositoryAccessReader } from "../src/value/inbox/access.vibe"
+import { assessmentRoutes } from "../src/value/inbox/routes.vibe"
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function webRequest(url: string, init: { readonly method: string; readonly headers?: Readonly<Record<string, string>>; readonly body?: string }) {
+  const req = try orDie(Effect.try(() => new WebRequest(url, init)))
+  return req as unknown as globalThis.Request
+}
+
+it.effect('Historical value import enforces live administrator role on every request and rejects demoted admins, forged admin headers, and cross-origin calls (spec/slopbot/historicalImport.md, "The import needs an administrator, a deployed producer and registered accepted work before the API start")', () => effect {
+  let admins = new Set<string>(["1001"])
+  let currentActor: Actor | undefined = { actorId: "actor-1001", githubId: "1001", login: "admin-user" }
+  let publishCalls = 0
+  const services = Layer.mergeAll(
+    Layer.succeed(Caller, {
+      current: () => currentActor === undefined ? Effect.fail(new Unauthenticated()) : Effect.succeed(currentActor),
+    }),
+    Layer.succeed(Roles, {
+      has: (githubId, role) => Effect.sync(() => role === "administrator" && admins.has(githubId)),
+      isTeam: (githubId) => Effect.sync(() => admins.has(githubId)),
+      snapshot: (role) => Effect.sync(() => role === "administrator" ? [...admins] : []),
+      ownerSession: () => Effect.succeed(undefined),
+    }),
+    Layer.succeed(HistoricalValueImport, {
+      configured: true,
+      publish: () => Effect.sync(() => {
+        publishCalls += 1
+        return {
+          recordDigest: "a".repeat(64),
+          sequence: publishCalls,
+        }
+      }),
+    }),
+  )
+  const web = HttpRouter.toWebHandler(
+    Layer.provideMerge(importRoutes as Layer.Layer<never, never, HttpRouter.HttpRouter>, services),
+    { disableLogger: true },
+  )
+  try ensuring(
+    effect {
+      const send = (origin: string, extra: Readonly<Record<string, string>> = {}) => effect {
+        const req = try webRequest("https://slop.cash/api/v1/slopbot/value-import", {
+          method: "POST",
+          headers: { "content-type": "application/json", origin, ...extra },
+          body: JSON.stringify({ sample: true }),
+        })
+        return try promise(() => web.handler(req))
+      }
+      const admitted = try send("https://slop.cash")
+      const crossOrigin = try send("https://evil.test")
+      admins = new Set()
+      const demoted = try send("https://slop.cash", { "x-slop-admin": "true", "x-slop-expected-github-id": "1001" })
+      currentActor = { actorId: "actor-2002", githubId: "2002", login: "outsider" }
+      admins = new Set(["1001"])
+      const forgedNonAdmin = try send("https://slop.cash", { "x-slop-admin": "1", "x-slop-github-id": "1001", "x-slop-expected-github-id": "1001" })
+      currentActor = undefined
+      const forgedSignedOut = try send("https://slop.cash", { "x-slop-admin": "1", "x-slop-github-id": "1001" })
+      try same({
+        admitted: admitted.status,
+        crossOrigin: [crossOrigin.status, ((try promise(() => crossOrigin.json())) as { readonly error: string }).error],
+        demoted: [demoted.status, ((try promise(() => demoted.json())) as { readonly error: string }).error],
+        forgedNonAdmin: [forgedNonAdmin.status, ((try promise(() => forgedNonAdmin.json())) as { readonly error: string }).error],
+        forgedSignedOut: [forgedSignedOut.status, ((try promise(() => forgedSignedOut.json())) as { readonly error: string }).error],
+        publishCalls,
+      }, {
+        admitted: 200,
+        crossOrigin: [403, "origin_forbidden"],
+        demoted: [403, "forbidden"],
+        forgedNonAdmin: [403, "forbidden"],
+        forgedSignedOut: [401, "unauthorized"],
+        publishCalls: 1,
+      })
+    },
+    effect { try promise(() => web.dispose()) },
+  )
+})
+
+it.effect('Assessment inbox rechecks live maintainer permission on every read, clears items after maintainer removal, and rejects forged actor headers (spec/slopbot/assessmentInbox.md, "Denial clears the item and uncertain authority is retryable")', () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const db = memory.database
+  const clock = settableClock(Date.UTC(2026, 10, 15))
+  const at = "2026-11-15T00:00:00.000Z"
+  const projectId = "alpha"
+  const repositoryId = 7201
+  const path = "ada/alpha"
+  const manifest = JSON.stringify({
+    id: projectId,
+    name: "Alpha",
+    authority: { repositoryId: String(repositoryId) },
+    repositories: [{ id: path, githubUrl: `https://github.com/${path}` }],
+  })
+  const view: ProjectView = {
+    projectId,
+    revision: 1,
+    manifestSha256: "a".repeat(64),
+    rowStatus: "Active",
+    manifestStatus: "Active",
+    listingTier: "Community",
+    retirement: "NotRetired",
+    stewardGithubId: "100",
+    stewardAccount: "UserSteward",
+    listing: { fromApplication: false },
+    repositories: [{ id: String(repositoryId), nodeId: "R_7201", fullName: path, integrationBranch: "main", aliases: [] }],
+    closureConsent: true,
+  }
+  const manifestEntry = { projectId, active: true, revision: 1, manifest, manifestSha256: "a".repeat(64), updatedAt: at }
+  let permission: "admin" | "write" | "read" | "none" = "write"
+  let currentActor: Actor | undefined = { actorId: "actor-501", githubId: "501", login: "maintainer-501" }
+  const services = Layer.mergeAll(
+    d1(db),
+    clock.layer,
+    Layer.succeed(Caller, { current: () => currentActor === undefined ? Effect.fail(new Unauthenticated()) : Effect.succeed(currentActor) }),
+    Layer.succeed(Roles, {
+      has: () => Effect.succeed(false),
+      isTeam: () => Effect.succeed(false),
+      snapshot: () => Effect.succeed([]),
+      ownerSession: () => Effect.succeed(undefined),
+    }),
+    Layer.succeed(Registry, {
+      project: (key) => Effect.succeed(key === projectId ? view : undefined),
+      byRepository: () => Effect.succeed(undefined),
+      byPath: (p) => Effect.succeed(p.toLowerCase() === path ? { match: "CurrentPath" as const, registeredRepositoryId: String(repositoryId), project: view } : undefined),
+      active: () => Effect.succeed([view]),
+      pausedProjects: () => Effect.succeed([]),
+      appendVaultRegistration: () => Effect.die(new Error("unused")),
+      fence: () => Effect.succeed(sql`1`),
+    }),
+    Layer.succeed(RegistryManifests, {
+      project: (key) => Effect.succeed(key === projectId ? manifestEntry : undefined),
+      current: () => Effect.succeed([manifestEntry]),
+    }),
+    Layer.succeed(RepositoryAccessReader, {
+      read: () => Effect.sync((): AccessAnswer => ({
+        installation: "installed",
+        installationId: 77,
+        permission,
+        roleName: null,
+        repository: { id: repositoryId, node_id: "R_7201", full_name: path, private: false, owner: { id: 100, node_id: "U_100", login: "ada", type: "User" } },
+      })),
+    }),
+  )
+  const web = HttpRouter.toWebHandler(
+    Layer.provideMerge(assessmentRoutes as Layer.Layer<never, never, HttpRouter.HttpRouter>, services),
+    { disableLogger: true },
+  )
+  try ensuring(
+    effect {
+      try promise(() => db.batch([
+        db.prepare("INSERT INTO slopbot_deliveries (delivery_id, event, received_at) VALUES ('del-rev-1', 'pull_request', ?)").bind(at),
+        db.prepare("INSERT INTO slopbot_value_requests (delivery_id, installation_id, repository_id, owner, repo, pull_request_number, received_at) VALUES ('del-rev-1', 77, ?, 'ada', 'alpha', 9, ?)").bind(repositoryId, at),
+        db.prepare("INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since) VALUES ('del-rev-1', '', '', 'waiting', 'source-incomplete', ?, ?, 1, ?)").bind(at, at, at),
+      ]))
+      const call = (headers: Readonly<Record<string, string>> = {}) => effect {
+        const req = try webRequest("https://slop.cash/api/v1/notifications/incomplete-assessments?project=alpha", {
+          method: "GET",
+          headers,
+        })
+        return try promise(() => web.handler(req))
+      }
+      const whileMaintainer = try call()
+      const whileMaintainerBody = (try promise(() => whileMaintainer.json())) as { readonly recipientGithubId: string; readonly items: ReadonlyArray<{ readonly projectId: string; readonly pullRequest: number }> }
+      permission = "read"
+      const afterDemotion = try call({ "x-slop-admin": "true", "x-slop-github-id": "100", "x-slop-expected-github-id": "100" })
+      const afterDemotionBody = (try promise(() => afterDemotion.json())) as { readonly recipientGithubId: string; readonly items: ReadonlyArray<unknown> }
+      permission = "write"
+      currentActor = undefined
+      const forgedSignedOut = try call({ "x-slop-admin": "true", "x-slop-github-id": "501", "x-slop-expected-github-id": "501" })
+      const forgedSignedOutBody = (try promise(() => forgedSignedOut.json())) as { readonly error: string }
+      try same({
+        whileMaintainer: [whileMaintainer.status, whileMaintainerBody.recipientGithubId, whileMaintainerBody.items.map((item) => [item.projectId, item.pullRequest])],
+        afterDemotion: [afterDemotion.status, afterDemotionBody.recipientGithubId, afterDemotionBody.items],
+        forgedSignedOut: [forgedSignedOut.status, forgedSignedOutBody.error],
+      }, {
+        whileMaintainer: [200, "501", [["alpha", 9]]],
+        afterDemotion: [200, "501", []],
+        forgedSignedOut: [401, "not_signed_in"],
+      })
+    },
+    effect {
+      try promise(() => web.dispose())
+      memory.close()
+    },
+  )
+})
+
+it.effect('Points dispute internal triage route rejects forged external origins, spoofed host headers, and malformed keys without touching D1 (spec/slopbot/pointsDisputes.md, "Triage runs under an expiring lease and every outcome escalates to a moderator")', () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const db = memory.database
+  const clock = settableClock(Date.UTC(2026, 10, 15))
+  const services = Layer.mergeAll(
+    d1(db),
+    webCrypto,
+    clock.layer,
+    noticePorts,
+    Layer.succeed(Caller, { current: () => Effect.fail(new Unauthenticated()) }),
+  )
+  const web = HttpRouter.toWebHandler(
+    Layer.provideMerge(pointsDisputeRoutes as Layer.Layer<never, never, HttpRouter.HttpRouter>, services),
+    { disableLogger: true },
+  )
+  try ensuring(
+    effect {
+      const validKey = `points-dispute:${"a".repeat(64)}`
+      const revisionId = "b".repeat(64)
+      const at = "2026-11-15T00:00:00.000Z"
+      const due = "2026-11-22T00:00:00.000Z"
+      try promise(() => db.batch([
+        db.prepare("INSERT INTO points_revisions (id, source_key, previous, recorded_at, payload) VALUES (?, ?, NULL, ?, '{}')").bind(revisionId, "c".repeat(64), at),
+        db.prepare("INSERT INTO points_disputes (appeal_key, revision_id, item_node_id, appellant_github_id, statement, opened_at, due_at) VALUES (?, ?, ?, '5', 'dispute statement', ?, ?)").bind(validKey, revisionId, revisionId, at, due),
+      ]))
+      const publicReq = try webRequest("https://slop.cash/v1/points-disputes", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-host": "slopbot.internal" },
+        body: JSON.stringify({ key: validKey }),
+      })
+      const attackerReq = try webRequest("https://attacker.test/v1/points-disputes", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://slopbot.internal" },
+        body: JSON.stringify({ key: validKey }),
+      })
+      const badKeyReq = try webRequest("https://slopbot.internal/v1/points-disputes", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ key: "../forged-key" }),
+      })
+      const publicOrigin = try promise(() => web.handler(publicReq))
+      const attackerOrigin = try promise(() => web.handler(attackerReq))
+      const badKeyInternal = try promise(() => web.handler(badKeyReq))
+      const row = try promise(() => db.prepare("SELECT claim_token, escalated_at FROM points_disputes WHERE appeal_key = ?").bind(validKey).all())
+      try same({
+        publicOrigin: publicOrigin.status,
+        attackerOrigin: attackerOrigin.status,
+        badKeyInternal: [badKeyInternal.status, ((try promise(() => badKeyInternal.json())) as { readonly error: string }).error],
+        storedRow: row.results,
+      }, {
+        publicOrigin: 404,
+        attackerOrigin: 404,
+        badKeyInternal: [400, "invalid_request"],
+        storedRow: [{ claim_token: null, escalated_at: null }],
+      })
+    },
+    effect {
+      try promise(() => web.dispose())
+      memory.close()
+    },
+  )
+})

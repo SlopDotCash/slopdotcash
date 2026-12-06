@@ -6,7 +6,7 @@ import { sha256Hex } from "@repo/platform/crypto"
 import { refuse } from "@repo/platform/http"
 import { StorageFailure } from "@repo/platform/r2"
 import type { AppealState, PrivateCase, RelatedReview, Submission } from "../../gen/security__cases.ts"
-import { type Event, decodeState, initial, machineOver, receivedCase } from "../../gen/security__privacy.effect.vibe"
+import { type Event, Machine as PrivacyMachine, type ReadAccess, decodeState, initial, machineOver, receivedCase } from "../../gen/security__privacy.effect.vibe"
 import { type CaseAuthority, type ProgramApprovers, caseAuthority, sameRoles } from "../caseAuthority/snapshot.vibe"
 import { getSecuritySubmissionsById as submissionRead } from "../client/refusals.vibe"
 import { depositHeldOn } from "../deposit/hold.ts"
@@ -140,4 +140,17 @@ export effect function scannerRead(grant: ScannerGrant) {
       return try machine.get()
     },
   }
+}
+
+export effect function privacyRun(start: ReadAccess = initial) {
+  const held = try Ref.make(start)
+  return try machineOver(() => Ref.get(held), (next) => Ref.set(held, next))
+}
+
+export effect function privacySend(run: PrivacyMachine.Shape, event: Event, by: number) {
+  return try run.send(event, signedIn(by))
+}
+
+export effect function privacyReceive(run: PrivacyMachine.Shape, input: unknown, by: number) {
+  return try run.receive(input, signedIn(by))
 }

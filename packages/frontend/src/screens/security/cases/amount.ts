@@ -2,7 +2,7 @@
 
 const typedAmount = /^(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?$/u;
 
-/** A typed decimal award as positive integer minor units, without floats; undefined for anything else. @throws {never} */
+/** @throws {never} */
 export function decimalToMinor(text: string, decimals: number): string | undefined {
   const match = typedAmount.exec(text.trim());
   if (match === null) return undefined;

@@ -60,6 +60,7 @@ export const vaultAbi = parseAbi([
   "function deposit(uint128 amount) payable",
   "function commitAward(bytes32 id, uint64 actorId, uint128 gross, bytes32 sourceDigest)",
   "function commitBountyAward(bytes32 id, uint64 actorId, uint128 gross, bytes32 sourceDigest)",
+  "function commitSponsoredBountyAward(bytes32 id, uint64 actorId, uint128 award, bytes32 sourceDigest)",
   "function setMonthlyCommitment(uint128 cap, bool enabled)",
   "function commitMonthly(uint32 period, MonthlyAward[] entries, bytes attestation)",
   "function reserveMonthly(uint32 period, MonthlyReservation reservation, bytes attestation)",
@@ -224,7 +225,6 @@ export function word(name: string): Hex {
   return stringToHex(name, { size: 32 });
 }
 
-// The inverse of word: the zero word names nothing, as word("") is the zero word (viem leaves one NUL byte of it).
 export const wordName = (value: Hex): string => (value === zeroHash ? "" : hexToString(value, { size: 32 }));
 
 export const digestOf = (source: number): Hex => pad(toHex(uint(source, 256)), { size: 32 });

@@ -3,7 +3,6 @@ import type { ComponentMeta } from "vibestack/stories";
 import type { CopyButtonProps } from "./CopyButton.tsx";
 
 type Context = { args: CopyButtonProps; canvasElement: HTMLElement };
-// Each story that writes gets its own clipboard, so the Disabled story's spy stays untouched.
 const written = fn(() => Promise.resolve());
 const refused = fn(() => Promise.reject(new Error("Not allowed")));
 const prompted = fn(() => Promise.resolve());
@@ -11,7 +10,6 @@ const labels = { ready: "Copy", copied: "Copied", failed: "Select text" };
 
 export const meta: ComponentMeta<CopyButtonProps> = {
   args: { text: "pnpm install" },
-  // The browser's answers, which no type can supply.
   examples: {
     Copies: { onCopy: written },
     Refused: { onCopy: refused },

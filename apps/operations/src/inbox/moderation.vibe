@@ -1,0 +1,15 @@
+// spec/operations/moderation.md, "Story: Each source writes its Inbox rows once, to the right audience"; spec/operations/moderation.md, "Story: A moderator reads only what current authority allows and records each decision with a reason"
+import { type Event, type Moderation, Machine, initial, machine } from "../../gen/operations__moderation.effect.vibe"
+import { signedIn } from "../sender.auth.vibe"
+
+export function heldModeration(start: Moderation = initial) {
+  return machine(start)
+}
+
+export effect function sendModeration(event: Event, by: number) {
+  return try (try Machine).send(event, signedIn(by))
+}
+
+export effect function observeModeration() {
+  return try (try Machine).get()
+}

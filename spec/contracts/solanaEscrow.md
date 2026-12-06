@@ -359,15 +359,35 @@ pure def commitBounty(p: Program, source: int, actor: int, gross: int, by: str):
   { ...p, reserved: p.reserved + gross, awards: p.awards.append(L::newAward(source, actor, gross, L::awardFee(p.purpose, gross), p.now)) }
 ```
 
+### The owner commits a sponsored bounty award with the security fee charged on top
+
+`commit_sponsored_bounty` is for a sponsored bounty project. It takes the
+accepted award and reserves the award plus `M::securityFeeOnTop` of it from
+the free balance and the vault as one obligation, so the researcher's
+principal is the whole award. It refuses a zero actor or award as the other
+commits do, and a sum above `u64` with `Arithmetic`. A sponsored bounty
+project, like a bounty project, holds no pledges and no months.
+
+```quint
+pure def canCommitSponsoredBounty(p: Program, source: int, actor: int, award: int, by: str): bool =
+  live(p) and by == p.owner and p.purpose == L::SponsoredBounty
+    and recordable(p, source, actor, award) and fundable(p, L::sponsoredGross(award))
+pure def commitSponsoredBounty(p: Program, source: int, actor: int, award: int, by: str): Program =
+  val gross = L::sponsoredGross(award)
+  { ...p, reserved: p.reserved + gross, awards: p.awards.append(L::newAward(source, actor, gross, M::securityFeeOnTop(award), p.now)) }
+pure def sometimesSponsoredBountyPaid(p: Program): bool = p.purpose == L::SponsoredBounty and p.paid > 0
+```
+
 ### Reserves are exactly the unpaid awards plus outstanding monthly gross, and paid totals are exactly the paid awards
 
 Each source has at most one obligation. It has a positive actor, a gross its
-purpose admits and that purpose's fee, and it was committed at a positive
+purpose admits and that purpose's fee, or in a sponsored bounty project the
+fee on top of its principal, and it was committed at a positive
 block time no later than now. An obligation is paid exactly when it has a
 positive paid version and a nonempty destination. An obligation is never
 removed; its source, actor, gross, fee and commit time never change, and a
 paid obligation never changes at all. Only the owner's `commit`,
-`commit_bounty`, `withdraw` and `withdraw_native`, or an attested
+`commit_bounty`, `commit_sponsored_bounty`, `withdraw` and `withdraw_native`, or an attested
 `commit_monthly`, lower the free balance.
 
 ```quint
@@ -376,13 +396,14 @@ pure def alwaysReservedMatches(p: Program): bool =
 pure def alwaysPaidMatches(p: Program): bool = p.paid == L::paidPrincipal(p.awards) and p.payoutFees == L::paidFees(p.awards)
 pure def alwaysAwardsWellFormed(p: Program): bool = L::uniqueSources(p.awards) and p.awards.every(a =>
   a.actor > 0 and L::awardGrossAdmissible(p.purpose, a.gross)
-    and a.fee == L::awardFee(p.purpose, a.gross) and a.committedAt > 0 and a.committedAt <= p.now
+    and L::awardFeeMatches(p.purpose, a.gross, a.fee) and a.committedAt > 0 and a.committedAt <= p.now
     and (a.paid == (a.paidVersion > 0)) and (a.paid implies a.paidTo != ""))
 pure def stepAwardsRetained(before: Program, after: Program): bool = before.awards.every(a =>
   after.awards.some(b => b.source == a.source and b.actor == a.actor and b.gross == a.gross and b.fee == a.fee
     and b.committedAt == a.committedAt and (a.paid implies b == a)))
 pure def stepFreeSpentByOwnerOrAttestation(before: Program, via: str, after: Program): bool =
-  free(after) < free(before) implies (via == "commit" or via == "commitBounty" or via == "commitMonthly"
+  free(after) < free(before) implies (via == "commit" or via == "commitBounty" or via == "commitSponsoredBounty"
+    or via == "commitMonthly"
     or via == "withdraw" or via == "withdrawNative")
 ```
 
@@ -540,7 +561,7 @@ pure def alwaysMonthsWellFormed(p: Program): bool = p.months.every(m =>
     and (m.wholeReleased implies m.released == m.total and m.committed == m.total and m.settled.length() == 0)
     and m.settled.every(s => m.settled.select(o => o == s).length() == 1 and m.leaves.some(l => l.source == s)))
 pure def alwaysOutstandingMatchesMonths(p: Program): bool = p.monthlyOutstanding == sumUnsettled(p.months)
-pure def alwaysBountyHasNoMonthly(p: Program): bool = p.purpose == L::Bounty implies
+pure def alwaysBountyHasNoMonthly(p: Program): bool = p.purpose != L::Ordinary implies
   p.months.length() == 0 and not(p.monthlyEnabled) and p.monthlyCap == 0
 pure def stepMonthsRetained(before: Program, after: Program): bool = before.months.every(m =>
   after.months.some(o => o.period == m.period and o.root == m.root and o.total == m.total and o.frozenAt == m.frozenAt
@@ -556,7 +577,7 @@ pure def stepMonthsRetained(before: Program, after: Program): bool = before.mont
 ### The owner pledges free funds to one period from the current one to eleven months ahead, raising and never lowering
 
 `pledge_month` is signed by the owner of an ordinary project of the current
-layout (a bounty project: `WrongPurpose`) and creates the period's
+layout (a bounty or sponsored bounty project: `WrongPurpose`) and creates the period's
 `MonthPledge` account when it does not exist. It refuses a zero amount (`InvalidAmount`), an invalid period
 (`InvalidPeriod`), a period before the current UTC month or twelve or more
 months after it (`MAX_PLEDGE_PERIODS_AHEAD` is 12) and a period whose
@@ -634,7 +655,7 @@ pure val weight_closeMonthPledge = 10
 `pledged_open` is the sum of the open pledges, and pledges, withdrawals,
 hand commits and `commit_monthly` keep the free balance at or above it.
 Each period has at most one pledge, of a valid period and a positive
-amount. `commit_bounty` has no pledge check, and a bounty project holds no
+amount. `commit_bounty` and `commit_sponsored_bounty` have no pledge check, and no bounty project of either kind holds
 pledges. A closed pledge's period was committed or its window has closed,
 and every committed period has ended. Unlike the EVM vault, an open
 pledge's period may already have a month, until `expire_pledge` closes it.
@@ -835,7 +856,9 @@ invariant simulation the refusal of an already opened project. The opening
 records instead pair each valid Config key pair with each purpose, once with
 no delays and once with a binding delay, half of the delayed ones also with
 a rotation delay. The refused pair with equal keys appears twice: once
-ordinary with no delays, and once as a bounty with both delays. The all-zero
+ordinary with no delays, and once as a bounty with both delays. A sponsored
+bounty opens with the first valid pair only, once with no delays and once
+with both. The all-zero
 project ID and the other network appear among them. Discovered by simulation: the attested monthly
 commitment, the token payment and the wallet binding, each refused in most
 states and each tried over about a thousand or more value combinations, at
@@ -877,7 +900,7 @@ most to a fifth, to keep the invariant simulation within the CI job's time
 limit. The commitment, the token payment and the wallet binding now weigh 2
 each, both openings 1, the native payment and the reserve release 3 each,
 the program upgrade and the Config 4 each, both deposits 5, the ordinary
-commit 4, the bounty commit 3, the monthly award commit and release 6 each,
+commit 4, the bounty and sponsored bounty commits 3 each, the monthly award commit and release 6 each,
 the veto 3 and the clock 2.
 
 ```quint
@@ -904,7 +927,9 @@ pure val openingValues = Set(
   { project: "slop", network: "solana", identity: "fees", feeRecipient: "owner", delay: 0, rotationDelay: 0, purpose: L::Bounty },
   { project: "", network: "solana", identity: "fees", feeRecipient: "owner", delay: 1, rotationDelay: 0, purpose: L::Bounty },
   { project: "slop", network: "solana", identity: "fees", feeRecipient: "fees", delay: 0, rotationDelay: 0, purpose: L::Ordinary },
-  { project: "", network: "other", identity: "fees", feeRecipient: "fees", delay: 1, rotationDelay: 1, purpose: L::Bounty })
+  { project: "", network: "other", identity: "fees", feeRecipient: "fees", delay: 1, rotationDelay: 1, purpose: L::Bounty },
+  { project: "slop", network: "solana", identity: "attester", feeRecipient: "fees", delay: 0, rotationDelay: 0, purpose: L::SponsoredBounty },
+  { project: "", network: "solana", identity: "attester", feeRecipient: "fees", delay: 1, rotationDelay: 1, purpose: L::SponsoredBounty })
 pure val rentValues = Set(890880)
 pure val mintValues = Set(
   { kind: ClassicSpl, bytes: 82, mintAuthority: true, freezeAuthority: true, extensions: List(),
@@ -1036,6 +1061,7 @@ pure val weight_deposit = 5
 pure val weight_depositNative = 5
 pure val weight_commit = 4
 pure val weight_commitBounty = 3
+pure val weight_commitSponsoredBounty = 3
 pure val weight_bindWallet = 2
 pure val weight_pay = 2
 pure val weight_payNative = 3

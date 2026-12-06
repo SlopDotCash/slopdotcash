@@ -1,9 +1,9 @@
 // spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
 import { Alert, Button, ExternalLink, PageHeader, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
-import { retryOnce, useOnce } from "../../app/hooks.ts";
 import { PageShell } from "../../app/PageShell.tsx";
 import type { PageRuntime } from "../../app/runtime.vibe";
-import { loadPublicRecord, type Receipt } from "../../reads/record.vibe";
+import type { Receipt } from "../../reads/record.vibe";
+import { usePublicRecord } from "./usePublicRecord.ts";
 
 const safeUrl = (u: string) => (/^https:\/\/[^\s"'<>]+$/u.test(u) ? u : null);
 const monthName = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -110,14 +110,14 @@ function ReceiptSection({ r }: { r: Receipt }) {
 const EMPTY = "The first receipt appears here when a project pays an outside contributor.";
 
 export function ReceiptsPage({ runtime }: { runtime: PageRuntime }) {
-  const state = useOnce(runtime, "public-record", () => loadPublicRecord());
+  const { state, retry } = usePublicRecord(runtime);
   return (
     <PageShell width="lg" gap="6">
       <PageHeader title="Receipts" />
-      {state.status === "running" ? (
+      {state.status === "loading" ? (
         <Skeleton shape="table" label="Loading receipts" />
       ) : state.status === "failed" ? (
-        <Alert variant="destructive" action={<Button variant="outline" size="sm" onClick={() => retryOnce(runtime, "public-record")}>Try again</Button>}>
+        <Alert variant="destructive" action={<Button variant="outline" size="sm" onClick={retry}>Try again</Button>}>
           The receipts could not be loaded. Please try again shortly.
         </Alert>
       ) : (() => {

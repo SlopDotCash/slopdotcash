@@ -1,6 +1,7 @@
-// spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"; spec/fees/runtime.md, "The release variable gates production publication, never a running Worker"
+// spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"; spec/fees/runtime.md, "The release variable gates production publication, never a running Worker"; spec/fees/diagnostics.md, "Story: Inspect the exact active fee Worker without changing anything"
 import { boundedBytes } from "@repo/platform/browser"
 import { privateFile } from "@repo/platform/program"
+import { type Diagnostic, initial as diagnosticInitial, machineOver as diagnosticMachineOver } from "../../gen/fees__diagnostics.effect.vibe"
 import type { Environment } from "../../gen/fees__runtime.effect.vibe"
 import { databaseBinding, expectedSecrets, optionalSecretsFor } from "../runtime/networks.vibe"
 import { parsedJson } from "../kernels/verified.vibe"
@@ -219,4 +220,9 @@ export effect function inspectFeeWorker(args: ReadonlyArray<string>) {
     throw failed(`The deployed fee Worker bindings differ from the reviewed configuration: missing ${comparison.missing.join(",") || "none"}; extra ${comparison.extra.join(",") || "none"}; wrong kind ${comparison.wrongKind.join(",") || "none"}`)
   }
   return report
+}
+
+export effect function diagnosticModel(start: Diagnostic = diagnosticInitial) {
+  const held = try Ref.make(start)
+  return try diagnosticMachineOver(() => Ref.get(held), (next) => Ref.set(held, next))
 }

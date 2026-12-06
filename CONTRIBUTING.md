@@ -22,7 +22,7 @@ acceptance obligations in full.
 
 
 Every contributor, person or agent, reads [AGENTS.md](AGENTS.md) in full before any work, and the skill or file its ["Where the rest is"](AGENTS.md#where-the-rest-is) names for the work at hand.
-Starting a project from the template is [the Vibestack guide, "Set up a new project"](vibestack/README.md#set-up-a-new-project).
+Starting a project from the template is [the Vibestack guide](vibestack/README.md).
 Everything is built on [the stack](AGENTS.md#the-stack): Node 26, pnpm, VibeLang on Effect for the shell, React for every interface.
 
 ## Pull requests
@@ -58,8 +58,8 @@ required owner review.
 
 | Path | Holds |
 |---|---|
-| `apps/` | deployable applications; `apps/app` is the hello world to replace |
-| `packages/` | what applications share: `@repo/cli` (project CLI), `@repo/ui` (components), `@repo/design-system` (tokens) |
+| `apps/` | deployable Slop applications: `@repo/app` (route shell), `@repo/backend`, `@repo/contributor`, `@repo/fees`, `@repo/operations`, `@repo/points`, `@repo/security`, `@repo/settlement`, `@repo/slopbot` |
+| `packages/` | what applications share: `@repo/frontend` (pages, reads and actions), `@repo/ui` (components), `@repo/design-system` (tokens), `@repo/contracts` (EVM and Solana escrow), `@repo/platform` (runtime primitives), `@repo/ports` (service boundaries), `@repo/cli` (project CLI) |
 | `vibestack/` | the tools: the `spec` command, Studio, and what any project uses but does not own (`vibestack/testing`, `vibestack/design`, `vibestack/stories`) |
 | `vibestack/examples/` | standalone projects, each with its own install; never part of the workspace |
 
@@ -116,8 +116,11 @@ new read outside those inputs to the package's task in `turbo.json`, as `@repo/s
 |---|---|
 | `vibestack/spec.ts`, `vibestack/pipeline.ts` | the `spec` command, and the pipeline it runs |
 | `vibestack/config.ts` | `vibestack.json` and `package.json#vibestack` configuration (`mode`, `spec.exclude`, `spec.owners`, `cacheDir`, `stages`, `signOff`) |
-| `vibestack/commands.ts`, `vibestack/tasks.ts`, `vibestack/toolchain.ts` | CLI dispatch (`studio`, `ci`, `doctor`, `upgrade`, `emulate`, `qa`), Turborepo task runner, and toolchain resolution |
-| `vibestack/doctor.ts`, `vibestack/upgrade.ts`, `vibestack/worktrees.ts` | `vibestack doctor [--install-dafny \| --install]`, `vibestack init`, `vibestack link`, `vibestack upgrade`, `vibestack worktrees`, and `vibestack clean` |
+| `vibestack/commands.ts`, `vibestack/tasks.ts`, `vibestack/toolchain.ts` | CLI dispatch (`studio`, `ci`, `doctor`, `upgrade`, `emulate`, `qa`, `device`, `mutate`, `package`), Turborepo task runner, and toolchain resolution |
+| `vibestack/doctor.ts`, `vibestack/upgrade.ts`, `vibestack/worktrees.ts`, `vibestack/guard.ts` | `vibestack doctor [--install-dafny \| --install]`, `vibestack init`, `vibestack link`, `vibestack upgrade`, `vibestack worktrees`, `vibestack clean`, and agent pre-tool hooks |
+| `vibestack/memory.ts`, `vibestack/memory-preload.ts` | cgroup/memory-limit awareness for bounding concurrent child processes |
+| `vibestack/targets/`, `vibestack/lint-polyglot.ts`, `vibestack/mutate.ts`, `vibestack/package.ts` | polyglot target backends (TypeScript, Rust, Python, Solidity, Solana, Swift, Kotlin), polyglot linting, mutation checking, and packaging |
+| `vibestack/device.ts`, `vibestack/device-web.ts`, `vibestack/device-native.ts` | LAN/simulator/emulator device serving and Capacitor/Tauri/UniFFI runners |
 | `vibestack/remote/` | optional remote-box runner (`vibestack remote`) |
 | `vibestack/emulate/`, `vibestack/qa/`, `vibestack/redact.ts` | stateful external-service emulation (`vibestack/emulate`), cached story-driven QA (`vibestack/qa`), and shared redaction |
 | `vibestack/vite.ts` | `vibestack/vite`: composable Vite dev plugins (`vibestackVite`, `vibelangHmrGuard`, `designTokens`, `mobileHmr`) |
@@ -491,6 +494,10 @@ and restores pnpm's store, Quint's evaluator, and what the job adds to: a `selft
 tool runs, any other the spec cache of the root, each workspace package and each example; the `tests`, `browser`, `lint` and `test-deploy` jobs read the `verify` job's, whose `~/.quint` evaluator keeps their install-time generation from taking minutes. The key is of the job, the
 lockfile and the commit. A job tries both key layouts for its own name and current lockfile, then tries the current
 layout for another lockfile. Selftest jobs on pull requests first try an archive for that pull request and lockfile.
+The `verify` job saves the spec cache only when it ends, often many merges behind the branch a job checks out, so every
+push to `develop` also runs `gen memo`: it generates once over the newest spec cache and saves, as `spec-gen-*`, only the
+entries that generation added or read from the previous overlay. Every other job restores that overlay into
+`.git/vibestack-spec-cache`, which generation reads on a miss, so a job pays only for its own spec changes.
 A successful replay of the entire fixture task can reuse that archive when setup leaves the cached evaluator intact.
 Each entry is named by the tools and inputs that produced it, so a job reads only the entries that still apply.
 Nightly jobs restore the pinned Quint evaluator and run with fresh verification

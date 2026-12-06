@@ -161,6 +161,56 @@ contract MonthlyCommitmentTest {
         bountyVault.commitMonthly(PERIOD, entries, signature);
     }
 
+    function test_sponsoredBountyVaultReservesTheAwardPlusTheFeeOnTop() public {
+        vm.prank(OWNER);
+        ProjectEscrow sponsored = ProjectEscrow(factory.create(PROJECT, IERC20(address(usdc)), Purpose.SponsoredBounty));
+        require(sponsored.purpose() == Purpose.SponsoredBounty, "purpose");
+        require(address(sponsored) != address(bountyVault), "separate from the deducted bounty vault");
+        vm.prank(OWNER);
+        usdc.approve(address(sponsored), type(uint256).max);
+        vm.prank(OWNER);
+        sponsored.deposit(200e6);
+
+        bytes32 source = keccak256("sponsored-commitment");
+        bytes32 id = sponsored.awardId(source);
+        vm.prank(OWNER);
+        vm.expectRevert(ProjectEscrow.WrongPurpose.selector);
+        sponsored.commitBountyAward(id, 7, 100e6, source);
+        vm.prank(OWNER);
+        vm.expectRevert(ProjectEscrow.WrongPurpose.selector);
+        sponsored.commitAward(id, 7, 100e6, source);
+        bytes32 bountyId = bountyVault.awardId(source);
+        vm.prank(OWNER);
+        vm.expectRevert(ProjectEscrow.WrongPurpose.selector);
+        bountyVault.commitSponsoredBountyAward(bountyId, 7, 100e6, source);
+        vm.prank(OWNER);
+        vm.expectRevert(ProjectEscrow.WrongPurpose.selector);
+        sponsored.setMonthlyCommitment(1e6, true);
+        vm.prank(OWNER);
+        vm.expectRevert(ProjectEscrow.InsufficientFreeBalance.selector);
+        sponsored.commitSponsoredBountyAward(id, 7, 180e6, source);
+
+        vm.prank(OWNER);
+        sponsored.commitSponsoredBountyAward(id, 7, 100e6 + 1, source);
+        (, uint128 gross, uint128 fee,,,) = sponsored.awards(id);
+        require(fee == 15e6 + 1 && gross == 115e6 + 2, "fee rounds up and is reserved on top");
+        require(sponsored.reservedPrincipal() == 100e6 + 1 && sponsored.reservedFees() == 15e6 + 1, "reserved");
+        require(sponsored.freeBalance() == 200e6 - gross, "free balance debited once");
+
+        address wallet = vm.addr(WALLET_KEY);
+        uint64 expiresAt = uint64(block.timestamp + 1 hours);
+        bytes32 claim = keccak256("claim");
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(WALLET_KEY, sponsored.bindingDigest(7, wallet, 0, claim, expiresAt));
+        vm.prank(authority);
+        sponsored.bindDestination(7, wallet, 0, claim, expiresAt, abi.encodePacked(r, s, v));
+        vm.warp(block.timestamp + DELAY);
+        sponsored.pay(id, 1);
+        require(usdc.balanceOf(wallet) == 100e6 + 1, "the researcher receives the whole award");
+        sponsored.claimFees();
+        require(usdc.balanceOf(FEE) == 15e6 + 1, "the fee reaches the fee wallet");
+        require(sponsored.reservedPrincipal() == 0 && sponsored.reservedFees() == 0, "nothing left reserved");
+    }
+
     // ------------------------------------------------------------------
     // Monthly window
     // ------------------------------------------------------------------

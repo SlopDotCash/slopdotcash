@@ -2,8 +2,9 @@
 
 The EVM `ProjectEscrow` and the Solana `slop-escrow` program keep the same
 kind of ledger: a free balance that only the owner commits or refunds,
-awards that reserve their whole gross until paid, a 2% ordinary fee or a
-75/25 bounty split, and one monthly allocation per calendar UTC period inside
+awards that reserve their whole gross until paid, a 2% ordinary fee, a
+75/25 bounty split or a security fee charged to the sponsor on top of the
+award, and one monthly allocation per calendar UTC period inside
 a fixed admission window. This library states those parts once. Amounts are
 integer base units of the vault's one asset, using the scalar fee helpers of
 [exact amounts](../settlement/money.md); the contracts' checked `uint128` and
@@ -18,22 +19,53 @@ reach.
 `lib.rs` round 2% up once per award or withdrawal. `commitBountyAward` and
 `commit_bounty` require a gross divisible by four and keep a quarter for
 Slop, with no ordinary fee added, leaving three quarters net. The purpose
-is fixed when the vault is created and keys it, so ordinary and bounty
-funds never share a balance.
+is fixed when the vault is created and keys it, so ordinary, bounty and
+sponsored bounty funds never share a balance. A sponsored bounty vault
+holds the awards of a programme that charges its sponsor the security fee
+on top: its award's fee is `M::securityFeeOnTop` of its principal, which
+the next rule states. `awardFee` is the fee of a commit that names a gross,
+which only ordinary and 75/25 bounty vaults take; a sponsored award's fee
+is checked against its principal by `awardFeeMatches`, never by `awardFee`.
 
 ```quint
 import money as M from "../settlement/money"
-type Purpose = Ordinary | Bounty
+type Purpose = Ordinary | Bounty | SponsoredBounty
 pure def awardFee(purpose: Purpose, gross: int): int =
   if (purpose == Ordinary) M::ordinaryFee(gross) else M::privateSponsor(gross)
 pure def awardGrossAdmissible(purpose: Purpose, gross: int): bool =
-  gross > 0 and (purpose == Ordinary or gross % 4 == 0)
+  gross > 0 and (purpose != Bounty or gross % 4 == 0)
+pure def awardFeeMatches(purpose: Purpose, gross: int, fee: int): bool =
+  if (purpose == SponsoredBounty) gross - fee > 0 and fee == M::securityFeeOnTop(gross - fee)
+  else fee == awardFee(purpose, gross)
 pure def lawFeeRoundsUp(gross: int): bool = gross > 0 implies
   M::ordinaryFee(gross) * 50 >= gross and (M::ordinaryFee(gross) - 1) * 50 < gross
 pure def lawBountyQuarter(gross: int): bool = awardGrossAdmissible(Bounty, gross) implies
   awardFee(Bounty, gross) * 4 == gross and gross - awardFee(Bounty, gross) == M::privateResearcher(gross)
 pure val grossValues = Set(0, 1, 4, 49, 50, 51, 100)
 pure val otherValues = Set(1, 4, 49, 50)
+```
+
+### A sponsored bounty award reserves the whole award plus the fee on top and pays the award in full
+
+`commitSponsoredBountyAward` and `commit_sponsored_bounty` take the accepted
+award, never a gross: the vault reserves the award plus
+`M::securityFeeOnTop` of it from free funds, once, as one award whose gross
+is that sum and whose fee is that fee. Its principal is exactly the award,
+so the researcher is paid the whole award and the fee is paid to the
+network fee wallet as a bounty's quarter is. The vault's purpose fixes the
+mode: a 75/25 bounty vault never takes a sponsored award, and a sponsored
+vault never takes a 75/25 one.
+
+```quint
+pure def sponsoredGross(award: int): int = M::sponsoredReserved(award)
+pure def lawSponsoredBountyPaysTheAward(award: int): bool = award > 0 implies
+  awardGrossAdmissible(SponsoredBounty, sponsoredGross(award))
+    and awardFeeMatches(SponsoredBounty, sponsoredGross(award), M::securityFeeOnTop(award))
+    and sponsoredGross(award) - M::securityFeeOnTop(award) == award
+pure def lawMatchedFeeWithinGross(purpose: Purpose, gross: int, fee: int): bool =
+  (awardGrossAdmissible(purpose, gross) and awardFeeMatches(purpose, gross, fee)) implies fee >= 0 and fee <= gross
+pure val awardValues = Set(0, 1, 6, 7, 100)
+pure val feeValues = Set(0, 1, 2, 25)
 ```
 
 ### The ordinary fee never exceeds the gross and splitting never lowers it

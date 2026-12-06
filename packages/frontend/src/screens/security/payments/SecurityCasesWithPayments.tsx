@@ -3,7 +3,6 @@ import type { PageProps } from "../../../app/pages.ts";
 import { SecurityCasesPage } from "../cases/SecurityCasesPage.tsx";
 import { casePayments } from "./CasePayment.tsx";
 
-/** `/security` with each case's payment controls for the payer. */
 export function SecurityCasesWithPayments({ runtime, route }: PageProps) {
   return <SecurityCasesPage runtime={runtime} route={route} payment={casePayments(runtime)} />;
 }

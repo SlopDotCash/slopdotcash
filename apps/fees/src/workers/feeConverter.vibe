@@ -8,11 +8,11 @@ import { d1, rows, sql } from "@repo/platform/d1"
 import { outbound } from "@repo/platform/http"
 import { worker } from "@repo/platform/worker"
 import { buybackStart } from "../../gen/fees__buyback.effect.vibe"
-import { type FeeFlow, type KeptFee, type Machine, canAdvanceBuybackClock, initial as flowStart, machineOver } from "../../gen/fees__composition.effect.vibe"
+import { type FeeFlow, type KeptFee, type Machine, canAdvanceBuybackClock, initial as flowStart } from "../../gen/fees__composition.effect.vibe"
 import type { FeeJournal } from "../../gen/fees__directBountyIncome.effect.vibe"
 import { type RowState, type Trigger, isOpen } from "../../gen/fees__conversion.effect.vibe"
 import type { Network } from "../../gen/fees__runtime.effect.vibe"
-import { type BookedDirectFee, incomeEvidence } from "../buyback/income.vibe"
+import { type BookedDirectFee, compositionModel, incomeEvidence } from "../buyback/income.vibe"
 import type { Leg } from "../buyback/codec.vibe"
 import { arrivals, bridgeLeg, bridgeSolanaLeg } from "../buyback/leg.vibe"
 import { poolInstance } from "../buybackPool/evidence.vibe"
@@ -169,8 +169,7 @@ function sameAddress(network: Network, left: string, right: string) {
 
 effect function creditedKept(network: Network, names: Names, wallet: string, fees: ReadonlyArray<KeptSubmissionFee>, usdc?: string) {
   const start: FeeFlow = { ...flowStart, fee: { ...flowStart.fee, network }, buyback: { ...flowStart.buyback, source: network } }
-  const held = try Ref.make(start)
-  const flow = try machineOver(() => Ref.get(held), (next) => Ref.set(held, next))
+  const flow = try compositionModel(start)
   try flow.send({ type: "addToken", asset: "TargetStable" }, signedIn("Worker"))
   const now = try Clock.currentTimeMillis
   if (canAdvanceBuybackClock(try flow.get(), now, "Worker")) try flow.send({ type: "advanceBuybackClock", now }, signedIn("Worker"))

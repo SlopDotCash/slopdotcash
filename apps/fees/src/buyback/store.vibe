@@ -5,13 +5,16 @@ import { randomId } from "@repo/platform/crypto"
 import { type Decision, type Rows, load, update } from "@repo/platform/stored"
 import { type BridgeOrder, type Buyback, type Event, apply } from "../../gen/fees__buyback.effect.vibe"
 import { type BuybackSend, type BuybackSendKind, buybackSendAdmitted } from "../../gen/fees__buybackBinding.effect.vibe"
-import { nonceFloor, solanaSequence } from "../../gen/fees__conversion.effect.vibe"
-import type { Sender } from "../../gen/fees__runtime.effect.vibe"
+import { type Fee, type Reservation, day, liabilityOf, nonceFloor, solanaSequence } from "../../gen/fees__conversion.effect.vibe"
+import { type Sender, dailyCeilingOf } from "../../gen/fees__runtime.effect.vibe"
+import { exactNumber } from "../evm/abi.ts"
 import { type Instance, type Journal, networkNames, revertedText, unitsOf } from "../journal/codec.vibe"
 import { verifiedSolanaSend } from "../journal/signedSend.ts"
 import * as W from "../journal/writes.vibe"
 import { errorText } from "../kernels/verified.vibe"
+import type { NativeLimits } from "../runtime/config.vibe"
 import { robinhoodUsdg } from "../runtime/pins.ts"
+import { type Prepared, SignRefused } from "../wallet/service.vibe"
 import { type ReceiptFacts as SettledReceipt, type Loaded as Bound, type SignedFacts, bound as boundTo, checkedBytes, plain as plainOf, reservation, settlement } from "./send.vibe"
 import { type IncomeEntry, type Leg, type Ledger, type SendRecord, type Terms, decisionStateName, decodeLedger, legReads, legVersion, matchesIncome, reasonText } from "./codec.vibe"
 import { signedIn } from "../sender.auth.vibe"
@@ -73,13 +76,60 @@ effect function runNumber(journal: Journal, runId: string, event: Event) {
   return try need(found, event, "the run holds no lease in this network's fee journal")
 }
 
+function nextTx(fee: Fee) {
+  let highest = 0
+  for (const row of fee.rows)
+    for (const attempt of row.attempts) if (attempt.tx > highest) highest = attempt.tx
+  for (const entry of fee.gas) if (entry.tx > highest) highest = entry.tx
+  return highest + 1
+}
+
+effect function dailyBudgetExceeded(journal: Journal, nonce: number, maximum: number, native: NativeLimits) {
+  const current = journal.state
+  const shared = journal.foreign.filter((entry) => entry.purpose === "fees").map((entry) => entry.reservation)
+  const maxId = current.gas.reduce((max, entry) => (entry.id > max ? entry.id : max), 0)
+  const candidate: Reservation = { id: maxId + shared.length + 1, runId: 0, nonce, maximum, state: "Reserved", row: 0, tx: 0, settled: false, actual: 0, settledDay: 0, blockhashSlot: 0, imported: false }
+  const keyed = [...current.gas, ...shared.map((entry, index) => ({ ...entry, id: maxId + index + 1 }))]
+  const total = liabilityOf([...keyed, candidate], day(current))
+  const specLimit = dailyCeilingOf(current.network)
+  const configured = exactNumber(try unitsOf(native.perDay.toString(), current.network, "the daily native limit"))
+  const ceiling = configured === undefined ? specLimit : Math.min(specLimit, configured)
+  return total > ceiling
+}
+
 effect function admitted(leg: Leg, journal: Journal, kind: BuybackSendKind, request: BridgeOrder, signed: SignedFacts, runId: string, event: Event) {
   const fee = journal.state
-  const units = try unitsOf(signed.maximumWei, leg.network, "the reserved maximum")
-  const send: BuybackSend = { network: leg.network, kind, runId: try runNumber(journal, runId, event), tx: request.tx, nonce: signed.nonce, maximum: Number(units) }
+  const units = exactNumber(try unitsOf(signed.maximumWei, leg.network, "the reserved maximum"))
+  if (units === undefined) return try refuse(event, "the reserved maximum is outside the fee journal's exact range")
+  const send: BuybackSend = { network: leg.network, kind, runId: try runNumber(journal, runId, event), tx: request.tx, nonce: signed.nonce, maximum: units }
   if (!buybackSendAdmitted(fee, send)) return try refuse(event, "the network's fee journal does not admit this buyback send")
+  if (try dailyBudgetExceeded(journal, signed.nonce, units, signed.limits)) return try refuse(event, "the network's native budget for today is reached")
   const held = journal.foreign.map((entry) => entry.reservation).filter((entry) => entry.state !== "Abandoned")
   if (leg.network !== "Solana" && held.some((entry) => entry.nonce >= signed.nonce)) return try refuse(event, "another buyback send holds this nonce or a later one")
+}
+
+export effect function admitSend(leg: Leg, kind: BuybackSendKind, runId: string, native: NativeLimits, prepared: Prepared) {
+  const instance = leg.journal
+  if (instance === undefined) throw new SignRefused({ step: "facts", issue: "a buyback send needs its network's fee journal" })
+  const loaded = try load(bound(leg, instance))
+  const journal = loaded.state.journal
+  if (journal === undefined) throw new SignRefused({ step: "facts", issue: "a buyback send needs its network's fee journal" })
+  const foundRun = [...journal.runs].find(([, text]) => text === runId)?.[0]
+  if (foundRun === undefined) throw new SignRefused({ step: "limits", issue: "the run holds no lease in this network's fee journal" })
+  const solana = leg.network === "Solana"
+  if (solana && prepared.family !== "solana") throw new SignRefused({ step: "bytes", issue: "a Solana bridge order is a Solana send" })
+  if (!solana && prepared.family !== "evm") throw new SignRefused({ step: "bytes", issue: "an EVM buyback send is an EVM send" })
+  const maximumWei = prepared.family === "evm"
+    ? prepared.maximumWei.toString()
+    : prepared.intent.kind === "SolanaDlnOrder" ? prepared.intent.nativeFee.toString() : "0"
+  const nonce = prepared.family === "evm" ? prepared.nonce : solanaSequence(journal.state)
+  const units = exactNumber(try unitsOf(maximumWei, leg.network, "the reserved maximum"))
+  if (units === undefined) throw new SignRefused({ step: "limits", issue: "the reserved maximum is outside the fee journal's exact range" })
+  const send: BuybackSend = { network: leg.network, kind, runId: foundRun, tx: nextTx(journal.state), nonce, maximum: units }
+  if (!buybackSendAdmitted(journal.state, send)) throw new SignRefused({ step: "limits", issue: "the network's fee journal does not admit this buyback send" })
+  if (try dailyBudgetExceeded(journal, nonce, units, native)) throw new SignRefused({ step: "limits", issue: "the network's native budget for today is reached" })
+  const held = journal.foreign.map((entry) => entry.reservation).filter((entry) => entry.state !== "Abandoned")
+  if (!solana && held.some((entry) => entry.nonce >= nonce)) throw new SignRefused({ step: "limits", issue: "another buyback send holds this nonce or a later one" })
 }
 
 effect function sameTx(leg: Leg, txId: string, tx: number, event: Event) {
@@ -286,7 +336,8 @@ export effect function sendFloors(leg: Leg, instance: Instance) {
   const journal = loaded.state.journal
   if (journal === undefined) throw new BuybackRefused({ event: "order", issue: "a buyback send needs its network's fee journal" })
   const used = journal.foreign.map((entry) => entry.reservation).filter((entry) => entry.state !== "Abandoned")
-  return { evm: Math.max(nonceFloor(journal.state), ...used.map((entry) => entry.nonce + 1)), solana: solanaSequence(journal.state), ledger: loaded.state.ledger } satisfies Floors
+  const evm = used.reduce((max, entry) => (entry.nonce + 1 > max ? entry.nonce + 1 : max), nonceFloor(journal.state))
+  return { evm, solana: solanaSequence(journal.state), ledger: loaded.state.ledger } satisfies Floors
 }
 
 export effect function send(leg: Leg, event: Event, by: Sender, facts: Facts = {}) {

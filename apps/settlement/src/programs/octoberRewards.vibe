@@ -13,7 +13,7 @@ import { holdsAll, verifyCurrentOwner } from "../closeout/run.vibe"
 import { configuredEnforcementPorts } from "../jobs/services.vibe"
 import { type MonthlyManifest, manifestOf } from "../monthly/store.vibe"
 import { bindOctoberArchive } from "../october/archiveEvidence.ts"
-import { executeOctober, octoberFirstReviewGuards, octoberStatements } from "../october/import.vibe"
+import { executeOctober, octoberFirstReviewCurrent, octoberStatements } from "../october/import.vibe"
 import { checkOctoberEvidence, compileOctoberProposal, registryTerms } from "../october/plan.ts"
 import { decodeOctoberReviewedPacket, octoberPeriod, octoberThrough, octoberApprovedTermsDigest } from "../october/review.ts"
 
@@ -136,10 +136,9 @@ export effect function octoberRewards<E>(args: ReadonlyArray<string>, seams: Oct
           throw new OctoberStopped({ message: "The public and private Points checkpoints must match the expected batch." })
         const { eligible, guards } = try eligibleAccounts(manifest, weights.weights.keys())
         const scope = { id: projectId, period: octoberPeriod, revision: row.revision, manifestSha256: row.manifest_sha256, pointsBatch: expectedPoints, enforcementGeneration } as const
-        const fresh = octoberFirstReviewGuards(scope, row.manifest, guards)
         stage = "first-review history and exact production state"
         try verifyCurrentOwner(row.manifest, reviewerGithubId)
-        if (!(try holdsAll(fresh))) throw new OctoberStopped({ message: "The October first review fails a live guard." })
+        if (!(try octoberFirstReviewCurrent(scope, row.manifest, guards))) throw new OctoberStopped({ message: "The October first review fails a live guard." })
         try currentMain(seams.checkout, source)
         const recipients = [...weights.weights].sort(([left], [right]) => left.localeCompare(right, "en"))
           .map(([githubUserId, weight]) => ({ githubUserId, ...weight, observedLogin: weights.logins.get(weight.githubNodeId) ?? null, eligible: eligible.has(githubUserId) }))

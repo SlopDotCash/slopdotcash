@@ -53,9 +53,7 @@ export interface CreatedProject {
 }
 
 export type ProposalPageProps = PageProps & {
-  /** The signed-in account's pending applications, shown above the steps. */
   pendingApplications?: ReactNode;
-  /** The readiness of a project just created. */
   setupStatus?: (created: CreatedProject) => ReactNode;
 };
 
@@ -81,7 +79,6 @@ function focusHeading() {
   document.getElementById("proposal-step-heading")?.focus();
 }
 
-/** Add a project: Project, Rewards and Review, restored from this tab's saved draft and created paused as revision 1. */
 export function ProposalPage({ runtime, pendingApplications, setupStatus }: ProposalPageProps) {
   const address = useAddress();
   const store = useWizardStore(runtime, new URL(address, location.origin).search);

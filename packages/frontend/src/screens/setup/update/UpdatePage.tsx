@@ -81,7 +81,6 @@ type EditorProps = {
   actorId: string;
   onAccessLost: () => void;
   onReload: () => void;
-  /** Why the last reload of the current revision failed. */
   loadError: string | undefined;
 };
 
@@ -379,7 +378,6 @@ function MaintainerGate({ runtime, base, actorId, onReload, loadError }: Omit<Ed
   );
 }
 
-/** Manage project: the current revision edited and published directly by a current maintainer, with its setup status, added repositories and removal. */
 export function UpdatePage({ runtime, route }: PageProps) {
   const segment = route.projectId;
   const [reloads, setReloads] = useState(0);

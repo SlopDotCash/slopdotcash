@@ -234,6 +234,7 @@ lemma AwardNet(e: Escrow, a: contracts__ledger_Award)
   ensures 0 <= a.fee <= a.gross
 {
   FeeWithinGross(a.gross);
+  contracts__ledger_lawMatchedFeeWithinGross_ensures(e.vault.key.purpose, a.gross, a.fee);
 }
 
 lemma UnpaidPrincipalNonneg(e: Escrow)
@@ -297,7 +298,7 @@ lemma RecordAward(before: Escrow, after: Escrow, n: contracts__ledger_Award)
   requires after.vault.key == before.vault.key && after.now == before.now
   requires !contracts__ledger_hasSource(before.vault.awards, n.source)
   requires n.source > 0 && n.actor > 0 && contracts__ledger_awardGrossAdmissible(before.vault.key.purpose, n.gross)
-  requires n.fee == contracts__ledger_awardFee(before.vault.key.purpose, n.gross)
+  requires contracts__ledger_awardFeeMatches(before.vault.key.purpose, n.gross, n.fee)
   requires n.committedAt == before.now && !n.paid && n.paidVersion == 0
   requires after.vault.reservedPrincipal == before.vault.reservedPrincipal + n.gross - n.fee
   requires after.vault.reservedFees == before.vault.reservedFees + n.fee
@@ -311,7 +312,7 @@ lemma RecordAward(before: Escrow, after: Escrow, n: contracts__ledger_Award)
 {
   UniqueSourcesAppend(before.vault.awards, n);
   AwardTotalsAppend(before.vault.awards, n);
-  FeeWithinGross(n.gross);
+  contracts__ledger_lawMatchedFeeWithinGross_ensures(before.vault.key.purpose, n.gross, n.fee);
   PaidLiveFromOld(before, after);
   forall a | a in before.vault.awards
     ensures a in after.vault.awards
@@ -3261,6 +3262,49 @@ lemma commitBountyAward_ensures(e: Escrow, source: int, actor: int, gross: int, 
   }
 }
 
+lemma commitSponsoredBountyAward_ensures(e: Escrow, source: int, actor: int, award: int, by_: string)
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> alwaysClockStarted(commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> alwaysFactoryRolesSeparate(commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> alwaysUninitializedEmpty(commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> alwaysRotationEffective(commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> alwaysOneVaultPerKey(commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> alwaysCreatedVault(commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> alwaysConserved(commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> alwaysBalanceCovers(commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> alwaysFeesAccounted(commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> alwaysNonnegative(commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> alwaysReservedMatchesAwards(commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> alwaysPaidMatchesAwards(commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> alwaysAwardsWellFormed(commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> alwaysMonthsWellFormed(commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> alwaysPendingMatchesMonths(commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> alwaysBountyHasNoMonthly(commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> alwaysAdmittedInWindow(commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> alwaysCommittedLeavesTraced(commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> alwaysPledgesCovered(commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> alwaysPledgedMonthUnadmitted(commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> alwaysBindingsWellFormed(commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> stepAuthorityChanges(e, "commitSponsoredBountyAward", commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> stepConfigurationFixed(e, commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> stepSourceSequenceCountsOrdinaryAwards(e, commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> stepAwardsRetained(e, commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> stepMonthlyPolicyByOwner(e, "commitSponsoredBountyAward", commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> stepMonthsRetained(e, commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> stepOriginsRetained(e, commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> stepPledgeIrrevocable(e, "commitSponsoredBountyAward", commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> stepNewBindingAttested(e, commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> stepPaidToLiveBinding(e, commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> stepFreeSpentByOwnerOrAttestation(e, "commitSponsoredBountyAward", commitSponsoredBountyAward(e, source, actor, award, by_)))
+  ensures (inv(e) ==> canCommitSponsoredBountyAward(e, source, actor, award, by_) ==> stepFreeRisesOnlyByDepositOrRelease(e, "commitSponsoredBountyAward", commitSponsoredBountyAward(e, source, actor, award, by_)))
+{
+  if inv(e) && canCommitSponsoredBountyAward(e, source, actor, award, by_) {
+    var after := commitSponsoredBountyAward(e, source, actor, award, by_);
+    RecordAward(e, after, contracts__ledger_newAward(source, actor, contracts__ledger_sponsoredGross(award), settlement__money_securityFeeOnTop(award), e.now));
+    AwardsSuperset(e.vault.awards, after.vault.awards);
+    TracedSameMonths(e, after);
+  }
+}
+
 lemma commitMonthlyLeaf_ensures(e: Escrow, period: int, leaf: contracts__ledger_Leaf)
   ensures (inv(e) ==> canCommitMonthlyLeaf(e, period, leaf) ==> alwaysClockStarted(commitMonthlyLeaf(e, period, leaf)))
   ensures (inv(e) ==> canCommitMonthlyLeaf(e, period, leaf) ==> alwaysFactoryRolesSeparate(commitMonthlyLeaf(e, period, leaf)))
@@ -3625,6 +3669,7 @@ lemma step_ensures(current: Escrow, event: Event, by_: string)
     case transferIn(i_amount) => transferIn_ensures(current, i_amount);
     case commitAward(i_source, i_actor, i_gross) => commitAward_ensures(current, i_source, i_actor, i_gross, by_);
     case commitBountyAward(i_source, i_actor, i_gross) => commitBountyAward_ensures(current, i_source, i_actor, i_gross, by_);
+    case commitSponsoredBountyAward(i_source, i_actor, i_award) => commitSponsoredBountyAward_ensures(current, i_source, i_actor, i_award, by_);
     case setMonthlyCommitment(i_cap, i_on) => setMonthlyCommitment_ensures(current, i_cap, i_on, by_);
     case commitMonthly(i_period, i_entries, i_signer) => commitMonthly_ensures(current, i_period, i_entries, i_signer);
     case reserveMonthly(i_period, i_reservation, i_sequence, i_signer) => reserveMonthly_ensures(current, i_period, i_reservation, i_sequence, i_signer);

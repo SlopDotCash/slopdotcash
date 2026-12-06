@@ -22,12 +22,6 @@ const sender = (by: unknown): Address => {
   return ready().accounts[by].address;
 };
 
-// The spec's transitions for these events take no sender, and the contracts let anyone call them: ProjectEscrow's deposit,
-// expirePledge, commitMonthly, reserveMonthly, commitMonthlyLeaf, pay and claimFees, EscrowFactory's
-// executeIdentityAuthorityRotation, a plain transfer for transferIn, and the factory proxy's deployment with its initializer
-// for initializeFactory (tick sends nothing). The simulator still names a sender for them (vibestack/SPEC.md: once any
-// transition takes `by`, every event has one), but it means nothing here, so they go from the deployer: an account the spec
-// never names as a party, funded in ETH and minted test dollars like every fixture account.
 const anyone = new Set<Event["type"]>([
   "tick", "initializeFactory", "deposit", "transferIn", "commitMonthly", "reserveMonthly", "commitMonthlyLeaf", "pay",
   "executeIdentityAuthorityRotation", "expirePledge", "claimFees",
@@ -43,7 +37,7 @@ const logicAt = (pair: readonly [Address, Address], logic: number): Address => {
   return address;
 };
 
-const purposeCode = { Ordinary: 0, Bounty: 1 } as const;
+const purposeCode = { Ordinary: 0, Bounty: 1, SponsoredBounty: 2 } as const;
 
 const keyOf = (address: Address): Hex | undefined => {
   const role = roles.find((candidate) => isAddressEqual(ready().accounts[candidate].address, address));
@@ -55,7 +49,6 @@ const keyOtherThan = (address: Address): Hex => {
   return ready().accounts[role ?? "deployer"].privateKey;
 };
 
-// The signer names a fixture account; "" signs nothing, so the vault receives an empty attestation and refuses it as not 65 bytes.
 const signerKey = (signer: string): Hex | undefined => {
   if (signer === "") return undefined;
   if (!isRole(signer)) throw new Error(`no fixture account signs as ${JSON.stringify(signer)}`);
@@ -136,9 +129,9 @@ async function transferIn(event: Extract<Event, { type: "transferIn" }>, from: A
   return send(f, from, { to: token, data: encodeFunctionData({ abi: tokenAbi, functionName: "transfer", args: [vault, amount] }) }, walk.now);
 }
 
-const commit = (functionName: "commitAward" | "commitBountyAward", source: number, actor: number, gross: number) => (vault: Address) => {
+const commit = (functionName: "commitAward" | "commitBountyAward" | "commitSponsoredBountyAward", source: number, actor: number, amount: number) => (vault: Address) => {
   const sourceDigest = digestOf(source);
-  return encodeFunctionData({ abi: vaultAbi, functionName, args: [awardId(vault, sourceDigest), uint(actor, 64), uint(gross, 128), sourceDigest] });
+  return encodeFunctionData({ abi: vaultAbi, functionName, args: [awardId(vault, sourceDigest), uint(actor, 64), uint(amount, 128), sourceDigest] });
 };
 
 async function commitMonthly(event: Extract<Event, { type: "commitMonthly" }>, from: Address): Promise<boolean> {
@@ -276,6 +269,8 @@ async function accepted(event: Event, from: Address): Promise<boolean> {
       return toVault(from, commit("commitAward", event.source, event.actor, event.gross));
     case "commitBountyAward":
       return toVault(from, commit("commitBountyAward", event.source, event.actor, event.gross));
+    case "commitSponsoredBountyAward":
+      return toVault(from, commit("commitSponsoredBountyAward", event.source, event.actor, event.award));
     case "setMonthlyCommitment":
       return toVault(from, () => encodeFunctionData({ abi: vaultAbi, functionName: "setMonthlyCommitment", args: [uint(event.cap, 128), event.on] }));
     case "commitMonthly":

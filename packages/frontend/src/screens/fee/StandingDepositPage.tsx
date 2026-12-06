@@ -3,7 +3,7 @@ import { keepFeeLabel } from "@repo/backend/client";
 import { Address, Alert, Button, ExternalLink, PageHeader, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
 import { ShieldCheck } from "lucide-react";
 import { useState } from "react";
-import { retryOnce, useAction, useNow, useOnce } from "../../app/hooks.ts";
+import { retryOnce, useAction, useNow, usePrivateOnce } from "../../app/hooks.ts";
 import { PageShell } from "../../app/PageShell.tsx";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import { SignInPanel } from "../../app/SignInPanel.tsx";
@@ -44,9 +44,9 @@ function hasSavedStandingRequest(item: string): boolean {
   }
 }
 
-function StandingPayMounted({ githubId, item }: { githubId: string; item: string }) {
+function StandingPayMounted({ runtime, githubId, item }: { runtime: PageRuntime; githubId: string; item: string }) {
   const payRuntime = feeRuntime(standingSetup);
-  const opened = useOpened(payRuntime, { kind: "standingDeposit", githubId, item });
+  const opened = useOpened(payRuntime, { kind: "standingDeposit", githubId, item }, runtime);
   if (opened.status === "running") return <Skeleton shape="form" label="Loading the payment form" />;
   if (opened.status === "failed") return <Alert variant="destructive">{opened.message}</Alert>;
   return <StandingPayBound payRuntime={payRuntime} pay={opened.value} />;
@@ -158,7 +158,7 @@ function Covers({ covers }: { covers: ReadonlyArray<StandingCover> }) {
 
 function SignedInDeposit({ runtime, githubId }: { runtime: PageRuntime; githubId: string }) {
   const key = `standing-deposit:${githubId}`;
-  const loaded = useOnce(runtime, key, () => loadStandingDeposit(githubId));
+  const loaded = usePrivateOnce(runtime, key, () => loadStandingDeposit(githubId));
   const [override, setOverride] = useState<StandingDepositRecord | null>(null);
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
@@ -209,7 +209,7 @@ function SignedInDeposit({ runtime, githubId }: { runtime: PageRuntime; githubId
             <dd><Address value={dueWay.keptTo} label="Burn address" /></dd>
           </dl>
           {openPay ? (
-            <StandingPayMounted key={row.item} githubId={githubId} item={row.item} />
+            <StandingPayMounted key={row.item} runtime={runtime} githubId={githubId} item={row.item} />
           ) : (
             <div className="flex flex-wrap gap-2">
               <Button disabled={busy} onClick={() => setPayOpen(true)}>

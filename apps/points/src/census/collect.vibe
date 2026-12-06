@@ -1,5 +1,5 @@
-// spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"; spec/points/census.md, "Collection starts only for a collected project and never moves its window back"; spec/points/census.md, "Story: Collect a complete inventory and a decision for every item"
-import { type Census, type Item, type ItemKind, Machine, type Page, type ProjectView, canFinish, canRecordCountChange, collected, decodeState, initial, machineOver } from "../../gen/points__census.effect.vibe"
+// spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"; spec/points/census.md, "Collection starts only for a collected project and never moves its window back"; spec/points/census.md, "Story: Collect a complete inventory and a decision for every item"; spec/points/census.md, "Story: Reapply the current bands to eligible unpaid September and October work only"
+import { type BandedWork, type Census, type Item, type ItemKind, Machine, type Page, type ProjectView, canFinish, canRecordCountChange, collected, decodeState, initial, machineOver, reapplicable, reapplyBands } from "../../gen/points__census.effect.vibe"
 import { Graphql, type GraphqlFailure, ensureEstimatedBudget, estimateFirstPageDetailCost, graphqlPageSize } from "../ingestion/graphql.vibe"
 import { type GitHubItem, censusItem } from "../kernels/scoring/selection.ts"
 
@@ -332,4 +332,8 @@ export effect function openEvidenceCurrent(repository: Repository, repositoryId:
   if (identity !== repositoryId || pullRequests.some((pull) => live.get(pull.id) !== `${pull.updatedAt}:${pull.headRefOid}`)) {
     throw new OpenSetChanged({ message: "An open pull request with evidence changed during verification" })
   }
+}
+
+export function reapplyCurrentBands(work: ReadonlyArray<BandedWork>, currentBandPoints: number): ReadonlyArray<{ readonly work: BandedWork; readonly reapplied: boolean }> {
+  return work.map((entry) => ({ work: reapplyBands(entry, currentBandPoints), reapplied: reapplicable(entry) }))
 }

@@ -69,7 +69,10 @@ than the one on your `PATH`, the worktrees it makes wait for the next
 to the project's tracked hook files, beside any of the project's own, and
 change no other command there. It records the session's id on the
 worktree's entry and, in a linked worktree with no purpose, prints the
-`note` command for it, through `.git/vibestack-hook`:
+`note` command for it, through `.git/vibestack-hook`. For Claude Code and
+Factory Droid they also add a PreToolUse hook, the guard, which refuses
+edits to what the tools own and new Markdown documents and asks before
+deleting tests or recorded traces:
 
 | Agent | File | Before it runs |
 |---|---|---|
@@ -92,7 +95,7 @@ in Grok Build, Grokbot and Muse, give a worktree its purpose yourself with
 To check it: `vibestack doctor` shows `worktree hook`; `vibestack worktrees`
 shows the agent of each worktree. `vibestack worktrees hook uninstall`
 removes the git hook, the launcher and Vibestack's entries in the agent
-hook files (commit the files it changed), and sets
+hook files, the guard included, (commit the files it changed), and sets
 `vibestack.worktreeHook=false` in the clone's git config: `link` installs
 nothing there again, `init` and `upgrade` leave the hook files you committed
 as they are, and `doctor` reports it off.

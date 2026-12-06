@@ -12,11 +12,9 @@ export type ContributionSetting = "submissionFee" | "wantedIssues" | "reportDepo
 export const SUBMISSION_FEE_HINT = `Slopbot reviews an outside contributor's pull request once a refundable fee is deposited. A merge sends the fee back, and so does ${refundUndecidedDays} days without a maintainer decision. A pull request closed without a merge keeps it, unless it answers a ${wantedLabelName} issue and you do not add ${keepFeeLabel}. Contributors can pay in SLOP at half the price instead.`;
 
 export type ContributionSettingsProps = {
-  /** A listing that is only a security program takes no contributions, so it asks for neither fee nor wanted issues. */
   bountyOnly: boolean;
   value: Readonly<Record<ContributionSetting, string>>;
   onChange: (field: ContributionSetting, value: string) => void;
-  /** The fee amount, where the owner can set it: the settings page. */
   amount?: { readonly value: string; readonly error: string | undefined; readonly onChange: (value: string) => void };
   standing?: { readonly value: string; readonly onChange: (value: string) => void };
 };
@@ -38,7 +36,6 @@ function Setting({ name, value, label, hint, onChange }: { name: ContributionSet
   );
 }
 
-/** The refundable submission fee, the wanted issues label and the refundable report deposit, each on unless the owner turns it off. */
 export function ContributionSettings({ bountyOnly, value, onChange, amount, standing }: ContributionSettingsProps) {
   return (
     <div className="flex flex-col gap-4">

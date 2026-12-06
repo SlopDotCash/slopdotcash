@@ -111,7 +111,6 @@ function EmailLink({ runtime }: { runtime: PageRuntime }) {
   return shown?.view.status === "signedIn" && shown.view.session.wallet === true ? null : <InboxEmailLink runtime={runtime} />;
 }
 
-/** `/inbox`: the signed-in member's notices, the pending email link, and the private reports and reviews that belong to them, each read on its own. */
 export function InboxPage({ runtime, payment }: PageProps & { payment?: PaymentSlot }) {
   const section = inboxRuntime(runtime);
   const view = useView(section, watchInbox);

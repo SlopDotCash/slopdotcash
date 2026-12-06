@@ -52,7 +52,6 @@ function storeFor<A, R, E>(runtime: ManagedRuntime.ManagedRuntime<R, E>, watch: 
   return store;
 }
 
-/** The latest value a service publishes through `watch` in `runtime`; a failure that stops it reaches the error boundary. */
 export function useView<A, R, E>(runtime: ManagedRuntime.ManagedRuntime<R, E>, watch: Watch<A, R>): A | undefined {
   const store = storeFor(runtime, watch);
   const { value, cause } = useSyncExternalStore(store.subscribe, store.get, store.get);

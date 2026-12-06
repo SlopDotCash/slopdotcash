@@ -4,11 +4,8 @@ import type { ReactNode } from "react";
 import type { ShownProject } from "./project.schema.ts";
 
 export type ParticipationProps = {
-  /** The project as the registry lists it. */
   project: Pick<ShownProject, "slug" | "status" | "participation" | "steward">;
-  /** The name of an archived project's successor, when the registry lists it. */
   successorName?: string;
-  /** The agent setup, shown only while the project takes contributions. */
   install: ReactNode;
 };
 
@@ -22,7 +19,6 @@ function Start({ children }: { children: ReactNode }) {
   );
 }
 
-/** How to take part: continue at an archived project's successor, ask the steward first, wait while paused, or set up an agent. */
 export function Participation({ project, successorName, install }: ParticipationProps) {
   const { participation, steward } = project;
   if (participation?.state === "archived")

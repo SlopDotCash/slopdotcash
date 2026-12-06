@@ -12,18 +12,18 @@ export const readyFields: ReadonlyArray<ReadyField> = ["readyLabel", "readyAppro
 
 const wholeNumber = /^\d{1,6}$/u;
 
-/** A number field as the form reads it: a whole number of at most six digits, any other text 0. @throws {never} */
+/** @throws {never} */
 export function countOf(text: string): number {
   const trimmed = text.trim();
   return wholeNumber.test(trimmed) ? Number(trimmed) : 0;
 }
 
-/** The paths field one per line, trimmed, without blanks or repeats. @throws {never} */
+/** @throws {never} */
 export function pathsOf(text: string): ReadonlyArray<string> {
   return [...new Set(text.split("\n").map((line) => line.trim()).filter((line) => line !== ""))];
 }
 
-/** The form's fields as the setting they describe. @throws {never} */
+/** @throws {never} */
 export function draftOf(value: ReadyDraft): ReadyLabelConfig {
   return {
     enabled: value.readyLabel === "true",
@@ -48,18 +48,18 @@ function fieldsOf(config: ReadyLabelConfig): ReadyDraft {
   };
 }
 
-/** The saved ready-label setting of a manifest, when it is a valid one. @throws {never} */
+/** @throws {never} */
 export function savedReadySettings(manifest: unknown): ReadyLabelSettings | undefined {
   const setting = readyLabelSetting(manifest);
   return setting.tag === "ReadyLabelPresent" ? readyLabelSettingsOf(setting) : undefined;
 }
 
-/** The form as the saved setting fills it, else off with the default bounds. @throws {never} */
+/** @throws {never} */
 export function initialReadyDraft(saved: ReadyLabelSettings | undefined): ReadyDraft {
   return fieldsOf(formStart(saved !== undefined, saved ? configOf(saved) : formDefaults));
 }
 
-/** The setting a publish saves; a form that cannot be saved keeps what was saved. @throws {never} */
+/** @throws {never} */
 export function nextReadyLabel(value: ReadyDraft, saved: ReadyLabelSettings | undefined): ReadyLabelSettings | undefined {
   const draft = draftOf(value);
   if (!draftSavable(draft)) return saved;
@@ -79,7 +79,7 @@ function pathsProblem(paths: ReadonlyArray<string>): string | undefined {
   })[0];
 }
 
-/** What blocks the save: nothing while the form can be saved, else each field's range or its first bad path. @throws {never} */
+/** @throws {never} */
 export function readyErrors(value: ReadyDraft): ReadyErrors {
   const draft = draftOf(value);
   if (draftSavable(draft)) return {};
@@ -93,7 +93,7 @@ export function readyErrors(value: ReadyDraft): ReadyErrors {
   return Object.fromEntries(found.filter((entry): entry is readonly [ReadyField, string] => entry[1] !== undefined));
 }
 
-/** A manifest's ready label as the review shows it. @throws {never} */
+/** @throws {never} */
 export function readySummary(manifest: unknown): string {
   const settings = readyLabelOn(manifest);
   if (settings === null) return "Off";

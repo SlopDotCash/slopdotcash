@@ -235,3 +235,7 @@ export const emailActionLayer = Layer.unwrap(effect {
   const found = try opened()
   return Layer.provideMerge(emailLinkOf(found), machine(found.start))
 })
+
+export effect function emailActionState() {
+  return try (try Machine).get()
+}

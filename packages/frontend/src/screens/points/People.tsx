@@ -12,13 +12,9 @@ import { matching } from "./standings.ts";
 export type PeopleMembers = { readonly kind: "preview"; readonly site: string } | { readonly kind: "read"; readonly people: Shown<ReadonlyArray<Person>> };
 
 export type PeopleProps = {
-  /** Everyone with a recorded pull request, from the profile census. */
   census: Shown<ProfileIndex>;
-  /** Public members, read only on Slop's own origins. */
   members: PeopleMembers;
-  /** Project names by the GitHub node id of their verified steward. */
   stewards: ReadonlyMap<string, ReadonlyArray<string>>;
-  /** Part of a login; only matching people are listed. */
   query: string;
 };
 
@@ -28,7 +24,6 @@ const linkClass = "text-primary underline underline-offset-4 hover:decoration-2"
 const pendingStatus: ReadonlySet<ReadStatus> = new Set(["Idle", "Loading"]);
 const problemStatus: ReadonlySet<ReadStatus> = new Set(["Failed", "Invalid", "Unavailable", "Denied", "Cancelled", "Stale"]);
 
-/** The public X profile a member connected, opened by its numeric id. */
 export function XAccountLink({ account }: { account: XProfile }) {
   return (
     <ExternalLink href={`https://x.com/intent/user?user_id=${encodeURIComponent(account.id)}`} className={linkClass} title={`Account connected ${account.verifiedAt.slice(0, 10)}`}>
@@ -77,7 +72,6 @@ function List({ people, stewards }: { people: ReadonlyArray<ListedPerson> } & Pi
   );
 }
 
-/** The contributor directory: public members and everyone with a recorded pull request, in login order and without a rank. */
 export function People({ census, members, stewards, query }: PeopleProps) {
   const read = members.kind === "read" ? members.people : undefined;
   const people = listedPeople(census.value, read?.value);

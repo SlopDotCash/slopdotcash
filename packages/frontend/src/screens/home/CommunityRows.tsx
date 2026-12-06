@@ -58,11 +58,9 @@ function CommunityRow({ project }: { project: ListedProject }) {
 }
 
 export type CommunityRowsProps = {
-  /** The Community projects in the home order. */
   projects: ReadonlyArray<ListedProject>;
 };
 
-/** Home's Community section: the projects as rows, ten to a page; the page shown is this view's own state. */
 export function CommunityRows({ projects }: CommunityRowsProps) {
   const [pages, send] = usePages(1, projects.length, communityPageSize);
   if (projects.length === 0) return null;

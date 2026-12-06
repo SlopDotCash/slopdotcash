@@ -2,6 +2,7 @@
 import { RowMismatch, type Statement, rows, sql } from "@repo/platform/d1"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { buybackStart } from "../../gen/fees__buyback.effect.vibe"
+import { type FeeFlow, initial as flowInitial, machineOver as flowMachineOver } from "../../gen/fees__composition.effect.vibe"
 import type { Network } from "../../gen/fees__runtime.effect.vibe"
 import { amountOf as exactAmount, networkNames } from "../journal/codec.vibe"
 import type { KeptSubmissionFee } from "../submissionFee/income.vibe"
@@ -55,4 +56,9 @@ export effect function incomeEvidence(query: IncomeQuery, booked: ReadonlyArray<
       entries.push({ kind: "KeptSubmissionFee", text: fee.deposit, amount: amountOf(fee.amount), chainTime })
   }
   return entries.sort(earlier)
+}
+
+export effect function compositionModel(start: FeeFlow = flowInitial) {
+  const held = try Ref.make(start)
+  return try flowMachineOver(() => Ref.get(held), (next) => Ref.set(held, next))
 }

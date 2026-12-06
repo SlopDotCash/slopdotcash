@@ -7,7 +7,6 @@ const actor = (login: string) => ({ login, href: `https://github.com/${login}` }
 export const meta: ComponentMeta<LeaderboardProps> = {
   args: {
     label: "October standings",
-    // Two equal totals share rank 2, and the next rank is 4 (spec/frontend/projections.md).
     rows: [
       { rank: 1, actor: actor("ada"), points: "1,240" },
       { rank: 2, actor: actor("grace"), points: "860" },

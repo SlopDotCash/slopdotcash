@@ -5,7 +5,6 @@ import type { ReadyDraft, ReadyField } from "./readyLabel.ts";
 
 export type ReadyLabelFieldsProps = {
   value: ReadyDraft;
-  /** The field's error once a publish was attempted. */
   shown: (field: ReadyField) => string | undefined;
   onChange: (field: ReadyField, value: string) => void;
 };
@@ -16,7 +15,6 @@ const counts = [
   ["readyMaxFiles", "Most changed files"],
 ] as const satisfies ReadonlyArray<readonly [ReadyField, string]>;
 
-/** The slopbot:ready label, off unless the owner turns it on; its bounds and extra protected paths show only while it is on. */
 export function ReadyLabelFields({ value, shown, onChange }: ReadyLabelFieldsProps) {
   return (
     <div className="flex flex-col gap-4">

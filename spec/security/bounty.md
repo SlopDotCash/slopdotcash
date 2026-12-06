@@ -105,7 +105,13 @@ vault-backed: it reserves only when the finalized free balance observed
 within 30 minutes, minus open reservations, covers the gross amount;
 otherwise it stays pending and the owner repeats the action once funded.
 Without a compatible vault, a qualified direct route admits a direct standard
-award. A full award needs neither and binds no vault.
+award. A full award needs neither and binds no vault. A fee-on-top award
+has no rail until the payment rail of the sponsored bounty vault, which
+reserves the award plus the fee on top, is released into this machine: no
+vault setup can create or register that vault yet. Until then the award
+stays pending whatever the funds, and the decision is refused with its own
+reason (409 `payment_rail_unavailable`), never as missing or insufficient
+funds.
 
 ```quint
 pure def fundsFresh(b: Bounty, asset: str): bool = b.funds.finalized and b.funds.asset == asset and asset != ""
@@ -114,7 +120,7 @@ pure def fundsCover(b: Bounty, amount: M::Amount): bool =
   M::compareAmounts(b.reserved, b.funds.free) <= 0 and M::compareAmounts(M::subtractAmounts(b.funds.free, b.reserved), amount) >= 0
 pure def railFor(b: Bounty, id: int, amount: M::Amount): C::Rail =
   val c = caseOf(b, id)
-  if (c.terms.split == T::FullAward) C::NoRail
+  if (c.terms.split == T::FullAward or c.terms.split == T::FeeOnTop) C::NoRail
   else if (b.funds.asset == c.terms.asset and c.terms.asset != "") (if (fundsFresh(b, c.terms.asset) and fundsCover(b, amount)) C::VaultRail else C::NoRail)
   else if (b.route.qualified and b.route.asset == c.terms.asset) C::DirectRail else C::NoRail
 pure def clearanceFor(b: Bounty, id: int, amount: M::Amount): C::ProjectClearance =
@@ -126,6 +132,9 @@ pure def holdFor(b: Bounty, id: int, after: C::PrivateCase): Hold =
 pure def withHold(id: int, after: C::PrivateCase, amount: M::Amount, b: Bounty): Bounty =
   { ...putCase(id, after, b), holds: b.holds.select(h => h.caseId != id).append(holdFor(b, id, after)),
     reserved: if (after.commitment == C::VaultReservation) M::addAmounts(b.reserved, amount) else b.reserved }
+pure def sometimesOnTopAwaitsRail(b: Bounty): bool = caseIds.some(id => caseOf(b, id).terms.split == T::FeeOnTop
+  and confirmedEligible(caseOf(b, id)) and caseOf(b, id).award == C::Pending and fundsFresh(b, caseOf(b, id).terms.asset)
+  and fundsCover(b, caseOf(b, id).terms.offeredGross) and railFor(b, id, caseOf(b, id).terms.offeredGross) == C::NoRail)
 ```
 
 ### A finalized vault payout settles its hold and keeps the record
@@ -238,7 +247,7 @@ Actor 1 reports, 2 is a technical approver in `C::staff`, 4 a moderator and
 ```quint
 pure val idValues = Set(1, 2)
 pure val receiptTerms: T::ReceiptTerms = { ...T::standardTerms, receivedAt: 5 }
-pure val termsValues = Set(T::standardTerms, receiptTerms, T::fullTerms, T::historicalTerms)
+pure val termsValues = Set(T::standardTerms, receiptTerms, T::fullTerms, T::historicalTerms, T::onTopTerms)
 pure val sourceValues = Set(C::SlopReceived)
 pure val reportVersionValues = Set(1)
 pure val versionValues = Set(1)

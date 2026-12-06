@@ -22,7 +22,6 @@ type ExemptionFormProps = ExemptionContext & {
   onSaved: () => void;
 };
 
-/** Records an owner-approved exemption, or revokes the active one, only with a reason, the owner's decision reference and the confirmation. */
 function ExemptionForm({ runtime, actorId, project, onAccessLost, exemption, repository, repositoryField, onSaved }: ExemptionFormProps) {
   const confirmId = useId();
   const [reason, setReason] = useState("");
