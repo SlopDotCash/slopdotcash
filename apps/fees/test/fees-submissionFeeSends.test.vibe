@@ -360,14 +360,29 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
     try nextDay()
     try deposit(34, 1, 2_000_000n, { chainAmount: 3_000_000n })
     const differing = try pass()
+    const deposit34 = chain.deposits.get(34) ?? none
+    chain.deposits.set(34, { ...deposit34, amount: 2_000_000n })
+    for (let id = 70; id <= 90; id += 1) {
+      try deposit(id, 1, 2_000_000n, id === 90 ? { chainAmount: 3_000_000n } : {})
+    }
+    const sentBeforeBeyond = chain.sent.length
+    const beyondBatch = try pass()
+    const beyondSent = chain.sent.length - sentBeforeBeyond
+    if (beyondSent > 0) mine(chain, true)
+    chain.deposits.set(34, { ...chain.deposits.get(34) ?? none, amount: 2_000_000n, state: 1 })
+    for (let id = 70; id <= 90; id += 1) {
+      chain.deposits.set(id, { ...chain.deposits.get(id) ?? none, amount: 2_000_000n, state: 2 })
+    }
     try Effect.try(() => assert.deepStrictEqual({
       batched: [sendOf(batched), idsOf(batchRaw).map((entry) => entry.id)],
       ceilings: [sendOf(perTransaction), sendOf(perDay), sendOf(nextDayRun), idsOf(lastRaw)],
       differing: [sendOf(differing), (entryOf(differing, network) as NetworkFailure).reason.split("/")[0]],
+      beyondBatch: [sendOf(beyondBatch), beyondSent],
     }, {
       batched: ["sent", Array.from({ length: 20 }, (_, index) => 13 + index)],
       ceilings: ["gas_budget", "gas_budget", "sent", [{ id: 33, refund: true }]],
       differing: ["submission_fee_operation_failed", "send"],
+      beyondBatch: ["submission_fee_operation_failed", 0],
     }))
   })
 
