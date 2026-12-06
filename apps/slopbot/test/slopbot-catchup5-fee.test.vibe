@@ -574,14 +574,15 @@ layer(World, { timeout: "240 seconds" })((it) => {
     })
   })
 
-  it.effect('A pull request merged after its fee was kept due is refund due, and a merge after a resolver send stays kept due (spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row")', () => effect {
+  it.effect('A pull request merged after its fee was kept due is refund due, a merge after a resolver send stays kept due, and a merge after a failed resolver send is refund due (spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row")', () => effect {
     const { fees } = try FeeWorld
     const baseline = try opened("Merged before any outcome", t0 - 1000)
     const reopened = try opened("Merged after kept due", t0 - 1000)
     const sent = try opened("Merged after a resolver send", t0 - 1000)
-    for (const number of [baseline, reopened, sent]) try gated(number, t0)
-    for (const number of [baseline, reopened, sent]) try paidBy(number, t0 + 1000)
-    for (const number of [baseline, reopened, sent]) try refreshed(number, t0 + 3000)
+    const failedSend = try opened("Merged after a failed resolver send", t0 - 1000)
+    for (const number of [baseline, reopened, sent, failedSend]) try gated(number, t0)
+    for (const number of [baseline, reopened, sent, failedSend]) try paidBy(number, t0 + 1000)
+    for (const number of [baseline, reopened, sent, failedSend]) try refreshed(number, t0 + 3000)
     try closed(baseline, t0 + 4000, true)
     try refreshed(baseline, t0 + 5000)
     try closed(reopened, t0 + 4000, false)
@@ -597,6 +598,15 @@ layer(World, { timeout: "240 seconds" })((it) => {
     fees.reports.set(sent, { ...fees.reports.get(sent), state: "open", merged: false, closed_at: null })
     try closed(sent, t0 + 4000 + 8 * day, true)
     try refreshed(sent, t0 + 4000 + 8 * day + 1000)
+    try Effect.promise(() => fees.db.prepare("UPDATE submission_fee_sends SET state = 'failed', reason = 'conformance', updated_at = ? WHERE id = ?").bind(iso(t0 + 4000 + 8 * day + 2000), `sfs_journey_${sent}`).run())
+    try closed(failedSend, t0 + 4000, false)
+    try refreshed(failedSend, t0 + 4000 + 7 * day)
+    const failedKeptDue = (try seen(failedSend)).item?.outcome ?? null
+    try resolverSend(failedSend, t0 + 4000 + 7 * day + 1000)
+    try Effect.promise(() => fees.db.prepare("UPDATE submission_fee_sends SET state = 'failed', reason = 'conformance', updated_at = ? WHERE id = ?").bind(iso(t0 + 4000 + 7 * day + 2000), `sfs_journey_${failedSend}`).run())
+    fees.reports.set(failedSend, { ...fees.reports.get(failedSend), state: "open", merged: false, closed_at: null })
+    try closed(failedSend, t0 + 4000 + 8 * day, true)
+    try refreshed(failedSend, t0 + 4000 + 8 * day + 1000)
     try same({
       baseline: (try seen(baseline)).item?.outcome ?? null,
       keptDue,
@@ -604,6 +614,8 @@ layer(World, { timeout: "240 seconds" })((it) => {
       sentKeptDue,
       afterSentMerge: (try seen(sent)).item?.outcome ?? null,
       sentNextCheck: (try gateOf(sent))?.next_check_at ?? null,
+      failedKeptDue,
+      afterFailedMerge: (try seen(failedSend)).item?.outcome ?? null,
     }, {
       baseline: "refund_due",
       keptDue: "kept_due",
@@ -611,6 +623,8 @@ layer(World, { timeout: "240 seconds" })((it) => {
       sentKeptDue: "kept_due",
       afterSentMerge: "kept_due",
       sentNextCheck: iso(t0 + 4000 + 8 * day + 1000 + day),
+      failedKeptDue: "kept_due",
+      afterFailedMerge: "refund_due",
     })
   })
 

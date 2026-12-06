@@ -243,14 +243,15 @@ looks again in a day; closed without a close time, or no payment time,
 look again in a day; open, refund due fourteen days after the payment,
 else look again at the earlier of that time and a day later, so a merge or
 close whose webhook was lost is still seen. When an appeal of Slopbot's
-close is opened or upheld, or the pull request is merged, after `kept_due` was written and before any
-resolver send is recorded, Slopbot clears `kept_due` back to undecided and
+close is opened or upheld, or the pull request is merged, after `kept_due`
+was written and before any resolver send that is submitted, unknown or
+finalized is recorded, Slopbot clears `kept_due` back to undecided and
 schedules an immediate recheck (#3193, #3368); the recheck decides refund
 due for a merged pull request. A kept fee whose pull request is not merged,
-or whose merge came after a resolver send was recorded, is looked at again
+or whose merge came after such a send was recorded, is looked at again
 a day later, so a merge whose webhook was lost is still seen. The outcome is written only on
 a paid row whose outcome is still empty, except that a merged pull request
-turns a kept fee due into refund due before any resolver send is recorded. A paid item checked while an ask is
+turns a kept fee due into refund due before any such send is recorded. A paid item checked while an ask is
 in flight looks again after the lease. Only a paid fee, or an ask the fee
 check took back, queues the held review. Refunded and kept are the
 submission-fee Worker's records. The days are the published terms'
@@ -310,6 +311,7 @@ pure def settlementFor(paidAt: int, pull: PullFacts, now: int): FeeDecision =
   else { settlement: NoSettlement, nextCheckAt: if (refundAt < now + recheckSeconds) refundAt else now + recheckSeconds }
 pure def canRefreshPaid(g: FeeGate, facts: FeeFacts, pull: PullFacts, commentId: int, sendRecorded: bool): bool =
   checkable(g, facts, pull) and g.feeItem.paid and not(askInFlight(g)) and commentId > 0
+    and (not(sendRecorded) or g.feeItem.settlement == KeptDue)
 pure def refreshPaid(g: FeeGate, facts: FeeFacts, pull: PullFacts, commentId: int, sendRecorded: bool): FeeGate =
   val first = g.gate != Paid
   val swap = first and pull.contributorScope
