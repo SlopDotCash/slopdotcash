@@ -1,0 +1,101 @@
+name: Deliver the encrypted Eliza October replay review
+on:
+  workflow_dispatch:
+    inputs:
+      donor_commit:
+        description: Exact main commit of the successful replay
+        type: string
+        required: true
+      donor_run:
+        description: Successful historical replay run ID
+        type: string
+        required: true
+      donor_attempt:
+        description: Successful replay attempt
+        type: string
+        required: true
+      donor_artifact:
+        description: Sanitized replay receipt artifact ID
+        type: string
+        required: true
+      qualification_sha256:
+        description: Exact replay qualification SHA-256
+        type: string
+        required: true
+      age_recipient:
+        description: Owner's public age X25519 recipient beginning with age1
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: slop-eliza-october-replay-review
+  cancel-in-progress: false
+env:
+  CI: "true"
+  TURBO_TELEMETRY_DISABLED: "1"
+  TURBO_CACHE: "local:rw"
+jobs:
+  review:
+    if: github.repository == 'SlopDotCash/slopdotcash' && github.ref == 'refs/heads/main' && github.actor_id == '18633264' && github.triggering_actor == 'lalalune'
+    environment: slop-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install the pinned age release
+        env:
+          AGE_RECIPIENT: ${{ inputs.age_recipient }}
+        run: |
+          set -euo pipefail
+          [[ "$AGE_RECIPIENT" =~ ^age1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}$ ]]
+          archive="$RUNNER_TEMP/age-v1.3.1-linux-amd64.tar.gz"
+          curl --fail --location --proto '=https' --retry 3 -o "$archive" "https://github.com/FiloSottile/age/releases/download/v1.3.1/age-v1.3.1-linux-amd64.tar.gz"
+          printf '%s  %s\n' 'bdc69c09cbdd6cf8b1f333d372a1f58247b3a33146406333e30c0f26e8f51377' "$archive" | sha256sum --check --strict --status
+          tar -xzf "$archive" -C "$RUNNER_TEMP" age/age
+          "$RUNNER_TEMP/age/age" --encrypt --recipient "$AGE_RECIPIENT" </dev/null >/dev/null
+      - uses: ./.github/actions/setup
+        with:
+          job: eliza-october-replay-review
+          verification: "false"
+          publication: "true"
+      - run: pnpm all build --filter=@repo/points
+      - name: Verify and encrypt the exact private review bundle
+        env:
+          DONOR_COMMIT: ${{ inputs.donor_commit }}
+          DONOR_RUN: ${{ inputs.donor_run }}
+          DONOR_ATTEMPT: ${{ inputs.donor_attempt }}
+          DONOR_ARTIFACT: ${{ inputs.donor_artifact }}
+          QUALIFICATION_SHA256: ${{ inputs.qualification_sha256 }}
+          AGE_RECIPIENT: ${{ inputs.age_recipient }}
+          HISTORICAL_REPLAY_ACTIONS_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PRIVATE_PACKET_ENCRYPTION_KEY: ${{ secrets.PRIVATE_PACKET_ENCRYPTION_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$DONOR_COMMIT" =~ ^[a-f0-9]{40}$ && "$QUALIFICATION_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          for id in "$DONOR_RUN" "$DONOR_ATTEMPT" "$DONOR_ARTIFACT"; do
+            [[ "$id" =~ ^[1-9][0-9]{0,15}$ ]]
+          done
+          scratch="$(mktemp -d "$RUNNER_TEMP/eliza-review.XXXXXXXX")"
+          trap 'rm -f -- "$scratch/review.json"; rmdir -- "$scratch"' EXIT
+          node apps/points/dist/programs/main.js reviewed eliza-replay-review \
+            "$DONOR_COMMIT" "$DONOR_RUN" "$DONOR_ATTEMPT" "$DONOR_ARTIFACT" "$QUALIFICATION_SHA256" "$scratch/review.json"
+          unset HISTORICAL_REPLAY_ACTIONS_TOKEN CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN PRIVATE_PACKET_ENCRYPTION_KEY
+          "$RUNNER_TEMP/age/age" --encrypt --recipient "$AGE_RECIPIENT" --output "$RUNNER_TEMP/eliza-october-review.json.age" "$scratch/review.json"
+          test -s "$RUNNER_TEMP/eliza-october-review.json.age"
+      - name: Preserve only the owner-encrypted review
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: eliza-october-review-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/eliza-october-review.json.age
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0

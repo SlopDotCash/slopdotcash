@@ -4,7 +4,7 @@ import { type SourceAudit, digestPattern, digestText, require } from "../packet.
 import { type PacketManifest, type PacketStorage, parsePacketManifest, previewStorage, readPacket, stageChunk } from "../transport.vibe"
 import { base64Text, brotliBytes } from "./archive.ts"
 import { type ArchivedOrdinaryProof, matchesArchivedOrdinaryProof } from "./archivedOrdinary.ts"
-import { type HistoricalReplayReceipt, replayReceipt } from "./receipt.vibe"
+import { type HistoricalReplayReceipt, readTrustedElizaReviewReplay, replayReceipt } from "./receipt.vibe"
 
 export interface HistoricalReplayReview {
   readonly sourceAudit: SourceAudit
@@ -84,15 +84,34 @@ effect function retrieved(args: ReadonlyArray<string>) {
   const fs = try FileSystem.FileSystem
   const data = try fs.readFile(receiptPath ?? "")
   const receipt = try replayReceipt(data, String(fields(parsedJson(utf8Text(data) ?? "")?.value).sourceCommit ?? ""))
+  try writeReview(receipt, outputPath ?? "")
+}
+
+effect function writeReview(receipt: HistoricalReplayReceipt, outputPath: string) {
+  const fs = try FileSystem.FileSystem
   const bytes = try readHistoricalReplayReview(receipt, try reviewStorage())
-  try fs.writeFile(outputPath ?? "", bytes, { flag: "wx", mode: 0o600 })
+  try fs.writeFile(outputPath, bytes, { flag: "wx", mode: 0o600 })
+}
+
+effect function retrievedForOwner(args: ReadonlyArray<string>) {
+  const [sourceCommit, runId, attempt, artifactId, qualificationSha256, outputPath, ...extra] = args
+  try require(sourceCommit !== undefined && qualificationSha256 !== undefined && outputPath !== undefined && extra.length === 0,
+    "Eliza review requires an exact replay reference and output")
+  const receipt = try readTrustedElizaReviewReplay({
+    runId: Number(runId),
+    attempt: Number(attempt),
+    artifactId: Number(artifactId),
+    qualificationSha256: qualificationSha256 ?? "",
+  }, sourceCommit ?? "")
+  try writeReview(receipt, outputPath ?? "")
 }
 
 function fields(value: unknown): Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Readonly<Record<string, unknown>> : {}
 }
 
-export effect function replayReview(args: ReadonlyArray<string>) {
+export effect function replayReview(args: ReadonlyArray<string>, mode: "local-operator" | "eliza-owner" = "local-operator") {
   const refused = () => Effect.fail(new ReplayReviewUnavailable({ message: "Could not read the private historical replay review." }))
-  try Effect.catchDefect(Effect.catch(retrieved(args), refused), refused)
+  const retrieve = mode === "eliza-owner" ? retrievedForOwner(args) : retrieved(args)
+  try Effect.catchDefect(Effect.catch(retrieve, refused), refused)
 }
