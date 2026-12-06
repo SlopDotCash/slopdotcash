@@ -24,6 +24,7 @@ import { type CallRecord, runStructuredRoute, triageRoute } from "../route/route
 import { type Routed, routeItem } from "../routing/route.vibe"
 import { type RepositoryRef, observe, unregistered } from "../scope/facts.vibe"
 import { admitMonth, monthlyReviewOpen } from "./cap.vibe"
+import { labelEvaluation } from "./evaluation.vibe"
 import { type AdmissionHolds, intakeCapReason, intakeFacts, noHolds } from "./intake.vibe"
 import { buildPrompt, effortOf, modelItemText } from "./prompt.vibe"
 import { type Answer, type Attempt, admitAttempt, attemptControl, bindAttempt, blockAttempt, completeAttempt, finishAttempt, keepCalls, openAttempt, refuseAttempt, startCalls } from "./store.vibe"
@@ -489,6 +490,7 @@ export effect function reviewItem<E, R>(job: ReviewJob, settings: ReviewSettings
   }
   const context = try loadContext(target, observed)
   if (context === undefined) return settled("item or repository not readable")
+  try labelEvaluation(target, context, ref)
   const quality = try hooks.quality(target, context)
   const closed = context.issue.state === "closed"
   if (closed) try hooks.closedItem(job, context)

@@ -9,6 +9,7 @@ import { fieldId, TextField } from "../fields/ProjectFields.tsx";
 import { maxShareBasisPoints } from "../../../../gen/settlement__maintainerShare.ts";
 import { ClosureConsent } from "../proposal/ClosureConsent.tsx";
 import { ContributionSettings } from "../proposal/ContributionSettings.tsx";
+import { EvaluationRuns } from "./EvaluationRuns.tsx";
 import { type FundingField, FundingFields } from "../proposal/FundingFields.tsx";
 import type { ManagedManifest, PendingRepository } from "./manifest.schema.ts";
 import { IntegrationBranch, type IntegrationBranchControl } from "./IntegrationBranch.tsx";
@@ -83,6 +84,7 @@ export function UpdateForm({ review, manifest, shown, open, onOpen, onChange, on
         </div>
       </Disclosure>
       <ClosureConsent value={value.automaticClosure} onChange={(entry) => onChange("automaticClosure", entry)} />
+      {review.bountyOnly ? null : <EvaluationRuns value={value.evaluationRuns} onChange={(entry) => onChange("evaluationRuns", entry)} />}
       <ContributionSettings
         bountyOnly={review.bountyOnly}
         value={value}

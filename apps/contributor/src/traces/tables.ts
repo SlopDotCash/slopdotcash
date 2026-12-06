@@ -13,5 +13,6 @@ export const writes = [
   "trace_licence_events",
   "trace_qualifications",
   "trace_pull_request_outcomes",
+  "evaluation_runs",
   "trace_read_grants",
 ] as const;
