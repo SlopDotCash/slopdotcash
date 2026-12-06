@@ -486,7 +486,7 @@ export async function loadReceipts(
         continue;
       }
       const theirs = await walk(fetchJson, `${PAY_API}/actors/${actor}/vault-payments`);
-      if (theirs === null) continue;
+      if (theirs === null) throw new Error("recipient payment record unreadable");
       const login = typeof c.login === "string" && LOGIN.test(c.login) ? c.login : null;
       for (const p of theirs) {
         const pr = asRecord(p);
