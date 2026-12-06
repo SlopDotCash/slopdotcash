@@ -3,6 +3,7 @@ import { assert, layer } from "@effect/vitest"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { type Answer, Area, areaLayer } from "@repo/platform/testing/area"
 import { Response } from "miniflare"
+import { SPONSOR_PROGRAMME_TERMS } from "../src/sponsors/terms.ts"
 
 const origin = "http://localhost:8787"
 const storySetup = 'spec/backend/sponsorProgrammes.md, "Story: Set up and fund a sponsor programme under recorded rules"'
@@ -105,17 +106,21 @@ effect function seedProject(projectId: string, ownerGithubId: string, ownerLogin
 }
 
 const sampleRulesSha = "a".repeat(64)
-const sampleTermsSha = "b".repeat(64)
 
 layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "240 seconds" })((it) => {
   it.effect(`sponsorProgrammeLifecycleAndOwnerProtection: external sponsor sets up, funds, protects balance from owner, and reallocates/refunds when out of rotation (${storySetup}; ${storyOut}; ${ruleOwner})`, () => effect {
     try fresh()
     const area = try Area
+    const admin = try member("7", "settlement-admin")
     const owner = try member("101", "proj-owner")
     const sponsor = try member("202", "acme-sponsor")
     const bystander = try member("303", "bystander")
     try seedProject("proj-alpha", owner.githubId, owner.login)
     try seedProject("proj-beta", owner.githubId, owner.login)
+    try seedProject("proj-gamma", owner.githubId, owner.login)
+    try seedProject("proj-owned-by-sponsor", sponsor.githubId, sponsor.login)
+
+    const canonicalTermsDigestMatches = (try sha256Hex(SPONSOR_PROGRAMME_TERMS.canonicalText)) === SPONSOR_PROGRAMME_TERMS.sha256
 
     const payload = {
       id: "acme-alpha-q1",
@@ -129,10 +134,14 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       network: "base",
       rulesUrl: "https://acme.example/sponsor-rules-v1.md",
       rulesSha256: sampleRulesSha,
-      termsVersion: "sponsor-programme-v1",
-      termsSha256: sampleTermsSha,
+      termsVersion: SPONSOR_PROGRAMME_TERMS.version,
+      termsSha256: SPONSOR_PROGRAMME_TERMS.sha256,
     }
 
+    const wrongAssetRefused = shown(try area.request("/api/v1/sponsor-programmes", {
+      json: { ...payload, asset: "USDG", network: "base" },
+      headers: { cookie: sponsor.cookie },
+    }))
     const signedOutCreate = shown(try area.request("/api/v1/sponsor-programmes", { json: payload }))
     const ownerCreate = shown(try area.request("/api/v1/sponsor-programmes", { json: payload, headers: { cookie: owner.cookie } }))
     const crossOriginCreate = shown(try area.request("/api/v1/sponsor-programmes", { json: payload, headers: { cookie: sponsor.cookie }, origin: "https://evil.example" }))
@@ -140,8 +149,21 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
     const createdProg = fields(created).programme as Body
 
     const deposited = try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/deposits", {
-      json: { amountMinor: "10000000000", month: "2026-12", txHash: "0x1234567890abcdef1234", note: "December + January tranche" },
+      json: { amountMinor: "12000000000", month: "2026-12", txHash: "0x1234567890abcdef1234", note: "December + January tranche" },
       headers: { cookie: sponsor.cookie },
+    })
+
+    const ownerPayoutRefused = shown(try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/payouts", {
+      json: { amountMinor: "2000000000", month: "2026-12" },
+      headers: { cookie: owner.cookie },
+    }))
+    const sponsorPayoutRefused = shown(try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/payouts", {
+      json: { amountMinor: "2000000000", month: "2026-12" },
+      headers: { cookie: sponsor.cookie },
+    }))
+    const monthlyPayout = try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/payouts", {
+      json: { amountMinor: "2000000000", month: "2026-12", txHash: "0xabcdef1234567890abcd", note: "December Points close" },
+      headers: { cookie: admin.cookie },
     })
 
     const ownerDepositRefused = shown(try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/deposits", {
@@ -169,6 +191,13 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       nowIso,
       nowIso,
     )
+    try area.sql(
+      "INSERT INTO repository_merge_activity (project_id, repository, observed_at, attempted_at, failure, waiting_outside, waiting_capped, merged_outside_30d, last_merged_at) VALUES (?, ?, ?, ?, NULL, 55, 0, 0, NULL)",
+      "proj-gamma",
+      "proj-owner/proj-gamma",
+      nowIso,
+      nowIso,
+    )
 
     const outDetail = try area.request("/api/v1/sponsor-programmes/acme-alpha-q1")
     const outProg = fields(outDetail).programme as Body
@@ -181,11 +210,23 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       json: { kind: "reallocate", amountMinor: "4000000000", targetProjectId: "proj-alpha" },
       headers: { cookie: sponsor.cookie },
     }))
+    const ownedTargetReallocateRefused = shown(try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/intents", {
+      json: { kind: "reallocate", amountMinor: "4000000000", targetProjectId: "proj-owned-by-sponsor" },
+      headers: { cookie: sponsor.cookie },
+    }))
+    const outOfRotationTargetRefused = shown(try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/intents", {
+      json: { kind: "reallocate", amountMinor: "4000000000", targetProjectId: "proj-gamma" },
+      headers: { cookie: sponsor.cookie },
+    }))
 
     const firstIntentAns = try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/intents", {
-      json: { kind: "refund", amountMinor: "2000000000", note: "Initial refund request" },
+      json: { kind: "refund", amountMinor: "8000000000", note: "Initial refund request" },
       headers: { cookie: sponsor.cookie },
     })
+    const payoutOverReservedRefused = shown(try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/payouts", {
+      json: { amountMinor: "3000000000", month: "2027-01" },
+      headers: { cookie: admin.cookie },
+    }))
     const firstIntentId = String((fields(firstIntentAns).intent as Body).id)
     const cancelledAns = try area.request(`/api/v1/sponsor-programmes/acme-alpha-q1/intents/${firstIntentId}/cancel`, {
       json: {},
@@ -201,9 +242,13 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       json: {},
       headers: { cookie: owner.cookie },
     }))
+    const bystanderExecRefused = shown(try area.request(`/api/v1/sponsor-programmes/acme-alpha-q1/intents/${reallocIntentId}/execute`, {
+      json: {},
+      headers: { cookie: bystander.cookie },
+    }))
     const reallocExecAns = try area.request(`/api/v1/sponsor-programmes/acme-alpha-q1/intents/${reallocIntentId}/execute`, {
       json: {},
-      headers: { cookie: sponsor.cookie },
+      headers: { cookie: admin.cookie },
     })
 
     const refundIntentAns = try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/intents", {
@@ -222,13 +267,19 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
     const finalReceipts = (fields(finalDetail).receipts as ReadonlyArray<Body>).map((entry) => entry.kind)
 
     try same({
+      canonicalTermsDigestMatches,
+      wrongAssetRefused: wrongAssetRefused[0],
       signedOutCreate: signedOutCreate[0],
       ownerCreate,
       crossOriginCreate: crossOriginCreate[0],
       createdStatus: created.status,
       feeBasisPoints: createdProg.feeBasisPoints,
       rulesSha256: createdProg.rulesSha256,
+      hasTermsAcceptedAt: typeof createdProg.termsAcceptedAt === "string" && createdProg.termsAcceptedAt.length > 0,
       depositedStatus: deposited.status,
+      ownerPayoutRefused,
+      sponsorPayoutRefused,
+      monthlyPayoutStatus: monthlyPayout.status,
       ownerDepositRefused,
       ownerWithdrawRefused,
       bystanderRefused,
@@ -236,13 +287,18 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       outOfRotation: outProg.outOfRotation,
       overBalanceRefused,
       selfReallocateRefused: selfReallocateRefused[0],
+      ownedTargetReallocateRefused,
+      outOfRotationTargetRefused,
+      payoutOverReservedRefused,
       cancelledStatus: (fields(cancelledAns).intent as Body).status,
       ownerExecRefused,
+      bystanderExecRefused,
       reallocExecStatus: reallocExecAns.status,
       refundExecStatus: refundExecAns.status,
       listedCount: (fields(listed).programmes as ReadonlyArray<unknown>).length,
       finalBalances: {
         deposited: finalProg.depositedMinor,
+        spent: finalProg.spentMinor,
         reallocated: finalProg.reallocatedMinor,
         refunded: finalProg.refundedMinor,
         available: finalProg.availableMinor,
@@ -250,13 +306,19 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       },
       receiptKinds: finalReceipts,
     }, {
+      canonicalTermsDigestMatches: true,
+      wrongAssetRefused: 400,
       signedOutCreate: 401,
       ownerCreate: [403, "sponsor_cannot_own_project"],
       crossOriginCreate: 403,
       createdStatus: 201,
       feeBasisPoints: 1000,
       rulesSha256: sampleRulesSha,
+      hasTermsAcceptedAt: true,
       depositedStatus: 201,
+      ownerPayoutRefused: [403, "sponsor_balance_protected"],
+      sponsorPayoutRefused: [403, "settlement_required"],
+      monthlyPayoutStatus: 201,
       ownerDepositRefused: [403, "sponsor_balance_protected"],
       ownerWithdrawRefused: [403, "sponsor_balance_protected"],
       bystanderRefused: [403, "sponsor_required"],
@@ -264,13 +326,18 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       outOfRotation: true,
       overBalanceRefused: [422, "insufficient_balance"],
       selfReallocateRefused: 400,
+      ownedTargetReallocateRefused: [403, "sponsor_cannot_own_project"],
+      outOfRotationTargetRefused: [422, "target_project_out_of_rotation"],
+      payoutOverReservedRefused: [422, "insufficient_unreserved_balance"],
       cancelledStatus: "cancelled",
       ownerExecRefused: [403, "sponsor_balance_protected"],
+      bystanderExecRefused: [403, "sponsor_required"],
       reallocExecStatus: 200,
       refundExecStatus: 200,
       listedCount: 1,
       finalBalances: {
-        deposited: "10000000000",
+        deposited: "12000000000",
+        spent: "2000000000",
         reallocated: "6000000000",
         refunded: "4000000000",
         available: "0",
@@ -279,6 +346,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       receiptKinds: [
         "terms_signed",
         "deposit",
+        "monthly_payout",
         "out_of_rotation",
         "refund_intent",
         "reallocation_intent",

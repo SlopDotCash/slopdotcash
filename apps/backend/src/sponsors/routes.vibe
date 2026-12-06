@@ -2,12 +2,14 @@
 import { randomId } from "@repo/platform/crypto"
 import { ConstraintViolation, DatabaseFailure, databaseTemporarilyUnavailable } from "@repo/platform/d1"
 import { type Actor, Refused, body, handleRaw, json } from "@repo/platform/http"
+import { Roles } from "@repo/platform/roles"
 import { cacheControl } from "@repo/platform/route"
 import { monthsValid } from "../../gen/backend__sponsorProgrammes.effect.vibe"
 import {
   CreateSponsorIntentBody,
   CreateSponsorProgrammeBody,
   RecordSponsorDepositBody,
+  RecordSponsorPayoutBody,
   cancelSponsorIntent,
   createSponsorIntent,
   createSponsorProgramme,
@@ -15,11 +17,13 @@ import {
   getSponsorProgramme,
   listSponsorProgrammes,
   recordSponsorDeposit,
+  recordSponsorPayout,
 } from "../client/sponsors.vibe"
 import { storedProject } from "../projects/owner/records.vibe"
-import { parsePositiveMinor } from "./amounts.ts"
+import { parseNonNegativeMinor, parsePositiveMinor } from "./amounts.ts"
 import {
   applyDeposit,
+  applyMonthlyPayout,
   availableMinorOf,
   cancelPendingIntent,
   executePendingIntent,
@@ -29,10 +33,12 @@ import {
   listIntents,
   listProgrammes,
   listReceipts,
+  liveOutOfRotation,
   loadProgrammeRow,
   pendingIntentOf,
   summaryOfRow,
 } from "./store.vibe"
+import { sponsorAssetForNetwork } from "./terms.ts"
 
 const privateHeaders = { "cache-control": cacheControl(createSponsorProgramme.cache) }
 const publicHeaders = { "cache-control": cacheControl(listSponsorProgrammes.cache) }
@@ -95,6 +101,9 @@ effect function createHandler(actor: Actor) {
   if (!monthPattern.test(input.startMonth)) throw badRequest("startMonth must be YYYY-MM.")
   if (!Number.isSafeInteger(input.months) || !monthsValid(input.months)) throw badRequest("months must be an integer from 1 to 36.")
   if (parsePositiveMinor(input.monthlyBudgetMinor) === undefined) throw badRequest("monthlyBudgetMinor must be a positive integer string.")
+  if (sponsorAssetForNetwork(input.network) !== input.asset) {
+    throw badRequest("Robinhood Chain uses USDG; Base, Solana, and Ethereum use USDC.")
+  }
   const rulesUrl = input.rulesUrl.trim()
   if (!validHttpsUrl(rulesUrl)) throw badRequest("rulesUrl must be a valid HTTPS URL.")
   if (!digestPattern.test(input.rulesSha256)) throw badRequest("rulesSha256 must be a 64-character lowercase hex SHA-256 digest.")
@@ -160,6 +169,36 @@ effect function depositHandler(programmeId: string, actor: Actor) {
   return json(result, 201, privateHeaders)
 }
 
+effect function payoutHandler(programmeId: string, actor: Actor) {
+  if (!slugPattern.test(programmeId)) throw refused(404, "not_found", "Sponsor programme not found.")
+  const nowMs = try Clock.currentTimeMillis
+  const row = try loadProgrammeRow(programmeId, nowMs)
+  if (row === undefined) throw refused(404, "not_found", "Sponsor programme not found.")
+  if (try isProjectOwner(row.project_id, actor.githubId)) {
+    throw refused(403, "sponsor_balance_protected", "The project owner cannot withdraw or modify a sponsor balance.")
+  }
+  if (!(try (try Roles).has(actor.githubId, "administrator"))) {
+    throw refused(403, "settlement_required", "Only authorized settlement administrators may record monthly payouts.")
+  }
+  const input = try body(RecordSponsorPayoutBody, recordSponsorPayout.limitKib)
+  const amount = parsePositiveMinor(input.amountMinor)
+  if (amount === undefined) throw badRequest("amountMinor must be a positive integer string.")
+  if (!monthPattern.test(input.month)) throw badRequest("month must be YYYY-MM.")
+  const txHash = input.txHash === undefined || input.txHash === null || input.txHash.trim() === "" ? null : input.txHash.trim()
+  if (txHash !== null && !txHashPattern.test(txHash)) throw badRequest("txHash is invalid.")
+  const note = (input.note ?? "").trim()
+  if (note.length > 500) throw badRequest("note must be at most 500 characters.")
+  const pending = try pendingIntentOf(row.id)
+  const pendingMinor = pending === undefined ? 0n : parseNonNegativeMinor(pending.amount_minor)
+  const unreserved = availableMinorOf(row) - pendingMinor
+  if (amount > unreserved) {
+    throw refused(422, "insufficient_unreserved_balance", "Payout amount exceeds unreserved sponsor balance.")
+  }
+  const result = try applyMonthlyPayout(row, pendingMinor, { programmeId: row.id, amountMinor: amount, month: input.month, txHash, note }, nowMs)
+  if (result === undefined) throw refused(409, "balance_conflict", "Sponsor balance changed concurrently; retry.")
+  return json(result, 201, privateHeaders)
+}
+
 effect function createIntentHandler(programmeId: string, actor: Actor) {
   const nowMs = try Clock.currentTimeMillis
   const row = try requireSponsorAccess(programmeId, actor, nowMs)
@@ -184,6 +223,12 @@ effect function createIntentHandler(programmeId: string, actor: Actor) {
     const targetProject = try storedProject(rawTarget)
     if (targetProject === undefined || targetProject.row.status !== "active") {
       throw refused(422, "invalid_target_project", "Target project must be an active registered project.")
+    }
+    if (try isProjectOwner(rawTarget, actor.githubId)) {
+      throw refused(403, "sponsor_cannot_own_project", "Reallocation target must be a project the sponsor does not own.")
+    }
+    if (try liveOutOfRotation(rawTarget, nowMs)) {
+      throw refused(422, "target_project_out_of_rotation", "Target project must be an active project currently in rotation.")
     }
     targetProjectId = rawTarget
   } else if (input.targetProjectId !== undefined && input.targetProjectId !== null && input.targetProjectId !== "") {
@@ -211,8 +256,18 @@ effect function cancelIntentHandler(programmeId: string, intentId: string, actor
 }
 
 effect function executeIntentHandler(programmeId: string, intentId: string, actor: Actor) {
+  if (!slugPattern.test(programmeId)) throw refused(404, "not_found", "Sponsor programme not found.")
   const nowMs = try Clock.currentTimeMillis
-  const row = try requireSponsorAccess(programmeId, actor, nowMs)
+  const row = try loadProgrammeRow(programmeId, nowMs)
+  if (row === undefined) throw refused(404, "not_found", "Sponsor programme not found.")
+  if (row.sponsor_github_id !== actor.githubId) {
+    if (try isProjectOwner(row.project_id, actor.githubId)) {
+      throw refused(403, "sponsor_balance_protected", "The project owner cannot withdraw or modify a sponsor balance.")
+    }
+    if (!(try (try Roles).has(actor.githubId, "administrator"))) {
+      throw refused(403, "sponsor_required", "Only the programme sponsor or authorized settlement administrator may execute this intent.")
+    }
+  }
   const pending = try pendingIntentOf(row.id)
   if (pending === undefined || pending.id !== intentId) throw refused(404, "intent_not_found", "Pending intent not found.")
   const result = try executePendingIntent(row, pending, nowMs)
@@ -247,6 +302,11 @@ export const SponsorProgrammeRoutes = Layer.mergeAll(
   }),
   handleRaw(recordSponsorDeposit, (input) => effect {
     return depositHandler(input.params.id ?? "", input.actor) catch effect (error) => {
+      return try wrapError(error, privateHeaders)
+    }
+  }),
+  handleRaw(recordSponsorPayout, (input) => effect {
+    return payoutHandler(input.params.id ?? "", input.actor) catch effect (error) => {
       return try wrapError(error, privateHeaders)
     }
   }),

@@ -247,6 +247,7 @@ export const sponsoredPools: TermsPage = {
       <a href="/">slop.cash</a> ·{" "}
       <a href="/record">Slop Cash live record</a> ·{" "}
       <a href="/receipts">Receipts</a> ·{" "}
+      <a href="/sponsor-programmes">Sponsor programmes</a> ·{" "}
       <a href="/referrals">Referral program</a> ·{" "}
       <ExternalLink href="https://app.umia.finance/p/slop-cash">
         SLOP on Umia

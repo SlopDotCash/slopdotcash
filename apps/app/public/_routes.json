@@ -12,6 +12,8 @@
     "/prize-pots/",
     "/sloperator",
     "/sloperator/",
+    "/sponsor-programmes",
+    "/sponsor-programmes/*",
     "/sponsors",
     "/sponsors/",
     "/projects/*",
