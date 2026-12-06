@@ -3,9 +3,11 @@ import { recordOf } from "./anthropic.vibe"
 
 export const orbioBase = "https://api.orbio.so/api"
 
+const maxCostMicroUsd = 1_000_000_000_000
+
 export function orbioCost(body: unknown): number | null {
   const cost = recordOf(recordOf(body)?.usage)?.cost
   if (typeof cost !== "number" || !Number.isFinite(cost) || cost < 0) return null
   const micro = Math.round(cost * 1_000_000)
-  return Number.isSafeInteger(micro) && micro / 1_000_000 === cost ? micro : null
+  return Number.isSafeInteger(micro) && micro >= 0 && micro <= maxCostMicroUsd ? micro : null
 }

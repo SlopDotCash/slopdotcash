@@ -10,12 +10,13 @@ import { closeCandidate, closedItemNotices, reconcileClose } from "../closeAttem
 import { reopenedHook } from "../closeAttempt/reopen.vibe"
 import { changedBeforeAction, changedBeforeLabel, decideFinding } from "../closure/decide.vibe"
 import { closureEligibility } from "../closure/participation.vibe"
+import { processPointsDispute } from "../disputes/pointsTriage.vibe"
 import { valueDisputeHooks } from "../disputes/valueHooks.vibe"
 import { feeCheckWanted } from "../fee/dispatch.vibe"
 import { feeReviewJob, refreshSubmissionFee } from "../fee/refresh.vibe"
 import { recordHold } from "../holds/record.vibe"
 import { applyMaintainerHold } from "../holds/timeline.vibe"
-import { type Job, type ReviewJob, type SubmissionFeeJob, type ValueJob, feeJob, send } from "../jobs/job.vibe"
+import { type Job, type PointsDisputeJob, type ReviewJob, type SubmissionFeeJob, type ValueJob, feeJob, send } from "../jobs/job.vibe"
 import type { Handled } from "../jobs/retry.vibe"
 import { queueReadyAfterReview, refreshReadyLabel } from "../ready/refresh.vibe"
 import { type ReviewHooks, type ReviewSettings, reviewItem } from "../review/run.vibe"
@@ -68,7 +69,7 @@ effect function feeCheckAfterReview(review: ReviewJob) {
   }
 }
 
-type InstalledJob = Exclude<Job, ValueJob>
+type InstalledJob = Exclude<Job, ValueJob | PointsDisputeJob>
 
 effect function afterReview(job: InstalledJob) {
   if (job.kind !== "review" || job.itemKind !== "pull_request") return
@@ -108,6 +109,11 @@ effect function installed(job: InstalledJob) {
 export effect function dispatchJob(job: Job) {
   if (job.kind === "value") {
     try consumeValueJob(job)
+    const done: Handled = "Done"
+    return done
+  }
+  if (job.kind === "points_dispute") {
+    try processPointsDispute(job.appealKey)
     const done: Handled = "Done"
     return done
   }

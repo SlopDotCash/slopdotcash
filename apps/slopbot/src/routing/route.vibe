@@ -1,7 +1,8 @@
 // spec/slopbot/routing.md, "The first failing condition decides, and advisory review stays broad"; spec/slopbot/routing.md, "Live claims, recent completions and unresolved closes occupy the author's three slots"
-import type { RegistryObservation } from "../../gen/slopbot__repositoryScope.effect.vibe"
+import { active as installActive } from "../../gen/slopbot__installation.effect.vibe"
+import { type RegistryObservation, mayReview } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import { ownSlot } from "../../gen/slopbot__reviewLease.effect.vibe"
-import { type AuthorSlots, type Exemption, type MergeHistory, type Route, type RouteInput, apply, route } from "../../gen/slopbot__routing.effect.vibe"
+import { type AuthorSlots, type Exemption, type MergeHistory, type Route, type RouteInput, apply, route, scopeOf } from "../../gen/slopbot__routing.effect.vibe"
 import type { ReviewContext, ReviewTarget } from "../context/load.vibe"
 import { authorScope, authorSlots } from "./capacity.vibe"
 import { Participation, exemptionOf, humanReopened, installationFact, marker, mergeHistory } from "./facts.vibe"
@@ -23,10 +24,27 @@ export interface Routed {
   readonly exemption: Exemption
 }
 
+function emptySlotsFor(repository: number, author: number): AuthorSlots {
+  return { now: 0, repository, author, established: false, slots: [] }
+}
+
+function skipsBeforeRemote(input: RouteInput) {
+  return !installActive(input.install)
+    || input.visibility !== "PublicRepo"
+    || !mayReview(scopeOf(input))
+    || (input.kind === "IssueItem" && !input.issuesOn)
+    || (input.kind === "PullItem" && !input.pullsOn)
+    || !input.open
+    || input.merged
+    || input.draft
+    || input.authorSelf
+    || input.authorBot
+}
+
 export effect function routeInput(request: RouteRequest) {
   const { target, context } = request
   const { issue, pull, config } = context
-  return {
+  const base: RouteInput = {
     install: try installationFact(target.installationId),
     visibility: context.repository.private ? "PrivateRepo" : "PublicRepo",
     registry: request.registry,
@@ -40,18 +58,43 @@ export effect function routeInput(request: RouteRequest) {
     draft: pull?.draft ?? false,
     authorBot: issue.user.type === "Bot",
     authorSelf: String(issue.user.id) === request.appUserId,
-    humanReopenedThisRevision: try humanReopened(issue.node_id, context.revision),
-    exemption: try exemptionOf(target.repositoryId, context.repository.owner, issue.user),
+    humanReopenedThisRevision: false,
+    exemption: "ExemptionUnknown",
     reviewExempt: config.reviewExempt,
     audience: config.audience === "participants" ? "Participants" : "Protection",
     marker: (issue.body ?? "").includes(marker),
-    participant: try (try Participation).member(String(issue.user.id)),
+    participant: false,
     closureEligible: request.closureEligible,
-  } satisfies RouteInput
+  }
+  if (skipsBeforeRemote(base)) return base
+  const reopened = try humanReopened(issue.node_id, context.revision)
+  if (reopened) return { ...base, humanReopenedThisRevision: true } satisfies RouteInput
+  const exemption = try exemptionOf(target.repositoryId, context.repository.owner, issue.user)
+  const withExemption: RouteInput = { ...base, exemption }
+  if (exemption === "Exempt" && !config.reviewExempt) return withExemption
+  const participant = withExemption.audience === "Participants" && !withExemption.marker
+    ? try (try Participation).member(String(issue.user.id))
+    : false
+  return { ...withExemption, participant } satisfies RouteInput
 }
 
 export effect function routeItem(request: RouteRequest) {
   const input = try routeInput(request)
+  const empty = emptySlotsFor(request.target.repositoryId, input.author)
+  if (
+    skipsBeforeRemote(input)
+    || input.humanReopenedThisRevision
+    || (input.exemption === "Exempt" && !input.reviewExempt)
+    || (input.audience === "Participants" && !input.marker && !input.participant)
+  ) {
+    return {
+      route: route(input, empty, ownSlot),
+      input,
+      slots: empty,
+      history: undefined,
+      exemption: input.exemption,
+    } satisfies Routed
+  }
   const scope = try authorScope(request.target.repositoryId, input.author, request.reviewKey)
   const slots = try authorSlots(scope, undefined)
   const decided = route(input, slots, ownSlot)
