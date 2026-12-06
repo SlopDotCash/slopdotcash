@@ -66,7 +66,7 @@ const createdAbi = parseAbi([
 ])
 const ethereumLimits: NativeLimits = { perTransaction: 1_000_000_000_000_000n, perDay: 10_000_000_000_000_000n, additionalFeeReserve: 0n }
 const buybackLimits: BuybackLimits = {
-  startAt: start, shareBps: 5_000n, minBridgeMicro: 25_000_000n, maxBridgeCostBps: 1_000n, maxBridgeNativeFee: [], minBuyMicro: 1_000_000n,
+  startAt: start, shareBps: 10_000n, minBridgeMicro: 25_000_000n, maxBridgeCostBps: 1_000n, maxBridgeNativeFee: [], minBuyMicro: 1_000_000n,
   minBurnMicro: 1_000_000n, maxSlippageBps: 100, maxPriceImpactBps: 100, runCapMicro: giveAmount, dailyCapMicro: 5_000_000_000n, unfilledAlertSeconds: 3_600n, solanaBridgeNative: undefined,
 }
 const dryRunEthereum = { source: 1, converterMode: "Live", buybackMode: "DryRun", networks: ["Ethereum", "Robinhood"], keys: ["Ethereum", "Robinhood"], nativeLimits: ["Ethereum", "Robinhood"], evmWallet: 1, solanaWallet: 2 } satisfies WorkerConfig
@@ -523,8 +523,8 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
 
   it.effect('A bridge order waits below 25 USDC available, is skipped above a 10 percent total cost, is approved and ordered at exactly 10 percent within the finalized balance it records, and replays only with that balance (spec/fees/buyback.md, "Each evaluation that signs nothing records one outcome, once"; spec/fees/buyback.md, "An EVM order first approves exactly its amount to the pinned bridge"; spec/fees/buyback.md, "Cumulative accounting stays within its shares and every journal entry is past and positive")', () => effect {
     const { ethereum, quotes } = try Fixture
-    const income: IncomeEntry = { kind: "ConversionOutput", text: "g5-output", amount: [0, 0, 40], chainTime: start + hour }
-    const topUp: IncomeEntry = { kind: "ConversionOutput", text: "g5-output-2", amount: [0, 0, 10], chainTime: start + hour }
+    const income: IncomeEntry = { kind: "ConversionOutput", text: "g5-output", amount: [0, 0, 20], chainTime: start + hour }
+    const topUp: IncomeEntry = { kind: "ConversionOutput", text: "g5-output-2", amount: [0, 0, 5], chainTime: start + hour }
     const world = try opened(5, "Ethereum", [income])
     const funder = ethereum.accounts[0]?.address ?? wallet(world)
     try promise(() => ethereum.rpc("anvil_setBalance", [wallet(world), word(10n ** 19n)]))

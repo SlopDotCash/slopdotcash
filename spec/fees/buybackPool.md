@@ -27,15 +27,15 @@ it to that [journal](./conversion.md) is a composition obligation that
 ### The pool combines proven arrivals and the Robinhood fee share
 
 A proven arrival of a source network's order credits exactly its take
-amount of USDG, once per network and order. A fee received on Robinhood
-Chain at or after activation counts once, in the asset it arrived in; at
-most half of each asset's income is ever committed to the pool, and that
-share is credited to the asset that earned it, so the retained half stays
-unconverted. The pool therefore keeps one credit per Robinhood Chain asset:
-USDG, the reference asset, holds the arrivals and USDG's own fee share, and
-every other fee asset holds its own share in its own base units
-(`buyback.ts` `buy`: `entitlement(arrivedCredit(token), feeIncome(token),
-shareBps, committed(token))` per asset).
+amount of USDG, once per network and order. Under the owner decision of
+5 December 2026, 100% of verified fee income buys SLOP: a fee received on
+Robinhood Chain at or after activation counts once, in the asset it arrived
+in, and up to all of each asset's income is committed to the pool and
+credited to the asset that earned it. The pool therefore keeps one credit
+per Robinhood Chain asset: USDG, the reference asset, holds the arrivals
+and USDG's own fee income, and every other fee asset holds its own income
+in its own base units (`buyback.ts` `buy`: `entitlement(arrivedCredit(token),
+feeIncome(token), shareBps, committed(token))` per asset with `shareBps = 10_000`).
 
 A kept USDG submission fee that the [submission deposit
 contract](./submissionFeeDeposits.md) sent to the Robinhood Chain fee wallet
@@ -94,7 +94,7 @@ pure def recordRobinhoodFee(p: Pool, robinhoodFee: RobinhoodFee, by: R::Sender):
   { ...p, credits: withCredit({ ...c, income: M::addAmounts(c.income, M::smallAmount(robinhoodFee.amount)) }, p),
     rhReceipts: p.rhReceipts.append(robinhoodFee.receipt) }
 pure def canReserveLocalShare(p: Pool, asset: int, amount: int, by: R::Sender): bool = by == R::Worker and asset > 0 and amount > 0
-  and M::compareAmounts(M::addAmounts(creditOf(p, asset).committed, M::smallAmount(amount)), H::half(creditOf(p, asset).income).quotient) <= 0
+  and M::compareAmounts(M::addAmounts(creditOf(p, asset).committed, M::smallAmount(amount)), creditOf(p, asset).income) <= 0
 pure def reserveLocalShare(p: Pool, asset: int, amount: int, by: R::Sender): Pool =
   val c = creditOf(p, asset)
   { ...p, credits: withCredit({ ...c, committed: M::addAmounts(c.committed, M::smallAmount(amount)), credit: c.credit + amount }, p) }
@@ -102,7 +102,7 @@ pure def arrivedCredit(p: Pool): int = p.arrivals.foldl(0, (t, a) => t + a.takeA
 pure def alwaysArrivalsOnce(p: Pool): bool = p.arrivals.every(a => a.network != R::Robinhood and a.takeAmount > 0
   and p.arrivals.every(o => (o.network == a.network and o.order == a.order) implies o == a))
 pure def alwaysLocalShareBounded(p: Pool): bool = p.credits.every(c => c.asset > 0 and M::validAmount(c.income) and M::validAmount(c.committed)
-  and M::compareAmounts(c.committed, H::half(c.income).quotient) <= 0 and p.credits.select(x => x.asset == c.asset).length() == 1)
+  and M::compareAmounts(c.committed, c.income) <= 0 and p.credits.select(x => x.asset == c.asset).length() == 1)
 pure def sometimesCombinedPool(p: Pool): bool = p.arrivals.length() > 0 and p.credits.some(c => M::positiveAmount(c.committed))
   and creditOf(p, usdg).credit > 0
 pure def sometimesOtherAssetShare(p: Pool): bool = p.credits.some(c => c.asset != usdg and c.credit > 0)
@@ -274,19 +274,23 @@ pure def sometimesPurchased(p: Pool): bool = M::positiveAmount(p.purchased)
 pure def sometimesPurchaseFailed(p: Pool): bool = p.purchase.phase == B::Failed
 ```
 
-## Story: Burn half of everything acquired, once
+## Story: Burn a quarter of everything acquired, once
 
-### Half of all acquired SLOP is burned, and a failed burn retries the same share
+### A quarter of all acquired SLOP is burned, the treasury holds the rest as SLOP, and a failed burn retries the same share
 
-A fee received in SLOP on Robinhood Chain needs no purchase: its buyback
-share counts as acquired. A burn sends exactly half of everything acquired,
-rounded down, less every burn already committed, to the canonical dead
-address. A paused token, a value below 5 USDG or below ten times the gas cost
-waits as pending; a value beyond safe integer accounting is skipped; a dry
-run records the burn as quoted. One burn is open at a time. A finalized burn
-adds its exact quantity to the burned total; a failed burn releases its
-commitment so the same share is burned again. Total supply is not modeled as
-decreasing.
+Under the owner decision of 5 December 2026, 100% of verified fee income buys
+SLOP, 25% (a quarter) of all acquired SLOP is burned, and the treasury holds
+the remaining 75% as SLOP. A fee received in SLOP on Robinhood Chain needs no
+purchase: all of it counts as acquired. A burn sends exactly a quarter of
+everything acquired, rounded down (two exact halvings), less every burn
+already committed, to the canonical dead address. The remaining three
+quarters (`treasuryHeld`, acquired less the quarter burn share) stays held by
+the treasury as SLOP and is never burned. A paused token, a value below 5
+USDG or below ten times the gas cost waits as pending; a value beyond safe
+integer accounting is skipped; a dry run records the burn as quoted. One burn
+is open at a time. A finalized burn adds its exact quantity to the burned
+total; a failed burn releases its commitment so the same share is burned
+again. Total supply is not modeled as decreasing.
 
 ```quint
 type BurnRequest = { tx: int, quantity: M::Amount, value: int, gasValue: int, destination: str, tokenPaused: bool }
@@ -294,8 +298,10 @@ pure def canReceiveSlopFee(p: Pool, fee: SlopFee, by: R::Sender): bool = by == R
   and M::validAmount(fee.quantity) and M::positiveAmount(fee.quantity) and fee.chainTime >= B::buybackStart and fee.chainTime <= p.clock
 pure def receiveSlopFee(p: Pool, fee: SlopFee, by: R::Sender): Pool =
   val total = M::addAmounts(p.localSlopIncome, fee.quantity)
-  { ...p, localSlopIncome: total, localSlopCommitted: H::half(total).quotient, slopReceipts: p.slopReceipts.append(fee.receipt) }
-pure def burnDue(p: Pool): M::Amount = M::subtractAmounts(H::half(acquired(p)).quotient, p.burnCommitted)
+  { ...p, localSlopIncome: total, localSlopCommitted: total, slopReceipts: p.slopReceipts.append(fee.receipt) }
+pure def quarter(total: M::Amount): M::Amount = H::half(H::half(total).quotient).quotient
+pure def treasuryHeld(p: Pool): M::Amount = M::subtractAmounts(acquired(p), quarter(acquired(p)))
+pure def burnDue(p: Pool): M::Amount = M::subtractAmounts(quarter(acquired(p)), p.burnCommitted)
 pure def burnDecision(p: Pool, request: BurnRequest): PoolDecision =
   val base = { leg: BurnLeg, state: Pending, reason: NoReason, value: request.value, live: p.runtime.buybackMode == R::Live, at: p.clock }
   if (request.tokenPaused) { ...base, reason: TokenPaused }
@@ -306,13 +312,13 @@ pure def burnDecision(p: Pool, request: BurnRequest): PoolDecision =
 pure def canDecideBurn(p: Pool, burnRequest: BurnRequest, by: R::Sender): bool =
   by == R::Worker and p.runNumber > 0 and p.runtime.buybackMode != R::Off and not(B::openSend(p.burn)) and burnRequest.value >= 0 and burnRequest.gasValue >= 0
     and M::validAmount(burnRequest.quantity) and M::positiveAmount(burnRequest.quantity)
-    and M::compareAmounts(p.burnCommitted, H::half(acquired(p)).quotient) <= 0 and M::equalAmounts(burnRequest.quantity, burnDue(p))
+    and M::compareAmounts(p.burnCommitted, quarter(acquired(p))) <= 0 and M::equalAmounts(burnRequest.quantity, burnDue(p))
     and (burnDecision(p, burnRequest).state != Quoted or p.runtime.buybackMode == R::DryRun)
 pure def decideBurn(p: Pool, burnRequest: BurnRequest, by: R::Sender): Pool = note(burnDecision(p, burnRequest), p)
 pure def canBurn(p: Pool, burnRequest: BurnRequest, by: R::Sender): bool =
   by == R::Worker and signs(p) and p.runNumber > 0 and not(B::openSend(p.burn)) and burnRequest.tx > 0 and not(p.txs.includes(burnRequest.tx))
     and M::validAmount(burnRequest.quantity) and M::positiveAmount(burnRequest.quantity)
-    and M::compareAmounts(p.burnCommitted, H::half(acquired(p)).quotient) <= 0
+    and M::compareAmounts(p.burnCommitted, quarter(acquired(p))) <= 0
     and M::equalAmounts(burnRequest.quantity, burnDue(p)) and burnDecision(p, burnRequest).state == Quoted
     and burnRequest.destination == B::deadAddress
 pure def burn(p: Pool, burnRequest: BurnRequest, by: R::Sender): Pool =
@@ -334,7 +340,10 @@ pure def sometimesBurnPending(p: Pool): bool = p.decisions.some(d => d.leg == Bu
 ### One run cap, one rolling cap and one burn share bound the whole pool
 
 The value caps count the USDG value of every purchase, whatever asset it
-spends, so all assets share them.
+spends, so all assets share them. Cumulative burns never exceed a quarter
+(25%) of all acquired SLOP, and the quarter burn share plus the 75%
+treasury-held SLOP remainder (`treasuryHeld`) always reconstruct total
+acquired SLOP.
 
 ```quint
 pure def alwaysPoolBounded(p: Pool): bool = p.credits.every(c => c.credit >= 0) and p.runSpent >= 0 and p.runSpent <= runCap
@@ -345,8 +354,10 @@ pure def alwaysPoolBounded(p: Pool): bool = p.credits.every(c => c.credit >= 0) 
 pure def alwaysBurnBounded(p: Pool): bool = M::validAmount(p.burned) and M::validAmount(p.burnCommitted)
   and M::validAmount(p.purchased) and M::validAmount(p.burnQuantity)
   and M::validAmount(p.localSlopIncome) and M::validAmount(p.localSlopCommitted)
-  and M::compareAmounts(p.localSlopCommitted, H::half(p.localSlopIncome).quotient) <= 0
-  and M::compareAmounts(p.burnCommitted, H::half(acquired(p)).quotient) <= 0
+  and M::compareAmounts(p.localSlopCommitted, p.localSlopIncome) <= 0
+  and M::compareAmounts(p.burnCommitted, quarter(acquired(p))) <= 0
+  and M::validAmount(treasuryHeld(p))
+  and M::equalAmounts(M::addAmounts(quarter(acquired(p)), treasuryHeld(p)), acquired(p))
   and (if (B::openSend(p.burn)) M::equalAmounts(p.burnCommitted, M::addAmounts(p.burned, p.burnQuantity))
     else p.burnCommitted == p.burned and p.burnQuantity == M::zero)
 pure def alwaysDecisionsSignNothing(p: Pool): bool = p.decisions.every(d => d.at <= p.clock and (d.state == Quoted implies not(d.live)))
@@ -372,7 +383,7 @@ pure val arrivalValues = Set({ network: R::Base, order: 1, takeAmount: 495000000
 pure val robinhoodFeeValues = Set({ receipt: 1, asset: 1, amount: 100000000, chainTime: B::buybackStart },
   { receipt: 2, asset: 1, amount: 100000000, chainTime: B::buybackStart - 1 }, { receipt: 3, asset: 2, amount: 100000000, chainTime: B::buybackStart })
 pure val assetValues = Set(1, 2)
-pure val amountValues = Set(25000000, 50000000)
+pure val amountValues = Set(25000000, 50000000, 100000000)
 pure val feeValues = Set({ receipt: 5, quantity: List(4), chainTime: B::buybackStart }, { receipt: 6, quantity: List(2), chainTime: B::buybackStart })
 pure val variableValues = Set(true)
 pure val byValues = Set(R::Worker, R::ReleaseWorkflow, R::Owner)
@@ -393,10 +404,10 @@ pure val swapValues = Set({ tx: 24, succeeded: true, finalized: true, output: Li
   { tx: 24, succeeded: true, finalized: true, output: List(6), toFeeWallet: false, slopToken: true })
 pure val receiptValues = Set({ tx: 25, succeeded: true, finalized: true }, { tx: 25, succeeded: false, finalized: true })
 pure val txValues = Set(24, 25)
-pure val burnRequestValues = Set({ tx: 25, quantity: List(3), value: 5000000, gasValue: 1000, destination: B::deadAddress, tokenPaused: false },
-  { tx: 25, quantity: List(1), value: 5000000, gasValue: 1000, destination: B::deadAddress, tokenPaused: false },
-  { tx: 25, quantity: List(3), value: 5000000, gasValue: 1000, destination: B::deadAddress, tokenPaused: true },
-  { tx: 25, quantity: List(3), value: 4000000, gasValue: 1000, destination: B::deadAddress, tokenPaused: false })
+pure val burnRequestValues = Set({ tx: 25, quantity: List(1), value: 5000000, gasValue: 1000, destination: B::deadAddress, tokenPaused: false },
+  { tx: 25, quantity: List(2), value: 5000000, gasValue: 1000, destination: B::deadAddress, tokenPaused: false },
+  { tx: 25, quantity: List(1), value: 5000000, gasValue: 1000, destination: B::deadAddress, tokenPaused: true },
+  { tx: 25, quantity: List(1), value: 4000000, gasValue: 1000, destination: B::deadAddress, tokenPaused: false })
 pure val weight_publishWorker = 2
 pure val weight_verifyReadiness = 2
 pure val weight_creditArrival = 2

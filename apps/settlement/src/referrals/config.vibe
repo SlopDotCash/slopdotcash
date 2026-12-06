@@ -16,6 +16,8 @@ export interface ReferralVars {
   readonly REFERRAL_PROJECT_CAP_BASE?: string
   readonly REFERRAL_WINDOW_MONTHS?: string
   readonly REFERRAL_EXCLUDED_GITHUB_IDS?: string
+  readonly REFERRAL_FUNDING_EVIDENCE?: string
+  readonly REFERRAL_WATCHER_EVIDENCE?: string
 }
 
 export interface ControlStep {
@@ -55,9 +57,27 @@ export effect function receiveControl(history: ReadonlyArray<ControlStep>, raw: 
   return { state: try controlled([...history, step]), step }
 }
 
-function historyFor(mode: ReferralMode): ReadonlyArray<ControlStep> {
-  const dryRun: ControlStep = { event: { type: "dryRun" }, by: owner }
-  return mode === "Off" ? [] : mode === "DryRun" ? [dryRun] : [dryRun, { event: { type: "activate" }, by: owner }]
+effect function recorded(name: string, text: string | undefined, wrap: (evidence: unknown) => unknown) {
+  if ((text ?? "").trim() === "") return []
+  const evidence = Effect.try(() => JSON.parse(text ?? "") as unknown) catch () => undefined
+  const event = decodeControlEvent(wrap(evidence)) catch effect () => { throw new ConfigInvalid({ name, issue: "is not a JSON evidence record" }) }
+  return [{ event, by: owner } satisfies ControlStep]
+}
+
+effect function historyFor(mode: ReferralMode, vars: ReferralVars) {
+  if (mode === "Off") return []
+  const funding = try recorded("REFERRAL_FUNDING_EVIDENCE", vars.REFERRAL_FUNDING_EVIDENCE, (evidence) => ({ type: "recordFunding", funding: evidence }))
+  const watcher = try recorded("REFERRAL_WATCHER_EVIDENCE", vars.REFERRAL_WATCHER_EVIDENCE, (evidence) => ({ type: "startWatcher", watcher: evidence }))
+  const steps: ReadonlyArray<ControlStep> = [{ event: { type: "dryRun" }, by: owner }, ...funding, ...watcher]
+  return mode === "DryRun" ? steps : [...steps, { event: { type: "activate" }, by: owner } satisfies ControlStep]
+}
+
+function refusal(event: ControlEvent) {
+  return match (event.type) {
+    when "recordFunding": new ConfigInvalid({ name: "REFERRAL_FUNDING_EVIDENCE", issue: "must be the passed proposal's finalized transfer of the 2,000,000-token pool" });
+    when "startWatcher": new ConfigInvalid({ name: "REFERRAL_WATCHER_EVIDENCE", issue: "must name an operator other than the root poster and a heartbeat block" });
+    default: new ConfigInvalid({ name: "REFERRAL_ACCRUAL_MODE", issue: "Posting requires the recorded funding line and an independent root watcher" });
+  }
 }
 
 effect function baseUnits(name: string, text: string | undefined) {
@@ -101,8 +121,8 @@ export effect function decodeProgram(vars: ReferralVars) {
   const text = (vars.REFERRAL_ACCRUAL_MODE ?? "Off").trim()
   const mode = modes.find((candidate) => candidate === text)
   if (mode === undefined) throw new ConfigInvalid({ name: "REFERRAL_ACCRUAL_MODE", issue: "must be Off, DryRun or Posting" })
-  const control = controlled(historyFor(mode)) catch effect (error) => match (error) {
-    when ControlRefused: throw new ConfigInvalid({ name: "REFERRAL_ACCRUAL_MODE", issue: "Posting requires the recorded funding line and an independent root watcher" });
+  const control = controlled(try historyFor(mode, vars)) catch effect (error) => match (error) {
+    when ControlRefused: throw refusal(error.event);
     default: throw error;
   }
   if (mode === "Off") return { mode, control } satisfies Program

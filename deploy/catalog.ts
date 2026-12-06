@@ -343,12 +343,32 @@ export function findConfigIsolationIssue(reviewed: readonly ReviewedConfig[]): s
   }
 
   for (const environment of ["Production", "Staging"] as const) {
+    const inEnv = deployable.filter((entry) => entry.environment === environment);
     const dbIds = new Set(
-      deployable
-        .filter((entry) => entry.environment === environment)
-        .flatMap((entry) => (entry.file.d1_databases ?? []).map((db) => db.database_id)),
+      inEnv.flatMap((entry) => (entry.file.d1_databases ?? []).map((db) => db.database_id)),
     );
     if (dbIds.size > 1) return `${environment} configs bind more than one D1 database`;
+
+    const traceBuckets = new Set<string>();
+    const reportBuckets = new Set<string>();
+    for (const entry of inEnv) {
+      const buckets = entry.file.r2_buckets ?? [];
+      const trace = buckets.find((bucket) => bucket.binding === "PRIVATE_TRACES");
+      const reports = buckets.find((bucket) => bucket.binding === "SECURITY_REPORTS");
+      if (trace) traceBuckets.add(trace.bucket_name);
+      if (reports) reportBuckets.add(reports.bucket_name);
+      if (trace && reports && trace.bucket_name === reports.bucket_name) {
+        return `${entry.path} binds PRIVATE_TRACES and SECURITY_REPORTS to the same bucket ${trace.bucket_name}`;
+      }
+      if (isPagesConfig(entry) && (trace !== undefined) !== (reports !== undefined)) {
+        return `${entry.path} must bind PRIVATE_TRACES and SECURITY_REPORTS to separate R2 buckets`;
+      }
+    }
+    for (const bucketName of traceBuckets) {
+      if (reportBuckets.has(bucketName)) {
+        return `${environment} configs share bucket ${bucketName} between PRIVATE_TRACES and SECURITY_REPORTS`;
+      }
+    }
   }
 
   const exposed = deployable.find(
