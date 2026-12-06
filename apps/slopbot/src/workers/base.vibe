@@ -10,6 +10,7 @@ export interface AppVars {
   readonly SLOPBOT_DB: D1Database
   readonly SLOPBOT_APP_ID: string
   readonly SLOPBOT_APP_PRIVATE_KEY?: string
+  readonly GITHUB_API_BASE_URL?: string
 }
 
 const noSessions = Layer.succeed(Caller, {
@@ -21,7 +22,8 @@ const noSessions = Layer.succeed(Caller, {
 function app(vars: AppVars) {
   return Layer.unwrap(effect {
     const privateKey = try secret("SLOPBOT_APP_PRIVATE_KEY", vars.SLOPBOT_APP_PRIVATE_KEY)
-    return Layer.provide(githubApp({ appId: vars.SLOPBOT_APP_ID, privateKey, userAgent: "slopbot" }), outbound)
+    const authority = vars.GITHUB_API_BASE_URL?.trim()
+    return Layer.provide(githubApp({ appId: vars.SLOPBOT_APP_ID, privateKey, userAgent: "slopbot", ...(authority ? { authority } : {}) }), outbound)
   })
 }
 

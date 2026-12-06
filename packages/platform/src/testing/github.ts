@@ -4,12 +4,12 @@ import { Disconnect, type Handler } from "../testing.ts";
 import { graphql } from "./github/graphql.ts";
 import { Credentials, type Credential, type TokenScope, label, signAppJwt } from "./github/oauth.ts";
 import { failure, installationJson, issueJson, pullJson, raw, repositoryJson, reply, rest, userJson, visibleTo } from "./github/rest.ts";
-import { type Delivery, signedDelivery } from "./github/webhooks.ts";
+import { type Delivery, emitWebhook, signedDelivery } from "./github/webhooks.ts";
 import { type App, GitHubWorld } from "./github/world.ts";
 
 export { GitHubWorld } from "./github/world.ts";
-export type { Access, Account, Advisory, App, ChangedFile, Deployment, DeploymentStatus, Installation, Item, Permission, Permissions, Pull, Repository, WorkflowRun } from "./github/world.ts";
-export { signature256 } from "./github/webhooks.ts";
+export type { Access, Account, Advisory, App, ChangedFile, CheckRun, CommitStatus, Deployment, DeploymentStatus, ForcePushInput, Installation, Item, MergePullInput, Permission, Permissions, Pull, PushCommitInput, Repository, WorkflowRun } from "./github/world.ts";
+export { type Delivery, emitWebhook, signature256, signedDelivery } from "./github/webhooks.ts";
 export { reply } from "./github/rest.ts";
 export { type ConditionalGitHub, type ConditionalRead, conditionalGitHub } from "./github/conditional.ts";
 
@@ -63,6 +63,7 @@ export interface GitHubFake {
   failNext(match: string | RegExp, failure: ScriptedFailure): void;
   alterNext(match: string | RegExp, alter: (response: Response) => Response | Promise<Response>): void;
   deliver(event: string, payload: object, delivery?: Delivery): Request;
+  emitWebhook(target: (request: Request) => Promise<Response> | Response, event: string, payload: object, delivery?: Delivery): Promise<Response>;
 }
 
 type Resource = "core" | "search" | "graphql";
@@ -289,5 +290,6 @@ export function githubFake(options: GitHubFakeOptions = {}): GitHubFake {
       alterations.push({ match, alter });
     },
     deliver: (event, payload, delivery = {}) => signedDelivery(app, event, payload, delivery),
+    emitWebhook: (target, event, payload, delivery = {}) => emitWebhook(app, target, event, payload, delivery),
   };
 }

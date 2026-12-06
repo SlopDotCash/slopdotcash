@@ -97,18 +97,22 @@ export interface Issue extends ItemFields { readonly kind: "issue" }
 
 export interface Pull extends ItemFields {
   readonly kind: "pull";
-  readonly draft: boolean;
+  draft: boolean;
   mergedAt: string | null;
   mergeCommit: string | null;
   mergedBy: Account | null;
-  readonly headRef: string;
-  readonly headSha: string;
-  readonly baseRef: string;
-  readonly baseSha: string;
-  readonly files: ReadonlyArray<ChangedFile>;
-  readonly additions: number;
-  readonly deletions: number;
-  readonly commits: ReadonlyArray<string>;
+  headRef: string;
+  headSha: string;
+  headRepo?: Repository | null;
+  headOwner?: Account;
+  baseRef: string;
+  baseSha: string;
+  files: ReadonlyArray<ChangedFile>;
+  additions: number;
+  deletions: number;
+  commits: ReadonlyArray<string>;
+  mergeable: boolean | null;
+  mergeableState?: string | null;
   readonly reviews: Review[];
   readonly reviewComments: Comment[];
   readonly requestedReviewers: ReadonlyArray<Account>;
@@ -160,6 +164,29 @@ export interface WorkflowRun {
   readonly createdAt: string;
 }
 
+export interface CheckRun {
+  readonly id: number;
+  readonly nodeId: string;
+  readonly name: string;
+  readonly headSha: string;
+  readonly status: string;
+  readonly conclusion: string | null;
+  readonly startedAt: string;
+  readonly completedAt: string | null;
+  readonly detailsUrl: string | null;
+}
+
+export interface CommitStatus {
+  readonly id: number;
+  readonly nodeId: string;
+  readonly sha: string;
+  readonly state: "error" | "failure" | "pending" | "success";
+  readonly context: string;
+  readonly description: string | null;
+  readonly targetUrl: string | null;
+  readonly createdAt: string;
+}
+
 export interface Repository {
   readonly id: number;
   readonly nodeId: string;
@@ -182,6 +209,8 @@ export interface Repository {
   readonly advisories: Advisory[];
   readonly deployments: Deployment[];
   readonly runs: Map<number, WorkflowRun>;
+  readonly checkRuns: CheckRun[];
+  readonly commitStatuses: CommitStatus[];
 }
 
 export interface App {
@@ -301,8 +330,12 @@ export interface PullInput {
   readonly requestedReviewers?: ReadonlyArray<string>;
   readonly headRef?: string;
   readonly headSha?: string;
+  readonly headRepo?: string | null;
+  readonly headOwner?: string;
   readonly baseRef?: string;
   readonly commits?: ReadonlyArray<string>;
+  readonly mergeable?: boolean | null;
+  readonly mergeableState?: string | null;
 }
 export interface IssueInput {
   readonly repo: string;
@@ -358,6 +391,51 @@ export interface WorkflowRunInput {
   readonly status?: string;
   readonly conclusion?: string;
   readonly createdAt?: string;
+}
+
+export interface CheckRunInput {
+  readonly name: string;
+  readonly headSha: string;
+  readonly status?: string;
+  readonly conclusion?: string | null;
+  readonly startedAt?: string;
+  readonly completedAt?: string | null;
+  readonly detailsUrl?: string | null;
+}
+
+export interface CommitStatusInput {
+  readonly sha: string;
+  readonly state: "error" | "failure" | "pending" | "success";
+  readonly context: string;
+  readonly description?: string | null;
+  readonly targetUrl?: string | null;
+  readonly createdAt?: string;
+}
+
+export interface PushCommitInput extends CommitInput {
+  readonly changedFiles?: ReadonlyArray<ChangedFile>;
+  readonly additions?: number;
+  readonly deletions?: number;
+}
+
+export interface ForcePushInput {
+  readonly sha?: string;
+  readonly commit?: CommitInput;
+  readonly commits?: ReadonlyArray<string>;
+  readonly files?: ReadonlyArray<ChangedFile>;
+  readonly additions?: number;
+  readonly deletions?: number;
+  readonly actor?: string;
+  readonly createdAt?: string;
+}
+
+export interface MergePullInput {
+  readonly by?: string;
+  readonly method?: "merge" | "squash" | "rebase";
+  readonly mergeCommit?: string;
+  readonly mergedAt?: string;
+  readonly commitTitle?: string;
+  readonly commitMessage?: string;
 }
 
 export interface AdvisoryInput {
@@ -564,6 +642,8 @@ export class GitHubWorld {
       advisories: [],
       deployments: [],
       runs: new Map(),
+      checkRuns: [],
+      commitStatuses: [],
     };
     if (owner.kind !== "Organization") repo.permissions.set(owner.id, "admin");
     this.#repos.set(repo.id, repo);
@@ -704,6 +784,12 @@ export class GitHubWorld {
     const baseRef = input.baseRef ?? repo.defaultBranch;
     const baseSha = repo.branches.get(baseRef) ?? "";
     const headSha = input.headSha ?? createHash("sha1").update(`${repo.id}#${fields.number}:head`).digest("hex");
+    const headRepo = input.headRepo === undefined ? undefined : input.headRepo === null ? null : this.repo(input.headRepo);
+    const headOwner = input.headOwner !== undefined
+      ? this.account(input.headOwner)
+      : headRepo === null
+        ? fields.author
+        : headRepo?.owner;
     const pull: Pull = {
       kind: "pull",
       ...fields,
@@ -721,12 +807,16 @@ export class GitHubWorld {
       mergedBy: merged ? this.account(input.mergedBy ?? repo.owner.login) : null,
       headRef: input.headRef ?? `${fields.author.login}-patch-${fields.number}`,
       headSha,
+      ...(headRepo === undefined ? {} : { headRepo }),
+      ...(headOwner === undefined ? {} : { headOwner }),
       baseRef,
       baseSha,
       files,
       additions: input.additions ?? files.reduce((sum, file) => sum + file.additions, 0),
       deletions: input.deletions ?? files.reduce((sum, file) => sum + file.deletions, 0),
       commits: input.commits ?? [headSha],
+      mergeable: input.mergeable ?? null,
+      ...(input.mergeableState === undefined ? {} : { mergeableState: input.mergeableState }),
       reviews: [],
       reviewComments: [],
       requestedReviewers: (input.requestedReviewers ?? []).map((login) => this.account(login)),
@@ -923,12 +1013,187 @@ export class GitHubWorld {
     item.repository.updatedAt = at;
   }
 
-  /** @throws {never} */
-  record(item: Item, event: string, actor: Account | undefined, details: Readonly<Record<string, unknown>> = {}): void {
+  /** @throws {Error} */
+  pushCommit(fullName: string, number: number, input: PushCommitInput = {}): string {
+    const pull = this.pull(fullName, number);
+    const repo = pull.repository;
+    const targetRepo = pull.headRepo ?? repo;
+    const targetFullName = `${targetRepo.owner.login}/${targetRepo.name}`;
+    const existingParent = targetRepo.commits.has(pull.headSha)
+      ? [pull.headSha]
+      : targetRepo.commits.has(pull.baseSha)
+        ? [pull.baseSha]
+        : undefined;
+    const sha = this.addCommit(targetFullName, {
+      ...input,
+      branch: input.branch ?? pull.headRef,
+      ...(input.parents === undefined && existingParent !== undefined ? { parents: existingParent } : {}),
+      author: input.author ?? pull.author.login,
+    });
+    if (targetRepo !== repo) {
+      const created = targetRepo.commits.get(sha);
+      if (created !== undefined) repo.commits.set(sha, created);
+    }
+    pull.headSha = sha;
+    pull.commits = [...pull.commits, sha];
+    if (input.changedFiles !== undefined) {
+      pull.files = input.changedFiles;
+      pull.additions = input.additions ?? input.changedFiles.reduce((sum, file) => sum + file.additions, 0);
+      pull.deletions = input.deletions ?? input.changedFiles.reduce((sum, file) => sum + file.deletions, 0);
+    } else {
+      if (input.additions !== undefined) pull.additions = input.additions;
+      if (input.deletions !== undefined) pull.deletions = input.deletions;
+    }
+    this.touch(pull, this.#at(input.date));
+    return sha;
+  }
+
+  /** @throws {Error} */
+  forcePush(fullName: string, number: number, input: string | ForcePushInput): string {
+    const pull = this.pull(fullName, number);
+    const repo = pull.repository;
+    const targetRepo = pull.headRepo ?? repo;
+    const targetFullName = `${targetRepo.owner.login}/${targetRepo.name}`;
+    const options: ForcePushInput = typeof input === "string" ? { sha: input } : input;
+    const before = pull.headSha;
+    let nextSha: string;
+    if (options.sha !== undefined) {
+      nextSha = options.sha;
+    } else if (options.commit !== undefined) {
+      const parent = targetRepo.commits.has(pull.baseSha) ? [pull.baseSha] : undefined;
+      nextSha = this.addCommit(targetFullName, {
+        ...options.commit,
+        branch: options.commit.branch ?? pull.headRef,
+        ...(options.commit.parents === undefined && parent !== undefined ? { parents: parent } : {}),
+        author: options.commit.author ?? pull.author.login,
+      });
+      if (targetRepo !== repo) {
+        const created = targetRepo.commits.get(nextSha);
+        if (created !== undefined) repo.commits.set(nextSha, created);
+      }
+    } else {
+      throw new Error(`forcePush on ${fullName}#${number} requires sha or commit`);
+    }
+    if (targetRepo.commits.has(nextSha)) targetRepo.branches.set(pull.headRef, nextSha);
+    pull.headSha = nextSha;
+    pull.commits = options.commits ?? [nextSha];
+    if (options.files !== undefined) {
+      pull.files = options.files;
+      pull.additions = options.additions ?? options.files.reduce((sum, file) => sum + file.additions, 0);
+      pull.deletions = options.deletions ?? options.files.reduce((sum, file) => sum + file.deletions, 0);
+    } else {
+      if (options.additions !== undefined) pull.additions = options.additions;
+      if (options.deletions !== undefined) pull.deletions = options.deletions;
+    }
+    const actor = options.actor === undefined ? pull.author : this.account(options.actor);
+    this.record(pull, "head_ref_force_pushed", actor, { before_commit: before, after_commit: nextSha }, options.createdAt);
+    return nextSha;
+  }
+
+  /** @throws {Error} */
+  setDraft(fullName: string, number: number, draft: boolean, options: { readonly actor?: string; readonly createdAt?: string } = {}): void {
+    const pull = this.pull(fullName, number);
+    if (pull.draft === draft) return;
+    pull.draft = draft;
+    const actor = options.actor === undefined ? pull.author : this.account(options.actor);
+    this.record(pull, draft ? "convert_to_draft" : "ready_for_review", actor, {}, options.createdAt);
+  }
+
+  /** @throws {Error} */
+  setMergeable(fullName: string, number: number, mergeable: boolean | null, mergeableState?: string | null): void {
+    const pull = this.pull(fullName, number);
+    pull.mergeable = mergeable;
+    if (mergeableState !== undefined) pull.mergeableState = mergeableState;
+  }
+
+  /** @throws {Error} */
+  mergePull(fullName: string, number: number, options: MergePullInput = {}): string {
+    const pull = this.pull(fullName, number);
+    const repo = pull.repository;
+    const at = this.#at(options.mergedAt);
+    const merger = this.account(options.by ?? repo.owner.login);
+    const method = options.method ?? "merge";
+    let mergeSha = options.mergeCommit;
+    if (mergeSha === undefined) {
+      const baseTip = repo.branches.get(pull.baseRef) ?? (repo.commits.has(pull.baseSha) ? pull.baseSha : undefined);
+      const headCommit = repo.commits.get(pull.headSha) ?? (pull.headRepo ? pull.headRepo.commits.get(pull.headSha) : undefined);
+      if (baseTip !== undefined && headCommit !== undefined) {
+        const baseFiles = repo.commits.get(baseTip)?.files ?? new Map<string, Uint8Array>();
+        const patchFiles: Record<string, string | Uint8Array | null> = {};
+        for (const path of baseFiles.keys()) {
+          if (!headCommit.files.has(path)) patchFiles[path] = null;
+        }
+        for (const [path, bytes] of headCommit.files) patchFiles[path] = bytes;
+        const parents = method === "merge" && repo.commits.has(pull.headSha) ? [baseTip, pull.headSha] : [baseTip];
+        const title = options.commitTitle ?? (method === "squash" ? `${pull.title} (#${pull.number})` : method === "rebase" ? headCommit.message : `Merge pull request #${pull.number} from ${pull.headRef}`);
+        const message = options.commitMessage === undefined || options.commitMessage === "" ? title : `${title}\n\n${options.commitMessage}`;
+        mergeSha = this.addCommit(fullName, {
+          branch: pull.baseRef,
+          parents,
+          message,
+          author: method === "merge" ? merger.login : pull.author.login,
+          date: at,
+          files: patchFiles,
+        });
+      } else {
+        mergeSha = createHash("sha1").update(`${repo.id}#${pull.number}:merge:${method}:${at}`).digest("hex");
+      }
+    }
+    pull.state = "closed";
+    pull.mergedAt = at;
+    pull.closedAt = at;
+    pull.mergeCommit = mergeSha;
+    pull.mergedBy = merger;
+    this.record(pull, "merged", merger, { commit_id: mergeSha }, at);
+    this.record(pull, "closed", merger, { commit_id: mergeSha }, at);
+    return mergeSha;
+  }
+
+  /** @throws {Error} */
+  addCheckRun(fullName: string, input: CheckRunInput): CheckRun {
+    const repo = this.repo(fullName);
     const id = this.#next();
-    const createdAt = new Date(this.now()).toISOString();
-    item.timeline.push(this.#node("TimelineEvent", `E_kwDO${id.toString(36)}`, { id, nodeId: `E_kwDO${id.toString(36)}`, event, actor, createdAt, details }));
-    this.touch(item, createdAt);
+    const startedAt = this.#at(input.startedAt);
+    const status = input.status ?? "completed";
+    const run: CheckRun = {
+      id,
+      nodeId: `CR_kwDO${id.toString(36)}`,
+      name: input.name,
+      headSha: input.headSha,
+      status,
+      conclusion: input.conclusion === undefined ? (status === "completed" ? "success" : null) : input.conclusion,
+      startedAt,
+      completedAt: input.completedAt === undefined ? (status === "completed" ? startedAt : null) : input.completedAt,
+      detailsUrl: input.detailsUrl ?? null,
+    };
+    repo.checkRuns.push(run);
+    return run;
+  }
+
+  /** @throws {Error} */
+  addCommitStatus(fullName: string, input: CommitStatusInput): CommitStatus {
+    const repo = this.repo(fullName);
+    const id = this.#next();
+    const status: CommitStatus = {
+      id,
+      nodeId: `CS_kwDO${id.toString(36)}`,
+      sha: input.sha,
+      state: input.state,
+      context: input.context,
+      description: input.description ?? null,
+      targetUrl: input.targetUrl ?? null,
+      createdAt: this.#at(input.createdAt),
+    };
+    repo.commitStatuses.push(status);
+    return status;
+  }
+
+  /** @throws {never} */
+  record(item: Item, event: string, actor: Account | undefined, details: Readonly<Record<string, unknown>> = {}, createdAt?: string): void {
+    const id = this.#next();
+    const at = this.#at(createdAt);
+    item.timeline.push(this.#node("TimelineEvent", `E_kwDO${id.toString(36)}`, { id, nodeId: `E_kwDO${id.toString(36)}`, event, actor, createdAt: at, details }));
+    this.touch(item, at);
   }
 
   /** @throws {never} */

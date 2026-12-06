@@ -78,6 +78,28 @@ const localIdentityVars: Readonly<Record<string, string>> = {
   IDENTITY_ASSERTION_KEY: Buffer.alloc(32, 2).toString("base64url"),
 };
 
+function localSlopbotVars(): Record<string, string> {
+  const vars: Record<string, string> = {
+    SLOPBOT_APP_ID: process.env.SLOPBOT_APP_ID?.trim() || "1001",
+    SLOPBOT_APP_USER_ID: process.env.SLOPBOT_APP_USER_ID?.trim() || "41000001",
+    SLOPBOT_WEBHOOK_SECRET: process.env.SLOPBOT_WEBHOOK_SECRET?.trim() || "local-dev-slopbot-webhook-secret",
+    SLOPBOT_ORBIO_FALLBACK: process.env.SLOPBOT_ORBIO_FALLBACK?.trim() || "on",
+    SUBMISSION_FEE_MODE: process.env.SUBMISSION_FEE_MODE?.trim() || "live",
+  };
+  for (const key of [
+    "SLOPBOT_APP_PRIVATE_KEY",
+    "GITHUB_API_BASE_URL",
+    "ORBIO_BASE_URL",
+    "SURPLUS_BASE_URL",
+    "ORBIO_API_KEY",
+    "SURPLUS_API_KEY",
+  ] as const) {
+    const value = process.env[key]?.trim();
+    if (value) vars[key] = value;
+  }
+  return vars;
+}
+
 function workerVars(
   config: ReviewedConfig,
   extra: Readonly<Record<string, string>> = {},
@@ -325,7 +347,7 @@ function provisionCoreWorkers(
     const notifyConfig = findReviewedConfig(ctx.reviewed, "operations", "notify", ctx.tier);
     const backupConfig = findReviewedConfig(ctx.reviewed, "operations", "backup", ctx.tier);
     const sandboxConfig = findReviewedConfig(ctx.reviewed, "security", "sandbox", ctx.tier);
-    const slopbotConfig = findReviewedConfig(ctx.reviewed, "slopbot", "slopbot", ctx.tier);
+    const slopbotConfig = findReviewedConfig(ctx.reviewed, "slopbot", "slopbot", ctx.isLocal ? "Production" : ctx.tier);
 
     const backupWorker = yield* Cloudflare.Worker("VettingBackup", {
       name: ctx.isLocal ? `slop-backup-${ctx.stageTarget.stage}` : backupConfig.file.name,
@@ -385,13 +407,21 @@ function provisionCoreWorkers(
       ? yield* Cloudflare.Queues.Queue("SlopbotJobsQueue", {
           name: slopbotConfig.file.queues?.producers?.[0]?.queue ?? "slopbot-jobs",
         }).pipe(Alchemy.AdoptPolicy.adopt(true), Alchemy.RemovalPolicy.retain())
-      : undefined;
+      : ctx.isLocal
+        ? yield* Cloudflare.Queues.Queue("SlopbotJobsQueue", {
+            name: `slopbot-jobs-${ctx.stageTarget.stage}`,
+          }).pipe(Alchemy.AdoptPolicy.adopt(true))
+        : undefined;
 
     const slopbotDlq = ctx.isProduction
       ? yield* Cloudflare.Queues.Queue("SlopbotJobsDlq", {
           name: slopbotConfig.file.queues?.consumers?.[0]?.dead_letter_queue ?? "slopbot-jobs-dlq",
         }).pipe(Alchemy.AdoptPolicy.adopt(true), Alchemy.RemovalPolicy.retain())
-      : undefined;
+      : ctx.isLocal
+        ? yield* Cloudflare.Queues.Queue("SlopbotJobsDlq", {
+            name: `slopbot-jobs-dlq-${ctx.stageTarget.stage}`,
+          }).pipe(Alchemy.AdoptPolicy.adopt(true))
+        : undefined;
 
     const notifyWorkerName = ctx.isLocal
       ? `slop-notify-${ctx.stageTarget.stage}`
@@ -411,7 +441,7 @@ function provisionCoreWorkers(
         ? { crons: [...slopbotConfig.file.triggers.crons] }
         : {}),
       env: {
-        ...workerVars(slopbotConfig),
+        ...workerVars(slopbotConfig, ctx.isLocal ? localSlopbotVars() : {}),
         SLOPBOT_DB: data.slopDb,
         VALUE_MERGE_VERIFIER: Cloudflare.WorkerEntrypoint(
           sandboxWorker,

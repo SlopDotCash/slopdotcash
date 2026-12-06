@@ -61,6 +61,11 @@ export {
   tangledHosts,
 } from "./tangled.ts";
 export {
+  type StandaloneEmulatorName,
+  type StandaloneEmulatorOptions,
+  startStandaloneEmulator,
+} from "./serve.ts";
+export {
   type XOAuthCodeRecord,
   type XOAuthEmulator,
   type XOAuthState,
