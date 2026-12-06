@@ -28,11 +28,13 @@ The seasons are the public file `apps/app/public/seasons.json`, served at
 names its id, its theme, its first and last UTC month and, for each project
 that takes part, the project id and the registry revision whose opt-in
 admitted it. `pnpm cli season-table --season <id>` rebuilds the table from
-that file, each named revision's public receipt
-(`/api/v1/project-revisions/<id>/<revision>`, whose text must hash to its
-digest), the public Points journal (`/data/points.json` and its sixteen
-shards, each checked against the digest and count the index names) and the
-published leaderboard snapshot (`/data/leaderboard.json`)
+that file, the public revision list (`/api/v1/project-revisions`) and the
+receipt of each named or later revision recorded before the season ends
+(`/api/v1/project-revisions/<id>/<revision>`, whose text must hash to the
+digest both name), the public Points journal (`/data/points.json` and its
+sixteen shards, each checked against the digest and count the index names,
+read again once past caches when they disagree) and the published
+leaderboard snapshot (`/data/leaderboard.json`)
 (`apps/points/src/kernels/seasons.ts`,
 `packages/cli/src/commands/seasonTable.ts`). It reads nothing private.
 
@@ -88,37 +90,60 @@ pure def lawSeasonsNamedOnce(s: Season): bool = not(wellFormedSeasons(List(s, s)
 pure def lawWellFormedSeasonHasItsMonths(s: Season): bool = wellFormedSeason(s) implies inSeason(s, s.fromMonth) and inSeason(s, s.throughMonth)
 ```
 
-### A project counts in a season only when the season names it and the named revision opted in
+### A project counts in a season month only while its latest revision since the named one opts in
 
-The opt-in is read from the revision the season names, which never changes,
-so a later revision cannot rewrite a season's table. A project the season
-does not name, or whose named revision did not opt in, contributes nothing.
+The season names the revision that admitted each project. A month of the
+season counts the project only when the project's latest revision recorded
+by the end of that month is the named revision or a later one, and opts in.
+An owner who clears the opt-in removes the project from the month of that
+revision onward, until a later revision opts in again; a month that ended
+before the named revision was recorded does not count. A project the season
+does not name contributes nothing.
 
 ```quint
-type Admission = { project: str, revision: int, optedIn: bool }
-pure def counted(s: Season, admissions: List[Admission], project: str): bool =
-  s.projects.some(p => p.project == project and
-    admissions.some(a => a.project == project and a.revision == p.revision and a.optedIn))
-pure val admissionsValues = Set(List(), List({ project: "a", revision: 4, optedIn: true }),
-  List({ project: "a", revision: 3, optedIn: true }), List({ project: "a", revision: 4, optedIn: false }),
-  List({ project: "c", revision: 1, optedIn: true }))
+type Admission = { project: str, revision: int, recordedMonth: int, optedIn: bool }
+pure val noAdmission: Admission = { project: "", revision: 0, recordedMonth: 0, optedIn: false }
+pure def latestBy(admissions: List[Admission], project: str, month: int): Admission =
+  admissions.foldl(noAdmission, (best, a) => if (a.project == project and a.recordedMonth <= month and a.revision > best.revision) a else best)
+pure def counted(s: Season, admissions: List[Admission], project: str, month: int): bool =
+  val inForce = latestBy(admissions, project, month)
+  inSeason(s, month) and inForce.optedIn and s.projects.some(p => p.project == project and inForce.revision >= p.revision)
+pure val admissionsValues = Set(List(), List({ project: "a", revision: 4, recordedMonth: 202612, optedIn: true }),
+  List({ project: "a", revision: 3, recordedMonth: 202612, optedIn: true }),
+  List({ project: "a", revision: 4, recordedMonth: 202612, optedIn: false }),
+  List({ project: "a", revision: 4, recordedMonth: 202612, optedIn: true }, { project: "a", revision: 5, recordedMonth: 202702, optedIn: false }),
+  List({ project: "a", revision: 4, recordedMonth: 202702, optedIn: true }),
+  List({ project: "c", revision: 1, recordedMonth: 202612, optedIn: true }))
 pure val projectValues = Set("a", "b", "c")
-pure def lawUnnamedProjectNeverCounts(s: Season, admissions: List[Admission], project: str): bool =
-  not(s.projects.some(p => p.project == project)) implies not(counted(s, admissions, project))
-pure val revisionValues = Set(2, 4)
-pure def lawRevisionWithoutOptInNeverCounts(s: Season, project: str, revision: int): bool =
-  not(counted(s, List({ project: project, revision: revision, optedIn: false }), project))
+pure val monthValues = Set(202612, 202701, 202702, 202703)
+pure val revisionValues = Set(1, 2, 4)
+pure def lawUnnamedProjectNeverCounts(s: Season, admissions: List[Admission], project: str, month: int): bool =
+  not(s.projects.some(p => p.project == project)) implies not(counted(s, admissions, project, month))
+pure def lawRevisionWithoutOptInNeverCounts(s: Season, project: str, revision: int, month: int): bool =
+  not(counted(s, List({ project: project, revision: revision, recordedMonth: month, optedIn: false }), project, month))
+pure def lawWithdrawalStopsTheMonth(s: Season, admissions: List[Admission], project: str, month: int): bool =
+  val withdrawn = { project: project, revision: latestBy(admissions, project, month).revision + 1, recordedMonth: month, optedIn: false }
+  not(counted(s, admissions.append(withdrawn), project, month))
+pure def lawEarlierRevisionNeverAdmits(s: Season, project: str, revision: int, month: int): bool =
+  s.projects.every(p => p.project != project or p.revision > revision) implies
+    not(counted(s, List({ project: project, revision: revision, recordedMonth: month, optedIn: true }), project, month))
 ```
 
-### A member's season Points are the accepted-work credit, less its bounded debits, of each counted project and month
+### A member's season Points are the counted accepted-work credit, less the recorded debits, of each counted project and month
 
-Each bucket is one member, project and month of the journal's latest award
-revisions: its credit is the accepted-work Points (merged work, trace
-doubling, resolved issues, material tests, substantive reviews and
-evaluated contributions) and its request the Slopbot penalties. A penalty
-debits at most the bucket's credit and never another bucket, as in
-[penalties](./penalties.md). Evidence, payout recognition and participation
-never count.
+Each bucket is one member, project and month. Its credit is the
+accepted-work Points (merged work, trace doubling, resolved issues, material
+tests, substantive reviews and evaluated contributions) the member's public
+total counts, by the rules of the [Points journal](./journal.md): the
+latest revision of each award, no review that the same member also holds a
+positive evaluated award for, and one award for each group of project,
+category, value month and canonical review or work unit, the highest. Its
+request is the member's Slopbot penalties of that project and month as the
+journal records them, already the debits applied against the month's
+counted credit. The request debits at most the bucket's credit and never
+another bucket, as in [penalties](./penalties.md), so a bucket that holds
+only accepted work adds exactly what the member's public total gains from
+it. Evidence, payout recognition and participation never count.
 
 ```quint
 type Bucket = { member: str, project: str, month: int, credit: int, requested: int }
@@ -126,7 +151,7 @@ pure def appliedDebit(credit: int, requested: int): int =
   if (credit <= 0 or requested <= 0) 0 else if (requested < credit) requested else credit
 pure def bucketPoints(b: Bucket): int = b.credit - appliedDebit(b.credit, b.requested)
 pure def bucketCounts(s: Season, admissions: List[Admission], b: Bucket): bool =
-  inSeason(s, b.month) and counted(s, admissions, b.project)
+  counted(s, admissions, b.project, b.month)
 pure def seasonPoints(s: Season, admissions: List[Admission], buckets: List[Bucket], member: str): int =
   buckets.foldl(0, (total, b) => total + (if (b.member == member and bucketCounts(s, admissions, b)) bucketPoints(b) else 0))
 pure val bucketSample: Bucket = { member: "m", project: "a", month: 202701, credit: 30, requested: 0 }
@@ -136,7 +161,7 @@ pure val memberValues = Set("m", "n")
 pure def lawDebitNeverExceedsCredit(b: Bucket): bool = b.credit >= 0 implies bucketPoints(b) >= 0
 pure val bValues = Set(bucketSample, { ...bucketSample, requested: 10 }, { ...bucketSample, requested: 50 }, { ...bucketSample, credit: 0, requested: 10 })
 pure def lawUncountedProjectAddsNothing(s: Season, admissions: List[Admission], buckets: List[Bucket], member: str, b: Bucket): bool =
-  not(counted(s, admissions, b.project)) implies
+  not(counted(s, admissions, b.project, b.month)) implies
     seasonPoints(s, admissions, buckets.append(b), member) == seasonPoints(s, admissions, buckets, member)
 pure def lawMonthOutsideTheSeasonAddsNothing(s: Season, admissions: List[Admission], buckets: List[Bucket], member: str, b: Bucket): bool =
   not(inSeason(s, b.month)) implies
@@ -173,21 +198,22 @@ pure def lawMorePointsNeverRankLower(totals: List[int], left: int, right: int): 
 
 The table reads the published leaderboard snapshot's pull-request outcomes,
 the same data and rules as the [merge rate tables](../frontend/views.md):
-each pull request of a counted project counts in its outcome month, or its
-opening month while still open, for every exact model and every client its
-own author declared, with model identities folded as those tables fold
-them. A row's decided sample, merge rate and sample minimum are theirs, and
-a row below the minimum is not shown. A merged pull request also brings its
-latest accepted-work merged and trace-doubling Points from the journal to
-each of its rows. Rows are ranked by those Points alone, as members are,
-and equal Points are ordered by decided pull requests and then by name.
+each pull request of a project counted in its outcome month, or its opening
+month while still open, counts in that month for every exact model and
+every client its own author declared, with model identities folded as those
+tables fold them. A row's decided sample, merge rate and sample minimum are
+theirs, and a row below the minimum is not shown. A merged pull request
+also brings the merged and trace-doubling Points the members' public totals
+count for it to each of its rows. Rows are ranked by those Points alone, as
+members are, and equal Points are ordered by decided pull requests and then
+by name.
 
 ```quint
 import views as V from "../frontend/views"
 type PullState = PullOpen | PullMerged | PullClosed
 type SeasonPull = { project: str, month: int, tools: List[str], state: PullState, points: int }
 pure def toolPulls(s: Season, admissions: List[Admission], pulls: List[SeasonPull], tool: str): List[SeasonPull] =
-  pulls.select(p => inSeason(s, p.month) and counted(s, admissions, p.project) and p.tools.includes(tool))
+  pulls.select(p => counted(s, admissions, p.project, p.month) and p.tools.includes(tool))
 pure def toolTally(s: Season, admissions: List[Admission], pulls: List[SeasonPull], tool: str): V::PullOutcome =
   val mine = toolPulls(s, admissions, pulls, tool)
   { opened: mine.length(), merged: mine.select(p => p.state == PullMerged).length(), closed: mine.select(p => p.state == PullClosed).length() }
@@ -205,7 +231,7 @@ pure def lawTallyKeepsOpenedAboveDecided(s: Season, admissions: List[Admission],
   val t = toolTally(s, admissions, pulls, tool)
   t.opened >= V::decidedPulls(t)
 pure def lawUncountedPullAddsNothing(s: Season, admissions: List[Admission], pulls: List[SeasonPull], tool: str, p: SeasonPull): bool =
-  not(counted(s, admissions, p.project)) implies
+  not(counted(s, admissions, p.project, p.month)) implies
     (toolTally(s, admissions, pulls.append(p), tool) == toolTally(s, admissions, pulls, tool) and
      toolPoints(s, admissions, pulls.append(p), tool) == toolPoints(s, admissions, pulls, tool))
 pure def lawUnmergedPullBringsNoPoints(s: Season, admissions: List[Admission], pulls: List[SeasonPull], tool: str, p: SeasonPull): bool =
@@ -214,11 +240,14 @@ pure def lawUnmergedPullBringsNoPoints(s: Season, admissions: List[Admission], p
 
 ### The model and client table says whether the snapshot covers the whole season
 
-The leaderboard snapshot covers a rolling window, so the table names that
-window and is complete only when the window starts no later than the
-season's first instant and ends no earlier than the instant after its last
-month; otherwise it is partial. A snapshot without pull-request outcomes
-leaves the table unavailable, never empty.
+The leaderboard snapshot covers a rolling window of about 35 days, so the
+table names that window and is complete only when the window starts no later
+than the season's first instant and ends no earlier than the instant after
+its last month; otherwise it is partial. A season longer than the window is
+therefore partial from the live snapshot, and only an archived snapshot that
+covers it (`--leaderboard <path>`) rebuilds its full table; the member table
+needs no archive, because the journal keeps every revision. A snapshot
+without pull-request outcomes leaves the table unavailable, never empty.
 
 ```quint
 type Coverage = CoverageComplete | CoveragePartial | CoverageUnavailable

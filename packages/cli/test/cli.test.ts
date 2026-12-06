@@ -613,11 +613,11 @@ describe("project CLI", () => {
     }
   });
 
-  test('season-table rebuilds a season from the public record (spec/points/seasons.md, "Story: Rank a season by accepted-work Points"; spec/points/seasons.md, "Story: Compare models and clients over a season"; spec/points/seasons.md, "A project counts in a season only when the season names it and the named revision opted in")', async () => {
+  test('season-table rebuilds a season from the public record (spec/points/seasons.md, "Story: Rank a season by accepted-work Points"; spec/points/seasons.md, "Story: Compare models and clients over a season"; spec/points/seasons.md, "A project counts in a season month only while its latest revision since the named one opts in"; spec/points/seasons.md, "A member\'s season Points are the counted accepted-work credit, less the recorded debits, of each counted project and month")', async () => {
     const hex = (text: string) => createHash("sha256").update(text).digest("hex");
     const members = { ada: "U_ada1", bob: "U_bob1", cy: "U_cy01", eve: "U_eve1", dee: "U_dee1" } as const;
     const revisions: { readonly sequence: number; readonly revision: unknown }[] = [];
-    const award = (login: keyof typeof members, projectId: string, category: string, amount: number, occurredAt: string, sourceId: string) => {
+    const award = (login: keyof typeof members, projectId: string, category: string, amount: number, occurredAt: string, sourceId: string, extra: { readonly sourceUrl?: string; readonly debit?: number; readonly reversedAt?: string } = {}) => {
       const sequence = revisions.length;
       revisions.push({
         sequence,
@@ -627,24 +627,42 @@ describe("project CLI", () => {
           recordedAt: "2027-03-02T00:00:00.000Z",
           sourceDigest: hex("source"),
           sourceRule: category === "slopbot-penalty" ? "slopbot-penalties-v1" : "slop-score-v2",
-          award: { key: hex(`${login}:${projectId}:${category}:${sourceId}`), actor: { id: members[login], login }, projectId, category, amount, occurredAt, sourceId, sourceUrl: `https://github.com/o/${projectId}/pull/${String(sequence + 1)}`, workUnitId: `wu_${sourceId}`, provisional: false },
+          award: { key: hex(`${login}:${projectId}:${category}:${sourceId}`), actor: { id: members[login], login }, projectId, category, amount, occurredAt, sourceId, sourceUrl: extra.sourceUrl ?? `https://github.com/o/${projectId}/pull/${String(sequence + 1)}`, workUnitId: `wu_${sourceId}`, provisional: false },
+          ...(extra.debit === undefined ? {} : { penalty: { category: "low_value", debit: extra.debit, reversedAt: extra.reversedAt ?? null, reversal: extra.reversedAt === undefined ? null : "appeal_upheld" } }),
         },
       });
     };
+    const review = (pull: number, id: number) => ({ sourceUrl: `https://github.com/o/alpha/pull/${String(pull)}#pullrequestreview-${String(id)}` });
     award("ada", "alpha", "merged-pull-request", 30, "2027-01-10T00:00:00.000Z", "PR_a1");
     award("ada", "alpha", "merged-pull-request", 40, "2027-01-10T00:00:00.000Z", "PR_a1");
-    award("ada", "alpha", "substantive-review", 10, "2027-02-05T00:00:00.000Z", "PRR_a9");
-    award("ada", "alpha", "payout-received", 500, "2027-01-20T00:00:00.000Z", "PAY_a1");
+    award("ada", "alpha", "substantive-review", 20, "2027-02-05T00:00:00.000Z", "PRR_a9", review(9, 1));
+    award("ada", "alpha", "evaluated-contribution", 30, "2027-02-05T00:00:00.000Z", "EVAL_a9", review(9, 1));
+    award("ada", "alpha", "substantive-review", 10, "2027-02-06T00:00:00.000Z", "PRR_b1", review(11, 5));
+    award("ada", "alpha", "substantive-review", 15, "2027-02-07T00:00:00.000Z", "PRR_b2", review(11, 6));
+    award("ada", "alpha", "slopbot-penalty", -20, "2027-02-08T00:00:00.000Z", "PEN_a1", { debit: 20 });
+    award("ada", "alpha", "payout-received", 25, "2027-01-20T00:00:00.000Z", "PAY_a1");
     award("bob", "alpha", "merged-pull-request", 50, "2027-01-12T00:00:00.000Z", "PR_a2");
-    award("bob", "alpha", "slopbot-penalty", -80, "2027-01-15T00:00:00.000Z", "PEN_b1");
+    award("bob", "alpha", "slopbot-penalty", -50, "2027-01-15T00:00:00.000Z", "PEN_b1", { debit: 80 });
     award("bob", "alpha", "merged-pull-request", 100, "2027-03-01T00:00:00.000Z", "PR_a3");
     award("cy", "beta", "merged-pull-request", 1000, "2027-01-05T00:00:00.000Z", "PR_b1");
+    award("cy", "gamma", "merged-pull-request", 70, "2027-01-25T00:00:00.000Z", "PR_g0");
     award("cy", "gamma", "merged-pull-request", 40, "2027-02-02T00:00:00.000Z", "PR_g1");
     award("cy", "gamma", "trace-doubling", 40, "2027-02-02T00:00:00.000Z", "PR_g1");
     award("eve", "gamma", "merged-pull-request", 50, "2027-02-03T00:00:00.000Z", "PR_g2");
+    award("eve", "gamma", "slopbot-penalty", 0, "2027-02-04T00:00:00.000Z", "PEN_e1", { debit: 30, reversedAt: "2027-02-05T00:00:00.000Z" });
     award("dee", "delta", "merged-pull-request", 999, "2027-01-03T00:00:00.000Z", "PR_d1");
+    award("dee", "delta", "merged-pull-request", 500, "2027-02-15T00:00:00.000Z", "PR_d2");
     const shards = Array.from({ length: 16 }, (_, position) => JSON.stringify(revisions.filter((row) => row.sequence % 16 === position)));
     const manifest = (seasons?: boolean) => JSON.stringify({ id: "x", slopbot: seasons === undefined ? { automaticClosure: false } : { automaticClosure: false, seasons } });
+    const published = [
+      { projectId: "alpha", revision: 1, text: manifest(), createdAt: "2026-11-01T00:00:00.000Z" },
+      { projectId: "alpha", revision: 2, text: manifest(true), createdAt: "2026-12-01T00:00:00.000Z" },
+      { projectId: "beta", revision: 1, text: manifest(), createdAt: "2026-12-01T00:00:00.000Z" },
+      { projectId: "gamma", revision: 3, text: manifest(true), createdAt: "2027-02-01T00:00:00.000Z" },
+      { projectId: "delta", revision: 1, text: manifest(true), createdAt: "2026-12-01T00:00:00.000Z" },
+      { projectId: "delta", revision: 2, text: manifest(), createdAt: "2027-02-10T00:00:00.000Z" },
+      { projectId: "delta", revision: 3, text: manifest(true), createdAt: "2027-03-05T00:00:00.000Z" },
+    ];
     const receipt = (projectId: string, revision: number, text: string) => ({ schemaVersion: "1", projectId, revision, manifestSha256: hex(text), manifestText: text });
     const pull = (id: string, repository: string, state: string, at: string, models: readonly string[], clients: readonly string[]) => ({ id, repository, number: 1, state, openedAt: at, outcomeAt: state === "open" ? null : at, actorId: members.ada, models, clients, signed: false });
     const opus = ["anthropic/claude-opus-5-5"];
@@ -656,6 +674,7 @@ describe("project CLI", () => {
       pullRequestOutcomes: [
         pull("PR_a1", "o/alpha", "merged", "2027-01-10T00:00:00.000Z", [...opus, "anthropic/unavailable"], claude),
         pull("PR_g1", "o/gamma", "merged", "2027-02-02T00:00:00.000Z", opus, claude),
+        pull("PR_g0", "o/gamma", "merged", "2027-01-25T00:00:00.000Z", opus, claude),
         pull("PR_c1", "o/alpha", "closed", "2027-01-11T00:00:00.000Z", [...opus, "openai-codex/gpt-5"], claude),
         pull("PR_c2", "o/alpha", "closed", "2027-01-12T00:00:00.000Z", [...opus, "openai/gpt-5"], [" claude-code "]),
         pull("PR_c3", "o/gamma", "closed", "2027-02-12T00:00:00.000Z", opus, claude),
@@ -664,18 +683,21 @@ describe("project CLI", () => {
         pull("PR_a3", "o/alpha", "merged", "2027-03-01T00:00:00.000Z", opus, claude),
       ],
     };
-    const season = { id: "season-0", theme: "Ship accepted work", fromMonth: "2027-01", throughMonth: "2027-02", projects: [{ projectId: "alpha", revision: 2 }, { projectId: "beta", revision: 1 }, { projectId: "gamma", revision: 3 }] };
+    const season = { id: "season-0", theme: "Ship accepted work", fromMonth: "2027-01", throughMonth: "2027-02", projects: [{ projectId: "alpha", revision: 2 }, { projectId: "beta", revision: 1 }, { projectId: "gamma", revision: 3 }, { projectId: "delta", revision: 1 }] };
     const record: Record<string, unknown> = {
       "/seasons.json": { schemaVersion: "1", seasons: [season] },
-      "/api/v1/project-revisions/alpha/2": receipt("alpha", 2, manifest(true)),
-      "/api/v1/project-revisions/beta/1": receipt("beta", 1, manifest()),
-      "/api/v1/project-revisions/gamma/3": receipt("gamma", 3, manifest(true)),
+      "/api/v1/project-revisions": { schemaVersion: "1", revisions: published.map((row) => ({ projectId: row.projectId, revision: row.revision, manifest: JSON.parse(row.text) as unknown, manifestSha256: hex(row.text), reason: "Owner revision", createdAt: row.createdAt })) },
+      ...Object.fromEntries(published.filter((row) => row.createdAt < "2027-03-01" && !(row.projectId === "alpha" && row.revision === 1)).map((row) => [`/api/v1/project-revisions/${row.projectId}/${String(row.revision)}`, receipt(row.projectId, row.revision, row.text)])),
       "/data/points.json": { schemaVersion: "1", ruleVersion: "slop-points-v1", generatedAt: "2027-03-02T01:00:00.000Z", coverage: [], revisionCount: revisions.length, shards: shards.map((text, position) => ({ path: `/data/points/${position.toString(16)}.json`, sha256: hex(text), count: (JSON.parse(text) as unknown[]).length })) },
       "/data/leaderboard.json": snapshot,
     };
+    let staleShards = 1;
     const server = createServer((req, res) => {
-      const shard = /^\/data\/points\/([0-9a-f])\.json$/u.exec(req.url ?? "")?.[1];
-      const body = shard === undefined ? JSON.stringify(record[req.url ?? ""] ?? null) : shards[Number.parseInt(shard, 16)];
+      const [pathname = "", query] = (req.url ?? "").split("?");
+      const shard = /^\/data\/points\/([0-9a-f])\.json$/u.exec(pathname)?.[1];
+      const stale = shard === "0" && query === undefined && staleShards > 0;
+      if (stale) staleShards -= 1;
+      const body = shard === undefined ? JSON.stringify(record[pathname] ?? null) : stale ? "[]" : shards[Number.parseInt(shard, 16)];
       res.writeHead(body === "null" ? 404 : 200, { "content-type": "application/json" });
       res.end(body);
     });
@@ -691,18 +713,25 @@ describe("project CLI", () => {
     };
     try {
       const table = await tableFor();
+      expect(staleShards).toBe(0);
       expect(table.code).toBe(0);
       expect(table.payload).toEqual({
         ok: true,
         command: "season-table",
         data: {
           season: { id: "season-0", theme: "Ship accepted work", fromMonth: "2027-01", throughMonth: "2027-02" },
-          projects: [{ projectId: "alpha", revision: 2, optedIn: true }, { projectId: "beta", revision: 1, optedIn: false }, { projectId: "gamma", revision: 3, optedIn: true }],
-          journal: { generatedAt: "2027-03-02T01:00:00.000Z", revisionCount: 12 },
+          projects: [
+            { projectId: "alpha", revision: 2, countedMonths: ["2027-01", "2027-02"] },
+            { projectId: "beta", revision: 1, countedMonths: [] },
+            { projectId: "gamma", revision: 3, countedMonths: ["2027-02"] },
+            { projectId: "delta", revision: 1, countedMonths: ["2027-01"] },
+          ],
+          journal: { generatedAt: "2027-03-02T01:00:00.000Z", revisionCount: 19 },
           members: [
-            { rank: 1, actor: { id: members.cy, login: "cy" }, points: 80 },
-            { rank: 2, actor: { id: members.ada, login: "ada" }, points: 50 },
-            { rank: 2, actor: { id: members.eve, login: "eve" }, points: 50 },
+            { rank: 1, actor: { id: members.dee, login: "dee" }, points: 999 },
+            { rank: 2, actor: { id: members.cy, login: "cy" }, points: 80 },
+            { rank: 3, actor: { id: members.ada, login: "ada" }, points: 65 },
+            { rank: 4, actor: { id: members.eve, login: "eve" }, points: 50 },
           ],
           tools: {
             coverage: "CoverageComplete",

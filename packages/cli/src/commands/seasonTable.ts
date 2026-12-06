@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { defineCommand } from "../runner.ts";
@@ -6,6 +7,7 @@ import { normalizeOrigin } from "./verifyLive.ts";
 
 const maxShardBytes = 8 * 1024 * 1024;
 const maxLeaderboardBytes = 64 * 1024 * 1024;
+const maxRevisionListBytes = 64 * 1024 * 1024;
 
 function rate(bps: number | null): string {
   return bps === null ? "no decided pull request" : `${(bps / 100).toFixed(2)}% merged`;
@@ -44,9 +46,13 @@ export const seasonTableCommand = defineCommand({
     const local = (file: string) => JSON.parse(fs.readFileSync(path.resolve(ctx.cwd, file), "utf8")) as unknown;
     try {
       const season = kernel.seasonNamed(kernel.parseSeasons(flags.seasons === undefined ? await readJson(origin, kernel.seasonsPath) : local(flags.seasons)), flags.season);
-      const admissions = await inBatches(season.projects, async (entry) => kernel.admissionOf(entry, await readJson(origin, kernel.revisionReceiptPath(entry))));
-      const index = kernel.journalIndex(await readJson(origin, kernel.journalIndexPath));
-      const revisions = await kernel.journalRevisions(index, await inBatches(index.shards, (shard) => readText(origin, shard.path, maxShardBytes)));
+      const published = kernel.revisionsToRead(season, await readJson(origin, kernel.revisionsPath, maxRevisionListBytes));
+      const admissions = await inBatches(published, async (row) => kernel.admissionOf(row, await readJson(origin, kernel.revisionReceiptPath(row))));
+      const readJournal = async (suffix: string) => {
+        const index = kernel.journalIndex(await readJson(origin, `${kernel.journalIndexPath}${suffix}`));
+        return { index, revisions: await kernel.journalRevisions(index, await inBatches(index.shards, (shard) => readText(origin, `${shard.path}${suffix}`, maxShardBytes))) };
+      };
+      const { index, revisions } = await readJournal("").catch(async () => readJournal(`?snapshot=${randomUUID()}`));
       const snapshot = flags.leaderboard === undefined ? await readJson(origin, kernel.leaderboardPath, maxLeaderboardBytes) : local(flags.leaderboard);
       const table = kernel.seasonTable({ season, admissions, index, revisions, outcomes: kernel.seasonOutcomes(snapshot, { model: exactModelKey, client: clientKey }) });
       const tools = (title: string, rows: typeof table.tools.models) => [
@@ -55,7 +61,7 @@ export const seasonTableCommand = defineCommand({
       ];
       const lines = [
         `Season ${table.season.id} "${table.season.theme}", ${table.season.fromMonth} to ${table.season.throughMonth}, Points journal of ${table.journal.generatedAt} (${String(table.journal.revisionCount)} revisions)`,
-        ...table.projects.map((project) => `  ${project.projectId} at revision ${String(project.revision)}: ${project.optedIn ? "opted in" : "NOT opted in, contributes nothing"}`),
+        ...table.projects.map((project) => `  ${project.projectId} from revision ${String(project.revision)}: ${project.countedMonths.length === 0 ? "not opted in, contributes nothing" : `counted in ${project.countedMonths.join(", ")}`}`),
         ...table.members.map((member) => `  ${String(member.rank)}. ${member.actor.login} ${String(member.points)} Points`),
         `  models and clients: ${table.tools.coverage.replace("Coverage", "").toLowerCase()}, snapshot ${table.tools.snapshotGeneratedAt} covering ${table.tools.window.from} to ${table.tools.window.to}`,
         ...tools("models", table.tools.models),

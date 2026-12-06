@@ -23280,26 +23280,26 @@
     },
     {
       "path": "spec/points/seasons.md",
-      "sha256": "a8ec65132efb654a54c88d94f40e35fef73a9732ebd8a5ee064d1dab83d04e30",
+      "sha256": "2c6f97f9a0379f5454a5ef9ac89b42b6f4c8e6166dc5b055d133daae021d9d0b",
       "module": "points__seasons",
       "stories": [
         {
           "heading": "Story: A project owner opts in to seasons",
-          "line": 39
+          "line": 41
         },
         {
           "heading": "Story: Rank a season by accepted-work Points",
-          "line": 62
+          "line": 64
         },
         {
           "heading": "Story: Compare models and clients over a season",
-          "line": 166
+          "line": 191
         }
       ],
       "rules": [
         {
           "heading": "Story: A project owner opts in to seasons / A project takes part in seasons only when its saved setting is exactly yes",
-          "line": 44,
+          "line": 46,
           "definitions": [
             "SavedSeasons",
             "seasonsOptedIn",
@@ -23313,7 +23313,7 @@
         },
         {
           "heading": "Story: Rank a season by accepted-work Points / A season is a span of whole UTC months with a theme and the projects that opted in",
-          "line": 68,
+          "line": 70,
           "definitions": [
             "SeasonProject",
             "Season",
@@ -23327,21 +23327,26 @@
           ]
         },
         {
-          "heading": "Story: Rank a season by accepted-work Points / A project counts in a season only when the season names it and the named revision opted in",
-          "line": 91,
+          "heading": "Story: Rank a season by accepted-work Points / A project counts in a season month only while its latest revision since the named one opts in",
+          "line": 93,
           "definitions": [
             "Admission",
+            "noAdmission",
+            "latestBy",
             "counted",
             "admissionsValues",
             "projectValues",
-            "lawUnnamedProjectNeverCounts",
+            "monthValues",
             "revisionValues",
-            "lawRevisionWithoutOptInNeverCounts"
+            "lawUnnamedProjectNeverCounts",
+            "lawRevisionWithoutOptInNeverCounts",
+            "lawWithdrawalStopsTheMonth",
+            "lawEarlierRevisionNeverAdmits"
           ]
         },
         {
-          "heading": "Story: Rank a season by accepted-work Points / A member's season Points are the accepted-work credit, less its bounded debits, of each counted project and month",
-          "line": 113,
+          "heading": "Story: Rank a season by accepted-work Points / A member's season Points are the counted accepted-work credit, less the recorded debits, of each counted project and month",
+          "line": 132,
           "definitions": [
             "Bucket",
             "appliedDebit",
@@ -23359,7 +23364,7 @@
         },
         {
           "heading": "Story: Rank a season by accepted-work Points / The season table ranks members by Points alone, and equal Points share a rank",
-          "line": 146,
+          "line": 171,
           "definitions": [
             "seasonRank",
             "listed",
@@ -23372,7 +23377,7 @@
         },
         {
           "heading": "Story: Compare models and clients over a season / The model and client table counts the season's pull requests of counted projects with the merge-rate rules and credits merged Points to the declared models and clients",
-          "line": 172,
+          "line": 197,
           "definitions": [
             "PullState",
             "SeasonPull",
@@ -23391,7 +23396,7 @@
         },
         {
           "heading": "Story: Compare models and clients over a season / The model and client table says whether the snapshot covers the whole season",
-          "line": 215,
+          "line": 241,
           "definitions": [
             "Coverage",
             "outcomeCoverage",
@@ -23422,12 +23427,16 @@
           "line": 27
         },
         {
+          "target": "./journal.md",
+          "line": 137
+        },
+        {
           "target": "./penalties.md",
-          "line": 120
+          "line": 144
         },
         {
           "target": "../frontend/views.md",
-          "line": 175
+          "line": 200
         }
       ]
     },

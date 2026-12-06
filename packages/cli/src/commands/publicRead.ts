@@ -1,7 +1,7 @@
 const readConcurrency = 4;
 
 export async function readText(origin: string, pathname: string, maxBytes: number): Promise<string> {
-  const response = await fetch(new URL(pathname, origin), { headers: { accept: "application/json" }, signal: AbortSignal.timeout(60_000) });
+  const response = await fetch(new URL(pathname, origin), { headers: { accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
   if (!response.ok) throw new Error(`${pathname} answered ${String(response.status)}`);
   const text = await response.text();
   if (text.length > maxBytes) throw new Error(`${pathname} is larger than ${String(maxBytes)} bytes`);
