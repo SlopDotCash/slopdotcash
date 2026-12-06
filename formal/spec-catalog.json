@@ -21595,7 +21595,7 @@
     },
     {
       "path": "spec/points/keptNodeAnswers.md",
-      "sha256": "d9e1c8ba6a2ffef989fec2e2af2d39785512053d644947b6b006caad0018087d",
+      "sha256": "c21ed3ea97466a0ca596d0eab94f0a03469985c2146858e10daa30c183c996bf",
       "module": "points__keptNodeAnswers",
       "stories": [
         {
@@ -21628,7 +21628,7 @@
         },
         {
           "heading": "Story: Read only the pull requests and issues that changed / A verifying collection reads every node live, counts each reusable answer that differs from GitHub's, and uses only the live answer",
-          "line": 79,
+          "line": 82,
           "definitions": [
             "verifyEveryMs",
             "Folder",
