@@ -1,0 +1,70 @@
+{
+  "origin": "journey \"Story: Recover a lost optional trace response without replacing accepted bytes\" / \"Every retry state is a state of the abstract evidence decision\"",
+  "seed": 1,
+  "trace": [
+    [
+      "run",
+      {
+        "type": "selectTrace",
+        "by": 1,
+        "snapshot": {
+          "digest": "d1",
+          "size": 2,
+          "media": "NdjsonText",
+          "inspected": true,
+          "disclosed": true,
+          "consent": true
+        },
+        "intake": {
+          "tag": "Observed",
+          "enabled": true,
+          "verifiedAt": 1000
+        },
+        "checkedAt": 2000,
+        "local": {
+          "started": true,
+          "active": true,
+          "startedAt": 1,
+          "consent": false,
+          "capture": "Unavailable",
+          "declared": {
+            "provider": "p",
+            "model": "m",
+            "client": "c",
+            "lane": "ContributionLane"
+          },
+          "installed": {
+            "template": "0123456789abcdef0123456789abcdef01234567",
+            "revision": 1,
+            "digest": "m1"
+          },
+          "finish": "Idle",
+          "candidate": {
+            "digest": "",
+            "completionAt": 0,
+            "valid": false
+          },
+          "temporary": false,
+          "completed": {
+            "digest": "",
+            "completionAt": 0,
+            "valid": false
+          },
+          "result": "NoExit"
+        }
+      }
+    ],
+    [
+      "run",
+      {
+        "type": "register",
+        "by": -2,
+        "runReply": {
+          "serverRun": "r1",
+          "stage": "TraceUploaded",
+          "storedDigest": "d1"
+        }
+      }
+    ]
+  ]
+}
