@@ -1631,10 +1631,11 @@ effect function sessionHeader(endCommit: string | null) {
 
 const sessionWork = [{ kind: "user", text: "relay private trace" }, { kind: "assistant", text: "Fixing it." }, { kind: "tool_call", tool: "Bash", args: { command: "pnpm test" } }]
 
-effect function relayTrace(token: string, n: number, lines: ReadonlyArray<unknown>, termsVersion: string) {
+effect function relayTrace(token: string, n: number, lines: ReadonlyArray<unknown>, termsVersion: string, unlinkedLater?: string) {
   const runBody = { ...runFields, projectId: "relay", repository: "relay-org/relay", clientRunId: `run_01JRELAYJOURNEY0000000000${n}` }
   const runId = text(try call("/api/v1/runs", { json: runBody, headers: signed(token, `relay-run-key-000000000${n}`) }), "serverRunId")
   try call(`/api/v1/runs/${runId}/events`, { json: { kind: "pull_request_opened", occurredAt: try eventAt(0), source: "agent", githubObjectId: `PR_kwDOrelayCollected${n}`, githubUrl: `https://github.com/relay-org/relay/pull/${n}` }, headers: signed(token, `relay-event-key-0000000${n}`) })
+  if (unlinkedLater !== undefined) try call(`/api/v1/runs/${runId}/events`, { json: { kind: "pull_request_opened", occurredAt: try eventAt(1), source: "agent", githubObjectId: unlinkedLater }, headers: signed(token, `relay-event-key-1000000${n}`) })
   const trace = encoder.encode(lines.map((line) => JSON.stringify(line)).join("\n") + "\n")
   const digest = try digestOf(trace)
   const intent = try call(`/api/v1/runs/${runId}/trace-intents`, { json: { sha256: digest, sizeBytes: trace.length, contentType: "application/x-ndjson", termsVersion }, headers: signed(token, `relay-intent-key-000000${n}`) })
@@ -1658,6 +1659,12 @@ effect function runEvidence(pullRequest: { readonly repositoryId: string; readon
   const answer = try call("/api/v1/test/run-evidence", { json: pullRequest })
   if (answer.status !== 200) return try Effect.die(new Error(`the run evidence probe answered ${answer.status}`))
   return fields(answer).opened
+}
+
+effect function pullRequestOutcome(outcome: { readonly deliveryId: string; readonly pullRequestNodeId: string; readonly authorGithubId: string; readonly outcome: "merged" | "closed" | "reopened"; readonly occurredAt: string; readonly mergeCommitSha: string | null }) {
+  const answer = try call("/api/v1/test/pull-request-outcome", { json: outcome })
+  if (answer.status !== 200) return try Effect.die(new Error(`the pull request outcome probe answered ${answer.status}`))
+  return fields(answer).recorded
 }
 
 const banLedger = "trace-ban-ledger"
@@ -1877,7 +1884,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     })
   })
 
-  it.effect(`Install a listed project's skill, run it with a private trace and leave the pull request evidence the closure reads, through the composed contributor area (spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/contributor/publication.md, "A restricted project's artifacts answer gone and an unlisted or retired project's answer not found"; spec/contributor/publication.md, "terms.json is served for every listed project, paused included, and carries only public program terms"; spec/contributor/publication.md, "Discovery lists one row per repository of each installable project with published generated skills"; spec/contributor/traceServer.md, "Run creation is keyed by the authenticated actor and idempotency key"; spec/contributor/traceServer.md, "Finalization needs an attached trace and freezes the run"; spec/contributor/traceServer.md, "The author's own pull_request_opened event is the only closure run evidence"; spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check")`, () => effect {
+  it.effect(`Install a listed project's skill, run it with a private trace and leave the pull request evidence the closure reads, through the composed contributor area (spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/contributor/publication.md, "A restricted project's artifacts answer gone and an unlisted or retired project's answer not found"; spec/contributor/publication.md, "terms.json is served for every listed project, paused included, and carries only public program terms"; spec/contributor/publication.md, "Discovery lists one row per repository of each installable project with published generated skills"; spec/contributor/traceServer.md, "Run creation is keyed by the authenticated actor and idempotency key"; spec/contributor/traceServer.md, "Finalization needs an attached trace and freezes the run"; spec/contributor/traceServer.md, "The author's own pull_request_opened event is the only closure run evidence"; spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"; spec/contributor/traceServer.md, "A pull request's merge or close reaches the runs that opened it from GitHub, never from the agent")`, () => effect {
     const relayRecord = try storeRevision(relay, 1, manifestOf(relay))
     for (const fixture of [relayQuarantined, relayPaused, relayRetired]) try storeRevision(fixture, 1, manifestOf(fixture))
     try secured(
@@ -1908,17 +1915,34 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     const later = [
       try relayTrace(token, 2, [try sessionHeader(null), ...sessionWork], "private-trace-v4"),
       try relayTrace(token, 3, [try sessionHeader("b".repeat(40)), ...sessionWork], "private-trace-v3"),
-      try relayTrace(token, 4, [{ role: "user", text: "not a session record" }], "private-trace-v4"),
+      try relayTrace(token, 4, [{ role: "user", text: "not a session record" }], "private-trace-v4", "PR_kwDOrelayUnlinked4"),
     ]
     const laterIds = later.map(([id]) => id)
     const checkedIds = [runId, ...laterIds]
     const qualifiedLater = (fields(try call("/api/v1/trace-qualifications")) as { readonly qualifications?: ReadonlyArray<Body> }).qualifications?.filter((row) => laterIds.includes(String(row.runId))) ?? []
     const checked = (try dbRows("SELECT run_id, outcome, reason, validator_version FROM trace_qualifications")).filter((row) => checkedIds.includes(String(row.run_id))).sort((a, b) => checkedIds.indexOf(String(a.run_id)) - checkedIds.indexOf(String(b.run_id))).map(({ run_id: _id, ...row }) => row)
+    const mergeCommit = "c".repeat(40)
+    const outcomeOf = (n: number, outcome: "merged" | "closed" | "reopened", occurredAt: string, pullRequestNodeId = node) => ({ deliveryId: `relay-delivery-${n}`, pullRequestNodeId, authorGithubId: author.githubId, outcome, occurredAt, mergeCommitSha: outcome === "merged" ? mergeCommit : null })
+    const merged = outcomeOf(3, "merged", "2026-12-03T12:00:00Z")
+    const outcomes = {
+      closed: try pullRequestOutcome(outcomeOf(1, "closed", "2026-12-03T10:00:00Z")),
+      reopened: try pullRequestOutcome(outcomeOf(2, "reopened", "2026-12-03T11:00:00Z")),
+      merged: try pullRequestOutcome(merged),
+      redelivered: try pullRequestOutcome(merged),
+      closedAfterMerge: try pullRequestOutcome(outcomeOf(4, "closed", "2026-12-03T13:00:00Z")),
+      otherAuthor: try pullRequestOutcome({ ...merged, authorGithubId: other.githubId }),
+      unopened: try pullRequestOutcome({ ...merged, pullRequestNodeId: "PR_kwDOrelayJourney2" }),
+      noCommit: try pullRequestOutcome({ ...merged, mergeCommitSha: null }),
+      laterClosed: try pullRequestOutcome(outcomeOf(5, "closed", "2026-12-04T09:00:00Z", "PR_kwDOrelayCollected2")),
+      laterReopened: try pullRequestOutcome(outcomeOf(6, "reopened", "2026-12-04T09:00:00Z", "PR_kwDOrelayCollected3")),
+      unlinkedMerged: try pullRequestOutcome(outcomeOf(7, "merged", "2026-12-04T10:00:00Z", "PR_kwDOrelayUnlinked4")),
+    }
     const cookie = try memberCookie(author)
     const member = { cookie, "x-slop-expected-github-id": author.githubId }
     const listing = fields(try call("/api/v1/traces/me", { headers: member })) as { readonly totals?: Body; readonly traces?: ReadonlyArray<Body> }
     const listed = listing.traces ?? []
     const doubling = checkedIds.map((id) => listed.find((row) => row.runId === id)?.doubling)
+    const pullRequests = checkedIds.map((id) => listed.find((row) => row.runId === id)).map((row) => [row?.pullRequestUrl, row?.pullRequest])
     const totals = { traces: listed.length, eligible: listed.filter((row) => row.doubling === "eligible").length }
     const retired = [
       refusalOf(try call("/api/v1/traces/licensing", { method: "PUT", json: { enabled: true }, headers: { ...member, origin: "https://slop.test" } })),
@@ -1947,6 +1971,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       run: [created.status, text(created, "state"), opened.status, text(opened, "kind"), intent.status, uploaded.status, text(uploaded, "state"), finalized.status, text(finalized, "state"), text(finalized, "traceSha256")],
       evidence,
       qualification: { feed: feed.status, qualified, qualifiedLater, checked, later: later.map(([, status]) => status), doubling, totals: listing.totals, retired, wrongMethod: [wrongMethod.status, wrongMethod.headers.allow ?? null, fields(wrongMethod).error ?? null], sealed },
+      outcomes: { recorded: outcomes, shown: pullRequests },
     }, {
       relay: relayBytes.wanted,
       closed: [gone("quarantined"), gone("quarantined"), notFound, notFound],
@@ -1973,6 +1998,15 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
         ],
         wrongMethod: [405, "GET, HEAD", "method_not_allowed"],
         sealed: [true, true],
+      },
+      outcomes: {
+        recorded: { closed: 1, reopened: 1, merged: 1, redelivered: 0, closedAfterMerge: 1, otherAuthor: 0, unopened: 0, noCommit: 0, laterClosed: 1, laterReopened: 1, unlinkedMerged: 1 },
+        shown: [
+          ["https://github.com/relay-org/relay/pull/1", { outcome: "merged", at: "2026-12-03T12:00:00.000Z", mergeCommitSha: mergeCommit }],
+          ["https://github.com/relay-org/relay/pull/2", { outcome: "closed", at: "2026-12-04T09:00:00.000Z", mergeCommitSha: null }],
+          ["https://github.com/relay-org/relay/pull/3", null],
+          [null, { outcome: "merged", at: "2026-12-04T10:00:00.000Z", mergeCommitSha: mergeCommit }],
+        ],
       },
     })
   })

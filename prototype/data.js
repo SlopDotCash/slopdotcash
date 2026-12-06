@@ -380,11 +380,11 @@ window.SLOP_DATA = {
   ],
 
   traces: [
-    { runId: "tr-1", projectId: "eliza", provider: "anthropic", model: "claude-opus-4-6", termsVersion: "v4", finalizedAt: "Dec 1, 2026", doubling: "eligible", label: "Qualifies (checked at merge)" },
-    { runId: "tr-2", projectId: "slop", provider: "openai", model: "gpt-5.3-codex", termsVersion: "v4", finalizedAt: "Dec 1, 2026", doubling: "eligible", label: "Qualifies (checked at merge)" },
-    { runId: "tr-3", projectId: "vibelang", provider: "google", model: "gemini-3-pro", termsVersion: "v3", finalizedAt: "Nov 26, 2026", doubling: "older_terms", label: "Not eligible: uploaded under earlier terms" },
-    { runId: "tr-4", projectId: "asi", provider: "anthropic", model: "claude-sonnet-4-5", termsVersion: "v4", finalizedAt: "Nov 24, 2026", doubling: "duplicate_trace", label: "Not eligible: same file as an earlier trace" },
-    { runId: "tr-5", projectId: "eliza", provider: "openai", model: "gpt-5.3-codex", termsVersion: "v4", finalizedAt: "Nov 20, 2026", doubling: "eligible", label: "Qualifies (checked at merge)" },
+    { runId: "tr-1", projectId: "eliza", provider: "anthropic", model: "claude-opus-4-6", termsVersion: "v4", finalizedAt: "Dec 1, 2026", pullRequest: "Merged Dec 2, 2026", doubling: "eligible", label: "Qualifies (checked at merge)" },
+    { runId: "tr-2", projectId: "slop", provider: "openai", model: "gpt-5.3-codex", termsVersion: "v4", finalizedAt: "Dec 1, 2026", pullRequest: "Not recorded", doubling: "eligible", label: "Qualifies (checked at merge)" },
+    { runId: "tr-3", projectId: "vibelang", provider: "google", model: "gemini-3-pro", termsVersion: "v3", finalizedAt: "Nov 26, 2026", pullRequest: "Closed Nov 27, 2026", doubling: "older_terms", label: "Not eligible: uploaded under earlier terms" },
+    { runId: "tr-4", projectId: "asi", provider: "anthropic", model: "claude-sonnet-4-5", termsVersion: "v4", finalizedAt: "Nov 24, 2026", pullRequest: "Merged Nov 25, 2026", doubling: "duplicate_trace", label: "Not eligible: same file as an earlier trace" },
+    { runId: "tr-5", projectId: "eliza", provider: "openai", model: "gpt-5.3-codex", termsVersion: "v4", finalizedAt: "Nov 20, 2026", pullRequest: "Merged Nov 21, 2026", doubling: "eligible", label: "Qualifies (checked at merge)" },
   ],
 
   requestedRepos: [

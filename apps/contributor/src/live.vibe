@@ -11,6 +11,7 @@ import { RunEvidenceLive } from "./traces/runEvidence.vibe"
 export { siteAssets } from "./publication/templates.vibe"
 export { traceServices } from "./session/tokens.vibe"
 export { traceObjects } from "./traces/objects.vibe"
+export { lastOpenedJoin, shownOutcomes } from "./traces/outcomes.vibe"
 export { RunEvidenceLive }
 
 export service GithubReadToken {
