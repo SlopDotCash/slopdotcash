@@ -1,0 +1,57 @@
+// spec/contributor/agentKey.md, "An account holds at most one agent key in use, and creating one revokes the previous"
+import { boundedJson } from "../../platform/bounded.vibe"
+
+export const AGENT_KEY_API = "/api/v1/agent-key"
+export const AGENT_KEY_PATTERN = /^slop_ag_[A-Za-z0-9_-]{43}$/u
+export const AGENT_KEY_NOTICE =
+  "The key lets your coding agent read your own Points, earnings and claims through Slop's MCP server. It cannot change, pay or claim anything. Keep it secret. Creating a new key or revoking stops the old one at once."
+
+schema CreatedSecret {
+  readonly secret: string
+}
+
+export error AgentKeyError {
+  readonly message: string
+}
+
+export function agentSetupLines(origin: string, key: string): ReadonlyArray<string> {
+  const endpoint = `${origin}/mcp`
+  return [
+    `claude mcp add --transport http slop ${endpoint} --header "Authorization: Bearer ${key}"`,
+    JSON.stringify({ mcpServers: { slop: { type: "http", url: endpoint, headers: { Authorization: `Bearer ${key}` } } } }, null, 2),
+  ]
+}
+
+export effect function createAgentKey(githubId: string) {
+  const response = HttpClient.post(AGENT_KEY_API, {
+    headers: { "content-type": "application/json", "x-slop-expected-github-id": githubId },
+    body: HttpBody.text("{}", "application/json"),
+  }) catch effect () => {
+    throw new AgentKeyError({ message: "Your agent key could not be created. Retry." })
+  }
+  const body = boundedJson(response, 4096, "Agent key") catch effect () => {
+    throw new AgentKeyError({ message: "Your agent key could not be created. Retry." })
+  }
+  if (response.status < 200 || response.status >= 300) {
+    throw new AgentKeyError({ message: "Your agent key could not be created. Retry." })
+  }
+  const decoded = Schema.decodeUnknownEffect(CreatedSecret)(body) catch effect () => {
+    throw new AgentKeyError({ message: "The server returned an invalid agent key." })
+  }
+  if (!AGENT_KEY_PATTERN.test(decoded.secret)) {
+    throw new AgentKeyError({ message: "The server returned an invalid agent key." })
+  }
+  return decoded.secret
+}
+
+export effect function revokeAgentKey(githubId: string) {
+  const response = HttpClient.del(AGENT_KEY_API, {
+    headers: { "content-type": "application/json", "x-slop-expected-github-id": githubId },
+    body: HttpBody.text("{}", "application/json"),
+  }) catch effect () => {
+    throw new AgentKeyError({ message: "Your agent key could not be revoked. Retry." })
+  }
+  if (response.status < 200 || response.status >= 300) {
+    throw new AgentKeyError({ message: "Your agent key could not be revoked. Retry." })
+  }
+}

@@ -1528,6 +1528,12 @@ effect function planEarnings(plan: { readonly answer: "Accounts" | "Fail"; reado
   return answer.body as { readonly asked: ReadonlyArray<string> }
 }
 
+effect function planPoints(plan: { readonly answer: "Points" | "Fail"; readonly members: ReadonlyArray<unknown> }) {
+  const answer = try call("/api/v1/test/mcp-points", { json: plan })
+  if (answer.status !== 200) return try Effect.die(new Error(`the Points plan was refused: ${answer.status}`))
+  return answer.body as { readonly asked: ReadonlyArray<{ readonly githubId: string; readonly closedPeriod: string }> }
+}
+
 effect function discoveredFunding(plan: FundingPlan) {
   try planFunding(plan)
   try planIntake(intakeCounts("Counts"))
@@ -1698,22 +1704,22 @@ effect function pullRequestOutcome(outcome: { readonly deliveryId: string; reado
 const banLedger = "trace-ban-ledger"
 const enforcementColumns = "id, project_id, sequence, action, state_after, appeal_after, reason, evidence_reference, repository_github_id, repository_keys, actor_github_id, actor_github_login, system_issuer, actor_role, decision_source, before_revision, before_manifest_sha256, after_revision, after_manifest_sha256, result, created_at"
 
-effect function ban(account: { readonly githubId: string; readonly login: string }) {
-  const manifest = JSON.stringify({ id: banLedger, status: "active" })
+effect function ban(account: { readonly githubId: string; readonly login: string }, ledger = banLedger, tag = "trace_ban") {
+  const manifest = JSON.stringify({ id: ledger, status: "active" })
   const manifestSha256 = try digestOf(manifest)
   const at = try eventAt(0)
   const issuer = JSON.stringify({ kind: "vetting-service", keySha256: "c".repeat(64), assessmentId: "trace-assessment-1", policyVersion: "1", rule: "confirmed-malice" })
-  try dbRows("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, 'Activated automatically', ?)", banLedger, manifest, manifestSha256, at)
-  try dbRows("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'active', 1, ?, ?, ?, ?)", banLedger, manifest, manifestSha256, at, at)
-  try dbRows(`INSERT INTO project_enforcements (${enforcementColumns}) VALUES ('enf_trace_ban_vetting', ?, 1, 'ban', 'banned', 'none', 'confirmed malice', 'trace-scan-1', '9001', '["github:9001"]', NULL, NULL, ?, 'vetting-service', 'standing-rule', 1, ?, NULL, NULL, 'no_revision_needed', ?)`, banLedger, issuer, manifestSha256, at)
-  try dbRows(`INSERT INTO project_enforcements (${enforcementColumns}) VALUES ('enf_trace_ban_moderator', ?, 2, 'ban', 'banned', 'none', 'moderator decision', 'trace-scan-1', '9001', '["github:9001"]', '7', 'moderator', NULL, 'project-moderator', 'admin-panel', 1, ?, NULL, NULL, 'no_revision_needed', ?)`, banLedger, manifestSha256, at)
-  try dbRows("INSERT INTO project_maintainer_bans (enforcement_id, github_id, github_login) VALUES ('enf_trace_ban_moderator', ?, ?)", account.githubId, account.login)
+  try dbRows("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, 'Activated automatically', ?)", ledger, manifest, manifestSha256, at)
+  try dbRows("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'active', 1, ?, ?, ?, ?)", ledger, manifest, manifestSha256, at, at)
+  try dbRows(`INSERT INTO project_enforcements (${enforcementColumns}) VALUES (?, ?, 1, 'ban', 'banned', 'none', 'confirmed malice', 'trace-scan-1', '9001', '["github:9001"]', NULL, NULL, ?, 'vetting-service', 'standing-rule', 1, ?, NULL, NULL, 'no_revision_needed', ?)`, `enf_${tag}_vetting`, ledger, issuer, manifestSha256, at)
+  try dbRows(`INSERT INTO project_enforcements (${enforcementColumns}) VALUES (?, ?, 2, 'ban', 'banned', 'none', 'moderator decision', 'trace-scan-1', '9001', '["github:9001"]', '7', 'moderator', NULL, 'project-moderator', 'admin-panel', 1, ?, NULL, NULL, 'no_revision_needed', ?)`, `enf_${tag}_moderator`, ledger, manifestSha256, at)
+  try dbRows("INSERT INTO project_maintainer_bans (enforcement_id, github_id, github_login) VALUES (?, ?, ?)", `enf_${tag}_moderator`, account.githubId, account.login)
 }
 
-effect function reinstate(githubId: string) {
-  const manifestSha256 = try digestOf(JSON.stringify({ id: banLedger, status: "active" }))
-  try dbRows(`INSERT INTO project_enforcements (${enforcementColumns}) VALUES ('enf_trace_ban_release', ?, 3, 'reinstate_accounts', 'banned', 'none', 'independent review', 'trace-scan-1', '9001', '["github:9001"]', '8', 'reviewer', NULL, 'project-moderator', 'admin-panel', 1, ?, NULL, NULL, 'no_revision_needed', ?)`, banLedger, manifestSha256, try eventAt(0))
-  try dbRows("INSERT INTO project_account_reinstatements (enforcement_id, ban_enforcement_id, github_id) VALUES ('enf_trace_ban_release', 'enf_trace_ban_moderator', ?)", githubId)
+effect function reinstate(githubId: string, ledger = banLedger, tag = "trace_ban") {
+  const manifestSha256 = try digestOf(JSON.stringify({ id: ledger, status: "active" }))
+  try dbRows(`INSERT INTO project_enforcements (${enforcementColumns}) VALUES (?, ?, 3, 'reinstate_accounts', 'banned', 'none', 'independent review', 'trace-scan-1', '9001', '["github:9001"]', '8', 'reviewer', NULL, 'project-moderator', 'admin-panel', 1, ?, NULL, NULL, 'no_revision_needed', ?)`, `enf_${tag}_release`, ledger, manifestSha256, try eventAt(0))
+  try dbRows("INSERT INTO project_account_reinstatements (enforcement_id, ban_enforcement_id, github_id) VALUES (?, ?, ?)", `enf_${tag}_release`, `enf_${tag}_moderator`, githubId)
 }
 
 layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
@@ -2404,7 +2410,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
         202,
         200,
         "p-1",
-        ["find_funded_work", "get_project_skill", "check_earnings"],
+        ["find_funded_work", "get_project_skill", "check_earnings", "check_points"],
         -32601,
         -32602,
       ],
@@ -2458,6 +2464,119 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
         200,
         author.githubId,
         [author.githubId, author.githubId, author.githubId],
+      ],
+    })
+  })
+
+  it.effect(`Connect an agent with a personal read key and answer the member's Points from inside it (spec/contributor/agentKey.md, "Story: Connect an agent with a personal read key"; spec/contributor/agentKey.md, "An account holds at most one agent key in use, and creating one revokes the previous"; spec/contributor/agentKey.md, "A key is accepted only on an MCP read tool, only while in use, and only for an open, unrestricted account"; spec/contributor/agentKey.md, "An agent key that fails never falls back to the session cookie, and the refusal says where to get one"; spec/contributor/mcpServer.md, "Story: Answer a member's Points questions from inside the agent"; spec/contributor/mcpServer.md, "check_points answers only the caller's own accepted-work Points, this month provisional and one closed month final"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor")`, () => effect {
+    const cookie = try memberCookie(author)
+    const otherCookie = try memberCookie(other)
+    const member = (account: { readonly githubId: string }, sessionCookie: string) => ({ cookie: sessionCookie, "x-slop-expected-github-id": account.githubId, origin: "https://slop.test" })
+    const tool = (id: number, name: string, args: unknown, authorization?: string, extra: Readonly<Record<string, string>> = {}) =>
+      call("/mcp", { json: { jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } }, headers: { ...authorization === undefined ? {} : { authorization: `Bearer ${authorization}` }, ...extra } })
+    const thisMonth = new Date().toISOString().slice(0, 7)
+    const [year, month] = thisMonth.split("-").map(Number) as [number, number]
+    const lastMonth = month === 1 ? `${year - 1}-12` : `${year}-${String(month - 1).padStart(2, "0")}`
+    const authorPoints = {
+      observedAt: "2026-12-05T06:00:00.000Z",
+      currentMonth: { period: thisMonth, status: "provisional", total: 40, projects: [{ projectId: "relay", points: 30 }, { projectId: "mcp-project", points: 10 }] },
+      closedMonth: { period: "", status: "final", total: 25, projects: [{ projectId: "relay", points: 25 }] },
+      lifetimeTotal: 310,
+    }
+    try planPoints({ answer: "Points", members: [{ githubId: author.githubId, points: authorPoints }] })
+    try planEarnings({ answer: "Accounts", accounts: [] })
+
+    const signedOutStatus = try call("/api/v1/agent-key")
+    const emptyStatus = try call("/api/v1/agent-key", { headers: member(author, cookie) })
+    const created = try call("/api/v1/agent-key", { method: "POST", json: {}, headers: member(author, cookie) })
+    const first = text(created, "secret")
+    const storedHashes = (try dbRows("SELECT key_sha256 FROM agent_keys WHERE github_id = ? ORDER BY created_at", author.githubId)).map((row) => row.key_sha256)
+    const firstHash = try digestOf(first)
+
+    const pointsByKey = try tool(30, "check_points", {}, first)
+    const pointsNamed = try tool(31, "check_points", { period: "2026-01" }, first)
+    const pointsCurrentRefused = try tool(32, "check_points", { period: thisMonth }, first)
+    const pointsIdentityRefused = try tool(33, "check_points", { githubUserId: other.githubId }, first)
+    const earningsByKey = try tool(34, "check_earnings", {}, first)
+    const keyOverOtherCookie = try tool(35, "check_points", {}, first, { cookie: otherCookie })
+    const pointsAsked = (try planPoints({ answer: "Points", members: [{ githubId: author.githubId, points: authorPoints }] })).asked
+    const earningsAsked = (try planEarnings({ answer: "Accounts", accounts: [] })).asked
+
+    const keyOnStatusRoute = try call("/api/v1/agent-key", { headers: { authorization: `Bearer ${first}` } })
+    const keyOnRevoke = try call("/api/v1/agent-key", { method: "DELETE", json: {}, headers: { authorization: `Bearer ${first}`, origin: "https://slop.test" } })
+    const keyOnTraces = try call("/api/v1/traces/me", { headers: { authorization: `Bearer ${first}` } })
+    const usedStatus = try call("/api/v1/agent-key", { headers: member(author, cookie) })
+
+    const rotated = try call("/api/v1/agent-key", { method: "POST", json: {}, headers: member(author, cookie) })
+    const second = text(rotated, "secret")
+    const oldKeyWithCookie = try tool(36, "check_points", {}, first, { cookie })
+    const newKey = try tool(37, "check_points", {}, second)
+    const revoked = try call("/api/v1/agent-key", { method: "DELETE", json: {}, headers: member(author, cookie) })
+    const revokedKey = try tool(38, "check_earnings", {}, second)
+    const noKeyAtAll = try tool(39, "check_points", {})
+    const askedAfterRefusals = (try planPoints({ answer: "Points", members: [] })).asked
+
+    const otherKey = text(try call("/api/v1/agent-key", { method: "POST", json: {}, headers: member(other, otherCookie) }), "secret")
+    const otherOpen = try tool(40, "check_points", {}, otherKey)
+    try dbRows("UPDATE points_members SET closed_at = ? WHERE github_id = ?", try eventAt(0), other.githubId)
+    const otherClosed = try tool(41, "check_points", {}, otherKey)
+    try dbRows("UPDATE points_members SET closed_at = NULL WHERE github_id = ?", other.githubId)
+    try ban(other, "agent-key-ban-ledger", "agent_key_ban")
+    const otherRestricted = try tool(42, "check_points", {}, otherKey)
+    const restrictedCreate = try call("/api/v1/agent-key", { method: "POST", json: {}, headers: member(other, otherCookie) })
+    try reinstate(other.githubId, "agent-key-ban-ledger", "agent_key_ban")
+    const otherReinstated = try tool(43, "check_points", {}, otherKey)
+    const otherAsked = (try planPoints({ answer: "Fail", members: [] })).asked
+    const pointsUnavailable = try tool(44, "check_points", {}, otherKey)
+    try planPoints({ answer: "Points", members: [] })
+
+    type RpcAnswer = { readonly result?: { readonly isError?: boolean; readonly content?: ReadonlyArray<{ readonly text?: string }>; readonly structuredContent?: Readonly<Record<string, unknown>> }; readonly error?: { readonly code?: number; readonly message?: string } }
+    const rpc = (answer: Answer) => answer.body as RpcAnswer
+    const refusal = (answer: Answer) => [answer.status, answer.headers["cache-control"], answer.headers["www-authenticate"], rpc(answer).error?.code, rpc(answer).error?.message]
+    const keyRows = (answer: Answer) => (fields(answer).key as { readonly createdAt?: string; readonly lastUsedAt?: string | null } | null | undefined)
+    const accountHint = "Authentication required: send a personal agent key as Authorization: Bearer <key>. Create one under Settings, Agent access at https://slop.test/account#agent-access."
+
+    try same({
+      status: [signedOutStatus.status, emptyStatus.status, fields(emptyStatus).key, created.status, /^slop_ag_[A-Za-z0-9_-]{43}$/u.test(first), keyRows(created)?.lastUsedAt, JSON.stringify(fields(usedStatus)).includes(first), typeof keyRows(usedStatus)?.lastUsedAt],
+      stored: [storedHashes, storedHashes.includes(first)],
+      points: [pointsByKey.status, pointsByKey.headers["cache-control"], rpc(pointsByKey).result?.structuredContent, rpc(pointsNamed).result?.structuredContent?.closedMonth, rpc(pointsCurrentRefused).error?.code, rpc(pointsIdentityRefused).error?.code, rpc(keyOverOtherCookie).result?.structuredContent?.githubUserId, pointsAsked],
+      earnings: [earningsByKey.status, earningsByKey.headers["cache-control"], rpc(earningsByKey).result?.structuredContent?.githubUserId, earningsAsked],
+      elsewhere: [keyOnStatusRoute.status, keyOnRevoke.status, keyOnTraces.status],
+      rotation: [rotated.status, second !== first, refusal(oldKeyWithCookie), newKey.status, rpc(newKey).result?.structuredContent?.githubUserId],
+      revocation: [revoked.status, fields(revoked).key, refusal(revokedKey), refusal(noKeyAtAll), askedAfterRefusals],
+      account: [otherOpen.status, refusal(otherClosed), refusal(otherRestricted), restrictedCreate.status, otherReinstated.status, otherAsked.map((asked) => asked.githubId), rpc(pointsUnavailable).result?.isError, rpc(pointsUnavailable).result?.content?.[0]?.text],
+    }, {
+      status: [401, 200, null, 201, true, null, false, "string"],
+      stored: [[firstHash], false],
+      points: [
+        200,
+        "private, no-store",
+        { githubUserId: author.githubId, ...authorPoints, closedMonth: { ...authorPoints.closedMonth, period: lastMonth } },
+        { ...authorPoints.closedMonth, period: "2026-01" },
+        -32602,
+        -32602,
+        author.githubId,
+        [{ githubId: author.githubId, closedPeriod: lastMonth }, { githubId: author.githubId, closedPeriod: "2026-01" }, { githubId: author.githubId, closedPeriod: lastMonth }],
+      ],
+      earnings: [200, "private, no-store", author.githubId, [author.githubId]],
+      elsewhere: [401, 401, 401],
+      rotation: [201, true, [401, "private, no-store", 'Bearer realm="slop.cash", error="invalid_token"', -32001, accountHint], 200, author.githubId],
+      revocation: [
+        200,
+        null,
+        [401, "private, no-store", 'Bearer realm="slop.cash", error="invalid_token"', -32001, accountHint],
+        [401, "private, no-store", 'Bearer realm="slop.cash"', -32001, accountHint],
+        [{ githubId: author.githubId, closedPeriod: lastMonth }],
+      ],
+      account: [
+        200,
+        [401, "private, no-store", 'Bearer realm="slop.cash", error="invalid_token"', -32001, accountHint],
+        [401, "private, no-store", 'Bearer realm="slop.cash", error="invalid_token"', -32001, accountHint],
+        403,
+        200,
+        [other.githubId, other.githubId],
+        true,
+        "Points data is temporarily unavailable. Try again.",
       ],
     })
   })
