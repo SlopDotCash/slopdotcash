@@ -5836,7 +5836,7 @@
     },
     {
       "path": "spec/contributor/index.md",
-      "sha256": "8a5ae8b124ef7ded86061677a527688a016a96d37fbcd59a1a75cb139152acf7",
+      "sha256": "b1e6ba64b77f012c7b38f4445831bfe1e2301765913831ae498cc385f8ffd119",
       "module": "contributor",
       "stories": [],
       "rules": [],
@@ -5891,64 +5891,68 @@
           "line": 28
         },
         {
-          "target": "./skillAuthority.md",
+          "target": "./mcpServer.md",
           "line": 29
         },
         {
-          "target": "./skillValidation.md",
+          "target": "./skillAuthority.md",
           "line": 30
         },
         {
-          "target": "./installation.md",
+          "target": "./skillValidation.md",
           "line": 31
         },
         {
-          "target": "./workflow.md",
+          "target": "./installation.md",
           "line": 32
         },
         {
-          "target": "./maintainerWorkflow.md",
+          "target": "./workflow.md",
           "line": 33
         },
         {
-          "target": "./artifactTransport.md",
+          "target": "./maintainerWorkflow.md",
           "line": 34
         },
         {
-          "target": "./evidence.md",
+          "target": "./artifactTransport.md",
           "line": 35
         },
         {
-          "target": "./localReceipt.md",
+          "target": "./evidence.md",
           "line": 36
         },
         {
-          "target": "./runEvidence.md",
+          "target": "./localReceipt.md",
           "line": 37
         },
         {
-          "target": "./sessionExchange.md",
+          "target": "./runEvidence.md",
           "line": 38
         },
         {
-          "target": "./traceServer.md",
+          "target": "./sessionExchange.md",
           "line": 39
         },
         {
-          "target": "./traceLicensing.md",
+          "target": "./traceServer.md",
           "line": 40
         },
         {
-          "target": "./sessionCleaner.md",
+          "target": "./traceLicensing.md",
           "line": 41
         },
         {
-          "target": "./openedRun.md",
+          "target": "./sessionCleaner.md",
           "line": 42
         },
         {
-          "target": "./prOpened.md",
+          "target": "./openedRun.md",
           "line": 43
+        },
+        {
+          "target": "./prOpened.md",
+          "line": 44
         }
       ]
     },
@@ -6508,6 +6512,80 @@
         {
           "target": "../frontend/presentation.md",
           "line": 10
+        }
+      ]
+    },
+    {
+      "path": "spec/contributor/mcpServer.md",
+      "sha256": "a472184e76e37c04377cf3f49038f2a23405e2486b507d44b414f14fdff5a193",
+      "module": "contributor__mcpServer",
+      "stories": [
+        {
+          "heading": "Story: Serve funded work, project skills, and authenticated earnings over MCP",
+          "line": 13
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Serve funded work, project skills, and authenticated earnings over MCP / Only POST JSON requests reach the MCP server and every response is uncached",
+          "line": 19,
+          "definitions": [
+            "McpHttpMethod",
+            "McpMediaType",
+            "McpTransportDecision",
+            "McpCachePolicy",
+            "mcpTransport",
+            "mcpTransportStatus",
+            "lawDisallowedOriginIsForbidden",
+            "lawNonPostIsMethodNotAllowed",
+            "lawNonJsonPostIsUnsupportedMediaType"
+          ]
+        },
+        {
+          "heading": "Story: Serve funded work, project skills, and authenticated earnings over MCP / Public tools read only public data and check_earnings requires an authenticated contributor",
+          "line": 59,
+          "definitions": [
+            "McpTool",
+            "McpAuthHeader",
+            "McpCookieSession",
+            "McpCallerAuth",
+            "McpToolDecision",
+            "toolRequiresAuth",
+            "toolKnown",
+            "resolveCallerAuth",
+            "isAuthenticated",
+            "toolDecision",
+            "mcpCachePolicy",
+            "lawCheckEarningsRequiresAuthentication",
+            "lawUnauthenticatedCheckEarningsRefused",
+            "lawInvalidBearerNeverFallsBackToCookie",
+            "lawPublicToolsNeverNeedAuth",
+            "lawUnknownToolAlwaysRefused",
+            "lawAuthenticatedResponsesArePrivateNoStore"
+          ]
+        },
+        {
+          "heading": "Story: Serve funded work, project skills, and authenticated earnings over MCP / Project skill and discovery reads through MCP obey the exact publication gate",
+          "line": 107,
+          "definitions": [
+            "mcpSkillServed",
+            "lawMcpSkillMatchesPublicationGate",
+            "lawMcpSkillRequiresClearanceAndVerifiedTemplate",
+            "lawMcpDiscoveryMatchesPublicationDiscovery"
+          ]
+        }
+      ],
+      "imports": [
+        "contributor__publication"
+      ],
+      "references": [
+        {
+          "target": "./publication.md",
+          "line": 7
+        },
+        {
+          "target": "./publication.md",
+          "line": 110
         }
       ]
     },
