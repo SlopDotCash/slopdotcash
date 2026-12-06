@@ -1,5 +1,5 @@
 // spec/security/program.md, "A program revision needs current owner authority and exact split rules"; spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"
-import { type BountyAmount, SECURITY_SPLIT, type SharePreview, type SplitPolicy, bountySharePreview } from "@repo/security/client"
+import { type BountyAmount, SECURITY_FEE_ON_TOP_SPLIT, type SharePreview, type SplitPolicy, bountySharePreview } from "@repo/security/client"
 import type { FundingChoice } from "../projects/proposal.ts"
 import { type RewardAsset, assetBaseUnits, rewardAssetChoice } from "./bountyAsset.ts"
 
@@ -48,7 +48,7 @@ export function bountyAmountFields(choice: FundingChoice): BountyAmountField {
   return { kind: "amount", amount: { asset, currency: asset.symbol, decimals, network: asset.network, grossMinor: gross.minor } }
 }
 
-export function bountyAmountPreview(amount: BountyAmountDraft, rawAmount: string, split: SplitPolicy = SECURITY_SPLIT): SharePreview | undefined {
+export function bountyAmountPreview(amount: BountyAmountDraft, rawAmount: string, split: SplitPolicy = SECURITY_FEE_ON_TOP_SPLIT): SharePreview | undefined {
   const shown: BountyAmount = { currency: amount.currency, decimals: amount.decimals, asset: { kind: amount.asset.kind, symbol: amount.asset.symbol } }
   return bountySharePreview(shown, amount.grossMinor, rawAmount, split)
 }
@@ -66,7 +66,7 @@ export function privateBountyTerms(input: BountyInput): BountyTerms {
       eligibility: "in-scope-security",
       fundingPolicy: "after-approval",
       amount: field.amount,
-      split: { ...SECURITY_SPLIT },
+      split: { ...SECURITY_FEE_ON_TOP_SPLIT },
       sponsor: { name: input.name, githubId: owner.githubId },
       funding: { state: "pledged" },
       capacity: {

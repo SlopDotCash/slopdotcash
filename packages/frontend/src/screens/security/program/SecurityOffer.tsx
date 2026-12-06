@@ -1,5 +1,5 @@
 // spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"; spec/security/program.md, "Receipt terms come only from the open published revision"
-import { isFullAwardSplit } from "@repo/security/client";
+import { splitKindOf, splitLabels } from "@repo/security/client";
 import { Metric, MetricGrid, Status } from "@repo/ui";
 import { programShares, type SharePreview } from "./amounts.ts";
 import type { ProgramTerms } from "./terms.schema.ts";
@@ -9,6 +9,13 @@ export type SecurityOfferProps = {
   compact?: boolean;
   amountPreview?: SharePreview;
 };
+
+function offerLine(terms: ProgramTerms, shares: SharePreview): string {
+  const kind = splitKindOf(terms.split);
+  if (kind === "FullAward") return `100% researcher of ${shares.gross} · ${terms.sponsor.name}`;
+  if (kind === "FeeOnTop") return `100% researcher of ${shares.gross} | ${splitLabels(terms.split).slop} Slop fee (${shares.slop}) charged to ${terms.sponsor.name}`;
+  return `75% researcher | 25% Slop (${shares.slop}) of ${shares.gross}`;
+}
 
 export function SecurityOffer({ terms, compact = false, amountPreview }: SecurityOfferProps) {
   const shares = amountPreview ?? (terms === undefined ? undefined : programShares(terms));
@@ -23,7 +30,7 @@ export function SecurityOffer({ terms, compact = false, amountPreview }: Securit
       <MetricGrid>
         <Metric label="Researcher" value={shares.researcher} />
       </MetricGrid>
-      <p>{isFullAwardSplit(terms.split) ? `100% researcher of ${shares.gross} · ${terms.sponsor.name}` : `75% researcher | 25% Slop (${shares.slop}) of ${shares.gross}`}</p>
+      <p>{offerLine(terms, shares)}</p>
       <p>
         {terms.funding.state === "pledged" ? (
           <Status presentation={{ tone: "Caution", icon: "Clock", label: "Pledged" }} />

@@ -328,9 +328,29 @@ pure def lawCommittedLeafStalesReservation(e: Escrow, period: int, reservation: 
     implies not(canReserveMonthly(commitMonthlyLeaf(e, leafPeriod, leaf), period, reservation, sequence, signer))
 ```
 
+### The owner commits a sponsored bounty award with the security fee charged on top
+
+`commitSponsoredBountyAward` is for a sponsored bounty vault. It takes the
+accepted award and reserves the award plus `M::securityFeeOnTop` of it from
+unpledged free funds as one award, so the researcher's principal is the
+whole award. It refuses a zero actor, award or source and a source already
+consumed, as the other commits do, and a sum above `uint128` reverts. It
+never moves the source sequence, which only ordinary awards advance.
+
+```quint
+pure def canCommitSponsoredBountyAward(e: Escrow, source: int, actor: int, award: int, by: str): bool =
+  e.created and by == e.vault.key.owner and e.vault.key.purpose == L::SponsoredBounty
+    and recordable(e.vault, source, actor, award) and L::sponsoredGross(award) <= unpledged(e.vault)
+pure def commitSponsoredBountyAward(e: Escrow, source: int, actor: int, award: int, by: str): Escrow =
+  val gross = L::sponsoredGross(award)
+  { ...e, vault: { ...recorded(e.vault, source, actor, gross, M::securityFeeOnTop(award), e.now), free: e.vault.free - gross } }
+pure def sometimesSponsoredBountyPaid(e: Escrow): bool = e.vault.key.purpose == L::SponsoredBounty and e.vault.paid > 0
+```
+
 ### Reserved principal and fees are exactly the unpaid awards, and paid totals are exactly the paid awards
 
-Each source has one award, whose fee is the purpose's fee of its gross; an
+Each source has one award, whose fee is the purpose's fee of its gross, or
+in a sponsored bounty vault the fee on top of its principal; an
 ordinary award reserved before fees rounded up holds floor(gross / 50),
 which `commitMonthly` still accepts. The model creates only ceiling-fee
 awards, so that compatibility path is never simulated. A paid award's
@@ -346,7 +366,7 @@ pure def alwaysPaidMatchesAwards(e: Escrow): bool =
   e.vault.paid == L::paidPrincipal(e.vault.awards) and e.vault.payoutFees == L::paidFees(e.vault.awards)
 pure def alwaysAwardsWellFormed(e: Escrow): bool = L::uniqueSources(e.vault.awards) and e.vault.awards.every(a =>
   a.source > 0 and a.actor > 0 and L::awardGrossAdmissible(e.vault.key.purpose, a.gross)
-    and (a.fee == L::awardFee(e.vault.key.purpose, a.gross) or (e.vault.key.purpose == L::Ordinary and a.fee == a.gross / 50))
+    and (L::awardFeeMatches(e.vault.key.purpose, a.gross, a.fee) or (e.vault.key.purpose == L::Ordinary and a.fee == a.gross / 50))
     and a.committedAt > 0 and a.committedAt <= e.now
     and (a.paid == (a.paidVersion > 0)) and (a.paid implies a.paidTo != ""))
 pure def stepAwardsRetained(before: Escrow, after: Escrow): bool = before.vault.awards.every(a =>
@@ -530,7 +550,7 @@ pure def alwaysMonthsWellFormed(e: Escrow): bool = e.vault.months.every(m =>
     and (m.released == 0 or (m.released == m.total and m.committedGross == 0))
     and (if (m.version2) m.digest != "" and m.root != "" else m.total == 0 and m.leaves.length() == m.count))
 pure def alwaysPendingMatchesMonths(e: Escrow): bool = e.vault.pendingMonthly == sumRemaining(e.vault.months)
-pure def alwaysBountyHasNoMonthly(e: Escrow): bool = e.vault.key.purpose == L::Bounty implies
+pure def alwaysBountyHasNoMonthly(e: Escrow): bool = e.vault.key.purpose != L::Ordinary implies
   e.vault.months.length() == 0 and not(e.vault.monthlyEnabled) and e.vault.monthlyCap == 0 and e.vault.pledges.length() == 0
 pure def alwaysAdmittedInWindow(e: Escrow): bool = e.vault.months.every(m => L::inWindow(m.period, m.admittedAt))
 pure def stepMonthsRetained(before: Escrow, after: Escrow): bool = before.vault.months.every(m =>
@@ -780,7 +800,7 @@ pure def withdrawUnused(e: Escrow, gross: int, transferOk: bool, by: str): Escro
     withdrawalFees: e.vault.withdrawalFees + fee, accruedFees: e.vault.accruedFees + fee,
     ownerRefunded: e.vault.ownerRefunded + gross - fee, balance: e.vault.balance - (gross - fee) } }
 pure def stepFreeSpentByOwnerOrAttestation(before: Escrow, via: str, after: Escrow): bool =
-  after.vault.free < before.vault.free implies (via == "commitAward" or via == "commitBountyAward"
+  after.vault.free < before.vault.free implies (via == "commitAward" or via == "commitBountyAward" or via == "commitSponsoredBountyAward"
     or via == "withdrawUnused" or via == "commitMonthly" or via == "reserveMonthly")
 pure def stepFreeRisesOnlyByDepositOrRelease(before: Escrow, via: str, after: Escrow): bool =
   after.vault.free > before.vault.free implies (via == "deposit" or via == "releaseMonthlyReserve")
@@ -856,6 +876,7 @@ pure val weight_createWithMonthlyCommitment = 3
 pure val weight_deposit = 5
 pure val weight_commitAward = 4
 pure val weight_commitBountyAward = 4
+pure val weight_commitSponsoredBountyAward = 4
 pure val weight_bindDestination = 5
 pure val weight_pay = 6
 pure val weight_tick = 2

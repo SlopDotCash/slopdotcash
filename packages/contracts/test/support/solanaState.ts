@@ -100,7 +100,7 @@ export function decodeProject(account: GenesisAccount | undefined): ProjectAccou
   if (account === undefined || account.owner !== PROGRAM || account.data.length < 316) return undefined;
   if (!sameBytes(account.data.slice(0, 8), accountDiscriminator("Project"))) return undefined;
   const { data } = account;
-  const purpose = data[306] === 0 ? "Ordinary" : data[306] === 1 ? "Bounty" : undefined;
+  const purpose = data[306] === 0 ? "Ordinary" : data[306] === 1 ? "Bounty" : data[306] === 2 ? "SponsoredBounty" : undefined;
   if (purpose === undefined) throw new Error(`the project holds purpose ${data[306]}`);
   return {
     size: data.length, data, owner: keyAt(data, 8), projectId: data.slice(40, 72), network: data.slice(72, 104), identity: keyAt(data, 104),

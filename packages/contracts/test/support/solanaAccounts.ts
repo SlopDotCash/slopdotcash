@@ -70,7 +70,7 @@ export function wordNumber(bytes: Uint8Array): number | undefined {
   return value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(value) : undefined;
 }
 
-export const purposeByte: Readonly<Record<Purpose, number>> = { Ordinary: 0, Bounty: 1 };
+export const purposeByte: Readonly<Record<Purpose, number>> = { Ordinary: 0, Bounty: 1, SponsoredBounty: 2 };
 
 export const projectAddress = (owner: Address, project: string, purpose: Purpose) => pda([utf8("project"), keyBytes(owner), word(project), Uint8Array.of(purposeByte[purpose])]);
 export const vaultAddress = (project: Address) => pda([utf8("vault"), keyBytes(project)]);

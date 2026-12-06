@@ -1,5 +1,5 @@
 // spec/security/program.md, "A program revision needs current owner authority and exact split rules"; spec/security/terms.md, "Exclusions are frozen with the terms and stay advice"; spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"
-import { isFullAwardSplit } from "@repo/security/client";
+import { splitLabels } from "@repo/security/client";
 import { Alert, Button, Field, Input, Select, Status, type StatusProps, Textarea, cn, focusRing } from "@repo/ui";
 import { ChevronDown } from "lucide-react";
 import { Result, Schema } from "effect";
@@ -127,7 +127,7 @@ export function ProgramEditor({ project, actor, onPublish }: ProgramEditorProps)
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const existing = project.existing?.terms;
-  const fullAward = isFullAwardSplit(editorSplit(project));
+  const labels = splitLabels(editorSplit(project));
   const later = afterApproval(project);
   const preview = amountPreview(project, form);
   const update = (change: Partial<EditorForm>) => setForm((current) => ({ ...current, ...change }));
@@ -154,7 +154,7 @@ export function ProgramEditor({ project, actor, onPublish }: ProgramEditorProps)
       <h2 id="owner-security-title" className="text-xl font-semibold text-foreground">
         Security bounty
       </h2>
-      <p className="text-muted-foreground">{fullAward ? "100% to researcher" : "75% researcher · 25% Slop"}</p>
+      <p className="text-muted-foreground">{labels.summary}</p>
       {existing ? (
         <p>
           <a href={`/projects/${project.slug}/security`} className="text-primary underline underline-offset-4 hover:decoration-2">
@@ -195,11 +195,11 @@ export function ProgramEditor({ project, actor, onPublish }: ProgramEditorProps)
                   <dd>{preview.gross}</dd>
                 </div>
                 <div>
-                  <dt className="text-muted-foreground">Researcher · {fullAward ? "100%" : "75%"}</dt>
+                  <dt className="text-muted-foreground">Researcher · {labels.researcher}</dt>
                   <dd>{preview.researcher}</dd>
                 </div>
                 <div>
-                  <dt className="text-muted-foreground">Slop · {fullAward ? "0%" : "25%"}</dt>
+                  <dt className="text-muted-foreground">Slop · {labels.slop}</dt>
                   <dd>{preview.slop}</dd>
                 </div>
               </dl>

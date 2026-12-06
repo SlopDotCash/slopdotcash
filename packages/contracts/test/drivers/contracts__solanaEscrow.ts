@@ -535,14 +535,17 @@ async function accepted(event: Event, by: unknown): Promise<boolean> {
     case "transferIn":
       return deposit(event);
     case "commit":
-    case "commitBounty": {
+    case "commitBounty":
+    case "commitSponsoredBounty": {
       walk.sources.add(event.source);
       walk.actors.add(event.actor);
       const owner = signer(by);
-      return send([escrow(event.type === "commit" ? "commit" : "commit_bounty", [
+      const name = event.type === "commit" ? "commit" : event.type === "commitBounty" ? "commit_bounty" : "commit_sponsored_bounty";
+      const amount = event.type === "commitSponsoredBounty" ? event.award : event.gross;
+      return send([escrow(name, [
         meta(owner.address, true, true), meta(project, true), meta(vaultAddress(project), false), meta(originAddress(project, event.source), true),
         meta(awardAddress(project, event.source), true), meta(SYSTEM_PROGRAM, false),
-      ], awardId(project, event.source), numberWord(event.source), u64le(uint(event.actor, 64)), u64le(uint(event.gross, 64)))], [owner]);
+      ], awardId(project, event.source), numberWord(event.source), u64le(uint(event.actor, 64)), u64le(uint(amount, 64)))], [owner]);
     }
     case "setMonthlyCommitment":
       return send([escrow("set_monthly_commitment", [meta(signer(by).address, false, true), meta(project, true)], u64le(uint(event.cap, 64)), Uint8Array.of(event.on ? 1 : 0))], [signer(by)]);

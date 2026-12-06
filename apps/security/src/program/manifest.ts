@@ -2,7 +2,9 @@
 import type { Network } from "@repo/ports/backend";
 import type { Offer, ProgramStatus } from "../../gen/security__program.ts";
 import type { AwardSplit, Eligibility, FundingPolicy } from "../../gen/security__terms.ts";
+import { securityFeeOnTopBasisPoints } from "../../gen/settlement__money.ts";
 import { limbsOf } from "../terms/asset.ts";
+import { feeOnTop } from "../terms/kernel.ts";
 import { type ExclusionScope, SECURITY_EXCLUSION_LIMITS, exclusionLengths } from "./exclusions.ts";
 import type { OwnerChange } from "./kernel.ts";
 
@@ -11,6 +13,7 @@ type Fields = Readonly<Record<string, unknown>>;
 
 export const SECURITY_SPLIT = Object.freeze({ researcherBasisPoints: 7500, slopBasisPoints: 2500 });
 export const SECURITY_FULL_AWARD_SPLIT = Object.freeze({ researcherBasisPoints: 10000, slopBasisPoints: 0 });
+export const SECURITY_FEE_ON_TOP_SPLIT = Object.freeze({ researcherBasisPoints: 10000, slopBasisPoints: securityFeeOnTopBasisPoints });
 export const platformProject = "slopdotcash";
 
 export type Chain = "base" | "ethereum" | "robinhood" | "solana";
@@ -140,6 +143,13 @@ export function isFullAwardSplit(split: unknown): boolean {
 }
 
 /** @throws {never} */
+export function splitKindOf(split: unknown): AwardSplit {
+  if (isFullAwardSplit(split)) return "FullAward";
+  const onTop = member(split, "researcherBasisPoints") === SECURITY_FEE_ON_TOP_SPLIT.researcherBasisPoints && member(split, "slopBasisPoints") === SECURITY_FEE_ON_TOP_SPLIT.slopBasisPoints;
+  return onTop ? "FeeOnTop" : "StandardSplit";
+}
+
+/** @throws {never} */
 function isChain(value: unknown): value is Chain {
   return value === "base" || value === "ethereum" || value === "robinhood" || value === "solana";
 }
@@ -213,7 +223,7 @@ function validateApprovers(value: unknown): void {
 }
 
 /** @throws {ManifestProblem} */
-function validateAmount(terms: Fields, fullAward: boolean): void {
+function validateAmount(terms: Fields, kind: AwardSplit): void {
   const amount = record(terms.amount, "amount");
   exactKeys(amount, ["currency", "decimals", "grossMinor", "network", ...(amount.asset === undefined ? [] : ["asset"])], "amount");
   if (amount.asset !== undefined) {
@@ -229,10 +239,11 @@ function validateAmount(terms: Fields, fullAward: boolean): void {
   }
   const gross = amount.grossMinor;
   if (typeof gross !== "string" || !baseUnits.test(gross) || gross === "0") fail("amount.grossMinor", "is invalid: gross amount must be positive integer minor units");
-  if (!fullAward && BigInt(gross) % 4n !== 0n) fail("amount.grossMinor", "is invalid: gross amount must be divisible by four minor units so the 75/25 split is exact");
+  if (kind === "StandardSplit" && BigInt(gross) % 4n !== 0n) fail("amount.grossMinor", "is invalid: gross amount must be divisible by four minor units so the 75/25 split is exact");
   const network = member(amount.asset, "network");
   if (amount.asset === undefined && BigInt(gross) > maxLegacyGrossMinor) fail("amount.grossMinor", "is invalid: gross amount exceeds the legacy maximum");
   if (isChain(network) && BigInt(gross) > chains[network].maxBaseUnits) fail("amount.grossMinor", "is invalid: gross amount exceeds the network asset limit");
+  if (isChain(network) && kind === "FeeOnTop" && BigInt(gross) + feeOnTop(BigInt(gross)) > chains[network].maxBaseUnits) fail("amount.grossMinor", "is invalid: the award plus the security fee on top exceeds the network asset limit");
 }
 
 /** @throws {ManifestProblem} */
@@ -340,12 +351,13 @@ function assertSecurityBountyTerms(value: unknown, context: ManifestContext): Fi
   if (terms.fundingPolicy !== undefined && terms.fundingPolicy !== "after-approval") fail("fundingPolicy");
   const split = record(terms.split, "split");
   exactKeys(split, ["researcherBasisPoints", "slopBasisPoints"], "split");
-  const fullAward = isFullAwardSplit(split);
-  if (!fullAward && (split.researcherBasisPoints !== SECURITY_SPLIT.researcherBasisPoints || split.slopBasisPoints !== SECURITY_SPLIT.slopBasisPoints)) fail("split", "must be an approved 75/25 or 100/0 researcher/Slop split");
+  const kind = splitKindOf(split);
+  const fullAward = kind === "FullAward";
+  if (kind === "StandardSplit" && (split.researcherBasisPoints !== SECURITY_SPLIT.researcherBasisPoints || split.slopBasisPoints !== SECURITY_SPLIT.slopBasisPoints)) fail("split", "must be an approved 75/25, 100/0 or 100/15 fee-on-top researcher/Slop split");
   if (fullAward && terms.fundingPolicy !== "after-approval") fail("fundingPolicy", "must be after-approval for a full-award program");
   if (fullAward && terms.settlement !== undefined) fail("settlement", "cannot bind the 25% bounty vault to a full-award program");
   if (terms.settlement !== undefined && canonical(terms.settlement) !== canonical(context.trustedSettlement)) fail("settlement", "changes only through vault setup, which records verified deployments");
-  validateAmount(terms, fullAward);
+  validateAmount(terms, kind);
   const funding = validateFundingAndCapacity(terms);
   const repositoryIds = context.repositories.map((entry) => entry.id.toLowerCase());
   validateScope(terms, repositoryIds);
@@ -402,7 +414,7 @@ export function ownerChangeOf(input: OwnerInput): OwnerChange {
   return {
     hadProgram: previous !== undefined,
     hasProgram: next !== undefined,
-    splitChanged: isFullAwardSplit(member(next, "split")) !== isFullAwardSplit(member(previous, "split")),
+    splitChanged: previous === undefined ? isFullAwardSplit(member(next, "split")) : splitKindOf(member(next, "split")) !== splitKindOf(member(previous, "split")),
     splitApprover: input.splitApprover,
     canManageContacts: input.canManageContacts,
     contactsChanged: canonical(member(previous, "approvers")) !== canonical(member(next, "approvers")) || canonical(member(previous, "sponsor")) !== canonical(member(next, "sponsor")),
@@ -460,7 +472,7 @@ export function offerOf(terms: unknown): Offer {
   const gross = member(amount, "grossMinor");
   const policy: FundingPolicy = member(terms, "fundingPolicy") === "after-approval" ? "AfterApproval" : "Prefunded";
   const eligibility: Eligibility = member(terms, "eligibility") === "in-scope-security" ? "InScopeSecurity" : "CriticalLossOfFunds";
-  const split: AwardSplit = isFullAwardSplit(member(terms, "split")) ? "FullAward" : "StandardSplit";
+  const split = splitKindOf(member(terms, "split"));
   return { status: programStatus(terms), policy, eligibility, gross: limbsOf(typeof gross === "string" ? gross : ""), split, asset: modelAsset(amount), excludedFindings: exclusionLengths(scopeExclusions(terms)) };
 }
 
