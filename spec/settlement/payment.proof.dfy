@@ -1,4 +1,4 @@
-lemma configure_ensures(p: Payment, purpose: Purpose, rail: PaymentRail, gross: seq<int>, target: settlement__paymentDispatch_Target)
+lemma configure_ensures(p: Payment, purpose: Purpose, rail: PaymentRail, gross: settlement__money_Amount, target: settlement__paymentDispatch_Target)
   ensures (inv(p) ==> canConfigure(p, purpose, rail, gross, target) ==> alwaysConserved(configure(p, purpose, rail, gross, target)))
   ensures (inv(p) ==> canConfigure(p, purpose, rail, gross, target) ==> alwaysPaidEvidence(configure(p, purpose, rail, gross, target)))
   ensures (inv(p) ==> canConfigure(p, purpose, rail, gross, target) ==> alwaysCorrectFee(configure(p, purpose, rail, gross, target)))
