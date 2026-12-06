@@ -6,6 +6,7 @@ import { PageShell } from "../../app/PageShell.tsx";
 import { buyback } from "./terms/buyback.tsx";
 import { octoberAllocation } from "./terms/october-allocation.tsx";
 import { privacy } from "./terms/privacy.tsx";
+import { prizePots } from "./terms/prize-pots.tsx";
 import { referrals } from "./terms/referrals.tsx";
 import { secureYourRepo } from "./terms/secure-your-repo.tsx";
 import { sponsoredPools } from "./terms/sponsored-pools.tsx";
@@ -18,6 +19,7 @@ export const TERMS_PAGES = {
   "sponsored-pools": sponsoredPools,
   privacy,
   "secure-your-repo": secureYourRepo,
+  "prize-pots": prizePots,
 } satisfies Record<TermsPageName, TermsPage>;
 
 export function RecordTermsPage({ name, live }: { name: TermsPageName; live?: ReactNode }) {
