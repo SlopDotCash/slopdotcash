@@ -22622,7 +22622,7 @@
     },
     {
       "path": "spec/points/reviewedHistory.md",
-      "sha256": "23ec0a3d39fc57b093de66617c3cbb55f6dca14419ebf7dc7bcfbbb9765ac0c8",
+      "sha256": "ea5f888701cc7f02a3827ee251796a676dd27600171ac753f48b00a8ba9fa504",
       "module": "points__reviewedHistory",
       "stories": [
         {
@@ -22695,7 +22695,7 @@
         },
         {
           "heading": "Story: Apply a reviewed historical packet only as the owner reviewed it / A duplicate retirement zeroes only an October pool whose every claim an earlier accepted source already covers",
-          "line": 204,
+          "line": 218,
           "definitions": [
             "AcceptedPromotion",
             "promotionKeepsContent",
@@ -22785,7 +22785,7 @@
         },
         {
           "heading": "Story: Apply a reviewed historical packet only as the owner reviewed it / A historical replay scores only the pinned project's one repository",
-          "line": 559,
+          "line": 573,
           "definitions": [
             "HistoricalScope",
             "HistoricalInput",
@@ -22826,7 +22826,7 @@
         },
         {
           "target": "./authorship.md",
-          "line": 571
+          "line": 585
         }
       ]
     },
