@@ -121,6 +121,7 @@ export error ProgramRefused {
 
 export service SecurityProgramPublication {
   publish(change: ProgramChange): ProgramPublished!(ProgramRefused | ReadFailure)
+  keepsFeeMode(change: { readonly projectId: string; readonly next: unknown }): void!(ProgramRefused | ReadFailure)
 }
 
 export interface ProgramAsset {

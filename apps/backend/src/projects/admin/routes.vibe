@@ -2,6 +2,7 @@
 import { isoNow } from "@repo/platform/clock"
 import { rows, sql } from "@repo/platform/d1"
 import { type Actor, Refused, handleRaw, json, sameOriginWrite, strictBody } from "@repo/platform/http"
+import { ProgramRefused, SecurityProgramPublication } from "@repo/ports/security"
 import type { Exception, RepositoryStart } from "../../../gen/backend__projects.ts"
 import { type Event, type Registry, type RegistryRead, Rejected, clearanceOf, withExceptionAppends } from "../../../gen/backend__projectComposition.effect.vibe"
 import { projectContract } from "../../access/routes.vibe"
@@ -139,6 +140,15 @@ function exceptionRefusal(rejected: Rejected) {
   return rejected
 }
 
+effect function keptFeeMode(projectId: string, previous: Json, next: Json) {
+  if (same(previous.securityBounty, next.securityBounty)) return
+  const publication = try SecurityProgramPublication
+  publication.keepsFeeMode({ projectId, next }) catch effect (error) => {
+    if (error instanceof ProgramRefused) throw invalid(error.message)
+    throw error
+  }
+}
+
 effect function revise(actor: Actor, projectId: string) {
   if (!(try sameOriginWrite())) throw refused(manifestRows.originForbidden)
   try requireAdmin(actor, manifestRows.forbidden)
@@ -160,6 +170,7 @@ effect function revise(actor: Actor, projectId: string) {
   const submittedSections = { escrow: next.escrow, securityBounty: next.securityBounty }
   const problem = definitionProblem(next, submittedSections) ?? transitionProblem(previous, next, now, submittedSections)
   if (problem !== undefined) throw invalid(problem)
+  try keptFeeMode(projectId, previous, next)
   const text = JSON.stringify(applyCatchUpChange(previous, next, now))
   const manifest = manifestOf(text, `administrator revision of ${projectId}`) catch effect () => { throw invalid("Project manifest is invalid") }
   const conflict = registryProblem([...(try listedManifests()).filter((listed) => listed.id !== projectId).map((listed) => listed.manifest), next])

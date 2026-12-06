@@ -24919,7 +24919,7 @@
     },
     {
       "path": "spec/security/cases.md",
-      "sha256": "62261339a5bbafd69e09f5f51b652220a1d04b4ca295b0f453918d10ed85bcd5",
+      "sha256": "b7445b284f65ae696029743369120650a3407cfd93f7a95cc8cde142fce2815e",
       "module": "security__cases",
       "stories": [
         {
@@ -24932,11 +24932,11 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator",
-          "line": 455
+          "line": 458
         },
         {
           "heading": "Story: Import reports filed straight on GitHub without a maintainer pressing import",
-          "line": 615
+          "line": 624
         }
       ],
       "rules": [
@@ -25096,6 +25096,7 @@
             "alwaysApprovedWithinTerms",
             "alwaysFullAwardHeld",
             "alwaysStandardAwardRail",
+            "alwaysOnTopAwardReserved",
             "alwaysRelatedApproval",
             "alwaysCommittedFindingStands",
             "alwaysProposalCommitsNothing",
@@ -25103,6 +25104,7 @@
             "sometimesStandardApproved",
             "sometimesVaultReserved",
             "sometimesFullAwardHeld",
+            "sometimesOnTopReserved",
             "sometimesRelatedPending",
             "sometimesRelatedApproved",
             "sometimesDeclined",
@@ -25111,7 +25113,7 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator / Slopbot drafts advice for each appeal and always escalates a private case",
-          "line": 457,
+          "line": 460,
           "definitions": [
             "TriageOutcome",
             "appealable",
@@ -25133,7 +25135,7 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator / An independent moderator upholds or returns the appeal",
-          "line": 518,
+          "line": 521,
           "definitions": [
             "canDecideAppeal",
             "decideAppeal",
@@ -25146,7 +25148,7 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator / Simulation samples cover roles, revocation, bans and every decision shape",
-          "line": 542,
+          "line": 545,
           "definitions": [
             "staff",
             "snapshotValues",
@@ -25172,6 +25174,7 @@
             "weight_finishTriage",
             "weight_decideAppeal",
             "eval_witness_sometimesRelatedApproved",
+            "eval_witness_sometimesOnTopReserved",
             "eval_witness_sometimesFullAwardHeld",
             "eval_witness_sometimesLegacyApproved",
             "eval_witness_sometimesStandardApproved",
@@ -25180,7 +25183,7 @@
         },
         {
           "heading": "Story: Import reports filed straight on GitHub without a maintainer pressing import / The queue job imports GitHub reports of active security programs only, five programs a run",
-          "line": 621,
+          "line": 630,
           "definitions": [
             "ImportProject",
             "imported",
@@ -25232,11 +25235,11 @@
         },
         {
           "target": "./terms.md",
-          "line": 468
+          "line": 471
         },
         {
           "target": "./screening.md",
-          "line": 623
+          "line": 632
         }
       ]
     },
@@ -26796,7 +26799,7 @@
     },
     {
       "path": "spec/security/program.md",
-      "sha256": "649b849402bd91a2937bfe59732d2e252347c7fa13a7ee82b9b2525ae9d75a96",
+      "sha256": "97fa62fd2a0b598cf638ef1eecd384ba155db787c028b39b01f6234c831d94da",
       "module": "security__program",
       "stories": [
         {
@@ -26821,6 +26824,7 @@
             "bindProject",
             "ownerMatches",
             "offerShapeValid",
+            "amountWithinRange",
             "feeModeKept",
             "earlierRecord",
             "canRecordEarlierProgram",
@@ -26832,7 +26836,7 @@
         },
         {
           "heading": "Story: Publish, pause and close an offer without changing received reports / Administrators approve a split exception for one exact future revision",
-          "line": 97,
+          "line": 101,
           "definitions": [
             "canApproveFullSplit",
             "approveFullSplit"
@@ -26840,7 +26844,7 @@
         },
         {
           "heading": "Story: Publish, pause and close an offer without changing received reports / Funding state comes only from a fresh finalized bounty-vault snapshot",
-          "line": 113,
+          "line": 117,
           "definitions": [
             "FundingSnapshot",
             "fundingObserver",
@@ -26853,7 +26857,7 @@
         },
         {
           "heading": "Story: Publish, pause and close an offer without changing received reports / Receipt terms come only from the open published revision",
-          "line": 147,
+          "line": 151,
           "definitions": [
             "receiptTerms",
             "alwaysFullAwardPlatformOnly",
@@ -26861,6 +26865,7 @@
             "alwaysUnpublishedHasNoRevision",
             "stepRevisionsAppendOnly",
             "stepNoRemoval",
+            "alwaysOfferKeepsFeeMode",
             "stepFeeModeFixed",
             "sometimesOnTopOpen",
             "sometimesStandardRevised",
@@ -26875,7 +26880,7 @@
         },
         {
           "heading": "Story: Publish, pause and close an offer without changing received reports / Simulation samples cover both projects, every split and stale funds",
-          "line": 194,
+          "line": 198,
           "definitions": [
             "ownerValues",
             "byValues",
@@ -26887,7 +26892,10 @@
             "snapshotValues",
             "nowMsValues",
             "projectRevisionValues",
-            "receivedAtValues"
+            "receivedAtValues",
+            "splitValues",
+            "grossValues",
+            "maximumValues"
           ]
         }
       ],
@@ -29212,7 +29220,7 @@
     },
     {
       "path": "spec/settlement/escrow.md",
-      "sha256": "ddfdbaa3a9502b972e9f3dd76de8412823035f3293be3c09d37176ad9c4a82d5",
+      "sha256": "42edad8d9d0be36f9f03d6a67f743e54d5a1d28cdbb823ed5bf1a35ce76d321c",
       "module": "settlement__escrow",
       "stories": [
         {
@@ -29229,15 +29237,15 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period",
-          "line": 282
+          "line": 288
         },
         {
           "heading": "Story: Pay each award once to the binding the contract selects",
-          "line": 606
+          "line": 612
         },
         {
           "heading": "Story: Every base unit is accounted for",
-          "line": 661
+          "line": 667
         }
       ],
       "rules": [
@@ -29338,7 +29346,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / The owner turns monthly commitments on with a positive cap or off",
-          "line": 284,
+          "line": 290,
           "definitions": [
             "canSetMonthly",
             "setMonthly"
@@ -29346,7 +29354,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / The owner pledges free funds to coming months, raising but never lowering an open pledge",
-          "line": 297,
+          "line": 303,
           "definitions": [
             "noPledge",
             "pledgeOf",
@@ -29364,7 +29372,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / A pledge closes when its period is admitted or its window has closed",
-          "line": 345,
+          "line": 351,
           "definitions": [
             "closesAt",
             "closePledge",
@@ -29374,7 +29382,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / Anyone may admit an attester-signed root once per period inside its window",
-          "line": 367,
+          "line": 373,
           "definitions": [
             "RootAuthorization",
             "validPeriod",
@@ -29395,7 +29403,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / On EVM a legacy V1 root commits every leaf at once and counts an identical existing award once",
-          "line": 443,
+          "line": 449,
           "definitions": [
             "LegacyEntry",
             "LegacyCommitment",
@@ -29411,7 +29419,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / A proven leaf reclassifies pool gross into one award without debiting free funds",
-          "line": 488,
+          "line": 494,
           "definitions": [
             "LeafProof",
             "noMonth",
@@ -29424,7 +29432,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / On Solana an uncommittable leaf returns to free funds and a later hand commit strands it",
-          "line": 522,
+          "line": 528,
           "definitions": [
             "consumedFor",
             "leafReleasable",
@@ -29436,7 +29444,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / Only an owner request co-signed by the current authority releases a month's whole reserve",
-          "line": 555,
+          "line": 561,
           "definitions": [
             "ReleaseAuthorization",
             "canReleaseReserve",
@@ -29450,7 +29458,7 @@
         },
         {
           "heading": "Story: Pay each award once to the binding the contract selects / Anyone may pay a matured award; net goes to the destination and the fee accrues",
-          "line": 608,
+          "line": 614,
           "definitions": [
             "PayableBinding",
             "noAward",
@@ -29464,7 +29472,7 @@
         },
         {
           "heading": "Story: Pay each award once to the binding the contract selects / An identity-authority rotation observed at the factory changes only who signs next",
-          "line": 647,
+          "line": 653,
           "definitions": [
             "canObserveAuthority",
             "observeAuthority"
@@ -29472,7 +29480,7 @@
         },
         {
           "heading": "Story: Every base unit is accounted for / Gross buckets conserve every deposit and the fee buckets conserve every fee",
-          "line": 663,
+          "line": 669,
           "definitions": [
             "alwaysValidCounters",
             "alwaysGrossConserved",
@@ -29483,7 +29491,7 @@
         },
         {
           "heading": "Story: Every base unit is accounted for / Every award and withdrawal keeps its exact fee and immutable identity",
-          "line": 690,
+          "line": 696,
           "definitions": [
             "feeSplits",
             "validAward",
@@ -29498,7 +29506,7 @@
         },
         {
           "heading": "Story: Every base unit is accounted for / Identity, history and cumulative counters never go backwards",
-          "line": 732,
+          "line": 738,
           "definitions": [
             "stepIdentityFixed",
             "sameAwardTerms",
@@ -29521,7 +29529,7 @@
         },
         {
           "heading": "Story: Every base unit is accounted for / Pool deposits, withdrawals, leaves after opt-out, releases, pledges and fee claims are reachable",
-          "line": 794,
+          "line": 800,
           "definitions": [
             "sometimesDepositWhilePoolPending",
             "sometimesWithdrawWhilePoolPending",
@@ -29539,7 +29547,7 @@
         },
         {
           "heading": "Story: Every base unit is accounted for / Simulation samples reach the November 2026 window",
-          "line": 824,
+          "line": 830,
           "definitions": [
             "evValues",
             "solanaAsset",
@@ -29624,12 +29632,16 @@
           "line": 39
         },
         {
+          "target": "../contracts/ledger.md",
+          "line": 267
+        },
+        {
           "target": "./reserveRelease.md",
-          "line": 565
+          "line": 571
         },
         {
           "target": "./bindingAuthority.md",
-          "line": 652
+          "line": 658
         }
       ]
     },
@@ -30797,7 +30809,7 @@
     },
     {
       "path": "spec/settlement/money.md",
-      "sha256": "009bcc04e423a2ee31902e7e554fa50fe38522b7dc4e9834e0f89c634d262922",
+      "sha256": "0f4b3a026ad58c4a8e9b13d38e2b57cb6d3fc63621aff9cc9659e3b8b87e94d5",
       "module": "settlement__money",
       "stories": [
         {
