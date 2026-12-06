@@ -137,12 +137,16 @@ export schema TraceQualificationsAnswer {
   readonly nextCursor: string | null
 }
 
+export { evaluationTiming } from "../../gen/contributor__evaluationRun.effect.vibe"
+
 export schema EvaluationPullRequest {
   readonly runId: string
   readonly githubUserId: string
   readonly projectId: string
   readonly repository: string
   readonly pullRequestNodeId: string
+  readonly markRecordedAt: string
+  readonly openedRecordedAt: string
 }
 
 export schema EvaluationPullRequestsAnswer {

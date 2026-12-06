@@ -55,6 +55,7 @@ schema EvaluationRow {
   readonly project_id: string
   readonly repository: string
   readonly github_object_id: string
+  readonly mark_recorded_at: string
   readonly created_at: string
 }
 
@@ -170,7 +171,7 @@ effect function evaluationPullRequests(query: URLSearchParams) {
   const cursor = try cursorOf(query)
   const cursorAt = cursor?.at ?? null
   const cursorEventId = cursor?.runId ?? null
-  const found = try rows(EvaluationRow, sql`SELECT opened.id, opened.run_id, opened.github_user_id, run.project_id, run.repository, opened.github_object_id, opened.created_at
+  const found = try rows(EvaluationRow, sql`SELECT opened.id, opened.run_id, opened.github_user_id, run.project_id, run.repository, opened.github_object_id, mark.created_at AS mark_recorded_at, opened.created_at
     FROM run_progress_events opened
     JOIN trace_runs run ON run.id = opened.run_id AND run.github_user_id = opened.github_user_id
     JOIN evaluation_runs mark ON mark.run_id = run.id AND mark.github_user_id = run.github_user_id AND mark.project_id = run.project_id
@@ -181,7 +182,8 @@ effect function evaluationPullRequests(query: URLSearchParams) {
   const shown = found.slice(0, feedPageSize)
   const last = shown[shown.length - 1]
   return {
-    evaluations: shown.map((row) => ({ runId: row.run_id, githubUserId: row.github_user_id, projectId: row.project_id, repository: row.repository, pullRequestNodeId: row.github_object_id })),
+    evaluations: shown.map((row) => ({ runId: row.run_id, githubUserId: row.github_user_id, projectId: row.project_id, repository: row.repository, pullRequestNodeId: row.github_object_id,
+      markRecordedAt: row.mark_recorded_at, openedRecordedAt: row.created_at })),
     nextCursor: found.length > feedPageSize && last !== undefined ? `${last.created_at}|${last.id}` : null,
   }
 }

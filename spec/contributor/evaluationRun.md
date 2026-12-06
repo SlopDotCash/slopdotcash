@@ -14,7 +14,8 @@ creation request, which returns the run already accepted, and records the
 `pull_request_opened` event on it. A refused `opened` leaves the agent to
 close the pull request it opened. A pull request is an evaluation pull
 request when its author's own [`pull_request_opened` evidence](./prOpened.md)
-sits on a run marked as evaluation for that project.
+sits on a run marked as evaluation for that project, with the timing
+verified against GitHub.
 [Slopbot](../slopbot/evaluationLabel.md) labels it for the maintainer, and
 the [Points scoring](../points/workUnits.md) gives it no accepted-work credit.
 A mark never grants participation, closure or payment, and only the
@@ -84,13 +85,24 @@ Slopbot's label reads only this: the pull request's
 author has their own `pull_request_opened` evidence for that exact pull
 request, on a server run marked as evaluation for the same project. A
 copied footer or marker, another author's run or an ordinary run makes no
-pull request an evaluation pull request.
+pull request an evaluation pull request. Compare the server's recorded
+mark and opened-event times with GitHub's pull request creation and
+merge or close time. The mark is at or before GitHub creation, and the
+opened event is at or after creation. It must strictly precede a known
+merge or close. An open pull request has no ending time. The caller's
+reported event time establishes none of this ordering.
 
 ```quint
 pure def evaluationPullRequest(s: EvaluationRuns, opened: PO::OpenedRun, author: int, project: int, repository: str,
   prNode: str): bool =
   PO::participationProof(opened, author, project, repository, prNode)
     and s.runs.some(r => r.serverRun == opened.serverRun and r.evaluation and r.project == project)
+pure def evaluationTiming(mark: int, opened: int, created: int, ended: int): bool =
+  mark > 0 and mark <= created and created <= opened and (ended == 0 or opened < ended)
+pure def lawLateEvaluationMark(mark: int, opened: int, created: int, ended: int): bool =
+  mark > created implies not(evaluationTiming(mark, opened, created, ended))
+pure def lawLateEvaluationOpened(mark: int, opened: int, created: int, ended: int): bool =
+  (ended > 0 and opened >= ended) implies not(evaluationTiming(mark, opened, created, ended))
 pure def lawNoOpenedEvidenceNoEvaluation(s: EvaluationRuns, author: int, project: int, repository: str, prNode: str): bool =
   not(evaluationPullRequest(s, PO::noOpenedRun, author, project, repository, prNode))
 pure def lawOrdinaryRunsMarkNothing(opened: PO::OpenedRun, author: int, project: int, repository: str, prNode: str): bool =
@@ -139,8 +151,9 @@ pure def lawAcceptedRunSurvivesOptOut(s: EvaluationRuns, serverRun: str, project
 
 `GET /api/v1/evaluation-pull-requests` lists, for every run marked as
 evaluation, each of its own agent `pull_request_opened` events: the run, the
-author's GitHub user ID, the project, the repository and the pull request
-node, in the order the events were recorded, a page at a time. Slopbot's
+author's GitHub user ID, the project, the repository, the pull request
+node and the server-recorded mark and opened-event timestamps, in the
+order the events were recorded, a page at a time. Slopbot's
 label already makes the same fact public. The feed lists closed and banned
 accounts too, since the mark keeps a pull request out of ordinary Points
 whoever holds the account. A run that is not marked lists nothing.

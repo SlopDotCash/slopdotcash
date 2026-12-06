@@ -5793,26 +5793,26 @@
     },
     {
       "path": "spec/contributor/evaluationRun.md",
-      "sha256": "0f17d3748db5123bfcc3e9ff7f2db1248c564d3b2d7f49baeb49e60b2c9a4aed",
+      "sha256": "84d7b3d8d454755af902391c93a35995a1945e5eb20454576c36ab39e9d1e624",
       "module": "contributor__evaluationRun",
       "stories": [
         {
           "heading": "Story: Mark a run as an evaluation run only on a project that opted in",
-          "line": 23
+          "line": 24
         },
         {
           "heading": "Story: Open no evaluation pull request on a project that has not opted in",
-          "line": 110
+          "line": 122
         },
         {
           "heading": "Story: List evaluation pull requests for the Points scoring",
-          "line": 136
+          "line": 148
         }
       ],
       "rules": [
         {
           "heading": "Story: Mark a run as an evaluation run only on a project that opted in / A run records its evaluation mark once, with the revision that accepted it",
-          "line": 29,
+          "line": 30,
           "definitions": [
             "RunReply",
             "MarkedRun",
@@ -5837,9 +5837,12 @@
         },
         {
           "heading": "Story: Mark a run as an evaluation run only on a project that opted in / An evaluation pull request is the author's own opened evidence on an evaluation run",
-          "line": 81,
+          "line": 82,
           "definitions": [
             "evaluationPullRequest",
+            "evaluationTiming",
+            "lawLateEvaluationMark",
+            "lawLateEvaluationOpened",
             "lawNoOpenedEvidenceNoEvaluation",
             "lawOrdinaryRunsMarkNothing",
             "openedA",
@@ -5853,7 +5856,7 @@
         },
         {
           "heading": "Story: Open no evaluation pull request on a project that has not opted in / The server accepts the evaluation run before any branch, and a refused PR is closed",
-          "line": 112,
+          "line": 124,
           "definitions": [
             "mayOpenEvaluation",
             "lawUnacceptedRunOpensNoEvaluation",
@@ -5863,7 +5866,7 @@
         },
         {
           "heading": "Story: List evaluation pull requests for the Points scoring / The public evaluation feed lists every author-opened pull request on a marked run",
-          "line": 138,
+          "line": 150,
           "definitions": [
             "FeedRow",
             "listed",
@@ -5892,11 +5895,11 @@
         },
         {
           "target": "../slopbot/evaluationLabel.md",
-          "line": 18
+          "line": 19
         },
         {
           "target": "../points/workUnits.md",
-          "line": 19
+          "line": 20
         }
       ]
     },
@@ -23726,7 +23729,7 @@
     },
     {
       "path": "spec/points/workUnits.md",
-      "sha256": "255cebed641397016d319f1115aeb700bd54dddf6ec0206158d29ee7f47dc003",
+      "sha256": "f44f427f141041bca4ef97560cff512d74b09e32e98a2f95c69edd5eeb6a5a0c",
       "module": "points__workUnits",
       "stories": [
         {
@@ -23811,6 +23814,7 @@
             "mergedWorkScorable",
             "lawEvaluationPullEarnsNoCredit",
             "lawOtherAuthorsListingKeepsCredit",
+            "lawReceiptAfterAcceptanceKeepsCredit",
             "lawNoFeedScoresNoDecemberWork",
             "authorValues",
             "otherAuthorValues",
@@ -23820,7 +23824,7 @@
         },
         {
           "heading": "Story: Value one logical work unit once / Simulation samples join stacked PRs, refuse forks and classify promotions",
-          "line": 188,
+          "line": 195,
           "definitions": [
             "gValues",
             "unitValues",
@@ -23832,7 +23836,8 @@
       ],
       "imports": [
         "points__allocation",
-        "points__periods"
+        "points__periods",
+        "contributor__evaluationRun"
       ],
       "references": [
         {
@@ -23861,7 +23866,7 @@
         },
         {
           "target": "../contributor/evaluationRun.md",
-          "line": 158
+          "line": 157
         }
       ]
     },

@@ -15,7 +15,10 @@ const target = { id: 8311, owner: "ada", name: "evaluated", projectId: "evaluate
 const path = `${target.owner}/${target.name}`
 const guide = "# Contributing\n\nKeep changes small and tested.\n"
 const release = JSON.stringify({ sequence: 1, branch: "main", workflow: "production-release", reviewedPullRequest: 77, sourceSha: "release-1" })
-const authors = ["marked", "plain", "copied"] as const
+const authors = ["marked", "plain", "copied", "late"] as const
+const pullCreatedAt = "2026-12-05T12:00:00.000Z"
+const beforePull = "2026-12-05T11:59:59.000Z"
+const afterPull = "2026-12-05T12:00:01.000Z"
 type Author = (typeof authors)[number]
 const projects = [{ projectId: target.projectId, path, repositoryId: String(target.id), rowStatus: "Active", retirement: "NotRetired", restriction: "Clear", closureConsent: false }]
 const noFinding = JSON.stringify({ category: "none", confidence: 0.95, rule_refs: [], evidence: [], summary: "The change is supported by its evidence.", limitations: [], objective_defect: null })
@@ -33,7 +36,7 @@ async function seed() {
   const items = Object.fromEntries(authors.map((login) => {
     const base = world.addCommit(path, { message: `Target tip for ${login}` })
     const head = world.addCommit(path, { branch: `evaluation-${login}`, parents: [base], files: { [`src/${login}.ts`]: `export const ${login} = 1\n` } })
-    return [login, world.addPull({ repo: path, author: login, title: `Retry ${login}`, body: bodyOf(login), headRef: `evaluation-${login}`, headSha: head })]
+    return [login, world.addPull({ repo: path, author: login, title: `Retry ${login}`, body: bodyOf(login), headRef: `evaluation-${login}`, headSha: head, createdAt: pullCreatedAt })]
   })) as Record<Author, number>
   world.addInstallation({ id: installationId, account: "ada", repositories: "all", permissions: { metadata: "read", contents: "read", issues: "write", pull_requests: "write" } })
   const providers = providerFake()
@@ -95,10 +98,10 @@ effect function itemOf(login: Author) {
 
 effect function opened(area: AreaShape, login: Author, node: string, marked: boolean) {
   const githubId = String(idOf(login))
-  const at = try isoNow()
+  const at = login === "late" ? afterPull : beforePull
   const run = `run-${login}`
   try area.sql("INSERT INTO trace_runs (id, client_run_id, github_user_id, github_login, project_id, repository, project_policy_revision, provider, model, client, client_version, state, created_at, create_idempotency_key) VALUES (?, ?, ?, ?, ?, ?, '3', 'p', 'm', 'c', '1', 'awaiting_trace', ?, ?)", run, `pr_opened_${node}`, githubId, login, target.projectId, path, at, run)
-  try area.sql("INSERT INTO run_progress_events (id, run_id, github_user_id, kind, occurred_at, source, github_object_id, created_at, idempotency_key) VALUES (?, ?, ?, 'pull_request_opened', ?, 'agent', ?, ?, ?)", `event-${run}`, run, githubId, at, node, at, `event-${run}`)
+  try area.sql("INSERT INTO run_progress_events (id, run_id, github_user_id, kind, occurred_at, source, github_object_id, created_at, idempotency_key) VALUES (?, ?, ?, 'pull_request_opened', ?, 'agent', ?, ?, ?)", `event-${run}`, run, githubId, beforePull, node, afterPull, `event-${run}`)
   if (marked) try area.sql("INSERT INTO evaluation_runs (run_id, github_user_id, project_id, project_revision, created_at) VALUES (?, ?, ?, 1, ?)", run, githubId, target.projectId, at)
 }
 
@@ -122,11 +125,13 @@ layer(Evaluation, { excludeTestServices: true, timeout: "300 seconds" })((it) =>
     try opened(area, "marked", (try itemOf("marked")).nodeId, true)
     try opened(area, "plain", (try itemOf("plain")).nodeId, false)
     try opened(area, "copied", "PR_kwDOanotherPullRequest", true)
+    try opened(area, "late", (try itemOf("late")).nodeId, true)
     for (const login of authors) providers.reply(about(`${login.toUpperCase()}-TOKEN`), { text: noFinding })
     const kinds = {
       marked: [try reviewOf(area, "marked", "first"), try reviewOf(area, "marked", "second")],
       plain: [try reviewOf(area, "plain", "first")],
       copied: [try reviewOf(area, "copied", "first")],
+      late: [try reviewOf(area, "late", "first")],
     }
     const labelPosts = (login: Author) => effect {
       const { items } = try World
@@ -138,13 +143,14 @@ layer(Evaluation, { excludeTestServices: true, timeout: "300 seconds" })((it) =>
         marked: (try itemOf("marked")).labels.map((label) => label.name),
         plain: (try itemOf("plain")).labels.map((label) => label.name),
         copied: (try itemOf("copied")).labels.map((label) => label.name),
+        late: (try itemOf("late")).labels.map((label) => label.name),
       },
-      labelPosts: { marked: try labelPosts("marked"), plain: try labelPosts("plain"), copied: try labelPosts("copied") },
+      labelPosts: { marked: try labelPosts("marked"), plain: try labelPosts("plain"), copied: try labelPosts("copied"), late: try labelPosts("late") },
       unexpected: [net.unexpected.length, providers.unanswered.length, area.outboundErrors.length],
     }, {
-      kinds: { marked: ["settled", "settled"], plain: ["settled"], copied: ["settled"] },
-      labels: { marked: ["slopbot:evaluation"], plain: [], copied: [] },
-      labelPosts: { marked: 1, plain: 0, copied: 0 },
+      kinds: { marked: ["settled", "settled"], plain: ["settled"], copied: ["settled"], late: ["settled"] },
+      labels: { marked: ["slopbot:evaluation"], plain: [], copied: [], late: [] },
+      labelPosts: { marked: 1, plain: 0, copied: 0, late: 0 },
       unexpected: [0, 0, 0],
     })
   }, 240_000)

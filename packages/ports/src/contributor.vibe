@@ -9,6 +9,11 @@ export interface OpenedPullRequest {
   readonly authorGithubId: string
 }
 
+export interface EvaluationOpenedPullRequest extends OpenedPullRequest {
+  readonly createdAt: string
+  readonly endedAt: string | null
+}
+
 export type PullRequestOutcomeKind = "merged" | "closed" | "reopened"
 
 export interface PullRequestOutcome {
@@ -22,7 +27,7 @@ export interface PullRequestOutcome {
 
 export service RunEvidence {
   prOpened(pullRequest: OpenedPullRequest): boolean!ReadFailure
-  evaluationOpened(pullRequest: OpenedPullRequest): boolean!ReadFailure
+  evaluationOpened(pullRequest: EvaluationOpenedPullRequest): boolean!ReadFailure
   recordOutcome(outcome: PullRequestOutcome): number!ReadFailure
 }
 

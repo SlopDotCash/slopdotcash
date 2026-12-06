@@ -37,7 +37,28 @@ function optedIn(slopbot: unknown): boolean {
   return typeof slopbot === "object" && slopbot !== null && "evaluationRuns" in slopbot && slopbot.evaluationRuns === true
 }
 
-export effect function evaluationExclusions(outcomes: ReadonlyArray<{ readonly mergedAt: string }>, origin = defaultRegistryOrigin) {
-  if (!outcomes.some((outcome) => millisOf(outcome.mergedAt) >= evaluationExclusionFromMs)) return undefined
+interface EvaluationWork {
+  readonly outcomes: ReadonlyArray<{ readonly mergedAt: string }>
+  readonly closedUnmergedPullRequests: ReadonlyArray<{ readonly closedAt: string | null }>
+}
+
+interface EvaluationContext {
+  readonly mergedAt: string | null
+  readonly closedAt?: string | null
+  readonly updatedAt: string
+}
+
+function inEvaluationPeriod(at: string | null): boolean {
+  return at !== null && millisOf(at) >= evaluationExclusionFromMs
+}
+
+export function evaluationFeedRequired(work: EvaluationWork, contexts: ReadonlyArray<EvaluationContext>): boolean {
+  return work.outcomes.some((outcome) => inEvaluationPeriod(outcome.mergedAt))
+    || work.closedUnmergedPullRequests.some((pull) => inEvaluationPeriod(pull.closedAt))
+    || contexts.some((pull) => inEvaluationPeriod(pull.mergedAt ?? (pull.closedAt === undefined ? pull.updatedAt : pull.closedAt)))
+}
+
+export effect function evaluationExclusions(work: EvaluationWork, contexts: ReadonlyArray<EvaluationContext>, origin = defaultRegistryOrigin) {
+  if (!evaluationFeedRequired(work, contexts)) return undefined
   return try evaluationPulls(feedTimeoutMs, origin)
 }

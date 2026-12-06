@@ -104,8 +104,13 @@ export async function anEvaluationRunNeedsTheProjectsSavedYes(): Promise<void> {
     await expect(receipts.recordPullRequestOpened({ ...evaluated, clientVersion: "2.0.1", evaluationRun: started.evaluationRun }, opening)).rejects.toThrow("trace run creation request returned HTTP 409");
     await expect(receipts.startEvaluationRun(identity, entropy(4))).rejects.toThrow("trace run creation request returned HTTP 409");
     expect({ opened: opened.serverRunId, again: again.serverRunId, ordinary: (await receipts.recordPullRequestOpened(ordinary, opening)).serverRunId }).toEqual({ opened: started.serverRunId, again: started.serverRunId, ordinary: plain.serverRunId });
+    const [times] = await site.rows(
+      "SELECT mark.created_at AS markRecordedAt, event.created_at AS openedRecordedAt FROM evaluation_runs mark JOIN run_progress_events event ON event.run_id = mark.run_id WHERE mark.run_id = ? AND event.kind = 'pull_request_opened'",
+      started.serverRunId,
+    );
+    expect(times).toMatchObject({ markRecordedAt: expect.any(String), openedRecordedAt: expect.any(String) });
     expect(await feed()).toEqual({
-      evaluations: [{ runId: started.serverRunId, githubUserId: author.githubId, projectId: "slop-test", repository: "slop-test/widget", pullRequestNodeId: evaluated.pullRequestNodeId }],
+      evaluations: [{ runId: started.serverRunId, githubUserId: author.githubId, projectId: "slop-test", repository: "slop-test/widget", pullRequestNodeId: evaluated.pullRequestNodeId, ...times }],
       nextCursor: null,
     });
     await expect(site.rows("UPDATE evaluation_runs SET project_revision = 4")).rejects.toThrow("evaluation runs are append-only");

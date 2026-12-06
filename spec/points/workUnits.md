@@ -153,30 +153,37 @@ pure def sometimesPromotionHeld(s: Units): bool = s.heldPromotions.length() > 0 
 
 ### An evaluation pull request earns no accepted-work credit
 
-Issue #4064 keeps evaluation runs out of ordinary Points. Scoring merged
-work from December 2026 needs the complete public
-[evaluation feed](../contributor/evaluationRun.md) from the same environment
+Issue #4064 keeps evaluation runs out of ordinary Points. Accepted or closed
+sources from December 2026 onward need the complete public [evaluation feed](../contributor/evaluationRun.md) from the same environment
 as the registry. A collection stops when it cannot read every page. During
 initial rollout, a missing first page means there are no evaluation pull
 requests only if a fresh, complete registry and revision history confirm
 that no project has ever opted in. A merged pull request the feed lists for
-its own author and project earns no accepted-work credit and no trace
+its own author and project with server evidence ordered against GitHub's
+creation and acceptance earns no accepted-work credit and no trace
 doubling, for its author or anyone sharing its commits, and a work unit
 with such a pull request among its sources earns none either. A listing
 for another author or another project leaves a pull request ordinary.
+Apply the same timing check before excluding a closed direct source or
+historical work-unit context. A mark after GitHub creation or an opened
+event at or after GitHub acceptance cannot change scoring.
 
 ```quint
-type EvaluationListing = { author: int, projectId: str, prNode: str }
-pure def evaluationListed(feed: List[EvaluationListing], author: int, projectId: str, prNode: str): bool =
-  feed.select(l => l.author == author and l.projectId == projectId and l.prNode == prNode).length() > 0
-pure def acceptedWorkCredit(feed: List[EvaluationListing], author: int, projectId: str, prNode: str, band: int): int =
-  if (evaluationListed(feed, author, projectId, prNode)) 0 else unitValue(band)
+import evaluationRun as E from "../contributor/evaluationRun"
+type EvaluationListing = { author: int, projectId: str, prNode: str, markAt: int, openedAt: int }
+pure def evaluationListed(feed: List[EvaluationListing], author: int, projectId: str, prNode: str, created: int, ended: int): bool =
+  feed.some(l => l.author == author and l.projectId == projectId and l.prNode == prNode
+    and ended > created and E::evaluationTiming(l.markAt, l.openedAt, created, ended))
+pure def acceptedWorkCredit(feed: List[EvaluationListing], author: int, projectId: str, prNode: str, created: int, ended: int, band: int): int =
+  if (evaluationListed(feed, author, projectId, prNode, created, ended)) 0 else unitValue(band)
 pure def mergedWorkScorable(feedComplete: bool, fromDecember: bool): bool = feedComplete or not(fromDecember)
 pure def lawEvaluationPullEarnsNoCredit(author: int, projectId: str, prNode: str, band: int): bool =
-  acceptedWorkCredit(List({ author: author, projectId: projectId, prNode: prNode }), author, projectId, prNode, band) == 0
+  acceptedWorkCredit(List({ author: author, projectId: projectId, prNode: prNode, markAt: 1, openedAt: 3 }), author, projectId, prNode, 2, 4, band) == 0
 pure def lawOtherAuthorsListingKeepsCredit(author: int, otherAuthor: int, projectId: str, prNode: str, band: int): bool =
   author != otherAuthor implies
-    acceptedWorkCredit(List({ author: otherAuthor, projectId: projectId, prNode: prNode }), author, projectId, prNode, band) == unitValue(band)
+    acceptedWorkCredit(List({ author: otherAuthor, projectId: projectId, prNode: prNode, markAt: 1, openedAt: 3 }), author, projectId, prNode, 2, 4, band) == unitValue(band)
+pure def lawReceiptAfterAcceptanceKeepsCredit(author: int, projectId: str, prNode: str, band: int): bool =
+  acceptedWorkCredit(List({ author: author, projectId: projectId, prNode: prNode, markAt: 1, openedAt: 4 }), author, projectId, prNode, 2, 4, band) == unitValue(band)
 pure def lawNoFeedScoresNoDecemberWork(feedComplete: bool): bool =
   not(mergedWorkScorable(false, true)) and mergedWorkScorable(feedComplete, false)
 pure val authorValues = Set(1, 2)
