@@ -17086,7 +17086,7 @@
     },
     {
       "path": "spec/operations/dailyCollection.md",
-      "sha256": "dd8b55611f6488128ec5bf83ff73f945d224eba4baefa7ad47812178fcefb80d",
+      "sha256": "5b8899d338dff9e4a7ae20c813912bf5fce28f5b77eb5ad0fb246374e08d5a8c",
       "module": "operations__dailyCollection",
       "stories": [
         {
@@ -17134,7 +17134,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A failed collection with a checkpoint is resumed once, never a resume of a resume",
-          "line": 136,
+          "line": 137,
           "definitions": [
             "resumeQuietMinutes",
             "resumePollMinutes",
@@ -17148,7 +17148,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A failed collection that cannot be resumed starts afresh, at most twice a UTC day",
-          "line": 162,
+          "line": 163,
           "definitions": [
             "maxFreshStartsPerDay",
             "freshStartAllowed",
@@ -17162,7 +17162,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh",
-          "line": 198,
+          "line": 199,
           "definitions": [
             "FollowedRun",
             "ReleaseRead",
@@ -17177,7 +17177,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A dispatched collection defers the retained-copy check only once the month's closing data is imported",
-          "line": 237,
+          "line": 238,
           "definitions": [
             "monthEndGuardMillis",
             "catchUpWeekday",
@@ -17191,7 +17191,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Live data older than 48 hours fails the daily run",
-          "line": 275,
+          "line": 276,
           "definitions": [
             "staleLiveMillis",
             "liveDataStale",
@@ -17201,7 +17201,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Simulation samples cover trusted and untrusted runs and the stale boundary",
-          "line": 290,
+          "line": 291,
           "definitions": [
             "trustedRun",
             "followedValues",
@@ -23358,7 +23358,7 @@
     },
     {
       "path": "spec/points/retainedFreshness.md",
-      "sha256": "39160075cda8a3df087cd0d8d5080b6914a694ba7df592cdcff6be79e1558cdb",
+      "sha256": "4bb65b88493aa5ffe1f6e3660f03107077e91709c55072e99cec04d0c82e0224",
       "module": "points__retainedFreshness",
       "stories": [
         {
@@ -23465,7 +23465,7 @@
         },
         {
           "heading": "Story: Collected data goes live without a code release / A retained leaderboard is listed in the current registry's order, with repositories active since added empty",
-          "line": 283,
+          "line": 284,
           "definitions": [
             "onlyTargets",
             "adaptedRepositories",
@@ -26344,7 +26344,7 @@
     },
     {
       "path": "spec/security/fixPools.md",
-      "sha256": "406ad17100426361a1f7bb03d8b1f8b879e376e65a1427d9fe3e8fbdfb1cfb98",
+      "sha256": "927ca71d6848ca050d676386c311ab9a77ced9585d7ec150f26324175a3ee205",
       "module": "security__fixPools",
       "stories": [
         {
@@ -26353,13 +26353,13 @@
         },
         {
           "heading": "Story: Keep known vulnerabilities private until an independently accepted fix ships",
-          "line": 141
+          "line": 170
         }
       ],
       "rules": [
         {
-          "heading": "Story: Configure, fund and operate a fix pool or continuous monthly programme / A programme configures immutable terms under the existing approved fee policy",
-          "line": 30,
+          "heading": "Story: Configure, fund and operate a fix pool or continuous monthly programme / A new programme charges the 15% security fee on top while earlier 75/25 programmes keep their immutable terms",
+          "line": 31,
           "definitions": [
             "SecretFinding",
             "ProgrammeKind",
@@ -26372,20 +26372,28 @@
             "FixPayout",
             "FixProgramme",
             "fundingObserver",
+            "earlierRecord",
             "emptySlot",
             "noFunds",
             "initial",
             "knownSlot",
             "slotOf",
             "putSlot",
+            "validAwardForMode",
+            "feeForAward",
+            "researcherForAward",
+            "reservedForAward",
+            "canRecordEarlierProgramme",
+            "recordEarlierProgramme",
             "canConfigure",
             "configure",
-            "alwaysApprovedFeeModeOnly"
+            "alwaysFeeModeMatchesPolicy",
+            "stepFeeModeFixed"
           ]
         },
         {
           "heading": "Story: Configure, fund and operate a fix pool or continuous monthly programme / Opening and monthly rollovers require fresh finalized vault funds from the funding observer",
-          "line": 94,
+          "line": 121,
           "definitions": [
             "fundsFresh",
             "fundsCover",
@@ -26406,7 +26414,7 @@
         },
         {
           "heading": "Story: Keep known vulnerabilities private until an independently accepted fix ships / Known vulnerabilities register privately and accept at most one independent fix within budget",
-          "line": 148,
+          "line": 178,
           "definitions": [
             "canRegisterVulnerability",
             "registerVulnerability",
@@ -26420,7 +26428,7 @@
         },
         {
           "heading": "Story: Keep known vulnerabilities private until an independently accepted fix ships / Shipping precedes disclosure, finalized payouts settle once, and undisclosed findings never declassify",
-          "line": 203,
+          "line": 234,
           "definitions": [
             "canShipFix",
             "shipFix",
@@ -26430,12 +26438,13 @@
             "settleFixPayout",
             "declassifyPublishedFinding",
             "lawUndisclosedFindingDeclassifiesEmpty",
-            "lawFixedAwardSplitConserved"
+            "lawFixedAwardSplitConserved",
+            "lawSponsorOnTopPaysFullAward"
           ]
         },
         {
           "heading": "Story: Keep known vulnerabilities private until an independently accepted fix ships / Privacy, budget conservation, slot integrity and permanence hold in every reachable state",
-          "line": 248,
+          "line": 287,
           "definitions": [
             "slotCommitted",
             "slotOpenReserved",
@@ -26454,18 +26463,20 @@
             "stepDisclosureNeedsShippedFix",
             "sometimesFixPoolPaidAndDisclosed",
             "sometimesContinuousSecondMonth",
+            "sometimesHistorical75_25Retained",
             "sometimesClosedKeepsShippedAndDisclosed"
           ]
         },
         {
           "heading": "Story: Keep known vulnerabilities private until an independently accepted fix ships / Simulation samples and witness journeys cover fix pools, continuous months, privacy and rejections",
-          "line": 339,
+          "line": 386,
           "definitions": [
             "byValues",
             "projectValues",
             "assetValues",
             "kindValues",
             "feeModeValues",
+            "modeValues",
             "poolBudgetValues",
             "defaultAwardValues",
             "monthlyBudgetValues",
@@ -26483,9 +26494,11 @@
             "payoutValues",
             "slotValues",
             "freshSnapshot",
-            "paidReceipt",
+            "paidOnTopReceipt",
+            "paidLegacyReceipt",
             "eval_witness_sometimesFixPoolPaidAndDisclosed",
             "eval_witness_sometimesContinuousSecondMonth",
+            "eval_witness_sometimesHistorical75_25Retained",
             "eval_witness_sometimesClosedKeepsShippedAndDisclosed",
             "eval_witness_canRejectFix",
             "eval_witness_canPauseProgramme"
@@ -26506,7 +26519,7 @@
         },
         {
           "target": "../settlement/money.md",
-          "line": 17
+          "line": 18
         }
       ]
     },

@@ -16,14 +16,15 @@ export effect function handleMarketplacePurchase(deliveryId: string, payload: Re
     try recordAccountlessDelivery(deliveryId, parsed.metadata.actionName)
     return { status: 202, text: "ignored" } satisfies MarketplaceWebhookReply
   }
-  const updated = deliverPurchase({
+  const delivered = Effect.map(deliverPurchase({
     accountId: parsed.account.id,
     account: parsed.account,
     deliveryId,
     event: parsed.event,
     metadata: parsed.metadata,
-  }, [{ deliveryId, number: 1 }]) catch () => undefined
-  if (updated === undefined) return { status: 503, text: "marketplace unavailable" } satisfies MarketplaceWebhookReply
+  }, [{ deliveryId, number: 1 }]), () => "recorded" as const) catch (error) => (error._tag === "Rejected" ? "duplicate" as const : "unavailable" as const)
+  if (delivered === "duplicate") return { status: 202, text: "duplicate delivery" } satisfies MarketplaceWebhookReply
+  if (delivered === "unavailable") return { status: 503, text: "marketplace unavailable" } satisfies MarketplaceWebhookReply
   if (!parsed.event.validTime) return { status: 500, text: "invalid effective date" } satisfies MarketplaceWebhookReply
   return { status: 202, text: "marketplace recorded" } satisfies MarketplaceWebhookReply
 }

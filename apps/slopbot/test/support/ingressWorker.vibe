@@ -24,6 +24,7 @@ export interface Env {
   readonly SLOPBOT_APP_USER_ID: string
   readonly TEST_REGISTRY: string
   readonly SLOPBOT_EVIDENCE_CLOSURE_ENABLED?: string
+  readonly SUBMISSION_FEE_MODE?: string
 }
 
 schema TestProject {
@@ -128,7 +129,7 @@ const delays = HttpRouter.add("POST", "/test/queue-delays", answered(effect { re
 const callerFixture = Layer.succeed(Caller, { current: () => effect { throw new Unauthenticated() } })
 
 function services(env: Env) {
-  return Layer.mergeAll(d1(env.SLOPBOT_DB), webCrypto, queueOver(env.SLOPBOT_QUEUE), webhookSettings(env), Layer.provideMerge(RunEvidenceLive, Layer.merge(d1(env.SLOPBOT_DB), portsOver(env.TEST_REGISTRY))), callerFixture, submissionFeeMode(undefined))
+  return Layer.mergeAll(d1(env.SLOPBOT_DB), webCrypto, queueOver(env.SLOPBOT_QUEUE), webhookSettings(env), Layer.provideMerge(RunEvidenceLive, Layer.merge(d1(env.SLOPBOT_DB), portsOver(env.TEST_REGISTRY))), callerFixture, submissionFeeMode(env.SUBMISSION_FEE_MODE))
 }
 
 function recorded(queue: string) {

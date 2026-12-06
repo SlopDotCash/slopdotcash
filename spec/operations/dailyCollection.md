@@ -91,8 +91,9 @@ generation and imports its Points journal without deploying code
 A release published its data when its "Publish the release's data
 generation" step succeeded or, for a data-only run, its "Publish collected data
 without a code release" job succeeded with its "Publish the collected data
-generation" step, so a failed journal import after the data went live is
-rerun once like any other failed publishing run. Before each attempt
+generation" step. A data-only run imports its journal before that step, so a
+failed import leaves the data unpublished and is rerun once like any other
+failed publishing run. Before each attempt
 the controller stops when the live site already serves this collection or a
 newer one: the live collection's window end, the newest coverage end in the
 live Points journal (`/data/points.json`), is at least the time the

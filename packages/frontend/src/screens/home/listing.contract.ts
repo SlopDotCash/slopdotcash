@@ -152,3 +152,11 @@ export const openOffersLeaveAnExpiredProgramOut = vectors<ReadonlyArray<ListedPr
   [[offerProject(null)], ["bounty-open"]],
   [[offerProject("2000-01-01T00:00:00.000Z")], []],
 ], (projects) => ids(openOffers(projects)));
+
+// spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/backend/backlogRule.md, "The lists leave an out-of-rotation project out and its page says why"
+export const openOffersLeaveAHeldOrOutOfRotationProjectOut = vectors<ReadonlyArray<ListedProject>, string[]>([
+  [[offerProject(null)], ["bounty-open"]],
+  [[named(offerProject(null), "held-offer", { held: true })], []],
+  [[named(offerProject(null), "rotation-offer", { outOfRotation: true })], []],
+  [[named(offerProject(null), "held-offer", { held: true }), offerProject(null)], ["bounty-open"]],
+], (projects) => ids(openOffers(projects)));

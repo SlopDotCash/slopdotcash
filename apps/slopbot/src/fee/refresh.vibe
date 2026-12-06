@@ -1,4 +1,4 @@
-// spec/slopbot/submissionFeeGate.md, "An ask that stops applying is taken back and its unpaid item removed"; spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"; spec/slopbot/submissionFeeGate.md, "A withdrawn payment asks again"; spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes"
+// spec/slopbot/submissionFeeGate.md, "An ask that stops applying is taken back and its unpaid item removed"; spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"; spec/slopbot/submissionFeeGate.md, "A withdrawn payment asks again"; spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes"; spec/slopbot/marketplace.md, "A gate-only repository uses bounded submission fee settings and requires an active plan, active installation and no pool registration"
 import { isoAt } from "@repo/platform/clock"
 import type { SubmissionFeeItem } from "@repo/ports/slopbot"
 import { feeSettingAbsent } from "../../gen/backend__submissionFeeSettings.effect.vibe"
@@ -125,7 +125,7 @@ effect function paid(checked: Checked) {
       }
     }
     commentId = try writeFeeComment(target, gate.comment_id, feePaidComment({ ...paidFacts, outcome: null }))
-    review = !gateOnly && reviewable(pull)
+    review = (gateOnly ? pull.contributorScope : true) && reviewable(pull)
   }
   let reason: string = item.outcome ?? "fee-paid"
   let nextCheckAt: string | null = null
