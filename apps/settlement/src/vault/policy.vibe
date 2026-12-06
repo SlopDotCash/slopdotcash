@@ -1,7 +1,8 @@
-// spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"; spec/settlement/evmScan.md, "A reviewed deployment record fixes the chain, page size and origin"
+// spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"; spec/settlement/evmScan.md, "A reviewed deployment record fixes the chain, page size and origin"; spec/settlement/money.md, "The ordinary payout fee rate is one named number of basis points that every fee reads"
 import { base58Decode } from "@repo/platform/chain/solana"
 import { parseBaseUnits, parseNativeCostLimit } from "../kernels/amounts.ts"
-import { type Chain, type NetworkKey, NETWORKS, PAYOUT_FEE_BASIS_POINTS, SECURITY_FEE_BASIS_POINTS, WITHDRAWAL_FEE_BASIS_POINTS, chainFamily, isChain, isNativeAssetAddress, isNetworkKey } from "../kernels/networks.ts"
+import { payoutFeeBasisPoints, withdrawalFeeBasisPoints } from "../../gen/settlement__money.ts"
+import { type Chain, type NetworkKey, NETWORKS, SECURITY_FEE_BASIS_POINTS, chainFamily, isChain, isNativeAssetAddress, isNetworkKey } from "../kernels/networks.ts"
 
 export type PolicyScope = "ordinary" | "security-bounty"
 
@@ -228,10 +229,10 @@ effect function reviewedDeployment(projectId: string, scope: PolicyScope, chain:
 export effect function reviewedPolicy(projectId: string, value: unknown, scope: PolicyScope) {
   const policy = try exactKeys(value, POLICY_KEYS)
   const chain = textOf(policy.chain)
-  const feeBasisPoints = scope === "security-bounty" ? SECURITY_FEE_BASIS_POINTS : PAYOUT_FEE_BASIS_POINTS
+  const feeBasisPoints = scope === "security-bounty" ? SECURITY_FEE_BASIS_POINTS : payoutFeeBasisPoints
   const listed = policy.deployments
   if (policy.schemaVersion !== "1" || typeof policy.effectiveCycle !== "string" || !CYCLE.test(policy.effectiveCycle) || chain === undefined || !isChain(chain)
-    || policy.feeBasisPoints !== feeBasisPoints || policy.withdrawalFeeBasisPoints !== WITHDRAWAL_FEE_BASIS_POINTS || policy.feeMode !== "deduct-from-gross" || !Array.isArray(listed))
+    || policy.feeBasisPoints !== feeBasisPoints || policy.withdrawalFeeBasisPoints !== withdrawalFeeBasisPoints || policy.feeMode !== "deduct-from-gross" || !Array.isArray(listed))
     throw new PolicyInvalid({ message: "Invalid escrow chain or fee policy" })
   const networks = new Set<string>()
   const deployments: ReviewedDeployment[] = []

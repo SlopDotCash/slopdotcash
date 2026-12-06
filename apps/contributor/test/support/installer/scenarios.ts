@@ -861,13 +861,13 @@ function sourceAnswer(path: string, body: string, claim: unknown): unknown {
     case "/v1/oauth/start": return { authorizationUrl: "https://identity.slop.cash/v1/oauth/authorize", expiresAt: later, flowId: `flow_${"x".repeat(20)}`, pollAfterSeconds: 1, pollCapability: "x".repeat(32) };
     case "/v1/oauth/poll": return { assertion, assertionType: "SlopIdentity", expiresAt: later, status: "complete" };
     case "/api/v1/auth/session": return { token: transportToken, tokenType: "Bearer", expiresAt: later };
-    case "/api/v1/runs": return { clientRunId: "run_test", serverRunId: "server_test", state: "awaiting_trace" };
+    case "/api/v1/runs": return { clientRunId: "run_01KQ0000000000000000000000", serverRunId: "server_test", state: "awaiting_trace" };
     case "/api/v1/runs/server_test/trace-intents": {
       const { sha256, sizeBytes, contentType } = JSON.parse(body) as { readonly sha256: string; readonly sizeBytes: number; readonly contentType: string };
       return { sha256, sizeBytes, contentType, expiresAt: later, serverRunId: "server_test", uploadUrl: "https://api.slop.cash/trace-upload" };
     }
-    case "/trace-upload": return { clientRunId: "run_test", serverRunId: "server_test", sizeBytes: Buffer.byteLength(trace), state: "trace_uploaded", traceObjectId: `sha256:${traceSha256}`, traceSha256 };
-    case "/api/v1/runs/server_test/finalize": return { clientRunId: "run_test", serverRunId: "server_test", state: "finalized", traceObjectId: `sha256:${traceSha256}`, traceSha256 };
+    case "/trace-upload": return { clientRunId: "run_01KQ0000000000000000000000", serverRunId: "server_test", sizeBytes: Buffer.byteLength(trace), state: "trace_uploaded", traceObjectId: `sha256:${traceSha256}`, traceSha256 };
+    case "/api/v1/runs/server_test/finalize": return { clientRunId: "run_01KQ0000000000000000000000", serverRunId: "server_test", state: "finalized", traceObjectId: `sha256:${traceSha256}`, traceSha256 };
     case "/api/v1/wallet-claims": return claim;
     default: return { enabled: true, source: "github-public-status", verifiedAt: new Date().toISOString() };
   }
@@ -880,9 +880,9 @@ const transportProgram = `
   const receipt = await import(pathToFileURL(join(root, "scripts/run-receipt.mjs")).href);
   const wallet = await import(pathToFileURL(join(root, "scripts/wallet-claim.mjs")).href);
   const fetchImpl = (url, options) => fetch(sourceOrigin + new URL(url).pathname, options);
-  const state = { runId: "run_test", projectId: "test", repositoryId: "test/repo", revision: 1, provider: "test", model: "test", client: "test" };
+  const state = { runId: "run_01KQ0000000000000000000000", projectId: "test", repositoryId: "test/repo", revision: 1, provider: "test", model: "test", client: "test" };
   const actions = {
-    upload: () => receipt.uploadPrivateTrace(state, join(root, "trace.txt"), "1.0.0", { fetchImpl, assertionProvider: async () => assertion, disclosure: () => {} }),
+    upload: () => receipt.uploadPrivateTrace(state, join(root, "trace.txt"), "1.0.0", { fetchImpl, assertionProvider: async () => assertion, disclosure: () => {}, serverRunRecord: join(root, "server-run.json") }),
     register: () => wallet.registerWalletClaim(address, { fetch: fetchImpl, assertionProvider: async () => assertion }),
     identify: () => receipt.slopIdentityAssertion(fetchImpl, async () => {}),
   };

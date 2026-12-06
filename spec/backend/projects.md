@@ -303,6 +303,23 @@ pure def alwaysActiveRequirements(p: Project): bool =
     p.license.terms != UnknownTerms
 ```
 
+### A revision's reward records the named fee rate of its rail
+
+A monthly pool with a vault records the payout fee rate, a monthly pool
+without one the unvaulted pool rate, and an external-prize share the
+external-prize rate. Each rate is the one named in
+[exact asset amounts](../settlement/money.md), never a number of the
+registry's own.
+
+```quint
+import money as M from "../settlement/money"
+type FeeRail = VaultPoolRail | UnvaultedPoolRail | PrizeShareRail
+pure def railFeeBasisPoints(rail: FeeRail): int =
+  if (rail == VaultPoolRail) M::payoutFeeBasisPoints
+  else if (rail == UnvaultedPoolRail) M::unvaultedPoolFeeBasisPoints
+  else M::externalPrizeFeeBasisPoints
+```
+
 ## Story: Maintain a live project with current GitHub authority
 
 ### Owner revisions publish at once against the expected revision

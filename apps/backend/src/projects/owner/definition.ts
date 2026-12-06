@@ -1,7 +1,7 @@
-// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/projects.md, "An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/backlogRule.md, "A catch-up pause keeps a project in rotation for at most fourteen days"; spec/backend/projects.md, "An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts"; spec/backend/projects.md, "An external prize keeps its event window and founder, and its pledge only rises once the event starts"
+// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/projects.md, "An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/backlogRule.md, "A catch-up pause keeps a project in rotation for at most fourteen days"; spec/backend/projects.md, "A revision's reward records the named fee rate of its rail"; spec/backend/projects.md, "An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts"; spec/backend/projects.md, "An external prize keeps its event window and founder, and its pledge only rises once the event starts"
 import { catchUpCanMove, catchUpCanStart } from "../../../gen/backend__backlogRule.ts";
 import { maxCap, minCap } from "../../../gen/backend__intakeCap.ts";
-import { honorSystemValid, maxShareBasisPoints, pledgeWithinLimits, type PrizeTerms, prizeRevisionAccepted } from "../../../gen/backend__projects.ts";
+import { honorSystemValid, maxShareBasisPoints, pledgeWithinLimits, type PrizeTerms, prizeRevisionAccepted, railFeeBasisPoints } from "../../../gen/backend__projects.ts";
 import { githubUserIdFromNodeId } from "../nodeId.ts";
 import { legacyHolder } from "../store/legacy.ts";
 import { readyLabelProblem } from "./readyLabel.ts";
@@ -60,7 +60,6 @@ const hourMs = 3_600_000;
 const maxMonthlyCapMinor = 1_000_000_000_000_000n;
 const maxBaseUnits = (1n << 128n) - 1n;
 const maxSolanaBaseUnits = (1n << 64n) - 1n;
-const escrowPayoutFeeBasisPoints = 200;
 const contributorTemplate = "skills/project-contributor-template";
 const reviewerTemplate = "skills/project-reviewer-template";
 const stewardDisclosure = "Funds go directly to the project wallet. Slop does not hold or recover funds.";
@@ -662,7 +661,7 @@ function validateReward(value: unknown, field: string, { allowLegacyExternalPriz
   if (reward.paymentMode !== "disabled" && reward.paymentMode !== "enabled") fail(`${field}.paymentMode is invalid`);
   text(reward.monthlyCapDisplay, `${field}.monthlyCapDisplay`, { max: 80 });
   timestamp(reward.rewardStartAt, `${field}.rewardStartAt`);
-  const expectedFeeBasisPoints = reward.kind === "external-prize-share" ? 1000 : escrow === undefined ? 100 : escrowPayoutFeeBasisPoints;
+  const expectedFeeBasisPoints = railFeeBasisPoints(reward.kind === "external-prize-share" ? "PrizeShareRail" : escrow === undefined ? "UnvaultedPoolRail" : "VaultPoolRail");
   const legacyExternalPrizeFee = allowLegacyExternalPrizeFee && reward.kind === "external-prize-share" && reward.feeBasisPoints === 100;
   if (reward.cycle !== "calendar-month-utc" || (reward.feeBasisPoints !== expectedFeeBasisPoints && !legacyExternalPrizeFee)) fail(`${field} cycle or fee policy is invalid`);
   if (reward.kind === "monthly-pool") {

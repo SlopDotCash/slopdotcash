@@ -48,7 +48,10 @@ const MAX_REPORT_BYTES = 32 * 1024 * 1024;
 const MAX_TRAJECTORY_BYTES = 8 * 1024 * 1024;
 const MAX_HTTP_RESPONSE_BYTES = 64 * 1024;
 const CLOCK_SKEW_MS = 5 * 60 * 1000;
+const INTAKE_FRESHNESS_MS = 24 * 60 * 60 * 1000;
 const RUN_ID_PATTERN = /^run_[0-9A-HJKMNP-TV-Z]{26}$/u;
+const SERVER_RUN_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/u;
+const TRACE_RUN_STAGES = ["awaiting_trace", "trace_uploaded", "finalized"];
 const SHA_PATTERN = /^[0-9a-f]{64}$/u;
 const IDENTIFIER_PATTERN =
   /^[@~]?[A-Za-z0-9](?:[A-Za-z0-9._:@/+~-]{0,126}[A-Za-z0-9])?$/u;
@@ -1642,6 +1645,29 @@ export function disclosePrivateTrace(trace) {
   );
 }
 
+function readServerRunRecord(path, runId) {
+  if (!existsSync(path)) return null;
+  const stats = lstatSync(path);
+  if (!stats.isFile() || stats.isSymbolicLink() || stats.size > 4096)
+    fail("the local record of this run's Slop server run is unreadable");
+  let value;
+  try {
+    value = JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    // error-policy:J3 a damaged record stops before any server request.
+    fail("the local record of this run's Slop server run is unreadable");
+  }
+  if (
+    !hasExactKeys(value, ["runId", "schemaVersion", "serverRunId", "stage"]) ||
+    value.schemaVersion !== "1" ||
+    value.runId !== runId ||
+    !SERVER_RUN_ID_PATTERN.test(value.serverRunId ?? "") ||
+    !TRACE_RUN_STAGES.includes(value.stage)
+  )
+    fail("the local record of this run's Slop server run is unreadable");
+  return value;
+}
+
 /**
  * Authenticates the contributor through their own GitHub login and creates
  * (or idempotently reads back) one server run for this project. The server
@@ -1712,10 +1738,8 @@ async function authenticatedServerRun(
   );
   if (
     created.clientRunId !== state.runId ||
-    !["awaiting_trace", "trace_uploaded", "finalized"].includes(
-      created.state,
-    ) ||
-    !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/u.test(created.serverRunId ?? "")
+    !TRACE_RUN_STAGES.includes(created.state) ||
+    !SERVER_RUN_ID_PATTERN.test(created.serverRunId ?? "")
   ) {
     fail("trace run creation returned mismatched identity");
   }
@@ -1735,9 +1759,18 @@ export async function uploadPrivateTrace(
     afterIntent,
     attached,
     confirmAttached = false,
+    serverRunRecord,
   } = {},
 ) {
+  if (!RUN_ID_PATTERN.test(state?.runId ?? ""))
+    fail("private trace upload needs an active measured run");
+  declaredIdentity(state.client, "client", "client", 64);
+  declaredIdentity(state.provider, "provider", "provider", 64);
+  declaredIdentity(state.model, "model", "model");
   declaredIdentifier(clientVersion, "--client-version", 128);
+  if (typeof serverRunRecord !== "string")
+    fail("private trace upload needs this run's server run record path");
+  const known = readServerRunRecord(serverRunRecord, state.runId);
   if (!TRACE_TERMS_VERSIONS.has(termsVersion))
     fail("private trace terms version is invalid");
   for (const hook of [beforeFinalize, afterIntent])
@@ -1779,11 +1812,35 @@ export async function uploadPrivateTrace(
       "private request intake is unavailable; private trace upload is blocked",
     );
   }
+  const intakeAge = Date.now() - Date.parse(intake.verifiedAt);
+  if (intakeAge > INTAKE_FRESHNESS_MS || intakeAge < -CLOCK_SKEW_MS) {
+    fail(
+      "private request intake was not verified within the last 24 hours; private trace upload is blocked",
+    );
+  }
   const { authorization, jsonHeaders, created, token } =
     await authenticatedServerRun(state, clientVersion, {
       fetchImpl,
       assertionProvider,
     });
+  if (
+    known !== null &&
+    (created.serverRunId !== known.serverRunId ||
+      TRACE_RUN_STAGES.indexOf(created.state) <
+        TRACE_RUN_STAGES.indexOf(known.stage))
+  ) {
+    fail(
+      `trace run creation returned ${created.serverRunId} at ${created.state}, but this run already reached ${known.serverRunId} at ${known.stage}`,
+    );
+  }
+  const recordStage = (stage) =>
+    writePrivateJson(serverRunRecord, {
+      schemaVersion: "1",
+      runId: state.runId,
+      serverRunId: created.serverRunId,
+      stage,
+    });
+  recordStage(created.state);
   const serverPath = encodeURIComponent(created.serverRunId);
   // The same intent, under the same key, also asks the server to confirm it
   // holds this digest: it refuses a run whose object differs.
@@ -1876,6 +1933,7 @@ export async function uploadPrivateTrace(
     ) {
       fail("trace upload returned mismatched evidence");
     }
+    recordStage("trace_uploaded");
   }
   if (created.state === "trace_uploaded" && confirmAttached)
     checkIntent(await postIntent());
@@ -1907,6 +1965,7 @@ export async function uploadPrivateTrace(
   ) {
     fail("trace finalization returned mismatched evidence");
   }
+  recordStage("finalized");
   return traceUploadEvidence(
     finalized.serverRunId,
     finalized.traceObjectId,
@@ -2020,7 +2079,7 @@ export async function appendPullRequestOpened(
   pullRequestNodeIdOf(pullRequestNodeId);
   if (
     typeof serverRunId !== "string" ||
-    !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/u.test(serverRunId) ||
+    !SERVER_RUN_ID_PATTERN.test(serverRunId) ||
     typeof token !== "string" ||
     token.length < 20 ||
     token.length > 4096
@@ -2972,6 +3031,12 @@ function activeRunState(runId, repositoryRoot) {
   return state;
 }
 
+function serverRunRecordPath(runId) {
+  const sessions = join(configurationRoot(), "sessions");
+  ensureDirectory(sessions);
+  return join(sessions, `${runId}.server-run.json`);
+}
+
 async function traceRun(options) {
   const repositoryRoot = requireRepository(options.repoRoot);
   const state = activeRunState(options.runId, repositoryRoot);
@@ -2979,6 +3044,7 @@ async function traceRun(options) {
     state,
     options.trajectory,
     options.clientVersion,
+    { serverRunRecord: serverRunRecordPath(state.runId) },
   );
   renderResult(
     {
@@ -3408,6 +3474,7 @@ async function sessionRun(options, deps = {}) {
                 contentType: recorded.contentType,
               },
         confirmAttached: true,
+        serverRunRecord: serverRunRecordPath(state.runId),
         disclosure: (trace) =>
           disclose({
             ...trace,
