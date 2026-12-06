@@ -13,6 +13,8 @@ export function refuse(status: number, code: string, message = "") {
   return new Refused({ status, code, message })
 }
 
+const bearerChallenge = 'Bearer realm="slop.cash"'
+
 export const admission = {
   origin: { status: 403, code: "origin_forbidden", message: "Requests must come from this site" },
   mediaType: { status: 415, code: "unsupported_media_type", message: "This request body type is not accepted" },
@@ -24,7 +26,8 @@ export const admission = {
   corsHeaders: { status: 403, code: "headers_not_allowed", message: "These request headers are not allowed" },
   corsMethod: { status: 404, code: "not_found", message: "Not found" },
   unauthenticated: { status: 401, code: "unauthorized", message: "Sign in with GitHub" },
-  bearer: { status: 401, code: "unauthorized", message: "Authentication failed" },
+  bearer: { status: 401, code: "unauthorized", message: "Authentication failed", headers: { "www-authenticate": bearerChallenge } },
+  bearerRejected: { status: 401, code: "unauthorized", message: "Authentication failed", headers: { "www-authenticate": `${bearerChallenge}, error="invalid_token"` } },
   signatureStale: { status: 401, code: "invalid_signature", message: "The signed timestamp is missing or stale" },
   signatureInvalid: { status: 401, code: "invalid_signature", message: "The vetting signature is not valid" },
   signersUnconfigured: { status: 503, code: "vetting_unavailable", message: "The vetting service is not configured" },
@@ -339,7 +342,7 @@ effect function served<E, R>(route: AnyRoute, program: HttpServerResponse.HttpSe
   return withCors(variedByOrigin(response, origins, route.cache), allowedOrigin(origins, request), route.corsCredentials === true)
 }
 
-const bearerToken = /^Bearer (\S+)$/u
+const bearerToken = /^bearer (\S+)$/iu
 
 effect function bearerOf(request: HttpServerRequest.HttpServerRequest) {
   const token = bearerToken.exec(request.headers.authorization ?? "")?.[1]
@@ -347,7 +350,7 @@ effect function bearerOf(request: HttpServerRequest.HttpServerRequest) {
   const bearers = try Effect.serviceOption(Bearers)
   if (Option.isNone(bearers)) return try die(new Error("A bearer route is served without Bearers"))
   return bearers.value.verify(Redacted.make(token)) catch effect (error) => {
-    if (error._tag === "Unauthenticated") throw refusedBy(admission.bearer)
+    if (error._tag === "Unauthenticated") throw refusedBy(admission.bearerRejected)
     throw error
   }
 }
@@ -436,7 +439,7 @@ export function handleRaw<B, A, X extends Access, E, R>(route: Route<B, A, X>, f
 function corsPreflightHeaders(origin: string, route: AnyRoute, allowed: ReadonlyArray<string>) {
   return {
     "access-control-allow-origin": origin,
-    "access-control-allow-methods": route.method,
+    "access-control-allow-methods": route.method === "GET" ? "GET, HEAD" : route.method,
     "access-control-allow-headers": allowed.join(", "),
     vary: "Origin, Access-Control-Request-Method, Access-Control-Request-Headers",
     ...route.corsCredentials === true ? { "access-control-allow-credentials": "true" } : {},
@@ -446,7 +449,8 @@ function corsPreflightHeaders(origin: string, route: AnyRoute, allowed: Readonly
 effect function preflighted(group: ReadonlyArray<AnyRoute>) {
   const request = try HttpServerRequest.HttpServerRequest
   const origin = request.headers.origin
-  const route = group.find((candidate) => candidate.method === request.headers["access-control-request-method"])
+  const method = request.headers["access-control-request-method"]
+  const route = group.find((candidate) => candidate.method === method) ?? group.find((candidate) => method === "HEAD" && candidate.method === "GET")
   const headers = route?.refusalHeaders ?? group[0]?.refusalHeaders
   const fail = (refusal: Refusal) => refusedBy(headers === undefined ? refusal : { ...refusal, headers: { ...headers, ...refusal.headers } })
   if (route === undefined) throw fail(admission.corsMethod)

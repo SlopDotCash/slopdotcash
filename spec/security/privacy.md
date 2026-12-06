@@ -161,7 +161,8 @@ A signed-in member creates, sees or revokes their own key at
 25 November 2026). The key is `slop_sr_` and 43 base64url characters, shown
 once at creation; only its SHA-256 is stored. An account has at most one key
 in use: creating one revokes the old one, and revoking leaves none. A request
-that carries no website session may send `Authorization: Bearer <key>`, and
+that carries no website session may send `Authorization: Bearer <key>` (the
+scheme token is compared case-insensitively, as HTTP requires), and
 it is then read as the key's account only when the method is GET, the path is
 the list or one record of `security-cases` or `security-submissions`, the key
 is in use and the account is not closed. Every other route, every write and

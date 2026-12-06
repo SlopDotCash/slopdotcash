@@ -4,6 +4,8 @@ import { Request as WebRequest, Response as WebResponse } from "miniflare"
 import { CallerLive } from "@repo/backend/caller"
 import type { D1Database, ExecutionContext, Fetcher } from "@repo/platform/bindings"
 import { evmRpc } from "@repo/platform/chain/evm"
+import { RpcMalformed } from "@repo/platform/chain/rpc"
+import { type SignatureStatus, SolanaRpc, base58Encode } from "@repo/platform/chain/solana"
 import { isoAt } from "@repo/platform/clock"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { D1, type Statement, d1, sql } from "@repo/platform/d1"
@@ -14,7 +16,7 @@ import { type Handler, internet } from "@repo/platform/testing/internet"
 import { asFetch } from "@repo/platform/testing/quotes"
 import { area, pages } from "@repo/platform/worker"
 import { Socket } from "effect/socket"
-import { feeOnly, separatePaid } from "../gen/fees__directBountyIncome.ts"
+import { bundledPaid, feeOnly, separatePaid } from "../gen/fees__directBountyIncome.ts"
 import type { Transfer } from "../gen/settlement__directBounty.ts"
 import { feeConversionsPath, reportApi } from "../src/client/report.vibe"
 import { type DirectAward, bookedDirectFees, receivedDirectFees, recognized } from "../src/directIncome/store.vibe"
@@ -98,6 +100,31 @@ function award(caseId: number, fee: Paid, researcher: Paid | undefined, prepared
   }
 }
 
+const bundleSlot = 4242
+const bundleSignature = base58Encode(new Uint8Array(64).fill(7))
+const bundleStatus: SignatureStatus = { slot: bundleSlot, confirmations: undefined, err: false, confirmationStatus: "finalized" }
+
+const solanaTimes = Layer.succeed(SolanaRpc, {
+  genesisHash: () => effect { return "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d" },
+  slot: () => effect { return bundleSlot },
+  blockHeight: () => effect { return bundleSlot },
+  blockhash: () => effect { throw new RpcMalformed({ method: "getLatestBlockhash", issue: "this journey reads no blockhash" }) },
+  blockhashValid: () => effect { return { slot: bundleSlot, value: true } },
+  firstAvailableBlock: () => effect { return 0 },
+  block: () => effect { return undefined },
+  blockTime: (slot) => effect { return slot === bundleSlot ? cutover + 20 : undefined },
+  account: () => effect { return undefined },
+  accounts: () => effect { return { slot: bundleSlot, value: [] } },
+  programAccounts: () => effect { return [] },
+  rentExemption: () => effect { return 0n },
+  signatures: () => effect { return [] },
+  transaction: () => effect { return undefined },
+  signatureStatuses: (signatures) => effect { return signatures.map((signature) => signature === bundleSignature ? bundleStatus : undefined) },
+  feeForMessage: () => effect { return undefined },
+  simulate: () => effect { throw new RpcMalformed({ method: "simulateTransaction", issue: "this journey simulates nothing" }) },
+  sendRaw: () => effect { throw new RpcMalformed({ method: "sendTransaction", issue: "this journey sends nothing" }) },
+})
+
 effect function incomeOf(awards: ReadonlyArray<DirectAward>) {
   const { base } = try Fixture
   const chain = Layer.provide(evmRpc({ urls: Redacted.make([base.url] as ReadonlyArray<string>), chainId: 8453n }), outbound)
@@ -178,7 +205,7 @@ effect function ask(path: string, options: { readonly method?: string; readonly 
   const response = try promise(() => site.fetch(request as unknown as globalThis.Request, { SLOP_DB: db, ASSETS: assets }, context))
   const text = try promise(() => response.text())
   const body: unknown = text === "" ? null : try orDie(Effect.try(() => JSON.parse(text) as unknown))
-  return { status: response.status, cache: response.headers.get("cache-control"), text, body }
+  return { status: response.status, allow: response.headers.get("allow"), cache: response.headers.get("cache-control"), text, body }
 }
 
 interface Binding { readonly name: string; readonly type: string; readonly text?: string; readonly id?: string }
@@ -355,6 +382,21 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
     })
   })
 
+  it.effect('Book a completed Solana direct award fee once its bundle is finalized after activation (spec/fees/directBountyIncome.md, "Booking uses the exact completed journal and both canonical timestamps"; spec/fees/composition.md, "Buyback income is a finalized USDC claim, a finalized conversion output, a booked direct-award fee or a kept submission fee")', () => effect {
+    const { base } = try Fixture
+    const bundle = { ...bundledPaid.feeReceipt, transaction: bundleSignature, height: bundleSlot }
+    const awards: ReadonlyArray<DirectAward> = [{ bounty: { ...bundledPaid, terms: { ...bundledPaid.terms, caseId: 21 }, feeReceipt: bundle, researcherReceipt: bundle }, originalPreparedAt: (cutover - 600) * 1000, aggregateVerifiedAt: (cutover - 540) * 1000 }]
+    const chain = Layer.merge(Layer.provide(evmRpc({ urls: Redacted.make([base.url] as ReadonlyArray<string>), chainId: 8453n }), outbound), solanaTimes)
+    const income = try Effect.provide(recognized("Solana", awards, evmReceiptTime), chain)
+    try same({
+      booked: bookedDirectFees(income.journal, "Solana", "asset", "fees"),
+      cash: receivedDirectFees(income.journal, "Solana", "fees").map((transfer) => [transfer.receipt, transfer.amount]),
+    }, {
+      booked: [{ receipt: bundleSignature, amount: 25n, chainTime: (cutover + 20) * 1000 }],
+      cash: [[bundleSignature, 25n]],
+    })
+  })
+
   it.effect('Observe whether the configured Robinhood RPC can serve finalized state, and qualify it on the expected Worker version against an independent finalized block (spec/fees/buybackRpc.md, "Story: Observe whether the configured Robinhood RPC can serve finalized state"; spec/fees/buybackRpc.md, "Only a live Robinhood buyback recovery tick can report the diagnostic"; spec/fees/buybackRpc.md, "A verified observation binds the exact chain, block and contract read"; spec/fees/buybackRpc.md, "Operator qualification checks the expected Worker and an independent finalized block")', () => scoped(effect {
     const { robinhood, base } = try Fixture
     const { net, fetch } = try robinhoodNet()
@@ -429,6 +471,8 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
     try (try D1).batch(rows.map(seeded))
     try signedUp([admin, member], { joinedAt: "2026-11-01T00:00:00.000Z", tokenOf })
     const posted = try ask(feeConversionsPath, { method: "POST", as: admin })
+    const patched = try ask(feeConversionsPath, { method: "PATCH", as: admin })
+    const options = try ask(feeConversionsPath, { method: "OPTIONS", as: admin })
     const anonymous = try ask(feeConversionsPath)
     const forbidden = try ask(feeConversionsPath, { as: member })
     const report = try ask(feeConversionsPath, { as: admin })
@@ -450,14 +494,18 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
     const [old, , fresh, bridge, buyback, dry, claimLive, claimSent, claimDry] = rows
     if (old === undefined || fresh === undefined || bridge === undefined || buyback === undefined || dry === undefined || claimLive === undefined || claimSent === undefined || claimDry === undefined) return try die(new Error("seed rows missing"))
     try same({
-      posted: [posted.status, posted.body, posted.cache],
+      posted: [posted.status, posted.allow, posted.body, posted.cache],
+      patched: [patched.status, patched.allow, patched.body, patched.cache],
+      options: [options.status, options.allow, options.body, options.cache],
       anonymous: [anonymous.status, anonymous.body, anonymous.cache],
       forbidden: [forbidden.status, forbidden.body, forbidden.cache],
       report: [report.status, report.cache, report.body],
       secret: report.text.includes("SIGNED-SECRET"),
       quote: report.text.includes("PRIVATE-QUOTE"),
     }, {
-      posted: [405, { error: "method_not_allowed" }, "private, no-store"],
+      posted: [405, "GET, HEAD", { error: "method_not_allowed" }, "private, no-store"],
+      patched: [405, "GET, HEAD", { error: "method_not_allowed" }, "private, no-store"],
+      options: [405, "GET, HEAD", { error: "method_not_allowed" }, "private, no-store"],
       anonymous: [401, { error: "unauthorized", message: "Sign in with GitHub" }, "private, no-store"],
       forbidden: [403, { error: "forbidden", message: "Admin access is required" }, "private, no-store"],
       report: [200, "private, no-store", {

@@ -39,6 +39,10 @@ export interface CoverageSource {
   readonly url: string
   readonly acceptedAt: string
   readonly merged: MergedPull | undefined
+  readonly author: Actor | null
+  readonly closedBy?: Actor | null
+  readonly reviews: ReadonlyArray<Review>
+  readonly externalPrize: boolean
 }
 
 export interface AttributionSources {
@@ -463,18 +467,20 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
   const closedRecords: PullRequestRecord[] = []
   const reviewed: ReadonlyArray<ReviewRecord> = work.collections.flatMap((repository) => [...repository.detailed, ...repository.reviewed])
   const evaluated = try evaluatedContributions(collection, firstById(reviewed), mode)
-  const ratifications = try scoreRatifications(firstById([...reviewed, ...collection.valueContextPullRequests.filter((record) => record.mergedAt !== null)]), context, { verifyRunReceipts: true })
+  const assemblyHeld = assemblyHeldIds(collection)
+  const ratifications = try scoreRatifications(firstById([...reviewed, ...collection.valueContextPullRequests.filter((record) => record.mergedAt !== null)]).filter((record) => !assemblyHeld.has(record.id)), context, { verifyRunReceipts: true })
   const detailed = new Set(work.plan.detailEligibleIds)
   const bodies = new Map<string, PullTextSource>()
   const pullSources = new Map<string, ReadonlyMap<string, PullTextSource>>()
   for (const repository of work.collections) {
     const records = new Map<string, ReviewRecord>([...repository.detailed, ...repository.reviewed].map((record) => [record.id, record] as const))
     const externalPrize = prizes.has(repository.target.projectId)
+    const names = [repository.target.id, ...(collection.registry.registered.find((entry) => entry.id.toLowerCase() === repository.target.id.toLowerCase())?.aliases ?? [])]
     for (const outcome of repository.outcomes) {
       if (repositoryOf.has(outcome.id)) continue
       repositoryOf.set(outcome.id, repository.target.id)
       const found = underValuePolicy(outcome.mergedAt) ? decisions.get(outcome.id) : undefined
-      const { assessment, reviewValues } = try assessmentOf(found, { id: outcome.id, repository: repository.target.id, acceptedAt: outcome.mergedAt }, assessmentSourceAt(outcome.mergedAt))
+      const { assessment, reviewValues } = try assessmentOf(found, { id: outcome.id, repositories: names, acceptedAt: outcome.mergedAt }, assessmentSourceAt(outcome.mergedAt))
       if (assessment?.tier === null) throw new AssemblyRefused({ message: decisionMismatch, pullRequestIds: [outcome.id] })
       const evidence = jointCommits.get(outcome.id)
       const record = records.get(outcome.id)
@@ -515,13 +521,12 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
       repositoryOf.set(pull.id, repository.target.id)
       closedRecords.push(pull)
       const found = underValuePolicy(closedAt) ? decisions.get(pull.id) : undefined
-      const { assessment: decision, reviewValues } = try assessmentOf(found, { id: pull.id, repository: repository.target.id, acceptedAt: closedAt }, assessmentSourceAt(closedAt))
+      const { assessment: decision, reviewValues } = try assessmentOf(found, { id: pull.id, repositories: names, acceptedAt: closedAt }, assessmentSourceAt(closedAt))
       const assessment = mode === "historical" && decision?.tier === null ? null : decision
       closed.push({ id: pull.id, number: pull.number, repository: repository.target.id, project: repository.target.projectId, url: pull.url, title: pull.title, closedAt, author: pull.author, closedBy: pull.closedBy ?? null, headRefOid: pull.headRefOid, commits: evidenceCommits(jointCommits.get(pull.id), valueActors), reviews: reviewsOf(pull.reviews, untraced), assessment, reviewValues, externalPrize })
     }
   }
   const contexts: Array<MergedPull | ClosedPull> = []
-  const assemblyHeld = assemblyHeldIds(collection)
   for (const record of firstById(collection.valueContextPullRequests)) {
     if (assemblyHeld.has(record.id)) continue
     const pull = jointPulls.get(record.id)
@@ -543,8 +548,8 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
   const penalties = try publishedPenalties(collection, closedRecords, repositoryOf)
   const ordered = [...merged].sort((left, right) => millisOf(right.mergedAt) - millisOf(left.mergedAt) || right.number - left.number || left.id.localeCompare(right.id))
   const sources: CoverageSource[] = [
-    ...ordered.map((pull) => ({ id: pull.id, repository: pull.repository, number: pull.number, url: pull.url, acceptedAt: pull.mergedAt, merged: pull })),
-    ...closed.map((pull) => ({ id: pull.id, repository: pull.repository, number: pull.number, url: pull.url, acceptedAt: pull.closedAt, merged: undefined })),
+    ...ordered.map((pull) => ({ id: pull.id, repository: pull.repository, number: pull.number, url: pull.url, acceptedAt: pull.mergedAt, merged: pull, author: pull.author, closedBy: null, reviews: pull.reviews, externalPrize: pull.externalPrize })),
+    ...closed.map((pull) => ({ id: pull.id, repository: pull.repository, number: pull.number, url: pull.url, acceptedAt: pull.closedAt, merged: undefined, author: pull.author, closedBy: pull.closedBy ?? null, reviews: pull.reviews, externalPrize: pull.externalPrize })),
   ]
   const facts: ScoringFacts = {
     ...history,

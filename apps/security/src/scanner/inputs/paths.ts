@@ -106,17 +106,20 @@ function exportTarget(value: unknown): string | undefined {
 }
 
 function exported(exports: Readonly<Record<string, unknown>>, subpath: string): string | undefined {
-  const exact = exportTarget(exports[subpath]);
-  if (exact !== undefined) return exact;
-  for (const [key, rawTarget] of Object.entries(exports)) {
+  if (Object.hasOwn(exports, subpath)) return exportTarget(exports[subpath]);
+  const patterns = Object.entries(exports)
+    .filter(([key]) => key.includes("*"))
+    .sort(([left], [right]) => right.indexOf("*") - left.indexOf("*") || right.length - left.length);
+  for (const [key, rawTarget] of patterns) {
     const star = key.indexOf("*");
     const target = exportTarget(rawTarget);
-    if (star < 0 || target === undefined) continue;
     const prefix = key.slice(0, star);
     const suffix = key.slice(star + 1);
     if (subpath.length > prefix.length + suffix.length && subpath.startsWith(prefix) && subpath.endsWith(suffix)) {
+      if (target === undefined) return undefined;
       const middle = subpath.slice(prefix.length, subpath.length - suffix.length);
-      if (!middle.includes("/")) return target.replace("*", middle);
+      if (middle.split("/").some((part) => part === "" || part === "." || part === "..")) return undefined;
+      return target.replaceAll("*", () => middle);
     }
   }
   return undefined;

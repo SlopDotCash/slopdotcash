@@ -63,7 +63,7 @@ export effect function verifyPagesManifest(site: string) {
 }
 
 export function liveDataPath(path: string): boolean {
-  return path.startsWith("data/")
+  return path.startsWith("data/") || path === ".well-known/agent-skills/index.json"
 }
 
 export effect function bundleSite(bundle: string) {

@@ -1,6 +1,7 @@
-// spec/slopbot/readyLabel.md, "A changed file is protected when it is deleted, on a default or owner path, or has no text diff"; spec/slopbot/readyLabel.md, "The decision takes the first failing condition, and only a running review or unsettled mergeability is pending"
+// spec/slopbot/readyLabel.md, "A changed file is protected when it is deleted, on a default or owner path, or has no text diff"; spec/slopbot/readyLabel.md, "The decision takes the first failing condition, and only a running review or unsettled mergeability is pending"; spec/slopbot/review.md, "Each item carries one Slopbot review comment, found again only through the App's own actor, and echoed text is neutralized"
 import type { ReadyLabelConfig } from "../../gen/backend__readyLabelSettings.ts";
 import { type ChangedFile, type FileChange, type ReadyReason, largeDeletionLines, readyLabelName, readyLineMarker } from "../../gen/slopbot__readyLabel.ts";
+import { neutralize } from "../publish/text.ts";
 
 const ci = "CI or GitHub settings";
 const dependencies = "a dependency manifest or lockfile";
@@ -168,11 +169,18 @@ export function changedFileOf(file: GitHubFile, ownerPatterns: ReadonlyArray<str
   };
 }
 
+const lineBreaking = /[\p{Cc}\u2028\u2029]/gu;
+
+/** @throws {never} */
+function shown(path: string): string {
+  return neutralize(path.replace(lineBreaking, " "));
+}
+
 function fileReason(file: GitHubFile, ownerPatterns: ReadonlyArray<string>): string | null {
-  if (file.status === "removed") return `${deleted} (${file.filename})`;
+  if (file.status === "removed") return `${deleted} (${shown(file.filename)})`;
   const found = pathsOf(file).map((path) => [path, protectedPathReason(path, ownerPatterns)] as const).find(([, reason]) => reason !== null);
-  if (found !== undefined) return `${found[1]} (${found[0]})`;
-  return typeof file.patch !== "string" && !pureRename(file) ? `${binary} (${file.filename})` : null;
+  if (found !== undefined) return `${found[1]} (${shown(found[0])})`;
+  return typeof file.patch !== "string" && !pureRename(file) ? `${binary} (${shown(file.filename)})` : null;
 }
 
 /** @throws {never} */

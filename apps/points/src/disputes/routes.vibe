@@ -1,7 +1,7 @@
 // spec/points/disputes.md, "Only the recipient of the current revision files, and a repeated filing returns the first"; spec/points/disputes.md, "Triage runs under an expiring lease, a saved draft is reused, and every outcome escalates"; spec/points/disputes.md, "Only a moderator other than the recipient reads and decides an escalated dispute, once, with a reason"; spec/points/journal.md, "Undecided policy is refused: an upheld dispute appends no correction"
 import { pointsAnswer } from "@repo/backend/points"
 import { databaseTemporarilyUnavailable, rows, sql } from "@repo/platform/d1"
-import { type Actor, Caller, bytesBody, handleRaw, json } from "@repo/platform/http"
+import { type Actor, Caller, bytesBody, handleRaw, json, methodNotAllowed, sameOriginWrite } from "@repo/platform/http"
 import { Roles } from "@repo/platform/roles"
 import { later } from "@repo/platform/worker"
 import { type DecisionResult, type Dispute, type FileResult, decisionResult, fileResult, mayRead } from "../../gen/points__disputes.effect.vibe"
@@ -72,6 +72,15 @@ effect function signedIn() {
     if (error._tag === "ActorChanged" || error._tag === "Refused") return "changed" as const
     throw error
   }
+}
+
+effect function otherMethod() {
+  const request = try HttpServerRequest.HttpServerRequest
+  const write = request.method !== "GET" && request.method !== "HEAD" && request.method !== "OPTIONS"
+  if (write && !(try sameOriginWrite())) return refused(getPointsDisputes.otherMethods.originForbidden)
+  const signed = (try Caller).current() catch () => undefined
+  if (signed === undefined) return refused(getPointsDisputes.notSignedIn)
+  return refused(postPointsDisputesByKey.otherMethods.methodNotAllowedPrivateNoStore)
 }
 
 effect function asMember<E, R>(refusals: { readonly notSignedIn: Row; readonly accountChanged: Row; readonly internalError: Row }, handler: (actor: Actor) => HttpServerResponse.HttpServerResponse!E!R) {
@@ -238,4 +247,6 @@ export const disputeRoutes = Layer.mergeAll(
     const appealKey = keyOf(input.params) catch () => ""
     return try answered(appealKey, actor)
   }))),
+  methodNotAllowed([pointsDisputes, fileDispute], otherMethod()),
+  methodNotAllowed([pointsDispute, answerDispute], otherMethod()),
 )

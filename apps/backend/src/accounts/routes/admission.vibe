@@ -93,7 +93,7 @@ export effect function pointsOrigin() {
   const { browserOrigins } = try AccountSettings
   const forbidden = bare(postPointsJoin.originForbiddenNoStore)
   if (!browserOrigins.has(new URL(request.originalUrl).origin)) return forbidden
-  if (request.method !== "GET" && (request.method !== "POST" || !(try sameOriginWrite()))) return forbidden
+  if (request.method !== "GET" && request.method !== "HEAD" && (request.method !== "POST" || !(try sameOriginWrite()))) return forbidden
   return undefined
 }
 

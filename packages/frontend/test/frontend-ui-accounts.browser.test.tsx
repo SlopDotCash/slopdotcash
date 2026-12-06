@@ -568,3 +568,28 @@ describe("Link a Tangled account to a member", () => {
     expect(await linksOf(users.kai.id)).toEqual([]);
   });
 });
+
+// spec/frontend/referralSettings.md, "Story: Keep the referral claim surface absent while referrals are deferred"
+describe("Keep the referral claim surface absent", () => {
+  // spec/frontend/referralSettings.md, "The claim surface renders only for an enabled program whose posting is activated"
+  it("no referral section unless enabled", async () => {
+    const referrals = named("heading", "Referral rewards");
+    await signIn(users.ada.login, "/account");
+    await site.hold("GET", "/api/v1/referrals/me");
+    await site.open("/earnings");
+    await shown(named("heading", "Payouts", { level: 1 })).toMatchObject({ visible: true });
+    await shown({ text: "No awards yet" }).toMatchObject({ visible: true });
+    await shown(referrals).toMatchObject({ count: 0 });
+    await site.release("GET", "/api/v1/referrals/me");
+    await expect.poll(async () => (await site.sent()).some((sent) => sent.path === "/api/v1/referrals/me")).toBe(true);
+    await shown(referrals).toMatchObject({ count: 0 });
+
+    await site.allow("^console Failed to load resource: the server responded with a status of 503", "^503 GET /api/v1/referrals/me$");
+    await site.fail("GET", "/api/v1/referrals/me", 503, { error: "unavailable" });
+    await site.open("/earnings");
+    await shown({ text: "No awards yet" }).toMatchObject({ visible: true });
+    await expect.poll(async () => (await site.sent()).filter((sent) => sent.path === "/api/v1/referrals/me").length).toBeGreaterThan(1);
+    await shown(referrals).toMatchObject({ count: 0 });
+    await shown({ text: "Referral rewards could not be loaded. Retry." }).toMatchObject({ count: 0 });
+  });
+});

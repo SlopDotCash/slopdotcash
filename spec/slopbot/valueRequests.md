@@ -42,7 +42,15 @@ lease end, each through its own order and at most twice the run's limit,
 then one indexed read of the claim state of just the pull requests those
 requests belong to, which tells live claims, pull requests already started,
 backing off or parked. It claims down that list, one request per pull
-request, skipping a request whose claim is refused; it never reads per
+request, skipping a request whose claim is refused. When a full read of one
+order leaves fewer requests that can be claimed than the run's limit,
+because the others are held back or their pull request holds a live claim,
+the run reads on in that order from the last request it read, with the
+claim state of the pull requests it has not seen yet, until it has the run's
+limit of requests that can be claimed, the order ends or the run's four
+minutes have passed. Every such read starts after the last request of the
+one before, so it ends. Held requests at the head of an order therefore
+never hide the requests behind them that can be claimed. It never reads per
 claim, and no read scans the requests once per row (operator decision,
 2 December 2026: on 2 December one read took 1.3 seconds over 1.1 million
 rows, and reading again for every claim overloaded the database for every
@@ -204,6 +212,57 @@ pure def lawExpiredClaimsGoFirst(runClaims: int): bool = pickFor(true, runClaims
 pure def lawNeverStartedHasNoStartedSibling(v: ValueRequests, deliveryId: int): bool =
   neverStarted(v, deliveryOf(v, deliveryId)) implies
     v.deliveries.every(o => not(samePull(o.key, deliveryOf(v, deliveryId).key)) or o.state == Unread)
+```
+
+### A run claims for an installation only within its remaining GitHub allowance
+
+Every value job reads GitHub with the token of the installation its request
+names, and GitHub counts those reads against that installation's hourly
+allowance, which Slopbot's reviews and label checks share. Before it claims,
+a run asks GitHub once per installation in its due list for the allowance
+that is left, a read GitHub does not count, and keeps the answer with its
+time. It claims for an installation at most the requests that fit above a
+reserve of 1,000 requests, counting 100 requests a claim, on both the REST
+and the GraphQL allowance. An installation with no room is paused until the
+exhausted allowance resets, and a job that GitHub refuses for the rate limit
+pauses its installation the same way, to the reset time GitHub names; a
+pause lasts at least a minute and at most sixty-five minutes. While an
+installation is paused, a run leaves its new and waiting requests out of the
+due reads, so they neither take a claim nor hide the other installations'
+due requests behind them. An expired claim stays in the reads and is skipped
+inside the run. An allowance that cannot be read limits nothing: the job's
+own refusal then pauses the installation. So that one installation's backlog
+cannot take a whole run, a run first gives each installation at most ten
+claims and hands out what is left only when no other request can be picked.
+None of this changes which requests are due, their outcomes or their retry
+times; it only decides which due requests a run leaves for a later run.
+Operator decision, 5 December 2026: on 5 December 4,347 pull requests
+waited on a rate limit, and between 12:00 and 23:00 UTC three installations
+had about 4,400 deliveries refused for it while 107 of their pull requests
+were assessed, because a run kept claiming for an installation whose
+allowance was already spent.
+
+```quint
+pure val allowanceReserve = 1000
+pure val claimCost = 100
+pure val installationShare = 10
+pure val pauseFloorSeconds = 60
+pure val pauseCeilSeconds = 3900
+pure def claimsWithin(remaining: int): int =
+  if (remaining <= allowanceReserve) 0 else (remaining - allowanceReserve) / claimCost
+pure def claimsAllowed(core: int, graphql: int): int =
+  if (claimsWithin(core) < claimsWithin(graphql)) claimsWithin(core) else claimsWithin(graphql)
+pure def pauseUntil(now: int, resetAt: int): int =
+  if (resetAt < now + pauseFloorSeconds) now + pauseFloorSeconds
+  else if (resetAt > now + pauseCeilSeconds) now + pauseCeilSeconds else resetAt
+pure def lawReserveIsNeverClaimed(core: int, graphql: int): bool =
+  (core <= allowanceReserve or graphql <= allowanceReserve) implies claimsAllowed(core, graphql) == 0
+pure def lawClaimsFitTheAllowance(core: int, graphql: int): bool =
+  claimsAllowed(core, graphql) > 0 implies
+    (claimsAllowed(core, graphql) * claimCost <= core - allowanceReserve
+      and claimsAllowed(core, graphql) * claimCost <= graphql - allowanceReserve)
+pure def lawPauseIsBounded(now: int, resetAt: int): bool =
+  pauseUntil(now, resetAt) >= now + pauseFloorSeconds and pauseUntil(now, resetAt) <= now + pauseCeilSeconds
 ```
 
 ## Story: Decide one fixed outcome from current evidence

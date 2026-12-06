@@ -433,8 +433,12 @@ effect function pledgeWrites(scope: SnapshotScope, before: Snapshots, accepted: 
   const block = amountText(observation.block)
   const observedAt = try isoAt(observation.observedAt * 1000)
   const stored = sql`SELECT 1 FROM vault_snapshots WHERE project_id = ${scope.projectId} AND network = ${network} AND vault = ${observation.identity.vault} AND block_number = ${block} AND observed_at = ${observedAt}`
+  const pledgeRead = deployment(accepted, "Ordinary").observation.monthPledges
+  const pledgeBlock = pledgeRead.tag === "PledgesRead" ? amountText(pledgeRead.block) : undefined
   const statements: Statement[] = [
-    sql`UPDATE vault_snapshots SET open_pledged_gross = ${accepted.openPledged.supported ? amountText(accepted.openPledged.amount) : null} WHERE project_id = ${scope.projectId} AND network = ${network} AND vault = ${observation.identity.vault} AND block_number = ${block} AND observed_at = ${observedAt}`,
+    pledgeBlock === undefined
+      ? sql`UPDATE vault_snapshots SET open_pledged_gross = ${accepted.openPledged.supported ? amountText(accepted.openPledged.amount) : null} WHERE project_id = ${scope.projectId} AND network = ${network} AND vault = ${observation.identity.vault} AND block_number = ${block} AND observed_at = ${observedAt}`
+      : sql`UPDATE vault_snapshots SET open_pledged_gross = ${accepted.openPledged.supported ? amountText(accepted.openPledged.amount) : null} WHERE project_id = ${scope.projectId} AND network = ${network} AND vault = ${observation.identity.vault} AND block_number = ${block} AND observed_at = ${observedAt} AND NOT EXISTS (SELECT 1 FROM vault_month_pledges WHERE project_id = ${scope.projectId} AND network = ${network} AND vault = ${observation.identity.vault} AND CAST(block_number AS INTEGER) > CAST(${pledgeBlock} AS INTEGER))`,
   ]
   for (const pledge of accepted.pledges.filter((candidate) => !before.pledges.some((existing) => samePledgeRow(existing, candidate)))) {
     const pledgeNetwork = try networkOf(pledge.network)

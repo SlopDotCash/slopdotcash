@@ -1,7 +1,12 @@
 import { assert, it } from "@effect/vitest"
 import type { ValueInputsRead } from "@repo/ports/points"
 import { AssemblyRefused, type Collection } from "../src/collect/run/pipeline.vibe"
-import { assemblyHoldLimitation, assembleHolding, assemblyHoldsOf, maxAssemblyHolds } from "../src/score/assemble/holds.vibe"
+import type { ReviewRecord } from "../src/collect/merged/hydrate.vibe"
+import { importStatements } from "../src/publication/import.vibe"
+import { assemblyHeldIds, assemblyHoldLimitation, assembleHolding, assemblyHoldsOf, maxAssemblyHolds } from "../src/score/assemble/holds.vibe"
+import type { AttributionContext } from "../src/score/attribution/markers.vibe"
+import { scoreRatifications } from "../src/score/attribution/ratifications.vibe"
+import { webCrypto } from "@repo/platform/crypto"
 import type { CoverageSource } from "../src/score/assemble/inputs.vibe"
 import { FactsRefused } from "../src/score/facts.vibe"
 
@@ -57,9 +62,9 @@ it.effect('Assembly holds a named pull request and its joint partners, then fini
     joint: last?.value.jointValueDecisions.map((row) => row.sourceId),
     untouched: collection.value.attributionHolds.length,
     listed: assemblyHoldsOf([...(last?.value.attributionHolds ?? []), { sourceId: "PR_2", limitations: ["evidence"] }], [
-      { id: "PR_4", repository: "SlopDotCash/slop", number: 4, url: url(4), acceptedAt: "2026-11-30T23:00:00.000Z", merged: undefined },
-      { id: "PR_1", repository: "SlopDotCash/slop", number: 1, url: url(1), acceptedAt: "2026-11-20T00:00:00.000Z", merged: undefined },
-      { id: "PR_2", repository: "SlopDotCash/slop", number: 2, url: url(2), acceptedAt: "2026-11-21T00:00:00.000Z", merged: undefined },
+      { id: "PR_4", repository: "SlopDotCash/slop", number: 4, url: url(4), acceptedAt: "2026-11-30T23:00:00.000Z", merged: undefined, author: null, reviews: [], externalPrize: false },
+      { id: "PR_1", repository: "SlopDotCash/slop", number: 1, url: url(1), acceptedAt: "2026-11-20T00:00:00.000Z", merged: undefined, author: null, reviews: [], externalPrize: false },
+      { id: "PR_2", repository: "SlopDotCash/slop", number: 2, url: url(2), acceptedAt: "2026-11-21T00:00:00.000Z", merged: undefined, author: null, reviews: [], externalPrize: false },
     ] satisfies ReadonlyArray<CoverageSource>),
   }, {
     result: "snapshot",
@@ -100,4 +105,139 @@ it.effect('A refusal that lists its pull requests outside its text holds them to
   }
   const result = try assembleHolding(collection, run)
   try Effect.try(() => assert.deepStrictEqual({ result, holds: seen.at(-1)?.value.attributionHolds.map((hold) => hold.sourceId) }, { result: "snapshot", holds: ["PR_3", "PR_4"] }))
+})
+
+it.effect('A ratification record that stops assembly is held instead of ending assembly (spec/points/window.md, "A pull request that stops assembly is held for the run, at most twenty of them")', () => effect {
+  const headSha = "a".repeat(40)
+  const record = JSON.stringify({
+    schemaVersion: "1",
+    ruleVersion: "slop-score-v2",
+    projectId: "widgets",
+    pullRequestNodeId: "PR_1",
+    headSha,
+    workUnitId: "wu_fixture",
+    tier: "micro",
+    scoreThirds: 2,
+    proposalReviewNodeIds: [],
+    coRatifierNodeIds: [],
+    reason: "Fixture ratification.",
+    supersedes: null,
+  })
+  const ratified = {
+    id: "PR_1",
+    number: 1,
+    title: "Fixture",
+    url: "https://github.com/ada/widgets/pull/1",
+    body: "",
+    createdAt: "2026-12-01T00:00:00.000Z",
+    updatedAt: "2026-12-01T00:00:00.000Z",
+    lastEditedAt: null,
+    editor: null,
+    mergedAt: "2026-12-01T00:00:00.000Z",
+    headRefOid: headSha,
+    author: { id: "U_contributor", login: "contributor", kind: "User" },
+    comments: [{
+      id: "IC_1",
+      artifactId: "PR_1",
+      kind: "comment",
+      body: "```slop-score\n" + record + "\n```",
+      url: "https://github.com/ada/widgets/pull/1#issuecomment-1",
+      createdAt: "2026-12-01T00:00:00.000Z",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+      author: { id: "U_maintainer", login: "maintainer", kind: "User" },
+      authorAssociation: "MEMBER",
+    }],
+    reviews: [],
+  } as unknown as ReviewRecord
+  const outside = {
+    id: "PR_2",
+    number: 2,
+    title: "Fixture",
+    url: "https://github.com/ada/other/pull/2",
+    body: "",
+    createdAt: "2026-12-01T00:00:00.000Z",
+    updatedAt: "2026-12-01T00:00:00.000Z",
+    lastEditedAt: null,
+    editor: null,
+    mergedAt: "2026-12-01T00:00:00.000Z",
+    headRefOid: headSha,
+    author: { id: "U_contributor", login: "contributor", kind: "User" },
+    comments: [],
+    reviews: [],
+  } as unknown as ReviewRecord
+  const context = {
+    registry: { byId: new Map([["ada/widgets", { id: "ada/widgets", projectId: "widgets", githubUrl: "https://github.com/ada/widgets" }]]), projectIds: ["widgets"] },
+    policies: new Map(),
+    finalizedTraces: {},
+  } as unknown as AttributionContext
+  const seen: Collection[] = []
+  const run = (held: Collection) => effect {
+    seen.push(held)
+    const heldIds = assemblyHeldIds(held)
+    provide webCrypto {
+      try scoreRatifications([ratified, outside].filter((pull) => !heldIds.has(pull.id)), context, { verifyRunReceipts: true })
+    }
+    return "snapshot"
+  }
+  const exit = try Effect.exit(assembleHolding(collection, run))
+  try Effect.try(() => assert.deepStrictEqual({
+    assembled: Exit.isSuccess(exit),
+    runs: seen.length,
+    holds: seen.at(-1)?.value.attributionHolds.map((hold) => hold.sourceId),
+  }, { assembled: true, runs: 3, holds: ["PR_1", "PR_2"] }))
+})
+
+it.effect('A held pull request is listed with the month its qualifying review counts in, not only its merge month (spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch")', () => effect {
+  const reviewer = { id: "U_reviewer", login: "reviewer", avatarUrl: "", url: "", kind: "User" }
+  const author = { id: "U_author", login: "author", avatarUrl: "", url: "", kind: "User" }
+  const listedHolds = assemblyHoldsOf([{ sourceId: "PR_7", limitations: [assemblyHoldLimitation] }], [
+    {
+      id: "PR_7",
+      repository: "SlopDotCash/slop",
+      number: 7,
+      url: url(7),
+      acceptedAt: "2026-12-01T01:00:00.000Z",
+      merged: undefined,
+      reviews: [{ id: "PRR_1", url: url(7), author: reviewer, state: "CHANGES_REQUESTED", submittedAt: "2026-11-30T23:00:00.000Z", body: "This change drops the retry bound the spec requires here.", inlineCommentCount: 1, commitId: null, traceUpload: false }],
+      author,
+      externalPrize: false,
+    } as unknown as CoverageSource,
+  ])
+  try Effect.try(() => assert.deepStrictEqual(listedHolds, [
+    { pullRequestId: "PR_7", repository: "SlopDotCash/slop", occurredAt: "2026-11-30T23:00:00.000Z" },
+    { pullRequestId: "PR_7", repository: "SlopDotCash/slop", occurredAt: "2026-12-01T01:00:00.000Z" },
+  ]))
+})
+
+it.effect('A held pull request closed by its own author is listed only with its close month, because its reviews credit nothing (spec/points/reviews.md, "A pull request closed by its own author credits no review")', () => effect {
+  const reviewer = { id: "U_reviewer", login: "reviewer", avatarUrl: "", url: "", kind: "User" }
+  const author = { id: "U_author", login: "author", avatarUrl: "", url: "", kind: "User" }
+  const listedHolds = assemblyHoldsOf([{ sourceId: "PR_8", limitations: [assemblyHoldLimitation] }], [
+    {
+      id: "PR_8",
+      repository: "SlopDotCash/slop",
+      number: 8,
+      url: url(8),
+      acceptedAt: "2026-12-01T01:00:00.000Z",
+      merged: undefined,
+      reviews: [{ id: "PRR_2", url: url(8), author: reviewer, state: "CHANGES_REQUESTED", submittedAt: "2026-11-30T23:00:00.000Z", body: "This change drops the retry bound the spec requires here.", inlineCommentCount: 1, commitId: null, traceUpload: false }],
+      author,
+      closedBy: author,
+      externalPrize: false,
+    } as unknown as CoverageSource,
+  ])
+  try Effect.try(() => assert.deepStrictEqual(listedHolds, [
+    { pullRequestId: "PR_8", repository: "SlopDotCash/slop", occurredAt: "2026-12-01T01:00:00.000Z" },
+  ]))
+})
+
+it.effect('The import stores held pull requests in statements within the D1 parameter cap (spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch")', () => effect {
+  const holds = Array.from({ length: 40 }, (_, index) => ({ pullRequestId: `PR_${index + 1}`, repository: "SlopDotCash/slop", occurredAt: "2026-11-30T23:00:00.000Z" }))
+  const statements = importStatements("digest", { schemaVersion: "", ruleVersion: "", generatedAt: "2026-12-05T00:00:00.000Z", coverage: [], revisions: [] }, holds)
+  const held = statements.filter((statement) => statement.text.includes("points_assembly_holds"))
+  try Effect.try(() => assert.deepStrictEqual({
+    statements: held.length,
+    withinCap: held.every((statement) => statement.params.length <= 90),
+    stored: held.flatMap((statement) => statement.params).filter((param) => typeof param === "string" && param.startsWith("PR_")).length,
+  }, { statements: 2, withinCap: true, stored: 40 }))
 })

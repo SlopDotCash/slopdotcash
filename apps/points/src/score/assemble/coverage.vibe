@@ -35,8 +35,8 @@ export effect function valueCoverage(inputs: AssemblyInputs, scoring: ScoredSnap
     const implementationHeld = scoring.implementationHeld.has(source.id)
     const revert = scoring.reverts.get(source.id)
     const fixedBy = scoring.laterFixedBy.get(source.id)
-    const status = unavailable ? "unresolved"
-      : revert !== undefined ? revert.kind
+    const status = revert !== undefined ? revert.kind
+      : unavailable ? "unresolved"
       : attributionHeld || (!legacy && implementationHeld) ? "incomplete"
       : inputs.ratified.has(source.id) ? "human-ratified"
       : legacy ? "legacy-policy"
@@ -49,7 +49,7 @@ export effect function valueCoverage(inputs: AssemblyInputs, scoring: ScoredSnap
       repository: source.repository,
       pullRequestNumber: source.number,
       status,
-      recordDigest: (attributionHeld || implementationHeld || revert !== undefined) && !unavailable ? null : latest,
+      recordDigest: revert !== undefined || ((attributionHeld || implementationHeld) && !unavailable) ? null : latest,
       ...(scoring.standaloneReview.has(source.id) && latest !== null ? { reviewAssessmentDigest: latest } : {}),
       ...(verified === undefined ? {} : { verifiedImplementationActorNodeIds: verified }),
       ...(implementationAllocation === undefined ? {} : { implementationAllocation }),

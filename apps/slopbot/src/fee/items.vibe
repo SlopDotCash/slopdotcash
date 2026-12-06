@@ -121,6 +121,27 @@ export effect function reopenKeptFee(appealKey: string, at: string) {
   return (cleared[0]?.changes ?? 0) === 1
 }
 
+export effect function reopenKeptOnMerge(pull: FeePull, at: string) {
+  const db = try D1
+  const cleared = try db.batch([
+    sql`UPDATE submission_fee_items SET outcome = NULL, outcome_at = NULL
+      WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.pullNumber}
+        AND outcome = 'kept_due' AND paid_at IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM (SELECT network, deposits, state FROM submission_fee_sends
+            UNION ALL SELECT network, deposits, state FROM submission_fee_solana_sends) s, json_each(s.deposits) e
+          WHERE s.network = submission_fee_items.paid_network
+            AND s.state IN ('submitted', 'unknown', 'finalized')
+            AND json_extract(e.value, '$.id') = submission_fee_items.paid_deposit_id)`,
+    sql`UPDATE slopbot_fee_gates SET next_check_at = ${at}
+      WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.pullNumber}
+        AND EXISTS (SELECT 1 FROM submission_fee_items i
+          WHERE i.repository_id = ${pull.repositoryId} AND i.pull_number = ${pull.pullNumber}
+            AND i.outcome IS NULL AND i.paid_at IS NOT NULL)`,
+  ])
+  return (cleared[0]?.changes ?? 0) === 1
+}
+
 function markPaid(deposit: FeeDeposit, pull: FeePull, at: string) {
   return sql`UPDATE submission_fee_items
       SET paid_at = COALESCE(paid_at, ${at}), paid_network = ${deposit.network}, paid_deposit_id = ${deposit.depositId}

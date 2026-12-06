@@ -3,7 +3,7 @@ import { isoAt, millisOf } from "@repo/platform/clock"
 import { recoverDigest } from "@repo/platform/chain/evm"
 import { RowMismatch, type Statement, decoded, first, sql } from "@repo/platform/d1"
 import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
-import { type Attempt, type ChainFamily, type ChainView, type CommitPhase, type Commitment, type Event, type FundedMonth, type LegacyAuthorization, type NotAState, type RefusalReason, type SigningFacts, apply, authorize, canAuthorize, decodeState, initial, noLegacy, windowClosesAt, windowOpensAt } from "../../gen/settlement__monthlyCommitment.effect.vibe"
+import { type Attempt, type ChainFamily, type ChainView, type CommitPhase, type Commitment, type Event, type FundedMonth, type LegacyAuthorization, type NotAState, type RefusalReason, type SigningFacts, apply, authorize, canAuthorize, canRetainLegacy, decodeState, initial, noLegacy, windowClosesAt, windowOpensAt } from "../../gen/settlement__monthlyCommitment.effect.vibe"
 import { runConsent } from "../../gen/settlement__monthPledges.effect.vibe"
 import { parseBaseUnits } from "../kernels/amounts.ts"
 import { type Period, formatPeriod } from "../kernels/calendar.ts"
@@ -167,9 +167,12 @@ effect function stateOf(key: JournalKey, rows: JournalRows, context: JournalCont
   if (rows.first !== undefined) {
     const first = try authorizationOf(rows.first.authorization)
     if (context.family === "SolanaV3") attempts.push(try attemptOf(observed?.attemptIds?.get(first.plan.allocationRoot) ?? 1, first, rows.first.published_at, context))
-    else if (first.plan.evmReservation === undefined) legacy = { root: first.plan.allocationRoot, snapshotDigest: rows.first.snapshot_sha256, wholeGross: try units(first.plan.totalGrossBase), leafCount: first.plan.entries.length, signer: signerOf(first, context) }
+    else if (first.plan.evmReservation === undefined) {
+      const candidate = { root: first.plan.allocationRoot, snapshotDigest: rows.first.snapshot_sha256, wholeGross: try units(first.plan.totalGrossBase), leafCount: first.plan.entries.length, signer: signerOf(first, context) }
+      if (canRetainLegacy(authorized, candidate)) legacy = candidate
+    }
   }
-  if (legacy.root === "" && observed?.legacy !== undefined) legacy = observed.legacy
+  if (legacy.root === "" && observed?.legacy !== undefined && canRetainLegacy(authorized, observed.legacy)) legacy = observed.legacy
   if (context.family === "EvmV2") {
     for (const [index, row] of rows.attempts.entries()) {
       const parsed = try authorizationOf(row.authorization)

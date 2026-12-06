@@ -21,10 +21,10 @@
   ],
   "files": {
     ".gitattributes": "89becada47ee5b34de41abf68548072164432a5c0161d813b405146ee2c0e7b8",
-    "apps/app/public/404.html": "ea02fdcba314883a0570dd55550159e4ba11011ab22e19fd7ce41c927d78718f",
+    "apps/app/public/404.html": "a56f3a0f9c8f41a636a3b87d064713d2e61db3725cd9956ecce16e767feb06ab",
     "apps/app/public/_headers": "46d4e2fb4115b2012e2a47841d8030db847d3a3e242756d1c044ccda30452918",
-    "apps/app/public/_redirects": "7ccadcce961189fa4af81786b50e7945a3bd2f79e8fc773225d38624a2aace72",
-    "apps/app/public/_routes.json": "6fda1808086c5314d108f9cd3fb3f72f0c2673ee20ae4cd2f89c543912950a0f",
+    "apps/app/public/_redirects": "aa0d82ec470b2616392cace05fe51e1bb4ea654e473105ba00a67b92657a7b48",
+    "apps/app/public/_routes.json": "1f89f481548a64afb86c1487a5ee35937c9afef7f0d31df2b12b5e7adbaf8961",
     "apps/app/public/contributor-allocation.json": "741e037035f774e0f48c2a6e932224eb2d18060f480ec853cc29ac4cfeffb747",
     "apps/app/public/og-slop-cash-sponsors.png": "9ddca47011f5debdf4a3a5d60c91a2a127754d8c4f4e25399f0651378518841a",
     "apps/app/public/og-slop-cash.png": "2302cf48c283aa9d6c2f85fcde288264a7c568fdf400dc01a43a5484a773998a",

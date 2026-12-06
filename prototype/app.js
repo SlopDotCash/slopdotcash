@@ -1263,11 +1263,12 @@
             : state.dataMode === "empty"
             ? '<p class="muted-text">No traces yet</p>'
             : '<p class="muted-text" style="margin:0;font-size:12px">Your traces (' + DATA.traces.length + ") · qualifying " + eligibleCount + "</p>" +
-              '<div class="table-wrap"><table class="data-table"><thead><tr><th>Project</th><th>Model</th><th>Terms</th><th>Finalized</th><th>Status</th></tr></thead><tbody>' +
+              '<div class="table-wrap"><table class="data-table"><thead><tr><th>Project</th><th>Model</th><th>Terms</th><th>Finalized</th><th>Pull request</th><th>Status</th></tr></thead><tbody>' +
               traces
                 .map(function (t) {
                   return (
                     "<tr><td>" + esc(t.projectId) + '</td><td class="mono" style="font-size:12px">' + esc(t.provider + "/" + t.model) + '</td><td class="muted-text">' + esc(t.termsVersion) + '</td><td class="muted-text">' + esc(t.finalizedAt) + "</td>" +
+                    '<td><a href="#" class="text-link">' + esc(t.pullRequest) + "</a></td>" +
                     '<td><span class="chip ' + (t.doubling === "eligible" ? "chip-ok" : "") + '">' + esc(t.label) + "</span></td></tr>"
                   );
                 })

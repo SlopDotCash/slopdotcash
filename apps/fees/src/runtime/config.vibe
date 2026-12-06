@@ -25,7 +25,6 @@ export interface BridgeNativeFee { readonly network: Network; readonly maximum: 
 export interface BuybackLimits {
   readonly startAt: number
   readonly shareBps: bigint
-  readonly burnBps: bigint
   readonly minBridgeMicro: bigint
   readonly maxBridgeCostBps: bigint
   readonly maxBridgeNativeFee: ReadonlyArray<BridgeNativeFee>
@@ -214,7 +213,6 @@ effect function buybackLimitsOf(vars: FeeVars) {
     maxBridgeNativeFee: try bridgeNativeFeesOf(vars.BUYBACK_MAX_BRIDGE_NATIVE_FEE),
     solanaBridgeNative: try solanaBridgeNativeOf(vars.BUYBACK_SOLANA_BRIDGE_NATIVE),
     shareBps: try basisPoints("BUYBACK_SHARE_BPS", vars.BUYBACK_SHARE_BPS),
-    burnBps: try basisPoints("BUYBACK_BURN_BPS", vars.BUYBACK_BURN_BPS),
     minBridgeMicro: try integer("BUYBACK_MIN_BRIDGE_MICRO", vars.BUYBACK_MIN_BRIDGE_MICRO),
     maxBridgeCostBps: try basisPoints("BUYBACK_MAX_BRIDGE_COST_BPS", vars.BUYBACK_MAX_BRIDGE_COST_BPS),
     minBuyMicro: try integer("BUYBACK_MIN_BUY_MICRO", vars.BUYBACK_MIN_BUY_MICRO),

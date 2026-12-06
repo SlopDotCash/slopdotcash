@@ -350,15 +350,15 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       const failure = { failures: try failedRead, rows: try pledgeRows, total: try pledgeTotal, askedPledges: asked.some((body) => body.includes(MONTH_PLEDGE_SELECTOR)) }
       const pledgeTotals = try chainTotals(pledged, world.escrow.chain.url)
       const later = try nowSeconds()
-      const read = (pledges: ReadonlyArray<{ readonly period: number; readonly amount: number; readonly open: boolean }>, openPledged: number): PledgeRead => ({ tag: "PledgesRead", openPledged: [openPledged], pledges: pledges.map((pledge) => ({ ...pledge, amount: [pledge.amount] })) })
-      const older = { result: try offered(pledged, { ...pledgeTotals, block: pledgeTotals.block - 1n }, later, read([{ period: 202612, amount: 1, open: true }], 1)), rows: try pledgeRows }
-      const closed = { result: try offered(pledged, { ...pledgeTotals, block: pledgeTotals.block + 1n }, later, read([{ period: 202612, amount: 7, open: false }], 0)), rows: try pledgeRows, total: try pledgeTotal }
+      const read = (pledges: ReadonlyArray<{ readonly period: number; readonly amount: number; readonly open: boolean }>, openPledged: number, block: bigint): PledgeRead => ({ tag: "PledgesRead", openPledged: [openPledged], pledges: pledges.map((pledge) => ({ ...pledge, amount: [pledge.amount] })), block: [Number(block)] })
+      const older = { result: try offered(pledged, { ...pledgeTotals, block: pledgeTotals.block - 1n }, later, read([{ period: 202612, amount: 1, open: true }], 1, pledgeTotals.block - 1n)), rows: try pledgeRows }
+      const closed = { result: try offered(pledged, { ...pledgeTotals, block: pledgeTotals.block + 1n }, later, read([{ period: 202612, amount: 7, open: false }], 0, pledgeTotals.block + 1n)), rows: try pledgeRows, total: try pledgeTotal }
       const unsupported = { result: try offered(pledged, { ...pledgeTotals, block: pledgeTotals.block + 2n }, later, { tag: "NoPledgeSupport" }), rows: try pledgeRows, total: try pledgeTotal }
       const bounty = "vault-journey-bounty"
       try opened(bounty, 0x7011n)
       const bountyDeployment = (try ours(bounty)).deployment
       const bountyTotals = try chainTotals(bountyDeployment, world.escrow.chain.url)
-      const bountyWrite = try offered(bountyDeployment, bountyTotals, later, read([{ period: 202612, amount: 9, open: true }], 9), "PrivateBounty")
+      const bountyWrite = try offered(bountyDeployment, bountyTotals, later, read([{ period: 202612, amount: 9, open: true }], 9, bountyTotals.block), "PrivateBounty")
       try same({
         stored: pledgeStored,
         failure,
