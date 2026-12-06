@@ -46,6 +46,14 @@ export interface JsonRpc {
   call<A>(method: string, params: ReadonlyArray<unknown>, schema: Schema.Decoder<A>): A!RpcFailure
 }
 
+export interface JsonRpcSchedule {
+  run<A, E, R>(url: string, method: string, exchange: A!E!R): A!E!R
+}
+
+export const JsonRpcSchedule = Context.Reference<JsonRpcSchedule>("platform/chain/JsonRpcSchedule", {
+  defaultValue: () => ({ run: (_url, _method, exchange) => exchange }),
+})
+
 const Envelope = Schema.Struct({ id: Schema.Unknown, result: Schema.optionalKey(Schema.Unknown), error: Schema.optionalKey(Schema.Unknown) })
 
 const WireError = Schema.Struct({ code: Schema.Number, message: Schema.String, data: Schema.optionalKey(Schema.Unknown) })
@@ -54,18 +62,21 @@ effect function request(client: HttpClient.HttpClient, url: string, endpoint: nu
   const unavailable = (message: string, httpStatus?: number) => new RpcUnavailable({ method, endpoint, message: scrubbed(message, urls), ...(httpStatus === undefined ? {} : { httpStatus }) })
   const payload = try orDie(Effect.try(() => JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })))
   const outgoing = HttpClientRequest.bodyText(HttpClientRequest.post(url, { acceptJson: true }), payload, "application/json")
-  const bytes = timeout(effect {
-    const response = client.execute(outgoing) catch effect (error) => { throw unavailable(`transport failure: ${boundedMessage(error)}`) }
-    if (response.status < 200 || response.status > 299) throw unavailable(`RPC HTTP failure: ${response.status}`, response.status)
-    return boundedBytes(response, options.maxBytes, method) catch effect (error) => match (error) {
-      when BodyTooLarge: throw new RpcMalformed({ method, issue: `answer exceeds ${options.maxBytes} bytes` });
-      when BodyUnreadable: throw unavailable(`unreadable answer: ${boundedMessage(error.cause ?? error.reason)}`);
+  const exchange = effect {
+    return timeout(effect {
+      const response = client.execute(outgoing) catch effect (error) => { throw unavailable(`transport failure: ${boundedMessage(error)}`) }
+      if (response.status < 200 || response.status > 299) throw unavailable(`RPC HTTP failure: ${response.status}`, response.status)
+      return boundedBytes(response, options.maxBytes, method) catch effect (error) => match (error) {
+        when BodyTooLarge: throw new RpcMalformed({ method, issue: `answer exceeds ${options.maxBytes} bytes` });
+        when BodyUnreadable: throw unavailable(`unreadable answer: ${boundedMessage(error.cause ?? error.reason)}`);
+      }
+    }, Duration.millis(options.timeoutMs)) catch effect (error) => match (error) {
+      when RpcUnavailable: throw error;
+      when RpcMalformed: throw error;
+      default: throw unavailable(`timed out after ${options.timeoutMs} ms`);
     }
-  }, Duration.millis(options.timeoutMs)) catch effect (error) => match (error) {
-    when RpcUnavailable: throw error;
-    when RpcMalformed: throw error;
-    default: throw unavailable(`timed out after ${options.timeoutMs} ms`);
   }
+  const bytes = try (try JsonRpcSchedule).run(url, method, exchange)
   const parsed = Effect.try(() => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown) catch effect () => {
     throw new RpcMalformed({ method, issue: "answer is not JSON" })
   }

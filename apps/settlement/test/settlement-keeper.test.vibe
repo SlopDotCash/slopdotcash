@@ -1164,6 +1164,49 @@ effect function solanaConfig(perRun: number) {
   }))
 }
 
+effect function scheduledSolanaReadPacing() {
+  const { chain, registry, rpc } = try SolanaBench
+  const config = try solanaConfig(1)
+  const endpoint = new URL(rpc).href
+  const script = try promise(() => bundle(urlPath(new URL("..", import.meta.url)), { entry: "keeper" }))
+  const starts: Array<{ readonly method: string; readonly at: number }> = []
+  const registryMethods: string[] = []
+  let unexpected = 0
+  const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } })
+  const worker = try acquireRelease(sync(() => startWorker({
+    script,
+    vars: { KEEPER_MODE: "dry_run", KEEPER_CONFIG: config },
+    durableObjects: { KEEPER: "OperatorKeeper" },
+    outbound: async (request: Request) => {
+      const at = Date.now()
+      const url = new URL(request.url)
+      if (url.origin === registry && request.method === "GET") {
+        if (url.pathname !== "/api/v1/projects") return new Response("missing", { status: 404 })
+        registryMethods.push(request.method)
+        return json({ schemaVersion: "1", projects: [{ id: solanaProject, status: "active", escrow: solanaPolicy() }], restrictions: [] })
+      }
+      if (request.url !== endpoint || request.method !== "POST") {
+        unexpected += 1
+        return new Response("unexpected", { status: 403 })
+      }
+      const call = await request.json() as RpcCall
+      starts.push({ method: call.method, at })
+      return json({ jsonrpc: "2.0", id: call.id, result: chainAnswer(chain, call) })
+    },
+  })), (running) => promise(() => running.dispose()))
+  const cron = try promise(() => scheduled(worker, "*/5 * * * *"))
+  const gaps = starts.slice(1).map((start, index) => start.at - (starts[index]?.at ?? start.at))
+  try same({
+    scheduled: cron.outcome,
+    registryMethods,
+    unexpected,
+    first: starts[0]?.method,
+    listed: starts.some((entry) => entry.method === "getSignaturesForAddress"),
+    broadcasts: starts.filter((entry) => entry.method === "sendTransaction").length,
+  }, { scheduled: "ok", registryMethods: ["GET"], unexpected: 0, first: "getGenesisHash", listed: true, broadcasts: 0 })
+  try same({ starts: starts.length >= 10, paced: gaps.every((gap) => gap >= 330) }, { starts: true, paced: true })
+}
+
 effect function solanaRun(perRun: number) {
   const { journalPath, clock, chain } = try SolanaBench
   chain.asked.length = 0
@@ -1289,6 +1332,7 @@ function monthState(run: KeeperRun) {
 layer(Layer.mergeAll(Layer.provideMerge(SolanaStarted, Layer.merge(webCrypto, NodeServices.layer)), NodeServices.layer), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
   it.effect('A Solana deployment progresses through preflight, authority, gas, scanning and local state checks (spec/settlement/keeperScan.md, "A deployment progresses through preflight, authority, gas, scanning and local state checks"; spec/settlement/keeperScan.md, "Returning to scanning requires successful receipt verification and indexing"; spec/settlement/keeperLifecycle.md, "Native fee liability and nonce become durable with the exact signed bytes"; spec/settlement/keeperLifecycle.md, "Restart abandons only ephemeral work and unresolved callers from that instance"; spec/settlement/keeperLifecycle.md, "Off and failed preflight settle without invoking a signer"; spec/settlement/payment.md, "A Solana pay pre-check may read confirmed chain time only to avoid an early send, never as evidence"; spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes")', () => effect {
     const { chain } = try SolanaBench
+    try scheduledSolanaReadPacing()
     try solanaJournal(inTransaction((tx) => tx.run(sql`INSERT INTO awards(scope,id,actor,reserve) VALUES(${`${solanaProject}:${solanaVault}`}, ${payAward}, ${payActor.toString()}, ${"{}"})`)))
     chain.genesis = walletOf(0x99).address
     const wrongGenesis = try solanaRun(10)
