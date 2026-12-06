@@ -1,0 +1,87 @@
+import { assert, it } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { type ClosedMonthLedger, ClosedMonth } from "@repo/ports/points"
+import { parsePeriod } from "@repo/settlement/kernels/calendar"
+import { type DistributionProject, type Filing, type MonthFiling, DistributionMonth, fileMonth } from "../src/buybackDistribution/filing.vibe"
+
+const owner = { actor: 3, relationship: "ProjectOwner" as const, fromPeriod: 202601, untilPeriod: 0 }
+
+function ledger(weights: ReadonlyArray<readonly [string, number]>, held: ReadonlyArray<string> = []): ClosedMonthLedger {
+  return { sha256: "a".repeat(64), weights: weights.map(([githubId, points]) => ({ githubId, login: `user${githubId}`, points })), held }
+}
+
+function services(projects: ReadonlyArray<DistributionProject>, ledgers: Readonly<Record<string, ClosedMonthLedger | undefined>>, reads: string[] = []) {
+  const month = Layer.succeed(DistributionMonth, { projects: (period) => effect { return period === "2026-12" ? projects : [] } })
+  const closed = Layer.succeed(ClosedMonth, {
+    ledger: (key) => effect {
+      reads.push(key.projectId)
+      return key.period === "2026-12" ? ledgers[key.projectId] : undefined
+    },
+  })
+  return Layer.mergeAll(month, closed, webCrypto)
+}
+
+effect function filed(projects: ReadonlyArray<DistributionProject>, ledgers: Readonly<Record<string, ClosedMonthLedger | undefined>>, total: string, reads: string[] = []) {
+  const period = parsePeriod("2026-12")
+  if (period === undefined) return try Effect.die("period")
+  provide services(projects, ledgers, reads) {
+    return try fileMonth(period, total)
+  }
+}
+
+effect function filingOf(result: MonthFiling) {
+  if (result.kind !== "Filed") return try Effect.die(JSON.stringify(result.reason))
+  return result.filing
+}
+
+effect function placedAndCarried(filing: Filing) {
+  return try orDie(Effect.try(() => filing.entries.reduce((total, entry) => total + BigInt(entry.amount), BigInt(filing.carry)).toString()))
+}
+
+const capped: DistributionProject[] = [
+  { projectId: "alpha", reservedUsdMicro: "6000000", exclusions: [owner], maintainers: [{ githubId: "3", decisions: 2 }, { githubId: "4", decisions: 1 }] },
+  { projectId: "beta", reservedUsdMicro: "1000000", exclusions: [], maintainers: [] },
+  { projectId: "gamma", reservedUsdMicro: "0", exclusions: [], maintainers: [{ githubId: "9", decisions: 4 }] },
+  { projectId: "delta", reservedUsdMicro: "1000000", exclusions: [], maintainers: [{ githubId: "8", decisions: 1 }] },
+]
+const cappedLedgers = { alpha: ledger([["1", 30], ["2", 10], ["3", 5]]), beta: ledger([["5", 1]]), gamma: ledger([["7", 50]]), delta: ledger([]) }
+
+it.effect(`A month with few funded projects caps each at a fifth, gives maintainers a quarter, leaves out excluded accounts and carries the rest (spec/fees/buybackDistribution.md, "Story: Share the month's contributor SLOP across projects and their members"; spec/fees/buybackDistribution.md, "The month's amount is split across projects by weight, and no project receives more than the cap"; spec/fees/buybackDistribution.md, "Inside a project, maintainers take a quarter when a decision counted, and contributors share the rest by accepted work"; spec/fees/buybackDistribution.md, "The month's distribution places every unit once or carries it to the next month")`, () => effect {
+  const reads: string[] = []
+  const filing = try filingOf(try filed(capped, cappedLedgers, "1000000", reads))
+  assert.deepStrictEqual(reads, ["alpha", "beta", "delta"])
+  assert.strictEqual(filing.period, "2026-12")
+  assert.match(filing.sourceDigest, /^[0-9a-f]{64}$/u)
+  assert.deepStrictEqual(filing.projects.map((p) => [p.projectId, p.part, p.placed]), [["alpha", "200000", "200000"], ["beta", "200000", "200000"], ["delta", "200000", "0"], ["gamma", "0", "0"]])
+  assert.deepStrictEqual(filing.entries, [
+    { githubId: "1", role: "contributor", projectId: "alpha", amount: "112500" },
+    { githubId: "2", role: "contributor", projectId: "alpha", amount: "37500" },
+    { githubId: "4", role: "maintainer", projectId: "alpha", amount: "50000" },
+    { githubId: "5", role: "contributor", projectId: "beta", amount: "200000" },
+  ])
+  assert.strictEqual(filing.carry, "600000")
+  assert.strictEqual(try placedAndCarried(filing), filing.total)
+})
+
+it.effect(`A month with many funded projects places all but the rounding units, and the order the projects are read in changes nothing (spec/fees/buybackDistribution.md, "The month's amount is split across projects by weight, and no project receives more than the cap"; spec/fees/buybackDistribution.md, "Laws of the month's distribution")`, () => effect {
+  const many: DistributionProject[] = ["p1", "p2", "p3", "p4", "p5", "p6"].map((projectId) => ({ projectId, reservedUsdMicro: "25000000", exclusions: [], maintainers: [] }))
+  const ledgers = Object.fromEntries(many.map((p, index) => [p.projectId, ledger([[String(10 + index), 3]])]))
+  const forward = try filingOf(try filed(many, ledgers, "1000003"))
+  const backward = try filingOf(try filed([...many].reverse(), ledgers, "1000003"))
+  assert.deepStrictEqual(backward, forward)
+  assert.deepStrictEqual(forward.projects.map((p) => p.part), ["166667", "166667", "166667", "166667", "166667", "166667"])
+  assert.strictEqual(forward.carry, "1")
+  assert.strictEqual(try placedAndCarried(forward), "1000003")
+  const raised = try filingOf(try filed(many.map((p) => p.projectId === "p1" ? { ...p, reservedUsdMicro: "50000000" } : p), ledgers, "1000003"))
+  assert.deepStrictEqual(raised.projects.map((p) => p.part), ["200000", "160000", "160000", "160000", "160000", "160000"])
+  assert.strictEqual(try placedAndCarried(raised), "1000003")
+})
+
+it.effect(`A funded project without a closed ledger, a ledger still holding pull requests, a repeated project or an invalid weight files nothing (spec/fees/buybackDistribution.md, "The month's distribution places every unit once or carries it to the next month")`, () => effect {
+  assert.deepStrictEqual(try filed(capped, { ...cappedLedgers, beta: undefined }, "1000000"), { kind: "Unfiled", reason: { kind: "LedgerMissing", projectId: "beta" } })
+  assert.deepStrictEqual(try filed(capped, { ...cappedLedgers, beta: ledger([["5", 1]], ["https://github.com/o/r/pull/1"]) }, "1000000"), { kind: "Unfiled", reason: { kind: "LedgerHeld", projectId: "beta", pullRequests: ["https://github.com/o/r/pull/1"] } })
+  assert.deepStrictEqual(try filed([...capped, capped[1]], cappedLedgers, "1000000"), { kind: "Unfiled", reason: { kind: "InputInvalid", projectId: "beta", issue: "project" } })
+  assert.deepStrictEqual(try filed([{ ...capped[0], reservedUsdMicro: "1.5" }], cappedLedgers, "1000000"), { kind: "Unfiled", reason: { kind: "InputInvalid", projectId: "alpha", issue: "weight" } })
+  assert.deepStrictEqual(try filed(capped, { ...cappedLedgers, alpha: ledger([["0x1", 3]]) }, "1000000"), { kind: "Unfiled", reason: { kind: "InputInvalid", projectId: "alpha", issue: "actor" } })
+  assert.deepStrictEqual(try filed(capped, cappedLedgers, "-1"), { kind: "Unfiled", reason: { kind: "InputInvalid", projectId: "", issue: "distributable" } })
+})
