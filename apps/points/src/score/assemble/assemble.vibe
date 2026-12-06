@@ -605,7 +605,7 @@ export effect function assembleSnapshot(collection: Collection, scope: AssemblyS
   const doubled = new Set(current.ledger.flatMap((event) => event.traceRunId === undefined ? [] : [event.traceRunId]))
   const traceQualifications = (collection.traceQualifications ?? [])
     .filter((row) => doubled.has(row.runId))
-    .map(({ runId, githubUserId, projectId, repository, pullRequestNodeId, traceSha256, finalizedAt }) => ({ runId, githubUserId, projectId, repository, pullRequestNodeId, traceSha256, finalizedAt }))
+    .map(({ runId, githubUserId, projectId, repository, pullRequestNodeId, traceSha256, finalizedAt, endCommit, sessionStartedAt, sessionEndedAt, runCreatedAt }) => ({ runId, githubUserId, projectId, repository, pullRequestNodeId, traceSha256, finalizedAt, endCommit, sessionStartedAt, sessionEndedAt, runCreatedAt }))
     .sort((left, right) => compareCodeUnits(left.runId, right.runId))
   return {
     schemaVersion,

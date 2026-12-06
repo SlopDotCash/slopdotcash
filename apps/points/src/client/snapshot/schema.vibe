@@ -96,6 +96,10 @@ export schema TraceQualificationRecord {
   readonly pullRequestNodeId: string
   readonly traceSha256: string
   readonly finalizedAt: string
+  readonly endCommit?: string | null
+  readonly sessionStartedAt?: string | null
+  readonly sessionEndedAt?: string | null
+  readonly runCreatedAt?: string
 }
 
 export schema PublishedPenalty {
