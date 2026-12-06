@@ -119,16 +119,22 @@ export function parseInitArgs(args: string[]): { dir?: string; options: InitOpti
   return { dir, options };
 }
 
-export function parseUpgradeArgs(args: string[]): { version?: string; dryRun: boolean; from?: string; force: boolean } {
+export function parseUpgradeArgs(args: string[]): { version?: string; dryRun: boolean; from?: string; force: boolean; finish: boolean; fromVersion?: string } {
   let version: string | undefined;
   let dryRun = false;
   let from: string | undefined;
   let force = false;
+  let finish = false;
+  let fromVersion: string | undefined;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--dry-run") dryRun = true;
     else if (arg === "--force") force = true;
-    else if (arg === "--from" || arg.startsWith("--from=")) {
+    else if (arg === "--finish") finish = true;
+    else if (arg === "--from-version" || arg.startsWith("--from-version=")) {
+      fromVersion = arg === "--from-version" ? args[++i] : arg.slice("--from-version=".length);
+      if (!fromVersion) throw new Error("upgrade: --from-version requires a version");
+    } else if (arg === "--from" || arg.startsWith("--from=")) {
       from = arg === "--from" ? args[++i] : arg.slice("--from=".length);
       if (!from) throw new Error("upgrade: --from requires a path");
     } else if (!arg.startsWith("-") && !version) {
@@ -137,7 +143,7 @@ export function parseUpgradeArgs(args: string[]): { version?: string; dryRun: bo
       throw new Error(`upgrade: unexpected argument ${arg}`);
     }
   }
-  return { version, dryRun, from, force };
+  return { version, dryRun, from, force, finish, ...(fromVersion ? { fromVersion } : {}) };
 }
 
 export function showMisses({ entries, misses, parts }: ReturnType<typeof explainMisses>): string {

@@ -346,7 +346,7 @@ if (!command) {
         import("./upgrade.ts"),
       ]);
       const summary = await upgradeProject(process.cwd(), parseUpgradeArgs(args));
-      console.log(formatUpgradeResult(summary));
+      if (!summary.handedOff) console.log(formatUpgradeResult(summary));
       if (summary.doctor && !summary.doctor.ok) process.exitCode = 1;
     } catch (e) {
       console.error((e as Error).message);

@@ -8227,6 +8227,32 @@ await win.close();
         'code/effects: Stale scheduled ratchet (2) for "apps/app/src/ratchet.vibe": 1 remain; lower it to 1 so the ratchet tightens.',
       ],
     );
+
+    const versionRoot = scratch({
+      "package.json": JSON.stringify({
+        name: "outdated-consumer",
+        type: "module",
+        devDependencies: { vibestack: "https://github.com/lalalune/vibestack/releases/download/v0.3.5/vibestack-0.3.5.tgz" },
+      }),
+      "node_modules/vibestack/package.json": JSON.stringify({ name: "vibestack", version: "0.3.5" }),
+      "eslint.config.js": "export default [];\n",
+    });
+    const versionCacheFile = path.join(versionRoot, ".latest.json");
+    fs.writeFileSync(versionCacheFile, JSON.stringify({ latest: "0.3.8", checkedAt: Date.now() }));
+    const versionLint = new ESLint({
+      cwd: versionRoot,
+      overrideConfigFile: true,
+      overrideConfig: vibestackConfig({
+        root: versionRoot,
+        plugins: { js, tseslint, vibelang },
+        versionCheck: { cacheFile: versionCacheFile, env: {} },
+      }) as never,
+    });
+    const [staleRes] = await versionLint.lintText("export default [];\n", { filePath: path.join(versionRoot, "eslint.config.js") });
+    const staleMsg = staleRes!.messages.find((m) => m.ruleId === "vibestack/version");
+    assert.ok(staleMsg && staleMsg.severity === 2 && /pnpm exec vibestack upgrade/.test(staleMsg.message), `vibestack/version errors when behind on minor/point release: got ${JSON.stringify(staleRes)}`);
+    const [disableRes] = await versionLint.lintText("/* eslint-disable vibestack/version -- ignore */\nexport default [];\n", { filePath: path.join(versionRoot, "eslint.config.js") });
+    assert.ok(disableRes!.messages.some((m) => m.fatal && /vibestack\/\*/.test(m.message)), "vibestack/version cannot be suppressed by eslint-disable");
     assert.deepEqual(
       (await presetHits(["export const ok = 1;"])).sort(),
       [
@@ -8742,6 +8768,11 @@ await win.close();
     assert.deepEqual([offline.status, timedOut.status], [1, 1]);
     assert.match(offline.stderr, /releases\/latest could not be reached \(fetch failed: getaddrinfo ENOTFOUND github\.com\); name the release: pnpm exec vibestack upgrade <version>/, offline.stderr);
     assert.match(timedOut.stderr, /releases\/latest could not be reached \(The operation was aborted due to timeout\); name the release: pnpm exec vibestack upgrade <version>/, timedOut.stderr);
+
+    const vendored = scratch({ "package.json": JSON.stringify({ name: "vibestack", version: "0.1.0" }), "vibestack/spec.ts": "export {};\n" });
+    const vendoredUpgrade = await runCli(cli, vendored, "upgrade", "0.3.8", "--dry-run");
+    assert.equal(vendoredUpgrade.status, 1, vendoredUpgrade.stdout + vendoredUpgrade.stderr);
+    assert.match(vendoredUpgrade.stderr, /vendors Vibestack under vibestack\//, vendoredUpgrade.stderr);
 
     const doctorRes = await runCli(cli, brownfield, "doctor");
     assert.equal(doctorRes.status, 0, doctorRes.stdout + doctorRes.stderr);
