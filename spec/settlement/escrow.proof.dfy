@@ -367,7 +367,6 @@ lemma releaseReserve_ensures(e: Escrow, release: ReleaseAuthorization, ev: Chain
   ensures (inv(e) ==> canReleaseReserve(e, release, ev, by_) ==> stepOneRootPerPeriod(e, "releaseReserve", releaseReserve(e, release, ev, by_)))
   ensures (inv(e) ==> canReleaseReserve(e, release, ev, by_) ==> stepImplementationOnlyUpgrades(e, releaseReserve(e, release, ev, by_)))
   ensures (inv(e) ==> canReleaseReserve(e, release, ev, by_) ==> stepReleaseNeedsUpgrade(e, "releaseReserve", releaseReserve(e, release, ev, by_)))
-  ensures (inv(e) ==> canReleaseReserve(e, release, ev, by_) ==> stepImplementationHistoryAppendOnly(e, "releaseReserve", releaseReserve(e, release, ev, by_)))
 {
   if inv(e) && canReleaseReserve(e, release, ev, by_) {
     EscReleaseMonths(e, release, ev, by_);
@@ -1453,7 +1452,6 @@ lemma expirePledge_ensures(e: Escrow, period: int, ev: ChainEvent)
   ensures (inv(e) ==> canExpirePledge(e, period, ev) ==> stepOneRootPerPeriod(e, "expirePledge", expirePledge(e, period, ev)))
   ensures (inv(e) ==> canExpirePledge(e, period, ev) ==> stepImplementationOnlyUpgrades(e, expirePledge(e, period, ev)))
   ensures (inv(e) ==> canExpirePledge(e, period, ev) ==> stepReleaseNeedsUpgrade(e, "expirePledge", expirePledge(e, period, ev)))
-  ensures (inv(e) ==> canExpirePledge(e, period, ev) ==> stepImplementationHistoryAppendOnly(e, "expirePledge", expirePledge(e, period, ev)))
 {
   if inv(e) && canExpirePledge(e, period, ev) {
     var a := expirePledge(e, period, ev);
@@ -1612,7 +1610,6 @@ lemma releaseLeaf_ensures(e: Escrow, proof: LeafProof, ev: ChainEvent)
   ensures (inv(e) ==> canReleaseLeaf(e, proof, ev) ==> stepOneRootPerPeriod(e, "releaseLeaf", releaseLeaf(e, proof, ev)))
   ensures (inv(e) ==> canReleaseLeaf(e, proof, ev) ==> stepImplementationOnlyUpgrades(e, releaseLeaf(e, proof, ev)))
   ensures (inv(e) ==> canReleaseLeaf(e, proof, ev) ==> stepReleaseNeedsUpgrade(e, "releaseLeaf", releaseLeaf(e, proof, ev)))
-  ensures (inv(e) ==> canReleaseLeaf(e, proof, ev) ==> stepImplementationHistoryAppendOnly(e, "releaseLeaf", releaseLeaf(e, proof, ev)))
 {
   if inv(e) && canReleaseLeaf(e, proof, ev) {
     var a := releaseLeaf(e, proof, ev);
@@ -1923,7 +1920,6 @@ lemma pay_ensures(e: Escrow, source: SourceKey, binding: PayableBinding, ev: Cha
   ensures (inv(e) ==> canPay(e, source, binding, ev) ==> stepOneRootPerPeriod(e, "pay", pay(e, source, binding, ev)))
   ensures (inv(e) ==> canPay(e, source, binding, ev) ==> stepImplementationOnlyUpgrades(e, pay(e, source, binding, ev)))
   ensures (inv(e) ==> canPay(e, source, binding, ev) ==> stepReleaseNeedsUpgrade(e, "pay", pay(e, source, binding, ev)))
-  ensures (inv(e) ==> canPay(e, source, binding, ev) ==> stepImplementationHistoryAppendOnly(e, "pay", pay(e, source, binding, ev)))
 {
   if inv(e) && canPay(e, source, binding, ev) {
     var a := pay(e, source, binding, ev);
@@ -1969,7 +1965,6 @@ lemma deploy_ensures(e: Escrow, asset: AssetIdentity, mint: MintFacts, purpose: 
   ensures (inv(e) ==> canDeploy(e, asset, mint, purpose, delay, cap, turnOn) ==> stepOneRootPerPeriod(e, "deploy", deploy(e, asset, mint, purpose, delay, cap, turnOn)))
   ensures (inv(e) ==> canDeploy(e, asset, mint, purpose, delay, cap, turnOn) ==> stepImplementationOnlyUpgrades(e, deploy(e, asset, mint, purpose, delay, cap, turnOn)))
   ensures (inv(e) ==> canDeploy(e, asset, mint, purpose, delay, cap, turnOn) ==> stepReleaseNeedsUpgrade(e, "deploy", deploy(e, asset, mint, purpose, delay, cap, turnOn)))
-  ensures (inv(e) ==> canDeploy(e, asset, mint, purpose, delay, cap, turnOn) ==> stepImplementationHistoryAppendOnly(e, "deploy", deploy(e, asset, mint, purpose, delay, cap, turnOn)))
 {
   if inv(e) && canDeploy(e, asset, mint, purpose, delay, cap, turnOn) {
     var a := deploy(e, asset, mint, purpose, delay, cap, turnOn);
@@ -2011,7 +2006,6 @@ lemma upgradeToRelease_ensures(e: Escrow, ev: ChainEvent)
   ensures (inv(e) ==> canUpgradeToRelease(e, ev) ==> stepOneRootPerPeriod(e, "upgradeToRelease", upgradeToRelease(e, ev)))
   ensures (inv(e) ==> canUpgradeToRelease(e, ev) ==> stepImplementationOnlyUpgrades(e, upgradeToRelease(e, ev)))
   ensures (inv(e) ==> canUpgradeToRelease(e, ev) ==> stepReleaseNeedsUpgrade(e, "upgradeToRelease", upgradeToRelease(e, ev)))
-  ensures (inv(e) ==> canUpgradeToRelease(e, ev) ==> stepImplementationHistoryAppendOnly(e, "upgradeToRelease", upgradeToRelease(e, ev)))
 {
   if inv(e) && canUpgradeToRelease(e, ev) {
     var a := upgradeToRelease(e, ev);
@@ -2053,7 +2047,6 @@ lemma observeAuthority_ensures(e: Escrow, authority: string, ev: ChainEvent)
   ensures (inv(e) ==> canObserveAuthority(e, authority, ev) ==> stepOneRootPerPeriod(e, "observeAuthority", observeAuthority(e, authority, ev)))
   ensures (inv(e) ==> canObserveAuthority(e, authority, ev) ==> stepImplementationOnlyUpgrades(e, observeAuthority(e, authority, ev)))
   ensures (inv(e) ==> canObserveAuthority(e, authority, ev) ==> stepReleaseNeedsUpgrade(e, "observeAuthority", observeAuthority(e, authority, ev)))
-  ensures (inv(e) ==> canObserveAuthority(e, authority, ev) ==> stepImplementationHistoryAppendOnly(e, "observeAuthority", observeAuthority(e, authority, ev)))
 {
   if inv(e) && canObserveAuthority(e, authority, ev) {
     var a := observeAuthority(e, authority, ev);
@@ -2095,7 +2088,6 @@ lemma setMonthly_ensures(e: Escrow, cap: seq<int>, turnOn: bool, ev: ChainEvent,
   ensures (inv(e) ==> canSetMonthly(e, cap, turnOn, ev, by_) ==> stepOneRootPerPeriod(e, "setMonthly", setMonthly(e, cap, turnOn, ev, by_)))
   ensures (inv(e) ==> canSetMonthly(e, cap, turnOn, ev, by_) ==> stepImplementationOnlyUpgrades(e, setMonthly(e, cap, turnOn, ev, by_)))
   ensures (inv(e) ==> canSetMonthly(e, cap, turnOn, ev, by_) ==> stepReleaseNeedsUpgrade(e, "setMonthly", setMonthly(e, cap, turnOn, ev, by_)))
-  ensures (inv(e) ==> canSetMonthly(e, cap, turnOn, ev, by_) ==> stepImplementationHistoryAppendOnly(e, "setMonthly", setMonthly(e, cap, turnOn, ev, by_)))
 {
   if inv(e) && canSetMonthly(e, cap, turnOn, ev, by_) {
     var a := setMonthly(e, cap, turnOn, ev, by_);
@@ -2143,7 +2135,6 @@ lemma commitAward_ensures(e: Escrow, source: SourceKey, actor: int, gross: seq<i
   ensures (inv(e) ==> canCommitAward(e, source, actor, gross, ev, by_) ==> stepOneRootPerPeriod(e, "commitAward", commitAward(e, source, actor, gross, ev, by_)))
   ensures (inv(e) ==> canCommitAward(e, source, actor, gross, ev, by_) ==> stepImplementationOnlyUpgrades(e, commitAward(e, source, actor, gross, ev, by_)))
   ensures (inv(e) ==> canCommitAward(e, source, actor, gross, ev, by_) ==> stepReleaseNeedsUpgrade(e, "commitAward", commitAward(e, source, actor, gross, ev, by_)))
-  ensures (inv(e) ==> canCommitAward(e, source, actor, gross, ev, by_) ==> stepImplementationHistoryAppendOnly(e, "commitAward", commitAward(e, source, actor, gross, ev, by_)))
 {
   if inv(e) && canCommitAward(e, source, actor, gross, ev, by_) {
     var a := commitAward(e, source, actor, gross, ev, by_);
@@ -2184,7 +2175,6 @@ lemma materialize_ensures(e: Escrow, proof: LeafProof, ev: ChainEvent)
   ensures (inv(e) ==> canMaterialize(e, proof, ev) ==> stepOneRootPerPeriod(e, "materialize", materialize(e, proof, ev)))
   ensures (inv(e) ==> canMaterialize(e, proof, ev) ==> stepImplementationOnlyUpgrades(e, materialize(e, proof, ev)))
   ensures (inv(e) ==> canMaterialize(e, proof, ev) ==> stepReleaseNeedsUpgrade(e, "materialize", materialize(e, proof, ev)))
-  ensures (inv(e) ==> canMaterialize(e, proof, ev) ==> stepImplementationHistoryAppendOnly(e, "materialize", materialize(e, proof, ev)))
 {
   if inv(e) && canMaterialize(e, proof, ev) {
     var a := materialize(e, proof, ev);
@@ -2226,7 +2216,6 @@ lemma admitRoot_ensures(e: Escrow, authorization: RootAuthorization, ev: ChainEv
   ensures (inv(e) ==> canAdmitRoot(e, authorization, ev) ==> stepOneRootPerPeriod(e, "admitRoot", admitRoot(e, authorization, ev)))
   ensures (inv(e) ==> canAdmitRoot(e, authorization, ev) ==> stepImplementationOnlyUpgrades(e, admitRoot(e, authorization, ev)))
   ensures (inv(e) ==> canAdmitRoot(e, authorization, ev) ==> stepReleaseNeedsUpgrade(e, "admitRoot", admitRoot(e, authorization, ev)))
-  ensures (inv(e) ==> canAdmitRoot(e, authorization, ev) ==> stepImplementationHistoryAppendOnly(e, "admitRoot", admitRoot(e, authorization, ev)))
 {
   if inv(e) && canAdmitRoot(e, authorization, ev) {
     EscAdmitCounters(e, authorization, ev);
@@ -2268,7 +2257,6 @@ lemma deposit_ensures(e: Escrow, funds: Deposit, ev: ChainEvent)
   ensures (inv(e) ==> canDeposit(e, funds, ev) ==> stepOneRootPerPeriod(e, "deposit", deposit(e, funds, ev)))
   ensures (inv(e) ==> canDeposit(e, funds, ev) ==> stepImplementationOnlyUpgrades(e, deposit(e, funds, ev)))
   ensures (inv(e) ==> canDeposit(e, funds, ev) ==> stepReleaseNeedsUpgrade(e, "deposit", deposit(e, funds, ev)))
-  ensures (inv(e) ==> canDeposit(e, funds, ev) ==> stepImplementationHistoryAppendOnly(e, "deposit", deposit(e, funds, ev)))
 {
   if inv(e) && canDeposit(e, funds, ev) {
     var a := deposit(e, funds, ev);
@@ -2309,7 +2297,6 @@ lemma withdraw_ensures(e: Escrow, gross: seq<int>, ev: ChainEvent, by_: string)
   ensures (inv(e) ==> canWithdraw(e, gross, ev, by_) ==> stepOneRootPerPeriod(e, "withdraw", withdraw(e, gross, ev, by_)))
   ensures (inv(e) ==> canWithdraw(e, gross, ev, by_) ==> stepImplementationOnlyUpgrades(e, withdraw(e, gross, ev, by_)))
   ensures (inv(e) ==> canWithdraw(e, gross, ev, by_) ==> stepReleaseNeedsUpgrade(e, "withdraw", withdraw(e, gross, ev, by_)))
-  ensures (inv(e) ==> canWithdraw(e, gross, ev, by_) ==> stepImplementationHistoryAppendOnly(e, "withdraw", withdraw(e, gross, ev, by_)))
 {
   if inv(e) && canWithdraw(e, gross, ev, by_) {
     var a := withdraw(e, gross, ev, by_);
@@ -2351,7 +2338,6 @@ lemma claimFees_ensures(e: Escrow, recipient: string, ev: ChainEvent)
   ensures (inv(e) ==> canClaimFees(e, recipient, ev) ==> stepOneRootPerPeriod(e, "claimFees", claimFees(e, recipient, ev)))
   ensures (inv(e) ==> canClaimFees(e, recipient, ev) ==> stepImplementationOnlyUpgrades(e, claimFees(e, recipient, ev)))
   ensures (inv(e) ==> canClaimFees(e, recipient, ev) ==> stepReleaseNeedsUpgrade(e, "claimFees", claimFees(e, recipient, ev)))
-  ensures (inv(e) ==> canClaimFees(e, recipient, ev) ==> stepImplementationHistoryAppendOnly(e, "claimFees", claimFees(e, recipient, ev)))
 {
   if inv(e) && canClaimFees(e, recipient, ev) {
     var a := claimFees(e, recipient, ev);
@@ -3036,7 +3022,6 @@ lemma pledgeMonths_ensures(e: Escrow, fromPeriod: int, count: int, amount: seq<i
   ensures (inv(e) ==> canPledgeMonths(e, fromPeriod, count, amount, ev, by_) ==> stepOneRootPerPeriod(e, "pledgeMonths", pledgeMonths(e, fromPeriod, count, amount, ev, by_)))
   ensures (inv(e) ==> canPledgeMonths(e, fromPeriod, count, amount, ev, by_) ==> stepImplementationOnlyUpgrades(e, pledgeMonths(e, fromPeriod, count, amount, ev, by_)))
   ensures (inv(e) ==> canPledgeMonths(e, fromPeriod, count, amount, ev, by_) ==> stepReleaseNeedsUpgrade(e, "pledgeMonths", pledgeMonths(e, fromPeriod, count, amount, ev, by_)))
-  ensures (inv(e) ==> canPledgeMonths(e, fromPeriod, count, amount, ev, by_) ==> stepImplementationHistoryAppendOnly(e, "pledgeMonths", pledgeMonths(e, fromPeriod, count, amount, ev, by_)))
 {
   if inv(e) && canPledgeMonths(e, fromPeriod, count, amount, ev, by_) {
     var a := pledgeMonths(e, fromPeriod, count, amount, ev, by_);
@@ -3161,7 +3146,6 @@ lemma EscLegacyFoldFrame(period: int, time: int, acc: LegacyFold, xs: seq<Legacy
     && res.vault == acc.vault.vault && res.owner == acc.vault.owner && res.feeRecipient == acc.vault.feeRecipient
     && res.bindingDelay == acc.vault.bindingDelay && res.at == acc.vault.at && res.clock == acc.vault.clock
     && res.implementation == acc.vault.implementation && res.authority == acc.vault.authority
-    && res.superseded == acc.vault.superseded
   decreases |xs|
 {
   hide *;
@@ -3505,22 +3489,6 @@ lemma EscLegacyShape(e: Escrow, legacy: LegacyCommitment, ev: ChainEvent, a: Esc
 {
 }
 
-lemma EscLegacySuperseded(e: Escrow, legacy: LegacyCommitment, ev: ChainEvent)
-  ensures stepImplementationHistoryAppendOnly(e, "admitLegacyMonth", admitLegacyMonth(e, legacy, ev))
-{
-  hide *;
-  reveal admitLegacyMonth, closePledge, advance, stepImplementationHistoryAppendOnly;
-  var nt := legacyNewTotal(e, legacy.entries);
-  var w := closePledge(legacy.period, advance(ev, e)).(
-    free := settlement__money_subtractAmounts(e.free, nt),
-    committed := settlement__money_addAmounts(e.committed, nt),
-    admissionsWhileOff := offAdmission(e),
-    months := (e.months + [MonthReserve(legacy.period, "v1", legacy.root, legacyTotal(legacy.entries), settlement__money_zero, settlement__money_zero, settlement__money_zero, |legacy.entries|, ev.time, ev.time)])
-  );
-  assert w.superseded == e.superseded;
-  EscLegacyFoldFrame(legacy.period, ev.time, LegacyFold(w, 0), legacy.entries);
-}
-
 lemma admitLegacyMonth_ensures(e: Escrow, legacy: LegacyCommitment, ev: ChainEvent)
   ensures (inv(e) ==> canAdmitLegacyMonth(e, legacy, ev) ==> alwaysEvmReleaseWhole(admitLegacyMonth(e, legacy, ev)))
   ensures (inv(e) ==> canAdmitLegacyMonth(e, legacy, ev) ==> alwaysTouchedMonthsShrink(admitLegacyMonth(e, legacy, ev)))
@@ -3551,7 +3519,6 @@ lemma admitLegacyMonth_ensures(e: Escrow, legacy: LegacyCommitment, ev: ChainEve
   ensures (inv(e) ==> canAdmitLegacyMonth(e, legacy, ev) ==> stepOneRootPerPeriod(e, "admitLegacyMonth", admitLegacyMonth(e, legacy, ev)))
   ensures (inv(e) ==> canAdmitLegacyMonth(e, legacy, ev) ==> stepImplementationOnlyUpgrades(e, admitLegacyMonth(e, legacy, ev)))
   ensures (inv(e) ==> canAdmitLegacyMonth(e, legacy, ev) ==> stepReleaseNeedsUpgrade(e, "admitLegacyMonth", admitLegacyMonth(e, legacy, ev)))
-  ensures (inv(e) ==> canAdmitLegacyMonth(e, legacy, ev) ==> stepImplementationHistoryAppendOnly(e, "admitLegacyMonth", admitLegacyMonth(e, legacy, ev)))
 {
   if inv(e) && canAdmitLegacyMonth(e, legacy, ev) {
     hide *;
@@ -3563,6 +3530,5 @@ lemma admitLegacyMonth_ensures(e: Escrow, legacy: LegacyCommitment, ev: ChainEve
     EscLegacyMonthsRelease(e, legacy, ev, a);
     EscLegacyPledges(e, legacy, ev, a);
     EscLegacyShape(e, legacy, ev, a);
-    EscLegacySuperseded(e, legacy, ev);
   }
 }

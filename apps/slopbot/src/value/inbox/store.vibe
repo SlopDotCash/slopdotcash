@@ -2,6 +2,7 @@
 import { isoAt } from "@repo/platform/clock"
 import { ConstraintViolation, DatabaseFailure, RowMismatch, type Statement, rows, sql } from "@repo/platform/d1"
 import { Roles } from "@repo/platform/roles"
+import { failureOf } from "@repo/platform/worker"
 import type { Refusal } from "@repo/platform/route"
 import { Registry, RegistryManifests } from "@repo/ports/backend"
 import { type AccessCheck, type Continuation, type PageKey, type PrKey, type QueueRead, type QueueRequest, type RegistryBinding, accessUnavailable, apply, emptyBinding, initial, nextOf, openGap, pageOf } from "../../../gen/slopbot__assessmentInbox.effect.vibe"
@@ -204,11 +205,16 @@ function continuationPage(entries: ReadonlyArray<Listed>, cursor: Cursor | null)
   return { page, next }
 }
 
+effect function storageUnreadable(error: unknown) {
+  try Effect.logError(JSON.stringify({ event: "assessment_queue_storage_failed", ...failureOf(error) }))
+  return undefined
+}
+
 export effect function assessmentPage(actor: AccessActor, cursorText: string | null, projectText: string | null) {
   const stored = storedPage(actor, cursorText, projectText) catch effect (error) => match (error) {
-    when DatabaseFailure: undefined;
-    when ConstraintViolation: undefined;
-    when RowMismatch: undefined;
+    when DatabaseFailure: try storageUnreadable(error);
+    when ConstraintViolation: try storageUnreadable(error);
+    when RowMismatch: try storageUnreadable(error);
     default: throw error;
   }
   if (stored !== undefined) return stored

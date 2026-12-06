@@ -1,4 +1,4 @@
-// spec/slopbot/valueInference.md, "A retained inference survives stale publication without another charge"; spec/slopbot/valueInference.md, "A remote membership lookup is followed by current local authority and lease checks"; spec/slopbot/workUnits.md, "One transaction checks predecessors, legacy records, sources, claims and the publication fence"; spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID"
+// spec/slopbot/valueInference.md, "A retained inference survives stale publication without another charge"; spec/slopbot/valueInference.md, "A remote membership lookup is followed by current local authority and lease checks"; spec/slopbot/workUnits.md, "One transaction checks predecessors, legacy records, sources, claims and the publication fence"; spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID"; spec/slopbot/valueHistory.md, "A record from a retired producer stays readable and is reused without a new call"
 import { millisOf, nowSeconds, isoAt } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { D1, sql } from "@repo/platform/d1"
@@ -27,8 +27,7 @@ import { appendSingleRecord, sourceKindOf } from "../workUnits/store.vibe"
 import type { Policy, WorkUnitSource } from "../workUnits/types.vibe"
 import type { Authority } from "../../../gen/slopbot__valueInference.effect.vibe"
 import { type ValueAssessment, validateEvidenceAssessment, valueRubricVersion } from "./assessment.vibe"
-import { stepOf } from "../../route/route.vibe"
-import { type ProducerIdentity, producerIdentity, valueRoute } from "./run.vibe"
+import { type ProducerIdentity, producerIdentity } from "./run.vibe"
 
 export error ValueRefused { reason: string }
 
@@ -325,16 +324,19 @@ export effect function singleDecision(evidence: Evidence, policy: Policy, reposi
   return { status: assessment.status, latestDigest: head } satisfies SingleDecision
 }
 
-const historicalModels = ["claude-opus-5.5", "claude-sonnet-5.5", "gpt-6.1-sol", "gpt-6.1-terra"]
+export const subscriptionProducer = "subscription"
 
-export function producerRecognized(model: ProducerIdentity) {
-  if (model.requested !== model.reported) return false
-  return producerIdentity({ gateway: model.provider, requestedModel: model.requested, servedModel: model.reported, outcome: "ok" }, "2026-11-01T00:00:00.000Z") !== undefined
-    || (model.provider === "surplus" && historicalModels.includes(model.requested))
+export const admittedProducers: ReadonlyArray<string> = [
+  ...[["surplus", "claude-opus-5.5"], ["surplus", "claude-sonnet-5.5"], ["surplus", "gpt-6.1-sol"], ["surplus", "gpt-6.1-terra"], ["orbio", "anthropic/claude-sonnet-5.5"]].map((identity) => JSON.stringify(identity)),
+  subscriptionProducer,
+]
+
+export function producerName(model: ProducerIdentity) {
+  return model.requested === model.reported ? JSON.stringify([model.provider, model.requested]) : ""
 }
 
-export function producerRetired(model: ProducerIdentity) {
-  return producerRecognized(model) && !valueRoute.some((provider) => stepOf(provider).gateway === model.provider && stepOf(provider).model === model.requested)
+export function producerRecognized(model: ProducerIdentity) {
+  return admittedProducers.includes(producerName(model))
 }
 
 export type PublicationJobPath = Pick<ValueRequest, "installationId" | "repositoryId" | "owner" | "repo" | "number">

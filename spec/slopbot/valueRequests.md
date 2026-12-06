@@ -383,13 +383,10 @@ waiting or expired running delivery for the identical installation,
 repository ID, owner, name and pull request received by the claim time,
 without counting an attempt of their own, so a crashed earlier claim of the
 same pull request does not stay running. Completion needs the current claim and an unexpired lease.
-The consumer captures the time at which it reached its outcome and passes
-it with the outcome. The captured lag is how far that time lies before the
-store clock, negative when it lies after it. A captured time at or after the
-lease expiry refuses the outcome even while the store clock is still within
-the lease, because another claim may already own the pull request by then.
-Retry and update times are set from the store clock, which the guard keeps
-within the lease.
+The store reads its clock when it records the outcome, after the consumer
+has reached it, so an outcome reached at or after the lease expiry is
+refused: another claim may already own the pull request by then. Retry and
+update times come from that same clock.
 
 ```quint
 pure val weekSeconds = 604800
@@ -417,12 +414,10 @@ pure def settleDelivery(d: Delivery, owner: Delivery, code: Outcome, now: int, a
       retries: countedRetries(retries, code),
       incompleteSince: gapSince(d.incompleteSince, code, now), updatedAt: now, claims: 0 }
   else d
-pure def capturedWithinLease(d: Delivery, now: int, capturedLag: int): bool =
-  now - capturedLag > 0 and now - capturedLag < d.leaseUntil
-pure def canFinish(v: ValueRequests, deliveryId: int, token: int, observation: Observation, capturedLag: int): bool =
+pure def canFinish(v: ValueRequests, deliveryId: int, token: int, observation: Observation): bool =
   val d = deliveryOf(v, deliveryId)
-  d.id > 0 and liveClaim(d, v.now) and token > 0 and d.token == token and capturedWithinLease(d, v.now, capturedLag)
-pure def finish(v: ValueRequests, deliveryId: int, token: int, observation: Observation, capturedLag: int): ValueRequests =
+  d.id > 0 and liveClaim(d, v.now) and token > 0 and d.token == token
+pure def finish(v: ValueRequests, deliveryId: int, token: int, observation: Observation): ValueRequests =
   val owner = deliveryOf(v, deliveryId)
   val code = outcomeFor(v, token, observation)
   val attempts = pullAttempts(v, owner.key)
@@ -432,9 +427,9 @@ pure def finish(v: ValueRequests, deliveryId: int, token: int, observation: Obse
 pure def lawBackoffIsBounded(attempts: int): bool = backoff(attempts) >= 3600 and backoff(attempts) <= weekSeconds
 pure def lawRetryBackoffIsBounded(retries: int): bool = retryWait(retries) >= 3600 and retryWait(retries) <= daySeconds
 pure def lawFirstRetryWaitsOneHour(attempts: int, now: int): bool = retryTime(Retry, attempts, 0, now) == now + 3600
+pure def lawFinishAtOrAfterExpiryRefused(v: ValueRequests, deliveryId: int, token: int, observation: Observation): bool =
+  v.now >= deliveryOf(v, deliveryId).leaseUntil implies not(canFinish(v, deliveryId, token, observation))
 pure def lawOtherOutcomesClearRetries(retries: int, code: Outcome): bool = code != Retry implies countedRetries(retries, code) == 0
-pure def lawCapturedAtExpiryRefused(v: ValueRequests, deliveryId: int, token: int, observation: Observation, capturedLag: int): bool =
-  (v.now - capturedLag >= deliveryOf(v, deliveryId).leaseUntil) implies not(canFinish(v, deliveryId, token, observation, capturedLag))
 ```
 
 ### A retry or incomplete source keeps one fixed reason code
@@ -598,7 +593,6 @@ pure val keyA: PrKey = { installation: 1, repository: 1, owner: "org", repo: "re
 pure val keyValues = Set(keyA, { ...keyA, owner: "renamed" }, { ...keyA, pull: 2 })
 pure val deliveryIdValues = Set(1, 2, 3)
 pure val tokenValues = Set(1, 2, 3, 4)
-pure val capturedLagValues = Set(0, 60, -599, -600)
 pure val secondsValues = Set(300, 3600, 86400)
 pure val targetValues = Set({ repository: 1, owner: "org", repo: "repo" }, { repository: 1, owner: "renamed", repo: "repo" })
 pure val eValues = Set({ delivery: 1, kind: I::Created, sourceTime: 1, hasAccount: true, validTime: true },
@@ -632,29 +626,29 @@ pure val eval_witness_sometimesPublished = (
   ("record", 1, keyA),
   ("claim", 1),
   ("claimGroup", 1, Set(1)),
-  ("finish", 1, 1, publishable, 0)
+  ("finish", 1, 1, publishable)
 )
 pure val eval_witness_sometimesBackedOff = (
   ("applyInstallation", { delivery: 1, kind: I::Created, sourceTime: 1, hasAccount: true, validTime: true }),
   "startRun",
   ("record", 1, keyA),
   ("claim", 1),
-  ("finish", 1, 1, { ...publishable, evidenceComplete: false }, 0),
+  ("finish", 1, 1, { ...publishable, evidenceComplete: false }),
   ("elapse", 3600),
   "startRun",
   ("claim", 1),
-  ("finish", 1, 2, { ...publishable, evidenceComplete: false }, 0)
+  ("finish", 1, 2, { ...publishable, evidenceComplete: false })
 )
 pure val eval_witness_sometimesGapKeptThroughRetry = (
   ("applyInstallation", { delivery: 1, kind: I::Created, sourceTime: 1, hasAccount: true, validTime: true }),
   "startRun",
   ("record", 1, keyA),
   ("claim", 1),
-  ("finish", 1, 1, { ...publishable, evidenceComplete: false }, 0),
+  ("finish", 1, 1, { ...publishable, evidenceComplete: false }),
   ("elapse", 3600),
   "startRun",
   ("claim", 1),
-  ("finish", 1, 2, { ...publishable, threw: true }, 0)
+  ("finish", 1, 2, { ...publishable, threw: true })
 )
 pure val eval_witness_sometimesExhausted = (
   ("applyInstallation", { delivery: 1, kind: I::Created, sourceTime: 1, hasAccount: true, validTime: true }),
@@ -662,7 +656,7 @@ pure val eval_witness_sometimesExhausted = (
   ("record", 1, keyA),
   ("claim", 1),
   ("claimGroup", 1, Set(1)),
-  ("finish", 1, 1, { ...publishable, admission: AdmitExhausted }, 0)
+  ("finish", 1, 1, { ...publishable, admission: AdmitExhausted })
 )
 pure val eval_witness_sometimesUnfinishedAbandoned = (
   ("applyInstallation", { delivery: 1, kind: I::Created, sourceTime: 1, hasAccount: true, validTime: true }),
@@ -683,18 +677,18 @@ pure val eval_witness_sometimesRetriesBackedOff = (
   "startRun",
   ("record", 1, keyA),
   ("claim", 1),
-  ("finish", 1, 1, { ...publishable, threw: true }, 0),
+  ("finish", 1, 1, { ...publishable, threw: true }),
   ("elapse", 3600),
   "startRun",
   ("claim", 1),
-  ("finish", 1, 2, { ...publishable, threw: true }, 0)
+  ("finish", 1, 2, { ...publishable, threw: true })
 )
 pure val eval_witness_sometimesHeldBack = (
   ("applyInstallation", { delivery: 1, kind: I::Created, sourceTime: 1, hasAccount: true, validTime: true }),
   "startRun",
   ("record", 1, keyA),
   ("claim", 1),
-  ("finish", 1, 1, { ...publishable, evidenceComplete: false }, 0),
+  ("finish", 1, 1, { ...publishable, evidenceComplete: false }),
   ("record", 2, keyA)
 )
 pure val eval_witness_sometimesExpiredSiblingSettled = (
@@ -706,7 +700,7 @@ pure val eval_witness_sometimesExpiredSiblingSettled = (
   ("elapse", 3600),
   "startRun",
   ("claim", 2),
-  ("finish", 2, 2, { ...publishable, evidenceComplete: false }, 0)
+  ("finish", 2, 2, { ...publishable, evidenceComplete: false })
 )
 ```
 

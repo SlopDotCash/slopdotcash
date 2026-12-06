@@ -1,5 +1,5 @@
 // spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "A retry or incomplete source keeps one fixed reason code"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueInference.md, "Take all source leases or none"; spec/slopbot/valueInference.md, "A remote membership lookup is followed by current local authority and lease checks"; spec/slopbot/valueInference.md, "A retained inference survives stale publication without another charge"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/jobQueue.md, "A value job runs at most once and leaves recovery to its claim's lease"; spec/slopbot/valueRequests.md, "A run claims for an installation only within its remaining GitHub allowance"
-import { millisOf, nowSeconds } from "@repo/platform/clock"
+import { millisOf } from "@repo/platform/clock"
 import { failureOf } from "@repo/platform/worker"
 import { D1, first, sql } from "@repo/platform/d1"
 import { Registry } from "@repo/ports/backend"
@@ -28,7 +28,7 @@ import type { Source } from "../../../gen/slopbot__valueInference.effect.vibe"
 import { Rejected as RequestRejected, apiStart, installationShare, runRequests, runSeconds } from "../../../gen/slopbot__valueRequests.effect.vibe"
 import { type ValueJob, send } from "../../jobs/job.vibe"
 import { jointValueCall, singleRouteAllowed, singleValueCall, validateWorkUnitAssessment, valueRubricVersion } from "./assessment.vibe"
-import { type Registered, ValueRefused, assertListed, groupReadsFor, listedSources, loadValuePolicy, localAuthority, producerRecognized, producerRetired, publishValueAssessment, registeredProject, registeredSource, singleDecision } from "./publish.vibe"
+import { type Registered, ValueRefused, assertListed, groupReadsFor, listedSources, loadValuePolicy, localAuthority, admittedProducers, producerName, publishValueAssessment, registeredProject, registeredSource, singleDecision } from "./publish.vibe"
 import { type InferenceChecks, type InferenceOutcome, producerIdentity, publishRetained, runValueInference } from "./run.vibe"
 import { InferenceConfig, budgetConfigured, subscriptionCutoff } from "./settings.vibe"
 
@@ -176,8 +176,8 @@ effect function jointCurrent(joint: WorkUnitEvidence, repositories: ReadonlyArra
     verifiedLegacySources: heads.verifiedLegacySources,
     legacy: heads.legacy,
     completeEvidence: joint.limitations.length === 0,
-    exactProducer: true,
-    producerRetired: false,
+    producer: "",
+    admittedProducers,
     validAssessment: true,
     everyUnitAssessed: true,
   }
@@ -189,11 +189,10 @@ effect function jointCurrent(joint: WorkUnitEvidence, repositories: ReadonlyArra
     const parsed = Effect.try(() => JSON.parse(optimistic.record?.record_json ?? "") as unknown) catch () => undefined
     const record = Schema.decodeUnknownEffect(JointRecord)(parsed) catch () => undefined
     const assessment = record === undefined ? undefined : validateWorkUnitAssessment({ units: record.units.map((unit) => ({ claimIds: unit.claimIds, assessment: unit.assessment })) }, joint)
-    const exactProducer = record !== undefined && /^[a-f0-9]{40}$/u.test(record.producerRevision) && Number.isFinite(millisOf(record.assessedAt)) && producerRecognized(record.model)
+    const producer = record !== undefined && /^[a-f0-9]{40}$/u.test(record.producerRevision) && Number.isFinite(millisOf(record.assessedAt)) ? producerName(record.model) : ""
     const decided = try decideCurrent(read, {
       ...current,
-      exactProducer,
-      producerRetired: exactProducer && record !== undefined && producerRetired(record.model),
+      producer,
       validAssessment: assessment !== undefined,
       everyUnitAssessed: assessment?.units.every((unit) => unit.assessment.status === "assessed") ?? false,
     })
@@ -333,8 +332,7 @@ effect function consumeClaimed(job: ValueRequest, claim: Claim) {
     if (paused) try Effect.logWarning(JSON.stringify({ event: "value_installation_paused", installation: job.installationId }))
     return { gathered: { ...passing, registry: { lookup: "NoRow", registeredId: 0, observedId: 0, rowActive: false, manifestActive: false, retirement: "NotRetired", restriction: "Clear", flags: "NotFlagged" }, occurredAt: 0, valueStart: apiStart, threw: true }, sources: [], detail: threwDetail(failureOf(error).failure) } satisfies Gathering
   }
-  const capturedAt = try nowSeconds()
-  const outcome = recordOutcome(claim, gathering.gathered, gathering.sources, capturedAt, gathering.detail ?? "") catch effect (error) => match (error) {
+  const outcome = recordOutcome(claim, gathering.gathered, gathering.sources, gathering.detail ?? "") catch effect (error) => match (error) {
     when RequestRejected: "lease-lost" as const;
     default: throw error;
   }

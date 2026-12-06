@@ -209,8 +209,9 @@ pure def sometimesExhaustedGapVisible(q: QueueRead): bool =
 
 The queue reads value request rows from D1 and the project and its
 manifest from the registry. When any of those reads fails or returns a row
-that does not match its shape, the read becomes unavailable with HTTP 500.
-It publishes no item, and the page shows retry feedback rather than an
+that does not match its shape, the read becomes unavailable with HTTP 500,
+a transient database outage included, and the server logs the failure's
+kind. It publishes no item, and the page shows retry feedback rather than an
 empty queue, because an empty queue would claim that nothing is unresolved.
 
 ```quint
@@ -232,7 +233,8 @@ pure def sometimesStorageUnavailable(q: QueueRead): bool = q.phase == Unavailabl
 
 The queue lists unresolved pull requests in ascending order of project,
 repository ID and pull request number, at most 25 to a page. A project is
-ordered by its identifier and stands here as its rank. A cursor names the
+ordered by its identifier and stands here as its rank. The server sorts the
+listing in that order before paging it. A cursor names the
 last key of the page before; only keys after it remain. When more keys
 remain than the page holds, the next cursor is the last key on this page;
 otherwise there is none. Each remaining key is either on this page or after

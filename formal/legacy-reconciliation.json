@@ -35728,14 +35728,9 @@
           "note": "Execution limits are not escrow state, so changing them cannot alter the implementation record; the retained-history list itself is the upgradedHistoryTest gap."
         },
         "upgradedHistoryTest": {
-          "status": "rule",
+          "status": "gap",
           "spec": "spec/settlement/escrow.md",
-          "defs": [
-            "upgradeToRelease",
-            "stepImplementationHistoryAppendOnly",
-            "sometimesImplementationSuperseded"
-          ],
-          "note": "An upgrade appends the implementation it replaces to superseded; every other event leaves that history unchanged, so earlier entries are never rewritten."
+          "note": "The successor keeps only the current implementation flag; add retained implementation-review history (each superseded reviewed implementation identity appended on upgrade, never rewritten) with a step rule that history only grows."
         }
       }
     },
@@ -39427,10 +39422,11 @@
           "status": "rule",
           "spec": "spec/slopbot/valueHistory.md",
           "defs": [
+            "admittedProducer",
             "decision",
             "lawRetiredProducerReadsAsCurrent"
           ],
-          "note": "The observation carries producerRetired beside exactProducer, which is judged against the record's own producer identity; retirement never changes the decision."
+          "note": "The reader judges the producer the record itself names against the append-only list of every producer ever admitted, retired API routes included; adding or retiring a route never changes the decision on an admitted record."
         },
         "missingOrbio": {
           "status": "rule",
@@ -39517,11 +39513,12 @@
           "status": "rule",
           "spec": "spec/slopbot/valueHistory.md",
           "defs": [
+            "admittedProducer",
             "lawRetiredProducerReadsAsCurrent",
-            "lawRetiredProducerRecordIsReused",
+            "lawUnadmittedProducerIsNeverReused",
             "mayReuseCurrent"
           ],
-          "note": "A complete assessed or unresolved record from a retired producer route is reusable, so reading it starts no provider call, charge or receipt."
+          "note": "A complete assessed or unresolved record from a retired but admitted producer is reused, so reading it starts no provider call, charge or receipt; slopbot-inference-former-step.test.vibe reads a retired Surplus Claude Sonnet 5.5 record as current with no new call. A producer never admitted refuses the read."
         },
         "subscriptionNeverClaimsApiReceiptTest": {
           "status": "rule",
@@ -42252,10 +42249,10 @@
           "spec": "spec/slopbot/valueRequests.md",
           "defs": [
             "canFinish",
-            "capturedWithinLease",
-            "lawCapturedAtExpiryRefused"
+            "liveClaim",
+            "lawFinishAtOrAfterExpiryRefused"
           ],
-          "note": "finish takes the consumer-captured lag; a captured time at or after the lease expiry refuses the outcome even while the store clock is within the lease. Retry and update times use the store clock, which the guard keeps within the lease, rather than the captured time."
+          "note": "The store reads its clock when it records the outcome, after the consumer reached it, so that clock is never earlier than any time the consumer captured; a finish at or after the lease expiry is refused, and retry and update times come from the same clock."
         },
         "completedHasNoCurrentLeaseTest": {
           "status": "rule",

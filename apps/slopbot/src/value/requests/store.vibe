@@ -417,14 +417,14 @@ export effect function abandonUnfinished(deliveryId: string) {
   return abandoned
 }
 
-export effect function recordOutcome(claim: Claim, gathered: Gathered, sources: ReadonlyArray<Source>, capturedAt: number, detail = "") {
+export effect function recordOutcome(claim: Claim, gathered: Gathered, sources: ReadonlyArray<Source>, detail = "") {
   const wanted = try scopeKeysOf(sources)
   const now = try nowSeconds()
   return try update(aggregate(claimScope(claim.deliveryId), { now, run: idle, wanted }), (current) => effect {
     const id = current.names.deliveries.get(claim.deliveryId) ?? 0
     const token = current.names.tokens.get(claim.token) ?? 0
     const observation: Observation = { ...gathered, sources: sourceNumbers(current.names, wanted) }
-    try apply(current.state, { type: "finish", deliveryId: id, token, observation, capturedLag: current.state.now - capturedAt })
+    try apply(current.state, { type: "finish", deliveryId: id, token, observation })
     const owner = deliveryOf(current.state, id)
     const code = outcomeFor(current.state, token, observation)
     const reason = reasonOf(observation, active(current.state.install), mayUseGroup(current.state, token, observation.sources), detail)

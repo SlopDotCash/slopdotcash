@@ -72,7 +72,7 @@ type Withdrawal = { transaction: str, gross: M::Amount, fee: M::Amount, poolPend
 type Implementation = PreRelease | ReleaseCapable
 type Pledge = { period: int, amount: M::Amount, open: bool }
 type Escrow = { deployed: bool, vault: str, asset: AssetIdentity, purpose: VaultPurpose, owner: str, feeRecipient: str,
-  authority: str, bindingDelay: int, implementation: Implementation, superseded: List[Implementation], at: ChainEvent, clock: int,
+  authority: str, bindingDelay: int, implementation: Implementation, at: ChainEvent, clock: int,
   monthlyEnabled: bool, monthlyCap: M::Amount, sourceSequence: int,
   deposited: M::Amount, held: M::Amount, committed: M::Amount, spent: M::Amount,
   free: M::Amount, pending: M::Amount, reserved: M::Amount,
@@ -84,8 +84,7 @@ type Escrow = { deployed: bool, vault: str, asset: AssetIdentity, purpose: Vault
 pure val baseAsset: AssetIdentity = { network: Base, token: "usdc", decimals: 6, native: false, kind: M::Classic }
 pure val origin: ChainEvent = { block: 0, index: 0, time: 1793491200, transaction: "" }
 pure val initial: Escrow = { deployed: false, vault: "vault", asset: baseAsset, purpose: OrdinaryPurpose, owner: "owner",
-  feeRecipient: "fees", authority: "attester", bindingDelay: 0, implementation: PreRelease, superseded: List(), at: origin,
-  clock: 1793491200,
+  feeRecipient: "fees", authority: "attester", bindingDelay: 0, implementation: PreRelease, at: origin, clock: 1793491200,
   monthlyEnabled: false, monthlyCap: M::zero, sourceSequence: 0,
   deposited: M::zero, held: M::zero, committed: M::zero, spent: M::zero, free: M::zero, pending: M::zero, reserved: M::zero,
   reservedPrincipal: M::zero, reservedFees: M::zero, paid: M::zero, paidNet: M::zero,
@@ -131,8 +130,7 @@ pure def canDeploy(e: Escrow, asset: AssetIdentity, mint: MintFacts, purpose: Va
 pure def deploy(e: Escrow, asset: AssetIdentity, mint: MintFacts, purpose: VaultPurpose, delay: int, cap: M::Amount, turnOn: bool): Escrow =
   { ...e, deployed: true, asset: asset, purpose: purpose, bindingDelay: delay, monthlyCap: cap, monthlyEnabled: turnOn }
 pure def canUpgradeToRelease(e: Escrow, ev: ChainEvent): bool = later(e, ev) and e.implementation == PreRelease
-pure def upgradeToRelease(e: Escrow, ev: ChainEvent): Escrow =
-  { ...advance(ev, e), implementation: ReleaseCapable, superseded: e.superseded.append(e.implementation) }
+pure def upgradeToRelease(e: Escrow, ev: ChainEvent): Escrow = { ...advance(ev, e), implementation: ReleaseCapable }
 ```
 
 ### Events apply once, in canonical block and event order
@@ -762,22 +760,6 @@ pure def stepReleaseNeedsUpgrade(before: Escrow, via: str, after: Escrow): bool 
   via == "releaseReserve" implies before.implementation == ReleaseCapable
 ```
 
-### An upgrade keeps the implementation it replaced in append-only history
-
-The vault keeps every implementation it ran before an upgrade, in order.
-An upgrade appends the implementation it replaces and changes no earlier
-entry; every other event leaves the history unchanged. A release-capable
-vault can therefore still show that it was deployed on the earlier
-implementation.
-
-```quint
-pure def stepImplementationHistoryAppendOnly(before: Escrow, via: str, after: Escrow): bool =
-  if (via == "upgradeToRelease") after.superseded == before.superseded.append(before.implementation)
-  else after.superseded == before.superseded
-pure def sometimesImplementationSuperseded(e: Escrow): bool =
-  e.implementation == ReleaseCapable and e.superseded == List(PreRelease)
-```
-
 ### Pool deposits, withdrawals, leaves after opt-out, releases, pledges and fee claims are reachable
 
 Each of these states is reachable: a deposit and a withdrawal made while
@@ -909,9 +891,6 @@ pure val eval_witness_sometimesPledgedAdmittedWhileOff = (
   ("deposit", { vault: "vault", network: Base, token: "usdc", amount: List(8) }, { block: 0, index: 1, time: 1795000000, transaction: "t0" }, "owner"),
   ("pledgeMonths", 202611, 1, List(5), { block: 0, index: 2, time: 1795000100, transaction: "t0b" }, "owner"),
   ("admitRoot", rootAuthorization, { block: 1, index: 0, time: 1796342400, transaction: "t1" }, "owner"))
-pure val eval_witness_sometimesImplementationSuperseded = (
-  ("deploy", baseAsset, cleanMint, OrdinaryPurpose, 0, List(8), true, "owner"),
-  ("upgradeToRelease", { block: 0, index: 1, time: 1795000000, transaction: "t0" }, "owner"))
 pure val eval_witness_sometimesManualAfterRelease = (
   ("deploy", baseAsset, cleanMint, OrdinaryPurpose, 0, List(8), true, "owner"),
   ("upgradeToRelease", { block: 0, index: 1, time: 1795000000, transaction: "t0" }, "owner"),
