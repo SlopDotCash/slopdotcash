@@ -41,18 +41,19 @@ effect function attached(manifest: Json, deployment: Json, ordinary: boolean) {
   if (program === undefined || typeof amount?.network !== "string" || amount.network === "" || amount.currency !== "USDC") throw refused("vault_setup_unavailable")
   const settlement = objectOf(program.settlement) ?? {}
   const effectiveCycle = utcPeriod(try isoNow())
-  const split = objectOf(program.split)
-  const fee = split?.researcherBasisPoints === 10000 && split.slopBasisPoints === securityFeeOnTopBasisPoints
-    ? { feeBasisPoints: securityFeeOnTopBasisPoints, feeMode: "charged-on-top" }
-    : { feeBasisPoints: 2500, feeMode: "deduct-from-gross" }
   const next: Json = {
     ...manifest,
     securityBounty: {
       ...program,
-      settlement: { schemaVersion: "1", effectiveCycle, chain: amount.network, ...fee, withdrawalFeeBasisPoints, ...settlement, deployments: [deployment] },
+      settlement: { schemaVersion: "1", effectiveCycle, chain: amount.network, feeBasisPoints: 2500, withdrawalFeeBasisPoints, feeMode: "deduct-from-gross", ...settlement, deployments: [deployment] },
     },
   }
   return next
+}
+
+function chargesFeeOnTop(manifest: Json): boolean {
+  const split = objectOf(objectOf(manifest.securityBounty)?.split)
+  return split?.researcherBasisPoints === 10000 && split.slopBasisPoints === securityFeeOnTopBasisPoints
 }
 
 function sameDeployment(entry: unknown, deployment: Json): boolean {
@@ -99,6 +100,7 @@ function rejection(event: Event, state: Registry): VaultRegistrationRefused {
   if (account.actorBan === "AccountBanned" || account.stewardBan === "AccountBanned") return refused("maintainer_banned")
   if (state.security.restriction !== "Clear" || state.project.retirement !== "NotRetired") return refused("project_restricted")
   if (vaultRecorded(state.project.vaults, registration.purpose)) return refused("vault_already_registered")
+  if (registration.purpose === "BountyVault" && registration.feeOnTop) return refused("sponsored_vault_unavailable")
   if (registration.expectedRevision > 0 && registration.expectedRevision < state.project.revision && !registration.policyMatches) return refused("vault_policy_changed")
   return refused("stale_revision")
 }
@@ -133,7 +135,7 @@ export effect function registerOwnerVault(registration: VaultRegistration) {
     : "Owner registered a finalized vault verified against the reviewed factory and project policy."
   send({
     projectId: registration.projectId,
-    event: { type: "registerVault", registration: { authority, repositoryAdmin: admin, expectedRevision: registration.expectedRevision, purpose: ordinary ? "OrdinaryVault" : "BountyVault", finalized: registration.evidence === "finalized", policyMatches: matches }, account: unread },
+    event: { type: "registerVault", registration: { authority, repositoryAdmin: admin, expectedRevision: registration.expectedRevision, purpose: ordinary ? "OrdinaryVault" : "BountyVault", finalized: registration.evidence === "finalized", policyMatches: matches, feeOnTop: chargesFeeOnTop(current.manifest) }, account: unread },
     by: vaultSetup,
     basedOn: current.row.revision,
     revision: { manifestText: JSON.stringify(next), reason, actor: { githubId: registration.actor.githubId, login: registration.actor.login } },

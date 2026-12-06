@@ -37,8 +37,6 @@ pure def validPaidTerms(t: ReceiptTerms): bool = t.revision > 0 and t.paidTerms 
   and t.asset != "" and M::validAmount(t.offeredGross) and M::positiveAmount(t.offeredGross)
   and (if (t.split == StandardSplit) M::privateSplitPossible(t.offeredGross)
     else if (t.split == FullAward) t.fundingPolicy == AfterApproval else true)
-pure def reservedFor(t: ReceiptTerms, amount: M::Amount): M::Amount =
-  if (t.split == FeeOnTop) M::sponsoredReservedAmount(amount) else amount
 pure def validReceipt(t: ReceiptTerms): bool = t.receivedAt > 0 and t.revision >= 0
   and (t.revision == 0 implies not(t.paidTerms) and not(t.scoped))
   and exclusionLinesValid(t.excludedFindings) and (t.scoped or t.excludedFindings == List()) and (if (t.paidTerms) validPaidTerms(t)
@@ -100,8 +98,8 @@ pure def lawCriticalLossNeedsVerifiedLoss(t: ReceiptTerms, inScope: bool, severi
 An after-approval offer is fixed: the owner awards the frozen gross amount or
 none. A retained prefunded program keeps its historical discretionary amount
 rule, and a standard split still divides exactly by four. A fee-on-top award
-reserves the award plus the fee on top, so its vault reservation is larger
-than the award by exactly that fee.
+admits any positive amount, since its fee is added to it rather than taken
+from it.
 
 ```quint
 pure def fixedOffer(t: ReceiptTerms): bool = t.fundingPolicy == AfterApproval
