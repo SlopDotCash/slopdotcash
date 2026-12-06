@@ -144,9 +144,15 @@ const send = async (event: Event) => {
     }
     case "requestLicensing": {
       if (!retired) return "refused" as const;
-      const member = await isClosed() ? requester : holder;
-      const answers = [await sent("PUT", "/api/v1/traces/licensing", member.githubId, { enabled: true }), await sent("POST", "/api/v1/traces/licences", member.githubId, { runIds: [runOf[1]] })];
-      if (!answers.every(retiredAnswer)) throw new Error(`the licensing routes answered ${answers.map((answer) => `${answer.status} ${String(answer.error)}`).join(", ")} after retirement`);
+      const requests = async (githubId: string) => [await sent("PUT", "/api/v1/traces/licensing", githubId, { enabled: true }), await sent("POST", "/api/v1/traces/licences", githubId, { runIds: [runOf[1]] })];
+      const describe = (answers: ReadonlyArray<Answer>) => answers.map((answer) => `${answer.status} ${String(answer.error)}`).join(", ");
+      const closed = await isClosed();
+      if (closed) {
+        const closedAnswers = await requests(holder.githubId);
+        if (!closedAnswers.every((answer) => answer.status === 401)) throw new Error(`the closed account's licensing requests answered ${describe(closedAnswers)}`);
+      }
+      const answers = await requests(closed ? requester.githubId : holder.githubId);
+      if (!answers.every(retiredAnswer)) throw new Error(`the licensing routes answered ${describe(answers)} after retirement`);
       return settled("ReplyRetired");
     }
     case "close": {
