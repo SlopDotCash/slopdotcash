@@ -36,20 +36,23 @@ plus the fee on top within that range, so its vault can reserve both. The owner'
 lines are part of the revision ([terms](./terms.md)), so a change applies
 only to later reports. A full award is an
 after-approval pledge: it binds no 75/25 bounty vault. Under the owner
-decision of 4 December 2026 a program created after it charges its sponsor
-the security fee on top of each award. Whether a program charges the fee on
-top is fixed when the program is created. A new program starts with the fee
-on top, and its first publication takes either the fee on top or, on the
-platform project, the administrators' full-award exception, which charges no
-fee and is not a fee mode; it never takes the standard split, and a program
-that charges the fee on top never switches. A program the registry recorded
-before the decision, published or still a draft, keeps the 75/25 split it
-was recorded with, or the full award approved for it, and no revision
-switches it to the fee on top; its received reports and committed awards
-keep the terms they were made under. Only the registry's history (sender -2)
-records such a program, once, before its first publication: the creation
-path refuses any new program that does not charge the fee on top, so no
-program created after the decision can be recorded this way.
+decision of 4 December 2026 (#4040), a program created after the change that
+introduced it (#4058) charges its sponsor the security fee on top of each
+award. The program records whether it charges the fee on top when it is
+created, and no transition changes that record afterwards. A new program
+charges the fee on top: it publishes the fee on top or, on the platform
+project, the administrators' full-award exception, which charges no fee, and
+never the standard split. A program the registry stored before the change,
+published or still a draft, keeps the 75/25 split it was stored with, or the
+full award approved for it, and never publishes the fee on top; its received
+reports and committed awards keep the terms they were made under. Only the
+registry's history (sender -2) records such a program, once, while it is
+unpublished and still at its creation record. Every write path keeps the
+record: owner creation and stored-application publication refuse a new
+program that does not charge the fee on top, an owner or administrator
+manifest revision that changes it is refused, and the history reader refuses
+a stored revision that breaks it. So a first stored offer other than the fee
+on top can only come from before the change.
 
 ```quint
 import money as M from "../settlement/money"
@@ -61,13 +64,13 @@ type Offer = { status: ProgramStatus, policy: T::FundingPolicy, eligibility: T::
   split: T::AwardSplit, asset: str, excludedFindings: List[int] }
 type Program = { project: str, projectRevision: int, offer: Offer, revision: int, publishedAt: int,
   revisions: List[int], splitApprovals: List[int], funding: FundingState, fundingObservedAt: int, fundingAsset: str,
-  administrators: Set[int] }
+  administrators: Set[int], feeOnTop: bool }
 pure val platformProject = "slopdotcash"
 pure val noOffer: Offer = { status: Unpublished, policy: T::AfterApproval, eligibility: T::InScopeSecurity, gross: M::zero,
   split: T::FeeOnTop, asset: "", excludedFindings: List() }
 pure val initial: Program = { project: "", projectRevision: 1, offer: noOffer, revision: 0, publishedAt: 0,
   revisions: List(), splitApprovals: List(), funding: Pledged, fundingObservedAt: 0, fundingAsset: "",
-  administrators: Set(18633264) }
+  administrators: Set(18633264), feeOnTop: true }
 pure def canBindProject(p: Program, project: str): bool = p.project == "" and project != ""
 pure def bindProject(p: Program, project: str): Program = { ...p, project: project }
 pure def ownerMatches(p: Program, owner: VerifiedOwner, by: int): bool =
@@ -78,12 +81,13 @@ pure def offerShapeValid(p: Program, offer: Offer, revision: int): bool = offer.
   and (if (offer.split == T::StandardSplit) M::privateSplitPossible(offer.gross)
     else if (offer.split == T::FeeOnTop) true
     else p.project == platformProject and offer.policy == T::AfterApproval and p.splitApprovals.includes(revision))
-pure def feeModeKept(p: Program, offer: Offer): bool = (offer.split == T::FeeOnTop) == (p.offer.split == T::FeeOnTop)
-  or (p.revision == 0 and offer.split == T::FullAward)
+pure def amountWithinRange(split: T::AwardSplit, gross: M::Amount, maximum: M::Amount): bool =
+  M::compareAmounts(if (split == T::FeeOnTop) M::sponsoredReservedAmount(gross) else gross, maximum) <= 0
+pure def feeModeKept(p: Program, offer: Offer): bool = if (p.feeOnTop) offer.split != T::StandardSplit else offer.split != T::FeeOnTop
 pure val earlierRecord = -2
 pure def canRecordEarlierProgram(p: Program, by: int): bool = by == earlierRecord and p.project != "" and p.revision == 0
-  and p.offer == noOffer
-pure def recordEarlierProgram(p: Program, by: int): Program = { ...p, offer: { ...p.offer, split: T::StandardSplit } }
+  and p.feeOnTop and p.offer == noOffer
+pure def recordEarlierProgram(p: Program, by: int): Program = { ...p, feeOnTop: false }
 pure def fundedEnough(p: Program, offer: Offer): bool =
   offer.status != Open or offer.policy == T::AfterApproval or (p.funding == VerifiedAvailable and p.fundingAsset == offer.asset)
 pure def canPublish(p: Program, by: int, owner: VerifiedOwner, offer: Offer, nowMs: int): bool =
@@ -172,10 +176,10 @@ pure def stepRevisionsAppendOnly(before: Program, after: Program): bool = after.
   and (after.revisions == before.revisions or after.revisions == before.revisions.append(after.revision))
   and (before.project == "" or after.project == before.project)
 pure def stepNoRemoval(before: Program, after: Program): bool = before.offer.status != Unpublished implies after.offer.status != Unpublished
-pure def stepFeeModeFixed(before: Program, after: Program): bool =
-  ((after.offer.split == T::FeeOnTop) == (before.offer.split == T::FeeOnTop))
-    or (before.revision == 0 and before.offer == noOffer and after.revision == 0)
-    or (before.revision == 0 and after.offer.split == T::FullAward)
+pure def alwaysOfferKeepsFeeMode(p: Program): bool = p.offer.status != Unpublished implies feeModeKept(p, p.offer)
+pure def stepFeeModeFixed(before: Program, via: str, after: Program): bool = after.feeOnTop == before.feeOnTop
+  or (via == "recordEarlierProgram" and before.feeOnTop and not(after.feeOnTop) and before.revision == 0
+    and after.revision == 0 and before.offer == noOffer and after.offer == noOffer)
 pure def sometimesOnTopOpen(p: Program): bool = p.offer.status == Open and p.offer.split == T::FeeOnTop
 pure def sometimesStandardRevised(p: Program): bool = p.offer.status != Unpublished and p.offer.split == T::StandardSplit
   and p.revisions.length() > 1
@@ -194,7 +198,8 @@ pure def stepAdministratorsConfigured(before: Program, after: Program): bool =
 ### Simulation samples cover both projects, every split and stale funds
 
 Sender -1 is the funding observer and -2 the registry's record of a program
-saved before the owner decision of 4 December 2026.
+stored before the change that charges the security fee on top. Maximums
+include one below a fee-on-top award plus its fee.
 
 ```quint
 pure val ownerValues = Set({ actor: 7, project: "umia", projectRevision: 1 }, { actor: 18633264, project: "slopdotcash", projectRevision: 1 },
@@ -214,4 +219,7 @@ pure val snapshotValues = Set({ finalized: true, observedAt: 1, asset: "usdc", f
 pure val nowMsValues = Set(1, 2, 1800002)
 pure val projectRevisionValues = Set(2, 3)
 pure val receivedAtValues = Set(0, 1, 3)
+pure val splitValues = Set(T::StandardSplit, T::FullAward, T::FeeOnTop)
+pure val grossValues = Set(List(100), List(869, 1))
+pure val maximumValues = Set(List(100), List(115), List(999, 1))
 ```

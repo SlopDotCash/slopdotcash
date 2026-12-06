@@ -22,6 +22,7 @@ interface View {
   readonly publishedAt: number;
   readonly revisions: ReadonlyArray<number>;
   readonly administrators: ReadonlyArray<number>;
+  readonly feeOnTop: boolean;
 }
 
 const administrator = 18633264;
@@ -184,6 +185,7 @@ function viewOf(state: Program): View {
     publishedAt: state.publishedAt,
     revisions: state.revisions,
     administrators: state.administrators,
+    feeOnTop: state.feeOnTop,
   };
 }
 
@@ -279,6 +281,7 @@ async function observed(): Promise<View> {
       publishedAt: 0,
       revisions: [],
       administrators: [administrator],
+      feeOnTop: true,
     };
   }
   return {

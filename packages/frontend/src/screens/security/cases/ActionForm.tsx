@@ -1,4 +1,4 @@
-// spec/security/cases.md, "Current technical approvers and triagers request information on the current report version"; spec/security/cases.md, "A technical decision records the finding, duplicate identity and relatedness"; spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance"; spec/security/cases.md, "An independent moderator upholds or returns the appeal"
+// spec/security/cases.md, "Current technical approvers and triagers request information on the current report version"; spec/security/cases.md, "A technical decision records the finding, duplicate identity and relatedness"; spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance"; spec/security/cases.md, "An independent moderator upholds or returns the appeal"; spec/settlement/privateAward.md, "Exact amounts are shown before authorization"
 import { SECURITY_SPLIT, bountyShares, splitKindOf, splitLabels } from "@repo/security/client";
 import { Alert, Button, Checkbox, Field, Input, Label, Select, Status, Textarea } from "@repo/ui";
 import { Eye, LockKeyhole } from "lucide-react";
@@ -22,6 +22,7 @@ function SharePreview({ record, value, decimals }: { record: SecurityCase; value
   const terms = record.terms;
   const policy = terms.split ?? SECURITY_SPLIT;
   const kind = splitKindOf(policy);
+  if (kind === "FeeOnTop") return null;
   const labels = splitLabels(policy);
   const split = bountyShares(minor, policy);
   return (

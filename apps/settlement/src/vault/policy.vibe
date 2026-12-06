@@ -2,7 +2,7 @@
 import { base58Decode } from "@repo/platform/chain/solana"
 import { parseBaseUnits, parseNativeCostLimit } from "../kernels/amounts.ts"
 import { payoutFeeBasisPoints, securityFeeOnTopBasisPoints, withdrawalFeeBasisPoints } from "../../gen/settlement__money.ts"
-import { onTopFeeAccepted, payoutFeeAccepted } from "../kernels/fees.ts"
+import { modeFeeAccepted } from "../kernels/fees.ts"
 import { type Chain, type NetworkKey, NETWORKS, SECURITY_FEE_BASIS_POINTS, chainFamily, isChain, isNativeAssetAddress, isNetworkKey } from "../kernels/networks.ts"
 
 export type PolicyScope = "ordinary" | "security-bounty"
@@ -245,7 +245,7 @@ export effect function reviewedPolicy(projectId: string, value: unknown, scope: 
 }
 
 export function awardFeeAccepted(deployment: { readonly scope: PolicyScope; readonly feeMode?: "charged-on-top" }, gross: bigint, fee: bigint): boolean {
-  return gross > 0n && (deployment.feeMode === "charged-on-top" ? onTopFeeAccepted(gross, fee) : payoutFeeAccepted(gross, fee, deployment.scope === "security-bounty"))
+  return modeFeeAccepted(deployment.feeMode === "charged-on-top", deployment.scope === "security-bounty", gross, fee)
 }
 
 export function vaultKeyOf(deployment: { readonly network: string; readonly vault: string; readonly family: "evm" | "solana" }): string {
