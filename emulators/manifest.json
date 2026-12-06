@@ -134,7 +134,7 @@
         "packages/platform/src/testing/emulate/serve.ts"
       ],
       "status": "verified",
-      "contractHash": "d8ad0063e5ecd8a6bddc5ac51f54d5e02c8061d0761ada3ce92d9cf02c779ac6",
+      "contractHash": "ea01f9fef01115aae762d83a441d4f8a773839c53b19b9bc14585faf90190b62",
       "verifiedAt": "2026-12-06T17:30:00.000Z",
       "verifiedEndpoints": [
         "GET /repos/:owner/:repo/contents/*path",

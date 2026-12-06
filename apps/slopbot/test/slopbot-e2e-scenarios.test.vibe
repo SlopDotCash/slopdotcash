@@ -1895,7 +1895,10 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       effect {
         return try area.sql("SELECT appeal_key, draft, escalation FROM slopbot_appeals WHERE item_node_id = ?", appealNodeId)
       },
-      (rows) => rows.length > 0 && rows[0]?.draft !== null,
+      (rows) =>
+        rows.length > 0 &&
+        rows[0]?.draft !== null &&
+        botComments(box, mainRepo.path, items.appealPr.number).some((body) => body.includes("<!-- slopbot:appeal:")),
     )
     const appealLabels = pullLabels(box, mainRepo.path, items.appealPr.number)
     const appealBotCommentPosted = botComments(box, mainRepo.path, items.appealPr.number).some((body) => body.includes("<!-- slopbot:appeal:"))
