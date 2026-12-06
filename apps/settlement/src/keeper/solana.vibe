@@ -239,11 +239,20 @@ export effect function readSolanaPayment(context: SolanaContext, obligationId: s
   return { state: "ready", destination: read.binding.destination, version: read.binding.version.toString() } satisfies SolanaPayOutcome
 }
 
+const SOLANA_BLOCK_NOT_AVAILABLE = -32004
+
 effect function confirmedChainTime() {
   const rpc = try SolanaRpc
-  const time = try rpc.blockTime(try rpc.slot("confirmed"))
-  if (time === undefined || !Number.isSafeInteger(time)) throw refused("Confirmed block time unavailable")
-  return widen(time)
+  const slot = try rpc.slot("confirmed")
+  const time = rpc.blockTime(slot) catch effect (error) => {
+    if (error._tag !== "RpcRefused" || error.code !== SOLANA_BLOCK_NOT_AVAILABLE) throw error
+    return undefined
+  }
+  if (time !== undefined) return widen(time)
+  try sleep("500 millis")
+  const retried = try rpc.blockTime(slot)
+  if (retried === undefined) throw refused("Confirmed block time unavailable")
+  return widen(retried)
 }
 
 export effect function submitSolanaPayment(context: SolanaContext, obligationId: string, githubUserId: string) {

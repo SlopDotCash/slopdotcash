@@ -139,10 +139,12 @@ writes nothing, and a grant it held stays unknown until expiry. Each phase
 fixes what the run may hold, so the steps occur only in this order.
 
 When a provider step fails, the refusal identifies that step and its numeric
-HTTP status when available. It keeps request paths, identifiers, credentials
-and provider error text private. A failure during quota reading still goes
-through token revocation before returning the refusal. If cleanup also fails,
-the refusal includes both steps and their available statuses.
+HTTP status when available. A typed quota read failure also names the read
+using a fixed label and distinguishes rate limits from other provider failures.
+The refusal keeps request paths, identifiers, credentials and provider error
+text private. A failure during quota reading still goes through token revocation
+before returning the refusal. If cleanup also fails, the refusal includes both
+steps and their available statuses.
 
 ```quint
 pure def canCleanup(w: QuotaWitness, confirmed: bool): bool = w.phase == Cleaning
