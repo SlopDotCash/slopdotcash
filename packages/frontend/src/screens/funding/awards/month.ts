@@ -140,7 +140,8 @@ export function secondsOf(iso: string | null): number {
 
 /** @throws {never} */
 export function isoOf(seconds: number): string {
-  return new Date(seconds * 1000).toISOString();
+  const date = new Date(seconds * 1000);
+  return Number.isNaN(date.getTime()) ? new Date(0).toISOString() : date.toISOString();
 }
 
 /** A saved amount below the proposed amount is a cut. @throws {never} */
