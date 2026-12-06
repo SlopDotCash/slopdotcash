@@ -145,3 +145,91 @@ pure val aValues = Set(fullAuthority, { ...fullAuthority, scope: Unregistered },
   { ...fullAuthority, tokenReadsRepository: false }, { ...fullAuthority, visibility: PrivateRepo },
   { ...fullAuthority, visibility: VisibilityUnknown })
 ```
+
+## Story: A gate-only Marketplace installation enforces the submission deposit without a pool or Points
+
+> As a maintainer who installed Slopbot from GitHub Marketplace without registering a pool project, I want Slopbot to require the refundable submission deposit and run the review screen on outside pull requests, while keeping my repository out of pools and Points payouts.
+
+### Gate-only mode applies only to an active Marketplace installation of an unregistered repository, with no pool or Points
+
+A registered pool project keeps its derived registry scope (`ScopeContributor`,
+`ScopeSecurityOnly`, or `ScopeReversalOnly`) and is never downgraded to or
+overridden by gate-only mode, so paused, flagged, quarantined, banned and
+retired pool projects retain their exact enforcement boundaries. When a
+repository is not registered as a pool project (`Unregistered`), gate-only
+mode (`ScopeGateOnly`) applies only while all of these hold: the GitHub App
+installation is active, the installation token reads the repository, gate-only
+mode is enabled for the repository, the owning account is not restricted, and
+the active Marketplace plan covers the repository's visibility. The free plan
+covers public repositories only; a paid organization plan covers public
+repositories and private repositories owned by an organization account. An
+unknown visibility never authorizes gate-only mode. Gate-only mode authorizes
+the submission deposit gate (`mayGateFee`) and the advisory review screen
+(`mayReviewScreen`), and never authorizes pool participation
+(`mayParticipateInPool`) or Points scoring (`mayScorePoints`). A gate-only
+repository does not undergo the pool admission scan because it has no pool,
+no public listing, no Points payout and no automatic closure; if it later
+registers a pool project, normal pool admission and registry scope apply.
+
+```quint
+type MarketplacePlan = NoPlan | FreePlan | PaidOrgPlan
+type EffectiveScope = ScopeUnregistered | ScopeContributor | ScopeSecurityOnly | ScopeReversalOnly | ScopeGateOnly
+type GateOnlyObservation = { registry: RegistryObservation, install: I::Installation, tokenReadsRepository: bool,
+  visibility: Visibility, plan: MarketplacePlan, gateEnabled: bool, orgAccount: bool, accountRestricted: bool }
+pure def planCoversVisibility(plan: MarketplacePlan, visibility: Visibility, orgAccount: bool): bool =
+  if (plan == FreePlan) visibility == PublicRepo
+  else if (plan == PaidOrgPlan) (visibility == PublicRepo or (visibility == PrivateRepo and orgAccount))
+  else false
+pure def gateOnlyAuthorized(g: GateOnlyObservation): bool =
+  I::active(g.install) and g.tokenReadsRepository and g.gateEnabled and not(g.accountRestricted)
+    and planCoversVisibility(g.plan, g.visibility, g.orgAccount)
+pure def effectiveScope(g: GateOnlyObservation): EffectiveScope =
+  val base = slopbotScope(g.registry)
+  if (base == Contributor) ScopeContributor
+  else if (base == SecurityOnly) ScopeSecurityOnly
+  else if (base == ReversalOnly) ScopeReversalOnly
+  else if (gateOnlyAuthorized(g)) ScopeGateOnly
+  else ScopeUnregistered
+pure def mayGateFee(s: EffectiveScope): bool = s == ScopeContributor or s == ScopeGateOnly
+pure def mayReviewScreen(s: EffectiveScope): bool = s == ScopeContributor or s == ScopeSecurityOnly or s == ScopeGateOnly
+pure def mayParticipateInPool(s: EffectiveScope): bool = s == ScopeContributor
+pure def mayScorePoints(s: EffectiveScope): bool = s == ScopeContributor
+pure def lawGateOnlyNeverParticipatesInPool(g: GateOnlyObservation): bool =
+  effectiveScope(g) == ScopeGateOnly implies
+    (not(mayParticipateInPool(effectiveScope(g))) and not(mayScorePoints(effectiveScope(g)))
+      and mayGateFee(effectiveScope(g)) and mayReviewScreen(effectiveScope(g)))
+pure def lawGateOnlyRequiresFeeGateAndActiveInstall(g: GateOnlyObservation): bool =
+  effectiveScope(g) == ScopeGateOnly implies
+    (I::active(g.install) and g.tokenReadsRepository and g.gateEnabled and not(g.accountRestricted)
+      and g.plan != NoPlan)
+pure def lawFreePlanIsPublicOnly(g: GateOnlyObservation): bool =
+  (slopbotScope(g.registry) == Unregistered and g.plan == FreePlan and g.visibility != PublicRepo) implies
+    effectiveScope(g) == ScopeUnregistered
+pure def lawPaidOrgPlanPrivateRequiresOrg(g: GateOnlyObservation): bool =
+  (slopbotScope(g.registry) == Unregistered and g.plan == PaidOrgPlan and g.visibility == PrivateRepo
+    and not(g.orgAccount)) implies effectiveScope(g) == ScopeUnregistered
+pure def lawUnknownVisibilityNeverGateOnly(g: GateOnlyObservation): bool =
+  (slopbotScope(g.registry) == Unregistered and g.visibility == VisibilityUnknown) implies
+    effectiveScope(g) == ScopeUnregistered
+pure def lawRegisteredProjectNeverDowngradedToGateOnly(g: GateOnlyObservation): bool =
+  slopbotScope(g.registry) != Unregistered implies effectiveScope(g) != ScopeGateOnly
+pure def lawRestrictedAccountNeverGateOnly(g: GateOnlyObservation): bool =
+  (slopbotScope(g.registry) == Unregistered and g.accountRestricted) implies effectiveScope(g) == ScopeUnregistered
+pure val unregisteredObservation: RegistryObservation = { ...activeObservation, lookup: NoRow, registeredId: 0 }
+pure val gateOnlyBase: GateOnlyObservation = { registry: unregisteredObservation, install: activeInstall,
+  tokenReadsRepository: true, visibility: PublicRepo, plan: FreePlan, gateEnabled: true, orgAccount: false,
+  accountRestricted: false }
+pure val gValues = Set(gateOnlyBase,
+  { ...gateOnlyBase, registry: activeObservation },
+  { ...gateOnlyBase, registry: { ...activeObservation, rowActive: false } },
+  { ...gateOnlyBase, registry: { ...activeObservation, retirement: OwnerRetired } },
+  { ...gateOnlyBase, plan: NoPlan },
+  { ...gateOnlyBase, plan: PaidOrgPlan, visibility: PrivateRepo, orgAccount: true },
+  { ...gateOnlyBase, plan: PaidOrgPlan, visibility: PrivateRepo, orgAccount: false },
+  { ...gateOnlyBase, visibility: PrivateRepo },
+  { ...gateOnlyBase, visibility: VisibilityUnknown },
+  { ...gateOnlyBase, gateEnabled: false },
+  { ...gateOnlyBase, accountRestricted: true },
+  { ...gateOnlyBase, install: { ...activeInstall, suspended: true } },
+  { ...gateOnlyBase, tokenReadsRepository: false })
+```
