@@ -348,6 +348,7 @@ export function referralWatchConfig(
   const { poster, firstPeriod } = parseConfig({
     ...vars,
     REFERRAL_ACCRUAL_MODE: "live",
+    REFERRAL_PROGRAM_ENABLED: "true",
   });
   requireEvidence(
     poster !== null &&
