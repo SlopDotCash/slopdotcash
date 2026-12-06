@@ -181,8 +181,9 @@ contract PrizeRotationTest is PrizeBindingBase {
 }
 
 /// @dev Drives a real Split vault and a real SponsorPicks vault through deposits, first bindings and replacements,
-/// chunked attested splits and picks, payments, reclaims, withdrawals, fee claims, freezes, rotations of both keys and
-/// time, and the registrar's void of a split while frozen. Refused calls are allowed.
+/// chunked attested splits and picks, payments, reclaims, withdrawals, fee claims, freezes, rotations of both keys,
+/// two-step registrar transfers and time, and the registrar's void of a split or of an actor's bindings while frozen.
+/// Refused calls are allowed.
 contract PrizeHandler {
     PrizeVm internal constant vm = PrizeVm(address(uint160(uint256(keccak256("hevm cheat code")))));
     uint256 internal constant MAX = 50_000e6;
@@ -229,6 +230,16 @@ contract PrizeHandler {
     uint256 public signerRotations;
     uint256 public freezes;
     uint256 public voids;
+    uint256 public bindingVoids;
+    uint256 public registrarTransfers;
+    address public pendingRegistrar;
+    address public previousRegistrar;
+    uint256 internal registrarNonce;
+    mapping(uint256 => mapping(uint64 => uint64)) internal voidedUpTo;
+    /// @dev Set if a payment used a binding version the registrar had voided.
+    bool public paidVoidedBinding;
+    /// @dev Set if a replaced registrar ever froze or unfroze the factory.
+    bool public oldRegistrarActed;
     uint256 public refusedWhileFrozen;
 
     constructor(
@@ -372,6 +383,52 @@ contract PrizeHandler {
         } catch {}
     }
 
+    function voidBinding(uint256 seed, uint256 actorSeed) external {
+        (uint256 which, PrizeVault vault) = pick(seed);
+        uint64 actor = actorOf(actorSeed);
+        (, uint64 latest,,,) = vault.bindings(actor);
+        vm.prank(registrar);
+        try vault.voidBinding(actor) {
+            voidedUpTo[which][actor] = latest;
+            ++bindingVoids;
+        } catch {}
+    }
+
+    function transferRegistrar(uint256 seed) external {
+        if (pendingRegistrar == address(0)) {
+            address next = address(uint160(0x4E00 + ++registrarNonce));
+            vm.prank(registrar);
+            try factory.proposeRegistrar(next) {
+                pendingRegistrar = next;
+            } catch {}
+        } else if (seed % 4 == 0) {
+            vm.prank(registrar);
+            try factory.cancelRegistrarTransfer() {
+                pendingRegistrar = address(0);
+            } catch {}
+        } else {
+            vm.prank(pendingRegistrar);
+            try factory.acceptRegistrar() {
+                previousRegistrar = registrar;
+                registrar = pendingRegistrar;
+                pendingRegistrar = address(0);
+                ++registrarTransfers;
+            } catch {}
+        }
+    }
+
+    function oldRegistrarFreeze() external {
+        if (previousRegistrar == address(0)) return;
+        vm.prank(previousRegistrar);
+        try factory.freeze() {
+            oldRegistrarActed = true;
+        } catch {}
+        vm.prank(previousRegistrar);
+        try factory.unfreeze() {
+            oldRegistrarActed = true;
+        } catch {}
+    }
+
     function objectSplit() external {
         vm.prank(owner);
         try vaults[0].objectSplit() {
@@ -430,6 +487,7 @@ contract PrizeHandler {
         try vault.pay(id, version) {
             frozenCheck(wasFrozen);
             if (pending && version == latest) paidToPendingReplacement = true;
+            if (version <= voidedUpTo[which][actor]) paidVoidedBinding = true;
             ++payments;
         } catch {
             if (wasFrozen) ++refusedWhileFrozen;
@@ -647,6 +705,23 @@ contract PrizeInvariantTest {
         require(handler.reclaims() == 2, "reclaimed");
         handler.claimFees(1);
         require(handler.feeClaims() == 2, "fees claimed");
+        handler.bind(1, 3);
+        handler.voidBinding(1, 3);
+        require(handler.bindingVoids() == 0, "binding void needs a freeze");
+        handler.freeze(0);
+        handler.voidBinding(1, 3);
+        handler.voidBinding(1, 3);
+        require(handler.bindingVoids() == 1, "voided once while frozen");
+        handler.freeze(0);
+        handler.transferRegistrar(1);
+        handler.transferRegistrar(1);
+        require(handler.registrarTransfers() == 0, "transfer waits its notice");
+        handler.warp(12);
+        handler.transferRegistrar(1);
+        require(handler.registrarTransfers() == 1 && factory.registrar() == handler.registrar(), "registrar moved");
+        handler.oldRegistrarFreeze();
+        handler.freeze(0);
+        require(handler.freezes() == 4 && factory.frozen(), "new registrar freezes");
         invariant_balanceIsFreeReservedAndAccrued();
         invariant_depositsAreAccountedFor();
         invariant_reservedIsOpenAwards();
@@ -655,6 +730,8 @@ contract PrizeInvariantTest {
         invariant_splitPotHeldUntilCommitOrBackstop();
         invariant_nothingMovesWhileFrozen();
         invariant_replacementNeverPaidEarly();
+        invariant_voidedBindingNeverPaid();
+        invariant_onlyTheCurrentRegistrarActs();
     }
 
     function invariant_balanceIsFreeReservedAndAccrued() public view {
@@ -712,6 +789,15 @@ contract PrizeInvariantTest {
 
     function invariant_nothingMovesWhileFrozen() public view {
         require(!handler.movedWhileFrozen(), "moved while frozen");
+    }
+
+    function invariant_voidedBindingNeverPaid() public view {
+        require(!handler.paidVoidedBinding(), "paid a voided binding");
+    }
+
+    function invariant_onlyTheCurrentRegistrarActs() public view {
+        require(!handler.oldRegistrarActed(), "replaced registrar acted");
+        require(factory.registrar() == handler.registrar(), "registrar tracked");
     }
 
     function invariant_replacementNeverPaidEarly() public view {
