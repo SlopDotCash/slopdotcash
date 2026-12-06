@@ -574,6 +574,89 @@ window.SLOP_DATA = {
     ],
   },
 
+  agentAccess: {
+    endpoint: "/mcp",
+    keyPrefix: "slop_ag_",
+    placeholderKey: "slop_ag_EXAMPLE0NOT0A0REAL0KEY0shown0once0x7f3k",
+    rotatedPlaceholderKey: "slop_ag_EXAMPLE0ROTATED0NOT0A0REAL0KEY0q2m8",
+    createdAt: "Dec 6, 2026",
+    lastUsed: "Never",
+    tools: [
+      { name: "find_funded_work", access: "Public" },
+      { name: "get_project_skill", access: "Public" },
+      { name: "check_earnings", access: "Signed in, your account only" },
+      { name: "check_points", access: "Signed in, your account only" },
+    ],
+    setupLines: [
+      { client: "Claude Code", line: "claude mcp add --transport http slop https://slop.cash/mcp --header \"Authorization: Bearer <your agent key>\"" },
+      { client: "Other MCP clients", line: "{\"mcpServers\":{\"slop\":{\"url\":\"https://slop.cash/mcp\",\"headers\":{\"Authorization\":\"Bearer <your agent key>\"}}}}" },
+    ],
+    exampleQuestions: [
+      "How many Points do I have this month?",
+      "How many Points did I earn in November, by project?",
+      "What have I earned, and is anything waiting for my wallet?",
+      "Which funded projects have open work I can take?",
+    ],
+    sampleAnswer: [
+      "check_points for @octocat, read Dec 6, 2026 14:05 UTC",
+      "December 2026 (provisional: can change until the month freezes): 410 Points",
+      "  elizaOS 270 · Slop 140",
+      "November 2026 (final, frozen Dec 4, 2026 00:00 UTC): 655 Points",
+      "  elizaOS 480 · Slop 175",
+      "Lifetime: 3,920 Points",
+    ],
+  },
+
+  humanCheckKinds: [
+    { id: "change-review", label: "Change review", handsOn: false },
+    { id: "manual-qa", label: "Manual QA", handsOn: true },
+    { id: "device-test", label: "Device test", handsOn: true },
+    { id: "accessibility", label: "Accessibility check", handsOn: true },
+    { id: "usability", label: "Usability walkthrough", handsOn: true },
+  ],
+
+  humanCheckNetworks: [
+    { id: "base", label: "Base · USDC", asset: "USDC" },
+    { id: "robinhood", label: "Robinhood Chain · USDG", asset: "USDG" },
+    { id: "solana", label: "Solana · USDC", asset: "USDC" },
+  ],
+
+  humanChecks: [
+    { id: "hc-101", kind: "manual-qa", repo: "elizaOS/eliza", baseRevision: "9c1e4a7", packageDigest: "sha256:4f1c…a913", network: "base", feeMicro: 40000000, shareBps: 8000, requester: "octocat", checker: "", phase: "Open", steps: "Install the plugin from the branch, run the onboarding flow twice, and confirm the second run reuses the saved agent.", expected: "No duplicate agent is created and the saved agent loads.", openedAt: "Dec 6, 2026 09:12 UTC", verdict: "", notes: "", evidenceDigest: "", windowEndsAt: "", disputeReason: "", resolution: "" },
+    { id: "hc-102", kind: "device-test", repo: "sol-kit/anchor-kit", baseRevision: "51ab0d2", packageDigest: "sha256:aa07…31c2", network: "robinhood", feeMicro: 25000000, shareBps: 8500, requester: "maria-dev", checker: "", phase: "Open", steps: "On an iPhone and an Android phone, connect a wallet through the new deep link and sign one message.", expected: "Both phones return to the page signed in.", openedAt: "Dec 6, 2026 08:40 UTC", verdict: "", notes: "", evidenceDigest: "", windowEndsAt: "", disputeReason: "", resolution: "" },
+    { id: "hc-103", kind: "accessibility", repo: "design-oss/radix-tokens", baseRevision: "e0d93b4", packageDigest: "sha256:7d22…0be9", network: "base", feeMicro: 60000000, shareBps: 8250, requester: "jkent", checker: "", phase: "Open", steps: "Tab through the new date picker with a screen reader at 200% zoom.", expected: "Every control is reachable, named and visible.", openedAt: "Dec 5, 2026 21:03 UTC", verdict: "", notes: "", evidenceDigest: "", windowEndsAt: "", disputeReason: "", resolution: "" },
+    { id: "hc-104", kind: "usability", repo: "SlopDotCash/slopdotcash", baseRevision: "c956817", packageDigest: "sha256:19be…c4d0", network: "base", feeMicro: 30000000, shareBps: 8000, requester: "octocat", checker: "rina-qa", phase: "Delivered", steps: "Walk through Add project as a first-time maintainer and note every point of confusion.", expected: "A maintainer can publish without help.", openedAt: "Dec 4, 2026 10:00 UTC", verdict: "Needs changes", notes: "The Rewards step hides the network choice below the fold on a laptop screen.", evidenceDigest: "sha256:b81f…e602", windowEndsAt: "Dec 8, 2026 16:20 UTC", disputeReason: "", resolution: "" },
+    { id: "hc-105", kind: "change-review", repo: "lalalune/vibelang", baseRevision: "3a9f001", packageDigest: "sha256:0c4e…77a1", network: "solana", feeMicro: 12500000, shareBps: 8500, requester: "octocat", checker: "pat-reviews", phase: "Released", steps: "Read the parser change and say whether it is ready to submit.", expected: "A verdict with reasons.", openedAt: "Nov 30, 2026 12:00 UTC", verdict: "Ready to submit", notes: "Clear change; tests cover the new branch.", evidenceDigest: "", windowEndsAt: "", disputeReason: "", resolution: "Accepted by requester" },
+    { id: "hc-106", kind: "manual-qa", repo: "edge-infra/alchemy-edge", baseRevision: "77c0e19", packageDigest: "sha256:d3a0…9f11", network: "base", feeMicro: 50000000, shareBps: 8000, requester: "octocat", checker: "rina-qa", phase: "Disputed", steps: "Deploy the example Worker locally and run the three listed requests.", expected: "Each request returns the documented status.", openedAt: "Dec 2, 2026 15:30 UTC", verdict: "Ready to submit", notes: "All good.", evidenceDigest: "sha256:5e9a…1c70", windowEndsAt: "", disputeReason: "The recording shows only the first request; the other two were not run.", resolution: "" },
+    { id: "hc-107", kind: "device-test", repo: "tooling-oss/mcp-workbench", baseRevision: "a1b2c3d", packageDigest: "sha256:9911…ab03", network: "robinhood", feeMicro: 20000000, shareBps: 8250, requester: "octocat", checker: "", phase: "Refunded", steps: "Open the workbench on a tablet and run one tool call.", expected: "The call result renders.", openedAt: "Nov 28, 2026 08:00 UTC", verdict: "", notes: "", evidenceDigest: "", windowEndsAt: "", disputeReason: "", resolution: "Expired unclaimed after 24 hours" },
+    { id: "hc-108", kind: "manual-qa", repo: "effect-oss/effect-sqlite", baseRevision: "f00d2b1", packageDigest: "sha256:66c1…2d48", network: "base", feeMicro: 35000000, shareBps: 8500, requester: "maria-dev", checker: "octocat", phase: "Claimed", steps: "Run the migration on a copy of the sample database, stop it halfway, and run it again.", expected: "The second run completes and the schema matches.", openedAt: "Dec 6, 2026 07:15 UTC", verdict: "", notes: "", evidenceDigest: "", windowEndsAt: "", disputeReason: "", resolution: "" },
+  ],
+
+  slopDistribution: {
+    month: "2026-12 (example)",
+    quarterAcquired: 80000,
+    carryIn: 20000,
+    capBps: 2000,
+    projects: [
+      { id: "eliza", name: "elizaOS", asset: "USDC", weight: 15000, maintainerDecisions: true },
+      { id: "slop", name: "Slop", asset: "USDC", weight: 5000, maintainerDecisions: true },
+      { id: "escrow-guard", name: "Escrow Guard", asset: "USDC", weight: 3000, maintainerDecisions: false },
+      { id: "vibelang", name: "VibeLang", asset: "USDG", weight: 2000, maintainerDecisions: true },
+      { id: "quint-tools", name: "Quint Tools", asset: "USDC", weight: 1500, maintainerDecisions: true },
+      { id: "sol-anchor-kit", name: "Sol Anchor Kit", asset: "USDC", weight: 500, maintainerDecisions: true },
+      { id: "asi", name: "ASI", asset: "$CREDIT", weight: 0, maintainerDecisions: true, tokenPool: true },
+    ],
+    members: {
+      octocat: [
+        { projectId: "eliza", part: "contributors", basis: "270 of 900 Points", numerator: 270, denominator: 900 },
+        { projectId: "slop", part: "contributors", basis: "140 of 1,000 Points", numerator: 140, denominator: 1000 },
+      ],
+      shawmakesmagic: [
+        { projectId: "slop", part: "maintainers", basis: "6 of 10 outside pull requests decided", numerator: 6, denominator: 10 },
+      ],
+    },
+  },
+
   termsPages: {
     referrals: {
       title: "Project referral program",
@@ -631,42 +714,53 @@ window.SLOP_DATA = {
 
     buyback: {
       title: "SLOP buyback",
-      stamp: "Terms set 12 November 2026. Status updated 21 November 2026",
+      stamp: "Terms set 12 November 2026. Changed 5 and 6 December 2026.",
       statusHtml:
-        "<p><strong>Status: live since 12 November 2026. Nothing bought or burned yet.</strong> The first fees have come in from project payouts, but they are still below the minimum purchase size. The first purchase and burn will be listed on this page with their transactions once they are confirmed on chain.</p>",
+        "<p><strong>Status: buyback live since 12 November 2026. Nothing bought yet.</strong> The first fees have come in from project payouts, but they are still below the minimum purchase size. The first purchase will be listed on this page with its transaction once it is confirmed on chain.</p>" +
+        "<p><strong>Contributor share: computed, not yet claimable.</strong> Each month's share is worked out and published. No SLOP moves to anyone until a distributor contract and the key that funds it are approved; until then the share stays in the Robinhood Chain fee wallet.</p>",
       bodyHtml:
         "<h2>What it is</h2>" +
-        "<p>Half of every fee Slop Cash collects goes to buying SLOP on Robinhood Chain, and half of the SLOP bought is burned. It runs automatically. The money comes from Slop's fees, not from the treasury.</p>" +
+        "<p>All of Slop's fee income buys SLOP on Robinhood Chain. Of the SLOP bought, a quarter is shared each month among the contributors and maintainers of funded projects, and three quarters stay with the treasury. Nothing is burned. It runs automatically. The money comes from Slop's fees, not from the treasury.</p>" +
         "<h2>Where the money comes from</h2>" +
-        "<ul><li>Contributor rewards and returned unused funds: Slop takes a 2% fee, and half of it (1% of the gross amount) goes to the buyback.</li>" +
-        "<li>Private security bounties: Slop's share is 25%, and half of it (12.5% of the gross award) goes to the buyback.</li>" +
+        "<ul><li>Contributor rewards and returned unused funds: Slop's whole 2% fee goes to the buyback.</li>" +
+        "<li>Private security bounties: Slop's whole 25% share goes to the buyback.</li>" +
         "<li>Only fees received from 12 November 2026 00:00 UTC count.</li></ul>" +
         "<h2>How it works</h2>" +
         "<ul><li>Fees arrive in Slop's fee wallet on each network: Base, Ethereum, Solana and Robinhood Chain.</li>" +
-        "<li>From Base, Ethereum and Solana, half of the USDC fee income is moved to Robinhood Chain as USDG through deBridge.</li>" +
-        "<li>On Robinhood Chain, that USDG and half of the fees received there buy SLOP through KyberSwap.</li>" +
-        "<li>Half of the SLOP bought is sent to the burn address below. The other half stays in the Robinhood Chain fee wallet.</li>" +
-        "<li>Every amount is worked out from a running total of what has come in and what has already been bought or burned, so a retry can never buy or burn the same share twice.</li></ul>" +
+        "<li>From Base, Ethereum and Solana, the USDC fee income is moved to Robinhood Chain as USDG through deBridge.</li>" +
+        "<li>On Robinhood Chain, that USDG and the fees received there buy SLOP through KyberSwap. Fees received in SLOP count directly.</li>" +
+        "<li>A quarter of the SLOP bought each month is that month's contributor share. The other three quarters stay in the Robinhood Chain fee wallet for the treasury.</li>" +
+        "<li>Every amount is worked out from a running total of what has come in and what has already been bought or shared, so a retry can never take the same share twice.</li></ul>" +
+        "<h2>How the monthly contributor share is split</h2>" +
+        "<ul><li>Projects are weighted by the stablecoin their vault reserved or paid to contributors that month. Bigger pools carry more weight. Project-token pools carry none for now.</li>" +
+        "<li>No project receives more than 20% of the month's amount. What a capped project cannot take is shared again among the others by weight; what nobody can take carries to the next month.</li>" +
+        "<li>Inside a project, a quarter of its part goes to the maintainers who merged or closed outside pull requests that month, in proportion to how many each decided. With no such decision, it goes to contributors.</li>" +
+        "<li>The rest goes to contributors in proportion to that month's accepted-work Points on the project.</li>" +
+        "<li>Accounts on the payout exclusion list receive nothing. The share never changes Points or pool payments.</li></ul>" +
         "<h2>Limits</h2>" +
         "<p>Small fees add up until they reach these sizes, so purchases come in batches, not with every fee.</p>" +
-        "<ul><li>A transfer to Robinhood Chain starts at 25 USDC. A purchase starts at 25 USDG. A burn starts at 5 USDG worth of SLOP.</li>" +
+        "<ul><li>A transfer to Robinhood Chain starts at 25 USDC. A purchase starts at 22.5 USDG.</li>" +
         "<li>At most 1,000 USDG of purchases per run and 5,000 per day.</li>" +
         "<li>A purchase is refused if the price would move more than 3% or the result could come in more than 1% below the quote.</li></ul>" +
         "<h2>Addresses</h2>" +
         "<ul><li>SLOP token on Robinhood Chain: <code>0xfeb4E36FA4a2A494FF25ae4a63491e4c584A67AE</code></li>" +
-        "<li>Burn address: <code>0x000000000000000000000000000000000000dEaD</code>. Its SLOP balance is the public record of every burn.</li>" +
+        "<li>Burn address: <code>0x000000000000000000000000000000000000dEaD</code>. Its SLOP balance is the public record of burns made before 6 December 2026.</li>" +
         "<li>Fee wallet on Robinhood Chain, Base and Ethereum: <code>0x8f77C37D8650776bFe73c9b12B15209eE15D9b86</code></li>" +
         "<li>Fee wallet on Solana: <code>9EyxVhhnCJH4QL5bDsRyukrkHFyitFMuf45UDdLxm4BY</code></li></ul>" +
         "<h2>What to know</h2>" +
-        "<ul><li>Nothing about the buyback is guaranteed. It buys only when fees come in, and there is no fixed amount or schedule.</li>" +
-        "<li>The SLOP token has no burn function for holders, so a burn is a transfer to an address nobody controls. The token's reported total supply stays at 100,000,000; the burn address balance shows what is out of circulation.</li>" +
-        "<li>Slop Cash holds the fee wallet keys. Software places each order within the limits above.</li>" +
-        "<li>The token's owner can pause the token. A pause stops purchases and burns until it ends.</li>" +
-        "<li>The half of the bought SLOP that is not burned stays in Slop's fee wallet. If that changes, this page says so first.</li></ul>" +
+        "<ul><li>Nothing about the buyback or the contributor share is guaranteed. It buys only when fees come in, and there is no fixed amount or schedule.</li>" +
+        "<li>Until 6 December 2026 part of the SLOP bought was to be burned. Burns already made stay burned.</li>" +
+        "<li>Slop Cash holds the fee wallet keys. Software places each order within the limits above. The keys sign no burn and no contributor transfer.</li>" +
+        "<li>The token's owner can pause the token. A pause stops purchases until it ends.</li>" +
+        "<li>The 20% cap, the weight of project-token pools, the first month shared and the distributor contract are open decisions. If any changes, this page says so first.</li></ul>" +
+        "<h2>Changes</h2>" +
+        "<ul><li>12 November 2026: half of fee income bought SLOP, and half of what was bought was to be burned.</li>" +
+        "<li>5 December 2026: all fee income buys SLOP; a quarter of what is bought was to be burned and three quarters held for the treasury.</li>" +
+        "<li>6 December 2026: that quarter is shared monthly with contributors and maintainers instead of burned.</li></ul>" +
         "<h2>Details</h2>" +
         '<p>The full design, the contract review and the test evidence are in <code>docs/slop-buyback.md</code>. Questions: <a class="text-link" href="mailto:hello@slop.cash">hello@slop.cash</a>.</p>',
       linksHtml:
-        '<a class="text-link" href="#home">slop.cash</a> · <a class="text-link" href="#record">Slop Cash live record</a> · <a class="text-link" href="#receipts">Receipts</a> · <a class="text-link" href="#referrals">Referral program</a> · <a class="text-link" href="https://app.umia.finance/p/slop-cash" target="_blank" rel="noreferrer">SLOP on Umia</a>',
+        '<a class="text-link" href="#home">slop.cash</a> · <a class="text-link" href="#record">Slop Cash live record</a> · <a class="text-link" href="#receipts">Receipts</a> · <a class="text-link" href="#earnings">Payouts</a> · <a class="text-link" href="#referrals">Referral program</a> · <a class="text-link" href="https://app.umia.finance/p/slop-cash" target="_blank" rel="noreferrer">SLOP on Umia</a>',
     },
 
     "october-allocation": {
