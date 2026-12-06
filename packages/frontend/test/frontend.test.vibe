@@ -59,7 +59,7 @@ import { type BrowserStore, LocalStore, SessionStore, storeOver } from "../src/p
 import { publishedShare } from "../src/projections/maintainerShare.ts"
 import { type ProfileActorSource, resolveProfileActor } from "../src/projections/profile.ts"
 import { summarizeModelOutcomes, summarizeMonthlyOutcomeRates } from "../src/projections/statistics.ts"
-import { allocateByWeight, projectCycleView, type ProjectTerms } from "../src/projections/projectView.ts"
+import { allocateByWeight, projectActivityCollected, projectCycleHasOpened, projectCycleView, type ProjectTerms } from "../src/projections/projectView.ts"
 import { globalStandings, reviewerStandings, standingHistory, standingsFor } from "../src/projections/standings.ts"
 import { snapshotStandings } from "../src/screens/profiles/profile.ts"
 import { loadPoolFunding } from "../src/reads/funding.vibe"
@@ -2379,8 +2379,16 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       const payment = try validatePaymentSnapshot(read.snapshot, registry)
       const view = try Effect.try(() => projectCycleView({ snapshot: read.snapshot, payment, registry, project: terms, cycleId: "2026-10" }))
       const published = { snapshot: read.snapshot, registry, projects: [terms], views: [view], cycles: [september] }
-      const prizeTerms: ProjectTerms = { ...terms, reward: { kind: "external-prize-share", feeBasisPoints: 1000, event: { deadlineAt: "2026-10-20T12:00:00.000Z", founderGithubId: "1002", pledgeBasisPoints: 5000 } } }
-      const prizeView = try Effect.try(() => projectCycleView({ snapshot: read.snapshot, payment, registry, project: prizeTerms, cycleId: "2026-10" }))
+      const prizeEvent = (rewardStartAt: string, deadlineAt: string): ProjectTerms => ({ ...terms, rewardStartAt, reward: { kind: "external-prize-share", feeBasisPoints: 1000, event: { deadlineAt, founderGithubId: "1002", pledgeBasisPoints: 5000 } } })
+      const prizeTerms = prizeEvent("2026-09-28T00:00:00.000Z", "2026-10-20T12:00:00.000Z")
+      const prizeAt = (project: ProjectTerms, cycleId?: string) => Effect.try(() => projectCycleView({ snapshot: read.snapshot, payment, registry, project, ...(cycleId === undefined ? {} : { cycleId }) }))
+      const prizeView = try prizeAt(prizeTerms, "2026-10")
+      const prizeSeptember = try prizeAt(prizeTerms, "2026-09")
+      const prizeCurrent = try prizeAt(prizeTerms)
+      const earlyDeadline = try prizeAt(prizeEvent("2026-09-28T00:00:00.000Z", "2026-10-05T12:00:00.000Z"), "2026-10")
+      const outsideTheEvent = try Effect.try(() => projectCycleHasOpened(read.snapshot, prizeTerms, "2026-08"))
+      const startBeforeTheCollection = try Effect.try(() => projectActivityCollected(read.snapshot, prizeEvent("2026-09-20T00:00:00.000Z", "2026-10-20T12:00:00.000Z"), "2026-10"))
+      const standingOf = (shown: typeof prizeView) => shown.kind === "external-prize-share" ? { leaders: shown.leaders.map((entry) => [entry.actor.login, entry.points, entry.weight, entry.projectedSharePartsPerMillion]), reward: shown.reward } : undefined
       const global = try Effect.try(() => globalStandings(published))
       const profile = snapshotStandings(read.snapshot, read.payment, registry, [terms], [])
       const history = try Effect.try(() => standingHistory(published))
@@ -2406,7 +2414,11 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         september: standings(202609),
         october: standings(202610),
         sharedPool,
-        prize: prizeView.kind === "external-prize-share" ? { ledger: prizeView.ledger.length, leaders: prizeView.leaders.map((entry) => [entry.actor.login, entry.points, entry.penaltyPoints, entry.weight, entry.payoutExclusion, entry.projectedSharePartsPerMillion]), reward: prizeView.reward } : undefined,
+        prize: prizeView.kind === "external-prize-share" ? { cycle: prizeView.cycle, ledger: prizeView.ledger.length, leaders: prizeView.leaders.map((entry) => [entry.actor.login, entry.points, entry.penaltyPoints, entry.weight, entry.payoutExclusion, entry.projectedSharePartsPerMillion]), reward: prizeView.reward } : undefined,
+        prizeOneStanding: [standingOf(prizeSeptember), standingOf(prizeCurrent)].map((shown) => JSON.stringify(shown, (_, value) => typeof value === "bigint" ? String(value) : value) === JSON.stringify(standingOf(prizeView), (_, value) => typeof value === "bigint" ? String(value) : value)),
+        prizeOutsideTheEvent: outsideTheEvent,
+        prizeStartBeforeTheCollection: startBeforeTheCollection,
+        prizeLateWorkStillUsesCaps: earlyDeadline.kind === "external-prize-share" ? earlyDeadline.leaders.map((entry) => [entry.actor.login, entry.points, entry.capUsage.substantiveReviews]) : [],
       }, {
         requests: ["/data/leaderboard.json"],
         cycle: { id: "2026-10", from: "2026-10-01T00:00:00.000Z", to: generatedAt, endsAt: generatedAt, status: "closed" },
@@ -2428,13 +2440,18 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         october: [["alice", 420, 1], ["bob", 270, 2]],
         sharedPool: [2n, 3n, 3n, 0n],
         prize: {
-          ledger: 6,
+          cycle: { id: "2026-10", from: "2026-09-28T00:00:00.000Z", to: "2026-10-20T12:00:00.000Z", endsAt: "2026-10-20T12:00:00.000Z", status: "closed" },
+          ledger: 5,
           leaders: [
             ["alice", 420, 0, 420_000n, null, 450_000n],
             ["bob", 270, 0, 0n, "owner", 0n],
           ],
           reward: { kind: "external-prize-share", opportunityName: "External opportunity", advertisedAmountDisplay: "Undisclosed", totalSharePartsPerMillion: 450_000n, platformSharePartsPerMillion: 50_000, status: "provisional-share-only" },
         },
+        prizeOneStanding: [true, true],
+        prizeOutsideTheEvent: false,
+        prizeStartBeforeTheCollection: false,
+        prizeLateWorkStillUsesCaps: [["bob", 90, { used: 3, cap: 10 }]],
       })
     }, FetchHttpClient.Fetch, asFetch(serve)))
     it.effect(`A visitor reads a project's maintainer share from the live registry: a share set this month starts next month, and no setting shows nothing (spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits")`, () => Effect.provide(Effect.provideService(effect {

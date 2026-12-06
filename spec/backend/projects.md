@@ -241,8 +241,8 @@ pure def pledgeWithinLimits(pledge: int): bool = pledge >= 1 and pledge <= maxPl
 pure def prizeOpens(by: int, now: int, prize: PrizeTerms): bool =
   by > 0 and prize.founder == by and prize.organizer and prize.rulesRecorded and
   now < prize.startsAt and prize.startsAt < prize.deadline and pledgeWithinLimits(prize.pledge)
-pure def lawPrizeOpensBeforeItsStartWithItsFoundersPledge(by: int, now: int, prize: PrizeTerms): bool =
-  prizeOpens(by, now, prize) implies (now < prize.startsAt and prize.startsAt < prize.deadline and prize.founder == by and prize.pledge > 0)
+pure def lawAnOpenedPrizeAcceptsItsOwnTermsAtCreation(by: int, now: int, prize: PrizeTerms): bool =
+  prizeOpens(by, now, prize) implies prizeRevisionAccepted(now, prize, prize)
 pure val prize1: PrizeTerms = { organizer: true, rulesRecorded: true, startsAt: 10, deadline: 20, founder: 1, pledge: 5000 }
 pure val prizeValues = Set(prize1, { ...prize1, founder: 2 }, { ...prize1, rulesRecorded: false }, { ...prize1, organizer: false },
   { ...prize1, startsAt: 0 }, { ...prize1, deadline: 10 }, { ...prize1, pledge: 0 }, { ...prize1, pledge: 10001 },
@@ -559,11 +559,15 @@ revision before it and keeps a pledge of 1 to 10,000 basis points; once the
 start has passed, a revision may raise the pledge and never lowers it
 ("The founder's pledge cannot be lowered once the event has started"). The
 registry checks this for every revision (`transitionProblem`). Through an
-owner save the founder alone changes the pledge, and a save that changes
-anything else of an external prize's reward is refused as before (422
-`financial_change_restricted`); the change is an immutable owner revision,
-so the revisions are the pledge's history. A pledge belongs to the event,
-not to a month: unlike other financial terms it applies at once.
+owner save the founder alone changes the pledge ("Only the founder changes
+the founder's pledge"). A save that changes any other financial term of an
+external prize, its reward, funding, escrow, asset or security bounty, is
+refused ("Only the founder's pledge of an external prize changes through
+owner self-service", 422 `financial_change_restricted`). The change is an
+immutable owner revision, so the revisions are the pledge's history. A
+pledge belongs to the event, not to a month: unlike other financial terms it
+applies at once, and its revision's reason says so ("founder's pledge
+published; applies at once").
 
 ```quint
 pure def prizeRevisionAccepted(now: int, priorPrize: PrizeTerms, nextPrize: PrizeTerms): bool =
@@ -572,16 +576,20 @@ pure def prizeRevisionAccepted(now: int, priorPrize: PrizeTerms, nextPrize: Priz
   (now >= priorPrize.startsAt implies nextPrize.pledge >= priorPrize.pledge)
 pure def ownerPledgeChange(by: int, now: int, priorPrize: PrizeTerms, nextPrize: PrizeTerms): bool =
   by == priorPrize.founder and nextPrize.pledge != priorPrize.pledge and prizeRevisionAccepted(now, priorPrize, nextPrize)
-pure def lawPledgeNeverLoweredOnceStarted(now: int, priorPrize: PrizeTerms, nextPrize: PrizeTerms): bool =
-  (prizeRevisionAccepted(now, priorPrize, nextPrize) and now >= priorPrize.startsAt) implies nextPrize.pledge >= priorPrize.pledge
+pure def lawPledgeNeverFallsBelowAStartedPrizesPledgeOverRevisions(now: int, priorPrize: PrizeTerms, nextPrize: PrizeTerms, laterPrize: PrizeTerms): bool =
+  (now >= priorPrize.startsAt and prizeRevisionAccepted(now, priorPrize, nextPrize) and prizeRevisionAccepted(now, nextPrize, laterPrize))
+    implies laterPrize.pledge >= priorPrize.pledge
 pure def lawRaisingAPledgeIsAccepted(now: int, priorPrize: PrizeTerms, nextPrize: PrizeTerms): bool =
   (nextPrize == { ...priorPrize, pledge: nextPrize.pledge } and nextPrize.pledge >= priorPrize.pledge and
     pledgeWithinLimits(nextPrize.pledge)) implies prizeRevisionAccepted(now, priorPrize, nextPrize)
-pure def lawOnlyTheFounderChangesThePledge(by: int, now: int, priorPrize: PrizeTerms, nextPrize: PrizeTerms): bool =
-  (by != priorPrize.founder) implies not(ownerPledgeChange(by, now, priorPrize, nextPrize))
+pure def lawTheFounderMayAlwaysRaiseTheirPledge(by: int, now: int, priorPrize: PrizeTerms, nextPrize: PrizeTerms): bool =
+  (by == priorPrize.founder and nextPrize == { ...priorPrize, pledge: nextPrize.pledge } and
+    nextPrize.pledge > priorPrize.pledge and pledgeWithinLimits(nextPrize.pledge))
+    implies ownerPledgeChange(by, now, priorPrize, nextPrize)
 pure val priorPrizeValues = Set(prize1, { ...prize1, pledge: 7000 })
 pure val nextPrizeValues = Set(prize1, { ...prize1, pledge: 7000 }, { ...prize1, pledge: 3000 }, { ...prize1, pledge: 0 },
   { ...prize1, startsAt: 12 }, { ...prize1, deadline: 30 }, { ...prize1, founder: 2 })
+pure val laterPrizeValues = Set(prize1, { ...prize1, pledge: 7000 }, { ...prize1, pledge: 3000 }, { ...prize1, pledge: 9000 })
 ```
 
 ### Appending a repository pauses the project and its work counts from next month
