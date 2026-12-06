@@ -22710,7 +22710,7 @@
     },
     {
       "path": "spec/points/recovery.md",
-      "sha256": "c2290b7a9156bc04c9a5677d6eeb3df911371c0c274f0bee84bd7b5cbb0e5136",
+      "sha256": "d2379f7d822a8e19b8cae448dbe54ef42922f418ed66c4b01a49cc365e557317",
       "module": "points__recovery",
       "stories": [
         {
@@ -22797,7 +22797,7 @@
         },
         {
           "heading": "Story: Resume generation from the complete published journal / Coverage-only recovery and all refusal reasons can occur",
-          "line": 188,
+          "line": 189,
           "definitions": [
             "firstCoverage",
             "refreshedCoverage",

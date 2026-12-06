@@ -165,8 +165,9 @@ eligible finalized vault payment for that project, contribution month and
 GitHub actor. Existing revisions and ordered coverage stay exact. The target
 and the base generation cannot change during review.
 
-The commit checks the latest checkpoint, staged coverage and exact
-recognition suffix in the database. It also requires the target's immutable
+After staging, the command rechecks current main and the authenticated
+projection immediately before activation. The commit checks the latest
+checkpoint, staged coverage and exact recognition suffix in the database. It also requires the target's immutable
 assembly holds to match every predecessor hold, including separate months
 for the same pull request. No publishing pointer, release, or payment moves.
 If a retry finds the target already committed, it checks the predecessor

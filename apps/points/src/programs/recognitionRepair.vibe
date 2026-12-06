@@ -29,6 +29,12 @@ effect function verifyCurrentMain() {
   }
 }
 
+effect function verifyProjection(token: Redacted.Redacted<string>, indexDigest: string) {
+  if ((try authenticatedPointsIndex(token)) !== indexDigest) {
+    throw new RecognitionRepairRefused({ message: "The authenticated Points projection changed during review" })
+  }
+}
+
 function recognizes(award: Award, expected: Award) {
   const month = expected.sourceId.split(":")[1]
   const source = "payout:" + month + ":" + award.actor.id
@@ -79,17 +85,18 @@ export effect function repairRecognitions(args: ReadonlyArray<string>) {
   }
   const alreadyPublished = activeDigest === projectionDigest
   const additions = alreadyPublished ? 0 : try verifyRecognitionSuffix(checkpoint, pages, projectionDigest)
-  if ((try authenticatedPointsIndex(dataToken)) !== indexDigest) {
-    throw new RecognitionRepairRefused({ message: "The authenticated Points projection changed during review" })
-  }
-  let result = "preview"
+  try verifyProjection(dataToken, indexDigest)
+  let result = alreadyPublished ? "already-current" : "preview"
   if (mode === "apply") {
     const accountId = try Config.String("CLOUDFLARE_ACCOUNT_ID")
     const token = try Config.Redacted("CLOUDFLARE_API_TOKEN")
     provide d1Http({ accountId, databaseId: registryDatabases.production, token }) {
       if (!alreadyPublished) {
         try verifyCurrentMain()
-        try repairRecognitionBatch(checkpoint, pages)
+        try repairRecognitionBatch(checkpoint, pages, () => effect {
+          try verifyCurrentMain()
+          try verifyProjection(dataToken, indexDigest)
+        })
       }
       if (!(try recognitionHoldsMatch(checkpointDigest, projectionDigest))) {
         throw new RecognitionRepairRefused({ message: "The repaired checkpoint did not retain the predecessor assembly holds" })

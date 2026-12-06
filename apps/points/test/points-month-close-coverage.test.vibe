@@ -14,6 +14,8 @@ import { ClosedMonthLive } from "../src/rewardWeights/live.vibe"
 import { importJournal, recognitionHoldsMatch, repairRecognitionBatch } from "../src/publication/import.vibe"
 import { userNodeId } from "./support/u10/actors.ts"
 
+error TestProjectionChanged { message: string }
+
 service Bench { readonly db: D1Database }
 const Started = Layer.effect(Bench, effect {
   const worker = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "month-close-coverage" } })), (started) => promise(() => started.dispose()))
@@ -152,6 +154,7 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
 
     provide d1(db) {
       const base = try importJournal(repairBaseline, { wait: () => Effect.void, holds: [...holds, otherMonth] })
+      const fresh = () => Effect.void
       assert.equal(try recognitionHoldsMatch(base.digest, candidateDigest), false)
       const store = try D1
       const coverageRow = JSON.stringify({ ...coverage[0], digest: "a".repeat(64) })
@@ -159,13 +162,24 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
       try store.run(sql`INSERT INTO points_staging(batch_id,sequence,payload) VALUES (${corruptSuffixDigest},${counted.length},${JSON.stringify({ ...recognition, award: { ...payout.award, amount: 99 } })})`)
       try store.run(sql`INSERT INTO points_assembly_holds(batch_digest,pull_request_id,repository,occurred_at) VALUES (${orphanDigest},'PR_orphan',${repository},${starts})`)
       const refused = try Effect.forEach([corruptCoverage, corruptSuffix, orphanHold], (candidate) => effect {
-        const result = Effect.as(repairRecognitionBatch(repairBaseline, candidate), "activated") catch (failure) => failure._tag
+        const result = Effect.as(repairRecognitionBatch(repairBaseline, candidate, fresh), "activated") catch (failure) => failure._tag
         return result
       })
       assert.deepStrictEqual(refused, ["ImportFailed", "ImportFailed", "ImportFailed"])
       assert.deepStrictEqual(try store.all(sql`SELECT digest FROM points_batches WHERE digest IN (${corruptCoverageDigest},${corruptSuffixDigest},${orphanDigest})`), [])
       try store.run(sql`INSERT INTO points_assembly_holds(batch_digest,pull_request_id,repository,occurred_at) VALUES (${candidateDigest},'PR_alias','acme/legacy-widgets','2026-11-25T00:00:00.000Z')`)
       try store.run(sql`INSERT INTO points_staging(batch_id,sequence,payload) VALUES (${candidateDigest},${counted.length},${revisionText(recognition)})`)
+      assert.deepStrictEqual((try ledger())?.held, ["PR_alias"])
+      const refusedByFreshness = Effect.as(repairRecognitionBatch(repairBaseline, repairCandidate, () => effect {
+        const staged = try store.all(sql`SELECT
+          (SELECT COUNT(*) FROM points_staging WHERE batch_id=${candidateDigest}) AS revisions,
+          (SELECT COUNT(*) FROM points_coverage_staging WHERE batch_id=${candidateDigest}) AS coverage,
+          (SELECT COUNT(*) FROM points_assembly_holds WHERE batch_digest=${candidateDigest}) AS holds`)
+        assert.deepStrictEqual(staged, [{ revisions: counted.length + 1, coverage: repairCandidate.coverage.length, holds: holds.length + 1 }])
+        throw new TestProjectionChanged({ message: "Authenticated projection changed after staging" })
+      }), "activated") catch (failure) => failure._tag
+      assert.equal(refusedByFreshness, "TestProjectionChanged")
+      assert.deepStrictEqual(try store.all(sql`SELECT digest FROM points_batches WHERE digest=${candidateDigest}`), [])
       assert.deepStrictEqual((try ledger())?.held, ["PR_alias"])
       provide Layer.succeed(D1, {
         ...store,
@@ -177,15 +191,17 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
           return changed
         },
       }) {
-        const recovered = try repairRecognitionBatch(repairBaseline, repairCandidate)
+        const recovered = try repairRecognitionBatch(repairBaseline, repairCandidate, fresh)
         assert.deepStrictEqual(recovered, { digest: candidateDigest, revisions: counted.length + 1, attempt: 1, recordedAfterError: true })
       }
-      const noOp = try repairRecognitionBatch(repairBaseline, repairCandidate)
+      const noOp = try repairRecognitionBatch(repairBaseline, repairCandidate, () => effect {
+        throw new DatabaseFailure({ operation: "test freshness", message: "An already-published repair must not invoke its check" })
+      })
       assert.deepStrictEqual(noOp, { digest: candidateDigest, revisions: counted.length + 1, attempt: 0, recordedAfterError: false })
       assert.equal(try recognitionHoldsMatch(base.digest, candidateDigest), true)
       const currentHolds = try store.all(sql`SELECT pull_request_id, occurred_at FROM points_assembly_holds WHERE batch_digest=${candidateDigest} AND pull_request_id='PR_alias' ORDER BY occurred_at`)
       assert.deepStrictEqual(currentHolds.map((row) => row.occurred_at), ["2026-11-25T00:00:00.000Z", "2026-12-02T00:00:00.000Z"])
-      const stale = Effect.as(repairRecognitionBatch(repairBaseline, corruptCoverage), "activated") catch (failure) => failure._tag
+      const stale = Effect.as(repairRecognitionBatch(repairBaseline, corruptCoverage, fresh), "activated") catch (failure) => failure._tag
       assert.equal(stale, "ImportFailed")
 
       const moved = { ...repairCandidate, generatedAt: "2026-12-01T00:11:59.000Z" }
@@ -210,7 +226,7 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
           return try store.run(statement)
         },
       }) {
-        const raced = Effect.as(repairRecognitionBatch(repairCandidate, next), "activated") catch (failure) => failure._tag
+        const raced = Effect.as(repairRecognitionBatch(repairCandidate, next, fresh), "activated") catch (failure) => failure._tag
         assert.equal(raced, "ImportFailed")
       }
       assert.deepStrictEqual(try store.all(sql`SELECT digest FROM points_batches WHERE digest IN (${movedDigest}, ${nextDigest})`), [{ digest: movedDigest }])
