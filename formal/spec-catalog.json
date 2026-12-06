@@ -26494,7 +26494,7 @@
     },
     {
       "path": "spec/security/journey.md",
-      "sha256": "1f7458b5a709a164151b071705bd53a40d38a1dcf4305b4e431da2b10648948f",
+      "sha256": "3bec59574e5466eebbec1a241f18fe54f0de47ff57492c8d6280260ad702a402",
       "module": "security__journey",
       "stories": [
         {
@@ -26530,7 +26530,7 @@
         },
         {
           "heading": "Story: Carry one report from durable receipt to a decision and optional forwarding / Screening, human routing review and owner notification use the live records",
-          "line": 71,
+          "line": 73,
           "definitions": [
             "canClaimScreening",
             "claimScreening",
@@ -26547,7 +26547,7 @@
         },
         {
           "heading": "Story: Carry one report from durable receipt to a decision and optional forwarding / A reporter revision needs the forwarding draft, the open case and admission, and advances every version together",
-          "line": 97,
+          "line": 99,
           "definitions": [
             "revisionEvidence",
             "canReplace",
@@ -26563,7 +26563,7 @@
         },
         {
           "heading": "Story: Carry one report from durable receipt to a decision and optional forwarding / The maintainer assessment starts only for a qualified current version",
-          "line": 136,
+          "line": 138,
           "definitions": [
             "canObserveQualified",
             "observeQualified",
@@ -26578,7 +26578,7 @@
         },
         {
           "heading": "Story: Carry one report from durable receipt to a decision and optional forwarding / Forwarding sends only the current qualified version with the reporter's grant",
-          "line": 166,
+          "line": 168,
           "definitions": [
             "sendGate",
             "canObserveReadiness",
@@ -26600,7 +26600,7 @@
         },
         {
           "heading": "Story: Carry one report from durable receipt to a decision and optional forwarding / Simulation samples",
-          "line": 198,
+          "line": 200,
           "definitions": [
             "keyValues",
             "digestValues",
