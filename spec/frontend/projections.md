@@ -252,6 +252,48 @@ pure val leftValues = Set(10, 30)
 pure val rightValues = Set(10, 30)
 ```
 
+### An external prize's standing freezes at its deadline and gives its founder nothing
+
+An external prize that records its deadline and its founder's pledge
+([registry](../backend/projects.md)) ranks its contributors on accepted work
+up to the deadline: work accepted (merged, or for an issue closed) after the
+deadline, and a penalty recorded after it, change nobody's prize standing.
+The project's ledger still lists that work and its Points, which the journal
+records as for any project. The founder named by the pledge keeps the Points
+of their own work and earns no share of the pool from it: their standing
+weight is zero and they are shown as excluded as the project's owner. The
+contributor pool is the pledged share of the prize: the pledge's basis
+points of the million parts of the prize, of which Slop's fee is taken and
+the rest split by weight. A prize without a recorded deadline or pledge
+keeps its earlier standing, the whole prize less the fee. Nothing here pays
+or funds anything: the share stays provisional, "External prize · not paid
+by Slop".
+
+```quint
+type PrizeEntry = { contributor: str, acceptedAt: int, points: int }
+type PrizeLimits = { deadline: int, founder: str }
+pure val prizeParts = 1000000
+pure def countsForPrize(limits: PrizeLimits, acceptedAt: int): bool = acceptedAt <= limits.deadline
+pure def earnsFromPrize(limits: PrizeLimits, contributor: str): bool = contributor != limits.founder
+pure def prizePoints(prizeEntries: List[PrizeEntry], limits: PrizeLimits, contributor: str): int =
+  if (earnsFromPrize(limits, contributor))
+    prizeEntries.foldl(0, (total, e) => total + (if (e.contributor == contributor and countsForPrize(limits, e.acceptedAt)) e.points else 0))
+  else 0
+pure def pledgedPoolParts(pledge: int): int = pledge * prizeParts / 10000
+pure def lawLateWorkLeavesThePrizeStanding(prizeEntries: List[PrizeEntry], limits: PrizeLimits, contributor: str, late: PrizeEntry): bool =
+  late.acceptedAt > limits.deadline implies prizePoints(prizeEntries.append(late), limits, contributor) == prizePoints(prizeEntries, limits, contributor)
+pure def lawFounderHasNoPrizeStanding(prizeEntries: List[PrizeEntry], limits: PrizeLimits): bool =
+  prizePoints(prizeEntries, limits, limits.founder) == 0
+pure def lawPledgedPoolNeverExceedsThePrize(pledge: int): bool =
+  (pledge >= 0 and pledge <= 10000) implies (pledgedPoolParts(pledge) >= 0 and pledgedPoolParts(pledge) <= prizeParts)
+pure val limitsValues = Set({ deadline: 10, founder: "founder" }, { deadline: 0, founder: "ada" })
+pure val contributorValues = Set("ada", "founder")
+pure val lateValues = Set({ contributor: "ada", acceptedAt: 11, points: 3 }, { contributor: "founder", acceptedAt: 12, points: 5 })
+pure val prizeEntriesValues = Set(List(), List({ contributor: "ada", acceptedAt: 10, points: 2 }, { contributor: "founder", acceptedAt: 5, points: 4 }),
+  List({ contributor: "ada", acceptedAt: 11, points: 7 }))
+pure val pledgeValues = Set(0, 1, 5000, 10000)
+```
+
 ## Story: Show a monthly amount only while the vault holds it
 
 ### Pool funding is Funded, Withdrawn or points only

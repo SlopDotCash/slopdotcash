@@ -2373,12 +2373,14 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
   const Browser = Layer.mergeAll(FetchHttpClient.layer, webCrypto, deployment, settableClock(generatedMs).layer)
 
   layer(Browser, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
-    it.effect(`A visitor reads the published leaderboard and sees project, reviewer and cross-project standings with equal ranks for equal totals, as a profile does (spec/frontend/projections.md, "Story: Read Points standings with equal ranks for equal totals"; spec/frontend/views.md, "Story: Read a contributor's profile"; spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/settlement/allocation.md, "The largest remainders receive the remaining units exactly once"; spec/settlement/allocation.md, "Equal weights favour the lower actor ID"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division")`, () => Effect.provideService(effect {
+    it.effect(`A visitor reads the published leaderboard and sees project, reviewer and cross-project standings with equal ranks for equal totals, as a profile does (spec/frontend/projections.md, "Story: Read Points standings with equal ranks for equal totals"; spec/frontend/views.md, "Story: Read a contributor's profile"; spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/settlement/allocation.md, "The largest remainders receive the remaining units exactly once"; spec/settlement/allocation.md, "Equal weights favour the lower actor ID"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/frontend/projections.md, "An external prize's standing freezes at its deadline and gives its founder nothing")`, () => Effect.provideService(effect {
       const { cache } = try leaderboard()
       const read = try cache.read(cache.consumer(), registry, false)
       const payment = try validatePaymentSnapshot(read.snapshot, registry)
       const view = try Effect.try(() => projectCycleView({ snapshot: read.snapshot, payment, registry, project: terms, cycleId: "2026-10" }))
       const published = { snapshot: read.snapshot, registry, projects: [terms], views: [view], cycles: [september] }
+      const prizeTerms: ProjectTerms = { ...terms, reward: { kind: "external-prize-share", feeBasisPoints: 1000, event: { deadlineAt: "2026-10-20T12:00:00.000Z", founderGithubId: "1002", pledgeBasisPoints: 5000 } } }
+      const prizeView = try Effect.try(() => projectCycleView({ snapshot: read.snapshot, payment, registry, project: prizeTerms, cycleId: "2026-10" }))
       const global = try Effect.try(() => globalStandings(published))
       const profile = snapshotStandings(read.snapshot, read.payment, registry, [terms], [])
       const history = try Effect.try(() => standingHistory(published))
@@ -2404,6 +2406,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         september: standings(202609),
         october: standings(202610),
         sharedPool,
+        prize: prizeView.kind === "external-prize-share" ? { ledger: prizeView.ledger.length, leaders: prizeView.leaders.map((entry) => [entry.actor.login, entry.points, entry.penaltyPoints, entry.weight, entry.payoutExclusion, entry.projectedSharePartsPerMillion]), reward: prizeView.reward } : undefined,
       }, {
         requests: ["/data/leaderboard.json"],
         cycle: { id: "2026-10", from: "2026-10-01T00:00:00.000Z", to: generatedAt, endsAt: generatedAt, status: "closed" },
@@ -2424,6 +2427,14 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         september: [["bob", 150, 1], ["carol", 60, 2]],
         october: [["alice", 420, 1], ["bob", 270, 2]],
         sharedPool: [2n, 3n, 3n, 0n],
+        prize: {
+          ledger: 6,
+          leaders: [
+            ["alice", 420, 0, 420_000n, null, 450_000n],
+            ["bob", 270, 0, 0n, "owner", 0n],
+          ],
+          reward: { kind: "external-prize-share", opportunityName: "External opportunity", advertisedAmountDisplay: "Undisclosed", totalSharePartsPerMillion: 450_000n, platformSharePartsPerMillion: 50_000, status: "provisional-share-only" },
+        },
       })
     }, FetchHttpClient.Fetch, asFetch(serve)))
     it.effect(`A visitor reads a project's maintainer share from the live registry: a share set this month starts next month, and no setting shows nothing (spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits")`, () => Effect.provide(Effect.provideService(effect {

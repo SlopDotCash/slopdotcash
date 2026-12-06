@@ -383,9 +383,19 @@ export effect function verifyCarrierLines(directory: string, request: CarrierLin
 }
 
 
-export effect function verifyCarrierTailLines(directory: string, request: CarrierLineRequest, prefixSha: string, tail: ReadonlyArray<CarrierOrdinaryChange>) {
+export effect function verifyCarrierTailLines(directory: string, request: CarrierLineRequest, prefixSha: string,
+  tail: ReadonlyArray<CarrierOrdinaryChange>, options?: { readonly canceledPrefix: true }) {
   const accepted = new Map((try changedPaths(directory, request.baseSha, request.acceptedSha)).map((change) => [change.path, change.text] as const))
-  const paths = try changedPaths(directory, prefixSha, request.acceptedSha)
+  const tailPaths = try changedPaths(directory, prefixSha, request.acceptedSha)
+  let paths = tailPaths
+  if (options?.canceledPrefix === true) {
+    const canceled = new Set((try changedPaths(directory, request.baseSha, prefixSha)).map(({ path }) => path))
+    paths = tailPaths.filter(({ path }) => !canceled.has(path))
+    if (canceled.size === 0 || [...canceled].some((path) => accepted.has(path)) ||
+      paths.length !== accepted.size || paths.length + canceled.size !== tailPaths.length) {
+      throw new CarrierLineProofUnavailable({ reason: "Native carrier prefix was not canceled on disjoint paths" })
+    }
+  }
   const touched = new Map<string, CarrierOrdinaryChange[]>(paths.map(({ path }) => [path, []] as const))
   for (const member of tail) {
     for (const { path, text } of try changedPaths(directory, member.parentSha, member.sha)) {

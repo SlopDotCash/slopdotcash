@@ -1,6 +1,7 @@
-// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"
+// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/settlement/money.md, "The ordinary payout fee rate is one named number of basis points that every fee reads"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
-import { type Chain, EVM_NATIVE_ASSET, NETWORKS, PAYOUT_FEE_BASIS_POINTS, SOLANA_NATIVE_ASSET, WITHDRAWAL_FEE_BASIS_POINTS } from "@repo/settlement/kernels/networks";
+import { type Chain, EVM_NATIVE_ASSET, NETWORKS, SOLANA_NATIVE_ASSET } from "@repo/settlement/kernels/networks";
+import { payoutFeeBasisPoints, unvaultedPoolFeeBasisPoints, withdrawalFeeBasisPoints } from "../../../gen/settlement__money.ts";
 import { MAINNETS } from "../../kernels/assetText.ts";
 
 export const maxProjectIdLength = 43;
@@ -228,8 +229,6 @@ export type RewardFields =
   | { readonly reward: MonthlyPoolReward }
   | { readonly escrow: EscrowPolicy; readonly rewardAsset: RewardAssetChoice; readonly reward: MonthlyPoolReward };
 
-const unvaultedPoolFeeBasisPoints = 100;
-
 function monthlyPool(chain: Chain, currency: string, rewardStartAt: string, amount: { readonly minor: string; readonly display: string }, feeBasisPoints: number): MonthlyPoolReward {
   return {
     kind: "monthly-pool",
@@ -270,13 +269,13 @@ export function rewardFields(choice: FundingChoice, now: string): RewardFields {
       schemaVersion: "1",
       effectiveCycle: now.slice(0, 7),
       chain: choice.network,
-      feeBasisPoints: PAYOUT_FEE_BASIS_POINTS,
-      withdrawalFeeBasisPoints: WITHDRAWAL_FEE_BASIS_POINTS,
+      feeBasisPoints: payoutFeeBasisPoints,
+      withdrawalFeeBasisPoints,
       feeMode: "deduct-from-gross",
       deployments: [],
     },
     rewardAsset: asset,
-    reward: monthlyPool(choice.network, asset.symbol, now, amount, PAYOUT_FEE_BASIS_POINTS),
+    reward: monthlyPool(choice.network, asset.symbol, now, amount, payoutFeeBasisPoints),
   };
 }
 
