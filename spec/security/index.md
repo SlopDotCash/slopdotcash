@@ -19,6 +19,7 @@ current authority and human approval remain separate facts.
 - [Remediation, disclosure and recognition](./remediation.md)
 - [Project bounty exclusivity and funding](./bounty.md)
 - [Private bounty program terms](./program.md)
+- [Security fix pools and continuous monthly programmes](./fixPools.md)
 - [Receipt-time private award terms](./terms.md)
 - [Private maintainer assessment](./assessment.md)
 - [Composed private report flow](./journey.md)
