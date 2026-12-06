@@ -8,7 +8,8 @@ import { github } from "@repo/platform/github"
 import { outboundVia } from "@repo/platform/http"
 import { type ValueCensus, ValueInputs } from "@repo/ports/points"
 import type { HistoricalPin } from "../src/client/snapshot/validate.vibe"
-import { type HistoricalRequest, approvedHistoryFrom, assertMergedCensus, collectHistorical } from "../src/collect/run/historical.vibe"
+import { type HistoricalCollectionPhase, type HistoricalRequest, approvedHistoryFrom, assertMergedCensus, collectHistorical } from "../src/collect/run/historical.vibe"
+import { phased } from "../src/corrections/reviewed/replay/services.vibe"
 import { PointsJournal } from "../src/kernels/records/records.schema.ts"
 import { graphqlClient } from "../src/ingestion/graphql.vibe"
 import { windowBounds } from "../src/window/window.vibe"
@@ -124,7 +125,26 @@ it.live(`A historical collection reads only the pinned repository after its merg
     if (row === undefined) throw new Error("the reviewed scope lists no merge")
     const moved = Effect.provide(collectHistorical({ ...base, mergedScope: { ...base.mergedScope, sources: [{ ...row, headSha: "0".repeat(40) }, ...audited.slice(1)] } }), layers(world, asked)) catch (error) => message(error)
     try same({ moved, asked: asked.length }, { moved: "Collected historical outcomes differ from the source audit", asked: 0 })
-    const { collection, snapshot } = try Effect.provide(collectHistorical({ ...base, mergedScope: { ...base.mergedScope, sources: audited } }), layers(world, asked))
+    const refusedCensus = try Effect.flip(phased("historical collection checkpoint" as HistoricalCollectionPhase, effect (setPhase) => {
+      provide layers(world, asked) {
+        return try collectHistorical(base, setPhase)
+      }
+    }))
+    try same(refusedCensus.message, "Reviewed historical Points publication refused during historical merged and closed source collection; private inputs retained in runner")
+    const phases: HistoricalCollectionPhase[] = []
+    const { collection, snapshot } = try effect {
+      provide layers(world, asked) {
+        return try collectHistorical({ ...base, mergedScope: { ...base.mergedScope, sources: audited } }, (phase) => { phases.push(phase) })
+      }
+    }
+    try same(phases, [
+      "historical collection checkpoint",
+      "historical merged and closed source collection",
+      "historical native implementation attribution",
+      "historical assessed value collection",
+      "historical assessment context hydration",
+      "historical collector snapshot",
+    ])
     const [census] = asked
     try same({
       targets: collection.targets.map((target) => target.id),
