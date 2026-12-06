@@ -1,0 +1,37 @@
+// spec/backend/checkerOptIn.md, "The opt-in starts off and only its member changes it from a signed-in browser session"; spec/backend/checkerOptIn.md, "Only an opted-in member is offered open requests of the kinds they take, and no one learns who opted in"
+import { type AnyRoute, route } from "@repo/platform/route"
+
+export schema CheckerOptInState {
+  readonly optedIn: boolean
+  readonly kinds: ReadonlyArray<"ChangeReview" | "ManualQa" | "DeviceTest" | "AccessibilityCheck" | "UsabilityWalkthrough">
+  readonly updatedAt: string | null
+}
+
+export schema UpdateCheckerOptInBody {
+  readonly optedIn: boolean
+  readonly kinds?: ReadonlyArray<string>
+}
+
+export const getCheckerOptIn = route({
+  method: "GET",
+  path: "/api/v1/checks/opt-in",
+  access: "session",
+  limitKib: 1,
+  request: undefined,
+  answer: CheckerOptInState,
+  rejected: "not_signed_in",
+  cache: "private",
+})
+
+export const updateCheckerOptIn = route({
+  method: "POST",
+  path: "/api/v1/checks/opt-in",
+  access: "sessionWrite",
+  limitKib: 2,
+  request: UpdateCheckerOptInBody,
+  answer: CheckerOptInState,
+  rejected: "invalid_request",
+  cache: "private",
+})
+
+export const api: ReadonlyArray<AnyRoute> = [getCheckerOptIn, updateCheckerOptIn]

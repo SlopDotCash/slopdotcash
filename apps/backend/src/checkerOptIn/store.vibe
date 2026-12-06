@@ -1,0 +1,59 @@
+// spec/backend/checkerOptIn.md, "The opt-in starts off and only its member changes it from a signed-in browser session"; spec/backend/checkerOptIn.md, "Only an opted-in member is offered open requests of the kinds they take, and no one learns who opted in"
+import { isoAt } from "@repo/platform/clock"
+import { D1, first, sql } from "@repo/platform/d1"
+import { type CheckKind, type CheckerOptIn, allCheckKinds } from "../../gen/backend__checkerOptIn.effect.vibe"
+import type { CheckerOptInState } from "../client/checkerOptIn.vibe"
+
+schema OptInRow {
+  readonly opted_in: number
+  readonly kinds_json: string
+  readonly changes: number
+  readonly updated_at: string
+}
+
+export function checkKind(raw: unknown): CheckKind | undefined {
+  return allCheckKinds.find((kind) => kind === raw)
+}
+
+effect function storedKinds(raw: string) {
+  const parsed: unknown = try Effect.try(() => JSON.parse(raw) as unknown)
+  if (!Array.isArray(parsed)) return [] as ReadonlyArray<CheckKind>
+  return allCheckKinds.filter((kind) => parsed.includes(kind))
+}
+
+export effect function readCheckerOptIn(githubId: string) {
+  const row = try first(
+    OptInRow,
+    sql`SELECT opted_in, kinds_json, changes, updated_at FROM checker_opt_in WHERE github_id = ${githubId}`,
+  )
+  const member = Number(githubId)
+  if (row === undefined) return { optIn: { member, optedIn: false, kinds: [], changes: 0 } satisfies CheckerOptIn, updatedAt: null }
+  const kinds = try storedKinds(row.kinds_json)
+  return {
+    optIn: { member, optedIn: row.opted_in === 1, kinds: [...kinds], changes: row.changes } satisfies CheckerOptIn,
+    updatedAt: row.updated_at,
+  }
+}
+
+export function stateOf(optIn: CheckerOptIn, updatedAt: string | null): CheckerOptInState {
+  return { optedIn: optIn.optedIn, kinds: allCheckKinds.filter((kind) => optIn.kinds.includes(kind)), updatedAt }
+}
+
+export effect function saveCheckerOptIn(githubId: string, next: CheckerOptIn, nowMs: number) {
+  const at = try isoAt(nowMs)
+  const kindsJson = JSON.stringify(allCheckKinds.filter((kind) => next.kinds.includes(kind)))
+  const optedIn = next.optedIn ? 1 : 0
+  const db = try D1
+  try db.batch([
+    sql`INSERT INTO checker_opt_in (github_id, opted_in, kinds_json, changes, updated_at)
+      VALUES (${githubId}, ${optedIn}, ${kindsJson}, ${next.changes}, ${at})
+      ON CONFLICT(github_id) DO UPDATE SET
+        opted_in = excluded.opted_in,
+        kinds_json = excluded.kinds_json,
+        changes = excluded.changes,
+        updated_at = excluded.updated_at`,
+    sql`INSERT INTO checker_opt_in_events (github_id, opted_in, kinds_json, at)
+      VALUES (${githubId}, ${optedIn}, ${kindsJson}, ${at})`,
+  ])
+  return stateOf(next, at)
+}

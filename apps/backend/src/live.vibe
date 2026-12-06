@@ -1,4 +1,4 @@
-// spec/backend/accounts.md, "Members are keyed by an immutable actor and numeric GitHub ID, and sessions by server-issued IDs"; spec/backend/projectComposition.md, "The composed state keeps the two machines' shared facts equal"; spec/backend/wallets.md, "Claim and proof history remains bound to one partition"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/repoRequests.md, "Story: Flag a repository a member would work on"; spec/backend/blueskyReply.md, "Story: Reply to a project's post from its page"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/backend/sponsorProgrammes.md, "Story: Set up and fund a sponsor programme under recorded rules"; spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in on account settings"
+// spec/backend/accounts.md, "Members are keyed by an immutable actor and numeric GitHub ID, and sessions by server-issued IDs"; spec/backend/projectComposition.md, "The composed state keeps the two machines' shared facts equal"; spec/backend/wallets.md, "Claim and proof history remains bound to one partition"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/repoRequests.md, "Story: Flag a repository a member would work on"; spec/backend/blueskyReply.md, "Story: Reply to a project's post from its page"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/backend/sponsorProgrammes.md, "Story: Set up and fund a sponsor programme under recorded rules"; spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in on account settings"; spec/backend/checkerOptIn.md, "Story: Opt in to take paid checks"
 import { area } from "@repo/platform/worker"
 import { AccountRoutes } from "./accounts/routes/index.vibe"
 import { MembersLive } from "./accounts/members.vibe"
@@ -18,6 +18,7 @@ import { RegistryReadRoutes } from "./projects/public/routes.vibe"
 import { ReferralAttributionsLive } from "./referrals/attributions.vibe"
 import { ReferralRoutes } from "./referrals/routes.vibe"
 import { RecruitingRoutes } from "./recruiting/routes.vibe"
+import { CheckerOptInRoutes } from "./checkerOptIn/routes.vibe"
 import { RepoRequestRoutes } from "./repoRequests/routes.vibe"
 import { SponsorProgrammeRoutes } from "./sponsors/routes.vibe"
 import { WantedItemRoutes } from "./projects/wantedItems/routes.vibe"
@@ -35,6 +36,6 @@ export { type BackendVars, backendServices } from "./services.vibe"
 export const backend = area({
   name: "backend",
   api,
-  routes: Layer.mergeAll(AccountRoutes, RegistryReadRoutes, OwnerProjectRoutes, EnforcementRoutes, WalletRoutes, BindingRoutes, ReferralRoutes, RepoRequestRoutes, WantedItemRoutes, BlueskyRoutes, TangledLinkRoutes, SponsorProgrammeRoutes, RecruitingRoutes),
+  routes: Layer.mergeAll(AccountRoutes, RegistryReadRoutes, OwnerProjectRoutes, EnforcementRoutes, WalletRoutes, BindingRoutes, ReferralRoutes, RepoRequestRoutes, WantedItemRoutes, BlueskyRoutes, TangledLinkRoutes, SponsorProgrammeRoutes, RecruitingRoutes, CheckerOptInRoutes),
   provides: Layer.mergeAll(CallerLive, MembersLive, ProjectAudienceLive, RegistryLive, RegistryManifestsLive, RestrictionsLive, WalletsLive, AuthorityLive, EmailConsentLive, EmailEnrollmentLive, ReferralAttributionsLive, Layer.provideMerge(IntakePauseLive, IntakeCountsLive), SubmissionFeeSettingLive, SubmissionFeeRatesLive, ProjectParticipationLive),
 })

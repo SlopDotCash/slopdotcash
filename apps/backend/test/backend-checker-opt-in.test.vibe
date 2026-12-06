@@ -1,0 +1,119 @@
+// spec/backend/checkerOptIn.md, "Story: Opt in to take paid checks"
+import { assert, layer } from "@effect/vitest"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { type Answer, Area, areaLayer } from "@repo/platform/testing/area"
+import { Response } from "miniflare"
+
+const origin = "http://localhost:8787"
+const story = 'spec/backend/checkerOptIn.md, "Story: Opt in to take paid checks"'
+const ruleSession = 'spec/backend/checkerOptIn.md, "The opt-in starts off and only its member changes it from a signed-in browser session"'
+const rulePrivate = 'spec/backend/checkerOptIn.md, "Only an opted-in member is offered open requests of the kinds they take, and no one learns who opted in"'
+
+const Backend = areaLayer({
+  root: new URL("../../points", import.meta.url).pathname,
+  config: "test/support/backendRoutes/vite.config.ts",
+  entry: "backendRoutes",
+  origin,
+  d1: { SLOP_DB: "slop-private" },
+  vars: {
+    ADMIN_GITHUB_IDS: "7",
+    PROJECT_MODERATOR_GITHUB_IDS: "",
+    SLOP_ENVIRONMENT: "local",
+    PAYMENTS_ALLOWED_ORIGIN: origin,
+    SLOP_GITHUB_READ_TOKEN: "unused-read-token",
+    TRACE_AUTH_SECRET: "trace-auth-secret-for-checker-opt-in-journey-01",
+  },
+  services: { ASSETS: () => new Response("Not found", { status: 404 }) },
+})
+
+type Body = Readonly<Record<string, unknown>>
+
+function fields(answer: Answer): Body {
+  return typeof answer.body === "object" && answer.body !== null ? answer.body as Body : {}
+}
+
+function shown(answer: Answer) {
+  return [answer.status, fields(answer).error ?? answer.body] as const
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function member(githubId: string, login: string) {
+  const area = try Area
+  const nodeId = `U_checker_${login}`
+  const token = `checker-session-${login}-`.padEnd(48, "c")
+  try area.sql("INSERT OR IGNORE INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES (?, ?, ?, ?, 1, 5)", nodeId, githubId, login, "2026-11-01T00:00:00.000Z")
+  try area.sql("INSERT OR IGNORE INTO points_sessions (token_hash, actor_id, expires_at) VALUES (?, ?, ?)", try sha256Hex(token), nodeId, "2099-01-01T00:00:00.000Z")
+  return { githubId, cookie: `__Host-slop_points=${token}` }
+}
+
+layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "240 seconds" })((it) => {
+  it.effect(`checkerOptInOffByDefaultOwnSessionOnly: starts off, saves only listed kinds from the member's own browser session, opts out cleanly, and keeps an append-only history (${story}; ${ruleSession}; ${rulePrivate})`, () => effect {
+    const area = try Area
+    const carol = try member("701", "carol-qa")
+    const dave = try member("702", "dave-dev")
+
+    const initial = shown(try area.request("/api/v1/checks/opt-in", { headers: { cookie: carol.cookie } }))
+    const signedOutRead = shown(try area.request("/api/v1/checks/opt-in"))
+    const bearerWrite = shown(try area.request("/api/v1/checks/opt-in", {
+      json: { optedIn: true, kinds: ["ManualQa"] },
+      headers: { authorization: "Bearer slop_agent_key_for_checker_journey" },
+    }))
+    const crossOriginWrite = shown(try area.request("/api/v1/checks/opt-in", {
+      json: { optedIn: true, kinds: ["ManualQa"] },
+      headers: { cookie: carol.cookie },
+      origin: "https://elsewhere.example",
+    }))
+    const noKinds = shown(try area.request("/api/v1/checks/opt-in", { json: { optedIn: true, kinds: [] }, headers: { cookie: carol.cookie } }))
+    const unknownKind = shown(try area.request("/api/v1/checks/opt-in", {
+      json: { optedIn: true, kinds: ["ManualQa", "CodeGolf"] },
+      headers: { cookie: carol.cookie },
+    }))
+    const enabled = shown(try area.request("/api/v1/checks/opt-in", {
+      json: { optedIn: true, kinds: ["AccessibilityCheck", "DeviceTest", "DeviceTest"] },
+      headers: { cookie: carol.cookie },
+    }))
+    const enabledView = fields(try area.request("/api/v1/checks/opt-in", { headers: { cookie: carol.cookie } }))
+    const daveView = shown(try area.request("/api/v1/checks/opt-in", { headers: { cookie: dave.cookie } }))
+    const disabled = shown(try area.request("/api/v1/checks/opt-in", { json: { optedIn: false }, headers: { cookie: carol.cookie } }))
+    const afterOptOut = shown(try area.request("/api/v1/checks/opt-in", { headers: { cookie: carol.cookie } }))
+    const history = try area.sql("SELECT opted_in, kinds_json FROM checker_opt_in_events WHERE github_id = ? ORDER BY id", carol.githubId)
+    const saved = try area.sql("SELECT opted_in, kinds_json, changes FROM checker_opt_in WHERE github_id = ?", carol.githubId)
+    const rewriteRefused = try Effect.exit(area.sql("UPDATE checker_opt_in_events SET opted_in = 1 WHERE github_id = ?", carol.githubId))
+
+    try same({
+      initial,
+      signedOutRead: signedOutRead[0],
+      bearerWrite: bearerWrite[0],
+      crossOriginWrite: crossOriginWrite[0],
+      noKinds,
+      unknownKind,
+      enabled: [enabled[0], (enabled[1] as Body).kinds, enabledView.optedIn, enabledView.kinds],
+      daveView: daveView[1],
+      disabled: disabled[0],
+      afterOptOut: [(afterOptOut[1] as Body).optedIn, (afterOptOut[1] as Body).kinds],
+      history,
+      saved,
+      rewriteRefused: rewriteRefused._tag,
+    }, {
+      initial: [200, { optedIn: false, kinds: [], updatedAt: null }],
+      signedOutRead: 401,
+      bearerWrite: 401,
+      crossOriginWrite: 403,
+      noKinds: [400, "invalid_request"],
+      unknownKind: [400, "invalid_request"],
+      enabled: [200, ["DeviceTest", "AccessibilityCheck"], true, ["DeviceTest", "AccessibilityCheck"]],
+      daveView: { optedIn: false, kinds: [], updatedAt: null },
+      disabled: 200,
+      afterOptOut: [false, []],
+      history: [
+        { opted_in: 1, kinds_json: "[\"DeviceTest\",\"AccessibilityCheck\"]" },
+        { opted_in: 0, kinds_json: "[]" },
+      ],
+      saved: [{ opted_in: 0, kinds_json: "[]", changes: 2 }],
+      rewriteRefused: "Failure",
+    })
+  })
+})

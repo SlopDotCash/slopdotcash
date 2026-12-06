@@ -1,13 +1,33 @@
-// spec/slopbot/humanChecks.md, "Story: Only an independent, eligible human checker claims a check"; spec/slopbot/humanChecks.md, "Story: A checker sees only the bounded, secret-free change package"; spec/slopbot/humanChecks.md, "Story: Hold the check fee in escrow and release 80 to 85 percent on accepted completion"; spec/slopbot/humanChecks.md, "Story: An independent arbiter resolves a disputed check once"
+// spec/slopbot/humanChecks.md, "Story: Only an independent, eligible human checker claims a check"; spec/slopbot/humanChecks.md, "Story: A checker sees only the bounded, secret-free change package"; spec/slopbot/humanChecks.md, "Story: Hold the check fee in escrow and release 80 to 85 percent on accepted completion"; spec/slopbot/humanChecks.md, "Story: An independent arbiter resolves a disputed check once"; spec/slopbot/humanChecks.md, "Story: Ask for a hands-on check that only a person can do"; spec/slopbot/humanChecks.md, "Only the checker's own signed-in browser session claims or delivers a check"
+import type { SignInChannel } from "../../gen/backend__checkerOptIn.ts"
 import { type Event, type HumanCheck, initial, machineOver } from "../../gen/slopbot__humanChecks.effect.vibe"
 import { signedIn } from "../sender.auth.vibe"
+
+export error SignInChannelMismatch { readonly claimed: unknown; readonly signedInVia: SignInChannel }
+
+function claimedChannel(input: unknown): unknown {
+  if (typeof input !== "object" || input === null || !("type" in input)) return undefined
+  if (input.type !== "claimCheck" && input.type !== "deliverCheck") return undefined
+  return "channel" in input ? input.channel : null
+}
+
+effect function admittedVia(input: unknown, via: SignInChannel) {
+  const claimed = claimedChannel(input)
+  if (claimed !== undefined && claimed !== via) throw new SignInChannelMismatch({ claimed, signedInVia: via })
+}
 
 export effect function humanCheckSession(start: HumanCheck = initial) {
   const held = try Ref.make(start)
   const machine = try machineOver(() => Ref.get(held), (next) => Ref.set(held, next))
   return {
     get: () => machine.get(),
-    send: (event: Event, by: number) => machine.send(event, signedIn(by)),
-    receive: (input: unknown, by: number) => machine.receive(input, signedIn(by)),
+    send: (event: Event, by: number, via: SignInChannel) => effect {
+      try admittedVia(event, via)
+      return try machine.send(event, signedIn(by))
+    },
+    receive: (input: unknown, by: number, via: SignInChannel) => effect {
+      try admittedVia(input, via)
+      return try machine.receive(input, signedIn(by))
+    },
   }
 }

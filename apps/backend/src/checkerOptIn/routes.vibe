@@ -1,0 +1,65 @@
+// spec/backend/checkerOptIn.md, "The opt-in starts off and only its member changes it from a signed-in browser session"; spec/backend/checkerOptIn.md, "Only an opted-in member is offered open requests of the kinds they take, and no one learns who opted in"
+import { DatabaseFailure, databaseTemporarilyUnavailable } from "@repo/platform/d1"
+import { type Actor, Refused, body, handleRaw, json } from "@repo/platform/http"
+import { cacheControl } from "@repo/platform/route"
+import { type CheckKind, canOptIn, canOptOut, optIn, optOut } from "../../gen/backend__checkerOptIn.effect.vibe"
+import { UpdateCheckerOptInBody, getCheckerOptIn, updateCheckerOptIn } from "../client/checkerOptIn.vibe"
+import { checkKind, readCheckerOptIn, saveCheckerOptIn, stateOf } from "./store.vibe"
+
+const privateHeaders = { "cache-control": cacheControl(updateCheckerOptIn.cache) }
+
+function refused(status: number, code: string, message: string) {
+  return new Refused({ status, code, message, headers: privateHeaders })
+}
+
+function chosenKinds(raw: ReadonlyArray<string> | undefined): ReadonlyArray<CheckKind> | undefined {
+  const kinds: CheckKind[] = []
+  for (const entry of raw ?? []) {
+    const kind = checkKind(entry)
+    if (kind === undefined) return undefined
+    if (!kinds.includes(kind)) kinds.push(kind)
+  }
+  return kinds
+}
+
+effect function readHandler(actor: Actor) {
+  const current = try readCheckerOptIn(actor.githubId)
+  return json(stateOf(current.optIn, current.updatedAt), 200, privateHeaders)
+}
+
+effect function updateHandler(actor: Actor) {
+  const input = try body(UpdateCheckerOptInBody, updateCheckerOptIn.limitKib)
+  const member = Number(actor.githubId)
+  const current = try readCheckerOptIn(actor.githubId)
+  if (!input.optedIn) {
+    if (!canOptOut(current.optIn, member, "BrowserSession")) throw refused(403, "forbidden", "Only the member may change their paid check opt-in.")
+    return json(try saveCheckerOptIn(actor.githubId, optOut(current.optIn, member, "BrowserSession"), try Clock.currentTimeMillis), 200, privateHeaders)
+  }
+  const kinds = chosenKinds(input.kinds)
+  if (kinds === undefined || !canOptIn(current.optIn, member, "BrowserSession", [...kinds])) {
+    throw refused(400, "invalid_request", "Choose at least one kind of check you take.")
+  }
+  return json(try saveCheckerOptIn(actor.githubId, optIn(current.optIn, member, "BrowserSession", [...kinds]), try Clock.currentTimeMillis), 200, privateHeaders)
+}
+
+effect function wrapError(error: unknown) {
+  if (error instanceof Refused) throw error
+  if (error instanceof DatabaseFailure && databaseTemporarilyUnavailable(error)) {
+    throw refused(503, "temporarily_unavailable", "Temporarily unavailable. Try again.")
+  }
+  try Effect.logError("checker opt-in API failure")
+  throw refused(500, "internal_error", "Paid check opt-in service error.")
+}
+
+export const CheckerOptInRoutes = Layer.mergeAll(
+  handleRaw(getCheckerOptIn, (input) => effect {
+    return readHandler(input.actor) catch effect (error) => {
+      return try wrapError(error)
+    }
+  }),
+  handleRaw(updateCheckerOptIn, (input) => effect {
+    return updateHandler(input.actor) catch effect (error) => {
+      return try wrapError(error)
+    }
+  }),
+)
