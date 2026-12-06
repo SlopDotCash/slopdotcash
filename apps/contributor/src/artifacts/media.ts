@@ -240,6 +240,8 @@ function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       width = (at(6) | (at(7) << 8)) & 0x3fff;
       height = (at(8) | (at(9) << 8)) & 0x3fff;
       hasImagePayload = available >= 256;
+    } else if (type === "ANMF" && available >= 256) {
+      hasImagePayload = true;
     }
     if (paddedEnd > bytes.length) return !complete && hasImagePayload && usefulImageDimensions(width, height) ? image : null;
     offset = paddedEnd;
