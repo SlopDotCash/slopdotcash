@@ -473,7 +473,7 @@ JSON reports. It excludes keys, transaction bytes, account data and raw logs.
 The original test exit status remains unchanged. An absent receipt or a later
 successful run does not establish the cause of an earlier failure.
 `cargo check --locked` verifies the host program build but does not prove SBF or
-validator execution. Use Anchor 0.32.1 and the platform tools pinned in the scripts.
+validator execution. Use Anchor 0.32.3, Agave 4.3.0, and the sBPFv3 build pinned in the scripts.
 The end-to-end suite waits the award commitment delay out in seconds, so `test-e2e.sh`
 builds with the `short-delay-for-tests` Cargo feature, which lowers the on-chain
 delay floor from one hour to one second. `deploy-testnet.sh` never sets it;

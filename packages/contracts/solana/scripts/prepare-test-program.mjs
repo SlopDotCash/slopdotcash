@@ -17,9 +17,10 @@ import { fileURLToPath } from "node:url";
 export async function prepareTestProgram(
   artifactDirectory,
   {
+    program = "slop-escrow",
     repositoryRoot = resolve(
       dirname(fileURLToPath(import.meta.url)),
-      "../../..",
+      "../../../..",
     ),
     expectedImage = process.env.SLOP_SOLANA_BUILD_IMAGE,
     runId = process.env.GITHUB_RUN_ID,
@@ -28,10 +29,14 @@ export async function prepareTestProgram(
   } = {},
 ) {
   const root = await realpath(repositoryRoot);
-  const programRoot = join(root, "contracts/solana");
+  if (program !== "slop-escrow" && program !== "slop-submission-deposits")
+    throw new Error("Unknown Solana test program");
+  const programRoot = join(root, "packages/contracts/solana");
+  const file = `${program.replaceAll("-", "_")}.so`;
+  const manifestFile = program === "slop-escrow" ? "manifest.json" : `${program}.manifest.json`;
   const directory = await realpath(artifactDirectory);
   const manifest = JSON.parse(
-    await readFile(join(directory, "manifest.json"), "utf8"),
+    await readFile(join(directory, manifestFile), "utf8"),
   );
   const git = (...args) =>
     execFileSync("git", args, {
@@ -40,24 +45,25 @@ export async function prepareTestProgram(
       stdio: ["ignore", "pipe", "pipe"],
     }).trim();
   const sourceCommit = git("rev-parse", "HEAD");
-  const sourceTree = git("rev-parse", "HEAD:contracts/solana");
-  git("diff", "--quiet", "HEAD", "--", "contracts/solana");
+  const sourceTree = git("rev-parse", "HEAD:packages/contracts/solana");
+  git("diff", "--quiet", "HEAD", "--", "packages/contracts/solana");
   if (
-    !/^solanafoundation\/anchor@sha256:[a-f0-9]{64}$/u.test(
+    !/^solanafoundation\/solana-verifiable-build@sha256:[a-f0-9]{64}$/u.test(
       expectedImage ?? "",
     ) ||
-    manifest.schemaVersion !== 1 ||
+    manifest.schemaVersion !== 2 ||
     manifest.sourceCommit !== sourceCommit ||
     manifest.solanaSourceTree !== sourceTree ||
     manifest.buildImage !== expectedImage ||
     manifest.platform !== "linux/amd64" ||
-    manifest.platformTools !== "v1.52" ||
+    manifest.sbpfArch !== "v3" ||
+    manifest.platformTools !== "v1.57" ||
     manifest.command !==
-      "cargo build-sbf --manifest-path programs/slop-escrow/Cargo.toml --tools-version v1.52 -- --locked" ||
-    manifest.file !== "slop_escrow.so" ||
+      `cargo build-sbf --manifest-path programs/${program}/Cargo.toml --arch v3 --tools-version v1.57 -- --locked` ||
+    manifest.file !== file ||
     !/^[a-f0-9]{64}$/u.test(manifest.sha256 ?? "") ||
     !Number.isSafeInteger(manifest.sizeBytes) ||
-    manifest.sizeBytes < 4 ||
+    manifest.sizeBytes < 64 ||
     !/^\d+$/u.test(manifest.workflowRun ?? "") ||
     !/^\d+$/u.test(manifest.workflowAttempt ?? "") ||
     (runId !== undefined && manifest.workflowRun !== runId) ||
@@ -74,7 +80,9 @@ export async function prepareTestProgram(
   if (
     bytes.length !== manifest.sizeBytes ||
     sha256 !== manifest.sha256 ||
-    !bytes.subarray(0, 4).equals(Buffer.from([0x7f, 0x45, 0x4c, 0x46]))
+    !bytes.subarray(0, 6).equals(Buffer.from([0x7f, 0x45, 0x4c, 0x46, 2, 1])) ||
+    bytes.readUInt16LE(18) !== 247 ||
+    bytes.readUInt32LE(48) !== 3
   )
     throw new Error("Solana test artifact bytes fail verification");
   const output = join(programRoot, "target/deploy");
@@ -89,10 +97,10 @@ export async function prepareTestProgram(
     if (rest === "" || rest.startsWith("..") || isAbsolute(rest))
       throw new Error("Solana test output escapes the program workspace");
   }
-  const temporary = join(output, `.slop-escrow-${randomUUID()}.tmp`);
+  const temporary = join(output, `.${program}-${randomUUID()}.tmp`);
   try {
     await writeFile(temporary, bytes, { flag: "wx", mode: 0o644 });
-    await rename(temporary, join(output, "slop_escrow.so"));
+    await rename(temporary, join(output, file));
   } finally {
     await unlink(temporary).catch(() => {});
   }
@@ -101,11 +109,12 @@ export async function prepareTestProgram(
     sourceTree,
     sha256,
     sizeBytes: bytes.length,
+    sbpfArch: manifest.sbpfArch,
     workflowRun: manifest.workflowRun,
     workflowAttempt: manifest.workflowAttempt,
   };
   await writeFile(
-    join(evidence, "test-program.json"),
+    join(evidence, program === "slop-escrow" ? "test-program.json" : `${program}-test-program.json`),
     `${JSON.stringify(receipt, null, 2)}\n`,
   );
   return receipt;
@@ -117,7 +126,7 @@ if (
 ) {
   if (!process.argv[2])
     throw new Error(
-      "Usage: node prepare-test-program.mjs /trusted/artifact-directory",
+      "Usage: node prepare-test-program.mjs /trusted/artifact-directory [slop-escrow|slop-submission-deposits]",
     );
-  console.log(JSON.stringify(await prepareTestProgram(process.argv[2])));
+  console.log(JSON.stringify(await prepareTestProgram(process.argv[2], { program: process.argv[3] })));
 }
