@@ -425,7 +425,9 @@ Agave 4.3.0 on PATH. The build uses `cargo-build-sbf` 4.3.0, platform tools
 v1.57, `--arch v3`, and the workspace lockfile. It also generates the escrow
 IDL. Run `pnpm test:e2e` with the native `solana-test-validator` 4.3.0 and
 `solana-keygen` on PATH. The script starts an isolated loopback validator
-and checks that its RPC belongs to the validator it started.
+and checks that its RPC belongs to the validator it started. It records
+readiness and confirmed shutdown in the fresh `.local/validator-receipt.*`
+file for that run.
 
 The validator loads the escrow as an upgradeable program, with a fixture
 payer as upgrade authority. The three tests in
