@@ -27,7 +27,8 @@ import { appendSingleRecord, sourceKindOf } from "../workUnits/store.vibe"
 import type { Policy, WorkUnitSource } from "../workUnits/types.vibe"
 import type { Authority } from "../../../gen/slopbot__valueInference.effect.vibe"
 import { type ValueAssessment, validateEvidenceAssessment, valueRubricVersion } from "./assessment.vibe"
-import { type ProducerIdentity, producerIdentity } from "./run.vibe"
+import { stepOf } from "../../route/route.vibe"
+import { type ProducerIdentity, producerIdentity, valueRoute } from "./run.vibe"
 
 export error ValueRefused { reason: string }
 
@@ -330,6 +331,10 @@ export function producerRecognized(model: ProducerIdentity) {
   if (model.requested !== model.reported) return false
   return producerIdentity({ gateway: model.provider, requestedModel: model.requested, servedModel: model.reported, outcome: "ok" }, "2026-11-01T00:00:00.000Z") !== undefined
     || (model.provider === "surplus" && historicalModels.includes(model.requested))
+}
+
+export function producerRetired(model: ProducerIdentity) {
+  return producerRecognized(model) && !valueRoute.some((provider) => stepOf(provider).gateway === model.provider && stepOf(provider).model === model.requested)
 }
 
 export type PublicationJobPath = Pick<ValueRequest, "installationId" | "repositoryId" | "owner" | "repo" | "number">

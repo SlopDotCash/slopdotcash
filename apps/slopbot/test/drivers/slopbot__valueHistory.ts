@@ -89,6 +89,7 @@ function evidenceOf(state: History, observation: Observation): CurrentEvidence {
     legacy: observation.legacy.map((legacy) => hex("legacy", legacy)),
     completeEvidence: observation.completeEvidence,
     exactProducer: observation.exactProducer,
+    producerRetired: observation.producerRetired,
     validAssessment: observation.validAssessment,
     everyUnitAssessed: observation.everyUnitAssessed,
   };

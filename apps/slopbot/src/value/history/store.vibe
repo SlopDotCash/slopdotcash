@@ -24,6 +24,7 @@ export interface CurrentEvidence {
   readonly legacy: ReadonlyArray<string>
   readonly completeEvidence: boolean
   readonly exactProducer: boolean
+  readonly producerRetired: boolean
   readonly validAssessment: boolean
   readonly everyUnitAssessed: boolean
 }
@@ -189,6 +190,7 @@ export function observationOf(read: HistoryRead, evidence: CurrentEvidence): Obs
     legacy: nameIds(names, "legacy", evidence.legacy),
     completeEvidence: evidence.completeEvidence,
     exactProducer: evidence.exactProducer,
+    producerRetired: evidence.producerRetired,
     validAssessment: evidence.validAssessment,
     everyUnitAssessed: evidence.everyUnitAssessed,
   }

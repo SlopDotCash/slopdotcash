@@ -10162,9 +10162,15 @@
           "note": "Test macro chaining validateCursor, observeContexts, observeAccess, observeRows and publish; the successor's read then complete transitions carry the composed behaviour."
         },
         "readFailure": {
-          "status": "gap",
+          "status": "rule",
           "spec": "spec/slopbot/assessmentInbox.md",
-          "note": "A storage read failure while reading contexts/rows/manifest is not modelled; add a transition to Unavailable (500 on the queue route) that never publishes an empty queue."
+          "defs": [
+            "canFailStorage",
+            "failStorage",
+            "stepStorageFailureIsServerError",
+            "lawStorageFailureNeverShowsAQueue"
+          ],
+          "note": "A failed D1 row read or registry manifest read moves the read to Unavailable with status 500 and no item; the browser shows retry feedback, never a ready empty queue."
         },
         "recordCompletion": {
           "status": "rule",
@@ -10340,9 +10346,16 @@
           "note": "A missing or inactive installation is unavailable, not denial."
         },
         "numericContinuationVisitsRemainingPrTest": {
-          "status": "gap",
+          "status": "rule",
           "spec": "spec/slopbot/assessmentInbox.md",
-          "note": "The spec states that cursor parsing and the ordered page of up to 25 results lie outside the projection; add the multi-pull-request page with numeric continuation cursor and a law that continuation visits each remaining pull request once."
+          "defs": [
+            "pageOf",
+            "nextOf",
+            "remainingAfter",
+            "lawContinuationVisitsEachRemainingOnce",
+            "lawPageHoldsOnlyRemainingKeys"
+          ],
+          "note": "The ordered page keyed by project rank, numeric repository ID and pull request number takes up to 25 keys after the cursor; each remaining key is on the page or after the next cursor, never both."
         },
         "observedPermissionDoesNotPromiseContinuousAuthorityTest": {
           "status": "rule",
@@ -10371,9 +10384,15 @@
           "note": "A later resolving completion of the same pull request closes the older gap."
         },
         "rowReadFailureDoesNotPublishEmptyQueueTest": {
-          "status": "gap",
+          "status": "rule",
           "spec": "spec/slopbot/assessmentInbox.md",
-          "note": "A row read failure must not publish an empty queue; add a storage-failure transition to Unavailable with 500 (direct) and a law that it publishes no item."
+          "defs": [
+            "failStorage",
+            "stepStorageFailureIsServerError",
+            "lawStorageFailureNeverShowsAQueue",
+            "sometimesStorageUnavailable"
+          ],
+          "note": "A row read failure is a 500 on the queue route with no item; lawStorageFailureNeverShowsAQueue proves the browser never displays it as an empty queue."
         },
         "runningSiblingKeepsEarliestWaitingRetryTest": {
           "status": "rule",
@@ -35709,9 +35728,14 @@
           "note": "Execution limits are not escrow state, so changing them cannot alter the implementation record; the retained-history list itself is the upgradedHistoryTest gap."
         },
         "upgradedHistoryTest": {
-          "status": "gap",
+          "status": "rule",
           "spec": "spec/settlement/escrow.md",
-          "note": "The successor keeps only the current implementation flag; add retained implementation-review history (each superseded reviewed implementation identity appended on upgrade, never rewritten) with a step rule that history only grows."
+          "defs": [
+            "upgradeToRelease",
+            "stepImplementationHistoryAppendOnly",
+            "sometimesImplementationSuperseded"
+          ],
+          "note": "An upgrade appends the implementation it replaces to superseded; every other event leaves that history unchanged, so earlier entries are never rewritten."
         }
       }
     },
@@ -39400,9 +39424,13 @@
           "note": "Losing ownership or local authority ends the attempt without a call, and every fallback call needs a fresh checkedCurrent check."
         },
         "historicalMetadata": {
-          "status": "gap",
+          "status": "rule",
           "spec": "spec/slopbot/valueHistory.md",
-          "note": "Add a rule that a retained assessment whose API producer route has since been retired stays readable (exactProducer judged against the record's own producer, not the current route) and that reading it creates no call, charge or receipt; today exactProducer is an unconstrained observation flag."
+          "defs": [
+            "decision",
+            "lawRetiredProducerReadsAsCurrent"
+          ],
+          "note": "The observation carries producerRetired beside exactProducer, which is judged against the record's own producer identity; retirement never changes the decision."
         },
         "missingOrbio": {
           "status": "rule",
@@ -39486,9 +39514,14 @@
           "note": "A FailedCall advances to the next provider and a later ValidResult is retained; the order is now Surplus Sonnet, Surplus Terra, then Orbio Sonnet."
         },
         "retiredProducerHistoryStillReadsTest": {
-          "status": "gap",
+          "status": "rule",
           "spec": "spec/slopbot/valueHistory.md",
-          "note": "No successor rule states that a record from a retired API route remains readable and reusable without minting a receipt or authorizing a new call; add a law over decision/exactProducer for retired producers."
+          "defs": [
+            "lawRetiredProducerReadsAsCurrent",
+            "lawRetiredProducerRecordIsReused",
+            "mayReuseCurrent"
+          ],
+          "note": "A complete assessed or unresolved record from a retired producer route is reusable, so reading it starts no provider call, charge or receipt."
         },
         "subscriptionNeverClaimsApiReceiptTest": {
           "status": "rule",
@@ -42215,9 +42248,14 @@
       },
       "scenarios": {
         "capturedClockAtExpiryIsRefusedTest": {
-          "status": "gap",
+          "status": "rule",
           "spec": "spec/slopbot/valueRequests.md",
-          "note": "valueRequests.finish uses only the execution clock; add a caller-captured timestamp parameter to canFinish requiring capturedAt < leaseUntil (and retryAt computed from it), so a finish whose captured time is at or past expiry is refused even while the execution clock is still within the lease."
+          "defs": [
+            "canFinish",
+            "capturedWithinLease",
+            "lawCapturedAtExpiryRefused"
+          ],
+          "note": "finish takes the consumer-captured lag; a captured time at or after the lease expiry refuses the outcome even while the store clock is within the lease. Retry and update times use the store clock, which the guard keeps within the lease, rather than the captured time."
         },
         "completedHasNoCurrentLeaseTest": {
           "status": "rule",

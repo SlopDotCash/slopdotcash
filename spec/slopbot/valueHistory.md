@@ -172,7 +172,7 @@ record remains in the journal and the current read can return Stale.
 ```quint
 type Observation = { sourceDigest: int, rubric: int, membersDigest: int, claimsDigest: int,
   observedSources: Set[int], verifiedLegacySources: Set[int], legacy: Set[int],
-  completeEvidence: bool, exactProducer: bool, validAssessment: bool, everyUnitAssessed: bool }
+  completeEvidence: bool, exactProducer: bool, producerRetired: bool, validAssessment: bool, everyUnitAssessed: bool }
 pure def exactIds(left: Set[int], right: Set[int]): bool = left.subseteq(right) and right.subseteq(left)
 pure def decision(h: History, observation: Observation): Verdict =
   val record = rowOf(h, h.selected)
@@ -212,6 +212,24 @@ pure def sometimesStale(h: History): bool = h.outcome == Stale
 pure def sometimesInvalid(h: History): bool = h.outcome == Invalid
 ```
 
+### A record from a retired producer stays readable and is reused without a new call
+
+A producer route can be retired after it assessed a record, as the earlier
+Surplus models were. The reader judges the producer against the identity
+the record itself names: an exact identity of a retired route stays exact.
+Retirement never changes the decision. A complete assessed or unresolved
+record from a retired route is reused like any other, so reading it starts
+no provider call, charge or receipt.
+
+```quint
+pure def lawRetiredProducerReadsAsCurrent(h: History, observation: Observation): bool =
+  decision(h, { ...observation, producerRetired: true }) == decision(h, { ...observation, producerRetired: false })
+pure def lawRetiredProducerRecordIsReused(h: History, observation: Observation): bool =
+  (canConsume(h, observation) and observation.producerRetired
+    and (decision(h, observation) == Assessed or decision(h, observation) == Unresolved))
+    implies mayReuseCurrent(consume(h, observation))
+```
+
 ### Simulation includes pinned pages, sibling roots and alternate evidence
 
 ```quint
@@ -227,8 +245,9 @@ pure val pageValues = Set(noPage, { through: 1, total: 1, rows: 1, nextAfter: 0 
   { through: 6, total: 3, rows: 2, nextAfter: 0 })
 pure val sourceObservation: Observation = { sourceDigest: 1, rubric: 1, membersDigest: 1, claimsDigest: 1,
   observedSources: Set(1), verifiedLegacySources: Set(1), legacy: Set(), completeEvidence: true,
-  exactProducer: true, validAssessment: true, everyUnitAssessed: true }
+  exactProducer: true, producerRetired: false, validAssessment: true, everyUnitAssessed: true }
 pure val observationValues = Set(sourceObservation, { ...sourceObservation, completeEvidence: false },
+  { ...sourceObservation, producerRetired: true }, { ...sourceObservation, exactProducer: false, producerRetired: true },
   { ...sourceObservation, everyUnitAssessed: false }, { ...sourceObservation, legacy: Set(8) },
   { ...sourceObservation, sourceDigest: 3, membersDigest: 3, claimsDigest: 3, observedSources: Set(1, 2),
     verifiedLegacySources: Set(1, 2), legacy: Set(8) })

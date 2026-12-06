@@ -4,11 +4,12 @@ import type { D1Database, Fetcher } from "@repo/platform/bindings"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { D1, type Statement, d1, sql } from "@repo/platform/d1"
 import { database, migrate, startWorker } from "@repo/platform/testing"
+import { nowSeconds } from "@repo/platform/clock"
 import { settableClock } from "@repo/platform/testing/clock"
 import { type GitHubFake, githubFake } from "@repo/platform/testing/github"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import type { RegistryObservation } from "../gen/slopbot__repositoryScope.ts"
-import { apiStart } from "../gen/slopbot__valueRequests.effect.vibe"
+import { Rejected as RequestRejected, apiStart } from "../gen/slopbot__valueRequests.effect.vibe"
 import { consumeValueRequest } from "../src/value/inference/consumer.vibe"
 import { leaseSources } from "../src/value/requests/leases.vibe"
 import { type Gathered, type Run, abandonUnfinished, claimRequest, dueRequests, pickDue, recordOutcome, resumeParked, startRun } from "../src/value/requests/store.vibe"
@@ -226,16 +227,20 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const first = pickDue(try dueRequests(1), { startedAt: 0, claims: 0 }, new Set())?.deliveryId
     const a1 = try claimed(try startRun(), "vr-a1")
     const busy = try claimRequest(a1.run, "vr-a2")
-    const incomplete = try recordOutcome(a1.claim, { ...publishable, evidenceComplete: false }, [])
+    const capturedLate = recordOutcome(a1.claim, publishable, [], (try nowSeconds()) + 600) catch effect (error) => match (error) {
+      when RequestRejected: "refused" as const;
+      default: throw error;
+    }
+    const incomplete = try recordOutcome(a1.claim, { ...publishable, evidenceComplete: false }, [], try nowSeconds())
     const afterGap = try processing("vr-a")
 
     clock.set(t0 + 3_610_000)
     const second = try claimed(try startRun(a1.run), "vr-a1")
-    const budget = try recordOutcome(second.claim, { ...publishable, configured: false }, [])
+    const budget = try recordOutcome(second.claim, { ...publishable, configured: false }, [], try nowSeconds())
 
     clock.set(t0 + 10_810_000)
     const third = try claimed(try startRun(second.run), "vr-a1")
-    const transient = try recordOutcome(third.claim, { ...publishable, threw: true }, [])
+    const transient = try recordOutcome(third.claim, { ...publishable, threw: true }, [], try nowSeconds())
     const afterRetry = try processing("vr-a")
 
     clock.set(t0 + 14_410_000)
@@ -244,8 +249,8 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const b1 = try claimed(fourth.run, "vr-b1")
     const overlapping = try leaseSources(b1.claim, [{ repositoryDatabaseId: 7001, pullRequestNumber: 5 }, { repositoryDatabaseId: 7001, pullRequestNumber: 6 }])
     const disjoint = try leaseSources(b1.claim, [{ repositoryDatabaseId: 7001, pullRequestNumber: 6 }])
-    const published = try recordOutcome(fourth.claim, publishable, [{ repositoryDatabaseId: 7001, pullRequestNumber: 5 }])
-    const parked = try recordOutcome(b1.claim, { ...publishable, registry: { ...activeRegistry, rowActive: false } }, [{ repositoryDatabaseId: 7001, pullRequestNumber: 6 }])
+    const published = try recordOutcome(fourth.claim, publishable, [{ repositoryDatabaseId: 7001, pullRequestNumber: 5 }], try nowSeconds())
+    const parked = try recordOutcome(b1.claim, { ...publishable, registry: { ...activeRegistry, rowActive: false } }, [{ repositoryDatabaseId: 7001, pullRequestNumber: 6 }], try nowSeconds())
 
     try batch(try revised("Alpha", "paused", "AdminHold"))
     const stillPaused = try resumeParked()
@@ -259,9 +264,10 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const freshSlot = pickDue(try dueRequests(1), { startedAt: 0, claims: 0 }, new Set())?.deliveryId
     const otherSlot = pickDue(try dueRequests(1), { startedAt: 0, claims: 1 }, new Set())?.deliveryId
 
-    try same({ first, busy, outcomes: [incomplete, budget, transient, published, parked], leases: [leased, overlapping, disjoint], resumes: [stillPaused, resumed], due, slots: [freshSlot, otherSlot], checked }, {
+    try same({ first, busy, capturedLate, outcomes: [incomplete, budget, transient, published, parked], leases: [leased, overlapping, disjoint], resumes: [stillPaused, resumed], due, slots: [freshSlot, otherSlot], checked }, {
       first: "vr-a1",
       busy: undefined,
+      capturedLate: "refused",
       outcomes: ["SourceIncomplete", "BudgetWait", "Retry", "Published", "Parked"],
       leases: [true, false, true],
       resumes: [0, 1],
@@ -288,13 +294,13 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     ])
     clock.set(t0 + 20_010_000)
     const fifth = try claimed(try startRun(), "vr-week1")
-    try recordOutcome(fifth.claim, { ...publishable, evidenceComplete: false }, [])
+    try recordOutcome(fifth.claim, { ...publishable, evidenceComplete: false }, [], try nowSeconds())
     try same(try processing("vr-week"), [
       { delivery_id: "vr-week1", state: "waiting", outcome: "source-incomplete", retry_at: at(20_010 + 604_800), attempts: 5, incomplete_since: at(20_000) },
     ])
     clock.set(t0 + 624_810_000)
     const settled = try claimed(try startRun(), "vr-week1")
-    try recordOutcome(settled.claim, { ...publishable, pull: "PullMissing" }, [])
+    try recordOutcome(settled.claim, { ...publishable, pull: "PullMissing" }, [], try nowSeconds())
   })
   it.effect(`A blocked delivery waits from the pull request's highest attempt count, so a sibling that already waits a week keeps its week and a fresh delivery for the same pull request waits a week too (spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop")`, () => effect {
     try batch([
@@ -305,17 +311,17 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     ])
     clock.set(t0 + 30_010_000)
     const owner = try claimed(try startRun(), "vr-sib-owner")
-    try recordOutcome(owner.claim, { ...publishable, evidenceComplete: false }, [])
+    try recordOutcome(owner.claim, { ...publishable, evidenceComplete: false }, [], try nowSeconds())
     try same(try processing("vr-sib"), [
       { delivery_id: "vr-sib-1", state: "waiting", outcome: "source-incomplete", retry_at: at(30_010 + 604_800), attempts: 6, incomplete_since: at(20_000) },
       { delivery_id: "vr-sib-owner", state: "waiting", outcome: "source-incomplete", retry_at: at(30_010 + 604_800), attempts: 6, incomplete_since: at(30_010) },
     ])
     clock.set(t0 + 634_810_000)
     const settled = try claimed(try startRun(), "vr-sib-owner")
-    try recordOutcome(settled.claim, { ...publishable, pull: "PullMissing" }, [])
+    try recordOutcome(settled.claim, { ...publishable, pull: "PullMissing" }, [], try nowSeconds())
   })
 
-  it.effect('A current maintainer sees an incomplete assessment until it completes, a denial clears it and uncertain authority is retryable (spec/slopbot/assessmentInbox.md, "Story: Show one unresolved assessment and its retry status"; spec/slopbot/assessmentInbox.md, "Only a matching accepted final outcome at or after the gap resolves it"; spec/slopbot/assessmentInbox.md, "A read captures its actor, project scope and exact registry binding"; spec/slopbot/assessmentInbox.md, "Denial clears the item and uncertain authority is retryable"; spec/slopbot/assessmentInbox.md, "A departed page or changed actor cannot display a late queue response")', () => effect {
+  it.effect('A current maintainer sees an incomplete assessment until it completes, a denial clears it and uncertain authority is retryable (spec/slopbot/assessmentInbox.md, "Story: Show one unresolved assessment and its retry status"; spec/slopbot/assessmentInbox.md, "Only a matching accepted final outcome at or after the gap resolves it"; spec/slopbot/assessmentInbox.md, "A read captures its actor, project scope and exact registry binding"; spec/slopbot/assessmentInbox.md, "Denial clears the item and uncertain authority is retryable"; spec/slopbot/assessmentInbox.md, "A departed page or changed actor cannot display a late queue response"; spec/slopbot/assessmentInbox.md, "A storage read failure is a server error and never an empty queue"; spec/slopbot/assessmentInbox.md, "A continuation cursor visits each remaining pull request exactly once")', () => effect {
     const { github } = try Journey
     try signedUp([maintainer, reader, administrator])
     const other = try otherCreated()
@@ -343,6 +349,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const denied = try inbox({ as: reader.githubId, query: scoped })
     const lookups = github.requests.length
     const configured = try inbox({ as: administrator.githubId })
+    const continued = try inbox({ as: administrator.githubId, query: `?after=${encodeURIComponent(JSON.stringify(["alpha", 7001, 15]))}` })
     const unscoped = try inbox({ as: maintainer.githubId })
     const unregistered = try inbox({ as: maintainer.githubId, query: "?project=gamma" })
     const uncheckedLookups = github.requests.length - lookups
@@ -371,14 +378,23 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     clock.set(Date.parse("2026-11-03T03:00:10.000Z"))
     const last = try claimed(try startRun(), "ia-5")
     try leaseSources(last.claim, [{ repositoryDatabaseId: 7001, pullRequestNumber: 17 }])
-    const exhausted = try recordOutcome(last.claim, { ...publishable, admission: "AdmitExhausted" }, [{ repositoryDatabaseId: 7001, pullRequestNumber: 17 }])
+    const exhausted = try recordOutcome(last.claim, { ...publishable, admission: "AdmitExhausted" }, [{ repositoryDatabaseId: 7001, pullRequestNumber: 17 }], try nowSeconds())
     const exhaustedShown = try inbox({ as: maintainer.githubId, query: scoped })
+    try batch([
+      ...requested("ia-6", 18, "2026-11-03T04:00:00.000Z"),
+      sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since)
+        VALUES ('ia-6', 'token-ia-6', '', 'waiting', 'source-incomplete', ${gapRetry}, 'not-an-instant', 1, ${gapSince})`,
+    ])
+    const storageFailed = try inbox({ as: administrator.githubId })
+    try batch([sql`UPDATE slopbot_value_processing SET state = 'completed', outcome = 'published', retry_at = NULL, updated_at = ${gapSince}, incomplete_since = NULL
+      WHERE delivery_id = 'ia-6'`])
 
-    try same({ signedOut, shown, denied, configured, unscoped, unregistered, uncheckedLookups, otherProject, otherLookups, uncertain, changedProject, changedActor, badCursor, badProject, otherMethod, completed, exhausted, exhaustedShown }, {
+    try same({ signedOut, shown, denied, configured, continued, unscoped, unregistered, uncheckedLookups, otherProject, otherLookups, uncertain, changedProject, changedActor, badCursor, badProject, otherMethod, completed, exhausted, exhaustedShown, storageFailed }, {
       signedOut: { status: 401, cache: "private, no-store", body: { error: "not_signed_in" } },
       shown: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [item], next: null } },
       denied: { status: 200, cache: "private, no-store", body: { recipientGithubId: reader.githubId, items: [], next: null } },
       configured: { status: 200, cache: "private, no-store", body: { recipientGithubId: administrator.githubId, items: [item, { ...item, projectId: "beta", projectName: "Beta", repository: "ada/beta", pullRequest: 21 }], next: null } },
+      continued: { status: 200, cache: "private, no-store", body: { recipientGithubId: administrator.githubId, items: [{ ...item, projectId: "beta", projectName: "Beta", repository: "ada/beta", pullRequest: 21 }], next: null } },
       unscoped: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [], next: null } },
       unregistered: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [], next: null } },
       uncheckedLookups: 0,
@@ -393,6 +409,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       completed: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [], next: null } },
       exhausted: "AttemptsExhausted",
       exhaustedShown: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [{ ...item, pullRequest: 17, since: "2026-11-03T03:00:10.000Z", retryAt: null }], next: null } },
+      storageFailed: { status: 500, cache: "private, no-store", body: { error: "internal_error" } },
     })
   })
 
@@ -549,7 +566,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       return try (try D1).all(sql`SELECT delivery_id, state, outcome, retry_at, attempts, retries, reason FROM slopbot_value_processing WHERE delivery_id LIKE 'bq-%' ORDER BY delivery_id`)
     }
     const first = try claimed(try startRun(), "bq-a1")
-    try recordOutcome(first.claim, { ...publishable, threw: true }, [], "threw:GitHubFailure")
+    try recordOutcome(first.claim, { ...publishable, threw: true }, [], try nowSeconds(), "threw:GitHubFailure")
     try batch(requested("bq-a2", 60, iso(60)))
     clock.set(base + 120_000)
     const heldDue = try dueRequests(5)
@@ -557,11 +574,11 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     clock.set(base + 3_610_000)
     const startedDue = try dueRequests(200)
     const second = try claimed(try startRun(), "bq-a1")
-    try recordOutcome(second.claim, { ...publishable, threw: true }, [], "threw:GitHubFailure")
+    try recordOutcome(second.claim, { ...publishable, threw: true }, [], try nowSeconds(), "threw:GitHubFailure")
     const afterSecondRetry = try rowsOf
     clock.set(base + 3_610_000 + 7_200_000)
     const third = try claimed(try startRun(), "bq-a2")
-    try recordOutcome(third.claim, { ...publishable, groupComplete: false }, [], "group:carrier-too-large")
+    try recordOutcome(third.claim, { ...publishable, groupComplete: false }, [], try nowSeconds(), "group:carrier-too-large")
     const afterIncomplete = try rowsOf
 
     const later = base + 20_000_000
@@ -578,12 +595,12 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const run = { startedAt: Math.floor((later + 900_000) / 1000), claims: 1 }
     const picked = pickDue(due, run, new Set())?.deliveryId
     const sibling = try claimed(try startRun(), "bq-b2")
-    try recordOutcome(sibling.claim, { ...publishable, pull: "PullMissing" }, [])
+    try recordOutcome(sibling.claim, { ...publishable, pull: "PullMissing" }, [], try nowSeconds())
     const settled = try (try D1).all(sql`SELECT delivery_id, state, outcome, unfinished_claims FROM slopbot_value_processing WHERE delivery_id IN ('bq-b1', 'bq-b2') ORDER BY delivery_id`)
 
     try batch(requested("bq-h0", 63, "2020-01-01T00:00:00.000Z"))
     const holder = try claimed(try startRun(), "bq-h0")
-    try recordOutcome(holder.claim, { ...publishable, evidenceComplete: false }, [], "evidence")
+    try recordOutcome(holder.claim, { ...publishable, evidenceComplete: false }, [], try nowSeconds(), "evidence")
     try batch([
       ...Array.from({ length: 24 }, (_, index) => requested(`bq-h${index + 1}`, 63, `2020-01-02T00:00:${String(index).padStart(2, "0")}.000Z`)).flat(),
       ...requested("bq-n1", 64, "2020-01-04T00:00:00.000Z"),

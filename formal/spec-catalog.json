@@ -28283,7 +28283,7 @@
     },
     {
       "path": "spec/settlement/escrow.md",
-      "sha256": "7bdaddc2028d3db74694faef6b46c3a86c1ff536965582a60c98536b8ed17db3",
+      "sha256": "deb055caf2e2ac9a38a7a08e5dd01a62b23368bff6b4a90d2e17deea64b8e8d5",
       "module": "settlement__escrow",
       "stories": [
         {
@@ -28292,23 +28292,23 @@
         },
         {
           "heading": "Story: Deposit and withdraw only free funds",
-          "line": 154
+          "line": 156
         },
         {
           "heading": "Story: Commit awards without double reservation",
-          "line": 210
+          "line": 212
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period",
-          "line": 255
+          "line": 257
         },
         {
           "heading": "Story: Pay each award once to the binding the contract selects",
-          "line": 579
+          "line": 581
         },
         {
           "heading": "Story: Every base unit is accounted for",
-          "line": 634
+          "line": 636
         }
       ],
       "rules": [
@@ -28340,7 +28340,7 @@
         },
         {
           "heading": "Story: Hold one asset under exact contract counters / The factory or program creates the vault once with its admitted identity",
-          "line": 100,
+          "line": 101,
           "definitions": [
             "maxBindingDelay",
             "validAsset",
@@ -28352,7 +28352,7 @@
         },
         {
           "heading": "Story: Hold one asset under exact contract counters / Events apply once, in canonical block and event order",
-          "line": 136,
+          "line": 138,
           "definitions": [
             "later",
             "advance",
@@ -28361,7 +28361,7 @@
         },
         {
           "heading": "Story: Deposit and withdraw only free funds / Anyone may deposit the vault asset and it joins the one free balance",
-          "line": 156,
+          "line": 158,
           "definitions": [
             "Deposit",
             "canDeposit",
@@ -28370,7 +28370,7 @@
         },
         {
           "heading": "Story: Deposit and withdraw only free funds / Only the owner withdraws unused free funds, to itself, less a 2% fee rounded up",
-          "line": 174,
+          "line": 176,
           "definitions": [
             "canWithdraw",
             "withdraw"
@@ -28378,7 +28378,7 @@
         },
         {
           "heading": "Story: Deposit and withdraw only free funds / Anyone may move accrued fees only to the fixed fee recipient",
-          "line": 197,
+          "line": 199,
           "definitions": [
             "canClaimFees",
             "claimFees"
@@ -28386,7 +28386,7 @@
         },
         {
           "heading": "Story: Commit awards without double reservation / An owner award reserves gross from free funds once per source",
-          "line": 212,
+          "line": 214,
           "definitions": [
             "feeFor",
             "noSource",
@@ -28400,7 +28400,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / The owner turns monthly commitments on with a positive cap or off",
-          "line": 257,
+          "line": 259,
           "definitions": [
             "canSetMonthly",
             "setMonthly"
@@ -28408,7 +28408,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / The owner pledges free funds to coming months, raising but never lowering an open pledge",
-          "line": 270,
+          "line": 272,
           "definitions": [
             "noPledge",
             "pledgeOf",
@@ -28426,7 +28426,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / A pledge closes when its period is admitted or its window has closed",
-          "line": 318,
+          "line": 320,
           "definitions": [
             "closesAt",
             "closePledge",
@@ -28436,7 +28436,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / Anyone may admit an attester-signed root once per period inside its window",
-          "line": 340,
+          "line": 342,
           "definitions": [
             "RootAuthorization",
             "validPeriod",
@@ -28457,7 +28457,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / On EVM a legacy V1 root commits every leaf at once and counts an identical existing award once",
-          "line": 416,
+          "line": 418,
           "definitions": [
             "LegacyEntry",
             "LegacyCommitment",
@@ -28473,7 +28473,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / A proven leaf reclassifies pool gross into one award without debiting free funds",
-          "line": 461,
+          "line": 463,
           "definitions": [
             "LeafProof",
             "noMonth",
@@ -28486,7 +28486,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / On Solana an uncommittable leaf returns to free funds and a later hand commit strands it",
-          "line": 495,
+          "line": 497,
           "definitions": [
             "consumedFor",
             "leafReleasable",
@@ -28498,7 +28498,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / Only an owner request co-signed by the current authority releases a month's whole reserve",
-          "line": 528,
+          "line": 530,
           "definitions": [
             "ReleaseAuthorization",
             "canReleaseReserve",
@@ -28512,7 +28512,7 @@
         },
         {
           "heading": "Story: Pay each award once to the binding the contract selects / Anyone may pay a matured award; net goes to the destination and the fee accrues",
-          "line": 581,
+          "line": 583,
           "definitions": [
             "PayableBinding",
             "noAward",
@@ -28526,7 +28526,7 @@
         },
         {
           "heading": "Story: Pay each award once to the binding the contract selects / An identity-authority rotation observed at the factory changes only who signs next",
-          "line": 620,
+          "line": 622,
           "definitions": [
             "canObserveAuthority",
             "observeAuthority"
@@ -28534,7 +28534,7 @@
         },
         {
           "heading": "Story: Every base unit is accounted for / Gross buckets conserve every deposit and the fee buckets conserve every fee",
-          "line": 636,
+          "line": 638,
           "definitions": [
             "alwaysValidCounters",
             "alwaysGrossConserved",
@@ -28545,7 +28545,7 @@
         },
         {
           "heading": "Story: Every base unit is accounted for / Every award and withdrawal keeps its exact fee and immutable identity",
-          "line": 663,
+          "line": 665,
           "definitions": [
             "validAward",
             "alwaysAwards",
@@ -28559,7 +28559,7 @@
         },
         {
           "heading": "Story: Every base unit is accounted for / Identity, history and cumulative counters never go backwards",
-          "line": 701,
+          "line": 703,
           "definitions": [
             "stepIdentityFixed",
             "sameAwardTerms",
@@ -28581,8 +28581,16 @@
           ]
         },
         {
+          "heading": "Story: Every base unit is accounted for / An upgrade keeps the implementation it replaced in append-only history",
+          "line": 765,
+          "definitions": [
+            "stepImplementationHistoryAppendOnly",
+            "sometimesImplementationSuperseded"
+          ]
+        },
+        {
           "heading": "Story: Every base unit is accounted for / Pool deposits, withdrawals, leaves after opt-out, releases, pledges and fee claims are reachable",
-          "line": 763,
+          "line": 781,
           "definitions": [
             "sometimesDepositWhilePoolPending",
             "sometimesWithdrawWhilePoolPending",
@@ -28600,7 +28608,7 @@
         },
         {
           "heading": "Story: Every base unit is accounted for / Simulation samples reach the November 2026 window",
-          "line": 793,
+          "line": 811,
           "definitions": [
             "evValues",
             "solanaAsset",
@@ -28645,6 +28653,7 @@
             "legacyValues",
             "eval_witness_sometimesLegacyMonthCountsExistingOnce",
             "eval_witness_sometimesPledgedAdmittedWhileOff",
+            "eval_witness_sometimesImplementationSuperseded",
             "eval_witness_sometimesManualAfterRelease",
             "eval_witness_sometimesWithdrawWhilePoolPending",
             "eval_witness_sometimesDepositWhilePoolPending",
@@ -28684,11 +28693,11 @@
         },
         {
           "target": "./reserveRelease.md",
-          "line": 538
+          "line": 540
         },
         {
           "target": "./bindingAuthority.md",
-          "line": 625
+          "line": 627
         }
       ]
     },
@@ -35230,7 +35239,7 @@
     },
     {
       "path": "spec/slopbot/assessmentInbox.md",
-      "sha256": "5699795635597e96214cebd90d6c84a9c69b3bf37bd9b9a9507cac22aee13e0e",
+      "sha256": "8108d2632c5601f630d688f3d653dd2e803fc8cafc04c07ed4574ad1d27d268b",
       "module": "slopbot__assessmentInbox",
       "stories": [
         {
@@ -35321,8 +35330,37 @@
           ]
         },
         {
-          "heading": "Story: Keep a private assessment read bound to the current authority / Simulation exercises coincident and conflicting observations",
+          "heading": "Story: Keep a private assessment read bound to the current authority / A storage read failure is a server error and never an empty queue",
           "line": 208,
+          "definitions": [
+            "canFailStorage",
+            "failStorage",
+            "stepStorageFailureIsServerError",
+            "shownReady",
+            "lawStorageFailureNeverShowsAQueue",
+            "sometimesStorageUnavailable"
+          ]
+        },
+        {
+          "heading": "Story: Keep a private assessment read bound to the current authority / A continuation cursor visits each remaining pull request exactly once",
+          "line": 231,
+          "definitions": [
+            "PageKey",
+            "Continuation",
+            "beyond",
+            "cursorAt",
+            "remainingAfter",
+            "nextOf",
+            "onPage",
+            "pageOf",
+            "lawContinuationVisitsEachRemainingOnce",
+            "lawPageHoldsOnlyRemainingKeys",
+            "lawShortRemainderEndsTheContinuation"
+          ]
+        },
+        {
+          "heading": "Story: Keep a private assessment read bound to the current authority / Simulation exercises coincident and conflicting observations",
+          "line": 269,
           "definitions": [
             "sampleBinding",
             "sampleKey",
@@ -35346,8 +35384,16 @@
             "browserValues",
             "byValues",
             "requestIdValues",
+            "pageKeyA",
+            "pageKeyB",
+            "pageKeyC",
+            "pageKeyD",
+            "listedValues",
+            "cursorValues",
+            "perPageValues",
             "weight_read",
-            "weight_complete"
+            "weight_complete",
+            "weight_failStorage"
           ]
         }
       ],
@@ -39251,7 +39297,7 @@
     },
     {
       "path": "spec/slopbot/valueHistory.md",
-      "sha256": "5503041e9ca5724795e05d6c0d96b4828ec94683811d0ce3c45296653ec4886d",
+      "sha256": "c2c97b65977d7a95f502b812f22576e2ea77ab5a24a93d98250c67f087691186",
       "module": "slopbot__valueHistory",
       "stories": [
         {
@@ -39340,8 +39386,16 @@
           ]
         },
         {
-          "heading": "Story: Reuse the exact current assessment before spending again / Simulation includes pinned pages, sibling roots and alternate evidence",
+          "heading": "Story: Reuse the exact current assessment before spending again / A record from a retired producer stays readable and is reused without a new call",
           "line": 215,
+          "definitions": [
+            "lawRetiredProducerReadsAsCurrent",
+            "lawRetiredProducerRecordIsReused"
+          ]
+        },
+        {
+          "heading": "Story: Reuse the exact current assessment before spending again / Simulation includes pinned pages, sibling roots and alternate evidence",
+          "line": 233,
           "definitions": [
             "rootRecord",
             "siblingRecord",
@@ -39658,7 +39712,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "c342e988046a0e4825af6352047ad0838fb27eff3ff1c844e860d6ba3edb6239",
+      "sha256": "9372db6b95e70f74b17f850ea732ab88d0017f24d9a49af663f2ff4ac5415944",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -39671,11 +39725,11 @@
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 500
+          "line": 511
         },
         {
           "heading": "Story: Show the operator what holds the queue",
-          "line": 701
+          "line": 713
         }
       ],
       "rules": [
@@ -39795,17 +39849,19 @@
             "gapSince",
             "settles",
             "settleDelivery",
+            "capturedWithinLease",
             "canFinish",
             "finish",
             "lawBackoffIsBounded",
             "lawRetryBackoffIsBounded",
             "lawFirstRetryWaitsOneHour",
-            "lawOtherOutcomesClearRetries"
+            "lawOtherOutcomesClearRetries",
+            "lawCapturedAtExpiryRefused"
           ]
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A retry or incomplete source keeps one fixed reason code",
-          "line": 429,
+          "line": 440,
           "definitions": [
             "reasonOf",
             "lawReasonOnlyWhileRetryingOrIncomplete",
@@ -39814,7 +39870,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A parked request resumes when its repository is active again, checked in rotation",
-          "line": 462,
+          "line": 473,
           "definitions": [
             "targetOf",
             "parked",
@@ -39831,7 +39887,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 502,
+          "line": 513,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -39865,12 +39921,13 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 583,
+          "line": 594,
           "definitions": [
             "keyA",
             "keyValues",
             "deliveryIdValues",
             "tokenValues",
+            "capturedLagValues",
             "secondsValues",
             "targetValues",
             "eValues",
@@ -39900,7 +39957,7 @@
         },
         {
           "heading": "Story: Show the operator what holds the queue / The queue counts open only for the operator secret and name no pull request",
-          "line": 707,
+          "line": 719,
           "definitions": [
             "QueueAnswer",
             "valueQueueSchema",

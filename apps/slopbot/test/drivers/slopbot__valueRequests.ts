@@ -1,4 +1,4 @@
-// spec/slopbot/valueRequests.md, "Story: Claim each due request alone for its pull request"; spec/slopbot/valueRequests.md, "A request claimed three times without an outcome ends as exhausted attempts"; spec/slopbot/valueRequests.md, "Story: Decide one fixed outcome from current evidence"; spec/slopbot/valueRequests.md, "Story: Lease every source of a group or none"
+// spec/slopbot/valueRequests.md, "Story: Claim each due request alone for its pull request"; spec/slopbot/valueRequests.md, "A request claimed three times without an outcome ends as exhausted attempts"; spec/slopbot/valueRequests.md, "Story: Decide one fixed outcome from current evidence"; spec/slopbot/valueRequests.md, "Story: Lease every source of a group or none"; spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop"
 import { Effect, Layer, ManagedRuntime } from "effect";
 import { webCrypto } from "@repo/platform/crypto";
 import { D1, d1, sql } from "@repo/platform/d1";
@@ -147,7 +147,7 @@ function dispatch(event: Event): Promise<"accepted" | "refused"> {
     case "finish": {
       const { sources, ...gathered } = event.observation;
       const claim = { deliveryId: deliveries.get(event.deliveryId) ?? deliveryText(event.deliveryId), token: claimOf(event.token).token };
-      return accepted(recordOutcome(claim, { ...gathered, registry: registryOf(gathered.registry) }, sources.map(sourceOf)), () => true);
+      return accepted(recordOutcome(claim, { ...gathered, registry: registryOf(gathered.registry) }, sources.map(sourceOf), Math.floor(clock.now() / 1000) - event.capturedLag), () => true);
     }
     case "checkParked":
       return accepted(checkParked(targetOf(event.target), registryOf(event.registry)), (resumed) => resumed !== undefined);

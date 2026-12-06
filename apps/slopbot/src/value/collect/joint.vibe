@@ -12,7 +12,7 @@ import { type Actor, EvidenceRefused, type RegisteredRepository } from "../evide
 import type { JournalRow } from "../history/read.vibe"
 import { type CurrentEvidence, type HistoryRead, observationOf, openHistory, pageEvent, rowEvent, sourceKey } from "../history/store.vibe"
 import { type WorkUnitAssessment, validateWorkUnitAssessment, valueRubricVersion } from "../inference/assessment.vibe"
-import { isSubscriptionProvenance, producerRecognized } from "../inference/publish.vibe"
+import { isSubscriptionProvenance, producerRecognized, producerRetired } from "../inference/publish.vibe"
 import { metadataCompatibleEvidence } from "../retained/repair.vibe"
 import { prepareWorkUnitEvidence } from "../workUnits/prepare.vibe"
 import { type WorkUnitRecord, workUnitIdentity, workUnitRecordVersion, workUnitSourceBindings } from "../workUnits/record.vibe"
@@ -210,6 +210,12 @@ function valueProducer(model: unknown) {
   return decoded !== undefined && typeof model === "object" && model !== null && Object.keys(model).sort().join() === "provider,reported,requested" && producerRecognized(decoded)
 }
 
+function retiredProducer(model: unknown) {
+  if (isSubscriptionProvenance(model) || !valueProducer(model)) return false
+  const decoded = Option.getOrUndefined(Schema.decodeUnknownOption(Model)(model))
+  return decoded !== undefined && producerRetired(decoded)
+}
+
 function settled(common: DecisionCommon, status: "missing" | "incomplete" | "stale"): JointDecision {
   return { ...common, status }
 }
@@ -254,6 +260,7 @@ export effect function consumeWorkUnitHistory(history: JointHistory, sources: Re
     legacy: [...new Set(legacy)],
     completeEvidence: evidence.limitations.length === 0,
     exactProducer,
+    producerRetired: retiredProducer(record.model),
     validAssessment: identified,
     everyUnitAssessed: assessment?.units.every((unit) => unit.assessment.status === "assessed") ?? false,
   }

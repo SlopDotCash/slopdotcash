@@ -34,8 +34,8 @@ lemma CanClaimGroupBridge(v: ValueRequests, token: int, sources: seq<int>)
 {
 }
 
-lemma FinishGroupsBridge(v: ValueRequests, deliveryId: int, token: int, observation: Observation)
-  ensures finish(v, deliveryId, token, observation).groups == ProofLib.Filter((g: GroupLease) => (g.token != token), v.groups)
+lemma FinishGroupsBridge(v: ValueRequests, deliveryId: int, token: int, observation: Observation, capturedLag: int)
+  ensures finish(v, deliveryId, token, observation, capturedLag).groups == ProofLib.Filter((g: GroupLease) => (g.token != token), v.groups)
 {
 }
 
@@ -521,23 +521,23 @@ lemma abandon_ensures(v: ValueRequests, deliveryId: int)
   }
 }
 
-lemma finish_ensures(v: ValueRequests, deliveryId: int, token: int, observation: Observation)
-  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> alwaysExclusiveLiveGroups(finish(v, deliveryId, token, observation)))
-  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> alwaysOneGroupPerToken(finish(v, deliveryId, token, observation)))
-  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> alwaysOneLiveClaimPerPull(finish(v, deliveryId, token, observation)))
-  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> alwaysRowsMatchState(finish(v, deliveryId, token, observation)))
-  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> alwaysRunWithinLimits(finish(v, deliveryId, token, observation)))
-  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> alwaysParkedChecksAreUnique(finish(v, deliveryId, token, observation)))
-  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> stepPublishNeedsLiveGroupAndInstallation(v, finish(v, deliveryId, token, observation)))
-  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> stepCompletedIsFinal(v, finish(v, deliveryId, token, observation)))
-  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> stepSourcesImmutable(v, finish(v, deliveryId, token, observation)))
+lemma finish_ensures(v: ValueRequests, deliveryId: int, token: int, observation: Observation, capturedLag: int)
+  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation, capturedLag) ==> alwaysExclusiveLiveGroups(finish(v, deliveryId, token, observation, capturedLag)))
+  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation, capturedLag) ==> alwaysOneGroupPerToken(finish(v, deliveryId, token, observation, capturedLag)))
+  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation, capturedLag) ==> alwaysOneLiveClaimPerPull(finish(v, deliveryId, token, observation, capturedLag)))
+  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation, capturedLag) ==> alwaysRowsMatchState(finish(v, deliveryId, token, observation, capturedLag)))
+  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation, capturedLag) ==> alwaysRunWithinLimits(finish(v, deliveryId, token, observation, capturedLag)))
+  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation, capturedLag) ==> alwaysParkedChecksAreUnique(finish(v, deliveryId, token, observation, capturedLag)))
+  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation, capturedLag) ==> stepPublishNeedsLiveGroupAndInstallation(v, finish(v, deliveryId, token, observation, capturedLag)))
+  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation, capturedLag) ==> stepCompletedIsFinal(v, finish(v, deliveryId, token, observation, capturedLag)))
+  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation, capturedLag) ==> stepSourcesImmutable(v, finish(v, deliveryId, token, observation, capturedLag)))
 {
-  if inv(v) && canFinish(v, deliveryId, token, observation) {
-    var after := finish(v, deliveryId, token, observation);
+  if inv(v) && canFinish(v, deliveryId, token, observation, capturedLag) {
+    var after := finish(v, deliveryId, token, observation, capturedLag);
     var owner := deliveryOf(v, deliveryId);
     var code := outcomeFor(v, token, observation);
     DeliveryOfLookup(v, deliveryId);
-    FinishGroupsBridge(v, deliveryId, token, observation);
+    FinishGroupsBridge(v, deliveryId, token, observation, capturedLag);
     SettleRowsMatch(v, after, owner, code);
     SettleGroups(v, after, owner, code, token);
     SettleStepProps(v, after, owner, code);
