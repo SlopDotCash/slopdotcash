@@ -172,13 +172,13 @@ pure def alwaysOpenedIsNonnegative(s: Shell): bool = s.opened >= 0
 ### The record, receipts, deposit and terms addresses are unknown to the shell
 
 `/record`, `/receipts`, `/deposit` and the terms pages `/referrals`,
-`/buyback`, `/october-allocation`, `/sponsored-pools`, `/privacy` and
-`/secure-your-repo` name no route kind. The shell opens the unknown route for each, and the frontend shows
+`/buyback`, `/october-allocation`, `/sponsored-pools`, `/privacy`,
+`/secure-your-repo` and `/prize-pots` name no route kind. The shell opens the unknown route for each, and the frontend shows
 the page the address names instead of the not-found page.
 
 ```quint
 pure val frontendAddresses = Set("record", "receipts", "deposit", "referrals", "buyback", "october-allocation",
-  "sponsored-pools", "privacy", "secure-your-repo")
+  "sponsored-pools", "privacy", "secure-your-repo", "prize-pots")
 pure def lawFrontendAddressesAreUnknownToTheShell(segment: str, withX: bool, securitySettings: bool): bool =
   frontendAddresses.contains(segment) implies parse(List(segment), withX, securitySettings).kind == Unknown
 pure val segmentValues = frontendAddresses.union(Set("points", "account", "wallet", "verification", "projects"))

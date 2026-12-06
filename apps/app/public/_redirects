@@ -38,6 +38,8 @@
 /privacy/ / 200
 /secure-your-repo / 200
 /secure-your-repo/ / 200
+/prize-pots / 200
+/prize-pots/ / 200
 /x-sec /secure-your-repo 302
 /list/:owner/:repo https://slop.cash/projects/new 302
 /list/:owner/:repo/ https://slop.cash/projects/new 302
