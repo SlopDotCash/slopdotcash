@@ -1,7 +1,7 @@
 import { assert, layer } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { webCrypto } from "@repo/platform/crypto"
-import { systemGit } from "@repo/platform/git"
+import { gitAt, systemGit } from "@repo/platform/git"
 import { outbound } from "@repo/platform/http"
 import { sha256Of, textBytes } from "@repo/platform/git/bytes"
 import type { Revision } from "../src/kernels/records/canonical.ts"
@@ -13,7 +13,7 @@ import type { HistoricalAssessmentCatalog } from "../src/corrections/reviewed/au
 import { type HistoricalAssessmentReceipt, canonicalJson } from "../src/corrections/reviewed/audit/reconcile.vibe"
 import { historicalClosedContextBindings } from "../src/corrections/reviewed/replay/bindings.vibe"
 import { historicalAssessmentTransport } from "../src/corrections/reviewed/replay/history.vibe"
-import { type HistoricalReplayReceipt, readTrustedHistoricalReplay, readTrustedSlopOctoberReplay, replayReceipt, workflowPath } from "../src/corrections/reviewed/replay/receipt.vibe"
+import { type HistoricalReplayReceipt, readTrustedElizaReviewReplay, readTrustedHistoricalReplay, readTrustedSlopOctoberReplay, replayReceipt, workflowPath } from "../src/corrections/reviewed/replay/receipt.vibe"
 import { archiveOrdinaryCut, archiveOrdinarySummary, archivedOrdinaryNativeDigest } from "../src/corrections/reviewed/replay/archivedOrdinary.ts"
 import { readHistoricalReplayReview, stageHistoricalReplayReview } from "../src/corrections/reviewed/replay/review.vibe"
 import { type ReplayContext, assertRemovedMergeGroupsPreserved, sourceAuditSha256, verifyHistoricalValueReplay } from "../src/corrections/reviewed/replay/value.vibe"
@@ -21,6 +21,7 @@ import { reviewed } from "../src/programs/reviewed.vibe"
 import { apiReply } from "./support/catchup6-k6/reply.ts"
 
 const repository = "acme/slop"
+const elizaReviewWorkflowPath = ".github/workflows/eliza-october-replay-review.yml"
 const nodeId = "R_slop"
 const digestA = "a".repeat(64)
 const audit: SourceAudit = {
@@ -122,7 +123,7 @@ function actionsApi(sourceCommit: string, archive: Uint8Array, seen: string[], o
   })
 }
 
-function environment(sourceCommit: string, token = "replay-token", callerWorkflow = workflowPath) {
+function environment(sourceCommit: string, token = "replay-token", callerWorkflow = workflowPath, triggeringActor = "lalalune") {
   return ConfigProvider.layer(ConfigProvider.fromUnknown({
     GITHUB_REPOSITORY: repository,
     GITHUB_REPOSITORY_ID: "100",
@@ -133,11 +134,30 @@ function environment(sourceCommit: string, token = "replay-token", callerWorkflo
     GITHUB_WORKFLOW_REF: `${repository}/${callerWorkflow}@refs/heads/main`,
     GITHUB_WORKFLOW_SHA: sourceCommit,
     GITHUB_SHA: sourceCommit,
+    GITHUB_ACTOR_ID: "18633264",
+    GITHUB_TRIGGERING_ACTOR: triggeringActor,
     HISTORICAL_REPLAY_ACTIONS_TOKEN: token,
     OCTOBER_PROJECT: "slopdotcash",
     OCTOBER_GITHUB_READ_TOKEN: token,
     PATH: "/usr/bin:/bin",
   }))
+}
+
+effect function replayHistory() {
+  const fs = try FileSystem.FileSystem
+  const directory = try fs.makeTempDirectoryScoped()
+  try gitLine(["-C", directory, "init", "--quiet", "--template="], "fixture repository failed")
+  for (const message of ["donor", "consumer"]) {
+    try gitLine(["-C", directory, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.com",
+      "commit", "--quiet", "--allow-empty", "-m", message], "fixture commit failed")
+  }
+  const wrapper = `${directory}/fixture-git`
+  try fs.writeFileString(wrapper, '#!/bin/sh\nexec git -C "${0%/*}" "$@"\n', { mode: 0o700 })
+  return {
+    wrapper,
+    donor: try gitLine(["-C", directory, "rev-parse", "HEAD^"], "fixture donor failed"),
+    consumer: try gitLine(["-C", directory, "rev-parse", "HEAD"], "fixture consumer failed"),
+  }
 }
 
 effect function trustedRead(sourceCommit: string, archive: Uint8Array, options: { readonly stepName?: string; readonly token?: string } = {}) {
@@ -233,6 +253,36 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, systemGit), { excludeTestSer
     const otherQualification = readHistoricalReplayReview({ ...receipt, replay: { ...receipt.replay, qualificationSha256: "d".repeat(64) } }, storage) catch effect (failure) => messageOf(failure)
     const unstaged = readHistoricalReplayReview(base, storage) catch effect (failure) => messageOf(failure)
     try same([otherQualification, unstaged], ["Historical replay review differs from the trusted receipt", "Historical replay receipt has no private review manifest"])
+  })
+
+  it.effect('Eliza owner review reads a sealed ancestor replay through its dedicated workflow (spec/points/assessmentAudit.md, "A replay qualifies only an exact merged scope, and its private review is staged only on request after exact readback")', () => effect {
+    const { wrapper, donor, consumer } = try replayHistory()
+    const reference = { runId: 41, attempt: 2, artifactId: 77, qualificationSha256: "e".repeat(64) }
+    const privateReviewManifest = try stageHistoricalReplayReview({
+      sourceAudit: audit, valueSnapshot: null, valueKeys: [], qualificationSha256: reference.qualificationSha256,
+    }, memoryStorage(new Map()))
+    const base = receiptOf(donor)
+    const receipt = { ...base, projectId: "eliza", replay: { ...base.replay, privateReviewManifest } }
+    const archive = zipOf("receipt.json", textBytes(JSON.stringify(receipt)))
+    const seen: string[] = []
+    provide gitAt(wrapper), HttpClient.HttpClient = actionsApi(donor, archive, seen) {
+      provide environment(consumer, "replay-token", elizaReviewWorkflowPath) {
+        try same(try readTrustedElizaReviewReplay(reference, donor), receipt)
+        const missingDonor = readTrustedElizaReviewReplay(reference, "d".repeat(40)) catch () => null
+        try same(missingDonor, null)
+      }
+      const trustedReads = seen.length
+      provide environment(consumer, "replay-token", elizaReviewWorkflowPath, "another-user") {
+        const wrongActor = readTrustedElizaReviewReplay(reference, donor) catch () => null
+        try same(wrongActor, null)
+      }
+      provide environment(consumer) {
+        const wrongCaller = readTrustedElizaReviewReplay(reference, donor) catch () => null
+        const wrongPublicationSource = readTrustedHistoricalReplay(reference, donor) catch () => null
+        try same([wrongCaller, wrongPublicationSource], [null, null])
+      }
+      try same(seen.length, trustedReads)
+    }
   })
 
   it.effect('An archived ordinary handoff binds the exact replay cut and immutable winner rows (spec/points/assessmentAudit.md, "A replay qualifies only an exact merged scope, and its private review is staged only on request after exact readback")', () => effect {
