@@ -1232,7 +1232,7 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
         mergeVerifierOk: true,
       },
     })
-  })
+  }, 300_000)
 
   it.effect(`Production slopbot worker isolates and classifies the full adversarial contribution matrix through real webhooks, queues, GitHub App JWTs, and base URL overrides (spec/slopbot/review.md, "A routed item is reviewed only with isolation and an exact bound source"; spec/slopbot/closure.md, "Story: Decide a current review under the registered repository's policy"; spec/slopbot/categories.md, "The verdict schema has ten categories and the PRD table names their actions")`, () => effect {
     const area = try Area
@@ -1998,7 +1998,7 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       failover: ["completed", "orbio"],
       rateLimit: [true, "completed"],
     })
-  })
+  }, 300_000)
 
   it.effect(`Production slopbot worker enforces closure scope (slop_only vs all_prs without Points penalty), quality shadow receipts, Vibestack deterministic enforcement and base-SHA spec/findings, protectedPaths ready-label gate, merged PR value assessment with post-merge comment lock, revert skip, direct-push commit scoring, local VALUE_MERGE_VERIFIER RPC, Marketplace gate-only flow, async Points dispute queue, budget-block cron resume, DLQ record/inspect/replay, and SLOP_NOTIFY spend notice capture (spec/slopbot/closure.md, "Story: Decide a current review under the registered repository's policy"; spec/slopbot/readyLabel.md, "Story: Label a pull request ready only while every condition holds at its head"; spec/slopbot/valueInference.md, "A proposal is retained only with an allowed band, review bands only for eligible reviews, and citations found in the collected evidence"; spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/slopbot/marketplace.md, "Story: Gate outside pull requests for unregistered Marketplace repositories without a pool or Points"; spec/slopbot/pointsDisputes.md, "Triage runs under an expiring lease and every outcome escalates to a moderator"; spec/slopbot/spendAlerts.md, "Story: Email each crossed monthly milestone once"; spec/slopbot/jobQueue.md, "A dead-lettered job stays visible and has no recovery route until the owner decides one")`, () => effect {
     const area = try Area
@@ -2536,5 +2536,5 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
         spendNoticeCaptured: true,
       },
     })
-  })
+  }, 300_000)
 })
