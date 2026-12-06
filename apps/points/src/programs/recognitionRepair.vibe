@@ -94,8 +94,8 @@ export effect function repairRecognitions(args: ReadonlyArray<string>) {
       if (!alreadyPublished) {
         try verifyCurrentMain()
         try repairRecognitionBatch(checkpoint, pages, () => effect {
-          try verifyCurrentMain()
           try verifyProjection(dataToken, indexDigest)
+          try verifyCurrentMain()
         })
       }
       if (!(try recognitionHoldsMatch(checkpointDigest, projectionDigest))) {
