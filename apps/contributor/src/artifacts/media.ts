@@ -230,7 +230,9 @@ function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   let offset = 12;
   let width = 0;
   let height = 0;
-  let imagePayloadBytes = 0;
+  let hasStillPayload = false;
+  let anmfPayloadBytes = 0;
+  const hasImagePayload = (): boolean => hasStillPayload || anmfPayloadBytes >= 256;
   while (offset + 8 <= bytes.length) {
     const type = ascii(bytes, offset, offset + 4);
     if (!/^[ -~]{4}$/.test(type)) return null;
@@ -247,16 +249,16 @@ function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       const bits = view.getUint32(dataStart + 1, true);
       width = (bits & 0x3fff) + 1;
       height = ((bits >>> 14) & 0x3fff) + 1;
-      imagePayloadBytes += available;
+      hasStillPayload ||= available >= 256;
     } else if (type === "VP8 " && available >= 10 && at(3) === 0x9d && at(4) === 0x01 && at(5) === 0x2a) {
       width = (at(6) | (at(7) << 8)) & 0x3fff;
       height = (at(8) | (at(9) << 8)) & 0x3fff;
-      imagePayloadBytes += available;
+      hasStillPayload ||= available >= 256;
     } else if (type === "ANMF" && available >= 16) {
-      imagePayloadBytes += available;
+      anmfPayloadBytes += available;
     }
     if (paddedEnd > bytes.length) {
-      return !complete && imagePayloadBytes >= 256 && usefulImageDimensions(width, height) ? image : null;
+      return !complete && hasImagePayload() && usefulImageDimensions(width, height) ? image : null;
     }
     offset = paddedEnd;
   }
@@ -264,7 +266,7 @@ function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
     if (complete) return null;
     if (!/^[ -~]+$/.test(ascii(bytes, offset, Math.min(offset + 4, bytes.length)))) return null;
   }
-  return imagePayloadBytes >= 256 && usefulImageDimensions(width, height) ? image : null;
+  return hasImagePayload() && usefulImageDimensions(width, height) ? image : null;
 }
 
 interface IsoBox {

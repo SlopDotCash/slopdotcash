@@ -77,6 +77,14 @@ describe("WebP cumulative ANMF payload and ranged chunk headers", () => {
     ]);
     expect(mediaKind(tooSmall, true)).toBeNull();
 
+    const smallVp8l = new Uint8Array(150);
+    smallVp8l[0] = 0x2f;
+    new DataView(smallVp8l.buffer).setUint32(1, (639 & 0x3fff) | ((359 & 0x3fff) << 14), true);
+    const duplicateStill = webpDocument([vp8xChunk(), webpChunk("VP8L", smallVp8l), webpChunk("VP8L", smallVp8l)]);
+    expect(mediaKind(duplicateStill, true)).toBeNull();
+    const mixedStillAndAnmf = webpDocument([vp8xChunk(), webpChunk("VP8L", smallVp8l), webpChunk("ANMF", new Uint8Array(150))]);
+    expect(mediaKind(mixedStillAndAnmf, true)).toBeNull();
+
     const garbageChunk = webpDocument([
       vp8xChunk(),
       webpChunk("ANIM", new Uint8Array(6)),
