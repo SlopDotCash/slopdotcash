@@ -366,12 +366,17 @@ contract PrizeHandler {
     function warp(uint256 seed) external {
         uint256 c = seed % 16;
         uint256 dt;
-        if (c < 5) dt = 6 hours;
-        else if (c < 9) dt = 1 days;
-        else if (c < 12) dt = 3 days;
-        else if (c < 14) dt = 8 days;
-        else if (c < 15) dt = 30 days;
-        else dt = seed % 64 == 15 ? 366 days : 60 days;
+        if (block.timestamp < vaults[0].payoutDeadline()) {
+            if (c < 4) dt = 6 hours;
+            else if (c < 8) dt = 1 days;
+            else if (c < 13) dt = 3 days;
+            else dt = 8 days;
+        } else {
+            if (c < 4) dt = 1 days;
+            else if (c < 8) dt = 3 days;
+            else if (c < 12) dt = 30 days;
+            else dt = 366 days;
+        }
         vm.warp(block.timestamp + dt);
     }
 }
@@ -448,10 +453,12 @@ contract PrizeInvariantTest {
         handler.warp(9);
         handler.withdraw(0, 1);
         require(handler.withdrawals() == 0, "locked before the deadline");
-        handler.warp(14);
+        handler.warp(13);
+        handler.warp(13);
+        handler.warp(13);
         handler.withdraw(0, 1);
         require(handler.withdrawals() == 1, "withdrew");
-        handler.warp(15);
+        handler.warp(12);
         handler.reclaim(1, 1);
         handler.reclaim(0, 1);
         require(handler.reclaims() == 2, "reclaimed");
