@@ -1,12 +1,12 @@
 // spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"
-import { type LineDiff, changes, lineDiff } from "./diff.ts";
+import { changes, lineDiff } from "./diff.ts";
 import { type Credential, type Credentials, granted } from "./oauth.ts";
 import {
   type Access, type Account, type Advisory, type App, type ChangedFile, type CheckRun, type Comment, type Commit, type CommitStatus, type Deployment, type GitHubWorld, type Installation, type Item, type Label,
   type Permission, type Pull, type Repository, type Review, type TimelineEvent, blobSha, bytesOf, permissionRank, sortedByTime, treeOf,
 } from "./world.ts";
 
-export { type LineDiff, lineDiff };
+export { lineDiff };
 
 export interface Context {
   readonly world: GitHubWorld;

@@ -386,7 +386,9 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const otherProject = try inbox({ as: maintainer.githubId, query: "?project=beta" })
     const otherLookups = github.requests.length - lookups - uncheckedLookups > 0
     try batch([sql`UPDATE slopbot_value_processing SET state = 'completed', outcome = 'published', retry_at = NULL, incomplete_since = NULL WHERE delivery_id = 'ib-1'`])
-    try orDie(Effect.try(() => github.failNext("/collaborators/maya/permission", { status: 502 })))
+    try orDie(Effect.try(() => {
+      for (let attempt = 0; attempt < 3; attempt += 1) github.failNext("/collaborators/maya/permission", { status: 502 })
+    }))
     const uncertain = try inbox({ as: maintainer.githubId, query: scoped })
     const renamed = try revised("Alpha renamed", "active", "OwnerUpdate")
     const services = try Effect.context<D1>()

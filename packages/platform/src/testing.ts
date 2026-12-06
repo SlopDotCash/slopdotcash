@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { dirname, join } from "node:path";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import type { BuildEnvironment } from "vite";
 import { Miniflare, type MiniflareOptions, Request, Response } from "miniflare";
 import type { D1Database, R2Bucket } from "./bindings.ts";
@@ -146,40 +146,76 @@ function entryFile(environment: BuildEnvironment): string | undefined {
   return names.find((name): name is string => typeof name === "string");
 }
 
+async function acquireBundleLock(lockDir: string): Promise<void> {
+  for (;;) {
+    try {
+      mkdirSync(lockDir);
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "EEXIST") throw error;
+      try {
+        if (Date.now() - statSync(lockDir).mtimeMs > 180_000) rmSync(lockDir, { recursive: true, force: true });
+      } catch {
+        void 0;
+      }
+      await Effect.runPromise(Effect.sleep("50 millis"));
+    }
+  }
+}
+
+function freshBundle(dest: string, sinceMs: number): boolean {
+  try {
+    const info = statSync(dest);
+    return info.mtimeMs >= sinceMs && info.size > 0;
+  } catch {
+    return false;
+  }
+}
+
 export async function bundle(root: string, { config = "vite.config.ts", entry }: BundleOptions = {}): Promise<string> {
+  const waitStartedAt = Date.now();
   const { createBuilder } = await import("vite");
   const configFile = join(root, config);
   const outDir = join(root, ".cache/worker");
-  const probe = await createBuilder({ root, configFile, logLevel: "error" });
-  const built = Object.entries(probe.environments).flatMap(([name, environment]) => {
-    const file = entryFile(environment);
-    return environment.config.consumer === "server" && file !== undefined ? [{ name, file }] : [];
-  });
-  const target = entry === undefined
-    ? built.length === 1 ? built[0] : undefined
-    : built.find(({ file }) => file === `${entry}.js`);
-  if (target === undefined) throw new Error(`${configFile} builds ${built.map(({ file }) => file).join(", ") || "no Worker"}; name one of them as the entry`);
   mkdirSync(outDir, { recursive: true });
-  const stageDir = mkdtempSync(join(outDir, ".stage-"));
+  const lockKey = `${config}:${entry ?? "default"}`.replace(/[^A-Za-z0-9._-]+/gu, "_");
+  const lockDir = join(outDir, `.lock-${lockKey}`);
+  await acquireBundleLock(lockDir);
   try {
-    const builder = await createBuilder({
-      root,
-      configFile,
-      logLevel: "error",
-      build: { outDir: stageDir, emptyOutDir: false, sourcemap: false },
-      environments: { [target.name]: { build: { outDir: stageDir, emptyOutDir: false, sourcemap: false } } },
+    const probe = await createBuilder({ root, configFile, logLevel: "error" });
+    const built = Object.entries(probe.environments).flatMap(([name, environment]) => {
+      const file = entryFile(environment);
+      return environment.config.consumer === "server" && file !== undefined ? [{ name, file }] : [];
     });
-    const environment = builder.environments[target.name];
-    if (environment === undefined) throw new Error(`${configFile} lost its ${target.name} environment`);
-    await builder.build(environment);
-    const staged = join(stageDir, target.file);
+    const target = entry === undefined
+      ? built.length === 1 ? built[0] : undefined
+      : built.find(({ file }) => file === `${entry}.js`);
+    if (target === undefined) throw new Error(`${configFile} builds ${built.map(({ file }) => file).join(", ") || "no Worker"}; name one of them as the entry`);
     const dest = join(outDir, target.file);
-    if (readFileSync(staged, "utf8").trim().length === 0) throw new Error(`${configFile} produced an empty bundle for ${target.file}`);
-    mkdirSync(dirname(dest), { recursive: true });
-    renameSync(staged, dest);
-    return dest;
+    if (freshBundle(dest, waitStartedAt)) return dest;
+    const stageDir = mkdtempSync(join(outDir, ".stage-"));
+    try {
+      const builder = await createBuilder({
+        root,
+        configFile,
+        logLevel: "error",
+        build: { outDir: stageDir, emptyOutDir: false, sourcemap: false },
+        environments: { [target.name]: { build: { outDir: stageDir, emptyOutDir: false, sourcemap: false } } },
+      });
+      const environment = builder.environments[target.name];
+      if (environment === undefined) throw new Error(`${configFile} lost its ${target.name} environment`);
+      await builder.build(environment);
+      const staged = join(stageDir, target.file);
+      if (readFileSync(staged, "utf8").trim().length === 0) throw new Error(`${configFile} produced an empty bundle for ${target.file}`);
+      mkdirSync(dirname(dest), { recursive: true });
+      renameSync(staged, dest);
+      return dest;
+    } finally {
+      rmSync(stageDir, { recursive: true, force: true });
+    }
   } finally {
-    rmSync(stageDir, { recursive: true, force: true });
+    rmSync(lockDir, { recursive: true, force: true });
   }
 }
 

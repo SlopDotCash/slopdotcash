@@ -483,7 +483,7 @@ describe("Maintain a live project with current GitHub authority", () => {
     const fullName = await repository(users.uma, "authority");
     const id = await createProject(users.uma, fullName, "Authority");
 
-    await site.githubFail(`/repos/${fullName}/collaborators/`, 503);
+    for (let attempt = 0; attempt < 3; attempt += 1) await site.githubFail(`/repos/${fullName}/collaborators/`, 503);
     await site.open(`/projects/${encodeURIComponent(id)}/manage`);
     await shown(text("Project access could not be checked. Retry.")).toMatchObject({ visible: true });
     await site.click(named("button", "Retry"));
