@@ -18,14 +18,14 @@ export error RecruitingUiError {
   readonly message: string
 }
 
-export effect function readRecruitingOptIn() {
-  return call(getRecruitingOptIn, {}, { limitBytes }) catch effect () => {
+export effect function readRecruitingOptIn(expectedActor?: string) {
+  return call(getRecruitingOptIn, {}, { limitBytes, ...(expectedActor === undefined ? {} : { expectedActor }) }) catch effect () => {
     throw new RecruitingUiError({ message: "Recruiting settings could not load. Try again." })
   }
 }
 
-export effect function saveRecruitingOptIn(body: UpdateRecruitingOptInBody) {
-  return call(updateRecruitingOptIn, { body }, { limitBytes }) catch effect (failure) => {
+export effect function saveRecruitingOptIn(body: UpdateRecruitingOptInBody, expectedActor?: string) {
+  return call(updateRecruitingOptIn, { body }, { limitBytes, ...(expectedActor === undefined ? {} : { expectedActor }) }) catch effect (failure) => {
     const message = failure._tag === "Refused" && failure.message !== "" ? failure.message : "Could not save recruiting settings. Try again."
     throw new RecruitingUiError({ message })
   }

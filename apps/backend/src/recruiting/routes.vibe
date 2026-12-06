@@ -68,6 +68,10 @@ effect function getOptInHandler(actor: Actor) {
   return json(state, 200, privateHeaders)
 }
 
+function sameTokens(left: ReadonlyArray<string>, right: ReadonlyArray<string>): boolean {
+  return left.length === right.length && left.every((entry, index) => entry === right[index])
+}
+
 effect function updateOptInHandler(actor: Actor) {
   const input = try body(UpdateRecruitingOptInBody, updateRecruitingOptIn.limitKib)
   if (input.optedIn && !(try isMemberPublic(actor.githubId))) {
@@ -84,6 +88,9 @@ effect function updateOptInHandler(actor: Actor) {
   if (projects === undefined) throw badRequest(`projects must contain at most ${maxProjects} valid project slugs.`)
   const note = input.note === undefined ? existing.note : input.note.trim()
   if (note.length > 160) throw badRequest("note must be at most 160 characters.")
+  if (!existing.optedIn && !input.optedIn && sameTokens(existing.languages, languages) && sameTokens(existing.projects, projects) && existing.note === note) {
+    return json(existing, 200, privateHeaders)
+  }
   const saved = try saveOptInState(
     { githubId: actor.githubId, optedIn: input.optedIn, languages, projects, note },
     try Clock.currentTimeMillis,

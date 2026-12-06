@@ -1,10 +1,11 @@
-// spec/points/seasons.md, "A season is a span of whole UTC months with a theme and the projects that opted in"; spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
+// spec/points/seasons.md, "A season is a span of whole UTC months with a theme and the projects that opted in"; spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"
 import { assert, describe, it } from "@effect/vitest"
 import { type Handler } from "@repo/platform/testing"
 import { asFetch } from "@repo/platform/testing/quotes"
 import { Response as MiniflareResponse } from "miniflare"
 import { extraRouteHead, extraRouteOf } from "../src/app/extraRouteHead.ts"
 import { SITE_ORIGIN } from "../src/platform/site.ts"
+import { noticePresentation } from "../src/projections/notices.ts"
 import { loadProvingGround } from "../src/reads/provingGround.vibe"
 import { loadRecruitingDirectory } from "../src/reads/recruiting.vibe"
 import { loadSeasons } from "../src/reads/seasons.vibe"
@@ -190,16 +191,25 @@ describe("public extra reads", () => {
     return jsonResponse({ error: "not_found" }, 404)
   })))
 
-  it.effect("loadRecruitingDirectory returns opted-in members without exposing email fields", () => Effect.provide(effect {
-    const dir = try loadRecruitingDirectory()
+  it.effect("loadRecruitingDirectory returns opted-in members with query filtering and without exposing email fields", () => Effect.provide(effect {
+    const dir = try loadRecruitingDirectory({ language: "Rust", project: "alpha" })
     assert.strictEqual(dir.members.length, 1)
     assert.deepStrictEqual(dir.languages, ["TypeScript", "Rust"])
     assert.deepStrictEqual(dir.projects, ["alpha"])
     assert.strictEqual(dir.members[0]?.login, "alice")
     assert.strictEqual("email" in (dir.members[0] as Record<string, unknown>), false)
+    assert.deepStrictEqual(
+      noticePresentation({
+        kind: "project_revision",
+        eventKey: "recruiting-intro:intro-1",
+        subject: "Acme",
+        actionPath: "/account#recruiting",
+      }),
+      { title: "Recruiting introduction from Acme", action: "Manage recruiting settings" },
+    )
   }, provideFetch((request) => {
-    const { pathname } = new URL(request.url)
-    if (pathname === "/api/v1/recruiting/directory") {
+    const url = new URL(request.url)
+    if (url.pathname === "/api/v1/recruiting/directory" && url.searchParams.get("language") === "Rust" && url.searchParams.get("project") === "alpha") {
       return jsonResponse({
         members: [
           {
