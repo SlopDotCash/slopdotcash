@@ -50,7 +50,7 @@ function list(value: unknown): ReadonlyArray<unknown> {
 const exactUtc = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
 const canonicalUint = /^(?:0|[1-9]\d*)$/u;
 const projectIdPattern = /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u;
-const repositoryPathPattern = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u;
+const repositoryPathPattern = /^(?!\.{1,2}\/)[A-Za-z0-9_.-]+\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/u;
 const revisionPattern = /^[a-z0-9][a-z0-9._-]*$/u;
 const nodeIdPattern = /^[A-Za-z0-9_=-]+$/u;
 const loginPattern = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u;
