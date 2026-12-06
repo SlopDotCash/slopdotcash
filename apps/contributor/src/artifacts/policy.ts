@@ -165,7 +165,6 @@ export function withReferencedDefinitions(body: string, rowText: string): string
       additions.push(`[${usage.label}]: ${url}`);
     }
   }
-  // Body definitions come first so they win over row-local duplicates, as in the rendered body.
   return additions.length === 0 ? rowText : `${additions.join("\n")}\n${rowText}`;
 }
 
