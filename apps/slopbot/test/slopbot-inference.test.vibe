@@ -8,12 +8,16 @@ import { migrationsDir, repoRoot } from "@repo/platform/testing/paths"
 import type { ProviderCall } from "@repo/platform/testing/providers"
 import { QualificationFailed, qualifyValueModels } from "../src/programs/qualify.vibe"
 import type { QueueMessage } from "@repo/platform/bindings"
+import { GitHubApp } from "@repo/platform/github/app"
+import { RateLimited } from "@repo/platform/github"
 import type { Handled } from "../src/jobs/retry.vibe"
 import { settle } from "../src/jobs/retry.vibe"
-import type { Job, ValueJob } from "../src/jobs/job.vibe"
-import { consumeValueJob } from "../src/value/inference/consumer.vibe"
+import { type Job, JobQueue, QueueUnavailable, type ValueJob, directPushJob } from "../src/jobs/job.vibe"
+import { consumeValueJob, dispatchValueRequests } from "../src/value/inference/consumer.vibe"
+import { pauseForRefusal, pausedRemainingSeconds } from "../src/value/requests/allowance.vibe"
+import { runDirectPushAssessment } from "../src/value/workUnits/directCommits.vibe"
 import { consumePendingValueRequests, dispatchedValueJobs } from "./support/valueJobs.vibe"
-import { type World, installed, qualificationProviders, repository, requested, revised, runOn, scripted, seeded, services, unresolvedVerdict } from "./support/inferenceWorker.vibe"
+import { type World, installed, qualificationProviders, repository, repositoryId, installationId, requested, revised, runOn, scripted, seeded, services, unresolvedVerdict } from "./support/inferenceWorker.vibe"
 
 module isolatedProgram {
   import { execFileSync } from "node:child_process"
@@ -449,6 +453,148 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
         { id: "spent-197", state: "completed", outcome: "attempts-exhausted", gap: 1 },
         { id: "spent-198", state: "completed", outcome: "attempts-exhausted", gap: 1 },
       ],
+    })
+  })
+
+  it.effect(`A queue send failure during dispatchValueRequests releases the unqueued claim without burning unfinished_claims and continues dispatching remaining due requests (spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/jobQueue.md, "A value job runs at most once and leaves recovery to its claim's lease")`, () => effect {
+    const { world } = try Journey
+    const ids = ["sendfail-201", "sendfail-202"]
+    try batch([
+      sql`DELETE FROM slopbot_installation_allowance WHERE installation_id = 501`,
+      sql`DELETE FROM slopbot_value_processing WHERE state = 'waiting'`,
+      ...ids.flatMap((id, index) => requested(id, 201 + index, `2026-11-12T03:0${index}:00.000Z`)),
+    ])
+    const now = try Clock.currentTimeMillis
+    const reset = Math.floor(now / 1000) + 1800
+    try orDie(Effect.try(() => world.github.alterNext("GET /rate_limit", () => reply(200, { resources: { core: { limit: 5000, remaining: 5000, reset }, graphql: { limit: 5000, remaining: 5000, reset } } }))))
+    const sent: string[] = []
+    let failedFirst = false
+    provide Layer.succeed(JobQueue, {
+      send: (job: Job) => effect {
+        if (!failedFirst && job.kind === "value" && job.deliveryId === "sendfail-201") {
+          failedFirst = true
+          throw new QueueUnavailable({ kind: job.kind })
+        }
+        if (job.kind === "value" && ids.includes(job.deliveryId)) sent.push(job.deliveryId)
+      },
+    }) {
+      try dispatchValueRequests()
+    }
+    const rows = try (try D1).all(sql`SELECT delivery_id AS id, state, unfinished_claims AS claims, claim_token = '' AS cleared FROM slopbot_value_processing WHERE delivery_id IN ('sendfail-201', 'sendfail-202') ORDER BY delivery_id`)
+    try same({ sent, rows }, {
+      sent: ["sendfail-202"],
+      rows: [
+        { id: "sendfail-201", state: "waiting", claims: 0, cleared: 1 },
+        { id: "sendfail-202", state: "running", claims: 1, cleared: 0 },
+      ],
+    })
+  })
+
+  it.effect('runDirectPushAssessment persists a direct-commit work-unit record to slopbot_work_unit_journal and skips idempotently on replay (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => effect {
+    const { world } = try Journey
+    const parentSha = world.merges.get(5) ?? world.base
+    const directSha = try orDie(Effect.try(() => {
+      const sha = world.github.world.addCommit(repository, {
+        branch: "main",
+        parents: [parentSha],
+        message: "Direct hotfix on main",
+        author: "ada",
+        date: "2026-12-06T12:00:00Z",
+        files: { "src/direct-hotfix.ts": "export const hotfix = 42;\n" },
+      })
+      world.github.world.setBranch(repository, "main", sha)
+      return sha
+    }))
+    try orDie(Effect.try(() => world.github.alterNext(`GET /repos/${repository}/commits/${directSha}/pulls`, () => reply(200, []))))
+    const verdict = {
+      status: "assessed",
+      tier: "minor",
+      rationale: "Small targeted direct hotfix on default branch.",
+      dimensions: {
+        alignment: "Matches project rules.",
+        impact: "Fixes targeted defect in src/direct-hotfix.ts.",
+        complexity: "Single exported constant.",
+        verification: "Direct commit diff observed cleanly.",
+        maintenance: "Minimal surface area.",
+        overlap: "No duplicate PR carries this commit.",
+      },
+      evidenceUrls: [`https://github.com/${repository}/commit/${directSha}`],
+      relatedPullRequests: [],
+      limitations: [],
+      reviews: [],
+    }
+    try Effect.try(() => world.providers.reply(
+      (call) => sonnet(call) && call.messages.some((message) => message.content.includes(directSha)),
+      { text: JSON.stringify(verdict), model: "gpt-6.1-sol" },
+      { input: 120, output: 45, costMicro: 1500 },
+    ))
+    const job = directPushJob({
+      deliveryId: "direct-push-e2e-1",
+      installationId,
+      repositoryId,
+      owner: "ada",
+      repo: "alpha",
+      branch: "main",
+      beforeSha: parentSha,
+      afterSha: directSha,
+      commits: [directSha],
+    })
+    const app = try GitHubApp
+    const firstOutcome = try (effect {
+      provide app.asInstallation(String(installationId)) {
+        return try runDirectPushAssessment(job)
+      }
+    })
+    const callsAfterFirst = world.providers.calls.filter((call) => call.messages.some((message) => message.content.includes(directSha))).length
+    try orDie(Effect.try(() => world.github.alterNext(`GET /repos/${repository}/commits/${directSha}/pulls`, () => reply(200, []))))
+    const secondOutcome = try (effect {
+      provide app.asInstallation(String(installationId)) {
+        return try runDirectPushAssessment({ ...job, deliveryId: "direct-push-e2e-2" })
+      }
+    })
+    const callsAfterSecond = world.providers.calls.filter((call) => call.messages.some((message) => message.content.includes(directSha))).length
+    const journal = try (try D1).all(sql`SELECT json_extract(record_json, '$.sources[0].pullRequestNodeId') AS nodeId,
+        json_extract(record_json, '$.sources[0].directCommitPush.headSha') AS headSha,
+        json_extract(record_json, '$.units[0].assessment.tier') AS tier
+      FROM slopbot_work_unit_journal
+      WHERE json_extract(record_json, '$.sources[0].pullRequestNodeId') = ${`direct-push:${directSha}`}`)
+    try same({
+      firstOutcome,
+      secondOutcome,
+      callsAfterFirst,
+      callsAfterSecond,
+      journal,
+    }, {
+      firstOutcome: "direct push assessed (minor)",
+      secondOutcome: "direct push already assessed",
+      callsAfterFirst: 1,
+      callsAfterSecond: 1,
+      journal: [{ nodeId: `direct-push:${directSha}`, headSha: directSha, tier: "minor" }],
+    })
+  })
+
+  it.effect('pauseForRefusal and pausedRemainingSeconds share installation rate-limit backoff across worker jobs (spec/slopbot/valueRequests.md, "A run claims for an installation only within its remaining GitHub allowance")', () => effect {
+    try batch([sql`DELETE FROM slopbot_installation_allowance WHERE installation_id = 501`])
+    const before = try pausedRemainingSeconds(501)
+    const nowSec = Math.floor((try Clock.currentTimeMillis) / 1000)
+    const paused = try pauseForRefusal(501, new RateLimited({
+      status: 403,
+      path: "/repos/ada/alpha",
+      message: "secondary rate limit",
+      remaining: 0,
+      observedResetAt: nowSec + 180,
+      observedRetryAfterSeconds: 180,
+      primaryDelay: 0,
+      retryAfter: 180,
+      retryAfterSeconds: 180,
+      resetAt: (nowSec + 180) * 1000,
+      secondary: true,
+    }))
+    const remaining = try pausedRemainingSeconds(501)
+    try same({ before, paused, remainingInRange: remaining >= 60 && remaining <= 180 }, {
+      before: 0,
+      paused: true,
+      remainingInRange: true,
     })
   })
 })

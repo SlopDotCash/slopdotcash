@@ -324,5 +324,5 @@ export effect function sendInference(session: InferenceSession, event: Event) {
       : new Map([...kept.overlays, [text, { token: attempt.token, stage: attempt.stage, routeStep: attempt.routeStep, usageSaved: attempt.usageSaved, allCalls: attempt.allCalls } satisfies Overlay]])
     return { ...kept, local: localOf(next), overlays, cachedState: next }
   })
-  return mutatesD1 ? try inferenceState(session) : next
+  return next
 }

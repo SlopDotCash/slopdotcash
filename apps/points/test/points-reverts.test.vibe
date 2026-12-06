@@ -489,4 +489,54 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
       relandCredited: true,
     }))
   })
+
+  it.effect('Revert checks inspect all Reverts #N references and reject partial reverts touching fewer than half of a multi-file PR without commit SHA evidence (spec/points/reverts.md, "A revert names an earlier merged pull request of its own repository by its title and a Reverts reference"; spec/points/reverts.md, "A reverted merge and every revert earn no merge credit")', () => effect {
+    const multiFileCommit = (oid: string, by: Actor, filenames: ReadonlyArray<string>): Commit => ({
+      oid,
+      parentCount: 1,
+      author: by,
+      retained: null,
+      additions: filenames.length * 10,
+      deletions: 0,
+      attributions: [{ limited: false, files: filenames.map((filename) => ({ filename, previousFilename: null, additions: 10, deletions: 0 })) }],
+      resolutions: [],
+    })
+    const alice = actor("alice")
+    const bob = actor("bob")
+    const carol = actor("carol")
+    const dave = actor("dave")
+    const bigPr: MergedPull = {
+      ...pull(slop, 200, 10, "alice", "Add multi-file subsystem", "Adds 4 files."),
+      commits: [multiFileCommit("1".repeat(40), alice, ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts"])],
+    }
+    const partialRevert: MergedPull = {
+      ...pull(slop, 201, 11, "bob", "Revert \"Add multi-file subsystem\"", "Reverts #200"),
+      commits: [multiFileCommit("2".repeat(40), bob, ["src/a.ts"])],
+    }
+    const targetPr: MergedPull = {
+      ...pull(slop, 210, 10, "carol", "Add target feature", "Adds target."),
+      commits: [multiFileCommit("3".repeat(40), carol, ["src/target.ts"])],
+    }
+    const multiRefRevert: MergedPull = {
+      ...pull(slop, 211, 12, "dave", "Revert \"Add target feature\"", "Reverts #200 and Reverts #210"),
+      commits: [multiFileCommit("4".repeat(40), dave, ["src/target.ts"])],
+    }
+    const batch = [bigPr, partialRevert, targetPr, multiRefRevert]
+    const merges = try (effect {
+      provide books {
+        return try mergedCredit({ pulls: batch, closed: [], contexts: [], decisions: [], attributionHolds: new Set(), windowFrom, windowTo, implementation: rolling }, actorIndex(actorsOf(batch)))
+      }
+    })
+    try Effect.try(() => assert.deepStrictEqual({
+      bigPrReverted: merges.reverts.get(bigPr.id),
+      partialRevertMarked: merges.reverts.get(partialRevert.id),
+      targetPrReverted: merges.reverts.get(targetPr.id),
+      multiRefRevertMarked: merges.reverts.get(multiRefRevert.id),
+    }, {
+      bigPrReverted: undefined,
+      partialRevertMarked: { kind: "revert" },
+      targetPrReverted: { kind: "reverted", by: 211 },
+      multiRefRevertMarked: { kind: "revert" },
+    }))
+  })
 })

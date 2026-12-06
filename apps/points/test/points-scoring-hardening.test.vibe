@@ -6,9 +6,12 @@ import { gitAt, gitBytes } from "@repo/platform/git"
 import { isExcludedLineWeightPath, survivingCommitLines } from "../src/kernels/scoring/lines.ts"
 import { readAcceptedLineRange } from "../src/collect/implementation/acceptedLines.vibe"
 import { currentAcceptance, implementationDigestCandidates } from "../src/collect/implementation/sources.vibe"
+import { outcomeCommitsOf } from "../src/collect/merged/wire.vibe"
 import { books } from "../src/score/book.vibe"
 import { type Actor, type Commit, type ImplementationHistory, type MergedPull, actorIndex, actorsOf } from "../src/score/facts.vibe"
-import { mergedCredit } from "../src/score/merges.vibe"
+import { mergedCredit, parseDirectCommitWorkUnitRecord } from "../src/score/merges.vibe"
+import { traceBindingsByActor } from "../src/score/assemble/inputs.vibe"
+import { registryOf } from "../src/client/snapshot/checks.vibe"
 
 const repo = "SlopDotCash/slop"
 const decFrom = Date.parse("2026-12-01T00:00:00.000Z")
@@ -306,5 +309,184 @@ layer(runtime, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
     }, singleOutcome, "single")
     const candidates = implementationDigestCandidates([multiAcc, singleAcc])
     try Effect.try(() => assert.deepStrictEqual(candidates.map((source) => source.id), ["PR_single"]))
+  })
+
+  it.effect('Linear multi-commit PRs without internal merge commits still harden self-canceling churn from 2026-12 onward, and multi-commit rebase acceptedLines matches rebasedBaseTree (spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths")', () => scoped(effect {
+    const alice = actor("alice")
+    const bob = actor("bob")
+    const linearChurn = decPull(20, alice, [
+      { oid: "a".repeat(40), parentCount: 1, author: alice, retained: null, additions: 40, deletions: 0, attributions: [], resolutions: [] },
+      { oid: "b".repeat(40), parentCount: 1, author: bob, retained: null, additions: 3000, deletions: 0, attributions: [], resolutions: [] },
+      { oid: "c".repeat(40), parentCount: 1, author: bob, retained: null, additions: 0, deletions: 3000, attributions: [], resolutions: [] },
+    ])
+    const linearMerges = try runCredit([linearChurn], decFrom, decTo)
+    const fs = try FileSystem.FileSystem
+    const dir = try fs.makeTempDirectoryScoped({ prefix: "slop-rebase-lines-" })
+    try fixtureGit(dir, ["init", "--quiet"])
+    try fs.writeFileString(`${dir}/app.ts`, "export const v = 0\n")
+    try fixtureGit(dir, ["add", "."])
+    try fixtureGit(dir, ["commit", "-m", "base"])
+    const base = try fixtureGit(dir, ["rev-parse", "HEAD"])
+    try fs.writeFileString(`${dir}/app.ts`, "export const v = 0\nexport const a = 1\n")
+    try fixtureGit(dir, ["add", "."])
+    try fixtureGit(dir, ["commit", "-m", "c1"])
+    const c1 = try fixtureGit(dir, ["rev-parse", "HEAD"])
+    try fs.writeFileString(`${dir}/app.ts`, "export const v = 0\nexport const a = 1\nexport const b = 2\n")
+    try fixtureGit(dir, ["add", "."])
+    try fixtureGit(dir, ["commit", "-m", "c2"])
+    const c2 = try fixtureGit(dir, ["rev-parse", "HEAD"])
+    const baseTree = try fixtureGit(dir, ["rev-parse", `${base}^{tree}`])
+    const t1 = try fixtureGit(dir, ["rev-parse", `${c1}^{tree}`])
+    const t2 = try fixtureGit(dir, ["rev-parse", `${c2}^{tree}`])
+    const proof = try readAcceptedLineRange(dir, {
+      baseTree,
+      acceptedBaseTree: t1,
+      rebasedBaseTree: baseTree,
+      acceptedTree: t2,
+      submitted: [{ commit: c1, tree: t1 }, { commit: c2, tree: t2 }],
+    }, () => Effect.succeed(true))
+    try Effect.try(() => assert.deepStrictEqual({
+      linearChurnShares: linearMerges.events.map((event) => [event.actor.login, event.scoreThirds]),
+      rebasedC1: proof?.byCommit.get(c1),
+      rebasedC2: proof?.byCommit.get(c2),
+    }, {
+      linearChurnShares: [["alice", 9]],
+      rebasedC1: { additions: 1, deletions: 0 },
+      rebasedC2: { additions: 1, deletions: 0 },
+    }))
+  }))
+
+  it.effect(`outcomeCommitsOf parses real co-authors and traceBindingsByActor binds per-actor trace qualifications without duck-typing (spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths"; spec/points/journal.md, "A qualifying trace doubles its author's own share of a credited unit once, from December 2026")`, () => effect {
+    const aliceNode = { __typename: "User", id: "MDQ6VXNlcjEwMQ==", login: "alice", avatarUrl: "https://avatars.githubusercontent.com/u/101?v=4", url: "https://github.com/alice" }
+    const bobNode = { __typename: "User", id: "MDQ6VXNlcjEwMg==", login: "bob", avatarUrl: "https://avatars.githubusercontent.com/u/102?v=4", url: "https://github.com/bob" }
+    const parsed = try outcomeCommitsOf([{
+      commit: {
+        id: "C_1",
+        oid: "d".repeat(40),
+        message: "Pair commit\n\nCo-authored-by: Bob <102+bob@users.noreply.github.com>",
+        parents: { totalCount: 1 },
+        author: { user: aliceNode },
+        authors: { nodes: [{ user: aliceNode }, { user: bobNode }] },
+      },
+    }], "commits")
+    const reg = registryOf({
+      registered: [{
+        id: repo,
+        owner: "SlopDotCash",
+        name: "slop",
+        displayName: "Slop",
+        githubUrl: `https://github.com/${repo}`,
+        description: "Slop",
+        integrationBranch: "develop",
+        projectId: "slop",
+        nodeId: "R_slop",
+        aliases: [],
+      }],
+      targets: [],
+      projects: [],
+    })
+    const aliceActor: Actor = { id: aliceNode.id, login: "alice", avatarUrl: aliceNode.avatarUrl, url: aliceNode.url, kind: "User" }
+    const bobActor: Actor = { id: bobNode.id, login: "bob", avatarUrl: bobNode.avatarUrl, url: bobNode.url, kind: "User" }
+    const byPull = new Map([["PR_pair", [
+      { runId: "run-101", githubUserId: "101", projectId: "slop", repository: repo, pullRequestNodeId: "PR_pair", traceSha256: "1".repeat(64), termsVersion: "private-trace-v4" as const, doubling: "eligible" as const, finalizedAt: "2026-12-04T00:00:00.000Z" },
+      { runId: "run-102", githubUserId: "102", projectId: "slop", repository: repo, pullRequestNodeId: "PR_pair", traceSha256: "2".repeat(64), termsVersion: "private-trace-v4" as const, doubling: "eligible" as const, finalizedAt: "2026-12-04T01:00:00.000Z" },
+    ]]])
+    const bindings = traceBindingsByActor(
+      { id: "PR_pair", mergedAt: "2026-12-05T10:00:00.000Z", repository: repo, project: "slop" },
+      [aliceActor, bobActor],
+      byPull,
+      reg,
+    )
+    try Effect.try(() => assert.deepStrictEqual({
+      coAuthorLogins: parsed[0]?.coAuthors?.map((entry) => entry.login),
+      hasMessage: parsed[0]?.message?.includes("Co-authored-by:"),
+      boundActors: [...(bindings?.entries() ?? [])].map(([id, value]) => [id, value.runId]),
+    }, {
+      coAuthorLogins: ["bob"],
+      hasMessage: true,
+      boundActors: [[aliceNode.id, "run-101"], [bobNode.id, "run-102"]],
+    }))
+  })
+
+  it.effect('Direct-commit work unit records score in 2026-12+, deduplicate against PR commits, exclude lockfiles, and never affect 2026-11 frozen months (spec/points/workUnits.md, "A new group supersedes every current group it touches, whole")', () => effect {
+    const alice = actor("alice")
+    const bob = actor("bob")
+    const prSha = "1".repeat(40)
+    const directSha = "2".repeat(40)
+    const recordJson = JSON.stringify({
+      schemaVersion: "slop-work-unit-record:v1",
+      projectId: "slop",
+      sources: [{
+        repository: repo,
+        pullRequestNodeId: `direct-push:${directSha}`,
+        pullRequestNumber: 0,
+        headSha: directSha,
+        occurredAt: "2026-12-06T10:00:00.000Z",
+        directCommitPush: { integrationBranch: "develop", baseSha: prSha, headSha: directSha, commitShas: [directSha] },
+      }],
+      claims: [
+        { id: "a".repeat(64), commitSha: directSha, path: "src/direct.ts", implementationActorNodeIds: [alice.id], additions: 30, deletions: 0 },
+        { id: "b".repeat(64), commitSha: directSha, path: "pnpm-lock.yaml", implementationActorNodeIds: [bob.id], additions: 5000, deletions: 0 },
+        { id: "c".repeat(64), commitSha: prSha, path: "src/pr.ts", implementationActorNodeIds: [bob.id], additions: 500, deletions: 0 },
+      ],
+      units: [{
+        workUnitId: "wu_direct_dec_1",
+        claimIds: ["a".repeat(64), "b".repeat(64), "c".repeat(64)],
+        assessment: { status: "assessed", tier: "small", rationale: "Direct hotfix on develop." },
+      }],
+      rubricVersion: "slop-value-2026-10-09",
+      assessedAt: "2026-12-06T10:05:00.000Z",
+      model: { reported: "gpt-6.1-sol" },
+    })
+    const parsedDirect = parseDirectCommitWorkUnitRecord({ record_digest: "9".repeat(64), record_json: recordJson, recorded_at: "2026-12-06T10:05:00.000Z" })
+    const novRecordJson = recordJson.replace("2026-12-06T10:00:00.000Z", "2026-11-20T10:00:00.000Z")
+    const parsedNovDirect = parseDirectCommitWorkUnitRecord({ record_digest: "8".repeat(64), record_json: novRecordJson, recorded_at: "2026-11-20T10:05:00.000Z" })
+    const prPull = decPull(30, bob, [{ oid: prSha, parentCount: 1, author: bob, retained: null, additions: 10, deletions: 0, attributions: [], resolutions: [] }])
+    const decResult = try (effect {
+      provide books {
+        return try mergedCredit(
+          {
+            pulls: [prPull],
+            closed: [],
+            contexts: [],
+            decisions: [],
+            directCommits: parsedDirect.map((unit) => ({ ...unit, actors: [alice, bob] })),
+            valueActors: new Map([[alice.id, alice], [bob.id, bob]]),
+            attributionHolds: new Set(),
+            windowFrom: decFrom,
+            windowTo: decTo,
+            implementation: rolling,
+          },
+          actorIndex([alice, bob]),
+        )
+      }
+    })
+    const novResult = try (effect {
+      provide books {
+        return try mergedCredit(
+          {
+            pulls: [],
+            closed: [],
+            contexts: [],
+            decisions: [],
+            directCommits: parsedNovDirect.map((unit) => ({ ...unit, actors: [alice, bob] })),
+            valueActors: new Map([[alice.id, alice], [bob.id, bob]]),
+            attributionHolds: new Set(),
+            windowFrom: Date.parse("2026-11-01T00:00:00.000Z"),
+            windowTo: Date.parse("2026-12-01T00:00:00.000Z"),
+            implementation: rolling,
+          },
+          actorIndex([alice, bob]),
+        )
+      }
+    })
+    const directEvents = decResult.events.filter((event) => event.acceptanceKind === "direct-commit")
+    try Effect.try(() => assert.deepStrictEqual({
+      directAwarded: directEvents.map((event) => [event.actor.login, event.scoreThirds, event.source.kind, event.source.number]),
+      novemberDirectEvents: novResult.events.length,
+    }, {
+      directAwarded: [["alice", 3, "commit", 0]],
+      novemberDirectEvents: 0,
+    }))
   })
 })

@@ -8,13 +8,14 @@ import { GitHub, GitHubMalformed, NotFound } from "@repo/platform/github"
 import { GitHubApp } from "@repo/platform/github/app"
 import { Provider as Gateways } from "@repo/platform/providers"
 import { absentOn404 } from "../../context/load.vibe"
+import { type VibestackChangedFile, loadVibestackContext } from "../../context/vibestack.vibe"
 import { atCurrentPath, observe } from "../../scope/facts.vibe"
 import { collectEvidence } from "../evidence/collect.vibe"
 import { type RegisteredRepository, findRepository } from "../evidence/types.vibe"
 import { type CurrentEvidence, decideCurrent, legacyHeads, readHistory, sourceKey } from "../history/store.vibe"
 import { allowancesOf, pauseForRefusal, pausedInstallations } from "../requests/allowance.vibe"
 import { leaseSources, ownsSources } from "../requests/leases.vibe"
-import { type Claim, type Gathered, type Run, type ValueRequest, abandonUnfinished, claimRequest, dueRequests, idle, ownsRequest, pickDue, pullOf, recordOutcome, startRequest, startRun } from "../requests/store.vibe"
+import { type Claim, type Gathered, type Run, type ValueRequest, abandonUnfinished, claimRequest, dueRequests, idle, ownsRequest, pickDue, pullOf, recordOutcome, releaseUnqueuedClaim, startRequest, startRun } from "../requests/store.vibe"
 import { noChangePromotionDeferralOnly } from "../workUnits/acceptance.vibe"
 import { collectValueGroup } from "../workUnits/group.vibe"
 import { nativeMergeDeferralOnly } from "../workUnits/native.vibe"
@@ -59,7 +60,20 @@ function threwDetail(failure: string) {
   return `threw:${failureName.test(failure) ? failure : "unknown"}`
 }
 
-schema PullState { state: string; merged_at: string | null; closed_at: string | null }
+schema PullState {
+  state: string
+  merged_at: string | null
+  closed_at: string | null
+  title?: string
+  body?: string | null
+  html_url?: string
+}
+schema TargetPullState {
+  merged_at: string | null
+  head?: { sha: string }
+  merge_commit_sha?: string | null
+}
+schema PullFileName { filename: string; previous_filename?: string | null }
 schema RepositoryIdentity { id: number; node_id: string; private: boolean }
 schema LeaseRow { lease_until: string }
 
@@ -120,20 +134,87 @@ function admissionOf<T>(outcome: InferenceOutcome<T>): Pick<Gathered, "admission
 
 const revertRef = String.raw`(?:#(\d+)|([\w.-]+)\/([\w.-]+)#(\d+)|https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+))`
 const revertsBodyPattern = new RegExp(String.raw`\breverts:?\s+${revertRef}`, "giu")
+const revertShaHint = /\b[0-9a-f]{7,40}\b/giu
+
+export function revertedPullNumbers(repository: string, pull: { readonly merged_at: string | null; readonly title?: string; readonly body?: string | null; readonly html_url?: string }): ReadonlyArray<number> {
+  if (pull.merged_at === null) return []
+  const title = pull.title ?? ""
+  if (!title.trim().toLowerCase().startsWith("revert")) return []
+  const body = pull.body ?? ""
+  const urlPath = URL.parse(pull.html_url ?? "")?.pathname.split("/") ?? []
+  const names = new Set([repository.toLowerCase(), `${urlPath[1] ?? ""}/${urlPath[2] ?? ""}`.toLowerCase()])
+  const numbers: number[] = []
+  const seen = new Set<number>()
+  for (const match of body.matchAll(revertsBodyPattern)) {
+    let raw: string | undefined
+    if (match[1] !== undefined) raw = match[1]
+    else {
+      const owner = match[4] !== undefined ? match[2] : match[5]
+      const name = match[4] !== undefined ? match[3] : match[6]
+      if (names.has(`${owner ?? ""}/${name ?? ""}`.toLowerCase())) raw = match[4] ?? match[7]
+    }
+    const number = raw === undefined ? Number.NaN : Number(raw)
+    if (Number.isSafeInteger(number) && number > 0 && !seen.has(number)) {
+      seen.add(number)
+      numbers.push(number)
+    }
+  }
+  return numbers
+}
 
 export function isConfirmedRevertPull(evidence: { readonly repository: string; readonly pull: { readonly merged_at: string | null; readonly title: string; readonly body: string | null; readonly html_url: string } }): boolean {
-  if (evidence.pull.merged_at === null) return false
-  if (!evidence.pull.title.trim().toLowerCase().startsWith("revert")) return false
-  const body = evidence.pull.body ?? ""
-  const urlPath = URL.parse(evidence.pull.html_url)?.pathname.split("/") ?? []
-  const names = new Set([evidence.repository.toLowerCase(), `${urlPath[1] ?? ""}/${urlPath[2] ?? ""}`.toLowerCase()])
-  for (const match of body.matchAll(revertsBodyPattern)) {
-    if (match[1] !== undefined) return true
-    const owner = match[4] !== undefined ? match[2] : match[5]
-    const name = match[4] !== undefined ? match[3] : match[6]
-    if (names.has(`${owner ?? ""}/${name ?? ""}`.toLowerCase())) return true
+  return revertedPullNumbers(evidence.repository, evidence.pull).length > 0
+}
+
+function bodyMentionsSha(body: string, shas: ReadonlyArray<string>): boolean {
+  const normalized = shas.map((sha) => sha.toLowerCase()).filter((sha) => /^[0-9a-f]{40}$/u.test(sha))
+  if (normalized.length === 0) return false
+  for (const match of body.matchAll(revertShaHint)) {
+    const token = match[0].toLowerCase()
+    if (normalized.some((sha) => sha.startsWith(token))) return true
   }
   return false
+}
+
+effect function pullFilePaths(repository: string, number: number) {
+  const files = (try GitHub).json(`/repos/${repository}/pulls/${number}/files?per_page=100`, Schema.Array(PullFileName)) catch () => undefined
+  if (files === undefined) return undefined
+  const paths = new Set<string>()
+  for (const file of files) {
+    paths.add(file.filename)
+    if (typeof file.previous_filename === "string" && file.previous_filename !== "") paths.add(file.previous_filename)
+  }
+  return paths
+}
+
+effect function verifiedRevertPull(repository: string, pullNumber: number, pull: typeof PullState.Type) {
+  const candidates = revertedPullNumbers(repository, pull).filter((number) => number !== pullNumber)
+  if (candidates.length === 0) return false
+  const body = pull.body ?? ""
+  let revertPaths: ReadonlySet<string> | undefined | null = null
+  for (const targetNumber of candidates) {
+    const target = (try GitHub).json(`/repos/${repository}/pulls/${targetNumber}`, TargetPullState) catch () => undefined
+    if (target === undefined || target.merged_at === null) continue
+    const shas = [
+      ...(target.head?.sha === undefined ? [] : [target.head.sha]),
+      ...(typeof target.merge_commit_sha === "string" ? [target.merge_commit_sha] : []),
+    ]
+    if (bodyMentionsSha(body, shas)) return true
+    if (revertPaths === null) revertPaths = try pullFilePaths(repository, pullNumber)
+    const targetPaths = try pullFilePaths(repository, targetNumber)
+    if (revertPaths === undefined || targetPaths === undefined || targetPaths.size === 0) continue
+    for (const path of revertPaths) if (targetPaths.has(path)) return true
+  }
+  return false
+}
+
+function vibestackFilesOf(files: ReadonlyArray<{ readonly filename: string; readonly previous_filename?: string | null; readonly status: string; readonly patch?: string }>): ReadonlyArray<VibestackChangedFile> {
+  return files.map((file) => ({
+    filename: file.filename,
+    ...(file.previous_filename === null || file.previous_filename === undefined ? {} : { previousFilename: file.previous_filename }),
+    status: file.status,
+    ...(file.patch === undefined ? {} : { patch: file.patch }),
+  }))
 }
 
 effect function single(job: ValueRequest, claim: Claim, registered: Registered, repository: RegisteredRepository, source: WorkUnitSource, multiSource: boolean, base: Gathered) {
@@ -144,7 +225,8 @@ effect function single(job: ValueRequest, claim: Claim, registered: Registered, 
     return { ...base, alreadyCurrent: true } satisfies Gathered
   }
   const sourceDigest = try sourceDigestOf(evidence, policy)
-  const call = try singleValueCall(evidence, policy)
+  const vibestack = try loadVibestackContext(evidence.repositoryDatabaseId, evidence.pull.base.sha, vibestackFilesOf(evidence.files))
+  const call = try singleValueCall(evidence, policy, vibestack)
   const outcome = try runValueInference(
     call.prompt,
     { ...call.output, sourceDigest },
@@ -202,9 +284,11 @@ effect function jointCurrent(joint: WorkUnitEvidence, repositories: ReadonlyArra
     validAssessment: true,
     everyUnitAssessed: true,
   }
-  for (const { evidence } of joint.sources) {
+  const reads = try Effect.forEach(joint.sources, ({ evidence }) => effect {
     const repository = findRepository(repositories, evidence.repository)
-    const read = try readHistory({ projectId: joint.projectId, repository: { id: repository?.id ?? evidence.repository, nodeId: evidence.repositoryNodeId }, pullRequestNumber: evidence.pull.number, repositoryNodeId: evidence.repositoryNodeId, pullRequestNodeId: evidence.pull.node_id })
+    return try readHistory({ projectId: joint.projectId, repository: { id: repository?.id ?? evidence.repository, nodeId: evidence.repositoryNodeId }, pullRequestNumber: evidence.pull.number, repositoryNodeId: evidence.repositoryNodeId, pullRequestNodeId: evidence.pull.node_id })
+  }, { concurrency: 4 })
+  for (const read of reads) {
     const optimistic = try decideCurrent(read, current)
     if (optimistic.record === undefined) continue
     const parsed = Effect.try(() => JSON.parse(optimistic.record?.record_json ?? "") as unknown) catch () => undefined
@@ -255,7 +339,15 @@ effect function joint(job: ValueRequest, claim: Claim, registered: Registered, s
   }
   const predecessors = try expectedPredecessors(prepared.sources.map(({ evidence }) => [evidence.repositoryNodeId, evidence.pull.node_id] as const))
   if (try jointCurrent(prepared, registered.repositories)) return { ...base, alreadyCurrent: true } satisfies Gathered
-  const call = try jointValueCall(prepared)
+  const primarySource = prepared.sources[0]?.evidence
+  const jointVibestack = primarySource === undefined
+    ? undefined
+    : try loadVibestackContext(
+      primarySource.repositoryDatabaseId,
+      primarySource.pull.base.sha,
+      prepared.sources.flatMap(({ evidence: source }) => vibestackFilesOf(source.files)),
+    )
+  const call = try jointValueCall(prepared, jointVibestack)
   const digests = new Map(prepared.sourceDigests.map((entry) => [entry.pullRequestNodeId, entry.digest]))
   const outcome = try runValueInference(
     call.prompt,
@@ -323,8 +415,8 @@ effect function gather(request: ValueRequest, claim: Claim) {
     if (pull.state !== "closed") return { gathered: { ...start, pull: "PullOpen" }, sources: [] } satisfies Gathering
     const occurred: Gathered = { ...start, occurredAt: seconds(pull.merged_at ?? pull.closed_at) }
     if (occurred.occurredAt <= 0 || occurred.occurredAt < occurred.valueStart) return { gathered: occurred, sources: [] } satisfies Gathering
+    if (try verifiedRevertPull(repository.id, job.number, pull)) return { gathered: { ...occurred, alreadyCurrent: true }, sources: [] } satisfies Gathering
     const evidence = try collectEvidence({ repository: repository.id, number: job.number, policy: repository, negotiatedDiff: true })
-    if (isConfirmedRevertPull(evidence)) return { gathered: { ...occurred, alreadyCurrent: true }, sources: [] } satisfies Gathering
     if (evidence.limitations.length > 0 && !noChangePromotionDeferralOnly(evidence) && !nativeMergeDeferralOnly(evidence)) {
       try logSourceIncomplete(job, "evidence", evidence.limitations)
       return { gathered: { ...occurred, evidenceComplete: false }, sources: [], detail: "evidence" } satisfies Gathering
@@ -423,10 +515,15 @@ export effect function dispatchValueRequests() {
       if (claimed.kind === "abandoned") abandoned += 1
       continue
     }
+    const valueJob: ValueJob = { kind: "value", ...job, claimToken: claimed.claim.token }
+    const enqueued = Effect.as(send(valueJob), true) catch effect (error) => {
+      try Effect.logWarning(JSON.stringify({ event: "value_request_enqueue_failed", delivery: job.deliveryId, failure: failureOf(error).failure }))
+      releaseUnqueuedClaim(claimed.claim) catch () => 0
+      return false
+    }
+    if (!enqueued) continue
     run = claimed.run
     claims.set(job.installationId, used + 1)
-    const valueJob: ValueJob = { kind: "value", ...job, claimToken: claimed.claim.token }
-    try send(valueJob)
     sent.push(valueJob)
   }
   return sent
