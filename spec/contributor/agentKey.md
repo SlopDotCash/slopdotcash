@@ -32,7 +32,8 @@ ban and key in use and apply these guards to them: a ban refuses creation
 with 403, no key in use refuses revocation with 404, and a closed account,
 whose session already answers as signed out (401), is refused again with 403
 by the guard.
-A revoked key never returns to use. The status answer gives only the creation
+A revoked key never returns to use, and every revoked key is one that was
+issued, so a new key is never one already revoked. The status answer gives only the creation
 and last-use times of the key in use, never the key; the Agent access section
 of Settings reads it to show whether a key is in use and when it was last
 used, offers rotation instead of creation while one is, and offers revocation
@@ -52,6 +53,7 @@ pure def canRevokeKey(s: AgentKeys): bool = s.accountOpen and s.inUse > 0
 pure def revokeKey(s: AgentKeys): AgentKeys = { ...s, inUse: 0, revoked: retired(s) }
 pure def alwaysRevokedKeyNeverInUse(s: AgentKeys): bool = s.inUse == 0 or not(s.revoked.contains(s.inUse))
 pure def alwaysKeyInUseWasIssued(s: AgentKeys): bool = s.inUse >= 0 and s.inUse <= s.issued
+pure def alwaysRevokedWereIssued(s: AgentKeys): bool = s.revoked.forall(r => r > 0 and r <= s.issued)
 pure def stepRevokedStaysRevoked(before: AgentKeys, after: AgentKeys): bool = before.revoked.subseteq(after.revoked)
 pure def sometimesRotated(s: AgentKeys): bool = s.inUse > 0 and s.revoked.size() > 0
 ```
