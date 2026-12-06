@@ -32,17 +32,11 @@ import { familyOf } from "../../../wallets/owner/commitments.vibe";
 import { NetworkName } from "./VaultActions.tsx";
 
 export type AutomaticMonthlyPaymentProps = {
-  /** The monthly-pool project whose default and vault authorization these are. */
   project: FundingProject;
-  /** The registered vault on one network. */
   deployment: FundingDeployment;
-  /** The UTC month, `YYYY-MM`, the owner's authority is read for. */
   period: string;
-  /** The signed-in account's GitHub id as a number, or 0 when signed out. */
   account: number;
-  /** The signed-in account's GitHub id. */
   githubId: string;
-  /** Called once a setting change is verified on the finalized chain. */
   onFinalized: () => void;
 };
 
@@ -53,7 +47,6 @@ function short(address: string): string {
   return `${address.slice(0, address.startsWith("0x") ? 6 : 4)}…${address.slice(-4)}`;
 }
 
-/** A setting check's outcome: still finalizing, failed, or the vault's new setting with its transaction. */
 function SettingResult({ network, checked }: { network: string; checked: SettingChecked }) {
   const link = checked.status === "finalized" ? transactionUrl(network, checked.hash) : undefined;
   return (
@@ -76,7 +69,6 @@ function SettingResult({ network, checked }: { network: string; checked: Setting
   );
 }
 
-/** The project's automatic monthly payment: its default, changed with current authority, and the vault's own authorization, signed by the owner's wallet. */
 export function AutomaticMonthlyPayment({ project, deployment, period, account, githubId, onFinalized }: AutomaticMonthlyPaymentProps) {
   const runtime = vaultRuntime(project, deployment, period);
   const month = useSettled(runtime, `monthly:${account}`, () => followMonthly(account, githubId));

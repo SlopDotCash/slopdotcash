@@ -1,6 +1,8 @@
-// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"
+// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/settlement/money.md, "Each fee rate is named once"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
-import { type Chain, type NetworkKey, EVM_NATIVE_ASSET, NETWORKS, PAYOUT_FEE_BASIS_POINTS, SOLANA_NATIVE_ASSET, WITHDRAWAL_FEE_BASIS_POINTS } from "@repo/settlement/kernels/networks";
+import { type Chain, EVM_NATIVE_ASSET, NETWORKS, SOLANA_NATIVE_ASSET } from "@repo/settlement/kernels/networks";
+import { payoutFeeBasisPoints, unvaultedPoolFeeBasisPoints, withdrawalFeeBasisPoints } from "../../../gen/settlement__money.ts";
+import { MAINNETS } from "../../kernels/assetText.ts";
 
 export const maxProjectIdLength = 43;
 export const maxProjectImageLength = 16_384;
@@ -12,7 +14,7 @@ const stablecoinDecimals = 6;
 const unknownTokenDecimals = 36;
 const assetAmount = /^(0|[1-9]\d{0,12})(?:\.(\d{1,36}))?$/u;
 const zeroAmount = /^0(?:\.0+)?$/u;
-const repositoryPath = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u;
+const repositoryPath = /^(?!\.{1,2}\/)[A-Za-z0-9_.-]+\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/u;
 const repositoryLink = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/\s?#]+)\/([^/\s?#]+?)(?:\.git)?(?:\/[^\s]*)?(?:[?#][^\s]*)?$/iu;
 const repositorySsh = /^(?:ssh:\/\/)?git@github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/iu;
 
@@ -40,6 +42,7 @@ export const emptyProposal = Object.freeze({
   securityContact: "",
   closurePolicy: "",
   automaticClosure: "false",
+  closureScope: "slop_only",
   submissionFee: "true",
   wantedIssues: "true",
   reportDeposit: "true",
@@ -51,6 +54,14 @@ export const emptyProposal = Object.freeze({
   rewardKind: "stablecoin",
   rewardAssetAddress: "",
   rewardAssetSymbol: "",
+  prizeName: "",
+  prizeOrganizer: "",
+  prizeAmountDisplay: "",
+  prizeRulesUrl: "",
+  prizeRulesSha256: "",
+  prizeStartAt: "",
+  prizeDeadlineAt: "",
+  prizeFounderPledge: "",
   copyrightModel: "unknown",
   legalHolder: "",
   licenseSpdx: "",
@@ -227,10 +238,6 @@ export type RewardFields =
   | { readonly reward: MonthlyPoolReward }
   | { readonly escrow: EscrowPolicy; readonly rewardAsset: RewardAssetChoice; readonly reward: MonthlyPoolReward };
 
-const unvaultedPoolFeeBasisPoints = 100;
-
-const mainnets = { base: "base-mainnet", ethereum: "ethereum", robinhood: "robinhood-mainnet", solana: "solana-mainnet" } as const satisfies Record<Chain, NetworkKey>;
-
 function monthlyPool(chain: Chain, currency: string, rewardStartAt: string, amount: { readonly minor: string; readonly display: string }, feeBasisPoints: number): MonthlyPoolReward {
   return {
     kind: "monthly-pool",
@@ -249,7 +256,7 @@ function monthlyPool(chain: Chain, currency: string, rewardStartAt: string, amou
 }
 
 function fundedAsset(choice: FundingChoice): { readonly asset: RewardAssetChoice; readonly amount: { readonly minor: string; readonly display: string } } {
-  const network = NETWORKS[mainnets[choice.network]];
+  const network = NETWORKS[MAINNETS[choice.network]];
   if (choice.assetKind === "token") {
     const symbol = choice.tokenSymbol.trim();
     return { asset: { network: choice.network, kind: "token", address: choice.tokenAddress.trim(), symbol }, amount: { minor: "0", display: `0 ${symbol}` } };
@@ -271,13 +278,13 @@ export function rewardFields(choice: FundingChoice, now: string): RewardFields {
       schemaVersion: "1",
       effectiveCycle: now.slice(0, 7),
       chain: choice.network,
-      feeBasisPoints: PAYOUT_FEE_BASIS_POINTS,
-      withdrawalFeeBasisPoints: WITHDRAWAL_FEE_BASIS_POINTS,
+      feeBasisPoints: payoutFeeBasisPoints,
+      withdrawalFeeBasisPoints,
       feeMode: "deduct-from-gross",
       deployments: [],
     },
     rewardAsset: asset,
-    reward: monthlyPool(choice.network, asset.symbol, now, amount, PAYOUT_FEE_BASIS_POINTS),
+    reward: monthlyPool(choice.network, asset.symbol, now, amount, payoutFeeBasisPoints),
   };
 }
 

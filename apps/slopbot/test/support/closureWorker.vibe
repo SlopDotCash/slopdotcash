@@ -12,7 +12,7 @@ import type { RunEvidence } from "@repo/ports/contributor"
 import { Enforcement, Restriction } from "@repo/ports/security"
 import { ClosureActivation, type ReviewedRecords, activationFrom, activationView, releaseOf, reviewedRecords } from "../../src/activation/config.vibe"
 import { qualityEvidence, qualityHook, qualitySubject } from "../../src/activation/quality.vibe"
-import { type ClosureDecision, closeStillAllowed, decideFinding } from "../../src/closure/decide.vibe"
+import { type ClosureDecision, closeRecheck, decideFinding } from "../../src/closure/decide.vibe"
 import { closureEligibility } from "../../src/closure/participation.vibe"
 import { type ReviewTarget, loadContext } from "../../src/context/load.vibe"
 import { ReviewJob } from "../../src/jobs/job.vibe"
@@ -30,6 +30,7 @@ export interface Env {
   readonly SURPLUS_API_KEY: string
   readonly SLOPBOT_APP_USER_ID: string
   readonly SLOPBOT_CLOSURE_ENABLED: string
+  readonly SLOPBOT_EVIDENCE_CLOSURE_ENABLED?: string
   readonly SLOPBOT_RELEASE: string
   readonly TEST_PROJECTS: string
   readonly TEST_ACTIVATION_RECORDS: string
@@ -45,6 +46,7 @@ schema TestProject {
   readonly retirement: Retirement
   readonly restriction: Restriction
   readonly closureConsent: boolean
+  readonly closureScope?: "slop_only" | "all_prs"
 }
 
 schema TestDecision { readonly kind: "QualifierNamed" | "VerifierLaunchLifted"; readonly reference: string; readonly actor: number }
@@ -76,6 +78,7 @@ function viewOf(project: typeof TestProject.Type): ProjectView {
     listing: { fromApplication: false },
     repositories: [{ id: project.repositoryId, nodeId: `R_${project.repositoryId}`, fullName: project.path, integrationBranch: "main", aliases: [] }],
     closureConsent: project.closureConsent,
+    closureScope: project.closureScope ?? "slop_only",
   }
 }
 
@@ -140,7 +143,7 @@ function activationOver(env: Env) {
 
 service Settings { readonly current: ReviewSettings }
 
-service ReleaseVars { readonly SLOPBOT_CLOSURE_ENABLED?: string; readonly SLOPBOT_RELEASE?: string }
+service ReleaseVars { readonly SLOPBOT_CLOSURE_ENABLED?: string; readonly SLOPBOT_EVIDENCE_CLOSURE_ENABLED?: string; readonly SLOPBOT_RELEASE?: string }
 
 effect function described(decision: ClosureDecision) {
   if (decision.kind === "settled") return { kind: decision.kind, result: decision.result }
@@ -153,7 +156,7 @@ effect function described(decision: ClosureDecision) {
     penaltyEligible: request.penaltyEligible,
     dailyCap: request.dailyCap,
     confirmedBy: request.confirm?.call?.gateway ?? null,
-    stillAllowed: try closeStillAllowed(request),
+    stillAllowed: (try closeRecheck(request)) !== undefined,
   }
 }
 
@@ -186,7 +189,17 @@ effect function subjectOf() {
     const observed = try observe({ owner: job.owner, repo: job.repo, repositoryId: job.repositoryId })
     const projectId = observed.projectId ?? ""
     const project = try (try Registry).project(projectId)
-    const target: ReviewTarget = { projectId, installationId: job.installationId, repositoryId: job.repositoryId, itemKind: job.itemKind, number: job.number, securityOnly: false, consent: project?.closureConsent === true ? "Enabled" : "Absent" }
+    const target: ReviewTarget = {
+      projectId,
+      installationId: job.installationId,
+      repositoryId: job.repositoryId,
+      itemKind: job.itemKind,
+      number: job.number,
+      securityOnly: false,
+      consent: project?.closureConsent === true ? "Enabled" : "Absent",
+      closureScope: project?.closureConsent === true && project?.closureScope === "all_prs" ? "all_prs" : "slop_only",
+      ...(project?.contribution === undefined ? {} : { contribution: project.contribution }),
+    }
     const context = try loadContext(target, observed)
     if (context === undefined) return json({ subject: null, defects: [] })
     const { trust } = try ClosureActivation
@@ -203,7 +216,7 @@ function services(env: Env) {
     Layer.provide(Layer.mergeAll(members, participants, RunEvidenceLive), base),
     activationOver(env),
     reviewIntakeGate(() => false),
-    Layer.succeed(ReleaseVars, { SLOPBOT_CLOSURE_ENABLED: env.SLOPBOT_CLOSURE_ENABLED, SLOPBOT_RELEASE: env.SLOPBOT_RELEASE }),
+    Layer.succeed(ReleaseVars, { SLOPBOT_CLOSURE_ENABLED: env.SLOPBOT_CLOSURE_ENABLED, SLOPBOT_EVIDENCE_CLOSURE_ENABLED: env.SLOPBOT_EVIDENCE_CLOSURE_ENABLED, SLOPBOT_RELEASE: env.SLOPBOT_RELEASE }),
     Layer.succeed(Settings, { current: { appUserId: env.SLOPBOT_APP_USER_ID, verifierKey: env.TEST_VERIFIER_KEY } }),
   )
 }

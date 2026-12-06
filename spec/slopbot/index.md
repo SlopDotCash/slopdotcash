@@ -5,6 +5,7 @@ scoring, qualified closure, appeals and the incomplete-assessment queue.
 Slopbot review remains free.
 
 - [GitHub App installation lifecycle](./installation.md)
+- [GitHub Marketplace and gate-only mode](./marketplace.md)
 - [Repository identity and review scope](./repositoryScope.md)
 - [GitHub webhook delivery](./webhookDelivery.md)
 - [GitHub event log](./eventLog.md)
@@ -14,6 +15,7 @@ Slopbot review remains free.
 - [Review and provider recovery](./review.md)
 - [Submission fee gate](./submissionFeeGate.md)
 - [The slopbot:ready label](./readyLabel.md)
+- [The slopbot:evaluation label](./evaluationLabel.md)
 - [Review claims and late-worker fencing](./reviewLease.md)
 - [Provider budget blocks](./budgetBlocks.md)
 - [Spending milestones and provider notices](./spendAlerts.md)
@@ -38,6 +40,7 @@ Slopbot review remains free.
 - [Private reporting refresh runs and repository access](./reportingReadiness.md)
 - [Public Slopbot feeds](./publicFeeds.md)
 - [Value intake history inspection](./intakeHistory.md)
+- [Human checks](./humanChecks.md)
 
 The shell verifies GitHub events, repository identity, exact source, current
 roles, isolation and provider receipts. These models never establish model

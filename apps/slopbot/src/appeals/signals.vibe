@@ -148,7 +148,7 @@ export effect function recordHumanSignal<E, R>(job: AppealJob, settings: AppealS
   const appealKey = appealKeyOf(itemNodeId, revision)
   const opening = openingOf(session, appealKey, job)
   if (reversalOnly(session)) return try retiredAppeal(session, appealKey, opening)
+  if (finding === undefined) return "appeal"
   try labelOnce(session, signalKey, appealLabel)
-  if ((try latestFinding(itemNodeId)) === undefined) return "appeal"
   return try openedAppeal(session, appealKey, opening)
 }

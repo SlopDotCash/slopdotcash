@@ -87,6 +87,26 @@ pure def registrationReadback(b: WalletRegistration, wallet: str, by: str): int 
   if (by == b.actor and sameRegistryWallet(b, wallet)) b.claims.length() else 0
 ```
 
+### A payout claim can only register an address already consistent with its family's confirmed wallets
+
+Payouts requests claim-only registration. The wallet registry checks the
+effective authorized wallets of this member on the award's wallet family
+before returning a current claim or appending a successor. It refuses a
+different confirmed address even when the newest, unsigned claim names the
+requested address. A registration compares that authorization snapshot in the
+same batch as its write and repeats the check after a concurrent change.
+Claim-only authorization rechecks the same family before committing its proof.
+Ordinary registration from Account wallets retains its explicit replacement flow.
+
+```quint
+pure def claimRegistrationAllows(wallet: str, confirmedFamily: List[str]): bool =
+  wallet != "" and confirmedFamily.every(confirmed => confirmed == wallet)
+pure def lawClaimRegistrationKeepsConfirmed(wallet: str, confirmedFamily: List[str], confirmed: str): bool =
+  (claimRegistrationAllows(wallet, confirmedFamily) and confirmedFamily.includes(confirmed)) implies confirmed == wallet
+pure val confirmedFamilyValues = Set(List(), List("wallet-a"), List("wallet-a", "wallet-b"))
+pure val confirmedValues = Set("wallet-a", "wallet-b")
+```
+
 ### The trace API's bearer claim registers through the same partition line, and current-claim reads change nothing
 
 The trace API's `POST /api/v1/wallet-claims` (`backend/trace/handler.ts`

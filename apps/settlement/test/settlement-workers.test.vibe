@@ -251,7 +251,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto), { excludeTestServices: true
     })
   }, 180_000)
 
-  it.effect('A payments run whose dispatch step fails still runs every other step and reports the failure; with an executor it succeeds without contacting it (spec/operations/paymentRun.md, "Each step of a payments run fails alone and the run reports every failure at its end"; spec/operations/paymentJobs.md, "Off and invalid or unauthorized configurations start no work")', () => effect {
+  it.effect('A payments run whose dispatch step fails still runs every other step and reports the failure; with an executor it succeeds without contacting it, and its last step reminds the contributor of an award waiting a week (spec/operations/paymentRun.md, "Each step of a payments run fails alone and the run reports every failure at its end"; spec/operations/paymentJobs.md, "Off and invalid or unauthorized configurations start no work"; spec/settlement/reservedAwardsFeed.md, "An award still waiting seven days after it was reserved gets one Inbox reminder, emailed only where activity consent holds")', () => effect {
     const script = try promise(() => bundle(root, { entry: "payments" }))
     const chain = try acquireRelease(promise(() => anvil({ chainId: 84532, finalityDepth: 2 })), (started) => promise(() => started.close()))
     const escrow = try acquireRelease(promise(() => escrowStack(chain)), (started) => promise(() => started.close()))
@@ -261,20 +261,26 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto), { excludeTestServices: true
     const executed = try running(script, vars, { executor: true, rpcUrl: chain.url })
     try seedProject(unexecuted, seeded)
     try seedProject(executed, seeded)
+    const executedDb = try promise(() => database(executed.mf, "PAYMENTS_DB"))
+    try promise(() => executedDb.prepare(`INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction)
+      VALUES ('workers-waiting-award', 'workers-reminder', '201', 'base-sepolia', 'base', ?, '0x036cbd53842c5426634e7929541ec2318f3dcf7e', 6, '5000000', '100000', ?, 'reserved', '2026-01-01T00:00:00.000Z', NULL)`).bind(`0x${"e".repeat(40)}`, "e".repeat(64)).run())
     const misconfigured = try running(script, { ...vars, PAYMENT_NETWORKS: "[]" }, { executor: true })
     const failed = try promise(() => scheduled(unexecuted.mf, paymentsCron))
     const passed = try promise(() => scheduled(executed.mf, paymentsCron))
     const refused = try promise(() => scheduled(misconfigured.mf, paymentsCron))
     const unknownCron = try promise(() => scheduled(executed.mf, "0 0 * * *"))
     const staging = try wranglerFile("payments.staging.jsonc")
+    const reminders = try promise(() => executedDb.prepare("SELECT event_key, recipient_github_id, kind, subject, action_path FROM notifications WHERE event_key LIKE 'award-unclaimed:%'").all())
     try same({
       outcomes: [failed.outcome, passed.outcome, refused.outcome, unknownCron.outcome],
       contacted: [...unexecuted.seen, ...executed.seen, ...misconfigured.seen],
       stagingCrons: (staging.triggers?.crons ?? []).every((cron) => cron === paymentsCron),
+      reminders: reminders.results,
     }, {
       outcomes: ["exception", "ok", "exception", "exception"],
       contacted: [],
       stagingCrons: true,
+      reminders: [{ event_key: "award-unclaimed:workers-waiting-award", recipient_github_id: "201", kind: "award_reserved", subject: "workers-reminder", action_path: "/earnings" }],
     })
   }, 180_000)
 })

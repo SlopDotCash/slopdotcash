@@ -2,7 +2,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
+import { Effect } from "effect";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { type Address, type Blockhash, type Signature, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, addressOf, base64Encode, findPda } from "@repo/platform/chain/solana";
@@ -198,7 +198,7 @@ export async function submitWire(chain: EscrowChain, wire: Uint8Array): Promise<
     const status = statuses.value[0];
     if (status && status.err !== null) throw new Error(`${signature} failed: ${JSON.stringify(status.err)}`);
     if (status?.confirmationStatus === "finalized") return signature;
-    await sleep(100);
+    await Effect.runPromise(Effect.sleep(100));
   }
   throw new Error(`${signature} was not finalized within 60 seconds`);
 }

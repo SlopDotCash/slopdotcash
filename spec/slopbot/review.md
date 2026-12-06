@@ -343,7 +343,8 @@ only decides whether a delivery may restart the review. While a budget
 block's reset time has not come, every delivery is refused without a
 claim. After the reset any delivery may restart it, and the block's resume
 is the delivery that does so when GitHub sends nothing. A restart begins
-again at Surplus Sol and keeps every earlier call row. The review counts
+again at Surplus Sol and keeps every earlier call row; a row Surplus was
+asked for Claude Sonnet 5.5 before 4 December reads as a Surplus Sol call. The review counts
 the budget blocks it has met, so a review completed after a blocked
 attempt is told apart from one Orbio served after a denial. Limited and complete
 reviews are final for their revision and policy. A dead-lettered job has no

@@ -1,0 +1,100 @@
+// spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
+import { fetchBounded } from "../platform/bounded.vibe"
+import { Unreadable } from "./resource.vibe"
+
+export const sponsorProgrammesPath = "/api/v1/sponsor-programmes"
+const limitBytes = 2 * 1024 * 1024
+
+const SponsorProgrammeSummarySchema = Schema.Struct({
+  id: Schema.String,
+  projectId: Schema.String,
+  sponsorGithubId: Schema.String,
+  sponsorLogin: Schema.String,
+  sponsorName: Schema.String,
+  sponsorWebsite: Schema.NullOr(Schema.String),
+  startMonth: Schema.String,
+  months: Schema.Number,
+  monthlyBudgetMinor: Schema.String,
+  asset: Schema.Literals(["USDC", "USDG"]),
+  network: Schema.Literals(["base", "solana", "robinhood", "ethereum"]),
+  rulesUrl: Schema.String,
+  rulesSha256: Schema.String,
+  termsVersion: Schema.String,
+  termsSha256: Schema.String,
+  feeBasisPoints: Schema.Number,
+  depositedMinor: Schema.String,
+  spentMinor: Schema.String,
+  reallocatedMinor: Schema.String,
+  refundedMinor: Schema.String,
+  availableMinor: Schema.String,
+  outOfRotation: Schema.Boolean,
+  status: Schema.Literals(["active", "completed", "reallocated", "refunded"]),
+  createdAt: Schema.String,
+  updatedAt: Schema.String,
+})
+
+const SponsorReceiptSchema = Schema.Struct({
+  id: Schema.String,
+  programmeId: Schema.String,
+  kind: Schema.Literals(["terms_signed", "deposit", "monthly_payout", "out_of_rotation", "reallocation_intent", "reallocation_executed", "refund_intent", "refund_executed"]),
+  month: Schema.NullOr(Schema.String),
+  amountMinor: Schema.String,
+  targetProjectId: Schema.NullOr(Schema.String),
+  txHash: Schema.NullOr(Schema.String),
+  note: Schema.String,
+  recordedAt: Schema.String,
+})
+
+const SponsorIntentSchema = Schema.Struct({
+  id: Schema.String,
+  programmeId: Schema.String,
+  kind: Schema.Literals(["reallocate", "refund"]),
+  amountMinor: Schema.String,
+  targetProjectId: Schema.NullOr(Schema.String),
+  status: Schema.Literals(["pending", "executed", "cancelled"]),
+  note: Schema.String,
+  createdAt: Schema.String,
+  resolvedAt: Schema.NullOr(Schema.String),
+})
+
+const SponsorProgrammeListSchema = Schema.Struct({
+  programmes: Schema.Array(SponsorProgrammeSummarySchema),
+})
+
+const SponsorProgrammeDetailSchema = Schema.Struct({
+  programme: SponsorProgrammeSummarySchema,
+  receipts: Schema.Array(SponsorReceiptSchema),
+  intents: Schema.Array(SponsorIntentSchema),
+})
+
+export type SponsorProgrammeSummary = Schema.Schema.Type<typeof SponsorProgrammeSummarySchema>
+export type SponsorReceipt = Schema.Schema.Type<typeof SponsorReceiptSchema>
+export type SponsorIntent = Schema.Schema.Type<typeof SponsorIntentSchema>
+export type SponsorProgrammeDetail = Schema.Schema.Type<typeof SponsorProgrammeDetailSchema>
+
+export type SponsorProgrammeDetailRead =
+  | { readonly kind: "found"; readonly detail: SponsorProgrammeDetail }
+  | { readonly kind: "notFound" }
+
+export effect function loadSponsorProgrammes(projectId?: string) {
+  const url = projectId === undefined || projectId === ""
+    ? sponsorProgrammesPath
+    : `${sponsorProgrammesPath}?projectId=${encodeURIComponent(projectId)}`
+  const body = try fetchBounded(url, limitBytes, "Sponsor programmes")
+  return Schema.decodeUnknownEffect(SponsorProgrammeListSchema)(body) catch effect () => {
+    throw new Unreadable({ message: "Sponsor programmes are not in the expected shape." })
+  }
+}
+
+export effect function loadSponsorProgramme(id: string) {
+  const url = `${sponsorProgrammesPath}/${encodeURIComponent(id)}`
+  const body = fetchBounded(url, limitBytes, "Sponsor programme") catch effect (failure) => {
+    if (failure._tag === "Refused" && failure.status === 404) return undefined
+    throw failure
+  }
+  if (body === undefined) return { kind: "notFound" } satisfies SponsorProgrammeDetailRead
+  const detail = Schema.decodeUnknownEffect(SponsorProgrammeDetailSchema)(body) catch effect () => {
+    throw new Unreadable({ message: "The sponsor programme record is not in the expected shape." })
+  }
+  return { kind: "found", detail } satisfies SponsorProgrammeDetailRead
+}

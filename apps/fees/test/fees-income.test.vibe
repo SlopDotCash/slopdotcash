@@ -3,7 +3,10 @@ import { layer } from "@effect/vitest"
 import { Request as WebRequest, Response as WebResponse } from "miniflare"
 import { CallerLive } from "@repo/backend/caller"
 import type { D1Database, ExecutionContext, Fetcher } from "@repo/platform/bindings"
+import { REVIEWED_FACTORIES } from "@repo/platform/chain/reviewed"
 import { evmRpc } from "@repo/platform/chain/evm"
+import { RpcMalformed } from "@repo/platform/chain/rpc"
+import { type Signature, type SignatureStatus, SolanaRpc, base58Encode, signatureOf } from "@repo/platform/chain/solana"
 import { isoAt } from "@repo/platform/clock"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { D1, type Statement, d1, sql } from "@repo/platform/d1"
@@ -12,13 +15,16 @@ import { rolesFrom } from "@repo/platform/roles"
 import { type Anvil, anvil, forward } from "@repo/platform/testing/chains"
 import { type Handler, internet } from "@repo/platform/testing/internet"
 import { asFetch } from "@repo/platform/testing/quotes"
+import { paymentRpc } from "@repo/settlement/live"
 import { area, pages } from "@repo/platform/worker"
 import { Socket } from "effect/socket"
-import { feeOnly, separatePaid } from "../gen/fees__directBountyIncome.ts"
+import { operationallyQualified } from "../gen/fees__buybackRpc.effect.vibe"
+import { bundledPaid, feeOnly, separatePaid } from "../gen/fees__directBountyIncome.ts"
 import type { Transfer } from "../gen/settlement__directBounty.ts"
-import { feeConversionsPath, reportApi } from "../src/client/report.vibe"
+import { compositionModel } from "../src/buyback/income.vibe"
+import { BurnLedger, burnLedgerHistoryPath, burnLedgerPath, feeConversionsPath, reportApi } from "../src/client/report.vibe"
 import { type DirectAward, bookedDirectFees, receivedDirectFees, recognized } from "../src/directIncome/store.vibe"
-import { evmReceiptTime } from "../src/directIncome/times.vibe"
+import { evmReceiptTime, solanaReceiptTime } from "../src/directIncome/times.vibe"
 import { FeeOperationsUnavailable, inspectFeeOperations } from "../src/programs/feeOperations.vibe"
 import { inspectFeeWorker } from "../src/programs/inspectFeeWorker.vibe"
 import { solanaProbeWorker } from "../src/programs/probeWorker.ts"
@@ -26,8 +32,9 @@ import { qualifyRobinhoodRpc } from "../src/programs/robinhoodRpc.vibe"
 import { probeSolanaRpc } from "../src/programs/solanaRpcProbe.vibe"
 import { feeReportRoutes } from "../src/report/routes.vibe"
 import { definitions } from "../src/runtime/networks.vibe"
-import { circleUsdc, dln, robinhoodUsdg } from "../src/runtime/pins.ts"
-import { diagnosticLine, recoveryDiagnostic } from "../src/rpcProbe/probe.vibe"
+import { circleUsdc, dln, robinhoodUsdg, slopToken } from "../src/runtime/pins.ts"
+import { diagnosticLine, readinessModel, recoveryDiagnostic } from "../src/rpcProbe/probe.vibe"
+import { signedIn } from "../src/sender.auth.vibe"
 import { journalDatabase } from "./support/journal.ts"
 import { same } from "./support/checks.vibe"
 import { words } from "./support/bytecode.ts"
@@ -98,6 +105,31 @@ function award(caseId: number, fee: Paid, researcher: Paid | undefined, prepared
   }
 }
 
+const bundleSlot = 4242
+const bundleSignature = base58Encode(new Uint8Array(64).fill(7))
+const bundleStatus: SignatureStatus = { slot: bundleSlot, confirmations: undefined, err: false, confirmationStatus: "finalized" }
+
+const solanaTimes = Layer.succeed(SolanaRpc, {
+  genesisHash: () => effect { return "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d" },
+  slot: () => effect { return bundleSlot },
+  blockHeight: () => effect { return bundleSlot },
+  blockhash: () => effect { throw new RpcMalformed({ method: "getLatestBlockhash", issue: "this journey reads no blockhash" }) },
+  blockhashValid: () => effect { return { slot: bundleSlot, value: true } },
+  firstAvailableBlock: () => effect { return 0 },
+  block: () => effect { return undefined },
+  blockTime: (slot) => effect { return slot === bundleSlot ? cutover + 20 : undefined },
+  account: () => effect { return undefined },
+  accounts: () => effect { return { slot: bundleSlot, value: [] } },
+  programAccounts: () => effect { return [] },
+  rentExemption: () => effect { return 0n },
+  signatures: () => effect { return [] },
+  transaction: () => effect { return undefined },
+  signatureStatuses: (signatures) => effect { return signatures.map((signature) => signature === bundleSignature ? bundleStatus : undefined) },
+  feeForMessage: () => effect { return undefined },
+  simulate: () => effect { throw new RpcMalformed({ method: "simulateTransaction", issue: "this journey simulates nothing" }) },
+  sendRaw: () => effect { throw new RpcMalformed({ method: "sendTransaction", issue: "this journey sends nothing" }) },
+})
+
 effect function incomeOf(awards: ReadonlyArray<DirectAward>) {
   const { base } = try Fixture
   const chain = Layer.provide(evmRpc({ urls: Redacted.make([base.url] as ReadonlyArray<string>), chainId: 8453n }), outbound)
@@ -166,11 +198,14 @@ function seeded(row: Seeded): Statement {
       NULL, NULL, ${row.quote}, ${approval}, NULL, ${row.tx}, ${row.raw}, NULL, ${row.expires}, ${row.amountOut}, NULL, NULL, NULL, ${row.state}, NULL, ${row.at}, ${row.at}, ${submitted}, ${finalized}, NULL)`
 }
 
-effect function ask(path: string, options: { readonly method?: string; readonly as?: string } = {}) {
+effect function ask(path: string, options: { readonly method?: string; readonly as?: string; readonly rpcUrl?: string } = {}) {
   const { db } = try Fixture
   const site = pages({
     areas: [area({ name: "fees", api: reportApi, routes: feeReportRoutes, provides: Layer.empty })],
-    services: (env: Env) => Layer.provideMerge(CallerLive, Layer.mergeAll(d1(env.SLOP_DB), webCrypto, rolesFrom({ ADMIN_GITHUB_IDS: admin, PROJECT_MODERATOR_GITHUB_IDS: "" }))),
+    services: (env: Env) => Layer.provideMerge(CallerLive, Layer.mergeAll(d1(env.SLOP_DB), webCrypto, outbound,
+      paymentRpc(JSON.stringify(options.rpcUrl === undefined ? {} : { "robinhood-mainnet": options.rpcUrl }), undefined),
+      rolesFrom({ ADMIN_GITHUB_IDS: admin, PROJECT_MODERATOR_GITHUB_IDS: "" }),
+    )),
     assets: "ASSETS",
   })
   const headers: Record<string, string> = options.as === undefined ? {} : { cookie: `__Host-slop_points=${tokenOf(options.as)}` }
@@ -178,7 +213,7 @@ effect function ask(path: string, options: { readonly method?: string; readonly 
   const response = try promise(() => site.fetch(request as unknown as globalThis.Request, { SLOP_DB: db, ASSETS: assets }, context))
   const text = try promise(() => response.text())
   const body: unknown = text === "" ? null : try orDie(Effect.try(() => JSON.parse(text) as unknown))
-  return { status: response.status, cache: response.headers.get("cache-control"), text, body }
+  return { status: response.status, allow: response.headers.get("allow"), cache: response.headers.get("cache-control"), text, body }
 }
 
 interface Binding { readonly name: string; readonly type: string; readonly text?: string; readonly id?: string }
@@ -355,6 +390,21 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
     })
   })
 
+  it.effect('Book a completed Solana direct award fee once its bundle is finalized after activation (spec/fees/directBountyIncome.md, "Booking uses the exact completed journal and both canonical timestamps"; spec/fees/composition.md, "Buyback income is a finalized USDC claim, a finalized conversion output, a booked direct-award fee or a kept submission fee")', () => effect {
+    const { base } = try Fixture
+    const bundle = { ...bundledPaid.feeReceipt, transaction: bundleSignature, height: bundleSlot }
+    const awards: ReadonlyArray<DirectAward> = [{ bounty: { ...bundledPaid, terms: { ...bundledPaid.terms, caseId: 21 }, feeReceipt: bundle, researcherReceipt: bundle }, originalPreparedAt: (cutover - 600) * 1000, aggregateVerifiedAt: (cutover - 540) * 1000 }]
+    const chain = Layer.merge(Layer.provide(evmRpc({ urls: Redacted.make([base.url] as ReadonlyArray<string>), chainId: 8453n }), outbound), solanaTimes)
+    const income = try Effect.provide(recognized("Solana", awards, evmReceiptTime), chain)
+    try same({
+      booked: bookedDirectFees(income.journal, "Solana", "asset", "fees"),
+      cash: receivedDirectFees(income.journal, "Solana", "fees").map((transfer) => [transfer.receipt, transfer.amount]),
+    }, {
+      booked: [{ receipt: bundleSignature, amount: 25n, chainTime: (cutover + 20) * 1000 }],
+      cash: [[bundleSignature, 25n]],
+    })
+  })
+
   it.effect('Observe whether the configured Robinhood RPC can serve finalized state, and qualify it on the expected Worker version against an independent finalized block (spec/fees/buybackRpc.md, "Story: Observe whether the configured Robinhood RPC can serve finalized state"; spec/fees/buybackRpc.md, "Only a live Robinhood buyback recovery tick can report the diagnostic"; spec/fees/buybackRpc.md, "A verified observation binds the exact chain, block and contract read"; spec/fees/buybackRpc.md, "Operator qualification checks the expected Worker and an independent finalized block")', () => scoped(effect {
     const { robinhood, base } = try Fixture
     const { net, fetch } = try robinhoodNet()
@@ -411,7 +461,7 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
     })
   }))
 
-  it.effect(`Only an administrator reads the fee report over HTTP, with exact totals, the claims block and no signed bytes or quote (spec/fees/feeReport.md, "Story: Show administrators what the fee wallets did"; spec/fees/feeReport.md, "Only an administrator reads the fee report, and it never contains a signed transaction or secret"; spec/fees/feeReport.md, "The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target"; spec/fees/feeReport.md, "The buyback block shows the latest orders, purchases and burns with their outcomes and live totals"; spec/fees/feeReport.md, "The claims block shows the latest 100 claim attempts, finalized live claim totals per network, fee wallet and token, and 24-hour claim state counts")`, () => effect {
+  it.effect(`Only an administrator reads the fee report over HTTP, with exact totals, the claims block and no signed bytes or quote, and anyone reads the burn ledger of live, finalized sends (spec/fees/feeReport.md, "Story: Show administrators what the fee wallets did"; spec/fees/feeReport.md, "Story: Publish the burn ledger"; spec/fees/feeReport.md, "Anyone reads the burn ledger, and it holds only live, finalized buyback sends and no private field"; spec/fees/feeReport.md, "The ledger pages every finalized send and totals all finalized sends"; spec/fees/feeReport.md, "SLOP in the fee wallet names its verified finalized Robinhood block"; spec/fees/feeReport.md, "Only an administrator reads the fee report, and it never contains a signed transaction or secret"; spec/fees/feeReport.md, "The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target"; spec/fees/feeReport.md, "The buyback block shows the latest orders, purchases and burns with their outcomes and live totals"; spec/fees/feeReport.md, "The claims block shows the latest 100 claim attempts, finalized live claim totals per network, fee wallet and token, and 24-hour claim state counts")`, () => effect {
     const now = try Clock.currentTimeMillis
     const at = (hours: number) => isoAt(now - hours * 3_600_000)
     const usdc = circleUsdc.base
@@ -419,7 +469,7 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
       { kind: "conversion", id: "conv-old-0002", network: "base", mode: "live", token: tokenOne, target: usdc, amountIn: "3", route: "kyberswap", minimum: "1", quote: "{}", tx: `0x${"c2".repeat(32)}`, raw: "SIGNED-SECRET-TWO", expires: 1, amountOut: "2", state: "finalized", at: try at(30) },
       { kind: "approval", id: "approval-0001", network: "base", mode: "live", token: tokenOne, target: usdc, amountIn: "1000000000000000000000001", route: "kyberswap", minimum: null, quote: "{}", tx: `0x${"a1".repeat(32)}`, raw: "SIGNED-SECRET-THREE", expires: null, amountOut: "0", state: "finalized", at: try at(3) },
       { kind: "conversion", id: "conv-new-0001", network: "base", mode: "live", token: tokenOne, target: usdc, amountIn: "1000000000000000000000001", route: "kyberswap", minimum: "4900000", quote: "{}", tx: `0x${"c1".repeat(32)}`, raw: "SIGNED-SECRET-ONE", expires: 1, amountOut: "5000000", state: "finalized", at: try at(2) },
-      { kind: "bridge", id: "bridge-00001", network: "base", mode: "live", token: usdc, target: robinhoodUsdg, amountIn: "500000000", route: "debridge", minimum: "499000000", quote: JSON.stringify({ orderId }), tx: `0x${"b1".repeat(32)}`, raw: "SIGNED-SECRET-FOUR", expires: null, amountOut: "500000000", state: "finalized", at: try at(1.5) },
+      { kind: "bridge", id: "bridge-00001", network: "base", mode: "live", token: usdc, target: robinhoodUsdg, amountIn: "500000000", route: "debridge", minimum: "499000000", quote: JSON.stringify({ orderId, takeAmount: "450000000" }), tx: `0x${"b1".repeat(32)}`, raw: "SIGNED-SECRET-FOUR", expires: null, amountOut: "500000000", state: "finalized", at: try at(1.5) },
       { kind: "buyback", id: "buyback-0001", network: "robinhood", mode: "live", token: robinhoodUsdg, target: slop, amountIn: "250000000", route: "kyberswap", minimum: "100", quote: "{}", tx: `0x${"d1".repeat(32)}`, raw: "SIGNED-SECRET-FIVE", expires: 1, amountOut: "1000", state: "finalized", at: try at(1.25) },
       { kind: "conversion", id: "conv-dry-0003", network: "ethereum", mode: "dry_run", token: tokenTwo, target: circleUsdc.ethereum, amountIn: "7", route: "kyberswap", minimum: "6", quote: "{}", tx: null, raw: null, expires: null, amountOut: null, state: "quoted", at: try at(1) },
       { kind: "claim", id: "claim-live-0001", network: "base", mode: "live", token: tokenOne, target: tokenOne, amountIn: "1", route: null, minimum: null, quote: claimQuote, tx: `0x${"e1".repeat(32)}`, raw: "SIGNED-SECRET-SIX", expires: null, amountOut: "9000000000000000000000", state: "finalized", at: try at(30) },
@@ -429,6 +479,8 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
     try (try D1).batch(rows.map(seeded))
     try signedUp([admin, member], { joinedAt: "2026-11-01T00:00:00.000Z", tokenOf })
     const posted = try ask(feeConversionsPath, { method: "POST", as: admin })
+    const patched = try ask(feeConversionsPath, { method: "PATCH", as: admin })
+    const options = try ask(feeConversionsPath, { method: "OPTIONS", as: admin })
     const anonymous = try ask(feeConversionsPath)
     const forbidden = try ask(feeConversionsPath, { as: member })
     const report = try ask(feeConversionsPath, { as: admin })
@@ -450,14 +502,18 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
     const [old, , fresh, bridge, buyback, dry, claimLive, claimSent, claimDry] = rows
     if (old === undefined || fresh === undefined || bridge === undefined || buyback === undefined || dry === undefined || claimLive === undefined || claimSent === undefined || claimDry === undefined) return try die(new Error("seed rows missing"))
     try same({
-      posted: [posted.status, posted.body, posted.cache],
+      posted: [posted.status, posted.allow, posted.body, posted.cache],
+      patched: [patched.status, patched.allow, patched.body, patched.cache],
+      options: [options.status, options.allow, options.body, options.cache],
       anonymous: [anonymous.status, anonymous.body, anonymous.cache],
       forbidden: [forbidden.status, forbidden.body, forbidden.cache],
       report: [report.status, report.cache, report.body],
       secret: report.text.includes("SIGNED-SECRET"),
       quote: report.text.includes("PRIVATE-QUOTE"),
     }, {
-      posted: [405, { error: "method_not_allowed" }, "private, no-store"],
+      posted: [405, "GET, HEAD", { error: "method_not_allowed" }, "private, no-store"],
+      patched: [405, "GET, HEAD", { error: "method_not_allowed" }, "private, no-store"],
+      options: [405, "GET, HEAD", { error: "method_not_allowed" }, "private, no-store"],
       anonymous: [401, { error: "unauthorized", message: "Sign in with GitHub" }, "private, no-store"],
       forbidden: [403, { error: "forbidden", message: "Admin access is required" }, "private, no-store"],
       report: [200, "private, no-store", {
@@ -486,6 +542,111 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
       }],
       secret: false,
       quote: false,
+    })
+    const burned: ReadonlyArray<Seeded> = [
+      { kind: "buyback", id: "buyback-sent-0002", network: "robinhood", mode: "live", token: robinhoodUsdg, target: slop, amountIn: "300000000", route: "kyberswap", minimum: "100", quote: "{}", tx: `0x${"d2".repeat(32)}`, raw: "SIGNED-SECRET-EIGHT", expires: 1, amountOut: null, state: "submitted", at: try at(0.2) },
+      { kind: "burn", id: "burn-dry-0002", network: "robinhood", mode: "dry_run", token: slop, target: slop, amountIn: "100", route: null, minimum: null, quote: "{}", tx: null, raw: null, expires: null, amountOut: null, state: "quoted", at: try at(0.15) },
+      { kind: "burn", id: "burn-live-0001", network: "robinhood", mode: "live", token: slop, target: slop, amountIn: "400", route: null, minimum: null, quote: "{}", tx: `0x${"f1".repeat(32)}`, raw: "SIGNED-SECRET-NINE", expires: null, amountOut: "400", state: "finalized", at: try at(0.1) },
+    ]
+    const unburned = try ask(burnLedgerPath)
+    try (try D1).batch(burned.map(seeded))
+    const ledger = try ask(burnLedgerPath)
+    const postedLedger = try ask(burnLedgerPath, { method: "POST" })
+    const [, , burn] = burned
+    if (burn === undefined) return try die(new Error("burn row missing"))
+    const sent = (row: Seeded, order: string | null) => ({
+      id: row.id, kind: row.kind, network: row.network, token: row.token, targetToken: row.target, amountIn: row.amountIn, amountOut: row.amountOut,
+      txId: row.tx, landedTxId: null, finalizedAt: row.at, orderId: order, outcome: null,
+    })
+    const bridgeLeg = { network: "base", kind: "bridge", token: usdc, sends: 1, amountIn: "500000000", amountOut: "500000000", inTransit: "500000000", refunded: "0" }
+    const buybackLeg = { network: "robinhood", kind: "buyback", token: robinhoodUsdg, sends: 1, amountIn: "250000000", amountOut: "1000", inTransit: "0", refunded: "0" }
+    try same({
+      unburned: [unburned.status, unburned.cache, unburned.body],
+      ledger: [ledger.status, ledger.cache, ledger.body],
+      posted: [postedLedger.status, postedLedger.allow],
+      secret: ledger.text.includes("SIGNED-SECRET"),
+      wallet: ledger.text.includes(wallet),
+    }, {
+      unburned: [200, "public, max-age=60, s-maxage=60", { schemaVersion: "1", bought: "1000", burned: "0", next: null, balance: null, legs: [bridgeLeg, buybackLeg], lines: [sent(buyback, null), sent(bridge, orderId)] }],
+      ledger: [200, "public, max-age=60, s-maxage=60", {
+        schemaVersion: "1",
+        bought: "1000",
+        burned: "400",
+        next: null,
+        balance: null,
+        legs: [bridgeLeg, { network: "robinhood", kind: "burn", token: slop, sends: 1, amountIn: "400", amountOut: "400", inTransit: "0", refunded: "0" }, buybackLeg],
+        lines: [sent(burn, null), sent(buyback, null), sent(bridge, orderId)],
+      }],
+      posted: [405, "GET, HEAD"],
+      secret: false,
+      wallet: false,
+    })
+
+    const { base, robinhood } = try Fixture
+    const reviewed = REVIEWED_FACTORIES.find((factory) => factory.network === "robinhood-mainnet")
+    if (reviewed === undefined) return try die(new Error("the reviewed fee wallet is missing"))
+    const amount = 3337n * 10n ** 18n
+    const slot = `0x${reviewed.feeRecipient.slice(2).padStart(64, "0")}`
+    const balanceWord = `0x${amount.toString(16).padStart(64, "0")}`
+    try promise(() => robinhood.rpc("anvil_setCode", [slopToken, `0x${words(1)}`]))
+    try promise(() => robinhood.rpc("anvil_setStorageAt", [slopToken, slot, balanceWord]))
+    try promise(() => robinhood.mine(5))
+
+    const olderAt = try at(2)
+    const late = { ...burn, id: "burn-late", state: "submitted", amountIn: "7", amountOut: null, at: olderAt, tx: `0x${"e3".repeat(32)}` }
+    const older = Array.from({ length: 104 }, (_, index): Seeded => ({
+      ...burn, id: `burn-old-${index}`, tx: `0x${(1000 + index).toString(16).padStart(64, "0")}`, amountIn: "1", amountOut: "1", at: olderAt,
+    }))
+    const database = try D1
+    const outcomeRun = "ledger-arrival-proof"
+    try database.batch([
+      sql`INSERT INTO fee_converter_locks (network, run_id, expires_at) VALUES ('robinhood', ${outcomeRun}, ${try at(-1)})`,
+      sql`INSERT INTO fee_bridge_outcomes (bridge_id, source_network, order_id, outcome, token, amount, evidence_network, evidence_block, evidence_block_hash, run_id, observed_at)
+        VALUES (${bridge.id}, 'base', ${orderId}, 'arrived', ${robinhoodUsdg}, '450000000', 'robinhood', 1, ${`0x${"e4".repeat(32)}`}, ${outcomeRun}, ${try at(0)})`,
+    ])
+    try database.batch([seeded(late), ...older.slice(0, 54).map(seeded)])
+    try database.batch(older.slice(54).map(seeded))
+    const firstPage = try Schema.decodeUnknownEffect(BurnLedger)((try ask(burnLedgerPath, { rpcUrl: robinhood.url })).body)
+    const cursor = firstPage.next
+    if (cursor === null) return try die(new Error("the oldest transactions were not exposed"))
+    const through = Number(cursor.split(".")[0])
+    const lateAt = try isoAt(through + 1)
+    try database.batch([sql`UPDATE fee_conversions SET state = 'finalized', amount_out = '7', finalized_at = ${lateAt}, updated_at = ${lateAt} WHERE id = ${late.id}`])
+
+    const pagePath = `${burnLedgerHistoryPath}?cursor=${encodeURIComponent(cursor)}`
+    const secondPage = try Schema.decodeUnknownEffect(BurnLedger)((try ask(pagePath)).body)
+    const refreshed = try Schema.decodeUnknownEffect(BurnLedger)((try ask(burnLedgerPath, { rpcUrl: base.url })).body)
+    const invalid = try ask(`${burnLedgerHistoryPath}?cursor=bad`)
+    const observed = (try promise(() => robinhood.rpc("eth_getBlockByNumber", ["finalized", false]))) as { readonly number: string; readonly hash: string; readonly timestamp: string }
+    const observedTime = try isoAt(Number(observed.timestamp) * 1000)
+    try same({
+      first: firstPage.lines.length,
+      last: secondPage.next,
+      total: firstPage.burned,
+      historyTotal: secondPage.burned,
+      historyBought: secondPage.bought,
+      historyLegs: secondPage.legs,
+      arrived: firstPage.lines.find((line) => line.id === bridge.id),
+      ordered: [...firstPage.lines, ...secondPage.lines].map((row) => row.id),
+      balance: firstPage.balance,
+      unavailable: refreshed.balance,
+      refreshed: refreshed.lines[0]?.id,
+      refreshedTotal: refreshed.burned,
+      invalid: invalid.status,
+    }, {
+      first: 100,
+      last: null,
+      total: "504",
+      historyTotal: "504",
+      historyBought: firstPage.bought,
+      historyLegs: firstPage.legs,
+      arrived: { ...sent(bridge, orderId), amountOut: "450000000", outcome: "arrived" },
+      ordered: [burn.id, buyback.id, bridge.id, ...[...older].reverse().map((row) => row.id)],
+      balance: { amount: amount.toString(), block: Number(observed.number).toString(), blockHash: observed.hash, blockTime: observedTime },
+      unavailable: null,
+      refreshed: late.id,
+      refreshedTotal: "511",
+      invalid: 400,
     })
   })
 
@@ -699,4 +860,151 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
       thirdRow: refusal("unknown", null, null),
     })
   }))
+
+  it.effect('Solana direct private-award fees book into buyback from finalized Solana RPC receipts and respect the buybackStart cutover (spec/fees/directBountyIncome.md, "Booking uses the exact completed journal and both canonical timestamps")', () => effect {
+    const validSig = signatureOf(new Uint8Array(64).fill(7))
+    const preCutoverSig = signatureOf(new Uint8Array(64).fill(8))
+    const failedSig = signatureOf(new Uint8Array(64).fill(9))
+    if (validSig === undefined || preCutoverSig === undefined || failedSig === undefined) return try die(new Error("could not encode Solana signature"))
+    const validSlot = bundledPaid.feeReceipt.height
+    const preCutoverSlot = bundledPaid.feeReceipt.height + 1
+    const failedSlot = bundledPaid.feeReceipt.height + 2
+    const statusBySig = new Map<Signature, SignatureStatus>([
+      [validSig, { slot: validSlot, confirmations: undefined, err: false, confirmationStatus: "finalized" }],
+      [preCutoverSig, { slot: preCutoverSlot, confirmations: undefined, err: false, confirmationStatus: "finalized" }],
+      [failedSig, { slot: failedSlot, confirmations: undefined, err: true, confirmationStatus: "finalized" }],
+    ])
+    const timeBySlot = new Map<number, number>([
+      [validSlot, cutover + 120],
+      [preCutoverSlot, cutover - 120],
+      [failedSlot, cutover + 240],
+    ])
+    const rpcStub = Layer.succeed(SolanaRpc, {
+      genesisHash: () => Effect.succeed("5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"),
+      slot: () => Effect.succeed(failedSlot),
+      blockHeight: () => Effect.succeed(failedSlot),
+      blockhash: () => Effect.die("unused"),
+      blockhashValid: () => Effect.die("unused"),
+      firstAvailableBlock: () => Effect.succeed(0),
+      block: () => Effect.succeed(undefined),
+      blockTime: (slot) => Effect.succeed(timeBySlot.get(slot)),
+      account: () => Effect.succeed(undefined),
+      accounts: () => Effect.die("unused"),
+      programAccounts: () => Effect.succeed([]),
+      rentExemption: () => Effect.succeed(0n),
+      signatures: () => Effect.succeed([]),
+      transaction: () => Effect.succeed(undefined),
+      signatureStatuses: (signatures) => Effect.succeed(signatures.map((signature) => statusBySig.get(signature))),
+      feeForMessage: () => Effect.succeed(5000n),
+      simulate: () => Effect.die("unused"),
+      sendRaw: () => Effect.die("unused"),
+    })
+    const makeSolanaAward = (caseId: number, sig: Signature, height: number, preparedAt: number): DirectAward => ({
+      bounty: {
+        ...bundledPaid,
+        terms: { ...bundledPaid.terms, caseId },
+        feeReceipt: { ...bundledPaid.feeReceipt, transaction: sig, height },
+        researcherReceipt: { ...bundledPaid.researcherReceipt, transaction: sig, height },
+      },
+      originalPreparedAt: preparedAt,
+      aggregateVerifiedAt: preparedAt + 60_000,
+    })
+    const awards: ReadonlyArray<DirectAward> = [
+      makeSolanaAward(701, validSig, validSlot, (cutover + 60) * 1000),
+      makeSolanaAward(702, preCutoverSig, preCutoverSlot, (cutover - 180) * 1000),
+      makeSolanaAward(703, failedSig, failedSlot, (cutover + 180) * 1000),
+    ]
+    const result = try Effect.provide(recognized("Solana", awards, solanaReceiptTime), rpcStub)
+    const booked = bookedDirectFees(result.journal, "Solana", bundledPaid.terms.asset, bundledPaid.terms.feeWallet)
+    const received = receivedDirectFees(result.journal, "Solana", bundledPaid.terms.feeWallet)
+    try same(
+      {
+        bookedCount: booked.length,
+        bookedReceipt: booked[0]?.receipt,
+        bookedChainTime: booked[0]?.chainTime,
+        receivedCount: received.length,
+        unknownCases: result.unknownCases,
+      },
+      {
+        bookedCount: 1,
+        bookedReceipt: validSig,
+        bookedChainTime: (cutover + 120) * 1000,
+        receivedCount: 3,
+        unknownCases: [],
+      },
+    )
+  })
+
+  it.effect('Production buyback qualification records fill, purchase and burn receipts strictly in order before publishing (spec/fees/buybackRpc.md, "Story: Qualify the production buyback from finalized receipts")', () => effect {
+    const machine = try readinessModel()
+    const worker = signedIn("worker")
+    const other = signedIn("other")
+    const fill = { tx: 101, height: 10, finalized: true, succeeded: true }
+    const purchase = { tx: 102, height: 11, finalized: true, succeeded: true }
+    const burn = { tx: 103, height: 12, finalized: true, succeeded: true }
+    const outOfOrder = (machine.send({ type: "recordPurchase", receipt: purchase }, worker) catch () => undefined) === undefined
+    const unfinalized = (machine.send({ type: "recordFill", receipt: { ...fill, finalized: false } }, worker) catch () => undefined) === undefined
+    const wrongSender = (machine.send({ type: "recordFill", receipt: fill }, other) catch () => undefined) === undefined
+    const afterFill = try machine.send({ type: "recordFill", receipt: fill }, worker)
+    const duplicate = (machine.send({ type: "recordPurchase", receipt: fill }, worker) catch () => undefined) === undefined
+    const afterPurchase = try machine.send({ type: "recordPurchase", receipt: purchase }, worker)
+    const prematurePublish = (machine.send({ type: "publishBurn" }, worker) catch () => undefined) === undefined
+    const afterBurn = try machine.send({ type: "recordBurn", receipt: burn }, worker)
+    const published = try machine.send({ type: "publishBurn" }, worker)
+    try same(
+      {
+        outOfOrder,
+        unfinalized,
+        wrongSender,
+        duplicate,
+        prematurePublish,
+        afterFillQualified: operationallyQualified(afterFill),
+        beforeBurnQualified: operationallyQualified(afterPurchase),
+        afterBurnQualified: operationallyQualified(afterBurn),
+        published: [published.fill, published.purchase, published.burn, published.burnPublished],
+      },
+      {
+        outOfOrder: true,
+        unfinalized: true,
+        wrongSender: true,
+        duplicate: true,
+        prematurePublish: true,
+        afterFillQualified: false,
+        beforeBurnQualified: false,
+        afterBurnQualified: true,
+        published: [101, 102, 103, true],
+      },
+    )
+  })
+
+  it.effect('Every fee receipt names one settled source without double counting (spec/fees/composition.md, "Story: Every fee receipt names one settled source")', () => effect {
+    const flow = try compositionModel()
+    const worker = signedIn("Worker")
+    try flow.send({ type: "addToken", asset: "TargetStable" }, worker)
+    const unreconciled = (flow.send({ type: "receive", evidence: { source: "PayoutFee", receipt: 1, token: 1, amount: 100, chainTime: cutover * 1000, caseId: 0, reconciled: false } }, worker) catch () => undefined) === undefined
+    const afterPayout = try flow.send({ type: "receive", evidence: { source: "PayoutFee", receipt: 1, token: 1, amount: 100, chainTime: cutover * 1000, caseId: 0, reconciled: true } }, worker)
+    const duplicateReceipt = (flow.send({ type: "receive", evidence: { source: "PayoutFee", receipt: 1, token: 1, amount: 100, chainTime: cutover * 1000, caseId: 0, reconciled: true } }, worker) catch () => undefined) === undefined
+    const unrecordedDirect = (flow.send({ type: "receive", evidence: { source: "DirectAwardFee", receipt: 2, token: 1, amount: 25, chainTime: cutover * 1000, caseId: feeOnly.terms.caseId, reconciled: true } }, worker) catch () => undefined) === undefined
+    try flow.send({ type: "recordCash", bounty: feeOnly, read: "CurrentRead" }, worker)
+    const afterDirect = try flow.send({ type: "receive", evidence: { source: "DirectAwardFee", receipt: 2, token: 1, amount: 25, chainTime: cutover * 1000, caseId: feeOnly.terms.caseId, reconciled: true } }, worker)
+    const duplicateCase = (flow.send({ type: "receive", evidence: { source: "DirectAwardFee", receipt: 3, token: 1, amount: 25, chainTime: cutover * 1000, caseId: feeOnly.terms.caseId, reconciled: true } }, worker) catch () => undefined) === undefined
+    try same(
+      {
+        unreconciled,
+        duplicateReceipt,
+        unrecordedDirect,
+        duplicateCase,
+        payoutSources: afterPayout.entries.map((entry) => [entry.source, entry.receipt, entry.caseId]),
+        allSources: afterDirect.entries.map((entry) => [entry.source, entry.receipt, entry.caseId]),
+      },
+      {
+        unreconciled: true,
+        duplicateReceipt: true,
+        unrecordedDirect: true,
+        duplicateCase: true,
+        payoutSources: [["PayoutFee", 1, 0]],
+        allSources: [["PayoutFee", 1, 0], ["DirectAwardFee", 2, feeOnly.terms.caseId]],
+      },
+    )
+  })
 })

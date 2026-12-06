@@ -47,6 +47,17 @@ export schema ProjectListing {
   readonly firstActorGithubId?: string
 }
 
+export schema ProjectContribution {
+  readonly approvedScope?: string
+  readonly contributionGuide?: string
+  readonly supportedTasks?: string
+  readonly requiredTests?: string
+  readonly reviewExpectations?: string
+  readonly securityContact?: string
+  readonly closurePolicy?: string
+  readonly maintainerNotes?: string
+}
+
 export schema ProjectView {
   readonly projectId: string
   readonly revision: number
@@ -62,6 +73,8 @@ export schema ProjectView {
   readonly network?: Network
   readonly asset?: string
   readonly closureConsent: boolean
+  readonly closureScope?: "slop_only" | "all_prs"
+  readonly contribution?: ProjectContribution
   readonly securityIntakeRepository?: string
 }
 
@@ -110,7 +123,7 @@ export interface VaultRegistered {
 }
 
 export error VaultRegistrationRefused {
-  code: "github_unavailable" | "slopbot_required" | "authority_required" | "vault_authority_required" | "maintainer_banned" | "project_restricted" | "vault_already_registered" | "vault_policy_changed" | "vault_setup_unavailable" | "stale_revision"
+  code: "github_unavailable" | "slopbot_required" | "authority_required" | "vault_authority_required" | "maintainer_banned" | "project_restricted" | "vault_already_registered" | "vault_policy_changed" | "vault_setup_unavailable" | "sponsored_vault_unavailable" | "stale_revision"
 }
 
 export service Registry {

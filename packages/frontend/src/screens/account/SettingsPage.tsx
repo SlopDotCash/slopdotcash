@@ -1,4 +1,4 @@
-// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"
+// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/settlement/publicRecords.md, "A member is named on the earnings board only while their own saved choice is yes and their account is open and public"; spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in on account settings"
 import { tangledLinkReturnFragment } from "@repo/backend/client";
 import { PageHeader, Skeleton } from "@repo/ui";
 import { UserRound } from "lucide-react";
@@ -8,6 +8,7 @@ import { PageShell } from "../../app/PageShell.tsx";
 import { loginHrefFor, useSession } from "../../app/useSession.ts";
 import { writeClipboard } from "../../platform/navigatorClipboard.ts";
 import { ReferralSection } from "../../referrals/index.ts";
+import { EarningsBoardSetting } from "./EarningsBoardSetting.tsx";
 import { EmailPreferences } from "./EmailPreferences.tsx";
 import {
   type AccountRuntime,
@@ -24,6 +25,7 @@ import {
   watchOffers,
   watchWallets,
 } from "./runtime.vibe";
+import { RecruitingOptIn } from "./RecruitingOptIn.tsx";
 import { SecurityReadKey } from "./SecurityReadKey.tsx";
 import { TangledLink } from "./TangledLink.tsx";
 import { TraceCollection } from "./TraceCollection.tsx";
@@ -35,7 +37,6 @@ import { WalletSignInSetting } from "./WalletSignInSetting.tsx";
 export const walletsAddress = "/account#wallets";
 export const notificationsAddress = "/account#notifications";
 
-/** Whether Settings renders at `address` for a visitor who is not signed in: only its wallet section does. */
 export function settingsShownSignedOut(address: string): boolean {
   return new URL(address, "https://slop.invalid").hash === "#wallets";
 }
@@ -145,6 +146,11 @@ export function SettingsPage({ runtime }: PageProps) {
       <Wallets section={section} signInHref={loginHrefFor(shown, walletsAddress)} />
       {signedIn ? <Email section={section} signInHref={loginHrefFor(shown, notificationsAddress)} localMailHref={local === undefined ? undefined : `${local}/__dev/mail`} /> : null}
       {signedIn ? <ReferralSection runtime={runtime} /> : null}
+      {signedIn ? (
+        <SettingsSection id="earnings-board" title="Earnings board">
+          <EarningsBoardSetting runtime={runtime} />
+        </SettingsSection>
+      ) : null}
       {walletSignIn}
       {githubId !== undefined ? (
         <SettingsSection id="trace-licensing" title="Collect traces">
@@ -157,8 +163,13 @@ export function SettingsPage({ runtime }: PageProps) {
         </SettingsSection>
       ) : null}
       {githubId !== undefined ? (
+        <SettingsSection id="recruiting" title="Recruiting">
+          <RecruitingOptIn key={githubId} runtime={runtime} githubId={githubId} />
+        </SettingsSection>
+      ) : null}
+      {githubId !== undefined ? (
         <SettingsSection id={tangledLinkReturnFragment} title="Tangled account">
-          <TangledLink runtime={runtime} githubId={githubId} />
+          <TangledLink key={githubId} runtime={runtime} githubId={githubId} />
         </SettingsSection>
       ) : null}
     </SettingsView>

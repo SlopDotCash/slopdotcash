@@ -140,12 +140,13 @@ export effect function reconcileProgram(projectId: string, program: ReportingPro
 }
 
 const automaticImportPrograms = 5
+const hourlyImportTurnMs = 3_600_000
 const automaticActor: Actor = { actorId: routineActorGithubId, githubId: routineActorGithubId, login: routineActorGithubId }
 
 export effect function importGithubReports() {
   const programs = try rows(Held, sql`SELECT id FROM projects WHERE status = 'active' AND json_type(manifest, '$.securityBounty') = 'object' ORDER BY id`)
   const nowMs = try Clock.currentTimeMillis
-  const start = programs.length > automaticImportPrograms ? Math.floor(nowMs / 300_000) % programs.length : 0
+  const start = programs.length > automaticImportPrograms ? (Math.floor(nowMs / hourlyImportTurnMs) * automaticImportPrograms) % programs.length : 0
   const turn = [...programs.slice(start), ...programs.slice(0, start)].slice(0, automaticImportPrograms)
   const reporting = try ReportingPrograms
   let received = 0

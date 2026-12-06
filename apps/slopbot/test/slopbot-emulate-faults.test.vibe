@@ -1,0 +1,193 @@
+import { assert, it } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { verifyWebhook } from "@repo/platform/github/webhook"
+import { startEmulatedBox } from "@repo/platform/testing/emulate"
+import { type Output, type Prompt, routeProviders, runRoute } from "../src/route/route.vibe"
+
+interface Verdict {
+  readonly decision: "accept" | "reject"
+}
+
+const verdictSchema = {
+  type: "object",
+  properties: { decision: { type: "string", enum: ["accept", "reject"] } },
+  required: ["decision"],
+  additionalProperties: false,
+} as const
+
+const output: Output<Verdict> = {
+  schema: verdictSchema,
+  validate: (value) => {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined
+    const decision = (value as Readonly<Record<string, unknown>>).decision
+    return decision === "accept" || decision === "reject" ? { decision } : undefined
+  },
+}
+
+const prompt: Prompt = {
+  system: "Evaluate the contribution.",
+  policy: "Accept valid contributions.",
+  item: "PR #42",
+}
+
+const spendDeniedBody = {
+  error: {
+    type: "invalid_request_error",
+    message: "spending limit reached",
+    detail: {
+      window: "daily",
+      limit_micro: 1000,
+      spent_micro: 1000,
+      resets_at: "2026-12-05T00:00:00.000Z",
+    },
+  },
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+it.effect(
+  'Slopbot route falls back cleanly from Surplus GPT-6.1 Sol to Terra and Orbio under spendDenied, 429, 500, malformed JSON, wrong model, and preserves API key isolation (spec/slopbot/review.md, "Each call is recorded free, and only a Surplus spending denial blocks the route"; spec/slopbot/review.md, "Every call is free, attributed and accounted"; spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required")',
+  () => effect {
+    const webhookSecret = "slopbot-emulate-webhook-secret"
+    const surplusKey = "si-emulate-surplus-key-001"
+    const orbioKey = "orbio-emulate-key-001"
+    const box = try acquireRelease(
+      promise(() => startEmulatedBox({ github: { webhookSecret } })),
+      (started) => promise(() => started.stopAll()),
+    )
+
+    const providerLayer = Layer.provideMerge(
+      routeProviders({ SURPLUS_API_KEY: surplusKey, ORBIO_API_KEY: orbioKey }),
+      Layer.merge(box.nodeFetchLayer("slopbot-faults"), webCrypto),
+    )
+
+    try Effect.try(() => {
+      box.fakes.providers.reply(
+        (call) => call.route === "surplus-anthropic" && call.model === "gpt-6.1-sol",
+        { text: JSON.stringify({ decision: "accept" }), model: "gpt-6.1-sol" },
+      )
+      box.fakes.providers.reply(
+        (call) => call.route === "surplus-anthropic" && call.model === "gpt-6.1-terra",
+        { text: JSON.stringify({ decision: "accept" }), model: "gpt-6.1-terra" },
+      )
+      for (let i = 0; i < 4; i += 1) {
+        box.fakes.providers.reply(
+          (call) => call.route === "orbio",
+          { text: JSON.stringify({ decision: "reject" }), model: "anthropic/claude-sonnet-5.5" },
+        )
+      }
+    })
+
+    provide providerLayer {
+      const happy = try runRoute(prompt, "medium", output, () => succeed(true))
+
+      try promise(() => box.controls.providers.armFault({
+        path: "/anthropic/v1/messages",
+        status: 400,
+        body: spendDeniedBody,
+        remaining: 1,
+        namespace: "slopbot-faults",
+      }))
+      const spendFallback = try runRoute(prompt, "medium", output, () => succeed(true))
+
+      try promise(() => box.controls.providers.armFault({
+        path: "/anthropic/v1/messages",
+        status: 429,
+        headers: { "retry-after": "5" },
+        body: { error: { message: "rate limited" } },
+        remaining: 2,
+        namespace: "slopbot-faults",
+      }))
+      const rateLimitFallback = try runRoute(prompt, "medium", output, () => succeed(true))
+
+      try promise(() => box.controls.providers.armFault({
+        path: "/anthropic/v1/messages",
+        status: 500,
+        body: { error: { message: "internal error" } },
+        remaining: 1,
+        namespace: "slopbot-faults",
+      }))
+      const terraFallback = try runRoute(prompt, "medium", output, () => succeed(true))
+
+      try promise(() => box.controls.providers.armFault({
+        path: "/anthropic/v1/messages",
+        status: 200,
+        headers: { "content-type": "application/json" },
+        body: "{truncated-json",
+        remaining: 2,
+        namespace: "slopbot-faults",
+      }))
+      const malformedFallback = try runRoute(prompt, "medium", output, () => succeed(true))
+
+      try promise(() => box.controls.providers.armFault({
+        path: "/anthropic/v1/messages",
+        status: 200,
+        body: {
+          id: "msg_wrong_model",
+          type: "message",
+          role: "assistant",
+          model: "wrong-model-999",
+          content: [{ type: "text", text: JSON.stringify({ decision: "accept" }) }],
+          usage: { input_tokens: 10, output_tokens: 5 },
+        },
+        remaining: 2,
+        namespace: "slopbot-faults",
+      }))
+      const wrongModelFallback = try runRoute(prompt, "medium", output, () => succeed(true))
+
+      try promise(() => box.controls.providers.armFault([
+        {
+          path: "/anthropic/v1/messages",
+          status: 400,
+          body: spendDeniedBody,
+          remaining: 1,
+          namespace: "slopbot-faults",
+        },
+        {
+          path: "/api/v1/messages",
+          status: 503,
+          body: { error: { message: "orbio down" } },
+          remaining: 1,
+          namespace: "slopbot-faults",
+        },
+      ]))
+      const budgetBlocked = try runRoute(prompt, "medium", output, () => succeed(true))
+
+      const signed = try Effect.try(() => box.fakes.github.deliver("pull_request", { action: "opened", number: 42 }))
+      const signedBody = try promise(() => signed.text())
+      const validSignature = try verifyWebhook(new TextEncoder().encode(signedBody), signed.headers.get("x-hub-signature-256") ?? undefined, Redacted.make(webhookSecret))
+      const tamperedSignature = try verifyWebhook(new TextEncoder().encode(`${signedBody} `), signed.headers.get("x-hub-signature-256") ?? undefined, Redacted.make(webhookSecret))
+
+      try Effect.try(() => box.assertNoUnexpectedOutbound())
+      try promise(() => box.assertNoCredentialLeak([
+        { name: "surplus-key", secret: surplusKey, allowedHosts: ["api.surplusintelligence.ai"], allowedServices: ["providers"] },
+        { name: "orbio-key", secret: orbioKey, allowedHosts: ["api.orbio.so"], allowedServices: ["providers"] },
+      ]))
+
+      try same(
+        {
+          happy: happy.kind === "answered" ? [happy.servedBy.gateway, happy.servedBy.requestedModel, happy.verdict.decision] : [happy.kind],
+          spendFallback: spendFallback.kind === "answered" ? [spendFallback.servedBy.gateway, spendFallback.calls.length, spendFallback.calls[0]?.failure, spendFallback.verdict.decision] : [spendFallback.kind],
+          rateLimitFallback: rateLimitFallback.kind === "answered" ? [rateLimitFallback.servedBy.gateway, rateLimitFallback.calls.length, rateLimitFallback.calls[0]?.failure] : [rateLimitFallback.kind],
+          terraFallback: terraFallback.kind === "answered" ? [terraFallback.servedBy.gateway, terraFallback.servedBy.requestedModel, terraFallback.calls[0]?.failure] : [terraFallback.kind],
+          malformedFallback: malformedFallback.kind === "answered" ? [malformedFallback.servedBy.gateway, malformedFallback.calls[0]?.outcome] : [malformedFallback.kind],
+          wrongModelFallback: wrongModelFallback.kind === "answered" ? [wrongModelFallback.servedBy.gateway, wrongModelFallback.calls[0]?.failure] : [wrongModelFallback.kind],
+          budgetBlocked: [budgetBlocked.kind, budgetBlocked.calls.length],
+          webhookSignatures: [validSignature, tamperedSignature],
+        },
+        {
+          happy: ["surplus", "gpt-6.1-sol", "accept"],
+          spendFallback: ["orbio", 2, "provider budget exhausted", "reject"],
+          rateLimitFallback: ["orbio", 3, "provider returned HTTP 429"],
+          terraFallback: ["surplus", "gpt-6.1-terra", "provider returned HTTP 500"],
+          malformedFallback: ["orbio", "failed"],
+          wrongModelFallback: ["orbio", "provider did not report the requested model"],
+          budgetBlocked: ["budgetBlocked", 2],
+          webhookSignatures: [true, false],
+        },
+      )
+    }
+  },
+)

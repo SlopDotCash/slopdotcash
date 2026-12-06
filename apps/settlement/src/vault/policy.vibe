@@ -1,7 +1,9 @@
-// spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"; spec/settlement/evmScan.md, "A reviewed deployment record fixes the chain, page size and origin"
+// spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"; spec/settlement/evmScan.md, "A reviewed deployment record fixes the chain, page size and origin"; spec/settlement/money.md, "Each fee rate is named once"; spec/settlement/escrow.md, "A sponsored bounty award reserves the accepted award plus the security fee on top"
 import { base58Decode } from "@repo/platform/chain/solana"
 import { parseBaseUnits, parseNativeCostLimit } from "../kernels/amounts.ts"
-import { type Chain, type NetworkKey, NETWORKS, PAYOUT_FEE_BASIS_POINTS, SECURITY_FEE_BASIS_POINTS, WITHDRAWAL_FEE_BASIS_POINTS, chainFamily, isChain, isNativeAssetAddress, isNetworkKey } from "../kernels/networks.ts"
+import { payoutFeeBasisPoints, securityFeeOnTopBasisPoints, withdrawalFeeBasisPoints } from "../../gen/settlement__money.ts"
+import { modeFeeAccepted } from "../kernels/fees.ts"
+import { type Chain, type NetworkKey, NETWORKS, SECURITY_FEE_BASIS_POINTS, chainFamily, isChain, isNativeAssetAddress, isNetworkKey } from "../kernels/networks.ts"
 
 export type PolicyScope = "ordinary" | "security-bounty"
 
@@ -36,6 +38,7 @@ interface DeploymentCommon {
   readonly sourceCommit: string
   readonly codeSha256: string
   readonly bindingDelaySeconds: string
+  readonly feeMode?: "charged-on-top"
 }
 
 export interface EvmDeployment extends DeploymentCommon {
@@ -154,7 +157,7 @@ function deploymentKeys(entry: Fields, chain: Chain): ReadonlyArray<string> {
   ]
 }
 
-effect function reviewedDeployment(projectId: string, scope: PolicyScope, chain: Chain, value: unknown, networks: Set<string>) {
+effect function reviewedDeployment(projectId: string, scope: PolicyScope, onTop: boolean, chain: Chain, value: unknown, networks: Set<string>) {
   const loose = fieldsOf(value) ?? {}
   const entry = try exactKeys(value, deploymentKeys(loose, chain))
   const evm = chainFamily(chain) === "evm"
@@ -208,7 +211,7 @@ effect function reviewedDeployment(projectId: string, scope: PolicyScope, chain:
   const deploymentTransaction = textOf(entry.deploymentTransaction) ?? ""
   if (!COMMIT.test(sourceCommit) || !DIGEST.test(codeSha256) || !(evm ? EVM_TRANSACTION.test(deploymentTransaction) : base58Length(deploymentTransaction, 64, 88) === 64))
     throw new PolicyInvalid({ message: "Escrow deployment requires immutable source and transaction evidence" })
-  const common = { projectId, scope, network, vault, asset, owner, identityAuthority, feeRecipient, deploymentTransaction, sourceCommit, codeSha256, bindingDelaySeconds }
+  const common = { projectId, scope, network, vault, asset, owner, identityAuthority, feeRecipient, deploymentTransaction, sourceCommit, codeSha256, bindingDelaySeconds, ...onTop ? { feeMode: "charged-on-top" as const } : {} }
   const facts = NETWORKS[network]
   const chainId = facts.family === "evm" ? parseBaseUnits(String(facts.chainId)) : undefined
   if (facts.family === "evm" && chain !== "solana" && chainId !== undefined)
@@ -228,15 +231,21 @@ effect function reviewedDeployment(projectId: string, scope: PolicyScope, chain:
 export effect function reviewedPolicy(projectId: string, value: unknown, scope: PolicyScope) {
   const policy = try exactKeys(value, POLICY_KEYS)
   const chain = textOf(policy.chain)
-  const feeBasisPoints = scope === "security-bounty" ? SECURITY_FEE_BASIS_POINTS : PAYOUT_FEE_BASIS_POINTS
+  const feeBasisPoints = scope === "security-bounty" ? SECURITY_FEE_BASIS_POINTS : payoutFeeBasisPoints
+  const onTop = scope === "security-bounty" && policy.feeMode === "charged-on-top" && policy.feeBasisPoints === securityFeeOnTopBasisPoints
+  const deducted = policy.feeMode === "deduct-from-gross" && policy.feeBasisPoints === feeBasisPoints
   const listed = policy.deployments
   if (policy.schemaVersion !== "1" || typeof policy.effectiveCycle !== "string" || !CYCLE.test(policy.effectiveCycle) || chain === undefined || !isChain(chain)
-    || policy.feeBasisPoints !== feeBasisPoints || policy.withdrawalFeeBasisPoints !== WITHDRAWAL_FEE_BASIS_POINTS || policy.feeMode !== "deduct-from-gross" || !Array.isArray(listed))
+    || !(onTop || deducted) || policy.withdrawalFeeBasisPoints !== withdrawalFeeBasisPoints || !Array.isArray(listed))
     throw new PolicyInvalid({ message: "Invalid escrow chain or fee policy" })
   const networks = new Set<string>()
   const deployments: ReviewedDeployment[] = []
-  for (const entry of listed) deployments.push(try reviewedDeployment(projectId, scope, chain, entry, networks))
+  for (const entry of listed) deployments.push(try reviewedDeployment(projectId, scope, onTop, chain, entry, networks))
   return deployments
+}
+
+export function awardFeeAccepted(deployment: { readonly scope: PolicyScope; readonly feeMode?: "charged-on-top" }, gross: bigint, fee: bigint): boolean {
+  return modeFeeAccepted(deployment.feeMode === "charged-on-top", deployment.scope === "security-bounty", gross, fee)
 }
 
 export function vaultKeyOf(deployment: { readonly network: string; readonly vault: string; readonly family: "evm" | "solana" }): string {

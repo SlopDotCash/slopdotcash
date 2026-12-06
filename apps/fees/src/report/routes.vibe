@@ -1,16 +1,17 @@
-// spec/fees/feeReport.md, "Only an administrator reads the fee report, and it never contains a signed transaction or secret"; spec/fees/feeReport.md, "The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target"; spec/fees/feeReport.md, "The buyback block shows the latest orders, purchases and burns with their outcomes and live totals"; spec/fees/feeReport.md, "The claims block shows the latest 100 claim attempts, finalized live claim totals per network, fee wallet and token, and 24-hour claim state counts"
+// spec/fees/feeReport.md, "Only an administrator reads the fee report, and it never contains a signed transaction or secret"; spec/fees/feeReport.md, "The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target"; spec/fees/feeReport.md, "The buyback block shows the latest orders, purchases and burns with their outcomes and live totals"; spec/fees/feeReport.md, "The claims block shows the latest 100 claim attempts, finalized live claim totals per network, fee wallet and token, and 24-hour claim state counts"; spec/fees/feeReport.md, "Anyone reads the burn ledger, and it holds only live, finalized buyback sends and no private field"; spec/fees/feeReport.md, "The ledger pages every finalized send and totals all finalized sends"
 import { fromAmount } from "@repo/settlement/kernels/amounts"
 import { RowMismatch, rows, sql } from "@repo/platform/d1"
 import { isoAt, millisOf } from "@repo/platform/clock"
-import { Refused, handle, handleRaw, json } from "@repo/platform/http"
+import { Refused, handle, json, methodNotAllowed } from "@repo/platform/http"
 import { Roles } from "@repo/platform/roles"
-import { type BridgeOutcome, type ClaimTotal, type JournalRecord, type LegTotal, type RecordKind, type RecordState, type StateCount, type TokenTotal, feeReport, recentLimit, reportAccess, reportDayMs, reportRoutes } from "../../gen/fees__feeReport.effect.vibe"
+import { type BridgeOutcome, type ClaimTotal, type JournalRecord, type LedgerLine, type LedgerWindow, type LegTotal, type RecordKind, type RecordState, Schemas, type StateCount, type TokenTotal, burnLedger as ledgerOf, feeReport, ledgerLines, recentLimit, reportAccess, reportDayMs, reportRoutes } from "../../gen/fees__feeReport.effect.vibe"
 import type { Network } from "../../gen/fees__runtime.effect.vibe"
 import { amountOf as limbsOf } from "../buyback/codec.vibe"
 import { amountOf } from "../journal/codec.vibe"
 import { definitions, networkNamed } from "../runtime/networks.vibe"
-import { type BuybackLine, type BuybackTotal, type ClaimLine, type ClaimTotal as ClaimTotalLine, type FeeConversionLine, type FeeConversionRoute, type FeeConversionStateCount, type FeeConversionTotal, feeConversions, feeConversionsRefusals, otherFeeConversionMethods } from "../client/report.vibe"
+import { type BurnLedgerLine, type BuybackLine, type BuybackTotal, type ClaimLine, type ClaimTotal as ClaimTotalLine, type FeeConversionLine, type FeeConversionRoute, type FeeConversionStateCount, type FeeConversionTotal, burnLedger, burnLedgerHistory, feeConversions, feeConversionsRefusals } from "../client/report.vibe"
 import { getAdminFeeConversions } from "../client/refusals.vibe"
+import { finalizedFeeWalletBalance } from "./walletBalance.vibe"
 
 schema ReportRow {
   seq: number; id: string; kind: string; network: string; mode: string; token: string; target_token: string; amount_in: string
@@ -18,7 +19,8 @@ schema ReportRow {
   approval_tx_id: string | null; tx_id: string | null; landed_tx_id: string | null; amount_out: string | null
   token_balance_before: string | null; target_balance_before: string | null; target_balance_after: string | null
   state: string; reason: string | null; created_at: string; submitted_at: string | null; finalized_at: string | null
-  order_id: string | null; outcome: "arrived" | "refunded" | null; fee_wallet: string; project_id: string | null; vault: string | null
+  order_id: string | null; outcome: "arrived" | "refunded" | null; arrival_amount: string | null
+  fee_wallet: string; project_id: string | null; vault: string | null
 }
 
 type Row = typeof ReportRow.Type
@@ -48,7 +50,7 @@ effect function reportRows(now: number) {
   return try rows(ReportRow, sql`SELECT c.rowid AS seq, c.id, c.kind, c.network, c.mode, c.token, c.target_token, c.amount_in, c.route,
       c.quote_amount_out, c.min_amount_out, c.price_impact_bps, c.approval_tx_id, c.tx_id, c.landed_tx_id, c.amount_out,
       c.token_balance_before, c.target_balance_before, c.target_balance_after, c.state, c.reason, c.created_at, c.submitted_at,
-      c.finalized_at, json_extract(c.quote, '$.orderId') AS order_id, o.outcome, c.fee_wallet,
+      c.finalized_at, json_extract(c.quote, '$.orderId') AS order_id, o.outcome, NULL AS arrival_amount, c.fee_wallet,
       json_extract(c.quote, '$.projectId') AS project_id, json_extract(c.quote, '$.vault') AS vault
     FROM fee_conversions c LEFT JOIN fee_bridge_outcomes o ON o.bridge_id = c.id
     WHERE c.rowid IN (SELECT rowid FROM fee_conversions WHERE kind = 'conversion' ORDER BY created_at DESC, rowid DESC LIMIT ${recentLimit})
@@ -57,6 +59,25 @@ effect function reportRows(now: number) {
       OR (c.mode = 'live' AND c.state = 'finalized' AND c.kind IN ('conversion', 'claim', 'bridge', 'buyback', 'burn'))
       OR (c.kind IN ('conversion', 'claim') AND c.created_at >= ${since})
     ORDER BY c.rowid`)
+}
+
+effect function ledgerRows(through: string, before?: LedgerWindow) {
+  const older = before === undefined ? sql`` : sql`AND (
+    c.finalized_at < ${try isoAt(before.beforeTime)}
+    OR (c.finalized_at = ${try isoAt(before.beforeTime)} AND c.rowid < ${before.beforeSequence})
+  )`
+  const limit = before === undefined ? sql`` : sql`LIMIT ${recentLimit + 1}`
+  return try rows(ReportRow, sql`SELECT c.rowid AS seq, c.id, c.kind, c.network, c.mode, c.token, c.target_token, c.amount_in, c.route,
+      c.quote_amount_out, c.min_amount_out, c.price_impact_bps, c.approval_tx_id, c.tx_id, c.landed_tx_id, c.amount_out,
+      c.token_balance_before, c.target_balance_before, c.target_balance_after, c.state, c.reason, c.created_at, c.submitted_at,
+      c.finalized_at, json_extract(c.quote, '$.orderId') AS order_id, o.outcome,
+      CASE WHEN o.outcome = 'arrived' THEN o.amount END AS arrival_amount, c.fee_wallet, NULL AS project_id, NULL AS vault
+    FROM fee_conversions c LEFT JOIN fee_bridge_outcomes o ON o.bridge_id = c.id
+    WHERE c.mode = 'live' AND c.state = 'finalized' AND c.kind IN ('bridge', 'buyback', 'burn')
+      AND c.finalized_at <= ${through}
+      ${older}
+    ORDER BY c.finalized_at DESC, c.rowid DESC
+    ${limit}`)
 }
 
 effect function limbs(text: string | null, label: string) {
@@ -69,6 +90,9 @@ effect function recordOf(row: Row) {
   const state = recordStates[row.state]
   const network = networkNamed(row.network)
   if (kind === undefined || state === undefined || network === undefined) throw new RowMismatch({ text: label, issue: "kind, state or network is not one the journal holds" })
+  const signedBytes = Schema.decodeUnknownEffect(Schemas.SecretSignedBytes)("") catch effect () => {
+    throw new RowMismatch({ text: label, issue: "signed bytes secret could not be decoded" })
+  }
   return {
     id: row.seq,
     kind,
@@ -83,12 +107,14 @@ effect function recordOf(row: Row) {
     landedTxId: row.landed_tx_id ?? "",
     reason: row.reason ?? "",
     createdAt: millisOf(row.created_at),
+    finalizedAt: row.finalized_at === null ? 0 : millisOf(row.finalized_at),
     order: 0,
     outcome: row.outcome === null ? "NoOutcome" : outcomes[row.outcome],
+    bridgeArrival: try limbs(row.arrival_amount, label),
     feeWallet: row.fee_wallet,
     projectId: row.project_id ?? "",
     vault: row.vault ?? "",
-    signedBytes: "",
+    signedBytes,
   } satisfies JournalRecord
 }
 
@@ -195,19 +221,105 @@ effect function report() {
   } as const
 }
 
+const ledgerKinds: { readonly [K in RecordKind]?: BurnLedgerLine["kind"] } = { BridgeRecord: "bridge", BuybackRecord: "buyback", BurnRecord: "burn" }
+
+const outcomeNames: { readonly [K in BridgeOutcome]: BurnLedgerLine["outcome"] } = { NoOutcome: null, ArrivedOutcome: "arrived", RefundedOutcome: "refunded" }
+
+effect function ledgerLinesOf(lines: ReadonlyArray<LedgerLine>, found: ReadonlyMap<number, Row>) {
+  const rendered: BurnLedgerLine[] = []
+  for (const line of lines) {
+    const row = found.get(line.id)
+    const kind = ledgerKinds[line.kind]
+    if (row === undefined || kind === undefined || line.finalizedAt === 0) throw new RowMismatch({ text: `burn ledger line ${line.id}`, issue: "the line is not a finalized journal row of a buyback send" })
+    rendered.push({
+      id: row.id, kind, network: networkName(line.network), token: line.token, targetToken: line.targetToken, amountIn: decimal(line.amountIn),
+      amountOut: decimal(line.amountOut), txId: line.txId === "" ? null : line.txId, landedTxId: line.landedTxId === "" ? null : line.landedTxId,
+      finalizedAt: try isoAt(line.finalizedAt), orderId: row.order_id, outcome: outcomeNames[line.outcome],
+    })
+  }
+  return rendered
+}
+
+const cursorText = /^([1-9][0-9]{0,15})\.([1-9][0-9]{0,15})\.([1-9][0-9]{0,15})$/u
+
+function invalidLedgerCursor() {
+  return new Refused({ status: 400, code: "invalid_cursor", message: "Invalid burn ledger cursor." })
+}
+
+effect function ledgerWindow(query: URLSearchParams) {
+  const raw = query.get("cursor")
+  if (raw === null || [...query.keys()].length !== 1) throw invalidLedgerCursor()
+  const parsed = cursorText.exec(raw)
+  const through = Number(parsed?.[1])
+  const beforeTime = Number(parsed?.[2])
+  const beforeSequence = Number(parsed?.[3])
+  if (![through, beforeTime, beforeSequence].every(Number.isSafeInteger) || beforeTime > through || through >= (try Clock.currentTimeMillis)) throw invalidLedgerCursor()
+  return { through, beforeTime, beforeSequence } satisfies LedgerWindow
+}
+
+effect function ledgerRecords(found: ReadonlyArray<Row>) {
+  const records: JournalRecord[] = []
+  for (const row of found) records.push(try recordOf(row))
+  return records
+}
+
+effect function ledgerPage(found: ReadonlyArray<Row>, records: ReadonlyArray<JournalRecord>, window: LedgerWindow) {
+  const visible = ledgerLines([...records], window)
+  const page = visible.slice(0, recentLimit)
+  const last = page.at(-1)
+  return {
+    lines: try ledgerLinesOf(page, new Map(found.map((row) => [row.seq, row] as const))),
+    next: visible.length <= recentLimit || last === undefined ? null : `${window.through}.${last.finalizedAt}.${last.id}`,
+  }
+}
+
+effect function ledger(query: URLSearchParams) {
+  if ([...query.keys()].length !== 0) throw invalidLedgerCursor()
+  const now = try Clock.currentTimeMillis
+  const window = { through: now - 1, beforeTime: now, beforeSequence: 0 } satisfies LedgerWindow
+  const found = try ledgerRows(try isoAt(window.through))
+  const records = try ledgerRecords(found)
+  const model = ledgerOf(records, window.through)
+  return {
+    schemaVersion: "1",
+    bought: decimal(model.bought),
+    burned: decimal(model.burned),
+    legs: model.legs.map(legOf).sort(byText((total) => total.network + total.kind + total.token)),
+    ...(try ledgerPage(found, records, window)),
+    balance: try finalizedFeeWalletBalance(),
+  } as const
+}
+
+effect function ledgerHistory(query: URLSearchParams) {
+  const window = try ledgerWindow(query)
+  const through = try isoAt(window.through)
+  const found = try ledgerRows(through, window)
+  const model = ledgerOf(try ledgerRecords(try ledgerRows(through)), window.through)
+  return {
+    schemaVersion: "1",
+    bought: decimal(model.bought),
+    burned: decimal(model.burned),
+    legs: model.legs.map(legOf).sort(byText((total) => total.network + total.kind + total.token)),
+    ...(try ledgerPage(found, try ledgerRecords(found), window)),
+    balance: try finalizedFeeWalletBalance(),
+  } as const
+}
+
 effect function administrator(githubId: string) {
   const viewer = (try (try Roles).has(githubId, "administrator")) ? "Administrator" : "Member"
   if (reportAccess("Get", viewer) !== "Granted") throw new Refused(feeConversionsRefusals.forbidden)
 }
-
-const methodNotAllowed = getAdminFeeConversions.otherMethods.methodNotAllowed
 
 export const feeReportRoutes = Layer.mergeAll(
   handle(feeConversions, (input) => effect {
     try administrator(input.actor.githubId)
     return try report()
   }),
-  ...otherFeeConversionMethods.map((descriptor) => handleRaw(descriptor, () => effect {
-    return json({ error: methodNotAllowed.error }, methodNotAllowed.status, { "cache-control": methodNotAllowed.headers["cache-control"] })
-  })),
+  handle(burnLedger, (input) => ledger(input.query)),
+  handle(burnLedgerHistory, (input) => ledgerHistory(input.query)),
+  methodNotAllowed([burnLedger, burnLedgerHistory]),
+  methodNotAllowed([feeConversions], effect {
+    const refused = getAdminFeeConversions.otherMethods.methodNotAllowed
+    return json({ error: refused.error }, refused.status, { "cache-control": refused.headers["cache-control"] })
+  }),
 )

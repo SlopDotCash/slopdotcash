@@ -24,7 +24,8 @@ function escapeInlineJson(text: string): string {
 }
 
 function safeSiteHref(site: string): string {
-  if (site.startsWith("/") && !site.startsWith("//")) return site;
+  const compact = site.replace(/[\t\n\r]/gu, "");
+  if (compact.startsWith("/") && !compact.startsWith("//") && !compact.startsWith("/\\")) return compact;
   try {
     const parsed = new URL(site);
     return parsed.protocol === "http:" || parsed.protocol === "https:" ? site : "/";

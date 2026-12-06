@@ -4,7 +4,7 @@ import { Result, Schema } from "effect";
 import type { PoolCommitment } from "../../kernels/assetText.ts";
 import type { CardProject, RewardAsset, SecurityBounty } from "../../kernels/rewardSummary.ts";
 
-const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)) });
+const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String) });
 
 const Asset = Schema.Struct({
   kind: Schema.Literals(["native", "stablecoin", "token"]),
@@ -37,6 +37,7 @@ const Bounty = Schema.Struct({
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
   funding: Schema.Struct({ state: Schema.String }),
+  capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
 });
 
 const Participation = Schema.Union([
@@ -103,7 +104,7 @@ function minors(values: ReadonlyArray<Minor>): ReadonlyArray<bigint> | undefined
   return parsed.every((value): value is bigint => value !== undefined) ? parsed : undefined;
 }
 
-/** The registry record as the project page shows it, with every amount as exact base units, or undefined when it is not one. @throws {never} */
+/** @throws {never} */
 export function projectOf(record: unknown): ShownProject | undefined {
   const decoded = decodeProject(record);
   if (!Result.isSuccess(decoded)) return undefined;
@@ -136,7 +137,7 @@ export function projectOf(record: unknown): ShownProject | undefined {
       honorSystem: reward.honorSystem,
     },
     rewardAsset: project.rewardAsset,
-    securityBounty: bounty && { ...bounty, amount: { ...bounty.amount, grossMinor } },
+    securityBounty: bounty && { ...bounty, amount: { ...bounty.amount, grossMinor }, closesAt: bounty.capacity?.closesAt ?? null },
     deployments: project.escrow?.deployments ?? [],
     record,
   };

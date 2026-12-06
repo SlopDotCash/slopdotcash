@@ -1,0 +1,379 @@
+// spec/settlement/attesterActivation.md, "Story: Execute mainnet payouts only on networks whose qualified lane is activated"; spec/settlement/bindingAuthority.md, "Story: Rotate the identity authority without the attester's cooperation"; spec/settlement/bindingAuthority.md, "Story: State the guarantees and the accepted risk"; spec/settlement/calendar.md, "Story: Name the month of an instant"; spec/settlement/calendar.md, "Story: Count whole months"; spec/settlement/escrow.md, "Story: Commit awards without double reservation"; spec/settlement/escrow.md, "Story: Every base unit is accounted for"; spec/settlement/evmScan.md, "Story: Coverage advanced before the chain check needs an audit"; spec/settlement/executorJournal.md, "Story: Keep one exact-byte attempt per monthly step until finalized evidence settles or retires it"; spec/settlement/half.md, "Story: Split any supported amount into its whole half and remainder"; spec/settlement/monthly.md, "Story: Know when a month is due to be paid"; spec/settlement/monthlyExecution.md, "Story: Execute every published month fairly and in a safe order"; spec/settlement/monthlyExecution.md, "Story: Complete a version 2 month only from its journal"; spec/settlement/monthlySettlement.md, "Story: The month and the vault always agree"; spec/settlement/payoutExclusions.md, "Story: Keep the exclusion list prospective"; spec/settlement/referralAccrual.md, "Story: Retain the submitting maintainer's referral choice"; spec/settlement/referralDistributor.md, "Story: Keep owner and poster authority separate"
+import { assert, it } from "@effect/vitest"
+import { historicalRelease } from "../gen/settlement__attesterActivation.effect.vibe"
+import { maxCancelsBetweenPayments, ownerDecisionBindingDelay } from "../gen/settlement__bindingAuthority.effect.vibe"
+import { addPeriods, ordinalPeriod, utcPeriod } from "../gen/settlement__calendar.effect.vibe"
+import { baseAsset, origin } from "../gen/settlement__escrow.effect.vibe"
+import { machine as evmScanMachine, Machine as EvmScanMachine } from "../gen/settlement__evmScan.effect.vibe"
+import { rootKey } from "../gen/settlement__executorJournal.effect.vibe"
+import { half, lawHalfOrder, lawHalfValid } from "../gen/settlement__half.effect.vibe"
+import { lawPayDayFollowsTheCutoffOnADayEveryMonthHas, payDayAt, payDayOfMonth, shortestMonthDays } from "../gen/settlement__monthly.effect.vibe"
+import { receiptSample, treeR1 } from "../gen/settlement__monthlyExecution.effect.vibe"
+import { Machine as MonthlySettlementMachine, initial as monthlySettlementInitial, inv as monthlySettlementInv, machine as monthlySettlementMachine } from "../gen/settlement__monthlySettlement.effect.vibe"
+import { canRevise, excludedIn, initial as exclusionsInitial, openNextPeriod, revise } from "../gen/settlement__payoutExclusions.effect.vibe"
+import { canCapture, capture, initial as accrualInitial, referrerFor } from "../gen/settlement__referralAccrual.effect.vibe"
+import { canDeploy, canPostRoot, canSetPoster, deploy, deposit as depositDistributor, initial as distributorInitial, setPoster } from "../gen/settlement__referralDistributor.effect.vibe"
+import { fromAmount, toAmount } from "../src/kernels/amounts.ts"
+import { automaticCutoffAt, automaticPayDayAt, formatPeriod, isPeriod, periodContaining, periodEndSeconds, periodStartSeconds, shiftPeriod } from "../src/kernels/calendar.ts"
+import { ordinaryFeeBase, ordinaryNetBase } from "../src/kernels/fees.ts"
+import { monthlyExecutionSession } from "../src/jobs/commitments.vibe"
+import { bindingAuthoritySession } from "../src/journal/bindings.vibe"
+import { executorJournalSession } from "../src/keeper/monthly.vibe"
+import { escrowSession } from "../src/monthlySettlement/store.vibe"
+import { activationSession } from "../src/programs/readiness.vibe"
+import { signedIn } from "../src/sender.auth.vibe"
+
+const cleanMint = {
+  mintBytes: 82,
+  mintAuthority: false,
+  freezeAuthority: false,
+  pointerAuthority: false,
+  updateAuthority: false,
+  selfHosted: true,
+  mintExtensions: [] as string[],
+  accountExtensions: [] as string[],
+}
+
+it.effect(`Attester activation releases switches only for activated lanes and refuses disabled networks before reading signer secrets (spec/settlement/attesterActivation.md, "Story: Execute mainnet payouts only on networks whose qualified lane is activated")`, () => effect {
+  const session = try activationSession()
+  const unauthorized = session.send({ type: "observeLedger", activated: 1, ethereumActive: false }, "Contributor") catch () => undefined
+  const blockedRelease = session.send({ type: "releaseSwitches", on: ["Base"] }, "ReleaseWorkflow") catch () => undefined
+  const refusedBeforeSecret = try session.send({ type: "requestSigner", network: "Base", service: "PaymentAttester" }, "ServiceRuntime")
+  try session.send({ type: "observeLedger", activated: 2, ethereumActive: false }, "LedgerReader")
+  try session.send({ type: "observeHistoricalRelease", evidence: historicalRelease }, "LedgerReader")
+  const solanaUnready = session.send({ type: "releaseSwitches", on: ["Base", "Solana"] }, "ReleaseWorkflow") catch () => undefined
+  try session.send({ type: "observeSolanaCheck", check: "RecoveryRpc" }, "SolanaEvidenceReader")
+  try session.send({ type: "observeSolanaCheck", check: "FirstRegisteredVault" }, "SolanaEvidenceReader")
+  try session.send({ type: "observeSolanaCheck", check: "ReadinessChecks" }, "SolanaEvidenceReader")
+  try session.send({ type: "releaseSwitches", on: ["Base", "Solana"] }, "ReleaseWorkflow")
+  const signed = try session.send({ type: "requestSigner", network: "Base", service: "PaymentAttester" }, "ServiceRuntime")
+  try Effect.sync(() => {
+    assert.equal(unauthorized, undefined)
+    assert.equal(blockedRelease, undefined)
+    assert.equal(solanaUnready, undefined)
+    assert.equal(refusedBeforeSecret.refusals, 1)
+    assert.equal(refusedBeforeSecret.reads.length, 0)
+    assert.equal(signed.reads.length, 1)
+    assert.deepEqual(signed.reads[0], { network: "Base", service: "PaymentAttester" })
+  })
+})
+
+it.effect(`Identity authority rotates without the attester's cooperation on EVM and Solana (spec/settlement/bindingAuthority.md, "Story: Rotate the identity authority without the attester's cooperation")`, () => effect {
+  const evm = try bindingAuthoritySession()
+  try evm.send({ type: "deploy", chain: "EvmChain", delay: 0, rotation: 0 }, signedIn("owner"))
+  const attesterAttempt = evm.send({ type: "proposeRotation", nextAuthority: "attester2" }, signedIn("attester")) catch () => undefined
+  try evm.send({ type: "proposeRotation", nextAuthority: "attester2" }, signedIn("registrar"))
+  const rotatedEvm = try evm.send({ type: "executeRotation" }, signedIn("anyone"))
+  const oldAuthorityBind = evm.send({ type: "bind", request: { actor: 7, destination: "wallet7", expectedVersion: 0, claimDigest: "c1", expiresAt: rotatedEvm.clock + 60, walletSigner: "wallet7" } }, signedIn("attester")) catch () => undefined
+  const newAuthorityBind = try evm.send({ type: "bind", request: { actor: 7, destination: "wallet7", expectedVersion: 0, claimDigest: "c1", expiresAt: rotatedEvm.clock + 60, walletSigner: "wallet7" } }, signedIn("attester2"))
+
+  const solana = try bindingAuthoritySession()
+  try solana.send({ type: "deploy", chain: "SolanaChain", delay: 600, rotation: 3600 }, signedIn("owner"))
+  try solana.send({ type: "proposeRotation", nextAuthority: "attester2" }, signedIn("owner"))
+  const unconfirmedExec = solana.send({ type: "executeRotation" }, signedIn("anyone")) catch () => undefined
+  try solana.send({ type: "confirmRotation" }, signedIn("rotation"))
+  const earlyExec = solana.send({ type: "executeRotation" }, signedIn("anyone")) catch () => undefined
+  const currentSolana = try solana.get()
+  try solana.send({ type: "observeTime", now: currentSolana.authority.effectiveAt }, signedIn("clock"))
+  const rotatedSolana = try solana.send({ type: "executeRotation" }, signedIn("anyone"))
+  try Effect.sync(() => {
+    assert.equal(attesterAttempt, undefined)
+    assert.equal(oldAuthorityBind, undefined)
+    assert.equal(rotatedEvm.authority.current, "attester2")
+    assert.equal(newAuthorityBind.actors[0]?.current.version, 1)
+    assert.equal(unconfirmedExec, undefined)
+    assert.equal(earlyExec, undefined)
+    assert.equal(rotatedSolana.authority.current, "attester2")
+  })
+})
+
+it.effect(`Binding authority guarantees monotonic versions, retained history, bounded cancellations and zero-delay acceptance (spec/settlement/bindingAuthority.md, "Story: State the guarantees and the accepted risk")`, () => effect {
+  const zeroDelay = try bindingAuthoritySession()
+  try zeroDelay.send({ type: "deploy", chain: "EvmChain", delay: ownerDecisionBindingDelay, rotation: 0 }, signedIn("owner"))
+  const bound = try zeroDelay.send({ type: "bind", request: { actor: 5, destination: "w1", expectedVersion: 0, claimDigest: "d1", expiresAt: 1796342500, walletSigner: "w1" } }, signedIn("attester"))
+  const cancelAtZeroDelay = zeroDelay.send({ type: "cancel", actor: 5, expectedVersion: 1, named: 0 }, signedIn("owner")) catch () => undefined
+  const delayed = try bindingAuthoritySession()
+  try delayed.send({ type: "deploy", chain: "EvmChain", delay: 3600, rotation: 0 }, signedIn("owner"))
+  for (let version = 0; version < maxCancelsBetweenPayments; version++) {
+    try delayed.send({ type: "bind", request: { actor: 5, destination: `w${version + 1}`, expectedVersion: version, claimDigest: `d${version + 1}`, expiresAt: 1796349999, walletSigner: `w${version + 1}` } }, signedIn("attester"))
+    try delayed.send({ type: "cancel", actor: 5, expectedVersion: version + 1, named: 0 }, signedIn("owner"))
+  }
+  const fourth = try delayed.send({ type: "bind", request: { actor: 5, destination: "w4", expectedVersion: 3, claimDigest: "d4", expiresAt: 1796349999, walletSigner: "w4" } }, signedIn("attester"))
+  const fourthCancel = delayed.send({ type: "cancel", actor: 5, expectedVersion: 4, named: 0 }, signedIn("owner")) catch () => undefined
+  try Effect.sync(() => {
+    assert.equal(ownerDecisionBindingDelay, 0)
+    assert.equal(bound.actors[0]?.current.version, 1)
+    assert.equal(cancelAtZeroDelay, undefined)
+    assert.equal(fourth.history.length, 4)
+    assert.equal(fourthCancel, undefined)
+  })
+})
+
+it.effect(`UTC calendar maps every instant to its exact month across month, year and leap-day boundaries (spec/settlement/calendar.md, "Story: Name the month of an instant")`, () => effect {
+  const octEnd = Date.parse("2026-10-31T23:59:59.000Z") / 1000
+  const novStart = Date.parse("2026-11-01T00:00:00.000Z") / 1000
+  const leapDay = Date.parse("2028-02-29T12:00:00.000Z") / 1000
+  const oct = try Effect.try(() => periodContaining(octEnd))
+  const nov = try Effect.try(() => periodContaining(novStart))
+  const febLeap = try Effect.try(() => periodContaining(leapDay))
+  try Effect.sync(() => {
+    assert.equal(oct, 202610)
+    assert.equal(nov, 202611)
+    assert.equal(febLeap, 202802)
+    assert.equal(utcPeriod(octEnd), 202610)
+    assert.equal(utcPeriod(novStart), 202611)
+    assert.equal(utcPeriod(leapDay), 202802)
+    assert.equal(periodEndSeconds(oct), periodStartSeconds(nov))
+    assert.equal(formatPeriod(febLeap), "2028-02")
+  })
+})
+
+it.effect(`Month arithmetic counts whole ordinal months across year boundaries (spec/settlement/calendar.md, "Story: Count whole months")`, () => effect {
+  const dec: number = 202612
+  const jan: number = 202601
+  if (!isPeriod(dec) || !isPeriod(jan)) return try die(new Error("invalid period"))
+  const decPlusTwo = try Effect.try(() => shiftPeriod(dec, 2))
+  const janMinusOne = try Effect.try(() => shiftPeriod(jan, -1))
+  const decRoundTrip = try Effect.try(() => shiftPeriod(shiftPeriod(dec, 14), -14))
+  try Effect.sync(() => {
+    assert.equal(decPlusTwo, 202702)
+    assert.equal(addPeriods(dec, 2), 202702)
+    assert.equal(janMinusOne, 202512)
+    assert.equal(addPeriods(jan, -1), 202512)
+    assert.equal(ordinalPeriod(202702) - ordinalPeriod(202612), 2)
+    assert.equal(decRoundTrip, dec)
+  })
+})
+
+it.effect(`Escrow commits each award once from free funds without double reservation (spec/settlement/escrow.md, "Story: Commit awards without double reservation")`, () => effect {
+  const vault = try escrowSession()
+  const ev = (block: number, index: number, time: number) => ({ block, index, time, transaction: `tx-${block}-${index}` })
+  try vault.send({ type: "deploy", asset: baseAsset, mint: cleanMint, purpose: "OrdinaryPurpose", delay: 0, cap: [100], turnOn: true }, signedIn("owner"))
+  try vault.send({ type: "deposit", funds: { vault: "vault", network: "Base", token: "usdc", amount: [200] }, ev: ev(1, 0, origin.time + 1) }, signedIn("depositor"))
+  const source = { origin: "eliza", period: 202611, actor: 11 }
+  const committed = try vault.send({ type: "commitAward", source, actor: 11, gross: [100], ev: ev(2, 0, origin.time + 2) }, signedIn("owner"))
+  const duplicate = vault.send({ type: "commitAward", source, actor: 11, gross: [100], ev: ev(3, 0, origin.time + 3) }, signedIn("owner")) catch () => undefined
+  const overdraft = vault.send({ type: "commitAward", source: { origin: "eliza", period: 202611, actor: 12 }, actor: 12, gross: [150], ev: ev(3, 1, origin.time + 3) }, signedIn("owner")) catch () => undefined
+  try Effect.sync(() => {
+    assert.equal(fromAmount(committed.free), 100n)
+    assert.equal(fromAmount(committed.reserved), 100n)
+    assert.equal(committed.awards.length, 1)
+    assert.equal(duplicate, undefined)
+    assert.equal(overdraft, undefined)
+  })
+})
+
+it.effect(`Escrow conserves every base unit across deposit, award payment, withdrawal and fee claim (spec/settlement/escrow.md, "Story: Every base unit is accounted for")`, () => effect {
+  const vault = try escrowSession()
+  const ev = (block: number, index: number, time: number) => ({ block, index, time, transaction: `tx-${block}-${index}` })
+  const source = { origin: "eliza", period: 202611, actor: 21 }
+  try vault.send({ type: "deploy", asset: baseAsset, mint: cleanMint, purpose: "OrdinaryPurpose", delay: 0, cap: [500], turnOn: true }, signedIn("owner"))
+  try vault.send({ type: "deposit", funds: { vault: "vault", network: "Base", token: "usdc", amount: [250] }, ev: ev(1, 0, origin.time + 1) }, signedIn("depositor"))
+  try vault.send({ type: "commitAward", source, actor: 21, gross: [101], ev: ev(2, 0, origin.time + 2) }, signedIn("owner"))
+  try vault.send({ type: "pay", source, binding: { actor: 21, destination: "wallet21", version: 1 }, ev: ev(3, 0, origin.time + 3) }, signedIn("anyone"))
+  try vault.send({ type: "withdraw", gross: [51], ev: ev(4, 0, origin.time + 4) }, signedIn("owner"))
+  const final = try vault.send({ type: "claimFees", recipient: "fees", ev: ev(5, 0, origin.time + 5) }, signedIn("anyone"))
+  try Effect.sync(() => {
+    const awardFee = ordinaryFeeBase(101n)
+    const withdrawFee = ordinaryFeeBase(51n)
+    assert.equal(fromAmount(final.deposited), 250n)
+    assert.equal(fromAmount(final.paid), 101n)
+    assert.equal(fromAmount(final.paidNet), ordinaryNetBase(101n))
+    assert.equal(fromAmount(final.payoutFees), awardFee)
+    assert.equal(fromAmount(final.grossWithdrawn), 51n)
+    assert.equal(fromAmount(final.withdrawalFees), withdrawFee)
+    assert.equal(fromAmount(final.claimedFees), awardFee + withdrawFee)
+    assert.equal(fromAmount(final.deposited), fromAmount(final.free) + fromAmount(final.reserved) + fromAmount(final.paid) + fromAmount(final.grossWithdrawn))
+  })
+})
+
+it.effect(`EVM scan marks historic coverage as needing audit until verified from deployment origin (spec/settlement/evmScan.md, "Story: Coverage advanced before the chain check needs an audit")`, () => effect {
+  provide evmScanMachine() {
+    const scan = try EvmScanMachine
+    const configured = try scan.send({ type: "configure", chainId: 8453, pageBlocks: 100, origin: 1000, legacyCursor: 1200 })
+    try scan.send({ type: "observeHead", rpcChain: 8453, height: 1500 })
+    const wrongAudit = scan.send({ type: "recordAudit", audit: { fromBlock: 1001, through: 1200, replayed: 1, matched: 1 } }) catch () => undefined
+    const audited = try scan.send({ type: "recordAudit", audit: { fromBlock: 1000, through: 1200, replayed: 2, matched: 2 } })
+    try Effect.sync(() => {
+      assert.equal(configured.coverage, "NeedsAudit")
+      assert.equal(configured.unverifiedThrough, 1200)
+      assert.equal(wrongAudit, undefined)
+      assert.equal(audited.coverage, "Audited")
+      assert.equal(audited.cursor, 1200)
+    })
+  }
+})
+
+it.effect(`Executor journal keeps one exact-byte attempt per step until finalized evidence retires or settles it (spec/settlement/executorJournal.md, "Story: Keep one exact-byte attempt per monthly step until finalized evidence settles or retires it")`, () => effect {
+  const journal = try executorJournalSession()
+  const key = rootKey(202611, "V2Root")
+  try journal.send({ type: "sendNew", journalKey: key, root: "r1", total: [10], count: 2, delivered: true })
+  const competing = journal.send({ type: "sendNew", journalKey: key, root: "r1", total: [10], count: 2, delivered: true }) catch () => undefined
+  try journal.send({ type: "rebroadcast", journalKey: key, delivered: true })
+  try journal.send({ type: "observeFinalized", nonce: 1, height: 50, time: 1796342400 })
+  try journal.send({ type: "observeReceipt", nonce: 0, succeeded: false })
+  try journal.send({ type: "retire", journalKey: key })
+  try journal.send({ type: "sendNew", journalKey: key, root: "r1", total: [10], count: 2, delivered: true })
+  try journal.send({ type: "observeFinalized", nonce: 2, height: 55, time: 1796342500 })
+  try journal.send({ type: "observeReceipt", nonce: 1, succeeded: true })
+  const settled = try journal.send({ type: "settleStep", journalKey: key })
+  try Effect.sync(() => {
+    assert.equal(competing, undefined)
+    assert.equal(settled.admissions.length, 1)
+    assert.equal(settled.entries.filter((entry) => entry.phase === "Live").length, 0)
+    assert.equal(settled.entries.filter((entry) => entry.phase === "Retired").length, 1)
+    assert.equal(settled.entries.filter((entry) => entry.phase === "Settled").length, 1)
+  })
+})
+
+it.effect(`Half splits every supported amount into its exact whole half and 0/1 remainder (spec/settlement/half.md, "Story: Split any supported amount into its whole half and remainder")`, () => effect {
+  const samples = [0n, 1n, 2n, 999n, 1000n, 1001n, 12345678901234567890123456789n]
+  const pairs = try Effect.try(() => samples.map((value) => {
+    const limbs = toAmount(value)
+    const split = half(limbs)
+    return { value, limbs, split, reconstructed: fromAmount(split.quotient) * 2n + (split.remainder === 1 ? 1n : 0n) }
+  }))
+  const a999 = try Effect.try(() => toAmount(999n))
+  const a1000 = try Effect.try(() => toAmount(1000n))
+  try Effect.sync(() => {
+    for (const pair of pairs) {
+      assert.equal(lawHalfValid(pair.limbs), true)
+      assert.equal(pair.split.remainder === 0 || pair.split.remainder === 1, true)
+      assert.equal(pair.reconstructed, pair.value)
+    }
+    assert.equal(lawHalfOrder(a999, a1000), true)
+  })
+})
+
+it.effect(`Monthly execution schedules published rows fairly in safe order and completes only from finalized evidence (spec/settlement/monthlyExecution.md, "Story: Execute every published month fairly and in a safe order")`, () => effect {
+  const exec = try monthlyExecutionSession()
+  const v1Tree = { ...treeR1, legacyRoot: "" }
+  try exec.send({ type: "publish", key: 1, project: 1, period: 202611, network: 1, vault: 1, runVaultPledged: false, automatic: true, v2: false, solana: true, tree: v1Tree }, signedIn("scheduler"))
+  const unfinalizedComplete = exec.send({ type: "complete", key: 1 }, signedIn("scheduler")) catch () => undefined
+  const runAt = Date.parse("2026-12-05T00:00:00.000Z") / 1000
+  try exec.send({ type: "startRun", now: runAt }, signedIn("scheduler"))
+  try exec.send({ type: "selectRow", key: 1, prerequisite: false }, signedIn("scheduler"))
+  try exec.send({ type: "markAttempt", key: 1, runVaultPledged: false, automatic: true, active: true, restricted: false }, signedIn("scheduler"))
+  try exec.send({ type: "submit", key: 1, sendResult: "Sent", admit: true }, signedIn("scheduler"))
+  const submittedComplete = exec.send({ type: "complete", key: 1 }, signedIn("scheduler")) catch () => undefined
+  const done = try exec.send({ type: "observeFinality", key: 1, landing: "Landed", height: 10 }, signedIn("scheduler"))
+  try Effect.sync(() => {
+    assert.equal(unfinalizedComplete, undefined)
+    assert.equal(submittedComplete, undefined)
+    assert.equal(done.rows[0]?.phase, "Complete")
+  })
+})
+
+it.effect(`Version 2 monthly execution holds a wrong admitted total and ends only on finalized whole release (spec/settlement/monthlyExecution.md, "Story: Complete a version 2 month only from its journal")`, () => effect {
+  const exec = try monthlyExecutionSession()
+  const journal = try executorJournalSession()
+  try exec.send({ type: "publish", key: 1, project: 1, period: 202611, network: 1, vault: 1, runVaultPledged: false, automatic: true, v2: true, solana: false, tree: treeR1 }, signedIn("scheduler"))
+  const rootStep = rootKey(202611, "V2Root")
+  const wrongJournal = try journal.send({ type: "observeOtherCommit", journalKey: rootStep, root: "r1", total: [6], count: 2 })
+  try exec.send({ type: "observeJournal", key: 1, journal: wrongJournal }, signedIn("scheduler"))
+  const held = try exec.send({ type: "observeWrongTotal", key: 1 }, signedIn("scheduler"))
+  const blockedComplete = exec.send({ type: "complete", key: 1 }, signedIn("scheduler")) catch () => undefined
+  const released = try exec.send({ type: "observeReleased", key: 1, receipt: receiptSample }, signedIn("scheduler"))
+  try Effect.sync(() => {
+    assert.equal(held.rows[0]?.phase, "WrongTotal")
+    assert.equal(blockedComplete, undefined)
+    assert.equal(released.rows[0]?.phase, "Released")
+  })
+})
+
+it.effect(`Monthly settlement preserves month and vault agreement across independent chain observations (spec/settlement/monthlySettlement.md, "Story: The month and the vault always agree")`, () => effect {
+  provide monthlySettlementMachine() {
+    const settled = try MonthlySettlementMachine
+    const deployed = try settled.send({ type: "deploy", asset: baseAsset, mint: cleanMint, purpose: "OrdinaryPurpose", delay: 0, cap: [500], turnOn: true }, signedIn("owner"))
+    const funded = try settled.send({ type: "deposit", funds: { vault: "vault", network: "Base", token: "usdc", amount: [500] }, ev: { block: 1, index: 0, time: origin.time + 1, transaction: "tx-1" } }, signedIn("depositor"))
+    try Effect.sync(() => {
+      assert.equal(monthlySettlementInv(monthlySettlementInitial), true)
+      assert.equal(monthlySettlementInv(deployed), true)
+      assert.equal(monthlySettlementInv(funded), true)
+      assert.equal(fromAmount(funded.escrow.free), 500n)
+    })
+  }
+})
+
+it.effect(`Payout exclusions start empty and permit only prospective revisions for future months (spec/settlement/payoutExclusions.md, "Story: Keep the exclusion list prospective")`, () => effect {
+  const futureEntry = [{ actor: 42, relationship: "ProjectOwner" as const, fromPeriod: 202612, untilPeriod: 0 }]
+  const retroactiveEntry = [{ actor: 42, relationship: "ProjectOwner" as const, fromPeriod: 202611, untilPeriod: 0 }]
+  const allowedFuture = canRevise(exclusionsInitial, futureEntry, "owner")
+  const refusedRetroactive = canRevise(exclusionsInitial, retroactiveEntry, "owner")
+  const revised = revise(exclusionsInitial, futureEntry, "owner")
+  const nextMonth = openNextPeriod({ ...revised, now: Date.parse("2026-12-01T00:00:00.000Z") / 1000 })
+  const refusedRemoveActive = canRevise(nextMonth, [], "owner")
+  try Effect.sync(() => {
+    assert.equal(allowedFuture, true)
+    assert.equal(refusedRetroactive, false)
+    assert.equal(excludedIn(revised.entries, 42, 202611), false)
+    assert.equal(excludedIn(revised.entries, 42, 202612), true)
+    assert.equal(refusedRemoveActive, false)
+  })
+})
+
+it.effect(`Referral accrual retains the submitting maintainer's eligible referral choice once (spec/settlement/referralAccrual.md, "Story: Retain the submitting maintainer's referral choice")`, () => effect {
+  const selfRefused = canCapture(accrualInitial, 10, 5, 5, 5, true, false, false)
+  const unsignedRefused = canCapture(accrualInitial, 10, 5, 6, 9, false, false, false)
+  const firstAllowed = canCapture(accrualInitial, 10, 5, 6, 9, true, false, false)
+  const captured = capture(accrualInitial, 10, 5, 6, 9, true, false, false)
+  const overwriteRefused = canCapture(captured, 10, 5, 6, 12, true, false, false)
+  try Effect.sync(() => {
+    assert.equal(selfRefused, false)
+    assert.equal(unsignedRefused, false)
+    assert.equal(firstAllowed, true)
+    assert.equal(referrerFor(captured, 10), 9)
+    assert.equal(overwriteRefused, false)
+  })
+})
+
+it.effect(`Referral distributor separates owner governance from root poster authority (spec/settlement/referralDistributor.md, "Story: Keep owner and poster authority separate")`, () => effect {
+  const unit = try Effect.try(() => toAmount(1_000_000n))
+  const cap = try Effect.try(() => toAmount(10_000_000n))
+  const total = try Effect.try(() => toAmount(1_000_000n))
+  const sameKeyRefused = canDeploy(distributorInitial, "token", unit, cap, 3600, "owner", "owner", 100)
+  const deployed = depositDistributor(deploy(distributorInitial, "token", unit, cap, 3600, "owner", "poster1", 100), total, "token", 1, true)
+  const ownerCannotPost = canPostRoot(deployed, 0, "root0", total, "owner")
+  const posterCanPost = canPostRoot(deployed, 0, "root0", total, "poster1")
+  const posterCannotRotate = canSetPoster(deployed, "poster2", "poster1")
+  const ownerCanRotate = canSetPoster(deployed, "poster2", "owner")
+  const rotated = setPoster(deployed, "poster2", "owner")
+  const oldPosterRefused = canPostRoot(rotated, 0, "root0", total, "poster1")
+  const newPosterAllowed = canPostRoot(rotated, 0, "root0", total, "poster2")
+  try Effect.sync(() => {
+    assert.equal(sameKeyRefused, false)
+    assert.equal(ownerCannotPost, false)
+    assert.equal(posterCanPost, true)
+    assert.equal(posterCannotRotate, false)
+    assert.equal(ownerCanRotate, true)
+    assert.equal(rotated.poster, "poster2")
+    assert.equal(oldPosterRefused, false)
+    assert.equal(newPosterAllowed, true)
+  })
+})
+
+it.effect(`Every automatic month publishes one fixed pay day after its cutoff on a day every month has (spec/settlement/monthly.md, "Story: Know when a month is due to be paid")`, () => effect {
+  const oct: number = 202610
+  const nov: number = 202611
+  const dec: number = 202612
+  const jan: number = 202701
+  const leapJan: number = 202801
+  if (!isPeriod(oct) || !isPeriod(nov) || !isPeriod(dec) || !isPeriod(jan) || !isPeriod(leapJan)) return try die(new Error("invalid period"))
+  const novCutoff = automaticCutoffAt(nov)
+  const novPayDay = automaticPayDayAt(nov)
+  const decPayDay = automaticPayDayAt(dec)
+  const janPayDay = automaticPayDayAt(jan)
+  try Effect.sync(() => {
+    assert.equal(payDayOfMonth, 10)
+    assert.equal(payDayOfMonth >= 1 && payDayOfMonth <= shortestMonthDays, true)
+    assert.equal(automaticPayDayAt(oct), undefined)
+    assert.equal(novPayDay, Date.parse("2026-12-10T00:00:00.000Z") / 1000)
+    assert.equal(decPayDay, Date.parse("2027-01-10T00:00:00.000Z") / 1000)
+    assert.equal(janPayDay, Date.parse("2027-02-10T00:00:00.000Z") / 1000)
+    assert.equal(novPayDay, payDayAt(nov))
+    assert.equal(novCutoff !== undefined && novPayDay !== undefined && novPayDay > novCutoff, true)
+    for (const value of [nov, dec, jan, leapJan]) {
+      assert.equal(lawPayDayFollowsTheCutoffOnADayEveryMonthHas(value), true)
+    }
+  })
+})

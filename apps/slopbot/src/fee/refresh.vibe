@@ -1,16 +1,18 @@
 // spec/slopbot/submissionFeeGate.md, "An ask that stops applying is taken back and its unpaid item removed"; spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"; spec/slopbot/submissionFeeGate.md, "A withdrawn payment asks again"; spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes"
 import { isoAt } from "@repo/platform/clock"
 import type { SubmissionFeeItem } from "@repo/ports/slopbot"
+import { feeSettingAbsent } from "../../gen/backend__submissionFeeSettings.effect.vibe"
 import { type FeeFacts, type FeeGate, type PullFacts, askInFlight, askStands, closedUndecided, feeLive, keepMarkedOf, recheckSeconds, settingOn, settlementFor } from "../../gen/slopbot__submissionFeeGate.effect.vibe"
 import { WebhookSettings } from "../ingress/webhook.vibe"
 import { activeInstallation } from "../installation/store.vibe"
 import type { ReviewJob, SubmissionFeeJob } from "../jobs/job.vibe"
+import { gateOnlyProjectId, observeGateOnly } from "../marketplace/store.vibe"
 import { addLabels, removeLabel } from "../publish/labels.vibe"
 import { scopeAllows } from "../publish/scope.vibe"
 import { observe } from "../scope/facts.vibe"
 import { type CommentFacts, type FeeOutcomeNote, feeNeededComment, feePaidComment } from "./comments.ts"
-import { type FeePullRead, type FeeTarget, feePullOf, publishedWays, readFeePull, releaseFee, scopedOf, stepped, storedFeeSetting, waysAt, writeFeeComment } from "./gate.vibe"
-import { itemByPull, setDueOutcome, slopbotCloseAppeal } from "./items.vibe"
+import { type FeePullRead, type FeeTarget, addGateOnlyLabels, feePullOf, publishedWays, readFeePull, readGateOnlyRepository, releaseFee, releaseGateOnlyFee, removeGateOnlyLabel, scopedOf, stepped, storedFeeSetting, waysAt, writeFeeComment } from "./gate.vibe"
+import { itemByPull, reopenKeptOnMerge, setDueOutcome, slopbotCloseAppeal } from "./items.vibe"
 import { type GateRow, SubmissionFeeMode, askLeaseMillis, claimCheck, feeNeededLabel, feeNeededReason, feePaidLabel, gateModel, gateRow, keepGate, secondsOf } from "./store.vibe"
 import { ensureKeepLabel, wantedLink } from "./wanted.vibe"
 
@@ -27,6 +29,7 @@ interface Checked {
   readonly model: FeeGate
   readonly facts: FeeFacts
   readonly pull: PullFacts
+  readonly gateOnly: boolean
   readonly nowMillis: number
   readonly at: string
 }
@@ -56,16 +59,22 @@ effect function commentFactsOf(checked: Checked) {
 }
 
 effect function released(checked: Checked) {
-  const { target, gate, model, facts, pull, at } = checked
-  try releaseFee(target, gate, model, "setting-off", at, (commentId) => ({ type: "releaseChecked", facts, pull, commentId }))
-  return done("submission fee released: setting off", reviewable(pull))
+  const { target, gate, model, facts, pull, at, gateOnly } = checked
+  if (gateOnly) try releaseGateOnlyFee(target, gate, model, "setting-off", at, (commentId) => ({ type: "releaseChecked", facts, pull, commentId }))
+  else try releaseFee(target, gate, model, "setting-off", at, (commentId) => ({ type: "releaseChecked", facts, pull, commentId }))
+  return done("submission fee released: setting off", !gateOnly && reviewable(pull))
 }
 
 effect function askedAgain(checked: Checked) {
-  const { target, gate, model, facts, pull, at } = checked
+  const { target, gate, model, facts, pull, at, gateOnly } = checked
   if (pull.contributorScope) {
-    try removeLabel(scopedOf(target), feePaidLabel)
-    if (pull.open) try addLabels(scopedOf(target), [feeNeededLabel])
+    if (gateOnly) {
+      try removeGateOnlyLabel(target.pull, feePaidLabel)
+      if (pull.open) try addGateOnlyLabels(target.pull, [feeNeededLabel])
+    } else {
+      try removeLabel(scopedOf(target), feePaidLabel)
+      if (pull.open) try addLabels(scopedOf(target), [feeNeededLabel])
+    }
   }
   const commentFacts = try commentFactsOf(checked)
   const commentId = try writeFeeComment(target, gate.comment_id, try orDie(Effect.try(() => feeNeededComment(commentFacts))))
@@ -90,8 +99,8 @@ function outcomeNoteOf(settlement: string, paidAt: number, pull: PullFacts): Fee
 }
 
 effect function linkedPull(checked: Checked) {
-  const { job, target, pull } = checked
-  if (pull.open || pull.merged) return pull
+  const { job, target, pull, gateOnly } = checked
+  if (pull.open || pull.merged || gateOnly) return pull
   const appeal = try slopbotCloseAppeal(job.repositoryId, target.itemNodeId)
   const wanted = try wantedLink(job, target.projectId, pull.keepMarked)
   if (wanted.invited === "InvitedWork") try ensureKeepLabel(target)
@@ -99,7 +108,7 @@ effect function linkedPull(checked: Checked) {
 }
 
 effect function paid(checked: Checked) {
-  const { target, gate, item, model, facts, at } = checked
+  const { target, gate, item, model, facts, at, gateOnly } = checked
   let pull: PullFacts = checked.pull
   const comment = try commentFactsOf(checked)
   const paidFacts = { ...comment, paidNetwork: item.paidNetwork, paidDepositId: item.paidDepositId }
@@ -107,15 +116,28 @@ effect function paid(checked: Checked) {
   let review = false
   if (gate.state !== "paid") {
     if (pull.contributorScope) {
-      try removeLabel(scopedOf(target), feeNeededLabel)
-      try addLabels(scopedOf(target), [feePaidLabel])
+      if (gateOnly) {
+        try removeGateOnlyLabel(target.pull, feeNeededLabel)
+        try addGateOnlyLabels(target.pull, [feePaidLabel])
+      } else {
+        try removeLabel(scopedOf(target), feeNeededLabel)
+        try addLabels(scopedOf(target), [feePaidLabel])
+      }
     }
     commentId = try writeFeeComment(target, gate.comment_id, feePaidComment({ ...paidFacts, outcome: null }))
-    review = reviewable(pull)
+    review = !gateOnly && reviewable(pull)
   }
   let reason: string = item.outcome ?? "fee-paid"
   let nextCheckAt: string | null = null
-  if (item.outcome === null) {
+  let outcome = item.outcome
+  let sendRecorded = false
+  if (outcome === "kept_due" && pull.merged) {
+    const reopened = try reopenKeptOnMerge(feePullOf(target.pull), at)
+    sendRecorded = !reopened
+    if (reopened) outcome = null
+  }
+  if (outcome === "kept_due") nextCheckAt = try isoAt(checked.nowMillis + recheckSeconds * 1000)
+  if (outcome === null) {
     pull = try linkedPull(checked)
     const decided = settlementFor(model.feeItem.paidAt, pull, model.now)
     const note = outcomeNoteOf(decided.settlement, model.feeItem.paidAt, pull)
@@ -128,7 +150,7 @@ effect function paid(checked: Checked) {
       commentId = try writeFeeComment(target, commentId, feePaidComment({ ...paidFacts, outcome: note }))
     }
   }
-  try stepped(model, { type: "refreshPaid", facts, pull, commentId: commentId ?? 0 })
+  try stepped(model, { type: "refreshPaid", facts, pull, commentId: commentId ?? 0, sendRecorded })
   try keepGate(target.pull, { state: "paid", reason, commentId, nextCheckAt }, at)
   return done(gate.state === "paid" ? `submission fee: ${reason}` : "submission fee paid", review)
 }
@@ -159,13 +181,23 @@ export effect function refreshSubmissionFee(job: SubmissionFeeJob) {
   const read = try readFeePull(job)
   if (read === undefined) return try unreachable(job, gate, item, nowMillis, "pull request not readable")
   const { appUserId } = try WebhookSettings
-  const contributorScope = scopeAllows(try observe(job), item.projectId, "contributor")
+  const gateOnly = item.projectId === gateOnlyProjectId(job.repositoryId)
+  let contributorScope: boolean
+  let feeSetting: FeeFacts["feeSetting"]
+  if (gateOnly) {
+    const { readable, visibility } = try readGateOnlyRepository(job)
+    const observed = try observeGateOnly(job, job.installationId, visibility, readable)
+    contributorScope = observed.scope === "ScopeGateOnly"
+    feeSetting = observed.requiresDeposit ? observed.feeSetting : feeSettingAbsent
+  } else {
+    contributorScope = scopeAllows(try observe(job), item.projectId, "contributor")
+    feeSetting = try storedFeeSetting(item.projectId)
+  }
   const pull = pullFactsOf(read, contributorScope)
-  const feeSetting = try storedFeeSetting(item.projectId)
   const facts: FeeFacts = { mode, contractPublished: true, feeSetting, settingSince: 0, openedAt: 0, exemption: "ExemptionUnknown", mayAsk: false }
   const model = gateModel(gate, item, nowMillis)
   const target: FeeTarget = { pull: job, projectId: item.projectId, itemNodeId: read.node_id ?? "", appUser: Number(appUserId) }
-  const checked: Checked = { job, target, gate, item, model, facts, pull, nowMillis, at }
+  const checked: Checked = { job, target, gate, item, model, facts, pull, gateOnly, nowMillis, at }
   if (!feeLive(facts)) return done("submission fee is not live")
   if (item.paidAt === null) return try unpaid(checked)
   if (askInFlight(model)) return try deferred(checked)

@@ -188,3 +188,27 @@ pure val otherValues = Set({ ...signedRegistrant, login: "bob" }, { ...signedReg
   { ...signedRegistrant, login: "bob", address: "0xe" }, signedRegistrant)
 pure val totalValues = Set(0, 1, 49, 50, 51)
 ```
+
+### A funders read that names a listed deposit continues the list after it
+
+`GET /api/v1/payments/projects/:id/deposits?before=<id>` takes the `id` of a
+deposit the project's list holds (`network:transaction:eventIndex`, as every
+read returns it) and answers the at most `fundersPage` deposits that follow
+it in the same order, with the same count of every recorded deposit, so a
+reader can walk the whole record by passing each page's last `id`. A deposit
+recorded meanwhile with a later block time comes before the cursor and never
+shifts or repeats a later page. Any other query parameter, an `id` that is
+not written `network:transaction:eventIndex`, and an `id` the project's list
+does not hold are refused as an invalid cursor. Sources:
+`apps/settlement/src/public/deposits.vibe` and `routes.vibe`.
+
+```quint
+type FundersWalk = { found: bool, page: List[str] }
+pure def validFundersCursor(listed: List[str], before: str): bool = before == "" or listed.includes(before)
+pure def fundersAfter(listed: List[str], before: str): List[str] =
+  val walk = listed.foldl({ found: before == "", page: List() }, (w, id) =>
+    if (not(w.found)) { ...w, found: id == before }
+    else if (w.page.length() < fundersPage) { ...w, page: w.page.append(id) }
+    else w)
+  walk.page
+```

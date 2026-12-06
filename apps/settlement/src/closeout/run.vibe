@@ -9,8 +9,8 @@ import { closeoutLedger, currentPointsBatch, protectedScope } from "@repo/points
 import type { PointWeight } from "@repo/ports/points"
 import type { WorkRow } from "../../gen/settlement__payoutExclusions.ts"
 import { type Event, type Monthly, apply } from "../../gen/settlement__monthly.effect.vibe"
-import type { Packet } from "../../gen/settlement__asiNovemberCloseout.ts"
-import { closeoutGross } from "../../gen/settlement__asiNovemberCloseout.effect.vibe"
+import type { Closeout, Packet } from "../../gen/settlement__asiNovemberCloseout.ts"
+import { closeoutGross, initial as closeoutInitial, machineOver as closeoutMachineOver } from "../../gen/settlement__asiNovemberCloseout.effect.vibe"
 import { fromAmount } from "../kernels/amounts.ts"
 import { formatPeriod, periodStartSeconds } from "../kernels/calendar.ts"
 import { type CurrentRevision, type MonthKey, MonthlyFacts, actorClear, amountOf, awardSource, proposalWrites, readRows, stateOf, unproposed } from "../monthly/store.vibe"
@@ -262,4 +262,9 @@ export effect function verifyCurrentOwner(manifestText: string, reviewerGithubId
   checkCurrentOwner(manifestText, reviewerGithubId) catch effect (error) => {
     throw refusal(error.message)
   }
+}
+
+export effect function closeoutSession(start: Closeout = closeoutInitial) {
+  const held = try Ref.make<Closeout>(start)
+  return try closeoutMachineOver(() => Ref.get(held), (next) => Ref.set(held, next))
 }

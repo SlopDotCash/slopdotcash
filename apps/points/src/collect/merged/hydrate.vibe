@@ -1,4 +1,4 @@
-// spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"; spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together"; spec/points/reviews.md, "A pull request closed by its own author credits no review"
+// spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"; spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together"; spec/points/reviews.md, "A pull request closed by its own author credits no review"; spec/points/authorship.md, "A branch its merger rewrote keeps the pull request author's credit"
 import { OpenSetChanged } from "../../census/collect.vibe"
 import { currentHeadReviewDecision } from "../../census/reviews.vibe"
 import { Graphql, detailBatchSize, executeNodeBatch, reviewDetailBatchSize } from "../../ingestion/graphql.vibe"
@@ -30,6 +30,8 @@ export interface PullRequestRecord {
   readonly mergedAt: string | null
   readonly closedAt: string | null
   readonly closedBy?: Actor | null
+  readonly mergedBy?: Actor | null
+  readonly forcePushedBy?: ReadonlyArray<Actor>
   readonly headRefOid: string
   readonly isDraft: boolean
   readonly reviewDecision: string | null
@@ -47,7 +49,7 @@ export interface PullRequestRecord {
   readonly commitCount: number
 }
 
-export type ReviewRecord = Pick<PullRequestRecord, "id" | "number" | "title" | "url" | "body" | "createdAt" | "updatedAt" | "lastEditedAt" | "editor" | "mergedAt" | "headRefOid" | "author" | "comments" | "reviews">
+export type ReviewRecord = Pick<PullRequestRecord, "id" | "number" | "title" | "url" | "body" | "createdAt" | "updatedAt" | "lastEditedAt" | "editor" | "mergedAt" | "mergedBy" | "forcePushedBy" | "headRefOid" | "author" | "comments" | "reviews"> & { readonly closedAt?: string | null }
 
 export interface ClosingPullRequest {
   readonly id: string
@@ -126,6 +128,8 @@ schema PullRequestNode {
   readonly reviews: ReviewConnection
   readonly files: FileConnection | null
   readonly closedEvents?: { readonly nodes: ReadonlyArray<{ readonly actor?: ActorNode | null } | null> }
+  readonly mergedBy?: ActorNode | null
+  readonly forcePushes?: { readonly nodes: ReadonlyArray<{ readonly actor?: ActorNode | null } | null> }
   readonly closingIssuesReferences: IdConnection
 }
 
@@ -142,10 +146,13 @@ schema ReviewedPullNode {
   readonly lastEditedAt: string | null
   readonly editor: ActorNode | null
   readonly mergedAt: string | null
+  readonly closedAt?: string | null
   readonly headRefOid: string
   readonly author: ActorNode | null
   readonly comments: CommentConnection
   readonly reviews: ReviewConnection
+  readonly mergedBy?: ActorNode | null
+  readonly forcePushes?: { readonly nodes: ReadonlyArray<{ readonly actor?: ActorNode | null } | null> }
 }
 
 schema IssueNode {
@@ -236,6 +243,16 @@ effect function completeText<T extends PendingText>(pull: T, comments: PageState
   return pull
 }
 
+effect function mergeActors(node: { readonly mergedBy?: ActorNode | null; readonly forcePushes?: { readonly nodes: ReadonlyArray<{ readonly actor?: ActorNode | null } | null> } }, path: string) {
+  if (node.mergedBy === undefined || node.forcePushes === undefined) return {}
+  const forcePushedBy: Actor[] = []
+  for (const [index, event] of node.forcePushes.nodes.entries()) {
+    const actor = try actorOf(event?.actor ?? null, `${path}.forcePushes.nodes[${index}].actor`)
+    if (actor !== null) forcePushedBy.push(actor)
+  }
+  return { mergedBy: try actorOf(node.mergedBy, `${path}.mergedBy`), forcePushedBy }
+}
+
 effect function parsedPull(node: PullRequestNode, path: string) {
   const comments = try commentsOf(node.comments, `${path}.comments`, node.id)
   const reviews = try reviewsOf(node.reviews, `${path}.reviews`)
@@ -265,6 +282,7 @@ effect function parsedPull(node: PullRequestNode, path: string) {
       mergedAt: node.mergedAt,
       closedAt: node.closedAt ?? null,
       closedBy: try actorOf(node.closedEvents?.nodes.at(-1)?.actor ?? null, `${path}.closedEvents`),
+      ...(try mergeActors(node, path)),
       isDraft: node.isDraft,
       headRefOid,
       activeReviewRequestCount: node.reviewRequests.totalCount,
@@ -425,7 +443,7 @@ export effect function hydrateReviewedPullRequests(references: ReadonlyArray<Nod
       const reviews = try reviewsOf(node.reviews, `${path}.reviews`)
       const headRefOid = try commitSha(node.headRefOid, `${path}.headRefOid`)
       const author = try actorOf(node.author, `${path}.author`)
-      const record = { id: node.id, number: node.number, title: node.title, url: node.url, body: node.body, createdAt: node.createdAt, updatedAt: node.updatedAt, lastEditedAt: node.lastEditedAt, editor: try actorOf(node.editor, `${path}.editor`), mergedAt: node.mergedAt, headRefOid, author }
+      const record = { id: node.id, number: node.number, title: node.title, url: node.url, body: node.body, createdAt: node.createdAt, updatedAt: node.updatedAt, lastEditedAt: node.lastEditedAt, editor: try actorOf(node.editor, `${path}.editor`), mergedAt: node.mergedAt, ...(try mergeActors(node, path)), ...(node.closedAt === undefined ? {} : { closedAt: node.closedAt }), headRefOid, author }
       pending.push(try completeText({ id: node.id, number: node.number, headRefOid, author, comments: [...comments.nodes], reviews: [...reviews.nodes], record }, pageState(comments), pageState(reviews), allReviews ? moreReviewsQuery : moreFormalReviewsQuery))
     }
   }
@@ -461,10 +479,12 @@ effect function completeIssue(node: IssueNode, path: string) {
     for (const reference of references) {
       if (reference.source.__typename !== "Issue" && reference.source.__typename !== "PullRequest") throw new MergedRecordInvalid({ message: `${path}.timelineItems has an unsupported reference source` })
       if (reference.source.__typename === "PullRequest" && reference.source.id === undefined) throw new MergedRecordInvalid({ message: `${path}.timelineItems source.id must be a string` })
+      if (reference.source.__typename === "PullRequest" && reference.source.state === undefined) throw new MergedRecordInvalid({ message: `${path}.timelineItems source.state must be a string` })
+      if (reference.source.__typename === "PullRequest" && reference.isCrossRepository === undefined) throw new MergedRecordInvalid({ message: `${path}.timelineItems isCrossRepository must be a boolean` })
     }
     const unique = try uniqueById(references)
     if (unique.length !== first.totalCount) throw new MergedRecordInvalid({ message: `Issue #${node.number} reference count is incomplete` })
-    referencedPullRequestIds = [...new Set(unique.flatMap((reference) => reference.source.__typename === "PullRequest" && reference.source.id !== undefined ? [reference.source.id] : []))]
+    referencedPullRequestIds = [...new Set(unique.flatMap((reference) => reference.source.__typename === "PullRequest" && reference.source.state === "OPEN" && reference.isCrossRepository === false && reference.source.id !== undefined ? [reference.source.id] : []))]
   }
   let commentsState = pageState(comments)
   while (commentsState.pageInfo.hasNextPage) {

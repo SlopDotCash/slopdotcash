@@ -1,25 +1,27 @@
-// spec/frontend/views.md, "Story: Read a contributor's profile"; spec/frontend/views.md, "A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"
+// spec/frontend/views.md, "Story: Read a contributor's profile"; spec/frontend/views.md, "A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/backend/recruitingOptIn.md, "Story: Request an employer introduction strictly via Slop Inbox"
 import type { PublicMember } from "@repo/backend/client";
 import { journalPenaltyAppliedThirds, type LeaderboardSnapshot } from "@repo/points/client";
 import type { CycleIndex } from "@repo/settlement/client";
-import { Button, cn, DataState, Disclosure, ExternalLink, focusRing, NotFound, shell, Skeleton, Status, target } from "@repo/ui";
+import { Alert, Button, cn, DataState, Disclosure, ExternalLink, Field, focusRing, Input, NotFound, shell, Skeleton, Status, target, Textarea } from "@repo/ui";
 import { profileCard, profileCardHeading, profileCardTitle } from "./ProfileActivity.tsx";
-import { Clock, Info, Wallet as WalletIcon } from "lucide-react";
+import { Clock, Info, Mail, Wallet as WalletIcon } from "lucide-react";
 import { Cause, Effect, Exit, type Fiber, type ManagedRuntime, Stream } from "effect";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { type FormEvent, useMemo, useState, useSyncExternalStore } from "react";
 import type { ReadStatus } from "../../../gen/frontend__requests.ts";
 import { NotFoundHead } from "../../app/notFoundHead.ts";
 import type { PageProps } from "../../app/pages.ts";
+import type { PageRuntime } from "../../app/runtime.vibe";
 import { type ProfileActor, resolveProfileActor } from "../../projections/profile.ts";
 import { findHistoricalProject, findProjectByRepositoryId, Registry, type RegistryBoot } from "../../reads/registry.vibe";
 import type { Tier } from "../../platform/config.vibe";
 import type { MemberLookup } from "../../reads/points.vibe";
+import { readRecruitingProfile, requestRecruitingIntro } from "../account/recruitingApi.vibe";
 import type { Watch } from "../account/useView.ts";
 import type { Shown } from "../home/listing.ts";
 import { useShownRead } from "../projects/hooks.ts";
 import { formatMonth, projectName } from "../projects/index.ts";
 import { loadRead, loadWork, type ProjectReads, type ProjectRuntime, projectReads, projectRuntime, type RepositoryRegistryOf, type ShownRead, type Work } from "../projects/reads.vibe";
-import { messageOf, retryOnce, type Settled, useOnce } from "../../app/hooks.ts";
+import { messageOf, retryOnce, type Settled, useAction, useOnce } from "../../app/hooks.ts";
 import { useBoundaryTime } from "../cycles/boundary.ts";
 import { pointsText } from "../cycles/labels.ts";
 import { useStandingHistory } from "../points/hooks.ts";
@@ -31,9 +33,7 @@ import { type JoinStatus, ProfilePoints } from "./ProfilePoints.tsx";
 import { currentActors, cycleShares, githubIdOf, type MembershipFacts, penaltyLabels, type ProjectTermsOf, shortAddress, type SnapshotStandings, snapshotStandings } from "./profile.ts";
 
 export type ProfilePageProps = PageProps & {
-  /** The repository registry the public snapshot is checked against, from the project registry. */
   repositoryRegistry: RepositoryRegistryOf;
-  /** Every registered project's reward terms, from the project registry. */
   projectTerms: ProjectTermsOf;
 };
 
@@ -293,6 +293,8 @@ function useProfileWork(runtime: ProjectRuntime, repositoryRegistry: RepositoryR
 }
 
 type Board = {
+  runtime: PageRuntime;
+  signedIn: boolean;
   login: string;
   boot: RegistryBoot;
   snapshot: LeaderboardSnapshot;
@@ -406,8 +408,71 @@ function Penalties({ boot, snapshot, applied, actor }: Pick<Board, "boot" | "sna
   );
 }
 
+function RecruitingCard({ runtime, login, signedIn, isOwn }: { runtime: PageRuntime; login: string; signedIn: boolean; isOwn: boolean }) {
+  const read = useOnce(runtime, `recruiting-profile:${login.toLowerCase()}`, () => readRecruitingProfile(login));
+  const [company, setCompany] = useState("");
+  const [roleTitle, setRoleTitle] = useState("");
+  const [message, setMessage] = useState("");
+  const { busy, error, notice, setNotice, act } = useAction(runtime);
+
+  if (read.status !== "done" || !read.value.optedIn) return null;
+  const status = read.value;
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    act(requestRecruitingIntro({ targetLogin: status.login, company, roleTitle, message }), () => {
+      setCompany("");
+      setRoleTitle("");
+      setMessage("");
+      setNotice(`Introduction sent to @${status.login}'s Slop Inbox.`);
+    });
+  };
+
+  return (
+    <section aria-label="Recruiting" className={profileCard}>
+      <div className={profileCardHeading}>
+        <h2 className={profileCardTitle}>Recruiting</h2>
+        <span>Open to introductions via Slop Inbox</span>
+      </div>
+      <div className="mt-4 flex flex-col gap-3">
+        {status.languages.length > 0 ? <p className="text-sm text-foreground">Languages: {status.languages.join(", ")}</p> : null}
+        {status.note !== "" ? <p className="text-sm text-muted-foreground">{status.note}</p> : null}
+        {isOwn ? (
+          <a href="/account#recruiting" className={linkClass}>
+            Manage recruiting opt-in
+          </a>
+        ) : signedIn ? (
+          <Disclosure summary="Request introduction via Slop Inbox">
+            <form className="flex flex-col gap-3 pt-2" onSubmit={submit}>
+              <Field label="Company">
+                <Input value={company} maxLength={100} placeholder="Acme" onChange={(event) => setCompany(event.target.value)} />
+              </Field>
+              <Field label="Role">
+                <Input value={roleTitle} maxLength={100} placeholder="Staff Engineer" onChange={(event) => setRoleTitle(event.target.value)} />
+              </Field>
+              <Field label="Message">
+                <Textarea value={message} maxLength={1000} rows={3} placeholder="Introduce your team and role. Delivered strictly to their Slop Inbox." onChange={(event) => setMessage(event.target.value)} />
+              </Field>
+              {notice ? <p role="status" className="text-sm text-foreground">{notice}</p> : null}
+              {error ? <Alert variant="destructive">{error}</Alert> : null}
+              <Button type="submit" size="sm" className="self-start" loading={busy}>
+                <Mail aria-hidden className="size-4" />
+                Send via Slop Inbox
+              </Button>
+            </form>
+          </Disclosure>
+        ) : (
+          <a href="/login" className={linkClass}>
+            Sign in to request an introduction via Slop Inbox
+          </a>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function Recorded({ board, actor, history, applied, census, own, joined, joinStatus }: { board: Board; actor: ProfileActor; history: Shown<StandingHistory>; applied: ReadonlyMap<string, number> | undefined } & Pick<Parameters<typeof ProfilePoints>[0], "census" | "own" | "joined" | "joinStatus">) {
-  const { login, boot, snapshot, standings, cycles, reads, product, tier, nowMs } = board;
+  const { runtime, signedIn, login, boot, snapshot, standings, cycles, reads, product, tier, nowMs } = board;
   const githubId = githubIdOf(actor);
   const x = useShownRead(reads.x, actor.id);
   const shares = cycleShares(cycles.value?.cycles ?? [], actor.id);
@@ -420,11 +485,13 @@ function Recorded({ board, actor, history, applied, census, own, joined, joinSta
       <Payments board={board} githubId={githubId} shares={shares} cycles={cycles.value !== undefined} />
     );
   const shared = { login, actorId: actor.id, census, history, own, joined, joinStatus, x: product ? x : undefined, payments };
+  const recruiting = <RecruitingCard runtime={runtime} login={actor.login} signedIn={signedIn} isOwn={own !== undefined} />;
   if (!matched && shares.length === 0 && global === undefined) {
     return (
       <main className={pageClass}>
-        <div data-ui-reveal="">
+        <div data-ui-reveal="" className="flex flex-col gap-8">
           <ProfilePoints key={login.toLowerCase()} {...shared} showIdentity notFoundWhenUnrecorded />
+          {recruiting}
         </div>
       </main>
     );
@@ -438,6 +505,7 @@ function Recorded({ board, actor, history, applied, census, own, joined, joinSta
         <ProfilePoints key={login.toLowerCase()} {...shared}>
           <Projects boot={boot} standings={standings} actor={actor} />
         </ProfilePoints>
+        {recruiting}
         <Penalties boot={boot} snapshot={snapshot} applied={applied} actor={actor} />
       </div>
     </main>
@@ -508,7 +576,7 @@ function Sections({ props, section, contributor }: { props: ProfilePageProps; se
   if (bootFailed) return <Unverified login={login} status="Failed" onRetry={retryBoot} />;
   if (!bootLoading && work.status === "failed") return <Unverified login={login} status="Failed" onRetry={retryWork} />;
   if (snapshot !== undefined && actor !== undefined && boot !== undefined && sectionReads.status === "done" && reads.status === "done" && site.status === "done") {
-    const board: Board = { login, boot, snapshot, standings, cycles, section: sectionReads.value, reads: reads.value, product: site.value.product, tier: site.value.tier, nowMs };
+    const board: Board = { runtime: props.runtime, signedIn: me.value !== null && me.value !== undefined, login, boot, snapshot, standings, cycles, section: sectionReads.value, reads: reads.value, product: site.value.product, tier: site.value.tier, nowMs };
     return (
       <>
         {standings === undefined ? <DataState status="Invalid" onRetry={retryWork} className={cn(shell, "mb-1 pt-9")} /> : null}
@@ -537,7 +605,6 @@ function Sections({ props, section, contributor }: { props: ProfilePageProps; se
   );
 }
 
-/** `/contributors/:login`: the contributor once a current record confirms the login, their projects by name, pull requests, payments and penalties. */
 export function ProfilePage(props: ProfilePageProps) {
   return <Sections key={props.route.login.toLowerCase()} props={props} section={projectRuntime(props.runtime)} contributor={contributorRuntime(props.runtime)} />;
 }

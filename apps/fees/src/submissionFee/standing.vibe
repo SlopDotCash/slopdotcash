@@ -4,6 +4,7 @@ import { D1, first, sql } from "@repo/platform/d1"
 import type { FeeDeposit, FinalOutcome } from "@repo/ports/slopbot"
 import { unknownItemGraceMs } from "../../gen/backend__submissionFeeTerms.effect.vibe"
 import { judgedPerRun } from "../../gen/fees__submissionFeeDeposits.effect.vibe"
+import { type StandingState, initial as standingInitial, machineOver as standingMachineOver } from "../../gen/fees__submissionFeeStandingDeposits.effect.vibe"
 import type { SendEntry } from "./chain.vibe"
 import { type DepositRow, stateText } from "./codec.vibe"
 import { type StandingRow, standingDepositCounts, standingResolveAction } from "./standingTerms.ts"
@@ -104,4 +105,9 @@ export effect function planStandingResolutions(network: string) {
     if (!held.has(deposit.depositId)) entries.push({ id: deposit.depositId, refund: action === "refund" })
   }
   return entries.sort((left, right) => left.id - right.id)
+}
+
+export effect function standingDepositModel(start: StandingState = standingInitial) {
+  const held = try Ref.make(start)
+  return try standingMachineOver(() => Ref.get(held), (next) => Ref.set(held, next))
 }

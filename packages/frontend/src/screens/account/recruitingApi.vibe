@@ -1,0 +1,45 @@
+// spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in on account settings"; spec/backend/recruitingOptIn.md, "Story: Request an employer introduction strictly via Slop Inbox"
+import {
+  type RecruitingIntroBody,
+  type RecruitingOptInState,
+  type UpdateRecruitingOptInBody,
+  getRecruitingOptIn,
+  getRecruitingProfile,
+  sendRecruitingIntroduction,
+  updateRecruitingOptIn,
+} from "@repo/backend/client"
+import { call } from "../../platform/api.vibe"
+
+export type { RecruitingIntroBody, RecruitingOptInState, UpdateRecruitingOptInBody }
+
+const limitBytes = 8192
+
+export error RecruitingUiError {
+  readonly message: string
+}
+
+export effect function readRecruitingOptIn() {
+  return call(getRecruitingOptIn, {}, { limitBytes }) catch effect () => {
+    throw new RecruitingUiError({ message: "Recruiting settings could not load. Try again." })
+  }
+}
+
+export effect function saveRecruitingOptIn(body: UpdateRecruitingOptInBody) {
+  return call(updateRecruitingOptIn, { body }, { limitBytes }) catch effect (failure) => {
+    const message = failure._tag === "Refused" && failure.message !== "" ? failure.message : "Could not save recruiting settings. Try again."
+    throw new RecruitingUiError({ message })
+  }
+}
+
+export effect function readRecruitingProfile(login: string) {
+  return call(getRecruitingProfile, { params: { login } }, { limitBytes }) catch effect () => {
+    throw new RecruitingUiError({ message: "Recruiting status unavailable." })
+  }
+}
+
+export effect function requestRecruitingIntro(body: RecruitingIntroBody) {
+  return call(sendRecruitingIntroduction, { body }, { limitBytes }) catch effect (failure) => {
+    const message = failure._tag === "Refused" && failure.message !== "" ? failure.message : "Introduction request could not be sent. Try again."
+    throw new RecruitingUiError({ message })
+  }
+}

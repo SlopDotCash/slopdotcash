@@ -8,15 +8,12 @@ import type { AllocationView } from "./payoutDesk.vibe";
 import { PayoutRow } from "./PayoutRow.tsx";
 
 export type ContributorAllocationRowProps = {
-  /** The signed-in account's row of the published allocation; absent while it is read. */
   view?: AllocationView;
-  /** Reads the published allocation again. */
   onRetry: () => void;
 };
 
 const linkClass = "text-primary underline underline-offset-4 hover:decoration-2";
 
-/** The signed-in account's row of the published contributor token allocation and, while a wallet is awaited, where to add it by the deadline. */
 export function ContributorAllocationRow({ view, onRetry }: ContributorAllocationRowProps) {
   if (view?.tag === "AllocationUnavailable")
     return (

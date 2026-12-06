@@ -1,0 +1,603 @@
+// spec/slopbot/review.md, "Coverage is complete only when the whole compared diff fits in 120,000 characters and under 300 files, and guidance only when every policy file found is within 64 KiB"
+import * as Base64 from "effect/encoding/Base64"
+import { GitHub, type GitHubFailure } from "@repo/platform/github"
+
+export interface VibestackChangedFile {
+  readonly filename: string
+  readonly previousFilename?: string
+  readonly status: string
+  readonly patch?: string
+}
+
+export type VibestackFindingKind =
+  | "tool_owned_edit"
+  | "weakened_rule"
+  | "deleted_test"
+  | "uncited_test"
+  | "stray_markdown"
+
+export interface VibestackFinding {
+  readonly kind: VibestackFindingKind
+  readonly path: string
+  readonly detail: string
+}
+
+export interface VibestackSpecFile {
+  readonly path: string
+  readonly text: string
+  readonly truncated: boolean
+}
+
+export interface VibestackContext {
+  readonly detected: boolean
+  readonly markers: ReadonlyArray<string>
+  readonly specFiles: ReadonlyArray<VibestackSpecFile>
+  readonly findings: ReadonlyArray<VibestackFinding>
+}
+
+export const emptyVibestackContext: VibestackContext = {
+  detected: false,
+  markers: [],
+  specFiles: [],
+  findings: [],
+}
+
+export const maxSpecContextBytes = 49_152
+export const maxSpecFileBytes = 24_576
+export const maxSpecFiles = 6
+
+const contentsLimitBytes = 2 * 1024 * 1024
+const commitSha = /^[0-9a-f]{40}$/u
+const maxCacheEntries = 128
+const maxFindings = 25
+const maxDomains = 6
+
+const lockfileNames: ReadonlySet<string> = new Set([
+  "pnpm-lock.yaml",
+  "package-lock.json",
+  "npm-shrinkwrap.json",
+  "yarn.lock",
+  "bun.lock",
+  "bun.lockb",
+  "cargo.lock",
+  "go.sum",
+  "go.work.sum",
+  "poetry.lock",
+  "uv.lock",
+  "pipfile.lock",
+  "gemfile.lock",
+  "composer.lock",
+  "gradle.lockfile",
+  "packages.lock.json",
+  "mix.lock",
+  "package.resolved",
+  "podfile.lock",
+  "pubspec.lock",
+  "flake.lock",
+  "deno.lock",
+])
+
+const markdownHomes: ReadonlySet<string> = new Set([
+  "spec",
+  "std",
+  "skills",
+  "docs",
+  "prototype",
+  "fixtures",
+  "node_modules",
+])
+
+const standardRootMarkdown: ReadonlySet<string> = new Set([
+  "readme.md",
+  "agents.md",
+  "claude.md",
+  "gemini.md",
+  "contributing.md",
+  "security.md",
+  "spec.md",
+  "license.md",
+  "changelog.md",
+  "code_of_conduct.md",
+])
+
+const testFilePattern = /\.(?:test|spec|contract)\.(?:ts|tsx|vibe|vibex|js|mjs)$/iu
+const ruleDefPattern = /^\s*(?:pure\s+)?(?:def|val)\s+((?:always|step|law|sometimes|leadsTo)[A-Za-z0-9_]*)\b/u
+const quintBlockStartPattern = /^\s*(?:(?:pure\s+)?(?:def|val)|action|type|var|const|import|module|```)/u
+const contractDirectivePattern = /^\s*\/\/@\s*(?:requires|ensures|invariant)\b/u
+const testCasePattern = /\b(?:it|test)(?:\.(?:effect|live|only|skip))?\s*\(|\bexport\s+const\s+[A-Za-z0-9_]+\s*=\s*contract\s*\(/u
+const specCitationPattern = /spec\/[A-Za-z0-9_./-]+\.md/u
+
+schema DirectoryEntry {
+  readonly type: string
+  readonly name: string
+  readonly path: string
+}
+
+schema ContentsFile {
+  readonly type: string
+  readonly content?: string
+  readonly encoding?: string
+}
+
+const DirectoryListing = Schema.Array(DirectoryEntry)
+
+const directoryCache = new Map<string, ReadonlyArray<typeof DirectoryEntry.Type>>()
+const specTextCache = new Map<string, VibestackSpecFile | null>()
+
+const utf8Encoder = new TextEncoder()
+const utf8Decoder = new TextDecoder()
+
+const policyTruncationMarker = "\n\n[... truncated; showing first 48 KiB and last 12 KiB ...]\n\n"
+
+export function decodeUtf8Bounded(bytes: Uint8Array, maxBytes: number): { readonly text: string; readonly truncated: boolean } {
+  if (bytes.length <= maxBytes) return { text: utf8Decoder.decode(bytes), truncated: false }
+  let end = Math.max(0, maxBytes)
+  while (end > 0 && ((bytes[end] ?? 0) & 0xc0) === 0x80) end -= 1
+  return { text: utf8Decoder.decode(bytes.subarray(0, end)), truncated: true }
+}
+
+export function decodeUtf8HeadTail(
+  bytes: Uint8Array,
+  maxBytes: number,
+  headBytes: number,
+  tailBytes: number,
+): { readonly text: string; readonly truncated: boolean } {
+  if (bytes.length <= maxBytes) return { text: utf8Decoder.decode(bytes), truncated: false }
+  const head = decodeUtf8Bounded(bytes, headBytes).text
+  let tailStart = Math.max(0, bytes.length - tailBytes)
+  while (tailStart < bytes.length && ((bytes[tailStart] ?? 0) & 0xc0) === 0x80) tailStart += 1
+  const tail = utf8Decoder.decode(bytes.subarray(tailStart))
+  return { text: `${head}${policyTruncationMarker}${tail}`, truncated: true }
+}
+
+const preservedRulePattern = /^\s*(?:pure\s+def\s+(?:always|step|law|sometimes|leadsTo)[A-Za-z0-9_]*|action\s+[A-Za-z0-9_]+|val\s+(?:always|step|law)[A-Za-z0-9_]*)\b/u
+
+export function excerptSpecText(fullText: string, maxBytes: number): { readonly text: string; readonly truncated: boolean } {
+  const fullBytes = utf8Encoder.encode(fullText)
+  if (fullBytes.length <= maxBytes) return { text: fullText, truncated: false }
+  const headBudget = Math.floor(maxBytes * 0.55)
+  const rawHead = decodeUtf8Bounded(fullBytes, headBudget).text
+  const headBreak = rawHead.lastIndexOf("\n")
+  const head = headBreak > rawHead.length / 2 ? rawHead.slice(0, headBreak) : rawHead
+  const tailLines = fullText.slice(head.length).split("\n")
+  const preserved: string[] = []
+  let keepNextProse = false
+  let continuationBudget = 0
+  for (const line of tailLines) {
+    if (/^###\s+\S/u.test(line)) {
+      preserved.push(line)
+      keepNextProse = true
+      continuationBudget = 0
+      continue
+    }
+    if (preservedRulePattern.test(line)) {
+      preserved.push(line)
+      keepNextProse = false
+      continuationBudget = 2
+      continue
+    }
+    if (continuationBudget > 0 && /^\s{2,}\S/u.test(line)) {
+      preserved.push(line)
+      continuationBudget -= 1
+      continue
+    }
+    continuationBudget = 0
+    if (keepNextProse) {
+      const trimmed = line.trim()
+      if (trimmed.length === 0) continue
+      if (!trimmed.startsWith("```") && !trimmed.startsWith("#")) preserved.push(line)
+      keepNextProse = false
+    }
+  }
+  if (preserved.length > 0) {
+    const marker = "\n\n[... truncated; preserved rule headings and formal rules ...]\n"
+    const remaining = maxBytes - utf8Encoder.encode(head).length - utf8Encoder.encode(marker).length
+    if (remaining > 64) {
+      const joined = preserved.join("\n")
+      const bounded = decodeUtf8Bounded(utf8Encoder.encode(joined), remaining)
+      const tailBreak = bounded.truncated ? bounded.text.lastIndexOf("\n") : -1
+      const excerpt = tailBreak > 0 ? bounded.text.slice(0, tailBreak) : bounded.text
+      return { text: `${head}${marker}${excerpt}`, truncated: true }
+    }
+  }
+  return decodeUtf8Bounded(fullBytes, maxBytes)
+}
+
+export function isNoisyDiffPath(path: string): boolean {
+  const parts = path.split("/")
+  const base = (parts.at(-1) ?? "").toLowerCase()
+  if (lockfileNames.has(base)) return true
+  if (parts.some((part, index) => part === "gen" && !(index === 1 && parts[0] === "vibestack"))) return true
+  if (parts.includes("generated") || /\.generated\.[^/]+$/iu.test(base)) return true
+  return false
+}
+
+export function resolveRepoSymlink(filePath: string, target: string): string | undefined {
+  const trimmed = target.trim()
+  if (trimmed.length === 0 || trimmed.startsWith("/") || trimmed.includes("\\") || trimmed.includes("\0") || /^[A-Za-z]:/u.test(trimmed)) {
+    return undefined
+  }
+  const baseParts = filePath.split("/").slice(0, -1).filter((part) => part.length > 0)
+  const resolved = [...baseParts]
+  for (const segment of trimmed.split("/")) {
+    if (segment === "" || segment === ".") continue
+    if (segment === "..") {
+      if (resolved.length === 0) return undefined
+      resolved.pop()
+      continue
+    }
+    resolved.push(segment)
+  }
+  return resolved.length === 0 ? undefined : resolved.join("/")
+}
+
+export function isToolOwnedPath(path: string): string | undefined {
+  const parts = path.split("/").filter((part) => part.length > 0)
+  if (parts.length === 0) return undefined
+  const genIndex = parts.indexOf("gen")
+  if (genIndex !== -1 && !parts.slice(0, genIndex).includes("fixtures") && !(genIndex === 1 && parts[0] === "vibestack")) {
+    return "gen/ is generated from the spec and must never be hand-edited"
+  }
+  if (parts.includes(".spec-cache")) return ".spec-cache/ is tool-owned cache state"
+  if (parts.includes(".studio")) return ".studio/ is tool-owned Studio state"
+  if (parts.at(-1) === "lock.json" && parts.at(-2) === "spec") return "spec/lock.json is written only by pnpm check or pnpm accept"
+  if (parts.at(-1) === "lemmascript.json") return "lemmascript.json is tool-owned proof configuration"
+  return undefined
+}
+
+export function isStrayNewMarkdown(path: string, status: string): boolean {
+  if (status !== "added" || !/\.mdx?$/iu.test(path)) return false
+  const parts = path.split("/").filter((part) => part.length > 0)
+  if (parts.length === 0) return false
+  if (parts.length === 1) return !standardRootMarkdown.has((parts[0] ?? "").toLowerCase())
+  return !parts.slice(0, -1).some((part) => markdownHomes.has(part.toLowerCase()) || part.startsWith("."))
+}
+
+export function owningSpecDomains(paths: ReadonlyArray<string>): ReadonlyArray<string> {
+  const domains = new Set<string>()
+  for (const path of paths) {
+    const parts = path.split("/").filter((part) => part.length > 0)
+    if ((parts[0] === "apps" || parts[0] === "packages" || parts[0] === "spec" || parts[0] === "src" || parts[0] === "test" || parts[0] === "tests") && parts[1] !== undefined && !parts[1].includes(".")) {
+      domains.add(parts[1])
+    }
+  }
+  return [...domains].sort().slice(0, maxDomains)
+}
+
+export function promptBoundary(seed: string, provided?: string): string {
+  if (provided !== undefined && /^[a-f0-9-]{8,64}$/iu.test(provided)) {
+    return provided.replaceAll("-", "").slice(0, 16).toLowerCase()
+  }
+  let high = 0x811c9dc5
+  let low = 0x9e3779b9
+  for (let index = 0; index < seed.length; index += 1) {
+    const code = seed.charCodeAt(index)
+    high = Math.imul(high ^ code, 0x01000193) >>> 0
+    low = Math.imul(low ^ (code + index), 0x85ebca6b) >>> 0
+  }
+  return `${high.toString(16).padStart(8, "0")}${low.toString(16).padStart(8, "0")}`
+}
+
+export function parseDiffChunksFromItemText(itemText: string): ReadonlyArray<VibestackChangedFile> {
+  const marker = "\n\nDiff:\n"
+  const index = itemText.indexOf(marker)
+  if (index === -1) return []
+  const diffSection = itemText.slice(index + marker.length)
+  const files: VibestackChangedFile[] = []
+  const header = /^--- (.+) \(([a-z]+)\)$/u
+  let current: { filename: string; previousFilename?: string; status: string; lines: string[] } | undefined
+  for (const line of diffSection.split("\n")) {
+    const match = header.exec(line)
+    if (match !== null) {
+      if (current !== undefined) {
+        files.push({
+          filename: current.filename,
+          ...(current.previousFilename === undefined ? {} : { previousFilename: current.previousFilename }),
+          status: current.status,
+          patch: current.lines.join("\n"),
+        })
+      }
+      const rawName = match[1] ?? ""
+      const status = match[2] ?? "modified"
+      const renamed = rawName.split(" -> ")
+      current = renamed.length === 2
+        ? { previousFilename: renamed[0], filename: renamed[1] ?? rawName, status, lines: [] }
+        : { filename: rawName, status, lines: [] }
+      continue
+    }
+    if (current !== undefined) current.lines.push(line)
+  }
+  if (current !== undefined) {
+    files.push({
+      filename: current.filename,
+      ...(current.previousFilename === undefined ? {} : { previousFilename: current.previousFilename }),
+      status: current.status,
+      patch: current.lines.join("\n"),
+    })
+  }
+  return files
+}
+
+function patchLines(patch: string): { readonly added: ReadonlyArray<string>; readonly removed: ReadonlyArray<string> } {
+  const added: string[] = []
+  const removed: string[] = []
+  for (const line of patch.split("\n")) {
+    if (line.startsWith("+") && !line.startsWith("+++")) added.push(line.slice(1))
+    else if (line.startsWith("-") && !line.startsWith("---")) removed.push(line.slice(1))
+  }
+  return { added, removed }
+}
+
+function analyzeSpecRules(patch: string): ReadonlyArray<string> {
+  const removedDefs = new Map<string, string>()
+  const addedDefs = new Map<string, string>()
+  const bodyModified = new Set<string>()
+  let currentRule: string | undefined
+  for (const rawLine of patch.split("\n")) {
+    if (rawLine.startsWith("@@") || rawLine.startsWith("+++") || rawLine.startsWith("---")) {
+      currentRule = undefined
+      continue
+    }
+    const marker = rawLine[0]
+    if (marker !== "+" && marker !== "-" && marker !== " ") continue
+    const content = rawLine.slice(1)
+    const defMatch = ruleDefPattern.exec(content)
+    if (defMatch?.[1] !== undefined) {
+      const name = defMatch[1]
+      const normalized = content.trim()
+      if (marker === "-") removedDefs.set(name, normalized)
+      else if (marker === "+") addedDefs.set(name, normalized)
+      currentRule = name
+      continue
+    }
+    if (content.length > 0 && (/^\S/u.test(content) || quintBlockStartPattern.test(content))) {
+      currentRule = undefined
+      continue
+    }
+    if (currentRule !== undefined && marker === "-" && content.trim().length > 0) {
+      bodyModified.add(currentRule)
+    }
+  }
+  const issues: string[] = []
+  const reported = new Set<string>()
+  for (const [name, removedLine] of removedDefs) {
+    const addedLine = addedDefs.get(name)
+    if (addedLine === undefined) {
+      issues.push(`removed or renamed formal rule ${name}`)
+      reported.add(name)
+    } else if (addedLine !== removedLine) {
+      issues.push(`modified formal rule ${name}`)
+      reported.add(name)
+    }
+  }
+  for (const name of bodyModified) {
+    if (!reported.has(name)) issues.push(`modified body of formal rule ${name}`)
+  }
+  return issues
+}
+
+export function analyzeVibestackDiff(files: ReadonlyArray<VibestackChangedFile>): ReadonlyArray<VibestackFinding> {
+  const findings: VibestackFinding[] = []
+  const push = (finding: VibestackFinding) => {
+    if (findings.length < maxFindings) findings.push(finding)
+  }
+  for (const file of files) {
+    const owned = isToolOwnedPath(file.filename) ?? (file.previousFilename === undefined ? undefined : isToolOwnedPath(file.previousFilename))
+    if (owned !== undefined) push({ kind: "tool_owned_edit", path: file.filename, detail: owned })
+    if (isStrayNewMarkdown(file.filename, file.status)) {
+      push({ kind: "stray_markdown", path: file.filename, detail: "new Markdown document outside spec/, docs/, skills/ or prototype/" })
+    }
+    const isTest = testFilePattern.test(file.filename) && !file.filename.includes("/fixtures/")
+    if (isTest && file.status === "removed") {
+      push({ kind: "deleted_test", path: file.filename, detail: "deleted test or contract file" })
+      continue
+    }
+    if (file.patch === undefined || file.patch.length === 0) continue
+    const { added, removed } = patchLines(file.patch)
+    if (file.filename.startsWith("spec/") && file.filename.endsWith(".md")) {
+      for (const detail of analyzeSpecRules(file.patch)) {
+        push({ kind: "weakened_rule", path: file.filename, detail })
+      }
+      const removedHeadings = removed.filter((line) => /^###\s+\S/u.test(line)).length
+      const addedHeadings = added.filter((line) => /^###\s+\S/u.test(line)).length
+      if (removedHeadings > addedHeadings) {
+        push({ kind: "weakened_rule", path: file.filename, detail: `removed ${removedHeadings - addedHeadings} spec rule heading(s)` })
+      }
+    } else if (/^[^/]+\/.*\.(?:ts|tsx|vibe)$/u.test(file.filename) || file.filename.startsWith("src/")) {
+      const removedDirectives = removed.filter((line) => contractDirectivePattern.test(line)).length
+      const addedDirectives = added.filter((line) => contractDirectivePattern.test(line)).length
+      if (removedDirectives > addedDirectives) {
+        push({ kind: "weakened_rule", path: file.filename, detail: `removed ${removedDirectives - addedDirectives} verified ${"/" + "/@"} contract clause(s)` })
+      }
+    }
+    if (isTest) {
+      const removedCases = removed.filter((line) => testCasePattern.test(line)).length
+      const addedCases = added.filter((line) => testCasePattern.test(line)).length
+      if (removedCases > addedCases) {
+        push({ kind: "deleted_test", path: file.filename, detail: `removed ${removedCases - addedCases} test/contract case(s)` })
+      }
+      if (file.status === "added" && !added.some((line) => specCitationPattern.test(line))) {
+        push({ kind: "uncited_test", path: file.filename, detail: "added test/contract file has no spec/*.md heading citation" })
+      }
+    }
+  }
+  return findings
+}
+
+export function prioritizeSpecCandidates(
+  entries: ReadonlyArray<string>,
+  changedPaths: ReadonlyArray<string>,
+  domain: string,
+): ReadonlyArray<string> {
+  const hints = new Set<string>()
+  for (const path of changedPaths) {
+    for (const part of path.split("/")) {
+      const stem = part.replace(/\.[^.]+$/u, "").toLowerCase()
+      if (stem.length >= 3 && stem !== "src" && stem !== "apps" && stem !== "packages" && stem !== "test" && stem !== "index") {
+        hints.add(stem)
+      }
+    }
+  }
+  const mdFiles = entries.filter((name) => name.endsWith(".md"))
+  const score = (name: string) => {
+    const lower = name.toLowerCase()
+    const stem = lower.replace(/\.md$/u, "")
+    if (lower === "index.md") return 2
+    for (const hint of hints) {
+      if (stem === hint || stem.includes(hint) || hint.includes(stem)) return 0
+    }
+    return 1
+  }
+  return [...mdFiles]
+    .sort((left, right) => score(left) - score(right) || left.localeCompare(right))
+    .map((name) => (domain === "" ? `spec/${name}` : `spec/${domain}/${name}`))
+}
+
+effect function isVibestackPackageJson(text: string) {
+  const parsed = Effect.try(() => ({ value: JSON.parse(text) as unknown })) catch () => undefined
+  const raw = parsed?.value
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return false
+  const pkg = raw as Readonly<Record<string, unknown>>
+  if ("vibestack" in pkg) return true
+  const deps = typeof pkg.dependencies === "object" && pkg.dependencies !== null ? (pkg.dependencies as Readonly<Record<string, unknown>>) : {}
+  const devDeps = typeof pkg.devDependencies === "object" && pkg.devDependencies !== null ? (pkg.devDependencies as Readonly<Record<string, unknown>>) : {}
+  if ("vibestack" in deps || "vibestack" in devDeps) return true
+  const scripts = typeof pkg.scripts === "object" && pkg.scripts !== null ? (pkg.scripts as Readonly<Record<string, unknown>>) : {}
+  return typeof scripts.check === "string" && (scripts.check.includes("vibestack/spec") || /\bspec\s+check\b/u.test(scripts.check))
+}
+
+function lruGet<K, V>(cache: Map<K, V>, key: K): V | undefined {
+  if (!cache.has(key)) return undefined
+  const value = cache.get(key)
+  cache.delete(key)
+  if (value !== undefined) cache.set(key, value)
+  return value
+}
+
+function lruSet<K, V>(cache: Map<K, V>, key: K, value: V) {
+  if (cache.has(key)) cache.delete(key)
+  else if (cache.size >= maxCacheEntries) {
+    const oldest = cache.keys().next().value
+    if (oldest !== undefined) cache.delete(oldest)
+  }
+  cache.set(key, value)
+}
+
+function encodedPath(path: string) {
+  return path.split("/").map(encodeURIComponent).join("/")
+}
+
+effect function listDirectory(repositoryId: number, dirPath: string, ref: string): ReadonlyArray<typeof DirectoryEntry.Type>!GitHubFailure!GitHub {
+  const github = try GitHub
+  const immutable = commitSha.test(ref)
+  const key = `${repositoryId}:${ref}:${dirPath}`
+  if (immutable) {
+    const cached = lruGet(directoryCache, key)
+    if (cached !== undefined) return cached
+  }
+  const suffix = dirPath === "" ? "" : `/${encodedPath(dirPath)}`
+  const path = `/repositories/${repositoryId}/contents${suffix}?ref=${ref}`
+  const raw: unknown = github.json(path, Schema.Unknown, { limitBytes: contentsLimitBytes }) catch effect (error: GitHubFailure) => {
+    if (error._tag === "NotFound") return undefined
+    throw error
+  }
+  const entries = Schema.is(DirectoryListing)(raw) ? raw : []
+  if (immutable) lruSet(directoryCache, key, entries)
+  return entries
+}
+
+effect function readSpecFile(repositoryId: number, path: string, ref: string, maxBytes: number): (VibestackSpecFile | undefined)!GitHubFailure!GitHub {
+  const github = try GitHub
+  const immutable = commitSha.test(ref)
+  const key = `${repositoryId}:${ref}:${path}:${maxBytes}`
+  if (immutable && specTextCache.has(key)) {
+    const cached = specTextCache.get(key)
+    specTextCache.delete(key)
+    if (cached !== undefined) specTextCache.set(key, cached)
+    return cached ?? undefined
+  }
+  const contentsPath = `/repositories/${repositoryId}/contents/${encodedPath(path)}?ref=${ref}`
+  const raw: unknown = github.json(contentsPath, Schema.Unknown, { limitBytes: contentsLimitBytes }) catch effect (error: GitHubFailure) => {
+    if (error._tag === "NotFound") return undefined
+    throw error
+  }
+  const file = Schema.is(ContentsFile)(raw) ? raw : undefined
+  const bytes = file === undefined || file.type !== "file" || file.content === undefined || file.encoding !== "base64"
+    ? undefined
+    : Result.getOrUndefined(Base64.decode(file.content.replace(/\s+/gu, "")))
+  if (bytes === undefined) {
+    if (immutable) lruSet(specTextCache, key, null)
+    return undefined
+  }
+  const excerpt = excerptSpecText(utf8Decoder.decode(bytes), maxBytes)
+  const result: VibestackSpecFile = {
+    path,
+    text: excerpt.text,
+    truncated: excerpt.truncated,
+  }
+  if (immutable) lruSet(specTextCache, key, result)
+  return result
+}
+
+export effect function loadVibestackContext(
+  repositoryId: number,
+  baseSha: string,
+  changedFiles: ReadonlyArray<VibestackChangedFile>,
+): VibestackContext!GitHubFailure!GitHub {
+  if (!commitSha.test(baseSha)) return emptyVibestackContext
+  const rootEntries = try listDirectory(repositoryId, "", baseSha)
+  if (rootEntries.length === 0) return emptyVibestackContext
+  const names = new Map(rootEntries.map((entry) => [entry.name, entry.type] as const))
+  const markers: string[] = []
+  if (names.get("vibestack.json") === "file") markers.push("vibestack.json")
+  if (names.get("SPEC.md") === "file") markers.push("SPEC.md")
+  const hasSpecDir = names.get("spec") === "dir"
+  let specIndex: VibestackSpecFile | undefined
+  if (hasSpecDir) {
+    specIndex = try readSpecFile(repositoryId, "spec/index.md", baseSha, maxSpecFileBytes)
+    if (specIndex !== undefined) markers.push("spec/index.md")
+  }
+  if (markers.length === 0 && names.get("package.json") === "file") {
+    const pkg = try readSpecFile(repositoryId, "package.json", baseSha, maxSpecFileBytes)
+    if (pkg !== undefined && (try isVibestackPackageJson(pkg.text))) markers.push("package.json")
+  }
+  if (markers.length === 0) return emptyVibestackContext
+  const specFiles: VibestackSpecFile[] = []
+  let usedBytes = 0
+  const appendSpec = (file: VibestackSpecFile | undefined) => {
+    if (file === undefined || specFiles.length >= maxSpecFiles) return
+    const size = utf8Encoder.encode(file.text).length
+    if (usedBytes + size > maxSpecContextBytes && specFiles.length > 0) return
+    specFiles.push(file)
+    usedBytes += size
+  }
+  appendSpec(specIndex)
+  if (hasSpecDir && changedFiles.length > 0) {
+    const changedPaths = changedFiles.flatMap((file) => file.previousFilename === undefined ? [file.filename] : [file.filename, file.previousFilename])
+    const specRootEntries = try listDirectory(repositoryId, "spec", baseSha)
+    const specDirs = new Set(specRootEntries.filter((entry) => entry.type === "dir").map((entry) => entry.name))
+    const rootSpecNames = specRootEntries.filter((entry) => entry.type === "file" && entry.name.endsWith(".md") && entry.name !== "index.md").map((entry) => entry.name)
+    const domains = owningSpecDomains(changedPaths).filter((domain) => specDirs.has(domain))
+    const listings = try Effect.forEach(domains, (domain) => effect {
+      const entries = try listDirectory(repositoryId, `spec/${domain}`, baseSha)
+      const directFiles = prioritizeSpecCandidates(entries.filter((entry) => entry.type === "file").map((entry) => entry.name), changedPaths, domain)
+      const subdirs = entries.filter((entry) => entry.type === "dir").map((entry) => entry.name).slice(0, maxDomains)
+      const nestedFiles = try Effect.forEach(subdirs, (subdir) => effect {
+        const subEntries = try listDirectory(repositoryId, `spec/${domain}/${subdir}`, baseSha)
+        return prioritizeSpecCandidates(subEntries.filter((entry) => entry.type === "file").map((entry) => entry.name), changedPaths, `${domain}/${subdir}`)
+      }, { concurrency: 4 })
+      return [...directFiles, ...nestedFiles.flat()]
+    }, { concurrency: 4 })
+    const rootPrioritized = rootSpecNames.length > 0 ? prioritizeSpecCandidates(rootSpecNames, changedPaths, "") : []
+    const directSpecs = changedPaths.filter((path) => /^spec\/(?:[^/]+\/){0,2}[^/]+\.md$/u.test(path) && path !== "spec/index.md")
+    const candidates = [...new Set([...directSpecs, ...listings.flat(), ...rootPrioritized])].filter((path) => path !== "spec/index.md").slice(0, maxSpecFiles)
+    const loaded = try Effect.forEach(candidates, (path) => readSpecFile(repositoryId, path, baseSha, maxSpecFileBytes), { concurrency: 4 })
+    for (const file of loaded) appendSpec(file)
+  }
+  return {
+    detected: true,
+    markers,
+    specFiles,
+    findings: analyzeVibestackDiff(changedFiles),
+  } satisfies VibestackContext
+}

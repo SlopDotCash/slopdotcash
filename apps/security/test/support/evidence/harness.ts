@@ -53,7 +53,7 @@ export async function started(maintainers: ReadonlyArray<string>): Promise<World
   const mf = startWorker({
     script,
     d1: { SLOP_DB: "slop-private" },
-    r2: ["VETTING_EVIDENCE", "PRIVATE_TRACES", "EVIDENCE_BACKUPS"],
+    r2: ["VETTING_EVIDENCE", "SECURITY_REPORTS", "EVIDENCE_BACKUPS"],
     vars: {
       VETTING_RESULT_PUBLIC_KEYS: Buffer.from(bytesOf(publicKey)).toString("base64"),
       ADMIN_GITHUB_IDS: `${owner},801`,
@@ -70,7 +70,7 @@ export async function started(maintainers: ReadonlyArray<string>): Promise<World
     db.prepare("INSERT INTO project_revisions(project_id,revision,manifest,manifest_sha256,reason,created_at) VALUES(?,?,?,?,?,?)").bind(project, 1, manifest, "a".repeat(64), "Evidence fixture", at),
     db.prepare("INSERT INTO projects(id,status,revision,manifest,manifest_sha256,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").bind(project, "active", 1, manifest, "a".repeat(64), at, at),
   ]);
-  return { db, objects: await storage(mf, "VETTING_EVIDENCE"), reports: await storage(mf, "PRIVATE_TRACES"), backups: await storage(mf, "EVIDENCE_BACKUPS"), mf };
+  return { db, objects: await storage(mf, "VETTING_EVIDENCE"), reports: await storage(mf, "SECURITY_REPORTS"), backups: await storage(mf, "EVIDENCE_BACKUPS"), mf };
 }
 
 let issued = 0;

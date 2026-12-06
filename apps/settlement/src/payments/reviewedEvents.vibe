@@ -1,4 +1,4 @@
-// spec/settlement/paymentDispatch.md, "A scanner receipt commits through the canonical financial owner"; spec/settlement/payment.md, "A reserved vault accepts an exact canonical scanner event"; spec/settlement/composition.md, "An exact finalized event records one receipt and consumes the matching reserve"; spec/settlement/paymentInvestigation.md, "A matching finalized payout is paid if its destination is authorized, otherwise held for investigation"
+// spec/settlement/paymentDispatch.md, "A scanner receipt commits through the canonical financial owner"; spec/settlement/payment.md, "A reserved vault accepts an exact canonical scanner event"; spec/settlement/composition.md, "An exact finalized event records one receipt and consumes the matching reserve"; spec/settlement/paymentInvestigation.md, "A matching finalized payout is paid if its destination is authorized, otherwise held for investigation"; spec/settlement/money.md, "Each fee rate is named once"
 import { EvmRpc, evmRpc } from "@repo/platform/chain/evm"
 import { sha256Hex, utf8 } from "@repo/platform/crypto"
 import { first, sql } from "@repo/platform/d1"
@@ -7,6 +7,7 @@ import { type Bytes32, type Hex, awardId, bytes32, escrowGetter, evmAddress } fr
 import { commitAwardCalldata, payCalldata } from "../chain/evm/actions.ts"
 import { readSignedType2 } from "../chain/evm/transactions.ts"
 import { parseBaseUnits } from "../kernels/amounts.ts"
+import { ordinaryFeeBase } from "../kernels/fees.ts"
 import { parsePeriod } from "../kernels/calendar.ts"
 import { NETWORKS, type NetworkKey, isNetworkKey } from "../kernels/networks.ts"
 import { awardSource } from "../monthly/store.vibe"
@@ -107,7 +108,7 @@ function amountsValid(event: PacketEvent) {
   const gross = parseBaseUnits(event.grossBase, unbounded)
   const fee = parseBaseUnits(event.feeBase, unbounded)
   const net = parseBaseUnits(event.netBase, unbounded)
-  return gross !== undefined && fee !== undefined && net !== undefined && gross !== 0n && fee === (gross + 49n) / 50n && net + fee === gross
+  return gross !== undefined && fee !== undefined && net !== undefined && gross !== 0n && fee === ordinaryFeeBase(gross) && net + fee === gross
 }
 
 function reviewedEventOf(event: PacketEvent): ReviewedEvent | undefined {

@@ -62,7 +62,7 @@
   --line-subtle: color-mix(in oklch, var(--foreground) 10%, transparent);
   --line-strong: color-mix(in oklch, var(--foreground) 22%, transparent);
   --header-bg: color-mix(in oklch, var(--background) 88%, transparent);
-  --shadow-panel: 0 18px 40px oklch(0 0 0 / 0.14);
+  --shadow-panel: 0 24px 60px oklch(0 0 0 / 0.55);
   color-scheme: light;
 }
 
@@ -1613,4 +1613,144 @@ button {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+}
+
+/* Facts definition list (Receipts, Standing deposit, Vetting evidence) */
+.facts-grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(11rem, auto) minmax(0, 1fr);
+  gap: 0.5rem 1.5rem;
+  font-size: 14px;
+}
+
+.facts-grid dt {
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+
+.facts-grid dd {
+  margin: 0;
+  color: var(--foreground);
+  word-break: break-word;
+}
+
+@media (max-width: 640px) {
+  .facts-grid {
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
+  }
+  .facts-grid dd {
+    margin-bottom: 0.5rem;
+  }
+}
+
+/* Record terms article prose */
+.terms-article {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--foreground);
+}
+
+.terms-article h2 {
+  margin: 1rem 0 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+.terms-article p {
+  margin: 0;
+  color: var(--muted-foreground);
+}
+
+.terms-article strong {
+  color: var(--foreground);
+}
+
+.terms-article ul,
+.terms-article ol {
+  margin: 0;
+  padding-left: 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  color: var(--muted-foreground);
+}
+
+.terms-article code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--foreground);
+  word-break: break-all;
+}
+
+.terms-footer {
+  margin: 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+
+.terms-callout {
+  padding: 1rem 1.15rem;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--background);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+}
+
+.terms-callout strong {
+  color: var(--foreground);
+}
+
+.terms-callout ul {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+/* Selectable retained evidence object row */
+.evidence-obj-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.evidence-obj-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 52px;
+  padding: 0.65rem 1rem;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  text-align: left;
+  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+
+.evidence-obj-btn:hover {
+  background: var(--accent);
+}
+
+.evidence-obj-btn[aria-pressed="true"] {
+  border-color: var(--primary);
 }

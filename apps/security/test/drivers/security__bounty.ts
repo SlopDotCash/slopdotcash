@@ -28,6 +28,7 @@ import { claimed, performed, recorded } from "../../src/cases/routes.vibe";
 import { reportBucket } from "../../src/privacy/reads.vibe";
 import { ReportingPrograms } from "../../src/receipt/program.vibe";
 import { slopReceipt } from "../../src/receipt/statements.vibe";
+import { feeOnTop } from "../../src/terms/kernel.ts";
 import { receiptNotices } from "../support/intake/notices.vibe";
 
 type Outcome = "accepted" | "refused";
@@ -37,7 +38,7 @@ const repository = "slop-test/bounty";
 const usdcBase = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
 const foreignAsset = "0x00000000000000000000000000000000000000ff";
 const bountyVault = "0x00000000000000000000000000000000000000aa";
-const mf = startWorker({ d1: { SLOP_DB: "bounty-conformance" }, r2: ["PRIVATE_TRACES"] });
+const mf = startWorker({ d1: { SLOP_DB: "bounty-conformance" }, r2: ["SECURITY_REPORTS"] });
 const failed = (await migrate(mf, "SLOP_DB", migrationsDir)).find((applied) => applied.error !== undefined);
 if (failed !== undefined) throw new Error(`migration ${failed.file} failed: ${failed.error}`);
 const db = await database(mf, "SLOP_DB");
@@ -122,7 +123,7 @@ const pending: Array<Promise<unknown>> = [];
 const execution: ExecutionContext = { waitUntil: (work) => { pending.push(work); } };
 const viaGitHub: Fetcher = { fetch: (sent) => Promise.resolve(github.handler(sent as unknown as Parameters<Handler>[0])) as unknown as ReturnType<Fetcher["fetch"]> };
 const githubLayer = Layer.provide(githubApp({ appId: github.app.id, privateKey: Redacted.make(github.app.privateKeyPem), authority: github.authority }), Layer.mergeAll(outboundVia(viaGitHub), webCrypto, clock.layer));
-const services = Layer.mergeAll(d1(db), webCrypto, reportBucket(await storage(mf, "PRIVATE_TRACES")), clock.layer, receiptNotices, ports, Layer.provide(privateRoute({ apiKey: undefined }), Layer.merge(outbound, webCrypto)), githubLayer, outboundVia(viaGitHub), Layer.succeed(Execution, { context: execution }), reportDepositSettings("off"));
+const services = Layer.mergeAll(d1(db), webCrypto, reportBucket(await storage(mf, "SECURITY_REPORTS")), clock.layer, receiptNotices, ports, Layer.provide(privateRoute({ apiKey: undefined }), Layer.merge(outbound, webCrypto)), githubLayer, outboundVia(viaGitHub), Layer.succeed(Execution, { context: execution }), reportDepositSettings("off"));
 const runtime = ManagedRuntime.make(Layer.provideMerge(Layer.mergeAll(awardClearancesLive, SubmissionFeeRatesLive, ProjectParticipationLive), services));
 type Services = ManagedRuntime.ManagedRuntime.Services<typeof runtime>;
 
@@ -147,10 +148,11 @@ function frozenOf(terms: ReceiptTerms) {
   if (!terms.paidTerms) return undefined;
   const gross = minor(terms.offeredGross);
   const full = terms.split === "FullAward";
+  const onTop = terms.split === "FeeOnTop";
   const value = BigInt(gross);
   return {
-    grossMinor: gross, researcherMinor: full ? gross : ((value / 4n) * 3n).toString(), slopMinor: full ? "0" : (value / 4n).toString(),
-    ...(full ? { split: { researcherBasisPoints: 10000, slopBasisPoints: 0 } } : {}),
+    grossMinor: gross, researcherMinor: full || onTop ? gross : ((value / 4n) * 3n).toString(), slopMinor: full ? "0" : onTop ? feeOnTop(value).toString() : (value / 4n).toString(),
+    ...(full ? { split: { researcherBasisPoints: 10000, slopBasisPoints: 0 } } : onTop ? { split: { researcherBasisPoints: 10000, slopBasisPoints: 1500 } } : {}),
     currency: "USDC", decimals: 6, network: "base", capacityAwards: 3,
     ...(terms.eligibility === "InScopeSecurity" ? { eligibility: "in-scope-security" } : {}),
     ...(terms.fundingPolicy === "AfterApproval" ? { fundingPolicy: "after-approval" } : {}),

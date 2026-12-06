@@ -90,6 +90,8 @@ lemma HalvesReconstructFold(xs: seq<int>, current: Half, original: int)
     Std.Collections.Seq.FoldLeft((acc: Half, limb: int) => halfStep(acc, limb), current, xs).remainder
   decreases |xs|
 {
+  hide *;
+  reveal Std.Collections.Seq.FoldLeft, halfStep, quotient_settlement__half, remainder_settlement__half;
   if |xs| > 0 {
     var limb := xs[0];
     assert limb in xs;
@@ -199,5 +201,36 @@ lemma lawHalfOrder_ensures(amount: seq<int>, larger: seq<int>)
     assert a <= b;
     assert a == 2 * ha + half(amount).remainder && b == 2 * hb + half(larger).remainder;
     assert ha <= hb;
+  }
+}
+
+lemma AmountValueNonNegative(xs: seq<int>, acc: int)
+  requires acc >= 0
+  requires forall d :: d in xs ==> 0 <= d < 1000
+  ensures Std.Collections.Seq.FoldLeft((acc: int, limb: int) => 1000 * acc + limb, acc, xs) >= 0
+  decreases |xs|
+{
+  if |xs| > 0 {
+    assert xs[0] in xs;
+    assert forall d :: d in xs[1..] ==> d in xs;
+    AmountValueNonNegative(xs[1..], 1000 * acc + xs[0]);
+  }
+}
+
+lemma lawHalfAtMost_ensures(amount: seq<int>)
+  ensures (lawHalfAtMost(amount) == true)
+{
+  if settlement__money_validAmount(amount) {
+    lawHalfValid_ensures(amount);
+    HalvingReconstructsAmount(amount);
+    AmountValueOrder(half(amount).quotient, amount);
+    ReverseRetainsDigits(half(amount).quotient, []);
+    AmountValueNonNegative(settlement__money_reverseAmount(half(amount).quotient), 0);
+    var h := (acc: int, limb: int) => 1000 * acc + limb;
+    var a := Std.Collections.Seq.FoldLeft(h, 0, settlement__money_reverseAmount(amount));
+    var ha := Std.Collections.Seq.FoldLeft(h, 0, settlement__money_reverseAmount(half(amount).quotient));
+    assert a == 2 * ha + half(amount).remainder;
+    assert ha >= 0 && half(amount).remainder >= 0;
+    assert ha <= a;
   }
 }

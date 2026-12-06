@@ -91,7 +91,6 @@ function loaderOf(runtime: PageRuntime, search: string): Loader {
   return loader;
 }
 
-/** The setup wizard of this page, restored from the document's draft slot once it is open and referred by the `?ref` of each visit; undefined until then. */
 export function useWizardStore(runtime: PageRuntime, search: string): WizardStore | undefined {
   const loader = loaderOf(runtime, search);
   return useSyncExternalStore(loader.subscribe, loader.get, loader.get);

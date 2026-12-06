@@ -45,7 +45,6 @@ even while the buyback is off, and earlier income never counts.
 
 ```quint
 import money as M from "../settlement/money"
-import half as H from "../settlement/half"
 import runtime as R from "./runtime"
 type IncomeKind = ConversionOutput | UsdcClaim | DirectFee | KeptSubmissionFee | RobinhoodFee
 type IncomeKey = { kind: IncomeKind, network: R::Network, id: int }
@@ -113,8 +112,9 @@ While the buyback is not off and no order is open, a run evaluates the due
 share in the pinned order: rolling daily cap reached is skipped; an amount
 below 25 USDC of available buyback funds waits as pending and requests no
 route; a value beyond safe integer accounting is skipped; no route is
-recorded as such; a fixed bridge fee above the approved maximum or a total
-bridge cost above 10% is skipped; a dry run with acceptable terms is
+recorded as such; a fixed bridge fee above the approved maximum, a total
+bridge cost above 10%, or a take amount more than 10% below the amount is
+skipped; a dry run with acceptable terms is
 recorded as quoted and signs nothing. A repeated decision with the same
 state, reason, amount and mode adds no record.
 
@@ -123,7 +123,9 @@ November 2026 (`BUYBACK_MIN_BRIDGE_MICRO = "25000000"`,
 `BUYBACK_MAX_BRIDGE_COST_BPS = "1000"`; `docs/slop-buyback.md`, "Owner
 decisions"), replacing 500 USDC and 1.5%. `costBps` is the total cost of the
 order as a share of its amount: the spread between the amount and the take
-amount plus the priced fixed fee, order-account rent and network fee. A
+amount plus the priced fixed fee, order-account rent and network fee. The
+spread alone is also checked from the order's own amount and take amount,
+so no stated cost lets an order take more than 10% below its amount. A
 quote whose native cost cannot be priced is no quote, so it records nothing
 and signs nothing. Native costs are integer megawei (10^6 wei) on an EVM
 network, rounded up by the adapter, and lamports on Solana, as in the
@@ -138,6 +140,7 @@ type BridgeQuote = { route: BridgeRoute, amount: int, takeAmount: int, costBps: 
 pure val minimumBridge = 25000000
 pure val maximumBridgeCostBps = 1000
 pure val maximumSafeValue = 9007199254740991
+pure def withinBridgeCost(amount: int, takeAmount: int): bool = takeAmount * 10000 >= amount * (10000 - maximumBridgeCostBps)
 pure def nativeFeeCeiling(b: Buyback): int = if (b.source == R::Solana) 50000000 else 1000000000
 pure def bridgeDecision(decided: DecisionState, reason: BridgeReason, b: Buyback, quote: BridgeQuote): BridgeDecision =
   { state: decided, reason: reason, amount: quote.amount, live: b.runtime.buybackMode == R::Live, at: b.clock }
@@ -147,14 +150,15 @@ pure def decisionOf(b: Buyback, quote: BridgeQuote): BridgeDecision =
   else if (quote.amount > maximumSafeValue) bridgeDecision(Skipped, UnsafeValue, b, quote)
   else if (quote.route == NoRouteResult) bridgeDecision(NoRoute, NoRouteFound, b, quote)
   else if (quote.nativeFee > nativeFeeCeiling(b)) bridgeDecision(Skipped, NativeFeeAbove, b, quote)
-  else if (quote.costBps > maximumBridgeCostBps or quote.takeAmount > quote.amount or quote.takeAmount <= 0) bridgeDecision(Skipped, CostAbove, b, quote)
+  else if (quote.costBps > maximumBridgeCostBps or quote.takeAmount > quote.amount or quote.takeAmount <= 0
+    or not(withinBridgeCost(quote.amount, quote.takeAmount))) bridgeDecision(Skipped, CostAbove, b, quote)
   else bridgeDecision(Quoted, NoReason, b, quote)
 pure def lastDecision(b: Buyback): BridgeDecision =
   b.decisions.nthOr(b.decisions.length() - 1, { state: Quoted, reason: NoReason, amount: -1, live: false, at: 0 })
 pure def canDecide(b: Buyback, quote: BridgeQuote, by: R::Sender): bool =
   by == R::Worker and R::runs(b.runtime) and b.runtime.buybackMode != R::Off and b.orderPhase == NoOrder and quote.amount >= 0
     and quote.amount <= 1000000000 and quote.costBps >= 0 and quote.nativeFee >= 0
-    and M::compareAmounts(M::addAmounts(b.committed, M::smallAmount(quote.amount)), H::half(b.income).quotient) <= 0
+    and M::compareAmounts(M::addAmounts(b.committed, M::smallAmount(quote.amount)), b.income) <= 0
     and (decisionOf(b, quote).state != Quoted or b.runtime.buybackMode == R::DryRun)
 pure def decide(b: Buyback, quote: BridgeQuote, by: R::Sender): Buyback =
   val d = decisionOf(b, quote)
@@ -173,13 +177,15 @@ pure def sometimesBridgeSkipped(b: Buyback): bool = b.decisions.some(d => d.stat
 ### An EVM order first approves exactly its amount to the pinned bridge
 
 Stablecoin inputs use integer micro-units; cumulative income and committed
-share use full-width Amount limbs. The available share is half the
-cumulative income rounded down, less every commitment. The source wallet,
+share use full-width Amount limbs. Under the owner decision of 5 December
+2026, 100% of verified fee income buys SLOP: the available share is the
+cumulative income less every commitment. The source wallet,
 receiver, order authority and refund beneficiary are the same reviewed
 fee-wallet identity. Refuse an external call, affiliate fee or unknown
 reserved taker, an order below 25 USDC, above the source wallet's balance
 or above 1,000 USDC per run, a total
-cost above 10%, or more than 5,000 USDC in the rolling 24 hours. Also refuse
+cost above 10%, a take amount more than 10% below the amount, or more than
+5,000 USDC in the rolling 24 hours. Also refuse
 a Solana order whose SOL debit, added to the unreleased SOL debits of orders
 placed in the same UTC calendar day, would exceed 0.1 SOL (100,000,000
 lamports, `perDay` of `BUYBACK_SOLANA_BRIDGE_NATIVE`). Solana needs no
@@ -205,8 +211,8 @@ pure def orderTermsValid(b: Buyback, request: BridgeOrder): bool =
   request.solana == (b.source == R::Solana) and request.orderId > 0 and not(b.orders.includes(request.orderId))
     and request.amount >= minimumBridge and request.amount <= 1000000000 and request.takeAmount > 0
     and request.takeAmount <= request.amount and request.balance >= 0 and request.amount <= request.balance
-    and M::compareAmounts(M::addAmounts(b.committed, M::smallAmount(request.amount)), H::half(b.income).quotient) <= 0
-    and request.costBps >= 0 and request.costBps <= maximumBridgeCostBps
+    and M::compareAmounts(M::addAmounts(b.committed, M::smallAmount(request.amount)), b.income) <= 0
+    and request.costBps >= 0 and request.costBps <= maximumBridgeCostBps and withinBridgeCost(request.amount, request.takeAmount)
     and request.receiver == "fees" and request.authority == "fees" and request.beneficiary == "fees"
     and not(request.externalCall) and request.affiliateFee == 0 and request.reservedTaker == ""
     and spentInWindow(b.bridgeSpends, b.clock) + request.amount <= 5000000000 and bridgeNativeAllowed(b, request)
@@ -266,7 +272,8 @@ The Worker has no cancellation action. An owner cancellation sent from
 Robinhood Chain, observed at a finalized block, moves the order to
 cancelling without changing any budget, and a cancelling order cannot
 arrive. Fulfillment of exactly the order's take amount at a finalized
-Robinhood Chain block is retained as the order's outcome; the purchase pool
+Robinhood Chain block is retained as the order's outcome, so a retained
+arrival is never more than 10% below its order's amount; the purchase pool
 credits it once. A refund needs finalized source-network evidence of the
 full deposit and releases its commitment and its rolling USDC exposure; its
 SOL debit still counts for its UTC day. Every order outcome is retained
@@ -306,7 +313,7 @@ pure def sometimesCancellingReported(b: Buyback): bool = b.orderPhase == Cancell
 pure def arrivedTotal(b: Buyback): int = b.outcomes.foldl(0, (t, o) => if (o.result == OrderArrived) t + o.takeAmount else t)
 pure def alwaysOutcomesOfOrders(b: Buyback): bool = b.outcomes.every(o => b.orders.includes(o.order) and o.amount >= minimumBridge
   and o.amount <= 1000000000 and o.takeAmount >= 0 and o.takeAmount <= o.amount
-  and (o.result == OrderArrived implies o.takeAmount > 0 and o.height > 0)
+  and (o.result == OrderArrived implies o.takeAmount > 0 and o.height > 0 and withinBridgeCost(o.amount, o.takeAmount))
   and (o.result == OrderRefunded implies o.takeAmount == 0 and o.height > 0))
 pure def sometimesArrivalRetained(b: Buyback): bool = b.orderPhase == NoOrder and arrivedTotal(b) > 0
 pure def stepOrderOutcomeOnce(before: Buyback, after: Buyback): bool =
@@ -326,14 +333,15 @@ longer counts. Cumulative amounts keep valid limbs,
 every journal entry has a positive amount and a time no later than the
 observed clock, and an ordered or in-transit deposit is recorded in the
 order list and stays inside the
-committed share, so a refund never exceeds the commitment. Retained order
+committed share, so a refund never exceeds the commitment, and its take
+amount is never more than 10% below its amount. Retained order
 outcomes and decisions are append-only. A later order follows only after
 the earlier one closed, failed or was refunded.
 
 ```quint
 pure def openSend(s: Send): bool = s.phase == Submitted or s.phase == Unknown
 pure def alwaysShareBounded(b: Buyback): bool = M::validAmount(b.income) and M::validAmount(b.committed)
-  and M::compareAmounts(b.committed, H::half(b.income).quotient) <= 0
+  and M::compareAmounts(b.committed, b.income) <= 0
 pure def alwaysWindowLimits(b: Buyback): bool = spentInWindow(b.bridgeSpends, b.clock) <= 5000000000
   and nativeToday(b.bridgeNative, b.clock) <= 100000000
 pure def alwaysJournalPastAndPositive(b: Buyback): bool = b.clock >= buybackStart
@@ -343,7 +351,7 @@ pure def alwaysPendingOrderReserved(b: Buyback): bool =
   (b.orderPhase == Ordering or b.orderPhase == InTransit or b.orderPhase == Cancelling) implies
     b.orders.includes(b.order) and b.orderAmount >= minimumBridge and b.orderAmount <= 1000000000
       and M::compareAmounts(b.committed, M::smallAmount(b.orderAmount)) >= 0
-      and b.takeAmount > 0 and b.takeAmount <= b.orderAmount
+      and b.takeAmount > 0 and b.takeAmount <= b.orderAmount and withinBridgeCost(b.orderAmount, b.takeAmount)
 pure def stepIncomeMonotonic(before: Buyback, after: Buyback): bool = M::compareAmounts(after.income, before.income) >= 0
 pure def stepSignaturesNeedLiveBuyback(before: Buyback, via: str, after: Buyback): bool =
   (via == "approveOrder" or via == "order") implies signs(before)
@@ -386,6 +394,8 @@ pure val requestValues = Set(
     externalCall: false, affiliateFee: 0, reservedTaker: "", solana: false, nativeFee: 1000000, balance: 600000000 },
   { orderId: 5, tx: 25, amount: 25000000, takeAmount: 22500000, costBps: 1000, receiver: "fees", authority: "fees", beneficiary: "fees",
     externalCall: false, affiliateFee: 0, reservedTaker: "", solana: true, nativeFee: 40000000, balance: 25000000 },
+  { orderId: 5, tx: 25, amount: 25000000, takeAmount: 22499999, costBps: 1000, receiver: "fees", authority: "fees", beneficiary: "fees",
+    externalCall: false, affiliateFee: 0, reservedTaker: "", solana: true, nativeFee: 40000000, balance: 25000000 },
   { orderId: 3, tx: 26, amount: 500000000, takeAmount: 495000000, costBps: 100, receiver: "fees", authority: "fees", beneficiary: "fees",
     externalCall: false, affiliateFee: 0, reservedTaker: "", solana: false, nativeFee: 1000000, balance: 499999999 })
 pure val receiptValues = Set({ tx: 21, succeeded: true, finalized: true }, { tx: 22, succeeded: true, finalized: true },
@@ -403,6 +413,7 @@ pure val quoteValues = Set(
   { route: RouteFound, amount: 500000000, takeAmount: 495000000, costBps: 100, nativeFee: 1000000 },
   { route: RouteFound, amount: 20000000, takeAmount: 19800000, costBps: 100, nativeFee: 1000000 },
   { route: RouteFound, amount: 25000000, takeAmount: 22500000, costBps: 1000, nativeFee: 1000000 },
+  { route: RouteFound, amount: 25000000, takeAmount: 22499999, costBps: 1000, nativeFee: 1000000 },
   { route: NoRouteResult, amount: 500000000, takeAmount: 0, costBps: 0, nativeFee: 0 },
   { route: RouteFound, amount: 500000000, takeAmount: 450000000, costBps: 1001, nativeFee: 1000000 })
 pure val weight_publishWorker = 3

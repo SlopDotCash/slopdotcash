@@ -7,6 +7,7 @@ import { Conflict } from "@repo/platform/stored"
 import type { Json } from "@repo/ports/backend"
 import type { ApprovedAward, AwardAssetTerms } from "@repo/ports/security"
 import { type CaseContext, type DirectRefusal, DirectRefused } from "@repo/ports/settlement"
+import { type PrivateAward, initial as privateAwardInitial, machineOver as privateAwardMachineOver } from "../../gen/settlement__privateAward.effect.vibe"
 import { bytes32, evmAddress, awardId as evmAwardId } from "../chain/evm/abi.ts"
 import { commitAwardCalldata } from "../chain/evm/actions.ts"
 import { digest } from "../chain/solana/bytes.ts"
@@ -286,4 +287,9 @@ export effect function securitySettlementView(caseId: string) {
     privacyNotice,
     ownerRequest: try ownerRequestOf(row, deployment),
   } satisfies VaultSettlementView
+}
+
+export effect function privateAwardSession(start: PrivateAward = privateAwardInitial) {
+  const held = try Ref.make<PrivateAward>(start)
+  return try privateAwardMachineOver(() => Ref.get(held), (next) => Ref.set(held, next))
 }

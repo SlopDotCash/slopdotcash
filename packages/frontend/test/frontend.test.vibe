@@ -58,7 +58,8 @@ import { locks } from "../src/platform/locks.vibe"
 import { type BrowserStore, LocalStore, SessionStore, storeOver } from "../src/platform/storage.vibe"
 import { publishedShare } from "../src/projections/maintainerShare.ts"
 import { type ProfileActorSource, resolveProfileActor } from "../src/projections/profile.ts"
-import { allocateByWeight, projectCycleView, type ProjectTerms } from "../src/projections/projectView.ts"
+import { summarizeModelOutcomes, summarizeMonthlyOutcomeRates } from "../src/projections/statistics.ts"
+import { allocateByWeight, projectActivityCollected, projectCycleHasOpened, projectCycleView, type ProjectTerms } from "../src/projections/projectView.ts"
 import { globalStandings, reviewerStandings, standingHistory, standingsFor } from "../src/projections/standings.ts"
 import { snapshotStandings } from "../src/screens/profiles/profile.ts"
 import { loadPoolFunding } from "../src/reads/funding.vibe"
@@ -462,6 +463,7 @@ module projectsWorld {
     readonly fetch: typeof globalThis.fetch
     readonly db: D1Database
     readonly evidence: R2Bucket
+    readonly reports: R2Bucket
     readonly traces: R2Bucket
     readonly slopbot: Fetcher
     readonly identity: Fetcher
@@ -509,7 +511,7 @@ module projectsWorld {
     fake.world.addRepo({ id: primaryId, nodeId: `R_${primaryId}`, owner: `member-${stewardId}`, name: "tool", defaultBranch: "main", license: { spdx: "MIT" } })
     fake.world.addRepo({ id: otherId, nodeId: `R_${otherId}`, owner: `member-${stewardId}`, name: "other", defaultBranch: "main", license: { spdx: "MIT" } })
     const net = internet({ github: fake.handler, rpc: { [rpcUrl]: rpcAnswer } })
-    const mf: StartedWorker = startWorker({ d1: { SLOP_DB: "slop-private" }, r2: ["VETTING_EVIDENCE", "PRIVATE_TRACES"] })
+    const mf: StartedWorker = startWorker({ d1: { SLOP_DB: "slop-private" }, r2: ["VETTING_EVIDENCE", "SECURITY_REPORTS", "PRIVATE_TRACES"] })
     const failed = (await migrate(mf, "SLOP_DB", migrationsDir)).find((applied) => applied.error !== undefined)
     if (failed !== undefined) throw new Error(`migration ${failed.file} failed: ${failed.error}`)
     const requests: Array<string> = []
@@ -536,6 +538,7 @@ module projectsWorld {
       fetch: page as typeof globalThis.fetch,
       db: await database(mf, "SLOP_DB"),
       evidence: await storage(mf, "VETTING_EVIDENCE"),
+      reports: await storage(mf, "SECURITY_REPORTS"),
       traces: await storage(mf, "PRIVATE_TRACES"),
       slopbot: { fetch: async (request) => slopbotAnswer(request) },
       identity: { fetch: async () => new Response(JSON.stringify({ error: "not_found" }), { status: 404 }) },
@@ -593,7 +596,7 @@ module securityWorld {
 
   /** @throws {never} */
   export async function startWorld(): Promise<World> {
-    const mf: StartedWorker = startWorker({ d1: { SLOP_DB: "slop-private" }, r2: ["VETTING_EVIDENCE", "PRIVATE_TRACES"] })
+    const mf: StartedWorker = startWorker({ d1: { SLOP_DB: "slop-private" }, r2: ["VETTING_EVIDENCE", "SECURITY_REPORTS", "PRIVATE_TRACES"] })
     const failed = (await migrate(mf, "SLOP_DB", migrationsDir)).find((applied) => applied.error !== undefined)
     if (failed !== undefined) throw new Error(`migration ${failed.file} failed: ${failed.error}`)
     const requests: Array<string> = []
@@ -625,7 +628,7 @@ module securityWorld {
     return {
       fetch: page as typeof globalThis.fetch,
       db: await database(mf, "SLOP_DB"),
-      reports: await storage(mf, "PRIVATE_TRACES"),
+      reports: await storage(mf, "SECURITY_REPORTS"),
       evidence: await storage(mf, "VETTING_EVIDENCE"),
       fetcher: { fetch: async () => new Response(JSON.stringify({ error: "not_found" }), { status: 404 }) },
       requests,
@@ -862,7 +865,7 @@ module composedWorld {
     const mf: StartedWorker = startWorker({
       script: await bundle(appRoot, { entry: "_worker" }),
       d1: { SLOP_DB: "slop-private" },
-      r2: ["PRIVATE_TRACES", "VETTING_EVIDENCE"],
+      r2: ["PRIVATE_TRACES", "SECURITY_REPORTS", "VETTING_EVIDENCE"],
       vars: {
         ...roles,
         SLOP_ENVIRONMENT: "local",
@@ -1054,7 +1057,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         script,
         origin,
         d1: { SLOP_DB: "slop-private" },
-        r2: ["PRIVATE_TRACES", "VETTING_EVIDENCE"],
+        r2: ["PRIVATE_TRACES", "SECURITY_REPORTS", "VETTING_EVIDENCE"],
         vars: { ...roles, SLOP_ENVIRONMENT: environment, PUBLIC_SITE_URL: "https://slop.cash", PAYMENT_NETWORKS: "[]", ...config },
         services: { ASSETS: assets, SLOP_IDENTITY: () => new Response(null, { status: 404 }) },
       })
@@ -1390,7 +1393,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       })
     })
 
-    it.effect(`A recipient disputes their own Points record through the composed site, which answers the journal and opens the protected months only to the operator secret (spec/points/disputes.md, "Story: A recipient disputes their own current Points record privately"; spec/points/disputes.md, "Only the recipient of the current revision files, and a repeated filing returns the first"; spec/points/protectedMonths.md, "The protected-months route answers only the configured operator secret and names months and projects only"; spec/points/modelAttribution.md, "A trace bonus needs a finalized run that Slop recorded"; spec/frontend/requests.md, "Story: Read current data without losing the last good result")`, () => effect {
+    it.effect(`A recipient disputes their own Points record through the composed site, which answers the journal and opens the protected months only to the operator secret (spec/points/disputes.md, "Story: A recipient disputes their own current Points record privately"; spec/points/disputes.md, "Only the recipient of the current revision files, and a repeated filing returns the first"; spec/points/protectedMonths.md, "The protected-months route answers only the configured operator secret and names months and projects only"; spec/points/modelAttribution.md, "A trace bonus needs a finalized run that Slop recorded"; spec/contributor/traceServer.md, "A pull request's merge or close reaches the runs that opened it from GitHub, never from the agent"; spec/frontend/requests.md, "Story: Read current data without losing the last good result")`, () => effect {
       const { world } = try ComposedBrowser
       const recipient = try promise(() => world.signIn("42", "recipient"))
       const bystander = try promise(() => world.signIn("43", "bystander"))
@@ -1406,6 +1409,9 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         id, `run_${id}`, state, digest, state === "finalized" ? "2026-10-30T14:05:00.000Z" : null, `key-${id}`)
       try traceRun("srv_finalized", "finalized", "c".repeat(64))
       try traceRun("srv_uploaded", "trace_uploaded", "d".repeat(64))
+      try traceRun("srv_merged", "finalized", "e".repeat(64))
+      try composedRows("INSERT INTO run_progress_events (id, run_id, github_user_id, kind, occurred_at, source, github_object_id, github_url, head_sha, created_at, idempotency_key) VALUES ('event-srv_merged', 'srv_merged', '42', 'pull_request_opened', '2026-10-30T14:01:00.000Z', 'agent', 'PR_kwDOalpha9', 'https://github.com/acme/alpha/pull/9', NULL, '2026-10-30T14:01:00.000Z', 'event-key-srv_merged')")
+      try composedRows("INSERT INTO trace_pull_request_outcomes (run_id, github_user_id, pull_request_node_id, outcome, occurred_at, merge_commit_sha, delivery_id, recorded_at) VALUES ('srv_merged', '42', 'PR_kwDOalpha9', 'merged', '2026-10-31T09:00:00.000Z', ?, 'delivery-merged', '2026-10-31T09:00:01.000Z')", "f".repeat(40))
       const tracesHidden = try composedAnswer(tracesPath, { headers: { authorization: `Bearer ${"x".repeat(48)}` } })
       const traces = try composedAnswer(tracesPath, { headers: { authorization: `Bearer ${composedProtectionToken}` } })
       const listed = try composedAnswer("/api/v1/points/disputes", { as: recipient })
@@ -1436,7 +1442,10 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         hidden: [404, "not_found"],
         wrongSecret: [404, "not_found"],
         listing: [200, "slop-protected-point-months-v1"],
-        traces: [[404, "not_found"], 200, "slop-finalized-trace-runs-v1", [{ serverRunId: "srv_finalized", clientRunId: "run_srv_finalized", githubLogin: "Recipient", sha256: "c".repeat(64) }]],
+        traces: [[404, "not_found"], 200, "slop-finalized-trace-runs-v1", [
+          { serverRunId: "srv_finalized", clientRunId: "run_srv_finalized", githubLogin: "Recipient", sha256: "c".repeat(64) },
+          { serverRunId: "srv_merged", clientRunId: "run_srv_merged", githubLogin: "Recipient", sha256: "e".repeat(64), pullRequest: { nodeId: "PR_kwDOalpha9", outcome: "merged", at: "2026-10-31T09:00:00.000Z", mergeCommitSha: "f".repeat(40) } },
+        ]],
         listed: [[true, null]],
         foreign: [403, "not_authorized"],
         opened: [201, "triage", true],
@@ -2364,15 +2373,47 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
   const Browser = Layer.mergeAll(FetchHttpClient.layer, webCrypto, deployment, settableClock(generatedMs).layer)
 
   layer(Browser, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
-    it.effect(`A visitor reads the published leaderboard and sees project, reviewer and cross-project standings with equal ranks for equal totals, as a profile does (spec/frontend/projections.md, "Story: Read Points standings with equal ranks for equal totals"; spec/frontend/views.md, "Story: Read a contributor's profile"; spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/settlement/allocation.md, "The largest remainders receive the remaining units exactly once"; spec/settlement/allocation.md, "Equal weights favour the lower actor ID"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division")`, () => Effect.provideService(effect {
+    it.effect(`A visitor reads the published leaderboard and sees project, reviewer and cross-project standings with equal ranks for equal totals, as a profile does (spec/frontend/projections.md, "Story: Read Points standings with equal ranks for equal totals"; spec/frontend/views.md, "Story: Read a contributor's profile"; spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/settlement/allocation.md, "The largest remainders receive the remaining units exactly once"; spec/settlement/allocation.md, "Equal weights favour the lower actor ID"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/frontend/projections.md, "An external prize's standing freezes at its deadline and gives its founder nothing")`, () => Effect.provideService(effect {
       const { cache } = try leaderboard()
       const read = try cache.read(cache.consumer(), registry, false)
       const payment = try validatePaymentSnapshot(read.snapshot, registry)
       const view = try Effect.try(() => projectCycleView({ snapshot: read.snapshot, payment, registry, project: terms, cycleId: "2026-10" }))
-      const published = { snapshot: read.snapshot, registry, projects: [terms], views: [view], cycles: [september] }
-      const global = try Effect.try(() => globalStandings(published))
+      const publication = { snapshot: read.snapshot, registry, projects: [terms], views: [view], cycles: [september] }
+      const prizeEvent = (rewardStartAt: string, deadlineAt: string): ProjectTerms => ({ ...terms, rewardStartAt, reward: { kind: "external-prize-share", feeBasisPoints: 1000, event: { deadlineAt, founderGithubId: "1002", pledgeBasisPoints: 5000 } } })
+      const prizeTerms = prizeEvent("2026-09-28T00:00:00.000Z", "2026-10-20T12:00:00.000Z")
+      const prizeAt = (project: ProjectTerms, cycleId?: string) => Effect.try(() => projectCycleView({ snapshot: read.snapshot, payment, registry, project, ...(cycleId === undefined ? {} : { cycleId }) }))
+      const prizeView = try prizeAt(prizeTerms, "2026-10")
+      const prizeSeptember = try prizeAt(prizeTerms, "2026-09")
+      const prizeCurrent = try prizeAt(prizeTerms)
+      const earlyDeadline = try prizeAt(prizeEvent("2026-09-28T00:00:00.000Z", "2026-10-05T12:00:00.000Z"), "2026-10")
+      const outsideTheEvent = try Effect.try(() => projectCycleHasOpened(read.snapshot, prizeTerms, "2026-08"))
+      const startBeforeTheCollection = try Effect.try(() => projectActivityCollected(read.snapshot, prizeEvent("2026-09-20T00:00:00.000Z", "2026-10-20T12:00:00.000Z"), "2026-10"))
+      const standingOf = (shown: typeof prizeView) => shown.kind === "external-prize-share" ? { leaders: shown.leaders.map((entry) => [entry.actor.login, entry.points, entry.weight, entry.projectedSharePartsPerMillion]), reward: shown.reward } : undefined
+      const appendedId = "SlopDotCash/season-prize-appended"
+      const appendedUrl = "https://github.com/SlopDotCash/season-prize-appended"
+      const countsFrom = "2026-10-01T00:00:00.000Z"
+      const appended = { ...published, id: appendedId, name: "season-prize-appended", githubUrl: appendedUrl, role: "member" }
+      const registered = { ...appended, nodeId: "R_kgDOslopAppended", aliases: [] }
+      const extendedRegistry = { ...registry, registered: [...registry.registered, registered], targets: [...registry.targets, registered] }
+      const extendedTerms = { ...prizeTerms, repositories: [...prizeTerms.repositories, { id: appendedId, countsFrom }] }
+      const appendedWork = (number: number, occurredAt: string) => ({
+        ...credit(`PR_${number}:merged:alice`, alice, "merged-pull-request", 9, occurredAt, { ...pull(number), url: `${appendedUrl}/pull/${number}` }),
+        repository: appendedId,
+      })
+      const extendedSnapshot = {
+        ...read.snapshot,
+        repositories: [...read.snapshot.repositories, appended],
+        ledger: [...read.snapshot.ledger, appendedWork(7, "2026-09-30T23:59:59.999Z"), appendedWork(8, countsFrom)],
+      }
+      const extendedPrizeAt = (cycleId: string) => Effect.try(() => projectCycleView({ snapshot: extendedSnapshot, registry: extendedRegistry, project: extendedTerms, cycleId }))
+      const extendedSeptember = try extendedPrizeAt("2026-09")
+      const extendedOctober = try extendedPrizeAt("2026-10")
+      const appendedLedger = (shown: typeof prizeView) => shown.ledger.filter((event) => event.repository === appendedId).map((event) => event.id)
+      const collectedBeforeEligibility = try Effect.try(() => projectActivityCollected({ ...read.snapshot, window: { ...read.snapshot.window, to: countsFrom } }, extendedTerms, "2026-09"))
+      const collectedAfterEligibility = try Effect.try(() => projectActivityCollected(read.snapshot, extendedTerms, "2026-10"))
+      const global = try Effect.try(() => globalStandings(publication))
       const profile = snapshotStandings(read.snapshot, read.payment, registry, [terms], [])
-      const history = try Effect.try(() => standingHistory(published))
+      const history = try Effect.try(() => standingHistory(publication))
       const reviewers = reviewerStandings(view.ledger)
       const standings = (period: number) => standingsFor(history.entries, period).map((entry) => [history.actors[entry.actor]?.login, entry.points, entry.rank])
       const sharedPool = try Effect.try(() => allocateByWeight(8n, [
@@ -2395,6 +2436,13 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         september: standings(202609),
         october: standings(202610),
         sharedPool,
+        prize: prizeView.kind === "external-prize-share" ? { cycle: prizeView.cycle, ledger: prizeView.ledger.length, leaders: prizeView.leaders.map((entry) => [entry.actor.login, entry.points, entry.penaltyPoints, entry.weight, entry.payoutExclusion, entry.projectedSharePartsPerMillion]), reward: prizeView.reward } : undefined,
+        prizeOneStanding: [standingOf(prizeSeptember), standingOf(prizeCurrent)].map((shown) => JSON.stringify(shown, (_, value) => typeof value === "bigint" ? String(value) : value) === JSON.stringify(standingOf(prizeView), (_, value) => typeof value === "bigint" ? String(value) : value)),
+        prizeOutsideTheEvent: outsideTheEvent,
+        prizeStartBeforeTheCollection: startBeforeTheCollection,
+        prizeAppendedRepository: [appendedLedger(extendedSeptember), appendedLedger(extendedOctober)],
+        prizeAppendedRepositoryCoverage: [collectedBeforeEligibility, collectedAfterEligibility],
+        prizeLateWorkStillUsesCaps: earlyDeadline.kind === "external-prize-share" ? earlyDeadline.leaders.map((entry) => [entry.actor.login, entry.points, entry.capUsage.substantiveReviews]) : [],
       }, {
         requests: ["/data/leaderboard.json"],
         cycle: { id: "2026-10", from: "2026-10-01T00:00:00.000Z", to: generatedAt, endsAt: generatedAt, status: "closed" },
@@ -2415,6 +2463,21 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         september: [["bob", 150, 1], ["carol", 60, 2]],
         october: [["alice", 420, 1], ["bob", 270, 2]],
         sharedPool: [2n, 3n, 3n, 0n],
+        prize: {
+          cycle: { id: "2026-10", from: "2026-09-28T00:00:00.000Z", to: "2026-10-20T12:00:00.000Z", endsAt: "2026-10-20T12:00:00.000Z", status: "closed" },
+          ledger: 5,
+          leaders: [
+            ["alice", 420, 0, 420_000n, null, 450_000n],
+            ["bob", 270, 0, 0n, "owner", 0n],
+          ],
+          reward: { kind: "external-prize-share", opportunityName: "External opportunity", advertisedAmountDisplay: "Undisclosed", totalSharePartsPerMillion: 450_000n, platformSharePartsPerMillion: 50_000, status: "provisional-share-only" },
+        },
+        prizeOneStanding: [true, true],
+        prizeOutsideTheEvent: false,
+        prizeStartBeforeTheCollection: false,
+        prizeAppendedRepository: [["PR_8:merged:alice"], ["PR_8:merged:alice"]],
+        prizeAppendedRepositoryCoverage: [true, false],
+        prizeLateWorkStillUsesCaps: [["bob", 90, { used: 3, cap: 10 }]],
       })
     }, FetchHttpClient.Fetch, asFetch(serve)))
     it.effect(`A visitor reads a project's maintainer share from the live registry: a share set this month starts next month, and no setting shows nothing (spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits")`, () => Effect.provide(Effect.provideService(effect {
@@ -2881,6 +2944,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       SLOP_IDENTITY: started.identity,
       SLOPBOT: started.slopbot,
       VETTING_EVIDENCE: started.evidence,
+      SECURITY_REPORTS: started.reports,
       PRIVATE_TRACES: started.traces,
       ADMIN_GITHUB_IDS: String(adminId),
       PROJECT_MODERATOR_GITHUB_IDS: "",
@@ -3279,7 +3343,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       ASSETS: started.fetcher,
       SLOP_IDENTITY: started.fetcher,
       VETTING_EVIDENCE: started.evidence,
-      PRIVATE_TRACES: started.reports,
+      SECURITY_REPORTS: started.reports,
       SLOP_PRIVATE_INTAKE_MODE: "on",
       PAYMENTS_ALLOWED_ORIGIN: "http://localhost:8788",
       TRACE_AUTH_SECRET: "trace-auth-secret-for-the-security-journey",
@@ -3836,6 +3900,119 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
           changed: "43",
         })
       }
+    })
+  })
+
+  it.effect('Model and client merge-rate projections count opened, merged and closed pull requests from footer and signed attributions, apply the sample minimum, and filter by month without changing scores (spec/frontend/views.md, "Model outcome statistics aggregate self-reported identities against accepted outcomes and never change a score"; spec/frontend/views.md, "Merge rate tables count opened, merged and closed pull requests per model and per client for a chosen month and hide rows below the sample minimum")', () => effect {
+    const actor = (id: string, login: string) => ({ id, login, avatarUrl: `https://avatars.githubusercontent.com/u/${id}`, url: `https://github.com/${login}`, kind: "User" })
+    const alice = actor("U_alice", "alice")
+    const bob = actor("U_bob", "bob")
+    const pull = (id: string, number: number, state: "open" | "merged" | "closed", openedAt: string, outcomeAt: string | null, actorId: string | null, models: ReadonlyArray<string>, clients: ReadonlyArray<string>, signed: boolean) => ({
+      id,
+      repository: "elizaOS/eliza",
+      number,
+      state,
+      openedAt,
+      outcomeAt,
+      actorId,
+      models,
+      clients,
+      signed,
+    })
+    const snapshot = {
+      attributions: [
+        {
+          id: "PR_dec_1:body:machine-marker:0",
+          sourceId: "PR_dec_1:body",
+          sourceUrl: "https://github.com/elizaOS/eliza/pull/1",
+          artifactId: "PR_dec_1",
+          actor: alice,
+          provider: "anthropic",
+          model: "claude-opus-4-5",
+          identifier: "anthropic/claude-opus-4-5",
+          client: "claude-code",
+          skillRevision: null,
+          run: null,
+          format: "machine-marker",
+          status: "self-reported",
+        },
+        {
+          id: "PR_dec_2:body:visible-declaration:0",
+          sourceId: "PR_dec_2:body",
+          sourceUrl: "https://github.com/elizaOS/eliza/pull/2",
+          artifactId: "PR_dec_2",
+          actor: bob,
+          provider: "openai-codex",
+          model: "gpt-5",
+          identifier: "openai-codex/gpt-5",
+          client: "codex",
+          skillRevision: null,
+          run: null,
+          format: "visible-declaration",
+          status: "self-reported",
+        },
+      ],
+      ledger: [
+        {
+          id: "PR_dec_1:merged",
+          actor: alice,
+          category: "merged-pull-request",
+          points: 10,
+          scoreThirds: 30,
+          occurredAt: "2026-12-03T12:00:00.000Z",
+          repository: "elizaOS/eliza",
+          source: { id: "PR_dec_1", kind: "pull-request", number: 1, title: "Merged 1", url: "https://github.com/elizaOS/eliza/pull/1" },
+          reason: "Merged PR",
+        },
+      ],
+      pullRequestOutcomes: [
+        pull("PR_dec_1", 1, "merged", "2026-12-01T10:00:00.000Z", "2026-12-03T12:00:00.000Z", alice.id, ["anthropic/claude-opus-4-5"], ["claude-code"], true),
+        pull("PR_dec_2", 2, "merged", "2026-12-02T10:00:00.000Z", "2026-12-03T13:00:00.000Z", alice.id, ["anthropic/claude-opus-4.5"], ["claude-code"], false),
+        pull("PR_dec_3", 3, "merged", "2026-12-02T11:00:00.000Z", "2026-12-03T14:00:00.000Z", bob.id, ["anthropic/claude-opus-4-5"], ["claude-code"], false),
+        pull("PR_dec_4", 4, "merged", "2026-12-02T12:00:00.000Z", "2026-12-03T15:00:00.000Z", bob.id, ["anthropic/claude-opus-4-5"], ["cursor"], false),
+        pull("PR_dec_5", 5, "closed", "2026-12-02T13:00:00.000Z", "2026-12-04T10:00:00.000Z", alice.id, ["anthropic/claude-opus-4-5"], ["claude-code"], false),
+        pull("PR_dec_6", 6, "closed", "2026-12-02T14:00:00.000Z", "2026-12-04T11:00:00.000Z", bob.id, ["anthropic/claude-opus-4-5"], ["claude-code"], false),
+        pull("PR_dec_7", 7, "open", "2026-12-04T12:00:00.000Z", null, alice.id, ["anthropic/claude-opus-4-5"], ["claude-code"], false),
+        pull("PR_dec_8", 8, "merged", "2026-12-02T15:00:00.000Z", "2026-12-04T12:00:00.000Z", bob.id, ["openai-codex/gpt-5"], ["codex"], false),
+        pull("PR_dec_9", 9, "merged", "2026-12-02T16:00:00.000Z", "2026-12-04T13:00:00.000Z", bob.id, ["openai/gpt-5"], ["codex"], false),
+        pull("PR_dec_10", 10, "closed", "2026-12-02T17:00:00.000Z", "2026-12-04T14:00:00.000Z", bob.id, ["openai/gpt-5"], ["codex"], false),
+        pull("PR_dec_11", 11, "closed", "2026-12-02T18:00:00.000Z", "2026-12-04T15:00:00.000Z", bob.id, ["openai/gpt-5"], ["codex"], false),
+        pull("PR_dec_12", 12, "open", "2026-12-04T16:00:00.000Z", null, bob.id, ["openai/gpt-5"], ["codex"], false),
+        pull("PR_nov_1", 13, "merged", "2026-11-10T10:00:00.000Z", "2026-11-12T10:00:00.000Z", alice.id, ["openai/gpt-5"], ["codex"], false),
+        pull("PR_nov_2", 14, "merged", "2026-11-11T10:00:00.000Z", "2026-11-13T10:00:00.000Z", alice.id, ["openai/gpt-5"], ["codex"], false),
+        pull("PR_nov_3", 15, "merged", "2026-11-12T10:00:00.000Z", "2026-11-14T10:00:00.000Z", alice.id, ["openai/gpt-5"], ["codex"], false),
+        pull("PR_nov_4", 16, "closed", "2026-11-13T10:00:00.000Z", "2026-11-15T10:00:00.000Z", bob.id, ["openai/gpt-5"], ["codex"], false),
+        pull("PR_nov_5", 17, "closed", "2026-11-14T10:00:00.000Z", "2026-11-16T10:00:00.000Z", bob.id, ["openai/gpt-5"], ["codex"], false),
+      ],
+    }
+    const dec = summarizeModelOutcomes(snapshot, { month: "2026-12" })
+    const nov = summarizeModelOutcomes(snapshot, { month: "2026-11" })
+    const fallback = summarizeModelOutcomes(snapshot, { month: "2025-01" })
+    const monthly = summarizeMonthlyOutcomeRates(snapshot)
+    const legacy = summarizeModelOutcomes({ attributions: snapshot.attributions, ledger: snapshot.ledger })
+    try same({
+      months: dec.availableMonths,
+      fallbackMonth: fallback.month,
+      decModels: dec.eligibleModels.map(({ key, openedPullRequests, mergedPullRequests, closedPullRequests, decidedPullRequests, mergeRate }) => ({ key, openedPullRequests, mergedPullRequests, closedPullRequests, decidedPullRequests, mergeRate })),
+      decHiddenModels: dec.models.filter((row) => !row.meetsMinimumSample).map(({ key, openedPullRequests, decidedPullRequests }) => ({ key, openedPullRequests, decidedPullRequests })),
+      decClients: dec.eligibleClients.map(({ client, openedPullRequests, mergedPullRequests, closedPullRequests, decidedPullRequests, mergeRate }) => ({ client, openedPullRequests, mergedPullRequests, closedPullRequests, decidedPullRequests, mergeRate })),
+      novModels: nov.eligibleModels.map(({ key, openedPullRequests, mergedPullRequests, closedPullRequests, decidedPullRequests, mergeRate }) => ({ key, openedPullRequests, mergedPullRequests, closedPullRequests, decidedPullRequests, mergeRate })),
+      novClients: nov.eligibleClients.map(({ client, openedPullRequests, mergedPullRequests, closedPullRequests, decidedPullRequests, mergeRate }) => ({ client, openedPullRequests, mergedPullRequests, closedPullRequests, decidedPullRequests, mergeRate })),
+      monthlyCount: monthly.length,
+      legacyClients: legacy.clients.map(({ client, mergedPullRequests, declarations }) => ({ client, mergedPullRequests, declarations })),
+    }, {
+      months: ["2026-12", "2026-11"],
+      fallbackMonth: "2026-12",
+      decModels: [{ key: "anthropic/claude-opus-4.5", openedPullRequests: 7, mergedPullRequests: 4, closedPullRequests: 2, decidedPullRequests: 6, mergeRate: 0.6666 }],
+      decHiddenModels: [{ key: "openai/gpt-5", openedPullRequests: 5, decidedPullRequests: 4 }],
+      decClients: [{ client: "claude-code", openedPullRequests: 6, mergedPullRequests: 3, closedPullRequests: 2, decidedPullRequests: 5, mergeRate: 0.6 }],
+      novModels: [{ key: "openai/gpt-5", openedPullRequests: 5, mergedPullRequests: 3, closedPullRequests: 2, decidedPullRequests: 5, mergeRate: 0.6 }],
+      novClients: [{ client: "codex", openedPullRequests: 5, mergedPullRequests: 3, closedPullRequests: 2, decidedPullRequests: 5, mergeRate: 0.6 }],
+      monthlyCount: 2,
+      legacyClients: [
+        { client: "claude-code", mergedPullRequests: 1, declarations: 1 },
+        { client: "codex", mergedPullRequests: 0, declarations: 1 },
+      ],
     })
   })
 }

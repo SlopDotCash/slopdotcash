@@ -252,9 +252,8 @@ effect function octoberAwardReservationBatch(authorized: Authorized, loaded: Loa
   const deployment = servedDeploymentOf(manifest, facts.served)
   if (run === null || deployment === undefined) return undefined
   const active = eligibility.active && !eligibility.paused && !eligibility.retired && !eligibility.restricted && !fact.banned
-  const eligible = Effect.try(() => octoberBaseGroupEligible(project.projectId, loaded.key.period, run.network, authorized.owner, active, loaded.state.reviewedOctober, run.funded,
-    run.network === deployment.network && run.vault === deployment.vault, run.awards.some((award) => award.state === "conflict"))) catch () => false
-  if (!eligible) return undefined
+  if (!octoberBaseGroupEligible(project.projectId, loaded.key.period, run.network, authorized.owner, active, loaded.state.reviewedOctober, run.funded,
+    run.network === deployment.network && run.vault === deployment.vault, run.awards.some((award) => award.state === "conflict"))) return undefined
   const pending = run.awards.filter((award) => award.state === "awaiting-reservation")
   if (pending.length === 0) return undefined
   const funded = try rows(FundedBatchAward, sql`SELECT o.github_user_id, o.github_login, o.gross_base, o.fee_base, o.source_digest
@@ -521,5 +520,6 @@ export effect function publicCuts(projectId: string, periodText: string) {
     if (row === undefined) throw refused(cutRows.paymentsUnavailable)
     cuts.push({ githubUserId: row.github_user_id, login: logins.get(row.github_user_id) ?? "", proposedGrossBase: row.proposed_gross_base, grossBase: row.gross_base, reason: row.reason, cutAt: row.created_at })
   }
-  return { projectId, period: formatPeriod(period), cuts }
+  const cutoffAt = automaticCutoffOf(state)
+  return { projectId, period: formatPeriod(period), cutoffAt: cutoffAt === undefined ? null : try isoAt(cutoffAt * 1000), cuts }
 }

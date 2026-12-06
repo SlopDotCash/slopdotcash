@@ -32,8 +32,8 @@ marked as a gap is open work.
 Cryptography, external authority, provider judgments, database atomicity,
 filesystem locking, chain finality, UI behavior and delivered mail remain
 external obligations. Their modeled observations require verified adapters and
-real-entry-point conformance. The specification phase creates no such runtime
-evidence.
+real-entry-point conformance; models alone do not substitute for runtime,
+provider, browser, database or on-chain acceptance evidence.
 
 The retained baseline has passed direct Quint typechecking for all 473 models.
 Its seeded named-test runs completed successfully across those same files.

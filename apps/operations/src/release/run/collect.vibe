@@ -100,9 +100,10 @@ effect function pair(origin: string, key: string | undefined) {
   return { projects, revisions: history.revisions, withheld } satisfies Snapshot
 }
 
-export effect function consistentRegistry(origin: string) {
+export effect function consistentRegistry(origin: string, options: { readonly fresh?: boolean } = {}) {
   for (let attempt = 0; attempt < attempts; attempt += 1) {
-    const snapshot = try pair(origin, attempt === 0 ? undefined : try randomId())
+    const key = attempt === 0 && options.fresh !== true ? undefined : try randomId()
+    const snapshot = try pair(origin, key)
     const bound = boundRevisions(snapshot.revisions, snapshot.projects) catch effect (error) => match (error) {
       when SnapshotChanged: false;
       default: throw error;

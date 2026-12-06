@@ -18,6 +18,11 @@ export type CloseAnswer =
   | { readonly kind: "refused"; readonly status: number }
   | { readonly kind: "unknown"; readonly status: number }
 
+export type CloseVerification =
+  | { readonly kind: "slopbot"; readonly closedAt: string }
+  | { readonly kind: "other" }
+  | { readonly kind: "unknown" }
+
 export interface CurrentItem {
   readonly issue: typeof IssueRead.Type
   readonly revision: string
@@ -60,6 +65,16 @@ export effect function requestClose(target: ItemTarget) {
   const closedAt = sent.status === 200 && sent.value?.state === "closed" ? try githubClosedAt(sent.value.closed_at) : undefined
   if (closedAt === undefined) return answered({ kind: "unknown", status: sent.status })
   return answered({ kind: "closed", closedAt })
+}
+
+export effect function verifyClosedBy(target: ItemTarget, appUserId: string) {
+  const issue = absentOn404((try GitHub).json(`/repositories/${target.repositoryId}/issues/${target.number}`, IssueRead)) catch () => undefined
+  if (issue === undefined || issue.state !== "closed") return { kind: "unknown" } satisfies CloseVerification
+  const closer = issue.closed_by?.id
+  if (closer === undefined || !Number.isSafeInteger(closer) || closer <= 0) return { kind: "unknown" } satisfies CloseVerification
+  if (String(closer) !== appUserId) return { kind: "other" } satisfies CloseVerification
+  const closedAt = try githubClosedAt(issue.closed_at)
+  return closedAt === undefined ? { kind: "unknown" } satisfies CloseVerification : { kind: "slopbot", closedAt } satisfies CloseVerification
 }
 
 export effect function reopenItem(target: ItemTarget) {

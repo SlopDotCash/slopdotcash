@@ -536,7 +536,7 @@ effect function creditUnitGroup(store: Store, repositories: Repositories, snapsh
       if (sharesDiffer(prior.shares, members, opened.names.actorIds)) hold(store, { subject: unit, reason: "a recorded unit's shares change only through complete changed-line evidence", digest })
       return []
     }
-    if (members.some(({ award }) => award.provisional)) {
+    if (prior.amount > 0 && members.some(({ award }) => award.provisional)) {
       hold(store, { subject: unit, reason: "a unit value changes only through a scored assessment or ratification", digest })
       return []
     }
@@ -701,7 +701,10 @@ effect function zeroOrphanedDoublings(store: Store, buffer: Row[], digest: strin
       hold(store, { subject: award.key, reason: "the recorded history of this trace doubling is outside the journal model", digest })
       continue
     }
-    const refused = try sendAll(opened, [{ type: "zeroOrphanedTraceDoubling", doubled: key, snapshotDigest: digest }])
+    const event: Event = share > 0
+      ? { type: "rescoreTraceDoubling", doubling: { key, amount: share, occurredAt: try instant(award.occurredAt), digest, traceQualified: true } }
+      : { type: "zeroOrphanedTraceDoubling", doubled: key, snapshotDigest: digest }
+    const refused = try sendAll(opened, [event])
     if (refused !== "") {
       hold(store, { subject: award.key, reason: `the journal refused ${refused}`, digest })
       continue

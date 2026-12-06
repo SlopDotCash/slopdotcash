@@ -14,7 +14,6 @@ export const page = pageShellClass("lg", "6");
 
 export type Acted<A> = { readonly ok: true; readonly value: A } | { readonly ok: false; readonly message: string; readonly accessLost: boolean };
 
-/** Runs one action and settles it as its value, or its message and whether the account lost access. */
 export async function act<A, E extends { readonly _tag: string; readonly message: string }>(runtime: PageRuntime, work: Effect.Effect<A, E, PageServices>, lost: (failure: E) => boolean, fallback: string): Promise<Acted<A>> {
   const exit = await runtime.runPromise(Effect.exit(work));
   if (Exit.isSuccess(exit)) return { ok: true, value: exit.value };
@@ -88,7 +87,6 @@ const chipTones: Readonly<Record<ChipTone, string>> = {
   Notice: "text-info",
 };
 
-/** A short state or count in its tone, with what it stands for in its title. */
 export function Chip({ tone = "Neutral", icon, title, children }: { tone?: ChipTone; icon?: ReactNode; title?: string; children: ReactNode }) {
   return (
     <span title={title} className={cn("inline-flex items-center gap-1.5 rounded-md border border-current/25 bg-current/7 px-2 py-1 align-middle text-xs leading-snug font-bold [&_svg]:size-3.5 [&_svg]:shrink-0", chipTones[tone])}>

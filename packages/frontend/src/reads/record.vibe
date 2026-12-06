@@ -1,4 +1,5 @@
-// spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
+// spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
+import { type Event as RecordPageEvent, type RecordPage as RecordPageState, type RecordShown, Machine, machine as recordPageMachine, shown as recordPageShown } from "../../gen/frontend__recordPages.effect.vibe"
 import { downloadBounded } from "../platform/bounded.vibe"
 import { Unreadable } from "./resource.vibe"
 
@@ -67,6 +68,7 @@ const RecordProjectSchema = Schema.Struct({
 })
 
 const ReceiptRecipientSchema = Schema.Struct({
+  githubUserId: Schema.optional(Schema.String),
   login: Schema.NullOr(Schema.String),
   received: Schema.String,
   transactions: Schema.Array(Schema.Struct({ id: Schema.String, url: Schema.String })),
@@ -122,6 +124,8 @@ const PublicRecordSchema = Schema.Struct({
     capUsdc: Schema.Number,
     approvedUsdc: Schema.Number,
     generatedAt: Schema.String,
+    approvedAt: Schema.optional(Schema.NullOr(Schema.String)),
+    reviewEndsAt: Schema.optional(Schema.NullOr(Schema.String)),
   }),
   receipts: Schema.optional(Schema.Struct({
     builtAt: Schema.NullOr(Schema.String),
@@ -142,5 +146,70 @@ export effect function loadPublicRecord() {
   const body = try downloadBounded(RECORD_DATA_PATH, RECORD_MAX_BYTES, "The public record")
   return Schema.decodeUnknownEffect(PublicRecordSchema)(body) catch effect () => {
     throw new Unreadable({ message: "The public record is not in the expected shape." })
+  }
+}
+
+export interface RecordPageSnapshot {
+  readonly state: RecordPageState
+  readonly shown: RecordShown
+  readonly record: PublicRecord | undefined
+}
+
+export interface RecordPageController {
+  readonly machine: Machine.Shape
+  state(): RecordPageState!!
+  snapshot(): RecordPageSnapshot!!
+  dispatch(event: RecordPageEvent): boolean!!
+  receive(input: unknown): boolean!!
+  settle(life: number, record: PublicRecord | undefined): boolean!!
+  remount(): boolean!!
+  retry(): boolean!!
+}
+
+export effect function recordPage() {
+  provide recordPageMachine() {
+    const stateMachine = try Machine
+    const kept = try Ref.make<PublicRecord | undefined>(undefined)
+
+    effect function snapshot() {
+      const state = try stateMachine.get()
+      const record = try Ref.get(kept)
+      return { state, shown: recordPageShown(state), record: state.read === "RecordReady" ? record : undefined } satisfies RecordPageSnapshot
+    }
+
+    effect function dispatch(event: RecordPageEvent) {
+      const accepted = stateMachine.send(event) catch () => undefined
+      if (accepted === undefined) return false
+      if (event.type === "remount" || event.type === "retry" || (event.type === "answer" && !event.valid)) try Ref.set(kept, undefined)
+      return true
+    }
+
+    effect function receive(input: unknown) {
+      const accepted = stateMachine.receive(input) catch () => undefined
+      if (accepted === undefined) return false
+      const state = try stateMachine.get()
+      if (state.read !== "RecordReady") try Ref.set(kept, undefined)
+      return true
+    }
+
+    effect function settle(life: number, record: PublicRecord | undefined) {
+      const current = try stateMachine.get()
+      if (current.life !== life) return try dispatch({ type: "staleAnswer" })
+      if (record === undefined) return try dispatch({ type: "answer", valid: false, receipts: 0 })
+      const accepted = try dispatch({ type: "answer", valid: true, receipts: record.receipts?.items.length ?? 0 })
+      if (accepted) try Ref.set(kept, record)
+      return accepted
+    }
+
+    return {
+      machine: stateMachine,
+      state: () => stateMachine.get(),
+      snapshot,
+      dispatch,
+      receive,
+      settle,
+      remount: () => dispatch({ type: "remount" }),
+      retry: () => dispatch({ type: "retry" }),
+    } satisfies RecordPageController
   }
 }

@@ -1,0 +1,418 @@
+// @vitest-environment happy-dom
+// spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/frontend/composition.md, "Account changes erase drafts and preserve every child invariant"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"
+import { scheduler } from "node:timers/promises";
+import { Effect, Layer, ManagedRuntime } from "effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import type { Route } from "../gen/app.ts";
+import { type PageRuntime, pageServices } from "../src/app/runtime.vibe";
+import { TangledLink } from "../src/screens/account/TangledLink.tsx";
+import { TraceCollection } from "../src/screens/account/TraceCollection.tsx";
+import { ReceiptsPage } from "../src/screens/public/ReceiptsPage.tsx";
+import { RecordPage } from "../src/screens/public/RecordPage.tsx";
+import { BrowserSession } from "../src/session/browserSession.vibe";
+
+const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+const previousAct = environment.IS_REACT_ACT_ENVIRONMENT;
+const opened: Array<{ readonly root: Root; readonly runtime: PageRuntime }> = [];
+
+const accountRoute: Route = { kind: "Account", projectId: "", cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "" };
+const unknownRoute: Route = { ...accountRoute, kind: "Unknown" };
+
+const jsonResponse = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+function sampleRecord(receiptCount: number) {
+  return {
+    builtAt: "2026-12-01T12:00:00.000Z",
+    money: {
+      transfers: 1,
+      paidUsdc: 1250,
+      allocatedUsdc: 1250,
+      unclaimedUsdc: 0,
+      platformFeeCollected: true,
+      pools: [
+        {
+          projectId: "charter",
+          month: "2026-10",
+          capUsdc: 10000,
+          allocatedUsdc: 1250,
+          paidUsdc: 1250,
+          transfers: 1,
+          rows: 1,
+          unclaimedRows: 0,
+          unclaimedUsdc: 0,
+          firstAt: "2026-11-04T00:00:00.000Z",
+          exampleSignature: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        },
+      ],
+      settlements: [],
+    },
+    months: [],
+    projects: [
+      {
+        id: "charter",
+        name: "Charter",
+        status: "active",
+        kind: "monthly-pool",
+        capDisplay: "$10,000",
+        chain: "base",
+        authority: "verified",
+        repository: "https://github.com/slopdotcash/charter",
+        prize: null,
+      },
+    ],
+    proposal: {
+      projectId: "charter",
+      cycleId: "2026-10",
+      status: "paid",
+      allocations: 1,
+      capUsdc: 10000,
+      approvedUsdc: 1250,
+      generatedAt: "2026-11-01T00:00:00.000Z",
+    },
+    receipts: {
+      builtAt: "2026-12-01T12:00:00.000Z",
+      items: Array.from({ length: receiptCount }, (_, index) => ({
+        anchor: `charter-2026-1${index}`,
+        projectId: "charter",
+        project: `Charter ${index + 1}`,
+        month: "2026-10",
+        networkName: "Base",
+        asset: "USDC",
+        stable: true,
+        contributors: 1,
+        total: "$1,250",
+        fee: "$25",
+        feeExact: true,
+        recipients: [{ login: "octocat", received: "$1,225", transactions: [{ id: `0x${String(index + 1).repeat(64)}`, url: "https://basescan.org/tx/0x1" }] }],
+        own: null,
+        privateRecords: false,
+        reserved: null,
+        firstSentAt: "2026-11-04T00:00:00.000Z",
+        lastSentAt: "2026-11-04T00:00:00.000Z",
+        merges: null,
+      })),
+    },
+  };
+}
+
+function makeRuntime(route: Route, fetcher: typeof globalThis.fetch): PageRuntime {
+  return ManagedRuntime.make(Layer.provideMerge(pageServices(route), Layer.succeed(FetchHttpClient.Fetch, fetcher)));
+}
+
+async function flush(rounds = 6): Promise<void> {
+  for (let i = 0; i < rounds; i += 1) {
+    await act(async () => {
+      await scheduler.wait(5);
+    });
+  }
+}
+
+beforeAll(() => {
+  environment.IS_REACT_ACT_ENVIRONMENT = true;
+});
+
+afterEach(async () => {
+  for (const { root, runtime } of opened.splice(0)) {
+    await act(() => Promise.resolve(root.unmount()));
+    await runtime.dispose();
+  }
+  document.body.replaceChildren();
+});
+
+afterAll(() => {
+  environment.IS_REACT_ACT_ENVIRONMENT = previousAct;
+});
+
+describe("recordPages remount and retry semantics", () => {
+  it("drops pending in-flight answers on unmount and recovers cleanly after failure on Try again", async () => {
+    let calls = 0;
+    let releaseFirst: (() => void) | undefined;
+    let mode: "hold" | "fail" | "ready" = "hold";
+
+    const fetcher: typeof globalThis.fetch = async (input) => {
+      const path = new URL(input instanceof Request ? input.url : String(input), "https://slop.cash").pathname;
+      if (path === "/api/v1/project-session") return jsonResponse(200, { session: null });
+      if (path === "/data/record.json") {
+        calls += 1;
+        if (mode === "hold") {
+          await new Promise<void>((resolve) => {
+            releaseFirst = resolve;
+          });
+          return jsonResponse(200, sampleRecord(1));
+        }
+        if (mode === "fail") return jsonResponse(503, { error: "unavailable" });
+        return jsonResponse(200, sampleRecord(1));
+      }
+      return jsonResponse(404, { error: "not_found" });
+    };
+
+    const runtime = makeRuntime(unknownRoute, fetcher);
+    const host = document.body.appendChild(document.createElement("div"));
+    const root1 = createRoot(host);
+    opened.push({ root: root1, runtime });
+
+    await act(() => Promise.resolve(root1.render(<ReceiptsPage runtime={runtime} />)));
+    await flush();
+    expect(calls).toBe(1);
+    expect(host.textContent).not.toContain("Charter 1");
+
+    await act(() => Promise.resolve(root1.unmount()));
+    releaseFirst?.();
+    await flush();
+
+    mode = "fail";
+    const host2 = document.body.appendChild(document.createElement("div"));
+    const root2 = createRoot(host2);
+    opened.push({ root: root2, runtime });
+
+    await act(() => Promise.resolve(root2.render(<ReceiptsPage runtime={runtime} />)));
+    await flush();
+    expect(calls).toBe(2);
+    expect(host2.textContent).toContain("could not be loaded");
+    expect(host2.textContent).not.toContain("The first receipt appears here");
+
+    mode = "ready";
+    const retryButton = [...host2.querySelectorAll("button")].find((btn) => btn.textContent?.includes("Try again"));
+    expect(retryButton).toBeDefined();
+    await act(() => Promise.resolve(retryButton?.click()));
+    await flush();
+    expect(calls).toBe(3);
+    expect(host2.textContent).toContain("Charter 1");
+
+    const host3 = document.body.appendChild(document.createElement("div"));
+    const root3 = createRoot(host3);
+    opened.push({ root: root3, runtime });
+    await act(() => Promise.resolve(root3.render(<RecordPage runtime={runtime} />)));
+    await flush();
+    expect(calls).toBe(4);
+    expect(host3.textContent).toContain("Charter");
+  });
+});
+
+describe("TraceCollection v4 and account-switch cache eviction", () => {
+  it("loads v4 traces with pagination, retries errors, and evicts private cache on sign-out", async () => {
+    let failFirst = true;
+    let fetchesForSeven = 0;
+    let activeSession: { readonly githubId: string; readonly githubLogin: string; readonly admin: boolean } | null = {
+      githubId: "7",
+      githubLogin: "octo",
+      admin: false,
+    };
+
+    const fetcher: typeof globalThis.fetch = (input, init) => {
+      const request = new Request(input, init);
+      const url = new URL(request.url, "https://slop.cash");
+      if (url.pathname === "/api/v1/project-session") return Promise.resolve(jsonResponse(200, { session: activeSession }));
+      if (url.pathname === "/api/v1/points/signout" && request.method === "POST") {
+        activeSession = null;
+        return Promise.resolve(jsonResponse(200, { signedOut: true }));
+      }
+      if (url.pathname === "/api/v1/traces/me") {
+        const expected = request.headers.get("x-slop-expected-github-id");
+        if (expected === "8") {
+          return Promise.resolve(jsonResponse(200, { totals: { traces: 0, eligible: 0 }, traces: [], nextCursor: null }));
+        }
+        const cursor = url.searchParams.get("cursor");
+        if (cursor === null) {
+          fetchesForSeven += 1;
+          if (failFirst) {
+            failFirst = false;
+            return Promise.resolve(jsonResponse(503, { message: "Temporary outage" }));
+          }
+          return Promise.resolve(
+            jsonResponse(200, {
+              totals: { traces: 2, eligible: 1 },
+              traces: [
+                {
+                  runId: "run-1",
+                  finalizedAt: "2026-12-02T10:00:00.000Z",
+                  projectId: "charter",
+                  repository: "slopdotcash/charter",
+                  provider: "anthropic",
+                  model: "claude-opus-4",
+                  client: "claude-code",
+                  termsVersion: "private-trace-v4",
+                  doubling: "eligible",
+                  pullRequestUrl: "https://github.com/slopdotcash/charter/pull/10",
+                  pullRequest: {
+                    outcome: "merged",
+                    at: "2026-12-03T10:00:00.000Z",
+                    mergeCommitSha: "a".repeat(40),
+                  },
+                },
+              ],
+              nextCursor: "cursor-2",
+            }),
+          );
+        }
+        return Promise.resolve(
+          jsonResponse(200, {
+            totals: { traces: 2, eligible: 1 },
+            traces: [
+              {
+                runId: "run-2",
+                finalizedAt: "2026-11-28T10:00:00.000Z",
+                projectId: "eliza",
+                repository: "elizaOS/eliza",
+                provider: "openai",
+                model: "codex-1",
+                client: "codex",
+                termsVersion: "private-trace-v3",
+                doubling: "older_terms",
+                pullRequestUrl: null,
+                pullRequest: null,
+              },
+            ],
+            nextCursor: null,
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse(404, { error: "not_found" }));
+    };
+
+    const runtime = makeRuntime(accountRoute, fetcher);
+    await runtime.runPromise(Effect.flatMap(BrowserSession, (session) => session.observe("load")));
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    opened.push({ root, runtime });
+
+    await act(() => Promise.resolve(root.render(<TraceCollection key="7" runtime={runtime} githubId="7" />)));
+    await flush();
+    expect(host.textContent).toContain("unavailable");
+
+    const retryButton = [...host.querySelectorAll("button")].find((btn) => btn.textContent?.includes("Retry"));
+    expect(retryButton).toBeDefined();
+    await act(() => Promise.resolve(retryButton?.click()));
+    await flush();
+    expect(host.textContent).toContain("Qualifies (checked at merge)");
+    expect(host.textContent).toContain("v4");
+
+    const moreButton = [...host.querySelectorAll("button")].find((btn) => btn.textContent?.includes("More"));
+    expect(moreButton).toBeDefined();
+    await act(() => Promise.resolve(moreButton?.click()));
+    await flush();
+    expect(host.textContent).toContain("uploaded under earlier terms");
+    expect(fetchesForSeven).toBe(2);
+
+    await act(() => runtime.runPromise(Effect.flatMap(BrowserSession, (session) => session.signOut())));
+    await act(() => Promise.resolve(root.render(null)));
+    await flush();
+
+    activeSession = { githubId: "8", githubLogin: "hubot", admin: false };
+    await act(() => runtime.runPromise(Effect.flatMap(BrowserSession, (session) => session.observe("changed"))));
+    await act(() => Promise.resolve(root.render(<TraceCollection key="8" runtime={runtime} githubId="8" />)));
+    await flush();
+    expect(host.textContent).toContain("No traces yet");
+    expect(host.textContent).not.toContain("charter");
+
+    activeSession = { githubId: "7", githubLogin: "octo", admin: false };
+    await act(() => runtime.runPromise(Effect.flatMap(BrowserSession, (session) => session.observe("changed"))));
+    await act(() => Promise.resolve(root.render(<TraceCollection key="7" runtime={runtime} githubId="7" />)));
+    await flush();
+    expect(fetchesForSeven).toBeGreaterThanOrEqual(3);
+  });
+
+  it("evicts private data immediately for a still-mounted component sharing the same key on sign-out", async () => {
+    let activeSession: { readonly githubId: string; readonly githubLogin: string; readonly admin: boolean } | null = {
+      githubId: "7",
+      githubLogin: "octo",
+      admin: false,
+    };
+    let holdPostSignOut = false;
+
+    const fetcher: typeof globalThis.fetch = (input, init) => {
+      const request = new Request(input, init);
+      const url = new URL(request.url, "https://slop.cash");
+      if (url.pathname === "/api/v1/project-session") return Promise.resolve(jsonResponse(200, { session: activeSession }));
+      if (url.pathname === "/api/v1/points/signout" && request.method === "POST") {
+        activeSession = null;
+        holdPostSignOut = true;
+        return Promise.resolve(jsonResponse(200, { signedOut: true }));
+      }
+      if (url.pathname === "/api/v1/tangled-link" && request.method === "GET") {
+        if (holdPostSignOut) return new Promise<Response>(() => undefined);
+        return Promise.resolve(
+          jsonResponse(200, { link: { handle: "secret-alice.tngl.sh", did: "did:plc:alice123", linkedAt: "2026-12-01T00:00:00.000Z" } }),
+        );
+      }
+      return Promise.resolve(jsonResponse(404, { error: "not_found" }));
+    };
+
+    const runtime = makeRuntime(accountRoute, fetcher);
+    await runtime.runPromise(Effect.flatMap(BrowserSession, (session) => session.observe("load")));
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    opened.push({ root, runtime });
+
+    await act(() => Promise.resolve(root.render(<TangledLink key="same" runtime={runtime} githubId="7" />)));
+    await flush();
+    expect(host.textContent).toContain("@secret-alice.tngl.sh");
+
+    await act(() => runtime.runPromise(Effect.flatMap(BrowserSession, (session) => session.signOut())));
+    await flush();
+    expect(host.textContent).not.toContain("@secret-alice.tngl.sh");
+    expect(host.querySelector('[aria-label="Loading your Tangled link"]')).not.toBeNull();
+  });
+});
+
+describe("TangledLink UI link, unlink, and loading skeleton", () => {
+  it("renders a Skeleton while loading, displays linked handle, and unlinks cleanly", async () => {
+    let linked: { readonly handle: string; readonly did: string; readonly linkedAt: string } | null = {
+      handle: "alice.tngl.sh",
+      did: "did:plc:alice123",
+      linkedAt: "2026-12-01T00:00:00.000Z",
+    };
+    let unlinkedCalls = 0;
+    let observedExpectedActor: string | null = null;
+    let releaseRead: (() => void) | undefined;
+    let readCount = 0;
+
+    const fetcher: typeof globalThis.fetch = (input, init) => {
+      const request = new Request(input, init);
+      const path = new URL(request.url, "https://slop.cash").pathname;
+      if (path === "/api/v1/project-session") return Promise.resolve(jsonResponse(200, { session: { githubId: "7", githubLogin: "octo", admin: false } }));
+      if (path === "/api/v1/tangled-link" && request.method === "GET") {
+        observedExpectedActor = request.headers.get("x-slop-expected-github-id");
+        readCount += 1;
+        if (readCount === 1) {
+          return new Promise<Response>((resolve) => {
+            releaseRead = () => resolve(jsonResponse(200, { link: linked }));
+          });
+        }
+        return Promise.resolve(jsonResponse(200, { link: linked }));
+      }
+      if (path === "/api/v1/tangled-link" && request.method === "DELETE") {
+        unlinkedCalls += 1;
+        linked = null;
+        return Promise.resolve(jsonResponse(200, { unlinked: true }));
+      }
+      return Promise.resolve(jsonResponse(404, { error: "not_found" }));
+    };
+
+    const runtime = makeRuntime(accountRoute, fetcher);
+    await runtime.runPromise(Effect.flatMap(BrowserSession, (session) => session.observe("load")));
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    opened.push({ root, runtime });
+
+    await act(() => Promise.resolve(root.render(<TangledLink key="7" runtime={runtime} githubId="7" />)));
+    expect(host.querySelector('[aria-label="Loading your Tangled link"]')).not.toBeNull();
+    expect(host.textContent).not.toContain("@alice.tngl.sh");
+
+    releaseRead?.();
+    await flush();
+    expect(observedExpectedActor).toBe("7");
+    expect(host.textContent).toContain("@alice.tngl.sh");
+
+    const unlinkButton = [...host.querySelectorAll("button")].find((btn) => btn.textContent?.includes("Unlink"));
+    expect(unlinkButton).toBeDefined();
+    await act(() => Promise.resolve(unlinkButton?.click()));
+    await flush();
+    expect(unlinkedCalls).toBe(1);
+    expect(host.textContent).toContain("Link Tangled account");
+  });
+});

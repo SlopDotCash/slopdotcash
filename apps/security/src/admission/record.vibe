@@ -6,6 +6,8 @@ import type { Confirmation, Outcome } from "../../gen/security__admission.ts"
 import { validOutcome } from "../../gen/security__admission.effect.vibe"
 import type { Enforcement } from "../../gen/security__enforcement.ts"
 import { canReinstateFlagPause, latestOf, provenance } from "../../gen/security__enforcement.effect.vibe"
+import { type Event as VettingEvent, Machine as VettingMachine, type Vetting, initial as vettingInitial, machineOver as vettingOver } from "../../gen/security__vettingComposition.effect.vibe"
+import { signedIn } from "../sender.auth.vibe"
 import { withDecidingEvidence } from "../enforcement/retained.vibe"
 import { loadEnforcement } from "../enforcement/store.vibe"
 import { compose, manifestText, policyCheck, vettingService } from "./compose.vibe"
@@ -89,4 +91,17 @@ export effect function reinstateFromScan(projectId: string, scan: Assessment) {
     throw error
   }
   return sent !== false
+}
+
+export effect function vettingRun(start: Vetting = vettingInitial) {
+  const held = try Ref.make(start)
+  return try vettingOver(() => Ref.get(held), (next) => Ref.set(held, next))
+}
+
+export effect function vettingSend(run: VettingMachine.Shape, event: VettingEvent, by: number) {
+  return try run.send(event, signedIn(by))
+}
+
+export effect function vettingReceive(run: VettingMachine.Shape, input: unknown, by: number) {
+  return try run.receive(input, signedIn(by))
 }

@@ -20,6 +20,7 @@ import { IntakePauseLive, SubmissionFeeSettingLive } from "../src/projects/feeGa
 import { IntakeCountsLive } from "../src/projects/mergeActivity/intakeCounts.vibe"
 import { refreshMergeActivity } from "../src/projects/mergeActivity/job.vibe"
 import { mergeActivityAnswer } from "../src/projects/mergeActivity/routes.vibe"
+import { transitionProblem } from "../src/projects/owner/definition.ts"
 import { ProjectParticipationLive } from "../src/projects/participation.vibe"
 import { SubmissionFeeRatesLive } from "../src/submissionFee/rates.vibe"
 module fakes {
@@ -174,6 +175,7 @@ const rpcUrl = "https://rpc.base.test"
 interface AccessScript {
   permission: string
   missing: ReadonlyArray<number>
+  maintainers: ReadonlyArray<string>
 }
 
 service World {
@@ -191,7 +193,7 @@ function repositoryAnswer(url: URL, access: AccessScript) {
   const id = Number(url.searchParams.get("repositoryId"))
   if (access.missing.includes(id)) return { installation: "missing" }
   const path = url.searchParams.get("repository") ?? ""
-  return { installation: "installed", installationId: 77, permission: url.searchParams.get("login") === `member-${stewardId}` ? access.permission : "read", roleName: null, repository: { id, node_id: `R_${id}`, full_name: path, private: false, owner: owner() } }
+  return { installation: "installed", installationId: 77, permission: access.maintainers.includes(url.searchParams.get("login") ?? "") ? access.permission : "read", roleName: null, repository: { id, node_id: `R_${id}`, full_name: path, private: false, owner: owner() } }
 }
 
 function rpcAnswer(body: { readonly id: number; readonly method: string; readonly params: ReadonlyArray<{ readonly data?: string }> }) {
@@ -209,7 +211,7 @@ const Built = Layer.effect(World, effect {
     github.world.addRepo({ id: appendedId, nodeId: `R_${appendedId}`, owner: `member-${stewardId}`, name: "extra", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: otherId, nodeId: `R_${otherId}`, owner: `member-${stewardId}`, name: "other", defaultBranch: "main", license: { spdx: "MIT" } })
   }))
-  const access: AccessScript = { permission: "admin", missing: [] }
+  const access: AccessScript = { permission: "admin", missing: [], maintainers: [`member-${stewardId}`] }
   const slopbot = (request: Request) => new Response(JSON.stringify(repositoryAnswer(new URL(request.url), access)), { headers: { "content-type": "application/json" } })
   const net = internet({ github: github.handler, rpc: { [rpcUrl]: async (request) => rpcAnswer(await request.json() as never) } })
   return { github, net, access, slopbot }
@@ -361,9 +363,50 @@ function withSlopbot(manifest: Record<string, unknown>, setting: Readonly<Record
   return { ...manifest, slopbot: { ...((field(manifest, "slopbot") ?? {}) as Record<string, unknown>), ...setting } }
 }
 
-function externalPrize(manifest: Record<string, unknown>) {
-  const reward = { kind: "external-prize-share", currency: null, chain: null, rewardStartAt: "2026-11-01T00:00:00.000Z", cycle: "calendar-month-utc", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", committedMinor: "0", paymentMode: "disabled", feeBasisPoints: 1000, unusedFunds: "not-applicable", fundingState: "external-opportunity", externalOpportunity: { name: "Research prize", advertisedAmountDisplay: "$10,000", url: "https://prize.example.org/rules" }, maintainerShare: 1000 }
+function externalPrize(manifest: Record<string, unknown>, extra: Readonly<Record<string, unknown>> = {}, opportunity: Readonly<Record<string, unknown>> = {}) {
+  const reward = { kind: "external-prize-share", currency: null, chain: null, rewardStartAt: "2026-11-01T00:00:00.000Z", cycle: "calendar-month-utc", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", committedMinor: "0", paymentMode: "disabled", feeBasisPoints: 1000, unusedFunds: "not-applicable", fundingState: "external-opportunity", externalOpportunity: { name: "Research prize", advertisedAmountDisplay: "$10,000", url: "https://prize.example.org/rules", ...opportunity }, ...extra }
   return { ...Object.fromEntries(Object.entries(manifest).filter(([key]) => key !== "rewardAsset")), reward }
+}
+
+interface PrizeEvent {
+  readonly startsAt: number
+  readonly founder: string
+  readonly basisPoints: number
+  readonly rulesSha256: string | null
+  readonly announced: boolean
+}
+
+const dayMs = 24 * 60 * 60 * 1000
+
+function prizeEvent(manifest: Record<string, unknown>, event: PrizeEvent) {
+  const window = event.announced ? { deadlineAt: new Date(event.startsAt + 2 * dayMs).toISOString(), founderPledge: { githubId: event.founder, basisPoints: event.basisPoints } } : {}
+  const rules = event.rulesSha256 === null ? { rulesSha256: null, rulesCapturedAt: null, version: "unknown" } : { rulesSha256: event.rulesSha256, rulesCapturedAt: "2026-12-01T00:00:00.000Z", version: "2026-12" }
+  const externalPrizeTerms = { organizer: "Partner Labs", rulesUrl: "https://prize.example.org/rules", allocationAuthority: "The organizer's judges", defaultContributorAllocation: "By frozen Points", eligibility: "Registered teams", ipTerms: "Contributors keep their rights", ...rules }
+  return { ...externalPrize(manifest, { rewardStartAt: new Date(event.startsAt).toISOString() }, window), terms: { ...((field(manifest, "terms") ?? {}) as Record<string, unknown>), externalPrize: externalPrizeTerms } }
+}
+
+function withOpportunity(manifest: Record<string, unknown>, change: Readonly<Record<string, unknown>>) {
+  const reward = rewardOf(manifest)
+  return { ...manifest, reward: { ...reward, externalOpportunity: { ...((field(reward, "externalOpportunity") ?? {}) as Record<string, unknown>), ...change } } }
+}
+
+function withPledge(manifest: Record<string, unknown>, basisPoints: number) {
+  const pledge = (field(field(rewardOf(manifest), "externalOpportunity"), "founderPledge") ?? {}) as Record<string, unknown>
+  return withOpportunity(manifest, { founderPledge: { ...pledge, basisPoints } })
+}
+
+effect function startedEvent(id: string, now: number) {
+  const area = try Area
+  const current = try stored(id)
+  const next = current.revision + 1
+  const started = withOpportunity({ ...current.manifest, reward: { ...rewardOf(current.manifest), rewardStartAt: new Date(now - dayMs).toISOString() } }, { deadlineAt: new Date(now + dayMs).toISOString() })
+  const text = JSON.stringify(started)
+  const digest = try sha256Hex(text)
+  const at = new Date(now).toISOString()
+  try area.sql("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, actor_github_id, actor_github_login, created_at) VALUES (?, ?, ?, ?, 'The event started.', NULL, NULL, ?)", id, next, text, digest, at)
+  try area.sql("INSERT INTO project_revision_kinds (project_id, revision, kind) VALUES (?, ?, 'AdminException')", id, next)
+  try area.sql("UPDATE projects SET revision = ?, manifest = ?, manifest_sha256 = ?, updated_at = ? WHERE id = ?", next, text, digest, at, id)
+  return try stored(id)
 }
 
 layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
@@ -408,7 +451,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
     const other = try listed("settings-other", "other", otherId)
     const id = other.id
     const base = manifest(other, { slopbot: { automaticClosure: false } })
-    const prizeShare = try area.request("/api/v1/projects", { json: { manifest: externalPrize(base) }, as: steward })
+    const prizeShare = try area.request("/api/v1/projects", { json: { manifest: externalPrize(base, { maintainerShare: 1000 }) }, as: steward })
     const zeroShare = try area.request("/api/v1/projects", { json: { manifest: { ...base, reward: { ...base.reward, maintainerShare: 0 } } }, as: steward })
     const created = try area.request("/api/v1/projects", { json: { manifest: { ...base, reward: { ...base.reward, maintainerShare: 2000 } } }, as: steward })
     const fresh = try stored(id)
@@ -461,6 +504,93 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
       fee: [200, changes, 4],
       feeParsed: [{ amountMinor: "2500000" }, { amountMinor: "2000000" }, null],
       slopbot: [25, true, { enabled: true, amountMinor: "2500000", standingDeposits: false }, "undefined"],
+      unexpected: [],
+      outboundErrors: [],
+    })
+  })
+
+  it.effect(`A founder opens an external prize before its event with a pledge that only rises once the event starts (spec/backend/projects.md, "An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts"; spec/backend/projects.md, "An external prize keeps its event window and founder, and its pledge only rises once the event starts")`, () => effect {
+    const area = try Area
+    const world = try World
+    const steward = try member(stewardId)
+    const extra = try listed("prize-event", "extra", appendedId)
+    const id = extra.id
+    const base = manifest(extra, { slopbot: { automaticClosure: false } })
+    const now = try Clock.currentTimeMillis
+    const event: PrizeEvent = { startsAt: now + 7 * dayMs, founder: String(stewardId), basisPoints: 5000, rulesSha256: "c".repeat(64), announced: true }
+    const refused: Array<ReadonlyArray<unknown>> = []
+    for (const [variant, named] of [[{ announced: false }, "deadline"], [{ startsAt: now - dayMs }, "before its event starts"], [{ rulesSha256: null }, "SHA-256"], [{ founder: "99" }, "names the account"], [{ basisPoints: 0 }, "founderPledge"]] as const) {
+      refused.push(refusedNaming(try area.request("/api/v1/projects", { json: { manifest: prizeEvent(base, { ...event, ...variant }) }, as: steward }), named))
+    }
+    const created = try area.request("/api/v1/projects", { json: { manifest: prizeEvent(base, event) }, as: steward })
+    const fresh = try stored(id)
+    const lowered = try revise(steward, id, { manifest: withPledge(fresh.manifest, 3000), expectedRevision: 1 })
+    const pledged = try stored(id)
+    const later = withOpportunity(pledged.manifest, { deadlineAt: new Date(event.startsAt + 3 * dayMs).toISOString() })
+    const moved = try revise(steward, id, { manifest: later, expectedRevision: 2 })
+    const running = try startedEvent(id, now)
+    world.access.maintainers = [`member-${stewardId}`, "member-42"]
+    const byMaintainer = try revise(try member(42), id, { manifest: withPledge(running.manifest, 6000), expectedRevision: running.revision })
+    world.access.maintainers = [`member-${stewardId}`]
+    const lowerAfterStart = try revise(steward, id, { manifest: withPledge(running.manifest, 2000), expectedRevision: running.revision })
+    const raised = try revise(steward, id, { manifest: withPledge(running.manifest, 6000), expectedRevision: running.revision })
+    const final = try stored(id)
+    const reasons = try area.sql("SELECT reason FROM project_revisions WHERE project_id = ? AND revision = ?", id, final.revision)
+    const pledgeOf = (manifest: Record<string, unknown>) => field(field(rewardOf(manifest), "externalOpportunity"), "founderPledge")
+    try same({
+      refused,
+      created: [created.status, fresh.revision, fresh.status, pledgeOf(fresh.manifest), rewardOf(fresh.manifest).paymentMode],
+      lowered: [lowered.status, field(lowered.body, "changes"), pledged.revision, pledgeOf(pledged.manifest)],
+      moved: [...outcome(moved), message(moved)],
+      byMaintainer: [...outcome(byMaintainer), message(byMaintainer)],
+      lowerAfterStart: [...outcome(lowerAfterStart), message(lowerAfterStart)],
+      raised: [raised.status, final.revision, pledgeOf(final.manifest), reasons.map((row) => row.reason)],
+      administratorMove: transitionProblem(running.manifest, withOpportunity(running.manifest, { deadlineAt: new Date(now + 2 * dayMs).toISOString() }), new Date(now).toISOString()),
+      unexpected: world.net.unexpected,
+      outboundErrors: area.outboundErrors,
+    }, {
+      refused: Array.from({ length: 5 }, () => [422, "invalid_manifest", true]),
+      created: [201, 1, "paused", { githubId: String(stewardId), basisPoints: 5000 }, "disabled"],
+      lowered: [200, { presentation: [], executable: [], financial: ["reward"] }, 2, { githubId: String(stewardId), basisPoints: 3000 }],
+      moved: [422, "financial_change_restricted", "Only the founder's pledge of an external prize changes through owner self-service"],
+      byMaintainer: [422, "financial_change_restricted", "Only the founder changes the founder's pledge"],
+      lowerAfterStart: [422, "financial_change_restricted", "The founder's pledge cannot be lowered once the event has started"],
+      raised: [200, 4, { githubId: String(stewardId), basisPoints: 6000 }, ["Owner update by @member-41: founder's pledge published; applies at once."]],
+      administratorMove: "An external prize keeps its event start, deadline, founder and the founder's pledge",
+      unexpected: [],
+      outboundErrors: [],
+    })
+  })
+})
+
+layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect('An owner opts in to evaluation runs and out again, each a boolean published at once as presentation, and a project created with the setting starts without it (spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => effect {
+    const area = try Area
+    const world = try World
+    const steward = try member(stewardId)
+    const tool = try listed("evaluation-tool", "tool", primaryId)
+    const id = tool.id
+    const created = try area.request("/api/v1/projects", { json: { manifest: withSlopbot(manifest(tool), { evaluationRuns: true }) }, as: steward })
+    const fresh = try stored(id)
+    const refused: Array<ReadonlyArray<unknown>> = []
+    for (const evaluationRuns of ["true", 1, null, {}]) refused.push(refusedNaming(try revise(steward, id, { manifest: withSlopbot(fresh.manifest, { evaluationRuns }), expectedRevision: 1 }), "evaluationRuns"))
+    const on = try revise(steward, id, { manifest: withSlopbot(fresh.manifest, { evaluationRuns: true }), expectedRevision: 1 })
+    const afterOn = try stored(id)
+    const off = try revise(steward, id, { manifest: withSlopbot(afterOn.manifest, { evaluationRuns: false }), expectedRevision: 2 })
+    const afterOff = try stored(id)
+    const changes = { presentation: ["slopbot"], executable: [], financial: [] }
+    try same({
+      created: [created.status, fresh.revision, field(fresh.manifest, "slopbot")],
+      refused,
+      on: [on.status, field(on.body, "changes"), afterOn.revision, field(afterOn.manifest, "slopbot")],
+      off: [off.status, field(off.body, "changes"), afterOff.revision, field(afterOff.manifest, "slopbot")],
+      unexpected: world.net.unexpected,
+      outboundErrors: area.outboundErrors,
+    }, {
+      created: [201, 1, undefined],
+      refused: Array.from({ length: 4 }, () => [422, "invalid_manifest", true]),
+      on: [200, changes, 2, { evaluationRuns: true }],
+      off: [200, changes, 3, { evaluationRuns: false }],
       unexpected: [],
       outboundErrors: [],
     })
@@ -1340,7 +1470,7 @@ layer(activityStarted("merge-activity-catchup5-wanted", wantedWorld), { excludeT
 })
 
 layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect('A current owner adds and finishes wanted items over HTTP, anyone reads the open ones, and nobody else can write (spec/backend/wantedItems.md, "Story: Post the work a project wants on Slop"; spec/backend/wantedItems.md, "Only a current owner adds an item, to a repository the project lists, with a title and a description"; spec/backend/wantedItems.md, "An open item is finished once, as done or withdrawn, and then never changes"; spec/backend/wantedItems.md, "A write is a same-origin JSON request from a current owner naming an action"; spec/backend/wantedItems.md, "Story: Find the wanted work of a project"; spec/backend/wantedItems.md, "The public list serves a project\'s open items, newest first, at most 50"; spec/backend/projectComposition.md, "Activation needs current clearance and no restriction, and owner writes need a clear project")', () => effect {
+  it.effect(`A current owner adds and finishes wanted items over HTTP, anyone reads the open ones, and nobody else can write (spec/backend/wantedItems.md, "Story: Post the work a project wants on Slop"; spec/backend/wantedItems.md, "Only a current owner adds an item, to a repository the project lists, with a title and a description"; spec/backend/wantedItems.md, "An open item is finished once, as done or withdrawn, and then never changes"; spec/backend/wantedItems.md, "A write is a same-origin JSON request from a current owner naming an action"; spec/backend/wantedItems.md, "Story: Find the wanted work of a project"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"; spec/backend/projectComposition.md, "Activation needs current clearance and no restriction, and owner writes need a clear project")`, () => effect {
     const area = try Area
     const steward = try member(stewardId)
     const outsider = try member(42)

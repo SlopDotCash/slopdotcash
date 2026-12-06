@@ -8,7 +8,6 @@ import { historyText, snapshotFile } from "./u9/fixtures.ts";
 
 export { acceptedReviewHistoryJson, registryAnswer, registryOrigin, repositoryRegistry, served, type Served } from "./catchup3-e1/world.ts";
 export * from "./u5/github.ts";
-export { journalText, keyText, type Journal, type RevisionBody } from "../../src/kernels/records/canonical.ts";
 
 export interface PublishedFile {
   readonly path: string;

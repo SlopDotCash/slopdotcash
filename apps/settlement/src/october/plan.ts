@@ -1,7 +1,8 @@
-// spec/settlement/octoberImport.md, "Planning computes the packet and writes nothing"; spec/settlement/octoberImport.md, "An apply run writes only under the reviewed digest, current main and the production lock"
+// spec/settlement/octoberImport.md, "Planning computes the packet and writes nothing"; spec/settlement/octoberImport.md, "An apply run writes only under the reviewed digest, current main and the production lock"; spec/settlement/money.md, "Each fee rate is named once"
 import { createHash } from "node:crypto";
 import { isAddress } from "@repo/platform/chain/solanaWire";
 import { allocate } from "../kernels/allocate.ts";
+import { historicalFeeBasisPoints } from "../../gen/settlement__money.ts";
 import { ordinaryFeeBase } from "../kernels/fees.ts";
 import {
   assertOctoberReviewedWeights,
@@ -90,8 +91,8 @@ export function registryTerms(projectId: OctoberImportProject, manifestText: str
   if (
     manifest.id !== projectId || manifest.status !== "active" ||
     reward.kind !== "monthly-pool" || reward.chain !== rail.chain || reward.currency !== approvedAsset ||
-    reward.feeBasisPoints !== 200 || escrow.chain !== rail.chain ||
-    escrow.feeMode !== "deduct-from-gross" || escrow.feeBasisPoints !== 200 ||
+    reward.feeBasisPoints !== historicalFeeBasisPoints || escrow.chain !== rail.chain ||
+    escrow.feeMode !== "deduct-from-gross" || escrow.feeBasisPoints !== historicalFeeBasisPoints ||
     deployment?.network !== rail.network || deployment.asset !== rail.assetAddress ||
     typeof deployment.vault !== "string" || !rail.validVault(deployment.vault) ||
     (rail.fundedVault !== undefined && deployment.vault.toLowerCase() !== rail.fundedVault) ||

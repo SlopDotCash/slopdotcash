@@ -32,7 +32,6 @@ function safeWebsite(url: string | null | undefined): string {
 }
 
 export interface ProjectLinksProps {
-  /** The project's registry record as the project read served it. */
   record: unknown;
 }
 
@@ -89,7 +88,6 @@ function linkParts(record: unknown): ReadonlyArray<{ key: string; node: ReactNod
   ];
 }
 
-/** The project's vault networks, website and X account on one line, each only when present; nothing when none is. */
 export function ProjectLinks({ record }: ProjectLinksProps) {
   const parts = linkParts(record);
   if (parts.length === 0) return null;

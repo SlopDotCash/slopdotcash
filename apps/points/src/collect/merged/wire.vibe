@@ -74,7 +74,7 @@ const fileFields = `
   }
 `
 
-const outcomeCommitNodes = `nodes { commit { id oid parents { totalCount } author { user { ...LeaderboardActor } } } }`
+const outcomeCommitNodes = `nodes { commit { id oid message parents { totalCount } author { user { ...LeaderboardActor } } authors(first: 20) { nodes { user { ...LeaderboardActor } } } } }`
 
 const pullRequestFragment = `
   fragment LeaderboardPullRequest on PullRequest {
@@ -105,6 +105,8 @@ const pullRequestFragment = `
     reviews(first: 100) { ${reviewFields} }
     files(first: 100) { ${fileFields} }
     closedEvents: timelineItems(last: 1, itemTypes: [CLOSED_EVENT]) { nodes { ... on ClosedEvent { actor { ...LeaderboardActor } } } }
+    mergedBy { ...LeaderboardActor }
+    forcePushes: timelineItems(last: 20, itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT]) { nodes { ... on HeadRefForcePushedEvent { actor { ...LeaderboardActor } } } }
     closingIssuesReferences(first: 100) {
       totalCount
       pageInfo { hasNextPage endCursor }
@@ -126,10 +128,13 @@ const mergedPullRequestReviewFragment = `
     lastEditedAt
     editor { ...LeaderboardActor }
     mergedAt
+    closedAt
     headRefOid
     author { ...LeaderboardActor }
     comments(first: 100) { ${commentFields} }
     reviews(states: $reviewStates, first: 100) { ${reviewFields} }
+    mergedBy { ...LeaderboardActor }
+    forcePushes: timelineItems(last: 20, itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT]) { nodes { ... on HeadRefForcePushedEvent { actor { ...LeaderboardActor } } } }
   }
 `
 
@@ -139,7 +144,8 @@ const issueReferenceFields = `
   nodes {
     ... on CrossReferencedEvent {
       id
-      source { __typename ... on PullRequest { id } }
+      isCrossRepository
+      source { __typename ... on PullRequest { id state } }
     }
   }
 `
@@ -503,12 +509,19 @@ export schema FileConnection { readonly totalCount: number; readonly pageInfo: P
 export schema IdConnection { readonly totalCount: number; readonly pageInfo: PageInfoNode; readonly nodes: ReadonlyArray<{ readonly id: string }> }
 export schema LabelConnection { readonly totalCount: number; readonly nodes: ReadonlyArray<{ readonly id: string; readonly name: string; readonly color: string }> }
 export schema AssigneeConnection { readonly totalCount: number; readonly nodes: ReadonlyArray<ActorNode | null> }
-export schema OutcomeCommitNode { readonly id: string; readonly oid: string; readonly parents: { readonly totalCount: number }; readonly author: { readonly user: ActorNode | null } | null }
+export schema OutcomeCommitNode {
+  readonly id: string
+  readonly oid: string
+  readonly message?: string
+  readonly parents: { readonly totalCount: number }
+  readonly author: { readonly user: ActorNode | null } | null
+  readonly authors?: { readonly nodes: ReadonlyArray<{ readonly user: ActorNode | null } | null> } | null
+}
 export schema OutcomeCommitEdge { readonly commit: OutcomeCommitNode }
 export schema OutcomeCommitConnection { readonly totalCount: number; readonly pageInfo: PageInfoNode; readonly nodes: ReadonlyArray<OutcomeCommitEdge> }
 export schema ClosingPullRequestNode { readonly id: string; readonly number: number; readonly url: string; readonly mergedAt: string | null; readonly body: string; readonly createdAt: string; readonly updatedAt: string; readonly author: ActorNode | null }
 export schema ClosingPullRequestConnection { readonly totalCount: number; readonly pageInfo: PageInfoNode; readonly nodes: ReadonlyArray<ClosingPullRequestNode> }
-export schema IssueReferenceNode { readonly id: string; readonly source: { readonly __typename: string; readonly id?: string } }
+export schema IssueReferenceNode { readonly id: string; readonly isCrossRepository?: boolean; readonly source: { readonly __typename: string; readonly id?: string; readonly state?: string } }
 export schema IssueReferenceConnection { readonly totalCount: number; readonly pageInfo: PageInfoNode; readonly nodes: ReadonlyArray<IssueReferenceNode> }
 
 export interface PageInfo {
@@ -568,6 +581,8 @@ export interface OutcomeCommitIdentity {
   readonly oid: string
   readonly parentCount: number
   readonly author: Actor | null
+  readonly message?: string
+  readonly coAuthors?: ReadonlyArray<Actor>
 }
 
 export interface OutcomeCommit {
@@ -576,6 +591,8 @@ export interface OutcomeCommit {
   author: Actor | null
   readonly additions: number
   readonly deletions: number
+  readonly message?: string
+  readonly coAuthors?: ReadonlyArray<Actor>
 }
 
 export interface MergedOutcome {
@@ -717,13 +734,25 @@ export effect function outcomeCommitsOf(edges: ReadonlyArray<OutcomeCommitEdge>,
   for (const [index, edge] of edges.entries()) {
     const commitPath = `${path}.nodes[${index}].commit`
     const commit = edge.commit
-    const author = commit.author === null ? null : try actorOf(commit.author.user, `${commitPath}.author.user`)
+    const rawAuthor = commit.author === null ? null : try actorOf(commit.author.user, `${commitPath}.author.user`)
+    const author = rawAuthor !== null && rawAuthor.login.endsWith("[bot]") ? { ...rawAuthor, kind: "Bot" } : rawAuthor
     const parentCount = try nonNegativeInteger(commit.parents.totalCount, `${commitPath}.parents.totalCount`)
+    const coAuthors: Actor[] = []
+    const seen = new Set<string>(author === null ? [] : [author.id])
+    for (const [authorIndex, entry] of (commit.authors?.nodes ?? []).entries()) {
+      if (entry === null || entry.user === null) continue
+      const parsed = try actorOf(entry.user, `${commitPath}.authors.nodes[${authorIndex}].user`)
+      if (parsed === null || seen.has(parsed.id)) continue
+      seen.add(parsed.id)
+      coAuthors.push(parsed.login.endsWith("[bot]") ? { ...parsed, kind: "Bot" } : parsed)
+    }
     commits.push({
       id: commit.id,
       oid: try commitSha(commit.oid, `${commitPath}.oid`),
       parentCount,
-      author: author !== null && author.login.endsWith("[bot]") ? { ...author, kind: "Bot" } : author,
+      author,
+      ...(typeof commit.message === "string" && commit.message.length > 0 ? { message: commit.message } : {}),
+      ...(coAuthors.length > 0 ? { coAuthors } : {}),
     })
   }
   return commits

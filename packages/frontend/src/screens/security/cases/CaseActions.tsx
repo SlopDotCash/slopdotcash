@@ -9,7 +9,6 @@ import { disclosureRelevant } from "./labels.ts";
 
 export type CaseActionsProps = {
   record: SecurityCase;
-  /** Sends one action of this case. */
   onSend: (action: string, ...sent: Parameters<ActionFormProps["onSend"]>) => ReturnType<ActionFormProps["onSend"]>;
 };
 
@@ -35,7 +34,6 @@ function CheckReceipt({ onCheck }: { onCheck: () => ReturnType<ActionFormProps["
   );
 }
 
-/** The actions the case allows its viewer, one form shown at a time, common decisions first; a claimed link's receipt check stands apart. */
 export function CaseActions({ record, onSend }: CaseActionsProps) {
   const actions = orderedActions(record, disclosureRelevant(record));
   const [selected, setSelected] = useState("");

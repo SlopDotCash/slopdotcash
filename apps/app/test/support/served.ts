@@ -16,6 +16,6 @@ export function shellAssets(): Fetcher {
 }
 
 /** @throws {never} */
-export function pageRequest(path: string): Request {
-  return new Request(`https://slop.cash${path}`);
+export function pageRequest(path: string, init?: RequestInit): Request {
+  return new Request(`https://slop.cash${path}`, init);
 }

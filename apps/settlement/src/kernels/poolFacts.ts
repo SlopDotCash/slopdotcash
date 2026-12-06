@@ -88,7 +88,7 @@ export function poolFacts({ pool, read, vaults, pays, nowSeconds }: {
     const first = vault.monthStarts?.find((start) => start.period === period && (fresh || start.blockTime - periodStartSeconds(period) < firstReadWindowSeconds));
     return first === undefined ? [] : [{ first, withdrawnNow: vault.totalGrossWithdrawn }];
   });
-  const priorOwed = prior >= FIRST_PERIOD && (counted.length === 0 || counted.some(earlier));
+  const priorOwed = prior >= FIRST_PERIOD && counted.some(earlier);
   return {
     read,
     monthlyPool: pool.monthlyPool,

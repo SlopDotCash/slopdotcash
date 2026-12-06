@@ -31,6 +31,7 @@ interface Kept {
   readonly overlays: ReadonlyMap<string, Overlay>
   readonly calls: ReadonlyMap<string, ReadonlyArray<CallRecord>>
   readonly retaining: ReadonlyMap<string, Retaining>
+  readonly cachedState?: ValueInference
 }
 
 export interface InferenceSession {
@@ -77,8 +78,12 @@ export interface Loaded {
 
 const providers: ReadonlyArray<Provider> = ["SurplusSol", "SurplusTerra", "OrbioSonnet"]
 
+export function formerFirstStep(gateway: string, requestedModel: string) {
+  return gateway === "surplus" && requestedModel === "claude-sonnet-5.5"
+}
+
 export function providerOfCall(gateway: string, requestedModel: string): Provider {
-  if (gateway === "surplus" && requestedModel === "claude-sonnet-5.5") return "SurplusSol"
+  if (formerFirstStep(gateway, requestedModel)) return "SurplusSol"
   return providers.find((provider) => stepOf(provider).gateway === gateway && stepOf(provider).model === requestedModel) ?? "OrbioSonnet"
 }
 
@@ -187,7 +192,6 @@ export effect function loadInference(session: InferenceSession) {
     })
     if (reserved && !(usageSaved && freeAttempt(calls)) && !(reconciled && calls.length === 0)) occupied.push(id)
   }
-  try Ref.update(session.kept, (current) => ({ ...current, ids }))
   const retainedId = resultRow === undefined ? 0 : ids.get(resultRow.attempt_id) ?? 0
   const state = try decodeState({
     ...kept.local,
@@ -195,6 +199,7 @@ export effect function loadInference(session: InferenceSession) {
     occupied,
     retained: resultRow === undefined || retained === undefined ? noRetained : { attempt: retainedId, key: session.key, result: retained.digest, sizeBand: retained.sizeBand },
   })
+  try Ref.update(session.kept, (current) => ({ ...current, ids, cachedState: state }))
   return {
     state,
     result: resultRow === undefined ? undefined : { attemptId: resultRow.attempt_id, resultJson: resultRow.result_json, resultDigest: resultRow.result_digest },
@@ -301,17 +306,23 @@ export effect function attemptText(session: InferenceSession, id: number) {
   return textOf(try Ref.get(session.kept), id)
 }
 
+const writeEvents: ReadonlySet<Event["type"]> = new Set(["admit", "reserve", "saveUsage", "retain", "complete", "reconcile"])
+
 export effect function sendInference(session: InferenceSession, event: Event) {
-  const { state: current } = try loadInference(session)
+  const mutatesD1 = writeEvents.has(event.type)
+  const keptBefore = try Ref.get(session.kept)
+  const current = !mutatesD1 && keptBefore.cachedState !== undefined
+    ? keptBefore.cachedState
+    : (try loadInference(session)).state
   const next = try apply(current, event)
-  try writesFor(session, current, next, event)
+  if (mutatesD1) try writesFor(session, current, next, event)
   const id = attemptOf(event)
   try Ref.update(session.kept, (kept) => {
     const text = id === undefined ? undefined : textOf(kept, id)
     const attempt = next.attempts.find((candidate) => candidate.id === id)
     const overlays = text === undefined || attempt === undefined ? kept.overlays
       : new Map([...kept.overlays, [text, { token: attempt.token, stage: attempt.stage, routeStep: attempt.routeStep, usageSaved: attempt.usageSaved, allCalls: attempt.allCalls } satisfies Overlay]])
-    return { ...kept, local: localOf(next), overlays }
+    return { ...kept, local: localOf(next), overlays, cachedState: next }
   })
-  return try inferenceState(session)
+  return next
 }

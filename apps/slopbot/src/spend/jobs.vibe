@@ -1,24 +1,60 @@
 // spec/slopbot/spendAlerts.md, "One claim per run, in order, and an ambiguous send is never resent"; spec/slopbot/spendAlerts.md, "A failed call notice is claimed before it is sent"; spec/slopbot/spendAlerts.md, "A failed call notice is sent only after its route settled, and a served or repeated failure is suppressed"
-import { first, sql } from "@repo/platform/d1"
+import { D1, decoded, first, sql } from "@repo/platform/d1"
 import type { Job } from "@repo/platform/worker"
 import { interval, maxSuppressionsPerRun } from "../../gen/slopbot__spendAlerts.effect.vibe"
 import { budgetExhausted } from "../route/route.vibe"
 import { SpendNotify, failureNoticePath, safeFailure, spendNoticePath } from "./notify.vibe"
-import { type LedgerCall, claimFailureNotice, claimMilestone, recordFailureReceipt, recordMilestoneReceipt, windowAt } from "./store.vibe"
+import { type LedgerCall, claimFailureNotice, claimMilestone, monthRange, recordFailureReceipt, recordMilestoneReceipt, windowAt } from "./store.vibe"
 
 export error NeedsReconciliation { notice: "spend" | "failure" }
 
 schema PendingMonth { month: string }
 
+schema ClaimedMonth { month: string; top: number }
+
+schema MonthTotal { recorded: number }
+
 schema PendingNotice { call_id: number }
 
-const pendingMonth = sql`WITH monthly AS (
-    SELECT substr(created_at, 1, 7) AS month, sum(coalesce(provider_cost_micro_usd, cost_micro_usd)) AS recorded
-    FROM slopbot_costs GROUP BY substr(created_at, 1, 7)
-  ), pending AS (
-    SELECT monthly.month, monthly.recorded, coalesce((SELECT max(threshold_micro_usd) FROM slopbot_spend_alerts a WHERE a.month = monthly.month), 0) + ${interval} AS threshold
-    FROM monthly
-  ) SELECT month FROM pending WHERE recorded >= threshold ORDER BY month LIMIT 1`
+const distinctCostMonths = sql`WITH RECURSIVE months(m) AS (
+    SELECT substr(min(created_at), 1, 7) FROM slopbot_costs
+    UNION ALL
+    SELECT (
+      SELECT substr(min(c.created_at), 1, 7)
+      FROM slopbot_costs c
+      WHERE c.created_at >= CASE
+        WHEN cast(substr(months.m, 6, 2) AS INTEGER) = 12
+          THEN printf('%04d-01-01', cast(substr(months.m, 1, 4) AS INTEGER) + 1)
+        ELSE printf('%s-%02d-01', substr(months.m, 1, 4), cast(substr(months.m, 6, 2) AS INTEGER) + 1)
+      END
+    )
+    FROM months
+    WHERE months.m IS NOT NULL
+  )
+  SELECT m AS month FROM months WHERE m IS NOT NULL ORDER BY m`
+
+const claimedMonths = sql`SELECT month, max(threshold_micro_usd) AS top FROM slopbot_spend_alerts GROUP BY month`
+
+effect function findPendingMonth() {
+  const db = try D1
+  const [monthResult, claimedResult] = try db.batch([distinctCostMonths, claimedMonths])
+  const months = try decoded(PendingMonth, monthResult?.rows ?? [], "slopbot cost months")
+  if (months.length === 0) return undefined
+  const claimed = try decoded(ClaimedMonth, claimedResult?.rows ?? [], "slopbot spend alerts")
+  const topByMonth = new Map(claimed.map((row) => [row.month, row.top] as const))
+  const rangeQueries = months.map(({ month }) => {
+    const { start, end } = monthRange(month)
+    return sql`SELECT coalesce(sum(coalesce(provider_cost_micro_usd, cost_micro_usd)), 0) AS recorded
+      FROM slopbot_costs WHERE created_at >= ${start} AND created_at < ${end}`
+  })
+  const totals = try db.batch(rangeQueries)
+  for (const [index, entry] of months.entries()) {
+    const [row] = try decoded(MonthTotal, totals[index]?.rows ?? [], "slopbot monthly spend total")
+    const recorded = row?.recorded ?? 0
+    if (recorded >= (topByMonth.get(entry.month) ?? 0) + interval) return entry
+  }
+  return undefined
+}
 
 function pendingNotice(settled: string) {
   return sql`SELECT n.call_id FROM slopbot_provider_failure_notices n JOIN slopbot_costs c ON c.id = n.call_id
@@ -33,7 +69,7 @@ effect function claimedOrNothing<A, E extends { readonly _tag: string }, R>(clai
 }
 
 export effect function dispatchSpendAlert() {
-  const pending = try first(PendingMonth, pendingMonth)
+  const pending = try findPendingMonth()
   if (pending === undefined) return
   const claimed = try claimedOrNothing(claimMilestone(pending.month))
   if (claimed === undefined) return

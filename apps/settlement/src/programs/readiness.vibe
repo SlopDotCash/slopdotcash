@@ -1,7 +1,9 @@
-// spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/settlement/evmScan.md, "A run first authenticates the RPC chain, including for an empty page"; spec/settlement/solanaScan.md, "A fresh scan invocation verifies the selected endpoint's network"; spec/operations/extendedQualification.md, "Story: Record each extended scenario with its expected outcome and finality"
+// spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/settlement/attesterActivation.md, "Story: Execute mainnet payouts only on networks whose qualified lane is activated"; spec/settlement/evmScan.md, "A run first authenticates the RPC chain, including for an empty page"; spec/settlement/solanaScan.md, "A fresh scan invocation verifies the selected endpoint's network"; spec/operations/extendedQualification.md, "Story: Record each extended scenario with its expected outcome and finality"
 import { EvmRpc, evmRpc } from "@repo/platform/chain/evm"
 import { SolanaRpc, solanaRpc } from "@repo/platform/chain/solana"
+import { type Activation as ActivationState, type Event as ActivationEvent, Rejected as ActivationRejected, decodeEvent as decodeActivationEvent, decodeSender as decodeActivationSender, initial as activationInitial, machineOver as activationMachineOver } from "../../gen/settlement__attesterActivation.effect.vibe"
 import { reviewedActivation } from "../../gen/settlement__signer.effect.vibe"
+import { signedIn } from "../sender.auth.vibe"
 import { servedNetworks } from "../vault/deployments.vibe"
 import { pinsOf } from "../vault/pins.vibe"
 import { NETWORKS, type NetworkKey, isNetworkKey } from "../kernels/networks.ts"
@@ -179,4 +181,33 @@ export effect function readinessCommand(args: ReadonlyArray<string>) {
   try Console.log(JSON.stringify({ schemaVersion: "1", networks: report }))
   const blocked = options.required.filter((network) => report.find((row) => row.network === network)?.ready !== true)
   if (blocked.length > 0) throw refused(`payout readiness refused: ${blocked.join(", ")} not ready`)
+}
+
+export effect function activationSession(start: ActivationState = activationInitial) {
+  const held = try Ref.make<ActivationState>(start)
+  const machine = try activationMachineOver(() => Ref.get(held), (next) => Ref.set(held, next))
+  effect function send(event: ActivationEvent, by: unknown) {
+    const actor = try decodeActivationSender(by)
+    switch (event.type) {
+      case "observeLedger":
+        if (actor !== "LedgerReader") throw new ActivationRejected({ event, state: try machine.get(), by: actor })
+        return try machine.send(event, signedIn(actor))
+      case "observeHistoricalRelease":
+        if (actor !== "LedgerReader") throw new ActivationRejected({ event, state: try machine.get(), by: actor })
+        return try machine.send(event, signedIn(actor))
+      case "observeSolanaCheck":
+        if (actor !== "SolanaEvidenceReader") throw new ActivationRejected({ event, state: try machine.get(), by: actor })
+        return try machine.send(event, signedIn(actor))
+      case "releaseSwitches":
+        if (actor !== "ReleaseWorkflow") throw new ActivationRejected({ event, state: try machine.get(), by: actor })
+        return try machine.send(event, signedIn(actor))
+      case "requestSigner":
+        if (actor !== "ServiceRuntime") throw new ActivationRejected({ event, state: try machine.get(), by: actor })
+        return try machine.send(event, signedIn(actor))
+    }
+  }
+  effect function receive(input: unknown, by: unknown) {
+    return try send(try decodeActivationEvent(input), by)
+  }
+  return { get: machine.get, send, receive }
 }

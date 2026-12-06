@@ -1,0 +1,147 @@
+import { assert, it } from "@effect/vitest"
+import { NodeServices } from "@effect/platform-node"
+import { webCrypto } from "@repo/platform/crypto"
+import { startEmulatedBox } from "@repo/platform/testing/emulate"
+import { ControlPlane, controlPlane } from "../src/qualification/recovery/account.vibe"
+import { Cloudflare, cloudflare } from "../src/release/wrangler/cloudflare.vibe"
+
+const accountId = "0123456789abcdef0123456789abcdef"
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+it.live(
+  'Cloudflare API v4 client handles reads, writes, 500, 429, invalid JSON, success:false, 302 redirects, ResponseLost dropConnection + idempotent read-back, and keeps CLOUDFLARE_API_TOKEN isolated (spec/operations/release.md, "The static site publishes last and a lost response is reconciled from the provider"; spec/operations/backup.md, "Restoration verifies the whole chain and reads back the exact bytes, never over live evidence")',
+  () => effect {
+    const cfToken = "cf-emulate-token-secret-001"
+    const box = try acquireRelease(
+      promise(() => startEmulatedBox({ cloudflare: { accountId } })),
+      (started) => promise(() => started.stopAll()),
+    )
+    const config = ConfigProvider.layer(ConfigProvider.fromUnknown({
+      CLOUDFLARE_ACCOUNT_ID: accountId,
+      CLOUDFLARE_API_TOKEN: cfToken,
+    }))
+    const baseDeps = Layer.mergeAll(box.nodeFetchLayer("ops-cf"), webCrypto, NodeServices.layer, config)
+    const opsLayer = Layer.provideMerge(
+      Layer.mergeAll(cloudflare({ root: ".", wrangler: "wrangler" }), controlPlane),
+      baseDeps,
+    )
+
+    provide opsLayer {
+      const cf = try Cloudflare
+      const cp = try ControlPlane
+
+      const initialScripts = try cf.read("scripts", "/workers/scripts")
+      const scriptsIsArray = Array.isArray(initialScripts)
+
+      const scheduleWrite = try cf.write("schedules", "PUT", "/workers/scripts/slop-test-worker/schedules", [{ cron: "0 * * * *" }])
+      const scheduleReadBack = try cf.read("schedules read", "/workers/scripts/slop-test-worker/schedules")
+
+      try promise(() => box.controls.cloudflare.armFault({
+        path: `/client/v4/accounts/${accountId}/workers/scripts`,
+        status: 500,
+        body: { success: false, errors: [{ code: 10000, message: "internal" }] },
+        remaining: 1,
+        namespace: "ops-cf",
+      }))
+      const read500 = cf.read("scripts-500", "/workers/scripts") catch (error) => [error._tag, error.httpStatus]
+
+      try promise(() => box.controls.cloudflare.armFault({
+        path: `/client/v4/accounts/${accountId}/workers/scripts`,
+        status: 429,
+        headers: { "retry-after": "10" },
+        body: { success: false, errors: [{ code: 971, message: "rate limited" }] },
+        remaining: 1,
+        namespace: "ops-cf",
+      }))
+      const read429 = cf.read("scripts-429", "/workers/scripts") catch (error) => [error._tag, error.httpStatus]
+
+      try promise(() => box.controls.cloudflare.armFault({
+        path: `/client/v4/accounts/${accountId}/workers/scripts`,
+        status: 200,
+        headers: { "content-type": "application/json" },
+        body: "{not-json",
+        remaining: 1,
+        namespace: "ops-cf",
+      }))
+      const invalidJson = cf.read("scripts-bad-json", "/workers/scripts") catch (error) => [error._tag, error.httpStatus]
+
+      try promise(() => box.controls.cloudflare.armFault({
+        path: `/client/v4/accounts/${accountId}/workers/scripts`,
+        status: 200,
+        body: { success: false, result: null, errors: [{ code: 10001, message: "failed" }] },
+        remaining: 1,
+        namespace: "ops-cf",
+      }))
+      const successFalse = cf.read("scripts-success-false", "/workers/scripts") catch (error) => [error._tag, error.httpStatus]
+
+      try promise(() => box.controls.cloudflare.armFault({
+        path: `/client/v4/accounts/${accountId}/workers/scripts`,
+        status: 302,
+        headers: { location: "https://evil.example/steal-cf-token" },
+        remaining: 1,
+        namespace: "ops-cf",
+      }))
+      const redirect302 = cf.read("scripts-302", "/workers/scripts") catch (error) => [error._tag, error.httpStatus]
+
+      try Effect.try(() => box.fakes.cloudflare.loseNext({ method: "PUT", path: /\/workers\/scripts\/slop-lost-worker\/schedules$/u }))
+      const responseLost = cf.write("schedules-lost", "PUT", "/workers/scripts/slop-lost-worker/schedules", [{ cron: "*/15 * * * *" }]) catch (error) => [error._tag, error.httpStatus]
+      const reconciled = try cf.read("schedules-reconcile", "/workers/scripts/slop-lost-worker/schedules")
+
+      try promise(() => box.controls.cloudflare.armFault({
+        path: `/client/v4/accounts/${accountId}/workers/scripts`,
+        dropConnection: true,
+        remaining: 1,
+        namespace: "ops-cf",
+      }))
+      const socketDropped = cf.read("scripts-drop", "/workers/scripts") catch (error) => [error._tag, error.httpStatus]
+
+      try promise(() => box.controls.cloudflare.armFault({
+        path: `/client/v4/accounts/${accountId}/queues`,
+        status: 429,
+        body: { success: false, errors: [{ code: 971, message: "rate limited" }] },
+        remaining: 1,
+        namespace: "ops-cf",
+      }))
+      const cp429 = cp.call("backup queue", "GET", "queues") catch (error) => [error._tag, error.status, error.codes]
+
+      try Effect.try(() => box.assertNoUnexpectedOutbound())
+      try promise(() => box.assertNoCredentialLeak([
+        { name: "cloudflare-api-token", secret: cfToken, allowedHosts: ["api.cloudflare.com"], allowedServices: ["cloudflare"] },
+      ]))
+
+      try same(
+        {
+          scriptsIsArray,
+          scheduleWritten: typeof scheduleWrite === "object" && scheduleWrite !== null,
+          scheduleReadBack,
+          read500,
+          read429,
+          invalidJson,
+          successFalse,
+          redirect302,
+          responseLost,
+          reconciled,
+          socketDropped,
+          cp429,
+        },
+        {
+          scriptsIsArray: true,
+          scheduleWritten: true,
+          scheduleReadBack: { schedules: [{ cron: "0 * * * *" }] },
+          read500: ["ToolFailed", 500],
+          read429: ["ToolFailed", 429],
+          invalidJson: ["ToolFailed", 200],
+          successFalse: ["ToolFailed", 200],
+          redirect302: ["ToolFailed", 302],
+          responseLost: ["ToolFailed", 500],
+          reconciled: { schedules: [{ cron: "*/15 * * * *" }] },
+          socketDropped: ["ToolFailed", undefined],
+          cp429: ["ControlRefused", 429, [971]],
+        },
+      )
+    }
+  },
+)

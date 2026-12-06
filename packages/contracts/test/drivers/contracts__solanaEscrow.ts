@@ -1,7 +1,4 @@
 // spec/contracts/solanaEscrow.md, "Simulation samples cover admitted and refused assets, windows, allocations and signers"; spec/contracts/solanaEscrow.md, "The program upgrade authority writes the Config once with three distinct keys"; spec/contracts/solanaEscrow.md, "The owner creates a token or native project with the Config's identity authority and fee recipient"; spec/contracts/solanaEscrow.md, "Anyone records a signed, fully funded allocation once per period inside its window"; spec/contracts/solanaEscrow.md, "Anyone pays a matured obligation to its actor's latest unvetoed binding"
-// Sends each event to the compiled slop-escrow program on solana-test-validator 2.1.21. A spec sender signs with its
-// fixture keypair; an event whose transition takes no sender is sent by the funded deployer. The spec's one project is
-// the first one an event creates.
 import { associatedTokenAddress, base58Encode } from "@repo/platform/chain/solanaWire";
 import type { Driver, Options } from "../../gen/contracts__solanaEscrow.conformance.ts";
 import type { AccountFacts, Event, MintFacts } from "../../gen/contracts__solanaEscrow.ts";
@@ -15,6 +12,7 @@ import {
   type Role,
   CONFIG,
   DEFAULT_KEY,
+  EPOCH_SLOTS,
   INSTRUCTIONS_SYSVAR,
   PROGRAM,
   PROGRAM_DATA,
@@ -35,6 +33,7 @@ import {
   setAuthorityInstruction,
   sha256,
   signed,
+  sleep,
   systemAccount,
   u32le,
   u64le,
@@ -81,7 +80,6 @@ import { type Observed, type Walk, decodeProject, freshWalk, namer, observe, sta
 
 let chain: Chain | undefined;
 let walk: Walk = freshWalk();
-/** Mints and token-account shapes some event named; every later genesis holds them, so each restarts at most once. */
 const mintFacts = new Map<string, MintFacts>();
 const accountFacts = new Map<string, AccountFacts>();
 const BUFFER = keypair("buffer").address;
@@ -92,7 +90,6 @@ const ready = (): Chain => {
   return chain;
 };
 
-/** The earlier build's mint: classic SPL with no authorities (spec: `{ ...noMint, bytes: 82 }`). */
 const earlierMint: MintFacts = { kind: "ClassicSpl", bytes: 82, mintAuthority: false, freezeAuthority: false, extensions: [], pointerAuthority: false, updateAuthority: false, selfHosted: true };
 
 const signer = (by: unknown): Keypair => {
@@ -106,7 +103,6 @@ const keyFor = (address: Address): Keypair => {
   if (role === undefined) throw new Unrepresentable(`no fixture keypair holds ${address}`);
   return ready().keys[role];
 };
-/** Anything the spec names that the chain has no account for: a project of an unseen owner. */
 const phantom = projectAddress(keypair("nobody").address, "", "Ordinary");
 const projectKey = () => walk.project ?? phantom;
 
@@ -126,13 +122,11 @@ const associated = (holder: Address, mint: MintFacts): Address => {
   return found;
 };
 
-/** The roles' accounts and the program as the earlier build left it, with the current build staged by the upgrader. */
 function initialAccounts(): GenesisAccount[] {
   const { keys, legacy, current } = ready();
   return [...roles.map((role) => systemAccount(keys[role].address, ROLE_LAMPORTS)), ...programAccounts(legacy, keys.upgrader.address, current, BUFFER, keys.upgrader.address)];
 }
 
-/** Every named mint, each role's account of each named shape for it (the deployer's funded), and each role's associated account. */
 function tokenAccounts(): GenesisAccount[] {
   const { keys } = ready();
   const made: GenesisAccount[] = [];
@@ -159,7 +153,6 @@ const merged = (...groups: ReadonlyArray<ReadonlyArray<GenesisAccount>>) => {
   return [...all.values()];
 };
 
-/** A new genesis at `time` holding everything the chain holds now, the fixtures it lacks, and `extra` over both. */
 async function restart(time: number, extra: ReadonlyArray<GenesisAccount> = []): Promise<void> {
   const current = ready();
   const carried = await current.dump(roles.map((role) => current.keys[role].address));
@@ -191,7 +184,6 @@ interface Live {
   readonly mint: MintFacts | undefined;
 }
 
-/** The project the spec models, as the chain holds it, when one exists. */
 async function live(): Promise<Live | undefined> {
   if (walk.project === undefined) return undefined;
   const [account] = await ready().accounts([walk.project]);
@@ -201,7 +193,10 @@ async function live(): Promise<Live | undefined> {
   return { address: walk.project, project, vault: vaultAddress(walk.project), mint };
 }
 
-const send = (instructions: ReadonlyArray<Instruction>, signers: ReadonlyArray<Keypair> = []) => ready().send(instructions, signers);
+async function send(instructions: ReadonlyArray<Instruction>, signers: ReadonlyArray<Keypair> = []): Promise<boolean> {
+  if (((await ready().rpc("getSlot", [{ commitment: "processed" }])) as number) >= EPOCH_SLOTS / 2) await restart(walk.now);
+  return ready().send(instructions, signers);
+}
 
 async function tokenAmount(address: Address): Promise<bigint> {
   const [account] = await ready().accounts([address]);
@@ -212,11 +207,6 @@ async function lamports(address: Address): Promise<bigint> {
   return account?.lamports ?? 0n;
 }
 
-/**
- * Runs `run` while a transfer of `amount` into `account` fails. A mint with a freeze authority freezes the account;
- * an admitted Token-2022 mint has none, and nothing else makes a transfer into an admitted account fail, so that case
- * cannot be sent. A transfer of nothing is never made, so it cannot fail.
- */
 async function failing(mint: MintFacts, account: Address, amount: bigint, run: () => Promise<boolean>): Promise<boolean> {
   if (amount === 0n) return run();
   const [held] = await ready().accounts([account]);
@@ -234,7 +224,6 @@ async function failing(mint: MintFacts, account: Address, amount: bigint, run: (
 const feeOf = (gross: bigint) => (gross + 49n) / 50n;
 
 async function initialize(event: Extract<Event, { type: "initialize" | "initializeNative" }>, by: Keypair): Promise<boolean> {
-  // The spec holds one project; a second one, for another key, is outside it.
   if (walk.project !== undefined) return false;
   const { opening } = event;
   const project = projectAddress(by.address, opening.project, opening.purpose);
@@ -246,7 +235,6 @@ async function initialize(event: Extract<Event, { type: "initialize" | "initiali
     const tokenProgram = event.mint.kind === "OtherProgram" ? TOKEN_PROGRAM : programOf(event.mint.kind);
     instruction = escrow("initialize", [meta(by.address, true, true), meta(project, true), meta(mint, false), meta(vault, true), meta(tokenProgram, false), meta(SYSTEM_PROGRAM, false), meta(CONFIG, false)], ...args);
   } else {
-    // The program's native vault keeps exactly the rent-exempt minimum of an empty account.
     if (event.rent !== Number(rentFor(0))) throw new Unrepresentable(`a native vault's rent is ${rentFor(0)}, not ${event.rent}`);
     instruction = escrow("initialize_native", [meta(by.address, true, true), meta(project, true), meta(vault, true), meta(SYSTEM_PROGRAM, false), meta(CONFIG, false)], ...args);
   }
@@ -255,11 +243,6 @@ async function initialize(event: Extract<Event, { type: "initialize" | "initiali
   return accepted;
 }
 
-/**
- * The earlier builds are not in this repository, so their `initialize` and deposits are written into a new genesis:
- * the project, its classic mint and its vault holding the deposits. Only the earlier build creates such a project,
- * and with the keys its `initialize` accepted.
- */
 async function earlier(event: Extract<Event, { type: "createLegacyProject" | "createPrePledgeProject" }>, by: Keypair): Promise<boolean> {
   if (walk.project !== undefined) return false;
   const current = ready();
@@ -282,7 +265,6 @@ async function upgradeProgram(by: Keypair): Promise<boolean> {
   const [buffer] = await ready().accounts([BUFFER]);
   const instructions: Instruction[] = [];
   const signers = [by];
-  // The staged buffer must name the program's upgrade authority, whichever key holds it now.
   if (buffer !== undefined && buffer.data[4] === 1) {
     const holder = keyAt(buffer.data, 5);
     if (holder !== by.address) {
@@ -292,10 +274,9 @@ async function upgradeProgram(by: Keypair): Promise<boolean> {
   }
   instructions.push(upgradeInstruction(BUFFER, deployer().address, by.address));
   const accepted = await send(instructions, signers);
-  // The loader makes a new build visible from the next slot.
   if (accepted) {
     const slot = (await ready().rpc("getSlot", [{ commitment: "confirmed" }])) as number;
-    while (((await ready().rpc("getSlot", [{ commitment: "confirmed" }])) as number) < slot + 2) await new Promise((resolve) => setTimeout(resolve, 25));
+    while (((await ready().rpc("getSlot", [{ commitment: "confirmed" }])) as number) < slot + 2) await sleep(25);
   }
   return accepted;
 }
@@ -397,7 +378,6 @@ async function vetoBinding(event: Extract<Event, { type: "vetoBinding" }>, by: K
   ], u64le(uint(event.actor, 64)), u64le(uint(event.version, 64)))], [by]);
 }
 
-/** The obligation of `source` and its actor's binding, as the program derives their addresses. */
 async function obligationOf(project: Address, source: number) {
   walk.sources.add(source);
   const award = awardAddress(project, source);
@@ -410,7 +390,6 @@ async function obligationOf(project: Address, source: number) {
   return { award, actor, principal, binding, veto: vetoAddress(project, actor, version) };
 }
 
-/** The chain keeps no payee on the obligation; the binding that paid names it until it is replaced. */
 async function recordPayment(source: number, binding: Address): Promise<void> {
   const [bound] = await ready().accounts([binding]);
   if (bound === undefined) throw new Error("a paid obligation's binding is gone");
@@ -434,7 +413,6 @@ async function pay(paid: Extract<Event, { type: "pay" | "payNative" }>): Promise
     const key = `${destination}:${mintAddress(mint)}`;
     const { account, transferOk } = paid.payRequest;
     if (factsKey(walk.ata.get(key) ?? associatedFacts(mint.kind)) !== factsKey(account)) {
-      // Only a new genesis can give the associated address another shape; it keeps the balance it had.
       walk.ata.set(key, account);
       await restart(walk.now, [tokenAccount(ata, account, mintAddress(mint), destination, await tokenAmount(ata))]);
     }
@@ -503,7 +481,6 @@ async function deposit(event: Extract<Event, { type: "deposit" | "depositNative"
     return send([escrow("deposit_native", [meta(deployer().address, true, true), meta(project.address, true), meta(project.vault, true), meta(SYSTEM_PROGRAM, false)], u64le(amount))], [deployer()]);
   }
   if (event.type === "transferIn") {
-    // Anyone may send the vault funds outside the program; nothing moves in a transfer of nothing.
     if (amount === 0n) return false;
     if (native) return send([lamportTransfer(deployer().address, project.vault, amount)], [deployer()]);
     const mint = project.mint;
@@ -516,7 +493,6 @@ async function deposit(event: Extract<Event, { type: "deposit" | "depositNative"
   const mint = project.mint;
   if (native || mint === undefined) return false;
   await knownAccount(event.account);
-  // A failed transfer is one from an account holding nothing.
   const source = event.transferOk ? freeAccount(deployer().address, mintAddress(mint), event.account) : emptyAccount(mintAddress(mint), event.account);
   return send([escrow("deposit", [
     meta(deployer().address, false, true), meta(project.address, true), meta(mintAddress(mint), false), meta(source, true), meta(project.vault, true), meta(programOf(mint.kind), false),
@@ -533,7 +509,6 @@ async function accepted(event: Event, by: unknown): Promise<boolean> {
     case "initializeConfig":
       return send([escrow("initialize_config", configAccounts(signer(by).address), keyBytes(party(event.identity)), keyBytes(party(event.feeRecipient)), keyBytes(party(event.rotation)))], [signer(by)]);
     case "tick": {
-      // The cluster clock never runs backwards; a new genesis moves it forward.
       if (!Number.isSafeInteger(event.timestamp) || event.timestamp <= walk.now) return false;
       await restart(event.timestamp);
       walk.now = event.timestamp;
@@ -560,14 +535,17 @@ async function accepted(event: Event, by: unknown): Promise<boolean> {
     case "transferIn":
       return deposit(event);
     case "commit":
-    case "commitBounty": {
+    case "commitBounty":
+    case "commitSponsoredBounty": {
       walk.sources.add(event.source);
       walk.actors.add(event.actor);
       const owner = signer(by);
-      return send([escrow(event.type === "commit" ? "commit" : "commit_bounty", [
+      const name = event.type === "commit" ? "commit" : event.type === "commitBounty" ? "commit_bounty" : "commit_sponsored_bounty";
+      const amount = event.type === "commitSponsoredBounty" ? event.award : event.gross;
+      return send([escrow(name, [
         meta(owner.address, true, true), meta(project, true), meta(vaultAddress(project), false), meta(originAddress(project, event.source), true),
         meta(awardAddress(project, event.source), true), meta(SYSTEM_PROGRAM, false),
-      ], awardId(project, event.source), numberWord(event.source), u64le(uint(event.actor, 64)), u64le(uint(event.gross, 64)))], [owner]);
+      ], awardId(project, event.source), numberWord(event.source), u64le(uint(event.actor, 64)), u64le(uint(amount, 64)))], [owner]);
     }
     case "setMonthlyCommitment":
       return send([escrow("set_monthly_commitment", [meta(signer(by).address, false, true), meta(project, true)], u64le(uint(event.cap, 64)), Uint8Array.of(event.on ? 1 : 0))], [signer(by)]);
@@ -613,10 +591,6 @@ export const driver: Driver<Observed> & AsyncDisposable = {
     await chain.boot(startOfWalk, merged(chain.base, initialAccounts(), tokenAccounts()));
   },
   dispatch: async (_key, event, by) => {
-    if (event.type !== "tick") {
-      const slot = (await ready().rpc("getSlot", [{ commitment: "confirmed" }])) as number;
-      if (slot >= 14) await restart(walk.now);
-    }
     try {
       return (await accepted(event, by)) ? "accepted" : "refused";
     } catch (error) {

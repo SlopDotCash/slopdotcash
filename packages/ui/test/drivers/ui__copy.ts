@@ -1,4 +1,3 @@
-// spec/ui/copy.md, "Story: Copy a value and know whether it worked"; "Copying starts from ready and reports the browser's answer"; "Success settles back to ready; failure stays until the next attempt"
 import { createElement } from "react";
 import type { Driver, Options } from "../../gen/ui__copy.conformance.ts";
 import type { CopyStatus } from "../../gen/ui__copy.ts";

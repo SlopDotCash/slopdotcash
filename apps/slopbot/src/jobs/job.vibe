@@ -102,9 +102,40 @@ export schema ValueJob {
   readonly number: number
 }
 
-export const JobSchema = Schema.Union([ReviewJob, AppealJob, AppealCommandJob, AppealDueJob, MaintainerHoldJob, ReadyLabelJob, SubmissionFeeJob, ValueJob])
+export schema PointsDisputeJob {
+  readonly kind: "points_dispute"
+  readonly appealKey: string
+  readonly deliveryId: string
+  readonly number: number
+}
+
+export schema DirectPushJob {
+  readonly kind: "direct_push"
+  readonly deliveryId: string
+  readonly installationId: number
+  readonly repositoryId: number
+  readonly owner: string
+  readonly repo: string
+  readonly branch: string
+  readonly beforeSha: string
+  readonly afterSha: string
+  readonly commits: ReadonlyArray<string>
+  readonly number: number
+}
+
+export const JobSchema = Schema.Union([ReviewJob, AppealJob, AppealCommandJob, AppealDueJob, MaintainerHoldJob, ReadyLabelJob, SubmissionFeeJob, ValueJob, PointsDisputeJob, DirectPushJob])
 
 export type Job = typeof JobSchema.Type
+
+export function pointsDisputeJob(appealKey: string): PointsDisputeJob {
+  return { kind: "points_dispute", appealKey, deliveryId: `points-dispute:${appealKey}`, number: 0 }
+}
+
+export type DirectPushBase = Omit<DirectPushJob, "kind" | "number">
+
+export function directPushJob(base: DirectPushBase): DirectPushJob {
+  return { kind: "direct_push", number: 0, ...base }
+}
 
 export type ReadyBase = Omit<ReadyLabelJob, "kind" | "itemKind">
 

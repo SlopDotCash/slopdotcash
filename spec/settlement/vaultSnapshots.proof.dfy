@@ -601,13 +601,13 @@ lemma WithMonthPledgesPreserves(observation: Observation, s: Snapshots)
     after.monthStarts == s.monthStarts
 {
   hide *;
-  reveal withMonthPledges, alwaysPledgesOfTheOrdinaryVault, stepStoredPledgesNeverDropped, settlement__monthPledges_storePledgeRead, settlement__monthPledges_refreshedPledge, settlement__monthPledges_storedTotalAfter, settlement__monthPledges_validPledges, settlement__monthPledges_samePledge, settlement__monthPledges_noStoredTotal, settlement__money_equalAmounts, registered;
+  reveal withMonthPledges, alwaysPledgesOfTheOrdinaryVault, stepStoredPledgesNeverDropped, settlement__monthPledges_storePledgeRead, settlement__monthPledges_refreshedPledge, settlement__monthPledges_storedTotalAfter, settlement__monthPledges_totalAfterRead, settlement__monthPledges_pledgeBlock, settlement__monthPledges_validPledges, settlement__monthPledges_samePledge, settlement__monthPledges_noStoredTotal, settlement__money_equalAmounts, registered;
   var after := withMonthPledges(observation, s);
   if observation.purpose.Ordinary? && observation.monthPledges.PledgesRead? {
     var pledges := observation.monthPledges.pledges;
     var net := observation.identity.network;
     var vlt := observation.identity.vault;
-    var blk := observation.block;
+    var blk := observation.monthPledges.block;
     StorePledgesBridge(s.pledges, net, vlt, blk, pledges);
     var pred := (p: settlement__monthPledges_ChainPledge) => !((exists row :: row in s.pledges && settlement__monthPledges_samePledge(row, net, vlt, p.period)));
     var filtered := ProofLib.Filter(pred, pledges);
@@ -1495,6 +1495,108 @@ lemma readPrior_ensures(s: Snapshots, requestId: int)
   }
 }
 
+lemma WriteUnchangedPreserves(s: Snapshots, after: Snapshots, r: RequestRow, updated: RequestRow)
+  requires inv(s)
+  requires r in s.requests && r == requestRow(s, r.id)
+  requires updated.id == r.id && updated.repeatOf == r.repeatOf && updated.source == r.source && !updated.phase.ReadyAppend?
+  requires after == updateRequest(updated, s)
+  ensures alwaysSavedCreationsWellFormed(after)
+  ensures alwaysAtMostThreeWaiting(after)
+  ensures alwaysSavedRegisteredIsRegistered(after)
+  ensures alwaysRepeatsNameASavedCreation(after)
+  ensures alwaysObservationScoped(after)
+  ensures alwaysRegisteredIdentityApproved(after)
+  ensures alwaysOneMonthStartPerVault(after)
+  ensures alwaysMonthStartsOfTheOrdinaryVault(after)
+  ensures alwaysPledgesOfTheOrdinaryVault(after)
+  ensures stepRepeatsActAsTheSaver(s, after)
+  ensures stepSavedTerminal(s, after)
+  ensures stepRefusalOnlyUnregistered(s, after)
+  ensures stepOrdinaryObservationMonotonic(s, "write", after)
+  ensures stepPrivateObservationMonotonic(s, "write", after)
+  ensures stepRegistrationIsImmutable(s, after)
+  ensures stepWritePreservesRegistry(s, "write", after)
+  ensures stepMonthStartsNeverChange(s, after)
+  ensures stepStoredPledgesNeverDropped(s, after)
+{
+  hide *;
+  reveal inv, updateRequest, alwaysRegisteredIdentityApproved, stepWritePreservesRegistry;
+  SavedListSamePreserves(s, after);
+  SavedRegSamePreserves(s, after);
+  forall id ensures savedCreation(after, id) == savedCreation(s, id) {
+    SavedCreationBridge(s, id);
+    SavedCreationBridge(after, id);
+  }
+  DeploymentsSamePreserves(s, after, "write");
+  MonthStartsSamePreserves(s, after);
+  PledgesSamePreserves(s, after);
+  RequestUpdatePreserves(s, after, r, updated);
+}
+
+lemma WriteWritablePreserves(s: Snapshots, requestId: int, reply: WriteReply)
+  requires inv(s) && canWrite(s, requestId)
+  requires !reply.WriteFailed?
+  requires var r := requestRow(s, requestId); writable(r.incoming, deployment(s, r.purpose).observation)
+  ensures var after := write(s, requestId, reply);
+    alwaysSavedCreationsWellFormed(after) &&
+    alwaysAtMostThreeWaiting(after) &&
+    alwaysSavedRegisteredIsRegistered(after) &&
+    alwaysRepeatsNameASavedCreation(after) &&
+    alwaysObservationScoped(after) &&
+    alwaysRegisteredIdentityApproved(after) &&
+    alwaysOneMonthStartPerVault(after) &&
+    alwaysMonthStartsOfTheOrdinaryVault(after) &&
+    alwaysPledgesOfTheOrdinaryVault(after) &&
+    stepRepeatsActAsTheSaver(s, after) &&
+    stepSavedTerminal(s, after) &&
+    stepRefusalOnlyUnregistered(s, after) &&
+    stepOrdinaryObservationMonotonic(s, "write", after) &&
+    stepPrivateObservationMonotonic(s, "write", after) &&
+    stepRegistrationIsImmutable(s, after) &&
+    stepWritePreservesRegistry(s, "write", after) &&
+    stepMonthStartsNeverChange(s, after) &&
+    stepStoredPledgesNeverDropped(s, after)
+{
+  hide *;
+  reveal inv, canWrite, write, finish, updateRequest, deployment, setDeployment, registered, noRequest, writable, isOlder, observationMonotonic, alwaysObservationScoped, rowScoped, alwaysRegisteredIdentityApproved, stepRegistrationIsImmutable, stepWritePreservesRegistry, stepOrdinaryObservationMonotonic, stepPrivateObservationMonotonic, settlement__monthPledges_acceptedRead, settlement__money_zero;
+  var r := requestRow(s, requestId);
+  var row := deployment(s, r.purpose);
+  var prior := row.observation;
+  var pledgeRead := if r.purpose.Ordinary? then settlement__monthPledges_acceptedRead(r.incoming.monthPledges) else settlement__monthPledges_PledgeRead.PledgesNotRead;
+  var nextObs := r.incoming.(legacyServiceFees := (if prior.exists_ then prior.legacyServiceFees else settlement__money_zero), monthPledges := pledgeRead);
+  var staged := setDeployment(r.purpose, row.(observation := nextObs), s);
+  var withStart := if r.purpose.Ordinary? then withMonthStart(nextObs, staged) else staged;
+  var committed := withMonthPledges(nextObs, withStart);
+  var after := write(s, requestId, reply);
+  RequestRowInOrMissing(s, requestId);
+  assert r in s.requests && r.id == requestId;
+  MonthStartsSamePreserves(s, staged);
+  PledgesSamePreserves(s, staged);
+  if r.purpose.Ordinary? {
+    WithMonthStartPreserves(nextObs, staged);
+    PledgesSamePreserves(staged, withStart);
+  }
+  WithMonthPledgesPreserves(nextObs, withStart);
+  MonthStartsSamePreserves(withStart, committed);
+  SavedListSamePreserves(s, after);
+  SavedRegSamePreserves(s, after);
+  forall id ensures savedCreation(after, id) == savedCreation(s, id) {
+    SavedCreationBridge(s, id);
+    SavedCreationBridge(after, id);
+  }
+  MonthStartsSamePreserves(committed, after);
+  assert stepMonthStartsNeverChange(s, after) by { reveal stepMonthStartsNeverChange; }
+  PledgesSamePreserves(committed, after);
+  assert stepStoredPledgesNeverDropped(s, after) by {
+    reveal stepStoredPledgesNeverDropped;
+  }
+  if reply.WriteReplyLost? {
+    RequestUpdatePreserves(s, after, r, r.(phase := RequestPhase.RequestDone, result := RequestResult.ObservationReplyLost, http := 503));
+  } else {
+    RequestUpdatePreserves(s, after, r, r.(phase := RequestPhase.RequestDone, result := RequestResult.ObservationStored, http := 200));
+  }
+}
+
 lemma write_ensures(s: Snapshots, requestId: int, reply: WriteReply)
   ensures (inv(s) ==> canWrite(s, requestId) ==> alwaysSavedCreationsWellFormed(write(s, requestId, reply)))
   ensures (inv(s) ==> canWrite(s, requestId) ==> alwaysAtMostThreeWaiting(write(s, requestId, reply)))
@@ -1516,78 +1618,20 @@ lemma write_ensures(s: Snapshots, requestId: int, reply: WriteReply)
   ensures (inv(s) ==> canWrite(s, requestId) ==> stepStoredPledgesNeverDropped(s, write(s, requestId, reply)))
 {
   hide *;
-  reveal inv, canWrite, write, finish, updateRequest, deployment, setDeployment, registered, noRequest, writable, isOlder, observationMonotonic, alwaysObservationScoped, rowScoped, alwaysRegisteredIdentityApproved, stepRegistrationIsImmutable, stepWritePreservesRegistry, stepOrdinaryObservationMonotonic, stepPrivateObservationMonotonic, settlement__monthPledges_acceptedRead, settlement__money_zero;
+  reveal inv, canWrite, write, finish, deployment, noRequest;
   if inv(s) && canWrite(s, requestId) {
     var r := requestRow(s, requestId);
-    var row := deployment(s, r.purpose);
-    var prior := row.observation;
-    var pledgeRead := if r.purpose.Ordinary? then settlement__monthPledges_acceptedRead(r.incoming.monthPledges) else settlement__monthPledges_PledgeRead.PledgesNotRead;
-    var nextObs := r.incoming.(legacyServiceFees := (if prior.exists_ then prior.legacyServiceFees else settlement__money_zero), monthPledges := pledgeRead);
-    var staged := setDeployment(r.purpose, row.(observation := nextObs), s);
-    var withStart := if r.purpose.Ordinary? then withMonthStart(nextObs, staged) else staged;
-    var committed := withMonthPledges(nextObs, withStart);
+    var prior := deployment(s, r.purpose).observation;
     var after := write(s, requestId, reply);
     RequestRowInOrMissing(s, requestId);
-    assert r in s.requests && r.id == requestId;
     if reply.WriteFailed? {
-      SavedListSamePreserves(s, after);
-      SavedRegSamePreserves(s, after);
-      forall id ensures savedCreation(after, id) == savedCreation(s, id) {
-        SavedCreationBridge(s, id);
-        SavedCreationBridge(after, id);
-      }
-      DeploymentsSamePreserves(s, after, "write");
-      MonthStartsSamePreserves(s, after);
-      PledgesSamePreserves(s, after);
-      RequestUpdatePreserves(s, after, r, r.(phase := RequestPhase.RequestDone, result := RequestResult.ObservationUnavailable, http := 503));
+      WriteUnchangedPreserves(s, after, r, r.(phase := RequestPhase.RequestDone, result := RequestResult.ObservationUnavailable, http := 503));
     } else if writable(r.incoming, prior) {
-      MonthStartsSamePreserves(s, staged);
-      PledgesSamePreserves(s, staged);
-      if r.purpose.Ordinary? {
-        WithMonthStartPreserves(nextObs, staged);
-        PledgesSamePreserves(staged, withStart);
-      }
-      WithMonthPledgesPreserves(nextObs, withStart);
-      MonthStartsSamePreserves(withStart, committed);
-      SavedListSamePreserves(s, after);
-      SavedRegSamePreserves(s, after);
-      forall id ensures savedCreation(after, id) == savedCreation(s, id) {
-        SavedCreationBridge(s, id);
-        SavedCreationBridge(after, id);
-      }
-      MonthStartsSamePreserves(committed, after);
-      assert stepMonthStartsNeverChange(s, after) by { reveal stepMonthStartsNeverChange; }
-      PledgesSamePreserves(committed, after);
-      assert stepStoredPledgesNeverDropped(s, after) by {
-        reveal stepStoredPledgesNeverDropped;
-      }
-      if reply.WriteReplyLost? {
-        RequestUpdatePreserves(s, after, r, r.(phase := RequestPhase.RequestDone, result := RequestResult.ObservationReplyLost, http := 503));
-      } else {
-        RequestUpdatePreserves(s, after, r, r.(phase := RequestPhase.RequestDone, result := RequestResult.ObservationStored, http := 200));
-      }
+      WriteWritablePreserves(s, requestId, reply);
     } else if reply.WriteAcknowledged? && isOlder(r.incoming, prior) {
-      SavedListSamePreserves(s, after);
-      SavedRegSamePreserves(s, after);
-      forall id ensures savedCreation(after, id) == savedCreation(s, id) {
-        SavedCreationBridge(s, id);
-        SavedCreationBridge(after, id);
-      }
-      DeploymentsSamePreserves(s, after, "write");
-      MonthStartsSamePreserves(s, after);
-      PledgesSamePreserves(s, after);
-      RequestUpdatePreserves(s, after, r, r.(phase := RequestPhase.RequestDone, result := RequestResult.ObservationOlder, http := 200));
+      WriteUnchangedPreserves(s, after, r, r.(phase := RequestPhase.RequestDone, result := RequestResult.ObservationOlder, http := 200));
     } else {
-      SavedListSamePreserves(s, after);
-      SavedRegSamePreserves(s, after);
-      forall id ensures savedCreation(after, id) == savedCreation(s, id) {
-        SavedCreationBridge(s, id);
-        SavedCreationBridge(after, id);
-      }
-      DeploymentsSamePreserves(s, after, "write");
-      MonthStartsSamePreserves(s, after);
-      PledgesSamePreserves(s, after);
-      RequestUpdatePreserves(s, after, r, r.(phase := RequestPhase.RequestDone, result := RequestResult.ObservationUnavailable, http := 503));
+      WriteUnchangedPreserves(s, after, r, r.(phase := RequestPhase.RequestDone, result := RequestResult.ObservationUnavailable, http := 503));
     }
   }
 }

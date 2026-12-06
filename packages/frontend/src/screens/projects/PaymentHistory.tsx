@@ -11,13 +11,9 @@ import type { Shown } from "../home/listing.ts";
 import { directMonths, formatMonth, historyShown } from "./summary.ts";
 
 export type PaymentHistoryProps = {
-  /** The project whose cycles and direct payments these are. */
   project: { readonly id: string; readonly slug: string; readonly name: string; readonly externalPrize: boolean };
-  /** The project's published cycles, newest first, as the cycle index read shows them; the section waits for them. */
   cycles: Shown<ReadonlyArray<CycleIndexEntry>>;
-  /** The project's direct transfers, read whole. */
   direct: Shown<ReadonlyArray<DirectTransfer>>;
-  /** Now, in milliseconds, against which a cycle's review window is judged. */
   nowMs: number;
 };
 
@@ -43,7 +39,6 @@ function Unavailable({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-/** The project's closed cycles and the direct payments made for each month's work; loading never reads as an empty history. */
 export function PaymentHistory({ project, cycles, direct, nowMs }: PaymentHistoryProps) {
   const [showHistory, setShowHistory] = useState(false);
   if (pending.has(cycles.status)) return null;

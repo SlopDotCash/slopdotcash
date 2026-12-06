@@ -64,7 +64,7 @@ export function deploymentsOf(project: FundingProject): ReadonlyArray<FundingDep
 
 const minorPattern = /^(0|[1-9][0-9]*)$/u;
 
-/** The reward cap of a UTC month in base units: its cycle's cap where one is set, else the monthly cap. @throws {never} */
+/** @throws {never} */
 export function monthlyCapAt(project: FundingProject, period: Period): bigint {
   const month = formatPeriod(period);
   const text = project.reward.cycleCaps?.find((cap) => cap.cycleId === month)?.monthlyCapMinor ?? project.reward.monthlyCapMinor ?? "0";

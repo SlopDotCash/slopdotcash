@@ -1,4 +1,6 @@
-// spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"
+// spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"; spec/frontend/recordPages.md, "A member's row shows their name only when they chose to be named, and every other row is unnamed and still counted"; spec/settlement/money.md, "Each fee rate is named once"
+import { isSignature } from "@repo/platform/chain/solanaWire";
+import { basisPointsScale, historicalFeeBasisPoints } from "../../../gen/settlement__money.ts";
 import type { JsonFetcher } from "./agg.ts";
 
 export const PAY_API = "https://slop.cash/api/v1/payments";
@@ -8,7 +10,6 @@ export const RECEIPTS_PAGE = "https://slop.cash/receipts";
 export const TEAM_IDS = ["18633264", "202660855"] as const;
 export const SETTLE_MS = 30 * 60 * 1000;
 export const MAX_PAGES = 50;
-export const FEE_BPS = 200n;
 
 export type RpcCaller = (url: string, method: string, params: ReadonlyArray<unknown>) => Promise<unknown>;
 
@@ -59,7 +60,6 @@ const ACTOR = /^[1-9]\d{0,15}$/u;
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/u;
 const SYMBOL = /^[A-Za-z0-9]{1,12}$/u;
 const EVM_TX = /^0x[0-9a-f]{64}$/u;
-const SOL_TX = /^[1-9A-HJ-NP-Za-km-z]{64,90}$/u;
 const DIGITS = /^\d{1,40}$/u;
 
 interface RawRecord {
@@ -94,8 +94,9 @@ export function amount(minorUnits: bigint | number | string, decimals: number): 
 }
 
 export function feeOn(net: bigint | number | string): bigint {
-  const n = BigInt(net);
-  return (n * FEE_BPS + (10000n - FEE_BPS) - 1n) / (10000n - FEE_BPS);
+  const rate = BigInt(historicalFeeBasisPoints);
+  const kept = BigInt(basisPointsScale) - rate;
+  return (BigInt(net) * rate + kept - 1n) / kept;
 }
 
 export interface VaultPayment {
@@ -216,6 +217,7 @@ export interface ReceiptItem {
   readonly fee: string;
   readonly feeExact: boolean;
   readonly recipients: ReadonlyArray<{
+    readonly githubUserId?: string;
     readonly login: string | null;
     readonly received: string;
     readonly transactions: ReadonlyArray<{ readonly id: string; readonly url: string }>;
@@ -342,7 +344,7 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
       entry.minor += p.net;
       if (!entry.txs.includes(p.tx)) entry.txs.push(p.tx);
     }
-    const people = [...byActor.values()].sort((a, b) =>
+    const people = [...byActor].map(([actor, recipient]) => ({ actor, ...recipient })).sort((a, b) =>
       a.minor > b.minor ? -1 : a.minor < b.minor ? 1 : String(a.login).localeCompare(String(b.login)),
     );
     const totalMinor = finalPayments.reduce((sum, p) => sum + p.net, 0n);
@@ -379,6 +381,7 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
       fee: amount(feeMinor, decimals),
       feeExact,
       recipients: people.map((r) => ({
+        ...(r.login === null ? {} : { githubUserId: r.actor }),
         login: r.login,
         received: amount(r.minor, decimals),
         transactions: r.txs.map((t) => ({ id: t, url: net.tx + t })),
@@ -420,7 +423,7 @@ export async function chainFinal(rpcCall: RpcCaller, network: string, tx: string
   if (net === undefined) return false;
   try {
     if (net.kind === "solana") {
-      if (!SOL_TX.test(tx)) return false;
+      if (!isSignature(tx)) return false;
       const got = asRecord(await rpcCall(net.rpc, "getSignatureStatuses", [[tx], { searchTransactionHistory: true }]));
       const values = Array.isArray(got?.value) ? got.value : [];
       const status = asRecord(values[0]);
@@ -483,7 +486,7 @@ export async function loadReceipts(
         continue;
       }
       const theirs = await walk(fetchJson, `${PAY_API}/actors/${actor}/vault-payments`);
-      if (theirs === null) continue;
+      if (theirs === null) throw new Error("recipient payment record unreadable");
       const login = typeof c.login === "string" && LOGIN.test(c.login) ? c.login : null;
       for (const p of theirs) {
         const pr = asRecord(p);

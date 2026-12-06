@@ -43,5 +43,8 @@
     "vibestack": "workspace:*",
     "vite": "catalog:",
     "vitest": "catalog:"
-  }
+  },
+  "testReads": [
+    ".github/workflows/ready-auto-merge.yml"
+  ]
 }

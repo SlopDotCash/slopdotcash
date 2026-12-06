@@ -105,9 +105,13 @@ pure def connectReply(c: Consent, request: int, walletAddress: str, by: int): Co
 When the account already has a different saved payout wallet, Account
 wallets asks whether to replace it ("Register" or "Keep saved"). Keeping the
 saved wallet ends the review with nothing changed; only an explicit
-confirmation continues. The payout consent dialog never registers or
-replaces a wallet, and its accepted post leaves the account's saved wallet as
-it was: a connected wallet, or a wallet account change, whose
+confirmation continues. The one exception is a claim ("Story: Claim a
+reserved award from one link"), which registers a wallet before it opens the
+payout consent dialog: it never replaces a confirmed address, and only an
+unconfirmed saved address of the award's family, which no vault pays, gives
+way to the claim's without that choice. The payout consent dialog never
+registers or replaces a wallet, and its accepted post leaves the account's
+saved wallet as it was: a connected wallet, or a wallet account change, whose
 address is not the claim's is refused ("Wrong address. Connect <claim>." or
 "The wallet account changed. Connect and review again.") and nothing is
 prepared, signed or posted for it (development `src/PayoutConsent.tsx`
@@ -292,4 +296,110 @@ pure val eval_witness_sometimesAccepted = (
   ("signReply", 4, "m1", { wallet: "w1", signer: "w1", intent: 1 }, adapter),
   ("post", 1),
   ("postReply", 5, PostAccepted, server))
+```
+
+## Story: Claim a reserved award from one link
+
+> As a member whose funded award waits on a wallet, I want to follow one
+> link and claim it without first learning which network its vault is on,
+> so that it is paid to a wallet only I control.
+
+Owner decision, 4 December 2026 (#4069): a member claims an award without
+setting up a payout wallet first. The link is Payouts, `/earnings`, and
+signing in returns to it. The claim runs there, in one dialog: the award's
+own network chooses the wallet family, the connected wallet registers and
+confirms itself on each network of that family through the
+[wallet registry](../backend/wallets.md), and the same wallet then signs
+this award's binding through the payout dialog above. Slop still runs no
+payment key and creates no wallet: the registry needs the wallet's
+possession signature and the binding the wallet's own signature. When the
+browser offers no wallet of the family, the dialog names wallets to
+install, and the same link continues the claim. Weighed and not chosen: a
+wallet created by Slop's page, whose key the code Slop serves would hold at
+least once and whose loss nobody could repair, and an address on another
+network, which a vault on one network cannot pay without a bridge that
+needs a payment key.
+
+### Payouts offers Claim on a reserved vault award while its network has no confirmed wallet
+
+A reserved award held in a vault on a known network shows Claim in its row
+while the account has no confirmed wallet on that network; with one, the row
+offers the payout consent instead. A paid award, or one without a vault,
+shows neither.
+
+```quint
+type ClaimableWallet = { chain: W::WalletChain, address: str, confirmed: bool }
+pure def sameFamily(a: W::WalletChain, b: W::WalletChain): bool = (a == W::Solana) iff (b == W::Solana)
+pure def claimOffered(awardChain: W::WalletChain, reservedInVault: bool, wallets: List[ClaimableWallet]): bool =
+  reservedInVault and not(wallets.some(w => w.chain == awardChain and w.confirmed))
+pure def lawConfirmedNetworkOffersNoClaim(awardChain: W::WalletChain, reservedInVault: bool, wallets: List[ClaimableWallet],
+  held: ClaimableWallet): bool =
+  (wallets.includes(held) and held.chain == awardChain and held.confirmed) implies not(claimOffered(awardChain, reservedInVault, wallets))
+pure val awardChainValues = Set(W::Base, W::Robinhood, W::Solana)
+pure val reservedInVaultValues = Set(true, false)
+pure val heldValues = Set({ chain: W::Base, address: "w1", confirmed: true }, { chain: W::Base, address: "w2", confirmed: false },
+  { chain: W::Solana, address: "s1", confirmed: true })
+pure val walletsValues = Set(List(), List({ chain: W::Base, address: "w1", confirmed: true }),
+  List({ chain: W::Base, address: "w2", confirmed: false }),
+  List({ chain: W::Base, address: "w1", confirmed: true }, { chain: W::Solana, address: "s1", confirmed: true }))
+```
+
+### A claim connects one wallet of the award's family and never replaces a confirmed address
+
+The dialog offers only wallets of the award's family: EVM for Base,
+Ethereum and Robinhood Chain, Solana for Solana. After connection it reads
+the registry again and accepts the connected address when every confirmed
+wallet of that family already has the same address. A mismatch refuses before
+registration or signing. Claim-only registration atomically rechecks the family
+so a payout claim never moves a confirmed destination. Account wallets keeps
+the explicit replacement flow, and a claim can replace an unconfirmed address.
+
+```quint
+pure def claimAccepts(awardChain: W::WalletChain, wallets: List[ClaimableWallet], walletAddress: str): bool =
+  W::claimRegistrationAllows(walletAddress, wallets.select(w => w.confirmed and sameFamily(w.chain, awardChain)).listMap(w => w.address))
+pure def lawClaimKeepsConfirmedAddress(awardChain: W::WalletChain, wallets: List[ClaimableWallet], walletAddress: str,
+  held: ClaimableWallet): bool =
+  (claimAccepts(awardChain, wallets, walletAddress) and wallets.includes(held) and held.confirmed
+    and sameFamily(held.chain, awardChain)) implies held.address == walletAddress
+pure def lawFirstWalletClaims(awardChain: W::WalletChain, wallets: List[ClaimableWallet], walletAddress: str): bool =
+  (walletAddress != "" and not(wallets.some(w => w.confirmed))) implies claimAccepts(awardChain, wallets, walletAddress)
+```
+
+### A claim signs the binding only for the address confirmed on the award's network
+
+Once registration answers, the claim reads the registry again and opens the
+payout dialog for this award with the connected address as its claim only
+when the registry reports that address confirmed on the award's network and
+the authorization read still agrees across the family. Every rule of the
+payout dialog then holds. A failed or refused registration opens nothing,
+leaves the award reserved and keeps the dialog open to retry.
+
+```quint
+pure def claimReview(confirmedOnAward: str, walletAddress: str): str =
+  if (walletAddress != "" and confirmedOnAward == walletAddress) walletAddress else ""
+pure def lawClaimReviewsOnlyTheConfirmedAddress(confirmedOnAward: str, walletAddress: str): bool =
+  claimReview(confirmedOnAward, walletAddress) != "" implies
+    (claimReview(confirmedOnAward, walletAddress) == walletAddress and confirmedOnAward == walletAddress)
+pure val confirmedOnAwardValues = Set("", "w1", "w2")
+```
+
+### Each claim attempt starts from the registry, so a retry never registers a network that confirmed the address
+
+Every attempt reads the account's wallets from the registry before it
+connects a wallet, never the list Payouts showed when the dialog opened. It
+registers the connected address only on the networks of the award's family
+that do not already have that address confirmed. A retry after a step failed
+or was refused therefore asks for no possession signature on a network an
+earlier attempt confirmed, and a wallet account switched between attempts
+meets the address those attempts confirmed ("Wrong address. Connect
+<address>.").
+
+```quint
+pure def claimRegisters(awardChain: W::WalletChain, wallets: List[ClaimableWallet], walletAddress: str,
+  chain: W::WalletChain): bool =
+  sameFamily(chain, awardChain) and not(wallets.some(w => w.chain == chain and w.confirmed and w.address == walletAddress))
+pure def lawRetryRegistersNoConfirmedNetwork(awardChain: W::WalletChain, wallets: List[ClaimableWallet], walletAddress: str,
+  held: ClaimableWallet): bool =
+  (wallets.includes(held) and held.confirmed and held.address == walletAddress)
+    implies not(claimRegisters(awardChain, wallets, walletAddress, held.chain))
 ```

@@ -139,11 +139,12 @@ function runDepth(gap, depth) {
   return depthAfter(gap, depth);
 }
 
-// user:password@, or a token alone of 16 or more characters (as `git remote
-// -v` prints it). The lookbehind starts a scheme only at a run's first
-// character, so long input is scanned in linear time.
+// user:password@ or :password@ (a URL's userinfo may leave the user empty, as
+// `redis://:password@host` does), or a token alone of 16 or more characters
+// (as `git remote -v` prints it). The lookbehind starts a scheme only at a
+// run's first character, so long input is scanned in linear time.
 const URL_CREDENTIALS =
-  /((?<![a-z0-9+.-])[a-z][a-z0-9+.-]{0,30}:\/\/)(?:[^\s/@:]+:[^\s/@]+|[^\s/@:]{16,})@/gi;
+  /((?<![a-z0-9+.-])[a-z][a-z0-9+.-]{0,30}:\/\/)(?:[^\s/@:]*:[^\s/@]+|[^\s/@:]{16,})@/gi;
 const RPC_URL_KEY = /\b(alchemy\.com\/v2\/)[A-Za-z0-9_-]{32}(?![A-Za-z0-9_-])/gi;
 const INCOMING_WEBHOOK_URL =
   /\b((?:hooks\.slack\.com\/(?:actions|services|triggers|workflows)|(?:discord|discordapp)\.com\/api(?:\/v\d+)?\/webhooks|hooks\.zapier\.com\/hooks\/catch)\/)[A-Za-z0-9/_-]+/gi;
@@ -547,9 +548,19 @@ function listDir(dir) {
   }
 }
 
+// The XDG configuration roots: ~/.config, and XDG_CONFIG_HOME when it is an
+// absolute path, the same rule run-receipt.mjs applies (a relative value is
+// ignored, as the XDG Base Directory specification requires).
+function configRoots(homeDir, env) {
+  const roots = new Set([join(homeDir, ".config")]);
+  const configured = env?.XDG_CONFIG_HOME;
+  if (configured && resolve(configured) === configured) roots.add(configured);
+  return [...roots];
+}
+
 function sessionRoots(homeDir, env) {
   const roots = new Set([
-    join(homeDir, ".config", "claude", "projects"),
+    ...configRoots(homeDir, env).map((root) => join(root, "claude", "projects")),
     join(homeDir, ".claude", "projects"),
   ]);
   if (env?.CLAUDE_CONFIG_DIR)
@@ -557,9 +568,35 @@ function sessionRoots(homeDir, env) {
   return [...roots];
 }
 
-// Only Claude Code session files are read. Codex clients write the log
-// themselves and pass --log; readCodex stays for when one real Codex rollout
-// has been checked against it. A run made by a subagent lives in
+function codexSessionRoots(homeDir, env) {
+  const base = env?.CODEX_HOME
+    ? resolve(env.CODEX_HOME)
+    : join(homeDir, ".codex");
+  return [join(base, "sessions")];
+}
+
+// openai/codex stores one rollout per session at
+// sessions/<year>/<month>/<day>/rollout-<timestamp>-<id>.jsonl. The walk is
+// depth-bounded so a stray directory tree cannot make it recurse far.
+function rolloutFiles(dir, depth) {
+  const out = [];
+  if (depth === 0) return out;
+  for (const e of listDir(dir)) {
+    if (e.isDirectory())
+      out.push(...rolloutFiles(join(dir, e.name), depth - 1));
+    else if (
+      e.isFile() &&
+      e.name.startsWith("rollout-") &&
+      e.name.endsWith(".jsonl")
+    )
+      out.push(join(dir, e.name));
+  }
+  return out;
+}
+
+// Claude Code and Codex session files are read, each through its own reader;
+// every other client writes a log itself and passes --log. A run made by a
+// subagent lives in
 // <project>/<session>/subagents/*.jsonl, where every record is a sidechain.
 function candidateFiles(homeDir, env) {
   const found = [];
@@ -584,6 +621,9 @@ function candidateFiles(homeDir, env) {
       }
     }
   }
+  for (const sessions of codexSessionRoots(homeDir, env))
+    for (const path of rolloutFiles(sessions, 4))
+      found.push({ path, client: "codex", sidechain: false });
   return found;
 }
 
@@ -637,7 +677,7 @@ export function findSessionFile(marker, opts) {
       const lines = readFileSync(f.path, "utf8")
         .split("\n")
         .filter((l) => l.trim() !== "");
-      if (readClaudeCode(lines, marker, { sidechain: f.sidechain }).length > 0)
+      if (readSessionFile(lines, marker, f).length > 0)
         return { path: f.path, client: f.client, sidechain: f.sidechain };
     } catch {}
   }
@@ -871,6 +911,12 @@ export function readCodex(lines, marker) {
   return windowItems(items, marker);
 }
 
+function readSessionFile(lines, marker, { client, sidechain }) {
+  return client === "codex"
+    ? readCodex(lines, marker)
+    : readClaudeCode(lines, marker, { sidechain });
+}
+
 export async function repoLicence(repo, fetchImpl) {
   try {
     const res = await fetchImpl(
@@ -1027,7 +1073,7 @@ const SECRET_SPLIT = /[\s"'`,;{}()[\]=:#@/]+/;
 // run of letters, digits and dots (minified code) is scanned once, not once
 // per position.
 const URL_USERINFO =
-  /(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]*:\/\/([^\s/@:]+)(?::([^\s/@]*))?@/g;
+  /(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]*:\/\/(?!@)([^\s/@:]*)(?::([^\s/@]*))?@/g;
 
 // A bare host name (github.com, api.example.co.uk) is never stored: it would
 // damage every URL that names it.
@@ -1163,11 +1209,41 @@ function readSmallText(path, budget) {
   }
 }
 
+// The credential files under the configuration roots the session search and
+// the usage reader also honour: the XDG roots (Claude Code, gh and git),
+// CLAUDE_CONFIG_DIR and CODEX_HOME. Each is read as the home file it stands
+// for, so its values are parsed the same way.
+function relocatedSecretFiles(homeDir, env) {
+  const files = [];
+  if (homeDir)
+    for (const root of configRoots(homeDir, env)) {
+      files.push([
+        ".claude/.credentials.json",
+        join(root, "claude", ".credentials.json"),
+      ]);
+      if (root !== join(homeDir, ".config"))
+        for (const f of [".config/gh/hosts.yml", ".config/git/credentials"])
+          files.push([f, join(root, f.slice(".config/".length))]);
+    }
+  if (env?.CLAUDE_CONFIG_DIR)
+    files.push([
+      ".claude/.credentials.json",
+      join(resolve(env.CLAUDE_CONFIG_DIR), ".credentials.json"),
+    ]);
+  if (env?.CODEX_HOME)
+    files.push([
+      ".codex/auth.json",
+      join(resolve(env.CODEX_HOME), "auth.json"),
+    ]);
+  return files;
+}
+
 export function collectKnownSecrets(
   index,
   homeDir,
   skip = new Set(),
   runGit = git,
+  env = {},
 ) {
   const strings = new Set();
   let capped = false;
@@ -1175,6 +1251,10 @@ export function collectKnownSecrets(
   for (const f of HOME_SECRET_FILES) {
     if (!homeDir) break;
     const text = readSmallText(join(homeDir, f));
+    if (text !== null) addCredentialValues(f, text, strings);
+  }
+  for (const [f, path] of relocatedSecretFiles(homeDir, env)) {
+    const text = readSmallText(path);
     if (text !== null) addCredentialValues(f, text, strings);
   }
   const listed = runGit(index.root, ["ls-files", "-z", "-o"]);
@@ -1884,7 +1964,7 @@ export async function writeCleanedSession(
   const userName =
     opts.env?.USER || opts.env?.LOGNAME || basename(opts.homeDir || "");
   const index = makeRepoIndex(raw, opts.repoRoot, opts.homeDir);
-  const known = collectKnownSecrets(index, opts.homeDir, skip);
+  const known = collectKnownSecrets(index, opts.homeDir, skip, git, opts.env);
   const isRepoFile = keepRepoFiles ? index.isRepoFile : () => false;
   const repoRoot = index.root;
   const guarded = guardEvents(dropInjected(raw), {
@@ -1971,9 +2051,7 @@ export async function exportSession(opts) {
   } catch {
     return fallback;
   }
-  const raw = readClaudeCode(lines, opts.marker, {
-    sidechain: found.sidechain === true,
-  });
+  const raw = readSessionFile(lines, opts.marker, found);
   if (raw.length === 0) return fallback;
   return (
     (await writeCleanedSession(raw, "client-file", opts, {

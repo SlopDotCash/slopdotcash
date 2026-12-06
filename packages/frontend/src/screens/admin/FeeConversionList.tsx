@@ -4,11 +4,9 @@ import { type FeeReport, networkConversions } from "./feeReport.ts";
 import { Chip } from "./parts.tsx";
 
 export type FeeConversionListProps = {
-  /** The administrator's fee conversion report, already checked. */
   report: FeeReport;
 };
 
-/** Each network's target, USDC or not converted, and its finalized live conversion totals. */
 export function FeeConversionList({ report }: FeeConversionListProps) {
   return (
     <dl className="flex flex-col gap-4 rounded-md border border-border p-4">

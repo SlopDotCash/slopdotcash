@@ -4,7 +4,7 @@ import { isCreditEligibleCommitAuthor } from "@repo/points/client"
 import type { NativeCarrierEarlierPositive, NativeCarrierEarlierSource, NativeCarrierRequest, VerifiedNativeCarrierCorrection } from "@repo/points/corrections"
 import type { Actor } from "../evidence/types.vibe"
 import { verifiedCarrierWeights } from "./carrierGroup.vibe"
-import { type CarrierOrdinaryChange, CarrierLineProofUnavailable, readCarrierGit, verifyCarrierTailLines } from "./carrierLines.vibe"
+import { type CarrierOrdinaryChange, CarrierLineProofUnavailable, readCarrierGit, readCarrierGitBytes, verifyCarrierTailLines } from "./carrierLines.vibe"
 import type { NativeCarrierHistory } from "./carrierPartition.vibe"
 import { nativeAcceptedObjects, verifyPriorCarrierTail } from "./carrierPrior.vibe"
 import { claimKey } from "./types.vibe"
@@ -20,6 +20,7 @@ interface OfficialCarrierMerge {
 export interface DistinctCarrierRequest {
   readonly target: Pick<NativeCarrierRequest, "repositoryNodeId" | "carrier" | "acceptedSha">
   readonly history: NativeCarrierHistory
+  readonly submittedBaseSha?: string
   readonly authors: ReadonlyMap<string, Actor>
   readonly officialMerges: ReadonlyArray<OfficialCarrierMerge>
   readonly earlierPositive: NativeCarrierEarlierPositive
@@ -40,21 +41,39 @@ function validAwards(source: NativeCarrierEarlierSource) {
       occurredAt === source.mergedAt && Number.isSafeInteger(amount) && amount >= 0)
 }
 
+effect function rebasedTail(directory: string, baseSha: string, acceptedSha: string, submittedBaseSha: string, headSha: string,
+  sourceBaseSha: string, componentSha: string, observed: ReadonlyMap<string, ReadonlyArray<string>>, tail: ReadonlyArray<CarrierOrdinaryChange>) {
+  const declared = (try readCarrierGit(directory, ["rev-list", "--parents", headSha, "^" + submittedBaseSha])).trimEnd().split("\n")
+  const declaredExpected = [...observed].map(([sha, parents]) => [sha, ...parents].join(" "))
+  if ((try readCarrierGit(directory, ["merge-base", "--all", submittedBaseSha, baseSha])).trimEnd() !== submittedBaseSha ||
+    (try readCarrierGit(directory, ["merge-base", "--all", baseSha, headSha])).trimEnd() !== sourceBaseSha ||
+    declared.length !== declaredExpected.length || new Set(declared).size !== declared.length ||
+    declaredExpected.some((row) => !declared.includes(row))) throw refused("Distinct carrier declared and accepted ranges differ")
+
+  const rawArgs = ["diff", "--raw", "--no-abbrev", "--no-renames", "--no-ext-diff", "--no-textconv", "-z"]
+  const accepted = try readCarrierGitBytes(directory, [...rawArgs, baseSha, acceptedSha, "--"])
+  const submitted = try readCarrierGitBytes(directory, [...rawArgs, sourceBaseSha, headSha, "--"])
+  if (accepted.length === 0 || sha256Of(accepted) !== sha256Of(submitted)) throw refused("Distinct carrier accepted paths differ")
+  return try verifyCarrierTailLines(directory, { baseSha: sourceBaseSha, acceptedSha: headSha }, componentSha, tail, { canceledPrefix: true })
+}
+
 export effect function verifyDistinctCarrier(directory: string, input: DistinctCarrierRequest) {
   const { target, history, authors, officialMerges, earlierPositive } = input
   const { baseSha, headSha } = history
+  const submittedBaseSha = input.submittedBaseSha ?? baseSha
+  const rebased = submittedBaseSha !== baseSha
   const { acceptedSha } = target
   const members = new Map(history.commits.map((member) => [member.sha, member] as const))
   if (history.commitCount < 1 || history.commitCount > maximumMembers || members.size !== history.commitCount || members.size !== history.commits.length ||
     headSha !== target.carrier.headSha || !members.has(headSha) || members.has(baseSha) || members.has(acceptedSha) ||
-    new Set([baseSha, headSha, acceptedSha]).size !== 3 || !digest.test(earlierPositive.baselineDigest) ||
+    new Set([baseSha, headSha, acceptedSha]).size !== 3 || !oid.test(submittedBaseSha) || !digest.test(earlierPositive.baselineDigest) ||
     !Number.isSafeInteger(earlierPositive.baselineRevisionCount) || earlierPositive.baselineRevisionCount <= 0 ||
     (try readCarrierGit(directory, ["rev-parse", "--is-shallow-repository"])) !== "false\n") throw refused()
 
   const native = try nativeAcceptedObjects(directory, [baseSha, acceptedSha, ...members.keys()])
   const acceptance = native.get(acceptedSha)
   if (acceptance?.parents.length !== 2 || acceptance.parents[0] !== baseSha || acceptance.parents[1] !== headSha ||
-    acceptance.treeSha !== native.get(headSha)?.treeSha) throw refused("Distinct carrier has independent outer merge resolution")
+    (!rebased && acceptance.treeSha !== native.get(headSha)?.treeSha)) throw refused("Distinct carrier has independent outer merge resolution")
   const range = (try readCarrierGit(directory, ["rev-list", "--parents", headSha, "^" + baseSha])).trimEnd().split("\n")
   const observed = new Map<string, ReadonlyArray<string>>()
   for (const line of range) {
@@ -87,8 +106,11 @@ export effect function verifyDistinctCarrier(directory: string, input: DistinctC
     if (!observed.has(row.acceptedSha)) continue
     const exact = bySource.get(row.id)
     const parents = observed.get(row.acceptedSha)
+    const matched = rebased
+      ? parents?.length === 1 && row.acceptedSha === row.headSha
+      : parents?.length === 2 && parents[1] === row.headSha
     if (exact === undefined || exact.acceptedSha !== row.acceptedSha || exact.mergedAt !== row.mergedAt || exact.number !== row.number ||
-      parents?.length !== 2 || parents[1] !== row.headSha || predecessors.has(row.acceptedSha)) {
+      !matched || predecessors.has(row.acceptedSha)) {
       throw refused("Distinct carrier is missing an exact positive accepted predecessor")
     }
     predecessors.set(row.acceptedSha, exact)
@@ -98,12 +120,21 @@ export effect function verifyDistinctCarrier(directory: string, input: DistinctC
   const chain = (try readCarrierGit(directory, ["rev-list", "--first-parent", "--reverse", headSha, "^" + baseSha])).trimEnd().split("\n")
   const firstParentSources: NativeCarrierEarlierSource[] = []
   const tail: CarrierOrdinaryChange[] = []
+  const firstCommit = chain[0] ?? ""
+  const component = rebased ? predecessors.get(firstCommit) : undefined
+  const sourceBaseSha = component === undefined ? baseSha : observed.get(firstCommit)?.[0]
+  if (sourceBaseSha === undefined || (rebased && (component === undefined || predecessors.size !== 1))) {
+    throw refused("Distinct carrier needs one exact ordinary rewarded prefix")
+  }
   let prefixSha = baseSha
-  let previous = baseSha
+  let previous = sourceBaseSha
   for (const sha of chain) {
     const parents = observed.get(sha)
     if (parents?.[0] !== previous || (parents.length !== 1 && parents.length !== 2)) throw refused()
-    if (parents.length === 1) {
+    if (component !== undefined && sha === component.acceptedSha) {
+      firstParentSources.push(component)
+      prefixSha = sha
+    } else if (parents.length === 1) {
       tail.push({ sha, parentSha: previous })
     } else {
       const prior = predecessors.get(sha)
@@ -117,7 +148,9 @@ export effect function verifyDistinctCarrier(directory: string, input: DistinctC
   const prefixContents = new Set((try readCarrierGit(directory, ["rev-list", prefixSha])).trimEnd().split("\n"))
   if ([...predecessors.keys()].some((sha) => !prefixContents.has(sha))) throw refused("A positive acceptance competes with the distinct carrier residual")
 
-  const residual = try verifyCarrierTailLines(directory, { baseSha, acceptedSha }, prefixSha, tail)
+  const residual = rebased
+    ? try rebasedTail(directory, baseSha, acceptedSha, submittedBaseSha, headSha, sourceBaseSha, prefixSha, observed, tail)
+    : try verifyCarrierTailLines(directory, { baseSha, acceptedSha }, prefixSha, tail)
   const claims: Array<{ readonly id: string; readonly actor: Actor; readonly additions: number; readonly deletions: number }> = []
   for (const { path, claims: sourceClaims } of residual) {
     for (const { sha, additions, deletions } of sourceClaims) {
@@ -136,6 +169,7 @@ export effect function verifyDistinctCarrier(directory: string, input: DistinctC
   const proof: VerifiedNativeCarrierCorrection = {
     sourceSha256: sha256Of(JSON.stringify({
       target, history, acceptedTree: acceptance.treeSha, firstParentSources, retained, baseline: earlierPositive, residual, claims, priorDigest,
+      ...(rebased ? { submittedBaseSha, sourceBaseSha } : {}),
     })),
     claimIds: claims.map(({ id }) => id),
     recipients: try verifiedCarrierWeights(claims),

@@ -81,7 +81,6 @@ type EditorProps = {
   actorId: string;
   onAccessLost: () => void;
   onReload: () => void;
-  /** Why the last reload of the current revision failed. */
   loadError: string | undefined;
 };
 
@@ -110,7 +109,7 @@ function Editor({ runtime, base, actorId, onAccessLost, onReload, loadError, sto
     );
   const { manifest } = managed;
   if (removal.status === "removed") return <ProjectRemoved name={manifest.name} />;
-  const review = reviewOf(managed, edit, new Date(nowMs), branch.change);
+  const review = reviewOf(managed, edit, new Date(nowMs), branch.change, actorId);
   const valid = Object.keys(review.errors).length === 0;
   const publishing = submission.status === "publishing";
   const shown = (field: string) => (attempted ? review.errors[field] : undefined);
@@ -379,7 +378,6 @@ function MaintainerGate({ runtime, base, actorId, onReload, loadError }: Omit<Ed
   );
 }
 
-/** Manage project: the current revision edited and published directly by a current maintainer, with its setup status, added repositories and removal. */
 export function UpdatePage({ runtime, route }: PageProps) {
   const segment = route.projectId;
   const [reloads, setReloads] = useState(0);

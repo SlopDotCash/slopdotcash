@@ -42,7 +42,7 @@ function terminal(submission: SubmissionView): boolean {
   return terminalFailureCodes.includes(submission.failureCode ?? "");
 }
 
-/** Whether the submission may still be sent to GitHub: a draft, or a failure GitHub can still take. @throws {never} */
+/** @throws {never} */
 export function sendable(submission: SubmissionView): boolean {
   return submission.state === "draft" || (submission.state === "failed" && !terminal(submission) && submission.advisory === null);
 }
@@ -88,7 +88,7 @@ export function reportNeedsAction(submission: SubmissionView): boolean {
   return intake.canRetryScreening || (["needs-information", "spam", "unavailable"].includes(intake.state) && (intake.canReview || intake.canRevise));
 }
 
-/** The reference a reporter tells reports apart by: the advisory, else the case's last eight characters. @throws {never} */
+/** @throws {never} */
 export function caseTitle(record: { readonly id: string; readonly advisory: { readonly ghsa: string } | null }): string {
   return record.advisory?.ghsa ?? `Case ${record.id.slice(-8)}`;
 }
@@ -101,22 +101,22 @@ export function reportReference(submission: SubmissionView, record: CaseSummary 
 
 const linkFallbackFailures: ReadonlyArray<string> = ["not-private-report", "unverifiable"];
 
-/** Whether a report failed in a way GitHub cannot verify, so the maintainer-verified link is the way on. @throws {never} */
+/** @throws {never} */
 export function needsLinkFallback(submissions: ReadonlyArray<SubmissionView>): boolean {
   return submissions.some((entry) => entry.state === "failed" && linkFallbackFailures.includes(entry.failureCode ?? ""));
 }
 
-/** The reports a reporter is shown: an abandoned one only when a link points at it. @throws {never} */
+/** @throws {never} */
 export function shownSubmissions(submissions: ReadonlyArray<SubmissionView>, focusId: string | null): ReadonlyArray<SubmissionView> {
   return submissions.filter((entry) => entry.state !== "abandoned" || entry.id === focusId);
 }
 
-/** The cases the shown reports belong to. @throws {never} */
+/** @throws {never} */
 export function knownCaseIds(submissions: ReadonlyArray<SubmissionView>, focusId: string | null): ReadonlyArray<string> {
   return shownSubmissions(submissions, focusId).flatMap((entry) => (entry.caseId === null ? [] : [entry.caseId]));
 }
 
-/** The linked report first, then those that need the reporter, each kept only when `shows` accepts its case. @throws {never} */
+/** @throws {never} */
 export function orderedSubmissions(
   submissions: ReadonlyArray<SubmissionView>,
   focusId: string | null,
@@ -128,13 +128,13 @@ export function orderedSubmissions(
     .toSorted((a, b) => Number(b.id === focusId) - Number(a.id === focusId) || Number(reportNeedsAction(b)) - Number(reportNeedsAction(a)));
 }
 
-/** Whether a Slop-held report may still be delivered privately to GitHub as its reporter. @throws {never} */
+/** @throws {never} */
 export function deliverable(submission: SubmissionView): boolean {
   const intake = submission.intake;
   return intake !== null && intake.canForward && intake.canAuthorize && sendable(submission);
 }
 
-/** Whether a report Slop does not hold may be sent from this tab's kept text. @throws {never} */
+/** @throws {never} */
 export function sendsFromTab(submission: SubmissionView): boolean {
   return submission.intake === null && submission.origin === "slop" && sendable(submission);
 }

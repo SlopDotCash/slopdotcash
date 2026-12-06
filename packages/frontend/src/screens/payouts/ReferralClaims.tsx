@@ -1,7 +1,7 @@
-// spec/backend/referralCodes.md, "The referral path without a name opens Settings without a database read"
-import { Address, Alert, Button, Skeleton } from "@repo/ui";
+// spec/backend/referralCodes.md, "The referral path without a name opens Settings without a database read"; spec/frontend/referralSettings.md, "The claim surface renders only for an enabled program whose posting is activated"
+import { Address, Alert, Button } from "@repo/ui";
 import { Coins } from "lucide-react";
-import { retryOnce, useOnce } from "../../app/hooks.ts";
+import { retryOnce, usePrivateOnce } from "../../app/hooks.ts";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import { loadReferralClaims } from "../../flows/account/referralClaims.vibe";
 import { networkLabel } from "../../kernels/assetText.ts";
@@ -15,34 +15,10 @@ function formatSlop(base: string | null, decimals: number): string {
 
 export function ReferralClaims({ runtime, githubId }: { runtime: PageRuntime; githubId: string }) {
   const key = `referral-claims:${githubId}`;
-  const loaded = useOnce(runtime, key, () => loadReferralClaims(githubId));
+  const loaded = usePrivateOnce(runtime, key, () => loadReferralClaims(githubId));
 
-  if (loaded.status === "running") {
-    return (
-      <section aria-labelledby="referral-claims-heading" className="flex flex-col gap-3">
-        <h2 id="referral-claims-heading" className="flex items-center gap-2 text-lg font-semibold text-foreground">
-          <Coins aria-hidden className="size-5 text-primary" /> Referral rewards
-        </h2>
-        <Skeleton shape="list" count={2} label="Loading referral rewards" />
-      </section>
-    );
-  }
-
-  if (loaded.status === "failed") {
-    return (
-      <section aria-labelledby="referral-claims-heading" className="flex flex-col gap-3">
-        <h2 id="referral-claims-heading" className="flex items-center gap-2 text-lg font-semibold text-foreground">
-          <Coins aria-hidden className="size-5 text-primary" /> Referral rewards
-        </h2>
-        <Alert variant="destructive" action={<Button variant="outline" size="sm" onClick={() => retryOnce(runtime, key)}>Retry</Button>}>
-          {loaded.message}
-        </Alert>
-      </section>
-    );
-  }
-
+  if (loaded.status !== "done" || !loaded.value.enabled) return null;
   const data = loaded.value;
-  if (!data.enabled) return null;
 
   const decimals = data.program?.decimals ?? 18;
   const network = data.program ? networkLabel(data.program.network) : "Robinhood Chain";

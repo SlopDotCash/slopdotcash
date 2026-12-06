@@ -1,0 +1,13 @@
+// spec/slopbot/humanChecks.md, "Story: Only an independent, eligible human checker claims a check"; spec/slopbot/humanChecks.md, "Story: A checker sees only the bounded, secret-free change package"; spec/slopbot/humanChecks.md, "Story: Hold the check fee in escrow and release 80 to 85 percent on accepted completion"; spec/slopbot/humanChecks.md, "Story: An independent arbiter resolves a disputed check once"
+import { type Event, type HumanCheck, initial, machineOver } from "../../gen/slopbot__humanChecks.effect.vibe"
+import { signedIn } from "../sender.auth.vibe"
+
+export effect function humanCheckSession(start: HumanCheck = initial) {
+  const held = try Ref.make(start)
+  const machine = try machineOver(() => Ref.get(held), (next) => Ref.set(held, next))
+  return {
+    get: () => machine.get(),
+    send: (event: Event, by: number) => machine.send(event, signedIn(by)),
+    receive: (input: unknown, by: number) => machine.receive(input, signedIn(by)),
+  }
+}

@@ -14,7 +14,9 @@ supplies the invocation's actual state is a composition obligation. The command 
 request exists, so it never blocks submission; it uploads no trace, usage,
 prompt or source bytes; and it has no GitHub write, so a failure leaves the
 pull request open. It uses a separate server run, keyed by the client run
-`pr_opened_<node id>`, from any optional trace.
+`pr_opened_<node id>`, from any optional trace; for an
+[evaluation run](./evaluationRun.md) it uses the run the server accepted
+before branching instead.
 
 ## Story: Bind the ordinary PR-opened event to its own authenticated run
 

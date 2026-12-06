@@ -298,10 +298,11 @@ pure def stepFinalizedFrozen(before: TraceServer, after: TraceServer): bool = be
 ### Progress events are the owner's agent-source records, idempotent by key and refused once finalized
 
 The contributor route accepts only `source: agent` and refuses an event more
-than five minutes in the future. GitHub-source events are reserved for a
-webhook processor; no write path for them exists, so every recorded event is
-an agent event. A retry with the same key and body returns the same event; a
-different body under that key is a conflict.
+than five minutes in the future. No write path for a GitHub-source progress
+event exists, so every recorded event is an agent event; what GitHub says of
+the pull request is the separate outcome record below. A retry with the same
+key and body returns the same event; a different body under that key is a
+conflict.
 
 ```quint
 pure def canAppendEvent(s: TraceServer, by: int, key: str, occurredAt: int): bool = key != "" and occurredAt >= 0
@@ -381,7 +382,12 @@ the qualification; the Points collection reads the whole feed and the
 accepted-work revision. Scoring binds a qualification to a merged pull
 request only through the run's own `pull_request_opened` record for that
 exact node and the pull request author's immutable GitHub user ID, so a
-session record alone, however it was written, doubles nothing. Right
+session record alone, however it was written, doubles nothing. Scoring also
+binds the session's recorded end commit to that pull request's head commit
+and the session's start and end to the run's creation and the merge, so a
+session written for other work, or outside the run's lifetime, doubles
+nothing either; a qualification recorded before the end commit and session
+times were kept binds under the earlier conditions alone. Right
 after a finalization succeeds, and on a finalize retry while none is
 recorded, the service reads the attached object inside the Worker once and
 checks its structure: a `slop-session-v1` session record of a published
@@ -389,8 +395,9 @@ checks its structure: a `slop-session-v1` session record of a published
 repository, with start and end times in order and the end no later than five
 minutes after finalization, a 40- or 64-character end commit, and at least
 one assistant event and one tool call. It appends the outcome, the validator
-version, a reason code and the time of the check to `trace_qualifications`
-(migration `0213`), bound to the finalized run and digest. A failed read
+version, a reason code, the time of the check and the session's end commit
+and start and end times to `trace_qualifications`
+(migrations `0213` and `0238`), bound to the finalized run and digest. A failed read
 records nothing. The body never leaves the Worker; `security/privacy.md`
 `alwaysNoTraceRead` still holds. The record is prepared on the contributor's
 machine, so the check is structural only. A trace qualifies the merged pull
@@ -402,7 +409,8 @@ one pull request, the structural check passed and no earlier finalized run
 holds the same digest (a cross-run fact the shell reads). The public
 qualification feed (`GET /api/v1/trace-qualifications`) lists only qualifying
 runs of open, unbanned accounts, with run, author, project, repository, pull
-request node, digest, finalization time, terms version and doubling status,
+request node, digest, finalization time, terms version, doubling status, the
+session's end commit and start and end times and the run's creation time,
 in the order the checks were
 recorded, so a reader that keeps its cursor misses no later check.
 
@@ -414,6 +422,57 @@ pure def qualifyingTrace(s: TraceServer, author: int, project: int, repository: 
   recordedSkillRun(s, author, project, repository, prNode) and s.state == Finalized and s.attached != ""
     and s.finalizedAt <= mergedAt and openedNodes(s).subseteq(Set(prNode)) and Set(prNode).subseteq(openedNodes(s)) and versionFour and structural and firstDigest
 pure def sometimesSingleOpenedFinalized(s: TraceServer): bool = s.state == Finalized and openedNodes(s).size() == 1
+```
+
+### A pull request's merge or close reaches the runs that opened it from GitHub, never from the agent
+
+Slopbot's verified GitHub webhook delivery of a `pull_request` `closed` or
+`reopened` action is the only writer, through the server runtime. It records
+what GitHub says: merged, with the merge time and merge commit; closed
+without merge, with the close time; or reopened, with the update time. The
+record goes to `trace_pull_request_outcomes` (migration `0228`) on every run
+of the pull request's author whose agent `pull_request_opened` event names
+that exact pull request node, append-only and idempotent per run, node,
+outcome and time. It is not a progress event: it usually arrives after
+finalization, which freezes the events, and it changes neither the run nor
+its qualification, since the Points collection reads the merge from GitHub
+itself. A delivery whose record fails to write keeps its webhook answer. The
+contributor route writes none. A merged pull request cannot reopen, so once a
+merge is recorded the run shows it; otherwise the run shows the latest close
+or reopen by GitHub's time, and a reopened pull request shows no outcome. The
+pull request a run shows is the one named by its latest agent
+`pull_request_opened` event, so its link and its outcome are the same pull
+request. The contributor's own trace listing (`GET /api/v1/traces/me`) shows
+the outcome, its time and the merge commit, and the operator inventory of
+finalized runs carries the same with the pull request's node. Only
+deliveries received after the record began write one, so a run whose pull
+request concluded earlier shows that no outcome is recorded, never that none
+happened.
+
+```quint
+type OutcomeKind = OutcomeMerged | OutcomeClosed | OutcomeReopened
+type PullOutcome = { node: str, kind: OutcomeKind, occurredAt: int, mergeCommit: str }
+pure val noOutcome: PullOutcome = { node: "", kind: OutcomeReopened, occurredAt: -1, mergeCommit: "" }
+pure def wellFormedOutcome(o: PullOutcome): bool = o.node != "" and o.occurredAt >= 0
+  and ((o.kind == OutcomeMerged) iff (o.mergeCommit != ""))
+pure def outcomeRecordable(s: TraceServer, by: int, author: int, o: PullOutcome): bool =
+  by == serverRuntime and author == s.owner and s.state != NoRun and wellFormedOutcome(o) and openedNodes(s).contains(o.node)
+pure def nextShown(shown: PullOutcome, o: PullOutcome): PullOutcome =
+  if (shown.kind == OutcomeMerged) shown
+  else if (o.kind == OutcomeMerged or o.occurredAt >= shown.occurredAt) o
+  else shown
+pure def shownOutcome(recorded: List[PullOutcome]): PullOutcome =
+  recorded.foldl(noOutcome, (shown, o) => nextShown(shown, o))
+pure def lawOnlyRuntimeRecordsOutcome(s: TraceServer, by: int, author: int, o: PullOutcome): bool =
+  by != serverRuntime implies not(outcomeRecordable(s, by, author, o))
+pure def lawOtherAuthorRecordsNoOutcome(s: TraceServer, by: int, author: int, o: PullOutcome): bool =
+  author != s.owner implies not(outcomeRecordable(s, by, author, o))
+pure def lawUnopenedNodeRecordsNoOutcome(s: TraceServer, by: int, author: int, o: PullOutcome): bool =
+  not(openedNodes(s).contains(o.node)) implies not(outcomeRecordable(s, by, author, o))
+pure def lawMergeStaysShown(shown: PullOutcome, o: PullOutcome): bool =
+  shown.kind == OutcomeMerged implies nextShown(shown, o) == shown
+pure def lawMergeIsShown(shown: PullOutcome, o: PullOutcome): bool =
+  o.kind == OutcomeMerged implies nextShown(shown, o).kind == OutcomeMerged
 ```
 
 ### Simulation samples cover both actors, both keys, both digests and the boundaries
@@ -445,6 +504,9 @@ pure val projectValues = Set(1, 2)
 pure val repositoryValues = Set("o/r", "x/y")
 pure val prNodeValues = Set("", "PR_a")
 pure val blobValues = Set({ digest: "d1", size: 2, contentType: Ndjson })
+pure val oValues = Set(noOutcome, { node: "PR_a", kind: OutcomeMerged, occurredAt: 5, mergeCommit: "c1" },
+  { node: "PR_a", kind: OutcomeClosed, occurredAt: 3, mergeCommit: "" }, { node: "PR_b", kind: OutcomeReopened, occurredAt: 7, mergeCommit: "" })
+pure val shownValues = oValues
 pure val weight_createRun = 6
 pure val weight_createIntent = 8
 pure val weight_beginPut = 10

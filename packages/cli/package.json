@@ -11,10 +11,22 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
+  "dependencies": {
+    "@repo/frontend": "workspace:*",
+    "@repo/points": "workspace:*",
+    "@repo/settlement": "workspace:*"
+  },
   "devDependencies": {
+    "@repo/platform": "workspace:*",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vibestack": "workspace:*",
     "vitest": "catalog:"
-  }
+  },
+  "testReads": [
+    "apps",
+    "packages",
+    "skills",
+    "spec"
+  ]
 }

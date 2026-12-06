@@ -20,7 +20,6 @@ export type RepositoryChoiceProps = {
 
 const other = "__other";
 
-/** One repository control: the account's repositories, with entry of any other public repository by name or URL. */
 export function RepositoryChoice({ selected, onChoose, list, onRetryList, error, onRetryLookup }: RepositoryChoiceProps) {
   const [manual, setManual] = useState(false);
   const pendingFocusRef = useRef(false);

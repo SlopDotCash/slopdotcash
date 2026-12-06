@@ -8,7 +8,7 @@ const vaultKey = (network: string, vault: string) => `${network}\n${vault.starts
 
 const vaultRead = (vault: FundingVault) => vault.freeBalance !== null || (vault.openPledgedGross !== undefined && vault.openPledgedGross !== null);
 
-/** A project's honor-system facts this month, from its recorded vaults on paying networks and the cached vault reads. @throws {never} */
+/** @throws {never} */
 export function projectPromise({ pool, honorSystem, deployments, vaults, networkPays }: {
   pool: PoolFacts;
   honorSystem: boolean;
@@ -21,7 +21,7 @@ export function projectPromise({ pool, honorSystem, deployments, vaults, network
   return promiseFacts(pool, honorSystem, [...recorded].map((key) => read.has(key)));
 }
 
-/** How many whole months the free funds of the project's recorded vaults on paying networks cover of this month's amount. @throws {never} */
+/** @throws {never} */
 export function projectCoverage({ pool, deployments, vaults, networkPays }: {
   pool: PoolFacts;
   deployments: ReadonlyArray<Deployment>;
@@ -36,7 +36,7 @@ export function projectCoverage({ pool, deployments, vaults, networkPays }: {
   }));
 }
 
-/** The facts of a pool whose owner made no promise. @throws {never} */
+/** @throws {never} */
 export function noPromise(pool: PoolFacts): PromiseFacts {
   return { pool, honorSystem: false, vaultUnread: false };
 }

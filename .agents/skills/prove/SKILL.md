@@ -99,18 +99,11 @@ a body.
 
 **What a proof can call:**
 
-- `ProofLib.<Name>(...)` from `vibestack/proof/lib.dfy`, of which every unit that
-  has a proof file gets what the file calls and what that uses: `Filter` (a heap-free view of `Std.Collections.Seq.Filter`,
-  see below), `Distinct`, `DistinctBy`, and lemmas about filters
-  (`FilterNil`, `FilterCons`, `FilterAppend`, `FilterMember`, `FilterSubset`,
-  `FilterNone`, `FilterOne`, `FilterTwo`, `FilterCountOneIffUnique`,
-  `FilterDistinctCountOne`, `FilterKeepsDistinctBy`, `FilterLengthPointwise`,
-  `FilterPointwise`, `FilterSamePredicate`, `FilterImpLength`,
-  `FilterOfFilterLength`, `FilterOfFilterShorter`), distinctness and sets
-  (`DistinctByConcat`, `SubsetCard`) and folds (`FoldLeftAppend`,
-  `FoldLeftInflationary`, `FoldLeftAboveEach`, `FoldLeftMax`,
-  `FoldLeftPointwise`, `FoldLeftConcatEmpty`, `FoldLeftConcatMember`,
-  `FoldLeftConcatDistinctBy`, `FoldLeftDedupMember`, `FoldLeftDedupDistinct`).
+- `ProofLib.<Name>(...)` from `vibestack/proof/lib.dfy` (in a project,
+  `node_modules/vibestack/dist/proof/lib.dfy`): `Filter`, a heap-free view of
+  `Std.Collections.Seq.Filter` (see below), and lemmas about filters,
+  distinctness, sets and folds. A unit with a proof file gets what the file
+  calls and what that uses.
   Read the file for what each states. A lemma general enough for any project
   belongs there, with its proof; one about your spec belongs in your proof
   file.

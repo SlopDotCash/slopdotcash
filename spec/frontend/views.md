@@ -200,6 +200,59 @@ pure val reminderValues = Set(
 )
 ```
 
+### A cycle page publishes the month's pay day, and reads late only when a published record shows the month unsettled after it
+
+The Payment stage of a cycle page names the month's pay day ([monthly
+allocations](../settlement/monthly.md) `payDayAt`) for a monthly pool with a
+cap above zero from the first automatic month on, while the month is
+unsettled and not closed without awards, an external provisional record,
+paid or wound up: "Pay day <date>" before it. From the pay day's first
+millisecond the stage reads "Late, pay day was <date>, still owed" only when
+the page is drawn from a published cycle record (`/data/cycles/index.json`)
+that records no settlement (`SettlementOpen`). A page drawn from the live
+projection has no settlement fact (`SettlementUnknown`), so it cannot tell a
+paid month from an unpaid one: after the pay day it reads "Unverified", as
+before, and never calls the month late. A recorded settlement reads "Paid
+<date>". Otherwise a planned settlement reads "Ready" and anything else
+"Unverified". Passing the pay day changes only these words: it closes
+nothing and forfeits nothing.
+
+```quint
+type PaymentStage = PayStagePaid | PayStageDue | PayStageLate | PayStageReady | PayStageUnverified
+type PaymentSettlement = SettlementUnknown | SettlementOpen | SettlementRecorded
+type PaymentInput = { monthlyPool: bool, payDayKnown: bool, settlement: PaymentSettlement, lifecycle: ReminderLifecycle, msSincePayDay: int,
+  capPositive: bool }
+pure def payDayApplies(payment: PaymentInput): bool =
+  payment.monthlyPool and payment.payDayKnown and payment.capPositive and payment.lifecycle != ClosedNoAwards
+    and payment.lifecycle != ExternalProvisional and payment.lifecycle != PaidCycle and payment.lifecycle != WoundUp
+pure def paymentStage(payment: PaymentInput): PaymentStage =
+  if (payment.settlement == SettlementRecorded) PayStagePaid
+  else if (payDayApplies(payment) and payment.msSincePayDay < 0) PayStageDue
+  else if (payDayApplies(payment) and payment.settlement == SettlementOpen) PayStageLate
+  else if (payment.lifecycle == SettlementPlanned) PayStageReady
+  else PayStageUnverified
+pure def lawSettledReadsPaid(payment: PaymentInput): bool =
+  payment.settlement == SettlementRecorded implies paymentStage(payment) == PayStagePaid
+pure def lawLateOnlyFromThePayDayWhenARecordShowsItOpen(payment: PaymentInput): bool =
+  paymentStage(payment) == PayStageLate implies payment.msSincePayDay >= 0 and payment.payDayKnown and payment.settlement == SettlementOpen
+pure def lawUnknownSettlementIsNeverLate(payment: PaymentInput): bool =
+  payment.settlement == SettlementUnknown implies paymentStage(payment) != PayStageLate
+pure def lawDueBecomesLateWhenThePayDayPassesOnAnOpenRecord(payment: PaymentInput): bool =
+  (payment.settlement == SettlementOpen and paymentStage({ ...payment, msSincePayDay: -1 }) == PayStageDue)
+    implies paymentStage({ ...payment, msSincePayDay: 0 }) == PayStageLate
+pure val paymentValues = Set(
+  { monthlyPool: true, payDayKnown: true, settlement: SettlementUnknown, lifecycle: InReview, msSincePayDay: -1, capPositive: true },
+  { monthlyPool: true, payDayKnown: true, settlement: SettlementUnknown, lifecycle: InReview, msSincePayDay: 0, capPositive: true },
+  { monthlyPool: true, payDayKnown: true, settlement: SettlementOpen, lifecycle: InReview, msSincePayDay: -1, capPositive: true },
+  { monthlyPool: true, payDayKnown: true, settlement: SettlementOpen, lifecycle: SettlementPlanned, msSincePayDay: 0, capPositive: true },
+  { monthlyPool: true, payDayKnown: true, settlement: SettlementRecorded, lifecycle: PaidCycle, msSincePayDay: 5, capPositive: true },
+  { monthlyPool: true, payDayKnown: false, settlement: SettlementOpen, lifecycle: SettlementPlanned, msSincePayDay: 0, capPositive: true },
+  { monthlyPool: true, payDayKnown: true, settlement: SettlementOpen, lifecycle: ClosedNoAwards, msSincePayDay: 0, capPositive: true },
+  { monthlyPool: true, payDayKnown: true, settlement: SettlementOpen, lifecycle: InReview, msSincePayDay: 0, capPositive: false },
+  { monthlyPool: false, payDayKnown: true, settlement: SettlementOpen, lifecycle: LiveCycle, msSincePayDay: 0, capPositive: true }
+)
+```
+
 ### Cycle archive filters keep only selections that a published cycle supports
 
 `/cycles` reads `project` (`[a-z0-9-]{1,48}`), `month` (`YYYY-MM`) and `state`
@@ -324,8 +377,9 @@ pure val memberIdValues = Set(1, 4)
 
 ### Who-builds counts come only from the committed 2026-09-17 snapshot pinned by its digest
 
-Owner decision frontend-lib:OD2 is pending; the default ports the view with
-unchanged figures, and the alternative is to remove it. `/sponsors` quotes
+Owner decision frontend-lib:OD2 (5 December 2026, #4050): keep the pinned
+2026-09-17 snapshot unchanged and publish per-model and per-client pull request
+merge-rate tables beside it. `/sponsors` quotes
 only `data/who-builds/2026-09-17/snapshot.json` and its `METHOD.md`, pinned by
 the lowercase SHA-256 below; the site never recomputes them, and a check fails
 the build when the committed file's digest differs. Its repository footprint
@@ -343,7 +397,9 @@ pure val fileSha256Values = Set("edc05b350e371c50e0b5f72d01c92ea626ed03e23474feb
 
 ### Model outcome statistics aggregate self-reported identities against accepted outcomes and never change a score
 
-Owner decision frontend-lib:OD2 is pending, as above. Model identity stays
+Owner decision frontend-lib:OD2 (5 December 2026, #4050): publish per-model and
+per-client pull request merge-rate tables from self-reported footer, marker and
+signed-run attributions, never changing a score. Model identity stays
 self-reported provenance. A declaration naming no exact model is counted as
 such and never as a model. Identities fold case, known provider aliases, a
 repeated provider prefix and a dashed single-digit version. A declaration
@@ -366,4 +422,61 @@ pure val declarationValues = Set(
   { declarer: 1, outcomeActor: 1, exactModel: true },
   { declarer: 1, outcomeActor: 2, exactModel: true },
   { declarer: 1, outcomeActor: 1, exactModel: false })
+```
+
+### Merge rate tables count opened, merged and closed pull requests per model and per client for a chosen month and hide rows below the sample minimum
+
+For a chosen UTC month (`YYYY-MM`), each pull request in the live leaderboard
+snapshot is attributed to the exact models and exact clients declared by its
+own non-bot author in a pull request footer, attribution marker or signed run
+receipt, not signed runs alone. Closed-without-merging pull requests are
+counted alongside merged and still-open pull requests, each pull request in its
+outcome month (or its opening month while still open), so `opened >= merged +
+closed`. A row's decided sample is `merged + closed`, and its merge rate is
+`merged / (merged + closed)` in basis points, shown with the sample size beside
+every rate. Only models and clients with at least `minOutcomeSample` (5)
+decided pull requests in the chosen month are displayed. When the requested
+month is empty or absent from the available months, the newest available month
+is selected; when no month is available, none is selected. These tables are
+display-only projections and never change a score, rank, share or payment.
+
+```quint
+type PullOutcome = { opened: int, merged: int, closed: int }
+pure val minOutcomeSample = 5
+pure def decidedPulls(tallies: PullOutcome): int = tallies.merged + tallies.closed
+pure def outcomeRowShown(tallies: PullOutcome): bool =
+  tallies.merged >= 0 and tallies.closed >= 0 and tallies.opened >= decidedPulls(tallies) and decidedPulls(tallies) >= minOutcomeSample
+pure def mergeRateBps(tallies: PullOutcome): int =
+  val decided = decidedPulls(tallies)
+  if (tallies.merged >= 0 and tallies.closed >= 0 and decided > 0) (tallies.merged * 10000) / decided else -1
+pure def selectedOutcomeMonth(months: List[str], requestedMonth: str): str =
+  if (months.length() == 0) ""
+  else if (requestedMonth != "" and months.includes(requestedMonth)) requestedMonth
+  else months.nthOr(0, "")
+pure def lawBelowMinimumIsHidden(tallies: PullOutcome): bool =
+  decidedPulls(tallies) < minOutcomeSample implies not(outcomeRowShown(tallies))
+pure def lawRateNeedsDecidedPulls(tallies: PullOutcome): bool =
+  decidedPulls(tallies) <= 0 implies mergeRateBps(tallies) == -1
+pure def lawRateIsBounded(tallies: PullOutcome): bool =
+  val rate = mergeRateBps(tallies)
+  (tallies.merged >= 0 and tallies.closed >= 0 and decidedPulls(tallies) > 0) implies (rate >= 0 and rate <= 10000)
+pure def lawAllMergedIsFullRate(mergedCount: int): bool =
+  mergedCount > 0 implies mergeRateBps({ opened: mergedCount, merged: mergedCount, closed: 0 }) == 10000
+pure def lawNoneMergedIsZeroRate(closedCount: int): bool =
+  closedCount > 0 implies mergeRateBps({ opened: closedCount, merged: 0, closed: closedCount }) == 0
+pure def lawSelectedMonthIsAvailable(months: List[str], requestedMonth: str): bool =
+  months.length() > 0 implies months.includes(selectedOutcomeMonth(months, requestedMonth))
+pure def lawEmptyMonthsSelectsNone(requestedMonth: str): bool =
+  selectedOutcomeMonth(List(), requestedMonth) == ""
+pure val talliesValues = Set(
+  { opened: 0, merged: 0, closed: 0 },
+  { opened: 4, merged: 3, closed: 1 },
+  { opened: 5, merged: 5, closed: 0 },
+  { opened: 6, merged: 0, closed: 5 },
+  { opened: 10, merged: 6, closed: 2 },
+  { opened: 3, merged: 4, closed: 0 })
+pure val mergedCountValues = Set(1, 5, 10)
+pure val closedCountValues = Set(1, 5, 10)
+pure val monthsValues = Set(List(), List("2026-12", "2026-11"))
+pure val requestedMonthValues = Set("", "2026-11", "2026-09")
 ```

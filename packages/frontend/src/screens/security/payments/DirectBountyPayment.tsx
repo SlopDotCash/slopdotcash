@@ -19,9 +19,7 @@ import { type PaymentsRuntime, checkDirect, connectDirect, departDirect, openCan
 
 export type DirectLeg = {
   slot: Slot;
-  /** What this leg pays: the researcher's share, Slop's fee or the cancellation. */
   name: string;
-  /** The exact amount of this leg, already formatted, when the request names one. */
   amount?: string;
   symbol?: string;
   saved: Attempt;
@@ -32,16 +30,13 @@ export type DirectBountyPaymentProps = Outcome & {
   cancellation: boolean;
   network: string;
   legs: readonly DirectLeg[];
-  /** Transactions the case already counts as finalized. */
   confirmed: readonly string[];
   unsent: number;
   uncertain: boolean;
   mismatched: boolean;
   wallets: readonly WalletOption[];
-  /** The connected payer wallet. */
   address?: string;
   busy: boolean;
-  /** Hashes typed by the payer, by leg. */
   hashes: Partial<Record<Slot, string>>;
   onConnect: (wallet: WalletOption) => void;
   onSend: () => void;
@@ -61,11 +56,7 @@ function sendState(leg: DirectLeg, confirmed: readonly string[]): SendState {
   return leg.saved.identity === "" ? "unsent" : "uncertain";
 }
 
-/**
- * The payer's own wallet pays each leg of an approved direct award once. Each prompt is saved before the wallet opens;
- * an uncertain result is never sent again and waits for its hash. A hash is only a candidate the case verifies.
- * @model spec/frontend/directBountyPrompt.md
- */
+/** @model spec/frontend/directBountyPrompt.md */
 export function DirectBountyPayment({ cancellation, network, legs, confirmed, unsent, uncertain, mismatched, wallets, address, busy, hashes, error, stale, onConnect, onSend, onHash, onCheck, onRefresh }: DirectBountyPaymentProps) {
   const checkable = legs.some((leg) => !leg.mismatched && isEvmHash(shownHash(leg, hashes[leg.slot]).trim()));
   return (
@@ -116,7 +107,6 @@ export type DirectBountyPaymentSectionProps = {
   runtime: PaymentsRuntime;
   record: SecurityCase;
   cancellation: boolean;
-  /** Names and exact amounts of the legs, in request order. */
   legs: readonly Pick<DirectLeg, "name" | "amount" | "symbol">[];
   hold: PaymentHold;
 };
@@ -168,7 +158,6 @@ function OpenedPayment({ runtime, record, cancellation, legs, hold, opened }: Di
   );
 }
 
-/** Opens the payer's saved journal for this case and generation, then the payment form over it. */
 export function DirectBountyPaymentSection(props: DirectBountyPaymentSectionProps) {
   const { runtime, record, cancellation } = props;
   const opened = useMounted(runtime, () => (cancellation ? openCancellationPayment(record) : openEvmPayment(record)));

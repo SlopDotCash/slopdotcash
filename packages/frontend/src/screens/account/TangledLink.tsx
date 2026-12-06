@@ -1,8 +1,8 @@
 // spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/backend/tangledLink.md, "Only a signed-in member starts a link, and only that member's sign-in finishes it"; spec/backend/tangledLink.md, "Unlinking stops credit for later merges only"
 import { type TangledLinkOutcome, tangledLinkOutcomeParameter } from "@repo/backend/client";
-import { Alert, Button, Field, Input, Spinner } from "@repo/ui";
+import { Alert, Button, Field, Input, Skeleton } from "@repo/ui";
 import { type FormEvent, useState } from "react";
-import { retryOnce, useAction, useOnce } from "../../app/hooks.ts";
+import { retryOnce, useAction, usePrivateOnce } from "../../app/hooks.ts";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import { readTangledLink, startTangledLink, type TangledOwnLink, unlinkTangled } from "../../flows/account/tangledLink.vibe";
 import { useQuery, writeQuery } from "../points/query.ts";
@@ -59,7 +59,7 @@ function LinkForm({ busy, onLink }: { busy: boolean; onLink: (handle: string) =>
 
 export function TangledLink({ runtime, githubId }: { runtime: PageRuntime; githubId: string }) {
   const key = `tangled-link:${githubId}`;
-  const read = useOnce(runtime, key, () => readTangledLink());
+  const read = usePrivateOnce(runtime, key, () => readTangledLink(githubId));
   const returned = returnedNotice(useQuery().params);
   const { busy, error, act } = useAction(runtime);
 
@@ -78,7 +78,7 @@ export function TangledLink({ runtime, githubId }: { runtime: PageRuntime; githu
       {returned ? <p role="status" className="text-sm text-foreground">{returned}</p> : null}
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {read.status === "running" ? (
-        <Spinner label="Loading your Tangled link" />
+        <Skeleton shape="form" count={1} label="Loading your Tangled link" />
       ) : read.status === "failed" ? (
         <Alert variant="destructive" action={<Button variant="outline" size="sm" onClick={() => retryOnce(runtime, key)}>Retry</Button>}>
           {read.message}

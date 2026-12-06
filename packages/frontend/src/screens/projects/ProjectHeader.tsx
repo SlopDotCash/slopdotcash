@@ -6,7 +6,6 @@ import { projectImage } from "../../../gen/frontend__presentation.ts";
 import type { ShownProject } from "./project.schema.ts";
 
 export type ProjectHeaderProps = {
-  /** The project as the registry lists it. */
   project: Pick<ShownProject, "name" | "description" | "image" | "repositories" | "repositoryUrl">;
 };
 
@@ -17,7 +16,6 @@ function ownerAvatar(project: ProjectHeaderProps["project"]): string {
   return owner ? `https://avatars.githubusercontent.com/${encodeURIComponent(owner)}?size=96` : "";
 }
 
-/** The custom image, then the GitHub owner's avatar when it fails, then the project's initial. */
 function ProjectImage({ project }: ProjectHeaderProps) {
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
   const avatar = ownerAvatar(project);
@@ -32,7 +30,6 @@ function ProjectImage({ project }: ProjectHeaderProps) {
   return <img key={src} src={src} alt="" aria-hidden="true" decoding="async" width={48} height={48} className="size-12 shrink-0 rounded-md bg-muted object-cover" onError={() => setFailed((known) => new Set(known).add(src))} />;
 }
 
-/** The project's name, image and description, with its repository on GitHub. */
 export function ProjectHeader({ project }: ProjectHeaderProps) {
   return (
     <PageHeader

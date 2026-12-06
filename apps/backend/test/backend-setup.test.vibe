@@ -15,6 +15,7 @@ const otherId = 9003
 const fundedId = 9004
 const renamedId = 9005
 const mintedId = 9006
+const websiteId = 9007
 const rpcUrl = "https://rpc.base.test"
 const solanaUrl = "https://rpc.solana.test"
 const token = "0x1111111111111111111111111111111111111111"
@@ -109,6 +110,7 @@ const Built = Layer.effect(World, effect {
     github.world.addRepo({ id: otherId, nodeId: `R_${otherId}`, owner: `member-${stewardId}`, name: "other", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: fundedId, nodeId: `R_${fundedId}`, owner: `member-${stewardId}`, name: "funded", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: mintedId, nodeId: `R_${mintedId}`, owner: `member-${stewardId}`, name: "minted", defaultBranch: "main", license: { spdx: "MIT" } })
+    github.world.addRepo({ id: websiteId, nodeId: `R_${websiteId}`, owner: `member-${stewardId}`, name: "site", defaultBranch: "main", license: { spdx: "MIT" } })
   }))
   const access: AccessScript = { permission: "admin", missing: [] }
   const slopbot = (request: Request) => new Response(JSON.stringify(repositoryAnswer(new URL(request.url), access)), { headers: { "content-type": "application/json" } })
@@ -116,9 +118,6 @@ const Built = Layer.effect(World, effect {
   return { github, net, access, slopbot }
 })
 
-// The project routes need the security area's enforcement ports, so they are served by the composed backend and
-// security Worker that the points package builds (apps/points/test/support/backendRoutes); apps/backend's own
-// Worker entry serves only the account, binding and referral-code routes.
 const Backend = Layer.provideMerge(Layer.unwrap(effect {
   const world = try World
   const reader = try orDie(Effect.try(() => world.github.tokens.user("slop-reader")))
@@ -148,7 +147,6 @@ function outcome(answer: Answer) {
 effect function member(githubId: number) {
   const area = try Area
   const session = `setup-session-${githubId}-`.padEnd(48, "x")
-  // Each test of this file shares one database, so a member seeded by an earlier test is kept.
   try area.sql("INSERT OR IGNORE INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES (?, ?, ?, ?, 1, 5)", `actor-${githubId}`, String(githubId), `member-${githubId}`, "2026-11-01T00:00:00.000Z")
   try area.sql("INSERT OR IGNORE INTO points_sessions (token_hash, actor_id, expires_at) VALUES (?, ?, ?)", try sha256Hex(session), `actor-${githubId}`, "2099-01-01T00:00:00.000Z")
   return { cookie: `__Host-slop_points=${session}`, actorId: `actor-${githubId}`, githubId: String(githubId), login: `member-${githubId}` } satisfies Session
@@ -312,8 +310,6 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const latest = (try stored(id)).manifest
     const extra = `member-${stewardId}/extra`
     const appendedEntry = { id: extra, displayName: extra, githubUrl: `https://github.com/${extra}`, description: "Additional research tooling.", integrationBranch: "main", githubId: String(appendedId), nodeId: `R_${appendedId}`, countsFrom: nextMonthStart(try Clock.currentTimeMillis) }
-    // One save publishes everything it changes as one revision: there is no "one change at a time" refusal
-    // (spec/backend/projects.md, "Owner revisions publish at once against the expected revision").
     const appended = try revise(steward, id, { manifest: { ...latest, headline: "Combined change.", repositories: [...(latest.repositories as ReadonlyArray<unknown>), appendedEntry] }, expectedRevision: 4 })
     world.access.missing = [appendedId]
     const uninstalled = try area.request(`/api/v1/project-setup/${id}/check`, { json: {}, as: steward })
@@ -454,6 +450,33 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       refused: refusedMints.map(() => [422, "reward_asset_unverified"]),
       metadataOnly: 200,
       asset: [{ revision: 2, address: base58Encode(mintKey(27)), decimals: 6 }],
+    })
+  })
+
+  it.effect('A project link is refused unless `https://` is followed at once by its host, since otherwise the stored text is not the address the page links to (spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/frontend/projectLinks.md, "The project page names each vault network once, with its asset only when every vault on it agrees, and shows the website and X account only when present")', () => effect {
+    const area = try Area
+    const steward = try member(stewardId)
+    const project = try listed("setup-website", "site", websiteId)
+    const base = manifest(project)
+    const withWebsite = (website: string) => ({ ...base, links: { ...base.links, website } })
+    const malformed = ["https:example.org", "https:/example.org", "https:///example.org", "https://\\example.org", "https:/\\example.org", "https:////github.com/org/repo"]
+    const refusals: unknown[] = []
+    for (const website of malformed) refusals.push([website, ...refused(try area.request("/api/v1/projects", { json: { manifest: withWebsite(website) }, as: steward }))])
+    const storedAfterRefusals = try area.sql("SELECT id FROM projects WHERE id = ?", project.id)
+    const created = try area.request("/api/v1/projects", { json: { manifest: withWebsite("https://example.org") }, as: steward })
+    const accepted: unknown[] = [["https://example.org", created.status]]
+    let revision = 1
+    for (const website of ["https://example.org/", "https://EXAMPLE.org/path?q=1", "HTTPS://example.org"]) {
+      const answer = try revise(steward, project.id, { manifest: withWebsite(website), expectedRevision: revision })
+      accepted.push([website, answer.status])
+      revision += 1
+    }
+    const kept = (try stored(project.id)).manifest.links
+    try same({ refusals, storedAfterRefusals, accepted, kept }, {
+      refusals: malformed.map((website) => [website, 422, "invalid_manifest", "project.links.website is not an allowed HTTPS URL"]),
+      storedAfterRefusals: [],
+      accepted: [["https://example.org", 201], ["https://example.org/", 200], ["https://EXAMPLE.org/path?q=1", 200], ["HTTPS://example.org", 200]],
+      kept: { ...base.links, website: "HTTPS://example.org" },
     })
   })
 

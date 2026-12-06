@@ -185,6 +185,29 @@ export async function theSessionCleanerRedactsProviderCredentials(): Promise<voi
   expect(counts).toEqual({ CREDENTIAL: 20 });
 }
 
+export async function theSessionCleanerRedactsPasswordOnlyUrlCredentials(): Promise<void> {
+  const { cleaner, context } = await sessionCleaner();
+  const redacted = "[REDACTED:CREDENTIAL]";
+  const password = "S3cretPassw0rd";
+  const results = cleaner.cleanEvents([
+    { kind: "assistant", text: `REDIS_URL=redis://:${password}@redis.internal:6379/0` },
+    { kind: "tool_call", tool: "shell", args: { command: `psql postgresql://:${password}@db.internal:5432/app -c 'select 1'` } },
+    { kind: "tool_result", tool: "shell", text: `connected mongodb+srv://:${password}@cluster0.abc12.mongodb.net/db` },
+    { kind: "tool_result", tool: "shell", text: `amqps://:${password}@mq.internal:5671/vhost` },
+    { kind: "assistant", text: `postgres://app:${password}@db.internal:5432/app` },
+    { kind: "tool_result", tool: "shell", text: "redis://redis.internal:6379/0 amqp://mq.internal/vhost postgres://app@db.internal:5432/app git@github.com:octocat/app.git" },
+  ], context);
+  expect(results.events).toEqual([
+    { kind: "assistant", text: `REDIS_URL=redis://${redacted}@redis.internal:6379/0` },
+    { kind: "tool_call", tool: "shell", args: { command: `psql postgresql://${redacted}@db.internal:5432/app -c 'select 1'` } },
+    { kind: "tool_result", tool: "shell", text: `connected mongodb+srv://${redacted}@cluster0.abc12.mongodb.net/db` },
+    { kind: "tool_result", tool: "shell", text: `amqps://${redacted}@mq.internal:5671/vhost` },
+    { kind: "assistant", text: `postgres://${redacted}@db.internal:5432/app` },
+    { kind: "tool_result", tool: "shell", text: "redis://redis.internal:6379/0 amqp://mq.internal/vhost postgres://app@db.internal:5432/app git@github.com:octocat/app.git" },
+  ]);
+  expect(results.counts).toEqual({ CREDENTIAL: 5 });
+}
+
 export async function theSessionCleanerRedactsHomeAgentCredentialFileValues(): Promise<void> {
   const cleaner = (await import(pathToFileURL(join(templateScripts, "session-export.mjs")).href)) as Cleaner;
   const home = mkdtempSync(join(tmpdir(), "cleaner-home-"));
@@ -198,6 +221,7 @@ export async function theSessionCleanerRedactsHomeAgentCredentialFileValues(): P
     gemini: "gemini-access-token-0001",
     geminiRefresh: "gemini-refresh-token-0001",
     git: "git-credential-token-0001",
+    gitPasswordOnly: "git-password-only-token-001",
     wrangler: "wrangler-oauth-token-0001",
     wranglerRefresh: "wrangler-refresh-token-001",
     kube: "kube-bearer-token-0000001",
@@ -214,11 +238,13 @@ export async function theSessionCleanerRedactsHomeAgentCredentialFileValues(): P
     writeFileSync(join(home, ".codex", "auth.json"), JSON.stringify({ OPENAI_API_KEY: tokens.codexKey, tokens: { access_token: tokens.codexToken, refresh_token: tokens.codexRefresh, id_token: tokens.codexId } }));
     writeFileSync(join(home, ".gemini", "oauth_creds.json"), JSON.stringify({ access_token: tokens.gemini, refresh_token: tokens.geminiRefresh }));
     writeFileSync(join(home, ".config", "git", "credentials"), `https://octocat:${tokens.git}@github.com`);
+    writeFileSync(join(home, ".git-credentials"), `https://:${tokens.gitPasswordOnly}@github.com\n`);
     writeFileSync(join(home, ".wrangler", "config", "default.toml"), `oauth_token = "${tokens.wrangler}"\nrefresh_token = "${tokens.wranglerRefresh}"\n`);
     writeFileSync(join(home, ".kube", "config"), `users:\n- name: minikube\n  user:\n    token: ${tokens.kube}\n    client-key-data: ${tokens.kubeKey}\n`);
     const context = { repoRoot: templateScripts, homeDir: home, env: {}, userName: "fixture", keepRepoFiles: true, isRepoFile: () => true };
     const raw: Event[] = [
       { kind: "tool_result", tool: "shell", text: `dump ${Object.values(tokens).join(" ")}` },
+      { kind: "tool_result", tool: "shell", text: `remote: Invalid username or password for 'https://github.com/octocat/app.git' (${tokens.gitPasswordOnly})` },
       { kind: "tool_result", tool: "shell", text: "plain output kept as written" },
     ];
     const known = cleaner.collectKnownSecrets(cleaner.makeRepoIndex(raw, templateScripts, home), home);

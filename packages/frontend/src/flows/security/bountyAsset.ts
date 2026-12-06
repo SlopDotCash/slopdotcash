@@ -78,6 +78,7 @@ export function rewardAssetChoice(choice: Pick<FundingChoice, "network" | "asset
 
 /** @throws {never} */
 export function assetBaseUnits(text: string, decimals: number): BaseUnits {
+  if (!Number.isInteger(decimals) || decimals < 0) return { kind: "invalid", message: "amount decimals must be a non-negative integer" };
   const match = plainAmount.exec(text);
   if (match === null) return { kind: "invalid", message: "amount must be a plain decimal number" };
   const fraction = match[2] ?? "";

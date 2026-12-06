@@ -159,22 +159,16 @@ function ImportReports({ projects, onImport }: { projects: ReadonlyArray<Program
 }
 
 export type LinkReportsViewProps = {
-  /** Every listed project a reporter may link a report to. */
   projects: ReadonlyArray<ProgramChoice>;
-  /** The projects whose security maintainer the viewer is. */
   maintained: ReadonlyArray<ProgramChoice>;
-  /** Whether GitHub verifies reports automatically; null until the report list answers. */
   automatic: boolean | null;
-  /** Whether a report failed in a way GitHub cannot verify. */
   fallback: boolean;
-  /** The form that links a report for maintainer review. */
   claim: ReactNode;
   onVerify: (projectId: string, advisory: string, key: string | null) => Promise<Verified>;
   onRecord: (request: RecordRequest, key: string | null) => Promise<Sent>;
   onImport: (projectId: string) => Promise<ImportNote>;
 };
 
-/** `#security-link`: a report filed on GitHub, verified by GitHub or linked for maintainer review, and its maintainers' import. */
 export function LinkReportsView({ projects, maintained, automatic, fallback, claim, onVerify, onRecord, onImport }: LinkReportsViewProps) {
   const [directUnavailable, setDirectUnavailable] = useState(false);
   const [toggled, setToggled] = useState<boolean | null>(null);
@@ -214,19 +208,14 @@ export function LinkReportsView({ projects, maintained, automatic, fallback, cla
 export type LinkReportsProps = {
   runtime: PageRuntime;
   section: CasesRuntime;
-  /** The signed-in viewer's GitHub user ID. */
   owner: string;
-  /** The project IDs the viewer maintains security for. */
   maintained: ReadonlyArray<string>;
   automatic: boolean | null;
   fallback: boolean;
-  /** The case a link or record created, as the server returned it. */
   onCreated: (created: unknown) => void;
-  /** GitHub's reports were imported; the case list is read again. */
   onImported: () => void;
 };
 
-/** The link, verify, record and import forms over the viewer's program choices; every refusal is the server's. */
 export function LinkReports({ runtime, section, owner, maintained, automatic, fallback, onCreated, onImported }: LinkReportsProps) {
   const choices = useMounted(section, programChoices);
   if (choices.status === "running") return <Skeleton shape="form" count={2} label="Loading projects" />;
@@ -290,18 +279,14 @@ export type CaseRowsSlot = {
 
 export type ReportsSlot = {
   section: CasesRuntime;
-  /** The signed-in viewer's GitHub user ID. */
   owner: string;
   list: CaseList;
   filter: ReportFilter;
   selected: string | null;
   onOpen: (caseId: string | null) => void;
-  /** The case a link or record created, as the server returned it. */
   onCreated: (created: unknown) => void;
   onReload: () => void;
-  /** The case rows, the maintainer's filter and the opened case, listed with the reports. */
   cases: CaseRowsSlot;
-  /** Shown inside the Inbox: the linked receipt is read first, no report text is read and nothing is linked. */
   embedded: boolean;
 };
 
@@ -380,7 +365,6 @@ function OpenedReport({ section, owner, submission, headings, onUpdated, onClose
   );
 }
 
-/** A report's private text, read only while its authorized reader keeps it open; closing it closes this report alone. */
 function ReportReader(props: ReaderProps & { focused: boolean }) {
   const [open, setOpen] = useState(props.focused);
   const [round, setRound] = useState(0);
@@ -404,7 +388,6 @@ function ReportReader(props: ReaderProps & { focused: boolean }) {
   );
 }
 
-/** The viewer's private reports, the cases they do not already show, and where a report filed on GitHub is linked or imported. */
 export function SecurityReports({ runtime, section, owner, list, filter, selected, onOpen, onCreated, onReload, cases, embedded }: ReportsSlot & { runtime: PageRuntime }) {
   const program = programRuntime(runtime);
   const [{ focusId, grantError }] = useState(returned);

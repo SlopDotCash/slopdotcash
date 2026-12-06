@@ -261,6 +261,22 @@ The deployer `0x5d9823205961809c02ddeb9e736254367706eEDe` paid gas and holds
 no role. Sourcify has a full match. The Etherscan-family explorers are not
 verified.
 
+### Prize factory
+
+Not deployed. `contracts/evm/script/DeployPrizeFactory.s.sol` deploys a
+non-upgradeable `PrizeFactory` (`contracts/evm/src/PrizeVault.sol`) on Base
+with USDC as its only token and on Robinhood Chain with USDG. Record here, for
+each network: the source commit, the deployment transaction, block and block
+time, the factory address and its deployer's address, the registrar, the
+identity authority, the split signer, the fee recipient (never `0x8f77C37D8650776bFe73c9b12B15209eE15D9b86`), the binding
+delay, the allowed token, the runtime code hash, the deployer, and the
+Sourcify result.
+
+| Network                | Factory | Deployment transaction | Block | Block time (UTC) |
+| ---------------------- | ------- | ---------------------- | ----- | ---------------- |
+| Base (8453)            |         |                        |       |                  |
+| Robinhood Chain (4663) |         |                        |       |                  |
+
 ### Token-2022 owner vault setup upgrade (28 October 2026)
 
 The owner approved this exact program upgrade.

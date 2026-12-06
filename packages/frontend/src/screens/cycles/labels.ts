@@ -26,27 +26,27 @@ const contributorStates: Readonly<Record<CycleContributorState, string>> = {
   paid: "Paid",
 };
 
-/** A contributor's recorded cycle row in award and payment words. @throws {never} */
+/** @throws {never} */
 export function contributorStateLabel(state: CycleContributorState): string {
   return contributorStates[state];
 }
 
-/** A recorded cycle state in award and payment words. @throws {never} */
+/** @throws {never} */
 export function cycleStateLabel(state: CycleState): string {
   return cycleStates[state];
 }
 
-/** A closed review window waits on owner approval; the record keeps its `review` state. @throws {never} */
+/** @throws {never} */
 export function awaitingApproval(cycle: Lifecycle, nowMs: number): boolean {
   return cycle.state === "review" && cycle.approvedAt === null && cycle.reviewEndsAt !== null && Date.parse(cycle.reviewEndsAt) <= nowMs;
 }
 
-/** The cycle's state, or "Awaiting approval" once its review window has closed. @throws {never} */
+/** @throws {never} */
 export function cycleLifecycleLabel(cycle: Lifecycle, nowMs: number): string {
   return awaitingApproval(cycle, nowMs) ? "Awaiting approval" : cycleStates[cycle.state];
 }
 
-/** The cycle's lifecycle as a chip: paid is positive, held or awaiting approval cautions, closed without awards is neutral. @throws {never} */
+/** @throws {never} */
 export function cycleLifecyclePresentation(cycle: Lifecycle, nowMs: number): StatusProps["presentation"] {
   const label = cycleLifecycleLabel(cycle, nowMs);
   if (cycle.state === "paid") return { tone: "Positive", icon: "Check", label };
@@ -55,12 +55,12 @@ export function cycleLifecyclePresentation(cycle: Lifecycle, nowMs: number): Sta
   return { tone: "Notice", icon: "Dot", label };
 }
 
-/** Recorded score thirds as whole displayed Points. @throws {never} */
+/** @throws {never} */
 export function pointsText(thirds: number): string {
   return pointsOf(thirds).toLocaleString("en-US");
 }
 
-/** Parts per million as a percentage with two decimals. @throws {never} */
+/** @throws {never} */
 export function percentText(partsPerMillion: number | bigint): string {
   return `${(Number(partsPerMillion) / 10_000).toFixed(2)}%`;
 }

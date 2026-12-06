@@ -1,0 +1,128 @@
+// spec/backend/recruitingOptIn.md, "Recruiting opt-in starts off by default and never exposes a member's email"; spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"
+import { type AnyRoute, route } from "@repo/platform/route"
+import {
+  maxLanguages,
+  maxMessageLength,
+  maxProjects,
+  minMessageLength,
+  recruitingDisclosure,
+} from "../../gen/backend__recruitingOptIn.effect.vibe"
+
+export { maxLanguages, maxMessageLength, maxProjects, minMessageLength, recruitingDisclosure }
+
+export schema RecruitingOptInState {
+  readonly optedIn: boolean
+  readonly disclosure: string
+  readonly languages: ReadonlyArray<string>
+  readonly projects: ReadonlyArray<string>
+  readonly note: string
+  readonly updatedAt: string | null
+}
+
+export schema UpdateRecruitingOptInBody {
+  readonly optedIn: boolean
+  readonly languages?: ReadonlyArray<string>
+  readonly projects?: ReadonlyArray<string>
+  readonly note?: string
+}
+
+export schema RecruitingDirectoryEntry {
+  readonly githubId: string
+  readonly login: string
+  readonly languages: ReadonlyArray<string>
+  readonly projects: ReadonlyArray<string>
+  readonly note: string
+  readonly optedInAt: string
+}
+
+export schema RecruitingDirectoryAnswer {
+  readonly members: ReadonlyArray<RecruitingDirectoryEntry>
+  readonly languages: ReadonlyArray<string>
+  readonly projects: ReadonlyArray<string>
+}
+
+export schema RecruitingProfileStatus {
+  readonly login: string
+  readonly optedIn: boolean
+  readonly languages: ReadonlyArray<string>
+  readonly projects: ReadonlyArray<string>
+  readonly note: string
+}
+
+export schema RecruitingIntroBody {
+  readonly targetLogin: string
+  readonly company: string
+  readonly roleTitle: string
+  readonly message: string
+  readonly projectId?: string | null
+}
+
+export schema RecruitingIntroAnswer {
+  readonly id: string
+  readonly targetLogin: string
+  readonly deliveredVia: "inbox"
+  readonly createdAt: string
+}
+
+export const getRecruitingOptIn = route({
+  method: "GET",
+  path: "/api/v1/recruiting/opt-in",
+  access: "session",
+  limitKib: 1,
+  request: undefined,
+  answer: RecruitingOptInState,
+  rejected: "not_signed_in",
+  cache: "private",
+})
+
+export const updateRecruitingOptIn = route({
+  method: "POST",
+  path: "/api/v1/recruiting/opt-in",
+  access: "sessionWrite",
+  limitKib: 4,
+  request: UpdateRecruitingOptInBody,
+  answer: RecruitingOptInState,
+  rejected: "invalid_request",
+  cache: "private",
+})
+
+export const listRecruitingDirectory = route({
+  method: "GET",
+  path: "/api/v1/recruiting/directory",
+  access: "public",
+  limitKib: 1,
+  request: undefined,
+  answer: RecruitingDirectoryAnswer,
+  rejected: "invalid_request",
+  cache: { browserSeconds: 60 },
+})
+
+export const getRecruitingProfile = route({
+  method: "GET",
+  path: "/api/v1/recruiting/profiles/:login",
+  access: "public",
+  limitKib: 1,
+  request: undefined,
+  answer: RecruitingProfileStatus,
+  rejected: "invalid_request",
+  cache: { browserSeconds: 60 },
+})
+
+export const sendRecruitingIntroduction = route({
+  method: "POST",
+  path: "/api/v1/recruiting/introductions",
+  access: "sessionWrite",
+  limitKib: 4,
+  request: RecruitingIntroBody,
+  answer: RecruitingIntroAnswer,
+  rejected: "invalid_request",
+  cache: "private",
+})
+
+export const api: ReadonlyArray<AnyRoute> = [
+  getRecruitingOptIn,
+  updateRecruitingOptIn,
+  listRecruitingDirectory,
+  getRecruitingProfile,
+  sendRecruitingIntroduction,
+]

@@ -23,14 +23,31 @@ export const wantedQuery = `query($owner: String!, $repo: String!, $number: Int!
       }
       closingIssuesReferences(first: 10) {
         nodes {
+          number
           repository { databaseId }
           timelineItems(itemTypes: [LABELED_EVENT, UNLABELED_EVENT], first: 100) {
+            pageInfo { hasNextPage endCursor }
             nodes {
               __typename
               ... on LabeledEvent { createdAt label { name } }
               ... on UnlabeledEvent { createdAt label { name } }
             }
           }
+        }
+      }
+    }
+  }
+}`
+
+const issueTimelineQuery = `query($owner: String!, $repo: String!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $repo) {
+    issue(number: $number) {
+      timelineItems(itemTypes: [LABELED_EVENT, UNLABELED_EVENT], first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          __typename
+          ... on LabeledEvent { createdAt label { name } }
+          ... on UnlabeledEvent { createdAt label { name } }
         }
       }
     }
@@ -44,8 +61,13 @@ schema WantedLabelRead { readonly name: string }
 schema WantedEventRead { readonly __typename: string; readonly createdAt?: string; readonly label?: WantedLabelRead | null }
 schema WantedPageInfo { readonly hasPreviousPage: boolean; readonly startCursor: string | null }
 schema WantedEventsRead { readonly nodes: ReadonlyArray<WantedEventRead>; readonly pageInfo?: WantedPageInfo }
+schema IssuePageInfo { readonly hasNextPage: boolean; readonly endCursor: string | null }
+schema IssueEventsRead { readonly nodes: ReadonlyArray<WantedEventRead>; readonly pageInfo?: IssuePageInfo }
 schema WantedRepositoryRead { readonly databaseId: number }
-schema ClosingIssueRead { readonly repository: WantedRepositoryRead | null; readonly timelineItems: WantedEventsRead }
+schema ClosingIssueRead { readonly number: number; readonly repository: WantedRepositoryRead | null; readonly timelineItems: IssueEventsRead }
+schema IssueTimelineRead { readonly timelineItems: IssueEventsRead }
+schema IssueRepoRead { readonly issue: IssueTimelineRead | null }
+schema IssueAnswer { readonly repository: IssueRepoRead | null }
 schema ClosingIssuesRead { readonly nodes: ReadonlyArray<ClosingIssueRead> }
 schema WantedPullRead { readonly createdAt: string; readonly body?: string | null; readonly timelineItems?: WantedEventsRead; readonly closingIssuesReferences: ClosingIssuesRead }
 schema WantedRepoRead { readonly pullRequest: WantedPullRead | null }
@@ -65,8 +87,12 @@ function labelEventsOf(events: ReadonlyArray<WantedEventRead>, labelName: string
   })
 }
 
-function closingIssueOf(issue: ClosingIssueRead, repositoryId: number): ClosingIssue {
-  return { ownRepository: issue.repository?.databaseId === repositoryId, events: labelEventsOf(issue.timelineItems.nodes, wantedLabelName) }
+function closingIssueOf(issue: ClosingIssueRead, repositoryId: number, nodes: ReadonlyArray<WantedEventRead>): ClosingIssue {
+  return { ownRepository: issue.repository?.databaseId === repositoryId, events: labelEventsOf(nodes, wantedLabelName) }
+}
+
+function lastEventAt(nodes: ReadonlyArray<WantedEventRead>): number {
+  return nodes.reduce((latest, event) => Math.max(latest, secondsOf(event.createdAt)), 0)
 }
 
 effect function namedItems(pull: PullRef, projectId: string, references: ReadonlyArray<WantedReference>) {
@@ -91,7 +117,28 @@ export effect function wantedLink(pull: PullRef, projectId: string, keepMarked =
   if (read === null) return { invited: invitedOf(true, [], [], 0), keepMarkedAt: 0 } satisfies WantedFacts
   const items: NamedItem[] | undefined = namedItems(pull, projectId, wantedReferences(read.body ?? "")) catch () => undefined
   if (items === undefined) return { invited: invitedOf(false, [], [], 0), keepMarkedAt: 0 } satisfies WantedFacts
-  const invited = invitedOf(true, read.closingIssuesReferences.nodes.map((issue) => closingIssueOf(issue, pull.repositoryId)), items, secondsOf(read.createdAt))
+  const openedAt = secondsOf(read.createdAt)
+  const closing: ClosingIssue[] = []
+  for (const issue of read.closingIssuesReferences.nodes) {
+    let nodes: ReadonlyArray<WantedEventRead> = issue.timelineItems.nodes
+    let pageInfo = issue.timelineItems.pageInfo
+    while (issue.repository?.databaseId === pull.repositoryId && pageInfo?.hasNextPage === true && pageInfo.endCursor !== null && pageInfo.endCursor !== undefined && lastEventAt(nodes) <= openedAt) {
+      const cursor = pageInfo.endCursor
+      const pageAnswer: IssueAnswer | undefined = github.graphql(issueTimelineQuery, { owner: pull.owner, repo: pull.repo, number: issue.number, after: cursor }, IssueAnswer) catch () => undefined
+      const page = pageAnswer?.repository?.issue?.timelineItems
+      if (page === undefined) return { invited: invitedOf(false, [], [], 0), keepMarkedAt: 0 } satisfies WantedFacts
+      pageInfo = page.pageInfo
+      if (page.nodes.length === 0) {
+        if (pageInfo?.hasNextPage !== true) break
+        if (pageInfo?.endCursor === null || pageInfo?.endCursor === undefined || pageInfo?.endCursor === cursor) return { invited: invitedOf(false, [], [], 0), keepMarkedAt: 0 } satisfies WantedFacts
+        continue
+      }
+      nodes = [...nodes, ...page.nodes]
+      if (pageInfo?.hasNextPage === true && pageInfo?.endCursor === cursor) return { invited: invitedOf(false, [], [], 0), keepMarkedAt: 0 } satisfies WantedFacts
+    }
+    closing.push(closingIssueOf(issue, pull.repositoryId, nodes))
+  }
+  const invited = invitedOf(true, closing, items, openedAt)
   let nodes: ReadonlyArray<WantedEventRead> = read.timelineItems?.nodes ?? []
   let pageInfo = read.timelineItems?.pageInfo
   while (invited === "InvitedWork" && keepMarked && labelEventsOf(nodes, keepFeeLabel).length === 0 && pageInfo?.hasPreviousPage === true && pageInfo.startCursor !== null) {

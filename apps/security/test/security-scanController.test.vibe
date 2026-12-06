@@ -3,6 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { systemGit } from "@repo/platform/git"
 import { repoRoot } from "@repo/platform/testing/paths"
 import { runnerMayScan } from "../gen/security__scanController.effect.vibe"
+import { controllerRun } from "../src/programs/scan.vibe"
 import { scannerInputs } from "../src/scanner/inputs/list.vibe"
 import { COMPARE_FILE_LIMIT, SCANNER_ENTRIES, SCANNER_FILES, changedScannerInputs, runnerCompare } from "../src/scanner/inputs/paths.ts"
 import { type Workspace, workspace } from "./support/git/fixtures.ts"
@@ -24,15 +25,20 @@ layer(Layer.mergeAll(NodeServices.layer, systemGit), { excludeTestServices: true
     const space = try opened()
     const resolved = try orDie(Effect.try(() => scannerRepository(space.root, "scanner", [
       "import { git } from \"@repo/platform/git\"",
+      "import { abi } from \"@repo/settlement/chain/evm/abi\"",
+      "import { abi } from \"@repo/settlement/chain/evm/deep/abi\"",
+      "import { foo } from \"@repo/settlement/multi/foo\"",
       "import { runnerMayScan } from \"../../gen/security__scanController.effect.vibe\"",
       "import { Effect } from \"effect\"",
+      "import\"../../../points/src/side-effect.vibe\"",
+      "void import(`../../../points/src/dynamic.vibe`)",
       "",
     ].join("\n"))))
     const files = try scannerInputs(resolved.path)
     try same({
       sorted: [...files].sort().join("\n") === files.join("\n"),
       entries: [...SCANNER_ENTRIES, ...SCANNER_FILES].every((path) => files.includes(path)),
-      imported: ["apps/security/src/programs/scan.vibe", "packages/platform/src/git/index.ts", "packages/platform/package.json"].every((path) => files.includes(path)),
+      imported: ["apps/security/src/programs/scan.vibe", "packages/platform/src/git/index.ts", "packages/platform/package.json", "apps/settlement/src/other/abi.ts", "apps/settlement/src/other/deep/abi.ts", "apps/settlement/src/multi/foo/foo.ts", "apps/settlement/package.json", "apps/points/src/side-effect.vibe", "apps/points/src/dynamic.vibe"].every((path) => files.includes(path)),
       generatedFromSpec: ["spec/security/scanController.md", "spec/security/kernel.md"].every((path) => files.includes(path)),
       notRun: ["apps/security/src/scanner/run/pass.test.vibe", "apps/security/src/scanner/run/README.md"].some((path) => files.includes(path)),
       unrelated: files.includes("apps/points/src/unrelated.vibe"),
@@ -43,6 +49,15 @@ layer(Layer.mergeAll(NodeServices.layer, systemGit), { excludeTestServices: true
     const unknownPackage = try orDie(Effect.try(() => scannerRepository(space.root, "package", "import { x } from \"@repo/absent/x\"\n")))
     const unknown = try exit(scannerInputs(unknownPackage.path))
     try same(Exit.isFailure(unknown), true)
+    const traversal = try orDie(Effect.try(() => scannerRepository(space.root, "traversal", "import { secret } from \"@repo/settlement/chain/evm/../secret\"\n")))
+    const traversed = try exit(scannerInputs(traversal.path))
+    try same(Exit.isFailure(traversed), true)
+    const privatePackage = try orDie(Effect.try(() => scannerRepository(space.root, "private", "import { secret } from \"@repo/settlement/chain/evm/private/secret\"\n")))
+    const privateImport = try exit(scannerInputs(privatePackage.path))
+    try same(Exit.isFailure(privateImport), true)
+    const exactNull = try orDie(Effect.try(() => scannerRepository(space.root, "exact-null", "import { secret } from \"@repo/settlement/chain/evm/secret\"\n")))
+    const exactNullImport = try exit(scannerInputs(exactNull.path))
+    try same(Exit.isFailure(exactNullImport), true)
   }))
 
   it.effect('The scanner input list of this repository holds the controller, the runner, the vetting API and their specs, and leaves unrelated apps out (spec/security/scanController.md, "A deployed release serves the scanner input list of its own commit")', () => effect {
@@ -75,5 +90,39 @@ layer(Layer.mergeAll(NodeServices.layer, systemGit), { excludeTestServices: true
       unreadable: mayScan(undefined, []),
     }, { sameCommit: true, unrelatedAhead: true, importTouched: false, lockTouched: false, renamedOutOfScanner: false, newScannerFile: false, diverged: false, behind: false, truncated: false, unreadable: false })
     try same(changedScannerInputs([{ filename: "apps/security/src/scanner/run/notes.md" }, { filename: "apps/security/src/scanner/run/pass.test.vibe" }, { filename: "pnpm-lock.yaml" }], inputs), ["pnpm-lock.yaml"])
+  })
+
+  it.effect('A branch dispatches a scan only when every gate holds for its deployed release, skips concurrent or scanner-changed heads, and runs behind release when scanner inputs are unchanged (spec/security/scanController.md, "Story: Dispatch a scan only for the deployed release of the branch head"; spec/security/scanController.md, "A run dispatches only when every gate holds and otherwise skips")', () => effect {
+    const controller = try controllerRun()
+    const openGate = { scheduleEnabled: true, releaseEnabled: true, inputsReadable: true }
+    const beforeRelease = try controller.send({ type: "dispatch", ref: "Main", gate: openGate })
+    try controller.send({ type: "completeRelease", ref: "Main", sha: 1, deployed: true })
+    const scheduleOff = try controller.send({ type: "dispatch", ref: "Main", gate: { ...openGate, scheduleEnabled: false } })
+    const dispatched = try controller.send({ type: "dispatch", ref: "Main", gate: openGate })
+    const concurrentSkip = try controller.send({ type: "dispatch", ref: "Main", gate: openGate })
+    try controller.send({ type: "finishRun", ref: "Main" })
+    try controller.send({ type: "push", ref: "Main", sha: 2, descends: true, touchesScanner: false })
+    const behindRelease = try controller.send({ type: "dispatch", ref: "Main", gate: openGate })
+    try controller.send({ type: "finishRun", ref: "Main" })
+    try controller.send({ type: "push", ref: "Main", sha: 3, descends: true, touchesScanner: true })
+    const scannerChangedSkip = try controller.send({ type: "dispatch", ref: "Main", gate: openGate })
+    try same(
+      {
+        beforeRelease: [beforeRelease.dispatches, beforeRelease.skips, beforeRelease.main.activeRuns],
+        scheduleOff: [scheduleOff.dispatches, scheduleOff.skips, scheduleOff.main.activeRuns],
+        dispatched: [dispatched.dispatches, dispatched.main.activeRuns, dispatched.main.runSha, dispatched.main.runHead],
+        concurrentSkip: [concurrentSkip.dispatches, concurrentSkip.skips, concurrentSkip.main.activeRuns],
+        behindRelease: [behindRelease.dispatches, behindRelease.main.runSha, behindRelease.main.runHead],
+        scannerChangedSkip: [scannerChangedSkip.dispatches, scannerChangedSkip.skips, scannerChangedSkip.main.activeRuns],
+      },
+      {
+        beforeRelease: [0, 1, 0],
+        scheduleOff: [0, 2, 0],
+        dispatched: [1, 1, 1, 1],
+        concurrentSkip: [1, 3, 1],
+        behindRelease: [2, 1, 2],
+        scannerChangedSkip: [2, 4, 0],
+      },
+    )
   })
 })

@@ -36,6 +36,9 @@ export const amountsBecomeExactBaseUnits = vectors<readonly [string, number], Ba
   [["1e6", 6], { kind: "invalid", message: "amount must be a plain decimal number" }],
   [["", 6], { kind: "invalid", message: "amount must be a plain decimal number" }],
   [["10000000000000", 6], { kind: "invalid", message: "amount must be a plain decimal number" }],
+  [["1", -1], { kind: "invalid", message: "amount decimals must be a non-negative integer" }],
+  [["1", 2.5], { kind: "invalid", message: "amount decimals must be a non-negative integer" }],
+  [["1", Number.NaN], { kind: "invalid", message: "amount decimals must be a non-negative integer" }],
 ], ([text, decimals]) => assetBaseUnits(text, decimals));
 
 export const canonicalAddressesStayCanonical = contract({

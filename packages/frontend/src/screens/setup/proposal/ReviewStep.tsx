@@ -1,9 +1,10 @@
-// spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/frontend/presentation.md, "Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros"; spec/backend/referralCodes.md, "A current reservation resolves through current open membership"
+// spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/frontend/presentation.md, "Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros"; spec/backend/referralCodes.md, "A current reservation resolves through current open membership"; spec/settlement/money.md, "Each fee rate is named once"
 import { Avatar, Button, Card, NetworkMark, Skeleton } from "@repo/ui";
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 import { ArrowRight, BookMarked, Bot, Check, GitBranch, Lock, Minus, Scale, UserPlus, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { projectImage } from "../../../../gen/frontend__presentation.ts";
+import { payoutFeeBasisPoints } from "../../../../gen/settlement__money.ts";
 import type { PageRuntime } from "../../../app/runtime.vibe";
 import type { MonthlyPoolValue, Proposal } from "../../../flows/projects/proposal.ts";
 import { type BountyTerms, bountyAmountPreview, privateBountyDisclosure, privateBountyTesting } from "../../../flows/security/program.vibe";
@@ -16,7 +17,7 @@ import { draftRegistry } from "../fields/skills.vibe";
 import { rewardSymbol } from "../fields/rewardAsset.ts";
 import { slopbotInstallUrl } from "../fields/slopbot.ts";
 import { Chip } from "../../admin/parts.tsx";
-import { chainOf, honorSystemOf, listingChoicesOf, rewardKindOf } from "./form.ts";
+import { chainOf, honorSystemOf, listingChoicesOf, parsePledgeBasisPoints, parseUtcInstant, pledgePercentText, rewardKindOf } from "./form.ts";
 import { useRun } from "./run.ts";
 
 export type ListingPreviewProps = {
@@ -60,7 +61,6 @@ function OnOff({ on }: { on: boolean }) {
   );
 }
 
-/** The listing as it will be created: identity, Slopbot, rewards, referral and the repository facts it rests on. */
 export function ListingPreview({ proposal: p, pool, bounty, licenseKnown, referrer, onClearReferrer }: ListingPreviewProps) {
   const shares = bounty?.kind === "terms" ? bountyAmountPreview(bounty.terms.amount, p.monthlyPool) : undefined;
   const image = projectImage(p.image, ownerAvatar(p.stewardLogin));
@@ -96,6 +96,7 @@ export function ListingPreview({ proposal: p, pool, bounty, licenseKnown, referr
             <>
               <Fact term="Auto-close">
                 <OnOff on={choices.closureConsent} />
+                {choices.closureConsent ? <Chip>{p.closureScope === "all_prs" ? "All pull requests" : "slop.cash PRs only"}</Chip> : null}
               </Fact>
               <Fact term="Submission fee">
                 <OnOff on={choices.submissionFee} />
@@ -122,10 +123,26 @@ export function ListingPreview({ proposal: p, pool, bounty, licenseKnown, referr
             <Fact term="Monthly funding">
               <MonthlyFunding proposal={p} pool={pool} />
             </Fact>
+          ) : p.fundingMode === "external-prize" ? (
+            <>
+              <Fact term="External prize">
+                {p.prizeName.trim() || "External prize"} {p.prizeAmountDisplay.trim() ? `(${p.prizeAmountDisplay.trim()})` : null}
+                <Chip tone="Caution">External prize · not paid by Slop</Chip>
+              </Fact>
+              {p.prizeOrganizer.trim() ? <Fact term="Organizer">{p.prizeOrganizer.trim()}</Fact> : null}
+              {parsePledgeBasisPoints(p.prizeFounderPledge) !== undefined ? (
+                <Fact term="Founder's pledge">{pledgePercentText(parsePledgeBasisPoints(p.prizeFounderPledge))}%</Fact>
+              ) : null}
+              {parseUtcInstant(p.prizeStartAt) && parseUtcInstant(p.prizeDeadlineAt) ? (
+                <Fact term="Event window">
+                  {parseUtcInstant(p.prizeStartAt)} → {parseUtcInstant(p.prizeDeadlineAt)}
+                </Fact>
+              ) : null}
+            </>
           ) : p.fundingMode === "bounty" ? (
             <Fact term="Private bounty">None</Fact>
           ) : null}
-          {p.fundingMode === "monthly" ? <Fact term="Fee">2%</Fact> : null}
+          {p.fundingMode === "monthly" ? <Fact term="Fee">{payoutFeeBasisPoints / 100}%</Fact> : null}
           {website ? <Fact term="Website">{websiteLabel(website)}</Fact> : null}
           {handle ? <Fact term="X account">@{handle}</Fact> : null}
           {referrer ? (
@@ -164,7 +181,6 @@ export function ListingPreview({ proposal: p, pool, bounty, licenseKnown, referr
   );
 }
 
-/** Both generated skills for the draft manifest, bound to its digest as revision 1. */
 export function DraftSkills({ runtime, manifest }: { runtime: PageRuntime; manifest: unknown }) {
   const text = JSON.stringify(manifest);
   const read = useRun(runtime, `skills:${text}`, () => draftRegistry(text), "Could not prepare the skill preview. Reload and try again.");
@@ -179,7 +195,6 @@ export type SubmitProjectProps = {
   onSubmit: () => void;
 };
 
-/** Create with the signed-in account; the server checks authority again. */
 export function SubmitProject({ session, loginHref, submitting, onSubmit }: SubmitProjectProps) {
   if (session.status === "checking") return <Skeleton label="Checking sign-in" className="h-12 w-52" />;
   if (session.status !== "signedIn")

@@ -1,0 +1,509 @@
+import { assert, it } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { atprotoDefaults, startEmulatedBox } from "@repo/platform/testing/emulate"
+import { generatedPrivateJwk, publicJwkOf, thumbprintOf } from "../src/bluesky/es256.ts"
+import { accountOf, identityOf, pushedRequest, redeemedCode, refreshedTokens, replyCreated } from "../src/bluesky/oauth.vibe"
+import { callbackUrl, resolveIdentity } from "../src/identity/github.vibe"
+import { blueskyScope } from "../gen/backend__blueskyReply.effect.vibe"
+import { identitySettings } from "../src/identity/config.vibe"
+import { challengeOf } from "../src/identity/pkce.vibe"
+import { recentPosts } from "../src/projects/feed/bluesky.vibe"
+import { lookupActor, lookupRepository, publicGitHub } from "../src/projects/github/lookup.vibe"
+import { authorizationUrl, currentXUser, exchangeCode, revokeToken } from "../src/xConnection/oauth.vibe"
+
+const key32 = "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+
+error TestAssertion { message: string }
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+it.effect(
+  'GitHub OAuth, repo lookup, 301 off-authority redirects, 403 rate limits, 503 outages, and GraphQL errors fail safely without leaking tokens (spec/backend/identity.md, "The callback claims a pending flow once and clears its verifier before contacting GitHub"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"; spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority")',
+  () => effect {
+    const box = try acquireRelease(
+      promise(() => startEmulatedBox()),
+      (started) => promise(() => started.stopAll()),
+    )
+    const ghToken = try Effect.try(() => {
+      box.fakes.github.world.addUser({ id: 7001, login: "builder" })
+      box.fakes.github.world.addRepo({
+        id: 8001,
+        owner: "builder",
+        name: "renamed-app",
+        files: { LICENSE: "MIT License\n" },
+      })
+      return box.fakes.github.tokens.user("builder")
+    })
+    const clientId = box.fakes.github.app.clientId
+    const clientSecret = box.fakes.github.app.clientSecret
+    const publicOrigin = "http://127.0.0.1:8787"
+    const combinedLayer = Layer.provideMerge(
+      Layer.mergeAll(
+        identitySettings({
+          SLOP_ENVIRONMENT: "local",
+          IDENTITY_PUBLIC_ORIGIN: publicOrigin,
+          IDENTITY_ALLOW_LOOPBACK: "1",
+          GITHUB_APP_CLIENT_ID: clientId,
+          GITHUB_APP_CLIENT_SECRET: clientSecret,
+          IDENTITY_STATE_KEY: key32,
+          IDENTITY_ASSERTION_KEY: key32,
+        }),
+        publicGitHub({ token: ghToken, apiOrigin: undefined }),
+      ),
+      Layer.merge(box.nodeFetchLayer("gh-faults"), webCrypto),
+    )
+
+    provide combinedLayer {
+      const verifier = "pkce-verifier-emulate-1234567890"
+      const challenge = try challengeOf(verifier)
+      const fetchGh = box.nodeFetch("gh-faults")
+      const authorize = new URL("https://github.com/login/oauth/authorize")
+      authorize.searchParams.set("client_id", clientId)
+      authorize.searchParams.set("login", "builder")
+      authorize.searchParams.set("redirect_uri", callbackUrl(publicOrigin))
+      authorize.searchParams.set("code_challenge", challenge)
+      authorize.searchParams.set("code_challenge_method", "S256")
+      authorize.searchParams.set("state", "gh-state-001")
+      const authRes = try promise(() => fetchGh(authorize.href, { redirect: "manual" }))
+      const oauthCode = new URL(authRes.headers.get("location") ?? "").searchParams.get("code") ?? ""
+      const resolved = try resolveIdentity(oauthCode, verifier)
+
+      try promise(() => box.controls.github.armFault({
+        path: "/login/oauth/access_token",
+        status: 503,
+        remaining: 1,
+        namespace: "gh-faults",
+      }))
+      const oauth503 = resolveIdentity("unused-code", verifier) catch (error) => ({ stage: error.stage, status: error.httpStatus })
+
+      try promise(() => box.controls.github.armFault({
+        path: "/login/oauth/access_token",
+        status: 200,
+        headers: { "content-type": "application/json" },
+        body: "{not-json",
+        remaining: 1,
+        namespace: "gh-faults",
+      }))
+      const oauthMalformed = resolveIdentity("unused-code", verifier) catch (error) => ({ stage: error.stage, reason: error.reason })
+
+      try promise(() => box.controls.github.armFault({
+        path: "/repos/builder/old-name",
+        status: 301,
+        headers: { location: "https://evil.example/repos/builder/renamed-app" },
+        remaining: 1,
+        namespace: "gh-faults",
+      }))
+      const offAuthorityRedirect = lookupRepository("builder/old-name") catch (error) => ({ status: error.status, code: error.code })
+
+      try promise(() => box.controls.github.armFault({
+        path: "/users/builder",
+        status: 403,
+        headers: { "x-ratelimit-remaining": "0", "retry-after": "60" },
+        body: { message: "API rate limit exceeded" },
+        remaining: 1,
+        namespace: "gh-faults",
+      }))
+      const rateLimited = lookupActor("builder") catch (error) => ({ status: error.status, code: error.code })
+
+      try promise(() => box.controls.github.armFault({
+        path: "/users/builder",
+        status: 503,
+        body: { message: "upstream unavailable" },
+        remaining: 1,
+        namespace: "gh-faults",
+      }))
+      const unavailable = lookupActor("builder") catch (error) => ({ status: error.status, code: error.code })
+
+      try promise(() => box.controls.github.armFault({
+        path: "/graphql",
+        status: 200,
+        body: { data: { node: null }, errors: [{ type: "INTERNAL", message: "boom" }] },
+        remaining: 1,
+        namespace: "gh-faults",
+      }))
+      const graphqlError = lookupRepository("builder/renamed-app") catch (error) => ({ status: error.status, code: error.code })
+
+      try Effect.try(() => box.assertNoUnexpectedOutbound())
+      try promise(() => box.assertNoCredentialLeak([
+        { name: "github-user-token", secret: ghToken, allowedHosts: ["api.github.com"], allowedServices: ["github"] },
+        { name: "github-oauth-secret", secret: clientSecret, allowedHosts: ["github.com"], allowedServices: ["github"] },
+      ]))
+
+      try same(
+        {
+          resolvedLogin: resolved.login,
+          oauth503,
+          oauthMalformedStage: "stage" in oauthMalformed ? oauthMalformed.stage : "ok",
+          offAuthorityRedirectStatus: "status" in offAuthorityRedirect ? offAuthorityRedirect.status : 0,
+          rateLimitedStatus: rateLimited !== undefined && "status" in rateLimited ? rateLimited.status : 0,
+          rateLimitedCode: rateLimited !== undefined && "code" in rateLimited ? rateLimited.code : "",
+          unavailableStatus: unavailable !== undefined && "status" in unavailable ? unavailable.status : 0,
+          graphqlErrorStatus: "status" in graphqlError ? graphqlError.status : 0,
+        },
+        {
+          resolvedLogin: "builder",
+          oauth503: { stage: "token", status: 503 },
+          oauthMalformedStage: "token",
+          offAuthorityRedirectStatus: 502,
+          rateLimitedStatus: 503,
+          rateLimitedCode: "github_rate_limited",
+          unavailableStatus: 502,
+          graphqlErrorStatus: 502,
+        },
+      )
+    }
+  },
+)
+
+it.effect(
+  'Bluesky and ATProto discovery, DPoP nonce retry cap, transient 5xx/429 outages, SSRF refusal, and feed outage handling (spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in"; spec/backend/blueskyReply.md, "Every address the server calls is https on a public name with a byte limit, a deadline and no redirect"; spec/backend/projectFeed.md, "A feed serves only a listed project that the public project read serves, and a failed Bluesky read serves nothing")',
+  () => effect {
+    const box = try acquireRelease(
+      promise(() => startEmulatedBox()),
+      (started) => promise(() => started.stopAll()),
+    )
+    const clientPrivate = try promise(() => generatedPrivateJwk())
+    const clientPublic = publicJwkOf(clientPrivate)
+    const keyId = try promise(() => thumbprintOf(clientPublic))
+    const dpopKey = try promise(() => generatedPrivateJwk())
+    const client = {
+      id: "https://slop.cash/oauth/bluesky/client-metadata.json",
+      reply: {
+        key: Redacted.make(clientPrivate),
+        publicKey: clientPublic,
+        keyId,
+        storeKey: Redacted.make("store"),
+        rateKey: Redacted.make("rate"),
+      },
+    }
+    const netLayer = Layer.merge(box.nodeFetchLayer("atproto-faults"), webCrypto)
+
+    provide netLayer {
+      const ssrfBefore = (try promise(() => box.controls.atproto.requests({ namespace: "atproto-faults" }))).length
+      const ssrfResults = [
+        (try identityOf("did:web:localhost")).kind,
+        (try identityOf("did:web:127.0.0.1")).kind,
+        (try identityOf("did:web:internal.local")).kind,
+        (try accountOf("http://127.0.0.1:8080")).kind,
+      ]
+      const ssrfAfter = (try promise(() => box.controls.atproto.requests({ namespace: "atproto-faults" }))).length
+
+      const foundAccount = try accountOf("alice.bsky.social")
+      if (foundAccount.kind !== "account") throw new TestAssertion({ message: `expected account, got ${foundAccount.kind}` })
+
+      const pushed = try pushedRequest(client, foundAccount.endpoints, dpopKey, {
+        redirectUri: "https://slop.cash/api/v1/bluesky/callback",
+        state: "state-emulate-001",
+        challenge: try challengeOf("verifier-emulate-atproto-001"),
+        loginHint: "alice.bsky.social",
+        scope: "atproto transition:generic",
+      })
+      if (pushed.kind !== "pushed") throw new TestAssertion({ message: `expected pushed, got ${pushed.kind}` })
+
+      const redeemed = try redeemedCode(client, foundAccount.endpoints.issuer, foundAccount.endpoints.token, dpopKey, pushed.nonce, {
+        code: "code-alice",
+        redirectUri: "https://slop.cash/api/v1/bluesky/callback",
+        verifier: "verifier-emulate-atproto-001",
+        scope: "atproto transition:generic",
+      })
+      if (redeemed.kind !== "tokens") throw new TestAssertion({ message: `expected tokens, got ${redeemed.kind}` })
+
+      const created = try replyCreated(
+        {
+          dataServer: foundAccount.dataServer,
+          did: redeemed.did,
+          key: dpopKey,
+          nonce: undefined,
+          accessToken: redeemed.accessToken,
+        },
+        { uri: `at://${atprotoDefaults.charterDid}/app.bsky.feed.post/3kpost1`, cid: "bafy-post-1" },
+        "emulated reply text",
+        "2026-12-04T00:00:00.000Z",
+      )
+
+      try promise(() => box.controls.atproto.armFault({
+        path: "/oauth/par",
+        status: 400,
+        headers: { "dpop-nonce": "loop-nonce-forever" },
+        body: { error: "use_dpop_nonce" },
+        remaining: 5,
+        namespace: "atproto-faults",
+      }))
+      const parBefore = (try promise(() => box.controls.atproto.requests({ namespace: "atproto-faults" }))).filter((r) => r.path === "/oauth/par").length
+      const parLoop = try pushedRequest(client, foundAccount.endpoints, dpopKey, {
+        redirectUri: "https://slop.cash/api/v1/bluesky/callback",
+        state: "state-emulate-loop",
+        challenge: try challengeOf("verifier-emulate-atproto-loop"),
+        loginHint: "alice.bsky.social",
+        scope: "atproto transition:generic",
+      })
+      const parAfter = (try promise(() => box.controls.atproto.requests({ namespace: "atproto-faults" }))).filter((r) => r.path === "/oauth/par").length
+      try promise(() => box.controls.atproto.clearFaults("atproto-faults"))
+
+      try promise(() => box.controls.atproto.armFault({
+        path: `/${atprotoDefaults.aliceDid}`,
+        status: 503,
+        remaining: 1,
+        namespace: "atproto-faults",
+      }))
+      const plc503 = try identityOf(atprotoDefaults.aliceDid)
+
+      try promise(() => box.controls.atproto.armFault({
+        path: `/${atprotoDefaults.aliceDid}`,
+        status: 429,
+        remaining: 1,
+        namespace: "atproto-faults",
+      }))
+      const plc429 = try identityOf(atprotoDefaults.aliceDid)
+
+      try promise(() => box.controls.atproto.armFault({
+        path: "/.well-known/oauth-protected-resource",
+        status: 503,
+        remaining: 1,
+        namespace: "atproto-faults",
+      }))
+      const pds503 = try identityOf(atprotoDefaults.aliceDid)
+
+      try promise(() => box.controls.atproto.armFault({
+        path: "/.well-known/oauth-authorization-server",
+        status: 503,
+        remaining: 1,
+        namespace: "atproto-faults",
+      }))
+      const authServer503 = try accountOf(atprotoDefaults.aliceDid)
+
+      try promise(() => box.controls.atproto.armFault({
+        path: "/xrpc/app.bsky.feed.getAuthorFeed",
+        status: 503,
+        remaining: 1,
+        namespace: "atproto-faults",
+      }))
+      const feed503 = recentPosts({ projectId: "charter", handle: "charter.bsky.social", did: atprotoDefaults.charterDid, maintainerDid: atprotoDefaults.charterDid }) catch (error) => error._tag
+
+      try Effect.try(() => box.assertNoUnexpectedOutbound())
+
+      try same(
+        {
+          ssrfResults,
+          ssrfMadeRequests: ssrfAfter - ssrfBefore,
+          createdKind: created.kind,
+          parLoopKind: parLoop.kind,
+          parLoopCalls: parAfter - parBefore,
+          plc503: plc503.kind === "failed" ? [plc503.stage, plc503.status] : [plc503.kind, 0],
+          plc429: plc429.kind === "failed" ? [plc429.stage, plc429.status] : [plc429.kind, 0],
+          pds503: pds503.kind === "failed" ? [pds503.stage, pds503.status] : [pds503.kind, 0],
+          authServer503: authServer503.kind === "failed" ? [authServer503.stage, authServer503.status] : [authServer503.kind, 0],
+          feed503,
+        },
+        {
+          ssrfResults: ["notFound", "notFound", "notFound", "notFound"],
+          ssrfMadeRequests: 0,
+          createdKind: "created",
+          parLoopKind: "failed",
+          parLoopCalls: 2,
+          plc503: ["identity_document", 503],
+          plc429: ["identity_document", 429],
+          pds503: ["protected_resource", 503],
+          authServer503: ["authorization_server", 503],
+          feed503: "FeedUnreadable",
+        },
+      )
+    }
+  },
+)
+
+it.effect(
+  'X OAuth 2.0 PKCE S256 enforces code verifier, single-use code, 429/503 handling, and credential boundaries (spec/backend/xConnection.md, "The verified X ID is reserved forever to the first GitHub identity that links it"; spec/backend/accounts.md, "The X flow is started by a live session and committed only while that session lives")',
+  () => effect {
+    const box = try acquireRelease(
+      promise(() => startEmulatedBox()),
+      (started) => promise(() => started.stopAll()),
+    )
+    const xClientSecret = "x-oauth-secret-emulate-001"
+    const client = { clientId: "slop-x-client", clientSecret: Redacted.make(xClientSecret) }
+    try Effect.try(() => box.servers.xOAuth.registerClient(client.clientId, xClientSecret, "x-faults"))
+    const redirectUri = "https://slop.cash/api/v1/points/x/callback"
+    const verifier = "x-pkce-verifier-emulate-0123456789abcdef"
+    const netLayer = Layer.merge(box.nodeFetchLayer("x-faults"), webCrypto)
+    const fetchX = box.nodeFetch("x-faults")
+
+    provide netLayer {
+      const challenge = try challengeOf(verifier)
+      const authUrl = authorizationUrl(client, redirectUri, "x-state-001", challenge)
+      const authRes = try promise(() => fetchX(authUrl, { redirect: "manual" }))
+      const location = authRes.headers.get("location") ?? ""
+      const code = new URL(location).searchParams.get("code") ?? ""
+
+      const wrongVerifier = try exchangeCode(client, code, redirectUri, "wrong-verifier-does-not-match")
+      const exchanged = try exchangeCode(client, code, redirectUri, verifier)
+      if (exchanged.kind !== "token") throw new TestAssertion({ message: `expected token, got ${exchanged.kind}` })
+
+      const replayedCode = try exchangeCode(client, code, redirectUri, verifier)
+      const userOk = try currentXUser(exchanged.token)
+
+      try promise(() => box.controls.xOAuth.armFault({
+        path: "/2/oauth2/token",
+        status: 429,
+        remaining: 1,
+        namespace: "x-faults",
+      }))
+      const token429 = try exchangeCode(client, "any-code", redirectUri, verifier)
+
+      try promise(() => box.controls.xOAuth.armFault({
+        path: "/2/users/me",
+        status: 503,
+        remaining: 1,
+        namespace: "x-faults",
+      }))
+      const user503 = try currentXUser(exchanged.token)
+
+      try revokeToken(client, exchanged.token)
+      const afterRevoke = try currentXUser(exchanged.token)
+
+      try Effect.try(() => box.assertNoUnexpectedOutbound())
+      try promise(() => box.assertNoCredentialLeak([
+        { name: "x-client-secret", secret: xClientSecret, allowedHosts: ["api.x.com"], allowedServices: ["xOAuth"] },
+      ]))
+
+      try same(
+        {
+          wrongVerifier: wrongVerifier.kind === "failed" ? [wrongVerifier.stage, wrongVerifier.status] : [wrongVerifier.kind, 0],
+          replayedCode: replayedCode.kind === "failed" ? [replayedCode.stage, replayedCode.status] : [replayedCode.kind, 0],
+          userOk: userOk.kind === "identity" ? [userOk.username, userOk.wellFormed] : [userOk.kind, false],
+          token429: token429.kind === "failed" ? [token429.stage, token429.status] : [token429.kind, 0],
+          user503: user503.kind === "failed" ? [user503.stage, user503.status] : [user503.kind, 0],
+          afterRevoke: afterRevoke.kind === "failed" ? [afterRevoke.stage, afterRevoke.status] : [afterRevoke.kind, 0],
+        },
+        {
+          wrongVerifier: ["token_exchange", 400],
+          replayedCode: ["token_exchange", 400],
+          userOk: ["slop_builder", true],
+          token429: ["token_exchange", 429],
+          user503: ["identity_request", 503],
+          afterRevoke: ["identity_request", 401],
+        },
+      )
+    }
+  },
+)
+
+it.effect(
+  'An emulated ATProto session keeps its own access and refresh tokens after another account signs in (spec/backend/blueskyReply.md, "A session lives at most fourteen days and ends at sign-out or a refused refresh"; spec/backend/blueskyReply.md, "An expired access token is refreshed by the one request that wins a conditional write")',
+  () => effect {
+    const box = try acquireRelease(
+      promise(() => startEmulatedBox()),
+      (started) => promise(() => started.stopAll()),
+    )
+    const namespace = "atproto-sessions"
+    const clientPrivate = try promise(() => generatedPrivateJwk())
+    const clientPublic = publicJwkOf(clientPrivate)
+    const client = {
+      id: "https://slop.cash/oauth/bluesky/client-metadata.json",
+      reply: { key: Redacted.make(clientPrivate), publicKey: clientPublic, keyId: try promise(() => thumbprintOf(clientPublic)), storeKey: Redacted.make("store"), rateKey: Redacted.make("rate") },
+    }
+    const aliceKey = try promise(() => generatedPrivateJwk())
+    const otherKey = try promise(() => generatedPrivateJwk())
+    const redirectUri = "https://slop.cash/api/v1/bluesky/callback"
+    const scope = blueskyScope
+    try Effect.try(() => {
+      box.servers.atproto.getState(namespace).scope = scope
+      box.servers.atproto.seedCode("code-second-member", atprotoDefaults.bobDid, namespace)
+    })
+
+    provide Layer.merge(box.nodeFetchLayer(namespace), webCrypto) {
+      const found = try accountOf("alice.bsky.social")
+      if (found.kind !== "account") throw new TestAssertion({ message: `expected account, got ${found.kind}` })
+      const { issuer, token } = found.endpoints
+      const alice = try redeemedCode(client, issuer, token, aliceKey, undefined, { code: "code-alice", redirectUri, verifier: "verifier-alice", scope })
+      if (alice.kind !== "tokens") throw new TestAssertion({ message: `expected tokens, got ${alice.kind}` })
+      const other = try redeemedCode(client, issuer, token, otherKey, alice.nonce, { code: "code-second-member", redirectUri, verifier: "verifier-other", scope })
+      if (other.kind !== "tokens") throw new TestAssertion({ message: `expected tokens, got ${other.kind}` })
+
+      const reply = try replyCreated(
+        { dataServer: found.dataServer, did: alice.did, key: aliceKey, nonce: undefined, accessToken: alice.accessToken },
+        { uri: `at://${atprotoDefaults.charterDid}/app.bsky.feed.post/3kpost1`, cid: "bafyreicharterpost" },
+        "a reply after another member signed in",
+        "2026-12-04T00:00:00.000Z",
+      )
+      const refreshed = try refreshedTokens(client, issuer, token, aliceKey, alice.nonce, alice.refreshToken)
+      try Effect.try(() => box.assertNoUnexpectedOutbound())
+
+      try same(
+        {
+          other: other.did,
+          reply: reply.kind === "created" ? reply.kind : [reply.stage, reply.status],
+          refreshed: refreshed.kind === "tokens" ? refreshed.did : [refreshed.stage, refreshed.status],
+        },
+        { other: atprotoDefaults.bobDid, reply: "created", refreshed: atprotoDefaults.aliceDid },
+      )
+    }
+  },
+)
+
+it.effect(
+  'An emulated ATProto access token writes only to the repo of the account it was issued to (spec/backend/blueskyReply.md, "A session lives at most fourteen days and ends at sign-out or a refused refresh")',
+  () => effect {
+    const box = try acquireRelease(
+      promise(() => startEmulatedBox()),
+      (started) => promise(() => started.stopAll()),
+    )
+    const namespace = "atproto-own-repo"
+    const clientPrivate = try promise(() => generatedPrivateJwk())
+    const clientPublic = publicJwkOf(clientPrivate)
+    const client = {
+      id: "https://slop.cash/oauth/bluesky/client-metadata.json",
+      reply: { key: Redacted.make(clientPrivate), publicKey: clientPublic, keyId: try promise(() => thumbprintOf(clientPublic)), storeKey: Redacted.make("store"), rateKey: Redacted.make("rate") },
+    }
+    const aliceKey = try promise(() => generatedPrivateJwk())
+    const bobKey = try promise(() => generatedPrivateJwk())
+    const redirectUri = "https://slop.cash/api/v1/bluesky/callback"
+    const scope = blueskyScope
+    const target = { uri: `at://${atprotoDefaults.charterDid}/app.bsky.feed.post/3kpost1`, cid: "bafyreicharterpost" }
+    try Effect.try(() => {
+      box.servers.atproto.getState(namespace).scope = scope
+    })
+
+    provide Layer.merge(box.nodeFetchLayer(namespace), webCrypto) {
+      const found = try accountOf("alice.bsky.social")
+      if (found.kind !== "account") throw new TestAssertion({ message: `expected account, got ${found.kind}` })
+      const { issuer, token } = found.endpoints
+      const alice = try redeemedCode(client, issuer, token, aliceKey, undefined, { code: "code-alice", redirectUri, verifier: "verifier-alice", scope })
+      if (alice.kind !== "tokens") throw new TestAssertion({ message: `expected tokens, got ${alice.kind}` })
+      const bob = try redeemedCode(client, issuer, token, bobKey, alice.nonce, { code: "code-bob", redirectUri, verifier: "verifier-bob", scope })
+      if (bob.kind !== "tokens") throw new TestAssertion({ message: `expected tokens, got ${bob.kind}` })
+
+      const crossed = try replyCreated(
+        { dataServer: found.dataServer, did: bob.did, key: aliceKey, nonce: undefined, accessToken: alice.accessToken },
+        target,
+        "alice's token naming bob's repo",
+        "2026-12-04T00:00:00.000Z",
+      )
+      const recordedAfterCrossed = try Effect.try(() => box.servers.atproto.getState(namespace).createdRecords.length)
+      const own = try replyCreated(
+        { dataServer: `https://${atprotoDefaults.bobPdsHost}`, did: bob.did, key: bobKey, nonce: undefined, accessToken: bob.accessToken },
+        target,
+        "bob's token naming bob's repo",
+        "2026-12-04T00:00:00.000Z",
+      )
+      const recorded = try Effect.try(() => box.servers.atproto.getState(namespace).createdRecords.map((record) => [record.repo, record.uri.startsWith(`at://${record.repo}/`)]))
+      try Effect.try(() => box.assertNoUnexpectedOutbound())
+
+      try same(
+        {
+          crossed: crossed.kind === "failed" ? [crossed.stage, crossed.status, crossed.tokenRefused] : crossed.kind,
+          recordedAfterCrossed,
+          own: own.kind,
+          recorded,
+        },
+        {
+          crossed: ["create_record", 401, true],
+          recordedAfterCrossed: 0,
+          own: "created",
+          recorded: [[atprotoDefaults.bobDid, true]],
+        },
+      )
+    }
+  },
+)

@@ -28,21 +28,13 @@ export function formatCycleMonth(period: string): string {
 }
 
 export type PayoutsViewProps = {
-  /** The payouts are being read. */
   loading: boolean;
-  /** No account is signed in. */
   signedOut: boolean;
-  /** Where signing in returns to this page. */
   loginHref: string;
-  /** Why the last read failed; the last verified payouts stay in view below it. */
   problem?: string;
-  /** The signed-in account's last verified payouts. */
   account?: PaymentsAccount;
-  /** Reads the payouts again. */
   onRetry: () => void;
-  /** What the payee can do for a reserved payout. */
   consent?: (payment: AccountPayment) => ReactNode;
-  /** The account's row of the contributor token allocation. */
   allocation?: ReactNode;
 };
 
@@ -177,7 +169,6 @@ function lostShown(lost: AccessLost): PayoutsShown {
   return lost === "signedOut" ? { read: { kind: "signedOut" }, account: undefined } : { read: { kind: "failed", message: payoutMessages.accountChanged, accountChanged: true }, account: undefined };
 }
 
-/** The Payouts page: the signed-in account's payouts, read when the page shows them and again on Retry. */
 export function PayoutsPage({ runtime }: PageProps) {
   const shown = useSession(runtime);
   const actor = shown?.view.status === "signedIn" ? shown.view.session.githubId : "";

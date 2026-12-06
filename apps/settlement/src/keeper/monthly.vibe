@@ -1,6 +1,7 @@
-// spec/settlement/monthlySettlement.md, "On EVM each monthly call examines at most 16 proven leaves from a cursor that passes a leaf only once it is finalized"; spec/settlement/monthlySettlement.md, "The executor's cursor passes a leaf only on a matching finalized award, or once the reserve is exhausted"; spec/settlement/monthlyCommitment.md, "A retained V1 authorization of the same frozen month may win on EVM"; spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes"; spec/settlement/monthlyCommitment.md, "The first authorization, signed attempts and freeze time are immutable"
+// spec/settlement/monthlySettlement.md, "On EVM each monthly call examines at most 16 proven leaves from a cursor that passes a leaf only once it is finalized"; spec/settlement/monthlySettlement.md, "The executor's cursor passes a leaf only on a matching finalized award, or once the reserve is exhausted"; spec/settlement/executorJournal.md, "Story: Keep one exact-byte attempt per monthly step until finalized evidence settles or retires it"; spec/settlement/monthlyCommitment.md, "A retained V1 authorization of the same frozen month may win on EVM"; spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes"; spec/settlement/monthlyCommitment.md, "The first authorization, signed attempts and freeze time are immutable"
 import { EvmRpc, type Hex, recoverDigest } from "@repo/platform/chain/evm"
 import type { SqlTx } from "@repo/platform/journal"
+import { type Journal, initial as journalInitial, machineOver as journalMachineOver } from "../../gen/settlement__executorJournal.effect.vibe"
 import { type LeafAward, exhaustedLeafStep, leavesPerCall, nextLeafCursor, pooledLeafStep } from "../../gen/settlement__monthlySettlement.effect.vibe"
 import { type Bytes32, awardCall, awardId, bytes32, decodeAddress, decodeAward, decodeBytes32, escrowGetter, evmAddress, isZero } from "../chain/evm/abi.ts"
 import { type MonthlyEntry, type MonthlyReservation, type MonthlyReserveState, allocationRoot, commitMonthlyCalldata, commitMonthlyLeafCalldata, decodeMonthlyReserve, monthlyDigest, monthlyReserveCall, monthlyReserveDigest, monthlyRootCall, reserveMonthlyCalldata, sumTree } from "../chain/evm/monthlyRoot.ts"
@@ -232,6 +233,7 @@ function legacyMatches(legacy: LegacyAuthorization, plan: Plan, context: SendCon
   const old = legacy.plan
   return old.evmReservation === undefined && old.family === "evm" && old.request.projectId === plan.request.projectId && old.request.period === plan.request.period
     && old.request.network === plan.request.network && old.request.snapshotSha256 === plan.request.snapshotSha256
+    && old.totalGrossBase === plan.totalGrossBase
     && same(old.deployment.vault, context.deployment.vault) && same(old.deployment.asset, context.deployment.asset)
     && plan.entries.every((entry) => old.entries.some((kept) => same(kept.sourceDigest, entry.sourceDigest) && kept.githubUserId === entry.githubUserId && kept.grossMicro === entry.grossMicro))
 }
@@ -415,4 +417,9 @@ export effect function serveMonths<E, R>(context: MonthContext<E, R>, scope: str
     if (submitted !== undefined) results.push({ ...item, operation, state: "execution-checked", ...submitted })
   }
   return results
+}
+
+export effect function executorJournalSession(start: Journal = journalInitial) {
+  const held = try Ref.make<Journal>(start)
+  return try journalMachineOver(() => Ref.get(held), (next) => Ref.set(held, next))
 }

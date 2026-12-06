@@ -50,7 +50,15 @@ logged `value_request_unreadable` event a request whose stored rows are not
 a state of this model, so one bad row never ends a run (operator decision,
 6 December 2026: eight waiting rows that carried a retry count under an
 incomplete-source outcome, written on 4 December, reached the head of the
-due list and failed every run from about 07:30 to 09:40 UTC on 6 December); it never reads per
+due list and failed every run from about 07:30 to 09:40 UTC on 6 December). When a full read of one
+order leaves fewer requests that can be claimed than the run's limit,
+because the others are held back or their pull request holds a live claim,
+the run reads on in that order from the last request it read, with the
+claim state of the pull requests it has not seen yet, until it has the run's
+limit of requests that can be claimed, the order ends or the run's four
+minutes have passed. Every such read starts after the last request of the
+one before, so it ends. Held requests at the head of an order therefore
+never hide the requests behind them that can be claimed. It never reads per
 claim, and no read scans the requests once per row (operator decision,
 2 December 2026: on 2 December one read took 1.3 seconds over 1.1 million
 rows, and reading again for every claim overloaded the database for every
@@ -394,6 +402,10 @@ waiting or expired running delivery for the identical installation,
 repository ID, owner, name and pull request received by the claim time,
 without counting an attempt of their own, so a crashed earlier claim of the
 same pull request does not stay running. Completion needs the current claim and an unexpired lease.
+The store reads its clock when it records the outcome, after the consumer
+has reached it, so an outcome reached at or after the lease expiry is
+refused: another claim may already own the pull request by then. Retry and
+update times come from that same clock.
 
 ```quint
 pure val weekSeconds = 604800
@@ -441,6 +453,8 @@ pure def finish(v: ValueRequests, deliveryId: int, token: int, observation: Obse
 pure def lawBackoffIsBounded(attempts: int): bool = backoff(attempts) >= 3600 and backoff(attempts) <= weekSeconds
 pure def lawRetryBackoffIsBounded(retries: int): bool = retryWait(retries) >= 3600 and retryWait(retries) <= daySeconds
 pure def lawFirstRetryWaitsOneHour(attempts: int, now: int): bool = retryTime(Retry, attempts, 0, now) == now + 3600
+pure def lawFinishAtOrAfterExpiryRefused(v: ValueRequests, deliveryId: int, token: int, observation: Observation): bool =
+  v.now >= deliveryOf(v, deliveryId).leaseUntil implies not(canFinish(v, deliveryId, token, observation))
 pure def lawOtherOutcomesClearRetries(retries: int, code: Outcome): bool = code != Retry implies countedRetries(retries, code) == 0
 pure def lawRepeatedFailureEnds(attempts: int, retries: int): bool =
   (attempts >= blockedLimit - 1 implies terminal(ended(SourceIncomplete, attempts, retries)))

@@ -1,84 +1,39 @@
-// spec/app/index.md, "Story: Open a page by its address"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
-import { SITE_ORIGIN } from "../platform/site.ts";
+// spec/app/index.md, "Story: Open a page by its address"; spec/fees/feeReport.md, "Story: Publish the burn ledger"; spec/frontend/recordPages.md, "Story: See what members earned each month"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/points/seasons.md, "Story: Rank a season by accepted-work Points"
 import { StandingDepositPage } from "../screens/fee/StandingDepositPage.tsx";
+import { BurnLedger } from "../screens/public/BurnLedger.tsx";
+import { EarningsBoardPage } from "../screens/public/EarningsBoardPage.tsx";
+import { ProvingGroundPage } from "../screens/public/ProvingGroundPage.tsx";
 import { ReceiptsPage } from "../screens/public/ReceiptsPage.tsx";
-import { RecordPage } from "../screens/public/RecordPage.tsx";
-import { RecordTermsPage, type TermsPageName } from "../screens/public/RecordTermsPage.tsx";
+import { RecordTermsPage } from "../screens/public/RecordTermsPage.tsx";
+import { RecruitingDirectoryPage } from "../screens/public/RecruitingDirectoryPage.tsx";
+import { SeasonsPage } from "../screens/public/SeasonsPage.tsx";
+import { SponsorProgrammePage } from "../screens/public/SponsorProgrammePage.tsx";
+import { type ExtraRoute } from "./extraRouteHead.ts";
+import { RecordRoute } from "./publicPages.tsx";
 import type { PageRuntime } from "./runtime.vibe";
 
-export type ExtraRoute =
-  | { readonly kind: "Deposit" }
-  | { readonly kind: "Record" }
-  | { readonly kind: "Receipts" }
-  | { readonly kind: "Terms"; readonly name: TermsPageName };
+export { extraRouteHead, extraRouteOf, type ExtraHead, type ExtraRoute } from "./extraRouteHead.ts";
 
-export interface ExtraHead {
-  readonly title: string;
-  readonly canonical: string | undefined;
-}
-
-const termsTitles: Readonly<Record<TermsPageName, string>> = {
-  referrals: "Referral program",
-  buyback: "SLOP buyback",
-  "october-allocation": "October allocation",
-  "sponsored-pools": "Sponsored pools",
-  privacy: "Privacy policy",
-  "secure-your-repo": "Private security reporting for your repo",
-};
-
-export function extraRouteOf(pathname: string): ExtraRoute | undefined {
-  const normalized = pathname.replace(/\/+$/u, "") || "/";
-  switch (normalized) {
-    case "/deposit":
-      return { kind: "Deposit" };
-    case "/record":
-      return { kind: "Record" };
-    case "/receipts":
-      return { kind: "Receipts" };
-    case "/referrals":
-      return { kind: "Terms", name: "referrals" };
-    case "/buyback":
-      return { kind: "Terms", name: "buyback" };
-    case "/october-allocation":
-      return { kind: "Terms", name: "october-allocation" };
-    case "/sponsored-pools":
-      return { kind: "Terms", name: "sponsored-pools" };
-    case "/privacy":
-      return { kind: "Terms", name: "privacy" };
-    case "/secure-your-repo":
-      return { kind: "Terms", name: "secure-your-repo" };
-    default:
-      return undefined;
-  }
-}
-
-export function extraRouteHead(route: ExtraRoute): ExtraHead {
-  switch (route.kind) {
-    case "Deposit":
-      return { title: "Standing deposit · Slop", canonical: undefined };
-    case "Record":
-      return { title: "Public record · Slop", canonical: `${SITE_ORIGIN}/record` };
-    case "Receipts":
-      return { title: "Receipts · Slop", canonical: `${SITE_ORIGIN}/receipts` };
-    case "Terms":
-      return { title: `${termsTitles[route.name]} · Slop`, canonical: `${SITE_ORIGIN}/${route.name}` };
-    default: {
-      const _exhaustive: never = route;
-      return _exhaustive;
-    }
-  }
-}
-
-export function ExtraRoutePage({ route, runtime }: { route: ExtraRoute; runtime: PageRuntime }) {
+export function ExtraRoutePage({ route, runtime, burnLedgerCursor }: { route: ExtraRoute; runtime: PageRuntime; burnLedgerCursor: string | undefined }) {
   switch (route.kind) {
     case "Deposit":
       return <StandingDepositPage runtime={runtime} />;
     case "Record":
-      return <RecordPage runtime={runtime} />;
+      return <RecordRoute runtime={runtime} />;
     case "Receipts":
       return <ReceiptsPage runtime={runtime} />;
+    case "EarningsBoard":
+      return <EarningsBoardPage runtime={runtime} />;
+    case "Seasons":
+      return <SeasonsPage runtime={runtime} />;
+    case "ProvingGround":
+      return <ProvingGroundPage runtime={runtime} />;
+    case "SponsorProgrammes":
+      return <SponsorProgrammePage runtime={runtime} programmeId={route.programmeId} />;
+    case "Recruiting":
+      return <RecruitingDirectoryPage runtime={runtime} />;
     case "Terms":
-      return <RecordTermsPage name={route.name} />;
+      return <RecordTermsPage name={route.name} live={route.name === "buyback" ? <BurnLedger runtime={runtime} cursor={burnLedgerCursor} /> : undefined} />;
     default: {
       const _exhaustive: never = route;
       return _exhaustive;

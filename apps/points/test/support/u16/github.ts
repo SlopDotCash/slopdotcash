@@ -42,7 +42,7 @@ function cycle(prefix: string, rounds: number): FakeEvent[] {
   ]).flat();
 }
 
-/** The current GitHub state after elizaOS/asi became SlopDotCash/asi. @throws {never} */
+/** @throws {never} */
 export function seeded(): ProfileWorld {
   const asi: FakeRepository = {
     id: "R_asi",
@@ -77,7 +77,7 @@ export function seeded(): ProfileWorld {
 
 const closedOn = (id: string, at: string, reason: string) => ({ id, kind: "closed", occurredAt: at, reason, relatedIssueId: null });
 
-/** The census published the day before, when the repository was still collected as elizaOS/asi. @throws {never} */
+/** @throws {never} */
 export function previousCensus() {
   const issue = (id: string, repository: string, number: number, authorId: string | null) => ({
     id, repository, number, authorId, createdAt: "2026-10-02T00:00:00.000Z", observedAt: "2026-11-16T05:55:00.000Z",
@@ -196,7 +196,7 @@ function graphql(world: ProfileWorld, body: GraphqlBody): Response {
   });
 }
 
-/** Slop's project registry and GitHub's GraphQL API, the two services a profile census reads. @throws {never} */
+/** @throws {never} */
 export function fetcherOf(world: ProfileWorld): Fetcher {
   return {
     fetch: async (request) => {

@@ -166,6 +166,17 @@ export effect function scriptCensus(fake: GitHubFake, change: (body: Readonly<Re
   try rewriteNext(fake, "POST /graphql", change)
 }
 
+export effect function rewriteNextCensus(fake: GitHubFake, change: (body: Readonly<Record<string, unknown>>) => unknown) {
+  const alter: Alter = async (response) => {
+    const body = await response.json() as Readonly<Record<string, unknown>>
+    const data = body["data"]
+    const search = typeof data === "object" && data !== null && "search" in data
+    if (!search) fake.alterNext("POST /graphql", alter)
+    return new WorkerResponse(JSON.stringify(search ? change(body) : body), { status: response.status, headers: { "content-type": "application/json; charset=utf-8" } }) as unknown as Answer
+  }
+  try Effect.try(() => fake.alterNext("POST /graphql", alter))
+}
+
 export effect function rewriteNext(fake: GitHubFake, match: string | RegExp, change: (body: Readonly<Record<string, unknown>>) => unknown) {
   const alter: Alter = async (response) => {
     const body = await response.json() as Readonly<Record<string, unknown>>

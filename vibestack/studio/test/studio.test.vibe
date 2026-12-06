@@ -16,7 +16,7 @@ import { manifestOf, nodesOf } from "../src/doc.ts"
 import { NODE, REPO_ROOT, STUDIO_ROOT, TOOLS, type Snapshot } from "../src/project.ts"
 import type { PrototypesSnapshot } from "../src/prototype-types.ts"
 import type { ComponentIndex } from "../../stories/emit.ts"
-import { serve, startStudio } from "../src/server.vibe"
+import { serve, servingAt, startStudio } from "../src/server.vibe"
 import { agents, scratch } from "./served.vibe"
 
 const services = Layer.mergeAll(NodeServices.layer, NodeHttpClient.layerNodeHttp, ExperimentalNodeProcess.layer)
@@ -102,10 +102,10 @@ const freeVitePort = () => tryPromise(async () => {
   throw new Error("Vite's ports 5173 to 5192 are all taken")
 })
 
-describe("Studio through its server, its files and a browser", () => {
+describe.concurrent("Studio through its server, its files and a browser", () => {
   it.live('a spec is published with its origins, checked, and synced by an agent (spec/index.md, "Story: Edit, then publish"; spec/index.md, "Story: Sync with an agent")', effect () => { provide services { try scoped(effect {
     const fs = try FileSystem.FileSystem
-    const root = try scratch({ "spec/door.md": try fs.readFileString(`${TOOLS}/fixtures/door.md`),
+    const root = try scratch({ "spec/door.md": try fs.readFileString(`${REPO_ROOT}/vibestack/fixtures/door.md`),
       "packages/kit/package.json": "{}", "packages/kit/design.md": "", "packages/kit/generated/stories/catalog.json": JSON.stringify({ version: 1, components: [
         { id: "kit-bell", name: "Bell", source: { file: "src/Bell.tsx", line: 1 }, model: { spec: "spec/door.md" }, design: ["design.md#bell"] }] }) })
     const { get, post, project, settled } = try studioOn(root)
@@ -220,7 +220,8 @@ describe("Studio through its server, its files and a browser", () => {
     const green = try settled()
     const ledger = try fs.exists(`${root}/spec/lock.json`)
     // spec/index.md, "A change to the specs on disk makes the last verdict unknown"; spec/index.md, "A change to the specs on disk is checked when no job runs and nothing is unpublished"
-    try fs.writeFileString(`${root}/spec/door.md`, text)
+    try fs.writeFileString(`${root}/door.tmp`, text)
+    try fs.rename(`${root}/door.tmp`, `${root}/spec/door.md`)
     const touched = try until(project, (p) => p.session.job === "Checking", (p) => p.session)
     const rechecked = try settled()
     // A check already running when the specs change starts again on them, so its verdict is about what is on disk now:
@@ -370,7 +371,7 @@ describe("Studio through its server, its files and a browser", () => {
   // spec/index.md, "Story: Edit, then publish"; spec/outline.md, "Story: Group rules under stories"
   it.live("a rule is edited, a story added and both published from the page", () => effect { provide services { try scoped(effect {
     const fs = try FileSystem.FileSystem
-    const root = try scratch({ "spec/door.md": try fs.readFileString(`${TOOLS}/fixtures/door.md`) })
+    const root = try scratch({ "spec/door.md": try fs.readFileString(`${REPO_ROOT}/vibestack/fixtures/door.md`) })
     const { url, settled } = try studioOn(root)
     const { page, on } = try browse(`${url}/?project=.`)
     // A story opens to its rules; a rule opens for editing, and its heading changes as it is typed.
@@ -438,7 +439,7 @@ describe("Studio through its server, its files and a browser", () => {
         { id: `${name}-more`, name: "More", kind: "example", args: { amount: at ? 6 : 2 } },
       ],
     })) }
-    const root = try scratch({ "spec/door.md": try fs.readFileString(`${TOOLS}/fixtures/door.md`), "generated/stories/catalog.json": JSON.stringify(catalog), "design.md": "# Preview\n" })
+    const root = try scratch({ "spec/door.md": try fs.readFileString(`${REPO_ROOT}/vibestack/fixtures/door.md`), "generated/stories/catalog.json": JSON.stringify(catalog), "design.md": "# Preview\n" })
     const { url } = try studioOn(root)
     const { page, on } = try browse(url)
     try on(() => page.getByRole("button", { name: /^Components/ }).click())
@@ -480,7 +481,7 @@ describe("Studio through its server, its files and a browser", () => {
       stories: [{ id: "DoorView-model", name: "Model", kind: "model", args: { door: { mode: "Closed", opened: 0, alarm: false } } }],
     }] }
     const root = try scratch({
-      "spec/door.md": try fs.readFileString(`${TOOLS}/fixtures/door.md`), "generated/stories/catalog.json": JSON.stringify(catalog),
+      "spec/door.md": try fs.readFileString(`${REPO_ROOT}/vibestack/fixtures/door.md`), "generated/stories/catalog.json": JSON.stringify(catalog),
       "src/DoorView.tsx": 'export function DoorView({ door }: { door: { alarm: boolean } }) { return <output>{door.alarm ? "alarm on" : "alarm off"}</output>; }\n',
     })
     const generated = try spawner.exitCode(ChildProcess.make(NODE, [`${TOOLS}/spec.ts`, "gen"], { cwd: root, stdout: "ignore", stderr: "ignore" }))
@@ -666,7 +667,7 @@ describe("Studio through its server, its files and a browser", () => {
     const invalid = try scratch({ "plain.txt": "not a project", "file-spec/spec": "not a directory" })
     for (const target of [invalid, path.join(invalid, "file-spec")]) failures.push(try Effect.flip(serve(repo, [target, "--port", "0"])))
     try check(() => assert.deepStrictEqual(failures.map((e) => (e as Error).message.replace(/^.*: /, "")),
-      ["not an existing project directory", "not an existing project directory", "no spec/ directory; run `spec init` in the project first", "no spec/ directory; run `spec init` in the project first"]))
+      ["not an existing project directory", "not an existing project directory", "no spec/ directory; run `pnpm exec vibestack init` in the project first", "no spec/ directory; run `pnpm exec vibestack init` in the project first"]))
 
     // `spec studio --open`, as `pnpm dev` starts it where its output is no terminal: the browser opens on the project,
     // and `.studio/serving.json` names the address while Studio serves, in place of one a stopped Studio left. A second
@@ -829,7 +830,7 @@ describe("Studio through its server, its files and a browser", () => {
     try check(() => assert.deepStrictEqual({
       tabSelected,
       railInitial,
-      iframe: [iframeSandbox, /^\/prototypes\/0\/index\.html\?h=/.test(iframeSrc ?? ""), ctaBg],
+      iframe: [iframeSandbox, iframeSrc?.startsWith(`/prototypes/${listed.token}/0/index.html?h=`) ?? false, ctaBg],
       anchorVisible,
       stored: [stored.v, stored.notes.length, Object.keys(firstNote), firstNote.id, firstNote.file, firstNote.sel, firstNote.txt, inRangePair(firstNote.xy), inRangePair(firstNote.at), firstNote.note],
       pinAndNoReload: [pinText, tokenAfterAdd, tokenAfterNotes],
@@ -861,25 +862,33 @@ describe("Studio through its server, its files and a browser", () => {
     try fs.symlink(`${root}/spec`, `${root}/prototype/linked`)
     const { get, post, project } = try studioOn(root)
 
-    const served = try get("/prototypes/0/index.html")
+    const listedSnap = (try get("/api/prototypes")).body as PrototypesSnapshot
+    const listedFiles = listedSnap.files.map((f) => f.file)
+    const token = listedSnap.token
+
+    const tokenChecks = [
+      /^[a-f0-9]{32}$/.test(token),
+      (try get("/prototypes/0/index.html")).status,
+      (try get("/prototypes/0/index.html", { origin: "null" })).status,
+      (try get("/prototypes/deadbeef/0/index.html", { origin: "null" })).status,
+    ]
+    const served = try get(`/prototypes/${token}/0/index.html`)
     const csp = served.headers["content-security-policy"] ?? ""
-    const nullOriginProto = (try get("/prototypes/0/index.html", { origin: "null" })).status
-    const foreignRefererProto = (try get("/prototypes/0/index.html", { referer: "https://evil.example/attack" })).status
+    const nullOriginProto = (try get(`/prototypes/${token}/0/index.html`, { origin: "null" })).status
+    const foreignRefererProto = (try get(`/prototypes/${token}/0/index.html`, { referer: "https://evil.example/attack" })).status
     const nullOriginApi = [
       (try get("/api/prototypes", { origin: "null" })).status,
       (try post("prototypes/notes", { op: "add", file: "index.html", xy: [10, 10], note: "nope" }, { origin: "null" })).status,
       (try post("publish", { files: [{ file: "spec/index.md", base: (try project()).specs[0].hash, text: "# Changed\n" }], origins: [] }, { origin: "null" })).status,
     ]
     const blockedPaths = [
-      (try get("/prototypes/0/../spec/index.md")).status,
-      (try get("/prototypes/0/%2e%2e/spec/index.md")).status,
-      (try get("/prototypes/0/..%5cspec%5cindex.md")).status,
-      (try get("/prototypes/0/.notes.json")).status,
-      (try get("/prototypes/0/escape.html")).status,
-      (try get("/prototypes/0/linked/index.md")).status,
+      (try get(`/prototypes/${token}/0/../spec/index.md`)).status,
+      (try get(`/prototypes/${token}/0/%2e%2e/spec/index.md`)).status,
+      (try get(`/prototypes/${token}/0/..%5cspec%5cindex.md`)).status,
+      (try get(`/prototypes/${token}/0/.notes.json`)).status,
+      (try get(`/prototypes/${token}/0/escape.html`)).status,
+      (try get(`/prototypes/${token}/0/linked/index.md`)).status,
     ]
-    const listedSnap = (try get("/api/prototypes")).body as PrototypesSnapshot
-    const listedFiles = listedSnap.files.map((f) => f.file)
 
     const nonHtmlNote = (try post("prototypes/notes", { op: "add", file: "style.css", xy: [10, 10], note: "css note" })).status
     const oversizedNote = (try post("prototypes/notes", { op: "add", file: "index.html", xy: [10, 10], note: "a".repeat(2001) })).status
@@ -893,6 +902,7 @@ describe("Studio through its server, its files and a browser", () => {
     const malformedPreserved = try fs.readFileString(notesPath)
 
     try check(() => assert.deepStrictEqual({
+      tokenChecks,
       served: [served.status, csp.includes("sandbox allow-scripts allow-forms"), csp.includes("frame-ancestors 'self'"), served.headers["x-content-type-options"]],
       originChecks: [nullOriginProto, foreignRefererProto],
       nullOriginApi,
@@ -901,6 +911,7 @@ describe("Studio through its server, its files and a browser", () => {
       validation: [nonHtmlNote, oversizedNote, oversizedPayload],
       malformed: [malformedGet.status, Boolean(malformedGet.body.notesError), malformedGet.body.notes, malformedPost, malformedPreserved],
     }, {
+      tokenChecks: [true, 403, 403, 403],
       served: [200, true, true, "nosniff"],
       originChecks: [200, 403],
       nullOriginApi: [403, 403, 403],
@@ -908,6 +919,80 @@ describe("Studio through its server, its files and a browser", () => {
       listedFiles: ["index.html"],
       validation: [400, 400, 413],
       malformed: [200, true, [], 409, malformedRaw],
+    }))
+  }) } })
+
+  it.live('enforces dirty session state, custom spec.dir publishing, GET-only events, and loopback servingAt validation (spec/index.md, "Story: Edit, then publish")', effect () => { provide services { try scoped(effect {
+    const fs = try FileSystem.FileSystem
+    const root = try scratch({
+      "vibestack.json": JSON.stringify({ spec: { dir: "my-specs" } }),
+      "my-specs/index.md": "# Custom\n",
+    })
+    const { post, project, settled } = try studioOn(root)
+    const initial = try project()
+    const badEventsMethod = (try post("events", {})).status
+    const setDirty = try post("dirty", { unpublished: true })
+    const syncWhileDirty = (try post("agent", { agent: "fake" })).status
+    const clearDirty = try post("dirty", { unpublished: false })
+    const published = try post("publish", {
+      files: [{ file: "my-specs/index.md", base: initial.specs[0].hash, text: "# Custom\n\nUpdated.\n" }],
+      origins: [],
+    })
+    const afterPublish = try settled()
+
+    const evilServingRoot = try scratch({
+      "spec/index.md": "# Evil\n",
+      ".studio/serving.json": JSON.stringify({ url: "https://evil.example/?project=." }),
+    })
+    const nonLoopbackServing = servingAt(evilServingRoot) catch () => "rejected"
+    const writtenCustom = try fs.readFileString(`${root}/my-specs/index.md`)
+
+    try check(() => assert.deepStrictEqual({
+      specDir: initial.specDir,
+      badEventsMethod,
+      dirty: [setDirty.status, setDirty.body?.session?.unpublished, syncWhileDirty, clearDirty.status, clearDirty.body?.session?.unpublished],
+      published: [published.status, afterPublish.specDir, writtenCustom],
+      nonLoopbackServing,
+    }, {
+      specDir: "my-specs",
+      badEventsMethod: 405,
+      dirty: [200, true, 409, 200, false],
+      published: [200, "my-specs", "# Custom\n\nUpdated.\n"],
+      nonLoopbackServing: "rejected",
+    }))
+  }) } })
+
+  it.live('runs configured studio.check and studio.dev commands with inline ENV=VAL prefixes (spec/index.md, "Story: Preview the app")', effect () => { provide services { try scoped(effect {
+    const root = try scratch({
+      "spec/index.md": "# Door\n",
+      "check-runner.mjs": 'console.log("custom-check:" + process.env.CHECK_TOKEN)\n',
+      "dev-runner.mjs": 'console.log("Local: http://127.0.0.1:43210/ (" + process.env.PYTHONPATH + ")")\nsetInterval(() => {}, 1000)\n',
+      "vibestack.json": JSON.stringify({
+        studio: {
+          check: `CHECK_TOKEN="ok-42" "${NODE}" check-runner.mjs`,
+          dev: `PYTHONPATH=.:src "${NODE}" dev-runner.mjs`,
+        },
+      }),
+    })
+    const { post, settled, project } = try studioOn(root)
+    try post("check", {})
+    const afterCheck = try settled()
+    try post("app", { start: true })
+    const afterApp = try until(project, (s) => Boolean(s.app.url), (s) => s.app)
+    try post("app", { start: false })
+
+    try check(() => assert.deepStrictEqual({
+      verdict: afterCheck.session.verdict,
+      checkPassed: afterCheck.jobs.check?.status,
+      checkLogHasEnv: afterCheck.jobs.check?.log.some((l) => l.includes("custom-check:ok-42")),
+      appUrl: afterApp.app.url,
+      appLogHasEnv: afterApp.app.log.some((l) => l.includes(".:src")),
+    }, {
+      verdict: "Green",
+      checkPassed: "passed",
+      checkLogHasEnv: true,
+      appUrl: "http://127.0.0.1:43210/",
+      appLogHasEnv: true,
     }))
   }) } })
 })

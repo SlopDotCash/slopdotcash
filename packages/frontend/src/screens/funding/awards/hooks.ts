@@ -36,7 +36,6 @@ function streamed<A>(initial: A, start: (publish: (value: A) => void) => () => v
 const views = new WeakMap<AwardsRuntime, Store<MonthlyOwnerView | undefined>>();
 const offers = new WeakMap<AwardsRuntime, Store<ReadonlyArray<WalletOffer>>>();
 
-/** The month's owner view as the last read, save or finalization returned it; the clock that opens and closes its windows runs while it is shown. */
 export function useMonthView(runtime: AwardsRuntime): MonthlyOwnerView | undefined {
   const store =
     views.get(runtime) ??
@@ -48,7 +47,6 @@ export function useMonthView(runtime: AwardsRuntime): MonthlyOwnerView | undefin
   return useSyncExternalStore(store.subscribe, () => store.shown, () => store.shown);
 }
 
-/** The wallets the browser offers now, in discovery order. */
 export function useAwardOffers(runtime: AwardsRuntime): ReadonlyArray<WalletOffer> {
   const store =
     offers.get(runtime) ??
@@ -100,13 +98,11 @@ function subscriberFor(runtime: AwardsRuntime, entry: Following, account: number
   return subscribe;
 }
 
-/** Follows the signed-in account on this month's page: each change of account starts a new page lifetime and reads the month again. */
 export function useFollowedMonth(runtime: AwardsRuntime, account: number, githubId: string): Settled<MonthlyOwnerView | undefined> {
   const entry = followingOf(runtime);
   return useSyncExternalStore(subscriberFor(runtime, entry, account, githubId), () => entry.shown, () => entry.shown);
 }
 
-/** One owner action at a time on the month: busy while it runs, then its error. */
 export function useAwardAction(runtime: AwardsRuntime) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

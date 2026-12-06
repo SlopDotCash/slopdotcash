@@ -429,7 +429,7 @@ lemma EscHistorySame(e: Escrow, a: Escrow, via: string)
   ensures stepOneRootPerPeriod(e, via, a)
 {
   hide *;
-  reveal alwaysEvmReleaseWhole, alwaysTouchedMonthsShrink, alwaysReleaseWhole, alwaysWithdrawalFees, alwaysMonths, alwaysAwards, alwaysReleasedLeavesAdmitted, stepAwardsRetained, stepMonthsRetained, stepWithdrawalsRetained, stepOneRootPerPeriod, sameAwardTerms, sameMonthTerms, validAward, hasMonth, leafTouched;
+  reveal alwaysEvmReleaseWhole, alwaysTouchedMonthsShrink, alwaysReleaseWhole, alwaysWithdrawalFees, alwaysMonths, alwaysAwards, alwaysReleasedLeavesAdmitted, stepAwardsRetained, stepMonthsRetained, stepWithdrawalsRetained, stepOneRootPerPeriod, sameAwardTerms, sameMonthTerms, validAward, feeSplits, hasMonth, leafTouched;
   forall x | x in e.awards ensures exists y :: y in a.awards && sameAwardTerms(x, y) && (!x.paid || x == y) {
     assert x in a.awards && sameAwardTerms(x, x);
   }
@@ -499,7 +499,7 @@ lemma EscAdvanceShape(e: Escrow, a: Escrow, ev: ChainEvent, via: string)
   requires a.owner == e.owner && a.feeRecipient == e.feeRecipient && a.bindingDelay == e.bindingDelay && |a.months| == |e.months|
   requires a.monthlyEnabled == e.monthlyEnabled || a.purpose.OrdinaryPurpose?
   requires e.implementation.ReleaseCapable? ==> a.implementation.ReleaseCapable?
-  requires via == "commitAward" ==> !settlement__money_positiveAmount(e.pending)
+  requires (via == "commitAward" || via == "commitSponsoredAward") ==> !settlement__money_positiveAmount(e.pending)
   requires via == "releaseReserve" ==> e.implementation.ReleaseCapable?
   ensures alwaysBountyVaultHasNoMonths(a) && alwaysUndeployedEmpty(a)
   ensures stepEventOrder(e, a) && stepIdentityFixed(e, a) && stepImplementationOnlyUpgrades(e, a)
@@ -676,6 +676,29 @@ lemma EscFeeSplit(purpose: VaultPurpose, g: seq<int>)
   settlement__money_lawSubtractionReconstructs_ensures(g, f);
 }
 
+lemma EscSplitFacts(purpose: VaultPurpose, g: seq<int>, f: seq<int>)
+  requires settlement__money_validAmount(g) && feeSplits(purpose, g, f)
+  ensures settlement__money_validAmount(f) && settlement__money_compareAmounts(g, f) >= 0
+  ensures settlement__money_validAmount(settlement__money_subtractAmounts(g, f))
+  ensures settlement__money_equalAmounts(settlement__money_addAmounts(settlement__money_subtractAmounts(g, f), f), g)
+{
+  if purpose.SponsoredBountyPurpose? {
+    settlement__money_lawSubtractionValid_ensures(g, f);
+    settlement__money_lawSubtractionReconstructs_ensures(g, f);
+  } else {
+    EscFeeSplit(purpose, g);
+  }
+}
+
+lemma EscSponsoredTerms(award: seq<int>)
+  requires settlement__money_validAmount(award) && settlement__money_positiveAmount(award)
+  ensures settlement__money_validAmount(settlement__money_sponsoredReservedAmount(award))
+  ensures feeSplits(VaultPurpose.SponsoredBountyPurpose, settlement__money_sponsoredReservedAmount(award), settlement__money_securityFeeOnTopAmount(award))
+{
+  settlement__money_lawFullSponsoredConservation_ensures(award);
+  settlement__money_lawSponsoredSplitHolds_ensures(award);
+}
+
 // Adding a gross to a split total, as remainder and fee, keeps it split.
 lemma EscAddSplit(r: seq<int>, p: seq<int>, q: seq<int>, g: seq<int>, f: seq<int>)
   requires settlement__money_validAmount(r) && settlement__money_validAmount(p) && settlement__money_validAmount(q)
@@ -760,7 +783,7 @@ lemma EscCommitHistory(e: Escrow, source: SourceKey, actor: int, gross: seq<int>
   ensures stepOneRootPerPeriod(e, "commitAward", commitAward(e, source, actor, gross, ev, by_))
 {
   hide *;
-  reveal canCommitAward, commitAward, advance, withAward, validAwardTerms, positiveInRange, sourceFree, alwaysEvmReleaseWhole, alwaysTouchedMonthsShrink, alwaysReleaseWhole, alwaysWithdrawalFees, alwaysMonths, alwaysAwards, alwaysReleasedLeavesAdmitted, stepAwardsRetained, stepMonthsRetained, stepWithdrawalsRetained, stepOneRootPerPeriod, sameAwardTerms, sameMonthTerms, validAward, hasMonth, leafTouched, ProofLib.Filter;
+  reveal canCommitAward, commitAward, advance, withAward, validAwardTerms, positiveInRange, sourceFree, alwaysEvmReleaseWhole, alwaysTouchedMonthsShrink, alwaysReleaseWhole, alwaysWithdrawalFees, alwaysMonths, alwaysAwards, alwaysReleasedLeavesAdmitted, stepAwardsRetained, stepMonthsRetained, stepWithdrawalsRetained, stepOneRootPerPeriod, sameAwardTerms, sameMonthTerms, validAward, feeSplits, hasMonth, leafTouched, ProofLib.Filter;
   var a := commitAward(e, source, actor, gross, ev, by_);
   var award := Award(source, actor, gross, feeFor(e.purpose, gross), AwardOrigin.ManualAward, 0, -1, ev.time, false, "", 0, "");
   assert a.awards == e.awards + [award];
@@ -792,6 +815,95 @@ lemma EscCommitHistory(e: Escrow, source: SourceKey, actor: int, gross: seq<int>
     } else {
       assert x in e.awards && validAward(e, x);
       assert award.source != key;
+      if x.origin.MonthlyLeaf? { var m :| m in e.months && m.period == x.period; assert m in a.months; }
+    }
+  }
+}
+
+lemma EscCommitSponsoredCounters(e: Escrow, source: SourceKey, actor: int, accepted: seq<int>, ev: ChainEvent, by_: string)
+  requires alwaysGrossConserved(e) && alwaysReservedSplit(e) && alwaysPaidSplit(e) && alwaysFeesConserved(e) && alwaysValidCounters(e)
+  requires canCommitSponsoredAward(e, source, actor, accepted, ev, by_)
+  ensures alwaysGrossConserved(commitSponsoredAward(e, source, actor, accepted, ev, by_)) && alwaysReservedSplit(commitSponsoredAward(e, source, actor, accepted, ev, by_))
+  ensures alwaysPaidSplit(commitSponsoredAward(e, source, actor, accepted, ev, by_)) && alwaysFeesConserved(commitSponsoredAward(e, source, actor, accepted, ev, by_))
+  ensures alwaysValidCounters(commitSponsoredAward(e, source, actor, accepted, ev, by_))
+  ensures stepCumulativeCounters(e, commitSponsoredAward(e, source, actor, accepted, ev, by_))
+  ensures stepPoolLeavesOnlyByLeafOrRelease(e, "commitSponsoredAward", commitSponsoredAward(e, source, actor, accepted, ev, by_))
+  ensures stepFreeLeavesOnlyByOwnerOrRoot(e, "commitSponsoredAward", commitSponsoredAward(e, source, actor, accepted, ev, by_))
+  ensures stepFreeEntersOnlyByDepositOrRelease(e, "commitSponsoredAward", commitSponsoredAward(e, source, actor, accepted, ev, by_))
+  ensures settlement__money_compareAmounts(commitSponsoredAward(e, source, actor, accepted, ev, by_).free, e.pledged) >= 0
+{
+  var a := commitSponsoredAward(e, source, actor, accepted, ev, by_);
+  var gross := settlement__money_sponsoredReservedAmount(accepted);
+  var f := settlement__money_securityFeeOnTopAmount(accepted);
+  EscSponsoredTerms(accepted);
+  EscSplitFacts(e.purpose, gross, f);
+  settlement__money_lawAddCommutative_ensures(e.free, e.committed);
+  EscMove(e.held, e.free, e.committed, gross);
+  EscAddLeft(e.committed, e.pending, e.reserved, gross);
+  EscAddSplit(e.reserved, e.reservedPrincipal, e.reservedFees, gross, f);
+  settlement__money_lawSubtractionValid_ensures(e.free, gross);
+  settlement__money_lawAdditionValid_ensures(e.committed, gross);
+  settlement__money_lawAdditionValid_ensures(e.reserved, gross);
+  settlement__money_lawAdditionValid_ensures(e.reservedFees, f);
+  settlement__money_lawAdditionValid_ensures(e.reservedPrincipal, settlement__money_subtractAmounts(gross, f));
+  settlement__money_lawSubtractionAtMost_ensures(e.free, gross);
+  settlement__money_lawEqualReflexive_ensures(e.deposited);
+  settlement__money_lawEqualReflexive_ensures(e.paid);
+  settlement__money_lawEqualReflexive_ensures(e.paidNet);
+  settlement__money_lawEqualReflexive_ensures(e.payoutFees);
+  settlement__money_lawEqualReflexive_ensures(e.grossWithdrawn);
+  settlement__money_lawEqualReflexive_ensures(e.withdrawalFees);
+  settlement__money_lawEqualReflexive_ensures(e.claimedFees);
+  settlement__money_lawEqualReflexive_ensures(e.pending);
+  assert a.free == settlement__money_subtractAmounts(e.free, gross);
+}
+
+lemma EscCommitSponsoredHistory(e: Escrow, source: SourceKey, actor: int, accepted: seq<int>, ev: ChainEvent, by_: string)
+  requires alwaysEvmReleaseWhole(e) && alwaysTouchedMonthsShrink(e) && alwaysReleaseWhole(e)
+  requires alwaysWithdrawalFees(e) && alwaysMonths(e) && alwaysAwards(e) && alwaysReleasedLeavesAdmitted(e)
+  requires canCommitSponsoredAward(e, source, actor, accepted, ev, by_)
+  ensures alwaysEvmReleaseWhole(commitSponsoredAward(e, source, actor, accepted, ev, by_)) && alwaysTouchedMonthsShrink(commitSponsoredAward(e, source, actor, accepted, ev, by_))
+  ensures alwaysReleaseWhole(commitSponsoredAward(e, source, actor, accepted, ev, by_)) && alwaysWithdrawalFees(commitSponsoredAward(e, source, actor, accepted, ev, by_))
+  ensures alwaysMonths(commitSponsoredAward(e, source, actor, accepted, ev, by_)) && alwaysAwards(commitSponsoredAward(e, source, actor, accepted, ev, by_))
+  ensures alwaysReleasedLeavesAdmitted(commitSponsoredAward(e, source, actor, accepted, ev, by_))
+  ensures stepAwardsRetained(e, commitSponsoredAward(e, source, actor, accepted, ev, by_)) && stepMonthsRetained(e, commitSponsoredAward(e, source, actor, accepted, ev, by_))
+  ensures stepWithdrawalsRetained(e, commitSponsoredAward(e, source, actor, accepted, ev, by_))
+  ensures stepOneRootPerPeriod(e, "commitSponsoredAward", commitSponsoredAward(e, source, actor, accepted, ev, by_))
+{
+  hide *;
+  reveal canCommitSponsoredAward, commitSponsoredAward, advance, withAward, positiveInRange, sourceFree, alwaysEvmReleaseWhole, alwaysTouchedMonthsShrink, alwaysReleaseWhole, alwaysWithdrawalFees, alwaysMonths, alwaysAwards, alwaysReleasedLeavesAdmitted, stepAwardsRetained, stepMonthsRetained, stepWithdrawalsRetained, stepOneRootPerPeriod, sameAwardTerms, sameMonthTerms, validAward, feeSplits, hasMonth, leafTouched, ProofLib.Filter;
+  var a := commitSponsoredAward(e, source, actor, accepted, ev, by_);
+  EscSponsoredTerms(accepted);
+  var w := Award(source, actor, settlement__money_sponsoredReservedAmount(accepted), settlement__money_securityFeeOnTopAmount(accepted), AwardOrigin.ManualAward, 0, -1, ev.time, false, "", 0, "");
+  assert a.awards == e.awards + [w];
+  assert a.months == e.months && a.releasedLeaves == e.releasedLeaves && a.withdrawals == e.withdrawals;
+  assert a.asset == e.asset && a.purpose == e.purpose;
+  forall p ensures leafTouched(a, p) == leafTouched(e, p) {
+    if exists x :: x in a.awards && x.origin.MonthlyLeaf? && x.period == p {
+      var x :| x in a.awards && x.origin.MonthlyLeaf? && x.period == p;
+      assert x != w && x in e.awards;
+    }
+  }
+  forall m | m in a.months ensures (exists x :: x in a.awards && x.origin.MonthlyLeaf? && x.period == m.period) == (exists x :: x in e.awards && x.origin.MonthlyLeaf? && x.period == m.period) {
+    if exists x :: x in a.awards && x.origin.MonthlyLeaf? && x.period == m.period {
+      var x :| x in a.awards && x.origin.MonthlyLeaf? && x.period == m.period;
+      assert x != w && x in e.awards;
+    }
+  }
+  forall x | x in e.awards ensures exists y :: y in a.awards && sameAwardTerms(x, y) && (!x.paid || x == y) {
+    assert x in a.awards && sameAwardTerms(x, x);
+  }
+  forall x | x in e.months ensures exists y :: y in a.months && sameMonthTerms(x, y) {
+    assert x in a.months && sameMonthTerms(x, x);
+  }
+  forall x | x in a.awards ensures validAward(a, x) && |ProofLib.Filter((other: Award) => (other.source == x.source), a.awards)| == 1 {
+    var key := x.source;
+    ProofLib.FilterAppend((other: Award) => (other.source == key), e.awards, w);
+    if x == w {
+      ProofLib.FilterNone((other: Award) => (other.source == key), e.awards);
+    } else {
+      assert x in e.awards && validAward(e, x);
+      assert w.source != key;
       if x.origin.MonthlyLeaf? { var m :| m in e.months && m.period == x.period; assert m in a.months; }
     }
   }
@@ -1721,7 +1833,7 @@ lemma EscPayCounters(e: Escrow, source: SourceKey, binding: PayableBinding, ev: 
   EscAwardFor(e, source);
   var g := w.gross;
   var f := w.fee;
-  EscFeeSplit(e.purpose, g);
+  EscSplitFacts(e.purpose, g, f);
   var n := settlement__money_subtractAmounts(g, f);
   EscSym(settlement__money_addAmounts(n, f), g);
   // deposited = (held - g) + (spent + g); held - g = free + (committed - g); committed - g = pending + (reserved - g)
@@ -2142,6 +2254,46 @@ lemma commitAward_ensures(e: Escrow, source: SourceKey, actor: int, gross: seq<i
     EscCommitHistory(e, source, actor, gross, ev, by_);
     EscPledgesSame(e, a, "commitAward");
     EscAdvanceShape(e, a, ev, "commitAward");
+  }
+}
+
+lemma commitSponsoredAward_ensures(e: Escrow, source: SourceKey, actor: int, accepted: seq<int>, ev: ChainEvent, by_: string)
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> alwaysEvmReleaseWhole(commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> alwaysTouchedMonthsShrink(commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> alwaysReleaseWhole(commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> alwaysValidCounters(commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> alwaysGrossConserved(commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> alwaysReservedSplit(commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> alwaysPaidSplit(commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> alwaysFeesConserved(commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> alwaysAwards(commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> alwaysWithdrawalFees(commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> alwaysMonths(commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> alwaysReleasedLeavesAdmitted(commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> alwaysBountyVaultHasNoMonths(commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> alwaysPledgesCovered(commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> alwaysUndeployedEmpty(commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> stepEventOrder(e, commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> stepIdentityFixed(e, commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> stepAwardsRetained(e, commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> stepMonthsRetained(e, commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> stepWithdrawalsRetained(e, commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> stepCumulativeCounters(e, commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> stepPoolLeavesOnlyByLeafOrRelease(e, "commitSponsoredAward", commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> stepFreeLeavesOnlyByOwnerOrRoot(e, "commitSponsoredAward", commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> stepFreeEntersOnlyByDepositOrRelease(e, "commitSponsoredAward", commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> stepPledgeIrrevocable(e, "commitSponsoredAward", commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> stepManualBlockedWhilePoolPending(e, "commitSponsoredAward", commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> stepOneRootPerPeriod(e, "commitSponsoredAward", commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> stepImplementationOnlyUpgrades(e, commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+  ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> stepReleaseNeedsUpgrade(e, "commitSponsoredAward", commitSponsoredAward(e, source, actor, accepted, ev, by_)))
+{
+  if inv(e) && canCommitSponsoredAward(e, source, actor, accepted, ev, by_) {
+    var a := commitSponsoredAward(e, source, actor, accepted, ev, by_);
+    EscCommitSponsoredCounters(e, source, actor, accepted, ev, by_);
+    EscCommitSponsoredHistory(e, source, actor, accepted, ev, by_);
+    EscPledgesSame(e, a, "commitSponsoredAward");
+    EscAdvanceShape(e, a, ev, "commitSponsoredAward");
   }
 }
 

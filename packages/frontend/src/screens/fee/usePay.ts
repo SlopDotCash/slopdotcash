@@ -3,14 +3,15 @@ import { type Effect, Layer, ManagedRuntime } from "effect";
 import { useState, useSyncExternalStore } from "react";
 import { Machine } from "../../../gen/frontend__feePages.effect.vibe";
 import { useMachine } from "../../../gen/frontend__feePages.react.ts";
-import { run, useAction, useOnce } from "../../app/hooks.ts";
+import { run, useAction, usePrivateOnce } from "../../app/hooks.ts";
+import type { PageRuntime } from "../../app/runtime.vibe";
 import { useView } from "../account/useView.ts";
 import { pageHidden } from "../funding/vault/pageVisibility.ts";
 import type { FeePay, FeeShown, PayAddress } from "./payFlow.vibe";
 import { type FeeRuntime, type FeeServices, followFeePage, openFeePage } from "./runtime.vibe";
 
-export function useOpened(runtime: FeeRuntime, address: PayAddress) {
-  return useOnce(runtime, JSON.stringify(address), () => openFeePage(address));
+export function useOpened(runtime: FeeRuntime, address: PayAddress, sessionRuntime?: PageRuntime) {
+  return usePrivateOnce(runtime, JSON.stringify(address), () => openFeePage(address), sessionRuntime);
 }
 
 interface Bound {

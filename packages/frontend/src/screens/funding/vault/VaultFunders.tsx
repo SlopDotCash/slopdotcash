@@ -10,11 +10,8 @@ import { formatDate } from "../../projects/summary.ts";
 import type { ProjectDeposits } from "./funding.vibe";
 
 export type VaultFundersProps = {
-  /** What the funders read shows now. */
   view: FundersView;
-  /** The checked funders read, newest first, once one is current or retained beside the stale notice. */
   funders?: ProjectDeposits;
-  /** Reads the funders again after a failed or stale read. */
   onRetry: () => void;
 };
 
@@ -78,7 +75,6 @@ function FunderRow({ deposit }: { deposit: Deposit }) {
   );
 }
 
-/** Finalized deposits recorded from each vault's own event, newest first: evidence of who funded, not a balance. */
 export function VaultFunders({ view, funders, onRetry }: VaultFundersProps) {
   const [showAll, setShowAll] = useState(false);
   if (view === "FundersHidden") return null;

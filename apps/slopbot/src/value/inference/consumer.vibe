@@ -8,27 +8,28 @@ import { GitHub, GitHubMalformed, NotFound } from "@repo/platform/github"
 import { GitHubApp } from "@repo/platform/github/app"
 import { Provider as Gateways } from "@repo/platform/providers"
 import { absentOn404 } from "../../context/load.vibe"
+import { type VibestackChangedFile, type VibestackContext, loadVibestackContext } from "../../context/vibestack.vibe"
 import { atCurrentPath, observe } from "../../scope/facts.vibe"
 import { collectEvidence } from "../evidence/collect.vibe"
 import { type RegisteredRepository, findRepository } from "../evidence/types.vibe"
 import { type CurrentEvidence, decideCurrent, legacyHeads, readHistory, sourceKey } from "../history/store.vibe"
 import { allowancesOf, pauseForRefusal, pausedInstallations } from "../requests/allowance.vibe"
 import { leaseSources, ownsSources } from "../requests/leases.vibe"
-import { type Claim, type Gathered, type Run, type ValueRequest, abandonUnfinished, claimRequest, dueRequests, idle, ownsRequest, pickDue, pullOf, recordOutcome, startRequest, startRun } from "../requests/store.vibe"
+import { type Claim, type Gathered, type Run, type ValueRequest, abandonUnfinished, claimRequest, dueRequests, idle, ownsRequest, pickDue, pullOf, recordOutcome, releaseUnqueuedClaim, startRequest, startRun } from "../requests/store.vibe"
 import { noChangePromotionDeferralOnly } from "../workUnits/acceptance.vibe"
 import { collectValueGroup } from "../workUnits/group.vibe"
 import { nativeMergeDeferralOnly } from "../workUnits/native.vibe"
 import { prepareWorkUnitEvidence, sourceDigestOf } from "../workUnits/prepare.vibe"
 import { publishWorkUnitAssessment } from "../workUnits/publish.vibe"
 import { workUnitSourceBindings } from "../workUnits/record.vibe"
-import { expectedPredecessors } from "../workUnits/store.vibe"
+import { currentWorkUnitRecord, expectedPredecessors } from "../workUnits/store.vibe"
 import type { WorkUnitEvidence, WorkUnitSource } from "../workUnits/types.vibe"
 import { mayAssessValue, slopbotScope } from "../../../gen/slopbot__repositoryScope.effect.vibe"
 import type { Source } from "../../../gen/slopbot__valueInference.effect.vibe"
 import { Rejected as RequestRejected, apiStart, installationShare, runRequests, runSeconds } from "../../../gen/slopbot__valueRequests.effect.vibe"
 import { type ValueJob, send } from "../../jobs/job.vibe"
 import { jointValueCall, singleRouteAllowed, singleValueCall, validateWorkUnitAssessment, valueRubricVersion } from "./assessment.vibe"
-import { type Registered, ValueRefused, assertListed, groupReadsFor, listedSources, loadValuePolicy, localAuthority, producerRecognized, publishValueAssessment, registeredProject, registeredSource, singleDecision } from "./publish.vibe"
+import { type Registered, ValueRefused, assertListed, groupReadsFor, listedSources, loadValuePolicy, localAuthority, mergedAssessmentLocked, admittedProducers, producerName, producerRecognized, publishValueAssessment, registeredProject, registeredSource, singleDecision } from "./publish.vibe"
 import { type InferenceChecks, type InferenceOutcome, producerIdentity, publishRetained, runValueInference } from "./run.vibe"
 import { InferenceConfig, budgetConfigured, subscriptionCutoff } from "./settings.vibe"
 
@@ -59,7 +60,20 @@ function threwDetail(failure: string) {
   return `threw:${failureName.test(failure) ? failure : "unknown"}`
 }
 
-schema PullState { state: string; merged_at: string | null; closed_at: string | null }
+schema PullState {
+  state: string
+  merged_at: string | null
+  closed_at: string | null
+  title?: string
+  body?: string | null
+  html_url?: string
+}
+schema TargetPullState {
+  merged_at: string | null
+  head?: { sha: string }
+  merge_commit_sha?: string | null
+}
+schema PullFileName { filename: string; previous_filename?: string | null }
 schema RepositoryIdentity { id: number; node_id: string; private: boolean }
 schema LeaseRow { lease_until: string }
 
@@ -118,12 +132,107 @@ function admissionOf<T>(outcome: InferenceOutcome<T>): Pick<Gathered, "admission
   }
 }
 
+const revertRef = String.raw`(?:#(\d+)|([\w.-]+)\/([\w.-]+)#(\d+)|https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+))`
+const revertsBodyPattern = new RegExp(String.raw`\breverts:?\s+${revertRef}(?!\w)(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*)${revertRef}(?!\w))*`, "giu")
+const revertShaHint = /\b[0-9a-f]{7,40}\b/giu
+
+export function revertedPullNumbers(repository: string, pull: { readonly merged_at: string | null; readonly title?: string; readonly body?: string | null; readonly html_url?: string }): ReadonlyArray<number> {
+  if (pull.merged_at === null) return []
+  const title = pull.title ?? ""
+  if (!title.trim().toLowerCase().startsWith("revert")) return []
+  const body = pull.body ?? ""
+  const urlPath = URL.parse(pull.html_url ?? "")?.pathname.split("/") ?? []
+  const names = new Set([repository.toLowerCase(), `${urlPath[1] ?? ""}/${urlPath[2] ?? ""}`.toLowerCase()])
+  const numbers: number[] = []
+  const seen = new Set<number>()
+  for (const listMatch of body.matchAll(revertsBodyPattern)) {
+    for (const match of listMatch[0].matchAll(new RegExp(revertRef, "giu"))) {
+      let raw: string | undefined
+      if (match[1] !== undefined) raw = match[1]
+      else {
+        const owner = match[4] !== undefined ? match[2] : match[5]
+        const name = match[4] !== undefined ? match[3] : match[6]
+        if (names.has(`${owner ?? ""}/${name ?? ""}`.toLowerCase())) raw = match[4] ?? match[7]
+      }
+      const number = raw === undefined ? Number.NaN : Number(raw)
+      if (Number.isSafeInteger(number) && number > 0 && !seen.has(number)) {
+        seen.add(number)
+        numbers.push(number)
+      }
+    }
+  }
+  return numbers
+}
+
+export function isConfirmedRevertPull(evidence: { readonly repository: string; readonly pull: { readonly merged_at: string | null; readonly title: string; readonly body: string | null; readonly html_url: string } }): boolean {
+  return revertedPullNumbers(evidence.repository, evidence.pull).length > 0
+}
+
+function bodyMentionsSha(body: string, shas: ReadonlyArray<string>): boolean {
+  const normalized = shas.map((sha) => sha.toLowerCase()).filter((sha) => /^[0-9a-f]{40}$/u.test(sha))
+  if (normalized.length === 0) return false
+  for (const match of body.matchAll(revertShaHint)) {
+    const token = match[0].toLowerCase()
+    if (normalized.some((sha) => sha.startsWith(token))) return true
+  }
+  return false
+}
+
+effect function pullFilePaths(repository: string, number: number) {
+  const files = (try GitHub).json(`/repos/${repository}/pulls/${number}/files?per_page=100`, Schema.Array(PullFileName)) catch () => undefined
+  if (files === undefined) return undefined
+  const paths = new Set<string>()
+  for (const file of files) {
+    paths.add(file.filename)
+    if (typeof file.previous_filename === "string" && file.previous_filename !== "") paths.add(file.previous_filename)
+  }
+  return paths
+}
+
+effect function verifiedRevertPull(repository: string, pullNumber: number, pull: typeof PullState.Type) {
+  const candidates = revertedPullNumbers(repository, pull).filter((number) => number !== pullNumber)
+  if (candidates.length === 0) return false
+  const body = pull.body ?? ""
+  let revertPaths: ReadonlySet<string> | undefined | null = null
+  for (const targetNumber of candidates) {
+    const target = (try GitHub).json(`/repos/${repository}/pulls/${targetNumber}`, TargetPullState) catch () => undefined
+    if (target === undefined || target.merged_at === null) continue
+    const shas = [
+      ...(target.head?.sha === undefined ? [] : [target.head.sha]),
+      ...(typeof target.merge_commit_sha === "string" ? [target.merge_commit_sha] : []),
+    ]
+    if (bodyMentionsSha(body, shas)) return true
+    if (revertPaths === null) revertPaths = try pullFilePaths(repository, pullNumber)
+    const targetPaths = try pullFilePaths(repository, targetNumber)
+    if (revertPaths === undefined || targetPaths === undefined || targetPaths.size === 0) continue
+    let overlap = 0
+    for (const path of revertPaths) if (targetPaths.has(path)) overlap += 1
+    if (overlap === 0) continue
+    if (targetPaths.size >= 4 && overlap * 2 < targetPaths.size) continue
+    return true
+  }
+  return false
+}
+
+function vibestackFilesOf(files: ReadonlyArray<{ readonly filename: string; readonly previous_filename?: string | null; readonly status: string; readonly patch?: string }>): ReadonlyArray<VibestackChangedFile> {
+  return files.map((file) => ({
+    filename: file.filename,
+    ...(file.previous_filename === null || file.previous_filename === undefined ? {} : { previousFilename: file.previous_filename }),
+    status: file.status,
+    ...(file.patch === undefined ? {} : { patch: file.patch }),
+  }))
+}
+
 effect function single(job: ValueRequest, claim: Claim, registered: Registered, repository: RegisteredRepository, source: WorkUnitSource, multiSource: boolean, base: Gathered) {
   const { evidence, policy } = source
   const decision = try singleDecision(evidence, policy, repository)
   if (decision.status === "assessed" || decision.status === "unresolved") return { ...base, alreadyCurrent: true } satisfies Gathered
+  if (decision.status === "stale" && evidence.pull.merged_at !== null && (try mergedAssessmentLocked(evidence, policy, repository))) {
+    return { ...base, alreadyCurrent: true } satisfies Gathered
+  }
   const sourceDigest = try sourceDigestOf(evidence, policy)
-  const call = try singleValueCall(evidence, policy)
+  const vibestack = try loadVibestackContext(evidence.repositoryDatabaseId, evidence.pull.base.sha, vibestackFilesOf(evidence.files))
+  const call = try singleValueCall(evidence, policy, vibestack)
   const outcome = try runValueInference(
     call.prompt,
     { ...call.output, sourceDigest },
@@ -176,22 +285,25 @@ effect function jointCurrent(joint: WorkUnitEvidence, repositories: ReadonlyArra
     verifiedLegacySources: heads.verifiedLegacySources,
     legacy: heads.legacy,
     completeEvidence: joint.limitations.length === 0,
-    exactProducer: true,
+    producer: "",
+    admittedProducers,
     validAssessment: true,
     everyUnitAssessed: true,
   }
-  for (const { evidence } of joint.sources) {
+  const reads = try Effect.forEach(joint.sources, ({ evidence }) => effect {
     const repository = findRepository(repositories, evidence.repository)
-    const read = try readHistory({ projectId: joint.projectId, repository: { id: repository?.id ?? evidence.repository, nodeId: evidence.repositoryNodeId }, pullRequestNumber: evidence.pull.number, repositoryNodeId: evidence.repositoryNodeId, pullRequestNodeId: evidence.pull.node_id })
+    return try readHistory({ projectId: joint.projectId, repository: { id: repository?.id ?? evidence.repository, nodeId: evidence.repositoryNodeId }, pullRequestNumber: evidence.pull.number, repositoryNodeId: evidence.repositoryNodeId, pullRequestNodeId: evidence.pull.node_id })
+  }, { concurrency: 4 })
+  for (const read of reads) {
     const optimistic = try decideCurrent(read, current)
     if (optimistic.record === undefined) continue
     const parsed = Effect.try(() => JSON.parse(optimistic.record?.record_json ?? "") as unknown) catch () => undefined
     const record = Schema.decodeUnknownEffect(JointRecord)(parsed) catch () => undefined
     const assessment = record === undefined ? undefined : validateWorkUnitAssessment({ units: record.units.map((unit) => ({ claimIds: unit.claimIds, assessment: unit.assessment })) }, joint)
-    const exactProducer = record !== undefined && /^[a-f0-9]{40}$/u.test(record.producerRevision) && Number.isFinite(millisOf(record.assessedAt)) && producerRecognized(record.model)
+    const producer = record !== undefined && /^[a-f0-9]{40}$/u.test(record.producerRevision) && Number.isFinite(millisOf(record.assessedAt)) ? producerName(record.model) : ""
     const decided = try decideCurrent(read, {
       ...current,
-      exactProducer,
+      producer,
       validAssessment: assessment !== undefined,
       everyUnitAssessed: assessment?.units.every((unit) => unit.assessment.status === "assessed") ?? false,
     })
@@ -225,6 +337,103 @@ effect function logSourceIncomplete(job: ValueRequest, stage: SourceIncompleteSt
   }))
 }
 
+schema LockedJointSource {
+  readonly repositoryNodeId: string
+  readonly pullRequestNodeId: string
+  readonly headSha: string
+  readonly mergeSha: string | null
+  readonly occurredAt: string
+  readonly policySha: string
+}
+
+schema LockedJointRecord {
+  readonly schemaVersion: "slop-work-unit-record:v1"
+  readonly projectId: string
+  readonly rubricVersion: string
+  readonly producerRevision: string
+  readonly assessedAt: string
+  readonly model: { readonly provider: string; readonly requested: string; readonly reported: string }
+  readonly sources: ReadonlyArray<LockedJointSource>
+  readonly units: ReadonlyArray<{ readonly assessment: { readonly status?: string } }>
+}
+
+export effect function jointMergedAssessmentLocked(prepared: WorkUnitEvidence, repositories: ReadonlyArray<RegisteredRepository>) {
+  if (prepared.sources.length === 0 || prepared.sources.some(({ evidence }) => evidence.pull.merged_at === null)) return false
+  let sharedDigest: string | undefined = undefined
+  let sharedJson = ""
+  for (const { evidence } of prepared.sources) {
+    if (findRepository(repositories, evidence.repository) === undefined) return false
+    const stored = try currentWorkUnitRecord(evidence.repositoryNodeId, evidence.pull.node_id)
+    if (stored === undefined) return false
+    if (sharedDigest === undefined) {
+      sharedDigest = stored.record_digest
+      sharedJson = stored.record_json
+    } else if (sharedDigest !== stored.record_digest) return false
+  }
+  if (sharedDigest === undefined) return false
+  const parsed = Effect.try(() => JSON.parse(sharedJson) as unknown) catch () => undefined
+  const record = Schema.decodeUnknownEffect(LockedJointRecord)(parsed) catch () => undefined
+  if (record === undefined) return false
+  if (record.projectId !== prepared.projectId || record.rubricVersion !== valueRubricVersion) return false
+  if (!/^[a-f0-9]{40}$/u.test(record.producerRevision) || !Number.isFinite(millisOf(record.assessedAt)) || !producerRecognized(record.model)) return false
+  if (record.units.length === 0 || !record.units.every((unit) => unit.assessment.status === "assessed")) return false
+  if (record.sources.length !== prepared.sources.length) return false
+  const bySource = new Map<string, LockedJointSource>(record.sources.map((entry) => [sourceKey(entry.repositoryNodeId, entry.pullRequestNodeId), entry] as const))
+  for (const { evidence, policy } of prepared.sources) {
+    const entry = bySource.get(sourceKey(evidence.repositoryNodeId, evidence.pull.node_id))
+    if (entry === undefined || evidence.pull.state !== "closed") return false
+    if (entry.headSha !== evidence.pull.head.sha || entry.mergeSha !== evidence.pull.merge_commit_sha ||
+      entry.occurredAt !== evidence.pull.merged_at || entry.policySha !== policy.sha || policy.sha !== evidence.pull.base.sha) return false
+  }
+  return true
+}
+
+const maxJointSpecBytes = 64 * 1024
+const maxJointSpecFiles = 12
+
+export effect function loadJointVibestackContext(sources: ReadonlyArray<WorkUnitSource>) {
+  const grouped = new Map<string, { readonly repository: string; readonly repositoryId: number; readonly baseSha: string; readonly files: VibestackChangedFile[] }>()
+  for (const { evidence } of sources) {
+    const key = `${evidence.repositoryDatabaseId}\u0000${evidence.pull.base.sha}`
+    const existing = grouped.get(key)
+    const files = vibestackFilesOf(evidence.files)
+    if (existing === undefined) grouped.set(key, { repository: evidence.repository, repositoryId: evidence.repositoryDatabaseId, baseSha: evidence.pull.base.sha, files: [...files] })
+    else existing.files.push(...files)
+  }
+  if (grouped.size === 0) return undefined
+  const entries = [...grouped.values()]
+  const loaded = try Effect.forEach(entries, (entry) => effect {
+    const context = try loadVibestackContext(entry.repositoryId, entry.baseSha, entry.files)
+    return { entry, context }
+  }, { concurrency: 4 })
+  const multiRepo = new Set(entries.map((entry) => entry.repositoryId)).size > 1
+  const markers = new Set<string>()
+  const specFiles: Array<VibestackContext["specFiles"][number]> = []
+  const seenSpecPaths = new Set<string>()
+  const findings: Array<VibestackContext["findings"][number]> = []
+  let detected = false
+  let totalBytes = 0
+  for (const { entry, context } of loaded) {
+    if (!context.detected) continue
+    detected = true
+    for (const marker of context.markers) markers.add(marker)
+    for (const spec of context.specFiles) {
+      const path = multiRepo ? `${entry.repository}:${spec.path}` : spec.path
+      if (seenSpecPaths.has(path) || specFiles.length >= maxJointSpecFiles) continue
+      const size = spec.text.length
+      if (totalBytes + size > maxJointSpecBytes && specFiles.length > 0) continue
+      seenSpecPaths.add(path)
+      totalBytes += size
+      specFiles.push({ ...spec, path })
+    }
+    for (const finding of context.findings) {
+      findings.push(multiRepo ? { ...finding, path: `${entry.repository}:${finding.path}` } : finding)
+    }
+  }
+  const result: VibestackContext | undefined = detected ? { detected: true, markers: [...markers], specFiles, findings } : undefined
+  return result
+}
+
 effect function joint(job: ValueRequest, claim: Claim, registered: Registered, sources: ReadonlyArray<WorkUnitSource>, base: Gathered) {
   const prepared = try prepareWorkUnitEvidence(sources, registered.repositories)
   if (prepared.limitations.length > 0) {
@@ -233,7 +442,9 @@ effect function joint(job: ValueRequest, claim: Claim, registered: Registered, s
   }
   const predecessors = try expectedPredecessors(prepared.sources.map(({ evidence }) => [evidence.repositoryNodeId, evidence.pull.node_id] as const))
   if (try jointCurrent(prepared, registered.repositories)) return { ...base, alreadyCurrent: true } satisfies Gathered
-  const call = try jointValueCall(prepared)
+  if (try jointMergedAssessmentLocked(prepared, registered.repositories)) return { ...base, alreadyCurrent: true } satisfies Gathered
+  const jointVibestack = try loadJointVibestackContext(prepared.sources)
+  const call = try jointValueCall(prepared, jointVibestack)
   const digests = new Map(prepared.sourceDigests.map((entry) => [entry.pullRequestNodeId, entry.digest]))
   const outcome = try runValueInference(
     call.prompt,
@@ -269,7 +480,7 @@ effect function joint(job: ValueRequest, claim: Claim, registered: Registered, s
 
 effect function groupOf(claim: Claim, registered: Registered, installationId: number, seed: WorkUnitSource, startAt: number) {
   const gap = try Ref.make("")
-  provide groupReadsFor(claim, registered.repositories, installationId, (reason) => Ref.set(gap, reason)) {
+  provide groupReadsFor(claim, registered.repositories, installationId, (reason) => Ref.set(gap, reason), registered.view.contribution) {
     const group = try collectValueGroup(seed, startAt, registered.repositories)
     return { group, gap: try Ref.get(gap) }
   }
@@ -301,12 +512,17 @@ effect function gather(request: ValueRequest, claim: Claim) {
     if (pull.state !== "closed") return { gathered: { ...start, pull: "PullOpen" }, sources: [] } satisfies Gathering
     const occurred: Gathered = { ...start, occurredAt: seconds(pull.merged_at ?? pull.closed_at) }
     if (occurred.occurredAt <= 0 || occurred.occurredAt < occurred.valueStart) return { gathered: occurred, sources: [] } satisfies Gathering
+    if (try verifiedRevertPull(repository.id, job.number, pull)) {
+      const scopes = [{ repositoryDatabaseId: job.repositoryId, pullRequestNumber: job.number }]
+      if (!(try leaseSources(claim, scopes))) return { gathered: occurred, sources: scopes } satisfies Gathering
+      return { gathered: { ...occurred, alreadyCurrent: true }, sources: scopes } satisfies Gathering
+    }
     const evidence = try collectEvidence({ repository: repository.id, number: job.number, policy: repository, negotiatedDiff: true })
     if (evidence.limitations.length > 0 && !noChangePromotionDeferralOnly(evidence) && !nativeMergeDeferralOnly(evidence)) {
       try logSourceIncomplete(job, "evidence", evidence.limitations)
       return { gathered: { ...occurred, evidenceComplete: false }, sources: [], detail: "evidence" } satisfies Gathering
     }
-    const policy = try loadValuePolicy(evidence.repositoryDatabaseId, evidence.pull.base.sha)
+    const policy = try loadValuePolicy(evidence.repositoryDatabaseId, evidence.pull.base.sha, registered.view.contribution)
     const startAt = config.settings?.start ?? apiStart * 1000
     const { group, gap } = try groupOf(claim, registered, job.installationId, { evidence, policy }, startAt)
     if (group === undefined || group.length === 0) {
@@ -357,10 +573,13 @@ export effect function consumeValueJob(job: ValueJob) {
 export effect function dispatchValueRequests() {
   const started = try Clock.currentTimeMillis
   let run = try startRun(idle)
-  const due = try dueRequests(runRequests + abandonsPerRun, try pausedInstallations())
+  const paused = try pausedInstallations()
+  const pausedSet = new Set(paused)
+  const due = try dueRequests(runRequests + abandonsPerRun, paused, run.startedAt + runSeconds)
   const installations = [...new Set([...due.expired, ...due.fresh, ...due.oldest].map((request) => request.installationId))]
   const allowed = try allowancesOf(installations)
   const claims = new Map<number, number>()
+  const expiredIds = new Set(due.expired.map((request) => request.deliveryId))
   const taken = new Set<string>()
   const deferred = new Set<string>()
   const sent: ValueJob[] = []
@@ -371,6 +590,15 @@ export effect function dispatchValueRequests() {
     if (job === undefined) {
       if (!shared || deferred.size === 0) break
       shared = false
+      continue
+    }
+    if (expiredIds.has(job.deliveryId) && (try abandonUnfinished(job.deliveryId)) !== undefined) {
+      taken.add(pullOf(job))
+      abandoned += 1
+      continue
+    }
+    if (pausedSet.has(job.installationId)) {
+      taken.add(pullOf(job))
       continue
     }
     const used = claims.get(job.installationId) ?? 0
@@ -388,10 +616,15 @@ export effect function dispatchValueRequests() {
       if (claimed.kind === "abandoned") abandoned += 1
       continue
     }
+    const valueJob: ValueJob = { kind: "value", ...job, claimToken: claimed.claim.token }
+    const enqueued = Effect.as(send(valueJob), true) catch effect (error) => {
+      try Effect.logWarning(JSON.stringify({ event: "value_request_enqueue_failed", delivery: job.deliveryId, failure: failureOf(error).failure }))
+      releaseUnqueuedClaim(claimed.claim) catch () => 0
+      return false
+    }
+    if (!enqueued) continue
     run = claimed.run
     claims.set(job.installationId, used + 1)
-    const valueJob: ValueJob = { kind: "value", ...job, claimToken: claimed.claim.token }
-    try send(valueJob)
     sent.push(valueJob)
   }
   return sent

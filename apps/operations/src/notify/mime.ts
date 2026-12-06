@@ -136,7 +136,7 @@ export function quotedPrintable(text: string): string {
       line = "";
     } else {
       const last = i + 1 === bytes.length || bytes[i + 1] === 10;
-      const token = quotedToken(byte, last);
+      const token = quotedToken(byte, last || ((byte === 32 || byte === 9) && line.length >= 72));
       if (line.length + token.length > 75) {
         out = out + line + "=\r\n";
         line = "";
@@ -276,10 +276,16 @@ export function decimal(value: number): string {
 /** @throws {never} */
 export function inboxMime(mail: InboxMime): string {
   //@ requires mail.attempt >= 0
+  const from = stripControls(mail.from);
+  const to = stripControls(mail.to);
+  const subject = encodeHeaderValue(mail.subject);
+  const date = stripControls(mail.date);
+  const deliveryId = stripControls(mail.deliveryId);
   const attempt = decimal(mail.attempt);
   const body = quotedPrintable(mail.text);
-  const unsubscribe = mail.unsubscribeUrl === "" ? "" : `List-Unsubscribe: <${mail.unsubscribeUrl}>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n`;
-  return `From: ${mail.from}\r\nTo: ${mail.to}\r\nSubject: ${mail.subject}\r\nDate: ${mail.date}\r\nMessage-ID: <slop-notice-${mail.deliveryId}-${attempt}@slop.cash>\r\n${unsubscribe}MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n${body}`;
+  const unsubscribeUrl = stripControls(mail.unsubscribeUrl);
+  const unsubscribe = unsubscribeUrl === "" ? "" : `List-Unsubscribe: <${unsubscribeUrl}>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n`;
+  return `From: ${from}\r\nTo: ${to}\r\nSubject: ${subject}\r\nDate: ${date}\r\nMessage-ID: <slop-notice-${deliveryId}-${attempt}@slop.cash>\r\n${unsubscribe}MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n${body}`;
 }
 
 /** @throws {never} */

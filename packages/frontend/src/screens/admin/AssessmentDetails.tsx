@@ -97,11 +97,9 @@ function Visibility({ result }: { result: AssessmentResult }) {
 }
 
 export type AssessmentDetailsProps = {
-  /** One recorded assessment of the project. */
   assessment: Assessment;
 };
 
-/** One recorded assessment: who queued it and why, what it scanned and found, and where its retained evidence is. */
 export function AssessmentDetails({ assessment }: AssessmentDetailsProps) {
   const read = resultOf(assessment);
   const result = read.kind === "read" ? read.result : undefined;

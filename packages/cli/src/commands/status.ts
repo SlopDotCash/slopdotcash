@@ -18,7 +18,12 @@ interface WorkspaceStatus {
 
 function readJsonRecord(filePath: string): Record<string, unknown> | undefined {
   if (!fs.existsSync(filePath)) return undefined;
-  const parsed: unknown = JSON.parse(fs.readFileSync(filePath, "utf8"));
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
+  } catch {
+    return undefined;
+  }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined;
   return parsed as Record<string, unknown>;
 }
@@ -89,6 +94,9 @@ export const statusCommand = defineCommand({
     },
   },
   run: ({ flags }, ctx) => {
+    if (flags.package !== undefined && flags.package.trim() === "") {
+      return { ok: false, message: "--package must not be empty.", exitCode: 2 };
+    }
     const rootManifest = readJsonRecord(path.join(ctx.rootDir, "package.json"));
     const project = typeof rootManifest?.name === "string" ? rootManifest.name : path.basename(ctx.rootDir);
     const allPackages = listWorkspacePackages(ctx.rootDir);

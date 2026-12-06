@@ -80,6 +80,9 @@ export const knownAssetsKeepTheirKind = vectors<PaymentAsset, AssetTicker | unde
   [{ network: "solana-mainnet", assetAddress: "11111111111111111111111111111111", assetDecimals: 9 }, { kind: "native", symbol: "SOL" }],
   [{ network: "base-mainnet", assetAddress: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", assetDecimals: 6 }, { kind: "stablecoin", symbol: "USDC" }],
   [{ network: "base-mainnet", assetAddress: "0x0000000000000000000000000000000000000000", assetDecimals: 6 }, undefined],
+  [{ network: "robinhood-mainnet", assetAddress: "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae", assetDecimals: 18 }, { kind: "token", symbol: "SLOP" }],
+  [{ network: "base-mainnet", assetAddress: "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae", assetDecimals: 18 }, undefined],
+  [{ network: "robinhood-mainnet", assetAddress: "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", assetDecimals: 18 }, { kind: "native", symbol: "ETH" }],
 ], knownAsset);
 
 export const networksShowTheirRecordedLabel = vectors<string, string>([
@@ -88,4 +91,7 @@ export const networksShowTheirRecordedLabel = vectors<string, string>([
   ["robinhood-testnet", "Robinhood Chain Testnet (test)"],
   ["anvil", "Local EVM test"],
   ["unlisted-network", "unlisted-network"],
+  ["__proto__", "__proto__"],
+  ["constructor", "constructor"],
+  ["toString", "toString"],
 ], networkLabel);

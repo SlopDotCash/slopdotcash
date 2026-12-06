@@ -1,6 +1,6 @@
-// spec/fees/buybackRpc.md, "Only a live Robinhood buyback recovery tick can report the diagnostic"; spec/fees/buybackRpc.md, "A verified observation binds the exact chain, block and contract read"
+// spec/fees/buybackRpc.md, "Only a live Robinhood buyback recovery tick can report the diagnostic"; spec/fees/buybackRpc.md, "A verified observation binds the exact chain, block and contract read"; spec/fees/buybackRpc.md, "Story: Qualify the production buyback from finalized receipts"
 import { type JsonRpc, jsonRpc } from "@repo/platform/chain/rpc"
-import { type BuybackRpcScope, type DiagnosticSummary, type FinalizedBlock, type FinalizedRpcEvidence, type RecoveryCounts, type RpcObservation, recoverySummary, runProbe } from "../../gen/fees__buybackRpc.effect.vibe"
+import { type BuybackRpcScope, type DiagnosticSummary, type FinalizedBlock, type FinalizedRpcEvidence, type Readiness, type RecoveryCounts, type RpcObservation, initial as readinessInitial, machineOver as readinessMachineOver, recoverySummary, runProbe } from "../../gen/fees__buybackRpc.effect.vibe"
 import { dln } from "../runtime/pins.ts"
 
 module verified {
@@ -85,6 +85,11 @@ export effect function recoveryDiagnostic(scope: Omit<BuybackRpcScope, "probeAva
   const full: BuybackRpcScope = { ...scope, probeAvailable: endpoint !== undefined }
   const evidence = endpoint !== undefined && runProbe(full) ? try finalizedEvidence(endpoint) : unobserved
   return recoverySummary(full, evidence, counts)
+}
+
+export effect function readinessModel(start: Readiness = readinessInitial) {
+  const held = try Ref.make(start)
+  return try readinessMachineOver(() => Ref.get(held), (next) => Ref.set(held, next))
 }
 
 export function observationWire(observation: RpcObservation): FinalizedRpcWire | undefined {

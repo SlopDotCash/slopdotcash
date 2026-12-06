@@ -1,6 +1,6 @@
 // spec/settlement/escrow.md, "Events apply once, in canonical block and event order"; spec/settlement/escrow.md, "A proven leaf reclassifies pool gross into one award without debiting free funds"; spec/contracts/evmEscrow.md, "The owner pledges an amount to each of up to twelve months, raising but never lowering an open pledge"; spec/contracts/evmEscrow.md, "Anyone expires a pledge whose period's window closed without admission"; spec/settlement/monthPledges.md, "A finalized read reports no pledge support, or each month's pledge and the vault's open total"
 import { encodeFunctionData } from "viem";
-import { privateSplitPossible } from "../../kernels/fees.ts";
+import { privateSplitPossibleBase } from "../../kernels/fees.ts";
 import { isPeriod } from "../../kernels/calendar.ts";
 import { type Bytes32, type Hex, U32_MAX, U64_MAX, U128_MAX, type VaultPurpose, answerWords, checked, escrowAbi, isZero, wordBool, wordUint } from "./abi.ts";
 import { monthlyCommitmentChecked } from "./factories.ts";
@@ -44,7 +44,7 @@ export function commitAwardCalldata(award: AwardCommitment): Hex {
   if (award.actor === 0n || isZero(award.id) || isZero(award.sourceDigest)) throw new RangeError("Invalid award input");
   const actor = checked(award.actor, U64_MAX, "Invalid uint64 input");
   const gross = amount(award.gross);
-  if (award.purpose === "BountyPurpose" && !privateSplitPossible(gross)) throw new RangeError("Bounty split must be exact");
+  if (award.purpose === "BountyPurpose" && !privateSplitPossibleBase(gross)) throw new RangeError("Bounty split must be exact");
   return encodeFunctionData({ abi: escrowAbi, functionName: award.purpose === "BountyPurpose" ? "commitBountyAward" : "commitAward", args: [award.id, actor, gross, award.sourceDigest] });
 }
 

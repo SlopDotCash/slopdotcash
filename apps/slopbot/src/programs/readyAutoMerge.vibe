@@ -96,27 +96,38 @@ effect function requireIntegrationBranch(api: AutoMergeApi, repository: string, 
   if (!registered) throw new AutoMergeSkip({ reason: `${baseRef} is not the project's registered integration branch` })
 }
 
-effect function standingApprovers(api: AutoMergeApi, repository: string, pull: ParsedPull, labelledAt: number) {
-  const reviews = try readPages(api, `/repos/${repository}/pulls/${pull.number}/reviews`, "the reviews", autoMergeReviewPageLimit)
+effect function standingApprovers(api: AutoMergeApi, repository: string, pull: ParsedPull, reviews: ReadonlyArray<unknown>, labelledAt: number) {
   const summary = try unwrap(parseReviewSummary(reviews, pull.headSha, pull.authorId, labelledAt))
-  for (const review of summary.requests) {
-    const data = try readJson(api, `/repos/${repository}/collaborators/${encodeURIComponent(review.login)}/permission`, `the permission of ${review.login}`)
-    if (try unwrap(parsePermissionWrites(data, review))) throw new AutoMergeSkip({ reason: `${review.login} has an open change request` })
-  }
-  const approvers: string[] = []
-  for (const review of summary.approvals) {
-    const data = try readJson(api, `/repos/${repository}/collaborators/${encodeURIComponent(review.login)}/permission`, `the permission of ${review.login}`)
-    if (try unwrap(parsePermissionWrites(data, review))) approvers.push(review.login)
-  }
+  const requestChecks = try Effect.forEach(
+    summary.requests,
+    (review) => effect {
+      const data = try readJson(api, `/repos/${repository}/collaborators/${encodeURIComponent(review.login)}/permission`, `the permission of ${review.login}`)
+      return { login: review.login, writes: try unwrap(parsePermissionWrites(data, review)) }
+    },
+    { concurrency: 4 },
+  )
+  const blocker = requestChecks.find((check) => check.writes)
+  if (blocker !== undefined) throw new AutoMergeSkip({ reason: `${blocker.login} has an open change request` })
+  const approvalChecks = try Effect.forEach(
+    summary.approvals,
+    (review) => effect {
+      const data = try readJson(api, `/repos/${repository}/collaborators/${encodeURIComponent(review.login)}/permission`, `the permission of ${review.login}`)
+      return (try unwrap(parsePermissionWrites(data, review))) ? review.login : undefined
+    },
+    { concurrency: 4 },
+  )
+  const approvers = approvalChecks.filter((login): login is string => login !== undefined)
   if (approvers.length === 0) throw new AutoMergeSkip({ reason: "no approval at its head commit is from an account with write access" })
   if (!summary.headSeenBeforeLabel) throw new AutoMergeSkip({ reason: "the ready label is older than every review of its head commit" })
   return approvers.sort()
 }
 
-effect function requireNoWorkflowPaths(api: AutoMergeApi, repository: string, pull: ParsedPull) {
+effect function requireWorkflowBounds(pull: ParsedPull) {
   if (pull.changedFiles < 1) throw new AutoMergeSkip({ reason: "it changes no file" })
   if (pull.changedFiles > autoMergeFilePageLimit * 100) throw new AutoMergeSkip({ reason: "it changes too many files to check" })
-  const files = try readPages(api, `/repos/${repository}/pulls/${pull.number}/files`, "the changed files", autoMergeFilePageLimit)
+}
+
+effect function requireNoWorkflowPaths(files: ReadonlyArray<unknown>, pull: ParsedPull) {
   const problem = try unwrap(parseWorkflowPathProblem(files, pull.changedFiles))
   if (problem !== null) throw new AutoMergeSkip({ reason: problem })
 }
@@ -134,11 +145,16 @@ effect function consider(
   const pull = try unwrap(parsePullPayload(try readJson(api, path, "the pull request")))
   if (pull.number !== number) throw new AutoMergeSkip({ reason: "the pull request is unreadable" })
   try requireMergeable(pull)
+  try requireWorkflowBounds(pull)
   try requireIntegrationBranch(api, repository, pull.baseRef, branches)
-  const events = try readPages(api, `/repos/${repository}/issues/${number}/events`, "the event history", autoMergeEventPageLimit)
+  const [events, reviews, files] = try.all [
+    readPages(api, `/repos/${repository}/issues/${number}/events`, "the event history", autoMergeEventPageLimit),
+    readPages(api, `/repos/${repository}/pulls/${pull.number}/reviews`, "the reviews", autoMergeReviewPageLimit),
+    readPages(api, `/repos/${repository}/pulls/${pull.number}/files`, "the changed files", autoMergeFilePageLimit),
+  ]
   const label = try unwrap(parseLabelEventTime(events))
-  const approvers = try standingApprovers(api, repository, pull, label.labelledAt)
-  try requireNoWorkflowPaths(api, repository, pull)
+  const approvers = try standingApprovers(api, repository, pull, reviews, label.labelledAt)
+  try requireNoWorkflowPaths(files, pull)
   const again = try unwrap(parsePullPayload(try readJson(api, path, "the pull request")))
   if (again.headSha !== pull.headSha || again.baseRef !== pull.baseRef) throw new AutoMergeSkip({ reason: "its head or base changed during the checks" })
   try requireMergeable(again)

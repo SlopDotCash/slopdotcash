@@ -85,7 +85,10 @@ export interface ReviewedQueueProducer {
 export interface ReviewedQueueConsumer {
   readonly queue: string;
   readonly max_batch_size?: number;
+  readonly max_batch_timeout?: number;
   readonly max_retries?: number;
+  readonly retry_delay?: number;
+  readonly max_concurrency?: number;
   readonly dead_letter_queue?: string;
 }
 
@@ -343,12 +346,32 @@ export function findConfigIsolationIssue(reviewed: readonly ReviewedConfig[]): s
   }
 
   for (const environment of ["Production", "Staging"] as const) {
+    const inEnv = deployable.filter((entry) => entry.environment === environment);
     const dbIds = new Set(
-      deployable
-        .filter((entry) => entry.environment === environment)
-        .flatMap((entry) => (entry.file.d1_databases ?? []).map((db) => db.database_id)),
+      inEnv.flatMap((entry) => (entry.file.d1_databases ?? []).map((db) => db.database_id)),
     );
     if (dbIds.size > 1) return `${environment} configs bind more than one D1 database`;
+
+    const traceBuckets = new Set<string>();
+    const reportBuckets = new Set<string>();
+    for (const entry of inEnv) {
+      const buckets = entry.file.r2_buckets ?? [];
+      const trace = buckets.find((bucket) => bucket.binding === "PRIVATE_TRACES");
+      const reports = buckets.find((bucket) => bucket.binding === "SECURITY_REPORTS");
+      if (trace) traceBuckets.add(trace.bucket_name);
+      if (reports) reportBuckets.add(reports.bucket_name);
+      if (trace && reports && trace.bucket_name === reports.bucket_name) {
+        return `${entry.path} binds PRIVATE_TRACES and SECURITY_REPORTS to the same bucket ${trace.bucket_name}`;
+      }
+      if (isPagesConfig(entry) && (trace !== undefined) !== (reports !== undefined)) {
+        return `${entry.path} must bind PRIVATE_TRACES and SECURITY_REPORTS to separate R2 buckets`;
+      }
+    }
+    for (const bucketName of traceBuckets) {
+      if (reportBuckets.has(bucketName)) {
+        return `${environment} configs share bucket ${bucketName} between PRIVATE_TRACES and SECURITY_REPORTS`;
+      }
+    }
   }
 
   const exposed = deployable.find(
@@ -380,6 +403,36 @@ export function findReviewedConfig(
   return match;
 }
 
+export function selectAttesterConfigs(
+  reviewed: readonly ReviewedConfig[],
+  tier: SlopEnvironment,
+): readonly ReviewedConfig[] {
+  const matches = reviewed.filter(
+    (entry) => !entry.template && entry.app === "settlement" && entry.worker === "attester" && entry.environment === tier,
+  );
+  if (matches.length === 0) {
+    throw new Error(`Expected reviewed ${tier} attester configs under apps/settlement/wrangler/attester.*.jsonc`);
+  }
+  return matches;
+}
+
+export function attesterLogicalId(config: ReviewedConfig): string {
+  const network = config.file.vars?.PAYMENT_NETWORK?.trim() || config.file.name;
+  const suffix = network
+    .split(/[^a-zA-Z0-9]+/u)
+    .filter((part) => part.length > 0)
+    .map((part) => part[0]!.toUpperCase() + part.slice(1))
+    .join("");
+  return `PaymentAttester${suffix}`;
+}
+
+export function findServiceBinding(
+  config: ReviewedConfig,
+  binding: string,
+): ReviewedServiceBinding | undefined {
+  return config.file.services?.find((service) => service.binding === binding);
+}
+
 export function assertSlopStageIsolation(
   stageTarget: StageTarget,
   reviewed: readonly ReviewedConfig[],
@@ -389,6 +442,11 @@ export function assertSlopStageIsolation(
     readonly domains?: readonly string[];
   } = {},
 ): void {
+  if (stageTarget.kind === "preview") {
+    throw new Error(
+      `Unsupported preview stage "${stageTarget.stage}": preview stages must not adopt or mutate reviewed staging or production resources`,
+    );
+  }
   const isolationIssue = findConfigIsolationIssue(reviewed);
   if (isolationIssue) {
     throw new Error(`Reviewed config isolation check failed: ${isolationIssue}`);
@@ -398,6 +456,7 @@ export function assertSlopStageIsolation(
   const productionIds = [
     ...new Set(
       prodConfigs.flatMap((entry) => [
+        entry.file.name,
         ...(entry.file.d1_databases ?? []).flatMap((db) => [db.database_id, db.database_name]),
         ...(entry.file.r2_buckets ?? []).map((bucket) => bucket.bucket_name),
         ...(entry.file.queues?.producers ?? []).map((q) => q.queue),
@@ -424,8 +483,16 @@ export function assertSlopStageIsolation(
       ? {}
       : Object.fromEntries(
           targetConfigs.flatMap((entry) => [
+            [`worker.${entry.file.name}`, entry.file.name],
             ...(entry.file.d1_databases ?? []).map((db) => [`${entry.file.name}.${db.binding}`, db.database_id]),
             ...(entry.file.r2_buckets ?? []).map((bucket) => [`${entry.file.name}.${bucket.binding}`, bucket.bucket_name]),
+            ...(entry.file.queues?.producers ?? []).map((q) => [`${entry.file.name}.${q.binding}`, q.queue]),
+            ...(entry.file.queues?.consumers ?? []).flatMap((q, i) => [
+              [`${entry.file.name}.consumer[${String(i)}]`, q.queue],
+              ...(q.dead_letter_queue
+                ? [[`${entry.file.name}.dlq[${String(i)}]`, q.dead_letter_queue] as const]
+                : []),
+            ]),
           ]),
         );
 
@@ -456,6 +523,8 @@ export function verifyPinnedMigrationLedger(rootDir: string): MigrationLedgerRes
   }
   const lines: string[] = [];
   const appended: string[] = [];
+  const monotonicPrefixAfter = 222;
+  const seenAppendedPrefixes = new Set<number>();
   for (const [index, name] of names.entries()) {
     const filePath = path.join(migrationsDir, name);
     const stat = fs.statSync(filePath);
@@ -466,6 +535,11 @@ export function verifyPinnedMigrationLedger(rootDir: string): MigrationLedgerRes
       if (!APPENDED_MIGRATION_PATTERN.test(name)) {
         throw new Error(`migrations/${name} is not a valid 0200_* appended migration`);
       }
+      const prefix = Number.parseInt(name.slice(0, 4), 10);
+      if (prefix > monotonicPrefixAfter && seenAppendedPrefixes.has(prefix)) {
+        throw new Error(`migrations/${name} reuses appended migration prefix ${String(prefix)}`);
+      }
+      seenAppendedPrefixes.add(prefix);
       appended.push(name);
       continue;
     }
@@ -502,6 +576,7 @@ export function loadPagesRoutes(rootDir: string): readonly string[] {
 export function verifyReleaseManifest(
   bundleDir: string,
   expectedSha256?: string,
+  expectedEnvironment?: "production" | "staging",
 ): ReleaseManifestVerification {
   const manifestPath = path.join(path.resolve(bundleDir), "release-manifest.json");
   if (!fs.existsSync(manifestPath)) {
@@ -515,6 +590,15 @@ export function verifyReleaseManifest(
   const parsed: unknown = JSON.parse(raw.toString("utf8"));
   const environment = isRecord(parsed) && typeof parsed.environment === "string" ? parsed.environment : undefined;
   const sourceSha = isRecord(parsed) && typeof parsed.sourceSha === "string" ? parsed.sourceSha : undefined;
+  if (
+    expectedEnvironment &&
+    environment !== undefined &&
+    environment.trim().toLowerCase() !== expectedEnvironment.toLowerCase()
+  ) {
+    throw new Error(
+      `Release manifest environment mismatch: expected "${expectedEnvironment}", got "${environment}"`,
+    );
+  }
   return {
     manifestPath,
     sha256,

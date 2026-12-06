@@ -1,30 +1,28 @@
-// spec/settlement/payment.md, "A destination requires the current account and wallet consent"; spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"; spec/settlement/bindingAuthority.md, "Payouts reopens with the current wallet authorization or finalized binding"; spec/frontend/walletConsent.md, "Replacing a saved wallet needs an explicit choice"; spec/frontend/walletConsent.md, "Posting names the expected account; a 401 asks to sign in again, and closing discards late replies"
+// spec/settlement/payment.md, "A destination requires the current account and wallet consent"; spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"; spec/settlement/bindingAuthority.md, "Payouts reopens with the current wallet authorization or finalized binding"; spec/frontend/walletConsent.md, "Replacing a saved wallet needs an explicit choice"; spec/frontend/walletConsent.md, "Posting names the expected account; a 401 asks to sign in again, and closing discards late replies"; spec/frontend/walletConsent.md, "Payouts offers Claim on a reserved vault award while its network has no confirmed wallet"; spec/frontend/walletConsent.md, "A claim connects one wallet of the award's family and never replaces a confirmed address"; spec/frontend/walletConsent.md, "A claim signs the binding only for the address confirmed on the award's network"
 import type { AccountPayment, AccountWallet, PaymentsAccount } from "@repo/settlement/client";
 import { chainFamily, isNetworkKey } from "@repo/settlement/kernels/networks";
 import { Button, Dialog, DialogContent, Status, type StatusProps, type WalletOption } from "@repo/ui";
 import { type Effect, Exit } from "effect";
 import { useRef, useState } from "react";
 import type { PageRuntime } from "../../app/runtime.vibe";
-import type { AccessLost } from "../../wallets/core/binding.vibe";
+import { claimOffered } from "../../../gen/frontend__walletConsent.ts";
+import { type AccessLost, walletChains } from "../../wallets/core/binding.vibe";
+import { Downloads } from "../account/WalletManagement.tsx";
 import { ConsentReview } from "./ConsentReview.tsx";
 import { useFeed } from "./feed.ts";
-import { authorize, type BindingView, type ConsentRuntime, type ConsentServices, closeConsent, consentRuntime, openConsent, reservedPayment, watchOffers } from "./payoutDesk.vibe";
+import { authorize, type BindingView, claimAward, claimRuntime, claimTarget, type ConsentRuntime, type ConsentServices, closeConsent, consentRuntime, openConsent, reservedPayment, watchOffers } from "./payoutDesk.vibe";
 
 export type PayoutConsentProps = {
-  /** The page's runtime, which knows the signed-in account. */
   runtime: PageRuntime;
-  /** The signed-in account's payouts. */
   account: PaymentsAccount;
-  /** The payout whose vault the consent binds. */
   payment: AccountPayment;
-  /** Shows how the account was lost: signed out or changed. */
   onAccessLost: (lost: AccessLost) => void;
   onRefresh: () => void;
 };
 
 const consentFailed = "Payout consent failed. Your award stays reserved.";
 
-type ConsentControlProps = PayoutConsentProps & { readonly claim: AccountWallet };
+type ConsentControlProps = PayoutConsentProps & { readonly claim: AccountWallet | undefined };
 
 const bindingPresentation = {
   pending: { tone: "Neutral", icon: "Clock", label: "Authorized · pending" },
@@ -33,11 +31,12 @@ const bindingPresentation = {
 } as const satisfies Record<NonNullable<AccountPayment["bindingStatus"]>, StatusProps["presentation"]>;
 
 function ConsentControl({ runtime, account, payment, claim, onAccessLost, onRefresh }: ConsentControlProps) {
-  const consent: ConsentRuntime = consentRuntime(runtime, account.githubUserId, claim);
+  const actor = account.githubUserId;
+  const consent: ConsentRuntime = claim ? consentRuntime(runtime, actor, claim) : claimRuntime(runtime, actor, payment.chain);
   const family = chainFamily(payment.chain);
   const offers = useFeed(consent, "offers", watchOffers).value ?? [];
   const wallets: WalletOption[] = offers.filter((offer) => offer.family === family && (family !== "solana" || offer.solanaBinding)).map((offer) => ({ id: String(offer.id), name: offer.name, icon: offer.icon }));
-  const reserved = reservedPayment(payment, claim);
+  const label = claim ? "Authorize payout wallet" : "Claim award";
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -72,14 +71,16 @@ function ConsentControl({ runtime, account, payment, claim, onAccessLost, onRefr
 
   const begin = () => {
     setOpen(true);
-    void settle(openConsent(reserved, account.githubUserId));
+    if (claim) void settle(openConsent(reservedPayment(payment, claim), actor));
   };
   const dismiss = () => {
     if (busy) return;
     setOpen(false);
     setProblem("");
     void consent.runPromiseExit(closeConsent());
+    if (!claim) onRefresh();
   };
+  const sign = (offer: number) => void settle(claim ? authorize(reservedPayment(payment, claim), actor, offer) : claimAward(payment, actor, offer));
 
   if (notice)
     return (
@@ -89,15 +90,15 @@ function ConsentControl({ runtime, account, payment, claim, onAccessLost, onRefr
     );
   return (
     <>
-      {wallets.length === 0 ? (
+      {claim && wallets.length === 0 ? (
         <Button asChild variant="secondary" size="sm">
-          <a href="/account#wallets" aria-label="Authorize payout wallet">
+          <a href="/account#wallets" aria-label={label}>
             Authorize
           </a>
         </Button>
       ) : (
-        <Button ref={triggerRef} variant="secondary" size="sm" aria-label="Authorize payout wallet" onClick={begin}>
-          Authorize
+        <Button ref={triggerRef} variant={claim ? "secondary" : "primary"} size="sm" aria-label={label} onClick={begin}>
+          {claim ? "Authorize" : "Claim"}
         </Button>
       )}
       <Dialog open={open} onOpenChange={(next) => (next ? undefined : dismiss())}>
@@ -110,11 +111,13 @@ function ConsentControl({ runtime, account, payment, claim, onAccessLost, onRefr
           <ConsentReview
             payout={payment}
             family={family}
-            claimAddress={claim.address}
+            claimAddress={claim ? claim.address : claimTarget(payment, account.wallets)}
+            claiming={!claim}
             wallets={wallets}
+            empty={<Downloads family={family} />}
             problem={problem}
             busy={busy}
-            onSign={(wallet) => void settle(authorize(reserved, account.githubUserId, Number(wallet.id)))}
+            onSign={(wallet) => sign(Number(wallet.id))}
             onCancel={dismiss}
           />
         </DialogContent>
@@ -123,11 +126,13 @@ function ConsentControl({ runtime, account, payment, claim, onAccessLost, onRefr
   );
 }
 
-/** Lets the payee sign the consent that binds their confirmed wallet to the vault holding a reserved award; the award stays reserved whatever happens here. */
 export function PayoutConsent(props: PayoutConsentProps) {
   const { account, payment } = props;
   const claim = account.wallets.find((wallet) => wallet.chain === payment.chain && wallet.authorized);
-  if (!claim || payment.vault === "" || payment.state !== "reserved" || !isNetworkKey(payment.network)) return null;
+  if (payment.vault === "" || payment.state !== "reserved" || !isNetworkKey(payment.network)) return null;
+  const held = account.wallets.map((wallet) => ({ chain: walletChains[wallet.chain], address: wallet.address, confirmed: wallet.authorized }));
+  if (claimOffered(walletChains[payment.chain], true, held)) return <ConsentControl key={`claim:${payment.chain}`} {...props} claim={undefined} />;
+  if (!claim) return null;
   if (payment.bindingStatus !== undefined) {
     return (
       <span className="flex flex-wrap items-center gap-2">

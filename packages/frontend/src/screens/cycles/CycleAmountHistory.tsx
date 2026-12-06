@@ -12,16 +12,14 @@ export const amountPhases: ReadonlyArray<readonly [string, AmountPhase]> = [
 ];
 
 export type CycleAmountHistoryProps = {
-  /** The record's amounts at each phase, in USDC micro-units, with the pool and review lines when recorded. */
   amounts: Readonly<Record<AmountPhase, string>> & { readonly lines?: CycleMoneyLines };
 };
 
-/** A USDC micro-unit amount, exactly. @throws {never} */
+/** @throws {never} */
 export function usdcText(minor: string): string {
   return formatRewardMinor(parseBaseUnits(minor) ?? 0n);
 }
 
-/** The suggested, approved and paid amounts of a cycle or a contributor row, each split into pool and review lines when recorded. */
 export function CycleAmountHistory({ amounts }: CycleAmountHistoryProps) {
   return (
     <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">

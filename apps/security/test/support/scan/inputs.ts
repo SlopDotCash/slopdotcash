@@ -9,6 +9,13 @@ export function scannerRepository(root: string, name: string, scan: string): Wor
   repository.write("package.json", `${JSON.stringify({ name: "vibestack", exports: { "./testing": "./vibestack/testing/index.ts" } })}\n`);
   repository.write("packages/platform/package.json", `${JSON.stringify({ name: "@repo/platform", exports: { "./git": "./src/git/index.ts" } })}\n`);
   repository.write("packages/platform/src/git/index.ts", "export const git = 1\n");
+  repository.write("apps/settlement/package.json", `${JSON.stringify({ name: "@repo/settlement", exports: { "./chain/*": "./src/chain/*.ts", "./chain/evm/*": "./src/other/*.ts", "./chain/evm/private/*": null, "./chain/evm/secret": null, "./multi/*": "./src/multi/*/*.ts" } })}\n`);
+  repository.write("apps/settlement/src/chain/evm/abi.ts", "export const abi = 1\n");
+  repository.write("apps/settlement/src/other/abi.ts", "export const abi = 1\n");
+  repository.write("apps/settlement/src/other/deep/abi.ts", "export const abi = 1\n");
+  repository.write("apps/settlement/src/other/private/secret.ts", "export const secret = 1\n");
+  repository.write("apps/settlement/src/other/secret.ts", "export const secret = 1\n");
+  repository.write("apps/settlement/src/multi/foo/foo.ts", "export const foo = 1\n");
   repository.write("spec/security/scanController.md", '# Controller\n\n```quint\nimport kernel.* from "./kernel"\n```\n');
   repository.write("spec/security/kernel.md", "# Kernel\n");
   repository.write("apps/security/src/programs/scan.vibe", scan);
@@ -16,6 +23,8 @@ export function scannerRepository(root: string, name: string, scan: string): Wor
   repository.write("apps/security/src/scanner/run/pass.test.vibe", "\n");
   repository.write("apps/security/src/scanner/run/README.md", "\n");
   repository.write("apps/points/src/unrelated.vibe", "\n");
+  repository.write("apps/points/src/side-effect.vibe", "\n");
+  repository.write("apps/points/src/dynamic.vibe", "\n");
   repository.git(["add", "-A"]);
   repository.commit("Scanner fixture");
   return repository;

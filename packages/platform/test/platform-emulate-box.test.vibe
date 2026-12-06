@@ -1,0 +1,504 @@
+module nodeSupport {
+  import { execFileSync } from "node:child_process"
+  import { createHash } from "node:crypto"
+  import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+  import { tmpdir } from "node:os"
+  import { join } from "node:path"
+  import { gunzipSync } from "node:zlib"
+
+  /** @throws {Error} */
+  export function makeBareRepo(): { readonly root: string; readonly repoName: string; readonly dispose: () => void } {
+    const root = mkdtempSync(join(tmpdir(), "slop-emulate-git-"))
+    const work = join(root, "work")
+    const bare = join(root, "demo.git")
+    const env = {
+      ...process.env,
+      GIT_AUTHOR_NAME: "Emulate",
+      GIT_AUTHOR_EMAIL: "emulate@slop.test",
+      GIT_COMMITTER_NAME: "Emulate",
+      GIT_COMMITTER_EMAIL: "emulate@slop.test",
+    }
+    execFileSync("git", ["init", "--bare", bare], { env, stdio: "ignore" })
+    execFileSync("git", ["init", work], { env, stdio: "ignore" })
+    writeFileSync(join(work, "README.md"), "# emulate\n")
+    execFileSync("git", ["-C", work, "add", "README.md"], { env, stdio: "ignore" })
+    execFileSync("git", ["-C", work, "commit", "-m", "initial"], { env, stdio: "ignore" })
+    execFileSync("git", ["-C", work, "push", bare, "HEAD:refs/heads/main"], { env, stdio: "ignore" })
+    rmSync(work, { recursive: true, force: true })
+    return { root, repoName: "demo.git", dispose: () => rmSync(root, { recursive: true, force: true }) }
+  }
+
+  /** @throws {never} */
+  export function pkceChallenge(verifier: string): string {
+    return createHash("sha256").update(verifier, "ascii").digest("base64url")
+  }
+
+  /** @throws {never} */
+  export function makeDpopJwt(nonce: string): string {
+    const header = Buffer.from(JSON.stringify({ typ: "dpop+jwt", alg: "ES256" })).toString("base64url")
+    const payload = Buffer.from(JSON.stringify({ nonce })).toString("base64url")
+    return `${header}.${payload}.sig`
+  }
+
+  /** @throws {Error} */
+  export function gunzipText(bytes: Uint8Array): string {
+    return gunzipSync(bytes).toString("utf8")
+  }
+
+  /** @throws {never} */
+  export function basicHeader(clientId: string, clientSecret: string): string {
+    return `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`
+  }
+
+  /** @throws {Error} */
+  export function parseJson(text: string): unknown {
+    return JSON.parse(text)
+  }
+
+  /** @throws {Error} */
+  export function queryParam(urlString: string, key: string): string {
+    return new URL(urlString).searchParams.get(key) ?? ""
+  }
+}
+
+import { basicHeader, gunzipText, makeBareRepo, makeDpopJwt, parseJson, pkceChallenge, queryParam } from nodeSupport
+import { assert, it } from "@effect/vitest"
+import { same } from "./support/checks.vibe"
+import { startWorker } from "../src/testing.ts"
+import {
+  atprotoDefaults,
+  startEmulatedBox,
+  tangledDefaults,
+} from "../src/testing/emulate/index.ts"
+
+const relayWorker = `export default {
+  async fetch(request) {
+    const { url, method = "GET", headers = {}, body } = await request.json();
+    const response = await fetch(url, { method, headers, body, redirect: "manual" });
+    const text = await response.text();
+    return Response.json({
+      status: response.status,
+      location: response.headers.get("location"),
+      body: text,
+    });
+  },
+};`
+
+async function jsonOf(response: Response): Promise<unknown> {
+  return JSON.parse(await response.text())
+}
+
+effect function getXMeWithBox(box: Awaited<ReturnType<typeof startEmulatedBox>>, namespace: string, token: string) {
+  provide box.nodeFetchLayer(namespace) {
+    const client = try HttpClient.HttpClient
+    return try client.execute(
+      HttpClientRequest.get("https://api.x.com/2/users/me", {
+        headers: { authorization: `Bearer ${token}` },
+      }),
+    )
+  }
+}
+
+it.effect(
+  'The emulated box routes GitHub, LLM providers, Cloudflare, and DeFi quotes through wrapped vibestack/emulate servers (spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority"; spec/slopbot/review.md, "Each call is recorded free, and only a Surplus spending denial blocks the route"; spec/fees/conversion.md, "Story: Sign only a reserved, inspected, same-wallet send"; spec/fees/buyback.md, "Story: Bridge the available share through one exact order at a time"; spec/operations/release.md, "The static site publishes last and a lost response is reconciled from the provider")',
+  () => effect {
+    const box = try acquireRelease(
+      promise(() => startEmulatedBox({ github: { webhookSecret: "box-webhook-secret" } })),
+      (started) => promise(() => started.stopAll()),
+    )
+
+    try Effect.try(() => {
+      box.fakes.github.world.addUser({ id: 583231, login: "octocat" })
+      box.fakes.github.world.addRepo({
+        id: 101,
+        owner: "octocat",
+        name: "hello-world",
+        files: { "README.md": "hello from raw" },
+      })
+    })
+    const ghToken = try Effect.try(() => box.fakes.github.tokens.user("octocat"))
+
+    box.fakes.providers.reply((call) => call.route === "surplus-anthropic", { text: "surplus ok" })
+    box.fakes.providers.reply((call) => call.route === "orbio", { text: "orbio ok" })
+    box.fakes.quotes.kyberswap.route({
+      chain: "base",
+      tokenIn: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      tokenOut: "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae",
+      amountIn: 1_000_000n,
+      amountOut: 2_500_000n,
+      routerAddress: "0x6131b5fae19ea4f9d964eac0408e4408b66337b5",
+    })
+    box.fakes.quotes.jupiter.quote({
+      inputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      outputMint: "So11111111111111111111111111111111111111112",
+      amount: 1_000_000n,
+      outAmount: 5_000_000n,
+    })
+    try Effect.try(() =>
+      box.fakes.quotes.dln.order({
+        family: "evm",
+        srcChainId: 8453n,
+        source: "0xef4fb24ad0916217251f553c0596f8edc630eb66",
+        salt: 7n,
+        nativeFee: 1000n,
+        giveToken: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+        giveAmount: 1_000_000n,
+        takeChainId: 1n,
+        takeToken: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+        takeAmount: 990_000n,
+        orderId: `0x${"ab".repeat(32)}`,
+      }),
+    )
+
+    const fetchBox = box.nodeFetch("suite-a")
+
+    const ghRepo = try promise(() =>
+      fetchBox("https://api.github.com/repos/octocat/hello-world", {
+        headers: { authorization: `Bearer ${ghToken}`, accept: "application/vnd.github+json" },
+      }),
+    )
+    const ghRaw = try promise(() => fetchBox("https://raw.githubusercontent.com/octocat/hello-world/main/README.md"))
+    const ghDelivery = try Effect.try(() => box.fakes.github.deliver("issues", { action: "opened" }))
+
+    const surplusRes = try promise(() =>
+      fetchBox("https://api.surplusintelligence.ai/anthropic/v1/messages", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": "si-test-key" },
+        body: JSON.stringify({ model: "gpt-6.1-sol", max_tokens: 32, messages: [{ role: "user", content: "ping" }] }),
+      }),
+    )
+    const orbioRes = try promise(() =>
+      fetchBox("https://api.orbio.so/api/v1/messages", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": "orbio-test-key" },
+        body: JSON.stringify({ model: "claude-sonnet", max_tokens: 32, messages: [{ role: "user", content: "ping" }] }),
+      }),
+    )
+
+    const cfDomains = try promise(() =>
+      fetchBox("https://api.cloudflare.com/client/v4/accounts/account-test/workers/domains/records", {
+        headers: { authorization: "Bearer cf-test-token" },
+      }),
+    )
+
+    const kyberRes = try promise(() =>
+      fetchBox(
+        "https://aggregator-api.kyberswap.com/base/api/v1/routes?tokenIn=0x833589fcd6edb6e08f4c7c32d4f71b54bda02913&tokenOut=0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae&amountIn=1000000",
+      ),
+    )
+    const jupRes = try promise(() =>
+      fetchBox(
+        "https://api.jup.ag/swap/v1/quote?inputMint=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v&outputMint=So11111111111111111111111111111111111111112&amount=1000000",
+      ),
+    )
+    const dlnRes = try promise(() =>
+      fetchBox(
+        "https://dln.debridge.finance/v1.0/dln/order/create-tx?srcChainId=8453&srcChainTokenIn=0x833589fcd6edb6e08f4c7c32d4f71b54bda02913&srcChainTokenInAmount=1000000&dstChainId=1&dstChainTokenOut=0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48&dstChainTokenOutAmount=auto&dstChainTokenOutRecipient=0x555ce236c0220695b68341bc48c68d52210cc35b&srcChainOrderAuthorityAddress=0x555ce236c0220695b68341bc48c68d52210cc35b&dstChainOrderAuthorityAddress=0x555ce236c0220695b68341bc48c68d52210cc35b&srcAllowedCancelBeneficiary=0x555ce236c0220695b68341bc48c68d52210cc35b",
+      ),
+    )
+
+    const repoBody = (try promise(() => jsonOf(ghRepo))) as { readonly full_name: string }
+    const rawText = try promise(() => ghRaw.text())
+    const surplusBody = (try promise(() => jsonOf(surplusRes))) as { readonly content: ReadonlyArray<{ readonly text: string }> }
+    const orbioBody = (try promise(() => jsonOf(orbioRes))) as { readonly content: ReadonlyArray<{ readonly text: string }> }
+    const cfBody = (try promise(() => jsonOf(cfDomains))) as { readonly success: boolean }
+    const kyberBody = (try promise(() => jsonOf(kyberRes))) as { readonly code: number }
+    const jupBody = (try promise(() => jsonOf(jupRes))) as { readonly outAmount: string }
+    const dlnBody = (try promise(() => jsonOf(dlnRes))) as { readonly orderId: string }
+
+    try Effect.try(() => box.assertNoUnexpectedOutbound())
+    try promise(() =>
+      box.assertNoCredentialLeak([
+        { name: "github-user-token", secret: ghToken, allowedHosts: ["api.github.com"], allowedServices: ["github"] },
+        { name: "surplus-key", secret: "si-test-key", allowedHosts: ["api.surplusintelligence.ai"], allowedServices: ["providers"] },
+        { name: "cloudflare-token", secret: "cf-test-token", allowedHosts: ["api.cloudflare.com"], allowedServices: ["cloudflare"] },
+      ]),
+    )
+
+    const ghLog = try promise(() => box.controls.github.requests({ namespace: "suite-a" }))
+    const bindings = box.envBindings()
+    try same(
+      {
+        repo: [ghRepo.status, repoBody.full_name, rawText, ghDelivery.headers.get("x-hub-signature-256")?.startsWith("sha256=")],
+        llms: [surplusRes.status, surplusBody.content[0]?.text, orbioRes.status, orbioBody.content[0]?.text],
+        cloudflare: [cfDomains.status, cfBody.success],
+        quotes: [kyberRes.status, kyberBody.code, jupRes.status, jupBody.outAmount, dlnRes.status, dlnBody.orderId.startsWith("0x")],
+        logged: ghLog.length >= 2,
+        envCount: Object.keys(bindings).length >= 19,
+      },
+      {
+        repo: [200, "octocat/hello-world", "hello from raw", true],
+        llms: [200, "surplus ok", 200, "orbio ok"],
+        cloudflare: [200, true],
+        quotes: [200, 0, 200, "5000000", 200, true],
+        logged: true,
+        envCount: true,
+      },
+    )
+  },
+)
+
+it.effect(
+  'The emulated box serves ATProto/Bluesky, Tangled/Wayback, X OAuth 2.0 PKCE, EVM/Solana RPCs, and git smart HTTP with namespace isolation and FaultArmory controls (spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/points/tangledAwards.md, "Story: Credit a merge on Charter\'s Tangled copy through a reviewed award"; spec/backend/xConnection.md, "The verified X ID is reserved forever to the first GitHub identity that links it"; spec/settlement/evmScan.md, "A run first authenticates the RPC chain, including for an empty page"; spec/settlement/solanaScan.md, "A fresh scan invocation verifies the selected endpoint\'s network"; spec/security/admission.md, "Acquisition binds one shallow fetch of the exact commit")',
+  () => effect {
+    const repoFixture = try acquireRelease(
+      Effect.try(() => makeBareRepo()),
+      (made) => sync(() => made.dispose()),
+    )
+    const box = try acquireRelease(
+      promise(() => startEmulatedBox({ gitRoot: repoFixture.root })),
+      (started) => promise(() => started.stopAll()),
+    )
+
+    const fetchA = box.nodeFetch("ns-a")
+    const fetchB = box.nodeFetch("ns-b")
+
+    const dohRes = try promise(() => fetchA("https://cloudflare-dns.com/dns-query?name=_atproto.alice.bsky.social&type=TXT"))
+    const plcRes = try promise(() => fetchA(`https://plc.directory/${atprotoDefaults.aliceDid}`))
+    const feedRes = try promise(() => fetchA("https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor=charter.slop.cash"))
+    const parChallenge = try promise(() =>
+      fetchA("https://bsky.social/oauth/par", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: "client_id=https://slop.cash/client-metadata.json",
+      }),
+    )
+    const authNonce = parChallenge.headers.get("dpop-nonce") ?? ""
+    const parOk = try promise(() =>
+      fetchA("https://bsky.social/oauth/par", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", dpop: makeDpopJwt(authNonce) },
+        body: "client_id=https://slop.cash/client-metadata.json",
+      }),
+    )
+    const tokenRes = try promise(() =>
+      fetchA("https://bsky.social/oauth/token", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", dpop: makeDpopJwt(authNonce) },
+        body: "grant_type=authorization_code&code=code-alice",
+      }),
+    )
+    const tokenReplay = try promise(() =>
+      fetchA("https://bsky.social/oauth/token", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", dpop: makeDpopJwt(authNonce) },
+        body: "grant_type=authorization_code&code=code-alice",
+      }),
+    )
+    const tokenBody = (try promise(() => jsonOf(tokenRes))) as { readonly access_token: string; readonly refresh_token: string }
+    const bobTokenRes = try promise(() =>
+      fetchB("https://bsky.social/oauth/token", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", dpop: makeDpopJwt(authNonce) },
+        body: "grant_type=authorization_code&code=code-bob",
+      }),
+    )
+    const bobTokenBody = (try promise(() => jsonOf(bobTokenRes))) as { readonly refresh_token: string }
+    const bobRefreshedRes = try promise(() =>
+      fetchB("https://bsky.social/oauth/token", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", dpop: makeDpopJwt(authNonce) },
+        body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(bobTokenBody.refresh_token)}`,
+      }),
+    )
+    const bobRefreshedBody = (try promise(() => jsonOf(bobRefreshedRes))) as { readonly sub: string }
+    const pdsNeedNonce = try promise(() =>
+      fetchA(`https://${atprotoDefaults.alicePdsHost}/xrpc/com.atproto.repo.createRecord`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `DPoP ${tokenBody.access_token}` },
+        body: JSON.stringify({ repo: atprotoDefaults.aliceDid, collection: "app.bsky.feed.post", record: { text: "hi" } }),
+      }),
+    )
+    const dataNonce = pdsNeedNonce.headers.get("dpop-nonce") ?? ""
+    const pdsCreated = try promise(() =>
+      fetchA(`https://${atprotoDefaults.alicePdsHost}/xrpc/com.atproto.repo.createRecord`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `DPoP ${tokenBody.access_token}`,
+          dpop: makeDpopJwt(dataNonce),
+        },
+        body: JSON.stringify({ repo: atprotoDefaults.aliceDid, collection: "app.bsky.feed.post", record: { text: "hi" } }),
+      }),
+    )
+    const pdsOtherRepo = try promise(() =>
+      fetchA(`https://${atprotoDefaults.alicePdsHost}/xrpc/com.atproto.repo.createRecord`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `DPoP ${tokenBody.access_token}`,
+          dpop: makeDpopJwt(dataNonce),
+        },
+        body: JSON.stringify({ repo: atprotoDefaults.bobDid, collection: "app.bsky.feed.post", record: { text: "hi" } }),
+      }),
+    )
+    const pdsOtherRepoBody = (try promise(() => jsonOf(pdsOtherRepo))) as { readonly error: string }
+
+    const ticketUri = `at://${tangledDefaults.repoDid}/org.tangled.track.ticket/1`
+    const tangledTicket = try promise(() =>
+      fetchA(`https://api.tangled.org/xrpc/org.tangled.track.getTicket?uri=${encodeURIComponent(ticketUri)}`),
+    )
+    const waybackTarget = `https://api.tangled.org/xrpc/org.tangled.track.getTicket?uri=${encodeURIComponent(ticketUri)}`
+    const waybackSave = try promise(() => fetchA(`https://web.archive.org/save/${waybackTarget}`, { method: "POST" }))
+    const waybackLocation = waybackSave.headers.get("location") ?? ""
+    const waybackReplay = try promise(() => fetchA(`https://web.archive.org${waybackLocation}`))
+    const waybackBytes = new Uint8Array(try promise(() => waybackReplay.arrayBuffer()))
+    const waybackHtml = try Effect.try(() => gunzipText(waybackBytes))
+
+    const verifier = "slop-pkce-verifier-0123456789abcdefghijklmnopqrstuvwxyz"
+    const challenge = pkceChallenge(verifier)
+    const xAuth = try promise(() =>
+      fetchA(
+        `https://x.com/i/oauth2/authorize?response_type=code&client_id=slop-x&redirect_uri=${encodeURIComponent("https://slop.cash/api/x/callback")}&state=st-1&code_challenge=${challenge}&code_challenge_method=S256`,
+      ),
+    )
+    const xCode = try Effect.try(() => queryParam(xAuth.headers.get("location") ?? "https://invalid.example", "code"))
+    const basic = basicHeader("slop-x", "slop-x-secret")
+    const xTokenRes = try promise(() =>
+      fetchA("https://api.x.com/2/oauth2/token", {
+        method: "POST",
+        headers: { authorization: basic, "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "authorization_code",
+          code: xCode,
+          redirect_uri: "https://slop.cash/api/x/callback",
+          code_verifier: verifier,
+        }).toString(),
+      }),
+    )
+    const xTokenBody = (try promise(() => jsonOf(xTokenRes))) as { readonly access_token: string }
+    const xReplay = try promise(() =>
+      fetchA("https://api.x.com/2/oauth2/token", {
+        method: "POST",
+        headers: { authorization: basic, "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "authorization_code",
+          code: xCode,
+          redirect_uri: "https://slop.cash/api/x/callback",
+          code_verifier: verifier,
+        }).toString(),
+      }),
+    )
+    const xMeRes = try promise(() =>
+      fetchA("https://api.x.com/2/users/me", {
+        headers: { authorization: `Bearer ${xTokenBody.access_token}` },
+      }),
+    )
+    const xMeBody = (try promise(() => jsonOf(xMeRes))) as { readonly data: { readonly id: string; readonly username: string } }
+
+    const baseRpc = try promise(() =>
+      fetchA("https://mainnet.base.org", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify([
+          { jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] },
+          { jsonrpc: "2.0", id: 2, method: "eth_call", params: [{ to: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", data: "0x313ce567" }, "latest"] },
+        ]),
+      }),
+    )
+    const baseRpcBody = (try promise(() => jsonOf(baseRpc))) as ReadonlyArray<{ readonly result: string }>
+    const robinhoodRpc = try promise(() =>
+      fetchA("https://rpc.mainnet.chain.robinhood.com", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }),
+      }),
+    )
+    const robinhoodBody = (try promise(() => jsonOf(robinhoodRpc))) as { readonly result: string }
+    const solanaRpc = try promise(() =>
+      fetchA("https://api.mainnet-beta.solana.com", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getGenesisHash", params: [] }),
+      }),
+    )
+    const solanaBody = (try promise(() => jsonOf(solanaRpc))) as { readonly result: string }
+
+    const gitRefs = try promise(() => fetchA(`${box.origins.gitHttp}/${repoFixture.repoName}/info/refs?service=git-upload-pack`))
+    const gitRefsText = try promise(() => gitRefs.text())
+    const gitMoved = try promise(() => fetchA(`${box.origins.gitHttp}/moved/${repoFixture.repoName}/info/refs?service=git-upload-pack`))
+
+    try promise(() => box.controls.atproto.armFault({ path: "/xrpc/*", status: 503, namespace: "ns-a" }))
+    const faultedA = try promise(() => fetchA("https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed"))
+    const cleanB = try promise(() => fetchB("https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed"))
+
+    try Effect.try(() => box.servers.xOAuth.seedUser({ id: "9900001", username: "ns_b_only", name: "Namespace B" }, "ns-b"))
+    const nsAUsers = Object.keys(try Effect.try(() => box.servers.xOAuth.getState("ns-a").users))
+    const nsBUsers = Object.keys(try Effect.try(() => box.servers.xOAuth.getState("ns-b").users))
+
+    const worker = try acquireRelease(
+      Effect.try(() => startWorker({ module: relayWorker, outbound: box.outboundHandler })),
+      (started) => promise(() => started.dispose()),
+    )
+    const viaWorker = try promise(() =>
+      worker.dispatchFetch("https://relay.test/", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          url: "https://mainnet.base.org",
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 7, method: "eth_chainId", params: [] }),
+        }),
+      }),
+    )
+    const viaWorkerBody = (try promise(() => viaWorker.json())) as { readonly status: number; readonly body: string }
+    const viaWorkerParsed = (try Effect.try(() => parseJson(viaWorkerBody.body))) as { readonly result: string }
+
+    try Effect.try(() => box.assertNoUnexpectedOutbound())
+
+    try same(
+      {
+        atproto: [dohRes.status, plcRes.status, feedRes.status, parChallenge.status, parOk.status, tokenRes.status, tokenReplay.status, bobRefreshedRes.status, bobRefreshedBody.sub, pdsNeedNonce.status, pdsCreated.status, pdsOtherRepo.status, pdsOtherRepoBody.error],
+        tangled: [tangledTicket.status, waybackSave.status, waybackReplay.status, waybackHtml.includes("org.tangled.track.getTicket")],
+        xOAuth: [xAuth.status, xTokenRes.status, xReplay.status, xMeRes.status, xMeBody.data.id, xMeBody.data.username],
+        rpc: [baseRpcBody[0]?.result, baseRpcBody[1]?.result.endsWith("06"), robinhoodBody.result, solanaBody.result],
+        git: [gitRefs.status, gitRefsText.includes("refs/heads/main"), gitMoved.status],
+        isolation: [faultedA.status, cleanB.status, nsAUsers.includes("9900001"), nsBUsers.includes("9900001")],
+        worker: [viaWorkerBody.status, viaWorkerParsed.result, worker.outboundErrors],
+      },
+      {
+        atproto: [200, 200, 200, 400, 201, 200, 400, 200, atprotoDefaults.bobDid, 401, 200, 401, "AuthenticationRequired"],
+        tangled: [200, 302, 200, true],
+        xOAuth: [302, 200, 400, 200, "4200001", "slop_builder"],
+        rpc: ["0x2105", true, "0x1237", "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"],
+        git: [200, true, 301],
+        isolation: [503, 200, false, true],
+        worker: [200, "0x2105", []],
+      },
+    )
+  },
+)
+
+it.effect(
+  'Unexpected outbound hosts are blocked with 599 and credential leaks across authorities fail assertNoCredentialLeak (spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority")',
+  () => effect {
+    const box = try acquireRelease(
+      promise(() => startEmulatedBox()),
+      (started) => promise(() => started.stopAll()),
+    )
+
+    const httpAnswer = try getXMeWithBox(box, "leak-test", "ghp_super_secret_leaked_token")
+    const rogueRes = try promise(() => box.nodeFetch("leak-test")("https://rogue.invalid/exfil"))
+
+    const unexpectedExit = try Effect.exit(Effect.try(() => box.assertNoUnexpectedOutbound()))
+    const leakExit = try Effect.exit(
+      Effect.tryPromise(() =>
+        box.assertNoCredentialLeak([
+          { name: "github-pat", secret: "ghp_super_secret_leaked_token", allowedHosts: ["api.github.com"], allowedServices: ["github"] },
+        ]),
+      ),
+    )
+
+    try promise(() => box.resetAll())
+    try Effect.try(() => box.assertNoUnexpectedOutbound())
+
+    const leakMessage = Exit.isFailure(leakExit) ? String(leakExit.cause) : ""
+    assert.strictEqual(httpAnswer.status, 401)
+    assert.strictEqual(rogueRes.status, 599)
+    assert.strictEqual(Exit.isFailure(unexpectedExit), true)
+    assert.strictEqual(Exit.isFailure(leakExit), true)
+    assert.strictEqual(leakMessage.includes("github-pat"), true)
+    assert.strictEqual(leakMessage.includes("ghp_super_secret_leaked_token"), false)
+  },
+)

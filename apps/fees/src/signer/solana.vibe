@@ -146,6 +146,7 @@ effect function dlnOrderPrepared(options: SolanaWalletOptions, wallet: string, i
   if (order.takeAmount !== intent.takeAmount || order.nonce !== intent.orderNonce) return try deny("facts", "DLN order differs from its quoted terms")
   const fee = try networkFee(messageOf(intent.raw, parsed))
   if (fee.fee === 0n) return try deny("facts", "Solana signature fee evidence is missing")
+  if (intent.nativeFee < fee.fee) return try deny("limits", "Solana DLN native fee does not cover the signature fee")
   if (intent.nativeFee > options.limits.perTransaction || intent.nativeFee > wideOf(transactionCeilingOf("Solana")))
     return try deny("limits", "Solana DLN native fee exceeds the transaction budget")
   const blockhashSlot = try blockhashAnchor(blockhashOf(intent.raw, parsed), fee.slot)

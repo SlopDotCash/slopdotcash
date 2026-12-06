@@ -27,7 +27,7 @@ interface Cached {
 schema CommitLinesNode { readonly __typename: string; readonly id: string; readonly oid: string; readonly additions: number; readonly deletions: number; readonly repository: { readonly id: string } }
 schema MoreCommitsNode { readonly id: string; readonly state: string; readonly mergedAt: string | null; readonly baseRefName: string; readonly baseRefOid: string; readonly headRefOid: string; readonly commits: OutcomeCommitConnection }
 schema ComparedAuthor { readonly type: string; readonly node_id: string; readonly login: string; readonly avatar_url: string; readonly html_url: string }
-schema ComparedCommit { readonly node_id: string; readonly sha: string; readonly parents: ReadonlyArray<{ readonly sha: string }>; readonly author: ComparedAuthor | null }
+schema ComparedCommit { readonly node_id: string; readonly sha: string; readonly parents: ReadonlyArray<{ readonly sha: string }>; readonly author: ComparedAuthor | null; readonly commit?: { readonly message?: string } }
 schema Comparison { readonly total_commits: number; readonly base_commit: { readonly sha: string }; readonly commits: ReadonlyArray<ComparedCommit> }
 
 export effect function mergedCommitAuthor(earlier: Actor | null, current: Actor | null) {
@@ -93,7 +93,18 @@ export function commitLineLoader<E = never, R = never>(recover?: RecoverStatisti
       for (const commit of pending.values()) {
         const known = memo?.lookup(repositoryNodeId, commit.id, commit.oid)
         if (known === undefined) continue
-        staged.set(commit.id, { repositoryNodeId, outcome: { oid: commit.oid, parentCount: commit.parentCount, author: commit.author, additions: known.additions, deletions: known.deletions } })
+        staged.set(commit.id, {
+          repositoryNodeId,
+          outcome: {
+            oid: commit.oid,
+            parentCount: commit.parentCount,
+            author: commit.author,
+            additions: known.additions,
+            deletions: known.deletions,
+            ...(commit.message === undefined ? {} : { message: commit.message }),
+            ...(commit.coAuthors === undefined ? {} : { coAuthors: commit.coAuthors }),
+          },
+        })
       }
       for (const batch of chunks([...pending.values()].filter((commit) => !staged.has(commit.id)), graphqlPageSize)) {
         const data = try statisticsBatch(batch.map((commit) => commit.id))
@@ -106,7 +117,15 @@ export function commitLineLoader<E = never, R = never>(recover?: RecoverStatisti
           if (!Number.isSafeInteger(node.additions) || node.additions < 0 || !Number.isSafeInteger(node.deletions) || node.deletions < 0) throw new MergedRecordInvalid({ message: "Commit line counts must be non-negative integers" })
           staged.set(expected.id, {
             repositoryNodeId,
-            outcome: { oid: expected.oid, parentCount: expected.parentCount, author: recoveredAuthors.has(expected.id) ? recoveredAuthors.get(expected.id) ?? null : expected.author, additions: node.additions, deletions: node.deletions },
+            outcome: {
+              oid: expected.oid,
+              parentCount: expected.parentCount,
+              author: recoveredAuthors.has(expected.id) ? recoveredAuthors.get(expected.id) ?? null : expected.author,
+              additions: node.additions,
+              deletions: node.deletions,
+              ...(expected.message === undefined ? {} : { message: expected.message }),
+              ...(expected.coAuthors === undefined ? {} : { coAuthors: expected.coAuthors }),
+            },
           })
           memo?.record([repositoryNodeId, expected.id, expected.oid, node.additions, node.deletions])
         }
@@ -140,6 +159,7 @@ effect function comparedCommits(outcome: MergedOutcome, repository: CompareTarge
       commit: {
         id: commit.node_id,
         oid: commit.sha,
+        ...(typeof commit.commit?.message === "string" ? { message: commit.commit.message } : {}),
         parents: { totalCount: commit.parents.length },
         author: { user: commit.author === null ? null : { __typename: commit.author.type, id: commit.author.node_id, login: commit.author.login, avatarUrl: commit.author.avatar_url, url: commit.author.html_url } },
       },

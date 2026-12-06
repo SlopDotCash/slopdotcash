@@ -1,5 +1,7 @@
 // spec/frontend/projectLinks.md, "The project page names each vault network once, with its asset only when every vault on it agrees, and shows the website and X account only when present"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { formatDateTime } from "../src/app/format.ts";
+import { paidCycle } from "../src/screens/cycles/fixtures.ts";
 import { at, named, shown, signIn, signOut, site } from "./support/ui/browser.ts";
 import type { Target } from "./support/ui/protocol.ts";
 
@@ -24,6 +26,8 @@ const settings = named("heading", "Settings", { level: 1 });
 const publish = named("button", "Publish changes");
 const closure = named("checkbox", "Slopbot may close Slop-skill PRs · authors can appeal");
 const readyLabel = named("checkbox", "Label pull requests that are ready to merge");
+const evaluationRuns = named("checkbox", "Accept evaluation runs · Slopbot labels them slopbot:evaluation");
+const seasons = named("checkbox", "Take part in seasons");
 const field = (label: string): Target => ({ label });
 const text = (value: string, exact = false): Target => ({ text: value, exact });
 const within = (outer: Target, inner: Target): Target => ({ ...inner, within: outer });
@@ -321,6 +325,23 @@ describe("Maintain a live project with current GitHub authority", () => {
     expect(parsed((await lastRevision(id))?.slopbot)).toMatchObject({ readyLabel: { enabled: false, approvals: 2, maxChangedLines: 400, maxChangedFiles: 20 } });
   });
 
+  // spec/points/seasons.md, "A project takes part in seasons only when its saved setting is exactly yes"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"
+  it("the seasons opt-in starts off and only the owner's yes is published", async () => {
+    await site.allow(refusedLoads);
+    const fullName = await repository(users.sam, "seasons");
+    const id = await createProject(users.sam, fullName, "Seasons");
+    await shown(seasons).toMatchObject({ checked: false });
+    await site.click(seasons);
+    await publishRevision(id, 2);
+    expect(parsed((await lastRevision(id))?.slopbot)).toMatchObject({ seasons: true });
+
+    await manage(id);
+    await shown(seasons).toMatchObject({ checked: true });
+    await site.click(seasons);
+    await publishRevision(id, 3);
+    expect((parsed((await lastRevision(id))?.slopbot) as { readonly seasons?: boolean } | null)?.seasons).toBeUndefined();
+  });
+
   // spec/backend/projects.md, "Automatic-closure consent changes only by an owner revision or an administrator exception"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"
   it("one Publish carries consent and headline as revision", async () => {
     await site.allow(refusedLoads);
@@ -359,6 +380,27 @@ describe("Maintain a live project with current GitHub authority", () => {
     await shown(publish).toMatchObject({ disabled: false });
     await publishRevision(id, 5);
     expect(await lastRevision(id)).toMatchObject({ headline: "A draft from the older revision." });
+  });
+
+  // spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/backend/evaluationOptIn.md, "The settings control shows only the saved Yes and saves the owner's choice"
+  it("the owner opts in to evaluation runs and out again,", async () => {
+    await site.allow(refusedLoads);
+    const fullName = await repository(users.sam, "evaluated");
+    const id = await createProject(users.sam, fullName, "Evaluated");
+    const accepts = async () => (parsed((await site.fetch("GET", `/api/v1/projects/${encodeURIComponent(id)}`)).body) as { readonly project: { readonly slopbot?: { readonly evaluationRuns?: boolean } } }).project.slopbot?.evaluationRuns;
+    await shown(evaluationRuns).toMatchObject({ checked: false });
+    expect(await accepts()).toBeUndefined();
+    await site.click(evaluationRuns);
+    await publishRevision(id, 2);
+    expect(parsed((await lastRevision(id))?.slopbot)).toMatchObject({ evaluationRuns: true });
+    expect(await accepts()).toBe(true);
+
+    await manage(id);
+    await shown(evaluationRuns).toMatchObject({ checked: true });
+    await site.click(evaluationRuns);
+    await publishRevision(id, 3);
+    expect(parsed((await lastRevision(id))?.slopbot)).toMatchObject({ evaluationRuns: false });
+    expect(await accepts()).toBe(false);
   });
 
   // spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"
@@ -441,7 +483,7 @@ describe("Maintain a live project with current GitHub authority", () => {
     const fullName = await repository(users.uma, "authority");
     const id = await createProject(users.uma, fullName, "Authority");
 
-    await site.githubFail(`/repos/${fullName}/collaborators/`, 503);
+    for (let attempt = 0; attempt < 3; attempt += 1) await site.githubFail(`/repos/${fullName}/collaborators/`, 503);
     await site.open(`/projects/${encodeURIComponent(id)}/manage`);
     await shown(text("Project access could not be checked. Retry.")).toMatchObject({ visible: true });
     await site.click(named("button", "Retry"));
@@ -772,12 +814,12 @@ async function fundingUnread() {
   await site.fail("GET", "/api/v1/pool-funding", 503, { error: "unavailable", message: "Pool funding is unavailable." });
 }
 
-async function proposeMonth(id: string, rows: ReadonlyArray<readonly [User, string]>) {
+async function proposeMonth(id: string, rows: ReadonlyArray<readonly [User, string]>, storedAt = new Date().toISOString()) {
   const period = awardPeriod();
   const cap = rows.reduce((sum, [, gross]) => sum + BigInt(gross), 0n).toString();
   await site.sql(
     "INSERT INTO monthly_reward_bases(project_id, period, manifest, manifest_sha256, source_snapshot_sha256, cap_base, recipient_count, created_at) SELECT id, ?, manifest, manifest_sha256, ?, ?, ?, ? FROM projects WHERE id = ?",
-    period, "f".repeat(64), cap, rows.length, new Date().toISOString(), id,
+    period, "f".repeat(64), cap, rows.length, storedAt, id,
   );
   for (const [index, [user, gross]] of rows.entries()) {
     await site.sql("INSERT INTO monthly_reward_base_rows(project_id, period, github_user_id, github_login, gross_base, source_digest) VALUES(?,?,?,?,?,?)", id, period, String(user.id), user.login, gross, String(index + 1).padStart(64, "a"));
@@ -837,6 +879,33 @@ describe("Edit the month's awards with public, noticed cuts", () => {
     await shown({ text: "View only", exact: true, within: viewed }).toMatchObject({ visible: true });
     await shown(named("button", `Save ${users.eli.login}`, { within: viewed })).toMatchObject({ count: 0 });
     expect((await writes(id)).filter((sent) => sent.actor === String(users.pia.id))).toEqual([]);
+  });
+
+  // spec/settlement/monthly.md, "A month with no complete ledger in its window is proposed late, with its cutoff 72 hours after the proposal is stored"; spec/frontend/projections.md, "The cycle page lists public cuts with distinct loading, error, empty and list states"
+  it("a month proposed late shows its own cutoff", async () => {
+    await site.allow(refusedLoads, "^404 GET /data/", "^console Failed to load resource: the server responded with a status of 404");
+    const fullName = await repository(users.tia, "late-month");
+    const id = await createProject(users.tia, fullName, "Late Month");
+    await monthlyPool(id, users.tia, { escrow: true, org: true });
+    const period = awardPeriod();
+    const following = new Date(Date.UTC(Number(period.slice(0, 4)), Number(period.slice(5)), 1)).toISOString().slice(0, 7);
+    await proposeMonth(id, [[users.pia, "3000000"], [users.eli, "2000000"]], `${following}-10T12:00:00.000Z`);
+    const record = { ...paidCycle, projectId: id, cycleId: period, state: "review", generatedAt: new Date().toISOString(), contributionWindow: { from: `${period}-01T00:00:00.000Z`, to: `${following}-01T00:00:00.000Z` }, reviewEndsAt: `${following}-15T00:00:00.000Z`, approvedAt: null, settledAt: null };
+    await site.serve("/data/cycles/index.json", 200, { schemaVersion: "1", generatedAt: record.generatedAt, cycles: [record] });
+
+    await site.open(`/cycles/${encodeURIComponent(id)}/${period}`);
+    const progress = field("Cycle progress");
+    await shown(progress).toMatchObject({ visible: true });
+    await shown(text("No cuts.", true)).toMatchObject({ visible: true });
+    const stages = (await site.read(progress)).text ?? "";
+    expect([stages.includes(formatDateTime(`${following}-13T12:00:00.000Z`)), stages.includes(formatDateTime(`${following}-04T00:00:00.000Z`))]).toEqual([true, false]);
+
+    const served = formatDateTime(`${following}-13T12:00:00.000Z`);
+    await site.clock(`${following}-13T11:59:54.000Z`);
+    await site.open(`/cycles/${encodeURIComponent(id)}/${period}`);
+    await shown({ text: `Closes ${served}`, within: progress }).toMatchObject({ visible: true });
+    await shown({ text: `Closed ${served}`, within: progress }).toMatchObject({ visible: true });
+    await site.clock(new Date().toISOString());
   });
 });
 

@@ -32,8 +32,10 @@ export function RoutePage({ runtime, route, frame }: { runtime: PageRuntime; rou
   const kind = route.kind === "Unknown" ? undefined : route.kind;
   if (kind === undefined) {
     const base = typeof location === "undefined" ? "https://slop.cash" : location.origin;
-    const extra = extraRouteOf(URL.parse(address, base)?.pathname ?? "/");
-    if (extra !== undefined) return <ExtraRoutePage route={extra} runtime={runtime} />;
+    const url = URL.parse(address, base);
+    const extra = extraRouteOf(url?.pathname ?? "/");
+    const cursor = url?.searchParams.get("before") ?? undefined;
+    if (extra !== undefined) return <ExtraRoutePage route={extra} runtime={runtime} burnLedgerCursor={cursor} />;
   }
   if (kind && !privatePage(pageOf(kind))) {
     const Page = pages[kind];

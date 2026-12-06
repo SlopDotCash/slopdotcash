@@ -56,7 +56,6 @@ export interface EditorProject {
   readonly name: string;
   readonly repository: string;
   readonly rewardAsset: (typeof Asset.Type) | undefined;
-  /** The whole manifest, republished with only its security bounty replaced. */
   readonly manifest: Raw;
   readonly existing: { readonly terms: ExistingTerms; readonly raw: Raw } | undefined;
 }
@@ -108,7 +107,7 @@ export const responseFields: ReadonlyArray<readonly [keyof ResponseTargets, stri
 const decodeManifest = Schema.decodeUnknownResult(ManifestFields);
 const decodeTerms = Schema.decodeUnknownResult(ExistingTerms);
 
-/** The current revision's manifest as the editor reads it, or undefined when it is not one. @throws {never} */
+/** @throws {never} */
 export function editorProjectOf(manifest: unknown): EditorProject | undefined {
   const fields = decodeManifest(manifest);
   if (!Result.isSuccess(fields) || typeof manifest !== "object" || manifest === null) return undefined;
@@ -193,7 +192,7 @@ export function initialForm(project: EditorProject): EditorForm {
   };
 }
 
-/** The asset the award is named in. @throws {never} */
+/** @throws {never} */
 export function amountCurrency(project: EditorProject, form: EditorForm): string {
   if (project.existing && !form.assetChanged) return project.existing.terms.amount.currency;
   const field = bountyAmountFields({ ...form.asset, mode: "monthly", monthlyAmount: "4" });
@@ -218,14 +217,14 @@ function proposedAmount(project: EditorProject, form: EditorForm): Proposed | un
   return { amount: { ...amount }, currency: amount.currency, decimals: amount.decimals, asset: { kind: amount.asset.kind, symbol: amount.asset.symbol }, grossMinor: amount.grossMinor };
 }
 
-/** The gross award and its researcher and Slop shares, or undefined while the amount or asset does not resolve. @throws {never} */
+/** @throws {never} */
 export function amountPreview(project: EditorProject, form: EditorForm): SharePreview | undefined {
   const proposed = proposedAmount(project, form);
   if (proposed === undefined) return undefined;
   return bountySharePreview({ currency: proposed.currency, decimals: proposed.decimals, ...(proposed.asset ? { asset: proposed.asset } : {}) }, proposed.grossMinor, form.amount, editorSplit(project));
 }
 
-/** The terms this form publishes, carrying every published field it does not edit. @throws {never} */
+/** @throws {never} */
 export function proposedProgram(project: EditorProject, form: EditorForm, actor: { readonly githubId: string; readonly githubLogin: string }): Raw {
   const existing = project.existing;
   const raw = existing?.raw ?? {};
@@ -267,7 +266,7 @@ export function proposedProgram(project: EditorProject, form: EditorForm, actor:
   };
 }
 
-/** Why these terms cannot be reviewed yet, or undefined. @throws {never} */
+/** @throws {never} */
 export function programProblem(project: EditorProject, form: EditorForm): string | undefined {
   const proposed = proposedAmount(project, form);
   if (proposed === undefined || amountPreview(project, form) === undefined) return "Check the award amount and asset.";
@@ -276,7 +275,7 @@ export function programProblem(project: EditorProject, form: EditorForm): string
   return typed.minor === "0" ? "Enter an award greater than zero." : undefined;
 }
 
-/** The GitHub logins of the project contacts named under the terms. @throws {never} */
+/** @throws {never} */
 export function contacts(project: EditorProject, actor: { readonly githubLogin: string }): ReadonlyArray<string> {
   return (project.existing?.terms.approvers.technical ?? [actor]).map((person) => person.githubLogin);
 }

@@ -18,13 +18,10 @@ export type SolanaBountyPaymentProps = Outcome & {
   network: string;
   phase: Phase;
   saved: Attempt;
-  /** Transactions the case already counts as finalized. */
   confirmed: readonly string[];
   wallets: readonly WalletOption[];
-  /** The connected payer wallet. */
   address?: string;
   busy: boolean;
-  /** The signature the payer typed, if any. */
   typed?: string;
   onConnect: (wallet: WalletOption) => void;
   onSend: () => void;
@@ -33,11 +30,7 @@ export type SolanaBountyPaymentProps = Outcome & {
   onRefresh: () => void;
 };
 
-/**
- * The payer's own Solana wallet sends the one prepared transaction of an approved award once. The attempt is saved
- * before the wallet opens; a signature is only a candidate the case verifies.
- * @model spec/frontend/solanaBountyPrompt.md
- */
+/** @model spec/frontend/solanaBountyPrompt.md */
 export function SolanaBountyPayment({ network, phase, saved, confirmed, wallets, address, busy, typed, error, stale, onConnect, onSend, onType, onCheck, onRefresh }: SolanaBountyPaymentProps) {
   const held = saved.identity !== "" || saved.hash !== "" || saved.candidate !== "";
   const kept = saved.candidate !== "" ? saved.candidate : saved.hash;
@@ -86,7 +79,6 @@ export type SolanaBountyPaymentSectionProps = {
   hold: PaymentHold;
 };
 
-/** The Solana payment form over the case's prepared plan, opened by the case's payment controls. */
 export function SolanaBountyPaymentSection({ runtime, record, opened, hold }: SolanaBountyPaymentSectionProps) {
   const { state } = useMachine(opened.runtime);
   const offers = useView(runtime, watchOffers) ?? [];

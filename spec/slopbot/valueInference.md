@@ -129,14 +129,18 @@ pure def checkedCurrent(r: Request, v: ValueInference): bool = r.check == Observ
 
 ### Admit at most three unresolved or non-free attempts for the same key
 
-The route orders Surplus Sonnet, Surplus Terra and Orbio Sonnet (PRD
-section 5, operator decision of 16 November 2026). A value record a
+The route orders Surplus Sol, Surplus Terra and Orbio Sonnet (PRD
+section 5, operator decision of 16 November 2026; the first step asked
+Surplus for Claude Sonnet 5.5 until the operator decision of 4 December
+2026). A value record a
 Surplus model published while it was on the route (Opus 5.5, Sonnet 5.5,
 Sol or Terra) keeps a recognized producer after the route changes; only an
 unknown producer, or one whose reported model differs from the requested
 one, is refused (operator decision, 5 December 2026: the 4 December route
 change made every Sonnet 5.5 record unreadable and stopped the collection).
-A missing credential
+A call that asked Surplus for Claude Sonnet 5.5 still reads as the first
+step, and a result it served keeps a recognized producer, so its retained
+result is published without another charge. A missing credential
 skips its route step. A failed provider advances to its successor. A
 recognized Surplus spending denial skips the remaining Surplus step, which
 shares the denied budget, and asks Orbio in the same attempt; the request

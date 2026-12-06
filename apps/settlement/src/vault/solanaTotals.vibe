@@ -102,5 +102,5 @@ export effect function readSolanaMonthPledges(deployment: SolanaDeployment, peri
     if (pledge.value.project !== project || pledge.value.period !== period) return try refuse("Month pledge identity mismatch")
     pledges.push({ period, amount: pledge.value.amount, open: pledge.value.open })
   }
-  return { openPledgedGross, pledges } satisfies ChainPledges
+  return { openPledgedGross, pledges, block: slotNumber(read.slot) } satisfies ChainPledges
 }

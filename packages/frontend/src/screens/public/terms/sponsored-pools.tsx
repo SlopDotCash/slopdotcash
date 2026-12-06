@@ -1,10 +1,14 @@
-// spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
+// spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/settlement/treasuryPools.md, "Story: Fund sponsored pools from the treasury under seven rules"
+import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
+import { treasuryTerms } from "@repo/settlement/kernels/treasuryReport";
 import { ExternalLink } from "@repo/ui";
 import type { TermsPage } from "./terms.ts";
 
+const usd = (micro: number) => `${formatBaseUnits({ value: BigInt(micro), decimals: 6 })} USD`;
+
 export const sponsoredPools: TermsPage = {
   title: "Sponsored pools",
-  stamp: "Terms set 18 November 2026. Status updated 2 December 2026.",
+  stamp: "Terms set 18 November 2026. Proposal updated 6 December 2026.",
   status: (
     <>
       <p>
@@ -147,6 +151,60 @@ export const sponsoredPools: TermsPage = {
           Withdrawing sponsored funds from the vault ends the sponsorship.
         </li>
       </ul>
+
+      <h2>Rules for treasury money</h2>
+      <p>
+        Proposed for the vote on 15 December 2026. The amounts are not final
+        until they are decided.
+      </p>
+      <ol>
+        <li>
+          At most {usd(treasuryTerms.monthlyBudgetMicro)} a month for{" "}
+          {treasuryTerms.programmeMonths} months,{" "}
+          {usd(treasuryTerms.programmeBudgetMicro)} in all.
+        </li>
+        <li>
+          No pool runs on treasury money alone. Each has an outside sponsor
+          matching it, the project's consent to licensing its tasks, or a
+          standing share for the treasury. A pool on an outside match needs
+          outsiders to put in at least what the treasury puts in each month.
+        </li>
+        <li>
+          Treasury money for a pool stops once {treasuryTerms.followOnMonths}{" "}
+          months in a row and the month itself bring less than{" "}
+          {usd(treasuryTerms.followOnMinimumMicro)} of outside money. A project
+          out of rotation gets nothing that month. Money from the project's
+          maintainers or the Slop Cash team is never outside money.
+        </li>
+        <li>
+          Projects run by the Slop Cash team are labelled and take at most a
+          quarter of the budget, {usd(treasuryTerms.teamBudgetMicro)}.
+        </li>
+        <li>
+          One report a month: every pool, what the treasury paid, what
+          outsiders paid, what was awarded and what was claimed.
+        </li>
+        <li>
+          After {treasuryTerms.programmeMonths} months the programme passes
+          only if outsiders paid at least{" "}
+          {treasuryTerms.outsidePerTreasuryDollar} USD for each treasury dollar
+          and at least {treasuryTerms.claimedPercent}% of awards were claimed.
+        </li>
+        <li>
+          The programme draws on the treasury only and never changes the
+          buyback rule.
+        </li>
+      </ol>
+      <p>
+        The pools, their months, the team label, the maintainers' and the
+        team's wallets and the treasury wallets are listed at <a href="/treasury-pools.json">slop.cash/treasury-pools.json</a>.
+        Anyone can rebuild a month's report from public data with{" "}
+        <code>pnpm cli treasury-report --month YYYY-MM</code> in the{" "}
+        <ExternalLink href="https://github.com/SlopDotCash/slopdotcash">
+          Slop Cash repository
+        </ExternalLink>
+        .
+      </p>
 
       <h2>What to know before entering</h2>
       <ul>

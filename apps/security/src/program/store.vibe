@@ -3,9 +3,9 @@ import { millisOf } from "@repo/platform/clock"
 import { RowMismatch, rows, sql } from "@repo/platform/d1"
 import { Roles } from "@repo/platform/roles"
 import type { Program } from "../../gen/security__program.ts"
-import { apply, initial } from "../../gen/security__program.effect.vibe"
+import { apply, canRecordEarlierProgram, earlierRecord, feeModeKept, initial } from "../../gen/security__program.effect.vibe"
 import { githubNumber } from "../privacy/reads.vibe"
-import { canonical, isFullAwardSplit, offerOf, platformProject, programStatus } from "./manifest.ts"
+import { canonical, isFullAwardSplit, offerOf, platformProject, programStatus, splitKindOf } from "./manifest.ts"
 import { signedIn } from "../sender.auth.vibe"
 
 schema RevisionRow { revision: number; manifest: string; actor_github_id: string | null; created_at: string }
@@ -39,13 +39,18 @@ export effect function programOf(projectId: string) {
     manifest = try parsedManifest(row.manifest)
     const bounty = member(manifest, "securityBounty")
     const changed = bounty !== undefined && canonical(bounty) !== canonical(terms)
+    const earlier = terms === undefined && bounty !== undefined && splitKindOf(member(bounty, "split")) !== "FeeOnTop"
     terms = bounty
     program = { ...program, projectRevision: row.revision }
-    if (!changed || programStatus(bounty) === "Unpublished") continue
+    if (earlier && canRecordEarlierProgram(program, earlierRecord)) program = try Effect.orDie(apply(program, { type: "recordEarlierProgram" }, signedIn(earlierRecord)))
+    if (!changed) continue
+    const offer = offerOf(bounty)
+    if (!feeModeKept(program, offer)) throw new RowMismatch({ text: "project revision securityBounty", issue: "changes whether the program charges the security fee on top" })
+    if (programStatus(bounty) === "Unpublished") continue
     const next = program.revision + 1
     const approved = projectId === platformProject && isFullAwardSplit(member(bounty, "split")) && row.actor_github_id !== null && (try roles.has(row.actor_github_id, "administrator"))
     const splitApprovals = approved && !program.splitApprovals.includes(next) ? [...program.splitApprovals, next] : program.splitApprovals
-    program = { ...program, splitApprovals, offer: offerOf(bounty), revision: next, publishedAt: millisOf(row.created_at), revisions: [...program.revisions, next] }
+    program = { ...program, splitApprovals, offer, revision: next, publishedAt: millisOf(row.created_at), revisions: [...program.revisions, next] }
   }
   return { program, terms, manifest } satisfies ProgramHistory
 }

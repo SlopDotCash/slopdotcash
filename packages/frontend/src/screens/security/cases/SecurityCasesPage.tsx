@@ -6,7 +6,6 @@ import type { PageProps } from "../../../app/pages.ts";
 import type { PaymentSlot } from "./CaseDetail.tsx";
 import { SecurityInbox } from "./SecurityInbox.tsx";
 
-/** `/security`: the signed-in viewer's private reports and cases. */
 export function SecurityCasesPage({ runtime, payment }: PageProps & { payment?: PaymentSlot }) {
   return (
     <main className={pageShellClass("md", "8", "py-12")}>

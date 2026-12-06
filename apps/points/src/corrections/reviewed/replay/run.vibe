@@ -18,7 +18,7 @@ import type { AssessmentAudit } from "../../../../gen/points__assessmentAudit.ts
 import { advanceAudit } from "../audit/cut.vibe"
 import { historicalClosedContextBindings, historicalEmptyLegacyClosureBindings } from "./bindings.vibe"
 import { historicalAssessmentTransport } from "./history.vibe"
-import { mergedHistoricalReplaySnapshot } from "./merged.vibe"
+import { type HistoricalClosedOutcomeRefused, mergedHistoricalReplaySnapshot } from "./merged.vibe"
 import type { ReplaySummary } from "./receipt.vibe"
 import { verifyOrdinaryArchive } from "./archiveProducer.vibe"
 import { archiveOrdinarySummary, isArchivedOrdinarySummary, matchesArchivedOrdinaryProof } from "./archivedOrdinary.ts"
@@ -29,6 +29,7 @@ import { type ReplayContext, projectHistoricalValueChanges, verifyHistoricalClos
 export type ReplayPhase = "trusted invocation" | AuditPhase | "historical replay input verification" | "historical value collection"
   | HistoricalCollectionPhase
   | "historical snapshot reconstruction" | "historical closed-review verification" | "historical value projection"
+  | `historical snapshot reconstruction (${HistoricalClosedOutcomeRefused["reason"]})`
   | "historical replay qualification" | "ordinary archive proof" | "private replay review staging"
 
 export type HistoryTransport = Layer.Layer<HttpClient.HttpClient, ReviewedRefused, HttpClient.HttpClient>
@@ -113,7 +114,7 @@ effect function replayed<E, R>(audited: AuditedScope, registryPath: string, valu
     evidenceToken: try actionsToken(),
   }, setPhase)
   setPhase("historical snapshot reconstruction")
-  const snapshot = try mergedHistoricalReplaySnapshot({
+  const snapshot = mergedHistoricalReplaySnapshot({
     collection: collected.collection,
     pin: context.pin,
     project,
@@ -122,7 +123,10 @@ effect function replayed<E, R>(audited: AuditedScope, registryPath: string, valu
     approved,
     emptyLegacyClosures: historicalEmptyLegacyClosureBindings(receipt),
     history: collected.collection.implementation?.history,
-  })
+  }) catch effect (error) => {
+    if (error._tag === "HistoricalClosedOutcomeRefused") setPhase(`historical snapshot reconstruction (${error.reason})`)
+    throw error
+  }
   const raw: unknown = parsedJson(JSON.stringify(snapshot))?.value
   setPhase("historical closed-review verification")
   const closedReviews = try verifyHistoricalClosedReviews(snapshot, receipt, audited.catalog)

@@ -8,10 +8,8 @@ const refused = fn(() => Promise.reject(new Error("Not allowed")));
 
 export const meta: ComponentMeta<AddressProps> = {
   args: { value, label: "Vault address" },
-  // The browser's refusal, which no type can supply.
   examples: { Refused: { onCopy: refused } },
   play: {
-    // spec/ui/copy.md, "Copying starts from ready and reports the browser's answer": the whole value is copied.
     Default: async ({ args, canvasElement }: Context) => {
       // spec/ui/controls.md, "An exact value scrolls rather than wraps, and the keyboard reaches it to scroll"
       await userEvent.tab();
@@ -19,8 +17,6 @@ export const meta: ComponentMeta<AddressProps> = {
       await userEvent.click(within(canvasElement).getByRole("button", { name: "Copy address" }));
       await expect(args.onCopy).toHaveBeenCalledWith(value);
     },
-    // spec/ui/copy.md, "Success settles back to ready; failure stays until the next attempt": the whole value stays
-    // visible beside the failure, to select by hand.
     Refused: async ({ canvasElement }: Context) => {
       const canvas = within(canvasElement);
       await userEvent.click(canvas.getByRole("button", { name: "Copy address" }));

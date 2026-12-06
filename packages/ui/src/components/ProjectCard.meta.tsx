@@ -6,7 +6,6 @@ import type { ProjectCardProps } from "./ProjectCard.tsx";
 const pixel = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
 
 export const meta: ComponentMeta<ProjectCardProps> = {
-  // The link the card becomes, which no type can supply.
   args: {
     children: <a href="#umia" />,
     name: "Umia Protocol",
@@ -32,8 +31,6 @@ export const meta: ComponentMeta<ProjectCardProps> = {
     },
   },
   play: {
-    // spec/ui/controls.md, "The keyboard reaches a row of links in the order shown, and one navigation tab at most is current":
-    // the whole card is one link, reached once and named by what it shows.
     Default: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
       const canvas = within(canvasElement);
       const [card, ...others] = canvas.getAllByRole("link");

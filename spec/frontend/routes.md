@@ -76,7 +76,10 @@ Log in (`/login`), Your payouts (`/earnings`), Inbox, Admin, Private vetting
 evidence and Security cases (`/security`). Fixed public pages are How it works,
 Fund a project (`/sponsors`), Cycle archive (`/cycles`), Contributors (`/points`), Add a project
 (`/projects/new`) and Requested repos (`/requested`) (development
-`src/lib/site-routes.ts` at `f3f2725e0`). The
+`src/lib/site-routes.ts` at `f3f2725e0`), alongside the shell-unknown public pages
+`/record`, `/receipts`, `/earnings-board`, `/deposit`, `/seasons`, `/proving-ground`,
+`/sponsor-programmes` (and `/sponsor-programmes/<id>`), `/recruiting`, and the
+terms pages. The
 two pay pages are titled "Submission fee" (`/fee/<owner>/<repo>/<number>`)
 and "Report deposit" (`/fee/report/<case>`), one page per pull request or
 report, and are never indexed and have no canonical (development

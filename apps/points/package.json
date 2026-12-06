@@ -20,7 +20,8 @@
       "types": "./.vibe/declarations/src/live.d.vibe.ts",
       "default": "./src/live.vibe"
     },
-    "./testing": "./test/support/published.ts"
+    "./testing": "./test/support/published.ts",
+    "./kernels/*": "./src/kernels/*.ts"
   },
   "scripts": {
     "build": "vite build",

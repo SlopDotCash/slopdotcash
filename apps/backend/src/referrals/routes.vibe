@@ -4,7 +4,7 @@ import { Refused, answerSubtree, answered, body, handle } from "@repo/platform/h
 import { Roles } from "@repo/platform/roles"
 import type { Refusal } from "@repo/platform/route"
 import { Conflict } from "@repo/platform/stored"
-import { type Choice, type Lookup, type ReferralPath, type ReferralRoute, Rejected, choice, destination, initial, linkRoute } from "../../gen/backend__referralCodes.effect.vibe"
+import { type Choice, type Lookup, type ReferralPath, type ReferralRoute, Rejected, choice, destination, initial, linkRoute, recordFor } from "../../gen/backend__referralCodes.effect.vibe"
 import { CodeFields, chooseCode } from "../client/referrals.vibe"
 import { getReferralByCode, postProjects, postReferralsCode } from "../client/refusals.vibe"
 import { lookupActor } from "../projects/github/lookup.vibe"
@@ -54,7 +54,7 @@ effect function chooseName(actor: string) {
     when ConstraintViolation: throw new Refused(lostRace);
     default: throw error;
   }
-  return { code: next.reservations[`$${name.key}`]?.text ?? name.text }
+  return { code: recordFor(next, name.key).text }
 }
 
 function pathOf(pathname: string): ReferralPath {

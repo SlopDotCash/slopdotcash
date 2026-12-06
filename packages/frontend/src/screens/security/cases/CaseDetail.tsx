@@ -34,29 +34,23 @@ import { type CasesRuntime, actOnCase, caseChanged, openCase, reloadCase, watchC
 
 export type Retried = "analyze" | "triage-appeal";
 
-/** The payment slot's hold on its last outcome: kept for the case across its reloads, cleared when another payment action starts. */
 export interface PaymentHold {
-  /** Reads the case again after a payment action changed it. */
   readonly changed: () => void;
   readonly notice: Presentation | null;
   readonly hold: (notice: Presentation | null) => void;
 }
 
-/** The payment controls of a case with a settlement: the wallet prompts and their checks, which reload the case when done. */
 export type PaymentSlot = (record: SecurityCase, hold: PaymentHold) => ReactNode;
 
 export type CaseDetailViewProps = {
   record: SecurityCase;
-  /** What the last action saved. */
   note: string | null;
-  /** Why the last refresh failed while this case stays shown. */
   refreshError: string | null;
   onReload: () => void;
   retrying: Retried | null;
   retryError: string | null;
   onRetry: (action: Retried) => void;
   onSend: (action: string, fields: Readonly<Record<string, unknown>>, key: string | null) => Promise<Sent>;
-  /** Called when a payment action of the case itself starts, so the payment slot's notice is cleared. */
   onPaymentStart?: () => void;
   payment?: ReactNode;
 };
@@ -298,7 +292,6 @@ function History({ record }: { record: SecurityCase }) {
   );
 }
 
-/** One private case as its current roles may read it: next step, receipt, award, payout, analysis, actions and history. */
 export function CaseDetailView({ record, note, refreshError, onReload, retrying, retryError, onRetry, onSend, onPaymentStart, payment }: CaseDetailViewProps) {
   const owner = record.view === "restricted";
   const response = ownerResponse(record);
@@ -378,13 +371,11 @@ export function CaseDetailView({ record, note, refreshError, onReload, retrying,
 
 export type CaseDetailProps = {
   runtime: CasesRuntime;
-  /** The signed-in viewer's GitHub user ID. */
   owner: string;
   caseId: string;
   payment?: PaymentSlot;
 };
 
-/** The selected case, read with the viewer's current case roles and mounted only in this account's navigation lifetime. */
 export function CaseDetail({ runtime, owner, caseId, payment }: CaseDetailProps) {
   useMounted(runtime, () => openCase(owner, caseId));
   const shown = useView(runtime, watchCase);

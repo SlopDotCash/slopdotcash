@@ -1,7 +1,7 @@
 // spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"
-import { Avatar, Button, cn } from "@repo/ui";
+import { Avatar, FileField } from "@repo/ui";
 import { Cause, Effect, Exit } from "effect";
-import { ImagePlus, X } from "lucide-react";
+import { ImagePlus } from "lucide-react";
 import { useState } from "react";
 import { projectImage } from "../../../../gen/frontend__presentation.ts";
 import { projectImageOf } from "./image.vibe";
@@ -22,7 +22,6 @@ function refusal(cause: Cause.Cause<unknown>): string {
   return typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" ? error.message : "The image could not be read.";
 }
 
-/** The project's own image, re-encoded in the browser as a small square; without one, the GitHub owner avatar. */
 export function ProjectImageField({ value, onChange, ownerLogin = "" }: ProjectImageFieldProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -35,30 +34,31 @@ export function ProjectImageField({ value, onChange, ownerLogin = "" }: ProjectI
     if (Exit.isSuccess(exit)) onChange(exit.value);
     else setError(refusal(exit.cause));
   };
+  const preview =
+    value !== "" ? (
+      <img src={value} alt="Project avatar preview" width={64} height={64} />
+    ) : ownerLogin ? (
+      <Avatar name={ownerLogin} src={projectImage(value, ownerAvatar(ownerLogin))} size="lg" className="size-full" />
+    ) : undefined;
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <label htmlFor="project-image" title="Project image" className={cn("flex size-16 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-dashed border-input bg-card *:size-full *:object-cover has-focus-visible:ring-2 has-focus-visible:ring-ring", busy && "cursor-progress opacity-60")}>
-        {value !== "" ? <img src={value} alt="Project avatar preview" width={64} height={64} /> : ownerLogin ? <Avatar name={ownerLogin} src={projectImage(value, ownerAvatar(ownerLogin))} size="lg" /> : <ImagePlus aria-hidden className="size-6! text-foreground" />}
-        <span className="sr-only">Project image (optional)</span>
-        <input
-          id="project-image"
-          aria-label="Project image (optional)"
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          className="sr-only"
-          disabled={busy}
-          onChange={(event) => {
-            const file = event.currentTarget.files?.[0];
-            event.currentTarget.value = "";
-            if (file) void choose(file);
-          }}
-        />
-      </label>
-      {value !== "" ? (
-        <Button variant="ghost" size="icon" title="Remove image" aria-label="Remove image" disabled={busy} onClick={() => onChange("")}>
-          <X aria-hidden className="size-4" />
-        </Button>
-      ) : null}
+    <div className="flex flex-col gap-2">
+      <FileField
+        id="project-image"
+        aria-label="Project image (optional)"
+        accept="image/png,image/jpeg,image/webp"
+        chooseLabel={value !== "" ? "Replace image" : "Project image"}
+        icon={<ImagePlus aria-hidden className="size-4" />}
+        preview={preview}
+        file={value !== "" ? "Custom image" : undefined}
+        removeLabel="Remove image"
+        loading={busy}
+        invalid={error !== ""}
+        onFiles={(files) => {
+          const file = files[0];
+          if (file) void choose(file);
+        }}
+        onRemove={() => onChange("")}
+      />
       {busy ? <p role="status">Preparing image…</p> : null}
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
     </div>

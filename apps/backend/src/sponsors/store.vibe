@@ -1,0 +1,364 @@
+// spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"; spec/backend/sponsorProgrammes.md, "The project owner can never withdraw or redirect a sponsor's balance"; spec/backend/sponsorProgrammes.md, "Only an out-of-rotation project unlocks a sponsor reallocation or refund intent"
+import { isoAt } from "@repo/platform/clock"
+import { randomId } from "@repo/platform/crypto"
+import { D1, first, rows, sql } from "@repo/platform/d1"
+import { sponsorFeeBasisPoints } from "../../gen/backend__sponsorProgrammes.effect.vibe"
+import {
+  SponsorAsset,
+  type SponsorBalanceIntent,
+  SponsorIntentKind,
+  SponsorIntentStatus,
+  SponsorNetwork,
+  type SponsorProgrammeReceipt,
+  type SponsorProgrammeSummary,
+  SponsorReceiptKind,
+} from "../client/sponsors.vibe"
+import { type BacklogCountRow, type BacklogProjectManifest, backlogState } from "../projects/backlogRule.ts"
+import { storedProject } from "../projects/owner/records.vibe"
+import { addMinor, availableMinor, parseNonNegativeMinor, statusFromMinor } from "./amounts.ts"
+
+schema ProgrammeRow {
+  readonly id: string
+  readonly project_id: string
+  readonly sponsor_github_id: string
+  readonly sponsor_login: string
+  readonly sponsor_name: string
+  readonly sponsor_website: string | null
+  readonly start_month: string
+  readonly months: number
+  readonly monthly_budget_minor: string
+  readonly asset: SponsorAsset
+  readonly network: SponsorNetwork
+  readonly rules_url: string
+  readonly rules_sha256: string
+  readonly terms_version: string
+  readonly terms_sha256: string
+  readonly terms_accepted_at: string
+  readonly fee_basis_points: number
+  readonly deposited_minor: string
+  readonly spent_minor: string
+  readonly reallocated_minor: string
+  readonly refunded_minor: string
+  readonly out_of_rotation: number
+  readonly created_at: string
+  readonly updated_at: string
+}
+
+schema IntentRow {
+  readonly id: string
+  readonly programme_id: string
+  readonly kind: SponsorIntentKind
+  readonly amount_minor: string
+  readonly target_project_id: string | null
+  readonly status: SponsorIntentStatus
+  readonly note: string
+  readonly created_by: string
+  readonly created_at: string
+  readonly resolved_at: string | null
+}
+
+schema ReceiptRow {
+  readonly id: string
+  readonly programme_id: string
+  readonly kind: SponsorReceiptKind
+  readonly month: string | null
+  readonly amount_minor: string
+  readonly target_project_id: string | null
+  readonly tx_hash: string | null
+  readonly note: string
+  readonly recorded_at: string
+}
+
+schema OwnerMatchRow { readonly found: number }
+
+schema MergeCountRow {
+  readonly observed_at: string
+  readonly waiting_outside: number | null
+  readonly last_merged_at: string | null
+}
+
+const programmeColumns = sql`id, project_id, sponsor_github_id, sponsor_login, sponsor_name, sponsor_website, start_month, months, monthly_budget_minor, asset, network, rules_url, rules_sha256, terms_version, terms_sha256, terms_accepted_at, fee_basis_points, deposited_minor, spent_minor, reallocated_minor, refunded_minor, out_of_rotation, created_at, updated_at`
+const intentColumns = sql`id, programme_id, kind, amount_minor, target_project_id, status, note, created_by, created_at, resolved_at`
+const receiptColumns = sql`id, programme_id, kind, month, amount_minor, target_project_id, tx_hash, note, recorded_at`
+
+export function availableMinorOf(row: Pick<ProgrammeRow, "deposited_minor" | "spent_minor" | "reallocated_minor" | "refunded_minor">): bigint {
+  return availableMinor(row.deposited_minor, row.spent_minor, row.reallocated_minor, row.refunded_minor)
+}
+
+export function summaryOfRow(row: ProgrammeRow): SponsorProgrammeSummary {
+  const available = availableMinorOf(row)
+  return {
+    id: row.id,
+    projectId: row.project_id,
+    sponsorGithubId: row.sponsor_github_id,
+    sponsorLogin: row.sponsor_login,
+    sponsorName: row.sponsor_name,
+    sponsorWebsite: row.sponsor_website,
+    startMonth: row.start_month,
+    months: row.months,
+    monthlyBudgetMinor: row.monthly_budget_minor,
+    asset: row.asset,
+    network: row.network,
+    rulesUrl: row.rules_url,
+    rulesSha256: row.rules_sha256,
+    termsVersion: row.terms_version,
+    termsSha256: row.terms_sha256,
+    feeBasisPoints: row.fee_basis_points,
+    depositedMinor: row.deposited_minor,
+    spentMinor: row.spent_minor,
+    reallocatedMinor: row.reallocated_minor,
+    refundedMinor: row.refunded_minor,
+    availableMinor: available.toString(),
+    outOfRotation: row.out_of_rotation === 1,
+    status: statusFromMinor(row.spent_minor, row.reallocated_minor, row.refunded_minor, available),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+}
+
+export function intentOfRow(row: IntentRow): SponsorBalanceIntent {
+  return {
+    id: row.id,
+    programmeId: row.programme_id,
+    kind: row.kind,
+    amountMinor: row.amount_minor,
+    targetProjectId: row.target_project_id,
+    status: row.status,
+    note: row.note,
+    createdAt: row.created_at,
+    resolvedAt: row.resolved_at,
+  }
+}
+
+export function receiptOfRow(row: ReceiptRow): SponsorProgrammeReceipt {
+  return {
+    id: row.id,
+    programmeId: row.programme_id,
+    kind: row.kind,
+    month: row.month,
+    amountMinor: row.amount_minor,
+    targetProjectId: row.target_project_id,
+    txHash: row.tx_hash,
+    note: row.note,
+    recordedAt: row.recorded_at,
+  }
+}
+
+export effect function isProjectOwner(projectId: string, githubId: string) {
+  const matched = try first(
+    OwnerMatchRow,
+    sql`SELECT 1 AS found FROM projects p
+      LEFT JOIN project_applications a ON a.id = p.source_application_id
+      LEFT JOIN project_revisions r ON r.project_id = p.id AND r.revision = 1
+      WHERE p.id = ${projectId}
+        AND (
+          a.applicant_github_id = ${githubId}
+          OR (p.source_application_id IS NULL AND r.actor_github_id = ${githubId})
+          OR json_extract(p.manifest, '$.steward.github.actorId') = ${githubId}
+        )
+      LIMIT 1`,
+  )
+  return matched !== undefined
+}
+
+export effect function liveOutOfRotation(projectId: string, nowMs: number) {
+  const loaded = try storedProject(projectId)
+  if (loaded === undefined) return false
+  const found = try rows(
+    MergeCountRow,
+    sql`SELECT observed_at, waiting_outside, last_merged_at FROM repository_merge_activity WHERE project_id = ${projectId} AND observed_at IS NOT NULL`,
+  )
+  const counts: BacklogCountRow[] = found.map((row) => ({
+    observedAt: row.observed_at,
+    waitingOutside: row.waiting_outside,
+    lastMergedAt: row.last_merged_at,
+  }))
+  const computed = try Effect.orDie(Effect.try(() => backlogState(loaded.manifest as BacklogProjectManifest, counts, nowMs)))
+  return computed.outOfRotation
+}
+
+export effect function syncRotationState(row: ProgrammeRow, nowMs: number) {
+  const out = try liveOutOfRotation(row.project_id, nowMs)
+  const wanted = out ? 1 : 0
+  if (wanted === row.out_of_rotation) return row
+  const at = try isoAt(nowMs)
+  const db = try D1
+  if (out) {
+    const receiptId = `rcpt-${try randomId()}`
+    try db.batch([
+      sql`UPDATE sponsor_programmes SET out_of_rotation = 1, updated_at = ${at} WHERE id = ${row.id}`,
+      sql`INSERT INTO sponsor_programme_receipts (id, programme_id, kind, month, amount_minor, target_project_id, tx_hash, note, recorded_at)
+        VALUES (${receiptId}, ${row.id}, 'out_of_rotation', NULL, '0', NULL, NULL, 'Project fell out of rotation under the backlog rule.', ${at})`,
+    ])
+  } else {
+    try db.run(sql`UPDATE sponsor_programmes SET out_of_rotation = 0, updated_at = ${at} WHERE id = ${row.id}`)
+  }
+  const refreshed = try first(ProgrammeRow, sql`SELECT ${programmeColumns} FROM sponsor_programmes WHERE id = ${row.id}`)
+  return refreshed ?? row
+}
+
+export effect function listProgrammes(projectId: string | undefined, nowMs: number) {
+  const found = projectId === undefined
+    ? try rows(ProgrammeRow, sql`SELECT ${programmeColumns} FROM sponsor_programmes ORDER BY created_at DESC, id ASC LIMIT 100`)
+    : try rows(ProgrammeRow, sql`SELECT ${programmeColumns} FROM sponsor_programmes WHERE project_id = ${projectId} ORDER BY created_at DESC, id ASC LIMIT 100`)
+  const summaries: SponsorProgrammeSummary[] = []
+  for (const row of found) {
+    const synced = try syncRotationState(row, nowMs)
+    summaries.push(summaryOfRow(synced))
+  }
+  return summaries
+}
+
+export effect function loadProgrammeRow(programmeId: string, nowMs: number) {
+  const row = try first(ProgrammeRow, sql`SELECT ${programmeColumns} FROM sponsor_programmes WHERE id = ${programmeId}`)
+  if (row === undefined) return undefined
+  return try syncRotationState(row, nowMs)
+}
+
+export effect function listReceipts(programmeId: string) {
+  return (try rows(ReceiptRow, sql`SELECT ${receiptColumns} FROM sponsor_programme_receipts WHERE programme_id = ${programmeId} ORDER BY recorded_at ASC, id ASC LIMIT 500`)).map(receiptOfRow)
+}
+
+export effect function listIntents(programmeId: string) {
+  return (try rows(IntentRow, sql`SELECT ${intentColumns} FROM sponsor_balance_intents WHERE programme_id = ${programmeId} ORDER BY created_at DESC, id DESC LIMIT 100`)).map(intentOfRow)
+}
+
+export effect function pendingIntentOf(programmeId: string) {
+  return try first(IntentRow, sql`SELECT ${intentColumns} FROM sponsor_balance_intents WHERE programme_id = ${programmeId} AND status = 'pending' LIMIT 1`)
+}
+
+export interface NewProgramme {
+  readonly id: string
+  readonly projectId: string
+  readonly sponsorGithubId: string
+  readonly sponsorLogin: string
+  readonly sponsorName: string
+  readonly sponsorWebsite: string | null
+  readonly startMonth: string
+  readonly months: number
+  readonly monthlyBudgetMinor: string
+  readonly asset: SponsorAsset
+  readonly network: SponsorNetwork
+  readonly rulesUrl: string
+  readonly rulesSha256: string
+  readonly termsVersion: string
+  readonly termsSha256: string
+}
+
+export effect function insertProgramme(input: NewProgramme, nowMs: number) {
+  const at = try isoAt(nowMs)
+  const receiptId = `rcpt-${try randomId()}`
+  const db = try D1
+  try db.batch([
+    sql`INSERT INTO sponsor_programmes (
+      id, project_id, sponsor_github_id, sponsor_login, sponsor_name, sponsor_website,
+      start_month, months, monthly_budget_minor, asset, network,
+      rules_url, rules_sha256, terms_version, terms_sha256, terms_accepted_at,
+      fee_basis_points, deposited_minor, spent_minor, reallocated_minor, refunded_minor,
+      out_of_rotation, created_at, updated_at
+    ) VALUES (
+      ${input.id}, ${input.projectId}, ${input.sponsorGithubId}, ${input.sponsorLogin}, ${input.sponsorName}, ${input.sponsorWebsite},
+      ${input.startMonth}, ${input.months}, ${input.monthlyBudgetMinor}, ${input.asset}, ${input.network},
+      ${input.rulesUrl}, ${input.rulesSha256}, ${input.termsVersion}, ${input.termsSha256}, ${at},
+      ${sponsorFeeBasisPoints}, '0', '0', '0', '0',
+      0, ${at}, ${at}
+    )`,
+    sql`INSERT INTO sponsor_programme_receipts (id, programme_id, kind, month, amount_minor, target_project_id, tx_hash, note, recorded_at)
+      VALUES (${receiptId}, ${input.id}, 'terms_signed', ${input.startMonth}, '0', NULL, NULL, ${`Accepted ${input.termsVersion} (${input.termsSha256.slice(0, 12)})`}, ${at})`,
+  ])
+  const created = try first(ProgrammeRow, sql`SELECT ${programmeColumns} FROM sponsor_programmes WHERE id = ${input.id}`)
+  return created === undefined ? undefined : summaryOfRow(created)
+}
+
+export interface NewDeposit {
+  readonly programmeId: string
+  readonly amountMinor: bigint
+  readonly month: string | null
+  readonly txHash: string | null
+  readonly note: string
+}
+
+export effect function applyDeposit(row: ProgrammeRow, input: NewDeposit, nowMs: number) {
+  const at = try isoAt(nowMs)
+  const nextDeposited = addMinor(row.deposited_minor, input.amountMinor)
+  const updated = try first(
+    ProgrammeRow,
+    sql`UPDATE sponsor_programmes SET deposited_minor = ${nextDeposited}, updated_at = ${at} WHERE id = ${row.id} AND deposited_minor = ${row.deposited_minor} RETURNING ${programmeColumns}`,
+  )
+  if (updated === undefined) return undefined
+  const receiptId = `rcpt-${try randomId()}`
+  const receipt = try first(
+    ReceiptRow,
+    sql`INSERT INTO sponsor_programme_receipts (id, programme_id, kind, month, amount_minor, target_project_id, tx_hash, note, recorded_at)
+      VALUES (${receiptId}, ${row.id}, 'deposit', ${input.month}, ${input.amountMinor.toString()}, NULL, ${input.txHash}, ${input.note}, ${at})
+      RETURNING ${receiptColumns}`,
+  )
+  return receipt === undefined ? undefined : { programme: summaryOfRow(updated), receipt: receiptOfRow(receipt) }
+}
+
+export interface NewIntent {
+  readonly programmeId: string
+  readonly kind: SponsorIntentKind
+  readonly amountMinor: bigint
+  readonly targetProjectId: string | null
+  readonly note: string
+  readonly createdBy: string
+}
+
+export effect function insertIntent(input: NewIntent, nowMs: number) {
+  const at = try isoAt(nowMs)
+  const intentId = `int-${try randomId()}`
+  const receiptId = `rcpt-${try randomId()}`
+  const receiptKind: SponsorReceiptKind = input.kind === "reallocate" ? "reallocation_intent" : "refund_intent"
+  const db = try D1
+  try db.batch([
+    sql`INSERT INTO sponsor_balance_intents (id, programme_id, kind, amount_minor, target_project_id, status, note, created_by, created_at, resolved_at)
+      VALUES (${intentId}, ${input.programmeId}, ${input.kind}, ${input.amountMinor.toString()}, ${input.targetProjectId}, 'pending', ${input.note}, ${input.createdBy}, ${at}, NULL)`,
+    sql`INSERT INTO sponsor_programme_receipts (id, programme_id, kind, month, amount_minor, target_project_id, tx_hash, note, recorded_at)
+      VALUES (${receiptId}, ${input.programmeId}, ${receiptKind}, NULL, ${input.amountMinor.toString()}, ${input.targetProjectId}, NULL, ${input.note}, ${at})`,
+  ])
+  const updated = try first(ProgrammeRow, sql`SELECT ${programmeColumns} FROM sponsor_programmes WHERE id = ${input.programmeId}`)
+  const intent = try first(IntentRow, sql`SELECT ${intentColumns} FROM sponsor_balance_intents WHERE id = ${intentId}`)
+  const receipt = try first(ReceiptRow, sql`SELECT ${receiptColumns} FROM sponsor_programme_receipts WHERE id = ${receiptId}`)
+  return updated === undefined || intent === undefined || receipt === undefined
+    ? undefined
+    : { programme: summaryOfRow(updated), intent: intentOfRow(intent), receipt: receiptOfRow(receipt) }
+}
+
+export effect function cancelPendingIntent(programmeId: string, intentId: string, nowMs: number) {
+  const at = try isoAt(nowMs)
+  const updatedIntent = try first(
+    IntentRow,
+    sql`UPDATE sponsor_balance_intents SET status = 'cancelled', resolved_at = ${at} WHERE id = ${intentId} AND programme_id = ${programmeId} AND status = 'pending' RETURNING ${intentColumns}`,
+  )
+  if (updatedIntent === undefined) return undefined
+  const programme = try first(ProgrammeRow, sql`SELECT ${programmeColumns} FROM sponsor_programmes WHERE id = ${programmeId}`)
+  return programme === undefined ? undefined : { programme: summaryOfRow(programme), intent: intentOfRow(updatedIntent), receipt: null }
+}
+
+export effect function executePendingIntent(row: ProgrammeRow, intent: IntentRow, nowMs: number) {
+  const amount = parseNonNegativeMinor(intent.amount_minor)
+  const available = availableMinorOf(row)
+  if (amount <= 0n || amount > available) return undefined
+  const at = try isoAt(nowMs)
+  const resolved = try first(
+    IntentRow,
+    sql`UPDATE sponsor_balance_intents SET status = 'executed', resolved_at = ${at} WHERE id = ${intent.id} AND programme_id = ${row.id} AND status = 'pending' RETURNING ${intentColumns}`,
+  )
+  if (resolved === undefined) return undefined
+  const receiptId = `rcpt-${try randomId()}`
+  const receiptKind: SponsorReceiptKind = intent.kind === "reallocate" ? "reallocation_executed" : "refund_executed"
+  const nextReallocated = intent.kind === "reallocate" ? addMinor(row.reallocated_minor, amount) : row.reallocated_minor
+  const nextRefunded = intent.kind === "refund" ? addMinor(row.refunded_minor, amount) : row.refunded_minor
+  const db = try D1
+  try db.batch([
+    sql`UPDATE sponsor_programmes SET reallocated_minor = ${nextReallocated}, refunded_minor = ${nextRefunded}, updated_at = ${at} WHERE id = ${row.id}`,
+    sql`INSERT INTO sponsor_programme_receipts (id, programme_id, kind, month, amount_minor, target_project_id, tx_hash, note, recorded_at)
+      VALUES (${receiptId}, ${row.id}, ${receiptKind}, NULL, ${intent.amount_minor}, ${intent.target_project_id}, NULL, ${intent.note}, ${at})`,
+  ])
+  const updated = try first(ProgrammeRow, sql`SELECT ${programmeColumns} FROM sponsor_programmes WHERE id = ${row.id}`)
+  const receipt = try first(ReceiptRow, sql`SELECT ${receiptColumns} FROM sponsor_programme_receipts WHERE id = ${receiptId}`)
+  return updated === undefined || receipt === undefined
+    ? undefined
+    : { programme: summaryOfRow(updated), intent: intentOfRow(resolved), receipt: receiptOfRow(receipt) }
+}

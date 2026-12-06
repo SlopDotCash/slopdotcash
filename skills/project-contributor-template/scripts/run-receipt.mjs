@@ -48,7 +48,10 @@ const MAX_REPORT_BYTES = 32 * 1024 * 1024;
 const MAX_TRAJECTORY_BYTES = 8 * 1024 * 1024;
 const MAX_HTTP_RESPONSE_BYTES = 64 * 1024;
 const CLOCK_SKEW_MS = 5 * 60 * 1000;
+const INTAKE_FRESHNESS_MS = 24 * 60 * 60 * 1000;
 const RUN_ID_PATTERN = /^run_[0-9A-HJKMNP-TV-Z]{26}$/u;
+const SERVER_RUN_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/u;
+const TRACE_RUN_STAGES = ["awaiting_trace", "trace_uploaded", "finalized"];
 const SHA_PATTERN = /^[0-9a-f]{64}$/u;
 const IDENTIFIER_PATTERN =
   /^[@~]?[A-Za-z0-9](?:[A-Za-z0-9._:@/+~-]{0,126}[A-Za-z0-9])?$/u;
@@ -96,6 +99,7 @@ const SESSION_SETTINGS_FILE = "session-upload.json";
 const DOUBLING_LINE =
   "From the 2026-12 reward month, a qualifying session doubles your own accepted-work Points for this pull request when it is merged: https://slop.cash/protocol/private-trace-v4.md";
 const PRIVATE_REQUEST_INTAKE_STATUS = `${TRACE_AUTHORITY}/api/v1/private-request-intake`;
+const EVALUATION_RUN_PATTERN = /^evaluation_[0-9a-f]{24}$/u;
 // The Slop repository is the one trust root for the generic skill template
 // (PRD section 4, SKL-04). elizaOS/army and elizaOS/slopdotcash are earlier
 // names of the same repository (scripts/protocol-identity.mjs sourceRepository),
@@ -151,6 +155,9 @@ Commands:
   authorize Show local installed source without a live authorization check
   start    Capture an optional usage baseline from the installed skill
   trace    Permanently upload this run's private trace and finalize it
+  evaluation Before branching for an evaluation run, sign in with GitHub and
+           have Slop accept the marked run; it refuses a project that has not
+           opted in
   opened   After the pull request exists, sign in with GitHub and record its
            pull_request_opened event; uploads no trace, usage, or source
   session  After the pull request exists, clean this run's agent session on
@@ -172,7 +179,12 @@ Common options:
 
 Opened requires --pull-request <url>, --pull-request-node-id <id> (from
 gh pr view <url> --json id --jq .id), --client-version, and the same
---provider, --model, and --client as the footer.
+--provider, --model, and --client as the footer. For an evaluation run add
+--evaluation-run <id> with the id evaluation returned, and the same
+--provider, --model, --client and --client-version; Slopbot labels the pull
+request slopbot:evaluation.
+
+Evaluation requires --provider, --model, --client and --client-version.
 
 Session requires --run, --pull-request, --pull-request-node-id,
 --client-version, --provider, --model and --client. --log <path> names a log
@@ -1642,6 +1654,29 @@ export function disclosePrivateTrace(trace) {
   );
 }
 
+function readServerRunRecord(path, runId) {
+  if (!existsSync(path)) return null;
+  const stats = lstatSync(path);
+  if (!stats.isFile() || stats.isSymbolicLink() || stats.size > 4096)
+    fail("the local record of this run's Slop server run is unreadable");
+  let value;
+  try {
+    value = JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    // error-policy:J3 a damaged record stops before any server request.
+    fail("the local record of this run's Slop server run is unreadable");
+  }
+  if (
+    !hasExactKeys(value, ["runId", "schemaVersion", "serverRunId", "stage"]) ||
+    value.schemaVersion !== "1" ||
+    value.runId !== runId ||
+    !SERVER_RUN_ID_PATTERN.test(value.serverRunId ?? "") ||
+    !TRACE_RUN_STAGES.includes(value.stage)
+  )
+    fail("the local record of this run's Slop server run is unreadable");
+  return value;
+}
+
 /**
  * Authenticates the contributor through their own GitHub login and creates
  * (or idempotently reads back) one server run for this project. The server
@@ -1695,6 +1730,7 @@ async function authenticatedServerRun(
     model: state.model,
     client: state.client,
     clientVersion,
+    ...(state.evaluation === true ? { evaluation: true } : {}),
   };
   const created = await jsonRequest(
     fetchImpl,
@@ -1712,10 +1748,8 @@ async function authenticatedServerRun(
   );
   if (
     created.clientRunId !== state.runId ||
-    !["awaiting_trace", "trace_uploaded", "finalized"].includes(
-      created.state,
-    ) ||
-    !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/u.test(created.serverRunId ?? "")
+    !TRACE_RUN_STAGES.includes(created.state) ||
+    !SERVER_RUN_ID_PATTERN.test(created.serverRunId ?? "")
   ) {
     fail("trace run creation returned mismatched identity");
   }
@@ -1735,9 +1769,18 @@ export async function uploadPrivateTrace(
     afterIntent,
     attached,
     confirmAttached = false,
+    serverRunRecord,
   } = {},
 ) {
+  if (!RUN_ID_PATTERN.test(state?.runId ?? ""))
+    fail("private trace upload needs an active measured run");
+  declaredIdentity(state.client, "client", "client", 64);
+  declaredIdentity(state.provider, "provider", "provider", 64);
+  declaredIdentity(state.model, "model", "model");
   declaredIdentifier(clientVersion, "--client-version", 128);
+  if (typeof serverRunRecord !== "string")
+    fail("private trace upload needs this run's server run record path");
+  const known = readServerRunRecord(serverRunRecord, state.runId);
   if (!TRACE_TERMS_VERSIONS.has(termsVersion))
     fail("private trace terms version is invalid");
   for (const hook of [beforeFinalize, afterIntent])
@@ -1779,11 +1822,35 @@ export async function uploadPrivateTrace(
       "private request intake is unavailable; private trace upload is blocked",
     );
   }
+  const intakeAge = Date.now() - Date.parse(intake.verifiedAt);
+  if (intakeAge > INTAKE_FRESHNESS_MS || intakeAge < -CLOCK_SKEW_MS) {
+    fail(
+      "private request intake was not verified within the last 24 hours; private trace upload is blocked",
+    );
+  }
   const { authorization, jsonHeaders, created, token } =
     await authenticatedServerRun(state, clientVersion, {
       fetchImpl,
       assertionProvider,
     });
+  if (
+    known !== null &&
+    (created.serverRunId !== known.serverRunId ||
+      TRACE_RUN_STAGES.indexOf(created.state) <
+        TRACE_RUN_STAGES.indexOf(known.stage))
+  ) {
+    fail(
+      `trace run creation returned ${created.serverRunId} at ${created.state}, but this run already reached ${known.serverRunId} at ${known.stage}`,
+    );
+  }
+  const recordStage = (stage) =>
+    writePrivateJson(serverRunRecord, {
+      schemaVersion: "1",
+      runId: state.runId,
+      serverRunId: created.serverRunId,
+      stage,
+    });
+  recordStage(created.state);
   const serverPath = encodeURIComponent(created.serverRunId);
   // The same intent, under the same key, also asks the server to confirm it
   // holds this digest: it refuses a run whose object differs.
@@ -1876,6 +1943,7 @@ export async function uploadPrivateTrace(
     ) {
       fail("trace upload returned mismatched evidence");
     }
+    recordStage("trace_uploaded");
   }
   if (created.state === "trace_uploaded" && confirmAttached)
     checkIntent(await postIntent());
@@ -1907,6 +1975,7 @@ export async function uploadPrivateTrace(
   ) {
     fail("trace finalization returned mismatched evidence");
   }
+  recordStage("finalized");
   return traceUploadEvidence(
     finalized.serverRunId,
     finalized.traceObjectId,
@@ -1956,7 +2025,15 @@ function projectPullRequestUrl(value) {
  * cannot create this record for another person.
  */
 export async function recordPullRequestOpened(
-  { pullRequest, pullRequestNodeId, provider, model, client, clientVersion },
+  {
+    pullRequest,
+    pullRequestNodeId,
+    provider,
+    model,
+    client,
+    clientVersion,
+    evaluationRun = null,
+  },
   {
     fetchImpl = globalThis.fetch,
     assertionProvider = slopIdentityAssertion,
@@ -1968,15 +2045,19 @@ export async function recordPullRequestOpened(
     fail("Slop run event transport is unavailable");
   projectPullRequestUrl(pullRequest);
   pullRequestNodeIdOf(pullRequestNodeId);
+  if (evaluationRun !== null && !EVALUATION_RUN_PATTERN.test(evaluationRun)) {
+    fail("--evaluation-run must be the id evaluation returned");
+  }
   const state = {
     // One deterministic server run per pull request keeps a retry idempotent.
-    runId: `pr_opened_${pullRequestNodeId}`,
+    runId: evaluationRun ?? `pr_opened_${pullRequestNodeId}`,
     projectId: PROJECT.projectId,
     repositoryId: PROJECT.repositoryId,
     revision: provenance.revision,
     provider,
     model,
     client,
+    evaluation: evaluationRun !== null,
   };
   const { created, token } = await authenticatedServerRun(
     state,
@@ -1992,6 +2073,45 @@ export async function recordPullRequestOpened(
     { pullRequest, pullRequestNodeId, provider, model, client, clientVersion },
     { fetchImpl, provenance, now },
   );
+}
+
+/**
+ * Has Slop accept an evaluation run before any branch or pull request exists.
+ * The server reads the project's current revision and refuses a project that
+ * has not opted in; opened --evaluation-run later repeats this exact creation
+ * request, which returns the accepted run.
+ */
+export async function startEvaluationRun(
+  { provider, model, client, clientVersion },
+  {
+    fetchImpl = globalThis.fetch,
+    assertionProvider = slopIdentityAssertion,
+    provenance = resolveSkillProvenance(),
+    entropy = randomBytes(12),
+  } = {},
+) {
+  if (typeof fetchImpl !== "function")
+    fail("Slop run transport is unavailable");
+  const evaluationRun = `evaluation_${Buffer.from(entropy).toString("hex")}`;
+  const state = {
+    runId: evaluationRun,
+    projectId: PROJECT.projectId,
+    repositoryId: PROJECT.repositoryId,
+    revision: provenance.revision,
+    provider,
+    model,
+    client,
+    evaluation: true,
+  };
+  const { created } = await authenticatedServerRun(state, clientVersion, {
+    fetchImpl,
+    assertionProvider,
+  });
+  return {
+    projectId: PROJECT.projectId,
+    evaluationRun,
+    serverRunId: created.serverRunId,
+  };
 }
 
 function pullRequestNodeIdOf(value) {
@@ -2020,7 +2140,7 @@ export async function appendPullRequestOpened(
   pullRequestNodeIdOf(pullRequestNodeId);
   if (
     typeof serverRunId !== "string" ||
-    !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/u.test(serverRunId) ||
+    !SERVER_RUN_ID_PATTERN.test(serverRunId) ||
     typeof token !== "string" ||
     token.length < 20 ||
     token.length > 4096
@@ -2432,6 +2552,7 @@ function parseArguments(args) {
     allowPackageExecution: false,
     client: null,
     clientVersion: null,
+    evaluationRun: null,
     json: false,
     lane: null,
     log: null,
@@ -2465,6 +2586,7 @@ function parseArguments(args) {
       [
         "--client",
         "--client-version",
+        "--evaluation-run",
         "--lane",
         "--log",
         "--model",
@@ -2483,6 +2605,7 @@ function parseArguments(args) {
       index += 1;
       if (argument === "--client") options.client = value;
       if (argument === "--client-version") options.clientVersion = value;
+      if (argument === "--evaluation-run") options.evaluationRun = value;
       if (argument === "--lane") options.lane = value;
       if (argument === "--log") options.log = value;
       if (argument === "--model") options.model = value;
@@ -2502,6 +2625,7 @@ function parseArguments(args) {
       "authorize",
       "disclose",
       "doctor",
+      "evaluation",
       "finish",
       "help",
       "opened",
@@ -2515,7 +2639,7 @@ function parseArguments(args) {
     ].includes(options.action)
   ) {
     fail(
-      "command must be authorize, disclose, opened, preview, doctor, status, start, trace, session, trace-off, trace-on, or finish",
+      "command must be authorize, disclose, evaluation, opened, preview, doctor, status, start, trace, session, trace-off, trace-on, or finish",
     );
   }
   const allowedArguments = {
@@ -2550,10 +2674,18 @@ function parseArguments(args) {
       "--trajectory",
       "--usage-unavailable",
     ]),
+    evaluation: new Set([
+      "--client",
+      "--client-version",
+      "--json",
+      "--model",
+      "--provider",
+    ]),
     help: new Set(),
     opened: new Set([
       "--client",
       "--client-version",
+      "--evaluation-run",
       "--json",
       "--model",
       "--provider",
@@ -2606,6 +2738,7 @@ function parseArguments(args) {
   const needsClient = [
     "disclose",
     "doctor",
+    "evaluation",
     "finish",
     "opened",
     "preview",
@@ -2616,9 +2749,15 @@ function parseArguments(args) {
     declaredIdentity(options.client, "--client", "client", 64);
   }
   if (
-    ["disclose", "doctor", "finish", "opened", "session", "start"].includes(
-      options.action,
-    )
+    [
+      "disclose",
+      "doctor",
+      "evaluation",
+      "finish",
+      "opened",
+      "session",
+      "start",
+    ].includes(options.action)
   ) {
     declaredIdentity(options.provider, "--provider", "provider", 64);
     if (options.action === "disclose") {
@@ -2647,7 +2786,7 @@ function parseArguments(args) {
   ) {
     fail("trace requires --run and --trajectory");
   }
-  if (["opened", "session", "trace"].includes(options.action)) {
+  if (["evaluation", "opened", "session", "trace"].includes(options.action)) {
     declaredIdentity(options.clientVersion, "--client-version", "version", 128);
   }
   if (
@@ -2972,6 +3111,12 @@ function activeRunState(runId, repositoryRoot) {
   return state;
 }
 
+function serverRunRecordPath(runId) {
+  const sessions = join(configurationRoot(), "sessions");
+  ensureDirectory(sessions);
+  return join(sessions, `${runId}.server-run.json`);
+}
+
 async function traceRun(options) {
   const repositoryRoot = requireRepository(options.repoRoot);
   const state = activeRunState(options.runId, repositoryRoot);
@@ -2979,6 +3124,7 @@ async function traceRun(options) {
     state,
     options.trajectory,
     options.clientVersion,
+    { serverRunRecord: serverRunRecordPath(state.runId) },
   );
   renderResult(
     {
@@ -3408,6 +3554,7 @@ async function sessionRun(options, deps = {}) {
                 contentType: recorded.contentType,
               },
         confirmAttached: true,
+        serverRunRecord: serverRunRecordPath(state.runId),
         disclosure: (trace) =>
           disclose({
             ...trace,
@@ -3536,7 +3683,16 @@ export async function main(args = process.argv.slice(2), testOptions) {
   else if (options.action === "session") await sessionRun(options, testOptions);
   else if (options.action === "trace-off") sessionSetting(options, false);
   else if (options.action === "trace-on") sessionSetting(options, true);
-  else if (options.action === "opened") {
+  else if (options.action === "evaluation") {
+    const result = await startEvaluationRun(options);
+    renderResult(
+      {
+        ...result,
+        message: `Slop accepted evaluation run ${result.evaluationRun} for project ${result.projectId}. After the pull request exists, run opened with --evaluation-run ${result.evaluationRun}.`,
+      },
+      options.json,
+    );
+  } else if (options.action === "opened") {
     const result = await recordPullRequestOpened(options);
     renderResult(
       {

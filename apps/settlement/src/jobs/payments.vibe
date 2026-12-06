@@ -1,7 +1,8 @@
-// spec/operations/paymentRun.md, "Each step of a payments run fails alone and the run reports every failure at its end"; spec/operations/paymentJobs.md, "Off and invalid or unauthorized configurations start no work"; spec/settlement/vaultDeposits.md, "Story: Record every finalized deposit of an ordinary EVM vault once"; spec/settlement/paymentDispatch.md, "Story: Recover uncertainty without opening a competing transfer"
+// spec/operations/paymentRun.md, "Each step of a payments run fails alone and the run reports every failure at its end"; spec/operations/paymentJobs.md, "Off and invalid or unauthorized configurations start no work"; spec/settlement/vaultDeposits.md, "Story: Record every finalized deposit of an ordinary EVM vault once"; spec/settlement/paymentDispatch.md, "Story: Recover uncertainty without opening a competing transfer"; spec/settlement/reservedAwardsFeed.md, "An award still waiting seven days after it was reserved gets one Inbox reminder, emailed only where activity consent holds"
 import { recordRegistryDeposits } from "../deposits/record.vibe"
 import type { NetworkKey } from "../kernels/networks.ts"
 import { coordinateMonthlyPayments } from "../monthly/coordinator.vibe"
+import { remindReservedAwards } from "../operator/reservedAwards.vibe"
 import { type ExecutorBindings, type ServedVault, releaseAuthorized, runPaymentDispatch } from "../payments/dispatch.vibe"
 import { reconcileFailedAttempts, recoverUncertainAttempts } from "../payments/recovery.vibe"
 import { servedVaults } from "../payments/served.vibe"
@@ -45,5 +46,6 @@ export effect function runPayments(run: PaymentsRun) {
   try isolated("dispatch", dispatched(vaults, run.executors), failures)
   if (run.securityNetworks.length > 0) try isolated("security", runSecurityPayments(run.securityNetworks, run.executors), failures)
   try isolated("deposits", recordRegistryDeposits(synced.deployments, "ordinary"), failures)
+  try isolated("reminders", remindReservedAwards(), failures)
   try reported("payments", failures)
 }

@@ -12,7 +12,6 @@ import { type PaymentsRuntime, type Submitted, readSubmitted, verifySubmittedRow
 
 export type SubmittedPaymentsProps = Outcome & {
   solana: boolean;
-  /** Each saved transaction this browser sent for the case and the value to verify, as the payer may correct it. */
   values: readonly string[];
   busy: boolean;
   onValue: (index: number, value: string) => void;
@@ -26,7 +25,6 @@ function valid(solana: boolean, value: string): boolean {
   return solana ? isSolanaSignature(value) : isEvmHash(value);
 }
 
-/** Transactions this browser already sent for the case, to verify before another payment is prepared. */
 export function SubmittedPayments({ solana, values, busy, error, stale, onValue, onCheck, onRefresh }: SubmittedPaymentsProps) {
   const ready = values.some((value) => valid(solana, value.trim()));
   return (
@@ -62,7 +60,6 @@ function SavedRows({ runtime, record, submitted, hold }: { runtime: PaymentsRunt
   );
 }
 
-/** Reads the signed-in account's saved transactions for this case generation; shows nothing when there are none. */
 export function SubmittedPaymentsSection({ runtime, record, hold }: { runtime: PaymentsRuntime; record: SecurityCase; hold: PaymentHold }) {
   const read = useMounted(runtime, () => readSubmitted(record));
   if (read.status === "running") return null;

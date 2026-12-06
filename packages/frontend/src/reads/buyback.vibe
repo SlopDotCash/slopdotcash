@@ -1,0 +1,16 @@
+// spec/fees/feeReport.md, "Anyone reads the burn ledger, and it holds only live, finalized buyback sends and no private field"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
+import { burnLedger, burnLedgerHistory } from "@repo/fees/client"
+import { ledgerView } from "../kernels/burnLedger.ts"
+import { call } from "../platform/api.vibe"
+import { Unreadable } from "./resource.vibe"
+
+export const burnLedgerLimitBytes = 262_144
+
+const unreadable = "The burn ledger could not be read"
+
+export effect function loadBurnLedger(cursor?: string) {
+  const read = cursor === undefined ? try call(burnLedger, {}, { limitBytes: burnLedgerLimitBytes }) : try call(burnLedgerHistory, { query: { cursor } }, { limitBytes: burnLedgerLimitBytes })
+  const view = try Effect.try({ try: () => ledgerView(read), catch: () => new Unreadable({ message: unreadable }) })
+  if (view === undefined) throw new Unreadable({ message: unreadable })
+  return view
+}

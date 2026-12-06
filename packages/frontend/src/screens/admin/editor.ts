@@ -88,7 +88,7 @@ function skillOf(values: Readonly<Record<string, string>> | undefined): SkillDra
   return Object.fromEntries(contributionFields.map((field) => [field, values?.[field] ?? ""])) as Record<ContributionField, string>;
 }
 
-/** The network's own coin of a kind, or the token as entered. @throws {never} */
+/** @throws {never} */
 export function withAsset(current: AssetDraft, change: Partial<AssetDraft>): AssetDraft {
   const next = { ...current, ...change };
   if (next.kind === "token") return change.kind === "token" && current.kind !== "token" ? { ...next, address: "", symbol: "" } : next;
@@ -105,7 +105,7 @@ export function initialAsset(project: AdminProject): AssetDraft {
   return withAsset({ network, kind: "stablecoin", address: "", symbol: "" }, {});
 }
 
-/** The editor's starting draft: the saved draft of this exact revision when it reads, else the revision itself. @throws {never} */
+/** @throws {never} */
 export function initialDraft(project: AdminProject, stored: string | undefined): ManifestDraft {
   const decoded = stored === undefined ? undefined : decodeStored(parsedJson(stored));
   const saved = decoded !== undefined && Result.isSuccess(decoded) ? decoded.success : undefined;
@@ -121,12 +121,12 @@ export function initialDraft(project: AdminProject, stored: string | undefined):
   };
 }
 
-/** The stored text of a draft, in the order the editor has always saved it. @throws {never} */
+/** @throws {never} */
 export function draftText(draft: ManifestDraft): string {
   return JSON.stringify({ text: draft.text, skill: draft.skill, asset: draft.asset, assetSelected: draft.assetSelected, status: draft.status, reason: draft.reason });
 }
 
-/** The advanced settings as an object, or nothing while they are not one. @throws {never} */
+/** @throws {never} */
 export function projectFieldsOf(text: string): JsonRecord | undefined {
   const parsed = parsedJson(text);
   return isRecord(parsed) ? parsed : undefined;
@@ -142,7 +142,7 @@ export function skillStarted(skill: SkillDraft): boolean {
   return contributionFields.some((field) => skill[field].trim() !== "");
 }
 
-/** Each contribution field's bound once any of them is filled and it is outside it: the approved scope needs 6 to 2000 characters, the others at most 2000. @throws {never} */
+/** @throws {never} */
 export function skillErrors(skill: SkillDraft): Readonly<Record<ContributionField, boolean>> {
   const started = skillStarted(skill);
   return Object.fromEntries(
@@ -154,12 +154,12 @@ export function skillErrors(skill: SkillDraft): Readonly<Record<ContributionFiel
   ) as Record<ContributionField, boolean>;
 }
 
-/** The length a contribution field accepts, short and in full. @throws {never} */
+/** @throws {never} */
 export function skillBound(field: ContributionField): { readonly short: string; readonly full: string } {
   return field === "approvedScope" ? { short: "6–2000 characters", full: "6 to 2000 characters" } : { short: "Up to 2000 characters", full: "Up to 2000 characters" };
 }
 
-/** The next manifest: the advanced settings with the status, contribution fields and generated skill templates, and the chosen reward asset of a monthly pool. @throws {never} */
+/** @throws {never} */
 export function builtManifest(project: AdminProject, draft: ManifestDraft): Built {
   const fields = projectFieldsOf(draft.text);
   if (fields === undefined) return { kind: "invalid", message: editorMessages.notObject };
@@ -199,7 +199,7 @@ export function builtManifest(project: AdminProject, draft: ManifestDraft): Buil
   };
 }
 
-/** The top-level fields whose value the next manifest changes. @throws {never} */
+/** @throws {never} */
 export function changedFields(current: JsonRecord, next: JsonRecord): ReadonlyArray<string> {
   return [...new Set([...Object.keys(current), ...Object.keys(next)])].filter((key) => JSON.stringify(current[key]) !== JSON.stringify(next[key]));
 }

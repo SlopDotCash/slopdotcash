@@ -1,4 +1,4 @@
-// spec/contributor/openedRun.md, "Story: Bind the ordinary PR-opened event to its own authenticated run"; spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority"
+// spec/contributor/openedRun.md, "Story: Bind the ordinary PR-opened event to its own authenticated run"; spec/contributor/evaluationRun.md, "An evaluation pull request is the author's own opened evidence on an evaluation run"; spec/contributor/traceServer.md, "A pull request's merge or close reaches the runs that opened it from GitHub, never from the agent"; spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority"
 import type { ReadFailure } from "./backend.vibe"
 
 export interface OpenedPullRequest {
@@ -9,8 +9,26 @@ export interface OpenedPullRequest {
   readonly authorGithubId: string
 }
 
+export interface EvaluationOpenedPullRequest extends OpenedPullRequest {
+  readonly createdAt: string
+  readonly endedAt: string | null
+}
+
+export type PullRequestOutcomeKind = "merged" | "closed" | "reopened"
+
+export interface PullRequestOutcome {
+  readonly deliveryId: string
+  readonly pullRequestNodeId: string
+  readonly authorGithubId: string
+  readonly outcome: PullRequestOutcomeKind
+  readonly occurredAt: string
+  readonly mergeCommitSha: string | null
+}
+
 export service RunEvidence {
   prOpened(pullRequest: OpenedPullRequest): boolean!ReadFailure
+  evaluationOpened(pullRequest: EvaluationOpenedPullRequest): boolean!ReadFailure
+  recordOutcome(outcome: PullRequestOutcome): number!ReadFailure
 }
 
 export schema EvidenceRow {

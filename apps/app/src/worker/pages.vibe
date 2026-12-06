@@ -5,7 +5,7 @@ import { RegistryLive, RegistryManifestsLive, RestrictionsLive } from "@repo/bac
 import { contributor, githubReadToken, siteAssets, traceObjects, traceServices } from "@repo/contributor/live"
 import { fees } from "@repo/fees/live"
 import { IntakeHealthLive, noticePorts, operations } from "@repo/operations/live"
-import type { D1Database, ExecutionContext, Fetcher } from "@repo/platform/bindings"
+import type { D1Database, ExecutionContext, Fetcher, R2Bucket } from "@repo/platform/bindings"
 import { edgeCache } from "@repo/platform/cache"
 import { deploymentTier } from "@repo/platform/config"
 import { webCrypto } from "@repo/platform/crypto"
@@ -24,6 +24,7 @@ import { workerCaches } from "./edgeCaches.ts"
 
 export interface PagesEnv extends BackendVars, SecurityEnv, RoleVars, PaymentNetworkVars, RecoveryBindings, ReservedAwardFeedVars, ProtectedMonthsVars, PublicDataVars, MonthlyReleaseBindings {
   readonly SLOP_DB: D1Database
+  readonly PRIVATE_TRACES: R2Bucket
   readonly GITHUB_INTAKE_APP_ID?: string
   readonly GITHUB_INTAKE_APP_PRIVATE_KEY?: string
   readonly SLOP_IDENTITY: Fetcher

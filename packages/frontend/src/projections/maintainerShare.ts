@@ -35,7 +35,7 @@ function periodName(period: number): string {
   return monthName.format(new Date(Date.UTC(Math.trunc(period / 100), (period % 100) - 1, 1)));
 }
 
-/** A registry project's maintainer share in the UTC month of `now`: the history entry that covers the month, else the setting, and the setting from the next month. @throws {RangeError} */
+/** @throws {RangeError} */
 export function publishedShare(project: RegistryProject, now: Date): ShareShown {
   const decoded = decodePool(project);
   const month = now.toISOString().slice(0, 7);
@@ -53,7 +53,7 @@ export function publishedShare(project: RegistryProject, now: Date): ShareShown 
   return shareShown(reward !== undefined, amount !== undefined && amount > 0n, thisMonth, setting, period);
 }
 
-/** The project page sentence and the card line for a project's published maintainer share in the UTC month of `now`, or null when there is none to show. @throws {RangeError} */
+/** @throws {RangeError} */
 export function maintainerShareLines(project: RegistryProject, now: Date): MaintainerShareLines | null {
   const shown = publishedShare(project, now);
   switch (shown.tag) {

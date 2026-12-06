@@ -2,26 +2,21 @@
 import { type Chain, isNetworkKey, NETWORKS } from "@repo/settlement/kernels/networks";
 import { Address, Alert, Button, DialogTitle, NetworkMark, Status, type WalletOption } from "@repo/ui";
 import { ArrowDown, ShieldCheck, Vault, Wallet } from "lucide-react";
+import type { ReactNode } from "react";
 import { CHAIN_NAMES, networkLabel } from "../../kernels/assetText.ts";
 
 export type ConsentFamily = "evm" | "solana";
 
 export type ConsentReviewProps = {
-  /** The reserved payout whose vault the consent binds. */
   payout: { readonly chain: Chain; readonly network: string; readonly vault: string };
-  /** The family of the payout's network. */
   family: ConsentFamily;
-  /** The authorized claim's address: the only wallet this consent binds. */
-  claimAddress: string;
-  /** The wallets the browser offers that can sign this consent. */
+  claimAddress?: string;
+  claiming?: boolean;
   wallets: ReadonlyArray<WalletOption>;
-  /** Why the last step stopped. */
+  empty?: ReactNode;
   problem: string;
-  /** A wallet or server answer is awaited. */
   busy: boolean;
-  /** Connects the chosen wallet and signs the consent with it. */
   onSign: (wallet: WalletOption) => void;
-  /** Leaves without signing. */
   onCancel: () => void;
 };
 
@@ -30,14 +25,13 @@ function testNetwork(network: string): boolean {
   return isNetworkKey(network) && NETWORKS[network].testnet;
 }
 
-/** The payout consent before the signature prompt: which vault pays which address, then the wallet that signs. */
-export function ConsentReview({ payout, family, claimAddress, wallets, problem, busy, onSign, onCancel }: ConsentReviewProps) {
+export function ConsentReview({ payout, family, claimAddress, claiming = false, wallets, empty, problem, busy, onSign, onCancel }: ConsentReviewProps) {
   const name = networkLabel(payout.network);
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <NetworkMark network={CHAIN_NAMES[payout.chain]} showName={false} role="img" aria-label={name} title={name} />
-        <DialogTitle>Authorize payout wallet</DialogTitle>
+        <DialogTitle>{claiming ? "Claim award" : "Authorize payout wallet"}</DialogTitle>
         {testNetwork(payout.network) ? <Status presentation={{ tone: "Caution", icon: "Alert", label: name }} /> : null}
       </div>
       <dl className="flex flex-col gap-2">
@@ -56,9 +50,7 @@ export function ConsentReview({ payout, family, claimAddress, wallets, problem, 
             <Wallet aria-hidden className="size-4 shrink-0" />
             Your wallet
           </dt>
-          <dd>
-            <Address value={claimAddress} label="Your wallet" copyLabel="Copy your wallet address" />
-          </dd>
+          <dd>{claimAddress === undefined ? <span className="text-muted-foreground">Chosen below</span> : <Address value={claimAddress} label="Your wallet" copyLabel="Copy your wallet address" />}</dd>
         </div>
       </dl>
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -66,6 +58,7 @@ export function ConsentReview({ payout, family, claimAddress, wallets, problem, 
         {family === "evm" ? "No funds move" : "No funds move · no gas"}
       </p>
       <div className="flex flex-col gap-2">
+        {wallets.length === 0 ? empty : null}
         {wallets.map((wallet) => (
           <Button key={wallet.id} variant="secondary" disabled={busy} onClick={() => onSign(wallet)}>
             {wallet.icon ? <img src={wallet.icon} alt="" width={32} height={32} className="size-8 shrink-0" /> : <Wallet aria-hidden className="size-6" />}

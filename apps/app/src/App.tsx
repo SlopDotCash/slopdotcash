@@ -11,13 +11,10 @@ import type { Route, RouteKind } from "../gen/app.ts";
 import { type DocumentHead, documentHead, domainOf } from "./head.ts";
 
 export interface AppProps {
-  /** Holds the route, opened from the address before the first render: `routes` of routes.vibe. */
   runtime: ManagedRuntime.ManagedRuntime<Machine, unknown>;
-  /** The host that served the page. */
   hostname: string;
   content?: (route: Route, frame: (children?: ReactNode, title?: string) => ReactNode) => ReactNode;
   account?: ReactNode;
-  /** Renders what it is given with the registry the pages booted, once it has loaded. */
   registry?: (render: (boot: RegistryBoot) => ReactNode) => ReactNode;
 }
 
@@ -69,10 +66,7 @@ function Head({ head }: { head: DocumentHead | undefined }) {
   );
 }
 
-/**
- * The route shell: the document head, the header, the page the address opened and the footer.
- * @model spec/app/index.md
- */
+/** @model spec/app/index.md */
 export function App({ runtime, hostname, content, account, registry }: AppProps) {
   const { state, cause } = useMachine(runtime);
   const address = useAddress();
@@ -101,6 +95,7 @@ export function App({ runtime, hostname, content, account, registry }: AppProps)
         )}
       </div>
       <SiteFooter compact={!home} brand={<Logo variant="inverse" size={home ? "xl" : "lg"} />}>
+        <a href="/sloperator">Sloperator</a>
         <ExternalLink href={SOURCE_REPOSITORY}>GitHub</ExternalLink>
         <ExternalLink href="https://x.com/SlopCash">X</ExternalLink>
         <ExternalLink href="https://www.linkedin.com/company/slop-cash">LinkedIn</ExternalLink>

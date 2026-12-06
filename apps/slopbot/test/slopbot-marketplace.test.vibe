@@ -1,0 +1,565 @@
+// spec/slopbot/marketplace.md, "Story: Track GitHub Marketplace plans and purchase webhooks in GitHub's order"; spec/slopbot/marketplace.md, "Story: Gate outside pull requests for unregistered Marketplace repositories without a pool or Points"; spec/slopbot/repositoryScope.md, "Story: A gate-only Marketplace installation enforces the submission deposit without a pool or Points"; spec/slopbot/submissionFeeGate.md, "Story: Ask an outside contributor's deposit before the review, and never close for it"
+import { assert, layer } from "@effect/vitest"
+import { FetchHttpClient } from "effect/http"
+import type { D1Database } from "@repo/platform/bindings"
+import { webCrypto } from "@repo/platform/crypto"
+import { d1 } from "@repo/platform/d1"
+import { github } from "@repo/platform/github"
+import { GitHubApp } from "@repo/platform/github/app"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { Area, type AreaShape, areaLayer } from "@repo/platform/testing/area"
+import { settableClock } from "@repo/platform/testing/clock"
+import { githubFake, signature256 } from "@repo/platform/testing/github"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { asFetch } from "@repo/platform/testing/quotes"
+import { type ProjectView, Registry, RegistryManifests, Restrictions, SubmissionFeeRates, SubmissionFeeSetting } from "@repo/ports/backend"
+import { Enforcement } from "@repo/ports/security"
+import { dispatchFeeChecks } from "../src/fee/dispatch.vibe"
+import { gateMarketplaceFee, handleGateOnlyReview } from "../src/fee/gate.vibe"
+import { refreshSubmissionFee } from "../src/fee/refresh.vibe"
+import { feeNeededLabel, feePaidLabel, SubmissionFeeMode } from "../src/fee/store.vibe"
+import { standingDepositCoveredLabel } from "../src/fee/standing.vibe"
+import { webhookSettings } from "../src/ingress/webhook.vibe"
+import { JobQueue } from "../src/jobs/job.vibe"
+import { maxRetries } from "../src/jobs/retry.vibe"
+import { appManifestFor, offeredPlansFor, paidTierUnlocked } from "../src/marketplace/manifest.ts"
+import { activeMarketplaceInstalls, disableGateOnlyRepository, enrollGateOnlyRepository, gateOnlyProjectId, observeGateOnly } from "../src/marketplace/store.vibe"
+import { handleMarketplacePurchase } from "../src/marketplace/webhook.vibe"
+import { journeyBuild } from "./support/journey.vibe"
+
+const secret = "marketplace-webhook-secret"
+const appUserId = "424242"
+const headSha = "c".repeat(40)
+const t0 = Date.parse("2026-12-06T10:00:00.000Z")
+const poolRepoId = 7001
+const gateOnlyRepoId = 9901
+const privateGateRepoId = 9902
+const userInstallId = 9801
+const orgInstallId = 9802
+const userAccountId = 5001
+const orgAccountId = 5002
+
+const widgets = { projectId: "widgets", path: "ada/widgets", repositoryId: String(poolRepoId), rowStatus: "Active", manifestStatus: "Active", retirement: "NotRetired", restriction: "Clear", owner: "501" }
+
+const marketplaceIngressArea = areaLayer({
+  ...journeyBuild,
+  entry: "ingress",
+  d1: { SLOPBOT_DB: "slop-marketplace-ingress" },
+  vars: {
+    SLOPBOT_WEBHOOK_SECRET: secret,
+    SLOPBOT_APP_USER_ID: appUserId,
+    TEST_REGISTRY: JSON.stringify({ projects: [widgets], unavailable: [] }),
+  },
+  queues: {
+    producers: { SLOPBOT_QUEUE: "slopbot-jobs" },
+    consumers: { "slopbot-jobs": { maxRetries, deadLetterQueue: "slopbot-jobs-dlq" }, "slopbot-jobs-dlq": { maxRetries: 0 } },
+  },
+})
+
+function encoded(payload: unknown) {
+  return new TextEncoder().encode(JSON.stringify(payload))
+}
+
+effect function delivered(area: AreaShape, event: string, payload: unknown, deliveryId: string, overrideSig?: string, overrideBytes?: Uint8Array) {
+  const bytes = overrideBytes ?? encoded(payload)
+  const answer = try area.request("/github/webhook", {
+    method: "POST",
+    body: bytes,
+    origin: null,
+    headers: {
+      "content-type": "application/json",
+      "x-github-event": event,
+      "x-github-delivery": deliveryId,
+      "x-hub-signature-256": overrideSig ?? signature256(secret, bytes),
+    },
+  })
+  return [answer.status, answer.body] as const
+}
+
+function purchasePayload(
+  action: string,
+  account: { readonly id: number; readonly login: string; readonly type: "User" | "Organization" },
+  plan: { readonly id: number; readonly name: string; readonly monthly: number; readonly yearly: number },
+  effectiveDate: string | null,
+) {
+  return {
+    action,
+    effective_date: effectiveDate,
+    sender: { id: account.id, login: account.login, type: account.type },
+    marketplace_purchase: {
+      account,
+      billing_cycle: "monthly",
+      unit_count: 1,
+      on_free_trial: false,
+      next_billing_date: "2027-01-06T00:00:00+00:00",
+      plan: {
+        id: plan.id,
+        name: plan.name,
+        monthly_price_in_cents: plan.monthly,
+        yearly_price_in_cents: plan.yearly,
+      },
+    },
+  }
+}
+
+function pullPayload(installationId: number, path: string, repositoryId: number, number: number, isPrivate: boolean = false) {
+  const [owner = "", name = ""] = path.split("/")
+  return {
+    action: "opened",
+    installation: { id: installationId },
+    repository: { id: repositoryId, node_id: `R_${repositoryId}`, name, full_name: path, private: isPrivate, owner: { login: owner } },
+    sender: { id: 777, type: "User" },
+    pull_request: { number, node_id: `PR_${repositoryId}_${number}`, updated_at: "2026-12-06T12:00:00Z", head: { sha: headSha } },
+  }
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function eventually<A>(probe: A!!, done: (value: A) => boolean) {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const value = try probe
+    if (done(value)) return value
+    try Effect.sleep("50 millis")
+  }
+  return try probe
+}
+
+const freePlan = { id: 101, name: "Free", monthly: 0, yearly: 0 }
+const paidOrgPlan = { id: 102, name: "Organization Gate", monthly: 4900, yearly: 49000 }
+const userAcct = { id: userAccountId, login: "ada", type: "User" as const }
+const orgAcct = { id: orgAccountId, login: "acme-org", type: "Organization" as const }
+
+layer(marketplaceIngressArea, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect('Marketplace listing, purchase webhooks, and gate-only ingress queuing enforce plan rules without pool or Points participation (spec/slopbot/marketplace.md, "Paid organization plans require 100 active Marketplace installs and free plans cover public repositories only"; spec/slopbot/marketplace.md, "An older or tied purchase webhook cannot revive a cancelled plan"; spec/slopbot/marketplace.md, "A gate-only repository uses bounded submission fee settings and requires an active plan, active installation and no pool registration"; spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required")', () => effect {
+    const area = try Area
+    try area.sql("CREATE TABLE IF NOT EXISTS ingress_jobs (queue TEXT NOT NULL, delivery TEXT NOT NULL, kind TEXT NOT NULL, number INTEGER NOT NULL)")
+    const manifest = appManifestFor("https://slopbot.slop.cash/github/webhook", "https://slop.cash")
+    try same(manifest.default_events.includes("marketplace_purchase"), true)
+    try same(manifest.public, true)
+    try same(paidTierUnlocked(99), false)
+    try same(paidTierUnlocked(100), true)
+    try same(offeredPlansFor("Organization", 99).map((plan) => plan.tier), ["FreePlan"])
+    try same(offeredPlansFor("Organization", 100).map((plan) => plan.tier), ["FreePlan", "PaidOrgPlan"])
+    try same(offeredPlansFor("User", 250).map((plan) => plan.tier), ["FreePlan"])
+
+    const freePurchase = purchasePayload("purchased", userAcct, freePlan, "2026-12-06T10:00:00+00:00")
+    const refused = [
+      try delivered(area, "marketplace_purchase", freePurchase, "mp-bad-sig", signature256("wrong", encoded(freePurchase))),
+      try delivered(area, "marketplace_purchase", freePurchase, ""),
+      try delivered(area, "marketplace_purchase", freePurchase, "mp-bad-json", undefined, new TextEncoder().encode("{bad")),
+    ]
+    try same(refused, [[401, "invalid signature"], [400, "missing delivery id"], [400, "invalid JSON"]])
+    const noWritten = try area.sql("SELECT count(*) AS n FROM slopbot_marketplace_accounts")
+    try same(noWritten, [{ n: 0 }])
+
+    const orgPurchase = purchasePayload("purchased", orgAcct, paidOrgPlan, "2026-12-06T10:00:00+00:00")
+    const orgPending = purchasePayload("pending_change", orgAcct, freePlan, "2026-12-06T11:00:00+00:00")
+    const orgPendingCancelled = purchasePayload("pending_change_cancelled", orgAcct, freePlan, "2026-12-06T11:30:00+00:00")
+    const orgStale = purchasePayload("changed", orgAcct, freePlan, "2026-12-06T09:00:00+00:00")
+    const orgCancelledTie = purchasePayload("cancelled", orgAcct, paidOrgPlan, "2026-12-06T11:30:00+00:00")
+    const orgReviveTie = purchasePayload("purchased", orgAcct, paidOrgPlan, "2026-12-06T11:30:00+00:00")
+    const orgRestored = purchasePayload("purchased", orgAcct, paidOrgPlan, "2026-12-06T12:00:00+00:00")
+    const forgedUserPaid = purchasePayload("purchased", userAcct, paidOrgPlan, "2026-12-06T12:30:00+00:00")
+    const invalidTime = purchasePayload("cancelled", orgAcct, paidOrgPlan, "not-a-timestamp")
+
+    const lifecycle = [
+      try delivered(area, "marketplace_purchase", freePurchase, "mp-1"),
+      try delivered(area, "marketplace_purchase", freePurchase, "mp-1"),
+      try delivered(area, "marketplace_purchase", orgPurchase, "mp-2"),
+      try delivered(area, "marketplace_purchase", orgPending, "mp-3"),
+      try delivered(area, "marketplace_purchase", orgPendingCancelled, "mp-4"),
+      try delivered(area, "marketplace_purchase", orgStale, "mp-5"),
+      try delivered(area, "marketplace_purchase", orgCancelledTie, "mp-6"),
+      try delivered(area, "marketplace_purchase", orgReviveTie, "mp-7"),
+      try delivered(area, "marketplace_purchase", invalidTime, "mp-invalid-time"),
+      try delivered(area, "marketplace_purchase", orgRestored, "mp-8"),
+      try delivered(area, "marketplace_purchase", forgedUserPaid, "mp-9"),
+    ]
+    try same(lifecycle, [
+      [202, "marketplace recorded"],
+      [202, "duplicate delivery"],
+      [202, "marketplace recorded"],
+      [202, "marketplace recorded"],
+      [202, "marketplace recorded"],
+      [202, "marketplace recorded"],
+      [202, "marketplace recorded"],
+      [202, "marketplace recorded"],
+      [500, "invalid effective date"],
+      [202, "marketplace recorded"],
+      [202, "marketplace recorded"],
+    ])
+
+    const invalidRetryable = try area.sql("SELECT count(*) AS n FROM slopbot_marketplace_deliveries WHERE delivery_id = 'mp-invalid-time'")
+    try same(invalidRetryable, [{ n: 0 }])
+
+    const accounts = try area.sql("SELECT account_id, account_type, plan_tier, pending_plan_tier, cancelled_at IS NOT NULL AS cancelled FROM slopbot_marketplace_accounts ORDER BY account_id")
+    try same(accounts, [
+      { account_id: userAccountId, account_type: "User", plan_tier: "free", pending_plan_tier: "none", cancelled: 0 },
+      { account_id: orgAccountId, account_type: "Organization", plan_tier: "paid_org", pending_plan_tier: "none", cancelled: 0 },
+    ])
+
+    try area.sql(`INSERT INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at)
+      VALUES (${userInstallId}, ${userAccountId}, 'ada', 'User', '2026-12-06T10:00:00.000Z', 1),
+             (${orgInstallId}, ${orgAccountId}, 'acme-org', 'Organization', '2026-12-06T10:00:00.000Z', 1)`)
+    try area.sql(`INSERT INTO slopbot_gate_only_repositories (repository_id, installation_id, account_id, owner, repo, enabled, amount_minor, enabled_since, standing_deposits, updated_at)
+      VALUES (${gateOnlyRepoId}, ${userInstallId}, ${userAccountId}, 'ada', 'gate-only-app', 1, '2000000', '2026-12-06T10:00:00.000Z', 1, '2026-12-06T10:00:00.000Z'),
+             (${privateGateRepoId}, ${orgInstallId}, ${orgAccountId}, 'acme-org', 'private-gate', 1, '3000000', '2026-12-06T10:00:00.000Z', 1, '2026-12-06T10:00:00.000Z')`)
+
+    const gateOnlyReplies = [
+      try delivered(area, "pull_request", pullPayload(userInstallId, "ada/gate-only-app", gateOnlyRepoId, 1, false), "pr-gate-public"),
+      try delivered(area, "pull_request", pullPayload(userInstallId, "ada/gate-only-app", gateOnlyRepoId, 2, true), "pr-gate-free-private"),
+      try delivered(area, "pull_request", pullPayload(orgInstallId, "acme-org/private-gate", privateGateRepoId, 3, true), "pr-gate-org-private"),
+      try delivered(area, "pull_request", pullPayload(userInstallId, "ada/unregistered-other", 9999, 4, false), "pr-unregistered"),
+    ]
+    try same(gateOnlyReplies, [
+      [202, "queued"],
+      [202, "ignored"],
+      [202, "queued"],
+      [202, "repository is not registered in the Slop registry"],
+    ])
+
+    const queued = try eventually(area.sql("SELECT delivery, kind, number FROM ingress_jobs WHERE queue = 'slopbot-jobs' AND delivery LIKE 'pr-gate-%' ORDER BY delivery"), (rows) => rows.length >= 2)
+    try same(queued, [
+      { delivery: "pr-gate-org-private", kind: "review", number: 3 },
+      { delivery: "pr-gate-public", kind: "review", number: 1 },
+    ])
+    const valueRows = try area.sql("SELECT count(*) AS n FROM slopbot_value_requests WHERE repository_id IN (9901, 9902)")
+    try same(valueRows, [{ n: 0 }])
+  })
+})
+
+interface GateWorldState {
+  readonly fake: ReturnType<typeof githubFake>
+  readonly db: D1Database
+  readonly clock: ReturnType<typeof settableClock>
+  bannedAccount: boolean
+  mode: "FeeOff" | "FeeDryRun" | "FeeLive"
+}
+
+service GateWorld {
+  readonly world: GateWorldState
+  readonly services: ReturnType<typeof gateServices>
+}
+
+function poolView(): ProjectView {
+  return {
+    projectId: "widgets",
+    revision: 1,
+    manifestSha256: "0".repeat(64),
+    rowStatus: "Active",
+    manifestStatus: "Active",
+    listingTier: "Community",
+    retirement: "NotRetired",
+    stewardGithubId: "501",
+    stewardAccount: "UserSteward",
+    listing: { fromApplication: false },
+    repositories: [{ id: String(poolRepoId), nodeId: `R_${poolRepoId}`, fullName: "ada/widgets", integrationBranch: "main", aliases: [] }],
+    closureConsent: false,
+  }
+}
+
+function gateServices(state: GateWorldState, token: string) {
+  const ports = Layer.mergeAll(
+    Layer.succeed(Registry, {
+      project: (id: string) => Effect.succeed(id === "widgets" ? poolView() : undefined),
+      byRepository: (id: string) => Effect.succeed(id === String(poolRepoId) ? poolView() : undefined),
+      byPath: (fullName: string) => Effect.succeed(fullName.toLowerCase() === "ada/widgets" ? { match: "CurrentPath" as const, registeredRepositoryId: String(poolRepoId), project: poolView() } : undefined),
+      active: () => Effect.succeed([poolView()]),
+      pausedProjects: () => Effect.succeed([]),
+      appendVaultRegistration: () => Effect.die(new Error("gate-only journeys register no vault")),
+      fence: () => Effect.die(new Error("gate-only journeys write no registry fence")),
+    }),
+    Layer.succeed(RegistryManifests, { current: () => Effect.succeed([]), project: () => Effect.succeed(undefined) }),
+    Layer.succeed(Restrictions, {
+      account: () => Effect.sync(() => ({ banned: state.bannedAccount })),
+      project: () => Effect.succeed({ restricted: false }),
+      fence: () => Effect.die(new Error("gate-only journeys write no restriction fence")),
+      unbanned: () => Effect.die(new Error("gate-only journeys write no restriction fence")),
+    }),
+    Layer.succeed(Enforcement, {
+      project: () => Effect.succeed({ restriction: "Clear" as const, enforcementGeneration: 0, clearanceGeneration: "0" }),
+      fence: () => Effect.die(new Error("gate-only journeys write no enforcement fence")),
+    }),
+    Layer.succeed(SubmissionFeeRates, { all: () => Effect.succeed([]), newest: () => Effect.succeed(null), append: () => Effect.die(new Error("gate-only journeys append no rate")) }),
+    Layer.succeed(SubmissionFeeSetting, { since: () => Effect.succeed(null) }),
+    Layer.succeed(SubmissionFeeMode, { get mode() { return state.mode } }),
+  )
+  const http = Layer.provide(FetchHttpClient.layer, Layer.succeed(FetchHttpClient.Fetch, asFetch(state.fake.handler)))
+  const githubLayer = Layer.provide(github({ authority: state.fake.authority, token: Redacted.make(token), userAgent: "slopbot-marketplace-journeys" }), http)
+  const githubAppLayer = Layer.succeed(GitHubApp, {
+    appJwt: () => Effect.die(new Error("gate-only journeys mint no app jwt")),
+    installationToken: () => Effect.die(new Error("gate-only journeys mint no installation token")),
+    installationFor: () => Effect.die(new Error("gate-only journeys look up no installation")),
+    asInstallation: () => githubLayer,
+  })
+  const settings = webhookSettings({ SLOPBOT_WEBHOOK_SECRET: secret, SLOPBOT_APP_USER_ID: String(state.fake.app.bot.id) })
+  return Layer.mergeAll(d1(state.db), webCrypto, state.clock.layer, ports, http, githubLayer, githubAppLayer, settings)
+}
+
+const GateOnlyWorld = Layer.effect(GateWorld, effect {
+  const mf = try Effect.try(() => startWorker({ d1: { GATE: "marketplace-gate-journeys" } }))
+  const applied = try Effect.promise(() => migrate(mf, "GATE", migrationsDir))
+  const failed = applied.find((entry) => entry.error !== undefined)
+  if (failed !== undefined) return try Effect.die(new Error(`migration ${failed.file} failed`))
+  const db = try Effect.promise(() => database(mf, "GATE"))
+  try Effect.promise(() => db.prepare("INSERT INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (?, ?, 'ada', 'User', ?, 1)").bind(userInstallId, userAccountId, new Date(t0).toISOString()).run())
+  const fake = try Effect.try(() => {
+    const seeded = githubFake()
+    seeded.world.addUser({ id: userAccountId, login: "ada" })
+    seeded.world.addUser({ id: 301, login: "carol" })
+    seeded.world.addUser({ id: 302, login: "dave" })
+    seeded.world.addRepo({ id: gateOnlyRepoId, owner: "ada", name: "gate-only-app" })
+    seeded.world.addRepo({ id: poolRepoId, owner: "ada", name: "widgets" })
+    seeded.world.addInstallation({ id: userInstallId, account: "ada", repositories: "all", permissions: { metadata: "read", issues: "write", pull_requests: "write" } })
+    seeded.world.addPull({ repo: "ada/gate-only-app", number: 1, author: "carol", title: "Outside PR", body: "Fix bug", createdAt: "2026-12-06T12:00:00.000Z", headSha })
+    seeded.world.addPull({ repo: "ada/gate-only-app", number: 2, author: "dave", title: "Standing PR", body: "Second fix", createdAt: "2026-12-06T12:05:00.000Z", headSha })
+    seeded.world.addPull({ repo: "ada/gate-only-app", number: 3, author: "carol", title: "Cancel release PR", body: "Third fix", createdAt: "2026-12-06T12:10:00.000Z", headSha })
+    return seeded
+  })
+  const clock = settableClock(t0)
+  const state: GateWorldState = { fake, db, clock, bannedAccount: false, mode: "FeeLive" }
+  const token = try Effect.try(() => fake.tokens.installation(userInstallId))
+  return { world: state, services: gateServices(state, token) }
+})
+
+effect function inWorld<A, E, R>(millis: number, program: A!E!R) {
+  const { world, services } = try GateWorld
+  world.clock.set(millis)
+  provide services {
+    return try program
+  }
+}
+
+effect function firstRow(query: string, params: ReadonlyArray<string | number | null> = []) {
+  const { world } = try GateWorld
+  const { results } = try Effect.promise(() => world.db.prepare(query).bind(...params).all())
+  return results[0] ?? null
+}
+
+effect function pullLabels(number: number) {
+  const { world } = try GateWorld
+  return try Effect.try(() => world.fake.world.pull("ada/gate-only-app", number).labels.map((label) => label.name))
+}
+
+layer(GateOnlyWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect('A gate-only Marketplace repository holds an outside PR until its refundable deposit is paid or covered by a standing deposit, releases on cancellation, and never overrides a registered pool project (spec/slopbot/marketplace.md, "Story: Gate outside pull requests for unregistered Marketplace repositories without a pool or Points"; spec/slopbot/repositoryScope.md, "Gate-only mode applies only to an active Marketplace installation of an unregistered repository, with no pool or Points"; spec/slopbot/submissionFeeGate.md, "Only a live fee with a published contract asks, and only a new outside pull request of a project with the setting on")', () => effect {
+    const { world } = try GateWorld
+
+    const purchased = try inWorld(t0, handleMarketplacePurchase("mp-gate-1", purchasePayload("purchased", userAcct, freePlan, "2026-12-06T10:00:00+00:00")))
+    try same(purchased, { status: 202, text: "marketplace recorded" })
+    try same(try inWorld(t0, activeMarketplaceInstalls()), 1)
+
+    const invalidEnroll = inWorld(t0, enrollGateOnlyRepository({
+      repositoryId: gateOnlyRepoId,
+      installationId: userInstallId,
+      accountId: userAccountId,
+      owner: "ada",
+      repo: "gate-only-app",
+      amountMinor: "999999",
+    })) catch (error) => error._tag
+    try same(invalidEnroll, "InvalidGateOnlyFeeSetting")
+
+    try inWorld(t0, enrollGateOnlyRepository({
+      repositoryId: gateOnlyRepoId,
+      installationId: userInstallId,
+      accountId: userAccountId,
+      owner: "ada",
+      repo: "gate-only-app",
+      amountMinor: "2000000",
+    }))
+
+    try inWorld(t0, enrollGateOnlyRepository({
+      repositoryId: poolRepoId,
+      installationId: userInstallId,
+      accountId: userAccountId,
+      owner: "ada",
+      repo: "widgets",
+      amountMinor: "2000000",
+    }))
+    const poolObserved = try inWorld(t0, observeGateOnly({ owner: "ada", repo: "widgets", repositoryId: poolRepoId }, userInstallId, "PublicRepo", true))
+    try same({ scope: poolObserved.scope, requiresDeposit: poolObserved.requiresDeposit }, { scope: "ScopeContributor", requiresDeposit: false })
+
+    const gateObserved = try inWorld(t0, observeGateOnly({ owner: "ada", repo: "gate-only-app", repositoryId: gateOnlyRepoId }, userInstallId, "PublicRepo", true))
+    try same({ scope: gateObserved.scope, requiresDeposit: gateObserved.requiresDeposit }, { scope: "ScopeGateOnly", requiresDeposit: true })
+
+    world.bannedAccount = true
+    const restrictedObserved = try inWorld(t0, observeGateOnly({ owner: "ada", repo: "gate-only-app", repositoryId: gateOnlyRepoId }, userInstallId, "PublicRepo", true))
+    try same({ scope: restrictedObserved.scope, requiresDeposit: restrictedObserved.requiresDeposit }, { scope: "ScopeUnregistered", requiresDeposit: false })
+    world.bannedAccount = false
+
+    const pull1 = { installationId: userInstallId, repositoryId: gateOnlyRepoId, owner: "ada", repo: "gate-only-app", number: 1 }
+    const held1 = try inWorld(t0 + 7_200_000, gateMarketplaceFee({
+      target: { pull: pull1, itemNodeId: "PR_9901_1", appUser: world.fake.app.bot.id },
+      exemption: "NotExempt",
+      mayAsk: true,
+      author: { id: 301, login: "carol" },
+      openedAt: "2026-12-06T12:00:00.000Z",
+    }))
+    try same(held1, true)
+
+    const askedGate = try firstRow("SELECT state, reason FROM slopbot_fee_gates WHERE repository_id = ? AND pull_number = 1", [gateOnlyRepoId])
+    const askedItem = try firstRow("SELECT project_id, stable_minor, paid_at FROM submission_fee_items WHERE repository_id = ? AND pull_number = 1", [gateOnlyRepoId])
+    try same(askedGate, { state: "asked", reason: "fee-needed" })
+    try same(askedItem, { project_id: gateOnlyProjectId(gateOnlyRepoId), stable_minor: "2000000", paid_at: null })
+    const pr1Labels = try pullLabels(1)
+    try same(pr1Labels.includes(feeNeededLabel), true)
+
+    try Effect.promise(() => world.db.prepare("UPDATE submission_fee_items SET paid_at = ?, paid_network = 'solana-mainnet', paid_deposit_id = 42 WHERE repository_id = ? AND pull_number = 1").bind("2026-12-06T12:02:00.000Z", gateOnlyRepoId).run())
+    const afterPaid = try inWorld(t0 + 7_500_000, gateMarketplaceFee({
+      target: { pull: pull1, itemNodeId: "PR_9901_1", appUser: world.fake.app.bot.id },
+      exemption: "NotExempt",
+      mayAsk: true,
+      author: { id: 301, login: "carol" },
+      openedAt: "2026-12-06T12:00:00.000Z",
+    }))
+    try same(afterPaid, false)
+
+    try Effect.promise(() => world.db.batch([
+      world.db.prepare(`INSERT INTO standing_deposits (id, github_id, round, item, slop_amount, slop_per_usd, asked_at, paid_at, paid_network, paid_deposit_id)
+        VALUES ('sd_dave_standing_01', 302, 1, '${`0x${"a".repeat(64)}`}', '50000000000000000000', '250', '2026-11-25T00:00:00.000Z', '2026-11-25T00:05:00.000Z', 'robinhood-standing', 77)`),
+      world.db.prepare("INSERT INTO standing_deposit_merged_authors (project_id, github_id, checked_at) VALUES (?, 302, '2026-12-06T10:00:00.000Z')").bind(gateOnlyProjectId(gateOnlyRepoId)),
+    ]))
+    const pull2 = { installationId: userInstallId, repositoryId: gateOnlyRepoId, owner: "ada", repo: "gate-only-app", number: 2 }
+    const standingWaits = try inWorld(t0 + 7_800_000, gateMarketplaceFee({
+      target: { pull: pull2, itemNodeId: "PR_9901_2", appUser: world.fake.app.bot.id },
+      exemption: "NotExempt",
+      mayAsk: true,
+      author: { id: 302, login: "dave" },
+      openedAt: "2026-12-06T12:05:00.000Z",
+    }))
+    try same(standingWaits, false)
+    const standingCover = try firstRow("SELECT deposit_id, project_id, state FROM standing_deposit_covers WHERE repository_id = ? AND pull_number = 2", [gateOnlyRepoId])
+    try same(standingCover, { deposit_id: "sd_dave_standing_01", project_id: gateOnlyProjectId(gateOnlyRepoId), state: "watch" })
+    const pr2Labels = try pullLabels(2)
+    try same(pr2Labels.includes(standingDepositCoveredLabel), true)
+
+    const pull3 = { installationId: userInstallId, repositoryId: gateOnlyRepoId, owner: "ada", repo: "gate-only-app", number: 3 }
+    const held3 = try inWorld(t0 + 8_100_000, gateMarketplaceFee({
+      target: { pull: pull3, itemNodeId: "PR_9901_3", appUser: world.fake.app.bot.id },
+      exemption: "NotExempt",
+      mayAsk: true,
+      author: { id: 301, login: "carol" },
+      openedAt: "2026-12-06T12:10:00.000Z",
+    }))
+    try same(held3, true)
+
+    try inWorld(t0 + 8_200_000, handleMarketplacePurchase("mp-gate-cancel", purchasePayload("cancelled", userAcct, freePlan, "2026-12-06T12:15:00+00:00")))
+    const released3 = try inWorld(t0 + 8_400_000, gateMarketplaceFee({
+      target: { pull: pull3, itemNodeId: "PR_9901_3", appUser: world.fake.app.bot.id },
+      exemption: "NotExempt",
+      mayAsk: true,
+      author: { id: 301, login: "carol" },
+      openedAt: "2026-12-06T12:10:00.000Z",
+    }))
+    try same(released3, false)
+    const gate3After = try firstRow("SELECT state, reason FROM slopbot_fee_gates WHERE repository_id = ? AND pull_number = 3", [gateOnlyRepoId])
+    try same(gate3After, { state: "released", reason: "setting-off" })
+    const pr3Labels = try pullLabels(3)
+    try same(pr3Labels.includes(feeNeededLabel), false)
+
+    try inWorld(t0 + 8_500_000, disableGateOnlyRepository(gateOnlyRepoId))
+    const disabledRow = try firstRow("SELECT enabled FROM slopbot_gate_only_repositories WHERE repository_id = ?", [gateOnlyRepoId])
+    try same(disabledRow, { enabled: 0 })
+  })
+
+  it.effect('Gate-only review handler, cron fee dispatcher, and fee refresh work end-to-end without triggering AI review or Points (spec/slopbot/marketplace.md, "Story: Gate outside pull requests for unregistered Marketplace repositories without a pool or Points"; spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row")', () => effect {
+    const { world, services } = try GateWorld
+    const dispatched: Array<{ readonly number?: number }> = []
+    const fullServices = Layer.mergeAll(services, Layer.succeed(JobQueue, { send: (job) => Effect.sync(() => { dispatched.push(job as { readonly number?: number }) }) }))
+    const inFull = <A, E>(atMillis: number, program: A!E!Layer.Success<typeof fullServices>) => effect {
+      world.clock.set(atMillis)
+      provide fullServices {
+        return try program
+      }
+    }
+
+    try inFull(t0 + 9_000_000, handleMarketplacePurchase("mp-e2e-reactivate", purchasePayload("purchased", userAcct, freePlan, "2026-12-06T12:30:00+00:00")))
+    try inFull(t0 + 9_000_000, enrollGateOnlyRepository({
+      repositoryId: gateOnlyRepoId,
+      installationId: userInstallId,
+      accountId: userAccountId,
+      owner: "ada",
+      repo: "gate-only-app",
+      amountMinor: "2000000",
+    }))
+    try Effect.try(() => {
+      world.fake.world.addPull({ repo: "ada/gate-only-app", number: 4, author: "carol", title: "Gate review PR", body: "E2E test", createdAt: "2026-12-06T13:00:00.000Z", headSha })
+      world.fake.world.addPull({ repo: "ada/gate-only-app", number: 5, author: "carol", title: "Gate disable PR", body: "Disable test", createdAt: "2026-12-06T13:05:00.000Z", headSha })
+    })
+
+    const gated4 = try inFull(t0 + 11_000_000, handleGateOnlyReview({
+      kind: "review",
+      deliveryId: "rev-gate-4",
+      installationId: userInstallId,
+      repositoryId: gateOnlyRepoId,
+      owner: "ada",
+      repo: "gate-only-app",
+      itemKind: "pull_request",
+      number: 4,
+    }, String(world.fake.app.bot.id)))
+    dispatched.length = 0
+    try inFull(t0 + 11_100_000, dispatchFeeChecks())
+    const dispatchedWhileActive = dispatched.map((job) => job.number)
+
+    try Effect.promise(() => world.db.prepare("UPDATE submission_fee_items SET paid_at = ?, paid_network = 'base-mainnet', paid_deposit_id = 99 WHERE repository_id = ? AND pull_number = 4").bind("2026-12-06T13:10:00.000Z", gateOnlyRepoId).run())
+    const refreshedPaid = try inFull(t0 + 11_500_000, refreshSubmissionFee({
+      kind: "submission_fee",
+      deliveryId: "fee-4-paid",
+      installationId: userInstallId,
+      repositoryId: gateOnlyRepoId,
+      owner: "ada",
+      repo: "gate-only-app",
+      itemKind: "pull_request",
+      number: 4,
+    }))
+    const pr4Labels = try pullLabels(4)
+
+    const gated5 = try inFull(t0 + 11_600_000, handleGateOnlyReview({
+      kind: "review",
+      deliveryId: "rev-gate-5",
+      installationId: userInstallId,
+      repositoryId: gateOnlyRepoId,
+      owner: "ada",
+      repo: "gate-only-app",
+      itemKind: "pull_request",
+      number: 5,
+    }, String(world.fake.app.bot.id)))
+    try inFull(t0 + 11_700_000, disableGateOnlyRepository(gateOnlyRepoId))
+    dispatched.length = 0
+    try inFull(t0 + 11_800_000, dispatchFeeChecks())
+    const dispatchedAfterDisable = dispatched.map((job) => job.number)
+    const refreshedReleased = try inFull(t0 + 11_900_000, refreshSubmissionFee({
+      kind: "submission_fee",
+      deliveryId: "fee-5-release",
+      installationId: userInstallId,
+      repositoryId: gateOnlyRepoId,
+      owner: "ada",
+      repo: "gate-only-app",
+      itemKind: "pull_request",
+      number: 5,
+    }))
+    const pr5Labels = try pullLabels(5)
+
+    try same({
+      gated4,
+      pr4DispatchedWhileActive: dispatchedWhileActive.includes(4),
+      refreshedPaid,
+      pr4Labels,
+      gated5,
+      pr5DispatchedAfterDisable: dispatchedAfterDisable.includes(5),
+      refreshedReleased,
+      pr5Labels,
+    }, {
+      gated4: "fee-needed",
+      pr4DispatchedWhileActive: false,
+      refreshedPaid: { outcome: "submission fee paid", review: false },
+      pr4Labels: [feePaidLabel],
+      gated5: "fee-needed",
+      pr5DispatchedAfterDisable: true,
+      refreshedReleased: { outcome: "submission fee released: setting off", review: false },
+      pr5Labels: [],
+    })
+  })
+})

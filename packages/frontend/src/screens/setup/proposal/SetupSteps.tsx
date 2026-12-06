@@ -9,7 +9,6 @@ export type SetupStepsProps = {
 
 const indexes = [0, 1, 2] as const satisfies ReadonlyArray<StepIndex>;
 
-/** Project, Rewards and Review, the one in progress marked; each opens its step. */
 export function SetupSteps({ current, onChoose }: SetupStepsProps) {
   return (
     <nav aria-label="Setup steps" className="mb-6">

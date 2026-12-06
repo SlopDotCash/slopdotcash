@@ -116,19 +116,78 @@ interface UrlReference {
   readonly presentation: Presentation;
 }
 
+function normalizeReferenceLabel(label: string): string {
+  return label.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function referenceDefinitions(text: string): ReadonlyMap<string, string> {
+  const definitions = new Map<string, string>();
+  for (const match of text.matchAll(/^[ \t]{0,3}\[([^\]]+)\]:[ \t]*(?:\n[ \t]*)?(?:<([^>\n]+)>|(\S+))(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?[ \t]*$/gim)) {
+    const label = normalizeReferenceLabel(match[1] ?? "");
+    const url = match[2] ?? match[3] ?? "";
+    if (label !== "" && url !== "" && !definitions.has(label)) definitions.set(label, url);
+  }
+  return definitions;
+}
+
+function referenceUsages(text: string): ReadonlyArray<{ readonly label: string; readonly presentation: Presentation }> {
+  const usages: Array<{ readonly label: string; readonly presentation: Presentation }> = [];
+  const push = (label: string, presentation: Presentation) => {
+    const normalized = normalizeReferenceLabel(label);
+    if (normalized !== "") usages.push({ label: normalized, presentation });
+  };
+  for (const match of text.matchAll(/(!?)\[[^\]]*\]\[([^\]]+)\]/g)) push(match[2] ?? "", match[1] === "!" ? "image" : "link");
+  for (const match of text.matchAll(/(!?)\[([^\]]+)\]\[\]/g)) push(match[2] ?? "", match[1] === "!" ? "image" : "link");
+  for (const match of text.matchAll(/(!?)\[([^\]]+)\](?![[(:])/g)) push(match[2] ?? "", match[1] === "!" ? "image" : "link");
+  return usages;
+}
+
+export function markdownReferenceUrls(text: string): ReadonlyArray<{ readonly url: string; readonly presentation: Presentation }> {
+  const definitions = referenceDefinitions(text);
+  const urls: Array<{ readonly url: string; readonly presentation: Presentation }> = [];
+  for (const usage of referenceUsages(text)) {
+    const url = definitions.get(usage.label);
+    if (url !== undefined) urls.push({ url, presentation: usage.presentation });
+  }
+  return urls;
+}
+
+export function withReferencedDefinitions(body: string, rowText: string): string {
+  const definitions = referenceDefinitions(body);
+  if (definitions.size === 0) return rowText;
+  const present = referenceDefinitions(rowText);
+  const added = new Set<string>();
+  const additions: string[] = [];
+  for (const usage of referenceUsages(rowText)) {
+    const url = definitions.get(usage.label);
+    if (url !== undefined && present.get(usage.label) !== url && !added.has(usage.label)) {
+      added.add(usage.label);
+      additions.push(`[${usage.label}]: ${url}`);
+    }
+  }
+  return additions.length === 0 ? rowText : `${additions.join("\n")}\n${rowText}`;
+}
+
 function urlReferences(text: string): ReadonlyArray<UrlReference> {
   const references: UrlReference[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, number>();
   const add = (rawUrl: string, presentation: Presentation) => {
     const normalized = rawUrl.trim().replace(/^<|>$/g, "");
-    if (!seen.has(normalized)) {
-      seen.add(normalized);
+    const existingIndex = seen.get(normalized);
+    if (existingIndex === undefined) {
+      seen.set(normalized, references.length);
       references.push({ url: normalized, presentation });
+      return;
+    }
+    const existing = references[existingIndex];
+    if (existing !== undefined && existing.presentation === "link" && presentation !== "link") {
+      references[existingIndex] = { url: normalized, presentation };
     }
   };
   for (const match of text.matchAll(/(!?)\[[^\]]*\]\(\s*<?(https:\/\/[^)\s>]+)>?(?:\s+["'][^)]*["'])?\s*\)/gi)) {
     add(match[2] ?? "", match[1] === "!" ? "image" : "link");
   }
+  for (const reference of markdownReferenceUrls(text)) add(reference.url, reference.presentation);
   for (const match of text.matchAll(/<(img|video|source)\b[^>]*\bsrc\s*=\s*["'](https:\/\/[^"']+)["'][^>]*>/gi)) {
     add(match[2] ?? "", (match[1] ?? "").toLowerCase() === "img" ? "image" : "video");
   }
@@ -265,7 +324,7 @@ function extractEvidenceRows(body: string): ReadonlyMap<string, string> {
     end: match.index + match[0].length,
   }));
   markers.forEach((current, index) => {
-    const rowText = boundRowBlock(body.slice(current.end, markers[index + 1]?.start ?? body.length));
+    const rowText = withReferencedDefinitions(body, boundRowBlock(body.slice(current.end, markers[index + 1]?.start ?? body.length)));
     if (!rows.has(current.id) || rowText.length > 0) rows.set(current.id, rowText);
   });
   return rows;

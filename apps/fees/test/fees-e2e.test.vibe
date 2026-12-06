@@ -518,8 +518,8 @@ layer(Layer.mergeAll(BundledLive, FeeWorldLive), { excludeTestServices: true, ti
     try promise(() => zeroFeeSource(base.chain, dln.source as Address))
     try finalized()
     try orDie(Effect.try(() => quotes.dln.order({
-      family: "evm", srcChainId: 8453n, source: dln.source as Hex, giveToken: circleUsdc.base, giveAmount: 30_000_000n, takeChainId: 4663n,
-      takeToken: robinhoodUsdg as Hex, takeAmount: 29_900_000n, orderId: `0x${"ab".repeat(32)}` as Hex, salt: 7n, nativeFee: 0n,
+      family: "evm", srcChainId: 8453n, source: dln.source as Hex, giveToken: circleUsdc.base, giveAmount: 60_000_000n, takeChainId: 4663n,
+      takeToken: robinhoodUsdg as Hex, takeAmount: 59_900_000n, orderId: `0x${"ab".repeat(32)}` as Hex, salt: 7n, nativeFee: 0n,
     })))
     const running = try converter({
       SLOP_ENVIRONMENT: "production",
@@ -545,7 +545,7 @@ layer(Layer.mergeAll(BundledLive, FeeWorldLive), { excludeTestServices: true, ti
       "2026-11-19T00:00:00.000Z", "2026-11-19T00:20:00.000Z", 1, "kept", `0x${"3".repeat(64)}`, "2026-11-20T00:00:00.000Z"))
     try ran(running, at.second)
     try ran(running, at.third)
-    try same({ before, after: try bridges }, { before: [], after: [["bridge", "base", "dry_run", "quoted", "30000000"]] })
+    try same({ before, after: try bridges }, { before: [], after: [["bridge", "base", "dry_run", "quoted", "60000000"]] })
   }))
 })
 
@@ -561,7 +561,7 @@ const SiteLive = Layer.unwrap(effect {
     script,
     origin: "https://slop.test",
     d1: { SLOP_DB: "slop-private" },
-    r2: ["PRIVATE_TRACES", "VETTING_EVIDENCE"],
+    r2: ["PRIVATE_TRACES", "SECURITY_REPORTS", "VETTING_EVIDENCE"],
     vars: { ADMIN_GITHUB_IDS: administrator, PROJECT_MODERATOR_GITHUB_IDS: "", SLOP_ENVIRONMENT: "staging", PUBLIC_SITE_URL: "https://slop.cash", PAYMENT_NETWORKS: "[]" },
     services: Object.fromEntries(["ASSETS", "SLOP_IDENTITY", "SLOP_NOTIFY", "SLOPBOT", "VETTING_SANDBOX"].map((binding) => [binding, () => new Response(null, { status: 404 })])),
   })

@@ -1,4 +1,5 @@
 // spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"; spec/fees/runtime.md, "Owner readiness and replacement activation are reviewed Worker configuration bound to the exact fee wallet address"
+import { isAddress } from "@repo/platform/chain/solana"
 import type { Environment, Network } from "../../gen/fees__runtime.ts"
 import { chainIds, circleUsdc, kyberswap, robinhoodUsdg } from "./pins.ts"
 
@@ -24,7 +25,6 @@ export const varNames = [
   "BUYBACK_MODE",
   "BUYBACK_START_AT",
   "BUYBACK_SHARE_BPS",
-  "BUYBACK_BURN_BPS",
   "BUYBACK_MIN_BRIDGE_MICRO",
   "BUYBACK_MAX_BRIDGE_COST_BPS",
   "BUYBACK_MAX_BRIDGE_NATIVE_FEE",
@@ -141,14 +141,13 @@ export const definitions: { readonly [N in Network]: NetworkDefinition } = {
 }
 
 const evmAddress = /^0x[0-9a-f]{40}$/u
-const solanaAddress = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/u
 
 export function networkNamed(name: string) {
   return networkOrder.find((network) => definitions[network].name === name)
 }
 
 export function isTokenAddress(network: Network, value: string) {
-  return definitions[network].family === "evm" ? evmAddress.test(value) : solanaAddress.test(value)
+  return definitions[network].family === "evm" ? evmAddress.test(value) : isAddress(value)
 }
 
 export function expectedSecrets(environment: Environment): ReadonlyArray<SecretName> {

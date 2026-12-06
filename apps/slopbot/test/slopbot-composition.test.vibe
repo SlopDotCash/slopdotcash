@@ -1,0 +1,248 @@
+// spec/slopbot/composition.md, "Story: Close only from a complete current review under the live claim"; spec/slopbot/composition.md, "Story: A confirmed close debits once, and a reopen or upheld appeal reverses it once"
+import { assert, it } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1, sql } from "@repo/platform/d1"
+import { rolesFrom } from "@repo/platform/roles"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import { settableClock } from "@repo/platform/testing/clock"
+import { readMigrations } from "@repo/platform/testing/paths"
+import { noticePorts } from "@repo/operations/live"
+import { type ProjectView, Registry, Restrictions } from "@repo/ports/backend"
+import { Enforcement } from "@repo/ports/security"
+import { currentFence, scamGate } from "../gen/slopbot__closeAttempt.effect.vibe"
+import { dueJobOf } from "../src/appeals/due.vibe"
+import { appealKeyOf, commitAppeal, loadAppeal } from "../src/appeals/store.vibe"
+import { penaltiesOf, recordPenaltyStatements, reversePenalty } from "../src/closeAttempt/penalty.vibe"
+import { attemptState, openAttempt, sendAttempt } from "../src/closeAttempt/store.vibe"
+import { confirmSlot, reserveSlot } from "../src/closeCapacity/store.vibe"
+import { assertReviewClaim, claimReview, finishReview, heldLease } from "../src/lease/store.vibe"
+
+const projectId = "comp-e2e-project"
+const repositoryId = 7101
+const author = 5
+const moderator = 18633264
+const fence = { projectId, revision: 3, manifestSha256: "m3", enforcementGeneration: 4 }
+
+function makePorts() {
+  const view: ProjectView = {
+    projectId,
+    revision: fence.revision,
+    manifestSha256: fence.manifestSha256,
+    rowStatus: "Active",
+    manifestStatus: "Active",
+    listingTier: "Community",
+    retirement: "NotRetired",
+    stewardGithubId: "1",
+    stewardAccount: "UserSteward",
+    listing: { fromApplication: false },
+    repositories: [{ id: String(repositoryId), nodeId: "R_7101", fullName: "o/r", integrationBranch: "main", aliases: [] }],
+    closureConsent: true,
+  }
+  return Layer.mergeAll(
+    Layer.succeed(Registry, {
+      project: (key) => Effect.succeed(key === projectId ? view : undefined),
+      byRepository: () => Effect.succeed(undefined),
+      byPath: () => Effect.succeed(undefined),
+      active: () => Effect.succeed([]),
+      pausedProjects: () => Effect.succeed([]),
+      appendVaultRegistration: () => Effect.die(new Error("unused")),
+      fence: () => Effect.succeed(sql`1`),
+    }),
+    Layer.succeed(Enforcement, {
+      project: () => Effect.succeed({ restriction: "Clear" as const, enforcementGeneration: fence.enforcementGeneration, clearanceGeneration: "0" }),
+      fence: () => Effect.succeed(sql`1`),
+    }),
+    Layer.succeed(Restrictions, {
+      account: () => Effect.succeed({ banned: false }),
+      project: () => Effect.succeed({ restricted: false }),
+      fence: () => Effect.succeed(sql`1`),
+      unbanned: () => Effect.succeed(sql`1`),
+    }),
+  )
+}
+
+function scamRecheck(itemNode: string, seq: number, coverage: "CoverageComplete" | "CoverageLimited", lease: { readonly token: number; readonly running: boolean; readonly expiresAt: number; readonly observedAt: number }) {
+  return {
+    gate: {
+      ...scamGate,
+      seq,
+      source: {
+        ...scamGate.source,
+        identity: { ...scamGate.source.identity, itemNode },
+        coverage,
+      },
+      participation: {
+        ...scamGate.participation,
+        events: scamGate.participation.events.map((event) => ({ ...event, prNode: itemNode })),
+      },
+    },
+    fence: currentFence,
+    lease,
+  }
+}
+
+error AssertionFailed { message: string }
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+it.effect('Closes only from a complete current review under the live claim, refusing limited coverage or premature review completion (spec/slopbot/composition.md, "Story: Close only from a complete current review under the live claim")', () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const clock = settableClock(2000)
+  try ensuring(
+    effect {
+      provide Layer.mergeAll(d1(memory.database), webCrypto, clock.layer, makePorts(), rolesFrom({ ADMIN_GITHUB_IDS: "18633264,202660855", PROJECT_MODERATOR_GITHUB_IDS: "18633264,202660855" }), noticePorts) {
+        const db = try D1
+        const itemNode = "pr-comp-1"
+        const reviewKey = "comp-review-1"
+        const claimed = try claimReview(
+          { reviewKey, installationId: 1, repositoryId, itemKind: "pull_request", itemNumber: 1, itemNodeId: itemNode, authorId: author, revision: "head", contentDigest: "c", policyDigest: "p" },
+          { token: "comp-token-1", route: "AdvisoryReview", expiresAt: 300 },
+        )
+        if (claimed.kind !== "claimed") throw new AssertionFailed({ message: "expected claim to succeed" })
+        const claim = claimed.claim
+        const initialAttempt = try attemptState(try openAttempt())
+        const record = try openAttempt({ ...initialAttempt, candidate: { ...initialAttempt.candidate, identity: { ...initialAttempt.candidate.identity, itemNode } } })
+        const held = try heldLease(claim)
+        const liveLease = { token: held.token, running: held.lease.status === "Running", expiresAt: held.lease.expires, observedAt: held.lease.now }
+
+        try sendAttempt(record, { type: "observeRecheck", recheck: scamRecheck(itemNode, 2, "CoverageLimited", liveLease) })
+        const limitedReserve = sendAttempt(record, {
+          type: "reserveClose",
+          grant: { repository: 7, itemNode, revision: "head", attemptId: 1, fence: currentFence, leaseToken: held.token, observedSeq: 2 },
+        }) catch () => undefined
+
+        try sendAttempt(record, { type: "observeRecheck", recheck: scamRecheck(itemNode, 3, "CoverageComplete", liveLease) })
+        try sendAttempt(record, {
+          type: "reserveClose",
+          grant: { repository: 7, itemNode, revision: "head", attemptId: 1, fence: currentFence, leaseToken: held.token, observedSeq: 3 },
+        })
+        const reserved = try reserveSlot({ repositoryId, repositoryPath: "o/r", itemNodeId: itemNode, reviewKey, claimToken: claim.token, authorId: author, revision: "head", dailyCap: 10, penaltyEligible: true, recovery: "{}", fence })
+        if (reserved.kind === "refused") throw new AssertionFailed({ message: "expected slot reservation to succeed" })
+        try assertReviewClaim(claim)
+        try sendAttempt(record, { type: "requestClose" })
+        const finishWhilePending = finishReview(claim, "completed", { action: "close" }) catch () => undefined
+
+        const closedAt = "1970-01-01T00:01:40.000Z"
+        try sendAttempt(record, { type: "confirmClose", closeEvent: { itemNode, revision: "head", closedBy: "SlopbotApp", closedAt: 100 } })
+        clock.set(100_000)
+        const slotConfirmed = try confirmSlot({ repositoryId, itemNodeId: itemNode, reviewKey, attemptKey: reserved.attemptKey, revision: "head", closedAt, also: [] })
+        try finishReview(claim, "completed", { action: "close" })
+        const finalLease = (try heldLease(claim)).lease
+        const rows = try db.all(sql`SELECT state FROM slopbot_close_attempts WHERE item_node_id = ${itemNode}`)
+
+        try same({
+          limitedReserve,
+          finishWhilePending,
+          slotConfirmed,
+          finalAttemptState: (try attemptState(record)).attempt.state,
+          finalLeaseStatus: finalLease.status,
+          finalLeaseClose: finalLease.close,
+          storedStates: rows.map((r) => String(r.state)),
+        }, {
+          limitedReserve: undefined,
+          finishWhilePending: undefined,
+          slotConfirmed: true,
+          finalAttemptState: "Confirmed",
+          finalLeaseStatus: "Completed",
+          finalLeaseClose: "ConfirmedClose",
+          storedStates: ["confirmed"],
+        })
+      }
+    },
+    effect { memory.close() },
+  )
+})
+
+it.effect('A confirmed close debits once, and either a maintainer reopen or an upheld appeal reverses that debit once (spec/slopbot/composition.md, "Story: A confirmed close debits once, and a reopen or upheld appeal reverses it once")', () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const startMs = Date.UTC(2026, 10, 15, 11, 59, 0)
+  const closedMs = Date.UTC(2026, 10, 15, 12, 0, 0)
+  const clock = settableClock(startMs)
+  try ensuring(
+    effect {
+      provide Layer.mergeAll(d1(memory.database), webCrypto, clock.layer, makePorts(), rolesFrom({ ADMIN_GITHUB_IDS: "18633264,202660855", PROJECT_MODERATOR_GITHUB_IDS: "18633264,202660855" }), noticePorts) {
+        const db = try D1
+        const closeAndDebit = (itemNode: string, reviewKey: string, tokenText: string) => effect {
+          clock.set(startMs)
+          const claimed = try claimReview(
+            { reviewKey, installationId: 1, repositoryId, itemKind: "pull_request", itemNumber: 1, itemNodeId: itemNode, authorId: author, revision: "head", contentDigest: "c", policyDigest: "p" },
+            { token: tokenText, route: "AdvisoryReview", expiresAt: Math.floor(startMs / 1000) + 600 },
+          )
+          if (claimed.kind !== "claimed") throw new AssertionFailed({ message: "expected claim" })
+          const claim = claimed.claim
+          const initialAttempt = try attemptState(try openAttempt())
+          const record = try openAttempt({ ...initialAttempt, candidate: { ...initialAttempt.candidate, identity: { ...initialAttempt.candidate.identity, itemNode } } })
+          const held = try heldLease(claim)
+          const liveLease = { token: held.token, running: held.lease.status === "Running", expiresAt: held.lease.expires, observedAt: held.lease.now }
+          try sendAttempt(record, { type: "observeRecheck", recheck: scamRecheck(itemNode, 2, "CoverageComplete", liveLease) })
+          try sendAttempt(record, {
+            type: "reserveClose",
+            grant: { repository: 7, itemNode, revision: "head", attemptId: 1, fence: currentFence, leaseToken: held.token, observedSeq: 2 },
+          })
+          const reserved = try reserveSlot({ repositoryId, repositoryPath: "o/r", itemNodeId: itemNode, reviewKey, claimToken: claim.token, authorId: author, revision: "head", dailyCap: 10, penaltyEligible: true, recovery: "{}", fence })
+          if (reserved.kind === "refused") throw new AssertionFailed({ message: "expected slot" })
+          try sendAttempt(record, { type: "requestClose" })
+          const closedAt = "2026-11-15T12:00:00.000Z"
+          clock.set(closedMs)
+          const writes = try recordPenaltyStatements({ itemNodeId: itemNode, repositoryId, projectId, authorId: author, category: "scam", revision: "head", reviewKey, closedAt })
+          const confirmed = try confirmSlot({ repositoryId, itemNodeId: itemNode, reviewKey, attemptKey: reserved.attemptKey, revision: "head", closedAt, also: writes })
+          if (!confirmed) throw new AssertionFailed({ message: "expected confirmSlot to succeed" })
+          const duplicateWrites = try recordPenaltyStatements({ itemNodeId: itemNode, repositoryId, projectId, authorId: author, category: "scam", revision: "head", reviewKey, closedAt })
+          return { duplicateWritesCount: duplicateWrites.length }
+        }
+
+        const first = try closeAndDebit("pr-reopen-item", "rev-reopen", "tok-reopen")
+        const afterDebit = try penaltiesOf("pr-reopen-item")
+        const reopenAt = "2026-11-15T13:00:00.000Z"
+        const reopenSource = JSON.stringify({ itemNodeId: "pr-reopen-item", revision: "head", occurredAt: reopenAt, senderId: 99 })
+        try db.run(sql`INSERT INTO slopbot_deliveries (delivery_id, event, received_at, reopen_confirmed_at, reopen_source) VALUES ('del-reopen-1', 'pull_request', ${reopenAt}, ${reopenAt}, ${reopenSource})`)
+        const reopened = try reversePenalty("pr-reopen-item", "maintainer_reopen", { revision: "head", occurredAt: reopenAt })
+        const reopenAgain = try reversePenalty("pr-reopen-item", "maintainer_reopen", { revision: "head", occurredAt: "2026-11-15T14:00:00.000Z" })
+        const afterReopen = try penaltiesOf("pr-reopen-item")
+
+        try closeAndDebit("pr-appeal-item", "rev-appeal", "tok-appeal")
+        const key = appealKeyOf("pr-appeal-item", "head")
+        const job = dueJobOf(key, { installationId: 1, repositoryId, owner: "o", repo: "r", itemKind: "pull_request", number: 2 })
+        try db.run(sql`UPDATE slopbot_reviews SET status = 'completed', action = 'close', verdict = '{"category":"scam"}', completed_at = '2026-11-15T12:00:00.000Z' WHERE review_key = 'rev-appeal'`)
+        const subject = (try loadAppeal(key, { opening: { author, repositoryId, scope: "ScopeActive", job } })).candidate
+        try commitAppeal(key, { opening: { author, repositoryId, scope: "ScopeActive", job } }, () => [
+          { event: { type: "open", subject }, by: author },
+        ])
+        try commitAppeal(key, {}, () => [
+          { event: { type: "draft", uphold: true, confidenceHundredths: 95 }, by: 0, confidence: 0.95 },
+          { event: { type: "observeBan", status: "NotBanned" }, by: 0 },
+          { event: { type: "observeSibling", siblingStatus: "NoSiblingHold" }, by: 0 },
+          { event: { type: "escalateByCriteria" }, by: 0 },
+        ])
+        try commitAppeal(key, {}, () => [
+          { event: { type: "moderatorDecide", uphold: true }, by: moderator },
+        ])
+        const appealReversed = try reversePenalty("pr-appeal-item", "appeal_upheld", { revision: "head", occurredAt: "2026-11-15T15:00:00.000Z" })
+        const appealReversedAgain = try reversePenalty("pr-appeal-item", "appeal_upheld", { revision: "head", occurredAt: "2026-11-15T16:00:00.000Z" })
+        const afterAppeal = try penaltiesOf("pr-appeal-item")
+        const loadedAppeal = try loadAppeal(key)
+
+        try same({
+          firstDuplicateWrites: first.duplicateWritesCount,
+          debitCountBeforeReopen: afterDebit.rows.length,
+          reopenReversed: [reopened, reopenAgain],
+          reopenRow: afterReopen.rows.map((r) => [r.reversed, r.reason]),
+          appealResolution: loadedAppeal.appeal.resolution,
+          appealReversed: [appealReversed, appealReversedAgain],
+          appealRow: afterAppeal.rows.map((r) => [r.reversed, r.reason]),
+        }, {
+          firstDuplicateWrites: 0,
+          debitCountBeforeReopen: 1,
+          reopenReversed: [true, false],
+          reopenRow: [[true, "MaintainerReopen"]],
+          appealResolution: "Upheld",
+          appealReversed: [true, false],
+          appealRow: [[true, "AppealUpheld"]],
+        })
+      }
+    },
+    effect { memory.close() },
+  )
+})

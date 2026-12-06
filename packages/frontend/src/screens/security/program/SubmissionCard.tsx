@@ -7,34 +7,26 @@ import type { DetailHeadings } from "../../../flows/security/details.vibe";
 import type { ReportDraft } from "../../../flows/security/private.vibe";
 import { reportDepositStatus } from "../../../projections/reportDeposit.ts";
 import { DepositLine } from "./DepositLine.tsx";
-import { run, useMounted, useNow, useOnce } from "../../../app/hooks.ts";
+import { run, useMounted, useNow, usePrivateOnce } from "../../../app/hooks.ts";
 import { ReportFields } from "./ReportFields.tsx";
 import { type ProgramRuntime, type SubmissionRequest, actOnSubmission, keepReportText, reconcileDue, storeReportText, submissionOpened } from "./runtime.vibe";
 import { type CaseSummary, deliverable, githubSubmissionStatus, reportNeedsAction, reportReference, sendsFromTab, submissionStatus, utc } from "./summary.ts";
 
 export type SubmissionCardProps = {
   submission: SubmissionView;
-  /** The case this report opened, when the reporter can read it. */
   caseRecord?: CaseSummary;
-  /** The signed-in reporter, named in the consent before a send. */
   login: string;
   headings: DetailHeadings;
-  /** Whether a link points at this report. */
   focused: boolean;
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
-  /** The report text this tab keeps for a send that has not reached GitHub. */
   draft: ReportDraft;
   onDraft: (draft: ReportDraft) => void;
-  /** The time the status is read at, in milliseconds. */
   nowMs: number;
   busy: boolean;
   error: string | null;
-  /** Whether GitHub must be authorized before this report can be sent. */
   needsGrant: boolean;
-  /** The private report, read only when its authorized reader opens it. */
   report?: ReactNode;
-  /** The reporter's deposit line, when the report or its case carries one. */
   deposit?: ReactNode;
   caseDetail?: ReactNode;
   onAct: (request: SubmissionRequest) => void;
@@ -81,7 +73,6 @@ const rowLeading = (
   </span>
 );
 
-/** One private submission as an Inbox row, its details and only the actions its state allows below it when open; never its report text unless its reader opens it. */
 export function SubmissionCard(props: SubmissionCardProps) {
   const { submission, caseRecord, headings, focused, expanded, onExpandedChange, nowMs, busy, error, needsGrant, report, deposit, caseDetail, onAct, onOpenCase } = props;
   const reference = reportReference(submission, caseRecord);
@@ -187,15 +178,12 @@ export function SubmissionCard(props: SubmissionCardProps) {
 
 export type SubmissionEntryProps = {
   section: ProgramRuntime;
-  /** The signed-in reporter's GitHub user ID; a response for anyone else is refused. */
   owner: string;
   login: string;
   submission: SubmissionView;
   caseRecord?: CaseSummary;
-  /** The `deposit` field of that case's read, shown before the report's own. */
   caseDeposit?: unknown;
   focused: boolean;
-  /** The private report, mounted by its reader under this report's heading references. */
   report?: (headings: DetailHeadings) => ReactNode;
   caseDetail?: ReactNode;
   onUpdated: (submission: SubmissionView) => void;
@@ -217,9 +205,9 @@ function Opened(props: SubmissionEntryProps & { headings: DetailHeadings; kept: 
     setWasFocused(focused);
     if (focused) setExpanded(true);
   }
-  useOnce(section, `kept:${submission.id}:${submission.state}:${submission.intake?.revision ?? 0}`, () => keepReportText(submission));
+  usePrivateOnce(section, `kept:${submission.id}:${submission.state}:${submission.intake?.revision ?? 0}`, () => keepReportText(submission));
   const due = submission.state === "uncertain" && submission.reconcileAfter !== null ? Date.parse(submission.reconcileAfter) : null;
-  useOnce(section, `due:${submission.id}:${due ?? 0}`, () => reconcileDue(due ?? 0));
+  usePrivateOnce(section, `due:${submission.id}:${due ?? 0}`, () => reconcileDue(due ?? 0));
   const act = (request: SubmissionRequest) => {
     setActing({ ...acting, busy: true, error: null });
     void run(section, actOnSubmission(owner, submission, request)).then((done) => {
@@ -261,7 +249,6 @@ function Opened(props: SubmissionEntryProps & { headings: DetailHeadings; kept: 
   );
 }
 
-/** A reporter's submission in the page runtime: its kept text, its heading references and its actions. */
 export function SubmissionEntry(props: SubmissionEntryProps) {
   const opened = useMounted(props.section, () => submissionOpened(props.submission.id));
   if (opened.status === "running")

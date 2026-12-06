@@ -328,7 +328,7 @@ describe("Sign in with a payout wallet", () => {
   });
 });
 
-// spec/backend/bindingConsent.md, "Story: Consent to bind the authorized payout wallet to a project vault"; spec/settlement/bindingAuthority.md, "Payouts reopens with the current wallet authorization or finalized binding"
+// spec/backend/bindingConsent.md, "Story: Consent to bind the authorized payout wallet to a project vault"; spec/settlement/bindingAuthority.md, "Payouts reopens with the current wallet authorization or finalized binding"; spec/frontend/walletConsent.md, "Story: Claim a reserved award from one link"
 describe("Payout authorization", () => {
   // spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"
   it("restores on reload", { timeout: 150_000 }, async () => {
@@ -339,10 +339,6 @@ describe("Payout authorization", () => {
     );
     await site.wallets({ evm: { name: "Anvil Wallet" } });
     await site.backendRpc();
-    await signIn(users.kai.login, "/account#wallets");
-    await site.click(named("button", "Connect EVM wallet"));
-    await site.click(named("button", "Connect Anvil Wallet", { within: named("dialog", "Connect an EVM wallet") }));
-    await shown(named("img", "Confirmed", { within: evmCard })).toMatchObject({ visible: true });
 
     const project = "payout-consent";
     const actor = String(users.kai.id);
@@ -358,27 +354,58 @@ describe("Payout authorization", () => {
     await site.sql("INSERT INTO monthly_payment_runs(project_id,period,trigger,actor_id,allocation_sequence,snapshot,snapshot_sha256,network,vault,total_gross_base,frozen_at,obligations_created_at) VALUES(?,'2026-10','automatic',NULL,0,'{}',?,'base-mainnet',?,'1000000',?,?)", project, "c".repeat(64), vault, now, now);
     await site.sql("INSERT INTO monthly_payment_obligations(project_id,period,github_user_id,github_login,gross_base,fee_base,source_digest,network,vault,created_at) VALUES(?,'2026-10',?,?,'1000000','20000',?,'base-mainnet',?,?)", project, actor, users.kai.login, "b".repeat(64), vault, now);
 
-    await site.open("/earnings");
+    await signIn(users.kai.login, "/earnings");
     await shown(named("region", "Awards and payments")).toMatchObject({ visible: true, text: expect.stringContaining("October 2026") as unknown });
+    const claim = named("button", "Claim award");
     const authorize = named("button", "Authorize payout wallet");
     const pending = { text: "Authorized · pending", exact: true };
     const finalized = { text: "Wallet bound", exact: true };
-    await site.click(authorize);
+    await shown(authorize).toMatchObject({ count: 0 });
+    const signs = () => site.walletAsked().then((asks) => asks.filter((ask) => ask.method === "eth_signTypedData_v4").length);
+    const possessions = () => site.walletAsked().then((asks) => asks.filter((ask) => ask.method === "personal_sign").length);
+    const savedAddresses = async () => {
+      const read = await site.fetch("GET", "/api/v1/payments/me");
+      const listed = typeof read.body === "object" && read.body !== null && "wallets" in read.body && Array.isArray(read.body.wallets) ? read.body.wallets : [];
+      return listed.map((wallet: unknown) => (typeof wallet === "object" && wallet !== null && "address" in wallet ? wallet.address : undefined));
+    };
+    const claimDialog = named("dialog", "Claim award");
+    const claimProblem = named("alert", undefined, { within: claimDialog });
+    const signClaim = named("button", "Sign with Anvil Wallet", { within: claimDialog });
+    const claimer = (await site.walletAddresses()).evm ?? "";
+    await site.click(claim);
+    await site.walletFail("eth_signTypedData_v4");
+    await site.click(signClaim);
+    await shown(claimProblem).toMatchObject({ visible: true });
+    const registered = await possessions();
+    expect(registered).toBeGreaterThan(0);
+    expect(new Set(await savedAddresses())).toEqual(new Set([claimer]));
+
+    await site.walletAccount(1);
+    await site.click(signClaim);
+    await shown(claimProblem).toMatchObject({ visible: true, text: expect.stringContaining(`Wrong address. Connect ${claimer.slice(0, 6)}…${claimer.slice(-4)}.`) as unknown });
+    expect(await possessions()).toBe(registered);
+    expect(new Set(await savedAddresses())).toEqual(new Set([claimer]));
+
+    await site.walletAccount(0);
+    await site.hold("POST", "/api/v1/payments/wallets/bind-authorize");
+    await site.click(signClaim);
+    await expect.poll(signs, { timeout: 30_000 }).toBe(2);
     await site.allow("^console Failed to load resource: the server responded with a status of 503", "^503 GET /api/v1/payments/me$");
     await site.fail("GET", "/api/v1/payments/me", 503, { error: "payments_unavailable" });
-    await site.click(named("button", "Sign with Anvil Wallet", { within: named("dialog", "Authorize payout wallet") }));
+    await site.release("POST", "/api/v1/payments/wallets/bind-authorize");
     await shown(named("button", "Retry")).toMatchObject({ visible: true });
+    expect(await possessions()).toBe(registered);
+    await shown(claim).toMatchObject({ count: 0 });
     await shown(authorize).toMatchObject({ count: 0 });
     await site.unfail("GET", "/api/v1/payments/me");
     await site.click(named("button", "Retry"));
     await shown(pending).toMatchObject({ visible: true });
-    const signs = () => site.walletAsked().then((asks) => asks.filter((ask) => ask.method === "eth_signTypedData_v4").length);
-    expect(await signs()).toBe(1);
+    expect(await signs()).toBe(2);
 
     await site.open("/earnings");
     await shown(pending).toMatchObject({ visible: true });
     await shown(authorize).toMatchObject({ count: 0 });
-    expect(await signs()).toBe(1);
+    expect(await signs()).toBe(2);
     expect(await site.fetch("GET", "/api/v1/payments/me")).toMatchObject({ status: 200, body: { payments: [{ bindingStatus: "pending", contributionMonth: "2026-10", state: "reserved" }] } });
 
     await site.backendRpc(false);
@@ -398,7 +425,7 @@ describe("Payout authorization", () => {
     await shown(finalized).toMatchObject({ visible: true });
     await shown(authorize).toMatchObject({ count: 0 });
     await shown({ text: "Paid", exact: true }).toMatchObject({ count: 0 });
-    expect(await signs()).toBe(1);
+    expect(await signs()).toBe(2);
     expect(await site.sql("SELECT state, paid_transaction FROM payment_obligations WHERE id = 'payout-consent-award'")).toEqual([{ state: "reserved", paid_transaction: null }]);
     await accessible();
 
@@ -418,7 +445,7 @@ describe("Payout authorization", () => {
     const wallets = typeof payments.body === "object" && payments.body !== null && "wallets" in payments.body && Array.isArray(payments.body.wallets) ? payments.body.wallets : [];
     expect(wallets.some((wallet: unknown) => typeof wallet === "object" && wallet !== null && "chain" in wallet && "address" in wallet && "authorized" in wallet && wallet.chain === "base" && wallet.address === replacement.toLowerCase() && wallet.authorized === true)).toBe(true);
     await shown(finalized).toMatchObject({ count: 0 });
-    expect(await signs()).toBe(1);
+    expect(await signs()).toBe(2);
 
     await site.sql(
       "INSERT INTO payment_obligations(id,project_id,github_user_id,network,chain,vault,asset_address,asset_decimals,gross_base,fee_base,source_digest,state,created_at,paid_transaction) VALUES('unlinked-paid','unlinked-kit',?,'base-mainnet','base',?,'0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',6,'1000000','20000',?,'paid',?,'0x1111111111111111111111111111111111111111111111111111111111111111')",
@@ -566,5 +593,100 @@ describe("Link a Tangled account to a member", () => {
     await site.open("/account?tangled=failed#tangled");
     await shown({ text: "Linking failed. Try again." }).toMatchObject({ visible: true });
     expect(await linksOf(users.kai.id)).toEqual([]);
+  });
+});
+
+// spec/frontend/referralSettings.md, "Story: Keep the referral claim surface absent while referrals are deferred"
+describe("Keep the referral claim surface absent", () => {
+  // spec/frontend/referralSettings.md, "The claim surface renders only for an enabled program whose posting is activated"
+  it("no referral section unless enabled", async () => {
+    const referrals = named("heading", "Referral rewards");
+    await signIn(users.ada.login, "/account");
+    await site.hold("GET", "/api/v1/referrals/me");
+    await site.open("/earnings");
+    await shown(named("heading", "Payouts", { level: 1 })).toMatchObject({ visible: true });
+    await shown({ text: "No awards yet" }).toMatchObject({ visible: true });
+    await shown(referrals).toMatchObject({ count: 0 });
+    await site.release("GET", "/api/v1/referrals/me");
+    await expect.poll(async () => (await site.sent()).some((sent) => sent.path === "/api/v1/referrals/me")).toBe(true);
+    await shown(referrals).toMatchObject({ count: 0 });
+
+    await site.allow("^console Failed to load resource: the server responded with a status of 503", "^503 GET /api/v1/referrals/me$");
+    await site.fail("GET", "/api/v1/referrals/me", 503, { error: "unavailable" });
+    await site.open("/earnings");
+    await shown({ text: "No awards yet" }).toMatchObject({ visible: true });
+    await expect.poll(async () => (await site.sent()).filter((sent) => sent.path === "/api/v1/referrals/me").length).toBeGreaterThan(1);
+    await shown(referrals).toMatchObject({ count: 0 });
+    await shown({ text: "Referral rewards could not be loaded. Retry." }).toMatchObject({ count: 0 });
+  });
+});
+
+const receipt = (project: string, month: string, recipients: ReadonlyArray<readonly [string | null, string, string?]>, total: string) => ({
+  anchor: `${project}-${month}`,
+  projectId: project,
+  project: `Project ${project}`,
+  month,
+  networkName: "Base",
+  asset: "USDC",
+  stable: true,
+  contributors: recipients.length,
+  total,
+  fee: "1",
+  feeExact: true,
+  recipients: recipients.map(([login, received, githubUserId], index) => ({ login, received, githubUserId, transactions: [{ id: `0x${String(index).repeat(64)}`, url: `https://basescan.org/tx/0x${String(index).repeat(64)}` }] })),
+  own: null,
+  privateRecords: false,
+  reserved: null,
+  firstSentAt: `${month}-28T00:00:00.000Z`,
+  lastSentAt: `${month}-28T00:00:00.000Z`,
+  merges: null,
+});
+
+const boardRecord = {
+  builtAt: "2026-12-01T12:00:00.000Z",
+  money: { transfers: 0, paidUsdc: 0, allocatedUsdc: 0, unclaimedUsdc: 0, platformFeeCollected: true, pools: [] },
+  projects: [],
+  proposal: { projectId: "charter", cycleId: "2026-11", status: "paid", allocations: 0, capUsdc: 0, approvedUsdc: 0, generatedAt: "2026-12-01T00:00:00.000Z" },
+  receipts: {
+    builtAt: "2026-12-01T12:00:00.000Z",
+    items: [
+      receipt("charter", "2026-11", [[users.ada.login, "1,200.50", "9999"], [users.lin.login, "300", String(users.lin.id)]], "1,500.50"),
+      receipt("ledger", "2026-11", [["ada-prior-login", "99.50", String(users.ada.id)], [users.ada.login, "0.50"]], "100"),
+    ],
+  },
+};
+
+// spec/frontend/recordPages.md, "Story: See what members earned each month"; spec/settlement/publicRecords.md, "Story: Name a paid member on the earnings board only with their consent"
+describe("See what members earned each month", () => {
+  // spec/frontend/recordPages.md, "A month's totals are the sums of its published receipts, per asset, and its people paid count each recipient once"; spec/frontend/recordPages.md, "A member's row shows their name only when they chose to be named, and every other row is unnamed and still counted"; spec/frontend/recordPages.md, "Each month lists every member and every project with what they were paid"; spec/settlement/publicRecords.md, "A member is named on the earnings board only while their own saved choice is yes and their account is open and public"
+  it("a paid member's name shows on the board only while they have it on", async () => {
+    await site.serve("/data/record.json", 200, boardRecord);
+    const members = named("region", "November 2026: members");
+    const projects = named("region", "November 2026: projects");
+    const adaLink = named("link", users.ada.login, { within: members });
+    const notNamed = { text: "Not named", within: members };
+    await site.open("/earnings-board");
+    await shown(named("heading", "Earnings board", { level: 1 })).toMatchObject({ visible: true });
+    await shown({ text: "1,600.50", exact: true }).toMatchObject({ visible: true });
+    await shown({ text: "4", exact: true }).toMatchObject({ visible: true });
+    await shown(notNamed).toMatchObject({ count: 4 });
+    await shown({ text: "1,200.50 USDC", within: members }).toMatchObject({ visible: true });
+    await shown({ text: "1,500.50 USDC", within: projects }).toMatchObject({ visible: true });
+    await accessible();
+
+    await signIn(users.ada.login, "/account#earnings-board");
+    await site.click(named("button", "Show my name"));
+    await shown(named("button", "Hide my name")).toMatchObject({ visible: true });
+    await site.open("/earnings-board");
+    await shown(adaLink).toMatchObject({ visible: true });
+    await shown(notNamed).toMatchObject({ count: 3 });
+    await shown({ text: "99.50 USDC", within: members }).toMatchObject({ visible: true });
+
+    await site.open("/account#earnings-board");
+    await site.click(named("button", "Hide my name"));
+    await shown(named("button", "Show my name")).toMatchObject({ visible: true });
+    await site.open("/earnings-board");
+    await shown(notNamed).toMatchObject({ count: 4 });
+    await shown(adaLink).toMatchObject({ count: 0 });
   });
 });

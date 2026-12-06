@@ -38,12 +38,16 @@ effect function same(actual: unknown, expected: unknown) {
 
 module verified {
   import { githubUserIdFromNodeId as decoded } from "@repo/backend/nodeId"
+  import { tracedBody as signedBody } from "./support/catchup3-e1/attribution.ts"
   /** @throws {never} */
   export function githubUserIdFromNodeId(node: string): bigint { return decoded(node) }
+  /** @throws {never} */
+  export function tracedBody(at: string): string { return signedBody(at) }
 }
-import { githubUserIdFromNodeId } from verified
+import { githubUserIdFromNodeId, tracedBody } from verified
 
 error LateReviewFixtureMissing { message: string }
+error CensusFixtureMissing { message: string }
 
 const missing = { status: "missing", history: [], latestDigest: null, implementationActorNodeIds: [] }
 
@@ -81,12 +85,12 @@ function message(error: { readonly _tag: string }) {
   return "message" in error && typeof error.message === "string" ? error.message : error._tag
 }
 
-effect function collected(world: Seeded, cutoffMs = start, decisions: ReadonlyMap<string, unknown> = new Map()) {
+effect function collected(world: Seeded, cutoffMs = start, decisions: ReadonlyMap<string, unknown> = new Map(), registered: unknown = repositoryRegistry(world)) {
   const fs = try FileSystem.FileSystem
   const directory = try fs.makeTempDirectoryScoped()
   try fs.makeDirectory(`${directory}/data`, { recursive: true })
   try fs.writeFileString(`${directory}/data/accepted-review-history.json`, acceptedReviewHistoryJson)
-  try fs.writeFileString(`${directory}/registry.json`, JSON.stringify(repositoryRegistry(world)))
+  try fs.writeFileString(`${directory}/registry.json`, JSON.stringify(registered))
   const collections: Array<Collection> = []
   const output = `${directory}/leaderboard.json`
   const snapshot = try Effect.provide(collectSnapshot({ registryPath: `${directory}/registry.json`, cutoffMs, dataRoot: directory, output }), layers(world, collections, decisions))
@@ -231,7 +235,9 @@ it.live('Publish a collected window through the real snapshot assembly (spec/poi
   }
 })
 
-effect function closedReviewCredit(closer: string) {
+const renamedFrom = "ada/old-widgets"
+
+effect function closedReviewCredit(closer: string, named = repository) {
   const world = try Effect.try(() => seeded())
   const pullRequestId = world.ids.closed
   const submittedAt = new Date(Date.parse(closedAt) - 3_600_000).toISOString()
@@ -244,24 +250,97 @@ effect function closedReviewCredit(closer: string) {
   provide Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world)) {
     return try scoped(effect {
       const record = {
-        pullRequestNodeId: pullRequestId, repository, headSha: world.commits.linus, occurredAt: closedAt,
+        pullRequestNodeId: pullRequestId, repository: named, headSha: world.commits.linus, occurredAt: closedAt,
         rubricVersion: "slop-value-2026-11-01", model: { reported: "fixture" },
         assessment: { tier: null, rationale: "Review-only outcome.", reviews: [{ sourceId: reviewId, tier: "deep", finding: "Verified behavior.", outcome: "Review before closure." }] },
       }
       const recordJson = JSON.stringify(record)
       const digest = try sha256Hex(recordJson)
       const decision = { status: "assessed", history: [{ sequence: 1, record_digest: digest, record_json: recordJson, recorded_at: recordedAt }], latestDigest: digest, record }
-      const { written } = try collected(world, start, new Map([[pullRequestId, decision]]))
+      const registry = repositoryRegistry(world)
+      const renamed = { ...registry, registered: registry.registered.map((entry) => ({ ...entry, aliases: [renamedFrom] })) }
+      const { written } = try collected(world, start, new Map([[pullRequestId, decision]]), renamed)
       const relevant = written.ledger.filter((event) => event.source.id === reviewId || event.source.id === pullRequestId)
       return relevant.map((event) => [event.category, event.source.id === reviewId, event.scoreThirds, event.occurredAt === submittedAt, event.scoreDecisionAt === recordedAt, event.scoreDecisionSourceId === `value:${digest}`])
     })
   }
 }
 
-it.live('A collected unmerged closure retains its exact review-only assessment and minimum pool, and credits no review when its own author closed it (spec/points/reviews.md, "Pool shares use ten-Point largest remainder and the original review order"; spec/points/reviews.md, "A pull request closed by its own author credits no review"; spec/slopbot/valueInference.md, "A proposal is retained only with an allowed band, review bands only for eligible reviews, and citations found in the collected evidence")', () => effect {
+effect function rewrittenCredit(forcePushed: boolean) {
+  const world = try Effect.try(() => seeded())
+  const mergedAt = new Date(start - day / 2).toISOString()
+  const pullRequestId = try Effect.try(() => {
+    const sha = world.fake.world.addCommit(repository, { branch: "rewritten", parents: [world.commits.linus], author: "grace", files: { "src/d.ts": "seven\n" } })
+    const number = world.fake.world.addPull({ repo: repository, author: "linus", title: "Rewritten change", mergedAt, mergedBy: "grace", commits: [sha], headSha: sha, headRef: "rewritten", files: [{ path: "src/d.ts", additions: 1, deletions: 0, status: "added" }] })
+    if (forcePushed) world.fake.world.addTimelineEvent(repository, number, { event: "head_ref_force_pushed", actor: "grace", createdAt: new Date(start - day / 2 - 60_000).toISOString() })
+    return world.fake.world.pull(repository, number).nodeId
+  })
+  provide Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world)) {
+    return try scoped(effect {
+      const { written } = try collected(world)
+      return written.ledger.filter((event) => event.source.id === pullRequestId && event.category === "merged-pull-request").map((event) => event.actor.login)
+    })
+  }
+}
+
+it.live('A merger who force-pushed their own commit onto another author\'s pull request leaves the merge credit with that author (spec/points/authorship.md, "A branch its merger rewrote keeps the pull request author\'s credit")', () => effect {
+  const rewritten = try rewrittenCredit(true)
+  const ordinary = try rewrittenCredit(false)
+  try same({ rewritten, ordinary }, { rewritten: ["linus"], ordinary: ["grace"] })
+})
+
+it.live('A collected unmerged closure retains its exact review-only assessment and minimum pool, also when its record names the repository by a registered alias, and credits no review when its own author closed it (spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID"; spec/points/reviews.md, "Pool shares use ten-Point largest remainder and the original review order"; spec/points/reviews.md, "A pull request closed by its own author credits no review"; spec/slopbot/valueInference.md, "A proposal is retained only with an allowed band, review bands only for eligible reviews, and citations found in the collected evidence")', () => effect {
   const byMaintainer = try closedReviewCredit("grace")
   const byAuthor = try closedReviewCredit("linus")
-  try same({ byMaintainer, byAuthor }, { byMaintainer: [["substantive-review", true, 1, true, true, true]], byAuthor: [] })
+  const byAlias = try closedReviewCredit("grace", renamedFrom.toUpperCase())
+  try same({ byMaintainer, byAuthor, byAlias }, { byMaintainer: [["substantive-review", true, 1, true, true, true]], byAuthor: [], byAlias: [["substantive-review", true, 1, true, true, true]] })
+})
+
+it.live('A merged pull request\'s value record that names the repository by a registered alias scores its own assessment, and one that names any other repository holds that pull request for the run without value credit (spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID"; spec/points/window.md, "A pull request that stops assembly is held for the run, at most twenty of them"; spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum")', () => effect {
+  const world = try Effect.try(() => seeded())
+  provide Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world)) {
+    try scoped(effect {
+      const registry = repositoryRegistry(world)
+      const renamed = { ...registry, registered: registry.registered.map((entry) => ({ ...entry, aliases: [renamedFrom] })) }
+      const before = try collected(world, start, new Map(), renamed)
+      const outcome = before.collection.work.outcomes.find((pull) => pull.id === world.ids.bulk)
+      if (outcome === undefined) throw new CensusFixtureMissing({ message: "the census has no bulk merge" })
+      const recordedAt = new Date(Date.parse(outcome.mergedAt) + 3_600_000).toISOString()
+      const named = (name: string) => effect {
+        const record = {
+          pullRequestNodeId: outcome.id, repository: name, headSha: outcome.headRefOid, occurredAt: outcome.mergedAt,
+          rubricVersion: "slop-value-2026-11-01", model: { reported: "fixture" },
+          assessment: { tier: "small", rationale: "Bulk fixture change.", reviews: [] },
+        }
+        const recordJson = JSON.stringify(record)
+        const digest = try sha256Hex(recordJson)
+        return { digest, decision: { status: "assessed", history: [{ sequence: 1, record_digest: digest, record_json: recordJson, recorded_at: recordedAt }], latestDigest: digest, record } }
+      }
+      const { digest, decision } = try named(renamedFrom)
+      const { written } = try collected(world, start, new Map([[outcome.id, decision]]), renamed)
+      const coverage = (written.valueAssessmentCoverage ?? []).find((row) => row.pullRequestId === world.ids.bulk)
+      const credited = written.ledger.filter((event) => event.source.id === world.ids.bulk).map((event) => [event.category, event.scoreThirds, event.scoreDecisionSourceId === `value:${digest}`])
+      const held = (mismatched: { readonly digest: string; readonly decision: unknown }, registered: unknown) => effect {
+        const run = try collected(world, start, new Map([[outcome.id, mismatched.decision]]), registered)
+        const row = (run.written.valueAssessmentCoverage ?? []).find((entry) => entry.pullRequestId === outcome.id)
+        return {
+          holds: (run.written.assemblyHolds ?? []).map((hold) => [hold.pullRequestId, hold.occurredAt === outcome.mergedAt]),
+          status: row?.status ?? null,
+          recordDigest: row?.recordDigest ?? null,
+          valueCredit: run.written.ledger.filter((event) => event.scoreDecisionSourceId === `value:${mismatched.digest}`).length,
+          earned: run.written.ledger.filter((event) => event.source.id === outcome.id).map((event) => event.category),
+        }
+      }
+      const heldWithoutValue = { holds: [[world.ids.bulk, true]], status: "incomplete", recordDigest: null, valueCredit: 0, earned: [] }
+      const refused = try held(try named("ada/gadgets"), renamed)
+      const [own] = renamed.registered
+      const shadowed = { ...renamed, registered: [{ ...own, id: "eve/tools", owner: "eve", name: "tools", githubUrl: "https://github.com/eve/tools", nodeId: "R_eve_tools", aliases: [repository, "eve/older"] }, own] }
+      const another = try held(try named("eve/older"), shadowed)
+      try same({ status: coverage?.status, recordDigest: coverage?.recordDigest === digest, credited, aliasHolds: written.assemblyHolds ?? [], refused, another }, {
+        status: "assessed", recordDigest: true, credited: [["merged-pull-request", 3, true]], aliasHolds: [], refused: heldWithoutValue, another: heldWithoutValue,
+      })
+    })
+  }
 })
 
 it.live('The snapshot publishes exact unit memberships from hash-pinned stale history (spec/points/workUnits.md, "A new group supersedes every current group it touches, whole"; spec/points/authorship.md, "Earlier accepted work owns its commits across windows, and a standalone assessment that overlaps it waits for joint review")', () => effect {
@@ -535,5 +614,86 @@ it.effect('A reviewed record binds its source through the repository\'s register
     const viaName = try units("old/repo")
     const unknown = units("other/repo") catch (error) => message(error)
     try same({ viaAlias, viaName, unknown }, { viaAlias: [JSON.stringify(["R_x", "PR_a"])], viaName: [JSON.stringify(["R_x", "PR_a"])], unknown: "Reviewed implementation source binding is invalid (k)" })
+  }
+})
+
+it.live('Publish pull request outcomes with footer model and client attributions for merged, closed-without-merging, and open pull requests without altering scores (spec/points/modelAttribution.md, "The status is complete, partial, invalid or missing, in that order"; spec/points/modelAttribution.md, "Attribution never changes Points, rank, share or payment")', () => effect {
+  const world = try Effect.try(() => seeded())
+  provide Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world)) {
+    const { collection } = try collected(world)
+    const registry = repositoryRegistry(world)
+    const scope = { mode: "rolling" as const, repositories: rollingRepositories(collection) }
+    const baseline = try assembleSnapshot(collection, scope)
+    const visibleFooter = [
+      "Closes the experiment without merging.",
+      "",
+      "AI provider/model: openai / gpt-5",
+      "Client / agent tooling: codex",
+    ].join("\n")
+    const unsignedMarker = [
+      "Merged work with an unsigned v1 marker.",
+      "",
+      "AI provider/model: anthropic / claude-sonnet-4-5",
+      "Client / agent tooling: cursor",
+      `Contribution skill revision: ${repository}@${"a".repeat(40)}:skills/widgets/SKILL.md`,
+      "Attribution status: self-reported",
+      "— [widgets-agent]",
+      `<!-- slop-contribution-attribution:v1 ${JSON.stringify({ provider: "anthropic", model: "claude-sonnet-4-5", client: "cursor", skill_revision: `${repository}@${"a".repeat(40)}:skills/widgets/SKILL.md` })} -->`,
+    ].join("\n")
+    const attributedOutcome = <T extends { readonly id: string; readonly body: string; readonly mergedAt: string | null }>(pull: T): T => {
+      if (pull.id === world.ids.paired && pull.mergedAt !== null) return { ...pull, body: tracedBody(pull.mergedAt) }
+      if (pull.id === world.ids.stacked) return { ...pull, body: unsignedMarker }
+      return pull
+    }
+    const withFooters: Collection = {
+      ...collection,
+      work: {
+        ...collection.work,
+        outcomes: collection.work.outcomes.map(attributedOutcome),
+        mergedPullRequests: collection.work.mergedPullRequests.map(attributedOutcome),
+        reviewedMergedPullRequests: collection.work.reviewedMergedPullRequests.map(attributedOutcome),
+        closedUnmergedPullRequests: collection.work.closedUnmergedPullRequests.map((pull) => ({ ...pull, body: visibleFooter })),
+        collections: collection.work.collections.map((entry) => ({
+          ...entry,
+          outcomes: entry.outcomes.map(attributedOutcome),
+          detailed: entry.detailed.map(attributedOutcome),
+          reviewed: entry.reviewed.map(attributedOutcome),
+          closedUnmerged: entry.closedUnmerged.map((pull) => ({ ...pull, body: visibleFooter })),
+        })),
+      },
+      openPullRequests: collection.openPullRequests.map((pull) => ({ ...pull, body: unsignedMarker })),
+    }
+    const assembled = try assembleSnapshot(withFooters, scope)
+    try validateSnapshot(assembled, registry)
+    const outcomes = assembled.pullRequestOutcomes ?? []
+    const byId = new Map(outcomes.map((row) => [row.id, row] as const))
+    const mergedRow = byId.get(world.ids.paired)
+    const unsignedMergedRow = byId.get(world.ids.stacked)
+    const closedRow = byId.get(world.ids.closed)
+    const openPull = collection.openPullRequests[0]
+    const openRow = openPull === undefined ? undefined : byId.get(openPull.id)
+    const tampered = { ...assembled, pullRequestOutcomes: outcomes.slice(0, -1) }
+    const countRefusal = validateSnapshot(tampered, registry) catch (error) => message(error)
+    const badModel = { ...assembled, pullRequestOutcomes: outcomes.map((row, index) => index === 0 ? { ...row, models: ["openai/unknown"] } : row) }
+    const modelRefusal = validateSnapshot(badModel, registry) catch (error) => message(error)
+    try same({
+      scoresUnchanged: JSON.stringify(assembled.leaders.map(({ reportedModels: _ignored, ...rest }) => rest)) === JSON.stringify(baseline.leaders.map(({ reportedModels: _ignored, ...rest }) => rest)) && JSON.stringify(assembled.ledger) === JSON.stringify(baseline.ledger),
+      totalOutcomes: outcomes.length,
+      mergedRow: mergedRow === undefined ? undefined : { state: mergedRow.state, models: mergedRow.models, clients: mergedRow.clients, signed: mergedRow.signed },
+      unsignedMergedRow: unsignedMergedRow === undefined ? undefined : { state: unsignedMergedRow.state, models: unsignedMergedRow.models, clients: unsignedMergedRow.clients, signed: unsignedMergedRow.signed },
+      closedRow: closedRow === undefined ? undefined : { state: closedRow.state, models: closedRow.models, clients: closedRow.clients, signed: closedRow.signed },
+      openRow: openRow === undefined ? undefined : { state: openRow.state, outcomeAt: openRow.outcomeAt, models: openRow.models, clients: openRow.clients, signed: openRow.signed },
+      countRefusal,
+      modelRefusal,
+    }, {
+      scoresUnchanged: true,
+      totalOutcomes: collection.work.outcomes.length + collection.work.closedUnmergedPullRequests.length + collection.openPullRequests.length,
+      mergedRow: { state: "merged", models: ["anthropic/claude-opus-4-1"], clients: ["claude-code"], signed: true },
+      unsignedMergedRow: { state: "merged", models: ["anthropic/claude-sonnet-4-5"], clients: ["cursor"], signed: false },
+      closedRow: { state: "closed", models: ["openai/gpt-5"], clients: ["codex"], signed: false },
+      openRow: openPull === undefined ? undefined : { state: "open", outcomeAt: null, models: ["anthropic/claude-sonnet-4-5"], clients: ["cursor"], signed: false },
+      countRefusal: "snapshot.pullRequestOutcomes counts do not match source.counts",
+      modelRefusal: "snapshot.pullRequestOutcomes[0].models[0] must be an exact provider/model identifier",
+    })
   }
 })

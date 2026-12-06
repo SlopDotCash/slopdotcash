@@ -1,23 +1,29 @@
-// spec/slopbot/submissionFeeGate.md, "Only a live fee with a published contract asks, and only a new outside pull request of a project with the setting on"; spec/slopbot/submissionFeeGate.md, "One job asks under a lease, and a failed write hands the lease back"; spec/slopbot/submissionFeeGate.md, "Record-only mode notes the ask and writes nothing else"; spec/slopbot/submissionFeeGate.md, "An ask that stops applying is taken back and its unpaid item removed"; spec/slopbot/review.md, "A bound review of a paused project's new outside pull request, or one whose submission fee is unpaid, is skipped before the monthly cap"; spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"
+// spec/slopbot/submissionFeeGate.md, "Only a live fee with a published contract asks, and only a new outside pull request of a project with the setting on"; spec/slopbot/submissionFeeGate.md, "One job asks under a lease, and a failed write hands the lease back"; spec/slopbot/submissionFeeGate.md, "Record-only mode notes the ask and writes nothing else"; spec/slopbot/submissionFeeGate.md, "An ask that stops applying is taken back and its unpaid item removed"; spec/slopbot/review.md, "A bound review of a paused project's new outside pull request, or one whose submission fee is unpaid, is skipped before the monthly cap"; spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"; spec/slopbot/marketplace.md, "A gate-only repository uses bounded submission fee settings and requires an active plan, active installation and no pool registration"; spec/slopbot/repositoryScope.md, "Gate-only mode applies only to an active Marketplace installation of an unregistered repository, with no pool or Points"
 import { submissionFeeItem, submissionFeeOptions, submissionFeeSettingOf } from "@repo/backend/client"
-import { isoAt } from "@repo/platform/clock"
-import { D1 } from "@repo/platform/d1"
+import { isoAt, millisOf } from "@repo/platform/clock"
+import { D1, first, sql } from "@repo/platform/d1"
 import { GitHub } from "@repo/platform/github"
 import { RegistryManifests, type SlopRate, SubmissionFeeRates, SubmissionFeeSetting } from "@repo/ports/backend"
 import type { FeePull } from "@repo/ports/slopbot"
 import { type StoredFeeSetting, feeSettingAbsent, feeSettingOn } from "../../gen/backend__submissionFeeSettings.effect.vibe"
 import { defaultMinor } from "../../gen/backend__submissionFeeTerms.effect.vibe"
+import { type Visibility } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import { type Event, type FeeExemption, type FeeFacts, type FeeGate, type FeeMode, applies, apply, askInFlight, askStands, feeStep, settingAmount, settingOn } from "../../gen/slopbot__submissionFeeGate.effect.vibe"
 import { absentOn404 } from "../context/load.vibe"
+import type { ReviewJob } from "../jobs/job.vibe"
+import { gateOnlyProjectId, gateOnlyRepository, observeGateOnly } from "../marketplace/store.vibe"
 import { addLabels, removeLabel } from "../publish/labels.vibe"
 import { type ScopedItem, requireScope } from "../publish/scope.vibe"
+import { exemptionOf } from "../routing/facts.vibe"
 import { type FeeReleaseWhy, feeCoveredComment, feeMarker, feeNeededComment, feeReleasedComment, feeWays } from "./comments.ts"
 import { askItem, itemByPull, releaseItem } from "./items.vibe"
 import { type StandingAuthor, coverByStandingDeposit, coverFinished, hasStandingCover, recordStandingCoverGate, standingCoverReason, standingDepositCoveredLabel } from "./standing.vibe"
-import { type GateRow, type PullRef, SubmissionFeeMode, askLeaseMillis, claimAsk, feeNeededLabel, gateModel, gateRow, handBackLease, keepGate, markAsked, recordOnly, secondsOf } from "./store.vibe"
+import { standingDepositCovers, standingDepositOpenCap, standingMergedCacheMs } from "./standingRules.ts"
+import { type GateRow, type PullRef, SubmissionFeeMode, askLeaseMillis, claimAsk, feeNeededLabel, feeNeededReason, gateModel, gateRow, handBackLease, keepGate, markAsked, recordOnly, secondsOf } from "./store.vibe"
 
 export error SubmissionFeeGateError { reason: string }
 export error FeeCommentFailed { status: number; write: string }
+export error GateOnlyScopeRefused { repositoryId: number; scope: string }
 
 export interface FeeTarget {
   readonly pull: PullRef
@@ -254,4 +260,296 @@ export effect function gateSubmissionFee(ask: FeeAsk) {
   }
   if (step === "FeeClaims") return try firstAsk(ask.target, model, facts, gate, nowMillis)
   return step === "FeeWaits"
+}
+
+export interface GateOnlyFeeTarget {
+  readonly pull: PullRef
+  readonly itemNodeId: string
+  readonly appUser: number
+}
+
+export interface GateOnlyFeeAsk {
+  readonly target: GateOnlyFeeTarget
+  readonly exemption: FeeExemption
+  readonly mayAsk: boolean
+  readonly author?: StandingAuthor | null
+  readonly openedAt?: string | null
+}
+
+schema GateOnlyOwnerRead {
+  readonly id: number
+  readonly login: string
+  readonly type: string
+}
+
+schema GateOnlyRepoRead {
+  readonly id: number
+  readonly private: boolean
+  readonly owner?: GateOnlyOwnerRead
+}
+
+schema GateOnlyPullAuthor {
+  readonly id: number
+  readonly login: string
+  readonly type: string
+}
+
+schema GateOnlyPullRead {
+  readonly node_id?: string
+  readonly number: number
+  readonly state: string
+  readonly draft?: boolean
+  readonly merged?: boolean
+  readonly created_at?: string
+  readonly user: GateOnlyPullAuthor
+}
+
+schema GateOnlyLabelRead {
+  readonly name: string
+}
+
+schema GateOnlyStandingRow {
+  readonly id: string
+  readonly paid_at: string
+  readonly withdraw_requested_at: string | null
+  readonly outcome: string | null
+  readonly cancelled_at: string | null
+}
+
+schema GateOnlyCountRow {
+  readonly n: number
+}
+
+schema GateOnlyFoundRow {
+  readonly ok: number
+}
+
+schema GateOnlySearchRead {
+  readonly total_count?: number
+}
+
+const gateOnlyLabelsSchema = Schema.Array(GateOnlyLabelRead)
+const gateOnlyLoginPattern = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/u
+const gateOnlyDayMs = 24 * 60 * 60 * 1000
+
+export effect function readGateOnlyRepository(pull: PullRef) {
+  const github = try GitHub
+  const read = try absentOn404(github.json(`/repositories/${pull.repositoryId}`, GateOnlyRepoRead))
+  if (read === undefined || read.id !== pull.repositoryId) return { readable: false, visibility: "VisibilityUnknown" as Visibility, owner: undefined }
+  return { readable: true, visibility: (read.private ? "PrivateRepo" : "PublicRepo") as Visibility, owner: read.owner }
+}
+
+effect function requireGateOnlyScope(pull: PullRef) {
+  const { readable, visibility } = try readGateOnlyRepository(pull)
+  const observed = try observeGateOnly({ owner: pull.owner, repo: pull.repo, repositoryId: pull.repositoryId }, pull.installationId, visibility, readable)
+  if (!observed.requiresDeposit || observed.repoRow === undefined) throw new GateOnlyScopeRefused({ repositoryId: pull.repositoryId, scope: observed.scope })
+  return observed
+}
+
+export effect function addGateOnlyLabels(pull: PullRef, labels: ReadonlyArray<string>) {
+  try requireGateOnlyScope(pull)
+  const sent = try (try GitHub).send("POST", `/repositories/${pull.repositoryId}/issues/${pull.number}/labels`, { labels }, gateOnlyLabelsSchema)
+  const missing = labels.find((label) => !(sent.value ?? []).some((entry) => entry.name === label))
+  if (sent.status !== 200 || sent.value === undefined || missing !== undefined) throw new FeeCommentFailed({ status: sent.status, write: "gate-only label" })
+}
+
+export effect function removeGateOnlyLabel(pull: PullRef, label: string) {
+  const github = try GitHub
+  const removed: number = Effect.map(github.send("DELETE", `/repositories/${pull.repositoryId}/issues/${pull.number}/labels/${encodeURIComponent(label)}`, undefined, gateOnlyLabelsSchema), (sent) => sent.status) catch effect (error) => {
+    if (error._tag === "NotFound") return 404
+    throw error
+  }
+  if (removed !== 200 && removed !== 404) throw new FeeCommentFailed({ status: removed, write: "gate-only label removal" })
+}
+
+function gateOnlyFeeTarget(target: GateOnlyFeeTarget): FeeTarget {
+  return {
+    pull: target.pull,
+    projectId: gateOnlyProjectId(target.pull.repositoryId),
+    itemNodeId: target.itemNodeId,
+    appUser: target.appUser,
+  }
+}
+
+effect function mergedOnGateOnlyRepo(pull: PullRef, projectId: string, author: StandingAuthor, nowMillis: number, at: string) {
+  const cutoff = try isoAt(nowMillis - standingMergedCacheMs)
+  const cached: typeof GateOnlyFoundRow.Type | undefined = try first(GateOnlyFoundRow, sql`SELECT 1 AS ok FROM standing_deposit_merged_authors WHERE project_id = ${projectId} AND github_id = ${author.id} AND checked_at > ${cutoff}`)
+  if (cached !== undefined) return true
+  if (!gateOnlyLoginPattern.test(author.login)) return false
+  const query = encodeURIComponent(`is:pr is:merged author:${author.login} repo:${pull.owner}/${pull.repo}`)
+  const found = (try GitHub).json(`/search/issues?per_page=1&q=${query}`, GateOnlySearchRead) catch () => undefined
+  const total = found?.total_count
+  if (total === undefined || !Number.isSafeInteger(total) || total <= 0) return false
+  try (try D1).run(sql`INSERT INTO standing_deposit_merged_authors (project_id, github_id, checked_at) VALUES (${projectId}, ${author.id}, ${at})
+    ON CONFLICT(project_id, github_id) DO UPDATE SET checked_at = excluded.checked_at`)
+  return true
+}
+
+effect function coverGateOnlyByStandingDeposit(
+  pull: PullRef,
+  projectId: string,
+  accepted: boolean,
+  author: StandingAuthor | null | undefined,
+  openedAt: string | null | undefined,
+  nowMillis: number,
+  at: string,
+) {
+  if (!accepted || author === null || author === undefined || !Number.isSafeInteger(author.id) || author.id <= 0) return false
+  const deposit: typeof GateOnlyStandingRow.Type | undefined = try first(GateOnlyStandingRow, sql`SELECT id, paid_at, withdraw_requested_at, outcome, cancelled_at FROM standing_deposits
+    WHERE github_id = ${author.id} AND paid_at IS NOT NULL AND outcome IS NULL AND cancelled_at IS NULL
+    ORDER BY round DESC LIMIT 1`)
+  if (deposit === undefined) return false
+  const open: typeof GateOnlyCountRow.Type | undefined = try first(GateOnlyCountRow, sql`SELECT COUNT(*) AS n FROM standing_deposit_covers WHERE deposit_id = ${deposit.id} AND pr_open = 1`)
+  const facts = {
+    deposit: {
+      paidAt: deposit.paid_at,
+      withdrawRequestedAt: deposit.withdraw_requested_at,
+      outcome: deposit.outcome,
+      cancelledAt: deposit.cancelled_at,
+    },
+    accepted,
+    openCovered: open?.n ?? Number.NaN,
+    openedAt: openedAt ?? "",
+  }
+  if (!standingDepositCovers({ ...facts, mergedOnProject: true })) return false
+  if (!(try mergedOnGateOnlyRepo(pull, projectId, author, nowMillis, at))) return false
+  const openedMillis = millisOf(openedAt ?? "")
+  const paidMillis = millisOf(deposit.paid_at)
+  const openedIso = try isoAt(openedMillis)
+  const windowStart = try isoAt(Math.max(openedMillis, paidMillis))
+  const nextCheckAt = try isoAt(nowMillis + gateOnlyDayMs)
+  const changes = try (try D1).run(sql`INSERT OR IGNORE INTO standing_deposit_covers
+      (repository_id, pull_number, deposit_id, github_id, project_id, installation_id, owner, repo,
+       opened_at, window_start, covered_at, state, pr_open, strike_seen_at, next_check_at, updated_at)
+    SELECT ${pull.repositoryId}, ${pull.number}, d.id, d.github_id, ${projectId}, ${pull.installationId}, ${pull.owner}, ${pull.repo},
+      ${openedIso}, ${windowStart}, ${at}, 'watch', 1, NULL, ${nextCheckAt}, ${at}
+    FROM standing_deposits d
+    WHERE d.id = ${deposit.id} AND d.paid_at IS NOT NULL AND d.outcome IS NULL AND d.cancelled_at IS NULL
+      AND (SELECT COUNT(*) FROM standing_deposit_covers c WHERE c.deposit_id = d.id AND c.pr_open = 1) < ${standingDepositOpenCap}`)
+  if (changes === 1) return true
+  return try hasStandingCover(pull)
+}
+
+export effect function releaseGateOnlyFee(target: FeeTarget, gate: GateRow, model: FeeGate, why: FeeReleaseWhy, at: string, event: (commentId: number) => Event) {
+  try removeGateOnlyLabel(target.pull, feeNeededLabel)
+  const commentId = try writeFeeComment(target, gate.comment_id, feeReleasedComment(why))
+  try stepped(model, event(commentId))
+  try keepGate(target.pull, { state: "released", reason: why, commentId, nextCheckAt: null }, at)
+  try (try D1).run(releaseItem(feePullOf(target.pull)))
+}
+
+effect function finishGateOnlyStandingCover(target: FeeTarget, gate: GateRow | undefined, model: FeeGate, facts: FeeFacts, at: string) {
+  if (gate !== undefined && askStands(model)) {
+    const exemptFacts: FeeFacts = { ...facts, exemption: "Exempt" }
+    try releaseGateOnlyFee(target, gate, model, standingCoverReason, at, (commentId) => ({ type: "release", facts: exemptFacts, commentId }))
+  } else {
+    const commentId = try writeFeeComment(target, gate?.comment_id ?? null, feeCoveredComment())
+    try recordStandingCoverGate(target.pull, commentId, at)
+  }
+  try addGateOnlyLabels(target.pull, [standingDepositCoveredLabel])
+}
+
+effect function firstGateOnlyAsk(target: FeeTarget, model: FeeGate, facts: FeeFacts, gate: GateRow | undefined, nowMillis: number) {
+  const { pull } = target
+  const at = try isoAt(nowMillis)
+  const leaseBefore = try isoAt(nowMillis - askLeaseMillis)
+  const claimed = try stepped(model, { type: "claimAsk", facts })
+  if (!(try claimAsk(pull, at, leaseBefore))) return true
+  const stableMinor = String(settingAmount(facts))
+  const item = submissionFeeItem(pull.repositoryId, pull.number)
+  if (item === undefined) throw new SubmissionFeeGateError({ reason: "pull request identity has no fee item" })
+  try (try D1).run(askItem({ pull: feePullOf(pull), projectId: target.projectId, item, stableMinor, askedAt: at }))
+  try requireGateOnlyScope(pull)
+  const ways = try waysAt(stableMinor, at)
+  const body = try orDie(Effect.try(() => feeNeededComment({ owner: pull.owner, repo: pull.repo, number: pull.number, repositoryId: pull.repositoryId, item, stableMinor, ways })))
+  const commentId = effect {
+    const writtenId = try writeFeeComment(target, gate?.comment_id ?? null, body)
+    try addGateOnlyLabels(pull, [feeNeededLabel])
+    return writtenId
+  } catch effect (error) => {
+    const _handedBack = handBackLease(pull, at, leaseBefore) catch () => undefined
+    throw error
+  }
+  try stepped(claimed, { type: "confirmAsk", commentId })
+  try markAsked(pull, commentId, at)
+  return true
+}
+
+export effect function gateMarketplaceFee(ask: GateOnlyFeeAsk) {
+  const { mode } = try SubmissionFeeMode
+  if (mode === "FeeOff" || publishedWays().length === 0) return false
+  const { pull } = ask.target
+  const target = gateOnlyFeeTarget(ask.target)
+  const nowMillis = try Clock.currentTimeMillis
+  const at = try isoAt(nowMillis)
+  const item = try itemByPull(feePullOf(pull))
+  const gate = try gateRow(pull)
+  if (mode === "FeeLive" && item !== null && item.paidAt !== null) return false
+  const { readable, visibility } = try readGateOnlyRepository(pull)
+  const observed = try observeGateOnly({ owner: pull.owner, repo: pull.repo, repositoryId: pull.repositoryId }, pull.installationId, visibility, readable)
+  const feeSetting = observed.requiresDeposit ? observed.feeSetting : feeSettingAbsent
+  const since = observed.requiresDeposit && observed.repoRow !== undefined ? observed.repoRow.enabled_since : null
+  const opened = since !== null ? (ask.openedAt ?? (try readFeePull(pull))?.created_at) : undefined
+  const facts: FeeFacts = {
+    mode,
+    contractPublished: true,
+    feeSetting,
+    settingSince: secondsOf(since),
+    openedAt: secondsOf(opened),
+    exemption: ask.exemption,
+    mayAsk: ask.mayAsk,
+  }
+  const model = gateModel(gate, item, nowMillis)
+  if (mode === "FeeLive" && applies(facts)) {
+    if (try hasStandingCover(pull)) {
+      if (askInFlight(model)) return true
+      if (!coverFinished(gate)) try finishGateOnlyStandingCover(target, gate, model, facts, at)
+      return false
+    }
+    const firstSight = gate === undefined || gate.state === "recorded" || gate.state === "released"
+    const standingAccepted = observed.repoRow?.standing_deposits === 1
+    if (
+      (askStands(model) || (firstSight && ask.mayAsk)) &&
+      (try coverGateOnlyByStandingDeposit(pull, target.projectId, standingAccepted, ask.author, opened ?? null, nowMillis, at))
+    ) {
+      try finishGateOnlyStandingCover(target, gate, model, facts, at)
+      return false
+    }
+  }
+  const step = feeStep(model, facts)
+  if (step === "FeeRecords") {
+    try stepped(model, { type: "record", facts })
+    try recordOnly(pull, at)
+    return false
+  }
+  if (step === "FeeReleases" && gate !== undefined) {
+    try releaseGateOnlyFee(target, gate, model, settingOn(facts) ? "author-exempt" : "setting-off", at, (commentId) => ({ type: "release", facts, commentId }))
+    return false
+  }
+  if (step === "FeeClaims") return try firstGateOnlyAsk(target, model, facts, gate, nowMillis)
+  return step === "FeeWaits"
+}
+
+export effect function handleGateOnlyReview(job: ReviewJob, appUserId: string) {
+  if (job.itemKind !== "pull_request") return undefined
+  const enrolled = try gateOnlyRepository(job.repositoryId)
+  if (enrolled === undefined) return undefined
+  const pullRef: PullRef = { installationId: job.installationId, repositoryId: job.repositoryId, owner: job.owner, repo: job.repo, number: job.number }
+  const { readable, visibility, owner } = try readGateOnlyRepository(pullRef)
+  const observed = try observeGateOnly({ owner: job.owner, repo: job.repo, repositoryId: job.repositoryId }, job.installationId, visibility, readable)
+  const existing = try gateRow(pullRef)
+  if (observed.scope !== "ScopeGateOnly" && existing === undefined) return undefined
+  const pull = try absentOn404((try GitHub).json(`/repositories/${job.repositoryId}/pulls/${job.number}`, GateOnlyPullRead))
+  if (pull === undefined) return "item or repository not readable"
+  if (pull.state !== "open" || pull.merged === true || pull.draft === true || pull.user.type === "Bot" || String(pull.user.id) === appUserId) return "gate-only: pull request not eligible"
+  const exemption: FeeExemption = owner === undefined ? "ExemptionUnknown" : try exemptionOf(job.repositoryId, owner, { id: pull.user.id, login: pull.user.login })
+  const appUser = Number(appUserId)
+  const waits = try gateMarketplaceFee({
+    target: { pull: pullRef, itemNodeId: pull.node_id ?? "", appUser: Number.isSafeInteger(appUser) && appUser > 0 ? appUser : 0 },
+    exemption,
+    mayAsk: true,
+    author: { id: pull.user.id, login: pull.user.login },
+    openedAt: pull.created_at ?? null,
+  })
+  return waits ? feeNeededReason : "gate-only: submission fee satisfied"
 }

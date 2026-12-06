@@ -1,5 +1,6 @@
-// spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/backend/referralCodes.md, "A current reservation resolves through current open membership"
+// spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/backend/referralCodes.md, "A current reservation resolves through current open membership"; spec/backend/projects.md, "An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts"
 import { isIntegrationBranch } from "@repo/contributor/render/fields";
+import { pledgeWithinLimits } from "../../../../gen/backend__projects.ts";
 import { honorSystemKept, type ListingChoices, publishedChoices } from "../../../../gen/frontend__presentation.ts";
 import { type Chain, isChain } from "@repo/settlement/kernels/networks";
 import { referrerOf } from "../../../flows/projects/draftStore.vibe";
@@ -72,7 +73,20 @@ const projectFields: ReadonlyArray<ProposalField> = [
   "legalHolder", "inboundTermsUrl", "inboundCommit", "inboundDigest", "inboundVersion", "inboundAcceptance", "assignmentAssignee",
   "assignmentUrl", "assignmentDigest", "assignmentVersion", "assignmentSignedAt",
 ];
-const rewardFields: ReadonlyArray<ProposalField> = ["monthlyPool", "settlementChain", "rewardAssetAddress", "rewardAssetSymbol"];
+const rewardFields: ReadonlyArray<ProposalField> = [
+  "monthlyPool",
+  "settlementChain",
+  "rewardAssetAddress",
+  "rewardAssetSymbol",
+  "prizeName",
+  "prizeOrganizer",
+  "prizeAmountDisplay",
+  "prizeRulesUrl",
+  "prizeRulesSha256",
+  "prizeStartAt",
+  "prizeDeadlineAt",
+  "prizeFounderPledge",
+];
 
 const factFields = {
   repositoryNumericId: "",
@@ -173,7 +187,8 @@ export function withField(wizard: Wizard, field: Exclude<ProposalField, "reposit
             requiredTests: current.requiredTests === privateBountyTesting ? "" : current.requiredTests,
           };
   const promise = field === "fundingMode" && value !== "monthly" ? { honorSystem: "false" } : {};
-  return { ...wizard, proposal: { ...current, [field]: value, ...branch, ...funding, ...promise } };
+  const scope = (field === "automaticClosure" && value !== "true") || (field === "fundingMode" && value === "bounty") ? { closureScope: "slop_only" } : {};
+  return { ...wizard, proposal: { ...current, [field]: value, ...branch, ...funding, ...promise, ...scope } };
 }
 
 /** @throws {never} */
@@ -238,12 +253,12 @@ export function fundingOf(proposal: Proposal): FundingChoice {
   };
 }
 
-/** The owner's honor-system promise as published: only a chosen promise on a monthly pool. @throws {never} */
+/** @throws {never} */
 export function honorSystemOf(proposal: Proposal): boolean {
   return honorSystemKept(proposal.fundingMode === "monthly", proposal.honorSystem === "true");
 }
 
-/** The closure consent, submission fee, wanted issues and report deposit the new listing publishes; a bounty-only listing takes no contributions. @throws {never} */
+/** @throws {never} */
 export function listingChoicesOf(proposal: Proposal): ListingChoices {
   return publishedChoices(proposal.fundingMode === "bounty", {
     closureConsent: proposal.automaticClosure === "true",
@@ -269,7 +284,72 @@ function linkError(input: LinkInput): string | undefined {
   return input.ok ? undefined : input.error;
 }
 
-function rewardErrors(p: Proposal): FieldErrors {
+const pledgePattern = /^(\d{1,3})(?:\.(\d{1,2}))?$/u;
+const localMinutePattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/u;
+const localSecondPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/u;
+
+/** @throws {never} */
+export function parsePledgeBasisPoints(value: string): number | undefined {
+  const cleaned = value.trim().replace(/%$/u, "").trim();
+  const match = pledgePattern.exec(cleaned);
+  if (match === null) return undefined;
+  const bps = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
+  return pledgeWithinLimits(bps) ? bps : undefined;
+}
+
+/** @throws {never} */
+export function pledgePercentText(basisPoints: number | undefined): string {
+  if (basisPoints === undefined || !pledgeWithinLimits(basisPoints)) return "";
+  const whole = Math.floor(basisPoints / 100);
+  const fraction = String(basisPoints % 100).padStart(2, "0").replace(/0+$/u, "");
+  return fraction === "" ? String(whole) : `${whole}.${fraction}`;
+}
+
+const calendarDayPattern = /^(\d{4})-(\d{2})-(\d{2})(?:T|$)/u;
+const daysInMonth = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
+
+function validCalendarDay(value: string): boolean {
+  const match = calendarDayPattern.exec(value);
+  if (match === null) return true;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1) return false;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  return day <= (daysInMonth[month - 1] ?? 31) + (month === 2 && leap ? 1 : 0);
+}
+
+/** @throws {never} */
+export function parseUtcInstant(value: string): string | undefined {
+  const trimmed = value.trim();
+  if (trimmed === "" || !validCalendarDay(trimmed)) return undefined;
+  const candidate = localMinutePattern.test(trimmed) ? `${trimmed}:00.000Z` : localSecondPattern.test(trimmed) ? `${trimmed}.000Z` : trimmed;
+  const ms = Date.parse(candidate);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : undefined;
+}
+
+function externalPrizeErrors(p: Proposal, nowMs: number | undefined): FieldErrors {
+  const errors: FieldErrors = {};
+  const nameError = lengthError(p.prizeName, 1, 160);
+  if (nameError) errors.prizeName = nameError;
+  const organizerError = lengthError(p.prizeOrganizer, 1, 160);
+  if (organizerError) errors.prizeOrganizer = organizerError;
+  const amountError = lengthError(p.prizeAmountDisplay, 1, 80);
+  if (amountError) errors.prizeAmountDisplay = amountError;
+  if (!safeProposalHttpsUrl(p.prizeRulesUrl.trim())) errors.prizeRulesUrl = "Enter an https URL.";
+  if (!fileDigest.test(p.prizeRulesSha256.trim().toLowerCase())) errors.prizeRulesSha256 = "Enter a 64-character SHA-256.";
+  const startIso = parseUtcInstant(p.prizeStartAt);
+  if (startIso === undefined) errors.prizeStartAt = "Enter the UTC event start date and time.";
+  else if (nowMs !== undefined && Date.parse(startIso) <= nowMs) errors.prizeStartAt = "Event start must be in the future.";
+  const deadlineIso = parseUtcInstant(p.prizeDeadlineAt);
+  if (deadlineIso === undefined) errors.prizeDeadlineAt = "Enter the UTC deadline date and time.";
+  else if (startIso !== undefined && Date.parse(deadlineIso) <= Date.parse(startIso)) errors.prizeDeadlineAt = "Deadline must be after the event start.";
+  if (parsePledgeBasisPoints(p.prizeFounderPledge) === undefined) errors.prizeFounderPledge = "Enter a percentage from 0.01 to 100.";
+  return errors;
+}
+
+function rewardErrors(p: Proposal, nowMs: number | undefined): FieldErrors {
+  if (p.fundingMode === "external-prize") return externalPrizeErrors(p, nowMs);
   if (p.fundingMode !== "monthly" && p.fundingMode !== "bounty") return {};
   const errors: FieldErrors = {};
   const chain = chainOf(p);
@@ -314,7 +394,7 @@ function legalErrors(p: Proposal): FieldErrors {
 }
 
 /** @throws {never} */
-export function proposalErrors(p: Proposal): FieldErrors {
+export function proposalErrors(p: Proposal, nowMs?: number): FieldErrors {
   const errors: FieldErrors = {};
   if (!validRepositoryPath(p.repository)) errors.repository = p.repository ? "Use owner/repository." : "Choose a repository.";
   if (!numericId.test(p.repositoryNumericId) || !nodeId.test(p.repositoryNodeId) || !githubLogin.test(p.stewardLogin) || !numericId.test(p.stewardActorId) || !nodeId.test(p.stewardNodeId))
@@ -332,7 +412,7 @@ export function proposalErrors(p: Proposal): FieldErrors {
     ...skillRuleFields.map((field) => [field, p[field].trim() === "" ? undefined : lengthError(p[field], 1, 2_000)] as const),
   ] as const;
   for (const [field, error] of lengths) if (error) errors[field] = error;
-  Object.assign(errors, legalErrors(p), rewardErrors(p));
+  Object.assign(errors, legalErrors(p), rewardErrors(p, nowMs));
   if (p.fundingMode === "bounty") {
     if (!gitSha.test(p.sourceCommit)) errors.integrationBranch = "Reload the repository to verify this branch.";
     if (p.criteria.trim().length < 12) errors.criteria = "Describe the accepted security finding.";
@@ -342,8 +422,8 @@ export function proposalErrors(p: Proposal): FieldErrors {
 }
 
 /** @throws {never} */
-export function setupErrors(p: Proposal, lookup: Lookup): FieldErrors {
-  const errors = proposalErrors(p);
+export function setupErrors(p: Proposal, lookup: Lookup, nowMs?: number): FieldErrors {
+  const errors = proposalErrors(p, nowMs);
   if (lookup.state === "error") errors.repository = lookup.message;
   const facts = branchesOf(p, lookup);
   if (p.repositoryNumericId && (facts === undefined || !facts.branches.includes(p.integrationBranch)))

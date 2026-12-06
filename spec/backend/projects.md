@@ -200,6 +200,56 @@ pure def lawDecidedLegacyApplicationsRefuse(p: Project, by: int, creation: Creat
   p.application == ApplicationDecidedLegacy implies not(canPublishApplication(p, by, creation)) and not(canCancelApplication(p, by))
 ```
 
+### An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts
+
+The partner hackathon pilot (owner approval, 5 December 2026; #4040,
+#4055) runs on the `external-prize-share` project type. It is created and
+published as every project is, above: current GitHub authority on the
+repository, its license facts, a paused Community revision 1, and later the
+setup check's Slopbot installation and admission clearance before it is
+active. Its reward stays the external opportunity the registry already
+validates (no currency, network or amount, payments disabled, funding state
+`external-opportunity`, the 10% fee), with no honor-system promise and no
+maintainer share. Self-service adds what an event needs, and refuses the
+creation without it (422 `invalid_manifest`):
+
+- the organizer and the rules in `terms.externalPrize`, the rules recorded
+  by their URL, SHA-256 and capture time (`rulesSha256` and
+  `rulesCapturedAt`; unverified rules are refused, "An external prize records
+  its rules with their SHA-256");
+- the event's start, `reward.rewardStartAt`, later than the moment of
+  creation ("An external prize is created before its event starts"), and its
+  deadline, `reward.externalOpportunity.deadlineAt`, later than the start;
+- the founder's pledge, `reward.externalOpportunity.founderPledge`: the
+  creating account's GitHub id and the share of any prize the project wins
+  that goes to its contributors, in whole basis points from 1 to 10,000. A
+  pledge naming another account is refused ("The founder's pledge names the
+  account that creates the project").
+
+The pledge, the start and the deadline are part of the manifest, so each is
+in the immutable revision that records it. Funding, escrow and payment are
+not offered: a vault is still refused ("External prize shares must be
+funded and converted before escrow activation"), and the prize's pages keep
+"External prize · not paid by Slop". An administrator exception may record a
+prize without these fields, as before; such a prize keeps its earlier
+standing ([projections](../frontend/projections.md)).
+
+```quint
+type PrizeTerms = { organizer: bool, rulesRecorded: bool, startsAt: int, deadline: int, founder: int, pledge: int }
+pure val maxPledgeBasisPoints = 10000
+pure def pledgeWithinLimits(pledge: int): bool = pledge >= 1 and pledge <= maxPledgeBasisPoints
+pure def prizeOpens(by: int, now: int, prize: PrizeTerms): bool =
+  by > 0 and prize.founder == by and prize.organizer and prize.rulesRecorded and
+  now < prize.startsAt and prize.startsAt < prize.deadline and pledgeWithinLimits(prize.pledge)
+pure def lawAnOpenedPrizeAcceptsItsOwnTermsAtCreation(by: int, now: int, prize: PrizeTerms): bool =
+  prizeOpens(by, now, prize) implies prizeRevisionAccepted(now, prize, prize)
+pure val prize1: PrizeTerms = { organizer: true, rulesRecorded: true, startsAt: 10, deadline: 20, founder: 1, pledge: 5000 }
+pure val prizeValues = Set(prize1, { ...prize1, founder: 2 }, { ...prize1, rulesRecorded: false }, { ...prize1, organizer: false },
+  { ...prize1, startsAt: 0 }, { ...prize1, deadline: 10 }, { ...prize1, pledge: 0 }, { ...prize1, pledge: 10001 },
+  { ...prize1, pledge: 7000 }, { ...prize1, pledge: 3000 })
+pure val nowValues = Set(0, 9, 10, 15, 25)
+```
+
 ### An applicant cancels a pending application or update without GitHub access
 
 Cancellation competes atomically with publication; the first committed
@@ -253,6 +303,23 @@ pure def alwaysActiveRequirements(p: Project): bool =
     p.license.terms != UnknownTerms
 ```
 
+### A revision's reward records the named fee rate of its rail
+
+A monthly pool with a vault records the payout fee rate, a monthly pool
+without one the unvaulted pool rate, and an external-prize share the
+external-prize rate. Each rate is the one named in
+[exact asset amounts](../settlement/money.md), never a number of the
+registry's own.
+
+```quint
+import money as M from "../settlement/money"
+type FeeRail = VaultPoolRail | UnvaultedPoolRail | PrizeShareRail
+pure def railFeeBasisPoints(rail: FeeRail): int =
+  if (rail == VaultPoolRail) M::payoutFeeBasisPoints
+  else if (rail == UnvaultedPoolRail) M::unvaultedPoolFeeBasisPoints
+  else M::externalPrizeFeeBasisPoints
+```
+
 ## Story: Maintain a live project with current GitHub authority
 
 ### Owner revisions publish at once against the expected revision
@@ -266,8 +333,9 @@ the [report deposit](../security/reportDeposit.md) setting
 `security.reportDeposit`, a boolean that is on unless it is `false`
 (`reportDepositOn`, `src/lib/security-report-deposit.mjs`), and every `slopbot` setting: the
 automatic-closure consent, the [ready label](./readyLabelSettings.md), the
-[intake cap](./intakeCap.md), the [submission fee](./submissionFeeSettings.md)
-and wanted issues, each published at once), executable skill inputs (appended
+[intake cap](./intakeCap.md), the [submission fee](./submissionFeeSettings.md),
+wanted issues, the [evaluation-run opt-in](./evaluationOptIn.md), and the
+[season opt-in](../points/seasons.md), each published at once), executable skill inputs (appended
 repositories and `contribution`) and financial policy (reward, among it the
 maintainer share below, reward asset, escrow, funding, security bounty). The
 registry parses each of those settings with development's limits and texts
@@ -484,6 +552,47 @@ pure def sometimesShareChangedForNextMonth(p: Project): bool =
 pure val shareValues = Set(0, 2000, 3000)
 ```
 
+### An external prize keeps its event window and founder, and its pledge only rises once the event starts
+
+Every revision of an external prize that records a pledge, an owner's or an
+administrator's, keeps the start, the deadline and the founder of the
+revision before it and keeps a pledge of 1 to 10,000 basis points; once the
+start has passed, a revision may raise the pledge and never lowers it
+("The founder's pledge cannot be lowered once the event has started"). The
+registry checks this for every revision (`transitionProblem`). Through an
+owner save the founder alone changes the pledge ("Only the founder changes
+the founder's pledge"). A save that changes any other financial term of an
+external prize, its reward, funding, escrow, asset or security bounty, is
+refused ("Only the founder's pledge of an external prize changes through
+owner self-service", 422 `financial_change_restricted`). The change is an
+immutable owner revision, so the revisions are the pledge's history. A
+pledge belongs to the event, not to a month: unlike other financial terms it
+applies at once, and its revision's reason says so ("founder's pledge
+published; applies at once").
+
+```quint
+pure def prizeRevisionAccepted(now: int, priorPrize: PrizeTerms, nextPrize: PrizeTerms): bool =
+  nextPrize.startsAt == priorPrize.startsAt and nextPrize.deadline == priorPrize.deadline and
+  nextPrize.founder == priorPrize.founder and pledgeWithinLimits(nextPrize.pledge) and
+  (now >= priorPrize.startsAt implies nextPrize.pledge >= priorPrize.pledge)
+pure def ownerPledgeChange(by: int, now: int, priorPrize: PrizeTerms, nextPrize: PrizeTerms): bool =
+  by == priorPrize.founder and nextPrize.pledge != priorPrize.pledge and prizeRevisionAccepted(now, priorPrize, nextPrize)
+pure def lawPledgeNeverFallsBelowAStartedPrizesPledgeOverRevisions(now: int, priorPrize: PrizeTerms, nextPrize: PrizeTerms, laterPrize: PrizeTerms): bool =
+  (now >= priorPrize.startsAt and prizeRevisionAccepted(now, priorPrize, nextPrize) and prizeRevisionAccepted(now, nextPrize, laterPrize))
+    implies laterPrize.pledge >= priorPrize.pledge
+pure def lawRaisingAPledgeIsAccepted(now: int, priorPrize: PrizeTerms, nextPrize: PrizeTerms): bool =
+  (nextPrize == { ...priorPrize, pledge: nextPrize.pledge } and nextPrize.pledge >= priorPrize.pledge and
+    pledgeWithinLimits(nextPrize.pledge)) implies prizeRevisionAccepted(now, priorPrize, nextPrize)
+pure def lawTheFounderMayAlwaysRaiseTheirPledge(by: int, now: int, priorPrize: PrizeTerms, nextPrize: PrizeTerms): bool =
+  (by == priorPrize.founder and nextPrize == { ...priorPrize, pledge: nextPrize.pledge } and
+    nextPrize.pledge > priorPrize.pledge and pledgeWithinLimits(nextPrize.pledge))
+    implies ownerPledgeChange(by, now, priorPrize, nextPrize)
+pure val priorPrizeValues = Set(prize1, { ...prize1, pledge: 7000 })
+pure val nextPrizeValues = Set(prize1, { ...prize1, pledge: 7000 }, { ...prize1, pledge: 3000 }, { ...prize1, pledge: 0 },
+  { ...prize1, startsAt: 12 }, { ...prize1, deadline: 30 }, { ...prize1, founder: 2 })
+pure val laterPrizeValues = Set(prize1, { ...prize1, pledge: 7000 }, { ...prize1, pledge: 3000 }, { ...prize1, pledge: 9000 })
+```
+
 ### Appending a repository pauses the project and its work counts from next month
 
 The new repository is public, not archived and not a fork, with its own
@@ -611,12 +720,19 @@ finalized vault …" or "Slop finished the owner's saved vault registration
 after finality …", from the saved creations of
 [vault setup](../settlement/vaultSnapshots.md)). A recorded ordinary vault
 makes the project funded, which fixes its network and asset; a bounty vault
-does not. Recording a vault gives no payment by itself.
+does not. Recording a vault gives no payment by itself. A security program
+that charges its sponsor the fee on top (the owner decision of 4 December
+2026, [program terms](../security/program.md)) registers no bounty vault:
+vault setup creates and verifies only the 75/25 bounty vault, whose contract
+deducts a quarter of each award and refuses an award with the fee on top, and
+the binding could never be replaced. Setup offers such a program no network,
+and registration refuses it (422 `sponsored_vault_unavailable`) until the
+sponsored bounty vault's setup is released.
 
 ```quint
 type VaultPurpose = OrdinaryVault | BountyVault
 type VaultRegistration = { authority: AuthorityRead, repositoryAdmin: bool, expectedRevision: int, purpose: VaultPurpose,
-  finalized: bool, policyMatches: bool }
+  finalized: bool, policyMatches: bool, feeOnTop: bool }
 pure val vaultSetup = -2
 pure def vaultRecorded(vaults: VaultRecords, purpose: VaultPurpose): bool =
   if (purpose == OrdinaryVault) vaults.ordinary else vaults.bounty
@@ -625,6 +741,7 @@ pure def canRegisterVault(p: Project, by: int, registration: VaultRegistration):
   by == vaultSetup and p.revision > 0 and p.retirement != RestrictionRetired and
   currentAuthority(p, owner, registration.authority) and (owner == p.steward or registration.repositoryAdmin) and
   registration.finalized and not(vaultRecorded(p.vaults, registration.purpose)) and
+  not(registration.purpose == BountyVault and registration.feeOnTop) and
   (registration.expectedRevision == p.revision or
     (registration.expectedRevision > 0 and registration.expectedRevision < p.revision and registration.policyMatches))
 pure def registerVault(p: Project, by: int, registration: VaultRegistration): Project =
@@ -632,8 +749,9 @@ pure def registerVault(p: Project, by: int, registration: VaultRegistration): Pr
   { ...revised(VaultRegistered, registration.authority.actor, p.status, p.tier, p),
     vaults: { ordinary: p.vaults.ordinary or ordinary, bounty: p.vaults.bounty or not(ordinary) }, funded: p.funded or ordinary }
 pure val registration1: VaultRegistration = { authority: owner1, repositoryAdmin: false, expectedRevision: 2, purpose: OrdinaryVault,
-  finalized: true, policyMatches: true }
+  finalized: true, policyMatches: true, feeOnTop: false }
 pure val registrationValues = Set(registration1, { ...registration1, purpose: BountyVault }, { ...registration1, finalized: false },
+  { ...registration1, purpose: BountyVault, feeOnTop: true },
   { ...registration1, expectedRevision: 1 }, { ...registration1, expectedRevision: 1, policyMatches: false },
   { ...registration1, authority: { ...owner1, actor: 2 } }, { ...registration1, authority: { ...owner1, actor: 2 }, repositoryAdmin: true },
   { ...registration1, expectedRevision: 3 })
@@ -642,6 +760,8 @@ pure def stepVaultRecordsRetained(before: Project, after: Project): bool =
   (before.vaults.ordinary implies after.vaults.ordinary) and (before.vaults.bounty implies after.vaults.bounty)
 pure def lawUnfinalizedCreationRegistersNothing(p: Project, by: int, registration: VaultRegistration): bool =
   not(registration.finalized) implies not(canRegisterVault(p, by, registration))
+pure def lawFeeOnTopProgramRegistersNoBountyVault(p: Project, by: int, registration: VaultRegistration): bool =
+  (registration.purpose == BountyVault and registration.feeOnTop) implies not(canRegisterVault(p, by, registration))
 ```
 
 ### A current repository administrator moves the integration branch with a committed declaration

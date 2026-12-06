@@ -150,17 +150,102 @@ pure def lawSubtractionAtMost(a: Amount, b: Amount): bool =
     compareAmounts(subtractAmounts(a, b), a) <= 0
 ```
 
+### Each fee rate is named once
+
+Slop's fee on a new ordinary award from a project pool is named by
+`ordinaryFeeDivisor`, 50: the ordinary fee divides the gross by it, rounded
+up, so it is the smallest whole base unit at or above the gross times
+`payoutFeeBasisPoints`, 10,000 basis points over the divisor, 200. A rate
+whose divisor does not divide 10,000 exactly breaks
+`lawOrdinaryFeeIsThePayoutRate`. The owner's withdrawal of unused free funds
+is charged `withdrawalFeeBasisPoints`, a rate of its own, also 200. A
+withdrawal computes the ordinary fee, so
+`lawWithdrawalsChargeTheWithdrawalRate` holds only while the two rates are
+equal: a change to one rate cannot decide the other. A monthly pool without a
+vault records `unvaultedPoolFeeBasisPoints`, 100, and an external-prize share
+`externalPrizeFeeBasisPoints`, 1,000. A private security programme created
+after the change that applies the owner decision of 4 December 2026 charges
+its sponsor `securityFeeOnTopBasisPoints`, 1,500, on top of each accepted
+award; a programme created earlier, published or still a draft, keeps the
+75/25 split, which deducts a quarter from the gross. The settlement kernels, the backend's
+registry checks and the frontend's proposal, projections and fee previews
+read these names and cite this rule. `historicalFeeDivisor`, 50, and its rate
+`historicalFeeBasisPoints`, 200, are the terms that every award, withdrawal
+and published payment recorded so far was charged and that the deployed
+escrow contracts compute. The legacy floor fee, the October 2026 import and
+the published receipt record read them, never the payout rate, so a change to
+the payout rate does not restate them.
+
+```quint
+pure val basisPointsScale = 10000
+pure val ordinaryFeeDivisor = 50
+pure val payoutFeeBasisPoints = basisPointsScale / ordinaryFeeDivisor
+pure val withdrawalFeeBasisPoints = 200
+pure val unvaultedPoolFeeBasisPoints = 100
+pure val externalPrizeFeeBasisPoints = 1000
+pure val securityFeeOnTopBasisPoints = 1500
+pure val historicalFeeDivisor = 50
+pure val historicalFeeBasisPoints = basisPointsScale / historicalFeeDivisor
+pure def lawOrdinaryFeeIsThePayoutRate(scalarGross: int): bool = scalarGross > 0 implies
+  (ordinaryFee(scalarGross) - 1) * basisPointsScale < scalarGross * payoutFeeBasisPoints
+    and scalarGross * payoutFeeBasisPoints <= ordinaryFee(scalarGross) * basisPointsScale
+pure def lawWithdrawalsChargeTheWithdrawalRate(scalarGross: int): bool = scalarGross > 0 implies
+  (ordinaryFee(scalarGross) - 1) * basisPointsScale < scalarGross * withdrawalFeeBasisPoints
+    and scalarGross * withdrawalFeeBasisPoints <= ordinaryFee(scalarGross) * basisPointsScale
+```
+
 ### Ordinary fees round upward and private splits require exact division
 
 Scalar compatibility helpers retain existing safe-integer callers. Full-width fee and allocation operations below use limb arithmetic. A one-unit ordinary award has zero net. A private 75/25 award requires exact quarter division and never adds the ordinary fee.
 
 ```quint
-pure def ordinaryFee(scalarGross: int): int = if (scalarGross <= 0) 0 else scalarGross / 50 + (if (scalarGross % 50 == 0) 0 else 1)
+pure def ordinaryFee(scalarGross: int): int = if (scalarGross <= 0) 0 else scalarGross / ordinaryFeeDivisor + (if (scalarGross % ordinaryFeeDivisor == 0) 0 else 1)
 pure def ordinaryNet(scalarGross: int): int = scalarGross - ordinaryFee(scalarGross)
 pure def privateResearcher(scalarGross: int): int = if (scalarGross >= 0 and scalarGross % 4 == 0) scalarGross / 4 * 3 else 0
 pure def privateSponsor(scalarGross: int): int = if (scalarGross >= 0 and scalarGross % 4 == 0) scalarGross / 4 else 0
 pure def lawOrdinaryConservation(scalarGross: int): bool = scalarGross >= 0 implies ordinaryNet(scalarGross) + ordinaryFee(scalarGross) == scalarGross
 pure def lawPrivateConservation(scalarGross: int): bool = (scalarGross >= 0 and scalarGross % 4 == 0) implies privateResearcher(scalarGross) + privateSponsor(scalarGross) == scalarGross
+```
+
+### A security fee charged on top rounds up and leaves the whole award to the researcher
+
+Under the fee-on-top mode the sponsor's vault reserves the accepted award
+plus `securityFeeOnTop` of it: the smallest whole base unit at or above the
+award times `securityFeeOnTopBasisPoints`, so the fee rounds up in Slop's
+favour as the ordinary fee does, and no award can avoid it by being small.
+The researcher's principal is the whole award and the fee is paid to the
+network fee wallet. Reserved gross minus the fee is exactly the award, so a
+payment of principal and fee spends exactly what was reserved. A recorded
+gross and fee form a `sponsoredSplit` when the fee is the fee on top of what
+is left after it, and that is a positive award.
+
+```quint
+pure def securityFeeOnTop(scalarAward: int): int =
+  if (scalarAward <= 0) 0 else (scalarAward * securityFeeOnTopBasisPoints + basisPointsScale - 1) / basisPointsScale
+pure def sponsoredReserved(scalarAward: int): int = scalarAward + securityFeeOnTop(scalarAward)
+pure def lawSecurityFeeOnTopIsTheRate(scalarAward: int): bool = scalarAward > 0 implies
+  (securityFeeOnTop(scalarAward) - 1) * basisPointsScale < scalarAward * securityFeeOnTopBasisPoints
+    and scalarAward * securityFeeOnTopBasisPoints <= securityFeeOnTop(scalarAward) * basisPointsScale
+pure def lawSecurityFeeOnTopWithinAward(scalarAward: int): bool = scalarAward > 0 implies
+  securityFeeOnTop(scalarAward) >= 1 and securityFeeOnTop(scalarAward) <= scalarAward
+    and sponsoredReserved(scalarAward) - securityFeeOnTop(scalarAward) == scalarAward
+pure def securityFeeOnTopAmount(award: Amount): Amount =
+  val divided = divideAmounts(multiplyAmounts(award, smallAmount(securityFeeOnTopBasisPoints)), smallAmount(basisPointsScale))
+  if (positiveAmount(divided.remainder)) addAmounts(divided.quotient, List(1)) else divided.quotient
+pure def sponsoredReservedAmount(award: Amount): Amount = addAmounts(award, securityFeeOnTopAmount(award))
+pure def lawFullSecurityFeeOnTopRoundsUp(a: Amount): bool =
+  val owed = multiplyAmounts(a, smallAmount(securityFeeOnTopBasisPoints))
+  val charged = multiplyAmounts(securityFeeOnTopAmount(a), smallAmount(basisPointsScale))
+  validAmount(a) implies compareAmounts(owed, charged) <= 0
+    and compareAmounts(charged, addAmounts(owed, smallAmount(basisPointsScale))) < 0
+pure def lawFullSponsoredConservation(a: Amount): bool = validAmount(a) implies
+  validAmount(securityFeeOnTopAmount(a)) and validAmount(sponsoredReservedAmount(a))
+    and equalAmounts(subtractAmounts(sponsoredReservedAmount(a), securityFeeOnTopAmount(a)), a)
+pure def sponsoredSplit(gross: Amount, fee: Amount): bool =
+  validAmount(gross) and validAmount(fee) and compareAmounts(gross, fee) > 0
+    and equalAmounts(fee, securityFeeOnTopAmount(subtractAmounts(gross, fee)))
+pure def lawSponsoredSplitHolds(a: Amount): bool = (validAmount(a) and positiveAmount(a)) implies
+  sponsoredSplit(sponsoredReservedAmount(a), securityFeeOnTopAmount(a))
 ```
 
 ### Contract amounts stay inside the unsigned integer range of their network
@@ -281,7 +366,7 @@ pure def lawDivisionRemainder(a: Amount, b: Amount): bool =
 
 ```quint
 pure def ordinaryFeeAmount(gross: Amount): Amount =
-  val divided = divideAmounts(gross, List(50))
+  val divided = divideAmounts(gross, List(ordinaryFeeDivisor))
   if (positiveAmount(divided.remainder)) addAmounts(divided.quotient, List(1)) else divided.quotient
 pure def ordinaryNetAmount(gross: Amount): Amount = subtractAmounts(gross, ordinaryFeeAmount(gross))
 pure def privateSplitPossible(gross: Amount): bool = validAmount(gross) and equalAmounts(divideAmounts(gross, List(4)).remainder, zero)
@@ -306,6 +391,9 @@ snapshot when its fee was either the rounded-up fee or the floor fee
 (development `src/lib/verified-money.ts` `ordinaryFeeMatches`,
 `freezeMonthlyAmounts(rows, legacyFloorFee)`,
 `backend/payments/monthly-attestation.ts` and `contracts/evm/adapter.ts`).
+The floor fee divides by `historicalFeeDivisor`, which a change to the payout
+rate does not move, and `lawLegacyFloorOneBelow` compares it with the current
+ordinary fee, so it holds only while the payout rate is the historical rate.
 `ordinaryFeeEvidenceMatches` states that acceptance for a caller that knows
 the award's fee terms. [Payment evidence](./payment.md) does not use it yet:
 it still requires the configured rounded-up fee, so legacy floor-fee
@@ -314,12 +402,12 @@ the award's fee terms and accepts the floor fee is an owner decision still
 pending.
 
 ```quint
-pure def legacyFloorFeeAmount(gross: Amount): Amount = divideAmounts(gross, List(50)).quotient
+pure def legacyFloorFeeAmount(gross: Amount): Amount = divideAmounts(gross, List(historicalFeeDivisor)).quotient
 pure def ordinaryFeeEvidenceMatches(gross: Amount, fee: Amount, legacyTerms: bool): bool =
   validAmount(gross) and validAmount(fee) and
     (equalAmounts(fee, ordinaryFeeAmount(gross)) or (legacyTerms and equalAmounts(fee, legacyFloorFeeAmount(gross))))
 pure def lawLegacyFloorOneBelow(a: Amount): bool = validAmount(a) implies
-  equalAmounts(ordinaryFeeAmount(a), if (positiveAmount(divideAmounts(a, List(50)).remainder))
+  equalAmounts(ordinaryFeeAmount(a), if (positiveAmount(divideAmounts(a, List(historicalFeeDivisor)).remainder))
     addAmounts(legacyFloorFeeAmount(a), List(1)) else legacyFloorFeeAmount(a))
 ```
 
@@ -359,6 +447,7 @@ pure val expectedNetworkValues = Set("", "a", "b")
 pure val expectedProgramValues = Set("", "a", "b")
 pure val factorValues = Set(0, 1, 2)
 pure val scalarGrossValues = Set(0, 1, 2, 49, 50, 51)
+pure val scalarAwardValues = Set(0, 1, 6, 7, 100, 10000)
 pure val grossValues = Set(List(0), List(1), List(4), List(50), List(0, 1))
 pure val mintBytesValues = Set(0, 1, 2)
 pure val nValues = Set(0, 1, 2)

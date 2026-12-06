@@ -31,6 +31,7 @@ export interface ChainTotals {
 export interface ChainPledges {
   readonly openPledgedGross: bigint
   readonly pledges: ReadonlyArray<ChainMonthPledge>
+  readonly block: bigint
 }
 
 const WORD = /^0x[0-9a-fA-F]{64}$/u
@@ -194,5 +195,5 @@ export effect function readEvmMonthPledges(deployment: EvmDeployment, block: big
   if (openPledgedGross === undefined) throw new DeploymentMismatch({ message: "Malformed month pledge" })
   const pledges: ChainMonthPledge[] = []
   for (const period of periods) pledges.push(try monthPledge(vault, period, block))
-  return { openPledgedGross, pledges } satisfies ChainPledges
+  return { openPledgedGross, pledges, block } satisfies ChainPledges
 }

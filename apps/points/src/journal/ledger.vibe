@@ -1,6 +1,7 @@
 // spec/points/journal.md, "The latest revision of a key is its current value"; spec/points/journal.md, "History is append-only, chained and never moves an occurrence time"; spec/points/journal.md, "A frozen reward period, a removed PR and a ban never rewrite recorded Points"
 import { millisOf } from "@repo/platform/clock"
 import { type Registry, compareCodeUnits, findRepository } from "../client/snapshot/checks.vibe"
+import { reviewIdentityOf } from "../kernels/acceptedWork.ts"
 import { type Award, type Coverage, type Revision as Row, journalText } from "../kernels/records/canonical.ts"
 import { journalFile, keyDigest } from "../kernels/records/ids.vibe"
 import { instantOf } from "../kernels/records/instants.ts"
@@ -79,8 +80,6 @@ const legacyRules: Readonly<Record<Exclude<SourceRule, "PenaltyTable">, string>>
   VerifiedPayoutV1: "verified-payout-v1",
 }
 const penaltyRule = /^slopbot-penalties-v([1-9][0-9]*)$/u
-const reviewPath = /^\/([^/]+)\/([^/]+)\/pull\/([1-9][0-9]*)$/iu
-const reviewFragment = /^#(?:pullrequestreview-|discussion_r)[0-9]+$/u
 
 export function categoryOf(category: string): Category {
   return categories[category] ?? "Evidence"
@@ -100,14 +99,7 @@ export function bandOf(total: number): number | undefined {
 }
 
 export function reviewIdentity(registry: Registry | undefined, url: string) {
-  const parsed = URL.parse(url)
-  if (parsed === null || parsed.protocol !== "https:" || parsed.hostname.toLowerCase() !== "github.com" || parsed.username !== "" ||
-    parsed.password !== "" || parsed.port !== "" || parsed.search !== "") return undefined
-  const path = reviewPath.exec(parsed.pathname)
-  if (path === null || !reviewFragment.test(parsed.hash.toLowerCase())) return undefined
-  const ownerRepo = `${path[1]}/${path[2]}`
-  const repository = registry === undefined ? undefined : findRepository(registry, ownerRepo)
-  return `${(repository?.id ?? ownerRepo).toLowerCase()}/pull/${path[3]}`
+  return reviewIdentityOf(url, (ownerRepo) => registry === undefined ? undefined : findRepository(registry, ownerRepo)?.id)
 }
 
 function viewSource(view: View, award: Award) {

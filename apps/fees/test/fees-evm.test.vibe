@@ -314,6 +314,41 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     })
   })
 
+  it.effect('A replacement whose 25% step would pass the per-gas ceiling left of the transaction ceiling is signed at that ceiling while it still raises the fee by 10% (spec/fees/conversion.md, "A same-nonce EVM replacement changes only its fees, in bounded steps"; spec/settlement/feeReplacement.md, "Each step raises both fee fields by at least 10% and at most 25%, within three times the original and the absolute ceiling")', () => effect {
+    const chains = try Chains
+    const { chain, token } = chains.ethereum
+    const owner = chain.accounts[1]
+    if (owner === undefined) return try die(new Error("anvil has too few accounts"))
+    const key = evmKey(owner.privateKey)
+    if (key === undefined) return try die(new Error("the anvil key is malformed"))
+    const nonce = Number(try promise(() => chain.rpc("eth_getTransactionCount", [owner.address, "pending"])))
+    try promise(() => chain.setNextBaseFee(9_500_000_000n))
+    try promise(() => chain.mine(1))
+    const amount = 7n * unit
+    const attempt = (maxFeePerGas: bigint, maxPriorityFeePerGas: bigint) => promise(() => key.sign(unsignedType2({ chainId: 1, nonce, to: token, data: approveCalldata(router, amount), value: 0n, gas: 100_000n, maxFeePerGas, maxPriorityFeePerGas }).transaction))
+    const first = try attempt(3_500_000_000n, 1_000_000_000n)
+    const latest = try attempt(8_547_000_000n, 2_442_000_000n)
+    const recorded = { kind: "KyberApprove", network: "Ethereum", token, amount, nonceFloor: 0n, valueMicro: 500_000_000n } as const
+    const row: Row = { ...noRow, id: 1, token: 1, kind: "Approval", live: true, state: "Submitted", wallet: 1, amountIn: 7, valueMicro: 500_000_000, nonce, gasLimit: 100_000, deadline: maximumSafeValue, attempts: [{ tx: 1, maxFee: 3500, priority: 1000, at: 0 }, { tx: 2, maxFee: 8547, priority: 2442, at: 0 }] }
+    const clock = 180_000
+    const fee: Fee = { ...initial, network: "Ethereum", runtime: live, clock, lease: { holder: 1, expiresAt: clock + lockMs }, nextRun: 2, rows: [row] }
+    const started = try Clock.currentTimeMillis
+    const settings = { limits: limitsOf.Ethereum, kyber: { clientId: kyberswap.clientId, buyback: undefined } }
+    const planned = try onChain(replacementPlan({ fee, epoch: started - clock, runId: 1, rowId: 1, recorded, attempts: [first, latest], preparation: [] }, settings, () => Effect.void), { network: "Ethereum" })
+    const atCeiling = { kind: "EvmReplacement", network: "Ethereum", recorded, attempts: [first, latest], maxFeePerGas: 10_000_000_000n, maxPriorityFeePerGas: 3_000_000_000n, valueMicro: 500_000_000n, preparation: [] } as const
+    const signedAtCeiling = onChain(Effect.map(signed(atCeiling, []), (result) => { const fees = parsedType2(result.rawTx); return { maxFeePerGas: fees?.maxFeePerGas, maxPriorityFeePerGas: fees?.maxPriorityFeePerGas, nonce: fees?.nonce === nonce } }), { network: "Ethereum" }) catch (error) => issueOf(error)
+    const pastCeiling = onChain(signed({ ...atCeiling, maxFeePerGas: 10_500_000_000n }, []), { network: "Ethereum" }) catch (error) => issueOf(error)
+    try same({
+      planned: planned.kind === "Replace" ? { kind: planned.kind, maxFeePerGas: planned.intent.maxFeePerGas, maxPriorityFeePerGas: planned.intent.maxPriorityFeePerGas } : planned,
+      signedAtCeiling,
+      pastCeiling,
+    }, {
+      planned: { kind: "Replace", maxFeePerGas: 10_000_000_000n, maxPriorityFeePerGas: 3_000_000_000n },
+      signedAtCeiling: { maxFeePerGas: 10_000_000_000n, maxPriorityFeePerGas: 3_000_000_000n, nonce: true },
+      pastCeiling: { tag: "SignRefused", issue: "the replacement fees are outside the bounded step" },
+    })
+  })
+
   it.effect('On Base the GasPriceOracle data and operator fees must fit the configured allowance before anything signs (spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"; spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade")', () => effect {
     const chains = try Chains
     const { chain, token } = chains.base

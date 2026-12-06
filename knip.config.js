@@ -212,6 +212,7 @@ export default {
   "ignore": [
     "vibestack/examples/**",
     "prototype/**",
+    "**/test/fixture/**",
     "**/test/fixtures/**",
     "scripts/escrow-acceptance/**"
   ],
@@ -228,7 +229,10 @@ export default {
         "vibestack/gen-fast.ts",
         "vibestack/lsc-worker.ts",
         "vibestack/conform-worker.ts",
+        "vibestack/memory-preload.ts",
         "vibestack/machine.ts",
+        "vibestack/{emulate,qa}/index.ts",
+        "vibestack/testing/plain-properties.ts",
         "vibestack/*/test/*.test.ts",
         "vibestack/testing/test/fixture/*/src/*.{schema,contract}.{ts,vibe}"
       ],
@@ -239,11 +243,12 @@ export default {
       ],
       "ignoreBinaries": [
         "boat",
+        "ruff",
+        "semgrep",
         "systemd-run",
         "xz"
       ],
       "ignoreDependencies": [
-        "lemmascript",
         "@vitest/browser",
         "@repo/design-system"
       ]
@@ -290,8 +295,7 @@ export default {
         "test/**/*.{ts,vibe,vibex}"
       ],
       "ignoreBinaries": [
-        "forge",
-        "solana-test-validator"
+        "forge"
       ]
     },
     "vibestack/studio": {
@@ -345,6 +349,9 @@ export default {
       "project": [
         "src/**/*.{ts,tsx,vibe,vibex,css}",
         "test/**/*.{ts,tsx,vibe,vibex}"
+      ],
+      "ignoreBinaries": [
+        "openssl"
       ],
       "ignoreDependencies": [
         "tailwindcss"

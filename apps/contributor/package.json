@@ -12,7 +12,9 @@
       "types": "./.vibe/declarations/src/live.d.vibe.ts",
       "default": "./src/live.vibe"
     },
-    "./render/*": "./src/render/*.ts"
+    "./artifacts/policy": "./src/artifacts/policy.ts",
+    "./render/*": "./src/render/*.ts",
+    "./identity/model": "./src/client/identity/model.schema.ts"
   },
   "scripts": {
     "build": "vite build",
@@ -38,5 +40,8 @@
     "vibestack": "workspace:*",
     "vite": "catalog:",
     "vitest": "catalog:"
-  }
+  },
+  "testReads": [
+    "skills"
+  ]
 }

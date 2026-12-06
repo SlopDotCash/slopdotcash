@@ -38,7 +38,6 @@ export const meta: ComponentMeta<TableProps> = {
       const headers = within(canvasElement).getAllByRole("columnheader");
       await expect(headers.map((h) => h.getAttribute("aria-sort"))).toEqual([null, "descending", null]);
       onSort.mockClear();
-      // The scrolling region comes first, so a keyboard can scroll a wide table, then the sort button.
       await userEvent.tab();
       await expect(document.activeElement).toBe(within(canvasElement).getByRole("region", { name: "Repositories" }));
       await userEvent.tab();

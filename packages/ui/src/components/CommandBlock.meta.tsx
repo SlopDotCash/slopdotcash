@@ -33,7 +33,6 @@ export const meta: ComponentMeta<CommandBlockProps> = {
     },
     Prompt: async ({ args, canvasElement }: { args: CommandBlockProps; canvasElement: HTMLElement }) => {
       const canvas = within(canvasElement);
-      // spec/frontend/presentation.md, "Agent shortcuts sit beside the generic agent setup and opening one also copies the prompt": the prompt reads whole, broken only where it wraps
       await expect(canvas.getByRole("group", { name: "Agent prompt" }).textContent).toBe(args.command);
       // spec/ui/copy.md, "Copying starts from ready and reports the browser's answer"
       await userEvent.click(canvas.getByRole("button", { name: "Copy agent prompt" }));

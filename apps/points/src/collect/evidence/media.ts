@@ -665,7 +665,37 @@ export function ebmlElement(bytes: Uint8Array, offset: number, limit: number): E
   return { ok: true, id, payloadStart, end, availableEnd: smaller(end, limit), truncated: !size.unknown && end > limit };
 }
 
-export function ebmlChildren(bytes: Uint8Array, start: number, end: number): Elements {
+export function ebmlFieldLength(bytes: Uint8Array, offset: number, longest: number): number {
+  //@ type bytes number[]
+  //@ requires 0 <= offset
+  //@ requires 1 <= longest && longest <= 8
+  //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
+  //@ ensures \result >= -1
+  const first = byteAt(bytes, offset);
+  if (first <= 0) return -1;
+  let length = 1;
+  let mask = 128;
+  while (length <= longest && Math.floor(first / mask) % 2 === 0) {
+    //@ invariant 1 <= length && length <= longest + 1 && mask >= 1
+    //@ decreases longest + 1 - length
+    length = length + 1;
+    mask = mask > 1 ? Math.floor(mask / 2) : 1;
+  }
+  return length > longest ? -1 : length;
+}
+
+export function ebmlHeaderCut(bytes: Uint8Array, offset: number): boolean {
+  //@ type bytes number[]
+  //@ requires 0 <= offset
+  //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
+  const idLength = ebmlFieldLength(bytes, offset, 4);
+  if (idLength < 0) return false;
+  if (offset + idLength >= bytes.length) return true;
+  const sizeLength = ebmlFieldLength(bytes, offset + idLength, 8);
+  return sizeLength >= 0 && offset + idLength + sizeLength > bytes.length;
+}
+
+export function ebmlChildren(bytes: Uint8Array, start: number, end: number, complete: boolean): Elements {
   //@ type bytes number[]
   //@ requires 0 <= start
   //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
@@ -677,6 +707,7 @@ export function ebmlChildren(bytes: Uint8Array, start: number, end: number): Ele
     //@ invariant forall(k, 0 <= k && k < elements.length ==> elements[k].ok && elements[k].payloadStart >= 0)
     //@ decreases end - offset
     const element = ebmlElement(bytes, offset, end);
+    if (!element.ok && !complete && ebmlHeaderCut(bytes, offset)) return { ok: true, elements };
     if (!element.ok || element.payloadStart > end) return { ok: false, elements: [] };
     elements.push(element);
     if (element.truncated || element.end <= offset) return { ok: true, elements };
@@ -723,18 +754,18 @@ export function webmTrack(bytes: Uint8Array, tracks: Element): Media {
   //@ requires tracks.payloadStart >= 0
   //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
   //@ ensures \result.kind == 0 || \result.kind == 2
-  const entries = ebmlChildren(bytes, tracks.payloadStart, tracks.end);
+  const entries = ebmlChildren(bytes, tracks.payloadStart, tracks.end, true);
   let i = 0;
   while (i < entries.elements.length) {
     //@ invariant 0 <= i && i <= entries.elements.length
     //@ decreases entries.elements.length - i
     const entry = entries.elements[i];
     if (entry.id === trackEntryId && !entry.truncated) {
-      const children = ebmlChildren(bytes, entry.payloadStart, entry.end);
+      const children = ebmlChildren(bytes, entry.payloadStart, entry.end, true);
       const kind = firstElement(children, trackTypeId);
       const picture = firstElement(children, videoId);
       if (ebmlUnsigned(bytes, kind) === 1 && picture.ok && !picture.truncated) {
-        const pictureChildren = ebmlChildren(bytes, picture.payloadStart, picture.end);
+        const pictureChildren = ebmlChildren(bytes, picture.payloadStart, picture.end, true);
         const width = ebmlUnsigned(bytes, firstElement(pictureChildren, pixelWidthId));
         const height = ebmlUnsigned(bytes, firstElement(pictureChildren, pixelHeightId));
         if (useful(width, height)) return video(width, height);
@@ -745,11 +776,11 @@ export function webmTrack(bytes: Uint8Array, tracks: Element): Media {
   return none();
 }
 
-export function clusterHasPayload(bytes: Uint8Array, cluster: Element): boolean {
+export function clusterHasPayload(bytes: Uint8Array, cluster: Element, complete: boolean): boolean {
   //@ type bytes number[]
   //@ requires cluster.payloadStart >= 0
   //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
-  const children = ebmlChildren(bytes, cluster.payloadStart, cluster.availableEnd);
+  const children = ebmlChildren(bytes, cluster.payloadStart, cluster.availableEnd, complete);
   let i = 0;
   while (i < children.elements.length) {
     //@ invariant 0 <= i && i <= children.elements.length
@@ -760,7 +791,7 @@ export function clusterHasPayload(bytes: Uint8Array, cluster: Element): boolean 
       if (vint.ok) return true;
     }
     if (child.id === blockGroupId) {
-      const block = firstElement(ebmlChildren(bytes, child.payloadStart, child.availableEnd), blockId);
+      const block = firstElement(ebmlChildren(bytes, child.payloadStart, child.availableEnd, complete), blockId);
       if (block.ok && block.availableEnd - block.payloadStart >= 256) return true;
     }
     i = i + 1;
@@ -768,18 +799,18 @@ export function clusterHasPayload(bytes: Uint8Array, cluster: Element): boolean 
   return false;
 }
 
-export function webmMedia(bytes: Uint8Array): Media {
+export function webmMedia(bytes: Uint8Array, complete: boolean): Media {
   //@ type bytes number[]
   //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
   //@ ensures \result.kind == 0 || \result.kind == 2
   const header = ebmlElement(bytes, 0, bytes.length);
   if (!header.ok || header.id !== ebmlHeader || header.truncated) return none();
-  const docType = firstElement(ebmlChildren(bytes, header.payloadStart, header.end), docTypeId);
+  const docType = firstElement(ebmlChildren(bytes, header.payloadStart, header.end, true), docTypeId);
   if (!docType.ok || docType.truncated || docType.end - docType.payloadStart !== 4 || be32(bytes, docType.payloadStart) !== webmDocType) return none();
   if (header.end < 0) return none();
   const segment = ebmlElement(bytes, header.end, bytes.length);
   if (!segment.ok || segment.id !== segmentId) return none();
-  const children = ebmlChildren(bytes, segment.payloadStart, segment.availableEnd);
+  const children = ebmlChildren(bytes, segment.payloadStart, segment.availableEnd, complete);
   let tracks = missingElement();
   let i = 0;
   while (i < children.elements.length && !tracks.ok) {
@@ -791,7 +822,7 @@ export function webmMedia(bytes: Uint8Array): Media {
     i = i + 1;
   }
   const cluster = firstElement(children, clusterId);
-  if (!tracks.ok || !cluster.ok || !clusterHasPayload(bytes, cluster)) return none();
+  if (!tracks.ok || !cluster.ok || !clusterHasPayload(bytes, cluster, complete)) return none();
   return webmTrack(bytes, tracks);
 }
 
@@ -807,7 +838,7 @@ export function mediaOf(bytes: Uint8Array, complete: boolean): Media {
   if (gif.kind !== noKind) return gif;
   const still = webpMedia(bytes, complete);
   if (still.kind !== noKind) return still;
-  const moving = webmMedia(bytes);
+  const moving = webmMedia(bytes, complete);
   if (moving.kind !== noKind) return moving;
   return isoVideoMedia(bytes, complete);
 }

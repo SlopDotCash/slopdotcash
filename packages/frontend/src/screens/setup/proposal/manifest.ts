@@ -1,10 +1,11 @@
-// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/submissionFeeSettings.md, "Submission fee settings are exact, bounded and off unless enabled with a valid amount"
+// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/submissionFeeSettings.md, "Submission fee settings are exact, bounded and off unless enabled with a valid amount"; spec/backend/projects.md, "An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts"
 import { templatePaths } from "@repo/contributor/render/fields";
+import { railFeeBasisPoints } from "../../../../gen/backend__projects.ts";
 import { type Proposal, rewardFields } from "../../../flows/projects/proposal.ts";
 import { type BountyActor, type BountyTerms, privateBountyTerms } from "../../../flows/security/program.vibe";
 import { type LinkInput, normalizeWebsiteInput, normalizeXInput, withOwnerLinks } from "../../../kernels/projectLinks.ts";
 import { skillRuleFields } from "../fields/contribution.ts";
-import { chainOf, fundingOf, honorSystemOf, listingChoicesOf, slugOf } from "./form.ts";
+import { chainOf, fundingOf, honorSystemOf, listingChoicesOf, parsePledgeBasisPoints, parseUtcInstant, slugOf } from "./form.ts";
 
 export interface DraftManifest {
   readonly manifest: Readonly<Record<string, unknown>>;
@@ -22,7 +23,51 @@ function validLink(input: LinkInput): string | null {
   return input.ok ? input.value : null;
 }
 
-function rewardOf(p: Proposal, now: string) {
+function externalPrizeTerms(p: Proposal, now: string) {
+  if (p.fundingMode !== "external-prize") return null;
+  const rulesSha256 = p.prizeRulesSha256.trim().toLowerCase();
+  return {
+    organizer: p.prizeOrganizer.trim() || "External organizer",
+    rulesUrl: p.prizeRulesUrl.trim() || "https://example.org/rules",
+    rulesSha256: /^[0-9a-f]{64}$/u.test(rulesSha256) ? rulesSha256 : null,
+    rulesCapturedAt: /^[0-9a-f]{64}$/u.test(rulesSha256) ? now : null,
+    version: /^[0-9a-f]{64}$/u.test(rulesSha256) ? "recorded-v1" : "unknown",
+    allocationAuthority: "Slop Points standing frozen at deadline",
+    defaultContributorAllocation: "Proportional to frozen accepted-work Points",
+    eligibility: "Outside contributors excluding project founder",
+    ipTerms: "Project repository license and inbound terms apply",
+  };
+}
+
+function rewardOf(p: Proposal, now: string, actor: BountyActor | undefined) {
+  if (p.fundingMode === "external-prize") {
+    const startAt = parseUtcInstant(p.prizeStartAt) ?? now;
+    const deadlineAt = parseUtcInstant(p.prizeDeadlineAt) ?? now;
+    const basisPoints = parsePledgeBasisPoints(p.prizeFounderPledge) ?? 1_000;
+    return {
+      reward: {
+        kind: "external-prize-share",
+        currency: null,
+        chain: null,
+        rewardStartAt: startAt,
+        cycle: "calendar-month-utc",
+        monthlyCapMinor: "0",
+        monthlyCapDisplay: "$0 platform pool",
+        committedMinor: "0",
+        paymentMode: "disabled",
+        feeBasisPoints: railFeeBasisPoints("PrizeShareRail"),
+        unusedFunds: "not-applicable",
+        fundingState: "external-opportunity",
+        externalOpportunity: {
+          name: p.prizeName.trim() || p.name || "External prize",
+          advertisedAmountDisplay: p.prizeAmountDisplay.trim() || "External prize",
+          url: p.prizeRulesUrl.trim() || "https://example.org/rules",
+          deadlineAt,
+          founderPledge: { githubId: actor?.githubId ?? "1", basisPoints },
+        },
+      },
+    };
+  }
   const funding = fundingOf(p);
   const fields = rewardFields(chainOf(p) === undefined ? { ...funding, mode: "none" } : funding, now);
   return chainOf(p) !== undefined && honorSystemOf(p) ? { ...fields, reward: { ...fields.reward, honorSystem: true } } : fields;
@@ -30,8 +75,9 @@ function rewardOf(p: Proposal, now: string) {
 
 function contributionSettings(p: Proposal) {
   const choices = listingChoicesOf(p);
+  const closeAll = choices.closureConsent && p.closureScope === "all_prs";
   const slopbot = choices.closureConsent || choices.submissionFee || choices.wantedIssues
-    ? { slopbot: { automaticClosure: choices.closureConsent, ...(choices.submissionFee ? { submissionFee: { enabled: true } } : {}), ...(choices.wantedIssues ? { wantedIssues: true } : {}) } }
+    ? { slopbot: { ...(choices.closureConsent ? { automaticClosure: true } : {}), ...(closeAll ? { closureScope: "all_prs" } : {}), ...(choices.submissionFee ? { submissionFee: { enabled: true } } : {}), ...(choices.wantedIssues ? { wantedIssues: true } : {}) } }
     : {};
   return { ...slopbot, ...(choices.reportDeposit ? {} : { security: { reportDeposit: false } }) };
 }
@@ -73,7 +119,7 @@ export function draftManifest({ proposal: p, actor, valid, now }: { proposal: Pr
     id: slug,
     slug,
     name: p.name || "New project",
-    eyebrow: p.fundingMode === "bounty" ? "Private security bounty" : "Open-source project",
+    eyebrow: p.fundingMode === "bounty" ? "Private security bounty" : p.fundingMode === "external-prize" ? "External prize" : "Open-source project",
     headline: p.headline || unset,
     ...(p.image ? { image: p.image } : {}),
     description: p.goal || "Describe the concrete open-source goal.",
@@ -115,7 +161,7 @@ export function draftManifest({ proposal: p, actor, valid, now }: { proposal: Pr
       repositoryLicense: repositoryLicense(p, repository),
       inbound: inbound(p),
       assignment: assignment(p),
-      externalPrize: null,
+      externalPrize: externalPrizeTerms(p, now),
     },
     repositories: [{ id: repository, displayName: repository, githubUrl: `https://github.com/${repository}`, description: p.headline || unset, integrationBranch: p.integrationBranch }],
     skill: { id: `contribute-to-${slug}`, publishAtRoot: false, sourcePath: templatePaths.contributor, publicPath: `/projects/${slug}/skill.md` },
@@ -125,7 +171,7 @@ export function draftManifest({ proposal: p, actor, valid, now }: { proposal: Pr
       ...Object.fromEntries(skillRuleFields.map((field) => [field, p[field].trim()])),
     },
     ...contributionSettings(p),
-    ...rewardOf(p, now),
+    ...rewardOf(p, now, actor),
     ...(bounty?.kind === "terms" ? { securityBounty: bounty.terms } : {}),
     funding: {
       mode: "direct-noncustodial",

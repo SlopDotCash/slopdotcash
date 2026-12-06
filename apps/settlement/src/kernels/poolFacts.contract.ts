@@ -84,11 +84,12 @@ const startOf = (vaults: ReadonlyArray<FactsVault>) => {
 
 export const poolFactsCountANewVaultFromItsFirstReadAndOweNoMonthBeforeIt = contract({
   input: Arbitrary.Constant(null),
-  run: () => [startOf([vault({ monthStarts: [lateRead] })]), startOf([vault({ monthStarts: [novemberRead, lateRead] })]), startOf([vault({ monthStarts: [novemberRead, firstRead] })])],
+  run: () => [startOf([vault({ monthStarts: [lateRead] })]), startOf([vault({ monthStarts: [novemberRead, lateRead] })]), startOf([vault({ monthStarts: [novemberRead, firstRead] })]), startOf([vault({ freeBalance: 0n, openPledgedGross: cap, pledges: [{ period: december, amount: cap, open: true }] })])],
   invariant: (_, outcomes) =>
     outcomes[0]?.monthStartRead === true && outcomes[0]?.priorAmount === 0n
     && outcomes[1]?.monthStartRead === false && outcomes[1]?.priorAmount === cap
-    && outcomes[2]?.monthStartRead === true && outcomes[2]?.priorAmount === cap,
+    && outcomes[2]?.monthStartRead === true && outcomes[2]?.priorAmount === cap
+    && outcomes[3]?.priorAmount === 0n,
 });
 
 export const poolFactsCountPledgesOnlyInPledgingVaultsAndFreeFundsElsewhere = contract({

@@ -22,6 +22,7 @@ import type { FeeIntent, FirstEvmIntent } from "../wallet/intents.ts"
 import { ChainUnavailable, ConversionChain, FeeCapTooLow, type Landed, type OpenSend, type QuoteRead, type Replacement, type Reservable, type SendIntent, SendRefused, type SendStatus, type Signed, safeNumber, wideNumber } from "./chain.vibe"
 
 import { errorText, megaweiCeiling, weiOfMegawei } from "../kernels/verified.vibe"
+import { replacementCeiling } from "../replacement/ceiling.vibe"
 
 module verified {
   import { spendableNative as spendable } from "../kernels/arithmetic.ts"
@@ -395,7 +396,7 @@ effect function replacementOf(adapter: Adapter, send: OpenSend, observedAt: numb
   const step = nextReplacement({
     original: { maxFeePerGas: original.maxFeePerGas, maxPriorityFeePerGas: original.maxPriorityFeePerGas },
     latest: { maxFeePerGas: previous.maxFeePerGas, maxPriorityFeePerGas: previous.maxPriorityFeePerGas },
-    ceiling: original.maxFeePerGas * 3n,
+    ceiling: replacementCeiling(adapter.network, original),
   })
   if (step.kind === "Keep") return wait("fee replacement cap reached")
   if (send.valueMicro <= 0) return wait("the send has no recorded value to bound its fee")

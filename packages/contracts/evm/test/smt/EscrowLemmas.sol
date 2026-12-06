@@ -26,6 +26,14 @@ contract EscrowLemmas {
         assert(EscrowMath.bountyFee(gross) <= gross);
     }
 
+    /// @notice The sponsored bounty fee is ceil(award * 1500 / 10000), at most the award, so a sponsored award's
+    /// gross is the award plus that fee and its principal is exactly the award.
+    function sponsoredFeeIsTheCeiling(uint128 award) external pure {
+        uint128 fee = EscrowMath.sponsoredBountyFee(award);
+        assert(uint256(fee) * 10000 >= uint256(award) * 1500 && uint256(fee) * 10000 < uint256(award) * 1500 + 10000);
+        assert(fee <= award);
+    }
+
     /// @notice commitMonthly accepts an award reserved before fees rounded up, which holds the floor fee
     /// gross / 50: the current fee is that floor fee or one more.
     function feeIsFloorFeeOrOneMore(uint128 gross) external pure {

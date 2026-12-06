@@ -1,4 +1,4 @@
-import { it } from "@effect/vitest"
+import { assert, it } from "@effect/vitest"
 import { holds } from "vibestack/testing"
 import { errorText } from "../src/kernels/errorText.ts"
 import { type TraversalBlock, expiryBlocksPerRun, expiryTraversalStep } from "@repo/settlement/kernels/expiryCoverage"
@@ -22,6 +22,14 @@ const messages = Arbitrary.map(Arbitrary.array(messagePart, { maxLength: 30 }), 
 it.effect('Failure text keeps no RPC URL, no request body and at most 400 characters (spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"; spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks")', () => effect {
   try holds(messages, (text) => errorText(text) === oldMessage(text))
   try holds(messages, (text) => { const out = errorText(text); return out.length > 0 && out.length <= 400 && !out.includes("Request body:") && !out.includes("rpc.example") })
+})
+
+it.effect('Failure text does not split a surrogate pair at the 400-character cap (spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks")', () => effect {
+  try Effect.try(() => {
+    const out = errorText("a".repeat(399) + "\u{1F680}" + "b".repeat(10))
+    assert.strictEqual(out.length, 399)
+    assert.strictEqual(out.isWellFormed(), true)
+  })
 })
 
 const bindingName = pick(["user_transfer_authority", "user_source_token_account", "source_token_account", "user_destination_token_account", "destination_token_account", "source_mint", "destination_mint", "source_token_program", "destination_token_program", "program", "token_program", "platform_fee_account", "token_2022_program", "unrelated"])

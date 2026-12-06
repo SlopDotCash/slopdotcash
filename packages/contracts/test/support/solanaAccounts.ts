@@ -1,6 +1,4 @@
 // spec/contracts/solanaEscrow.md, "A Token-2022 mint has at most metadata extensions and no active authority, and its token accounts at most ImmutableOwner"; spec/contracts/solanaEscrow.md, "The earlier build's project grows to the current layout with new counters at zero"; spec/contracts/solanaEscrow.md, "The pre-pledge build's 332-byte project grows to the current layout with no open pledges"
-// The program's addresses and instruction bytes, and the bytes of accounts that no instruction can create on demand:
-// a mint or token account with exactly the facts an event names, and an earlier build's project.
 import type { AccountFacts, MintFacts } from "../../gen/contracts__solanaEscrow.ts";
 import type { Purpose } from "../../gen/contracts__ledger.ts";
 import { findPda } from "@repo/platform/chain/solanaWire";
@@ -33,7 +31,6 @@ import {
 } from "./solanaChain.ts";
 
 export const DECIMALS = 6;
-/** What every funded fixture token account starts with: more than any walk moves. */
 export const FUNDED = 1n << 60n;
 
 export function uint(value: number, bits: number): bigint {
@@ -45,7 +42,6 @@ export function int64(value: number): bigint {
   return BigInt(value);
 }
 
-/** A name as 32 bytes: its UTF-8 padded with zeros, the empty name being the all-zero word. */
 export function word(name: string): Uint8Array {
   const bytes = utf8(name);
   if (bytes.length > 32) throw new Unrepresentable(`"${name}" does not fit in 32 bytes`);
@@ -59,7 +55,6 @@ export function wordName(bytes: Uint8Array): string {
   return new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, end));
 }
 
-/** A number as a 32-byte big-endian word, so 0 is the all-zero digest. */
 export function numberWord(value: number): Uint8Array {
   const bytes = new Uint8Array(32);
   let rest = uint(value, 53);
@@ -75,7 +70,7 @@ export function wordNumber(bytes: Uint8Array): number | undefined {
   return value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(value) : undefined;
 }
 
-export const purposeByte: Readonly<Record<Purpose, number>> = { Ordinary: 0, Bounty: 1 };
+export const purposeByte: Readonly<Record<Purpose, number>> = { Ordinary: 0, Bounty: 1, SponsoredBounty: 2 };
 
 export const projectAddress = (owner: Address, project: string, purpose: Purpose) => pda([utf8("project"), keyBytes(owner), word(project), Uint8Array.of(purposeByte[purpose])]);
 export const vaultAddress = (project: Address) => pda([utf8("vault"), keyBytes(project)]);
@@ -96,7 +91,6 @@ export const escrow = (name: string, accounts: Instruction["accounts"], ...args:
 
 export const configAccounts = (authority: Address) => [meta(authority, true, true), meta(CONFIG, true), meta(PROGRAM, false), meta(PROGRAM_DATA, false), meta(SYSTEM_PROGRAM, false)];
 
-/** The Ed25519 program's check of one signature, every offset inside its own data, as the program requires. */
 export function ed25519Check(signer: Uint8Array, signature: Uint8Array, message: Uint8Array): Instruction {
   const offsets = concat(Uint8Array.of(1, 0), ...[48, 0xffff, 16, 0xffff, 112, message.length, 0xffff].map(u16le));
   return { program: ED25519_PROGRAM, accounts: [], data: concat(offsets, signer, signature, message) };
@@ -118,7 +112,6 @@ interface Node {
   readonly total: bigint;
 }
 
-// The leaf and node hashes of apps/settlement/src/chain/solana/allocationRoot.ts, which this package cannot import.
 const node = (leaf: Leaf): Node => {
   const gross = uint(leaf.gross, 64);
   return { hash: sha256(Uint8Array.of(0), u64le(uint(leaf.actor, 64)), u64le(gross), numberWord(leaf.source)), total: gross };
@@ -129,7 +122,6 @@ const sumNode = (left: Node, right: Node): Node | undefined => {
   return { hash: sha256(Uint8Array.of(1), left.hash, u64le(left.total), right.hash, u64le(right.total)), total };
 };
 
-/** The Merkle-sum tree the program proves leaves against. */
 export function allocationTree(leaves: ReadonlyArray<Leaf>): { readonly root: Uint8Array; readonly proof: (index: number) => ReadonlyArray<Node> } | undefined {
   if (leaves.length === 0) return undefined;
   const levels: Node[][] = [leaves.map(node)];
@@ -177,7 +169,6 @@ export const lamportTransfer = (from: Address, to: Address, lamports: bigint): I
   data: concat(u32le(2), u64le(lamports)),
 });
 
-/** The token program a mint or account of this kind belongs to. */
 export const programOf = (kind: MintFacts["kind"]): Address => (kind === "ClassicSpl" ? TOKEN_PROGRAM : kind === "Token2022" ? TOKEN_2022_PROGRAM : OTHER_PROGRAM);
 
 export const factsKey = (facts: unknown) => JSON.stringify(facts);
@@ -188,7 +179,6 @@ const optionalKey = (key: Address | undefined) => (key === undefined ? new Uint8
 const borshString = (text: string) => concat(u32le(utf8(text).length), utf8(text));
 const tlv = (type: number, value: Uint8Array) => concat(u16le(type), u16le(value.length), value);
 
-/** A mint with exactly these facts; the deployer holds any authority the facts give it. */
 export function mintAccount(facts: MintFacts, authority: Address): GenesisAccount {
   const address = mintAddress(facts);
   const base = concat(option(facts.mintAuthority ? authority : undefined), u64le(FUNDED * 64n), Uint8Array.of(DECIMALS, 1), option(facts.freezeAuthority ? authority : undefined));
@@ -217,13 +207,11 @@ export function mintAccount(facts: MintFacts, authority: Address): GenesisAccoun
     };
     const extensions = facts.extensions.map(extension);
     const natural = extensions.length === 0 && facts.bytes <= 165 ? base : concat(base, new Uint8Array(165 - base.length), Uint8Array.of(1), ...extensions);
-    // The program reads the size only against its 1,024-byte bound; a size below the extensions' own is theirs.
     data = facts.bytes > natural.length && natural.length > base.length ? concat(natural, new Uint8Array(facts.bytes - natural.length)) : natural;
   } else if (facts.extensions.length > 0) throw new Unrepresentable("a classic mint has no extensions");
   return { address, lamports: rentFor(data.length), owner: programOf(facts.kind), data, executable: false };
 }
 
-/** A token account with exactly these facts for `mint`, held by `holder`. */
 export function tokenAccount(address: Address, facts: AccountFacts, mint: Address, holder: Address, amount: bigint, frozen = false): GenesisAccount {
   const state = facts.initialized ? (frozen ? 2 : 1) : 0;
   const base = facts.initialized
@@ -252,11 +240,9 @@ export function tokenAccount(address: Address, facts: AccountFacts, mint: Addres
   return { address, lamports: rentFor(data.length), owner: programOf(facts.kind), data, executable: false };
 }
 
-/** The facts of the account the associated token account program creates for a mint of this kind. */
 export const associatedFacts = (kind: MintFacts["kind"]): AccountFacts | undefined =>
   kind === "ClassicSpl" ? { kind: "ClassicSpl", initialized: true, extensions: [] } : kind === "Token2022" ? { kind: "Token2022", initialized: true, extensions: ["ImmutableOwner"] } : undefined;
 
-/** The Project an earlier build's `initialize` and deposits left: 316 bytes, or 332 with accrued fees and the monthly gate. */
 export function earlierProject(size: 316 | 332, owner: Address, project: string, network: string, identity: Address, feeRecipient: Address, mint: Address, deposited: bigint): GenesisAccount {
   const address = projectAddress(owner, project, "Ordinary");
   const bump = pdaBump(owner, project);

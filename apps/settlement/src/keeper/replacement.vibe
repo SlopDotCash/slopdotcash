@@ -67,7 +67,8 @@ export effect function replaceOrRebroadcast(context: SendContext, key: string, a
       throw new AttemptRefused({ reason: "Journaled attempt changed before fee replacement" })
     const hashes = journal?.hashes ?? []
     const bytes = hashes.length + 1
-    if (!canReplace(state, context.runId, bytes, now, base, Number(extra)))
+    const extraFee = exact(extra)
+    if (extraFee === undefined || !canReplace(state, context.runId, bytes, now, base, extraFee))
       throw new AttemptRefused({ reason: "Fee replacement is outside the keeper budget" })
     const signed = try signWithOperatorKey(context.config.signer, request)
     try reserveGas(tx, context.config, `${nonceGroup(group)}:r${attempts.length}`, request.gas * request.maxFeePerGas + context.config.gas.additionalFeeReserve, signed.id, millis)
@@ -76,7 +77,7 @@ export effect function replaceOrRebroadcast(context: SendContext, key: string, a
       observedAt: record?.observedAt ?? signedAt,
       replacements: [...record?.replacements ?? [], { rawTransaction: signed.raw, transactionId: signed.id, signedAt }],
     })
-    const stepped = try apply(state, { type: "replace", runId: context.runId, bytes, now, baseFee: base, extraFee: Number(extra) })
+    const stepped = try apply(state, { type: "replace", runId: context.runId, bytes, now, baseFee: base, extraFee })
     return { state: stepped, hashes: [...hashes, signed.id], value: signed } satisfies GroupWork<Signed>
   }) catch effect (error) => {
     return try waiting(context, latest, `Fee replacement waits: ${reasonOf(error)}`)

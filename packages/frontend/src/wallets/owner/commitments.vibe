@@ -128,8 +128,7 @@ export effect function checkEvmCommitment(connection: EvmConnection, vault: EvmV
   const event = found.event
   if (event.name !== "AwardCommitted" || !payoutFeeAccepted(event.gross, event.fee, false)) throw refused(commitmentMessages.finalDiffers)
   const reviewed = { id: commitment.id, actor: verified.plan.award.githubUserId, source: `0x${verified.plan.award.sourceDigest}`, gross: verified.gross.toString(), fee: event.fee.toString() }
-  const matched = Effect.try(() => awardReservationsMatch([reviewed], [awardReservationOf(event)])) catch () => false
-  if (!matched) throw refused(commitmentMessages.finalDiffers)
+  if (!awardReservationsMatch([reviewed], [awardReservationOf(event)])) throw refused(commitmentMessages.finalDiffers)
   return "finalized" satisfies ChainStatus
 }
 

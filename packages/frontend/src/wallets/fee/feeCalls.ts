@@ -1,5 +1,6 @@
 // spec/frontend/feePages.md, "A pay page offers a way to pay only from a record that equals the published terms"; spec/frontend/feePages.md, "A deposit is received at canonical inclusion and finished only at finality, and a deposit from the tab blocks another for an hour"
 import { type FeeNetwork, burnAddress, feeNetworks, feeWallet, validStableFee } from "@repo/backend/client";
+import { isAddress, isSignature } from "@repo/platform/chain/solana";
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 import { decodeAbiParameters, decodeFunctionData, encodeFunctionData, parseAbi, toEventSelector } from "viem";
 import type { WalletReceipt } from "../owner/evmEvidence.ts";
@@ -83,9 +84,6 @@ const depositsAbi = parseAbi([
 ]);
 const depositedTopic = toEventSelector("Deposited(uint256,bytes32,address,address,uint128,address)");
 const addressPattern = /^0x[0-9a-fA-F]{40}$/u;
-const solanaAddressPattern = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/u;
-const solanaSignaturePattern = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/u;
-const solanaSignatureOrAddressPattern = /^(?:[1-9A-HJ-NP-Za-km-z]{32,44}|[1-9A-HJ-NP-Za-km-z]{64,88})$/u;
 const amountPattern = /^[1-9][0-9]{0,38}$/u;
 const steps: ReadonlyArray<SavedStep> = ["approve", "reset", "send", "batch"];
 const uint128Max = (1n << 128n) - 1n;
@@ -97,17 +95,17 @@ export function isSolanaFeeNetwork(network: string): boolean {
 
 /** @throws {never} */
 export function isSolanaRecordAddress(value: string): boolean {
-  return solanaAddressPattern.test(value);
+  return isAddress(value);
 }
 
 /** @throws {never} */
 export function isSolanaSignature(value: string): boolean {
-  return solanaSignaturePattern.test(value);
+  return isSignature(value);
 }
 
 /** @throws {never} */
 export function isSolanaTransactionOrAddress(value: string): boolean {
-  return solanaSignatureOrAddressPattern.test(value);
+  return isAddress(value) || isSignature(value);
 }
 
 /** @throws {never} */
@@ -149,7 +147,7 @@ export function termsOf(terms: FeeTerms, network: string): FeeNetwork | undefine
 export function tokenOf(terms: FeeTerms, network: string, token: string): { readonly kind: WayKind; readonly symbol: string; readonly decimals: number } | undefined {
   if (isSolanaFeeNetwork(network)) {
     const solana = terms.solana;
-    if (solana === undefined || solana.network !== network || !solanaAddressPattern.test(token) || solana.token !== token) return undefined;
+    if (solana === undefined || solana.network !== network || !isAddress(token) || solana.token !== token) return undefined;
     return { kind: "stable", symbol: solana.symbol, decimals: solana.decimals };
   }
   if (!addressPattern.test(token)) return undefined;
@@ -165,9 +163,9 @@ export function publishedSolanaWay(terms: FeeTerms, stableMinor: string): Solana
     solana === undefined
     || !solana.switchedOn
     || solana.programId === null
-    || !solanaAddressPattern.test(solana.programId)
-    || !solanaAddressPattern.test(solana.token)
-    || !solanaAddressPattern.test(solana.keptTo)
+    || !isAddress(solana.programId)
+    || !isAddress(solana.token)
+    || !isAddress(solana.keptTo)
     || !validStableFee(stableMinor)
   ) return null;
   return {

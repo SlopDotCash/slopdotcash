@@ -22,7 +22,7 @@ import { type AssessedUnit, prepareWorkUnitRecord } from "../src/value/workUnits
 import { type Predecessors, appendSingleRecord, appendWorkUnitRecord, currentWorkUnitRecord, expectedPredecessors } from "../src/value/workUnits/store.vibe"
 import { WorkUnitRefused, type WorkUnitEvidence, type WorkUnitSource } from "../src/value/workUnits/types.vibe"
 import type { MergeVerifierBinding } from "../src/value/workUnits/verifierBinding.ts"
-import { rewriteNext, scriptCensus } from "./support/proofsWorker.vibe"
+import { rewriteNext, rewriteNextCensus, scriptCensus } from "./support/proofsWorker.vibe"
 import {
   type PullShape,
   type VerifierCalls,
@@ -160,7 +160,9 @@ effect function publishedThrough(world: World, request: JointPublication) {
   }
 }
 
-effect function discovered(world: World, carrierBase?: string, keptCensus = false, carrierCommits?: number) {
+type CensusScript = "fresh" | "kept" | "lacks-second" | "collected-again"
+
+effect function discovered(world: World, carrierBase?: string, census: CensusScript = "fresh", carrierCommits?: number) {
   const [firstId, secondId] = world.pullIds
   const seed = try collectEvidence({ repository, number: 1, policy: registered(world) })
   const [one, two] = try Effect.try(() => [world.fake.represent.pull(repository, 1), world.fake.represent.pull(repository, 2)])
@@ -168,12 +170,16 @@ effect function discovered(world: World, carrierBase?: string, keptCensus = fals
   try answerNext(world.fake, `/commits/${world.merged1}/pulls`, [one])
   try answerNext(world.fake, `/commits/${world.second}/pulls`, [two])
   try answerNext(world.fake, `/commits/${world.merged2}/pulls`, [two])
-  if (!keptCensus) {
-    try scriptCensus(world.fake, censusAnswer(world, [
-      { id: firstId, number: 1, mergedAt: "2026-11-05T00:00:00Z", baseRefOid: world.base, headRefOid: world.first, mergeCommit: world.merged1, listed: [world.first], total: 1 },
-      { id: secondId, number: 2, mergedAt: "2026-11-06T00:00:00Z", baseRefOid: world.base, headRefOid: world.second, mergeCommit: world.merged2, listed: [world.first, world.second], total: 2 },
-    ]))
+  const listed = [
+    { id: firstId, number: 1, mergedAt: "2026-11-05T00:00:00Z", baseRefOid: world.base, headRefOid: world.first, mergeCommit: world.merged1, listed: [world.first], total: 1 },
+    { id: secondId, number: 2, mergedAt: "2026-11-06T00:00:00Z", baseRefOid: world.base, headRefOid: world.second, mergeCommit: world.merged2, listed: [world.first, world.second], total: 2 },
+  ]
+  if (census === "fresh") try scriptCensus(world.fake, censusAnswer(world, listed))
+  if (census === "lacks-second") {
+    try scriptCensus(world.fake, censusAnswer(world, listed.slice(0, 1)))
+    try rewriteNextCensus(world.fake, censusAnswer(world, listed.slice(0, 1)))
   }
+  if (census === "collected-again") try rewriteNextCensus(world.fake, censusAnswer(world, listed))
   if (carrierBase !== undefined) {
     for (const _ of [0, 1]) try rewriteNext(world.fake, `GET /repos/${repository}/pulls/2`, (body) => ({ ...body, base: { ...(body["base"] as object), ref: carrierBase } }))
   }
@@ -236,7 +242,7 @@ function legacyRecord(world: World, number: number, supersedes: string | null) {
 }
 
 layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect('Stacked pull requests form one unit whose every claim is credited once, a later promotion outside the integration branch or too large to read whole is left out, a second collection reuses the kept census, the successor consumes every predecessor and a fork is refused (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/slopbot/workUnits.md, "A carrier merged later outside the integration branch is left out"; spec/slopbot/workUnits.md, "A carrier too large to read whole is left out"; spec/slopbot/valueEvidence.md, "A complete census is shared for an hour after the source it serves was accepted"; spec/slopbot/workUnits.md, "A complete partition assigns every claim to exactly one outcome"; spec/slopbot/workUnits.md, "One transaction checks predecessors, legacy records, sources, claims and the publication fence"; spec/slopbot/valueHistory.md, "A successor consumes every affected predecessor and its complete source set")', () => effect {
+  it.effect('Stacked pull requests form one unit whose every claim is credited once, a later promotion outside the integration branch or too large to read whole is left out, a second collection reuses the kept census, a kept census that lacks a merged member is collected again, the successor consumes every predecessor and a fork is refused (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/slopbot/workUnits.md, "A carrier merged later outside the integration branch is left out"; spec/slopbot/workUnits.md, "A carrier too large to read whole is left out"; spec/slopbot/valueEvidence.md, "A complete census is shared for an hour after the source it serves was accepted"; spec/slopbot/workUnits.md, "A complete partition assigns every claim to exactly one outcome"; spec/slopbot/workUnits.md, "One transaction checks predecessors, legacy records, sources, claims and the publication fence"; spec/slopbot/valueHistory.md, "A successor consumes every affected predecessor and its complete source set")', () => effect {
     const { world } = try Journey
     const { first, second, third } = shapes(world)
     const [firstId, secondId] = world.pullIds
@@ -258,12 +264,15 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const beforeFresh = graphqlCalls()
     const fresh = try discovered(world)
     const beforeKept = graphqlCalls()
-    const kept = try discovered(world, undefined, true)
+    const kept = try discovered(world, undefined, "kept")
+    const savedSearches = (beforeKept - beforeFresh) - (graphqlCalls() - beforeKept)
+    const lacking = try discovered(world, undefined, "lacks-second")
+    const again = try discovered(world, undefined, "collected-again")
     try same({
-      groups: [fresh, kept].map((group) => group?.map(({ evidence }) => evidence.pull.number)),
-      censusSearchesSaved: (beforeKept - beforeFresh) - (graphqlCalls() - beforeKept),
-    }, { groups: [[1, 2], [1, 2]], censusSearchesSaved: 1 })
-    const large = try discovered(world, undefined, false, 101)
+      groups: [fresh, kept, lacking, again].map((group) => group?.map(({ evidence }) => evidence.pull.number)),
+      censusSearchesSaved: savedSearches,
+    }, { groups: [[1, 2], [1, 2], undefined, [1, 2]], censusSearchesSaved: 1 })
+    const large = try discovered(world, undefined, "fresh", 101)
     try same(large?.map(({ evidence }) => evidence.pull.number), [1])
     const promoted = try discovered(world, "release")
     try same(promoted?.map(({ evidence }) => evidence.pull.number), [1])

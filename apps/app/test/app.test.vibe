@@ -52,12 +52,47 @@ it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Ea
   const sponsors = try servedShell("/sponsors", "local")
   const home = try servedShell("/", "local")
   const unknown = try servedShell("/nowhere", "local")
+  const deposit = try servedShell("/deposit", "local")
+  const record = try servedShell("/record", "local")
+  const encodedRecord = try servedShell("/%72ecord", "local")
+  const receipts = try servedShell("/receipts", "local")
+  const referrals = try servedShell("/referrals", "local")
+  const buyback = try servedShell("/buyback", "local")
+  const october = try servedShell("/october-allocation", "local")
+  const sponsored = try servedShell("/sponsored-pools", "local")
+  const privacy = try servedShell("/privacy", "local")
+  const secure = try servedShell("/secure-your-repo", "local")
+  const sloperator = try servedShell("/sloperator", "local")
   const source = try Effect.try(() => shellSource())
   try Effect.try(() => assert.deepStrictEqual(
     [count(points, 'href="https://slop.cash/"'), count(points, 'href="https://slop.cash/points"'), count(points, 'content="https://slop.cash/points"'),
       count(production, 'href="https://slop.cash/points"'), production.includes("static.cloudflareinsights.com"),
       count(sponsors, 'href="https://slop.cash/sponsors"'), sponsors.includes("<title>Fund a project · Slop</title>"),
-      home === source, unknown === source],
-    [0, 1, 1, 1, true, 1, true, true, true],
+      count(secure, 'href="https://slop.cash/"'), count(secure, 'href="https://slop.cash/secure-your-repo"'), count(secure, 'content="https://slop.cash/secure-your-repo"'),
+      home === source, unknown === source, deposit === source,
+      count(record, 'href="https://slop.cash/record"'), count(record, 'content="https://slop.cash/record"'), record.includes("<title>Public record · Slop</title>"), count(record, 'content="Public record · Slop"'),
+      encodedRecord === record,
+      count(receipts, 'href="https://slop.cash/receipts"'), count(receipts, 'content="https://slop.cash/receipts"'),
+      count(referrals, 'href="https://slop.cash/referrals"'), count(buyback, 'href="https://slop.cash/buyback"'),
+      count(october, 'href="https://slop.cash/october-allocation"'), count(sponsored, 'href="https://slop.cash/sponsored-pools"'),
+      count(privacy, 'href="https://slop.cash/privacy"'),
+      count(sloperator, 'href="https://slop.cash/sloperator"'), sloperator.includes("<title>Sloperator for macOS · Slop</title>")],
+    [0, 1, 1, 1, true, 1, true, 0, 1, 1, true, true, true, 1, 1, true, 2, true, 1, 1, 1, 1, 1, 1, 1, 1, true],
+  ))
+})
+
+function methodLine(response: Response) {
+  return `${response.status} ${response.headers.get("allow") ?? ""} ${response.headers.get("content-type") ?? ""}`
+}
+
+it.effect('Refuse a method other than GET or HEAD on a data file, naming the allowed methods (spec/points/retainedFreshness.md, "The site serves each data file from the live generation, and otherwise from its own release")', () => effect {
+  const site = documents(shellAssets(), "production", undefined)
+  const posted = try Effect.promise(() => site.fetch(pageRequest("/data/points.json", { method: "POST", body: "x" })))
+  const options = try Effect.promise(() => site.fetch(pageRequest("/data/points.json", { method: "OPTIONS" })))
+  const read = try Effect.promise(() => site.fetch(pageRequest("/data/points.json")))
+  const postedBody = try Effect.promise(() => posted.text())
+  try Effect.try(() => assert.deepStrictEqual(
+    [methodLine(posted), methodLine(options), postedBody, methodLine(read), read.headers.get("allow")],
+    ["405 GET, HEAD application/json; charset=utf-8", "405 GET, HEAD application/json; charset=utf-8", '{"error":"method_not_allowed"}', "200  text/html; charset=utf-8", null],
   ))
 })

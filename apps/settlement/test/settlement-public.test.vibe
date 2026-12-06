@@ -2,6 +2,7 @@ import { assert, layer } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import type { D1Database, ExecutionContext, Fetcher } from "@repo/platform/bindings"
 import { EdgeCache, noEdgeCache } from "@repo/platform/cache"
+import { noticePorts } from "@repo/operations/live"
 import { DeploymentTier, type Tier, deploymentTier } from "@repo/platform/config"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { D1, type Statement, d1, sql } from "@repo/platform/d1"
@@ -15,11 +16,12 @@ import { Request as WebRequest, Response as WebResponse } from "miniflare"
 import { contributorAllocation, recipientAllocation } from "../src/client/contributorAllocation.vibe"
 import { reservedAwardsRoute } from "../src/client/operator.vibe"
 import { DisclosuresRefused } from "../src/directTransfers/disclosures.vibe"
-import { ReservedAwardFeedRoutes, type ReservedAwardFeedVars, reservedAwardFeedAccess } from "../src/operator/reservedAwards.vibe"
+import { ReservedAwardFeedRoutes, type ReservedAwardFeedVars, remindReservedAwards, reservedAwardFeedAccess } from "../src/operator/reservedAwards.vibe"
 import { disclosures } from "../src/programs/disclosures.vibe"
+import { ContributorEarningsLive } from "../src/public/account.vibe"
 import { PoolMonthFundingLive } from "../src/public/monthFunding.vibe"
 import { publicRoutes } from "../src/public/routes.vibe"
-import { PoolMonthFunding } from "@repo/ports/settlement"
+import { ContributorEarnings, PoolMonthFunding } from "@repo/ports/settlement"
 
 const now = Date.parse("2026-11-17T12:00:00.000Z")
 const vault = `0x${"a".repeat(40)}`
@@ -81,6 +83,7 @@ service Public {
   read(tier: Tier, path: string, headers?: Readonly<Record<string, string>>): Answer!!
   readImports(path: string, headers?: Readonly<Record<string, string>>): Answer!!
   otherMethod(method: string, path: string, headers?: Readonly<Record<string, string>>): MethodAnswer!!
+  write(path: string, body: string, headers: Readonly<Record<string, string>>): Answer!!
   readDeposits(tier: Tier, path: string): Funders!!
 }
 
@@ -298,6 +301,13 @@ const Started = Layer.effect(Public, effect {
     const body: unknown = try orDie(Effect.try(() => text === "" ? null : JSON.parse(text) as unknown))
     return { status: response.status, body, cache: response.headers.get("cache-control") } satisfies Answer
   }
+  const write = (path: string, body: string, headers: Readonly<Record<string, string>>) => effect {
+    const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test${path}`, { method: "POST", headers, body })))
+    const response = try promise(() => sites.production.fetch(request as unknown as globalThis.Request, {}, context))
+    const text = try promise(() => response.text())
+    const answer: unknown = try orDie(Effect.try(() => text === "" ? null : JSON.parse(text) as unknown))
+    return { status: response.status, body: answer, cache: response.headers.get("cache-control") } satisfies Answer
+  }
   const otherMethod = (method: string, path: string, headers: Readonly<Record<string, string>> = {}) => effect {
     const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test${path}`, { method, headers })))
     const response = try promise(() => sites.production.fetch(request as unknown as globalThis.Request, {}, context))
@@ -312,6 +322,7 @@ const Started = Layer.effect(Public, effect {
     read: (tier, path, headers = {}) => answered(sites[tier], path, headers),
     readImports: (path, headers = {}) => answered(importSite, path, headers),
     otherMethod,
+    write,
     readDeposits: (tier, path) => effect {
       const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test${path}`, { method: "GET" })))
       const response = try promise(() => depositSites[tier].fetch(request as unknown as globalThis.Request, {}, context))
@@ -347,6 +358,11 @@ effect function operatorAsk(database: D1Database, path: string, options: { reado
 function feedObligation(id: string, actor: string, project: string, network: "base-mainnet" | "base-sepolia", state: "reserved" | "paid", gross: string, fee: string): Statement {
   const feedVault = network === "base-mainnet" ? `0x${"f".repeat(40)}` : `0x${"e".repeat(40)}`
   return obligation(id, project, network, feedVault, network === "base-mainnet" ? usdc : sepoliaUsdc, actor, gross, fee, state, state === "paid" ? `transaction-${id}` : null)
+}
+
+function recentFeedObligation(id: string, actor: string, gross: string, fee: string, reservedAt: string): Statement {
+  return sql`INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction)
+    VALUES (${id}, 'feed', ${actor}, 'base-mainnet', 'base', ${`0x${"f".repeat(40)}`}, ${usdc}, 6, ${gross}, ${fee}, ${digest(id.slice(-1))}, 'reserved', ${reservedAt}, NULL)`
 }
 
 function solanaFeedObligation(id: string, gross: string, fee: string, seed: string): Statement {
@@ -496,6 +512,23 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       ["eliza", { ...month, freeNow: [0, 0, 7], monthStartRead: true, freeAtStart: [0, 0, 7] }],
       ["unvaulted", { ...month, freeNow: zero, monthStartRead: false, freeAtStart: zero }],
     ])
+    const portEarnings = effect {
+      provide Layer.provide(ContributorEarningsLive, Layer.mergeAll(d1(site.reads), FetchHttpClient.layer, webCrypto)) {
+        return try (try ContributorEarnings).of("101")
+      }
+    }
+    const earningsAccount = try portEarnings
+    try same(
+      [earningsAccount.githubUserId, [...earningsAccount.payments].sort((left, right) => left.id.localeCompare(right.id)).map((payment) => [payment.id, payment.state, payment.deliveryState, payment.netBase]), earningsAccount.balances],
+      [
+        "101",
+        [["o1", "paid", "paid", "980000"], ["o3", "reserved", "needs_wallet", "490000"], ["o4", "paid", "paid", "980000"]],
+        [
+          { chain: "base", network: "base-mainnet", assetAddress: usdc, assetDecimals: 6, netBase: "490000" },
+          { chain: "base", network: "base-sepolia", assetAddress: sepoliaUsdc, assetDecimals: 6, netBase: "0" },
+        ],
+      ],
+    )
     const otherPublicReads = [
       ["PUT", "/api/v1/payments/received"],
       ["POST", "/api/v1/payments/vault-payments"],
@@ -525,6 +558,18 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       otherPublicReadAnswers.push([answer.status, answer.allow, answer.cache, answer.body])
     }
     try same(otherPublicReadAnswers, otherPublicReadCaches.map((cache) => [405, "GET, HEAD", cache, { error: "method_not_allowed" }]))
+    const accountMethods = [
+      try site.otherMethod("PUT", "/api/v1/payments/me", { ...sameOriginJsonHeaders, "x-test-github-id": "101" }),
+      try site.otherMethod("OPTIONS", "/api/v1/payments/me", { "x-test-github-id": "101" }),
+      try site.otherMethod("PUT", "/api/v1/payments/me", sameOriginJsonHeaders),
+      try site.otherMethod("DELETE", "/api/v1/payments/me", { origin: "https://slop.test", "x-test-github-id": "101" }),
+    ]
+    try same(accountMethods.map((answer) => [answer.status, answer.allow, answer.cache, answer.body]), [
+      [405, "GET, HEAD", "private, no-store", { error: "method_not_allowed" }],
+      [405, "GET, HEAD", "private, no-store", { error: "method_not_allowed" }],
+      [401, null, "private, no-store", { error: "not_signed_in" }],
+      [403, null, "private, no-store", { error: "origin_forbidden" }],
+    ])
     const crossOriginDelete = try site.otherMethod("DELETE", "/api/v1/payments/projects/eliza/vault", { origin: "https://slop.test" })
     try same([crossOriginDelete.status, crossOriginDelete.allow, crossOriginDelete.cache, crossOriginDelete.body], [403, null, "private, no-store", { error: "origin_forbidden" }])
     const received = reads.received.body as { contributors: unknown; totals: unknown; generatedAt: string }
@@ -574,7 +619,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     })
   })
 
-  it.effect('Funded by: the funders read lists the newest 50 deposits with the full count and names a depositor only through one public, open, wallet-signed registration (spec/settlement/vaultDeposits.md, "Story: List who funded a project"; spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging"; spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale")', () => effect {
+  it.effect('Funded by: the funders read lists the newest 50 deposits with the full count, continues after a named deposit, and names a depositor only through one public, open, wallet-signed registration (spec/settlement/vaultDeposits.md, "Story: List who funded a project"; spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"; spec/settlement/vaultDeposits.md, "A funders read that names a listed deposit continues the list after it"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging"; spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale")', () => effect {
     const site = try Public
     const path = "/api/v1/payments/projects/funded/deposits"
     const summary = (answer: Funders) => {
@@ -593,9 +638,27 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     ])
     const empty = try site.readDeposits("local", "/api/v1/payments/projects/nobody/deposits")
     try same([empty.status, empty.body], [200, { projectId: "nobody", deposits: [], total: 0, servedAt: "2026-11-17T12:00:00.000Z" }])
+    const ids = (answer: Funders) => (answer.body as { deposits: ReadonlyArray<{ id: string }> }).deposits.map((deposit) => deposit.id)
+    const rest = try site.readDeposits("production", `${path}?before=${encodeURIComponent(`base-mainnet:${fundedTransaction(2)}:0`)}`)
+    const refused = [
+      `${path}?before=${encodeURIComponent(`base-mainnet:${fundedTransaction(99)}:0`)}`,
+      `${path}?before=${encodeURIComponent(`base-sepolia:${fundedTransaction(60)}:0`)}`,
+      `${path}?before=base-mainnet`,
+      `${path}?after=1`,
+    ]
+    const refusals = []
+    for (const refusedPath of refused) refusals.push((try site.readDeposits("production", refusedPath)).status)
+    try same({ status: rest.status, total: (rest.body as { total: number }).total, ids: ids(rest), refusals }, {
+      status: 200,
+      total: 52,
+      ids: [`base-mainnet:${fundedTransaction(1)}:0`, `base-mainnet:${fundedTransaction(0)}:0`],
+      refusals: [400, 400, 400, 400],
+    })
+    const stagingRest = try site.readDeposits("staging", `${path}?before=${encodeURIComponent(`base-sepolia:${fundedTransaction(60)}:0`)}`)
+    try same(ids(stagingRest).length, 50)
   })
 
-  it.effect('Remind contributors whose funded award is still reserved: an authenticated operator reads only actionable reserved awards and every other caller sees the ordinary unknown API path (spec/settlement/reservedAwardsFeed.md, "Story: Remind contributors whose funded award is still reserved"; spec/settlement/reservedAwardsFeed.md, "The feed opens only for the exact configured bearer secret and is otherwise not found"; spec/settlement/reservedAwardsFeed.md, "Each row names one account, project and network and what it still needs, and never an amount, address, award or month"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging")', () => effect {
+  it.effect('Remind contributors whose funded award is still reserved: an authenticated operator reads only actionable reserved awards and every other caller sees the ordinary unknown API path; each award waiting a week is reminded once, by email only with consent, and the feed counts every award whose contributor has not been reached, the reserved notice alone and a reminder to an account that never signed in included, until that account signs in (spec/settlement/reservedAwardsFeed.md, "Story: Remind contributors whose funded award is still reserved"; spec/settlement/reservedAwardsFeed.md, "Story: Tell each contributor once that an award waits on them"; spec/settlement/reservedAwardsFeed.md, "An award still waiting seven days after it was reserved gets one Inbox reminder, emailed only where activity consent holds"; spec/settlement/reservedAwardsFeed.md, "The feed counts the listed awards whose contributor has not been reached and shows when each row was last reminded"; spec/settlement/reservedAwardsFeed.md, "The feed opens only for the exact configured bearer secret and is otherwise not found"; spec/settlement/reservedAwardsFeed.md, "Each row names one account, project and network and what it still needs, and never an amount, address, award or month"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging")', () => effect {
     const site = try Public
     const path = "/api/v1/operator/reserved-awards"
     const bearer = `Bearer ${feedToken}`
@@ -616,8 +679,8 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     const empty = try operatorAsk(site.imports, path, { token: feedToken, authorization: bearer })
     try same(empty, {
       status: 200,
-      body: { schema: "slop-reserved-awards-v1", generatedAt: "2026-11-17T12:00:00.000Z", awards: [] },
-      text: '{"schema":"slop-reserved-awards-v1","generatedAt":"2026-11-17T12:00:00.000Z","awards":[]}',
+      body: { schema: "slop-reserved-awards-v1", generatedAt: "2026-11-17T12:00:00.000Z", unnotified: 0, awards: [] },
+      text: '{"schema":"slop-reserved-awards-v1","generatedAt":"2026-11-17T12:00:00.000Z","unnotified":0,"awards":[]}',
       headers: empty.headers,
     })
     provide d1(site.imports) {
@@ -655,18 +718,27 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
         ...feedWallet("109", "a", true),
         sql`INSERT INTO payment_binding_authorizations (claim_id, github_user_id, network, vault, chain_id, expected_version, expires_at, signature, created_at)
           VALUES ('feed-claim-e', '104', 'base-mainnet', ${`0x${"f".repeat(40)}`}, '8453', '0', '2026-11-18T00:00:00.000Z', 'binding-signature', '2026-11-17T00:00:00.000Z')`,
+        recentFeedObligation("feed-obligation-l", "103", "777777782", "1234572", "2026-11-16T12:00:00.000Z"),
+        recentFeedObligation("feed-obligation-m", "102", "777777783", "1234573", "2026-11-15T00:00:00.000Z"),
+        sql`INSERT INTO notifications (event_key, recipient_github_id, kind, subject, detail, action_path, source_at, created_at)
+          VALUES ('payment-reserved:feed-obligation-l', '103', 'award_reserved', 'feed', NULL, '/earnings', '2026-11-16T12:00:00.000Z', '2026-11-16T12:00:00.000Z')`,
+        sql`INSERT INTO notification_email_destinations (github_id, email, destination_version, verified_at)
+          VALUES ('101', 'alice@example.test', ${"d".repeat(64)}, '2026-11-16T00:00:00.000Z')`,
+        sql`INSERT INTO notification_email_preferences (github_id, enabled, security_enabled, destination_version, updated_at)
+          VALUES ('101', 1, 1, ${"d".repeat(64)}, '2026-11-16T00:00:00.000Z')`,
       ])
     }
     const options = { token: feedToken, authorization: bearer, administrators: "107", moderators: "107" } as const
     const production = try operatorAsk(site.imports, path, options)
-    const expectedAwards = [
-      { githubId: 101, login: "alice", projectId: "feed", projectName: "Feed", network: "base-mainnet", needs: "wallet" },
-      { githubId: 102, login: "login-102", projectId: "feed", projectName: "Feed", network: "base-mainnet", needs: "wallet" },
-      { githubId: 103, login: "login-103", projectId: "feed", projectName: "Feed", network: "base-mainnet", needs: "authorize" },
+    const expectedAwards = (remindedAt: string | null, quietSignedIn = false) => [
+      { githubId: 101, login: "alice", projectId: "feed", projectName: "Feed", network: "base-mainnet", needs: "wallet", remindedAt, signedIn: true },
+      { githubId: 102, login: "login-102", projectId: "feed", projectName: "Feed", network: "base-mainnet", needs: "wallet", remindedAt, signedIn: quietSignedIn },
+      { githubId: 103, login: "login-103", projectId: "feed", projectName: "Feed", network: "base-mainnet", needs: "authorize", remindedAt, signedIn: false },
     ]
-    const listed = (production.body as { schema: string; generatedAt: string; awards: ReadonlyArray<{ githubId: number; needs: string }> })
-    try same({ ...listed, awards: listed.awards.filter((award) => award.githubId !== 109) }, { schema: "slop-reserved-awards-v1", generatedAt: "2026-11-17T12:00:00.000Z", awards: expectedAwards })
-    try same(listed.awards.filter((award) => award.githubId === 109).map((award) => award.needs), ["wallet"])
+    type Listing = { schema: string; generatedAt: string; unnotified: number; awards: ReadonlyArray<{ githubId: number; needs: string; remindedAt: string | null; signedIn: boolean }> }
+    const listed = production.body as Listing
+    try same({ ...listed, awards: listed.awards.filter((award) => award.githubId !== 109) }, { schema: "slop-reserved-awards-v1", generatedAt: "2026-11-17T12:00:00.000Z", unnotified: 8, awards: expectedAwards(null) })
+    try same(listed.awards.filter((award) => award.githubId === 109).map((award) => [award.needs, award.remindedAt, award.signedIn]), [["wallet", null, false]])
     const protectedValues = [
       "777777771", "1234561", `0x${"c".repeat(40)}`, `0x${"f".repeat(40)}`,
       "feed-obligation-a", "feed-claim-c", "feed-challenge-d", "binding-signature",
@@ -680,6 +752,40 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     try same([head.status, head.body], [200, null])
     const post = try operatorAsk(site.imports, path, { ...options, method: "POST" })
     try same([post.status, post.body, post.headers.find(([name]) => name === "allow")?.[1] ?? null], [405, { error: "method_not_allowed" }, "GET, HEAD"])
+    const reminders = Layer.mergeAll(d1(site.imports), rolesFrom({ ADMIN_GITHUB_IDS: "107", PROJECT_MODERATOR_GITHUB_IDS: "107" }), deploymentTier("production"), settableClock(now).layer, noticePorts)
+    const waitingFor = (key: string, recipient: string, detail: string) => ({ event_key: `award-unclaimed:${key}`, recipient_github_id: recipient, kind: "award_reserved", subject: key.startsWith("feed-obligation-j") || key.startsWith("feed-obligation-k") ? "solana-feed" : "feed", detail, action_path: "/earnings", created_at: "2026-11-17T12:00:00.000Z" })
+    const baseWallet = "Your award is waiting for a Base payout wallet. Claim it on your payouts page."
+    const solanaWallet = "Your award is waiting for a Solana payout wallet. Claim it on your payouts page."
+    provide reminders {
+      try same([try remindReservedAwards(), try remindReservedAwards()], [{ due: 6 }, { due: 0 }])
+      const db = try D1
+      try same({
+        notices: try db.all(sql`SELECT event_key, recipient_github_id, kind, subject, detail, action_path, created_at FROM notifications WHERE event_key LIKE 'award-unclaimed:%' ORDER BY event_key`),
+        mailed: try db.all(sql`SELECT event_key, recipient_github_id, state FROM activity_notification_outbox WHERE event_key LIKE 'award-unclaimed:%' ORDER BY event_key`),
+      }, {
+        notices: [
+          waitingFor("feed-obligation-a", "101", baseWallet),
+          waitingFor("feed-obligation-b", "101", baseWallet),
+          waitingFor("feed-obligation-c", "102", baseWallet),
+          waitingFor("feed-obligation-d", "103", "Your award is waiting for you to authorize payouts to your Base wallet. Claim it on your payouts page."),
+          waitingFor("feed-obligation-j", "109", solanaWallet),
+          waitingFor("feed-obligation-k", "109", solanaWallet),
+        ],
+        mailed: [
+          { event_key: "award-unclaimed:feed-obligation-a", recipient_github_id: "101", state: "queued" },
+          { event_key: "award-unclaimed:feed-obligation-b", recipient_github_id: "101", state: "queued" },
+        ],
+      })
+    }
+    const reminded = "2026-11-17T12:00:00.000Z"
+    const after = (try operatorAsk(site.imports, path, options)).body as Listing
+    try same({ ...after, awards: after.awards.filter((award) => award.githubId !== 109) }, { schema: "slop-reserved-awards-v1", generatedAt: reminded, unnotified: 6, awards: expectedAwards(reminded) })
+    provide d1(site.imports) {
+      try (try D1).run(sql`INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome)
+        VALUES ('feed-actor-102', '102', 'login-102', '2026-11-17T12:00:00.000Z', 0, 5)`)
+    }
+    const signedIn = (try operatorAsk(site.imports, path, options)).body as Listing
+    try same({ ...signedIn, awards: signedIn.awards.filter((award) => award.githubId !== 109) }, { schema: "slop-reserved-awards-v1", generatedAt: reminded, unnotified: 5, awards: expectedAwards(reminded, true) })
   })
 
   it.effect('A disclosure import is idempotent, and a contradicting disclosure or a README wallet observation it cannot write fails the whole import and writes nothing (spec/settlement/directTransfers.md, "An identical import is a no-op and a contradicting one fails the whole import")', () => effect {
@@ -797,5 +903,66 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
         malformed: true,
       })
     }
+  })
+
+  it.effect('Name a paid member on the earnings board only with their consent: only the member\'s own session saves the choice, missing consent and a private or closed account name nobody, and closing the account withdraws it (spec/settlement/publicRecords.md, "Story: Name a paid member on the earnings board only with their consent"; spec/settlement/publicRecords.md, "A member is named on the earnings board only while their own saved choice is yes and their account is open and public")', () => effect {
+    const site = try Public
+    provide d1(site.reads) {
+      try (try D1).batch([
+        sql`INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES ('actor-401', '401', 'Ada-L', '2026-01-01T00:00:00.000Z', 1, 5)`,
+        sql`INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES ('actor-402', '402', 'bo', '2026-01-01T00:00:00.000Z', 1, 5)`,
+        sql`INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES ('actor-403', '403', 'cy', '2026-01-01T00:00:00.000Z', 1, 5)`,
+        sql`INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES ('actor-404', '404', 'dee', '2026-01-01T00:00:00.000Z', 1, 5)`,
+      ])
+    }
+    const path = "/api/v1/payments/earnings-board/name"
+    const json = { origin: "https://slop.test", "content-type": "application/json" }
+    const as = (githubId: string) => ({ ...json, "x-test-github-id": githubId })
+    const names = () => effect {
+      const answer = try site.read("production", "/api/v1/payments/earnings-board/names")
+      return [answer.status, answer.cache, answer.body]
+    }
+    const before = try names()
+    const unsaved = (try site.read("production", path, { "x-test-github-id": "402" })).body
+    const signedOut = try site.write(path, JSON.stringify({ shown: true }), json)
+    const crossOrigin = try site.write(path, JSON.stringify({ shown: true }), { ...as("401"), origin: "https://elsewhere.test" })
+    const invalid = try site.write(path, JSON.stringify({ shown: "yes" }), as("401"))
+    const saved: unknown[] = []
+    for (const [githubId, shown] of [["401", true], ["403", true], ["404", true], ["404", false], ["102", true]] as const) {
+      saved.push((try site.write(path, JSON.stringify({ shown }), as(githubId))).body)
+    }
+    const consented = try names()
+    const read = (try site.read("production", path, { "x-test-github-id": "401" })).body
+    provide d1(site.reads) {
+      try (try D1).run(sql`UPDATE points_members SET closed_at = '2026-11-17T12:00:00.000Z', public = 0 WHERE github_id = '403'`)
+    }
+    const closed = try names()
+    provide d1(site.reads) {
+      try (try D1).run(sql`UPDATE points_members SET closed_at = NULL, public = 1 WHERE github_id = '403'`)
+    }
+    const reopened = try names()
+    const afterReopen = (try site.read("production", path, { "x-test-github-id": "403" })).body
+    const cache = "private, no-store"
+    try same({
+      before,
+      unsaved,
+      refused: [[signedOut.status, (signedOut.body as { error: string }).error], [crossOrigin.status, (crossOrigin.body as { error: string }).error], invalid.status],
+      saved,
+      consented,
+      read,
+      closed,
+      reopened,
+      afterReopen,
+    }, {
+      before: [200, cache, { members: [] }],
+      unsaved: { shown: false },
+      refused: [[401, "not_signed_in"], [403, "origin_forbidden"], 400],
+      saved: [{ shown: true }, { shown: true }, { shown: true }, { shown: false }, { shown: true }],
+      consented: [200, cache, { members: [{ actor: "401", login: "Ada-L" }, { actor: "403", login: "cy" }] }],
+      read: { shown: true },
+      closed: [200, cache, { members: [{ actor: "401", login: "Ada-L" }] }],
+      reopened: [200, cache, { members: [{ actor: "401", login: "Ada-L" }] }],
+      afterReopen: { shown: false },
+    })
   })
 })

@@ -116,7 +116,7 @@ const localGenesisName = "SLOP_LOCAL_SOLANA_GENESIS"
 
 effect function genesisOf(local: string, endpoints: ReadonlyArray<string>, mainnet: string) {
   if (local === "") return mainnet
-  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/u.test(local)) throw new ConfigInvalid({ name: localGenesisName, issue: "is not a base58 genesis hash" })
+  if (!isBlockhash(local)) throw new ConfigInvalid({ name: localGenesisName, issue: "is not a base58 genesis hash" })
   if (!endpoints.every(loopbackRpc)) throw new ConfigInvalid({ name: localGenesisName, issue: "Local Solana configuration requires loopback endpoints" })
   return local
 }

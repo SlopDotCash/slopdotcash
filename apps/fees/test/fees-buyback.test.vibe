@@ -66,7 +66,7 @@ const createdAbi = parseAbi([
 ])
 const ethereumLimits: NativeLimits = { perTransaction: 1_000_000_000_000_000n, perDay: 10_000_000_000_000_000n, additionalFeeReserve: 0n }
 const buybackLimits: BuybackLimits = {
-  startAt: start, shareBps: 5_000n, burnBps: 5_000n, minBridgeMicro: 25_000_000n, maxBridgeCostBps: 1_000n, maxBridgeNativeFee: [], minBuyMicro: 1_000_000n,
+  startAt: start, shareBps: 10_000n, minBridgeMicro: 25_000_000n, maxBridgeCostBps: 1_000n, maxBridgeNativeFee: [], minBuyMicro: 1_000_000n,
   minBurnMicro: 1_000_000n, maxSlippageBps: 100, maxPriceImpactBps: 100, runCapMicro: giveAmount, dailyCapMicro: 5_000_000_000n, unfilledAlertSeconds: 3_600n, solanaBridgeNative: undefined,
 }
 const dryRunEthereum = { source: 1, converterMode: "Live", buybackMode: "DryRun", networks: ["Ethereum", "Robinhood"], keys: ["Ethereum", "Robinhood"], nativeLimits: ["Ethereum", "Robinhood"], evmWallet: 1, solanaWallet: 2 } satisfies WorkerConfig
@@ -523,8 +523,8 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
 
   it.effect('A bridge order waits below 25 USDC available, is skipped above a 10 percent total cost, is approved and ordered at exactly 10 percent within the finalized balance it records, and replays only with that balance (spec/fees/buyback.md, "Each evaluation that signs nothing records one outcome, once"; spec/fees/buyback.md, "An EVM order first approves exactly its amount to the pinned bridge"; spec/fees/buyback.md, "Cumulative accounting stays within its shares and every journal entry is past and positive")', () => effect {
     const { ethereum, quotes } = try Fixture
-    const income: IncomeEntry = { kind: "ConversionOutput", text: "g5-output", amount: [0, 0, 40], chainTime: start + hour }
-    const topUp: IncomeEntry = { kind: "ConversionOutput", text: "g5-output-2", amount: [0, 0, 10], chainTime: start + hour }
+    const income: IncomeEntry = { kind: "ConversionOutput", text: "g5-output", amount: [0, 0, 20], chainTime: start + hour }
+    const topUp: IncomeEntry = { kind: "ConversionOutput", text: "g5-output-2", amount: [0, 0, 5], chainTime: start + hour }
     const world = try opened(5, "Ethereum", [income])
     const funder = ethereum.accounts[0]?.address ?? wallet(world)
     try promise(() => ethereum.rpc("anvil_setBalance", [wallet(world), word(10n ** 19n)]))
@@ -624,5 +624,45 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       evmNonce: "0x0",
       retained: false,
     })
+  })
+
+  it.effect(`A buyback bridge leg refuses before signing when the daily native gas budget is exhausted (spec/fees/buybackBinding.md, "Every buyback send is a row of its network's fee journal and shares its lease, nonce floor and native reservation")`, () => effect {
+    const { ethereum } = try Fixture
+    const income: IncomeEntry = { kind: "ConversionOutput", text: "g10-output", amount: [0, 0, 0, 1], chainTime: start + hour }
+    const world = try opened(10, "Ethereum", [income])
+    try step(world, { type: "setReleaseVariable", variable: true }, "Owner")
+    try step(world, { type: "publishWorker", config: { ...dryRunEthereum, buybackMode: "Live" } }, "ReleaseWorkflow")
+    try step(world, { type: "verifyReadiness", readyNetwork: "Ethereum" }, "Owner")
+    try step(world, { type: "verifyReadiness", readyNetwork: "Robinhood" }, "Owner")
+    try promise(() => ethereum.rpc("anvil_setBalance", [wallet(world), word(10n ** 19n)]))
+    try promise(() => ethereum.rpc("anvil_setNonce", [wallet(world), "0xa"]))
+    try promise(() => ethereum.transact({ from: ethereum.accounts[0]?.address ?? wallet(world), to: ethereumUsdc, data: encodeFunctionData({ abi: tokenAbi, functionName: "mint", args: [wallet(world) as Address, minted] }) }))
+    try finalize(ethereum)
+    try scripted(world, 10n)
+    const runId = try leased(world, "Ethereum")
+    const at = try isoAt(world.leg.offset + start + hour)
+    const day = at.slice(0, 10)
+    try Effect.provide(effect {
+      for (let i = 0; i < 10; i++) {
+        const gasId = `g10-gas-${i}`
+        const convId = `g10-conv-${i}`
+        const txId = `0x${(i + 1).toString(16).padStart(64, "a")}`
+        const intentHash = `0x${(i + 1).toString(16).padStart(64, "b")}`
+        const seededToken = `0x${(i + 1).toString(16).padStart(40, "f")}`
+        try (try D1).run(sql`INSERT INTO fee_native_gas (id, run_id, network, fee_wallet, nonce, maximum_wei, per_transaction_wei, per_day_wei, state, purpose, created_at, intent_hash, imported)
+          VALUES (${gasId}, ${runId}, 'ethereum', ${wallet(world)}, ${i}, ${ethereumLimits.perTransaction.toString()}, ${ethereumLimits.perTransaction.toString()}, ${ethereumLimits.perDay.toString()}, 'reserved', 'fees', ${at}, ${intentHash}, 0)`)
+        try (try D1).run(sql`INSERT INTO fee_conversions (kind, id, run_id, network, mode, fee_wallet, token, target_token, amount_in, route, quote, token_balance_before, approval_tx_id, tx_id, raw_tx, evm_nonce, state, created_at, updated_at, submitted_at, native_gas_id)
+          VALUES ('approval', ${convId}, ${runId}, 'ethereum', 'live', ${wallet(world)}, ${seededToken}, ${robinhoodUsdg}, '25000000', 'debridge', '{}', '2000000000', ${txId}, ${txId}, '0x01', ${i}, 'submitted', ${at}, ${at}, ${at}, ${gasId})`)
+        try (try D1).run(sql`UPDATE fee_conversions SET state = 'failed', reason = 'approval transaction reverted', landed_tx_id = ${txId}, finalized_at = ${at}, updated_at = ${at} WHERE id = ${convId}`)
+        try (try D1).run(sql`UPDATE fee_native_gas SET actual_wei = ${ethereumLimits.perTransaction.toString()}, settled_day = ${day} WHERE id = ${gasId}`)
+      }
+    }, d1(world.db))
+    const ran = try logged(bridged(world, runId))
+    const nonce = try promise(() => ethereum.rpc("eth_getTransactionCount", [wallet(world), "latest"]))
+    const signedRows = try Effect.provide(rows(WrittenCheck, sql`SELECT (SELECT COUNT(*) FROM fee_conversions WHERE network = 'ethereum' AND substr(run_id, 1, ${world.leg.scope.length}) = ${world.leg.scope} AND tx_id IS NOT NULL) AS conversions, (SELECT COUNT(*) FROM fee_native_gas WHERE network = 'ethereum' AND substr(run_id, 1, ${world.leg.scope.length}) = ${world.leg.scope}) AS gas, 0 AS outcomes`), d1(world.db))
+    try same(
+      { records: recorded(ran.value), phase: ran.value.state.orderPhase, lines: ran.lines, nonce, signedRows },
+      { records: [], phase: "NoOrder", lines: [["fee_buyback_error", { network: "Ethereum", leg: "bridge", error: "SignRefused" }]], nonce: "0xa", signedRows: [{ conversions: 10, gas: 10, outcomes: 0 }] },
+    )
   })
 })

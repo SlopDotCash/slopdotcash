@@ -350,15 +350,15 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       const failure = { failures: try failedRead, rows: try pledgeRows, total: try pledgeTotal, askedPledges: asked.some((body) => body.includes(MONTH_PLEDGE_SELECTOR)) }
       const pledgeTotals = try chainTotals(pledged, world.escrow.chain.url)
       const later = try nowSeconds()
-      const read = (pledges: ReadonlyArray<{ readonly period: number; readonly amount: number; readonly open: boolean }>, openPledged: number): PledgeRead => ({ tag: "PledgesRead", openPledged: [openPledged], pledges: pledges.map((pledge) => ({ ...pledge, amount: [pledge.amount] })) })
-      const older = { result: try offered(pledged, { ...pledgeTotals, block: pledgeTotals.block - 1n }, later, read([{ period: 202612, amount: 1, open: true }], 1)), rows: try pledgeRows }
-      const closed = { result: try offered(pledged, { ...pledgeTotals, block: pledgeTotals.block + 1n }, later, read([{ period: 202612, amount: 7, open: false }], 0)), rows: try pledgeRows, total: try pledgeTotal }
+      const read = (pledges: ReadonlyArray<{ readonly period: number; readonly amount: number; readonly open: boolean }>, openPledged: number, block: bigint): PledgeRead => ({ tag: "PledgesRead", openPledged: [openPledged], pledges: pledges.map((pledge) => ({ ...pledge, amount: [pledge.amount] })), block: [Number(block)] })
+      const older = { result: try offered(pledged, { ...pledgeTotals, block: pledgeTotals.block - 1n }, later, read([{ period: 202612, amount: 1, open: true }], 1, pledgeTotals.block - 1n)), rows: try pledgeRows }
+      const closed = { result: try offered(pledged, { ...pledgeTotals, block: pledgeTotals.block + 1n }, later, read([{ period: 202612, amount: 7, open: false }], 0, pledgeTotals.block + 1n)), rows: try pledgeRows, total: try pledgeTotal }
       const unsupported = { result: try offered(pledged, { ...pledgeTotals, block: pledgeTotals.block + 2n }, later, { tag: "NoPledgeSupport" }), rows: try pledgeRows, total: try pledgeTotal }
       const bounty = "vault-journey-bounty"
       try opened(bounty, 0x7011n)
       const bountyDeployment = (try ours(bounty)).deployment
       const bountyTotals = try chainTotals(bountyDeployment, world.escrow.chain.url)
-      const bountyWrite = try offered(bountyDeployment, bountyTotals, later, read([{ period: 202612, amount: 9, open: true }], 9), "PrivateBounty")
+      const bountyWrite = try offered(bountyDeployment, bountyTotals, later, read([{ period: 202612, amount: 9, open: true }], 9, bountyTotals.block), "PrivateBounty")
       try same({
         stored: pledgeStored,
         failure,
@@ -622,6 +622,12 @@ layer(ClusterStarted, { excludeTestServices: true, timeout: "900 seconds" })((it
       try refreshVaultSnapshots([deployment])
       try scanSolanaPayments(deployment)
       const discovered = try storedScan(scope)
+      let signatureStarts = 0
+      const yielded = try scanSolanaPayments(deployment, () => Effect.sync(() => {
+        signatureStarts += 1
+        return signatureStarts === 1
+      }))
+      const prefix = try storedScan(scope)
       const processed = try scanRefusal(deployment)
       const held = try storedScan(scope)
       const restarted = try scanRefusal(deployment)
@@ -630,6 +636,9 @@ layer(ClusterStarted, { excludeTestServices: true, timeout: "900 seconds" })((it
       const stale = sendSolanaScan(scope, { type: "checkpoint", generation: discovered.scan.generation, revision: discovered.scan.revision, identity: "PinnedGenesis", signature: staleEntry, observation: "FinalizedUnrelated" }) catch (error) => error._tag
       try same({
         discovered: [discovered.scan.phase, discovered.scan.cursor],
+        yielded,
+        signatureStarts,
+        prefix: [prefix.scan.generation, prefix.scan.revision, prefix.scan.frozenUntil, prefix.scan.cursor, prefix.scan.pending],
         processed,
         restarted,
         heldAt: held.scan.pending[0],
@@ -639,6 +648,9 @@ layer(ClusterStarted, { excludeTestServices: true, timeout: "900 seconds" })((it
         obligations: (try obligationsOf("solana-scan")).map(([, state]) => state),
       }, {
         discovered: ["Processing", ""],
+        yielded: "budget-yielded",
+        signatureStarts: 2,
+        prefix: [discovered.scan.generation, discovered.scan.revision + 1, discovered.scan.frozenUntil, discovered.scan.pending[0], discovered.scan.pending.slice(1)],
         processed: "Finalized transaction unavailable",
         restarted: "Finalized transaction unavailable",
         heldAt: try signatureOf(tokens, "pay classic"),

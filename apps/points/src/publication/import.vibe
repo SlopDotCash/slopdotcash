@@ -1,5 +1,5 @@
 // spec/points/recovery.md, "Recover an already published payout-recognition suffix"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/points/corrections.md, "The atomic import rechecks current protection, bans and the captured predecessor"; spec/points/publication.md, "Refusal and interruption leave the public history untouched"; spec/points/periods.md, "Direct transfers, owner allocation changes and unmapped legacy obligations also freeze their project-months"
-import { D1, type NonEmpty, type Statement, first, rows, sql } from "@repo/platform/d1"
+import { D1, type NonEmpty, type Statement, first, maxParameters, rows, sql } from "@repo/platform/d1"
 import { type Journal, coverageText, revisionText } from "../kernels/records/canonical.ts"
 import { batchDigest } from "../kernels/records/ids.vibe"
 import { octoberOriginalContributorReason, octoberReviewedAcceptedLinesReason, verifiedAllocationReason } from "../../gen/points__journal.effect.vibe"
@@ -75,9 +75,14 @@ function changesProtectedAwards(digest: string) {
 }
 
 function heldStatements(digest: string, holds: ReadonlyArray<AssemblyHold>) {
-  const [head, ...rest] = holds.map((hold) => sql`(${hold.pullRequestId}, ${hold.repository}, ${hold.occurredAt})`)
-  if (head === undefined) return []
-  return [sql`INSERT INTO points_assembly_holds(batch_digest, pull_request_id, repository, occurred_at) SELECT ${digest}, column1, column2, column3 FROM (VALUES ${joined([head, ...rest])}) WHERE NOT EXISTS (SELECT 1 FROM points_batches WHERE digest=${digest}) ON CONFLICT(batch_digest, pull_request_id) DO NOTHING`]
+  const perStatement = Math.floor((maxParameters - 2) / 3)
+  const statements: Statement[] = []
+  for (let start = 0; start < holds.length; start += perStatement) {
+    const [head, ...rest] = holds.slice(start, start + perStatement).map((hold) => sql`(${hold.pullRequestId}, ${hold.repository}, ${hold.occurredAt})`)
+    if (head === undefined) continue
+    statements.push(sql`INSERT INTO points_assembly_holds(batch_digest, pull_request_id, repository, occurred_at) SELECT ${digest}, column1, column2, column3 FROM (VALUES ${joined([head, ...rest])}) WHERE NOT EXISTS (SELECT 1 FROM points_batches WHERE digest=${digest}) ON CONFLICT(batch_digest, pull_request_id, occurred_at) DO NOTHING`)
+  }
+  return statements
 }
 
 function activateBatch(digest: string, journal: Journal, condition: Statement = sql`1`) {

@@ -9,8 +9,12 @@ import { openStore } from "../src/journal/ledger.vibe"
 import { holdProtected } from "../src/journal/hold.vibe"
 import { applySnapshots, revertFlags } from "../src/journal/snapshot.vibe"
 import { books } from "../src/score/book.vibe"
-import { type Actor, type Commit, type ImplementationHistory, type MergedPull, actorIndex, actorsOf } from "../src/score/facts.vibe"
+import { type Actor, type Commit, type ImplementationHistory, type JointDecision, type MergedPull, type ScoringFacts, actorIndex, actorsOf } from "../src/score/facts.vibe"
 import { mergedCredit } from "../src/score/merges.vibe"
+import { scoreSnapshot } from "../src/score/snapshot.vibe"
+import { valueCoverage } from "../src/score/assemble/coverage.vibe"
+import type { AssemblyInputs } from "../src/score/assemble/inputs.vibe"
+import type { ValueDecision } from "../src/score/assemble/decisions.vibe"
 import { periodOf } from "../gen/points__periods.ts"
 import { historyText, registry, snapshotFile } from "./support/u9/fixtures.ts"
 
@@ -71,11 +75,123 @@ const pulls = [
   pull(slop, 22, 16, "erin", "Revert \"Revert \"Add gadget\"\"", "Reverts https://github.com/SlopDotCash/slop/pull/21"),
   pull(slop, 30, 17, "frank", "Fix gadget edge", "Fixes: #20\nCloses #99"),
   pull(other, 41, 18, "ivan", "Revert \"Docs\"", "Reverts SlopDotCash/slop#12"),
+  pull(slop, 50, 19, "judy", "Add sprocket", "Adds the sprocket."),
+  pull(slop, 51, 20, "kyle", "Revert \"Add sprocket\"", "Reverts: #50\n\nIt broke the build."),
+  pull(slop, 60, 19, "liam", "Add cog", "Adds the cog."),
+  pull(slop, 61, 20, "mia", "Add cog guard", "Adds the guard."),
+  pull(slop, 62, 21, "noah", "Fix cog pair", "Fixes #60, #61 and the docs"),
+  pull(slop, 63, 22, "olivia", "Fix cog note", "Fixes #60abc"),
+  pull(slop, 64, 23, "peter", "Fix cog label", "Fixes SlopDotCash/slop#61abc"),
 ]
 
 effect function credit() {
   provide books {
     return try mergedCredit({ pulls, closed: [], contexts: [], decisions: [], attributionHolds: new Set(), windowFrom, windowTo, implementation: rolling }, actorIndex(actorsOf(pulls)))
+  }
+}
+
+const jointPulls = [
+  pull(slop, 10, 10, "alice", "Add widget", "Adds the widget."),
+  pull(slop, 20, 14, "carol", "Add gadget", "Adds the gadget."),
+  pull(slop, 21, 15, "dave", "Revert \"Add widget\"", "Reverts #10"),
+]
+
+const jointDecision: JointDecision = {
+  digest: "e".repeat(64),
+  source: "PaidApiReceipt",
+  rubric: "slop-value-v1",
+  model: "slopbot-model",
+  recordedAt: "2026-11-16T00:00:00.000Z",
+  hashesVerified: true,
+  members: jointPulls.slice(0, 2).map((source) => ({ pullId: source.id, head: source.headRefOid, acceptedAt: source.mergedAt, indirect: false })),
+  units: [{
+    workUnitId: "wu_slop382_joint",
+    tier: "small",
+    rationale: "Fixture joint implementation.",
+    sources: jointPulls.slice(0, 2).map((source) => source.id),
+    carriers: [],
+    claims: jointPulls.slice(0, 2).map((source) => ({ id: "f".repeat(64), sourceId: source.id, commitOid: source.commits?.[0]?.oid ?? "", path: "src/work.ts", copy: null, carriers: [] })),
+    retainedOriginal: null,
+    reviewValues: [],
+  }],
+}
+
+effect function jointCredit() {
+  provide books {
+    return try mergedCredit({ pulls: jointPulls, closed: [], contexts: [], decisions: [jointDecision], attributionHolds: new Set(), windowFrom, windowTo, implementation: rolling }, actorIndex(actorsOf(jointPulls)))
+  }
+}
+
+const leakRevertedPull = pull(slop, 10, 10, "alice", "Add widget", "Adds the widget.")
+const leakRevertPull = pull(slop, 21, 15, "dave", "Revert \"Add widget\"", "Reverts #10")
+const leakStandingPull = pull(slop, 20, 14, "carol", "Add gadget", "Adds the gadget.")
+const leakSiblingPull = pull(slop, 40, 16, "frank", "Add gizmo", "Adds the gizmo.")
+const leakRatifiedPull: MergedPull = {
+  ...pull(slop, 50, 17, "grace", "Add thing", "Adds the thing."),
+  ratification: {
+    tier: "small",
+    maintainer: actor("maintainer"),
+    authority: { maintainer: actor("maintainer"), project: "slop", permission: "WritePermission" },
+    coRatifiers: [],
+    securityRisk: false,
+    proposals: [],
+    head: "head-SlopDotCash/slop-50",
+    record: "IC_leak50",
+    sourceId: "IC_leak50",
+    url: "https://github.com/SlopDotCash/slop/pull/50#IC_leak50",
+    at: "2026-11-18T01:00:00.000Z",
+    reason: "Ratified by a maintainer.",
+    workUnitId: "wu_slop382_leak_ratified",
+  },
+}
+const leakPulls: MergedPull[] = [leakRevertedPull, leakRevertPull, leakStandingPull, leakSiblingPull, leakRatifiedPull]
+
+const revertedDecision: JointDecision = {
+  digest: "d".repeat(64),
+  source: "PaidApiReceipt",
+  rubric: "slop-value-v1",
+  model: "slopbot-model",
+  recordedAt: "2026-11-16T00:00:00.000Z",
+  hashesVerified: true,
+  members: [leakRevertedPull, leakSiblingPull].map((source) => ({ pullId: source.id, head: source.headRefOid, acceptedAt: source.mergedAt, indirect: false })),
+  units: [{
+    workUnitId: "wu_slop382_reverted",
+    tier: "small",
+    rationale: "Fixture joint implementation.",
+    sources: [leakRevertedPull.id, leakStandingPull.id],
+    carriers: [],
+    claims: [leakRevertedPull, leakStandingPull].map((source, index) => ({ id: String(index + 3).repeat(64), sourceId: source.id, commitOid: source.commits?.[0]?.oid ?? "", path: "src/work.ts", copy: null, carriers: [] })),
+    retainedOriginal: null,
+    reviewValues: [],
+  }],
+}
+
+const activeDecision: JointDecision = {
+  digest: "b".repeat(64),
+  source: "PaidApiReceipt",
+  rubric: "slop-value-v1",
+  model: "slopbot-model",
+  recordedAt: "2026-11-16T00:00:00.000Z",
+  hashesVerified: true,
+  members: [leakStandingPull, leakRatifiedPull].map((source) => ({ pullId: source.id, head: source.headRefOid, acceptedAt: source.mergedAt, indirect: false })),
+  units: [{
+    workUnitId: "wu_slop382_active",
+    tier: "small",
+    rationale: "Fixture joint implementation.",
+    sources: [leakStandingPull.id, leakRatifiedPull.id],
+    carriers: [leakRatifiedPull.id],
+    claims: [
+      { id: "1".repeat(64), sourceId: leakStandingPull.id, commitOid: leakStandingPull.commits?.[0]?.oid ?? "", path: "src/work.ts", copy: null, carriers: [] },
+      { id: "2".repeat(64), sourceId: leakRatifiedPull.id, commitOid: leakRatifiedPull.commits?.[0]?.oid ?? "", path: "src/work.ts", copy: null, carriers: [leakRatifiedPull.id] },
+    ],
+    retainedOriginal: null,
+    reviewValues: [],
+  }],
+}
+
+effect function leakCredit() {
+  provide books {
+    return try mergedCredit({ pulls: leakPulls, closed: [], contexts: [], decisions: [revertedDecision, activeDecision], attributionHolds: new Set(["PR_s20"]), windowFrom, windowTo, implementation: rolling }, actorIndex(actorsOf(leakPulls)))
   }
 }
 
@@ -99,10 +215,10 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
       reverts: [...merges.reverts].map(([id, mark]) => `${id} ${mark.kind === "reverted" ? `reverted by #${mark.by}` : "revert"}`).sort(),
       laterFixedBy: [...merges.laterFixedBy].map(([id, numbers]) => `${id} ${numbers.join(",")}`),
     }, {
-      credited: ["PR_o41", "PR_s12", "PR_s13", "PR_s20", "PR_s30"],
-      held: ["PR_s10 reverted", "PR_s11 revert", "PR_s21 revert", "PR_s22 revert"],
-      reverts: ["PR_s10 reverted by #11", "PR_s11 revert", "PR_s21 revert", "PR_s22 revert"],
-      laterFixedBy: ["PR_s20 30"],
+      credited: ["PR_o41", "PR_s12", "PR_s13", "PR_s20", "PR_s30", "PR_s60", "PR_s61", "PR_s62", "PR_s63", "PR_s64"],
+      held: ["PR_s10 reverted", "PR_s11 revert", "PR_s21 revert", "PR_s22 revert", "PR_s50 reverted", "PR_s51 revert"],
+      reverts: ["PR_s10 reverted by #11", "PR_s11 revert", "PR_s21 revert", "PR_s22 revert", "PR_s50 reverted by #51", "PR_s51 revert"],
+      laterFixedBy: ["PR_s61 62", "PR_s60 62", "PR_s20 30"],
     }))
   })
 
@@ -146,6 +262,281 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
       openAmount: 0,
       frozenAmount: victim?.award.amount,
       flagged: ["reverted by pull request #9999 after its month froze; the owner can cut this row"],
+    }))
+  })
+
+  it.effect(`A revert of a revert restores recorded credit that an earlier snapshot zeroed while its month is open (spec/points/reverts.md, "A merge that an effective revert reverts is reverted, and a revert of a revert restores it"; spec/points/journal.md, "A recorded award follows the latest complete snapshot's score")`, () => effect {
+    const history = try promise(() => historyText())
+    const file = try promise(() => snapshotFile())
+    const repositories = repositoriesOf(registry, {})
+    const snapshot = try decodeSnapshot(file.value)
+    const digest = try sha256Hex(file.text)
+    const store = try openStore(history, null, [])
+    try applySnapshots(store, repositories, [{ snapshot, digest }], recordedAt)
+    const victim = [...store.latest.values()].find((entry: Row) => entry.sourceDigest === digest && entry.award.category === "merged-pull-request" && entry.award.amount > 0 &&
+      entry.award.occurredAt >= snapshot.window.from && entry.award.occurredAt < snapshot.window.to)
+    const source = snapshot.ledger.find((event) => event.source.id === victim?.award.sourceId)
+    const baselineAmount = store.latest.get(victim?.award.key ?? "")?.award.amount
+    const reverted: LeaderboardSnapshot = {
+      ...snapshot,
+      generatedAt: "2026-10-02T00:00:00.000Z",
+      ledger: snapshot.ledger.filter((event) => pullPath(event.source.url) !== pullPath(source?.source.url ?? "")),
+      valueAssessmentCoverage: [{ pullRequestId: source?.source.id ?? "", repository: source?.repository ?? "", pullRequestNumber: source?.source.number ?? 0, status: "reverted", recordDigest: null, revertedBy: 9999 }],
+    }
+    const revertedDigest = try sha256Hex(JSON.stringify(reverted))
+    try applySnapshots(store, repositories, [{ snapshot: reverted, digest: revertedDigest }], recordedAt)
+    const zeroedAmount = store.latest.get(victim?.award.key ?? "")?.award.amount
+    const restored: LeaderboardSnapshot = { ...snapshot, generatedAt: "2026-10-03T00:00:00.000Z" }
+    const restoredDigest = try sha256Hex(JSON.stringify(restored))
+    try applySnapshots(store, repositories, [{ snapshot: restored, digest: restoredDigest }], recordedAt)
+    try Effect.try(() => assert.deepStrictEqual({
+      found: victim !== undefined && source !== undefined,
+      baselineAmount,
+      zeroedAmount,
+      restoredAmount: store.latest.get(victim?.award.key ?? "")?.award.amount,
+      heldReasons: store.held.filter((held) => held.subject === victim?.award.key || held.subject.endsWith(victim?.award.sourceId ?? "\u0000")).map((held) => `${held.subject} ${held.reason}`),
+    }, {
+      found: true,
+      baselineAmount: victim?.award.amount,
+      zeroedAmount: 0,
+      restoredAmount: victim?.award.amount,
+      heldReasons: [],
+    }))
+  })
+
+  it.effect(`A joint member whose sibling merge is reverted keeps its own accepted-merge credit (spec/points/reverts.md, "A reverted merge and every revert earn no merge credit"; spec/points/scoringPolicy.md, "A joint member that a sibling's ratification withholds keeps the accepted-merge minimum")`, () => effect {
+    const merges = try jointCredit()
+    try Effect.try(() => assert.deepStrictEqual({
+      credited: [...new Set(merges.events.filter((event) => event.category === "merged-pull-request").map((event) => event.source.id))].sort(),
+      held: [...merges.held].map((entry) => `${entry.sourceId} ${entry.reason}`).sort(),
+      jointEvents: merges.events.filter((event) => event.workUnitId === "wu_slop382_joint").map((event) => event.source.id),
+    }, {
+      credited: ["PR_s20"],
+      held: ["PR_s10 reverted", "PR_s21 revert"],
+      jointEvents: [],
+    }))
+  })
+
+  it.effect(`A reverted joint decision does not hold a member of another joint decision (spec/points/reverts.md, "A reverted merge and every revert earn no merge credit"; spec/points/scoringPolicy.md, "A joint member that a sibling's ratification withholds keeps the accepted-merge minimum")`, () => effect {
+    const merges = try leakCredit()
+    try Effect.try(() => assert.deepStrictEqual({
+      attributionHeld: [...merges.held].filter((entry) => entry.reason === "attribution-hold").map((entry) => entry.sourceId).sort(),
+    }, {
+      attributionHeld: ["PR_s20"],
+    }))
+  })
+
+  it.effect('A reverted merge held in an unavailable joint unit publishes reverted coverage and loses its recorded credit (spec/points/reverts.md, "A reverted merge and every revert earn no merge credit"; spec/points/journal.md, "A complete newer snapshot zeroes superseded credit inside its window")', () => effect {
+    const heldPulls = [
+      pull(slop, 10, 10, "alice", "Add widget", "Adds the widget."),
+      pull(slop, 20, 14, "carol", "Add gadget", "Adds the gadget."),
+      pull(slop, 11, 15, "dave", "Revert \"Add widget\"", "Reverts #10"),
+    ]
+    const facts: ScoringFacts = {
+      windowFrom: "2026-11-01T00:00:00.000Z",
+      windowTo: "2026-12-03T00:00:00.000Z",
+      merged: heldPulls,
+      closedUnmerged: [],
+      contexts: [],
+      joint: [],
+      attributionHolds: new Set(),
+      heldUnits: [],
+      openReviewedAt: [],
+      penalties: [],
+      projects: new Map([[slop, "slop"]]),
+      bans: new Map(),
+      activity: new Map(),
+      ...rolling,
+    }
+    const scoring = try scoreSnapshot(facts)
+    const unitDigest = "d".repeat(64)
+    const unresolved: ValueDecision = { status: "unresolved", history: [], latestDigest: unitDigest, sourceUnavailable: true, implementationActorNodeIds: [], record: undefined }
+    const inputs = {
+      facts,
+      sources: heldPulls.map((entry) => ({ id: entry.id, repository: entry.repository, number: entry.number, url: entry.url, acceptedAt: entry.mergedAt, merged: entry })),
+      closedCount: 0,
+      decisions: new Map(),
+      joint: new Map([["PR_s10", unresolved], ["PR_s20", unresolved]]),
+      jointReads: [],
+      attributionHeld: new Set(),
+      unavailableHeld: new Set(["PR_s10", "PR_s20"]),
+      penalties: [],
+      sourceUpdatedAt: recordedAt,
+      attribution: { context: { registry: { registered: [], targets: [], projects: [] }, policies: new Map(), finalizedTraces: new Map() }, bodies: new Map(), pullSources: new Map(), evaluated: new Map() },
+      ratified: new Set(),
+    } as unknown as AssemblyInputs
+    const rows = try valueCoverage(inputs, scoring)
+    const victimRow = rows.find((row) => row.pullRequestId === "PR_s10")
+    const history = try promise(() => historyText())
+    const file = try promise(() => snapshotFile())
+    const repositories = repositoriesOf(registry, {})
+    const snapshot = try decodeSnapshot(file.value)
+    const digest = try sha256Hex(file.text)
+    const store = try openStore(history, null, [])
+    try applySnapshots(store, repositories, [{ snapshot, digest }], recordedAt)
+    const victim = [...store.latest.values()].find((entry: Row) => entry.sourceDigest === digest && entry.award.category === "merged-pull-request" && entry.award.amount > 0 &&
+      entry.award.occurredAt >= snapshot.window.from && entry.award.occurredAt < snapshot.window.to)
+    const source = snapshot.ledger.find((event) => event.source.id === victim?.award.sourceId)
+    const reverted: LeaderboardSnapshot = {
+      ...snapshot,
+      generatedAt: "2026-10-02T00:00:00.000Z",
+      ledger: snapshot.ledger.filter((event) => pullPath(event.source.url) !== pullPath(source?.source.url ?? "")),
+      valueAssessmentCoverage: [{ pullRequestId: source?.source.id ?? "", repository: source?.repository ?? "", pullRequestNumber: source?.source.number ?? 0, status: victimRow?.status ?? "missing", recordDigest: victimRow?.recordDigest ?? null, ...(victimRow?.revertedBy === undefined ? {} : { revertedBy: victimRow.revertedBy }) }],
+    }
+    const revertedDigest = try sha256Hex(JSON.stringify(reverted))
+    try applySnapshots(store, repositories, [{ snapshot: reverted, digest: revertedDigest }], recordedAt)
+    const frozen = try openStore(history, null, frozenAt(victim?.award.projectId ?? "", victim?.award.occurredAt ?? ""))
+    try applySnapshots(frozen, repositories, [{ snapshot, digest }, { snapshot: reverted, digest: revertedDigest }], recordedAt)
+    try Effect.try(() => assert.deepStrictEqual({
+      coverage: rows.map((row) => `${row.pullRequestId} ${row.status} ${row.recordDigest} ${row.revertedBy ?? ""}`).sort(),
+      openAmount: store.latest.get(victim?.award.key ?? "")?.award.amount,
+      frozenAmount: frozen.latest.get(victim?.award.key ?? "")?.award.amount,
+      flagged: frozen.held.filter((held) => held.subject === victim?.award.key).map((held) => held.reason),
+    }, {
+      coverage: [`PR_s10 reverted null 11`, `PR_s11 revert null `, `PR_s20 unresolved ${unitDigest} `],
+      openAmount: 0,
+      frozenAmount: victim?.award.amount,
+      flagged: ["reverted by pull request #11 after its month froze; the owner can cut this row"],
+    }))
+  })
+
+  it.effect('A spoofed revert-of-revert touching unrelated files never restores the reverted merge and earns no credit itself, while reverted joint siblings never fall back to stale solo assessments (spec/points/reverts.md, "A merge that an effective revert reverts is reverted, and a revert of a revert restores it"; spec/points/reverts.md, "A reverted merge and every revert earn no merge credit")', () => effect {
+    const authCommit = (oid: string, by: Actor, filename: string): Commit => ({
+      oid,
+      parentCount: 1,
+      author: by,
+      retained: null,
+      additions: 10,
+      deletions: 0,
+      attributions: [{ limited: false, files: [{ filename, previousFilename: null, additions: 10, deletions: 0 }] }],
+      resolutions: [],
+    })
+    const alice = actor("alice")
+    const bob = actor("bob")
+    const mallory = actor("mallory")
+    const carol = actor("carol")
+    const orig: MergedPull = {
+      ...pull(slop, 100, 10, "alice", "Add auth check", "Adds auth check."),
+      commits: [authCommit("a".repeat(40), alice, "src/auth.ts")],
+    }
+    const rev: MergedPull = {
+      ...pull(slop, 101, 11, "bob", "Revert \"Add auth check\"", "Reverts #100"),
+      commits: [authCommit("b".repeat(40), bob, "src/auth.ts")],
+    }
+    const spoof: MergedPull = {
+      ...pull(slop, 102, 12, "mallory", "Revert \"Revert \"Add auth check\"\"", "Reverts #101"),
+      commits: [authCommit("c".repeat(40), mallory, "README.md")],
+    }
+    const reland: MergedPull = {
+      ...pull(slop, 103, 13, "carol", "Re-land auth check", "Clean re-land."),
+      commits: [authCommit("a".repeat(40), carol, "src/auth.ts")],
+    }
+    const siblingWithStaleSolo: MergedPull = {
+      ...pull(slop, 104, 10, "carol", "Sibling work", "Part of joint."),
+      commits: [authCommit("d".repeat(40), carol, "src/sibling.ts")],
+      assessment: {
+        tier: "large",
+        source: "PaidApiReceipt",
+        digest: "7".repeat(64),
+        rubric: "slop-value-2026-10-09",
+        model: "gpt-6.1-sol",
+        head: "head-SlopDotCash/slop-104",
+        recordedAt: "2026-11-10T11:00:00.000Z",
+        rationale: "Superseded standalone large assessment.",
+      },
+    }
+    const spoofDecision: JointDecision = {
+      digest: "8".repeat(64),
+      source: "PaidApiReceipt",
+      rubric: "slop-value-2026-10-09",
+      model: "gpt-6.1-sol",
+      recordedAt: "2026-11-11T00:00:00.000Z",
+      hashesVerified: true,
+      members: [orig, siblingWithStaleSolo].map((source) => ({ pullId: source.id, head: source.headRefOid, acceptedAt: source.mergedAt, indirect: false })),
+      units: [{
+        workUnitId: "wu_spoof_joint",
+        tier: "medium",
+        rationale: "Joint unit with reverted member.",
+        sources: [orig.id, siblingWithStaleSolo.id],
+        carriers: [],
+        claims: [
+          { id: "1".repeat(64), sourceId: orig.id, commitOid: "a".repeat(40), path: "src/auth.ts", copy: null, carriers: [] },
+          { id: "2".repeat(64), sourceId: siblingWithStaleSolo.id, commitOid: "d".repeat(40), path: "src/sibling.ts", copy: null, carriers: [] },
+        ],
+        retainedOriginal: null,
+        reviewValues: [],
+      }],
+    }
+    const batch = [orig, rev, spoof, reland, siblingWithStaleSolo]
+    const merges = try (effect {
+      provide books {
+        return try mergedCredit({ pulls: batch, closed: [], contexts: [], decisions: [spoofDecision], attributionHolds: new Set(), windowFrom, windowTo, implementation: rolling }, actorIndex(actorsOf(batch)))
+      }
+    })
+    const siblingEvent = merges.events.find((event) => event.source.id === siblingWithStaleSolo.id)
+    const relandEvent = merges.events.find((event) => event.source.id === reland.id)
+    try Effect.try(() => assert.deepStrictEqual({
+      origMark: merges.reverts.get(orig.id),
+      spoofMark: merges.reverts.get(spoof.id),
+      creditedIds: merges.events.map((event) => event.source.id).sort(),
+      siblingThirds: siblingEvent?.scoreThirds,
+      relandCredited: relandEvent !== undefined,
+    }, {
+      origMark: { kind: "reverted", by: 101 },
+      spoofMark: { kind: "revert" },
+      creditedIds: [reland.id, siblingWithStaleSolo.id].sort(),
+      siblingThirds: 1,
+      relandCredited: true,
+    }))
+  })
+
+  it.effect('Revert checks inspect all Reverts #N references and reject partial reverts touching fewer than half of a multi-file PR without commit SHA evidence (spec/points/reverts.md, "A revert names an earlier merged pull request of its own repository by its title and a Reverts reference"; spec/points/reverts.md, "A reverted merge and every revert earn no merge credit")', () => effect {
+    const multiFileCommit = (oid: string, by: Actor, filenames: ReadonlyArray<string>): Commit => ({
+      oid,
+      parentCount: 1,
+      author: by,
+      retained: null,
+      additions: filenames.length * 10,
+      deletions: 0,
+      attributions: [{ limited: false, files: filenames.map((filename) => ({ filename, previousFilename: null, additions: 10, deletions: 0 })) }],
+      resolutions: [],
+    })
+    const alice = actor("alice")
+    const bob = actor("bob")
+    const carol = actor("carol")
+    const dave = actor("dave")
+    const bigPr: MergedPull = {
+      ...pull(slop, 200, 10, "alice", "Add multi-file subsystem", "Adds 4 files."),
+      commits: [multiFileCommit("1".repeat(40), alice, ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts"])],
+    }
+    const partialRevert: MergedPull = {
+      ...pull(slop, 201, 11, "bob", "Revert \"Add multi-file subsystem\"", "Reverts #200"),
+      commits: [multiFileCommit("2".repeat(40), bob, ["src/a.ts"])],
+    }
+    const targetPr: MergedPull = {
+      ...pull(slop, 210, 10, "carol", "Add target feature", "Adds target."),
+      commits: [multiFileCommit("3".repeat(40), carol, ["src/target.ts"])],
+    }
+    const multiRefRevert: MergedPull = {
+      ...pull(slop, 211, 12, "dave", "Revert \"Add target feature\"", "Reverts #200 and Reverts #210"),
+      commits: [multiFileCommit("4".repeat(40), dave, ["src/target.ts"])],
+    }
+    const batch = [bigPr, partialRevert, targetPr, multiRefRevert]
+    const merges = try (effect {
+      provide books {
+        return try mergedCredit({ pulls: batch, closed: [], contexts: [], decisions: [], attributionHolds: new Set(), windowFrom, windowTo, implementation: rolling }, actorIndex(actorsOf(batch)))
+      }
+    })
+    try Effect.try(() => assert.deepStrictEqual({
+      bigPrReverted: merges.reverts.get(bigPr.id),
+      partialRevertMarked: merges.reverts.get(partialRevert.id),
+      targetPrReverted: merges.reverts.get(targetPr.id),
+      multiRefRevertMarked: merges.reverts.get(multiRefRevert.id),
+    }, {
+      bigPrReverted: undefined,
+      partialRevertMarked: { kind: "revert" },
+      targetPrReverted: { kind: "reverted", by: 211 },
+      multiRefRevertMarked: { kind: "revert" },
     }))
   })
 })

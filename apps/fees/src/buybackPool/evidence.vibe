@@ -14,11 +14,11 @@ module verified {
   import { fromAmount } from "@repo/settlement/kernels/amounts"
   import { shareOf } from "../kernels/buybackShares.ts"
   /** @throws {never} */
-  export function halfOfIncome(entries: ReadonlyArray<IncomeEntry>): bigint { return shareOf(entries.reduce((total, entry) => total + fromAmount(entry.amount), 0n), 5_000n) }
+  export function incomeShare(entries: ReadonlyArray<IncomeEntry>): bigint { return shareOf(entries.reduce((total, entry) => total + fromAmount(entry.amount), 0n), 10_000n) }
   /** @throws {never} */
   export function exactIncome(entries: ReadonlyArray<IncomeEntry>): boolean { return entries.every((entry) => fromAmount(entry.amount) <= 9007199254740991n) }
 }
-import { exactIncome, halfOfIncome } from verified
+import { exactIncome, incomeShare } from verified
 
 export interface PoolAsset {
   readonly token: string
@@ -63,7 +63,7 @@ export effect function poolInstance(query: PoolQuery) {
   const reserved: Array<AssetShare> = []
   for (const candidate of poolAssets(query.assets)) {
     const income = try incomeEvidence({ network: "Robinhood", wallet, usdc: candidate.token, scope, offset }, candidate.booked, query.kept)
-    const share = exactNumber(halfOfIncome(income))
+    const share = exactNumber(incomeShare(income))
     if (!exactIncome(income) || share === undefined) {
       if (tokens.length === 0) throw new RowMismatch({ text: "Robinhood fee share", issue: "the USDG income exceeds the pool model's exact range" })
       try Effect.logWarning("fee_buyback_asset_unrepresentable", { network: "Robinhood", token: candidate.token })

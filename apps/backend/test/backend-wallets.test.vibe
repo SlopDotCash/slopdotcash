@@ -8,9 +8,6 @@ import { Area, type Answer, type Session, areaLayer } from "@repo/platform/testi
 const traceSecret = "wallet-journey-trace-secret-0123456789"
 const operatorId = "900"
 
-// The wallet and project routes need the security area's enforcement ports, so they are served by the composed backend and
-// security Worker that the points package builds (apps/points/test/support/backendRoutes); apps/backend's own
-// Worker entry serves only the account, binding and referral-code routes.
 const backendArea = {
   root: new URL("../../points", import.meta.url).pathname,
   config: "test/support/backendRoutes/vite.config.ts",
@@ -115,12 +112,12 @@ effect function walletSignIn(signer: Wallet, address: string = signer.address) {
 }
 
 layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "600 seconds" })((it) => {
-  it.effect('Replace a payout wallet without losing the current destination over HTTP (spec/backend/wallets.md, "Story: Replace a payout wallet without losing the current destination"; spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"; spec/backend/wallets.md, "The server issues an expiring challenge for the exact current registry claim"; spec/backend/wallets.md, "A single consumption wins and authorization rechecks the current claim"; spec/backend/wallets.md, "The effective claim and held deliveries follow the authorized claim")', () => effect {
+  it.effect(`Replace a payout wallet without losing the current destination over HTTP (spec/backend/wallets.md, "Story: Replace a payout wallet without losing the current destination"; spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"; spec/backend/wallets.md, "The server issues an expiring challenge for the exact current registry claim"; spec/backend/wallets.md, "A single consumption wins and authorization rechecks the current claim"; spec/backend/wallets.md, "The effective claim and held deliveries follow the authorized claim"; spec/backend/wallets.md, "A payout claim can only register an address already consistent with its family's confirmed wallets")`, () => effect {
     const area = try Area
     const member = try signIn("101")
     const malformed = try pay(member, "register", { chain: "solana", address: "not-a-wallet" })
     const forged = try pay(member, "register", { chain: "solana", address: alpha.address, signatureValid: true })
-    const registered = try pay(member, "register", { chain: "solana", address: alpha.address })
+    const registered = try pay(member, "register", { chain: "solana", address: alpha.address, claimOnly: true })
     const retried = try pay(member, "register", { chain: "solana", address: alpha.address })
     const first = text(registered, "claimId")
 
@@ -128,18 +125,21 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const message = text(challenged, "message")
     const wrongKey = try pay(member, "authorize", { claimId: first, challengeId: text(challenged, "challengeId"), signature: try signed(bravo, message) })
     const proof = { claimId: first, challengeId: text(challenged, "challengeId"), signature: try signed(alpha, message) }
-    const authorized = try pay(member, "authorize", proof)
+    const authorized = try pay(member, "authorize", { ...proof, claimOnly: true })
     const replayed = try pay(member, "authorize", proof)
     const signedAgain = try pay(member, "challenge", { claimId: first })
     const reauthorized = try pay(member, "authorize", { claimId: first, challengeId: text(signedAgain, "challengeId"), signature: try signed(alpha, text(signedAgain, "message")) })
     const firstProof = try area.sql("SELECT challenge_id FROM payment_wallet_authorizations WHERE claim_id = ?", first)
 
+    const deniedAppend = try pay(member, "register", { chain: "solana", address: bravo.address, claimOnly: true })
     const replaced = try pay(member, "register", { chain: "solana", address: bravo.address })
     const second = text(replaced, "claimId")
+    const deniedReadback = try pay(member, "register", { chain: "solana", address: bravo.address, claimOnly: true })
     const whilePending = try area.sql("SELECT id FROM effective_payment_wallet_claims WHERE github_user_id = ?", "101")
     const stale = try pay(member, "challenge", { claimId: first })
     const raceChallenge = try pay(member, "challenge", { claimId: second })
     const raceProof = { claimId: second, challengeId: text(raceChallenge, "challengeId"), signature: try signed(bravo, text(raceChallenge, "message")) }
+    const deniedAuthorization = try pay(member, "authorize", { ...raceProof, claimOnly: true })
     const raced = try.all [pay(member, "authorize", raceProof), pay(member, "authorize", raceProof)]
     const afterwards = try area.sql("SELECT id FROM effective_payment_wallet_claims WHERE github_user_id = ?", "101")
     const authorizations = try area.sql("SELECT claim_id FROM payment_wallet_authorizations WHERE github_user_id = ? ORDER BY rowid", "101")
@@ -157,6 +157,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       challenged: [challenged.status, field(challenged, "address"), field(challenged, "chain"), message.includes(`Claim: ${first}`)],
       signatures: [outcome(wrongKey), [authorized.status, field(authorized, "authorized")], outcome(replayed), [reauthorized.status, field(reauthorized, "authorized")]],
       firstProof: firstProof.map((row) => row.challenge_id),
+      claimOnly: [outcome(deniedAppend), outcome(deniedReadback), outcome(deniedAuthorization)],
       replaced: [replaced.status, second !== first, whilePending.map((row) => row.id), outcome(stale)],
       raced: raced.map((answer) => answer.status === 200 ? "won" : answer.status === 403 || answer.status === 409 ? "lost" : String(answer.status)).sort(),
       afterwards: afterwards.map((row) => row.id),
@@ -170,6 +171,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       challenged: [200, alpha.address, "solana", true],
       signatures: [[403, "wallet_signature_required"], [200, true], [403, "wallet_signature_required"], [200, true]],
       firstProof: [text(challenged, "challengeId")],
+      claimOnly: [[409, "stale_wallet_claim"], [409, "stale_wallet_claim"], [409, "claim_not_current"]],
       replaced: [200, true, [first], [409, "claim_not_current"]],
       raced: ["lost", "won"],
       afterwards: [second],
