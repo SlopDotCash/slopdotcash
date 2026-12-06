@@ -101,7 +101,8 @@ const standardRootMarkdown: ReadonlySet<string> = new Set([
 ])
 
 const testFilePattern = /\.(?:test|spec|contract)\.(?:ts|tsx|vibe|vibex|js|mjs)$/iu
-const ruleDefPattern = /^\s*pure\s+def\s+((?:always|step|law|sometimes|leadsTo)[A-Za-z0-9_]*)\b/u
+const ruleDefPattern = /^\s*(?:pure\s+)?(?:def|val)\s+((?:always|step|law|sometimes|leadsTo)[A-Za-z0-9_]*)\b/u
+const quintBlockStartPattern = /^\s*(?:(?:pure\s+)?(?:def|val)|action|type|var|const|import|module|```)/u
 const contractDirectivePattern = /^\s*\/\/@\s*(?:requires|ensures|invariant)\b/u
 const testCasePattern = /\b(?:it|test)(?:\.(?:effect|live|only|skip))?\s*\(|\bexport\s+const\s+[A-Za-z0-9_]+\s*=\s*contract\s*\(/u
 const specCitationPattern = /spec\/[A-Za-z0-9_./-]+\.md/u
@@ -126,11 +127,27 @@ const specTextCache = new Map<string, VibestackSpecFile | null>()
 const utf8Encoder = new TextEncoder()
 const utf8Decoder = new TextDecoder()
 
+const policyTruncationMarker = "\n\n[... truncated; showing first 48 KiB and last 12 KiB ...]\n\n"
+
 export function decodeUtf8Bounded(bytes: Uint8Array, maxBytes: number): { readonly text: string; readonly truncated: boolean } {
   if (bytes.length <= maxBytes) return { text: utf8Decoder.decode(bytes), truncated: false }
   let end = Math.max(0, maxBytes)
   while (end > 0 && ((bytes[end] ?? 0) & 0xc0) === 0x80) end -= 1
   return { text: utf8Decoder.decode(bytes.subarray(0, end)), truncated: true }
+}
+
+export function decodeUtf8HeadTail(
+  bytes: Uint8Array,
+  maxBytes: number,
+  headBytes: number,
+  tailBytes: number,
+): { readonly text: string; readonly truncated: boolean } {
+  if (bytes.length <= maxBytes) return { text: utf8Decoder.decode(bytes), truncated: false }
+  const head = decodeUtf8Bounded(bytes, headBytes).text
+  let tailStart = Math.max(0, bytes.length - tailBytes)
+  while (tailStart < bytes.length && ((bytes[tailStart] ?? 0) & 0xc0) === 0x80) tailStart += 1
+  const tail = utf8Decoder.decode(bytes.subarray(tailStart))
+  return { text: `${head}${policyTruncationMarker}${tail}`, truncated: true }
 }
 
 const preservedRulePattern = /^\s*(?:pure\s+def\s+(?:always|step|law|sometimes|leadsTo)[A-Za-z0-9_]*|action\s+[A-Za-z0-9_]+|val\s+(?:always|step|law)[A-Za-z0-9_]*)\b/u
@@ -311,6 +328,54 @@ function patchLines(patch: string): { readonly added: ReadonlyArray<string>; rea
   return { added, removed }
 }
 
+function analyzeSpecRules(patch: string): ReadonlyArray<string> {
+  const removedDefs = new Map<string, string>()
+  const addedDefs = new Map<string, string>()
+  const bodyModified = new Set<string>()
+  let currentRule: string | undefined
+  for (const rawLine of patch.split("\n")) {
+    if (rawLine.startsWith("@@") || rawLine.startsWith("+++") || rawLine.startsWith("---")) {
+      currentRule = undefined
+      continue
+    }
+    const marker = rawLine[0]
+    if (marker !== "+" && marker !== "-" && marker !== " ") continue
+    const content = rawLine.slice(1)
+    const defMatch = ruleDefPattern.exec(content)
+    if (defMatch?.[1] !== undefined) {
+      const name = defMatch[1]
+      const normalized = content.trim()
+      if (marker === "-") removedDefs.set(name, normalized)
+      else if (marker === "+") addedDefs.set(name, normalized)
+      currentRule = name
+      continue
+    }
+    if (content.length > 0 && (/^\S/u.test(content) || quintBlockStartPattern.test(content))) {
+      currentRule = undefined
+      continue
+    }
+    if (currentRule !== undefined && marker === "-" && content.trim().length > 0) {
+      bodyModified.add(currentRule)
+    }
+  }
+  const issues: string[] = []
+  const reported = new Set<string>()
+  for (const [name, removedLine] of removedDefs) {
+    const addedLine = addedDefs.get(name)
+    if (addedLine === undefined) {
+      issues.push(`removed or renamed formal rule ${name}`)
+      reported.add(name)
+    } else if (addedLine !== removedLine) {
+      issues.push(`modified formal rule ${name}`)
+      reported.add(name)
+    }
+  }
+  for (const name of bodyModified) {
+    if (!reported.has(name)) issues.push(`modified body of formal rule ${name}`)
+  }
+  return issues
+}
+
 export function analyzeVibestackDiff(files: ReadonlyArray<VibestackChangedFile>): ReadonlyArray<VibestackFinding> {
   const findings: VibestackFinding[] = []
   const push = (finding: VibestackFinding) => {
@@ -330,12 +395,8 @@ export function analyzeVibestackDiff(files: ReadonlyArray<VibestackChangedFile>)
     if (file.patch === undefined || file.patch.length === 0) continue
     const { added, removed } = patchLines(file.patch)
     if (file.filename.startsWith("spec/") && file.filename.endsWith(".md")) {
-      const addedRules = new Set(added.flatMap((line) => { const m = ruleDefPattern.exec(line); return m?.[1] === undefined ? [] : [m[1]] }))
-      for (const line of removed) {
-        const match = ruleDefPattern.exec(line)
-        if (match?.[1] !== undefined && !addedRules.has(match[1])) {
-          push({ kind: "weakened_rule", path: file.filename, detail: `removed or renamed formal rule ${match[1]}` })
-        }
+      for (const detail of analyzeSpecRules(file.patch)) {
+        push({ kind: "weakened_rule", path: file.filename, detail })
       }
       const removedHeadings = removed.filter((line) => /^###\s+\S/u.test(line)).length
       const addedHeadings = added.filter((line) => /^###\s+\S/u.test(line)).length
@@ -519,10 +580,16 @@ export effect function loadVibestackContext(
     const domains = owningSpecDomains(changedPaths).filter((domain) => specDirs.has(domain))
     const listings = try Effect.forEach(domains, (domain) => effect {
       const entries = try listDirectory(repositoryId, `spec/${domain}`, baseSha)
-      return prioritizeSpecCandidates(entries.filter((entry) => entry.type === "file").map((entry) => entry.name), changedPaths, domain)
+      const directFiles = prioritizeSpecCandidates(entries.filter((entry) => entry.type === "file").map((entry) => entry.name), changedPaths, domain)
+      const subdirs = entries.filter((entry) => entry.type === "dir").map((entry) => entry.name).slice(0, maxDomains)
+      const nestedFiles = try Effect.forEach(subdirs, (subdir) => effect {
+        const subEntries = try listDirectory(repositoryId, `spec/${domain}/${subdir}`, baseSha)
+        return prioritizeSpecCandidates(subEntries.filter((entry) => entry.type === "file").map((entry) => entry.name), changedPaths, `${domain}/${subdir}`)
+      }, { concurrency: 4 })
+      return [...directFiles, ...nestedFiles.flat()]
     }, { concurrency: 4 })
     const rootPrioritized = rootSpecNames.length > 0 ? prioritizeSpecCandidates(rootSpecNames, changedPaths, "") : []
-    const directSpecs = changedPaths.filter((path) => /^spec\/[^/]+\.md$/u.test(path) && path !== "spec/index.md")
+    const directSpecs = changedPaths.filter((path) => /^spec\/(?:[^/]+\/){0,2}[^/]+\.md$/u.test(path) && path !== "spec/index.md")
     const candidates = [...new Set([...directSpecs, ...listings.flat(), ...rootPrioritized])].filter((path) => path !== "spec/index.md").slice(0, maxSpecFiles)
     const loaded = try Effect.forEach(candidates, (path) => readSpecFile(repositoryId, path, baseSha, maxSpecFileBytes), { concurrency: 4 })
     for (const file of loaded) appendSpec(file)

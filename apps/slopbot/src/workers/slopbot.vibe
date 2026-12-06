@@ -27,7 +27,7 @@ import { historicalPublication } from "../import/publication.vibe"
 import { importSettings, publisherMethods } from "../import/publisher.vibe"
 import { ingressRoutes } from "../ingress/routes.vibe"
 import { type WebhookVars, WebhookSettings, webhookSettings } from "../ingress/webhook.vibe"
-import { dlqRoutes, handleDeadLetter } from "../jobs/dlq.vibe"
+import { dlqRoutes, handleDeadLetter, internalDlqReplayRoutes } from "../jobs/dlq.vibe"
 import { type Job, jobQueue } from "../jobs/job.vibe"
 import { settle } from "../jobs/retry.vibe"
 import { refreshReportingReadiness } from "../readiness/reporting.vibe"
@@ -108,7 +108,7 @@ const notFound = HttpRouter.add("*", "*", HttpServerResponse.text("not found", {
 
 export default worker({
   services,
-  routes: Layer.mergeAll(ingressRoutes, feedRoutes, eventLogRoutes, repositoryAccessRoutes, pointsDisputeQueueRoutes, dlqRoutes, notFound),
+  routes: Layer.mergeAll(ingressRoutes, feedRoutes, eventLogRoutes, repositoryAccessRoutes, pointsDisputeQueueRoutes, dlqRoutes, internalDlqReplayRoutes, notFound),
   scheduled,
   queue: (message, queueName) => queueName.endsWith("-dlq") ? handleDeadLetter(message, queueName) : settle(message, dispatchJob),
 })

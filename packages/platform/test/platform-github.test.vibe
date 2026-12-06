@@ -444,6 +444,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const classifications = {
       shorthand: isReadOnlyGraphQLQuery("{ viewer { login } }"),
       namedQuery: isReadOnlyGraphQLQuery("query ($id: ID!) { node(id: $id) { ...F } } fragment F on User { login }"),
+      mutationVarName: isReadOnlyGraphQLQuery("query ($mutation: Boolean!, $subscription: Int) { viewer { login } }"),
       stringLiteralMutation: isReadOnlyGraphQLQuery('query { search(query: "mutation", type: ISSUE) { issueCount } }'),
       commentMutation: isReadOnlyGraphQLQuery("# mutation comment\nquery { viewer { login } }"),
       mutation: isReadOnlyGraphQLQuery("mutation { addComment(input: {}) { clientMutationId } }"),
@@ -463,6 +464,24 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const recoveredGraphQL = try runWithFake(effect {
       return (try (try GitHub).graphql("query { viewer { login } }", {}, Viewer)).viewer.login
     }, gqlQueryFetch)
+
+    let prefixedGqlCalls = 0
+    const prefixedGqlFetch: typeof globalThis.fetch = async () => {
+      prefixedGqlCalls += 1
+      if (prefixedGqlCalls === 1) return new Response("bad gateway", { status: 502 }) as unknown as globalThis.Response
+      return new Response(JSON.stringify({ data: { viewer: { login: "octo" } } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }) as unknown as globalThis.Response
+    }
+    const prefixedClient = github({ authority: "https://proxy.test/github", token: Redacted.make(token), userAgent: "slop-platform-test", retry })
+    const recoveredPrefixedGraphQL = try provideService(
+      Effect.provide(Effect.provide(effect {
+        return (try (try GitHub).graphql("query ($mutation: Boolean!) { viewer { login } }", { mutation: true }, Viewer)).viewer.login
+      }, prefixedClient), FetchHttpClient.layer),
+      FetchHttpClient.Fetch,
+      prefixedGqlFetch,
+    )
 
     let gqlMutationCalls = 0
     const gqlMutationFetch: typeof globalThis.fetch = async () => {
@@ -523,6 +542,8 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       classifications,
       recoveredGraphQL,
       gqlQueryCalls,
+      recoveredPrefixedGraphQL,
+      prefixedGqlCalls,
       mutationError,
       gqlMutationCalls,
       recoveredNetwork,
@@ -535,6 +556,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       classifications: {
         shorthand: true,
         namedQuery: true,
+        mutationVarName: true,
         stringLiteralMutation: true,
         commentMutation: true,
         mutation: false,
@@ -543,6 +565,8 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       },
       recoveredGraphQL: "octo",
       gqlQueryCalls: 2,
+      recoveredPrefixedGraphQL: "octo",
+      prefixedGqlCalls: 2,
       mutationError: "GitHubUnavailable",
       gqlMutationCalls: 1,
       recoveredNetwork: "octo",

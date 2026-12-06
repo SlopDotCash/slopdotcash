@@ -13,7 +13,7 @@ import { asFetch } from "@repo/platform/testing/quotes"
 import { releaseOf } from "../src/activation/config.vibe"
 import { closureEligibility } from "../src/closure/participation.vibe"
 import { immutablePullComparison, loadContext, loadPolicy, registryPolicyPath, reviewedItemText } from "../src/context/load.vibe"
-import { analyzeVibestackDiff, decodeUtf8Bounded, excerptSpecText, loadVibestackContext, owningSpecDomains, resolveRepoSymlink } from "../src/context/vibestack.vibe"
+import { analyzeVibestackDiff, decodeUtf8Bounded, decodeUtf8HeadTail, excerptSpecText, loadVibestackContext, owningSpecDomains, resolveRepoSymlink } from "../src/context/vibestack.vibe"
 import { buildPrompt, escapeAttr, escapeBoundaryTags, vibestackAdvisory } from "../src/review/prompt.vibe"
 import { vibestackVerdictOf } from "../src/review/run.vibe"
 import type { Observed } from "../src/scope/facts.vibe"
@@ -414,5 +414,95 @@ it.effect('Loads single-package src/ specs, preserves tail formal rules when exc
     loadedSpecs: ["spec/index.md", "spec/auth.md"],
     digestStableAcrossUnrelatedCommit: true,
     propagatedErrorTag: "GitHubUnavailable",
+  })
+})
+
+it.effect('Detects body-weakened rules, traverses 3-level nested specs, captures UTF-8 head+tail for oversized policies, and fast-skips closed items unless allowClosed is set (spec/slopbot/review.md, "Coverage is complete only when the whole compared diff fits in 120,000 characters and under 300 files, and guidance only when every policy file found is within 64 KiB")', () => effect {
+  const weakenedBodyFindings = analyzeVibestackDiff([
+    {
+      filename: "spec/billing/invoice.md",
+      status: "modified",
+      patch: [
+        "@@ -1,4 +1,4 @@",
+        "-pure def alwaysNonNegative(n: int): bool = n >= 0",
+        "+pure def alwaysNonNegative(n: int): bool = true",
+        " pure def alwaysBalanced(a: int, b: int): bool =",
+        "-  a == b",
+        "+  true",
+        "-val alwaysReady = s.ready",
+        "+val alwaysReady = true",
+      ].join("\n"),
+    },
+  ])
+
+  const emojiPadding = "🚀".repeat(17_000)
+  const hugePolicy = `HEAD_MARKER_ALPHA\n${emojiPadding}\nTAIL_MARKER_OMEGA`
+  const hugeBytes = new TextEncoder().encode(hugePolicy)
+  const headTail = decodeUtf8HeadTail(hugeBytes, 65_536, 48 * 1024, 12 * 1024)
+
+  const repoId = 9105
+  const repo = "ada/nestedspec"
+  const seeded = try Effect.try(() => {
+    const fake = githubFake()
+    const world = fake.world
+    world.addUser({ id: 100, login: "ada" })
+    world.addUser({ id: 207, login: "carol" })
+    const initialFiles = {
+      "AGENTS.md": hugePolicy,
+      "README.md": "Nested spec repo.\n",
+      "spec/index.md": "# Nested\n",
+      "spec/billing/sub/ledger.md": "# Ledger\n### Always conserve value\n```quint\npure def alwaysConserve(n: int): bool = n >= 0\n```\n",
+      "apps/billing/src/sub/ledger.ts": "export const value = 1;\n",
+    }
+    world.addRepo({ id: repoId, owner: "ada", name: "nestedspec", files: initialFiles })
+    const baseSha = world.addCommit(repo, { message: "Base", files: initialFiles })
+    const headSha = world.addCommit(repo, {
+      branch: "fix-ledger",
+      parents: [baseSha],
+      author: "carol",
+      files: { "apps/billing/src/sub/ledger.ts": "export const value = 2;\n" },
+    })
+    const prNumber = world.addPull({ repo, author: "carol", title: "Update ledger", body: "Ledger update.", headRef: "fix-ledger", headSha, state: "closed" })
+    world.addInstallation({ id: 1, account: "ada", repositories: "all", permissions: { metadata: "read", contents: "read", issues: "write", pull_requests: "write" } })
+    return { fake, baseSha, prNumber, token: fake.tokens.installation(1) }
+  })
+
+  let closedFastSkipped: boolean
+  let closedAllowedSpecs: ReadonlyArray<string>
+  let loadedPolicyGuidance: string
+  let loadedAgentsHasHeadAndTail: boolean
+  provide githubLayer(seeded.fake.authority, seeded.token, seeded.fake.handler) {
+    const target = { projectId: "vibestack-project", installationId: 1, repositoryId: repoId, itemKind: "pull_request" as const, number: seeded.prNumber, securityOnly: false, consent: "Absent" as const }
+    const fast = try loadContext(target, activeObserved(repoId))
+    closedFastSkipped = fast !== undefined && fast.policy.length === 0 && !fast.vibestack.detected
+    const full = try loadContext(target, activeObserved(repoId), { allowClosed: true })
+    closedAllowedSpecs = full?.vibestack.specFiles.map((file) => file.path) ?? []
+    loadedPolicyGuidance = full?.guidance ?? ""
+    const agents = full?.policy.find((file) => file.path === "AGENTS.md")
+    loadedAgentsHasHeadAndTail = agents !== undefined && agents.truncated && agents.text.includes("HEAD_MARKER_ALPHA") && agents.text.includes("TAIL_MARKER_OMEGA") && !agents.text.includes("\uFFFD")
+  }
+
+  try same({
+    weakenedDetails: weakenedBodyFindings.map((finding) => [finding.kind, finding.detail]),
+    headTailTruncated: headTail.truncated,
+    headTailHasMarkers: headTail.text.includes("HEAD_MARKER_ALPHA") && headTail.text.includes("TAIL_MARKER_OMEGA"),
+    headTailNoReplacementChar: !headTail.text.includes("\uFFFD"),
+    closedFastSkipped,
+    closedAllowedSpecs,
+    loadedPolicyGuidance,
+    loadedAgentsHasHeadAndTail,
+  }, {
+    weakenedDetails: [
+      ["weakened_rule", "modified formal rule alwaysNonNegative"],
+      ["weakened_rule", "modified formal rule alwaysReady"],
+      ["weakened_rule", "modified body of formal rule alwaysBalanced"],
+    ],
+    headTailTruncated: true,
+    headTailHasMarkers: true,
+    headTailNoReplacementChar: true,
+    closedFastSkipped: true,
+    closedAllowedSpecs: ["spec/index.md", "spec/billing/sub/ledger.md"],
+    loadedPolicyGuidance: "PolicyTruncated",
+    loadedAgentsHasHeadAndTail: true,
   })
 })

@@ -1,7 +1,8 @@
 // spec/slopbot/reportingReadiness.md, "Story: Observe private reporting and answer repository access from the App's own reads"; spec/security/reportingReadiness.md, "Story: Keep one current observation per project revision and repository"
-import { assert, layer } from "@effect/vitest"
+import { assert, it, layer } from "@effect/vitest"
+import { Request as WebRequest } from "miniflare"
 import type { D1Database } from "@repo/platform/bindings"
-import { bundle, database, migrate, startWorker } from "@repo/platform/testing"
+import { type Handler, bundle, database, migrate, startWorker } from "@repo/platform/testing"
 import { type GitHubFake, githubFake } from "@repo/platform/testing/github"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import { journeyBuild } from "./support/journey.vibe"
@@ -252,5 +253,48 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       mintedOn501: 2,
       tokens: 0,
     })
+  })
+})
+
+it.effect(`Repository-access respects GITHUB_API_BASE_URL for local emulated GitHub authorities (spec/slopbot/reportingReadiness.md, "The repository-access route answers installation presence and a login's base permission and never returns a token")`, () => effect {
+  const github = try orDie(Effect.try(() => githubFake()))
+  try world(github)
+  const customBase = "http://127.0.0.1:19199/gh-proxy"
+  const seenUrls: string[] = []
+  const proxyHandler: Handler = async (request) => {
+    seenUrls.push(request.url)
+    const rewrittenUrl = request.url.startsWith(`${customBase}/`)
+      ? `https://api.github.com${request.url.slice(customBase.length)}`
+      : request.url
+    const body = request.method === "GET" || request.method === "HEAD" ? undefined : await request.text()
+    const forwarded = new WebRequest(rewrittenUrl, {
+      method: request.method,
+      headers: request.headers,
+      ...(body === undefined ? {} : { body }),
+    })
+    return github.handler(forwarded as unknown as Parameters<Handler>[0])
+  }
+  const script = try promise(() => bundle(journeyBuild.root, { config: "vite.config.ts", entry: "repositoryAccess" }))
+  const mf = try acquireRelease(sync(() => startWorker({
+    script,
+    d1: { SLOPBOT_DB: "slop-private" },
+    vars: { SLOPBOT_APP_ID: github.app.id, SLOPBOT_APP_PRIVATE_KEY: github.app.privateKeyPem, GITHUB_API_BASE_URL: `${customBase}/` },
+    outbound: proxyHandler,
+  })), (started) => promise(() => started.dispose()))
+  const applied = try promise(() => migrate(mf, "SLOPBOT_DB", migrationsDir))
+  const failed = applied.find((file) => file.error !== undefined)
+  if (failed !== undefined) return try die(new MigrationFailed({ file: failed.file }))
+  const response = try promise(() => mf.dispatchFetch(accessUrl(internal, { repository: "ada/alpha", repositoryId: "7001", login: "bo", githubId: "202" }), { method: "GET" }))
+  const body = try promise(() => response.json()) as unknown
+  try same({
+    status: response.status,
+    body,
+    allAtCustomBase: seenUrls.length >= 3 && seenUrls.every((url) => url.startsWith(`${customBase}/`)),
+    anyLiveApiCalls: seenUrls.some((url) => url.startsWith("https://api.github.com")),
+  }, {
+    status: 200,
+    body: { installation: "installed", installationId: 501, permission: "write", roleName: "maintain" },
+    allAtCustomBase: true,
+    anyLiveApiCalls: false,
   })
 })

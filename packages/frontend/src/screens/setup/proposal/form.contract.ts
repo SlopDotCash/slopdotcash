@@ -46,7 +46,7 @@ export const closureScopeDefaultsToSlopOnlyAndNeedsExplicitOptInWithConsent = ve
 
 export const aNewListingAsksForTheFeeWantedIssuesAndDepositUnlessTurnedOff = vectors<Proposal, readonly [unknown, unknown]>(
   [
-    [filled, [{ automaticClosure: false, submissionFee: { enabled: true }, wantedIssues: true }, undefined]],
+    [filled, [{ submissionFee: { enabled: true }, wantedIssues: true }, undefined]],
     [{ ...filled, automaticClosure: "true", wantedIssues: "false" }, [{ automaticClosure: true, submissionFee: { enabled: true } }, undefined]],
     [optedOut, [undefined, { reportDeposit: false }]],
     [{ ...filled, fundingMode: "bounty", automaticClosure: "true" }, [undefined, undefined]],

@@ -6,6 +6,7 @@ import { d1 } from "@repo/platform/d1"
 import { defaultReadRetry } from "@repo/platform/github"
 import { githubApp } from "@repo/platform/github/app"
 import { Caller, Unauthenticated, outbound } from "@repo/platform/http"
+import { githubAuthority } from "../access/facts.vibe"
 
 export interface AppVars {
   readonly SLOPBOT_DB: D1Database
@@ -29,5 +30,5 @@ function app(vars: AppVars) {
 }
 
 export function appServices(vars: AppVars) {
-  return Layer.mergeAll(d1(vars.SLOPBOT_DB), webCrypto, outbound, noSessions, app(vars))
+  return Layer.mergeAll(d1(vars.SLOPBOT_DB), webCrypto, outbound, noSessions, app(vars), githubAuthority(vars.GITHUB_API_BASE_URL))
 }

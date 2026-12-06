@@ -109,16 +109,19 @@ export effect function dispatchReadyChecks() {
   const due = try rows(DueRow, sql`SELECT repository_id, pull_number, installation_id, owner, repo, state, next_check_at
     FROM slopbot_ready_labels WHERE next_check_at IS NOT NULL AND next_check_at <= ${at}
     ORDER BY next_check_at LIMIT ${readyDispatchBatch}`)
-  let sent = 0
-  for (const row of due) {
-    const before: ReadyPull = { ...initial, now: secondsOf(nowMillis), row: rowStates[row.state], rowHead: initial.pullHead, nextCheckAt: storedSeconds(row.next_check_at), labelled: row.state === "ready" }
-    const claimed = try orDie(apply(before, { type: "claimDue" }))
-    const next = try timeAfter(nowMillis, before, claimed.nextCheckAt)
-    const changed = try (try D1).run(sql`UPDATE slopbot_ready_labels SET next_check_at = ${next}
-      WHERE repository_id = ${row.repository_id} AND pull_number = ${row.pull_number} AND next_check_at = ${row.next_check_at}`)
-    if (changed !== 1) continue
-    try send(readyJob({ deliveryId: `ready:${row.repository_id}:${row.pull_number}:${at}`, installationId: row.installation_id, repositoryId: row.repository_id, owner: row.owner, repo: row.repo, number: row.pull_number }))
-    sent++
-  }
-  return sent
+  const sent = try Effect.forEach(
+    due,
+    (row) => effect {
+      const before: ReadyPull = { ...initial, now: secondsOf(nowMillis), row: rowStates[row.state], rowHead: initial.pullHead, nextCheckAt: storedSeconds(row.next_check_at), labelled: row.state === "ready" }
+      const claimed = try orDie(apply(before, { type: "claimDue" }))
+      const next = try timeAfter(nowMillis, before, claimed.nextCheckAt)
+      const changed = try (try D1).run(sql`UPDATE slopbot_ready_labels SET next_check_at = ${next}
+        WHERE repository_id = ${row.repository_id} AND pull_number = ${row.pull_number} AND next_check_at = ${row.next_check_at}`)
+      if (changed !== 1) return 0
+      try send(readyJob({ deliveryId: `ready:${row.repository_id}:${row.pull_number}:${at}`, installationId: row.installation_id, repositoryId: row.repository_id, owner: row.owner, repo: row.repo, number: row.pull_number }))
+      return 1
+    },
+    { concurrency: 4 },
+  )
+  return sent.reduce<number>((sum, count) => sum + count, 0)
 }

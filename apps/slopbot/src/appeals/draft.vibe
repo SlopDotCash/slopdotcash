@@ -9,7 +9,7 @@ import { closeConfidence } from "../../gen/slopbot__categories.effect.vibe"
 import { type GroundingCheck, type ReviewIdentity, type Verdict as ClosureVerdict, groundedBy } from "../../gen/slopbot__closure.effect.vibe"
 import { type RelatedOpenItem, type ReviewContext, type ReviewTarget, absentOn404, loadContext, relatedOpenItem } from "../context/load.vibe"
 import { scopeAllows } from "../publish/scope.vibe"
-import { evidenceVerdictOf, prefilter } from "../review/run.vibe"
+import { evidenceVerdictOf, prefilter, vibestackVerdictOf } from "../review/run.vibe"
 import { buildPrompt, effortOf, modelItemText } from "../review/prompt.vibe"
 import { type CategoryName, type Verdict, findingOf, hundredths, verdictOutput } from "../review/verdict.vibe"
 import { recordCalls } from "../route/calls.vibe"
@@ -134,10 +134,13 @@ function draftStep(drafted: Drafted): Step {
 }
 
 effect function deterministicCategory(target: ReviewTarget, context: ReviewContext) {
+  const limited = context.limitations.length > 0
   const closeAll = context.config.closureScope === "all_prs"
-  const filtered = evidenceVerdictOf(target, context, closeAll) ?? prefilter(context)
+  const filtered = limited
+    ? vibestackVerdictOf(target, context)
+    : evidenceVerdictOf(target, context, closeAll) ?? prefilter(context) ?? vibestackVerdictOf(target, context)
   if (filtered !== undefined) return filtered.category
-  return (try relatedOpenItem(target, context)) === undefined ? undefined : "duplicate" satisfies CategoryName
+  return limited || (try relatedOpenItem(target, context)) === undefined ? undefined : "duplicate" satisfies CategoryName
 }
 
 export effect function draftResolution(session: AppealSession, appealKey: string, appeal: Appeal) {
@@ -145,7 +148,7 @@ export effect function draftResolution(session: AppealSession, appealKey: string
   const appellantId = appeal.appellant
   const finding = categoryNameOf(appeal.subject.category)
   const target = try appealTarget(session)
-  const context = try loadContext(target, session.observed)
+  const context = try loadContext(target, session.observed, { allowClosed: true })
   if (context === undefined) throw new AppealFailed({ reason: "the appealed item is not readable" })
   const closeAll = context.config.closureScope === "all_prs"
   if (evidenceDrafted(appeal)) return { kind: "evidence", evidenceMissing: evidenceVerdictOf(target, context, closeAll) !== undefined } satisfies Drafted

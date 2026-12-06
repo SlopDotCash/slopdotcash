@@ -44,6 +44,7 @@ const transientStatuses: ReadonlySet<number> = new Set([502, 503, 504])
 export function isReadOnlyGraphQLQuery(query: string): boolean {
   let index = 0
   let depth = 0
+  let parenDepth = 0
   let sawBlock = false
   let sawOperation = false
   const length = query.length
@@ -83,8 +84,19 @@ export function isReadOnlyGraphQLQuery(query: string): boolean {
       }
       continue
     }
+    if (ch === "(") {
+      parenDepth += 1
+      index += 1
+      continue
+    }
+    if (ch === ")") {
+      parenDepth -= 1
+      if (parenDepth < 0) return false
+      index += 1
+      continue
+    }
     if (ch === "{") {
-      if (depth === 0) sawOperation = true
+      if (depth === 0 && parenDepth === 0) sawOperation = true
       depth += 1
       sawBlock = true
       index += 1
@@ -96,7 +108,12 @@ export function isReadOnlyGraphQLQuery(query: string): boolean {
       index += 1
       continue
     }
-    if (depth === 0 && /[A-Za-z_]/u.test(ch)) {
+    if (ch === "$") {
+      index += 1
+      while (index < length && /[A-Za-z0-9_]/u.test(query[index] ?? "")) index += 1
+      continue
+    }
+    if (depth === 0 && parenDepth === 0 && /[A-Za-z_]/u.test(ch)) {
       const start = index
       while (index < length && /[A-Za-z0-9_]/u.test(query[index] ?? "")) index += 1
       const token = query.slice(start, index)
@@ -106,14 +123,14 @@ export function isReadOnlyGraphQLQuery(query: string): boolean {
     }
     index += 1
   }
-  return depth === 0 && sawBlock && sawOperation
+  return depth === 0 && parenDepth === 0 && sawBlock && sawOperation
 }
 
 function isRetryableRead(call: Call): boolean {
   if (call.method === "GET") return true
   if (call.method !== "POST") return false
   const pathname = URL.parse(call.url)?.pathname
-  if (pathname !== "/graphql") return false
+  if (pathname === undefined || (pathname !== "/graphql" && !pathname.endsWith("/graphql"))) return false
   const payload = call.json
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return false
   const query = (payload as Readonly<Record<string, unknown>>).query

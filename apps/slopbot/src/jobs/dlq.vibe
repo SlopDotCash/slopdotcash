@@ -1,21 +1,26 @@
 // spec/slopbot/jobQueue.md, "A dead-lettered job stays visible and has no recovery route until the owner decides one"
-import type { QueueMessage } from "@repo/platform/bindings"
+import type { Fetcher, QueueMessage } from "@repo/platform/bindings"
+import { serviceClient } from "@repo/platform/binding"
 import { isoNow } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
 import { D1, first, rows, sql } from "@repo/platform/d1"
 import { answered, json } from "@repo/platform/http"
+import { repositoryAccessOrigin } from "../access/route.vibe"
 import { ValueQueueAccess } from "../value/requests/operator.vibe"
 import { JobQueue, decodeJob, parseJob } from "./job.vibe"
 
 export const DLQ_PATH = "/api/v1/operator/dlq"
 export const DLQ_REPLAY_PATH = "/api/v1/operator/dlq/:id/replay"
+export const DLQ_INTERNAL_REPLAY_PATH = "/v1/operator/dlq/:id/replay"
 export const DLQ_SCHEMA = "slop-dlq-jobs:v1"
 
 const cacheHeaders = { "cache-control": "no-store" }
 const defaultListLimit = 50
 const maxListLimit = 200
 const maxReasonLength = 500
+const replayAnswerLimitBytes = 8 * 1024
 const replayPathPattern = /^\/api\/v1\/operator\/dlq\/([1-9][0-9]*)\/replay$/u
+const internalReplayPathPattern = /^\/v1\/operator\/dlq\/([1-9][0-9]*)\/replay$/u
 
 schema DeadLetterRow {
   id: number
@@ -125,14 +130,59 @@ export effect function listDeadLetters(limit = defaultListLimit, includeReplayed
   return found.map(toDeadLetter)
 }
 
+schema ReplayedAnswer {
+  readonly schema: string
+  readonly status: "replayed"
+  readonly id: number
+  readonly deliveryId: string
+  readonly jobKind: string
+  readonly replayedAt: string
+  readonly replayCount: number
+}
+
+export service DlqReplayForwarder {
+  readonly configured: boolean
+  replay(id: number): ReplayOutcome!!
+}
+
+export function dlqReplayForwarder(fetcher: Fetcher | undefined) {
+  const client = fetcher === undefined ? undefined : serviceClient(fetcher, { binding: "SLOPBOT", origin: repositoryAccessOrigin })
+  return Layer.succeed(DlqReplayForwarder, {
+    configured: client !== undefined,
+    replay: (id) => effect {
+      if (client === undefined) return { status: "queue_unavailable" } satisfies ReplayOutcome
+      const forwarded = client.call("POST", `/v1/operator/dlq/${id}/replay`, undefined, ReplayedAnswer, replayAnswerLimitBytes, { accept: "application/json" }) catch effect (error) => {
+        if (error._tag === "Refused") {
+          if (error.status === 404) return { status: "not_found" } satisfies ReplayOutcome
+          if (error.status === 422) return { status: "invalid_job", reason: error.message } satisfies ReplayOutcome
+        }
+        return { status: "queue_unavailable" } satisfies ReplayOutcome
+      }
+      if (forwarded.status !== "replayed") return forwarded
+      return {
+        status: "replayed",
+        id: forwarded.id,
+        deliveryId: forwarded.deliveryId,
+        jobKind: forwarded.jobKind,
+        replayedAt: forwarded.replayedAt,
+        replayCount: forwarded.replayCount,
+      } satisfies ReplayOutcome
+    },
+  })
+}
+
 export effect function replayDeadLetter(id: number) {
   if (!Number.isSafeInteger(id) || id <= 0) return { status: "not_found" } satisfies ReplayOutcome
+  const queue = try Effect.serviceOption(JobQueue)
+  if (Option.isNone(queue)) {
+    const forwarder = try Effect.serviceOption(DlqReplayForwarder)
+    if (Option.isSome(forwarder) && forwarder.value.configured) return try forwarder.value.replay(id)
+  }
   const found = try first(DeadLetterRow, sql`SELECT id, queue_name, message_id, delivery_id, job_kind, job_json, reason, attempts, dead_lettered_at, replayed_at, replay_count
     FROM slopbot_dlq_jobs WHERE id = ${id}`)
   if (found === undefined) return { status: "not_found" } satisfies ReplayOutcome
   const parsed = parseJob(found.job_json) catch effect (error) => ({ invalid: error.reason })
   if ("invalid" in parsed) return { status: "invalid_job", reason: parsed.invalid } satisfies ReplayOutcome
-  const queue = try Effect.serviceOption(JobQueue)
   if (Option.isNone(queue)) return { status: "queue_unavailable" } satisfies ReplayOutcome
   const sent = Effect.as(queue.value.send(parsed, 0), true) catch () => false
   if (!sent) return { status: "queue_unavailable" } satisfies ReplayOutcome
@@ -181,7 +231,30 @@ effect function replayAnswer() {
   }
 }
 
+effect function internalReplayAnswer() {
+  const request = try HttpServerRequest.HttpServerRequest
+  const parsedUrl = URL.parse(request.originalUrl)
+  if (parsedUrl?.origin !== repositoryAccessOrigin) return json({ error: "not_found", message: "not_found" }, 404, cacheHeaders)
+  if (request.method !== "POST") return json({ error: "method_not_allowed", message: "method_not_allowed" }, 405, cacheHeaders)
+  const match = internalReplayPathPattern.exec(parsedUrl.pathname)
+  const id = match?.[1] === undefined ? 0 : Number(match[1])
+  if (!Number.isSafeInteger(id) || id <= 0) return json({ error: "not_found", message: "not_found" }, 404, cacheHeaders)
+  const outcome = try replayDeadLetter(id)
+  switch (outcome.status) {
+    case "not_found":
+      return json({ error: "not_found", message: "not_found" }, 404, cacheHeaders)
+    case "invalid_job":
+      return json({ error: "invalid_job", reason: outcome.reason, message: outcome.reason }, 422, cacheHeaders)
+    case "queue_unavailable":
+      return json({ error: "queue_unavailable", message: "queue_unavailable" }, 503, cacheHeaders)
+    case "replayed":
+      return json({ schema: DLQ_SCHEMA, ...outcome }, 200, cacheHeaders)
+  }
+}
+
 export const dlqRoutes = Layer.mergeAll(
   HttpRouter.add("*", DLQ_PATH, answered(listAnswer())),
   HttpRouter.add("*", DLQ_REPLAY_PATH, answered(replayAnswer())),
 )
+
+export const internalDlqReplayRoutes = HttpRouter.add("*", DLQ_INTERNAL_REPLAY_PATH, answered(internalReplayAnswer()))

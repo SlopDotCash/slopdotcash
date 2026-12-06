@@ -10,7 +10,7 @@ import { mayReview, slopbotScope } from "../../gen/slopbot__repositoryScope.effe
 import { type ComparedFile, type GuidanceRead, type GuidanceStatus, comparisonFileLimit, digestTargetSha, guidanceOf, maxDiffChars, maxGuidanceBytes, unreviewedContent } from "../../gen/slopbot__review.effect.vibe"
 import type { Observed } from "../scope/facts.vibe"
 import { type ClosureScopeName, type FileText, type PolicyFileRead, type RepositoryConfig, configLimitBytes, configPath, parsePolicyFile, projectConfig } from "./policyFile.vibe"
-import { type VibestackChangedFile, type VibestackContext, decodeUtf8Bounded, emptyVibestackContext, isNoisyDiffPath, loadVibestackContext, resolveRepoSymlink } from "./vibestack.vibe"
+import { type VibestackChangedFile, type VibestackContext, decodeUtf8Bounded, decodeUtf8HeadTail, emptyVibestackContext, isNoisyDiffPath, loadVibestackContext, resolveRepoSymlink } from "./vibestack.vibe"
 
 module verified {
   import { type ReviewKeyInput, reviewKeyPreimage as preimage } from "./reviewKey.ts"
@@ -186,6 +186,8 @@ const compareLimitBytes = 16 * 1024 * 1024
 const contentsLimitBytes = 2 * 1024 * 1024
 const maxSymlinkDepth = 4
 const maxPolicyCacheEntries = 128
+const policyHeadBytes = 48 * 1024
+const policyTailBytes = 12 * 1024
 const recentPullLimit = 15
 const unreadable: FileText = { text: "", truncated: true }
 const absent = Symbol("absent")
@@ -225,7 +227,7 @@ export effect function absentOn404<A>(read: A!GitHubFailure) {
   return value
 }
 
-effect function fileText(repositoryId: number, path: string, ref: string, maxBytes: number) {
+effect function fileText(repositoryId: number, path: string, ref: string, maxBytes: number, headTail = false) {
   let currentPath = path
   const visited = new Set<string>([currentPath])
   for (let depth = 0; depth <= maxSymlinkDepth; depth += 1) {
@@ -249,7 +251,7 @@ effect function fileText(repositoryId: number, path: string, ref: string, maxByt
     }
     const bytes = file.type !== "file" || file.content === undefined || file.encoding !== "base64" ? undefined : Result.getOrUndefined(Base64.decode(file.content.replace(/\s+/gu, "")))
     if (bytes === undefined) return unreadable
-    return decodeUtf8Bounded(bytes, maxBytes) satisfies FileText
+    return (headTail ? decodeUtf8HeadTail(bytes, maxBytes, policyHeadBytes, policyTailBytes) : decodeUtf8Bounded(bytes, maxBytes)) satisfies FileText
   }
   return unreadable
 }
@@ -257,7 +259,7 @@ effect function fileText(repositoryId: number, path: string, ref: string, maxByt
 effect function loadPolicyGroup(repositoryId: number, ref: string, candidates: ReadonlyArray<string>) {
   let read: GuidanceRead = { found: false, bytes: 0, readable: true }
   for (const path of candidates) {
-    const file = try fileText(repositoryId, path, ref, maxGuidanceBytes)
+    const file = try fileText(repositoryId, path, ref, maxGuidanceBytes, true)
     if (file === undefined) continue
     read = { found: true, bytes: file.truncated ? maxGuidanceBytes + 1 : new TextEncoder().encode(file.text).length, readable: !file.truncated }
     return { file: { path, ...file } satisfies PolicyCandidate, read }
@@ -390,7 +392,11 @@ function scopeAllows(target: ReviewTarget, current: Observed) {
   return current.projectId === target.projectId && (target.securityOnly ? mayReview(scope) : scope === "Contributor")
 }
 
-export effect function loadContext(target: ReviewTarget, current: Observed) {
+export interface LoadContextOptions {
+  readonly allowClosed?: boolean
+}
+
+export effect function loadContext(target: ReviewTarget, current: Observed, options?: LoadContextOptions) {
   if (!scopeAllows(target, current)) return undefined
   const github = try GitHub
   const base = repositoryPath(target.repositoryId)
@@ -411,7 +417,7 @@ export effect function loadContext(target: ReviewTarget, current: Observed) {
   ]
   if (defaultBranch === undefined) return undefined
   const defaultSha = defaultBranch.commit.sha
-  const fastSkip = pull?.draft === true || issue.user.type === "Bot"
+  const fastSkip = pull?.draft === true || issue.user.type === "Bot" || (options?.allowClosed !== true && issue.state !== "open")
   if (fastSkip) {
     const policyFile = try parsePolicyFile(try fileText(target.repositoryId, configPath, defaultSha, configLimitBytes))
     const config = projectConfig(policyFile, target.consent, target.closureScope)
@@ -420,7 +426,7 @@ export effect function loadContext(target: ReviewTarget, current: Observed) {
     return {
       repository,
       issue,
-      pull,
+      pull: pull === undefined ? undefined : { ...pull, changed_files: emptyComparison.changedFiles },
       revision: try revisionOf(issue, pull),
       itemText,
       contentDigest: try sha256Hex(itemText),

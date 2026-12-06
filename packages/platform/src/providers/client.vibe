@@ -121,13 +121,17 @@ function keyed(gateway: Gateway | undefined) {
   return gateway !== undefined && Redacted.value(gateway.apiKey).trim() !== "" ? gateway : undefined
 }
 
+function normalizedBase(url: string) {
+  return url.replace(/\/+$/u, "")
+}
+
 function endpoints(config: ProvidersConfig): ReadonlyMap<Route, Endpoint> {
   const found = new Map<Route, Endpoint>()
   const orbio = keyed(config.orbio)
   const surplus = keyed(config.surplus)
-  if (orbio !== undefined) found.set("orbio", { url: `${orbio.baseUrl ?? orbioBase}/v1/messages`, apiKey: orbio.apiKey, wire: "messages", gateway: "orbio" })
+  if (orbio !== undefined) found.set("orbio", { url: `${normalizedBase(orbio.baseUrl ?? orbioBase)}/v1/messages`, apiKey: orbio.apiKey, wire: "messages", gateway: "orbio" })
   if (surplus !== undefined) {
-    const base = surplus.baseUrl ?? surplusBase
+    const base = normalizedBase(surplus.baseUrl ?? surplusBase)
     found.set("surplus-anthropic", { url: `${base}/anthropic/v1/messages`, apiKey: surplus.apiKey, wire: "messages", gateway: "surplus" })
     found.set("surplus-openai", { url: `${base}/v1/responses`, apiKey: surplus.apiKey, wire: "responses", gateway: "surplus" })
   }

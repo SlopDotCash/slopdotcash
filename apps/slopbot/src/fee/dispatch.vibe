@@ -49,9 +49,17 @@ effect function projectSettings() {
     settings.set(registered.projectId, storedSettingOf(manifest))
   }
   const gateOnly = try rows(GateOnlyRepoRow, sql`SELECT repository_id, installation_id, account_id, owner, repo, enabled, amount_minor, enabled_since, standing_deposits, updated_at FROM slopbot_gate_only_repositories WHERE enabled = 1`)
+  const accountIds = [...new Set(gateOnly.map((row) => row.account_id))]
+  const subscriptions = new Map(
+    try Effect.forEach(
+      accountIds,
+      (accountId) => Effect.map(accountSubscription(accountId), (subscription) => [accountId, subscription] as const),
+      { concurrency: 4 },
+    ),
+  )
   for (const row of gateOnly) {
-    const subscription = try accountSubscription(row.account_id)
-    if (subscription.known && !subscription.cancelled && subscription.activePlan !== "NoPlan") {
+    const subscription = subscriptions.get(row.account_id)
+    if (subscription !== undefined && subscription.known && !subscription.cancelled && subscription.activePlan !== "NoPlan") {
       settings.set(gateOnlyProjectId(row.repository_id), gateOnlySettingOf(row))
     }
   }

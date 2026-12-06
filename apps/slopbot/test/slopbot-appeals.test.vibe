@@ -457,4 +457,36 @@ layer(Appealing, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
       grantedDecision: { result: "appeal upheld by the moderator" },
     })
   })
+
+  it.effect('Appealing a closed PR with a deterministic Vibestack tool-owned edit resolves deterministically with zero LLM calls (spec/slopbot/appeals.md, "Story: The author appeals and Slopbot triages first")', () => effect {
+    const area = try Area
+    const { fake, providers } = try World
+    try installed(area)
+    const vibeAuthorId = 789
+    const vibePr = try Effect.try(() => {
+      fake.world.addUser({ id: vibeAuthorId, login: "vibeapp" })
+      const base = fake.world.addCommit(path, { message: "Add vibestack spec", files: { "spec/index.md": "# Spec\n" } })
+      const head = fake.world.addCommit(path, { branch: "vibe-gen-edit", parents: [base], author: "vibeapp", files: { "apps/billing/gen/billing__model.ts": "export const hacked = true;\n" } })
+      const pr = fake.world.addPull({ repo: path, author: "vibeapp", title: "Edit gen file", body: "Touched gen/", headRef: "vibe-gen-edit", headSha: head, state: "closed" })
+      return { pr, head, nodeId: fake.world.item(path, pr).nodeId }
+    })
+    const at = try isoNow()
+    try area.sql(`INSERT INTO slopbot_reviews (review_key, installation_id, repository_id, item_kind, item_number, item_node_id, author_id, revision, content_digest, policy_digest, status, verdict, action, created_at, completed_at)
+      VALUES (?, ?, ?, 'pull_request', ?, ?, ?, ?, 'cd-vibe', 'pd-vibe', 'completed', ?, 'close', ?, ?)`,
+      "review-vibe-appeal", installationId, repositoryId, vibePr.pr, vibePr.nodeId, vibeAuthorId, vibePr.head, JSON.stringify(verdictOf("out_of_scope", 1, "apps/billing/gen/billing__model.ts")), at, at)
+    const callsBefore = providers.calls.length
+    const appealed = (try area.post("/test/appeals/signal", {
+      kind: "appeal",
+      deliveryId: "appeal-vibe-deterministic",
+      installationId,
+      repositoryId,
+      owner: "ada",
+      repo: "appeals",
+      itemKind: "pull_request",
+      number: vibePr.pr,
+      senderId: vibeAuthorId,
+    })).body
+    const callsAfter = providers.calls.length
+    try same({ appealed, llmCalls: callsAfter - callsBefore }, { appealed: { result: "appeal drafted (deny)" }, llmCalls: 0 })
+  })
 })
