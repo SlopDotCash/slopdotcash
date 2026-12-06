@@ -323,6 +323,63 @@ describe("direct Quint IR -> Dafny 4.11 proof spine", () => {
     }
   }, 180_000);
 
+  it.concurrent("expands collection type aliases in lemma headers and disambiguates colliding Event parameter destructors", async () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "vibestack-dafny-alias-event-"));
+    try {
+      const specDir = path.join(scratch, "spec");
+      fs.mkdirSync(specDir, { recursive: true });
+      fs.writeFileSync(path.join(specDir, "ledger.md"), [
+        "# Ledger",
+        "",
+        "## Actions",
+        "",
+        "### Record actions with aliased list types and shared transition parameter names",
+        "",
+        "```quint",
+        "type Amount = List[int]",
+        "type SiteAct = SiteOpen | SiteClose",
+        "type RepoAct = RepoRead | RepoWrite",
+        "type State = { values: Amount, steps: int }",
+        "pure val initial: State = { values: List(), steps: 0 }",
+        "pure def doSite(s: State, act: SiteAct, values: Amount): State = { values: values, steps: s.steps + 1 }",
+        "pure def doRepo(s: State, act: RepoAct): State = { ...s, steps: s.steps + 1 }",
+        "pure def alwaysNonNeg(s: State): bool = s.steps >= 0",
+        "pure def lawAliasLength(values: Amount): bool = values.length() >= 0",
+        "```",
+        "",
+      ].join("\n"));
+      fs.writeFileSync(path.join(specDir, "ledger.proof.dfy"), [
+        "lemma lawAliasLength_ensures(values: seq<int>)",
+        "  ensures (lawAliasLength(values) == true)",
+        "{",
+        "}",
+        "",
+      ].join("\n"));
+
+      const { memory, models } = await buildProjectModels(scratch);
+      const units = proofUnits(scratch, [...models.values()], []);
+      const u = units.find((x) => x.unit === "ledger.ts")!;
+      expect(u.backend).toBe("direct-dafny");
+      expect(u.dfy).toContain("lemma lawAliasLength_ensures(values: seq<int>)");
+      expect(u.dfy).toContain("act_doSite: SiteAct");
+      expect(u.dfy).toContain("act_doRepo: RepoAct");
+      const proofText = fs.readFileSync(path.join(specDir, "ledger.proof.dfy"), "utf8");
+      const res = await prove(memory, u, {
+        proof: { file: u.proofFile, text: proofText },
+        lib: LIB_TEXT,
+        axioms: [],
+      });
+      expect(typeof res === "object" && "errors" in res).toBe(true);
+      if (typeof res === "object" && "errors" in res) {
+        expect(res.errors).toEqual([]);
+        expect(res.unproved).toEqual([]);
+        expect(res.total).toBeGreaterThan(0);
+      }
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  }, 180_000);
+
   it.concurrent("mutateSpec distinguishes load-bearing (killed) vs redundant (survived) conjuncts", async () => {
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "vibestack-mutate-test-"));
     try {

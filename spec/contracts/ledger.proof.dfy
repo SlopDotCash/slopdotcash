@@ -139,7 +139,7 @@ lemma PeriodNonnegative(period: int)
   ensures period >= 0
 {
   if period < 0 {
-    assert MathAbs(period) == -period;
+    assert (-period) / 100 >= 0;
   }
 }
 

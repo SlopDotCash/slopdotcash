@@ -97,9 +97,6 @@ lemma DivideExact(total: int, d: int)
   }
   assert q == total;
   assert product >= 0;
-  assert MathAbs(product) == product;
-  assert MathAbs(d) == d;
-  assert JSFloorDiv(product, d) == q;
   assert quotient_points__allocation(product, d) == q;
 }
 
