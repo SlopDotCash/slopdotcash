@@ -47,6 +47,8 @@ type Fields = Readonly<Record<string, unknown>>
 export const workflowFile = "reviewed-historical-points.yml"
 export const workflowPath = `.github/workflows/${workflowFile}`
 const octoberWorkflowPath = ".github/workflows/october-rewards.yml"
+const elizaReviewWorkflowPath = ".github/workflows/eliza-october-replay-review.yml"
+type ReplayCaller = typeof workflowPath | typeof octoberWorkflowPath | typeof elizaReviewWorkflowPath
 const jobName = "publish"
 const replayStep = "Read and verify the complete historical assessment catalog"
 const uploadStep = "Preserve the assessment audit receipt"
@@ -131,7 +133,7 @@ export effect function replayReceipt(data: Uint8Array, sourceCommit: string) {
   return fields as unknown as HistoricalReplayReceipt
 }
 
-effect function repositoryContext(sourceCommit: string, callerWorkflow: typeof workflowPath | typeof octoberWorkflowPath) {
+effect function repositoryContext(sourceCommit: string, callerWorkflow: ReplayCaller) {
   const repository = try environment("GITHUB_REPOSITORY")
   const repositoryId = try environment("GITHUB_REPOSITORY_ID")
   const currentRun = try environment("GITHUB_RUN_ID")
@@ -200,11 +202,17 @@ effect function archiveBytes(path: string, size: number, token: Redacted.Redacte
   }
 }
 
-effect function trustedReplay(reference: ReplayReference, sourceCommit: string, callerWorkflow: typeof workflowPath | typeof octoberWorkflowPath, token: Redacted.Redacted<string>) {
+effect function trustedReplay(reference: ReplayReference, sourceCommit: string, callerWorkflow: ReplayCaller, token: Redacted.Redacted<string>) {
   try require(Redacted.value(token).trim() !== "", "Trusted replay read token unavailable")
-  try evidence(isReplayReference(reference))
-  const context = try repositoryContext(sourceCommit, callerWorkflow)
-  try evidence(reference.runId !== context.currentRun && (try gitLine(["rev-parse", "HEAD"], invalid)) === sourceCommit)
+  try evidence(isReplayReference(reference) && head.test(sourceCommit))
+  const ownerReview = callerWorkflow === elizaReviewWorkflowPath
+  const consumerCommit = ownerReview ? try environment("GITHUB_SHA") : sourceCommit
+  const context = try repositoryContext(consumerCommit, callerWorkflow)
+  try evidence(reference.runId !== context.currentRun && (try gitLine(["rev-parse", "HEAD"], invalid)) === consumerCommit)
+  if (ownerReview) {
+    try evidence((try environment("GITHUB_ACTOR_ID")) === "18633264" && (try environment("GITHUB_TRIGGERING_ACTOR")) === "lalalune" &&
+      (try gitLine(["merge-base", sourceCommit, consumerCommit], invalid)) === sourceCommit)
+  }
   const actions = `/repos/${context.repository}/actions`
   provide github({ token, userAgent: "slop-historical-replay" }) {
     const workflow = try metadata(`${actions}/workflows/${workflowFile}`)
@@ -227,6 +235,14 @@ effect function trustedReplay(reference: ReplayReference, sourceCommit: string, 
 export effect function readTrustedHistoricalReplay(reference: ReplayReference, sourceCommit: string) {
   const token = try Config.withDefault(Config.Redacted("HISTORICAL_REPLAY_ACTIONS_TOKEN"), Redacted.make(""))
   return try trustedReplay(reference, sourceCommit, workflowPath, token)
+}
+
+export effect function readTrustedElizaReviewReplay(reference: ReplayReference, sourceCommit: string) {
+  const token = try Config.withDefault(Config.Redacted("HISTORICAL_REPLAY_ACTIONS_TOKEN"), Redacted.make(""))
+  const receipt = try trustedReplay(reference, sourceCommit, elizaReviewWorkflowPath, token)
+  try evidence(receipt.projectId === "eliza" && receipt.sourceFrom === "2026-09-27T00:00:00.000Z" &&
+    receipt.sourceThrough === "2026-11-01T00:00:00.000Z" && receipt.replay.privateReviewManifest !== undefined)
+  return receipt
 }
 
 export effect function readTrustedSlopOctoberReplay(reference: ReplayReference, sourceCommit: string) {
