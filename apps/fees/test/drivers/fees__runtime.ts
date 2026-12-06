@@ -1,5 +1,6 @@
 // spec/fees/runtime.md, "Signing needs a live mode and owner-verified readiness for the exact wallet"; spec/fees/runtime.md, "Owner readiness and replacement activation are reviewed Worker configuration bound to the exact fee wallet address"
 import { readFileSync } from "node:fs";
+import { base58Encode } from "@repo/platform/chain/solana";
 import { Effect } from "effect";
 import type { Driver, Options } from "../../gen/fees__runtime.conformance.ts";
 import type { Event, Mode, Runtime, Sender, WorkerConfig } from "../../gen/fees__runtime.ts";
@@ -29,12 +30,18 @@ function reviewed(): { readonly vars: Readonly<Record<string, string>>; readonly
 
 const { vars: reviewedVars, budgets: reviewedBudgets } = reviewed();
 
-const digits = "123456789A";
 function evmAddress(id: number): string {
   return `0x${Math.abs(id).toString(16).padStart(40, "0")}`;
 }
 function solanaAddress(id: number): string {
-  return `${id < 0 ? "N" : "S"}${[...String(Math.abs(id))].map((digit) => digits[Number(digit)]).join("")}`.padEnd(32, "z");
+  const bytes = new Uint8Array(32);
+  bytes[0] = id < 0 ? 1 : 2;
+  let remaining = BigInt(Math.abs(Math.trunc(id)));
+  for (let index = 31; index >= 1 && remaining > 0n; index -= 1) {
+    bytes[index] = Number(remaining & 0xffn);
+    remaining >>= 8n;
+  }
+  return base58Encode(bytes);
 }
 
 const addressIds = new Map<string, number>([[unpublished.wallets[0] ?? "", 1], [unpublished.wallets[1] ?? "", 2]]);
