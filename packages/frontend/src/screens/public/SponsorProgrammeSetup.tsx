@@ -62,13 +62,12 @@ export function SponsorProgrammeSetup({
   const asset = sponsorAssetForNetwork(network);
 
   const computeRulesHash = () => {
-    const trimmed = rulesText.trim();
-    if (trimmed === "") {
+    if (rulesText.trim() === "") {
       setValidationError("Paste the rules text first to compute its SHA-256 digest.");
       return;
     }
     setValidationError("");
-    act(hashRulesText(trimmed), (digest) => {
+    act(hashRulesText(rulesText), (digest) => {
       setRulesSha256(digest);
       setNotice("Computed rules SHA-256 digest.");
     });

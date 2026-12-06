@@ -38,7 +38,7 @@ import {
   pendingIntentOf,
   summaryOfRow,
 } from "./store.vibe"
-import { sponsorAssetForNetwork } from "./terms.ts"
+import { SPONSOR_PROGRAMME_TERMS, sponsorAssetForNetwork } from "./terms.ts"
 
 const privateHeaders = { "cache-control": cacheControl(createSponsorProgramme.cache) }
 const publicHeaders = { "cache-control": cacheControl(listSponsorProgrammes.cache) }
@@ -108,8 +108,12 @@ effect function createHandler(actor: Actor) {
   if (!validHttpsUrl(rulesUrl)) throw badRequest("rulesUrl must be a valid HTTPS URL.")
   if (!digestPattern.test(input.rulesSha256)) throw badRequest("rulesSha256 must be a 64-character lowercase hex SHA-256 digest.")
   const termsVersion = input.termsVersion.trim()
-  if (termsVersion.length < 1 || termsVersion.length > 80) throw badRequest("termsVersion must be 1 to 80 characters.")
-  if (!digestPattern.test(input.termsSha256)) throw badRequest("termsSha256 must be a 64-character lowercase hex SHA-256 digest.")
+  if (termsVersion !== SPONSOR_PROGRAMME_TERMS.version) {
+    throw badRequest(`termsVersion must match current sponsor programme terms (${SPONSOR_PROGRAMME_TERMS.version}).`)
+  }
+  if (input.termsSha256 !== SPONSOR_PROGRAMME_TERMS.sha256) {
+    throw badRequest("termsSha256 must match the current sponsor programme terms SHA-256 digest.")
+  }
   const id = input.id !== undefined && input.id.trim() !== "" ? input.id.trim().toLowerCase() : `sp-${(try randomId()).toLowerCase()}`
   if (!slugPattern.test(id)) throw badRequest("id must be 4 to 64 lowercase alphanumeric or hyphen characters.")
   const created = insertProgramme(
@@ -143,10 +147,10 @@ effect function requireSponsorAccess(programmeId: string, actor: Actor, nowMs: n
   if (!slugPattern.test(programmeId)) throw refused(404, "not_found", "Sponsor programme not found.")
   const row = try loadProgrammeRow(programmeId, nowMs)
   if (row === undefined) throw refused(404, "not_found", "Sponsor programme not found.")
+  if (try isProjectOwner(row.project_id, actor.githubId)) {
+    throw refused(403, "sponsor_balance_protected", "The project owner cannot withdraw or modify a sponsor balance.")
+  }
   if (row.sponsor_github_id !== actor.githubId) {
-    if (try isProjectOwner(row.project_id, actor.githubId)) {
-      throw refused(403, "sponsor_balance_protected", "The project owner cannot withdraw or modify a sponsor balance.")
-    }
     throw refused(403, "sponsor_required", "Only the programme sponsor may perform this action.")
   }
   return row
@@ -261,13 +265,11 @@ effect function executeIntentHandler(programmeId: string, intentId: string, acto
   const nowMs = try Clock.currentTimeMillis
   const row = try loadProgrammeRow(programmeId, nowMs)
   if (row === undefined) throw refused(404, "not_found", "Sponsor programme not found.")
-  if (row.sponsor_github_id !== actor.githubId) {
-    if (try isProjectOwner(row.project_id, actor.githubId)) {
-      throw refused(403, "sponsor_balance_protected", "The project owner cannot withdraw or modify a sponsor balance.")
-    }
-    if (!(try (try Roles).has(actor.githubId, "administrator"))) {
-      throw refused(403, "sponsor_required", "Only the programme sponsor or authorized settlement administrator may execute this intent.")
-    }
+  if (try isProjectOwner(row.project_id, actor.githubId)) {
+    throw refused(403, "sponsor_balance_protected", "The project owner cannot withdraw or modify a sponsor balance.")
+  }
+  if (row.sponsor_github_id !== actor.githubId && !(try (try Roles).has(actor.githubId, "administrator"))) {
+    throw refused(403, "sponsor_required", "Only the programme sponsor or authorized settlement administrator may execute this intent.")
   }
   const pending = try pendingIntentOf(row.id)
   if (pending === undefined || pending.id !== intentId) throw refused(404, "intent_not_found", "Pending intent not found.")

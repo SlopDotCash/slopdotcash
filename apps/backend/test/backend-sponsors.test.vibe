@@ -142,6 +142,14 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       json: { ...payload, asset: "USDG", network: "base" },
       headers: { cookie: sponsor.cookie },
     }))
+    const wrongTermsVersionRefused = shown(try area.request("/api/v1/sponsor-programmes", {
+      json: { ...payload, termsVersion: "sponsor-programme-fake-v99" },
+      headers: { cookie: sponsor.cookie },
+    }))
+    const wrongTermsDigestRefused = shown(try area.request("/api/v1/sponsor-programmes", {
+      json: { ...payload, termsSha256: "b".repeat(64) },
+      headers: { cookie: sponsor.cookie },
+    }))
     const signedOutCreate = shown(try area.request("/api/v1/sponsor-programmes", { json: payload }))
     const ownerCreate = shown(try area.request("/api/v1/sponsor-programmes", { json: payload, headers: { cookie: owner.cookie } }))
     const crossOriginCreate = shown(try area.request("/api/v1/sponsor-programmes", { json: payload, headers: { cookie: sponsor.cookie }, origin: "https://evil.example" }))
@@ -256,6 +264,12 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       headers: { cookie: sponsor.cookie },
     })
     const refundIntentId = String((fields(refundIntentAns).intent as Body).id)
+    try area.sql("UPDATE projects SET manifest = json_set(manifest, '$.steward.github.actorId', ?) WHERE id = ?", sponsor.githubId, "proj-alpha")
+    const sponsorBecameOwnerExecRefused = shown(try area.request(`/api/v1/sponsor-programmes/acme-alpha-q1/intents/${refundIntentId}/execute`, {
+      json: {},
+      headers: { cookie: sponsor.cookie },
+    }))
+    try area.sql("UPDATE projects SET manifest = json_set(manifest, '$.steward.github.actorId', ?) WHERE id = ?", owner.githubId, "proj-alpha")
     const refundExecAns = try area.request(`/api/v1/sponsor-programmes/acme-alpha-q1/intents/${refundIntentId}/execute`, {
       json: {},
       headers: { cookie: sponsor.cookie },
@@ -269,6 +283,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
     try same({
       canonicalTermsDigestMatches,
       wrongAssetRefused: wrongAssetRefused[0],
+      wrongTermsVersionRefused: wrongTermsVersionRefused[0],
+      wrongTermsDigestRefused: wrongTermsDigestRefused[0],
       signedOutCreate: signedOutCreate[0],
       ownerCreate,
       crossOriginCreate: crossOriginCreate[0],
@@ -293,6 +309,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       cancelledStatus: (fields(cancelledAns).intent as Body).status,
       ownerExecRefused,
       bystanderExecRefused,
+      sponsorBecameOwnerExecRefused,
       reallocExecStatus: reallocExecAns.status,
       refundExecStatus: refundExecAns.status,
       listedCount: (fields(listed).programmes as ReadonlyArray<unknown>).length,
@@ -308,6 +325,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
     }, {
       canonicalTermsDigestMatches: true,
       wrongAssetRefused: 400,
+      wrongTermsVersionRefused: 400,
+      wrongTermsDigestRefused: 400,
       signedOutCreate: 401,
       ownerCreate: [403, "sponsor_cannot_own_project"],
       crossOriginCreate: 403,
@@ -332,6 +351,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       cancelledStatus: "cancelled",
       ownerExecRefused: [403, "sponsor_balance_protected"],
       bystanderExecRefused: [403, "sponsor_required"],
+      sponsorBecameOwnerExecRefused: [403, "sponsor_balance_protected"],
       reallocExecStatus: 200,
       refundExecStatus: 200,
       listedCount: 1,
