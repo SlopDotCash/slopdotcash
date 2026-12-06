@@ -150,12 +150,38 @@ pure def lawSubtractionAtMost(a: Amount, b: Amount): bool =
     compareAmounts(subtractAmounts(a, b), a) <= 0
 ```
 
+### The ordinary payout fee rate is one named number of basis points that every fee reads
+
+Slop's fee on an ordinary award from a project pool is
+`payoutFeeBasisPoints`, 200 basis points of the gross, and the owner's
+withdrawal of unused free funds pays `withdrawalFeeBasisPoints`, the same
+rate. A monthly pool without a vault records `unvaultedPoolFeeBasisPoints`,
+100, and an external-prize share `externalPrizeFeeBasisPoints`, 1,000. The
+ordinary fee divides the gross by `ordinaryFeeDivisor`, 10,000 basis points
+over the payout rate, rounded up, so it is the smallest whole base unit at or
+above the gross times the rate. These names are the one source of each rate:
+the settlement kernels, the backend's registry checks, the frontend's
+proposal and projections and the published receipt record read them and cite
+this rule. A committed award keeps the fee stored with it.
+
+```quint
+pure val basisPointsScale = 10000
+pure val payoutFeeBasisPoints = 200
+pure val withdrawalFeeBasisPoints = payoutFeeBasisPoints
+pure val unvaultedPoolFeeBasisPoints = 100
+pure val externalPrizeFeeBasisPoints = 1000
+pure val ordinaryFeeDivisor = basisPointsScale / payoutFeeBasisPoints
+pure def lawOrdinaryFeeIsThePayoutRate(scalarGross: int): bool = scalarGross > 0 implies
+  (ordinaryFee(scalarGross) - 1) * basisPointsScale < scalarGross * payoutFeeBasisPoints
+    and scalarGross * payoutFeeBasisPoints <= ordinaryFee(scalarGross) * basisPointsScale
+```
+
 ### Ordinary fees round upward and private splits require exact division
 
 Scalar compatibility helpers retain existing safe-integer callers. Full-width fee and allocation operations below use limb arithmetic. A one-unit ordinary award has zero net. A private 75/25 award requires exact quarter division and never adds the ordinary fee.
 
 ```quint
-pure def ordinaryFee(scalarGross: int): int = if (scalarGross <= 0) 0 else scalarGross / 50 + (if (scalarGross % 50 == 0) 0 else 1)
+pure def ordinaryFee(scalarGross: int): int = if (scalarGross <= 0) 0 else scalarGross / ordinaryFeeDivisor + (if (scalarGross % ordinaryFeeDivisor == 0) 0 else 1)
 pure def ordinaryNet(scalarGross: int): int = scalarGross - ordinaryFee(scalarGross)
 pure def privateResearcher(scalarGross: int): int = if (scalarGross >= 0 and scalarGross % 4 == 0) scalarGross / 4 * 3 else 0
 pure def privateSponsor(scalarGross: int): int = if (scalarGross >= 0 and scalarGross % 4 == 0) scalarGross / 4 else 0
@@ -281,7 +307,7 @@ pure def lawDivisionRemainder(a: Amount, b: Amount): bool =
 
 ```quint
 pure def ordinaryFeeAmount(gross: Amount): Amount =
-  val divided = divideAmounts(gross, List(50))
+  val divided = divideAmounts(gross, List(ordinaryFeeDivisor))
   if (positiveAmount(divided.remainder)) addAmounts(divided.quotient, List(1)) else divided.quotient
 pure def ordinaryNetAmount(gross: Amount): Amount = subtractAmounts(gross, ordinaryFeeAmount(gross))
 pure def privateSplitPossible(gross: Amount): bool = validAmount(gross) and equalAmounts(divideAmounts(gross, List(4)).remainder, zero)
@@ -314,12 +340,12 @@ the award's fee terms and accepts the floor fee is an owner decision still
 pending.
 
 ```quint
-pure def legacyFloorFeeAmount(gross: Amount): Amount = divideAmounts(gross, List(50)).quotient
+pure def legacyFloorFeeAmount(gross: Amount): Amount = divideAmounts(gross, List(ordinaryFeeDivisor)).quotient
 pure def ordinaryFeeEvidenceMatches(gross: Amount, fee: Amount, legacyTerms: bool): bool =
   validAmount(gross) and validAmount(fee) and
     (equalAmounts(fee, ordinaryFeeAmount(gross)) or (legacyTerms and equalAmounts(fee, legacyFloorFeeAmount(gross))))
 pure def lawLegacyFloorOneBelow(a: Amount): bool = validAmount(a) implies
-  equalAmounts(ordinaryFeeAmount(a), if (positiveAmount(divideAmounts(a, List(50)).remainder))
+  equalAmounts(ordinaryFeeAmount(a), if (positiveAmount(divideAmounts(a, List(ordinaryFeeDivisor)).remainder))
     addAmounts(legacyFloorFeeAmount(a), List(1)) else legacyFloorFeeAmount(a))
 ```
 

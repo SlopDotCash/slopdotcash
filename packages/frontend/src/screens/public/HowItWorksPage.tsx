@@ -1,13 +1,13 @@
-// spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"; spec/frontend/projections.md, "Payment states keep award, funding and settlement apart"; spec/frontend/vaultLocks.md, "A lock covers its count of months from the vault's current month, and an unreserved month is releasable from 00:00 UTC on the 4th of the second month after it"; spec/settlement/maintainerShare.md, "The share is a floor of the monthly amount and is split by decisions with ties to the lower account"; spec/backend/submissionFeeTerms.md, "The submission fee terms are published constants that change only by a reviewed change"; spec/security/reportDeposit.md, "A paid deposit is sent back on a first response and kept only after a keeping close stood seven days"
+// spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"; spec/frontend/projections.md, "Payment states keep award, funding and settlement apart"; spec/frontend/vaultLocks.md, "A lock covers its count of months from the vault's current month, and an unreserved month is releasable from 00:00 UTC on the 4th of the second month after it"; spec/settlement/maintainerShare.md, "The share is a floor of the monthly amount and is split by decisions with ties to the lower account"; spec/backend/submissionFeeTerms.md, "The submission fee terms are published constants that change only by a reviewed change"; spec/security/reportDeposit.md, "A paid deposit is sent back on a first response and kept only after a keeping close stood seven days"; spec/settlement/money.md, "The ordinary payout fee rate is one named number of basis points that every fee reads"
 import { defaultMinor, keepFeeLabel, keptAfterClosedDays, refundUndecidedDays, stableDecimals } from "@repo/backend/client";
 import { REPORT_DEPOSIT_KEPT_AFTER_CLOSED_DAYS, REPORT_DEPOSIT_REFUND_SILENT_DAYS, REPORT_DEPOSIT_SWITCHED_ON, REPORT_DEPOSIT_USD_MINOR } from "@repo/security/client";
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
-import { PAYOUT_FEE_BASIS_POINTS } from "@repo/settlement/kernels/networks";
 import { cn, ExternalLink, PageHeader, shell } from "@repo/ui";
 import { Ban, BookOpen, CalendarCheck, CircleSlash, FolderPlus, GitPullRequest, HandCoins, ListChecks, type LucideIcon, Search, ShieldCheck, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
 import { wantedLabelName } from "../../../gen/backend__mergeActivity.ts";
 import { maxShareBasisPoints } from "../../../gen/settlement__maintainerShare.ts";
+import { payoutFeeBasisPoints } from "../../../gen/settlement__money.ts";
 import {
   STANDING_DEPOSIT_OPEN_CAP,
   STANDING_DEPOSIT_STRIKE_WINDOW_DAYS,
@@ -230,7 +230,7 @@ export function HowItWorksPage() {
             </Answer>
             <Answer question="What is a Point worth?">
               <p>
-                No fixed amount. Your share of a month is the funded pool times your Points divided by all Points on that project in that UTC month, so it moves as more work is merged and scored until the month locks, 72 hours after it ends. The {PAYOUT_FEE_BASIS_POINTS / 100}% fee comes off the share. A pool paid in a project&apos;s own token pays in that token; Slop does not convert it or give it a dollar value.
+                No fixed amount. Your share of a month is the funded pool times your Points divided by all Points on that project in that UTC month, so it moves as more work is merged and scored until the month locks, 72 hours after it ends. The {payoutFeeBasisPoints / 100}% fee comes off the share. A pool paid in a project&apos;s own token pays in that token; Slop does not convert it or give it a dollar value.
               </p>
             </Answer>
             <Answer question="Who decides how big my work is?">

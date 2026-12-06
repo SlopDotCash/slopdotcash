@@ -1,8 +1,8 @@
-// spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"
-import { PAYOUT_FEE_BASIS_POINTS } from "@repo/settlement/kernels/networks";
+// spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/settlement/money.md, "The ordinary payout fee rate is one named number of basis points that every fee reads"
 import { Checkbox, Label, Status } from "@repo/ui";
 import { ListChecks, type LucideIcon, Shield, Wallet } from "lucide-react";
 import { honorSystemEditable } from "../../../../gen/frontend__presentation.ts";
+import { payoutFeeBasisPoints } from "../../../../gen/settlement__money.ts";
 import { type FundingChoice, monthlyPoolValue } from "../../../flows/projects/proposal.ts";
 import { ChoiceField, TextField } from "../fields/ProjectFields.tsx";
 import { RewardAssetFields } from "../fields/RewardAssetFields.tsx";
@@ -85,7 +85,7 @@ export function FundingFields({ choice, onChange, error, networkFixed, compact =
               </p>
             </div>
           ) : null}
-          {compact ? null : <p className="text-sm text-muted-foreground">{PAYOUT_FEE_BASIS_POINTS / 100}% fee</p>}
+          {compact ? null : <p className="text-sm text-muted-foreground">{payoutFeeBasisPoints / 100}% fee</p>}
         </>
       )}
     </div>

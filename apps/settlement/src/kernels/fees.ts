@@ -1,5 +1,6 @@
 //@ backend dafny
-// spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/settlement/money.md, "Full-width ordinary and private fee calculations conserve every base unit"; spec/settlement/money.md, "Contract amounts stay inside the unsigned integer range of their network"
+// spec/settlement/money.md, "The ordinary payout fee rate is one named number of basis points that every fee reads"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/settlement/money.md, "Full-width ordinary and private fee calculations conserve every base unit"; spec/settlement/money.md, "Contract amounts stay inside the unsigned integer range of their network"
+import { ordinaryFeeDivisor } from "../../gen/settlement__money.ts";
 
 /** @throws {never} */
 //@ pure
@@ -7,8 +8,8 @@ export function ordinaryFeeBase(gross: bigint): bigint {
   //@ ensures \result >= 0
   //@ ensures gross <= 0 ==> \result === 0
   //@ ensures gross > 0 ==> \result <= gross
-  //@ ensures gross > 0 ==> (\result - 1) * 50 < gross && gross <= \result * 50
-  return gross > 0n ? (gross + 49n) / 50n : 0n;
+  //@ ensures gross > 0 ==> (\result - 1) * ordinaryFeeDivisor < gross && gross <= \result * ordinaryFeeDivisor
+  return gross > 0n ? (gross + BigInt(ordinaryFeeDivisor) - 1n) / BigInt(ordinaryFeeDivisor) : 0n;
 }
 
 /** @throws {never} */
@@ -21,7 +22,7 @@ export function ordinaryNetBase(gross: bigint): bigint {
 
 /** @throws {never} */
 //@ pure
-export function privateSplitPossible(gross: bigint): boolean {
+export function privateSplitPossibleBase(gross: bigint): boolean {
   //@ ensures \result <==> gross > 0 && gross % 4 === 0
   return gross > 0n && gross % 4n === 0n;
 }
