@@ -329,8 +329,9 @@ function CurrentPool({ runtime, project, manifest, pool, onVaultRegistered }: { 
   const nowMs = useNow();
   const read = useShownRead(pool, "all");
   const shown = projectOf(manifest);
-  const facts = shown !== undefined && read.status === "Current" ? projectFunding({ project: shown, read: { status: read.status, vaults: read.value?.get(shown.id) }, networkPays, nowMs }).facts : undefined;
-  return <EscrowFunding runtime={runtime} project={project} pool={facts} onVaultRegistered={onVaultRegistered} />;
+  const vaults = read.value?.get(project.id);
+  const facts = shown !== undefined && read.status === "Current" ? projectFunding({ project: shown, read: { status: read.status, vaults }, networkPays, nowMs }).facts : undefined;
+  return <EscrowFunding runtime={runtime} project={project} pool={facts} vaults={vaults} reloadPool={read.onRetry} onVaultRegistered={onVaultRegistered} />;
 }
 
 function ProjectEditor(props: EditorProps) {

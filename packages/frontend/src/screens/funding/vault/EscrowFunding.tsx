@@ -37,7 +37,7 @@ export type EscrowFundingProps = {
   pool?: PoolFacts;
   /** The project's vaults in the cached finalized pool-funding read, whose month locks the lock card and the withdrawal review use. */
   vaults?: ReadonlyArray<FundingVault>;
-  /** Reads pool funding again, after a month lock or release is included. */
+  /** Reads pool funding again after a vault action changes its funds or locks. */
   reloadPool?: () => void;
   /** Reads the project again once vault setup registered its vault, with the server's notice. */
   onVaultRegistered?: (notice: string | undefined) => void;
@@ -171,7 +171,7 @@ export function EscrowFunding({ runtime, project, listing, pool, vaults, reloadP
   const githubId = shown?.view.status === "signedIn" ? shown.view.session.githubId : "";
   const loginHref = shown ? loginHrefFor(shown, address) : "";
   const refresh = () => reloadTotalsOf(totals, project.id);
-  const locked = () => {
+  const refreshOwnerFunding = () => {
     refresh();
     reloadPool?.();
   };
@@ -241,8 +241,8 @@ export function EscrowFunding({ runtime, project, listing, pool, vaults, reloadP
                   pool={pool}
                   row={vaults?.find((vault) => vault.network === deployment.network && sameVault(deployment.network, vault.vault, deployment.vault))}
                   totals={shownTotals}
-                  onFinalized={refresh}
-                  onLocked={locked}
+                  onFinalized={refreshOwnerFunding}
+                  onLocked={refreshOwnerFunding}
                 />
               ))}
         </>
