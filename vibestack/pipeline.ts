@@ -2434,10 +2434,11 @@ export async function main(argv = process.argv.slice(2)) {
       const job = hosted ? process.env.GITHUB_JOB : undefined;
       const fixture = job === "vibestack-fixture-selftests";
       const preparing = process.env.npm_lifecycle_event === "prepare";
+      const skipPrepare = preparing && hosted && process.env.VIBESTACK_SKIP_PREPARE === "1";
       const precomputeInstall = preparing && job === "vibestack-precompute-simulations" && process.env.npm_command === "install"
         && process.env.GITHUB_WORKSPACE === root
         && process.env.GITHUB_WORKFLOW_REF?.startsWith(`${process.env.GITHUB_REPOSITORY}/.github/workflows/ci.yml@`);
-      const prerequisites = precomputeInstall ? [] : installTasks.filter((task) => !fixture || task.endsWith("#build"));
+      const prerequisites = precomputeInstall || skipPrepare ? [] : installTasks.filter((task) => !fixture || task.endsWith("#build"));
       if (prerequisites.length) {
         const code = await runTasks(root, prerequisites);
         if (code !== 0) { process.exitCode = code ?? 1; return; }
@@ -2446,7 +2447,7 @@ export async function main(argv = process.argv.slice(2)) {
       const nightlyCheck = preparing && hosted && process.env.npm_command === "install"
         && process.env.GITHUB_JOB === "vibestack-nightly-check" && process.env.GITHUB_WORKSPACE === root
         && process.env.GITHUB_WORKFLOW_REF?.startsWith(`${process.env.GITHUB_REPOSITORY}/.github/workflows/fuzz.yml@`);
-      if (fixture || precomputeInstall || packingTools || nightlyCheck) return;
+      if (fixture || precomputeInstall || skipPrepare || packingTools || nightlyCheck) return;
       const genTarget = !fs.existsSync(path.join(root, "spec")) && fs.existsSync(path.join(root, "template", "spec")) ? ["template"] : [];
       [command, ...args] = hosted ? ["tasks", "//#gen"] : ["gen", "--if-valid", ...genTarget];
     }
@@ -2528,7 +2529,7 @@ export async function main(argv = process.argv.slice(2)) {
     } else if (command === "upgrade") {
       const upgradeOpts = parseUpgradeArgs(args);
       const summary = await upgradeProject(root, upgradeOpts);
-      console.log(formatUpgradeResult(summary));
+      if (!summary.handedOff) console.log(formatUpgradeResult(summary));
       if (summary.doctor && !summary.doctor.ok) process.exitCode = 1;
     } else if (command === "doctor" && args.every((arg) => arg === "--install-dafny" || arg === "--install" || arg === "--json") && !(args.includes("--install") && args.includes("--install-dafny"))) {
       const report = await doctor(root, { install: args.includes("--install") ? "all" : args.includes("--install-dafny") ? "dafny" : "none" });

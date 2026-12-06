@@ -73,3 +73,7 @@ it('rejects a repository alias that traverses with a dot segment (spec/backend/p
     expect(definitionProblem(projectWithAlias(alias), {})).toMatch(/invalid/);
   }
 });
+
+it('rejects an empty-string field in project.security (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")', () => {
+  expect(definitionProblem({ ...projectWithAlias(undefined), security: { "": true } }, {})).toMatch(/project\.security has unexpected or missing fields/);
+});
