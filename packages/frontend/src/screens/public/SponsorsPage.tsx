@@ -14,7 +14,7 @@ import { type ListedProject, onSponsors, type Shown, sponsorPoolLine } from "../
 import type { MergeLine } from "../home/ProjectCards.tsx";
 import { FundingStatus } from "./FundingStatus.tsx";
 import type { NetworkPays } from "./funding.ts";
-import { type LiveFootprint, WhoBuilds, whoBuildsDateLabel, type WhoBuildsSnapshot } from "./WhoBuilds.tsx";
+import { type LiveFootprint, WhoBuilds, type WhoBuildsSnapshot } from "./WhoBuilds.tsx";
 
 export interface SponsorsReads {
   readonly projects: Shown<ReadonlyArray<ListedProject>>;
@@ -133,11 +133,9 @@ export function SponsorsView({ projects, mergeLine, networkPays, whoBuilds, live
         </section>
       </Disclosure>
       {whoBuilds === undefined ? null : (
-        <Disclosure summary={`Audience report · ${whoBuildsDateLabel(whoBuilds.generatedAt)}`} className={details}>
-          <div data-ui-reveal="" className="pt-2">
-            <WhoBuilds snapshot={whoBuilds} live={live} branch={branch} />
-          </div>
-        </Disclosure>
+        <section className={panel}>
+          <WhoBuilds snapshot={whoBuilds} live={live} branch={branch} />
+        </section>
       )}
       <section className={panel}>
         <h2 className={panelTitle}>Public records</h2>

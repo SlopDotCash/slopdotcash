@@ -35,7 +35,7 @@ found.`. Both are decided before anything else is read.
 import listing as L from "../backend/listing"
 import projections as F from "../frontend/projections"
 type HttpMethod = GetMethod | HeadMethod | OtherMethod
-type ArtifactRouteKind = DiscoveryRoute | TermsRoute | SkillArtifactRoute | NotArtifactRoute
+type ArtifactRouteKind = DiscoveryRoute | AgentSkillsIndexRoute | TermsRoute | SkillArtifactRoute | NotArtifactRoute
 type ClearanceRead = ClearanceCleared | ClearanceUnverified | ClearanceRefused
 type Answer = Served | GoneRestricted | ProjectNotFound | SkillsNotPublished | NoUsableClearance
   | ArtifactNotFound | RetryLater | PassThrough
@@ -101,7 +101,7 @@ this asymmetry is the legacy behaviour, kept on purpose.
 pure def artifactAnswer(route: ArtifactRouteKind, known: ArtifactFacts): Answer =
   if (route == NotArtifactRoute) PassThrough
   else if (known.readFailed) RetryLater
-  else if (route == DiscoveryRoute) Served
+  else if (route == DiscoveryRoute or route == AgentSkillsIndexRoute) Served
   else if (projectGate(known) != Served) projectGate(known)
   else if (route == TermsRoute) Served
   else if (not(known.skillFields)) SkillsNotPublished
@@ -224,12 +224,63 @@ pure def lawRecentCountAtCapPauses(cap: int, now: int, counts: List[IC::StoredCo
 pure def lawOutOfRotationPauses(cap: int): bool =
   intakeListingOf(true, cap, true, BR::startsAtHours, List(), false, 0, List({ read: true, waiting: 50, lastMergedAt: 0, observedAt: BR::startsAtHours })) == IntakePaused
 pure def lawListingGatesServeByDirectLink(known: ArtifactFacts, route: ArtifactRouteKind): bool =
-  route != DiscoveryRoute implies
+  (route != DiscoveryRoute and route != AgentSkillsIndexRoute) implies
     artifactAnswer(route, { ...known, monthListing: NotListedThisMonth, intake: IntakePaused })
       == artifactAnswer(route, { ...known, monthListing: ListedThisMonth, intake: IntakeOpen })
 pure def lawDiscoveryIsInstallerGateListedAndOpen(view: F::ProjectView, listing: MonthListing, intake: IntakeListing): bool =
   discoverable({ ...factsOfView(view), monthListing: listing, intake: intake })
     iff (F::installable(view) and listing == ListedThisMonth and intake != IntakePaused)
+```
+
+### The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state
+
+At request time, `GET` and `HEAD` for `/.well-known/agent-skills/index.json`
+start from the build's static discovery index (preserving the three global
+skills `slop`, `slop-contributor` and `slop-maintainer` first in their fixed
+order with their exact digests) and append one `skill-md` entry per
+discoverable, cleared project a contributor can be paid on, rendered against
+the build's verified contributor template so its `url`
+(`https://slop.cash/projects/<id>/SKILL.md`) and `digest` match the served
+skill bytes. Each project entry carries its project metadata and its current
+pool state: `FundedPool` (`funded`) only when the monthly pool is vault-funded
+this month under `F::poolDisplay`, `FundingUnverifiedPool` (`funding-unverified`)
+when a positive monthly pool's funding read could not be verified,
+`ExternalPrizePool` (`external-prize`) for an external-prize-share reward, and
+`SecurityBountyOnlyPool` (`security-bounty-only`) when an open security program
+is the only paid path. Pure points-only projects (`PointsOnlyPool`) are left
+out so the index lists every project a contributor can be paid on, and funded
+monthly pools rank first so an agent reading the index can prefer paid work.
+An honor-system promise never marks a project `FundedPool`, and restricted,
+retired, paused, unpublished, uncleared, unfunded, intake-capped or
+out-of-rotation projects never enter the index.
+
+```quint
+import money as M from "../settlement/money"
+type IndexPoolState = FundedPool | FundingUnverifiedPool | ExternalPrizePool | SecurityBountyOnlyPool | PointsOnlyPool
+pure def indexPoolState(pool: F::PoolFacts, securityOpen: bool, externalPrize: bool): IndexPoolState =
+  if (pool.monthlyPool and F::poolDisplay(pool) == F::PoolFunded) FundedPool
+  else if (pool.monthlyPool and pool.read != F::PoolCurrent and M::positiveAmount(pool.amount)) FundingUnverifiedPool
+  else if (externalPrize) ExternalPrizePool
+  else if (securityOpen) SecurityBountyOnlyPool
+  else PointsOnlyPool
+pure def poolStateRank(poolState: IndexPoolState): int =
+  if (poolState == FundedPool) 0
+  else if (poolState == FundingUnverifiedPool) 1
+  else if (poolState == ExternalPrizePool) 2
+  else if (poolState == SecurityBountyOnlyPool) 3
+  else 4
+pure def inAgentSkillsIndex(known: ArtifactFacts, poolState: IndexPoolState): bool =
+  discoverable(known) and poolState != PointsOnlyPool
+pure def lawUnpaidPointsOnlyLeftOutOfAgentSkillsIndex(known: ArtifactFacts): bool =
+  not(inAgentSkillsIndex(known, PointsOnlyPool))
+pure def lawFundedPoolRanksFirst(poolState: IndexPoolState): bool =
+  poolState != FundedPool implies poolStateRank(FundedPool) < poolStateRank(poolState)
+pure def lawAgentSkillsIndexRequiresDiscoverable(known: ArtifactFacts, poolState: IndexPoolState): bool =
+  inAgentSkillsIndex(known, poolState) implies discoverable(known)
+pure def lawUnfundedMonthlyPoolNeverClaimedFunded(pool: F::PoolFacts, securityOpen: bool, externalPrize: bool): bool =
+  indexPoolState(pool, securityOpen, externalPrize) == FundedPool implies
+    pool.monthlyPool and F::poolDisplay(pool) == F::PoolFunded
+pure val poolValues = F::poolValues
 ```
 
 ### Every artifact response is uncached, cross-origin readable, framed nowhere and has no body on HEAD
@@ -469,7 +520,7 @@ pure def lawEachAliasFollowsItsCopyAndMetadataComesLast(sources: List[GlobalSour
 Each skill's line in `/llms.txt` names its source revision as the full build
 commit followed by `(committed)` when its bytes equal the commit's
 `skills/<name>/SKILL.md`, else `(working-tree)`; `llms.txt` also links the
-discovery index and the skill manifest. `/skill-manifest.json` is
+discovery index, the cleared-projects discovery list and the skill manifest. `/skill-manifest.json` is
 `{ schemaVersion: "1", name: null, repository: "SlopDotCash/slopdotcash",
 revision: <commit>, revisionStatus, skills, generatedAt }`, where `skills`
 lists the three in order as `{ name, source: skills/<name>/SKILL.md, url,
@@ -676,7 +727,7 @@ pure def lawSitemapListsListedProjectsAndPublishedCycles(sitemapProjects: List[S
   and listedRoutes.every(r => (r.kind == A::Project) implies sitemapProjects.some(x => F::listed(x.view) and x.slug == r.projectId))
 pure def lawSitemapHasNoPrivateRoute(sitemapProjects: List[SitemapProject], publishedCycles: List[PublishedCycle]): bool =
   sitemapRoutes(sitemapProjects, publishedCycles).every(r => sitemapIndexable(r))
-pure val routeValues = Set(DiscoveryRoute, TermsRoute, SkillArtifactRoute, NotArtifactRoute)
+pure val routeValues = Set(DiscoveryRoute, AgentSkillsIndexRoute, TermsRoute, SkillArtifactRoute, NotArtifactRoute)
 pure val sitemapProjectsValues = Set(List(), List({ slug: "eliza", view: openProjectView },
   { slug: "old", view: { ...openProjectView, retired: true } }, { slug: "quiet", view: { ...openProjectView, paused: true } }))
 pure val publishedCyclesValues = Set(List(), List({ projectId: "eliza", cycleId: "2026-11" }, { projectId: "eliza", cycleId: "2026-10" }))

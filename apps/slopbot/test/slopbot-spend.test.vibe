@@ -171,7 +171,7 @@ layer(Spend, { excludeTestServices: true, timeout: "480 seconds" })((it) => {
       private: false,
     })
   }, { timeout: 300_000 })
-  it.effect('A failure served by a later step, a repeat within six hours and an unsettled call send no mail, a Surplus spending denial is mailed even when a later run of its job was served, and one run sends at most one email (spec/slopbot/spendAlerts.md, "A failed call notice is sent only after its route settled, and a served or repeated failure is suppressed"; spec/slopbot/spendAlerts.md, "A failed call notice is claimed before it is sent"; spec/slopbot/spendAlerts.md, "One claim per run, in order, and an ambiguous send is never resent")', () => effect {
+  it.effect('A failure served by a later step, a repeat within six hours (same provider and failure kind, any model or failure text) and an unsettled call send no mail, a Surplus spending denial is mailed even when a later run of its job was served, and one run sends at most one email (spec/slopbot/spendAlerts.md, "A failed call notice is sent only after its route settled, and a served or repeated failure is suppressed"; spec/slopbot/spendAlerts.md, "A failed call notice is claimed before it is sent"; spec/slopbot/spendAlerts.md, "One claim per run, in order, and an ambiguous send is never resent")', () => effect {
     const area = try Area
     const start = Date.parse("2101-06-01T00:00:00.000Z")
     const second = (offset: number) => start + offset * 1000
@@ -228,23 +228,22 @@ layer(Spend, { excludeTestServices: true, timeout: "480 seconds" })((it) => {
       unsettled: [done, []],
       servedRun: [done, []],
       oneEmail: [done, 1],
-      repeatRun: [done, 2],
-      deniedRun: [done, 3],
-      laterRun: [done, 3],
+      repeatRun: [done, 1],
+      deniedRun: [done, 2],
+      laterRun: [done, 2],
       emails: [
         ["/v1/slopbot-failure", { callId: idOf("notice-repeat-1", 1), model: "gpt-6.1-sol", kind: "request-failed", occurredAt: try isoAt(second(200)), failure: "provider returned HTTP 503" }],
-        ["/v1/slopbot-failure", { callId: idOf("notice-other", 1), model: "gpt-6.1-sol", kind: "request-failed", occurredAt: try isoAt(second(220)), failure: "provider returned HTTP 429" }],
         ["/v1/slopbot-failure", { callId: idOf("notice-denied", 1), model: "gpt-6.1-sol", kind: "budget-exhausted", occurredAt: try isoAt(second(500)), failure: "provider budget exhausted" }],
       ],
       suppressions: [
         { call_id: idOf("notice-fallback", 1), reason: "served-by-fallback" },
         { call_id: idOf("notice-fallback", 2), reason: "served-by-fallback" },
         { call_id: idOf("notice-repeat-2", 1), reason: "repeat-within-6h" },
+        { call_id: idOf("notice-other", 1), reason: "repeat-within-6h" },
         { call_id: idOf("notice-denied", 3), reason: "served-by-fallback" },
       ],
       receipts: [
         { call_id: idOf("notice-repeat-1", 1), outcome: "accepted", recorded_at: try isoAt(second(400)) },
-        { call_id: idOf("notice-other", 1), outcome: "accepted", recorded_at: try isoAt(second(401)) },
         { call_id: idOf("notice-denied", 1), outcome: "accepted", recorded_at: try isoAt(second(700)) },
       ],
       unclaimed: [{ n: 0 }],

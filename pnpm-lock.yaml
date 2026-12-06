@@ -893,6 +893,9 @@ importers:
 
   packages/cli:
     devDependencies:
+      '@repo/platform':
+        specifier: workspace:*
+        version: link:../platform
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.6

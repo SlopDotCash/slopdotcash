@@ -1,12 +1,12 @@
 // spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/backend/accounts.md, "Public reads show only public open members and never publish anything"; spec/backend/xConnection.md, "The verified X ID is reserved forever to the first GitHub identity that links it"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"
 import { type PublicMember, type WalletClaimView, type XProfile, actorWalletClaim, pointsMe, xProfile } from "@repo/backend/client"
 import { millisOf } from "@repo/platform/clock"
-import type { MonthlyCut, PublicVaultPayment } from "@repo/settlement/client"
+import type { PublicVaultPayment } from "@repo/settlement/client"
 import { Machine as ReadMachine } from "../../../gen/frontend__requests.effect.vibe"
 import type { PageRuntime } from "../../app/runtime.vibe"
 import { call } from "../../platform/api.vibe"
 import { Deployment } from "../../platform/config.vibe"
-import { monthlyCutReads, vaultPaymentReads } from "../../reads/payments.vibe"
+import { type MonthCuts, monthlyCutReads, vaultPaymentReads } from "../../reads/payments.vibe"
 import { type MemberLookup, memberLimitBytes, memberReads, peopleReads, pointsJournalReads, profileReads } from "../../reads/points.vibe"
 import { Registry } from "../../reads/registry.vibe"
 import { type Resource, Unreadable, resource } from "../../reads/resource.vibe"
@@ -90,7 +90,7 @@ export service ContributorReads {
   readonly x: ShownRead<XProfile | null>
   readonly wallet: ShownRead<CurrentWallet | null>
   readonly vault: ShownRead<ReadonlyArray<PublicVaultPayment>>
-  readonly cuts: ShownRead<ReadonlyArray<MonthlyCut>>
+  readonly cuts: ShownRead<MonthCuts>
 }
 
 const readsLayer = Layer.effect(ContributorReads, effect {

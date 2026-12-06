@@ -17,7 +17,7 @@ schema ChoiceRow { readonly shown: number }
 export effect function earningsBoardLogins() {
   const found = try rows(NamedRow, sql`SELECT n.github_user_id, m.login, m.public, CASE WHEN m.closed_at IS NULL THEN 0 ELSE 1 END AS closed
     FROM earnings_board_names n JOIN points_members m ON m.github_id = n.github_user_id
-    WHERE n.shown = 1 ORDER BY m.login LIMIT ${boardNameBound + 1}`)
+    WHERE n.shown = 1 AND m.public = 1 AND m.closed_at IS NULL ORDER BY m.login LIMIT ${boardNameBound + 1}`)
   const named = boardNames(
     found.map((row) => ({ actor: Number(row.github_user_id), shown: true })),
     found.map((row) => ({ actor: Number(row.github_user_id), login: row.login, publicAccount: row.public === 1, closed: row.closed === 1 })),

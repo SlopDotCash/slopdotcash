@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
+    "@repo/platform": "workspace:*",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vibestack": "workspace:*",
@@ -20,6 +21,7 @@
   "testReads": [
     "apps",
     "packages",
+    "skills",
     "spec"
   ]
 }

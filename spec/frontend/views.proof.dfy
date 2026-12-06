@@ -135,3 +135,23 @@ lemma lawNoSelectionShowsEveryCycle_ensures(cycles: seq<CycleRecord>)
   ShownCyclesUsesFilter(cycles, empty);
   FilterKeepsAll((c: CycleRecord) => cycleMatches(c, empty), cycles);
 }
+
+lemma lawRateIsBounded_ensures(tallies: PullOutcome)
+  ensures (lawRateIsBounded(tallies) == true)
+{
+  var decided := decidedPulls(tallies);
+  if tallies.merged >= 0 && tallies.closed >= 0 && decided > 0 {
+    var num := tallies.merged * 10000;
+    var q := num / decided;
+    assert num == q * decided + num % decided;
+    assert 0 <= num % decided < decided;
+    assert q >= 0;
+    assert num <= 10000 * decided;
+    if q > 10000 {
+      assert (q - 10001) * decided >= 0;
+      assert q * decided >= 10001 * decided;
+    }
+    assert q <= 10000;
+    assert mergeRateBps(tallies) == q;
+  }
+}

@@ -46,6 +46,7 @@ const admin = "801"
 const operatorToken = "operator-security-queue-secret-token-0123456789"
 const minute = 60_000
 const day = 24 * 60 * minute
+const programReads: Array<string> = []
 
 const fixture: ProjectView = {
   projectId: project,
@@ -122,7 +123,10 @@ const Started = Layer.effect(Parity, effect {
     Layer.effect(ReportingPrograms, effect {
       const inner = try ReportingPrograms
       return {
-        current: (id) => (id === project ? inner.current(id) : succeed(undefined)),
+        current: (id) => {
+          programReads.push(id)
+          return id === project ? inner.current(id) : succeed(undefined)
+        },
         atReceipt: (read) => inner.atReceipt(read),
         unbanned: (githubId) => inner.unbanned(githubId),
       } satisfies ReportingPrograms.Shape
@@ -328,6 +332,24 @@ layer(Started, { excludeTestServices: true, timeout: "120 seconds" })("security 
     try same(
       { widest: Math.max(...windows.map((window) => window.length)), starts: windows.map((window) => window[0]), unreached: unrouted.filter((id) => !reached.has(id)), few: routingWindow(unrouted.slice(0, 3), 0) },
       { widest: 5, starts: ["report-0", "report-5", "report-10"], unreached: [], few: ["report-0", "report-1", "report-2"] },
+    )
+  })
+  // spec/security/cases.md, "The queue job imports GitHub reports of active security programs only, five programs a run"
+  it.effect("The hourly security queue job reads every security program in turn when there are more than five", () => effect {
+    const parity = try Parity
+    const listed = try promise(() => rows(parity.world, "SELECT id FROM projects WHERE status = 'active' AND json_type(manifest, '$.securityBounty') = 'object' ORDER BY id"))
+    const programs = listed.map((row) => String(row.id))
+    const hour = 60 * minute
+    const firstRun = (Math.floor(parity.clock.now() / hour) + 1) * hour + 37 * minute
+    const statuses: Array<number> = []
+    programReads.length = 0
+    for (let run = 0; run < programs.length; run += 1) {
+      parity.clock.set(firstRun + run * hour)
+      statuses.push((try call(parity, "POST", "/api/v1/operator/security-queue", { bearer: operatorToken })).status)
+    }
+    try same(
+      { programs: programs.length, statuses, unread: programs.filter((id) => !programReads.includes(id)) },
+      { programs: 6, statuses: [200, 200, 200, 200, 200, 200], unread: [] },
     )
   })
 })

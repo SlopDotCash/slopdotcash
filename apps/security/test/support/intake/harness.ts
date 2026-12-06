@@ -22,6 +22,7 @@ export interface World {
 export interface Answer {
   readonly status: number;
   readonly cache: string | null;
+  readonly retryAfter: number | null;
   readonly body: unknown;
 }
 
@@ -112,7 +113,8 @@ export async function request(world: World, path: string, ask: { readonly as?: s
   }
   const response = (await world.mf.dispatchFetch(`${origin}${path}`, { method: body === undefined ? "GET" : "POST", headers, redirect: "manual", ...(body === undefined ? {} : { body }) })) as unknown as Response;
   const type = response.headers.get("content-type") ?? "";
-  return { status: response.status, cache: response.headers.get("cache-control"), body: type.startsWith("application/json") ? await response.json() : await response.text() };
+  const retryAfter = response.headers.get("retry-after");
+  return { status: response.status, cache: response.headers.get("cache-control"), retryAfter: retryAfter === null ? null : Number(retryAfter), body: type.startsWith("application/json") ? await response.json() : await response.text() };
 }
 
 export async function faults(world: World, plan: { readonly lostPuts: number; readonly failedPuts: number }): Promise<void> {

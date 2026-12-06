@@ -14,6 +14,7 @@
     "/referral/*",
     "/contributors/*",
     "/cycles/*",
+    "/.well-known/agent-skills/index.json",
     "/.well-known/slop/*",
     "/how-it-works",
     "/how-it-works/",
