@@ -1,9 +1,9 @@
-// spec/security/fixPools.md, "A programme configures immutable terms under the existing approved fee policy"; spec/security/fixPools.md, "Opening and monthly rollovers require fresh finalized vault funds from the funding observer"; spec/security/fixPools.md, "Known vulnerabilities register privately and accept at most one independent fix within budget"; spec/security/fixPools.md, "Shipping precedes disclosure, finalized payouts settle once, and undisclosed findings never declassify"; spec/security/fixPools.md, "Privacy, budget conservation, slot integrity and permanence hold in every reachable state"
+// spec/security/fixPools.md, "A new programme charges the 15% security fee on top while earlier 75/25 programmes keep their immutable terms"; spec/security/fixPools.md, "Opening and monthly rollovers require fresh finalized vault funds from the funding observer"; spec/security/fixPools.md, "Known vulnerabilities register privately and accept at most one independent fix within budget"; spec/security/fixPools.md, "Shipping precedes disclosure, finalized payouts settle once, and undisclosed findings never declassify"; spec/security/fixPools.md, "Privacy, budget conservation, slot integrity and permanence hold in every reachable state"
 import { isoAt, isoNow, millisOf } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { ConstraintViolation, D1, RowMismatch, first, rows, sql } from "@repo/platform/d1"
 import type { Event, FeeMode, FixProgramme, FixSlot, FundingSnapshot } from "../../gen/security__fixPools.ts"
-import { NotAState, Rejected, Schemas, apply, decodeState, declassifyPublishedFinding, emptySlot, fundingObserver, initial, noFunds } from "../../gen/security__fixPools.effect.vibe"
+import { NotAState, Rejected, Schemas, apply, decodeState, declassifyPublishedFinding, earlierRecord, emptySlot, fundingObserver, initial, noFunds } from "../../gen/security__fixPools.effect.vibe"
 import { githubNumber } from "../privacy/reads.vibe"
 import { signedIn } from "../sender.auth.vibe"
 import {
@@ -13,11 +13,12 @@ import {
   type PublicFixProgrammeView,
   type PublicFixSlotView,
   feeModeToText,
+  fixAwardShares,
   kindToText,
   limbsToMinor,
   minorToLimbs,
+  reservedMinorForShares,
   stageToText,
-  standardFixAwardShares,
   statusToText,
   textToFeeMode,
   textToKind,
@@ -275,6 +276,7 @@ effect function loadProgramme(programmeId: string) {
     project: row.project_id,
     kind,
     status,
+    feeOnTop: feeMode === "SponsorOnTop15",
     feeMode,
     asset: row.asset,
     poolBudget: minorToLimbs(row.pool_budget_minor),
@@ -315,7 +317,7 @@ effect function runBatch(statements: ReadonlyArray<ReturnType<typeof sql>>, conf
   }
 }
 
-export effect function configureFixProgramme(input: ConfigureFixProgrammeInput) {
+effect function configureInternal(input: ConfigureFixProgrammeInput, historicalRecorderId?: number) {
   if (!validProgrammeId(input.id)) return try refuse(400, "invalid_programme_id", "programme id must start with sfp_")
   if (!validGithubId(input.sponsorGithubId)) return try refuse(400, "invalid_sponsor", "sponsor github id must be positive")
   if (!validIdempotencyKey(input.idempotencyKey)) return try refuse(400, "invalid_idempotency_key", "idempotency key length must be 8 to 128")
@@ -327,13 +329,19 @@ export effect function configureFixProgramme(input: ConfigureFixProgrammeInput) 
   }
   const kind = textToKind[input.kind]
   const feeMode: FeeMode = textToFeeMode[input.feeMode]
-  if (feeMode !== "DeductFromGross75_25") {
-    return try refuse(400, "fee_mode_unapproved", "only the existing approved 75/25 deduct-from-gross fee mode is active without a smart contract upgrade")
+  if (historicalRecorderId === undefined && feeMode !== "SponsorOnTop15") {
+    return try refuse(400, "fee_mode_unapproved", "new security fix pools and continuous monthly programmes charge the 15% security fee on top")
+  }
+  if (historicalRecorderId !== undefined && historicalRecorderId !== earlierRecord) {
+    return try refuse(403, "recorder_only", "only the registry history recorder may record an earlier 75/25 programme")
   }
   const sponsor = githubNumber(input.sponsorGithubId)
   const reviewerNumbers = uniqueSortedNumbers(input.reviewerGithubIds)
   const uniqueReviewers = reviewerNumbers.map((id) => String(id))
-  const startState: FixProgramme = { ...initial, sponsor, reviewers: reviewerNumbers }
+  const draftState: FixProgramme = { ...initial, sponsor, reviewers: reviewerNumbers }
+  const startState = historicalRecorderId === undefined
+    ? draftState
+    : try stepModel(draftState, { type: "recordEarlierProgramme" }, historicalRecorderId, "cannot_record_earlier_programme", "only an unpublished draft may record an earlier programme")
   const next = try stepModel(
     startState,
     {
@@ -349,7 +357,7 @@ export effect function configureFixProgramme(input: ConfigureFixProgrammeInput) 
     },
     sponsor,
     "invalid_programme_terms",
-    "fix programme terms violate approved fee split or budget rules",
+    "fix programme terms violate fee split or budget rules",
   )
   const at = try isoNow()
   const detail = JSON.stringify({ kind: input.kind, feeMode: input.feeMode, asset: input.asset })
@@ -362,6 +370,14 @@ export effect function configureFixProgramme(input: ConfigureFixProgrammeInput) 
     "fix programme already exists or idempotency key conflicts",
   )
   return try readPublicFixProgramme(input.id)
+}
+
+export effect function configureFixProgramme(input: ConfigureFixProgrammeInput) {
+  return try configureInternal(input)
+}
+
+export effect function recordEarlierFixProgramme(input: ConfigureFixProgrammeInput, recorderId: number) {
+  return try configureInternal(input, recorderId)
 }
 
 export effect function observeFixProgrammeFunding(input: ObserveFundingInput) {
@@ -490,7 +506,7 @@ export effect function registerKnownVulnerability(input: RegisterVulnerabilityIn
     },
     by,
     "cannot_register_vulnerability",
-    "registering a known vulnerability requires reviewer authority, an open slot, and an approved divisible fixed award within budget",
+    "registering a known vulnerability requires reviewer authority, an open slot, and a valid fixed award within budget",
   )
   const at = try isoNow()
   const detail = JSON.stringify({ slotIndex: input.slotIndex, vulnerabilityId: input.vulnerabilityId, fixedAwardMinor: input.fixedAwardMinor })
@@ -673,9 +689,15 @@ export effect function readPublicFixProgramme(programmeId: string) {
     PublicSlotRow,
     sql`SELECT id, slot_index, fixed_award_minor, fix_stage, visibility, accepted_month, settled_receipt_id, CASE WHEN fix_stage = 'shipped' AND visibility = 'disclosed' THEN finding_sha256 ELSE NULL END AS public_finding_sha256, CASE WHEN fix_stage = 'shipped' AND visibility = 'disclosed' THEN private_finding ELSE NULL END AS disclosed_finding FROM security_fix_vulnerabilities WHERE programme_id = ${programmeId} ORDER BY slot_index`,
   )
+  const kind = textToKind[row.kind as keyof typeof textToKind]
+  const status = textToStatus[row.status as keyof typeof textToStatus]
+  const feeMode = textToFeeMode[row.fee_mode as keyof typeof textToFeeMode]
+  if (kind === undefined || status === undefined || feeMode === undefined) {
+    throw new RowMismatch({ text: "security_fix_programmes", issue: "invalid stored programme enum" })
+  }
   const slots: Array<PublicFixSlotView> = []
   for (const slot of slotRows) {
-    const shares = standardFixAwardShares(slot.fixed_award_minor)
+    const shares = fixAwardShares(slot.fixed_award_minor, feeMode)
     const stage = textToStage[slot.fix_stage as keyof typeof textToStage]
     const visibility = textToVisibility[slot.visibility as keyof typeof textToVisibility]
     if (shares === undefined || stage === undefined || visibility === undefined) {
@@ -688,6 +710,7 @@ export effect function readPublicFixProgramme(programmeId: string) {
       id: slot.id,
       slotIndex: slot.slot_index,
       fixedAwardMinor: slot.fixed_award_minor,
+      reservedMinor: reservedMinorForShares(shares, feeMode),
       shares,
       stage: stageToText[stage],
       visibility: visibilityToText[visibility],
@@ -696,12 +719,6 @@ export effect function readPublicFixProgramme(programmeId: string) {
       findingSha256: published === "" ? null : slot.public_finding_sha256,
       disclosedFinding: published === "" ? null : published,
     })
-  }
-  const kind = textToKind[row.kind as keyof typeof textToKind]
-  const status = textToStatus[row.status as keyof typeof textToStatus]
-  const feeMode = textToFeeMode[row.fee_mode as keyof typeof textToFeeMode]
-  if (kind === undefined || status === undefined || feeMode === undefined) {
-    throw new RowMismatch({ text: "security_fix_programmes", issue: "invalid stored programme enum" })
   }
   return {
     id: row.id,
@@ -749,7 +766,7 @@ export effect function readPrivateVulnerability(programmeId: string, slotIndex: 
   }
   const slot = loaded.slots.find((item) => item.slot_index === slotIndex)
   if (slot === undefined) return try refuse(404, "slot_not_found", "known vulnerability slot not found")
-  const shares = standardFixAwardShares(slot.fixed_award_minor)
+  const shares = fixAwardShares(slot.fixed_award_minor, loaded.model.feeMode)
   const stage = textToStage[slot.fix_stage as keyof typeof textToStage]
   const visibility = textToVisibility[slot.visibility as keyof typeof textToVisibility]
   if (shares === undefined || stage === undefined || visibility === undefined) {
@@ -764,6 +781,7 @@ export effect function readPrivateVulnerability(programmeId: string, slotIndex: 
     id: slot.id,
     slotIndex: slot.slot_index,
     fixedAwardMinor: slot.fixed_award_minor,
+    reservedMinor: reservedMinorForShares(shares, loaded.model.feeMode),
     shares,
     stage: stageToText[stage],
     visibility: visibilityToText[visibility],

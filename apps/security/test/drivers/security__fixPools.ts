@@ -1,4 +1,4 @@
-// spec/security/fixPools.md, "A programme configures immutable terms under the existing approved fee policy"; spec/security/fixPools.md, "Opening and monthly rollovers require fresh finalized vault funds from the funding observer"; spec/security/fixPools.md, "Known vulnerabilities register privately and accept at most one independent fix within budget"; spec/security/fixPools.md, "Shipping precedes disclosure, finalized payouts settle once, and undisclosed findings never declassify"
+// spec/security/fixPools.md, "A new programme charges the 15% security fee on top while earlier 75/25 programmes keep their immutable terms"; spec/security/fixPools.md, "Opening and monthly rollovers require fresh finalized vault funds from the funding observer"; spec/security/fixPools.md, "Known vulnerabilities register privately and accept at most one independent fix within budget"; spec/security/fixPools.md, "Shipping precedes disclosure, finalized payouts settle once, and undisclosed findings never declassify"
 import { Cause, type Effect, Exit, Layer, ManagedRuntime } from "effect";
 import { webCrypto } from "@repo/platform/crypto";
 import { d1 } from "@repo/platform/d1";
@@ -19,6 +19,7 @@ import {
   pauseFixProgramme,
   readPrivateVulnerability,
   readPublicFixProgramme,
+  recordEarlierFixProgramme,
   registerKnownVulnerability,
   rejectVulnerabilityFix,
   settleVulnerabilityPayout,
@@ -55,6 +56,7 @@ interface View {
   readonly project: string;
   readonly kind: ProgrammeKind;
   readonly status: PoolStatus;
+  readonly feeOnTop: boolean;
   readonly feeMode: FeeMode;
   readonly asset: string;
   readonly poolBudget: ReadonlyArray<number>;
@@ -77,6 +79,7 @@ interface View {
 
 const programmeId = "sfp_conformance_01";
 const sponsorId = 10;
+const earlierRecord = -2;
 const reviewers = [20, 21];
 const clock = settableClock(3);
 const memory = openMemoryD1(readMigrations());
@@ -86,6 +89,7 @@ const runtime = ManagedRuntime.make(driverLayer);
 
 interface World {
   configured: boolean;
+  feeOnTop: boolean;
   clockMs: number;
   seq: number;
   findingDigests: Map<number, number>;
@@ -95,6 +99,7 @@ interface World {
 
 const fresh = (): World => ({
   configured: false,
+  feeOnTop: true,
   clockMs: 3,
   seq: 0,
   findingDigests: new Map(),
@@ -143,6 +148,7 @@ function viewOf(state: FixProgramme): View {
     project: state.project,
     kind: state.kind,
     status: state.status,
+    feeOnTop: state.feeOnTop,
     feeMode: state.feeMode,
     asset: state.asset,
     poolBudget: canonicalLimbs(state.poolBudget),
@@ -214,11 +220,16 @@ async function dispatched(event: Event, by: number): Promise<Outcome> {
       clock.set(world.clockMs);
       return "accepted";
     }
+    case "recordEarlierProgramme": {
+      if (world.configured || !world.feeOnTop || by !== earlierRecord) return "refused";
+      world.feeOnTop = false;
+      return "accepted";
+    }
     case "configure": {
       if (world.configured || by !== sponsorId || event.project === "" || event.asset === "") return "refused";
       if (!validLimbs(event.poolBudget) || !validLimbs(event.defaultAward) || !validLimbs(event.monthlyBudget) || !validLimbs(event.monthlyPrice)) return "refused";
       await seedProject(event.project);
-      const outcome = await runStore(configureFixProgramme({
+      const input = {
         id: programmeId,
         projectId: event.project,
         sponsorGithubId: String(by),
@@ -231,7 +242,8 @@ async function dispatched(event: Event, by: number): Promise<Outcome> {
         monthlyBudgetMinor: limbsToMinor(event.monthlyBudget),
         monthlyPriceMinor: limbsToMinor(event.monthlyPrice),
         idempotencyKey: nextKey("configure"),
-      }));
+      };
+      const outcome = await runStore(world.feeOnTop ? configureFixProgramme(input) : recordEarlierFixProgramme(input, earlierRecord));
       if (outcome === "accepted") world.configured = true;
       return outcome;
     }
@@ -363,7 +375,8 @@ async function observed(): Promise<View> {
       project: "",
       kind: "FixPool",
       status: "Draft",
-      feeMode: "DeductFromGross75_25",
+      feeOnTop: world.feeOnTop,
+      feeMode: world.feeOnTop ? "SponsorOnTop15" : "DeductFromGross75_25",
       asset: "",
       poolBudget: [0],
       defaultAward: [0],
@@ -388,6 +401,7 @@ async function observed(): Promise<View> {
     project: pub.projectId,
     kind: textToKind[pub.kind],
     status: textToStatus[pub.status],
+    feeOnTop: pub.feeMode === "sponsor-on-top-15",
     feeMode: textToFeeMode[pub.feeMode],
     asset: pub.asset,
     poolBudget: minorToLimbs(pub.poolBudgetMinor),

@@ -1,10 +1,10 @@
-// spec/security/fixPools.md, "A programme configures immutable terms under the existing approved fee policy"; spec/security/fixPools.md, "Shipping precedes disclosure, finalized payouts settle once, and undisclosed findings never declassify"
+// spec/security/fixPools.md, "A new programme charges the 15% security fee on top while earlier 75/25 programmes keep their immutable terms"; spec/security/fixPools.md, "Shipping precedes disclosure, finalized payouts settle once, and undisclosed findings never declassify"
 import type { FeeMode, FindingVisibility, FixStage, PoolStatus, ProgrammeKind } from "../../gen/security__fixPools.ts";
 import { type AwardShares, awardSplit, limbsOf } from "../terms/asset.ts";
 
 export type FixPoolKindText = "fix-pool" | "continuous-monthly";
 export type FixPoolStatusText = "paused" | "open" | "closed";
-export type FixPoolFeeModeText = "deduct-from-gross-75-25" | "sponsor-on-top-15-pending-contract";
+export type FixPoolFeeModeText = "deduct-from-gross-75-25" | "sponsor-on-top-15";
 export type FixStageText = "open" | "fix-submitted" | "fix-accepted" | "shipped";
 export type FindingVisibilityText = "private" | "disclosed";
 
@@ -32,12 +32,12 @@ export const textToStatus = {
 
 export const feeModeToText = {
   DeductFromGross75_25: "deduct-from-gross-75-25",
-  SponsorOnTop15PendingContract: "sponsor-on-top-15-pending-contract",
+  SponsorOnTop15: "sponsor-on-top-15",
 } as const satisfies Readonly<Record<FeeMode, FixPoolFeeModeText>>;
 
 export const textToFeeMode = {
   "deduct-from-gross-75-25": "DeductFromGross75_25",
-  "sponsor-on-top-15-pending-contract": "SponsorOnTop15PendingContract",
+  "sponsor-on-top-15": "SponsorOnTop15",
 } as const satisfies Readonly<Record<FixPoolFeeModeText, FeeMode>>;
 
 export const stageToText = {
@@ -68,6 +68,7 @@ export interface PublicFixSlotView {
   readonly id: string;
   readonly slotIndex: number;
   readonly fixedAwardMinor: string;
+  readonly reservedMinor: string;
   readonly shares: AwardShares;
   readonly stage: FixStageText;
   readonly visibility: FindingVisibilityText;
@@ -81,6 +82,7 @@ export interface PrivateFixSlotView {
   readonly id: string;
   readonly slotIndex: number;
   readonly fixedAwardMinor: string;
+  readonly reservedMinor: string;
   readonly shares: AwardShares;
   readonly stage: FixStageText;
   readonly visibility: FindingVisibilityText;
@@ -171,7 +173,12 @@ export function limbsToMinor(limbs: ReadonlyArray<number>): string {
 }
 
 /** @throws {never} */
-export function standardFixAwardShares(minor: string): AwardShares | undefined {
-  const split = awardSplit(minor, "StandardSplit");
+export function fixAwardShares(minor: string, feeMode: FeeMode): AwardShares | undefined {
+  const split = awardSplit(minor, feeMode === "SponsorOnTop15" ? "FeeOnTop" : "StandardSplit");
   return split.kind === "split" ? split.shares : undefined;
+}
+
+/** @throws {never} */
+export function reservedMinorForShares(shares: AwardShares, feeMode: FeeMode): string {
+  return feeMode === "SponsorOnTop15" ? (BigInt(shares.researcherMinor) + BigInt(shares.slopMinor)).toString() : shares.grossMinor;
 }
