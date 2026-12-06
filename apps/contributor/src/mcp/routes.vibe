@@ -1,9 +1,9 @@
-// spec/contributor/mcpServer.md, "Only POST JSON requests reach the MCP server and every response is uncached"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor"; spec/contributor/mcpServer.md, "Project skill and discovery reads through MCP obey the exact publication gate"; spec/contributor/mcpServer.md, "check_points answers only the caller's own accepted-work Points, this month provisional and one closed month final"; spec/contributor/agentKey.md, "A key is accepted only on an MCP read tool, only while in use, and only for an open, unrestricted account"; spec/contributor/agentKey.md, "An agent key that fails never falls back to the session cookie, and the refusal says where to get one"
+// spec/contributor/mcpServer.md, "Only POST JSON requests reach the MCP server and every response is uncached"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor"; spec/contributor/mcpServer.md, "Project skill and discovery reads through MCP obey the exact publication gate"; spec/contributor/mcpServer.md, "check_points answers only the caller's own reward weights, this month provisional and one closed month as its verified ledger shows it"; spec/contributor/agentKey.md, "A key is accepted only on an MCP read tool, only while in use, and only for an open, unrestricted account"; spec/contributor/agentKey.md, "An agent key that fails never falls back to the session cookie, and the refusal says where to get one"
 import { DeploymentTier, deploymentOrigins, localDevelopmentOrigin } from "@repo/platform/config"
 import { Bearers, Caller, answered, json, requestBytes } from "@repo/platform/http"
-import { MemberPointsRead } from "@repo/ports/points"
+import { MemberPointsRead, type ProjectPoints } from "@repo/ports/points"
 import { ContributorEarnings } from "@repo/ports/settlement"
-import { type McpAuthHeader, type McpCachePolicy, type McpCallerAuth, type McpHttpMethod, type McpMediaType, closedMonthFor, mcpCachePolicy, mcpTransport, mcpTransportStatus, resolveCallerAuth, toolDecision, toolRequiresAuth } from "../../gen/contributor__mcpServer.effect.vibe"
+import { type McpAuthHeader, type McpCachePolicy, type McpCallerAuth, type McpHttpMethod, type McpMediaType, type McpTool, type PointsMonthStatus, closedMonthFor, closedMonthStatus, currentMonthStatus, mcpCachePolicy, mcpTransport, mcpTransportStatus, projectPointsTotal, resolveCallerAuth, toolAdmitsWalletSession, toolDecision, toolReadOnly, toolRequiresAuth } from "../../gen/contributor__mcpServer.effect.vibe"
 import { agentKeyCaller, isAgentKey } from "../agentKey/routes.vibe"
 import { discoveryData, projectSkillRead } from "../publication/routes.vibe"
 import { CheckPointsArgs, EmptyToolArgs, GetProjectSkillArgs, InitializeParams, type JsonRpcId, JsonRpcRequest, ToolsCallParams, authenticationRequired, formatEarningsReport, isProjectSlug, jsonRpcErrors, mcpBodyLimitBytes, mcpInstructions, mcpPath, mcpServerInfo, mcpTools, negotiateProtocolVersion, parseToolName } from "./protocol.ts"
@@ -51,7 +51,7 @@ function isJsonObject(value: unknown): value is Readonly<Record<string, unknown>
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
-effect function resolveMcpCaller(request: HttpServerRequest.HttpServerRequest) {
+effect function resolveMcpCaller(request: HttpServerRequest.HttpServerRequest, tool: McpTool) {
   const authorization = request.headers.authorization
   if (authorization !== undefined) {
     const token = bearerPattern.exec(authorization)?.[1]
@@ -60,7 +60,7 @@ effect function resolveMcpCaller(request: HttpServerRequest.HttpServerRequest) {
       return { auth: auth === "AuthInvalidBearer" ? "AuthInvalidBearer" : "AuthNone" } satisfies ResolvedCaller
     }
     if (isAgentKey(token)) {
-      const owner = try agentKeyCaller(token, "McpReadTool")
+      const owner = try agentKeyCaller(token, toolReadOnly(tool) ? "McpReadTool" : "McpOtherCall")
       const header: McpAuthHeader = owner === undefined ? "InvalidBearer" : "ValidAgentKey"
       const resolved = resolveCallerAuth(header, "NoCookieSession")
       if (resolved === "AuthAgentKey" && owner !== undefined) return { auth: "AuthAgentKey", githubId: owner.githubId, login: owner.login } satisfies ResolvedCaller
@@ -78,7 +78,7 @@ effect function resolveMcpCaller(request: HttpServerRequest.HttpServerRequest) {
     if (resolved === "AuthBearer") return { auth: "AuthBearer", githubId: verified.githubId, login: verified.login } satisfies ResolvedCaller
     return { auth: "AuthInvalidBearer" } satisfies ResolvedCaller
   }
-  const actor = (try Caller).current({ walletSignIn: true }) catch () => undefined
+  const actor = (try Caller).current(toolAdmitsWalletSession(tool) ? { walletSignIn: true } : {}) catch () => undefined
   if (actor === undefined) return { auth: "AuthNone" } satisfies ResolvedCaller
   const resolved = resolveCallerAuth("NoAuthHeader", "ValidCookieSession")
   if (resolved === "AuthSession") return { auth: "AuthSession", githubId: actor.githubId, login: actor.login } satisfies ResolvedCaller
@@ -159,20 +159,31 @@ function periodOfCycle(cycle: string) {
   return Number(cycle.slice(0, 4)) * 12 + Number(cycle.slice(5, 7)) - 1
 }
 
+const statusNames: Readonly<Record<PointsMonthStatus, string>> = { Provisional: "provisional", Closed: "closed", Incomplete: "incomplete" }
+
+function monthAnswer(period: string, status: PointsMonthStatus, projects: ReadonlyArray<ProjectPoints>) {
+  return { period, status: statusNames[status], total: projectPointsTotal(projects.map((project) => project.points)), projects }
+}
+
 effect function runCheckPoints(id: JsonRpcId | null, args: unknown, githubId: string, policy: McpCachePolicy) {
   const decoded = Schema.decodeUnknownEffect(CheckPointsArgs)(args, { onExcessProperty: "error" }) catch () => undefined
   if (decoded === undefined) return rpcError(id, jsonRpcErrors.invalidParams, "check_points takes only an optional period as YYYY-MM", 200, policy)
-  const nowPeriod = periodOfCycle(new Date(try Clock.currentTimeMillis).toISOString().slice(0, 7))
-  const chosen = closedMonthFor(decoded.period !== undefined, decoded.period === undefined ? -1 : periodOfCycle(decoded.period), nowPeriod)
+  const current = new Date(try Clock.currentTimeMillis).toISOString().slice(0, 7)
+  const chosen = closedMonthFor(decoded.period !== undefined, decoded.period === undefined ? -1 : periodOfCycle(decoded.period), periodOfCycle(current))
   if (chosen.tag === "ClosedMonthRefused") return rpcError(id, jsonRpcErrors.invalidParams, "period must be a closed month before the current UTC month", 200, policy)
-  const points = (try MemberPointsRead).of(githubId, cycleOf(chosen.period)) catch effect () => {
+  const points = (try MemberPointsRead).of(githubId, { current, closed: cycleOf(chosen.period) }) catch effect () => {
     try Effect.logError("mcp_check_points_unavailable")
     return undefined
   }
   if (points === undefined) {
     return rpcResult(id, { isError: true, content: [{ type: "text", text: "Points data is temporarily unavailable. Try again." }] }, policy)
   }
-  const report = { githubUserId: githubId, ...points }
+  const report = {
+    githubUserId: githubId,
+    observedAt: points.observedAt,
+    currentMonth: monthAnswer(points.currentMonth.period, currentMonthStatus, points.currentMonth.projects),
+    closedMonth: { ...monthAnswer(points.closedMonth.period, closedMonthStatus(points.closedMonth.unverified.length), points.closedMonth.projects), unverified: points.closedMonth.unverified },
+  }
   return rpcResult(id, {
     content: [{ type: "text", text: JSON.stringify(report, null, 2) }],
     structuredContent: report,
@@ -184,7 +195,7 @@ effect function handleToolsCall(id: JsonRpcId | null, params: unknown, request: 
   if (parsed === undefined) return rpcError(id, jsonRpcErrors.invalidParams, "Invalid tools/call params", 200, "McpNoStore")
   const tool = parseToolName(parsed.name)
   const args = parsed.arguments ?? {}
-  const caller: ResolvedCaller = toolRequiresAuth(tool) ? try resolveMcpCaller(request) : { auth: "AuthNone" }
+  const caller: ResolvedCaller = toolRequiresAuth(tool) ? try resolveMcpCaller(request, tool) : { auth: "AuthNone" }
   const auth: McpCallerAuth = caller.auth
   const decision = toolDecision(tool, auth)
   const policy = mcpCachePolicy(decision)

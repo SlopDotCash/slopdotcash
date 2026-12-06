@@ -1,4 +1,4 @@
-// spec/points/publication.md, "A publisher stages a candidate without changing what readers see"; spec/points/disputes.md, "Only the recipient of the current revision files, and a repeated filing returns the first"; spec/points/rewardWeights.md, "One month's weights follow the journal until settlement freezes them"; spec/contributor/mcpServer.md, "check_points answers only the caller's own accepted-work Points, this month provisional and one closed month final"; spec/points/protectedMonths.md, "The protected-months route answers only the configured operator secret and names months and projects only"; spec/points/retainedFreshness.md, "A generation goes live only from the operator key, complete, and not older than the live data"
+// spec/points/publication.md, "A publisher stages a candidate without changing what readers see"; spec/points/disputes.md, "Only the recipient of the current revision files, and a repeated filing returns the first"; spec/points/rewardWeights.md, "One month's weights follow the journal until settlement freezes them"; spec/contributor/mcpServer.md, "check_points answers only the caller's own reward weights, this month provisional and one closed month as its verified ledger shows it"; spec/points/protectedMonths.md, "The protected-months route answers only the configured operator secret and names months and projects only"; spec/points/retainedFreshness.md, "A generation goes live only from the operator key, complete, and not older than the live data"
 import { area } from "@repo/platform/worker"
 import { api } from "./client/index.vibe"
 import { disputeAudience } from "./disputes/port.vibe"
@@ -25,5 +25,5 @@ export const points = area({
   name: "points",
   api,
   routes: Layer.mergeAll(journalRoutes, disputeRoutes, ProtectedMonthsRoutes, LiveDataRoutes),
-  provides: Layer.mergeAll(ClosedMonthLive, MemberPointsLive, disputeAudience, contributorAudience),
+  provides: Layer.mergeAll(Layer.provideMerge(MemberPointsLive, ClosedMonthLive), disputeAudience, contributorAudience),
 })

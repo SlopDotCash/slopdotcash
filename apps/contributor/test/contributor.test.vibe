@@ -1532,7 +1532,7 @@ effect function planEarnings(plan: { readonly answer: "Accounts" | "Fail"; reado
 effect function planPoints(plan: { readonly answer: "Points" | "Fail"; readonly members: ReadonlyArray<unknown> }) {
   const answer = try call("/api/v1/test/mcp-points", { json: plan })
   if (answer.status !== 200) return try Effect.die(new Error(`the Points plan was refused: ${answer.status}`))
-  return answer.body as { readonly asked: ReadonlyArray<{ readonly githubId: string; readonly closedPeriod: string }> }
+  return answer.body as { readonly asked: ReadonlyArray<{ readonly githubId: string; readonly current: string; readonly closed: string }> }
 }
 
 effect function discoveredFunding(plan: FundingPlan) {
@@ -2472,7 +2472,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     })
   })
 
-  it.effect(`Connect an agent with a personal read key and answer the member's Points from inside it (spec/contributor/agentKey.md, "Story: Connect an agent with a personal read key"; spec/contributor/agentKey.md, "An account holds at most one agent key in use, and creating one revokes the previous"; spec/contributor/agentKey.md, "A key is accepted only on an MCP read tool, only while in use, and only for an open, unrestricted account"; spec/contributor/agentKey.md, "An agent key that fails never falls back to the session cookie, and the refusal says where to get one"; spec/contributor/mcpServer.md, "Story: Answer a member's Points questions from inside the agent"; spec/contributor/mcpServer.md, "check_points answers only the caller's own accepted-work Points, this month provisional and one closed month final"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor")`, () => effect {
+  it.effect(`Connect an agent with a personal read key and answer the member's Points from inside it (spec/contributor/agentKey.md, "Story: Connect an agent with a personal read key"; spec/contributor/agentKey.md, "An account holds at most one agent key in use, and creating one revokes the previous"; spec/contributor/agentKey.md, "A key is accepted only on an MCP read tool, only while in use, and only for an open, unrestricted account"; spec/contributor/agentKey.md, "An agent key that fails never falls back to the session cookie, and the refusal says where to get one"; spec/contributor/mcpServer.md, "Story: Answer a member's Points questions from inside the agent"; spec/contributor/mcpServer.md, "check_points answers only the caller's own reward weights, this month provisional and one closed month as its verified ledger shows it"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor")`, () => effect {
     const cookie = try memberCookie(author)
     const otherCookie = try memberCookie(other)
     const member = (account: { readonly githubId: string }, sessionCookie: string) => ({ cookie: sessionCookie, "x-slop-expected-github-id": account.githubId, origin: "https://slop.test" })
@@ -2483,12 +2483,23 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     const lastMonth = month === 1 ? `${year - 1}-12` : `${year}-${String(month - 1).padStart(2, "0")}`
     const authorPoints = {
       observedAt: "2026-12-05T06:00:00.000Z",
-      currentMonth: { period: thisMonth, status: "provisional", total: 40, projects: [{ projectId: "relay", points: 30 }, { projectId: "mcp-project", points: 10 }] },
-      closedMonth: { period: "", status: "final", total: 25, projects: [{ projectId: "relay", points: 25 }] },
-      lifetimeTotal: 310,
+      currentMonth: { period: "", projects: [{ projectId: "relay", points: 30 }, { projectId: "mcp-project", points: 10 }] },
+      closedMonth: { period: "", projects: [{ projectId: "relay", points: 25 }], unverified: ["beta"] },
     }
-    try planPoints({ answer: "Points", members: [{ githubId: author.githubId, points: authorPoints }] })
+    const otherPoints = {
+      observedAt: "2026-12-05T06:00:00.000Z",
+      currentMonth: { period: "", projects: [] },
+      closedMonth: { period: "", projects: [{ projectId: "relay", points: 7 }, { projectId: "beta", points: 5 }], unverified: [] },
+    }
+    const walletToken = `w${author.githubId.padStart(20, "0")}${"2".repeat(8)}${"y".repeat(35)}`
+    try dbRows("INSERT INTO wallet_sessions (token_hash, actor_id, address, challenge_id, expires_at) VALUES (?, ?, ?, ?, ?)", try digestOf(walletToken), `actor-${author.githubId}`, `0x${"a".repeat(40)}`, "agent-key-wallet-challenge", try eventAt(600))
+    const walletCookie = `__Host-slop_points=${walletToken}`
+    try planPoints({ answer: "Points", members: [{ githubId: author.githubId, points: authorPoints }, { githubId: other.githubId, points: otherPoints }] })
     try planEarnings({ answer: "Accounts", accounts: [] })
+    const walletPoints = try tool(28, "check_points", {}, undefined, { cookie: walletCookie })
+    const walletEarnings = try tool(29, "check_earnings", {}, undefined, { cookie: walletCookie })
+    const walletAsked = (try planEarnings({ answer: "Accounts", accounts: [] })).asked
+    const revokeNothing = try call("/api/v1/agent-key", { method: "DELETE", json: {}, headers: member(author, cookie) })
 
     const signedOutStatus = try call("/api/v1/agent-key")
     const emptyStatus = try call("/api/v1/agent-key", { headers: member(author, cookie) })
@@ -2503,7 +2514,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     const pointsIdentityRefused = try tool(33, "check_points", { githubUserId: other.githubId }, first)
     const earningsByKey = try tool(34, "check_earnings", {}, first)
     const keyOverOtherCookie = try tool(35, "check_points", {}, first, { cookie: otherCookie })
-    const pointsAsked = (try planPoints({ answer: "Points", members: [{ githubId: author.githubId, points: authorPoints }] })).asked
+    const pointsAsked = (try planPoints({ answer: "Points", members: [{ githubId: author.githubId, points: authorPoints }, { githubId: other.githubId, points: otherPoints }] })).asked
     const earningsAsked = (try planEarnings({ answer: "Accounts", accounts: [] })).asked
 
     const keyOnStatusRoute = try call("/api/v1/agent-key", { headers: { authorization: `Bearer ${first}` } })
@@ -2518,12 +2529,14 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     const revoked = try call("/api/v1/agent-key", { method: "DELETE", json: {}, headers: member(author, cookie) })
     const revokedKey = try tool(38, "check_earnings", {}, second)
     const noKeyAtAll = try tool(39, "check_points", {})
-    const askedAfterRefusals = (try planPoints({ answer: "Points", members: [] })).asked
+    const revokedAgain = try call("/api/v1/agent-key", { method: "DELETE", json: {}, headers: member(author, cookie) })
+    const askedAfterRefusals = (try planPoints({ answer: "Points", members: [{ githubId: other.githubId, points: otherPoints }] })).asked
 
     const otherKey = text(try call("/api/v1/agent-key", { method: "POST", json: {}, headers: member(other, otherCookie) }), "secret")
     const otherOpen = try tool(40, "check_points", {}, otherKey)
     try dbRows("UPDATE points_members SET closed_at = ? WHERE github_id = ?", try eventAt(0), other.githubId)
     const otherClosed = try tool(41, "check_points", {}, otherKey)
+    const closedCreate = try call("/api/v1/agent-key", { method: "POST", json: {}, headers: member(other, otherCookie) })
     try dbRows("UPDATE points_members SET closed_at = NULL WHERE github_id = ?", other.githubId)
     try ban(other, "agent-key-ban-ledger", "agent_key_ban")
     const otherRestricted = try tool(42, "check_points", {}, otherKey)
@@ -2541,26 +2554,33 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     const accountHint = "Authentication required: send a personal agent key as Authorization: Bearer <key>. Create one under Settings, Agent access at https://slop.test/account#agent-access."
 
     try same({
+      wallet: [refusal(walletPoints), walletEarnings.status, walletAsked, revokeNothing.status],
       status: [signedOutStatus.status, emptyStatus.status, fields(emptyStatus).key, created.status, /^slop_ag_[A-Za-z0-9_-]{43}$/u.test(first), keyRows(created)?.lastUsedAt, JSON.stringify(fields(usedStatus)).includes(first), typeof keyRows(usedStatus)?.lastUsedAt],
       stored: [storedHashes, storedHashes.includes(first)],
       points: [pointsByKey.status, pointsByKey.headers["cache-control"], rpc(pointsByKey).result?.structuredContent, rpc(pointsNamed).result?.structuredContent?.closedMonth, rpc(pointsCurrentRefused).error?.code, rpc(pointsIdentityRefused).error?.code, rpc(keyOverOtherCookie).result?.structuredContent?.githubUserId, pointsAsked],
       earnings: [earningsByKey.status, earningsByKey.headers["cache-control"], rpc(earningsByKey).result?.structuredContent?.githubUserId, earningsAsked],
       elsewhere: [keyOnStatusRoute.status, keyOnRevoke.status, keyOnTraces.status],
       rotation: [rotated.status, second !== first, refusal(oldKeyWithCookie), newKey.status, rpc(newKey).result?.structuredContent?.githubUserId],
-      revocation: [revoked.status, fields(revoked).key, refusal(revokedKey), refusal(noKeyAtAll), askedAfterRefusals],
-      account: [otherOpen.status, refusal(otherClosed), refusal(otherRestricted), restrictedCreate.status, otherReinstated.status, otherAsked.map((asked) => asked.githubId), rpc(pointsUnavailable).result?.isError, rpc(pointsUnavailable).result?.content?.[0]?.text],
+      revocation: [revoked.status, fields(revoked).key, revokedAgain.status, refusal(revokedKey), refusal(noKeyAtAll), askedAfterRefusals],
+      account: [otherOpen.status, rpc(otherOpen).result?.structuredContent?.closedMonth, refusal(otherClosed), closedCreate.status, refusal(otherRestricted), restrictedCreate.status, otherReinstated.status, otherAsked.map((asked) => asked.githubId), rpc(pointsUnavailable).result?.isError, rpc(pointsUnavailable).result?.content?.[0]?.text],
     }, {
+      wallet: [[401, "private, no-store", 'Bearer realm="slop.cash"', -32001, accountHint], 200, [author.githubId], 404],
       status: [401, 200, null, 201, true, null, false, "string"],
       stored: [[firstHash], false],
       points: [
         200,
         "private, no-store",
-        { githubUserId: author.githubId, ...authorPoints, closedMonth: { ...authorPoints.closedMonth, period: lastMonth } },
-        { ...authorPoints.closedMonth, period: "2026-01" },
+        {
+          githubUserId: author.githubId,
+          observedAt: authorPoints.observedAt,
+          currentMonth: { period: thisMonth, status: "provisional", total: 40, projects: authorPoints.currentMonth.projects },
+          closedMonth: { period: lastMonth, status: "incomplete", total: 25, projects: authorPoints.closedMonth.projects, unverified: ["beta"] },
+        },
+        { period: "2026-01", status: "incomplete", total: 25, projects: authorPoints.closedMonth.projects, unverified: ["beta"] },
         -32602,
         -32602,
         author.githubId,
-        [{ githubId: author.githubId, closedPeriod: lastMonth }, { githubId: author.githubId, closedPeriod: "2026-01" }, { githubId: author.githubId, closedPeriod: lastMonth }],
+        [{ githubId: author.githubId, current: thisMonth, closed: lastMonth }, { githubId: author.githubId, current: thisMonth, closed: "2026-01" }, { githubId: author.githubId, current: thisMonth, closed: lastMonth }],
       ],
       earnings: [200, "private, no-store", author.githubId, [author.githubId]],
       elsewhere: [401, 401, 401],
@@ -2568,13 +2588,16 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       revocation: [
         200,
         null,
+        404,
         [401, "private, no-store", 'Bearer realm="slop.cash", error="invalid_token"', -32001, accountHint],
         [401, "private, no-store", 'Bearer realm="slop.cash"', -32001, accountHint],
-        [{ githubId: author.githubId, closedPeriod: lastMonth }],
+        [{ githubId: author.githubId, current: thisMonth, closed: lastMonth }],
       ],
       account: [
         200,
+        { period: lastMonth, status: "closed", total: 12, projects: otherPoints.closedMonth.projects, unverified: [] },
         [401, "private, no-store", 'Bearer realm="slop.cash", error="invalid_token"', -32001, accountHint],
+        403,
         [401, "private, no-store", 'Bearer realm="slop.cash", error="invalid_token"', -32001, accountHint],
         403,
         200,

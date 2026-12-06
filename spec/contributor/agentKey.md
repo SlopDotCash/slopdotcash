@@ -26,16 +26,23 @@ DELETE; `apps/contributor/src/agentKey/routes.vibe`). The key is `slop_ag_`
 and 43 base64url characters, shown once in the creation answer; only its
 SHA-256 is stored (`agent_keys`, migration `0241_agent_keys.sql`). Creating a
 key revokes the one in use and leaves the new one in use; revoking leaves none.
+Creating needs an open account without a participation ban and is refused
+with 403 otherwise; revoking needs an open account with a key in use and is
+refused with 403 for a closed account and 404 when no key is in use. Both
+routes read the account's real standing and key before applying these guards.
 A revoked key never returns to use. The status answer gives only the creation
-and last-use times of the key in use, never the key.
+and last-use times of the key in use, never the key; the Agent access section
+of Settings reads it to show whether a key is in use and when it was last
+used, offers rotation instead of creation while one is, and offers revocation
+only then.
 
 ```quint
 type KeyRoute = McpReadTool | McpOtherCall | OtherRoute
 type KeyAnswer = NotPresented | KeyAccepted | KeyRefused
-type AgentKeys = { issued: int, inUse: int, revoked: Set[int], accountOpen: bool, unrestricted: bool,
-  presented: int, route: KeyRoute, answer: KeyAnswer, lastUsed: int }
-pure val initial: AgentKeys = { issued: 0, inUse: 0, revoked: Set(), accountOpen: true, unrestricted: true,
-  presented: 0, route: OtherRoute, answer: NotPresented, lastUsed: 0 }
+type AgentKeys = { owner: int, issued: int, inUse: int, revoked: Set[int], accountOpen: bool, unrestricted: bool,
+  presented: int, route: KeyRoute, named: int, answer: KeyAnswer, caller: int, lastUsed: int }
+pure val initial: AgentKeys = { owner: 7101, issued: 0, inUse: 0, revoked: Set(), accountOpen: true, unrestricted: true,
+  presented: 0, route: OtherRoute, named: 0, answer: NotPresented, caller: 0, lastUsed: 0 }
 pure def retired(s: AgentKeys): Set[int] = if (s.inUse > 0) s.revoked.union(Set(s.inUse)) else s.revoked
 pure def canCreateKey(s: AgentKeys): bool = s.accountOpen and s.unrestricted
 pure def createKey(s: AgentKeys): AgentKeys = { ...s, issued: s.issued + 1, inUse: s.issued + 1, revoked: retired(s) }
@@ -56,28 +63,33 @@ route, method and tool ignores the key, so it can create, rotate or revoke no
 key, write nothing and read nothing else. It is refused when it is not the
 account's key in use, when the account is closed or when the account is
 restricted by a participation ban. An accepted key acts as exactly its own
-account; no tool argument names another. Its last use is recorded at most once
-an hour.
+account, whatever account a tool argument names (`named`); a refused one acts
+as nobody. The model holds this of every reachable state. The program holds it
+because the caller is the account of the key's stored row
+(`agentKeyCaller`) and the tools refuse any argument but `period`; the model
+sees no request, so the story's integration test in
+`apps/contributor/test/contributor.test.vibe` checks that binding. Its last use
+is recorded at most once an hour.
 
 ```quint
 pure def agentKeyAccepted(s: AgentKeys, presented: int, route: KeyRoute): bool =
   route == McpReadTool and presented > 0 and presented == s.inUse and not(s.revoked.contains(presented))
   and s.accountOpen and s.unrestricted
-pure def canPresent(s: AgentKeys, presented: int, route: KeyRoute): bool = presented > 0
-pure def present(s: AgentKeys, presented: int, route: KeyRoute): AgentKeys =
-  if (agentKeyAccepted(s, presented, route)) { ...s, presented: presented, route: route, answer: KeyAccepted, lastUsed: presented }
-  else { ...s, presented: presented, route: route, answer: KeyRefused }
+pure def canPresent(s: AgentKeys, presented: int, route: KeyRoute, named: int): bool = presented > 0
+pure def present(s: AgentKeys, presented: int, route: KeyRoute, named: int): AgentKeys =
+  if (agentKeyAccepted(s, presented, route))
+    { ...s, presented: presented, route: route, named: named, answer: KeyAccepted, caller: s.owner, lastUsed: presented }
+  else { ...s, presented: presented, route: route, named: named, answer: KeyRefused, caller: 0 }
 pure def canCloseAccount(s: AgentKeys): bool = s.accountOpen
 pure def closeAccount(s: AgentKeys): AgentKeys = { ...s, accountOpen: false }
 pure def canRestrictAccount(s: AgentKeys): bool = s.unrestricted
 pure def restrictAccount(s: AgentKeys): AgentKeys = { ...s, unrestricted: false }
-pure def keyCaller(owner: int, named: int, accepted: bool): int = if (accepted) owner else 0
 pure def stepAcceptedOnlyInUse(before: AgentKeys, via: str, after: AgentKeys): bool =
   (via == "present" and after.answer == KeyAccepted) implies
     (after.presented == before.inUse and before.inUse > 0 and not(before.revoked.contains(after.presented))
-    and before.accountOpen and before.unrestricted and after.route == McpReadTool)
-pure def lawKeyNeverWidensBeyondItsAccount(owner: int, named: int, accepted: bool): bool =
-  keyCaller(owner, named, accepted) == owner or keyCaller(owner, named, accepted) == 0
+    and before.accountOpen and before.unrestricted and after.route == McpReadTool and after.caller == before.owner)
+pure def alwaysKeyActsOnlyAsItsOwner(s: AgentKeys): bool =
+  (s.answer == KeyAccepted implies s.caller == s.owner) and (s.answer != KeyAccepted implies s.caller == 0)
 pure def lawKeyOnlyOnMcpReadTools(s: AgentKeys, presented: int, route: KeyRoute): bool =
   agentKeyAccepted(s, presented, route) implies route == McpReadTool
 pure def lawRevokedKeyNeverAccepted(s: AgentKeys, presented: int, route: KeyRoute): bool =
@@ -85,6 +97,8 @@ pure def lawRevokedKeyNeverAccepted(s: AgentKeys, presented: int, route: KeyRout
 pure def lawClosedOrRestrictedAccountRefused(s: AgentKeys, presented: int, route: KeyRoute): bool =
   (not(s.accountOpen) or not(s.unrestricted)) implies not(agentKeyAccepted(s, presented, route))
 pure def sometimesAccepted(s: AgentKeys): bool = s.answer == KeyAccepted
+pure def sometimesAcceptedWhileAnotherIsNamed(s: AgentKeys): bool =
+  s.answer == KeyAccepted and s.named > 0 and s.named != s.owner and s.caller == s.owner
 pure def sometimesRevokedKeyRefused(s: AgentKeys): bool = s.answer == KeyRefused and s.revoked.contains(s.presented)
 pure def sometimesClosedAccountRefused(s: AgentKeys): bool =
   s.answer == KeyRefused and not(s.accountOpen) and s.presented == s.inUse and s.route == McpReadTool
@@ -115,12 +129,12 @@ pure def lawAcceptedKeyIsItsOwnCaller(s: AgentKeys, presented: int, route: KeyRo
 ```quint
 pure val presentedValues = Set(1, 2, 3)
 pure val routeValues = Set(McpReadTool, McpOtherCall, OtherRoute)
-pure val ownerValues = Set(7101, 7102)
 pure val namedValues = Set(0, 7101, 7102)
 pure val sValues = Set(initial, { ...initial, issued: 2, inUse: 2, revoked: Set(1) }, { ...initial, issued: 1, inUse: 1, accountOpen: false },
   { ...initial, issued: 1, inUse: 1, unrestricted: false }, { ...initial, issued: 1, inUse: 0, revoked: Set(1) })
 pure val eval_witness_sometimesRotated = ("createKey", "createKey")
-pure val eval_witness_sometimesAccepted = ("createKey", ("present", 1, McpReadTool))
-pure val eval_witness_sometimesRevokedKeyRefused = ("createKey", "revokeKey", ("present", 1, McpReadTool))
-pure val eval_witness_sometimesClosedAccountRefused = ("createKey", "closeAccount", ("present", 1, McpReadTool))
+pure val eval_witness_sometimesAccepted = ("createKey", ("present", 1, McpReadTool, 0))
+pure val eval_witness_sometimesAcceptedWhileAnotherIsNamed = ("createKey", ("present", 1, McpReadTool, 7102))
+pure val eval_witness_sometimesRevokedKeyRefused = ("createKey", "revokeKey", ("present", 1, McpReadTool, 0))
+pure val eval_witness_sometimesClosedAccountRefused = ("createKey", "closeAccount", ("present", 1, McpReadTool, 0))
 ```

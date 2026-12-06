@@ -1,19 +1,31 @@
-// spec/contributor/agentKey.md, "Story: Connect an agent with a personal read key"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"
-import { Alert, Button, CopyButton } from "@repo/ui";
+// spec/contributor/agentKey.md, "Story: Connect an agent with a personal read key"; spec/contributor/agentKey.md, "An account holds at most one agent key in use, and creating one revokes the previous"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"
+import { Alert, Button, CopyButton, Skeleton } from "@repo/ui";
 import { useState } from "react";
+import { formatDateTime } from "../../app/format.ts";
 import { useAction } from "../../app/hooks.ts";
 import type { PageRuntime } from "../../app/runtime.vibe";
-import { AGENT_KEY_NOTICE, agentSetupLines, createAgentKey, revokeAgentKey } from "../../flows/account/agentKey.vibe";
+import { AGENT_KEY_NOTICE, type AgentKeyInfo, agentSetupLines, createAgentKey, revokeAgentKey, watchAgentKey } from "../../flows/account/agentKey.vibe";
 import { pageOrigin } from "../../platform/environment.ts";
+import { useView } from "./useView.ts";
 
 export function AgentAccess({ runtime, githubId }: { runtime: PageRuntime; githubId: string }) {
+  const loaded = useView(runtime, watchAgentKey);
+  const [changed, setChanged] = useState<AgentKeyInfo | null | undefined>(undefined);
   const [secret, setSecret] = useState<string | null>(null);
   const { busy, error, notice, setNotice, act } = useAction(runtime);
   const lines = agentSetupLines(pageOrigin(), secret ?? "<key>");
+  if (loaded === undefined) return <Skeleton shape="lines" count={2} label="Checking your agent key" />;
+  if (loaded === null) return <Alert variant="destructive">Your agent key status could not load. Reload the page.</Alert>;
+  const key = changed === undefined ? loaded.key : changed;
 
   return (
     <div className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
       <p className="text-sm text-muted-foreground">{AGENT_KEY_NOTICE}</p>
+      <p className="text-sm text-foreground">
+        {key === null
+          ? "No agent key is in use."
+          : `A key created ${formatDateTime(key.createdAt)} is in use. ${key.lastUsedAt === null ? "It has not been used yet." : `Last used ${formatDateTime(key.lastUsedAt)}.`}`}
+      </p>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {notice ? <p role="status" className="text-sm text-foreground">{notice}</p> : null}
       {secret !== null ? (
@@ -37,20 +49,22 @@ export function AgentAccess({ runtime, githubId }: { runtime: PageRuntime; githu
           loading={busy}
           onClick={() =>
             void act(createAgentKey(githubId), (created) => {
-              setSecret(created);
-              setNotice("New agent key created. Any previous key stopped working immediately.");
+              setSecret(created.secret);
+              setChanged(created.key);
+              setNotice(key === null ? "New agent key created." : "New agent key created. The previous key stopped working immediately.");
             })
           }
         >
-          {secret === null ? "Create agent key" : "Rotate agent key"}
+          {key === null ? "Create agent key" : "Rotate agent key"}
         </Button>
         <Button
           variant="outline"
           size="sm"
-          disabled={busy}
+          disabled={busy || key === null}
           onClick={() =>
             void act(revokeAgentKey(githubId), () => {
               setSecret(null);
+              setChanged(null);
               setNotice("Agent key revoked.");
             })
           }

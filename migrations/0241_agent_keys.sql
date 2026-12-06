@@ -13,6 +13,10 @@ CREATE TABLE agent_keys (
 CREATE UNIQUE INDEX agent_key_in_use
  ON agent_keys(github_id) WHERE revoked_at IS NULL;
 -- check_points reads one member's latest Points revisions by the record's
--- actor; this index answers that without scanning every revision.
+-- actor and month, and each closed month through the project's ledger. These
+-- indexes answer both by month without scanning every revision; the latest
+-- revision test already searches the UNIQUE(previous) index of 0008.
 CREATE INDEX points_revisions_actor
- ON points_revisions(json_extract(payload, '$.award.actor.id'));
+ ON points_revisions(json_extract(payload, '$.award.actor.id'), json_extract(payload, '$.award.occurredAt'));
+CREATE INDEX points_revisions_project_month
+ ON points_revisions(json_extract(payload, '$.award.projectId'), json_extract(payload, '$.award.occurredAt'));

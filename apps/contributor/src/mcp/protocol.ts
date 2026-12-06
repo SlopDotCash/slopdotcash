@@ -1,4 +1,4 @@
-// spec/contributor/mcpServer.md, "Only POST JSON requests reach the MCP server and every response is uncached"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor"; spec/contributor/mcpServer.md, "check_points answers only the caller's own accepted-work Points, this month provisional and one closed month final"; spec/contributor/agentKey.md, "An agent key that fails never falls back to the session cookie, and the refusal says where to get one"
+// spec/contributor/mcpServer.md, "Only POST JSON requests reach the MCP server and every response is uncached"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor"; spec/contributor/mcpServer.md, "check_points answers only the caller's own reward weights, this month provisional and one closed month as its verified ledger shows it"; spec/contributor/agentKey.md, "An agent key that fails never falls back to the session cookie, and the refusal says where to get one"
 import { Schema } from "effect";
 import type { PaymentsAccount } from "@repo/ports/settlement";
 import type { McpTool } from "../../gen/contributor__mcpServer.ts";
@@ -24,7 +24,7 @@ export const mcpServerInfo = {
 } as const;
 
 export const mcpInstructions =
-  "Use find_funded_work to list cleared, funded Slop projects; use get_project_skill to fetch a project's rendered SKILL.md and install guide; use check_earnings to inspect your awards and claim status and check_points to read your accepted-work Points this month, for a closed month and in total. The last two need a personal agent key (Settings, Agent access) sent as a Bearer token, or a contributor session.";
+  "Use find_funded_work to list cleared, funded Slop projects; use get_project_skill to fetch a project's rendered SKILL.md and install guide; use check_earnings to inspect your awards and claim status and check_points to read your accepted-work Points this month and for one closed month. The last two need a personal agent key (Settings, Agent access) sent as a Bearer token, or a contributor session.";
 
 /** @throws {never} */
 export function authenticationRequired(origin: string): string {
@@ -158,7 +158,7 @@ export const mcpTools: ReadonlyArray<McpToolDefinition> = [
     name: "check_points",
     title: "Check Points",
     description:
-      "Return your own accepted-work Points for the current UTC month (provisional) and one closed month (final), each by project, with your lifetime total and when the journal was generated. Requires a personal agent key or contributor session.",
+      "Return your own accepted-work Points for the current UTC month (provisional) and one closed month (closed when every project's ledger is verified, otherwise incomplete with the unverified projects named), each by project, and when the journal was generated. A closed month can still change until settlement freezes it. Requires a personal agent key or contributor session.",
     inputSchema: {
       type: "object",
       properties: {

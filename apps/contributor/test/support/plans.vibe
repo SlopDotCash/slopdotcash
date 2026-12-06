@@ -1,4 +1,4 @@
-// spec/contributor/publication.md, "Skill artifacts need published skill fields and current clearance, and an unverified clearance answers retry"; spec/contributor/publication.md, "Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor"; spec/contributor/mcpServer.md, "check_points answers only the caller's own accepted-work Points, this month provisional and one closed month final"
+// spec/contributor/publication.md, "Skill artifacts need published skill fields and current clearance, and an unverified clearance answers retry"; spec/contributor/publication.md, "Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor"; spec/contributor/mcpServer.md, "check_points answers only the caller's own reward weights, this month provisional and one closed month as its verified ledger shows it"
 import { RowMismatch, sql } from "@repo/platform/d1"
 import { handle } from "@repo/platform/http"
 import { route } from "@repo/platform/route"
@@ -152,7 +152,8 @@ schema PointsPlan {
 
 schema PointsAsked {
   readonly githubId: string
-  readonly closedPeriod: string
+  readonly current: string
+  readonly closed: string
 }
 
 schema PointsSeen {
@@ -162,12 +163,12 @@ schema PointsSeen {
 const points: { plan: PointsPlan; asked: PointsAsked[] } = { plan: { answer: "Points", members: [] }, asked: [] }
 
 export const plannedPoints = Layer.succeed(MemberPointsRead, {
-  of: (githubId, closedPeriod) => effect {
-    points.asked.push({ githubId, closedPeriod })
+  of: (githubId, months) => effect {
+    points.asked.push({ githubId, current: months.current, closed: months.closed })
     if (points.plan.answer === "Fail") throw new RowMismatch({ text: "points_revisions", issue: "the planned Points read fails" })
     const found = points.plan.members.find((member) => member.githubId === githubId)?.points
-    if (found !== undefined) return { ...found, closedMonth: { ...found.closedMonth, period: closedPeriod } }
-    return { observedAt: null, currentMonth: { period: "", status: "provisional" as const, total: 0, projects: [] }, closedMonth: { period: closedPeriod, status: "final" as const, total: 0, projects: [] }, lifetimeTotal: 0 }
+    if (found !== undefined) return { ...found, currentMonth: { ...found.currentMonth, period: months.current }, closedMonth: { ...found.closedMonth, period: months.closed } }
+    return { observedAt: null, currentMonth: { period: months.current, projects: [] }, closedMonth: { period: months.closed, projects: [], unverified: [] } }
   },
 } satisfies MemberPointsRead.Shape)
 

@@ -4,7 +4,7 @@ import { base64url, randomBytes, sha256Hex } from "@repo/platform/crypto"
 import { D1, first, sql } from "@repo/platform/d1"
 import { type Actor, handle, json, methodNotAllowed, refuse } from "@repo/platform/http"
 import { Restrictions } from "@repo/ports/backend"
-import { type KeyRoute, agentKeyAccepted, canCreateKey, initial } from "../../gen/contributor__agentKey.effect.vibe"
+import { type KeyRoute, agentKeyAccepted, canCreateKey, canRevokeKey, initial } from "../../gen/contributor__agentKey.effect.vibe"
 import { AGENT_KEY_PATTERN, AGENT_KEY_PREFIX, type AgentKeyCreated, type AgentKeyStatus, agentKeyApi, createAgentKey, deleteAgentKey, readAgentKey } from "../client/agentKey.vibe"
 
 schema KeyStatusRow {
@@ -20,6 +20,10 @@ schema KeyOwnerRow {
   last_used_at: string | null
 }
 
+schema AccountRow {
+  closed_at: string | null
+}
+
 export interface AgentKeyCaller {
   readonly githubId: string
   readonly login: string
@@ -32,10 +36,19 @@ effect function keyStatus(githubId: string) {
   return { key: row === undefined ? null : { createdAt: row.created_at, lastUsedAt: row.last_used_at } } satisfies AgentKeyStatus
 }
 
+effect function keyStanding(githubId: string) {
+  const account = try first(AccountRow, sql`SELECT closed_at FROM points_members WHERE github_id = ${githubId}`)
+  const standing = try (try Restrictions).account(githubId)
+  const status = try keyStatus(githubId)
+  return { ...initial, issued: status.key === null ? 0 : 1, inUse: status.key === null ? 0 : 1, accountOpen: account !== undefined && account.closed_at === null, unrestricted: !standing.banned }
+}
+
 effect function createdKey(actor: Actor) {
-  const standing = try (try Restrictions).account(actor.githubId)
-  if (!canCreateKey({ ...initial, unrestricted: !standing.banned })) {
-    throw refuse(403, "account_restricted", "This account is restricted and cannot create an agent key.")
+  const keys = try keyStanding(actor.githubId)
+  if (!canCreateKey(keys)) {
+    throw keys.accountOpen
+      ? refuse(403, "account_restricted", "This account is restricted and cannot create an agent key.")
+      : refuse(403, "account_closed", "This account is closed and cannot create an agent key.")
   }
   const at = try isoNow()
   const secret = `${AGENT_KEY_PREFIX}${base64url(try randomBytes(32))}`
@@ -48,6 +61,12 @@ effect function createdKey(actor: Actor) {
 }
 
 effect function revokedKey(actor: Actor) {
+  const keys = try keyStanding(actor.githubId)
+  if (!canRevokeKey(keys)) {
+    throw keys.accountOpen
+      ? refuse(404, "no_agent_key", "This account has no agent key in use.")
+      : refuse(403, "account_closed", "This account is closed.")
+  }
   const at = try isoNow()
   try (try D1).batch([sql`UPDATE agent_keys SET revoked_at = ${at} WHERE github_id = ${actor.githubId} AND revoked_at IS NULL`])
   return try keyStatus(actor.githubId)

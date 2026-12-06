@@ -1,12 +1,22 @@
 // spec/contributor/agentKey.md, "An account holds at most one agent key in use, and creating one revokes the previous"
+import { type AgentKeyInfo, type AgentKeyStatus, readAgentKey } from "@repo/contributor/client"
+import { call } from "../../platform/api.vibe"
 import { boundedJson } from "../../platform/bounded.vibe"
+
+export type { AgentKeyInfo }
 
 export const AGENT_KEY_API = "/api/v1/agent-key"
 export const AGENT_KEY_PATTERN = /^slop_ag_[A-Za-z0-9_-]{43}$/u
 export const AGENT_KEY_NOTICE =
   "The key lets your coding agent read your own Points, earnings and claims through Slop's MCP server. It cannot change, pay or claim anything. Keep it secret. Creating a new key or revoking stops the old one at once."
 
+schema CreatedKeyInfo {
+  readonly createdAt: string
+  readonly lastUsedAt: string | null
+}
+
 schema CreatedSecret {
+  readonly key: CreatedKeyInfo
   readonly secret: string
 }
 
@@ -20,6 +30,11 @@ export function agentSetupLines(origin: string, key: string): ReadonlyArray<stri
     `claude mcp add --transport http slop ${endpoint} --header "Authorization: Bearer ${key}"`,
     JSON.stringify({ mcpServers: { slop: { type: "http", url: endpoint, headers: { Authorization: `Bearer ${key}` } } } }, null, 2),
   ]
+}
+
+export effect function watchAgentKey(show: (state: AgentKeyStatus | null) => void!!) {
+  const state = call(readAgentKey, {}, { limitBytes: 1024 }) catch effect () => null
+  try show(state)
 }
 
 export effect function createAgentKey(githubId: string) {
@@ -41,7 +56,7 @@ export effect function createAgentKey(githubId: string) {
   if (!AGENT_KEY_PATTERN.test(decoded.secret)) {
     throw new AgentKeyError({ message: "The server returned an invalid agent key." })
   }
-  return decoded.secret
+  return decoded
 }
 
 export effect function revokeAgentKey(githubId: string) {

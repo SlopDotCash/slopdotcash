@@ -61,13 +61,21 @@ pure def lawNonJsonPostIsUnsupportedMediaType(method: McpHttpMethod): bool =
 
 The server exposes four tools: `find_funded_work` (public),
 `get_project_skill` (public), `check_earnings` (authenticated) and
-`check_points` (authenticated). Every tool is read-only. Caller identity comes
+`check_points` (authenticated). Each tool is marked read-only in an explicit
+table, and every tool today is; a personal agent key reaches only a tool the
+table marks read-only, so a tool that writes would be refused to a key until
+the table says otherwise. Caller identity comes
 strictly from HTTP credentials and never from tool arguments: when an
 `Authorization` header is present, only a valid contributor Bearer token or an
 accepted personal [agent key](./agentKey.md) authenticates the caller, and an
 invalid or non-Bearer header never falls back to a session cookie. Once the
 transport admits the request, a valid contributor session cookie authenticates
-the caller when no `Authorization` header is present. An unauthenticated
+the caller when no `Authorization` header is present. A wallet session cookie
+authenticates only `check_earnings`, which reads the session's own Payouts
+under the [wallet sign-in](../backend/walletSignIn.md) rule "A wallet session
+reaches only Payouts, Inbox notices, payout authorization, vault binding
+consent, sign-out and the wallet sign-in switch"; `check_points` answers a
+wallet session as signed out. An unauthenticated
 `check_earnings` or `check_points` call is refused with HTTP 401 and
 `private, no-store` without reading private data.
 
@@ -79,7 +87,17 @@ type McpCallerAuth = AuthNone | AuthBearer | AuthAgentKey | AuthSession | AuthIn
 type McpToolDecision = AllowPublic | AllowAuthenticated | RefuseUnauthenticated | RefuseInvalidTool
 pure def toolRequiresAuth(tool: McpTool): bool = tool == CheckEarnings or tool == CheckPoints
 pure def toolKnown(tool: McpTool): bool = tool != UnknownTool
-pure def toolReadOnly(tool: McpTool): bool = toolKnown(tool)
+pure def toolReadOnly(tool: McpTool): bool = match tool {
+  | FindFundedWork => true
+  | GetProjectSkill => true
+  | CheckEarnings => true
+  | CheckPoints => true
+  | UnknownTool => false
+}
+pure def toolAdmitsWalletSession(tool: McpTool): bool = match tool {
+  | CheckEarnings => true
+  | _ => false
+}
 pure def resolveCallerAuth(authHeader: McpAuthHeader, cookie: McpCookieSession): McpCallerAuth =
   if (authHeader == ValidBearer) AuthBearer
   else if (authHeader == ValidAgentKey) AuthAgentKey
@@ -112,6 +130,8 @@ pure def lawCheckPointsRequiresAuthentication(auth: McpCallerAuth): bool =
   and mcpCachePolicy(toolDecision(CheckPoints, auth)) == McpPrivateNoStore
 pure def lawAgentKeyReachesOnlyReadOnlyTools(tool: McpTool): bool =
   toolDecision(tool, AuthAgentKey) == AllowAuthenticated implies (toolReadOnly(tool) and toolRequiresAuth(tool))
+pure def lawWalletSessionReadsOnlyEarnings(tool: McpTool): bool =
+  toolAdmitsWalletSession(tool) implies tool == CheckEarnings
 ```
 
 ### Project skill and discovery reads through MCP obey the exact publication gate
@@ -143,45 +163,61 @@ pure def lawMcpDiscoveryMatchesPublicationDiscovery(known: P::ArtifactFacts): bo
 > month?" and "How many did I earn last month?" and get my own figures, by
 > project, without opening the website.
 
-### check_points answers only the caller's own accepted-work Points, this month provisional and one closed month final
+### check_points answers only the caller's own reward weights, this month provisional and one closed month as its verified ledger shows it
 
 `check_points` takes one optional argument, `period` (`YYYY-MM`); any other
 argument, including one naming an account, is refused as invalid params. The
-caller is the authenticated account of the request and nobody else. The
-answer gives the caller's accepted-work Points for the current UTC month,
-marked `provisional`, and for the named month, or without one the latest
-closed month, marked `final`, each with its total and one line per project. A
-named month that is the current month or later is refused as invalid params.
-Each project's figure is the month's net weight of the
-[reward weights](../points/rewardWeights.md) rule "A month's net weight is its
-accepted-work credit less its applied debits", read from the latest Points
-revisions of the caller's own records through an index on the record's actor,
-never by scanning every revision. The lifetime total is the sum of those
-monthly net weights over every month. The answer states when the journal it
-read was generated (`observedAt`, `null` before the first batch) and is sent
-`private, no-store`. A read that fails answers a tool error and no figures.
+caller is the authenticated account of the request and nobody else. The route
+chooses both months in one place from its clock: the current UTC month, and
+the named month or, without one, the month before the current one. A named
+month that is the current month or later is refused as invalid params.
+
+For the current month each project's line is the caller's weight under the
+[reward weights](../points/rewardWeights.md) rules "A month's net weight is
+its accepted-work credit less its applied debits" and "Payout exclusions
+cover whole months and leave every other weight unchanged", from the caller's
+own latest revisions dated from the project's reward start; it is marked
+`provisional`. For the closed month each project's line is the caller's weight
+in that project's closed-month ledger, the `ClosedMonth` read the monthly
+proposal uses, which also applies the reward start, complete source coverage
+and held pull requests. The month is marked `closed` when every project the
+caller has records in that month has a verified ledger, and `incomplete`
+otherwise: the projects without one are named in `unverified` and left out of
+the total. Neither mark claims the month is frozen: under "One month's weights
+follow the journal until settlement freezes them" a later correction can still
+change a closed figure. A project outside the registry has no line. Each total
+is the sum of its project lines. The caller's records are read by their actor
+and month, and each closed ledger by its project and month, through indexes,
+never by scanning every revision. There is no lifetime total, because no
+published Points total exists to read it from. The answer states when the
+journal it read was generated (`observedAt`, `null` before the first batch)
+and is sent `private, no-store`. A read that fails answers a tool error and no
+figures.
 
 ```quint
-type PointsMonthStatus = Provisional | Final
+type PointsMonthStatus = Provisional | Closed | Incomplete
 type ClosedMonthChoice = ClosedPointsMonth({ period: int }) | ClosedMonthRefused
-pure def pointsMonthStatus(period: int, nowPeriod: int): PointsMonthStatus = if (period < nowPeriod) Final else Provisional
+pure val currentMonthStatus: PointsMonthStatus = Provisional
+pure def closedMonthStatus(unverified: int): PointsMonthStatus = if (unverified > 0) Incomplete else Closed
 pure def closedMonthFor(named: bool, period: int, nowPeriod: int): ClosedMonthChoice =
   if (not(named)) ClosedPointsMonth({ period: nowPeriod - 1 })
   else if (period >= 0 and period < nowPeriod) ClosedPointsMonth({ period: period })
   else ClosedMonthRefused
 pure def projectPointsTotal(points: List[int]): int = points.foldl(0, (acc, x) => acc + x)
-pure def lawCurrentMonthIsProvisional(nowPeriod: int): bool = pointsMonthStatus(nowPeriod, nowPeriod) == Provisional
-pure def lawClosedMonthIsFinal(named: bool, period: int, nowPeriod: int): bool =
+pure def lawChosenMonthIsClosed(named: bool, period: int, nowPeriod: int): bool =
   val chosen = closedMonthFor(named, period, nowPeriod)
   match chosen {
-    | ClosedPointsMonth(m) => m.period < nowPeriod and pointsMonthStatus(m.period, nowPeriod) == Final
+    | ClosedPointsMonth(m) => m.period < nowPeriod
     | ClosedMonthRefused => named
   }
 pure def lawCurrentOrLaterMonthRefused(period: int, nowPeriod: int): bool =
   period >= nowPeriod implies closedMonthFor(true, period, nowPeriod) == ClosedMonthRefused
-pure def lawTotalIsTheSumOfProjects(first: int, second: int): bool =
-  projectPointsTotal(List(first, second)) == first + second
+pure def lawUnverifiedProjectMakesMonthIncomplete(unverified: int): bool =
+  (closedMonthStatus(unverified) == Closed) iff (unverified <= 0)
+pure def lawClosedMonthIsNeverProvisional(unverified: int): bool =
+  closedMonthStatus(unverified) != currentMonthStatus
 pure val periodValues = Set(-1, 0, 4, 5, 6)
 pure val nowPeriodValues = Set(0, 5)
 pure val namedValues = Set(true, false)
+pure val unverifiedValues = Set(0, 1, 2)
 ```
