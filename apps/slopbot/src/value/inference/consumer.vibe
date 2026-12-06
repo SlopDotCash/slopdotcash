@@ -14,7 +14,7 @@ import { type RegisteredRepository, findRepository } from "../evidence/types.vib
 import { type CurrentEvidence, decideCurrent, legacyHeads, readHistory, sourceKey } from "../history/store.vibe"
 import { allowancesOf, pauseForRefusal, pausedInstallations } from "../requests/allowance.vibe"
 import { leaseSources, ownsSources } from "../requests/leases.vibe"
-import { type Claim, type Gathered, type Run, type ValueRequest, abandonUnfinished, claimRequest, dueRequests, idle, ownsRequest, pickDue, pullOf, recordOutcome, startRun } from "../requests/store.vibe"
+import { type Claim, type Gathered, type Run, type ValueRequest, abandonUnfinished, claimRequest, dueRequests, idle, ownsRequest, pickDue, pullOf, recordOutcome, startRequest, startRun } from "../requests/store.vibe"
 import { noChangePromotionDeferralOnly } from "../workUnits/acceptance.vibe"
 import { collectValueGroup } from "../workUnits/group.vibe"
 import { nativeMergeDeferralOnly } from "../workUnits/native.vibe"
@@ -383,9 +383,9 @@ export effect function dispatchValueRequests() {
       continue
     }
     taken.add(pullOf(job))
-    const claimed = try claimRequest(run, job.deliveryId)
-    if (claimed === undefined) {
-      if ((try abandonUnfinished(job.deliveryId)) !== undefined) abandoned += 1
+    const claimed = try startRequest(run, job.deliveryId)
+    if (claimed.kind !== "claimed") {
+      if (claimed.kind === "abandoned") abandoned += 1
       continue
     }
     run = claimed.run
