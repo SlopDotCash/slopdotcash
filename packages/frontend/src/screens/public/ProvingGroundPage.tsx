@@ -1,37 +1,75 @@
-// spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
+// spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
+import { parseBaseUnits } from "@repo/settlement/kernels/amounts";
 import { Alert, Button, Metric, MetricGrid, PageHeader, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
 import { FlaskConical } from "lucide-react";
 import { retryOnce, useOnce } from "../../app/hooks.ts";
 import { PageShell } from "../../app/PageShell.tsx";
 import type { PageRuntime } from "../../app/runtime.vibe";
-import { loadProvingGround, pilotTargetProjects } from "../../reads/provingGround.vibe";
-import { Chip } from "../admin/parts.tsx";
+import { formatAssetAmount, networkLabel } from "../../kernels/assetText.ts";
+import { loadProvingGround, pilotTargetProjects, type ProvingGroundPaymentTerms, type PublishedReviewFundTerms } from "../../reads/provingGround.vibe";
 
 const link = "text-primary underline underline-offset-4";
 
 const pilotConditions = [
   {
-    title: "1. Maintainers opt in before any run",
-    detail: "No evaluation pull request is opened on a project unless its current published revision has saved evaluationRuns: true. New projects start out by default.",
+    title: "1. Maintainers opt in first",
+    detail: "No evaluation pull request is opened unless the project's current published revision saved evaluationRuns: true. New projects start out by default.",
   },
   {
-    title: "2. Maintainers are paid for each review decision",
-    detail: "Every merge or reject decision on an evaluation pull request pays a fixed flat fee independent of verdict, funded through a review fund.",
+    title: "2. Flat pay per review decision",
+    detail: "Every qualifying merge or reject decision on an evaluation pull request earns the same fixed flat fee independent of verdict, funded through a review fund.",
   },
   {
-    title: "3. Public method, projects, and sample sizes",
-    detail: "Opted-in projects, sample sizes from the public evaluation feed, and payment terms are published beside results. Evaluation pull requests carry the slopbot:evaluation label and earn zero ordinary Points.",
+    title: "3. Public method and records",
+    detail: "Opted-in projects, sample sizes from the public evaluation feed, and active review-fund payment terms are published here. Evaluation pull requests carry slopbot:evaluation and earn zero ordinary Points.",
   },
 ] as const;
+
+function formatTermsAmount(base: string, fund: PublishedReviewFundTerms): string {
+  const parsed = parseBaseUnits(base);
+  if (parsed === undefined) return base;
+  return formatAssetAmount(parsed, { network: fund.network, assetAddress: fund.assetAddress, assetDecimals: fund.assetDecimals });
+}
+
+function PaymentTermsCell({ terms }: { terms: ProvingGroundPaymentTerms }) {
+  switch (terms.kind) {
+    case "none":
+      return <span className="text-xs text-muted-foreground">No active review fund</span>;
+    case "unavailable":
+      return <span className="text-xs text-warn">Unavailable</span>;
+    case "published":
+      return (
+        <ul className="flex flex-col gap-1 text-xs">
+          {terms.funds.map((fund) => (
+            <li key={fund.fundId}>
+              <span className="font-mono tabular-nums text-foreground">{formatTermsAmount(fund.feePerDecisionBase, fund)}/decision</span>
+              <span className="text-muted-foreground">
+                {" "}· cap {formatTermsAmount(fund.maintainerCapBase, fund)} · budget {formatTermsAmount(fund.monthlyBudgetBase, fund)}/mo · {fund.sponsorName} ({networkLabel(fund.network)}, from {fund.effectiveFromPeriod})
+              </span>
+            </li>
+          ))}
+        </ul>
+      );
+    default: {
+      const _exhaustive: never = terms;
+      return _exhaustive;
+    }
+  }
+}
+
+function metricCount(value: number, available: boolean, truncated: boolean): number | string {
+  if (!available) return "Unavailable";
+  return truncated ? `${value}+` : value;
+}
 
 export function ProvingGroundPage({ runtime }: { runtime: PageRuntime }) {
   const state = useOnce(runtime, "proving-ground", () => loadProvingGround());
   return (
     <PageShell width="lg" gap="6">
       <PageHeader title="Proving ground" icon={<FlaskConical aria-hidden />} />
-      <section aria-labelledby="pilot-conditions-title" className="flex flex-col gap-4 rounded-lg border border-border bg-card p-6">
-        <h2 id="pilot-conditions-title" className="text-lg font-semibold text-foreground">
-          Pilot conditions
+      <section aria-labelledby="pilot-method-title" className="flex flex-col gap-4 rounded-lg border border-border bg-card p-6">
+        <h2 id="pilot-method-title" className="text-lg font-semibold text-foreground">
+          Pilot method
         </h2>
         <ol className="grid gap-4 md:grid-cols-3">
           {pilotConditions.map((condition) => (
@@ -52,33 +90,39 @@ export function ProvingGroundPage({ runtime }: { runtime: PageRuntime }) {
         <div data-ui-reveal="" className="flex flex-col gap-6">
           <MetricGrid>
             <Metric label="Opted-in projects" value={`${state.value.optedInProjects.length} / ${pilotTargetProjects}`} />
-            <Metric label="Evaluation pull requests" value={state.value.feedAvailable ? state.value.totalEvaluationPullRequests : "Unavailable"} />
-            <Metric label="Recorded evaluation runs" value={state.value.feedAvailable ? state.value.totalEvaluationRuns : "Unavailable"} />
+            <Metric label="Evaluation pull requests" value={metricCount(state.value.totalEvaluationPullRequests, state.value.feedAvailable, state.value.feedTruncated)} />
+            <Metric label="Recorded evaluation runs" value={metricCount(state.value.totalEvaluationRuns, state.value.feedAvailable, state.value.feedTruncated)} />
           </MetricGrid>
           {!state.value.feedAvailable ? (
             <Alert variant="destructive" action={<Button variant="outline" size="sm" onClick={() => retryOnce(runtime, "proving-ground")}>Try again</Button>}>
               The public evaluation feed ({state.value.feedPath}) could not be read. Sample sizes are unavailable until it answers.
             </Alert>
+          ) : state.value.feedTruncated ? (
+            <Alert variant="warn">
+              The public evaluation feed exceeded the page limit; displayed sample sizes are lower bounds. Read the full paginated feed at{" "}
+              <a href={state.value.feedPath} className={link}>{state.value.feedPath}</a>.
+            </Alert>
           ) : null}
           <section aria-labelledby="opted-in-projects-title" className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 id="opted-in-projects-title" className="text-lg font-semibold text-foreground">
                 Opted-in projects
               </h2>
-              <Chip tone={state.value.optedInProjects.length >= pilotTargetProjects ? "Positive" : "Neutral"}>
+              <span className={state.value.optedInProjects.length >= pilotTargetProjects ? "text-xs font-semibold text-ok" : "text-xs text-muted-foreground"}>
                 {state.value.optedInProjects.length >= pilotTargetProjects ? "Pilot threshold met" : `Needs ${pilotTargetProjects} projects before first lab run`}
-              </Chip>
+              </span>
             </div>
             {state.value.optedInProjects.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                No registered project has opted in to evaluation runs yet. Maintainers can enable evaluation runs in their project settings.
+                No registered project has opted in to evaluation runs yet. Maintainers can enable evaluation runs in project settings.
               </p>
             ) : (
               <Table label="Projects opted in to evaluation runs">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Project</TableHead>
-                    <TableHead>Repository</TableHead>
+                    <TableHead>Repositories</TableHead>
+                    <TableHead>Payment terms</TableHead>
                     <TableHead className="text-right">Evaluation PRs</TableHead>
                     <TableHead className="text-right">Runs</TableHead>
                   </TableRow>
@@ -91,7 +135,12 @@ export function ProvingGroundPage({ runtime }: { runtime: PageRuntime }) {
                           {project.name}
                         </a>
                       </TableCell>
-                      <TableCell className="font-mono text-xs whitespace-nowrap text-muted-foreground">{project.repository || "—"}</TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground">
+                        {project.repositories.length === 0 ? "—" : project.repositories.join(", ")}
+                      </TableCell>
+                      <TableCell>
+                        <PaymentTermsCell terms={project.paymentTerms} />
+                      </TableCell>
                       <TableCell className="text-right font-mono text-xs tabular-nums">{state.value.feedAvailable ? project.evaluationPullRequests : "—"}</TableCell>
                       <TableCell className="text-right font-mono text-xs tabular-nums">{state.value.feedAvailable ? project.evaluationRuns : "—"}</TableCell>
                     </TableRow>
@@ -100,7 +149,9 @@ export function ProvingGroundPage({ runtime }: { runtime: PageRuntime }) {
               </Table>
             )}
             <p className="text-xs text-muted-foreground">
-              Public feed: <a href={state.value.feedPath} className={link}>{state.value.feedPath}</a>
+              Public feed: <a href={state.value.feedPath} className={link}>{state.value.feedPath}</a> ·{" "}
+              <a href="/api/v1/projects" className={link}>Project registry</a> ·{" "}
+              <a href="/how-it-works" className={link}>How Slop works</a>
             </p>
           </section>
         </div>

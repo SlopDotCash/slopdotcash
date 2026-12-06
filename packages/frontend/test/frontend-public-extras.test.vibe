@@ -1,4 +1,4 @@
-// spec/points/seasons.md, "A season is a span of whole UTC months with a theme and the projects that opted in"; spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
+// spec/points/seasons.md, "A season is a span of whole UTC months with a theme and the projects that opted in"; spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
 import { assert, describe, it } from "@effect/vitest"
 import { type Handler } from "@repo/platform/testing"
 import { asFetch } from "@repo/platform/testing/quotes"
@@ -70,9 +70,10 @@ describe("public extra reads", () => {
     assert.isTrue(Exit.isFailure(exit))
   }, provideFetch(() => jsonResponse({ error: "unavailable" }, 503))))
 
-  it.effect("loadProvingGround lists opted-in projects and aggregates evaluation feed counts", () => Effect.provide(effect {
+  it.effect("loadProvingGround lists opted-in projects, repositories, deduplicated evaluation counts, and review-fund payment terms", () => Effect.provide(effect {
     const view = try loadProvingGround()
     assert.strictEqual(view.feedAvailable, true)
+    assert.strictEqual(view.feedTruncated, false)
     assert.strictEqual(view.totalEvaluationPullRequests, 2)
     assert.strictEqual(view.totalEvaluationRuns, 1)
     assert.deepStrictEqual(view.optedInProjects, [
@@ -80,9 +81,43 @@ describe("public extra reads", () => {
         id: "alpha",
         slug: "alpha",
         name: "Alpha",
-        repository: "org/alpha",
+        repositories: ["org/alpha", "org/alpha-sdk"],
         evaluationPullRequests: 2,
         evaluationRuns: 1,
+        paymentTerms: {
+          kind: "published",
+          funds: [
+            {
+              fundId: "rf-1",
+              sponsorName: "Eval Lab",
+              network: "base-mainnet",
+              assetAddress: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+              assetDecimals: 6,
+              feePerDecisionBase: "25000000",
+              maintainerCapBase: "500000000",
+              monthlyBudgetBase: "2000000000",
+              effectiveFromPeriod: "2026-12",
+            },
+          ],
+        },
+      },
+      {
+        id: "delta",
+        slug: "delta",
+        name: "Delta",
+        repositories: ["org/delta"],
+        evaluationPullRequests: 0,
+        evaluationRuns: 0,
+        paymentTerms: { kind: "unavailable" },
+      },
+      {
+        id: "gamma",
+        slug: "gamma",
+        name: "Gamma",
+        repositories: ["org/gamma"],
+        evaluationPullRequests: 0,
+        evaluationRuns: 0,
+        paymentTerms: { kind: "none" },
       },
     ])
   }, provideFetch((request) => {
@@ -91,8 +126,10 @@ describe("public extra reads", () => {
       return jsonResponse({
         schemaVersion: "1",
         projects: [
-          { id: "alpha", slug: "alpha", name: "Alpha", repositories: [{ id: "org/alpha" }], slopbot: { evaluationRuns: true } },
+          { id: "alpha", slug: "alpha", name: "Alpha", repositories: [{ id: "org/alpha" }, { id: "org/alpha-sdk" }], slopbot: { evaluationRuns: true } },
           { id: "beta", slug: "beta", name: "Beta", repositories: [{ id: "org/beta" }], slopbot: { evaluationRuns: false } },
+          { id: "gamma", slug: "gamma", name: "Gamma", repositories: [{ id: "org/gamma" }], slopbot: { evaluationRuns: true } },
+          { id: "delta", slug: "delta", name: "Delta", repositories: [{ id: "org/delta" }], slopbot: { evaluationRuns: true } },
         ],
       })
     }
@@ -113,6 +150,15 @@ describe("public extra reads", () => {
             githubUserId: "42",
             projectId: "alpha",
             repository: "org/alpha",
+            pullRequestNodeId: "PR_1",
+            markRecordedAt: "2026-12-05T00:00:00.000Z",
+            openedRecordedAt: "2026-12-05T00:06:00.000Z",
+          },
+          {
+            runId: "run-1",
+            githubUserId: "42",
+            projectId: "alpha",
+            repository: "org/alpha",
             pullRequestNodeId: "PR_2",
             markRecordedAt: "2026-12-05T01:00:00.000Z",
             openedRecordedAt: "2026-12-05T01:05:00.000Z",
@@ -121,6 +167,61 @@ describe("public extra reads", () => {
         nextCursor: null,
       })
     }
+    if (pathname === "/api/v1/payments/projects/alpha/review-funds") {
+      return jsonResponse({
+        schemaVersion: "1",
+        projectId: "alpha",
+        funds: [
+          {
+            fund: {
+              fundId: "rf-1",
+              projectId: "alpha",
+              sponsorName: "Eval Lab",
+              network: "base-mainnet",
+              chain: "base",
+              vault: "0x1111111111111111111111111111111111111111",
+              assetAddress: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+              assetDecimals: 6,
+              createdAt: "2026-12-01T00:00:00.000Z",
+            },
+            currentTerms: {
+              sequence: 1,
+              feePerDecisionBase: "25000000",
+              maintainerCapBase: "500000000",
+              monthlyBudgetBase: "2000000000",
+              effectiveFromPeriod: "2026-12",
+              createdAt: "2026-12-01T00:00:00.000Z",
+            },
+            months: [],
+          },
+        ],
+      })
+    }
+    if (pathname === "/api/v1/payments/projects/gamma/review-funds") {
+      return jsonResponse({ schemaVersion: "1", projectId: "gamma", funds: [] })
+    }
+    if (pathname === "/api/v1/payments/projects/delta/review-funds") {
+      return jsonResponse({ error: "unavailable" }, 503)
+    }
+    return jsonResponse({ error: "not_found" }, 404)
+  })))
+
+  it.effect("loadProvingGround marks feedAvailable false when the evaluation feed is unavailable", () => Effect.provide(effect {
+    const view = try loadProvingGround()
+    assert.strictEqual(view.feedAvailable, false)
+    assert.strictEqual(view.feedTruncated, false)
+    assert.strictEqual(view.optedInProjects.length, 1)
+    assert.deepStrictEqual(view.optedInProjects[0]?.paymentTerms, { kind: "none" })
+  }, provideFetch((request) => {
+    const { pathname } = new URL(request.url)
+    if (pathname === "/api/v1/projects") {
+      return jsonResponse({
+        schemaVersion: "1",
+        projects: [{ id: "alpha", slug: "alpha", name: "Alpha", repositories: [{ id: "org/alpha" }], slopbot: { evaluationRuns: true } }],
+      })
+    }
+    if (pathname === "/api/v1/evaluation-pull-requests") return jsonResponse({ error: "unavailable" }, 503)
+    if (pathname === "/api/v1/payments/projects/alpha/review-funds") return jsonResponse({ schemaVersion: "1", projectId: "alpha", funds: [] })
     return jsonResponse({ error: "not_found" }, 404)
   })))
 
