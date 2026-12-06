@@ -31264,7 +31264,7 @@
     },
     {
       "path": "spec/settlement/octoberImport.md",
-      "sha256": "0310e4af93206b30378f66b429072dec66fa2006f6132e7b150390c594dfe825",
+      "sha256": "8a478607b214ebf70a42320a02daa3ce71f72ff31922fdfee8058d3442bf504c",
       "module": "settlement__octoberImport",
       "stories": [
         {
@@ -31298,7 +31298,7 @@
         },
         {
           "heading": "Story: Write each reviewed October proposal once / An apply run writes only under the reviewed digest, current main and the production lock",
-          "line": 79,
+          "line": 81,
           "definitions": [
             "entryFor",
             "eligibleNow",
@@ -31316,7 +31316,7 @@
         },
         {
           "heading": "Story: Write each reviewed October proposal once / A proposal already written is never added to or replaced",
-          "line": 122,
+          "line": 124,
           "definitions": [
             "canMonthlyPropose",
             "monthlyPropose",
@@ -31331,7 +31331,7 @@
         },
         {
           "heading": "Story: Write each reviewed October proposal once / Imports, kept workflow proposals, withheld recipients and replays are reachable",
-          "line": 153,
+          "line": 155,
           "definitions": [
             "sometimesImported",
             "sometimesWorkflowProposalKept",
@@ -31360,7 +31360,7 @@
         },
         {
           "target": "./payoutExclusions.md",
-          "line": 85
+          "line": 87
         }
       ]
     },
