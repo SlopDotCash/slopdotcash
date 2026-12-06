@@ -1,10 +1,10 @@
-// spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/frontend/recordPages.md, "The record lists the open pools Funded this month first, then every other registered project"; spec/frontend/recordPages.md, "An unverified authority links to what it means and the step its owner takes"
+// spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/frontend/recordPages.md, "The record lists the open pools Funded this month first, then every other registered project"; spec/frontend/recordPages.md, "An unverified authority links to what it means and the step its owner takes"; spec/frontend/recordPages.md, "An archived pool that was never approved awaits the owner's close-out unless it committed nothing"
 import { Alert, Button, ExternalLink, PageHeader, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
 import { retryOnce, useNow, useOnce } from "../../app/hooks.ts";
 import { PageShell } from "../../app/PageShell.tsx";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import type { PoolRead } from "../../../gen/frontend__projections.ts";
-import { authorityExplained, authorityLabel, authorityNoteShown, poolsShown, type RegistryRow, type RegistrySection, registrySection } from "../../../gen/frontend__recordPages.ts";
+import { archivedState, authorityExplained, authorityLabel, authorityNoteShown, poolsShown, type RegistryRow, type RegistrySection, registrySection } from "../../../gen/frontend__recordPages.ts";
 import type { ListedProject } from "../home/listing.ts";
 import { loadPublicRecord, type PublicRecord, RECORD_DATA_PATH, type RecordCyclePool, type RecordMonth, type RecordProject } from "../../reads/record.vibe";
 
@@ -39,13 +39,52 @@ const CHAIN_NAMES: Readonly<Record<string, string>> = {
 
 function poolState(c: RecordCyclePool, now: number): string {
   const f = new Set(c.files);
-  if (c.settlement) return `Paid ${dm(c.settlement.settledAt)}, verified on chain`;
-  if (f.has("windup.json")) return "Wound up, rows held";
-  if (f.has("transactions.json")) return "Transfers recorded, awaiting verification";
-  if (f.has("execution-plan.json")) return "Approved, scheduled";
-  if (f.has("allocation.json") || c.approvedAt) return `Approved${c.approvedAt ? ` ${dm(c.approvedAt)}` : ""}`;
-  if (c.reviewEndsAt && Date.parse(c.reviewEndsAt) > now) return `Frozen ${dm(c.generatedAt)}, under review until ${dm(c.reviewEndsAt)}`;
-  return `Frozen ${dm(c.generatedAt)}, review window closed ${dm(c.reviewEndsAt)}, not approved`;
+  const state = archivedState({
+    settled: c.settlement !== null,
+    woundUp: f.has("windup.json"),
+    transfersRecorded: f.has("transactions.json"),
+    scheduled: f.has("execution-plan.json"),
+    approved: f.has("allocation.json") || c.approvedAt !== null,
+    cap: c.capUsdc === null ? "CapUnknown" : c.capUsdc > 0 ? "CapAbove" : "CapZero",
+    reviewOpen: c.reviewEndsAt !== null && Date.parse(c.reviewEndsAt) > now,
+  });
+  switch (state) {
+    case "ArchivedPaid":
+      return `Paid ${dm(c.settlement?.settledAt ?? null)}, verified on chain`;
+    case "ArchivedWoundUp":
+      return "Wound up, rows held";
+    case "ArchivedTransfersRecorded":
+      return "Transfers recorded, awaiting verification";
+    case "ArchivedScheduled":
+      return "Approved, scheduled";
+    case "ArchivedApproved":
+      return `Approved${c.approvedAt ? ` ${dm(c.approvedAt)}` : ""}`;
+    case "ArchivedInReview":
+      return `Frozen ${dm(c.generatedAt)}, under review until ${dm(c.reviewEndsAt)}`;
+    case "AwaitingOwnerCloseOut":
+      return "Proposal never approved, awaiting the owner's close-out";
+    case "ClosedNothingOwed":
+      return "Closed, no funds committed, nothing owed";
+    default: {
+      const _exhaustive: never = state;
+      return _exhaustive;
+    }
+  }
+}
+
+function firstProposalPool(pr: PublicRecord["proposal"]): RecordCyclePool {
+  return {
+    projectId: pr.projectId,
+    month: pr.cycleId,
+    files: ["proposal.json"],
+    status: pr.status,
+    generatedAt: pr.generatedAt,
+    approvedAt: pr.approvedAt ?? null,
+    reviewEndsAt: pr.reviewEndsAt ?? null,
+    capUsdc: pr.capUsdc,
+    contributors: pr.allocations,
+    settlement: null,
+  };
 }
 
 function monthState(pools: ReadonlyArray<RecordCyclePool>, now: number): string {
@@ -55,7 +94,7 @@ function monthState(pools: ReadonlyArray<RecordCyclePool>, now: number): string 
 
 const byContributors = (pools: ReadonlyArray<RecordCyclePool>) => [...pools].sort((a, b) => b.contributors - a.contributors);
 
-function Cycles({ months, now }: { months: ReadonlyArray<RecordMonth>; now: number }) {
+function Cycles({ months, first, now }: { months: ReadonlyArray<RecordMonth>; first: RecordCyclePool; now: number }) {
   const rows = months.filter((m) => m.pools.length > 0 && m.counts !== null);
   const total = FIXED.length + rows.length;
   const merged = FIXED.reduce((a, f) => a + f.merged, 0) + rows.reduce((a, m) => a + (m.counts?.calendarMerged ?? 0), 0);
@@ -97,7 +136,7 @@ function Cycles({ months, now }: { months: ReadonlyArray<RecordMonth>; now: numb
             <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">4,766</TableCell>
             <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">14</TableCell>
             <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">25</TableCell>
-            <TableCell>Trial, proposal never approved</TableCell>
+            <TableCell>Trial · {poolState(first, now)}</TableCell>
             <TableCell className="whitespace-nowrap"><ExternalLink href={`${ARCHIVE}cycles/eliza/2026-07`}>cycles/eliza/2026-07</ExternalLink></TableCell>
           </TableRow>
           <TableRow>
@@ -133,7 +172,7 @@ function Cycles({ months, now }: { months: ReadonlyArray<RecordMonth>; now: numb
         </TableBody>
       </Table>
       <p className="text-xs text-muted-foreground">
-        Counted once per calendar month (July 1 to {lastDay(last)}), the {word(total)} cycles hold <strong className="text-foreground">{n(merged)} merged pull requests</strong> and <strong className="text-foreground">{n(reviews)} accepted reviews</strong>; the table rows overlap by a few days at each boundary because every cycle scores a 35-day window. Contributors are listed per pool: {perPool.join(", ")}.{overlaps} August asi reviews are the pool&apos;s scored events minus its scored merges. Review scoring was barely live in July, which is why that row is low.
+        Counted once per calendar month (July 1 to {lastDay(last)}), the {word(total)} cycles hold <strong className="text-foreground">{n(merged)} merged pull requests</strong> and <strong className="text-foreground">{n(reviews)} accepted reviews</strong>; the table rows overlap by a few days at each boundary because every cycle scores a 35-day window. Contributors are listed per pool: {perPool.join(", ")}.{overlaps} August asi reviews are the pool&apos;s scored events minus its scored merges. Review scoring was barely live in July, which is why that row is low. A pool the archived files show without an approval awaits the owner&apos;s close-out: paid, or closed with a recorded reason. Months allocated on slop.cash are read on their cycle pages.
       </p>
     </section>
   );
@@ -366,7 +405,7 @@ export function RecordPage({ runtime, current, funding }: { runtime: PageRuntime
         <div data-ui-reveal="" className="flex flex-col gap-8">
           <p className="text-xs text-muted-foreground">Rebuilt {when(state.value.builtAt)}</p>
           <Money record={state.value} />
-          {state.value.months ? <Cycles months={state.value.months} now={now} /> : null}
+          {state.value.months ? <Cycles months={state.value.months} first={firstProposalPool(state.value.proposal)} now={now} /> : null}
           <Pools record={state.value} current={current} funding={funding} />
         </div>
       )}
