@@ -62,7 +62,7 @@ export effect function observeAllowance(installationId: number) {
     sql`INSERT INTO slopbot_installation_allowance (installation_id, observed_at, core_remaining, graphql_remaining, paused_until)
       VALUES (${installationId}, ${observedAt}, ${core.remaining}, ${graphql.remaining}, ${until})
       ON CONFLICT(installation_id) DO UPDATE SET observed_at = excluded.observed_at, core_remaining = excluded.core_remaining,
-        graphql_remaining = excluded.graphql_remaining, paused_until = excluded.paused_until`,
+        graphql_remaining = excluded.graphql_remaining, paused_until = CASE WHEN slopbot_installation_allowance.paused_until > excluded.observed_at AND (excluded.paused_until IS NULL OR slopbot_installation_allowance.paused_until > excluded.paused_until) THEN slopbot_installation_allowance.paused_until ELSE excluded.paused_until END`,
     sql`INSERT OR REPLACE INTO slopbot_installation_allowance_samples (installation_id, observed_at, core_limit, core_remaining, core_reset_at, graphql_limit, graphql_remaining, graphql_reset_at)
       VALUES (${installationId}, ${observedAt}, ${core.limit}, ${core.remaining}, ${try isoAt(core.reset * 1000)}, ${graphql.limit}, ${graphql.remaining}, ${try isoAt(graphql.reset * 1000)})`,
     sql`DELETE FROM slopbot_installation_allowance_samples WHERE observed_at < ${oldest}`,
