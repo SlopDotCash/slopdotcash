@@ -163,11 +163,11 @@ withdrawal computes the ordinary fee, so
 `lawWithdrawalsChargeTheWithdrawalRate` holds only while the two rates are
 equal: a change to one rate cannot decide the other. A monthly pool without a
 vault records `unvaultedPoolFeeBasisPoints`, 100, and an external-prize share
-`externalPrizeFeeBasisPoints`, 1,000. A private security programme first
-published after the owner decision of 4 December 2026 charges its sponsor
-`securityFeeOnTopBasisPoints`, 1,500, on top of each accepted award; a
-programme published earlier keeps the 75/25 split, which deducts a quarter
-from the gross. The settlement kernels, the backend's
+`externalPrizeFeeBasisPoints`, 1,000. A private security programme created
+after the change that applies the owner decision of 4 December 2026 charges
+its sponsor `securityFeeOnTopBasisPoints`, 1,500, on top of each accepted
+award; a programme created earlier, published or still a draft, keeps the
+75/25 split, which deducts a quarter from the gross. The settlement kernels, the backend's
 registry checks and the frontend's proposal, projections and fee previews
 read these names and cite this rule. `historicalFeeDivisor`, 50, and its rate
 `historicalFeeBasisPoints`, 200, are the terms that every award, withdrawal

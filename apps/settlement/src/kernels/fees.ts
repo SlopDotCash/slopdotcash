@@ -1,5 +1,5 @@
 //@ backend dafny
-// spec/settlement/money.md, "Each fee rate is named once"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/settlement/money.md, "A security fee charged on top rounds up and leaves the whole award to the researcher"; spec/settlement/money.md, "Full-width ordinary and private fee calculations conserve every base unit"; spec/settlement/money.md, "Contract amounts stay inside the unsigned integer range of their network"
+// spec/settlement/money.md, "Each fee rate is named once"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/settlement/money.md, "A security fee charged on top rounds up and leaves the whole award to the researcher"; spec/settlement/money.md, "Full-width ordinary and private fee calculations conserve every base unit"; spec/settlement/money.md, "Contract amounts stay inside the unsigned integer range of their network"; spec/settlement/escrow.md, "A sponsored bounty award reserves the accepted award plus the security fee on top"
 import { basisPointsScale, ordinaryFeeDivisor, securityFeeOnTopBasisPoints } from "../../gen/settlement__money.ts";
 
 /** @throws {never} */
@@ -75,6 +75,12 @@ export function payoutFeeAccepted(gross: bigint, fee: bigint, bounty: boolean): 
   //@ ensures \result ==> 0 <= fee && fee <= gross
   if (bounty) return gross % 4n === 0n && fee * 4n === gross;
   return fee === ordinaryFeeBase(gross);
+}
+
+/** @throws {never} */
+export function modeFeeAccepted(onTop: boolean, bounty: boolean, gross: bigint, fee: bigint): boolean {
+  //@ ensures \result <==> gross > 0 && (onTop ? onTopFeeAccepted(gross, fee) : payoutFeeAccepted(gross, fee, bounty))
+  return gross > 0n && (onTop ? onTopFeeAccepted(gross, fee) : payoutFeeAccepted(gross, fee, bounty));
 }
 
 /** @throws {never} */

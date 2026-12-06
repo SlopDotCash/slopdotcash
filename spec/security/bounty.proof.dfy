@@ -488,7 +488,7 @@ lemma settleVaultHold_ensures(b: Bounty, id: int, receipt: VaultPayout)
   }
 }
 
-lemma decideAward_ensures(b: Bounty, id: int, by_: int, checkedEpoch: int, amount: seq<int>)
+lemma decideAward_ensures(b: Bounty, id: int, by_: int, checkedEpoch: int, amount: settlement__money_Amount)
   ensures (inv(b) ==> canDecideAward(b, id, by_, checkedEpoch, amount) ==> alwaysFundsObserved(decideAward(b, id, by_, checkedEpoch, amount)))
   ensures (inv(b) ==> canDecideAward(b, id, by_, checkedEpoch, amount) ==> alwaysReservedIsOpenVaultHolds(decideAward(b, id, by_, checkedEpoch, amount)))
   ensures (inv(b) ==> canDecideAward(b, id, by_, checkedEpoch, amount) ==> alwaysHoldsMatchCases(decideAward(b, id, by_, checkedEpoch, amount)))

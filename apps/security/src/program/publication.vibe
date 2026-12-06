@@ -90,7 +90,7 @@ effect function stepped(program: Program, event: Event, by: number) {
 }
 
 function publishRefusal(program: Program, offer: Offer): Refusal {
-  if (!feeModeKept(program, offer)) return program.revision === 0 && program.offer.split === "FeeOnTop" ? newProgramRefusals.split : newProgramRefusals.feeMode
+  if (!feeModeKept(program, offer)) return program.feeOnTop && program.revision === 0 ? newProgramRefusals.split : newProgramRefusals.feeMode
   if (!offerShapeValid(program, offer, program.revision + 1)) return offer.split === "FullAward" ? ownerRefusals.SplitRestricted : { kind: "InvalidManifest", message: "project.securityBounty is invalid" }
   if (!fundedEnough(program, offer) || (offer.status === "Open" && offer.policy === "Prefunded")) return ownerRefusals.FundingUnavailable
   return { kind: "InvalidManifest", message: "project.securityBounty is invalid" }
@@ -161,9 +161,19 @@ effect function publish(change: ProgramChange) {
   return change.creating ? try created(change, after, status, administrator, nowMs) : try revised(change, after, status, administrator, nowMs)
 }
 
+effect function keepsFeeMode(projectId: string, next: unknown) {
+  const after = member(next, "securityBounty")
+  if (after === undefined) return
+  const history = try programOf(projectId)
+  if (canonical(after) === canonical(history.terms)) return
+  const offer = offerOf(after)
+  if (!feeModeKept(history.program, offer)) try refuse(publishRefusal(history.program, offer))
+}
+
 export const SecurityProgramPublicationLive = Layer.effect(SecurityProgramPublication, effect {
   const services = try Effect.context<D1 | Roles | SecurityProgramFunds>()
   return {
     publish: (change) => Effect.provide(publish(change), services),
+    keepsFeeMode: (change) => Effect.provide(keepsFeeMode(change.projectId, change.next), services),
   } satisfies SecurityProgramPublication.Shape
 })

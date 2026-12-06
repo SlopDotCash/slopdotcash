@@ -260,7 +260,13 @@ charges its sponsor the fee on top. The owner names the accepted award; the
 vault reserves `M::sponsoredReservedAmount` of it as one award whose fee is
 `M::securityFeeOnTopAmount` of the award, so paying it sends the whole award
 to the researcher and the fee to the fee recipient. It refuses as the owner
-award does, and the reserved gross must fit the network's range.
+award does, and the reserved gross must fit the network's range. Off chain,
+the registry policy records the vault's fee mode: only a security-bounty
+policy may record `charged-on-top`, and only at
+`M::securityFeeOnTopBasisPoints`. The keeper pays a finalized award only
+when its fee matches that mode, the [ledger](../contracts/ledger.md)'s `awardFeeMatches` of a sponsored bounty for
+`charged-on-top` and of the vault's purpose for `deduct-from-gross`; an award
+whose fee belongs to the other mode is refused.
 
 ```quint
 pure def canCommitSponsoredAward(e: Escrow, source: SourceKey, actor: int, accepted: M::Amount, ev: ChainEvent, by: str): bool =
