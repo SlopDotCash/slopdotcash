@@ -1169,9 +1169,10 @@ effect function scheduledSolanaReadPacing() {
   const config = try solanaConfig(1)
   const endpoint = new URL(rpc).href
   const script = try promise(() => bundle(urlPath(new URL("..", import.meta.url)), { entry: "keeper" }))
-  const starts: Array<{ readonly method: string; readonly at: number }> = []
+  const starts: Array<{ readonly call: RpcCall; readonly at: number; readonly limited: boolean }> = []
   const registryMethods: string[] = []
   let unexpected = 0
+  let limitsRemaining = 1
   const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } })
   const worker = try acquireRelease(sync(() => startWorker({
     script,
@@ -1190,7 +1191,12 @@ effect function scheduledSolanaReadPacing() {
         return new Response("unexpected", { status: 403 })
       }
       const call = await request.json() as RpcCall
-      starts.push({ method: call.method, at })
+      const limited = call.method === "getAccountInfo" && limitsRemaining > 0
+      starts.push({ call, at, limited })
+      if (limited) {
+        limitsRemaining -= 1
+        return new Response(null, { status: 429, headers: { "retry-after": "1" } })
+      }
       return json({ jsonrpc: "2.0", id: call.id, result: chainAnswer(chain, call) })
     },
   })), (running) => promise(() => running.dispose()))
@@ -1200,11 +1206,29 @@ effect function scheduledSolanaReadPacing() {
     scheduled: cron.outcome,
     registryMethods,
     unexpected,
-    first: starts[0]?.method,
-    listed: starts.some((entry) => entry.method === "getSignaturesForAddress"),
-    broadcasts: starts.filter((entry) => entry.method === "sendTransaction").length,
+    first: starts[0]?.call.method,
+    listed: starts.some((entry) => entry.call.method === "getSignaturesForAddress"),
+    broadcasts: starts.filter((entry) => entry.call.method === "sendTransaction").length,
   }, { scheduled: "ok", registryMethods: ["GET"], unexpected: 0, first: "getGenesisHash", listed: true, broadcasts: 0 })
   try same({ starts: starts.length >= 10, paced: gaps.every((gap) => gap >= 330) }, { starts: true, paced: true })
+  const limitedAt = starts.findIndex((entry) => entry.limited)
+  const limited = starts[limitedAt]
+  const repeated = starts[limitedAt + 1]
+  try same({
+    didRetry: limited !== undefined && repeated !== undefined && JSON.stringify(limited.call) === JSON.stringify(repeated.call),
+    waited: limited !== undefined && repeated !== undefined && repeated.at - limited.at >= 1_000,
+  }, { didRetry: true, waited: true })
+
+  starts.length = 0
+  limitsRemaining = 2
+  const exhausted = try promise(() => scheduled(worker, "*/5 * * * *"))
+  const terminal = starts.filter((entry) => entry.limited)
+  try same({
+    outcome: exhausted.outcome,
+    limitedReads: terminal.length,
+    lastRead: starts.at(-1)?.limited,
+    broadcasts: starts.filter((entry) => entry.call.method === "sendTransaction").length,
+  }, { outcome: "exception", limitedReads: 2, lastRead: true, broadcasts: 0 })
 }
 
 effect function solanaRun(perRun: number) {

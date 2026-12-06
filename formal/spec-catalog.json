@@ -30545,7 +30545,7 @@
     },
     {
       "path": "spec/settlement/keeperRpc.md",
-      "sha256": "163e49a1435ddd2e3446a020d1a339101ae6ade76a47c526e2ba5a02f01c8393",
+      "sha256": "886fb2a928dd57e8bf679c152f789efcafc02c34c77d972fa8842c2966cff2fc",
       "module": "settlement__keeperRpc",
       "stories": [
         {
