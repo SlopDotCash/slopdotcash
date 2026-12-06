@@ -29,7 +29,7 @@ import { PAYOUT_FEE_BASIS_POINTS, WITHDRAWAL_FEE_BASIS_POINTS } from "../src/ker
 import { createJournal, journaled } from "../src/journal/journal.vibe"
 import { MonthlyFacts, awardSource, executionSnapshot } from "../src/monthly/store.vibe"
 import { ReleaseApprover, ReleaseRefused, type OwnerReleaseRequest, prepareRelease } from "../src/reserveRelease/release.vibe"
-import { AttesterConfig, attesterConfig, reviewedDeployment } from "../src/signer/evm.vibe"
+import { AttemptHeld, AttesterConfig, attesterConfig, reviewedDeployment } from "../src/signer/evm.vibe"
 import { MonthlyRefused, publishMonthlyAuthorizations } from "../src/signer/monthlyRoot.vibe"
 import { releaseApprover } from "../src/signer/reserveRelease.vibe"
 import { SolanaAttesterConfig, solanaAttesterConfig } from "../src/signer/solana.vibe"
@@ -212,6 +212,16 @@ effect function publishedFailure(now: number) {
     try createJournal()
     return try publishMonthlyAuthorizations(new Set([network]), now, {
       EvmV2: () => effect { throw new MonthlyRefused({ reason: "Monthly freeze time is malformed" }) },
+      SolanaV3: attestSolanaMonth,
+    })
+  }
+}
+
+effect function publishedHeldFailure(now: number) {
+  provide try attesterLayer("production", now) {
+    try createJournal()
+    return try publishMonthlyAuthorizations(new Set([network]), now, {
+      EvmV2: () => effect { throw new AttemptHeld({ reason: "Signed EVM gas envelope unavailable" }) },
       SolanaV3: attestSolanaMonth,
     })
   }
@@ -422,6 +432,22 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     try Effect.try(() => assert.deepStrictEqual({
       reached: report.failures.length === 1 && report.failures[0]?.startsWith(`${projectId}/${period}/${network} failed: MonthlyRefused`),
       reasonKept: report.failures[0]?.includes("Monthly freeze time is malformed"),
+      published: report.published,
+      refused: report.refused,
+    }, {
+      reached: true,
+      reasonKept: true,
+      published: [],
+      refused: [],
+    }))
+  })
+
+  it.effect(`A monthly candidate failure report keeps the held-attempt reason (spec/operations/paymentRun.md, "Each step of a payments run fails alone and the run reports every failure at its end")`, () => effect {
+    const now = opensAt + 3600
+    const report = try publishedHeldFailure(now)
+    try Effect.try(() => assert.deepStrictEqual({
+      reached: report.failures.length === 1 && report.failures[0]?.startsWith(`${projectId}/${period}/${network} failed: AttemptHeld`),
+      reasonKept: report.failures[0]?.includes("Signed EVM gas envelope unavailable"),
       published: report.published,
       refused: report.refused,
     }, {
