@@ -49,7 +49,7 @@
     "docs/implementation-points-rebalance.md": "6597ccf41e78762f1b47d2014454f8bf705ba0694b4a0cba7fb4a1cbe4727e1b",
     "docs/october-payout-proposal-import.md": "05d70c88c94fe5026481b098f845fe445580b18d78af3996d77b4a73a9b28aab",
     "docs/reviewed-historical-points.md": "54e5687b0a06fbbd151cb3157afd56d90f0f1ad487adb93df9cffb620c39e504",
-    "docs/slop-buyback.md": "38fcb8421bf034517cd253e1be3575d6a8f920bcf941be77e484db5f1d68bd8f",
+    "docs/slop-buyback.md": "3cb7127ba7ae21fbd81ef231e2f5cf35a7c971211eeb63ca5929aea62214090c",
     "funding/preparations/.gitkeep": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "migrations/0001_private_trace_backend.sql": "947da3f407ce20472a8a1be34bb5b6c2c3f2ccff117b32bd1ff6f6fe9c9a5f04",
     "migrations/0002_slop_identity.sql": "c7a3040740b62503bbb3f6d09643e1818672d28b43a82eca101c935dd6fcfcb5",
