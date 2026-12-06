@@ -36192,7 +36192,7 @@
     },
     {
       "path": "spec/settlement/usdInvoices.md",
-      "sha256": "3fe6fef58ecfc07eeee1d9a5cab6a019e4b83506ba9ff696df4f92a444cb16f3",
+      "sha256": "f1e8663fd894debd749f186cd83604fe26e51ba1dd1622e335de2ff428b125aa",
       "module": "settlement__usdInvoices",
       "stories": [
         {
@@ -36201,7 +36201,7 @@
         },
         {
           "heading": "Story: Expose only vault-funded invoices in public \"Funded by\" receipts",
-          "line": 121
+          "line": 125
         }
       ],
       "rules": [
@@ -36221,6 +36221,7 @@
             "initial",
             "validDeposit",
             "sameDeposit",
+            "depositMatchesInvoice",
             "isTerminal",
             "withinFundingGap",
             "isGapOverdue",
@@ -36243,15 +36244,16 @@
         },
         {
           "heading": "Story: Expose only vault-funded invoices in public \"Funded by\" receipts / Public attribution lists only VaultFunded invoices and omits all secret payment references",
-          "line": 127,
+          "line": 131,
           "definitions": [
             "publicAttributions",
-            "lawOverdueGapCannotFund"
+            "lawOverdueGapCannotFund",
+            "lawVaultFundingRequiresExactProjectAndAmount"
           ]
         },
         {
           "heading": "Story: Expose only vault-funded invoices in public \"Funded by\" receipts / Invariants and reachability",
-          "line": 145,
+          "line": 153,
           "definitions": [
             "invoiceWellFormed",
             "alwaysInvoicesWellFormed",
@@ -36263,7 +36265,7 @@
         },
         {
           "heading": "Story: Expose only vault-funded invoices in public \"Funded by\" receipts / Simulation samples",
-          "line": 195,
+          "line": 204,
           "definitions": [
             "byValues",
             "nowValues",

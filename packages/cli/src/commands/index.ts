@@ -8,6 +8,7 @@ import { seasonTableCommand } from "./seasonTable.ts";
 import { statusCommand } from "./status.ts";
 import { testFingerprintCommand } from "./testFingerprint.ts";
 import { treasuryReportCommand } from "./treasuryReport.ts";
+import { usdInvoiceCommand } from "./usdInvoice.ts";
 import { verifyLiveCommand } from "./verifyLive.ts";
 
 const emulateCommand = defineCommand({
@@ -132,6 +133,7 @@ export const commands: readonly RegisteredCommand[] = [
   prGateCommand,
   reviewFundCommand,
   treasuryReportCommand,
+  usdInvoiceCommand,
   seasonTableCommand,
   emulateCommand,
   qaCommand,
