@@ -6,7 +6,7 @@ import { batchDigest, journalFile, pointKey, pointRevisionId } from "../src/kern
 import { projectionFiles } from "../src/publication/projections.vibe"
 import { type StageFacts, publishable } from "../src/publication/publish.vibe"
 import { publishedCheckpoint, publishedJournal } from "../src/corrections/collect/published.vibe"
-import { recoverPublished } from "../src/recovery/published.vibe"
+import { recoverPublished, retainedProductionJournal, verifyRetainedProduction } from "../src/recovery/published.vibe"
 import { verifyUnchangedBaseline } from "../src/corrections/reviewed/verify.vibe"
 import type { Environment } from "../gen/points__recovery.ts"
 import { type Site, absentService, areaApi, site } from "./support/u11/pages.ts"
@@ -286,6 +286,28 @@ layer(Layer.mergeAll(Published, webCrypto, FetchHttpClient.layer), { excludeTest
         "Points shard checksum mismatch",
       ],
     })
+    // spec/points/recovery.md, "A retained production release without a journal import carries only committed Points"
+    const wait = (_millis: number) => effect {}
+    const matching = site({ api, files: timestampOnly }).fetch
+    const retained = try provideService(retainedProductionJournal(wait), FetchHttpClient.Fetch, matching)
+    const caughtUp = try provideService(retainedProductionJournal(wait), FetchHttpClient.Fetch, site({ api, files: olderPrefix }).fetch)
+    try provideService(verifyRetainedProduction(retained, wait), FetchHttpClient.Fetch, matching)
+    try same(journalText(retained), journalText({ ...checkpoint.journal, generatedAt: at("03") }))
+    try same(journalText(caughtUp), journalText(checkpoint.journal))
+    for (const files of [pagesAhead, extraCoverage, differentCoverage, forked, torn]) {
+      const liveRefused = try Effect.flip(provideService(retainedProductionJournal(wait), FetchHttpClient.Fetch, site({ api, files }).fetch))
+      try same(liveRefused._tag, "RecoveryRefused")
+    }
+    for (const candidate of [earlier, checkpoint.journal, { ...retained, revisions: [...retained.revisions, alice] }, { ...retained, coverage: [...retained.coverage, refreshed] }]) {
+      const bundleRefused = try Effect.flip(provideService(verifyRetainedProduction(candidate, wait), FetchHttpClient.Fetch, matching))
+      try same(bundleRefused.message, "Retained Points bundle differs from the verified production checkpoint")
+    }
+    const coverageAdvance = try fixture(at("03"), [...checkpoint.journal.coverage, refreshed], checkpoint.journal.revisions)
+    try imported(coverageAdvance.text)
+    const staleOnSameCount = try Effect.flip(provideService(verifyRetainedProduction(retained, wait), FetchHttpClient.Fetch, matching))
+    try same(staleOnSameCount.message, "Retained Points bundle differs from the verified production checkpoint")
+    const latestCommitted = try provideService(retainedProductionJournal(wait), FetchHttpClient.Fetch, matching)
+    try same(journalText(latestCommitted), journalText(coverageAdvance.journal))
     const ranked = try projectionFiles((try fixture(at("03"), [], [bob, dave, alice])).journal)
     const summary: unknown = try Effect.try(() => JSON.parse(ranked.summary) as unknown)
     try same({

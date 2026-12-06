@@ -15,6 +15,7 @@ import { admittedOffline } from "../evaluations/offline.vibe"
 import { applyEvaluations } from "../evaluations/journal.vibe"
 import { evaluationEvents } from "../evaluations/manifests.vibe"
 import { readRegistry } from "../snapshot/adaptPr.vibe"
+import { registryOf } from "../client/snapshot/checks.vibe"
 import { validatePublishable } from "../client/snapshot/validate.vibe"
 import type { CensusPhase } from "../../gen/points__census.ts"
 import { historicalHolds, publicationHeld } from "../historicalImport/hold.vibe"
@@ -24,7 +25,7 @@ import { readSnapshotFile } from "../snapshot/files.vibe"
 import { AssemblyHold } from "../client/snapshot/schema.vibe"
 import { instantOf } from "../kernels/records/instants.ts"
 import { projectionFiles, readProjection, writeProjection } from "../publication/projections.vibe"
-import { origins, recoverPublished } from "../recovery/published.vibe"
+import { origins, recoverPublished, retainedProductionJournal, verifyRetainedProduction } from "../recovery/published.vibe"
 import { committedMonths, protectionEnvironment, resolveProtection } from "../publication/protectedMonths.vibe"
 import type { Protection } from "../../gen/points__protectedMonths.ts"
 import type { Environment } from "../../gen/points__recovery.ts"
@@ -37,7 +38,7 @@ schema CapturedRepository { readonly id: string; readonly countsFrom?: string }
 schema CapturedProject { readonly repositories: ReadonlyArray<CapturedRepository> }
 schema CapturedRegistry { readonly schemaVersion: number; readonly projects: ReadonlyArray<CapturedProject> }
 
-const usage = "journal build <registry.json> <public data directory> <registry snapshot.json> [--online] [--bootstrap] [--environment production|staging] [--fresh-snapshot <sha256>] | journal import <public data directory> <registry.json> --current-origin https://slop.cash"
+const usage = "journal build <registry.json> <public data directory> <registry snapshot.json> [--online] [--bootstrap] [--environment production|staging] [--fresh-snapshot <sha256>] | journal retain <registry.json> <public data directory> | journal verify-retained <public data directory> | journal import <public data directory> <registry.json> --current-origin https://slop.cash"
 const historyPath = "data/points/history.json"
 schema SnapshotHolds { readonly assemblyHolds?: ReadonlyArray<AssemblyHold> }
 const reviewHistoryPath = "data/accepted-review-history.json"
@@ -269,5 +270,18 @@ export effect function journal(args: ReadonlyArray<string>) {
   const [subcommand, ...rest] = args
   if (subcommand === "build") return try build(rest)
   if (subcommand === "import") return try importInto(rest)
+  // spec/points/recovery.md, "A retained production release without a journal import carries only committed Points"
+  if (subcommand === "retain" && rest.length === 2 && rest[0] !== undefined && rest[1] !== undefined) {
+    const registry = registryOf(try readRegistry(rest[0]))
+    const retained = try retainedProductionJournal(waitFor)
+    try writeProjection(rest[1], try projectionFiles(retained, registry))
+    try Console.log(`[points] retained ${retained.revisions.length} committed revisions`)
+    return
+  }
+  if (subcommand === "verify-retained" && rest.length === 1 && rest[0] !== undefined) {
+    try verifyRetainedProduction(try readProjection(rest[0]), waitFor)
+    try Console.log("[points] retained bundle matches the live checkpoint")
+    return
+  }
   throw refused(`Usage: ${usage}`)
 }
