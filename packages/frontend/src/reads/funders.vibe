@@ -1,4 +1,4 @@
-// spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"; spec/frontend/projections.md, "Story: Let anyone fund a project from its public page and see who funded"
+// spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"; spec/frontend/projections.md, "Story: Let anyone fund a project from its public page and see who funded"; spec/settlement/usdInvoices.md, "Public attribution lists only VaultFunded invoices and omits all secret payment references"
 import { type ProjectDeposits, projectDeposits } from "@repo/settlement/client"
 import { transactionUrl } from "../kernels/explorers.ts"
 import { call } from "../platform/api.vibe"
@@ -10,8 +10,25 @@ export const fundersLimitBytes = 262_144
 
 export const fundersMessages = { invalid: "The funders could not be verified." } as const
 
+function validHttpsUrl(raw: string): boolean {
+  if (raw.length > 200 || !raw.startsWith("https://")) return false
+  try {
+    const parsed = new URL(raw)
+    return parsed.protocol === "https:" && parsed.username === "" && parsed.password === "" && parsed.hostname.length > 0
+  } catch {
+    return false
+  }
+}
+
+function attributionValid(attribution: ProjectDeposits["deposits"][number]["invoiceAttribution"]): boolean {
+  if (attribution === undefined) return true
+  if (attribution.invoiceId <= 0 || attribution.invoiceNumber.trim() === "" || attribution.funderName.trim() === "" || attribution.amountCents <= 0) return false
+  if (attribution.funderUrl !== null && !validHttpsUrl(attribution.funderUrl)) return false
+  return true
+}
+
 export function fundersValid(read: ProjectDeposits, projectId: string): boolean {
-  return read.projectId === projectId && read.total >= read.deposits.length && read.deposits.every((deposit) => deposit.projectId === projectId && transactionUrl(deposit.network, deposit.transactionId) !== undefined)
+  return read.projectId === projectId && read.total >= read.deposits.length && read.deposits.every((deposit) => deposit.projectId === projectId && transactionUrl(deposit.network, deposit.transactionId) !== undefined && attributionValid(deposit.invoiceAttribution))
 }
 
 export effect function readFunders(projectId: string) {

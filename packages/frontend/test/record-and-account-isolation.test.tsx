@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/frontend/composition.md, "Account changes erase drafts and preserve every child invariant"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"
+// spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/frontend/composition.md, "Account changes erase drafts and preserve every child invariant"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/settlement/usdInvoices.md, "Story: Expose only vault-funded invoices in public "Funded by" receipts"
 import { scheduler } from "node:timers/promises";
 import { Effect, Layer, ManagedRuntime } from "effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -8,8 +8,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Route } from "../gen/app.ts";
 import { type PageRuntime, pageServices } from "../src/app/runtime.vibe";
+import { fundersValid } from "../src/reads/funders.vibe";
 import { TangledLink } from "../src/screens/account/TangledLink.tsx";
 import { TraceCollection } from "../src/screens/account/TraceCollection.tsx";
+import { VaultFunders } from "../src/screens/funding/vault/VaultFunders.tsx";
 import { ReceiptsPage } from "../src/screens/public/ReceiptsPage.tsx";
 import { RecordPage } from "../src/screens/public/RecordPage.tsx";
 import { BrowserSession } from "../src/session/browserSession.vibe";
@@ -414,5 +416,89 @@ describe("TangledLink UI link, unlink, and loading skeleton", () => {
     await flush();
     expect(unlinkedCalls).toBe(1);
     expect(host.textContent).toContain("Link Tangled account");
+  });
+
+  it('renders Funded by USD invoice attributions naming the real funder and linking the invoice and on-chain deposit (spec/settlement/usdInvoices.md, "Story: Expose only vault-funded invoices in public "Funded by" receipts"; spec/frontend/projections.md, "Story: Let anyone fund a project from its public page and see who funded")', async () => {
+    const invoiceAttribution = {
+      invoiceId: 1,
+      invoiceNumber: "INV-2026-0001",
+      programmeKind: "sponsor-programme",
+      funderName: "Acme Foundation",
+      funderUrl: "https://acme.example",
+      amountCents: 500_000,
+      currency: "USD" as const,
+      fundedAt: "2026-12-06T00:06:00.000Z",
+    };
+    const attributedDeposit = {
+      id: "base-mainnet:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:0",
+      projectId: "eliza",
+      network: "base-mainnet",
+      chain: "base" as const,
+      vault: "0x4444444444444444444444444444444444444444",
+      depositor: "0x4444444444444444444444444444444444444444",
+      githubLogin: "operator-login-should-not-show",
+      amountBase: "5000000000",
+      assetAddress: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      assetDecimals: 6,
+      transactionId: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      depositedAt: "2026-12-06T00:05:00.000Z",
+      invoiceAttribution,
+    };
+    const validFunders = {
+      projectId: "eliza",
+      deposits: [
+        attributedDeposit,
+        {
+          id: "base-mainnet:0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:0",
+          projectId: "eliza",
+          network: "base-mainnet",
+          chain: "base" as const,
+          vault: "0x4444444444444444444444444444444444444444",
+          depositor: "0x1111111111111111111111111111111111111111",
+          githubLogin: "direct-funder",
+          amountBase: "1000000",
+          assetAddress: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          assetDecimals: 6,
+          transactionId: "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          depositedAt: "2026-12-06T00:01:00.000Z",
+        },
+      ],
+      total: 2,
+      servedAt: "2026-12-06T00:10:00.000Z",
+    };
+
+    expect(fundersValid(validFunders, "eliza")).toBe(true);
+    expect(
+      fundersValid(
+        {
+          ...validFunders,
+          deposits: [
+            {
+              ...attributedDeposit,
+              invoiceAttribution: { ...invoiceAttribution, funderUrl: "javascript:alert(1)" },
+            },
+          ],
+        },
+        "eliza",
+      ),
+    ).toBe(false);
+
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    try {
+      await act(() => Promise.resolve(root.render(<VaultFunders view="FundersListed" funders={validFunders} onRetry={() => undefined} />)));
+      const text = host.textContent ?? "";
+      expect(text).toContain("Acme Foundation");
+      expect(text).toContain("USD invoice INV-2026-0001");
+      expect(text).toContain("direct-funder");
+      expect(text).not.toContain("operator-login-should-not-show");
+      const funderLink = [...host.querySelectorAll("a")].find((anchor) => anchor.textContent === "Acme Foundation");
+      expect(funderLink?.getAttribute("href")).toBe("https://acme.example");
+      const txLinks = [...host.querySelectorAll('a[aria-label="View deposit transaction"]')];
+      expect(txLinks).toHaveLength(2);
+    } finally {
+      await act(() => Promise.resolve(root.unmount()));
+      host.remove();
+    }
   });
 });

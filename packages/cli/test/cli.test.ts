@@ -50,7 +50,7 @@ describe("project CLI", () => {
     };
     expect(helpPayload.ok).toBe(true);
     expect(helpPayload.command).toBe("help");
-    expect(helpPayload.data.commands.map((cmd) => cmd.name)).toEqual(["status", "deploy", "device", "verify-live", "publish-skill", "test-fingerprint", "pr-gate", "treasury-report", "season-table", "emulate", "qa"]);
+    expect(helpPayload.data.commands.map((cmd) => cmd.name)).toEqual(["status", "deploy", "device", "verify-live", "publish-skill", "test-fingerprint", "pr-gate", "treasury-report", "usd-invoice", "season-table", "emulate", "qa"]);
 
     const single = createRecorder();
     expect(await runCli({ argv: ["status", "--help", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: single.io })).toBe(0);
@@ -1413,5 +1413,244 @@ describe("project CLI", () => {
     const qaParsed = parseJson(qaStatus.out()) as { readonly ok: boolean; readonly command: string };
     expect(qaParsed.ok).toBe(true);
     expect(qaParsed.command).toBe("qa");
+  });
+
+  test('usd-invoice drives operator issue, payment, funding link, refund, void, inspect, and public attributions with JSON output and without echoing secrets (spec/settlement/usdInvoices.md, "Story: Record off-chain USD invoices, funding gaps, vault links and refunds"; spec/settlement/usdInvoices.md, "Story: Expose only vault-funded invoices in public "Funded by" receipts")', async () => {
+    const received: Array<{ readonly method: string; readonly url: string; readonly cookie: string | undefined; readonly origin: string | undefined; readonly body: unknown }> = [];
+    const server = createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        const raw = Buffer.concat(chunks).toString("utf8");
+        const parsed: unknown = raw.length > 0 ? JSON.parse(raw) : undefined;
+        received.push({
+          method: req.method ?? "GET",
+          url: req.url ?? "/",
+          cookie: req.headers.cookie,
+          origin: req.headers.origin,
+          body: parsed,
+        });
+        res.setHeader("content-type", "application/json");
+        if (req.method === "POST" && req.url === "/api/v1/operator/usd-invoices") {
+          res.statusCode = 201;
+          res.end(JSON.stringify({ id: 7, invoiceNumber: "INV-2026-0007", status: "Issued" }));
+          return;
+        }
+        if (req.method === "POST" && req.url === "/api/v1/operator/usd-invoices/7/payment") {
+          res.statusCode = 200;
+          res.end(JSON.stringify({ id: 7, status: "PaidAwaitingFunding", fundingDeadlineAt: "2026-12-07T00:00:00.000Z" }));
+          return;
+        }
+        if (req.method === "POST" && req.url === "/api/v1/operator/usd-invoices/7/vault-funding") {
+          res.statusCode = 200;
+          res.end(JSON.stringify({ id: 7, status: "VaultFunded", deposit: { network: "base-mainnet", vault: "0x4444", txId: "0xaaaa", eventIndex: 0 } }));
+          return;
+        }
+        if (req.method === "GET" && req.url === "/api/v1/operator/usd-invoices/7") {
+          res.statusCode = 200;
+          res.end(JSON.stringify({
+            invoice: { id: 7, invoiceNumber: "INV-2026-0007", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "Acme Foundation", amountCents: 500000, status: "vault_funded", withinGap: false, gapOverdue: false },
+            events: [
+              { eventType: "issued", actorGithubId: "9101", occurredAt: "2026-12-06T00:00:00.000Z" },
+              { eventType: "payment_recorded", actorGithubId: "9101", occurredAt: "2026-12-06T00:05:00.000Z" },
+              { eventType: "vault_funded", actorGithubId: "9101", occurredAt: "2026-12-06T00:10:00.000Z" },
+            ],
+          }));
+          return;
+        }
+        if (req.method === "GET" && req.url === "/api/v1/operator/usd-invoices?project=eliza&status=vault_funded") {
+          res.statusCode = 200;
+          res.end(JSON.stringify({
+            invoices: [{ id: 7, invoiceNumber: "INV-2026-0007", projectId: "eliza", funderName: "Acme Foundation", amountCents: 500000, status: "vault_funded" }],
+          }));
+          return;
+        }
+        if (req.method === "POST" && req.url === "/api/v1/operator/usd-invoices/8/refund-request") {
+          res.statusCode = 200;
+          res.end(JSON.stringify({ id: 8, status: "RefundRequested" }));
+          return;
+        }
+        if (req.method === "POST" && req.url === "/api/v1/operator/usd-invoices/8/refund-complete") {
+          res.statusCode = 200;
+          res.end(JSON.stringify({ id: 8, status: "Refunded" }));
+          return;
+        }
+        if (req.method === "POST" && req.url === "/api/v1/operator/usd-invoices/9/void") {
+          res.statusCode = 200;
+          res.end(JSON.stringify({ id: 9, status: "Voided" }));
+          return;
+        }
+        if (req.method === "GET" && req.url === "/api/v1/payments/projects/eliza/invoice-attributions") {
+          res.statusCode = 200;
+          res.end(JSON.stringify({
+            projectId: "eliza",
+            attributions: [{
+              invoiceId: 7,
+              invoiceNumber: "INV-2026-0007",
+              projectId: "eliza",
+              programmeKind: "sponsor-programme",
+              funderName: "Acme Foundation",
+              funderUrl: "https://acme.example",
+              amountCents: 500000,
+              currency: "USD",
+              deposit: { network: "base-mainnet", vault: "0x4444", transactionId: "0xaaaa", eventIndex: 0 },
+              fundedAt: "2026-12-06T00:10:00.000Z",
+            }],
+            servedAt: "2026-12-06T00:12:00.000Z",
+          }));
+          return;
+        }
+        if (req.method === "GET" && req.url === "/api/v1/payments/projects/eliza/deposits") {
+          res.statusCode = 200;
+          res.end(JSON.stringify({
+            projectId: "eliza",
+            deposits: [{
+              id: "base-mainnet:0xaaaa:0",
+              projectId: "eliza",
+              network: "base-mainnet",
+              chain: "base",
+              vault: "0x4444",
+              depositor: "0x4444",
+              githubLogin: null,
+              amountBase: "5000000000",
+              assetAddress: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+              assetDecimals: 6,
+              transactionId: "0xaaaa",
+              depositedAt: "2026-12-06T00:08:00.000Z",
+              invoiceAttribution: {
+                invoiceId: 7,
+                invoiceNumber: "INV-2026-0007",
+                programmeKind: "sponsor-programme",
+                funderName: "Acme Foundation",
+                funderUrl: "https://acme.example",
+                amountCents: 500000,
+                currency: "USD",
+                fundedAt: "2026-12-06T00:10:00.000Z",
+              },
+            }],
+            total: 1,
+            servedAt: "2026-12-06T00:12:00.000Z",
+          }));
+          return;
+        }
+        res.statusCode = 404;
+        res.end(JSON.stringify({ error: "not_found" }));
+      });
+    });
+
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    const address = server.address() as AddressInfo;
+    const origin = `http://127.0.0.1:${String(address.port)}`;
+    const secretCookie = "slop_session=super-secret-cookie-token";
+    const secretWire = "fedwire-secret-wire-999";
+    const secretRefund = "fedwire-secret-refund-888";
+
+    try {
+      const missingCookie = createRecorder();
+      const prevCookie = process.env.SLOP_OPERATOR_COOKIE;
+      delete process.env.SLOP_OPERATOR_COOKIE;
+      try {
+        expect(await runCli({ argv: ["usd-invoice", "list", "--url", origin, "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: missingCookie.io })).toBe(2);
+      } finally {
+        if (prevCookie !== undefined) process.env.SLOP_OPERATOR_COOKIE = prevCookie;
+      }
+
+      const issued = createRecorder();
+      expect(await runCli({
+        argv: ["usd-invoice", "issue", "--url", origin, "--cookie", secretCookie, "--id", "7", "--invoice-number", "INV-2026-0007", "--project", "eliza", "--programme", "sponsor-programme", "--funder-name", "Acme Foundation", "--funder-url", "https://acme.example", "--amount-cents", "500000", "--gap-limit-seconds", "86400", "--json"],
+        commands,
+        rootDir: templateRoot,
+        cwd: templateRoot,
+        io: issued.io,
+      })).toBe(0);
+      expect(issued.out()).not.toContain(secretCookie);
+
+      const paid = createRecorder();
+      expect(await runCli({
+        argv: ["usd-invoice", "record-payment", "--url", origin, "--cookie", secretCookie, "--id", "7", "--payment-ref", secretWire, "--json"],
+        commands,
+        rootDir: templateRoot,
+        cwd: templateRoot,
+        io: paid.io,
+      })).toBe(0);
+      expect(paid.out()).not.toContain(secretWire);
+      expect(paid.out()).not.toContain(secretCookie);
+
+      const linked = createRecorder();
+      expect(await runCli({
+        argv: ["usd-invoice", "link-funding", "--url", origin, "--cookie", secretCookie, "--id", "7", "--network", "base-mainnet", "--vault", "0x4444", "--tx-id", "0xaaaa", "--event-index", "0", "--json"],
+        commands,
+        rootDir: templateRoot,
+        cwd: templateRoot,
+        io: linked.io,
+      })).toBe(0);
+
+      const inspected = createRecorder();
+      expect(await runCli({
+        argv: ["usd-invoice", "inspect", "--url", origin, "--cookie", secretCookie, "--id", "7", "--json"],
+        commands,
+        rootDir: templateRoot,
+        cwd: templateRoot,
+        io: inspected.io,
+      })).toBe(0);
+      const inspectedPayload = parseJson(inspected.out()) as { readonly ok: boolean; readonly data: { readonly events: readonly unknown[] } };
+      expect(inspectedPayload.ok).toBe(true);
+      expect(inspectedPayload.data.events).toHaveLength(3);
+
+      const listed = createRecorder();
+      expect(await runCli({
+        argv: ["usd-invoice", "list", "--url", origin, "--cookie", secretCookie, "--project", "eliza", "--status", "vault_funded", "--json"],
+        commands,
+        rootDir: templateRoot,
+        cwd: templateRoot,
+        io: listed.io,
+      })).toBe(0);
+
+      const reqRefund = createRecorder();
+      expect(await runCli({
+        argv: ["usd-invoice", "request-refund", "--url", origin, "--cookie", secretCookie, "--id", "8", "--json"],
+        commands,
+        rootDir: templateRoot,
+        cwd: templateRoot,
+        io: reqRefund.io,
+      })).toBe(0);
+
+      const compRefund = createRecorder();
+      expect(await runCli({
+        argv: ["usd-invoice", "complete-refund", "--url", origin, "--cookie", secretCookie, "--id", "8", "--refund-ref", secretRefund, "--json"],
+        commands,
+        rootDir: templateRoot,
+        cwd: templateRoot,
+        io: compRefund.io,
+      })).toBe(0);
+      expect(compRefund.out()).not.toContain(secretRefund);
+
+      const voided = createRecorder();
+      expect(await runCli({
+        argv: ["usd-invoice", "void", "--url", origin, "--cookie", secretCookie, "--id", "9", "--json"],
+        commands,
+        rootDir: templateRoot,
+        cwd: templateRoot,
+        io: voided.io,
+      })).toBe(0);
+
+      const attributions = createRecorder();
+      expect(await runCli({
+        argv: ["usd-invoice", "attributions", "--url", origin, "--project", "eliza", "--json"],
+        commands,
+        rootDir: templateRoot,
+        cwd: templateRoot,
+        io: attributions.io,
+      })).toBe(0);
+      const attrPayload = parseJson(attributions.out()) as { readonly ok: boolean; readonly data: { readonly linkedDepositCount: number; readonly attributions: readonly unknown[] } };
+      expect(attrPayload.ok).toBe(true);
+      expect(attrPayload.data.linkedDepositCount).toBe(1);
+      expect(attrPayload.data.attributions).toHaveLength(1);
+
+      const postRequests = received.filter((item) => item.method === "POST");
+      expect(postRequests.every((item) => item.origin === origin && item.cookie === secretCookie)).toBe(true);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });
