@@ -399,8 +399,8 @@ pure def hasKey(s: State, k: str): bool = s.items.keys().contains(k)
     const { model } = await compileSpecMarkdown(makeTempDir, "collision", specText, "vs-gen-fixes");
 
     const dfyBundle = emitDafnyBundle([], model);
-    expect(dfyBundle.dfy).toContain("setCount(setCount_value: int)");
-    expect(dfyBundle.dfy).toContain("setLabel(setLabel_value: string)");
+    expect(dfyBundle.dfy).toContain("setCount(value_setCount: int)");
+    expect(dfyBundle.dfy).toContain("setLabel(value_setLabel: string)");
     expect(dfyBundle.dfy).toContain("s.Idle?");
 
     expect(model.ts).toContain("k: NoInfer<K>, v: NoInfer<V>");
