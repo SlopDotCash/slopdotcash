@@ -77,7 +77,7 @@ function exactInstant(value: unknown): value is string {
   return typeof value === "string" && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
 }
 
-function registryTerms(projectId: OctoberImportProject, manifestText: string) {
+export function registryTerms(projectId: OctoberImportProject, manifestText: string) {
   const rail = approvedRails[projectId];
   const manifest = record(JSON.parse(manifestText) as unknown);
   const reward = record(manifest.reward);
@@ -114,7 +114,7 @@ function registryTerms(projectId: OctoberImportProject, manifestText: string) {
       throw new Error("Slop requires active receipts and the verified Base asset.");
     }
   }
-  return { rail, from: reward.rewardStartAt > octoberStart ? reward.rewardStartAt : octoberStart, vault: deployment.vault };
+  return { rail, from: reward.rewardStartAt > octoberStart ? reward.rewardStartAt : octoberStart, vault: deployment.vault, grossBase: approvedPool.toString() };
 }
 
 function compareActors(left: OctoberReviewedIdentity, right: OctoberReviewedIdentity): number {
