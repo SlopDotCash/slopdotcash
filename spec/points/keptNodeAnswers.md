@@ -36,6 +36,10 @@ collects under that name now (a renamed or transferred repository is read
 again); and the event log was read to its end in this collection. Every other
 node in the batch is read live, and its answer is kept.
 
+If reference pagination for an open issue returns a changed total count, the
+bounded open-issue retry reads the first pages live and keeps those answers.
+Every returned issue still needs a complete reference list from one attempt.
+
 ```quint
 pure val maxKeptAgeMs = 518400000
 pure val eventSkewMs = 300000
