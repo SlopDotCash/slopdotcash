@@ -122,6 +122,7 @@
       "docsUrl": "https://docs.github.com/rest",
       "files": [
         "packages/platform/src/testing/github.ts",
+        "packages/platform/src/testing/github/diff.ts",
         "packages/platform/src/testing/github/world.ts",
         "packages/platform/src/testing/github/rest.ts",
         "packages/platform/src/testing/github/graphql.ts",
@@ -132,9 +133,22 @@
         "packages/platform/src/testing/emulate/index.ts",
         "packages/platform/src/testing/emulate/serve.ts"
       ],
-      "status": "unverified",
-      "contractHash": "c58e020dbfa017f93bbf1cba22fbee69275fa552319da173a3faa19dc84c0a18",
-      "notes": "Stateful GitHub REST, GraphQL, OAuth, App installation, conditional ETag, fork PR, check-runs/statuses, Myers multi-hunk diff, rename detection, signed HMAC webhook delivery, and git smart-HTTP emulator wrapped via vibestack/emulate.",
+      "status": "verified",
+      "contractHash": "1c13987ec5efa3d271f8f61816a61c304ac03a6ff04b6972b7ef62444621c967",
+      "verifiedAt": "2026-12-06T16:00:00.000Z",
+      "verifiedEndpoints": [
+        "GET /repos/:owner/:repo/contents/*path",
+        "GET /repos/:owner/:repo/compare/:spec",
+        "POST /repos/:owner/:repo/pulls",
+        "PATCH /repos/:owner/:repo/pulls/:number",
+        "PUT /repos/:owner/:repo/pulls/:number/merge",
+        "POST /repos/:owner/:repo/pulls/:number/reviews",
+        "GET /repos/:owner/:repo/commits/:ref/check-runs",
+        "GET /repos/:owner/:repo/commits/:ref/status",
+        "POST /graphql",
+        "POST /app/installations/:id/access_tokens"
+      ],
+      "notes": "Stateful GitHub REST, GraphQL (checkSuites/statusCheckRollup/mergeable), OAuth, App installation, symlink contents, conditional ETag, fork PR, check-runs/statuses, Myers multi-hunk diff, rename detection, rebase replay, signed HMAC webhook delivery, interactive /__control/{seed,calls,webhook}, and git smart-HTTP emulator.",
       "startCommand": "node packages/platform/src/testing/emulate/serve.ts --service github --port 19101",
       "port": 19101,
       "healthPath": "/__control/state"
@@ -147,11 +161,19 @@
       "docsUrl": "https://docs.github.com/rest/repos/contents",
       "files": [
         "packages/platform/src/testing/github/rest.ts",
-        "packages/platform/src/testing/emulate/index.ts"
+        "packages/platform/src/testing/emulate/index.ts",
+        "packages/platform/src/testing/emulate/serve.ts"
       ],
-      "status": "unverified",
-      "contractHash": "d22c4b0cdd2542e49dd8410148e85544f3fffde63eb7b7146e2313ce53a66edd",
-      "notes": "Raw file content host (raw.githubusercontent.com) served by the stateful GitHubWorld emulator."
+      "status": "verified",
+      "contractHash": "e59991d15dfa1c3a7dc83e4b08d5db5900c87a1ece3bebf592599014f6d064a9",
+      "verifiedAt": "2026-12-06T16:00:00.000Z",
+      "verifiedEndpoints": [
+        "GET /:owner/:repo/:ref/*path"
+      ],
+      "notes": "Raw file content host (raw.githubusercontent.com) served by the stateful GitHubWorld emulator.",
+      "startCommand": "node packages/platform/src/testing/emulate/serve.ts --service githubusercontent --port 19104",
+      "port": 19104,
+      "healthPath": "/__control/state"
     },
     {
       "service": "jup",
@@ -194,9 +216,15 @@
         "packages/platform/src/testing/emulate/index.ts",
         "packages/platform/src/testing/emulate/serve.ts"
       ],
-      "status": "unverified",
-      "contractHash": "8e9c8b364fbf6ae929510baa6fc775d638b98d6c5f4bbd74914c81ea526ce708",
-      "notes": "Stateful Orbio LLM gateway emulator (Anthropic-compatible Messages API, cost headers, base URL override support, and fault injection).",
+      "status": "verified",
+      "contractHash": "bf1cf28ade53a05ac9bcab4fdbef1240835fc2e758fc433b1cd887e424db7a5a",
+      "verifiedAt": "2026-12-06T16:00:00.000Z",
+      "verifiedEndpoints": [
+        "POST /api/v1/messages",
+        "POST /__control/reply",
+        "GET /__control/calls"
+      ],
+      "notes": "Stateful Orbio LLM gateway emulator (Anthropic-compatible Messages API, cost headers, interactive /__control/{reply,calls}, base URL override support, and fault injection).",
       "startCommand": "node packages/platform/src/testing/emulate/serve.ts --service orbio --port 19102",
       "port": 19102,
       "healthPath": "/__control/state"
@@ -269,11 +297,24 @@
       "files": [
         "packages/platform/src/testing/github/webhooks.ts",
         "packages/platform/src/testing/emulate/index.ts",
+        "packages/platform/src/testing/emulate/mergeVerifier.ts",
+        "packages/platform/src/testing/emulate/serve.ts",
         "packages/platform/src/testing/qa/index.ts"
       ],
-      "status": "unverified",
-      "contractHash": "4ea4e8188357e3dc3ca40187e1571dbb8359bffa23df5081b4a9147a8901dcc2",
-      "notes": "Full local Slopbot worker emulation (slopbot.js, SLOPBOT_QUEUE, D1, GITHUB_API_BASE_URL/ORBIO_BASE_URL/SURPLUS_BASE_URL) and signed GitHub App webhook delivery (HMAC-SHA256 signedDelivery, emitWebhook, signature256)."
+      "status": "verified",
+      "contractHash": "a92ce31d2d2d4149ff6086a3156503ab04884ac4f86e55ee8dad92c19caeed37",
+      "verifiedAt": "2026-12-06T16:00:00.000Z",
+      "verifiedEndpoints": [
+        "POST /github/webhook",
+        "POST /v1/points-disputes",
+        "POST /__control/webhook",
+        "RPC MergeVerifier.reconstruct",
+        "RPC MergeVerifier.recover"
+      ],
+      "notes": "Full local Slopbot worker emulation (slopbot.js, SLOPBOT_QUEUE, D1, MergeVerifier RPC entrypoint, SLOP_NOTIFY recorder/worker, GITHUB_API_BASE_URL/ORBIO_BASE_URL/SURPLUS_BASE_URL) and signed GitHub App webhook delivery.",
+      "startCommand": "node packages/platform/src/testing/emulate/serve.ts --service slopbot --port 19105",
+      "port": 19105,
+      "healthPath": "/__control/state"
     },
     {
       "service": "solana",
@@ -318,9 +359,16 @@
         "packages/platform/src/testing/emulate/index.ts",
         "packages/platform/src/testing/emulate/serve.ts"
       ],
-      "status": "unverified",
-      "contractHash": "8e9c8b364fbf6ae929510baa6fc775d638b98d6c5f4bbd74914c81ea526ce708",
-      "notes": "Stateful Surplus LLM gateway emulator (Anthropic Messages, OpenAI Responses, base URL override support, and spend-denial/429/timeout/malformed faults) covering surplusintelligence host and SURPLUS_API_KEY.",
+      "status": "verified",
+      "contractHash": "bf1cf28ade53a05ac9bcab4fdbef1240835fc2e758fc433b1cd887e424db7a5a",
+      "verifiedAt": "2026-12-06T16:00:00.000Z",
+      "verifiedEndpoints": [
+        "POST /anthropic/v1/messages",
+        "POST /v1/responses",
+        "POST /__control/reply",
+        "GET /__control/calls"
+      ],
+      "notes": "Stateful Surplus LLM gateway emulator (Anthropic Messages, OpenAI Responses, interactive /__control/{reply,calls}, base URL override support, and spend-denial/429/timeout/malformed faults) covering surplusintelligence host and SURPLUS_API_KEY.",
       "startCommand": "node packages/platform/src/testing/emulate/serve.ts --service surplusintelligence --port 19103",
       "port": 19103,
       "healthPath": "/__control/state"

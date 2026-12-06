@@ -61,6 +61,14 @@ export {
   tangledHosts,
 } from "./tangled.ts";
 export {
+  type LocalMergeVerifier,
+  type LocalNotifyRecorder,
+  type MergeVerifierCallRecord,
+  type RecordedNotifyEvent,
+  createLocalMergeVerifier,
+  createLocalNotifyRecorder,
+} from "./mergeVerifier.ts";
+export {
   type StandaloneEmulatorName,
   type StandaloneEmulatorOptions,
   startStandaloneEmulator,

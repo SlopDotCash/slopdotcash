@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
 import { spawnSync } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import * as Cloudflare from "@alchemy.run/cloudflare";
@@ -78,17 +79,29 @@ const localIdentityVars: Readonly<Record<string, string>> = {
   IDENTITY_ASSERTION_KEY: Buffer.alloc(32, 2).toString("base64url"),
 };
 
+let cachedLocalSlopbotPrivateKey: string | undefined;
+
+function localSlopbotPrivateKey(): string {
+  const configured = process.env.SLOPBOT_APP_PRIVATE_KEY?.trim();
+  if (configured) return configured;
+  cachedLocalSlopbotPrivateKey ??= generateKeyPairSync("rsa", { modulusLength: 2048 })
+    .privateKey.export({ format: "pem", type: "pkcs8" })
+    .toString();
+  return cachedLocalSlopbotPrivateKey;
+}
+
 function localSlopbotVars(): Record<string, string> {
   const vars: Record<string, string> = {
     SLOPBOT_APP_ID: process.env.SLOPBOT_APP_ID?.trim() || "1001",
+    SLOPBOT_APP_PRIVATE_KEY: localSlopbotPrivateKey(),
     SLOPBOT_APP_USER_ID: process.env.SLOPBOT_APP_USER_ID?.trim() || "41000001",
     SLOPBOT_WEBHOOK_SECRET: process.env.SLOPBOT_WEBHOOK_SECRET?.trim() || "local-dev-slopbot-webhook-secret",
     SLOPBOT_ORBIO_FALLBACK: process.env.SLOPBOT_ORBIO_FALLBACK?.trim() || "on",
     SUBMISSION_FEE_MODE: process.env.SUBMISSION_FEE_MODE?.trim() || "live",
   };
   for (const key of [
-    "SLOPBOT_APP_PRIVATE_KEY",
     "GITHUB_API_BASE_URL",
+    "GITHUB_RAW_BASE_URL",
     "ORBIO_BASE_URL",
     "SURPLUS_BASE_URL",
     "ORBIO_API_KEY",
@@ -531,7 +544,7 @@ function provisionCoreWorkers(
       },
     }).pipe(Alchemy.AdoptPolicy.adopt(true));
 
-    return { backupWorker, sandboxWorker, slopbotWorker, notifyWorker, identityWorker };
+    return { backupWorker, sandboxWorker, slopbotWorker, notifyWorker, identityWorker, slopbotQueue, slopbotDlq };
   });
 }
 
@@ -738,6 +751,7 @@ export default Alchemy.Stack(
         environment: envName,
         url: localSite.url,
         identityUrl: core.identityWorker.url,
+        slopbotUrl: core.slopbotWorker.url,
         workers: {
           backup: core.backupWorker.workerName,
           sandbox: core.sandboxWorker.workerName,
@@ -755,6 +769,8 @@ export default Alchemy.Stack(
         queues: {
           backup: data.backupQueue.queueName,
           backupDlq: data.backupDlq.queueName,
+          ...(core.slopbotQueue ? { slopbot: core.slopbotQueue.queueName } : {}),
+          ...(core.slopbotDlq ? { slopbotDlq: core.slopbotDlq.queueName } : {}),
         },
         migrations: migrationLedger.count,
         assetHash: assets.hash,
