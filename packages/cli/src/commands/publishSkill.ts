@@ -621,6 +621,10 @@ export const publishSkillCommand = defineCommand({
       };
     }
 
+    if (flags.out !== undefined && flags.out.trim() === "") {
+      return { ok: false, message: "--out must not be empty.", exitCode: 2 };
+    }
+
     if (rawAction === "package") {
       if (!flags.out && !flags["dry-run"]) {
         return { ok: false, message: "Pass --out <dir> (or --dry-run) to package skills.", exitCode: 2 };
