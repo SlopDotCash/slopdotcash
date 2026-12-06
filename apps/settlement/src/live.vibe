@@ -67,7 +67,7 @@ export { type ReservedAwardFeedVars, reservedAwardFeedAccess } from "./operator/
 export { type PaymentNetworkVars, paymentNetworks } from "./owner/networks.vibe"
 export { sweepSavedVaultCreations } from "./owner/savedCreations.vibe"
 export { type RecoveryBindings, bindingRecovery } from "./operator/reconcileBinding.vibe"
-export { paymentRpc, reviewedGenesis } from "./vault/rpc.vibe"
+export { PaymentRpc, paymentRpc, reviewedGenesis } from "./vault/rpc.vibe"
 
 const writesAndPrivateReads: ReadonlyArray<AnyRoute> = [...ownerApi, ...monthlyCommitmentApi, ...monthlyApi, ...vaultSetupApi.filter((route) => route !== projectVaultSolanaFunding), ...reserveReleaseApi]
 

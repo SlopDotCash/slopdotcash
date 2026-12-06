@@ -16,9 +16,11 @@ mounts).
 `/buyback` reads the public [burn ledger](../fees/feeReport.md) the same way,
 from `GET /api/v1/buyback/ledger` instead of the record file: a failed read
 shows the ledger as not available with Try again, never as zero bought or
-burned; a ready ledger shows its totals and its sends with their transactions,
-or the one empty sentence that nothing has been bought or burned yet. The
-buyback terms below it do not wait on the read.
+burned. A ready ledger shows its totals, verified fee-wallet balance or
+Unavailable, and one page of transactions. The Older transactions link
+opens the next page, with the original upper time carried by the public
+cursor. The Newest transactions link starts a new traversal. The buyback
+terms below the ledger do not wait on the read.
 
 ## Story: Read the public record and published payout receipts without mistaking failure for an empty record
 

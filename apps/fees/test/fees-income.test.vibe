@@ -3,6 +3,7 @@ import { layer } from "@effect/vitest"
 import { Request as WebRequest, Response as WebResponse } from "miniflare"
 import { CallerLive } from "@repo/backend/caller"
 import type { D1Database, ExecutionContext, Fetcher } from "@repo/platform/bindings"
+import { REVIEWED_FACTORIES } from "@repo/platform/chain/reviewed"
 import { evmRpc } from "@repo/platform/chain/evm"
 import { RpcMalformed } from "@repo/platform/chain/rpc"
 import { type SignatureStatus, SolanaRpc, base58Encode } from "@repo/platform/chain/solana"
@@ -14,11 +15,12 @@ import { rolesFrom } from "@repo/platform/roles"
 import { type Anvil, anvil, forward } from "@repo/platform/testing/chains"
 import { type Handler, internet } from "@repo/platform/testing/internet"
 import { asFetch } from "@repo/platform/testing/quotes"
+import { paymentRpc } from "@repo/settlement/live"
 import { area, pages } from "@repo/platform/worker"
 import { Socket } from "effect/socket"
 import { bundledPaid, feeOnly, separatePaid } from "../gen/fees__directBountyIncome.ts"
 import type { Transfer } from "../gen/settlement__directBounty.ts"
-import { burnLedgerPath, feeConversionsPath, reportApi } from "../src/client/report.vibe"
+import { BurnLedger, BurnLedgerPage, burnLedgerHistoryPath, burnLedgerPath, feeConversionsPath, reportApi } from "../src/client/report.vibe"
 import { type DirectAward, bookedDirectFees, receivedDirectFees, recognized } from "../src/directIncome/store.vibe"
 import { evmReceiptTime } from "../src/directIncome/times.vibe"
 import { FeeOperationsUnavailable, inspectFeeOperations } from "../src/programs/feeOperations.vibe"
@@ -28,7 +30,7 @@ import { qualifyRobinhoodRpc } from "../src/programs/robinhoodRpc.vibe"
 import { probeSolanaRpc } from "../src/programs/solanaRpcProbe.vibe"
 import { feeReportRoutes } from "../src/report/routes.vibe"
 import { definitions } from "../src/runtime/networks.vibe"
-import { circleUsdc, dln, robinhoodUsdg } from "../src/runtime/pins.ts"
+import { circleUsdc, dln, robinhoodUsdg, slopToken } from "../src/runtime/pins.ts"
 import { diagnosticLine, recoveryDiagnostic } from "../src/rpcProbe/probe.vibe"
 import { journalDatabase } from "./support/journal.ts"
 import { same } from "./support/checks.vibe"
@@ -193,11 +195,14 @@ function seeded(row: Seeded): Statement {
       NULL, NULL, ${row.quote}, ${approval}, NULL, ${row.tx}, ${row.raw}, NULL, ${row.expires}, ${row.amountOut}, NULL, NULL, NULL, ${row.state}, NULL, ${row.at}, ${row.at}, ${submitted}, ${finalized}, NULL)`
 }
 
-effect function ask(path: string, options: { readonly method?: string; readonly as?: string } = {}) {
+effect function ask(path: string, options: { readonly method?: string; readonly as?: string; readonly rpcUrl?: string } = {}) {
   const { db } = try Fixture
   const site = pages({
     areas: [area({ name: "fees", api: reportApi, routes: feeReportRoutes, provides: Layer.empty })],
-    services: (env: Env) => Layer.provideMerge(CallerLive, Layer.mergeAll(d1(env.SLOP_DB), webCrypto, rolesFrom({ ADMIN_GITHUB_IDS: admin, PROJECT_MODERATOR_GITHUB_IDS: "" }))),
+    services: (env: Env) => Layer.provideMerge(CallerLive, Layer.mergeAll(d1(env.SLOP_DB), webCrypto, outbound,
+      paymentRpc(JSON.stringify(options.rpcUrl === undefined ? {} : { "robinhood-mainnet": options.rpcUrl }), undefined),
+      rolesFrom({ ADMIN_GITHUB_IDS: admin, PROJECT_MODERATOR_GITHUB_IDS: "" }),
+    )),
     assets: "ASSETS",
   })
   const headers: Record<string, string> = options.as === undefined ? {} : { cookie: `__Host-slop_points=${tokenOf(options.as)}` }
@@ -453,7 +458,7 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
     })
   }))
 
-  it.effect(`Only an administrator reads the fee report over HTTP, with exact totals, the claims block and no signed bytes or quote, and anyone reads the burn ledger of live, finalized sends (spec/fees/feeReport.md, "Story: Show administrators what the fee wallets did"; spec/fees/feeReport.md, "Story: Publish the burn ledger"; spec/fees/feeReport.md, "Anyone reads the burn ledger, and it holds only live, finalized buyback sends and no private field"; spec/fees/feeReport.md, "The ledger lists the 100 newest sends and totals every one: SLOP bought and burned, and each leg"; spec/fees/feeReport.md, "Only an administrator reads the fee report, and it never contains a signed transaction or secret"; spec/fees/feeReport.md, "The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target"; spec/fees/feeReport.md, "The buyback block shows the latest orders, purchases and burns with their outcomes and live totals"; spec/fees/feeReport.md, "The claims block shows the latest 100 claim attempts, finalized live claim totals per network, fee wallet and token, and 24-hour claim state counts")`, () => effect {
+  it.effect(`Only an administrator reads the fee report over HTTP, with exact totals, the claims block and no signed bytes or quote, and anyone reads the burn ledger of live, finalized sends (spec/fees/feeReport.md, "Story: Show administrators what the fee wallets did"; spec/fees/feeReport.md, "Story: Publish the burn ledger"; spec/fees/feeReport.md, "Anyone reads the burn ledger, and it holds only live, finalized buyback sends and no private field"; spec/fees/feeReport.md, "The ledger pages every finalized send and totals all finalized sends"; spec/fees/feeReport.md, "SLOP in the fee wallet names its verified finalized Robinhood block"; spec/fees/feeReport.md, "Only an administrator reads the fee report, and it never contains a signed transaction or secret"; spec/fees/feeReport.md, "The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target"; spec/fees/feeReport.md, "The buyback block shows the latest orders, purchases and burns with their outcomes and live totals"; spec/fees/feeReport.md, "The claims block shows the latest 100 claim attempts, finalized live claim totals per network, fee wallet and token, and 24-hour claim state counts")`, () => effect {
     const now = try Clock.currentTimeMillis
     const at = (hours: number) => isoAt(now - hours * 3_600_000)
     const usdc = circleUsdc.base
@@ -559,17 +564,70 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
       secret: ledger.text.includes("SIGNED-SECRET"),
       wallet: ledger.text.includes(wallet),
     }, {
-      unburned: [200, "public, max-age=60, s-maxage=60", { schemaVersion: "1", bought: "1000", burned: "0", legs: [bridgeLeg, buybackLeg], lines: [sent(buyback, null), sent(bridge, orderId)] }],
+      unburned: [200, "public, max-age=60, s-maxage=60", { schemaVersion: "1", bought: "1000", burned: "0", next: null, balance: null, legs: [bridgeLeg, buybackLeg], lines: [sent(buyback, null), sent(bridge, orderId)] }],
       ledger: [200, "public, max-age=60, s-maxage=60", {
         schemaVersion: "1",
         bought: "1000",
         burned: "400",
+        next: null,
+        balance: null,
         legs: [bridgeLeg, { network: "robinhood", kind: "burn", token: slop, sends: 1, amountIn: "400", amountOut: "400", inTransit: "0", refunded: "0" }, buybackLeg],
         lines: [sent(burn, null), sent(buyback, null), sent(bridge, orderId)],
       }],
       posted: [405, "GET, HEAD"],
       secret: false,
       wallet: false,
+    })
+
+    const { base, robinhood } = try Fixture
+    const reviewed = REVIEWED_FACTORIES.find((factory) => factory.network === "robinhood-mainnet")
+    if (reviewed === undefined) return try die(new Error("the reviewed fee wallet is missing"))
+    const amount = 3337n * 10n ** 18n
+    const slot = `0x${reviewed.feeRecipient.slice(2).padStart(64, "0")}`
+    const balanceWord = `0x${amount.toString(16).padStart(64, "0")}`
+    try promise(() => robinhood.rpc("anvil_setCode", [slopToken, `0x${words(1)}`]))
+    try promise(() => robinhood.rpc("anvil_setStorageAt", [slopToken, slot, balanceWord]))
+    try promise(() => robinhood.mine(5))
+
+    const olderAt = try at(2)
+    const late = { ...burn, id: "burn-late", state: "submitted", amountIn: "7", amountOut: null, at: olderAt, tx: `0x${"e3".repeat(32)}` }
+    const older = Array.from({ length: 104 }, (_, index): Seeded => ({
+      ...burn, id: `burn-old-${index}`, tx: `0x${(1000 + index).toString(16).padStart(64, "0")}`, amountIn: "1", amountOut: "1", at: olderAt,
+    }))
+    const database = try D1
+    try database.batch([seeded(late), ...older.slice(0, 54).map(seeded)])
+    try database.batch(older.slice(54).map(seeded))
+    const firstPage = try Schema.decodeUnknownEffect(BurnLedger)((try ask(burnLedgerPath, { rpcUrl: robinhood.url })).body)
+    const cursor = firstPage.next
+    if (cursor === null) return try die(new Error("the oldest transactions were not exposed"))
+    const through = Number(cursor.split(".")[0])
+    const lateAt = try isoAt(through + 1)
+    try database.batch([sql`UPDATE fee_conversions SET state = 'finalized', amount_out = '7', finalized_at = ${lateAt}, updated_at = ${lateAt} WHERE id = ${late.id}`])
+
+    const pagePath = `${burnLedgerHistoryPath}?cursor=${encodeURIComponent(cursor)}`
+    const secondPage = try Schema.decodeUnknownEffect(BurnLedgerPage)((try ask(pagePath)).body)
+    const refreshed = try Schema.decodeUnknownEffect(BurnLedger)((try ask(burnLedgerPath, { rpcUrl: base.url })).body)
+    const invalid = try ask(`${burnLedgerHistoryPath}?cursor=bad`)
+    const observed = (try promise(() => robinhood.rpc("eth_getBlockByNumber", ["finalized", false]))) as { readonly number: string; readonly hash: string; readonly timestamp: string }
+    const observedTime = try isoAt(Number(observed.timestamp) * 1000)
+    try same({
+      first: firstPage.lines.length,
+      last: secondPage.next,
+      total: firstPage.burned,
+      ordered: [...firstPage.lines, ...secondPage.lines].map((row) => row.id),
+      balance: firstPage.balance,
+      unavailable: refreshed.balance,
+      refreshed: refreshed.lines[0]?.id,
+      invalid: invalid.status,
+    }, {
+      first: 100,
+      last: null,
+      total: "504",
+      ordered: [burn.id, buyback.id, bridge.id, ...[...older].reverse().map((row) => row.id)],
+      balance: { amount: amount.toString(), block: Number(observed.number).toString(), blockHash: observed.hash, blockTime: observedTime },
+      unavailable: null,
+      refreshed: late.id,
+      invalid: 400,
     })
   })
 

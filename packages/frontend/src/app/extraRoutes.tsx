@@ -9,7 +9,7 @@ import type { PageRuntime } from "./runtime.vibe";
 
 export { extraRouteHead, extraRouteOf, type ExtraHead, type ExtraRoute } from "./extraRouteHead.ts";
 
-export function ExtraRoutePage({ route, runtime }: { route: ExtraRoute; runtime: PageRuntime }) {
+export function ExtraRoutePage({ route, runtime, burnLedgerCursor }: { route: ExtraRoute; runtime: PageRuntime; burnLedgerCursor: string | undefined }) {
   switch (route.kind) {
     case "Deposit":
       return <StandingDepositPage runtime={runtime} />;
@@ -18,7 +18,7 @@ export function ExtraRoutePage({ route, runtime }: { route: ExtraRoute; runtime:
     case "Receipts":
       return <ReceiptsPage runtime={runtime} />;
     case "Terms":
-      return <RecordTermsPage name={route.name} live={route.name === "buyback" ? <BurnLedger runtime={runtime} /> : undefined} />;
+      return <RecordTermsPage name={route.name} live={route.name === "buyback" ? <BurnLedger runtime={runtime} cursor={burnLedgerCursor} /> : undefined} />;
     default: {
       const _exhaustive: never = route;
       return _exhaustive;

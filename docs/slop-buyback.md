@@ -1,10 +1,13 @@
 # SLOP buyback and burn: design, review and evidence
 
 Owner decision, 10 November 2026 ([PRD section 6](slop-product-requirements.md#slop-buyback-and-burn)).
-Half of all fee income buys SLOP on Robinhood Chain. The SLOP stays in the
-Robinhood Chain fee wallet, and half of it is then burned. This document
-records the research, the contract review, the design, the state models and
-the local evidence. The operating instructions are in the
+The original policy used half of fee income to buy SLOP on Robinhood Chain
+and burned half of what it bought. The 5 December 2026 owner decision
+allocates all verified fee income to SLOP, burns a quarter of all acquired
+SLOP and keeps three quarters for the treasury.
+[The buyback pool specification](../spec/fees/buybackPool.md#story-burn-a-quarter-of-everything-acquired-once) defines the current rule.
+This document records the original research, the contract review, the design,
+the state models and the local evidence. The operating instructions are in the
 [fee-converter guide at revision 264744380](https://github.com/SlopDotCash/slopdotcash/blob/264744380dd5ca98fbeffb394b98711be07f4e9b/workers/fee-converter/README.md#slop-buyback),
 the last revision that carries it.
 
@@ -122,11 +125,12 @@ A direct Uniswap v4 call would pin one pool of a token that was hours old.
 **Burn: transfer to `0x…dEaD`.** The token offers its holders no burn. The
 burn address balance is the public record; `totalSupply` does not fall.
 Since the owner's 4 December 2026 decision, `/buyback` also publishes the
-burn ledger (`GET /api/v1/buyback/ledger`): every live, finalized bridge
-order, purchase and burn with its transaction, and the SLOP bought and
-burned ([spec/fees/feeReport.md](../spec/fees/feeReport.md), "Story:
-Publish the burn ledger"). It publishes no SLOP held, and kept SLOP deposits
-burned by the deposit contract are not in its totals.
+burn ledger (`GET /api/v1/buyback/ledger`). It pages every live, finalized
+bridge order, purchase and burn with its transaction. The totals show the
+SLOP bought and burned. A separate balance read reports the fee wallet's
+SLOP at the verified finalized Robinhood Chain block. Kept SLOP deposits
+burned by the deposit contract are outside the buyback totals. See
+[Publish the burn ledger](../spec/fees/feeReport.md#story-publish-the-burn-ledger).
 
 ## Flow
 

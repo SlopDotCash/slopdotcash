@@ -9945,7 +9945,7 @@
     },
     {
       "path": "spec/fees/feeReport.md",
-      "sha256": "29e4705e4ddc2add6aca21a134b53795a9f2df2fcd905411ce38ac6e05b86423",
+      "sha256": "55b2acc3c4588a089d96a4ac4297702f2a9f6a4a1e7d5d5af1f867b7e7c5a887",
       "module": "fees__feeReport",
       "stories": [
         {
@@ -10034,7 +10034,7 @@
         },
         {
           "heading": "Story: Publish the burn ledger / Anyone reads the burn ledger, and it holds only live, finalized buyback sends and no private field",
-          "line": 189,
+          "line": 188,
           "definitions": [
             "LedgerAccess",
             "LedgerLine",
@@ -10043,15 +10043,27 @@
           ]
         },
         {
-          "heading": "Story: Publish the burn ledger / The ledger lists the 100 newest sends and totals every one: SLOP bought and burned, and each leg",
+          "heading": "Story: Publish the burn ledger / The ledger pages every finalized send and totals all finalized sends",
           "line": 211,
           "definitions": [
+            "LedgerWindow",
             "BurnLedger",
-            "newerSettled",
+            "ledgerThrough",
+            "ledgerBefore",
+            "ledgerVisible",
             "ledgerLines",
+            "lawLedgerCursorNeverRepeatsItself",
             "slopBought",
             "slopBurned",
             "burnLedger"
+          ]
+        },
+        {
+          "heading": "Story: Publish the burn ledger / SLOP in the fee wallet names its verified finalized Robinhood block",
+          "line": 253,
+          "definitions": [
+            "maxFeeWalletBlockAgeMs",
+            "freshFeeWalletBlock"
           ]
         }
       ],
@@ -14125,26 +14137,26 @@
     },
     {
       "path": "spec/frontend/recordPages.md",
-      "sha256": "9759ce193289db3bedf106090735e0b21894bb77a820f893e593de790b75047b",
+      "sha256": "965d7692efccbfcc29ae86fab618d82d5a42be1160b029ad8e2dad6f9224ba75",
       "module": "frontend__recordPages",
       "stories": [
         {
           "heading": "Story: Read the public record and published payout receipts without mistaking failure for an empty record",
-          "line": 23
+          "line": 25
         },
         {
           "heading": "Story: Find the pools with money this month and learn what an unverified authority asks of its owner",
-          "line": 82
+          "line": 84
         },
         {
           "heading": "Story: Read how every archived month ended, or what it still awaits",
-          "line": 193
+          "line": 195
         }
       ],
       "rules": [
         {
           "heading": "Story: Read the public record and published payout receipts without mistaking failure for an empty record / A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers",
-          "line": 30,
+          "line": 32,
           "definitions": [
             "RecordRead",
             "RecordShown",
@@ -14177,7 +14189,7 @@
         },
         {
           "heading": "Story: Find the pools with money this month and learn what an unverified authority asks of its owner / The record lists the open pools Funded this month first, then every other registered project",
-          "line": 90,
+          "line": 92,
           "definitions": [
             "CurrentProject",
             "RegistryRow",
@@ -14201,7 +14213,7 @@
         },
         {
           "heading": "Story: Find the pools with money this month and learn what an unverified authority asks of its owner / An unverified authority links to what it means and the step its owner takes",
-          "line": 166,
+          "line": 168,
           "definitions": [
             "verifiedAuthorityLabel",
             "unverifiedAuthorityLabel",
@@ -14212,7 +14224,7 @@
         },
         {
           "heading": "Story: Read how every archived month ended, or what it still awaits / An archived pool that was never approved awaits the owner's close-out unless it committed nothing",
-          "line": 199,
+          "line": 201,
           "definitions": [
             "ArchivedCap",
             "ArchivedPool",
@@ -14237,23 +14249,23 @@
         },
         {
           "target": "./poolListing.md",
-          "line": 96
-        },
-        {
-          "target": "./projections.md",
           "line": 98
         },
         {
+          "target": "./projections.md",
+          "line": 100
+        },
+        {
           "target": "../settlement/monthly.md",
-          "line": 174
+          "line": 176
         },
         {
           "target": "../backend/projects.md",
-          "line": 181
+          "line": 183
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 205
+          "line": 207
         }
       ]
     },

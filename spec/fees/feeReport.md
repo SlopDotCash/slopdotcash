@@ -182,13 +182,13 @@ pure def claimBlock(records: List[JournalRecord], now: int): ClaimBlock =
 ## Story: Publish the burn ledger
 
 > As a SLOP holder, I want to see every bridge order, purchase and burn the
-> buyback made, with its transaction and the totals bought and burned, so
-> that I can check the buyback on chain instead of taking its description on
-> trust.
+> buyback made, the totals bought and burned, and the finalized SLOP balance
+> in the fee wallet, so that I can verify the buyback on chain.
 
 ### Anyone reads the burn ledger, and it holds only live, finalized buyback sends and no private field
 
-`GET /api/v1/buyback/ledger` needs no session; any other method is refused.
+`GET /api/v1/buyback/ledger` and its history route need no session. Other
+methods are refused.
 The ledger holds only live, finalized bridge orders, purchases and burns: a
 dry run, a send still in flight, a failed send, a conversion, an approval and
 a claim never appear. A ledger line is the projection below of one journal
@@ -208,36 +208,63 @@ pure def ledgerLineOf(r: JournalRecord): LedgerLine = { id: r.id, kind: r.kind, 
   finalizedAt: r.finalizedAt, order: r.order, outcome: r.outcome }
 ```
 
-### The ledger lists the 100 newest sends and totals every one: SLOP bought and burned, and each leg
+### The ledger pages every finalized send and totals all finalized sends
 
-The lines are the 100 newest live, finalized sends, newest first by when the
-send was made. The leg totals are the buyback block's: per network, leg and
-token, the count, exact input and output, the input in transit and the input
-refunded. SLOP bought is the sum of the purchases' outputs, the SLOP each swap
-receipt credited to the Robinhood Chain fee wallet. SLOP burned is the sum of
-the burns' inputs, each a finalized transfer of exactly that quantity from the
-fee wallet to the burn address. With no send yet, every total is zero and the
-list is empty.
+The first page freezes an upper finalization time and lists at most 100
+sends, newest first by finalization time, with journal sequence breaking
+ties. The older-page cursor carries that same upper time and the last
+line's finalization time and sequence. Each next page starts strictly before
+that line. A newly finalized send beyond the upper time appears after a
+refresh. No cutoff discards older history. An invalid cursor is refused.
+The next cursor is absent after the last page.
 
-The ledger publishes no SLOP held. The fee wallet also receives SLOP as fees,
-whose buyback share the burns take as well, and not every such fee is a
-journal row (a direct-award fee is booked from its receipt), so no sum of
-these lines is the fee wallet's balance. Kept SLOP from submission and
-security-report deposits goes from the deposit contract straight to the burn
-address; those burns are not buyback sends and are not in these totals, so
-the burn address holds more than SLOP burned.
+The leg totals cover finalized sends through the first page's upper time:
+per network, leg and token, the count, exact input and output, the input in
+transit and the input refunded. SLOP bought sums the outputs of finalized
+purchases credited to the Robinhood Chain fee wallet. SLOP burned sums the
+finalized transfers from that wallet to the burn address. With no send
+yet, every total is zero and the first page is empty. Kept SLOP from
+submission and security-report deposits goes directly to the burn address
+and is outside these buyback totals.
 
 ```quint
-type BurnLedger = { lines: List[LedgerLine], legs: List[LegTotal], bought: M::Amount, burned: M::Amount }
-pure def newerSettled(records: List[JournalRecord], r: JournalRecord): int =
-  records.foldl(0, (t, o) => if (settledLeg(o) and o.id > r.id) t + 1 else t)
-pure def ledgerLines(records: List[JournalRecord]): List[LedgerLine] =
-  records.foldl(List(), (acc, r) =>
-    if (settledLeg(r) and newerSettled(records, r) < recentLimit) List(ledgerLineOf(r)).concat(acc) else acc)
+type LedgerWindow = { through: int, beforeTime: int, beforeSequence: int }
+type BurnLedger = { legs: List[LegTotal], bought: M::Amount, burned: M::Amount }
+pure def ledgerThrough(r: JournalRecord, through: int): bool =
+  settledLeg(r) and r.finalizedAt > 0 and r.finalizedAt <= through
+pure def ledgerBefore(time: int, sequence: int, beforeTime: int, beforeSequence: int): bool =
+  time < beforeTime or (time == beforeTime and sequence < beforeSequence)
+pure def ledgerVisible(r: JournalRecord, w: LedgerWindow): bool =
+  ledgerThrough(r, w.through) and ledgerBefore(r.finalizedAt, r.id, w.beforeTime, w.beforeSequence)
+pure def ledgerLines(records: List[JournalRecord], w: LedgerWindow): List[LedgerLine] =
+  records.foldl(List(), (lines, r) =>
+    if (ledgerVisible(r, w) and lines.length() <= recentLimit) lines.append(ledgerLineOf(r)) else lines)
+pure def lawLedgerCursorNeverRepeatsItself(time: int, sequence: int): bool =
+  not(ledgerBefore(time, sequence, time, sequence))
 pure def slopBought(records: List[JournalRecord]): M::Amount =
   records.foldl(M::zero, (t, r) => if (settledLeg(r) and r.kind == BuybackRecord) M::addAmounts(t, r.amountOut) else t)
 pure def slopBurned(records: List[JournalRecord]): M::Amount =
   records.foldl(M::zero, (t, r) => if (settledLeg(r) and r.kind == BurnRecord) M::addAmounts(t, r.amountIn) else t)
-pure def burnLedger(records: List[JournalRecord]): BurnLedger =
-  { lines: ledgerLines(records), legs: legTotals(records), bought: slopBought(records), burned: slopBurned(records) }
+pure def burnLedger(records: List[JournalRecord], through: int): BurnLedger =
+  val finalized = records.foldl(List(), (kept, r) => if (ledgerThrough(r, through)) kept.append(r) else kept)
+  { legs: legTotals(finalized), bought: slopBought(finalized), burned: slopBurned(finalized) }
+```
+
+### SLOP in the fee wallet names its verified finalized Robinhood block
+
+The first page publishes the SLOP balance of the reviewed Robinhood Chain
+fee wallet, independently of the journal totals. The read verifies the
+configured RPC's chain identity before reading `balanceOf` for the pinned
+SLOP token by finalized block hash, with the canonical-block requirement.
+It verifies the same-height canonical hash again after the balance read. A finalized block more than 30 minutes old
+is stale. It displays the exact balance, block number and block time, and
+carries the block hash for verification. An unavailable,
+inconsistent or stale observation shows unavailable. No balance is inferred
+from buys and burns, including when the ledger is empty, because the wallet
+also receives SLOP directly.
+
+```quint
+pure val maxFeeWalletBlockAgeMs = 1800000
+pure def freshFeeWalletBlock(blockTime: int, observedAt: int): bool =
+  blockTime > 0 and blockTime <= observedAt and observedAt - blockTime <= maxFeeWalletBlockAgeMs
 ```

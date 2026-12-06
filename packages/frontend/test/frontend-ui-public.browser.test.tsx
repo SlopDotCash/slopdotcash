@@ -1334,7 +1334,7 @@ async function journaled(kind: "bridge" | "buyback" | "burn", id: string, token:
 
 // spec/fees/feeReport.md, "Story: Publish the burn ledger"; spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"
 describe("Publish the burn ledger", () => {
-  // spec/fees/feeReport.md, "The ledger lists the 100 newest sends and totals every one: SLOP bought and burned, and each leg"; spec/fees/feeReport.md, "Anyone reads the burn ledger, and it holds only live, finalized buyback sends and no private field"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
+  // spec/fees/feeReport.md, "The ledger pages every finalized send and totals all finalized sends"; spec/fees/feeReport.md, "Anyone reads the burn ledger, and it holds only live, finalized buyback sends and no private field"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
   it("/buyback lists each purchase and burn once final", async () => {
     await opened("/buyback", "SLOP buyback");
     await shown({ text: "Nothing has been bought or burned yet.", within: ledger }).toMatchObject({ visible: true });
@@ -1347,8 +1347,27 @@ describe("Publish the burn ledger", () => {
     for (const tx of [purchaseTx, burnTx])
       await shown(named("link", `${tx.slice(0, 10)}…${tx.slice(-8)}`, { within: ledger })).toMatchObject({ visible: true, href: `https://robinhoodchain.blockscout.com/tx/${tx}` });
     expect(await textOf(ledger)).not.toContain("SIGNED-LEDGER-SECRET");
+    for (const text of ["SLOP in the fee wallet", "Unavailable"])
+      await shown({ text, exact: true, within: ledger }).toMatchObject({ visible: true });
+
+    const old = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    await site.sql(
+      `WITH RECURSIVE old_send(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM old_send WHERE n < 102)
+       INSERT INTO fee_conversions(kind,id,run_id,network,mode,fee_wallet,token,target_token,amount_in,route,min_amount_out,quote,tx_id,raw_tx,expires_at,amount_out,state,created_at,updated_at,submitted_at,finalized_at)
+       SELECT 'burn','older-burn-' || n,'ledger-run-1','robinhood','live',?,?,?,'1',NULL,NULL,'{}',printf('0x%064x',n),'SIGNED-LEDGER-SECRET',1,'1','finalized',?,?,?,? FROM old_send`,
+      `0x${"a".repeat(40)}`, slopToken, slopToken, old, old, old, old,
+    );
+    await opened("/buyback", "SLOP buyback");
+    const older = named("link", "Older transactions", { within: ledger });
+    await shown(older).toMatchObject({ visible: true });
+    const earliest = named("link", "0x00000000…00000001", { within: ledger });
+    await shown(earliest).toMatchObject({ count: 0 });
+    await site.click(older);
+    await shown(earliest).toMatchObject({ visible: true, href: `https://robinhoodchain.blockscout.com/tx/0x${"1".padStart(64, "0")}` });
+    await shown(older).toMatchObject({ count: 0 });
+    await shown(named("link", "Newest transactions", { within: ledger })).toMatchObject({ visible: true, href: "/buyback" });
     await accessible();
-  });
+  }, journeyMs);
 });
 
 const recipient = { id: 2183, login: "octo-alloc" } as const;

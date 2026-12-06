@@ -1,5 +1,5 @@
-// spec/fees/feeReport.md, "The ledger lists the 100 newest sends and totals every one: SLOP bought and burned, and each leg"; spec/frontend/presentation.md, "Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros"
-import type { BurnLedger, BurnLedgerLine, BuybackTotal } from "@repo/fees/client";
+// spec/fees/feeReport.md, "The ledger pages every finalized send and totals all finalized sends"; spec/frontend/presentation.md, "Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros"
+import type { BurnLedger, BurnLedgerLine, BuybackTotal, FinalizedFeeWalletBalance } from "@repo/fees/client";
 import { parseBaseUnits } from "@repo/settlement/kernels/amounts";
 import type { Chain } from "@repo/settlement/kernels/networks";
 import { CHAIN_NAMES, formatAssetAmount, listedAsset, MAINNETS, SLOP_TOKEN } from "./assetText.ts";
@@ -32,6 +32,8 @@ export interface LedgerView {
   readonly burned: string;
   readonly bridgeLegs: ReadonlyArray<LedgerBridgeLeg>;
   readonly entries: ReadonlyArray<LedgerEntry>;
+  readonly next: string | null;
+  readonly balance: { readonly amount: string; readonly block: string; readonly time: string } | undefined;
 }
 
 function chainOf(network: string): Chain | undefined {
@@ -105,6 +107,14 @@ function complete<T>(items: ReadonlyArray<T | undefined>): ReadonlyArray<T> | un
 }
 
 /** @throws {RangeError} */
+function viewedBalance(balance: FinalizedFeeWalletBalance | null): LedgerView["balance"] {
+  if (balance === null) return undefined;
+  const amount = parseBaseUnits(balance.amount);
+  if (amount === undefined || !/^\d+$/u.test(balance.block) || !/^0x[\da-f]{64}$/iu.test(balance.blockHash) || !Number.isFinite(Date.parse(balance.blockTime))) return undefined;
+  return { amount: slopText(amount), block: balance.block, time: balance.blockTime };
+}
+
+/** @throws {RangeError} */
 export function ledgerView(ledger: BurnLedger): LedgerView | undefined {
   const bought = parseBaseUnits(ledger.bought);
   const burned = parseBaseUnits(ledger.burned);
@@ -116,5 +126,7 @@ export function ledgerView(ledger: BurnLedger): LedgerView | undefined {
     burned: slopText(burned),
     bridgeLegs: legs.filter((leg) => leg.unarrived !== ""),
     entries,
+    next: ledger.next,
+    balance: viewedBalance(ledger.balance),
   };
 }
