@@ -766,6 +766,16 @@ describe("project CLI", () => {
       const published = await tableFor("--seasons", path.join(templateRoot, "apps/app/public/seasons.json"));
       expect(published.code).toBe(1);
       expect(published.payload.error).toBe("season season-0 is not in the seasons file");
+
+      for (const [argv, error] of [
+        [["--season", ""], "Pass --season <id>."],
+        [["--season", "season-0", "--seasons", ""], "--seasons must not be empty."],
+        [["--season", "season-0", "--leaderboard", ""], "--leaderboard must not be empty."],
+      ] as const) {
+        const usage = createRecorder();
+        const code = await runCli({ argv: ["season-table", ...argv, "--url", baseUrl, "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: usage.io });
+        expect([code, parseJson(usage.out())]).toEqual([2, { ok: false, command: "season-table", error }]);
+      }
     } finally {
       fs.rmSync(scratch, { recursive: true, force: true });
       await new Promise<void>((resolve) => {
