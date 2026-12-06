@@ -9,6 +9,7 @@ import { mayReview, slopbotScope } from "../../gen/slopbot__repositoryScope.effe
 import { type ComparedFile, type GuidanceRead, type GuidanceStatus, comparisonFileLimit, digestTargetSha, guidanceOf, maxDiffChars, maxGuidanceBytes, unreviewedContent } from "../../gen/slopbot__review.effect.vibe"
 import type { Observed } from "../scope/facts.vibe"
 import { type FileText, type PolicyFileRead, type RepositoryConfig, configLimitBytes, configPath, parsePolicyFile, projectConfig } from "./policyFile.vibe"
+import { type VibestackChangedFile, type VibestackContext, emptyVibestackContext, isNoisyDiffPath, loadVibestackContext, resolveRepoSymlink } from "./vibestack.vibe"
 
 module verified {
   import { type ReviewKeyInput, reviewKeyPreimage as preimage } from "./reviewKey.ts"
@@ -54,8 +55,21 @@ export schema PullRead {
 schema BranchRead { readonly commit: Commit }
 schema ComparedPath { readonly filename: string; readonly previous_filename?: string; readonly status: string; readonly patch?: string }
 schema CompareRead { readonly base_commit: Commit; readonly merge_base_commit: Commit | null; readonly files: ReadonlyArray<ComparedPath> }
-schema ContentsRead { readonly type: string; readonly content?: string; readonly encoding?: string }
+schema ContentsRead { readonly type: string; readonly content?: string; readonly encoding?: string; readonly target?: string }
 schema PriorReview { readonly item_number: number; readonly item_kind: string; readonly item_node_id: string }
+schema PullListItem {
+  readonly number: number
+  readonly state: string
+  readonly title: string
+  readonly draft?: boolean
+  readonly merged_at?: string | null
+  readonly user: { readonly login: string }
+  readonly head: { readonly ref: string }
+  readonly base: { readonly ref: string }
+}
+
+const PullList = Schema.Array(PullListItem)
+const PullFilesList = Schema.Array(ComparedPath)
 
 export type ItemKind = "issue" | "pull_request"
 
@@ -75,6 +89,17 @@ export interface PolicyCandidate {
   readonly truncated: boolean
 }
 
+export interface RecentPullSummary {
+  readonly number: number
+  readonly state: string
+  readonly merged: boolean
+  readonly draft: boolean
+  readonly title: string
+  readonly author: string
+  readonly headRef: string
+  readonly baseRef: string
+}
+
 export interface Comparison {
   readonly diff: string
   readonly limitations: ReadonlyArray<string>
@@ -83,6 +108,7 @@ export interface Comparison {
   readonly baseSha: string
   readonly mergeBaseSha: string
   readonly targetRef: string
+  readonly files: ReadonlyArray<VibestackChangedFile>
 }
 
 export interface RelatedOpenItem {
@@ -113,22 +139,42 @@ export interface ReviewContext {
   readonly targetRef: string
   readonly limitations: ReadonlyArray<string>
   readonly coverage: Coverage
+  readonly vibestack: VibestackContext
+  readonly recentPulls: ReadonlyArray<RecentPullSummary>
+}
+
+interface CachedPolicy {
+  readonly files: ReadonlyArray<PolicyCandidate>
+  readonly guidance: PolicyRead
 }
 
 const policyGroups: ReadonlyArray<ReadonlyArray<string>> = [
-  ["AGENTS.md", "agents.md"],
+  ["AGENTS.md", "agents.md", "CLAUDE.md", "claude.md"],
   ["CONTRIBUTING.md", "contributing.md", ".github/CONTRIBUTING.md", "docs/CONTRIBUTING.md"],
   ["README.md", "readme.md"],
 ]
 const commitSha = /^[0-9a-f]{40}$/u
 const compareLimitBytes = 16 * 1024 * 1024
 const contentsLimitBytes = 2 * 1024 * 1024
+const maxSymlinkDepth = 4
+const maxPolicyCacheEntries = 256
+const recentPullLimit = 15
 const unreadable: FileText = { text: "", truncated: true }
 const absent = Symbol("absent")
 const policyReads: Readonly<Record<GuidanceStatus, PolicyRead>> = {
   GuidanceMissing: "PolicyMissing",
   GuidanceTruncated: "PolicyTruncated",
   GuidanceComplete: "PolicyComplete",
+}
+const policyCaches = new WeakMap<GitHub.Shape, Map<string, CachedPolicy>>()
+
+function policyCacheFor(github: GitHub.Shape) {
+  let cache = policyCaches.get(github)
+  if (cache === undefined) {
+    cache = new Map<string, CachedPolicy>()
+    policyCaches.set(github, cache)
+  }
+  return cache
 }
 
 function repositoryPath(repositoryId: number) {
@@ -144,58 +190,102 @@ export effect function absentOn404<A>(read: A!GitHubFailure) {
 }
 
 effect function fileText(repositoryId: number, path: string, ref: string, maxBytes: number) {
-  const contentsPath = `${repositoryPath(repositoryId)}/contents/${encodeURIComponent(path).replaceAll("%2F", "/")}?ref=${ref}`
-  const answer: unknown = (try GitHub).json(contentsPath, Schema.Unknown, { limitBytes: contentsLimitBytes }) catch effect (error) => {
-    if (error._tag === "NotFound") return absent
-    if (error._tag === "GitHubUnavailable" && error.status === 302) return unreadable
-    throw error
+  let currentPath = path
+  const visited = new Set<string>([currentPath])
+  for (let depth = 0; depth <= maxSymlinkDepth; depth += 1) {
+    const contentsPath = `${repositoryPath(repositoryId)}/contents/${encodeURIComponent(currentPath).replaceAll("%2F", "/")}?ref=${ref}`
+    const answer: unknown = (try GitHub).json(contentsPath, Schema.Unknown, { limitBytes: contentsLimitBytes }) catch effect (error) => {
+      if (error._tag === "NotFound") return absent
+      if (error._tag === "GitHubUnavailable" && error.status === 302) return unreadable
+      throw error
+    }
+    if (answer === absent) return depth === 0 ? undefined : unreadable
+    if (answer === unreadable) return unreadable
+    const file = Schema.is(ContentsRead)(answer) ? answer : undefined
+    if (file === undefined) return unreadable
+    if (file.type === "symlink") {
+      if (depth >= maxSymlinkDepth || file.target === undefined) return unreadable
+      const next = resolveRepoSymlink(currentPath, file.target)
+      if (next === undefined || visited.has(next)) return unreadable
+      visited.add(next)
+      currentPath = next
+      continue
+    }
+    const bytes = file.type !== "file" || file.content === undefined || file.encoding !== "base64" ? undefined : Result.getOrUndefined(Base64.decode(file.content.replace(/\s+/gu, "")))
+    if (bytes === undefined) return unreadable
+    const truncated = bytes.length > maxBytes
+    return { text: new TextDecoder().decode(truncated ? bytes.slice(0, maxBytes) : bytes), truncated } satisfies FileText
   }
-  if (answer === absent) return undefined
-  if (answer === unreadable) return unreadable
-  const file = Schema.is(ContentsRead)(answer) ? answer : undefined
-  const bytes = file === undefined || file.type !== "file" || file.content === undefined || file.encoding !== "base64" ? undefined : Result.getOrUndefined(Base64.decode(file.content.replace(/\s+/gu, "")))
-  if (bytes === undefined) return unreadable
-  const truncated = bytes.length > maxBytes
-  return { text: new TextDecoder().decode(truncated ? bytes.slice(0, maxBytes) : bytes), truncated } satisfies FileText
+  return unreadable
+}
+
+effect function loadPolicyGroup(repositoryId: number, ref: string, candidates: ReadonlyArray<string>) {
+  let read: GuidanceRead = { found: false, bytes: 0, readable: true }
+  for (const path of candidates) {
+    const file = try fileText(repositoryId, path, ref, maxGuidanceBytes)
+    if (file === undefined) continue
+    read = { found: true, bytes: file.truncated ? maxGuidanceBytes + 1 : new TextEncoder().encode(file.text).length, readable: !file.truncated }
+    return { file: { path, ...file } satisfies PolicyCandidate, read }
+  }
+  return { file: undefined, read }
 }
 
 export effect function loadPolicy(repositoryId: number, ref: string) {
+  const github = try GitHub
+  const immutable = commitSha.test(ref)
+  const cache = policyCacheFor(github)
+  const key = `${repositoryId}:${ref}`
+  if (immutable) {
+    const cached = cache.get(key)
+    if (cached !== undefined) return { files: [...cached.files], guidance: cached.guidance }
+  }
+  const results = try Effect.forEach(policyGroups, (candidates) => loadPolicyGroup(repositoryId, ref, candidates), { concurrency: 3 })
   const files: PolicyCandidate[] = []
   const reads: GuidanceRead[] = []
-  for (const candidates of policyGroups) {
-    let read: GuidanceRead = { found: false, bytes: 0, readable: true }
-    for (const path of candidates) {
-      const file = try fileText(repositoryId, path, ref, maxGuidanceBytes)
-      if (file === undefined) continue
-      files.push({ path, ...file })
-      read = { found: true, bytes: file.truncated ? maxGuidanceBytes + 1 : new TextEncoder().encode(file.text).length, readable: !file.truncated }
-      break
-    }
-    reads.push(read)
+  for (const entry of results) {
+    if (entry.file !== undefined) files.push(entry.file)
+    reads.push(entry.read)
   }
-  return { files, guidance: policyReads[guidanceOf(reads)] }
+  const guidance = policyReads[guidanceOf(reads)]
+  if (immutable && guidance === "PolicyComplete") {
+    if (cache.size >= maxPolicyCacheEntries) {
+      const oldest = cache.keys().next().value
+      if (oldest !== undefined) cache.delete(oldest)
+    }
+    cache.set(key, { files: [...files], guidance })
+  }
+  return { files, guidance }
 }
 
-export effect function compareDiff(repositoryId: number, pull: typeof PullRead.Type) {
-  const github = try GitHub
-  if (pull.base.repo.id !== repositoryId || pull.base.ref.length === 0 || !commitSha.test(pull.head.sha)) throw new ContextUnavailable({ reason: "Pull request target identity is unavailable" })
-  const branch = try github.json(`${repositoryPath(repositoryId)}/branches/${encodeURIComponent(pull.base.ref)}`, BranchRead)
-  if (!commitSha.test(branch.commit.sha)) throw new ContextUnavailable({ reason: "Pull request target branch is unavailable" })
-  const baseSha = branch.commit.sha
-  const comparison = try github.json(`${repositoryPath(repositoryId)}/compare/${baseSha}...${pull.head.sha}?per_page=1&page=1`, CompareRead, { limitBytes: compareLimitBytes })
-  const mergeBaseSha = comparison.merge_base_commit?.sha ?? ""
-  if (comparison.base_commit.sha !== baseSha || !commitSha.test(mergeBaseSha)) throw new ContextUnavailable({ reason: "Pull request comparison is unavailable" })
+function buildComparisonFromFiles(
+  rawFiles: ReadonlyArray<typeof ComparedPath.Type>,
+  baseSha: string,
+  mergeBaseSha: string,
+  targetRef: string,
+): Comparison {
+  const bounded = rawFiles.slice(0, comparisonFileLimit)
+  const prioritized = [
+    ...bounded.filter((file) => !isNoisyDiffPath(file.filename)),
+    ...bounded.filter((file) => isNoisyDiffPath(file.filename)),
+  ]
   let diff = ""
   const inventory: Array<{ readonly path: string; readonly status: string; readonly included: boolean }> = []
   const limitations: string[] = []
   const tallied: ComparedFile[] = []
-  if (comparison.files.length >= comparisonFileLimit) limitations.push("GitHub returned its 300-file comparison limit; the file inventory may be incomplete.")
-  for (const file of comparison.files.slice(0, comparisonFileLimit)) {
+  const files: VibestackChangedFile[] = []
+  if (rawFiles.length >= comparisonFileLimit) limitations.push("GitHub returned its 300-file comparison limit; the file inventory may be incomplete.")
+  for (const file of prioritized) {
     const name = file.previous_filename === undefined ? file.filename : `${file.previous_filename} -> ${file.filename}`
     const chunk = `--- ${name} (${file.status})\n${file.patch ?? ""}\n`
     const included = file.patch !== undefined && diff.length + chunk.length <= maxDiffChars
     inventory.push({ path: name, status: file.status, included })
     tallied.push({ chunkChars: chunk.length, patched: file.patch !== undefined })
+    files.push({
+      filename: file.filename,
+      ...(file.previous_filename === undefined ? {} : { previousFilename: file.previous_filename }),
+      status: file.status,
+      ...(file.patch === undefined ? {} : { patch: file.patch }),
+    })
     if (included) diff += chunk
     else limitations.push(`${name}: ${file.patch === undefined ? "GitHub did not supply a patch (binary or large file)" : "patch exceeds the review input budget"}.`)
   }
@@ -204,11 +294,57 @@ export effect function compareDiff(repositoryId: number, pull: typeof PullRead.T
     diff: limitations.length > 0 ? `Service review coverage (unreviewed content must not be inferred):\n${JSON.stringify(inventory)}\n\nIncluded patches:\n${diff}` : diff,
     limitations,
     unreviewed,
-    changedFiles: comparison.files.length,
+    changedFiles: rawFiles.length,
     baseSha,
     mergeBaseSha,
-    targetRef: pull.base.ref,
+    targetRef,
+    files,
   } satisfies Comparison
+}
+
+export effect function compareDiff(repositoryId: number, pull: typeof PullRead.Type, resolvedBaseSha?: string) {
+  const github = try GitHub
+  if (pull.base.repo.id !== repositoryId || pull.base.ref.length === 0 || !commitSha.test(pull.head.sha)) throw new ContextUnavailable({ reason: "Pull request target identity is unavailable" })
+  const baseSha = resolvedBaseSha !== undefined && commitSha.test(resolvedBaseSha)
+    ? resolvedBaseSha
+    : (try github.json(`${repositoryPath(repositoryId)}/branches/${encodeURIComponent(pull.base.ref)}`, BranchRead)).commit.sha
+  if (!commitSha.test(baseSha)) throw new ContextUnavailable({ reason: "Pull request target branch is unavailable" })
+  const comparison = try github.json(`${repositoryPath(repositoryId)}/compare/${baseSha}...${pull.head.sha}?per_page=1&page=1`, CompareRead, { limitBytes: compareLimitBytes })
+  const mergeBaseSha = comparison.merge_base_commit?.sha ?? ""
+  if (comparison.base_commit.sha !== baseSha || !commitSha.test(mergeBaseSha)) throw new ContextUnavailable({ reason: "Pull request comparison is unavailable" })
+  return buildComparisonFromFiles(comparison.files, baseSha, mergeBaseSha, pull.base.ref)
+}
+
+export effect function immutablePullComparison(repositoryId: number, pull: typeof PullRead.Type, number: number) {
+  const github = try GitHub
+  const baseSha = pull.base.sha
+  const headSha = pull.head.sha
+  if (!commitSha.test(baseSha) || !commitSha.test(headSha)) throw new ContextUnavailable({ reason: "Pull request immutable revisions are unavailable" })
+  const compared = github.json(`${repositoryPath(repositoryId)}/compare/${baseSha}...${headSha}?per_page=1&page=1`, CompareRead, { limitBytes: compareLimitBytes }) catch () => undefined
+  if (compared !== undefined && compared.files.length > 0) {
+    const mergeBaseSha = compared.merge_base_commit?.sha ?? baseSha
+    return buildComparisonFromFiles(compared.files, baseSha, commitSha.test(mergeBaseSha) ? mergeBaseSha : baseSha, pull.base.ref)
+  }
+  const listed = try github.json(`${repositoryPath(repositoryId)}/pulls/${number}/files?per_page=100&page=1`, PullFilesList, { limitBytes: compareLimitBytes })
+  return buildComparisonFromFiles(listed, baseSha, baseSha, pull.base.ref)
+}
+
+effect function loadRecentPulls(repositoryId: number, currentNumber: number): ReadonlyArray<RecentPullSummary>!never!GitHub {
+  const listed = (try GitHub).json(`${repositoryPath(repositoryId)}/pulls?state=all&per_page=20&sort=updated&direction=desc`, PullList) catch () => undefined
+  if (listed === undefined) return []
+  return listed
+    .filter((entry) => entry.number !== currentNumber)
+    .slice(0, recentPullLimit)
+    .map((entry) => ({
+      number: entry.number,
+      state: entry.state,
+      merged: entry.merged_at !== undefined && entry.merged_at !== null,
+      draft: entry.draft === true,
+      title: entry.title.slice(0, 200),
+      author: entry.user.login,
+      headRef: entry.head.ref,
+      baseRef: entry.base.ref,
+    }))
 }
 
 export function reviewedItemText(issue: typeof IssueRead.Type, pull: typeof PullRead.Type | undefined, comparison: Pick<Comparison, "diff" | "changedFiles">) {
@@ -229,21 +365,75 @@ export effect function loadContext(target: ReviewTarget, current: Observed) {
   if (!scopeAllows(target, current)) return undefined
   const github = try GitHub
   const base = repositoryPath(target.repositoryId)
-  const repository = try absentOn404(github.json(base, RepositoryRead))
+  const [repository, issue, pull] = try.all [
+    absentOn404(github.json(base, RepositoryRead)),
+    absentOn404(github.json(`${base}/issues/${target.number}`, IssueRead)),
+    target.itemKind === "pull_request" ? absentOn404(github.json(`${base}/pulls/${target.number}`, PullRead)) : Effect.succeed(undefined),
+  ]
   if (repository === undefined || repository.private || repository.id !== target.repositoryId) return undefined
-  const issue = try absentOn404(github.json(`${base}/issues/${target.number}`, IssueRead))
   if (issue === undefined) return undefined
-  const branch = try absentOn404(github.json(`${base}/branches/${encodeURIComponent(repository.default_branch)}`, BranchRead))
-  if (branch === undefined) return undefined
-  const defaultSha = branch.commit.sha
-  const pull = target.itemKind === "pull_request" ? try absentOn404(github.json(`${base}/pulls/${target.number}`, PullRead)) : undefined
   if (target.itemKind === "pull_request" && pull === undefined) return undefined
-  const policyFile = try parsePolicyFile(try fileText(target.repositoryId, configPath, defaultSha, configLimitBytes))
+  const sameAsDefault = pull === undefined || pull.base.ref === repository.default_branch
+  const [defaultBranch, targetBranch] = try.all [
+    absentOn404(github.json(`${base}/branches/${encodeURIComponent(repository.default_branch)}`, BranchRead)),
+    sameAsDefault || pull === undefined
+      ? Effect.succeed(undefined)
+      : absentOn404(github.json(`${base}/branches/${encodeURIComponent(pull.base.ref)}`, BranchRead)),
+  ]
+  if (defaultBranch === undefined) return undefined
+  const defaultSha = defaultBranch.commit.sha
+  const fastSkip = pull?.draft === true || issue.user.type === "Bot"
+  if (fastSkip) {
+    const policyFile = try parsePolicyFile(try fileText(target.repositoryId, configPath, defaultSha, configLimitBytes))
+    const config = projectConfig(policyFile, target.consent)
+    const emptyComparison: Comparison = { diff: "", limitations: [], unreviewed: 0, changedFiles: 0, baseSha: defaultSha, mergeBaseSha: defaultSha, targetRef: pull?.base.ref ?? repository.default_branch, files: [] }
+    const itemText = reviewedItemText(issue, pull, emptyComparison)
+    return {
+      repository,
+      issue,
+      pull,
+      revision: try revisionOf(issue, pull),
+      itemText,
+      contentDigest: try sha256Hex(itemText),
+      policyFile,
+      config,
+      policy: [],
+      guidance: "PolicyMissing",
+      policyDigest: try sha256Hex(JSON.stringify({ baseSha: defaultSha, config, files: [] })),
+      baseSha: defaultSha,
+      mergeBaseSha: defaultSha,
+      targetRef: emptyComparison.targetRef,
+      limitations: [],
+      coverage: "CoverageComplete",
+      vibestack: emptyVibestackContext,
+      recentPulls: [],
+    } satisfies ReviewContext
+  }
+  const targetBaseSha = sameAsDefault ? defaultSha : targetBranch?.commit.sha
+  const [policyFileText, comparison, policyRead, recentPulls] = try.all [
+    fileText(target.repositoryId, configPath, defaultSha, configLimitBytes),
+    pull === undefined
+      ? Effect.succeed<Comparison>({ diff: "", limitations: [], unreviewed: 0, changedFiles: 0, baseSha: defaultSha, mergeBaseSha: defaultSha, targetRef: repository.default_branch, files: [] })
+      : compareDiff(repository.id, pull, targetBaseSha),
+    targetBaseSha !== undefined && commitSha.test(targetBaseSha)
+      ? loadPolicy(target.repositoryId, targetBaseSha)
+      : Effect.succeed<CachedPolicy | undefined>(undefined),
+    pull !== undefined && issue.state === "open"
+      ? loadRecentPulls(target.repositoryId, target.number)
+      : Effect.succeed<ReadonlyArray<RecentPullSummary>>([]),
+  ]
+  const policyFile = try parsePolicyFile(policyFileText)
   const config = projectConfig(policyFile, target.consent)
-  const comparison: Comparison = pull === undefined
-    ? { diff: "", limitations: [], unreviewed: 0, changedFiles: 0, baseSha: defaultSha, mergeBaseSha: defaultSha, targetRef: repository.default_branch }
-    : try compareDiff(repository.id, pull)
-  const { files, guidance } = try loadPolicy(target.repositoryId, comparison.baseSha)
+  const [resolvedPolicy, vibestack] = try.all [
+    policyRead !== undefined && comparison.baseSha === targetBaseSha
+      ? Effect.succeed(policyRead)
+      : loadPolicy(target.repositoryId, comparison.baseSha),
+    loadVibestackContext(target.repositoryId, comparison.baseSha, comparison.files),
+  ]
+  const files: ReadonlyArray<PolicyCandidate> = vibestack.detected && vibestack.specFiles.length > 0
+    ? [...resolvedPolicy.files, ...vibestack.specFiles.map((specFile) => ({ path: specFile.path, text: specFile.text, truncated: specFile.truncated }))]
+    : resolvedPolicy.files
+  const guidance = resolvedPolicy.guidance
   const targetSha = digestTargetSha(defaultSha, comparison.baseSha)
   const itemText = reviewedItemText(issue, pull, comparison)
   return {
@@ -263,6 +453,8 @@ export effect function loadContext(target: ReviewTarget, current: Observed) {
     targetRef: comparison.targetRef,
     limitations: comparison.limitations,
     coverage: comparison.unreviewed === 0 ? "CoverageComplete" : "CoverageLimited",
+    vibestack,
+    recentPulls,
   } satisfies ReviewContext
 }
 

@@ -104,9 +104,21 @@ function evidenceValue(section: string[], label: string): string | undefined {
   return values.length === 1 ? values[0] : undefined;
 }
 
+const placeholderHosts = /^(?:(?:[\w-]+\.)*example\.(?:com|net|org)|(?:[\w-]+\.)*(?:example|invalid|localhost)|localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|(?:www\.)?(?:placeholder|dummy|fake)\.[a-z]+|foo\.bar|test\.com)$/iu;
+const placeholderPaths = /^\/(?:todo|tbd|placeholder|none|n\/?a|example|foo|bar|\.{2,})\/?$/iu;
+const placeholderPhrases = /^(?:will\s+(?:add|provide|update|upload)|coming\s+soon\b|to\s+be\s+(?:added|determined|provided|done)\b|see\s+(?:above|below|pr|description|diff)\b|placeholder\b|no\s+(?:changes?|evidence|logs?|tests?)\s+(?:needed|required|applicable)\b)/iu;
+
 function checkableLink(reference: string): boolean {
   const url = URL.parse(reference);
-  return url !== null && url.pathname.length > 1 && url.username === "" && url.password === "" && url.hostname.includes(".") && !/^(?:www\.)?example\.(?:com|net|org)$/iu.test(url.hostname);
+  return url !== null && url.pathname.length > 1 && url.username === "" && url.password === "" && url.hostname.includes(".") &&
+    !placeholderHosts.test(url.hostname) && !placeholderPaths.test(url.pathname);
+}
+
+function substantiveInlineText(value: string): boolean {
+  if (placeholderPhrases.test(value)) return false;
+  const words = value.match(/[\p{L}\p{N}][\p{L}\p{N}_./-]*/gu) ?? [];
+  if (words.length < 5) return false;
+  return new Set(words.map((word) => word.toLowerCase())).size >= 4;
 }
 
 function hasEvidence(field: EvidenceField, value: string | undefined): boolean {
@@ -115,7 +127,7 @@ function hasEvidence(field: EvidenceField, value: string | undefined): boolean {
   if (/^(?:n\/?a\b|not applicable\b|none\b|tbd\b|todo\b|pending\b)/iu.test(value)) return false;
   if (/^not (?:run|tested)\b/iu.test(value)) return linked;
   if (field === "UiVideo" || field === "UiScreenshots") return linked;
-  return linked || (value.match(/[\p{L}\p{N}][\p{L}\p{N}_./-]*/gu)?.length ?? 0) >= 5;
+  return linked || substantiveInlineText(value);
 }
 
 function publishedGuide(policy: readonly PolicyText[]): PolicyText | undefined {
