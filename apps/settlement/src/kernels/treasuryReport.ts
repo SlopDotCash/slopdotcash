@@ -28,7 +28,9 @@ const maxReportProjects = 500;
 const maxDepositPages = 2000;
 
 const projectId = /^[a-z0-9][a-z0-9-]*$/u;
-const wallet = /^(?:0x[0-9a-fA-F]{40}|[1-9A-HJ-NP-Za-km-z]{32,44})$/u;
+const evmWallet = /^0x[0-9a-fA-F]{40}$/u;
+const solanaWallet = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/u;
+const base58Alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const baseUnits = /^(?:0|[1-9][0-9]*)$/u;
 
 const bases = { "outside-match": "OutsideMatch", "task-licensing-consent": "TaskLicensingConsent", "treasury-share": "TreasuryShare" } as const satisfies Record<string, MatchBasis>;
@@ -109,9 +111,22 @@ function walletKey(address: string): string {
   return address.startsWith("0x") ? address.toLowerCase() : address;
 }
 
+/** @throws {never} */
+function isValidWallet(address: string): boolean {
+  if (evmWallet.test(address)) return true;
+  if (!solanaWallet.test(address)) return false;
+  let value = 0n;
+  for (const character of address) value = value * 58n + BigInt(base58Alphabet.indexOf(character));
+  let bytes = 0;
+  for (; value > 0n; value >>= 8n) bytes += 1;
+  let zeros = 0;
+  while (address[zeros] === "1") zeros += 1;
+  return zeros + bytes === 32;
+}
+
 /** @throws {RangeError} */
 function wallets(addresses: ReadonlyArray<string>, field: string): string[] {
-  for (const address of addresses) if (!wallet.test(address)) throw new RangeError(`${field} wallet ${address} is not an EVM or Solana address`);
+  for (const address of addresses) if (!isValidWallet(address)) throw new RangeError(`${field} wallet ${address} is not an EVM or Solana address`);
   return [...new Set(addresses.map(walletKey))];
 }
 
