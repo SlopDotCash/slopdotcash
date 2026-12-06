@@ -42,7 +42,7 @@ export { AccessJournalLive, AuditLive, ClearanceLive, EnforcementLive, Enforceme
 
 export interface SecurityEnv {
   readonly VETTING_EVIDENCE: R2Bucket
-  readonly PRIVATE_TRACES: R2Bucket
+  readonly SECURITY_REPORTS: R2Bucket
   readonly ASSETS: Fetcher
   readonly VETTING_SANDBOX?: Fetcher
   readonly VETTING_RESULT_PUBLIC_KEYS?: string
@@ -60,7 +60,7 @@ export interface SecurityEnv {
 export function securityBindings(env: SecurityEnv) {
   return Layer.mergeAll(
     evidenceBucket(env.VETTING_EVIDENCE),
-    reportBucket(env.PRIVATE_TRACES),
+    reportBucket(env.SECURITY_REPORTS),
     intakeSettings({ mode: env.SLOP_PRIVATE_INTAKE_MODE, automatic: intakeAppConfigured(env) }),
     intakeApp(env),
     skillTemplateFrom(env.ASSETS),

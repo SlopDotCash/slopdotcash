@@ -37,7 +37,7 @@ const repository = "slop-test/bounty";
 const usdcBase = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
 const foreignAsset = "0x00000000000000000000000000000000000000ff";
 const bountyVault = "0x00000000000000000000000000000000000000aa";
-const mf = startWorker({ d1: { SLOP_DB: "bounty-conformance" }, r2: ["PRIVATE_TRACES"] });
+const mf = startWorker({ d1: { SLOP_DB: "bounty-conformance" }, r2: ["SECURITY_REPORTS"] });
 const failed = (await migrate(mf, "SLOP_DB", migrationsDir)).find((applied) => applied.error !== undefined);
 if (failed !== undefined) throw new Error(`migration ${failed.file} failed: ${failed.error}`);
 const db = await database(mf, "SLOP_DB");
@@ -122,7 +122,7 @@ const pending: Array<Promise<unknown>> = [];
 const execution: ExecutionContext = { waitUntil: (work) => { pending.push(work); } };
 const viaGitHub: Fetcher = { fetch: (sent) => Promise.resolve(github.handler(sent as unknown as Parameters<Handler>[0])) as unknown as ReturnType<Fetcher["fetch"]> };
 const githubLayer = Layer.provide(githubApp({ appId: github.app.id, privateKey: Redacted.make(github.app.privateKeyPem), authority: github.authority }), Layer.mergeAll(outboundVia(viaGitHub), webCrypto, clock.layer));
-const services = Layer.mergeAll(d1(db), webCrypto, reportBucket(await storage(mf, "PRIVATE_TRACES")), clock.layer, receiptNotices, ports, Layer.provide(privateRoute({ apiKey: undefined }), Layer.merge(outbound, webCrypto)), githubLayer, outboundVia(viaGitHub), Layer.succeed(Execution, { context: execution }), reportDepositSettings("off"));
+const services = Layer.mergeAll(d1(db), webCrypto, reportBucket(await storage(mf, "SECURITY_REPORTS")), clock.layer, receiptNotices, ports, Layer.provide(privateRoute({ apiKey: undefined }), Layer.merge(outbound, webCrypto)), githubLayer, outboundVia(viaGitHub), Layer.succeed(Execution, { context: execution }), reportDepositSettings("off"));
 const runtime = ManagedRuntime.make(Layer.provideMerge(Layer.mergeAll(awardClearancesLive, SubmissionFeeRatesLive, ProjectParticipationLive), services));
 type Services = ManagedRuntime.ManagedRuntime.Services<typeof runtime>;
 

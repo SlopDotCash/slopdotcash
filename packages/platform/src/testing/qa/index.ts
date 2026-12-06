@@ -635,7 +635,7 @@ function buildQaWorkerConfig(params: {
     script: artifacts.siteScript,
     assets: artifacts.assets,
     d1: { SLOP_DB: "slop-private" },
-    r2: ["PRIVATE_TRACES", "VETTING_EVIDENCE", "PUBLIC_DATA"],
+    r2: ["PRIVATE_TRACES", "SECURITY_REPORTS", "VETTING_EVIDENCE", "PUBLIC_DATA"],
     vars: {
       ADMIN_GITHUB_IDS: String(defaultRoles.admin.id),
       PROJECT_MODERATOR_GITHUB_IDS: String(defaultRoles.admin.id),

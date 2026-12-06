@@ -5832,7 +5832,7 @@ import { seededGithub, slopbotFake } from fakes
       config: "test/support/backendRoutes/vite.config.ts",
       entry: "backendRoutes",
       d1: { SLOP_DB: "slop-private" },
-      r2: ["VETTING_EVIDENCE", "PRIVATE_TRACES"],
+      r2: ["VETTING_EVIDENCE", "SECURITY_REPORTS", "PRIVATE_TRACES"],
       vars: { ...roles, SLOP_GITHUB_READ_TOKEN: reader, REWARD_RPC_BASE: rpcUrl },
       services: { SLOPBOT: world.slopbot, ASSETS: skillTemplates },
       internet: world.net,

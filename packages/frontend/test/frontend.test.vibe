@@ -462,6 +462,7 @@ module projectsWorld {
     readonly fetch: typeof globalThis.fetch
     readonly db: D1Database
     readonly evidence: R2Bucket
+    readonly reports: R2Bucket
     readonly traces: R2Bucket
     readonly slopbot: Fetcher
     readonly identity: Fetcher
@@ -509,7 +510,7 @@ module projectsWorld {
     fake.world.addRepo({ id: primaryId, nodeId: `R_${primaryId}`, owner: `member-${stewardId}`, name: "tool", defaultBranch: "main", license: { spdx: "MIT" } })
     fake.world.addRepo({ id: otherId, nodeId: `R_${otherId}`, owner: `member-${stewardId}`, name: "other", defaultBranch: "main", license: { spdx: "MIT" } })
     const net = internet({ github: fake.handler, rpc: { [rpcUrl]: rpcAnswer } })
-    const mf: StartedWorker = startWorker({ d1: { SLOP_DB: "slop-private" }, r2: ["VETTING_EVIDENCE", "PRIVATE_TRACES"] })
+    const mf: StartedWorker = startWorker({ d1: { SLOP_DB: "slop-private" }, r2: ["VETTING_EVIDENCE", "SECURITY_REPORTS", "PRIVATE_TRACES"] })
     const failed = (await migrate(mf, "SLOP_DB", migrationsDir)).find((applied) => applied.error !== undefined)
     if (failed !== undefined) throw new Error(`migration ${failed.file} failed: ${failed.error}`)
     const requests: Array<string> = []
@@ -536,6 +537,7 @@ module projectsWorld {
       fetch: page as typeof globalThis.fetch,
       db: await database(mf, "SLOP_DB"),
       evidence: await storage(mf, "VETTING_EVIDENCE"),
+      reports: await storage(mf, "SECURITY_REPORTS"),
       traces: await storage(mf, "PRIVATE_TRACES"),
       slopbot: { fetch: async (request) => slopbotAnswer(request) },
       identity: { fetch: async () => new Response(JSON.stringify({ error: "not_found" }), { status: 404 }) },
@@ -593,7 +595,7 @@ module securityWorld {
 
   /** @throws {never} */
   export async function startWorld(): Promise<World> {
-    const mf: StartedWorker = startWorker({ d1: { SLOP_DB: "slop-private" }, r2: ["VETTING_EVIDENCE", "PRIVATE_TRACES"] })
+    const mf: StartedWorker = startWorker({ d1: { SLOP_DB: "slop-private" }, r2: ["VETTING_EVIDENCE", "SECURITY_REPORTS", "PRIVATE_TRACES"] })
     const failed = (await migrate(mf, "SLOP_DB", migrationsDir)).find((applied) => applied.error !== undefined)
     if (failed !== undefined) throw new Error(`migration ${failed.file} failed: ${failed.error}`)
     const requests: Array<string> = []
@@ -625,7 +627,7 @@ module securityWorld {
     return {
       fetch: page as typeof globalThis.fetch,
       db: await database(mf, "SLOP_DB"),
-      reports: await storage(mf, "PRIVATE_TRACES"),
+      reports: await storage(mf, "SECURITY_REPORTS"),
       evidence: await storage(mf, "VETTING_EVIDENCE"),
       fetcher: { fetch: async () => new Response(JSON.stringify({ error: "not_found" }), { status: 404 }) },
       requests,
@@ -862,7 +864,7 @@ module composedWorld {
     const mf: StartedWorker = startWorker({
       script: await bundle(appRoot, { entry: "_worker" }),
       d1: { SLOP_DB: "slop-private" },
-      r2: ["PRIVATE_TRACES", "VETTING_EVIDENCE"],
+      r2: ["PRIVATE_TRACES", "SECURITY_REPORTS", "VETTING_EVIDENCE"],
       vars: {
         ...roles,
         SLOP_ENVIRONMENT: "local",
@@ -1054,7 +1056,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         script,
         origin,
         d1: { SLOP_DB: "slop-private" },
-        r2: ["PRIVATE_TRACES", "VETTING_EVIDENCE"],
+        r2: ["PRIVATE_TRACES", "SECURITY_REPORTS", "VETTING_EVIDENCE"],
         vars: { ...roles, SLOP_ENVIRONMENT: environment, PUBLIC_SITE_URL: "https://slop.cash", PAYMENT_NETWORKS: "[]", ...config },
         services: { ASSETS: assets, SLOP_IDENTITY: () => new Response(null, { status: 404 }) },
       })
@@ -2881,6 +2883,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       SLOP_IDENTITY: started.identity,
       SLOPBOT: started.slopbot,
       VETTING_EVIDENCE: started.evidence,
+      SECURITY_REPORTS: started.reports,
       PRIVATE_TRACES: started.traces,
       ADMIN_GITHUB_IDS: String(adminId),
       PROJECT_MODERATOR_GITHUB_IDS: "",
@@ -3279,7 +3282,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       ASSETS: started.fetcher,
       SLOP_IDENTITY: started.fetcher,
       VETTING_EVIDENCE: started.evidence,
-      PRIVATE_TRACES: started.reports,
+      SECURITY_REPORTS: started.reports,
       SLOP_PRIVATE_INTAKE_MODE: "on",
       PAYMENTS_ALLOWED_ORIGIN: "http://localhost:8788",
       TRACE_AUTH_SECRET: "trace-auth-secret-for-the-security-journey",

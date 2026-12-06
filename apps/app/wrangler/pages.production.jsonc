@@ -27,6 +27,7 @@
   "r2_buckets": [
     { "binding": "PUBLIC_DATA", "bucket_name": "slop-public-data" },
     { "binding": "PRIVATE_TRACES", "bucket_name": "slop-private-traces" },
+    { "binding": "SECURITY_REPORTS", "bucket_name": "slop-security-reports" },
     { "binding": "VETTING_EVIDENCE", "bucket_name": "slop-vetting-evidence" }
   ],
   "services": [
