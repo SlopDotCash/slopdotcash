@@ -88,4 +88,7 @@ export const networksShowTheirRecordedLabel = vectors<string, string>([
   ["robinhood-testnet", "Robinhood Chain Testnet (test)"],
   ["anvil", "Local EVM test"],
   ["unlisted-network", "unlisted-network"],
+  ["__proto__", "__proto__"],
+  ["constructor", "constructor"],
+  ["toString", "toString"],
 ], networkLabel);

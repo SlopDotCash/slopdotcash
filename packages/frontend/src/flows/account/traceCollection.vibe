@@ -34,6 +34,11 @@ const TraceRowSchema = Schema.Struct({
   termsVersion: TraceTermsVersionSchema,
   doubling: TraceDoublingSchema,
   pullRequestUrl: Schema.NullOr(Schema.String),
+  pullRequest: Schema.NullOr(Schema.Struct({
+    outcome: Schema.Literals(["merged", "closed"]),
+    at: Schema.String,
+    mergeCommitSha: Schema.NullOr(Schema.String),
+  })),
 })
 
 const TraceListingSchema = Schema.Struct({

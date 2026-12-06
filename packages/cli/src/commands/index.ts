@@ -1,5 +1,6 @@
 import { defineCommand, type RegisteredCommand } from "../runner.ts";
 import { deployCommand } from "./deploy.ts";
+import { publishSkillCommand } from "./publishSkill.ts";
 import { statusCommand } from "./status.ts";
 import { testFingerprintCommand } from "./testFingerprint.ts";
 import { treasuryReportCommand } from "./treasuryReport.ts";
@@ -121,6 +122,7 @@ export const commands: readonly RegisteredCommand[] = [
   statusCommand,
   deployCommand,
   verifyLiveCommand,
+  publishSkillCommand,
   testFingerprintCommand,
   treasuryReportCommand,
   emulateCommand,

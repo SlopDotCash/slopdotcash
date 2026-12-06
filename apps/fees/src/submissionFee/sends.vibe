@@ -256,14 +256,13 @@ effect function broadcastSigned(network: NetworkConfig, chain: SubmissionFeeChai
 export effect function send(network: NetworkConfig, config: SendConfig, chain: SubmissionFeeChain, planned: ReadonlyArray<SendEntry>, siblings: ReadonlyArray<string> = []) {
   const entries: SendEntry[] = []
   for (const entry of planned) {
-    if (entries.length === maxBatch) break
     const stored = try storedDeposit(network.network, entry.id)
     const onChain = try chain.deposit(entry.id)
     if (stored === null || lower(onChain.payer) !== lower(stored.payer) || lower(onChain.token) !== lower(stored.token) || onChain.amount !== stored.amount
       || lower(onChain.keptTo) !== lower(stored.keptTo) || lower(onChain.item) !== lower(stored.item))
       throw refused("A stored deposit differs from the contract's record")
     if (onChain.state !== 1) continue
-    entries.push(entry)
+    if (entries.length < maxBatch) entries.push(entry)
   }
   if (entries.length === 0) return { send: "none", parked: 0 } satisfies Sent
   const at = try isoNow()

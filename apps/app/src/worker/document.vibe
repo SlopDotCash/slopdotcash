@@ -5,6 +5,7 @@ import { boundedBytes } from "@repo/platform/browser"
 import { type Tier, productionBeaconTag, tierOf } from "@repo/platform/config"
 import { document, documentHeaders } from "./html.ts"
 import { type BeaconEvidence, type SiteEnvironment, analyticsMayLoad } from "@repo/frontend/presentation"
+import { extraRouteHead, extraRouteOf } from "@repo/frontend/app/extraRouteHead"
 import { initial, open } from "../../gen/app.ts"
 import { segmentsOf } from "../address.ts"
 import { documentHead } from "../head.ts"
@@ -72,7 +73,8 @@ function addressHead(pathname: string, search: string) {
   const segments = segmentsOf(pathname)
   if (segments === undefined) return undefined
   const withX = new URLSearchParams(search).has("x")
-  const canonical = documentHead(open(initial, segments, withX, false).route, undefined)?.canonical
+  const extra = extraRouteOf(pathname)
+  const canonical = extra === undefined ? documentHead(open(initial, segments, withX, false).route, undefined)?.canonical : extraRouteHead(extra).canonical
   if (canonical === undefined || canonical === homeAddress) return undefined
   return [['href="https://slop.cash/"', `href="${canonical}"`, 1], ['content="https://slop.cash/"', `content="${canonical}"`, 1]] as const satisfies ReadonlyArray<Replacement>
 }

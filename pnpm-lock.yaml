@@ -897,6 +897,9 @@ importers:
         specifier: workspace:*
         version: link:../../apps/settlement
     devDependencies:
+      '@repo/platform':
+        specifier: workspace:*
+        version: link:../platform
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.6

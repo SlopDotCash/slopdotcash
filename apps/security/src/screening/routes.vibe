@@ -11,7 +11,7 @@ import { depositView } from "../deposit/view.vibe"
 import { AuthorityUnavailable, caseAuthority } from "../caseAuthority/snapshot.vibe"
 import { retryScreening, reviewRouting } from "../client/screening.vibe"
 import { postSecuritySubmissionsByIdReview as reviewRows, postSecuritySubmissionsByIdScreen as screenRows } from "../client/refusals.vibe"
-import { RateLimited, admit } from "../intake/attempt.vibe"
+import { RateLimited, admit, rateLimited } from "../intake/attempt.vibe"
 import { ReceiptMissing, type SubmissionRow, caseOf, caseStanding, decorated, storedIntake, submission } from "../intake/rows.vibe"
 import { githubNumber } from "../privacy/reads.vibe"
 import { ReportingPrograms } from "../receipt/program.vibe"
@@ -98,7 +98,7 @@ effect function retry(actor: Actor, id: string) {
   const admitted = !ready && recoverable(screening, { tag: "ExactClock", nowMs })
   if (admitted) {
     admit(actor.githubId, `iw_${(try randomId()).replaceAll("-", "")}`, nowMs) catch effect (error) => match (error) {
-      when RateLimited: throw refused(screenRows.intakeRateLimited);
+      when RateLimited: throw rateLimited(screenRows.intakeRateLimited, error.retryAfterSeconds);
       default: throw error;
     }
   }
