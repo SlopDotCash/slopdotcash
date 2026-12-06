@@ -42,6 +42,9 @@ It verifies current owner authority and main before
 delivering those inputs in an owner-encrypted attachment. The attachment is
 unsigned and requires separate review of the complete source evidence before
 the existing reviewed-packet preview or apply can run.
+When first-review owner verification fails, its refusal names the failed check
+and any HTTP status using fixed labels. Provider text, paths, identifiers and
+credentials stay private.
 
 ```quint
 import allocation as A from "./allocation"
