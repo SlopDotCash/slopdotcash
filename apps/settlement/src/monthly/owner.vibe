@@ -9,10 +9,12 @@ import { Notices } from "@repo/ports/operations"
 import { type AuthorityFact, type Event, type Monthly, Rejected, belowProposal, canAdjust, canCut, canFinalize, changeRefusal as changeRefusalOf, canObserveSettings, cutNoticeElapsed, cutNoticeSeconds, cutReasonMax, cutReasonMin, cutWindowOpen, cutoff, financialTermsSame, freezesAtCutoff, hasActor, manages, monthEnd, replaceShare } from "../../gen/settlement__monthly.effect.vibe"
 import { excludedIn } from "../../gen/settlement__payoutExclusions.effect.vibe"
 import { type SettingsAuthority, Rejected as SettingRejected } from "../../gen/settlement__monthlySettings.effect.vibe"
-import { type MonthlyAwardState, type MonthlyAwardView, type MonthlyCut, type MonthlyOwnerView } from "../client/monthly.vibe"
+import { octoberBaseGroupEligible } from "../../gen/settlement__ownerTransactions.ts"
+import type { CommitmentAward, MonthlyAwardState, MonthlyAwardView, MonthlyCut, MonthlyOwnerView, MonthlyRun, OctoberAwardReservationBatch } from "../client/monthly.vibe"
 import { getPaymentsProjectsByIdMonthlyByPeriod as viewRows, getPaymentsProjectsByIdMonthlyByPeriodCuts as cutRows, postPaymentsProjectsByIdMonthlyByPeriodAllocations as changeRows, postPaymentsProjectsByIdMonthlyByPeriodFinalize as finalizeRows, postPaymentsProjectsByIdMonthlySettings as settingRows } from "../client/refusals.vibe"
 import { formatBaseUnits, fromAmount, parseBaseUnits } from "../kernels/amounts.ts"
 import { type Period, FIRST_PERIOD, formatPeriod, parsePeriod } from "../kernels/calendar.ts"
+import { ordinaryFeeBase } from "../kernels/fees.ts"
 import { chainAwards, holdsAward } from "../payments/chainAwards.vibe"
 import { fundMonth } from "./coordinator.vibe"
 import { type MonthFacts, type MonthKey, type MonthRows, type MonthlyManifest, CutReasonMissing, ManifestInvalid, MonthlyFacts, ProjectChanged, amountOf, manifestOf, readRows, revisionFence, sendMonth, servedDeploymentOf, stateOf } from "./store.vibe"
@@ -210,6 +212,7 @@ schema SnapshotAward { readonly githubUserId: string; readonly login: string; re
 schema SnapshotBody { readonly asset: string; readonly awards: ReadonlyArray<SnapshotAward> }
 schema ExcludedRow { readonly source_digest: string }
 schema VaultAssetRow { readonly network: string; readonly asset_address: string; readonly asset_decimals: number }
+schema FundedBatchAward { readonly github_user_id: string; readonly github_login: string; readonly gross_base: string; readonly fee_base: string; readonly source_digest: string }
 
 effect function runView(loaded: Loaded) {
   const run = loaded.rows.run
@@ -240,6 +243,42 @@ effect function rawDeployment(manifestText: string, served: ReadonlySet<string>)
   const matches = deployments.filter((entry) => typeof entry === "object" && entry !== null && "network" in entry && typeof entry.network === "string" && served.has(entry.network))
   const [only] = matches
   return matches.length === 1 && only !== undefined ? only : null
+}
+
+// spec/settlement/ownerTransactions.md, "Only the current Slop owner receives the complete funded October Base group"
+effect function octoberAwardReservationBatch(authorized: Authorized, loaded: Loaded, run: MonthlyRun | null) {
+  const { project, facts, manifest, fact } = authorized
+  const eligibility = facts.eligibility
+  const deployment = servedDeploymentOf(manifest, facts.served)
+  if (run === null || deployment === undefined) return undefined
+  const active = eligibility.active && !eligibility.paused && !eligibility.retired && !eligibility.restricted && !fact.banned
+  const eligible = Effect.try(() => octoberBaseGroupEligible(project.projectId, loaded.key.period, run.network, authorized.owner, active, loaded.state.reviewedOctober, run.funded,
+    run.network === deployment.network && run.vault === deployment.vault, run.awards.some((award) => award.state === "conflict"))) catch () => false
+  if (!eligible) return undefined
+  const pending = run.awards.filter((award) => award.state === "awaiting-reservation")
+  if (pending.length === 0) return undefined
+  const funded = try rows(FundedBatchAward, sql`SELECT o.github_user_id, o.github_login, o.gross_base, o.fee_base, o.source_digest
+    FROM monthly_payment_obligations o JOIN monthly_payment_runs r ON r.project_id = o.project_id AND r.period = o.period
+    JOIN json_each(r.snapshot, '$.awards') a ON json_extract(a.value, '$.githubUserId') = o.github_user_id AND json_extract(a.value, '$.sourceDigest') = o.source_digest
+    WHERE o.project_id = ${project.projectId} AND o.period = '2026-10' AND o.network = ${run.network} AND o.vault = ${run.vault}
+      AND r.network = o.network AND r.vault = o.vault AND r.snapshot_sha256 = ${run.snapshotSha256} AND r.obligations_created_at IS NOT NULL
+      AND lower(json_extract(r.snapshot, '$.asset')) = ${deployment.asset.toLowerCase()}
+      AND NOT EXISTS (SELECT 1 FROM payment_obligations p WHERE p.network = o.network AND p.vault = o.vault AND p.source_digest = o.source_digest)
+      AND NOT EXISTS (SELECT 1 FROM monthly_payment_exclusions x WHERE x.network = o.network AND x.vault = o.vault AND x.source_digest = o.source_digest)`)
+  const byActor = new Map(funded.map((award) => [award.github_user_id, award]))
+  if (funded.length !== pending.length || byActor.size !== pending.length || new Set(funded.map((award) => award.source_digest)).size !== pending.length) return undefined
+  const awards: CommitmentAward[] = []
+  for (const expected of pending) {
+    const row = byActor.get(expected.githubUserId)
+    if (row === undefined || row.github_login !== expected.login || row.gross_base !== expected.grossBase || row.fee_base !== expected.feeBase
+      || !/^[a-f0-9]{64}$/u.test(row.source_digest)) return undefined
+    const gross = parseBaseUnits(row.gross_base)
+    const fee = parseBaseUnits(row.fee_base)
+    if (gross === undefined || gross === 0n || fee === undefined || fee !== ordinaryFeeBase(gross) || (gross - fee).toString() !== expected.netBase) return undefined
+    awards.push({ githubUserId: expected.githubUserId, login: row.github_login, sourceDigest: row.source_digest, gross: row.gross_base, fee: row.fee_base, net: expected.netBase })
+    byActor.delete(expected.githubUserId)
+  }
+  return byActor.size === 0 ? { revision: project.revision, awards } satisfies OctoberAwardReservationBatch : undefined
 }
 
 export effect function monthView(authorized: Authorized, loaded: Loaded) {
@@ -275,9 +314,11 @@ export effect function monthView(authorized: Authorized, loaded: Loaded) {
 export effect function ownerView(projectId: string, periodText: string, actor: Actor) {
   const period = try periodOf(periodText)
   const authorized = try authorize(projectId, actor, "maintainer")
-  const view = try monthView(authorized, try loadedMonth({ projectId, period }, authorized.facts))
+  const loaded = try loadedMonth({ projectId, period }, authorized.facts)
+  const view = try monthView(authorized, loaded)
+  const awardReservationBatch = octoberAwardReservationBatch(authorized, loaded, view.run) catch () => undefined
   try unchanged(authorized.project)
-  return view
+  return awardReservationBatch === undefined ? view : { ...view, awardReservationBatch }
 }
 
 export interface ChangeRequest {
