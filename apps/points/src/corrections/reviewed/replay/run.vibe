@@ -26,7 +26,9 @@ import { reviewStorage, stageHistoricalReplayReview } from "./review.vibe"
 import { phased, reviewedServices } from "./services.vibe"
 import { type ReplayContext, projectHistoricalValueChanges, verifyHistoricalClosedReviews, verifyHistoricalValueReplay } from "./value.vibe"
 
-export type ReplayPhase = "trusted invocation" | AuditPhase | "historical assessment replay" | "ordinary archive proof" | "private replay review staging"
+export type ReplayPhase = "trusted invocation" | AuditPhase | "historical replay input verification" | "historical value collection"
+  | "historical snapshot reconstruction" | "historical closed-review verification" | "historical value projection"
+  | "historical replay qualification" | "ordinary archive proof" | "private replay review staging"
 
 export type HistoryTransport = Layer.Layer<HttpClient.HttpClient, ReviewedRefused, HttpClient.HttpClient>
 
@@ -80,12 +82,14 @@ effect function historicalCollection<E, R>(inputs: Layer.Layer<ValueInputs, E, R
   }
 }
 
-effect function replayed<E, R>(audited: AuditedScope, registryPath: string, valueInputs: ReplayValueInputs<E, R>) {
+effect function replayed<E, R>(audited: AuditedScope, registryPath: string, valueInputs: ReplayValueInputs<E, R>, setPhase: (phase: ReplayPhase) => void) {
+  setPhase("historical replay input verification")
   const registry = try readRegistry(registryPath)
   const { project, countsFrom } = try pinnedProject(audited)
   const context = contextOf(audited, registry, project, countsFrom, try Clock.currentTimeMillis)
   const { receipt } = audited.classified
   if (!(try historicalReplayRequiresCollection(receipt.status, audited.inputs.requireNoActive))) {
+    setPhase("historical replay qualification")
     const qualificationSha256 = try verifyHistoricalValueReplay(packetOf(audited, null, []), audited.baseline, receipt, null, new Map(), context)
     return { summary: { snapshotSha256: null, valueCoverageCount: 0, closedUnmergedCoverageCount: 0, valueEventCount: 0, qualificationSha256 } satisfies ReplaySummary, valueSnapshot: null as unknown, valueKeys: [] as ReadonlyArray<string> }
   }
@@ -95,6 +99,7 @@ effect function replayed<E, R>(audited: AuditedScope, registryPath: string, valu
   const baseline = Schema.decodeUnknownEffect(PointsJournal)(audited.baseline) catch effect () => {
     throw refusal("Assessment audit Points baseline is not a valid points journal")
   }
+  setPhase("historical value collection")
   const collected = try historicalCollection(valueInputs(history), {
     registryPath,
     pin: context.pin,
@@ -106,6 +111,7 @@ effect function replayed<E, R>(audited: AuditedScope, registryPath: string, valu
     implementation: { proofs, memo: undefined },
     evidenceToken: try actionsToken(),
   })
+  setPhase("historical snapshot reconstruction")
   const snapshot = try mergedHistoricalReplaySnapshot({
     collection: collected.collection,
     pin: context.pin,
@@ -117,9 +123,12 @@ effect function replayed<E, R>(audited: AuditedScope, registryPath: string, valu
     history: collected.collection.implementation?.history,
   })
   const raw: unknown = parsedJson(JSON.stringify(snapshot))?.value
+  setPhase("historical closed-review verification")
   const closedReviews = try verifyHistoricalClosedReviews(snapshot, receipt, audited.catalog)
+  setPhase("historical value projection")
   const allocation = try projectHistoricalValueChanges(packetOf(audited, raw, []), audited.baseline, raw, closedReviews, context)
   const valueKeys = allocation.rows.map((row) => row.award.key)
+  setPhase("historical replay qualification")
   const qualificationSha256 = try verifyHistoricalValueReplay(packetOf(audited, raw, valueKeys), audited.baseline, receipt, raw, closedReviews, context)
   const summary: ReplaySummary = {
     snapshotSha256: digestText(raw),
@@ -143,8 +152,7 @@ effect function replayRun<E, R>(setPhase: (phase: ReplayPhase) => void, args: Re
   setPhase("main source verification")
   try exactMainHead("Historical publication source changed")
   const audited = try auditedScope(setPhase, true)
-  setPhase("historical assessment replay")
-  const result = try replayed(audited, registryPath, valueInputs)
+  const result = try replayed(audited, registryPath, valueInputs, setPhase)
   const summary = { ...audited.report, replay: result.summary }
   let state = audited.state
   let output: unknown = summary

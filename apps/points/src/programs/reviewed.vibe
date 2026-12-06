@@ -257,6 +257,7 @@ export effect function reviewed<E = never, R = never, G = never, S = never, D = 
   verifyNativeCarrier?: VerifyNativeCarrier<E, R>, verifyNativeCarrierGroup?: VerifyNativeCarrierGroup<G, S>, verifyNativeDistinct?: VerifyNativeDistinctCarrier<D, T>) {
   const [operation, ...rest] = args
   if (operation === "replay-review") return try replayReview(rest)
+  if (operation === "eliza-replay-review") return try replayReview(rest, "eliza-owner")
   try require(operation !== "--replay-assessments", replayUsage)
   try phased("trusted invocation" as PublicationPhase, (setPhase) => effect {
     try trustedMain("Reviewed historical publication requires manual main workflow")
