@@ -120,6 +120,8 @@ export const postRuns = {
   invalidRequestInvalidModel: { status: 400, error: "invalid_request", message: "Invalid model", headers: jsonNoStoreSlopTraceApiContract },
   invalidRequestInvalidClient: { status: 400, error: "invalid_request", message: "Invalid client", headers: jsonNoStoreSlopTraceApiContract },
   invalidRequestInvalidClientVersion: { status: 400, error: "invalid_request", message: "Invalid clientVersion", headers: jsonNoStoreSlopTraceApiContract },
+  invalidRequestInvalidEvaluation: { status: 400, error: "invalid_request", message: "evaluation must be a boolean", headers: jsonNoStoreSlopTraceApiContract },
+  evaluationNotAccepted: { status: 409, error: "evaluation_not_accepted", message: "This project has not opted in to evaluation runs", headers: jsonNoStoreSlopTraceApiContract },
 } as const
 
 export const postRunsByIdTraceIntents = {

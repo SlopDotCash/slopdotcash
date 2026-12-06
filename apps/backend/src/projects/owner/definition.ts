@@ -750,7 +750,7 @@ interface DefinitionOptions {
 const projectKeys = ["authority", "description", "eyebrow", "funding", "headline", "id", "links", "listingTier", "modelPolicy", "name", "repositories", "reviewSkill", "reward", "schemaVersion", "skill", "slug", "status", "steward", "terms"];
 const optionalProjectKeys = ["image", "escrow", "participation", "rewardAsset", "contribution", "security", "securityBounty", "slopbot"];
 
-const slopbotSettings = ["catchUpUntil", "intakeCap", "readyLabel", "submissionFee", "wantedIssues"] as const;
+const slopbotSettings = ["catchUpUntil", "evaluationRuns", "intakeCap", "readyLabel", "submissionFee", "wantedIssues"] as const;
 const submissionFeeMinor = /^[1-9][0-9]{0,15}$/u;
 const submissionFeeMinMinor = 1_000_000n;
 const submissionFeeMaxMinor = 10_000_000n;
@@ -779,6 +779,7 @@ function validateSlopbot(value: unknown): void {
   if (intakeCap !== undefined && (typeof intakeCap !== "number" || !Number.isSafeInteger(intakeCap) || intakeCap < minCap || intakeCap > maxCap)) fail(`${field}.intakeCap must be a whole number from ${minCap} to ${maxCap}`);
   if (slopbot.submissionFee !== undefined) validateSubmissionFee(slopbot.submissionFee, `${field}.submissionFee`);
   if (slopbot.wantedIssues !== undefined && typeof slopbot.wantedIssues !== "boolean") fail(`${field}.wantedIssues must be a boolean`);
+  if (slopbot.evaluationRuns !== undefined && typeof slopbot.evaluationRuns !== "boolean") fail(`${field}.evaluationRuns must be a boolean`);
   if (slopbot.catchUpUntil!== undefined &&!isExactUtc(slopbot.catchUpUntil)) fail(`${field}.catchUpUntil is invalid`);
   if (slopbot.catchUpHistory!== undefined) {
     const catchUpHistory = slopbot.catchUpHistory;

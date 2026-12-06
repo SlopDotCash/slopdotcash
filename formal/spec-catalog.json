@@ -1540,6 +1540,55 @@
       ]
     },
     {
+      "path": "spec/backend/evaluationOptIn.md",
+      "sha256": "03bac911487c68caa10dd1a4be9b41ac3e6f82e43189fbcb42995c6b6d373ab5",
+      "module": "backend__evaluationOptIn",
+      "stories": [
+        {
+          "heading": "Story: A project owner opts in before any evaluation run",
+          "line": 17
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: A project owner opts in before any evaluation run / A project accepts evaluation runs only after its owner saved Yes",
+          "line": 22,
+          "definitions": [
+            "newProjectEvaluationRuns",
+            "acceptsEvaluation",
+            "lawOnlySavedYesAcceptsEvaluation"
+          ]
+        },
+        {
+          "heading": "Story: A project owner opts in before any evaluation run / The settings control shows only the saved Yes and saves the owner's choice",
+          "line": 36,
+          "definitions": [
+            "evaluationCheckedOnLoad",
+            "evaluationAfterEdit",
+            "lawCheckedSaveAcceptsEvaluation",
+            "lawUntouchedControlKeepsEvaluationMeaning"
+          ]
+        }
+      ],
+      "imports": [
+        "backend__closureConsent"
+      ],
+      "references": [
+        {
+          "target": "./projects.md",
+          "line": 8
+        },
+        {
+          "target": "./closureConsent.md",
+          "line": 9
+        },
+        {
+          "target": "../contributor/evaluationRun.md",
+          "line": 13
+        }
+      ]
+    },
+    {
       "path": "spec/backend/identity.md",
       "sha256": "fd35d2282940828cfbd0cf2c40819eb81a451aa1da039f43d9febc96e36721bd",
       "module": "backend__identity",
@@ -1734,7 +1783,7 @@
     },
     {
       "path": "spec/backend/index.md",
-      "sha256": "d2568f0fa38ef07e6749663a07cc2ee772f5ce34ea60f99b5d87dd731ebfd5df",
+      "sha256": "5086e9d086cbb660a3e895820e76519799fd29c7e4b33ce6a39a6592e633c376",
       "module": "backend",
       "stories": [],
       "rules": [],
@@ -1773,92 +1822,96 @@
           "line": 14
         },
         {
-          "target": "./projects.md",
+          "target": "./evaluationOptIn.md",
           "line": 15
         },
         {
-          "target": "./rewardAsset.md",
+          "target": "./projects.md",
           "line": 16
         },
         {
-          "target": "./revisionReceipts.md",
+          "target": "./rewardAsset.md",
           "line": 17
         },
         {
-          "target": "./listing.md",
+          "target": "./revisionReceipts.md",
           "line": 18
         },
         {
-          "target": "./access.md",
+          "target": "./listing.md",
           "line": 19
         },
         {
-          "target": "./accessComposition.md",
+          "target": "./access.md",
           "line": 20
         },
         {
-          "target": "./projectComposition.md",
+          "target": "./accessComposition.md",
           "line": 21
         },
         {
-          "target": "./local.md",
+          "target": "./projectComposition.md",
           "line": 22
         },
         {
-          "target": "./bindingConsent.md",
+          "target": "./local.md",
           "line": 23
         },
         {
-          "target": "./identity.md",
+          "target": "./bindingConsent.md",
           "line": 24
         },
         {
-          "target": "./projectRegistry.md",
+          "target": "./identity.md",
           "line": 25
         },
         {
-          "target": "./xConnection.md",
+          "target": "./projectRegistry.md",
           "line": 26
         },
         {
-          "target": "./mergeActivity.md",
+          "target": "./xConnection.md",
           "line": 27
         },
         {
-          "target": "./projectFeed.md",
+          "target": "./mergeActivity.md",
           "line": 28
         },
         {
-          "target": "./blueskyReply.md",
+          "target": "./projectFeed.md",
           "line": 29
         },
         {
-          "target": "./tangledLink.md",
+          "target": "./blueskyReply.md",
           "line": 30
         },
         {
-          "target": "./intakeCap.md",
+          "target": "./tangledLink.md",
           "line": 31
         },
         {
-          "target": "./backlogRule.md",
+          "target": "./intakeCap.md",
           "line": 32
         },
         {
-          "target": "./readyLabelSettings.md",
+          "target": "./backlogRule.md",
           "line": 33
         },
         {
-          "target": "./submissionFeeTerms.md",
+          "target": "./readyLabelSettings.md",
           "line": 34
         },
         {
-          "target": "./submissionFeeSettings.md",
+          "target": "./submissionFeeTerms.md",
           "line": 35
         },
         {
-          "target": "./walletSignIn.md",
+          "target": "./submissionFeeSettings.md",
           "line": 36
+        },
+        {
+          "target": "./walletSignIn.md",
+          "line": 37
         }
       ]
     },
@@ -2801,7 +2854,7 @@
     },
     {
       "path": "spec/backend/projects.md",
-      "sha256": "9fcc73221a7755939e812b9ae5896a3178b88a46ad6d6acdb00c70fefa765cc8",
+      "sha256": "952243834aa050b7e44f5059055cdb71b8e73c9c3009aa88e47a92df8b7c8059",
       "module": "backend__projects",
       "stories": [
         {
@@ -2814,7 +2867,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval",
-          "line": 820
+          "line": 821
         }
       ],
       "rules": [
@@ -2965,7 +3018,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment",
-          "line": 460,
+          "line": 461,
           "definitions": [
             "HonorField",
             "RewardPromise",
@@ -2979,7 +3032,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / The maintainer share is an owner setting whose history only the server writes",
-          "line": 494,
+          "line": 495,
           "definitions": [
             "ShareEntry",
             "maxShareBasisPoints",
@@ -2998,7 +3051,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / An external prize keeps its event window and founder, and its pledge only rises once the event starts",
-          "line": 554,
+          "line": 555,
           "definitions": [
             "prizeRevisionAccepted",
             "ownerPledgeChange",
@@ -3012,7 +3065,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Appending a repository pauses the project and its work counts from next month",
-          "line": 595,
+          "line": 596,
           "definitions": [
             "appendable",
             "facts2",
@@ -3027,7 +3080,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Automatic-closure consent changes only by an owner revision or an administrator exception",
-          "line": 632,
+          "line": 633,
           "definitions": [
             "lawConsentOnlySaveRecordsConsentChange",
             "stepConsentChangesOnlyByOwnerOrAdministratorRevision"
@@ -3035,7 +3088,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A current maintainer removes a project and a lost reply can be retried",
-          "line": 656,
+          "line": 657,
           "definitions": [
             "Removal",
             "canRemove",
@@ -3049,7 +3102,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A finalized owner vault registration appends one revision for the current maintainer",
-          "line": 698,
+          "line": 699,
           "definitions": [
             "VaultPurpose",
             "VaultRegistration",
@@ -3066,7 +3119,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A current repository administrator moves the integration branch with a committed declaration",
-          "line": 755,
+          "line": 756,
           "definitions": [
             "BranchChange",
             "canMoveBranch",
@@ -3081,7 +3134,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Administrators hold, delist, change the steward or place a project",
-          "line": 822,
+          "line": 823,
           "definitions": [
             "Exception",
             "exceptionAppendsValid",
@@ -3100,7 +3153,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / A restriction retires the listing and reinstatement restores only a paused Community listing",
-          "line": 946,
+          "line": 947,
           "definitions": [
             "retirableForRestriction",
             "withRestrictionRetirement",
@@ -3113,7 +3166,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Funding is a fact of the current revision and the clock only advances",
-          "line": 975,
+          "line": 976,
           "definitions": [
             "canAdvanceMonth",
             "advanceMonth",
@@ -3124,7 +3177,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Reachable registry outcomes",
-          "line": 1001,
+          "line": 1002,
           "definitions": [
             "listed",
             "sometimesCreatedPaused",
@@ -3206,40 +3259,44 @@
           "line": 336
         },
         {
+          "target": "./evaluationOptIn.md",
+          "line": 337
+        },
+        {
           "target": "./closureConsent.md",
-          "line": 342
+          "line": 343
         },
         {
           "target": "../frontend/projectLinks.md",
-          "line": 348
+          "line": 349
         },
         {
           "target": "./closureConsent.md",
-          "line": 350
+          "line": 351
         },
         {
           "target": "./projectComposition.md",
-          "line": 378
+          "line": 379
         },
         {
           "target": "../frontend/views.md",
-          "line": 518
+          "line": 519
         },
         {
           "target": "../settlement/maintainerShare.md",
-          "line": 521
+          "line": 522
         },
         {
           "target": "./projectComposition.md",
-          "line": 666
+          "line": 667
         },
         {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 720
+          "line": 721
         },
         {
           "target": "./projectComposition.md",
-          "line": 765
+          "line": 766
         }
       ]
     },
@@ -5736,6 +5793,118 @@
       ]
     },
     {
+      "path": "spec/contributor/evaluationRun.md",
+      "sha256": "cc85c808a1b7c79bddf3e371eb19ea6318efe30bc5e41b816a86297ab086be84",
+      "module": "contributor__evaluationRun",
+      "stories": [
+        {
+          "heading": "Story: Mark a run as an evaluation run only on a project that opted in",
+          "line": 24
+        },
+        {
+          "heading": "Story: Open no evaluation pull request on a project that has not opted in",
+          "line": 122
+        },
+        {
+          "heading": "Story: List evaluation pull requests for the Points scoring",
+          "line": 148
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Mark a run as an evaluation run only on a project that opted in / A run records its evaluation mark once, with the revision that accepted it",
+          "line": 30,
+          "definitions": [
+            "RunReply",
+            "MarkedRun",
+            "EvaluationRuns",
+            "initial",
+            "noMark",
+            "recordedAs",
+            "canCreateRun",
+            "createRun",
+            "alwaysEvaluationRunsWereAccepted",
+            "alwaysOneMarkPerRun",
+            "stepMarksAreAppendOnly",
+            "stepRefusalRecordsNothing",
+            "sometimesEvaluationRecorded",
+            "sometimesOrdinaryRecorded",
+            "sometimesRefusedWithoutOptIn",
+            "sometimesMismatchRefused",
+            "serverRunValues",
+            "projectValues",
+            "revisionValues"
+          ]
+        },
+        {
+          "heading": "Story: Mark a run as an evaluation run only on a project that opted in / An evaluation pull request is the author's own opened evidence on an evaluation run",
+          "line": 82,
+          "definitions": [
+            "evaluationPullRequest",
+            "evaluationTiming",
+            "lawLateEvaluationMark",
+            "lawLateEvaluationOpened",
+            "lawNoOpenedEvidenceNoEvaluation",
+            "lawOrdinaryRunsMarkNothing",
+            "openedA",
+            "markedA",
+            "openedValues",
+            "sValues",
+            "authorValues",
+            "repositoryValues",
+            "prNodeValues"
+          ]
+        },
+        {
+          "heading": "Story: Open no evaluation pull request on a project that has not opted in / The server accepts the evaluation run before any branch, and a refused PR is closed",
+          "line": 124,
+          "definitions": [
+            "mayOpenEvaluation",
+            "lawUnacceptedRunOpensNoEvaluation",
+            "lawRefusedCreationOpensNothing",
+            "lawAcceptedRunSurvivesOptOut"
+          ]
+        },
+        {
+          "heading": "Story: List evaluation pull requests for the Points scoring / The public evaluation feed lists every author-opened pull request on a marked run",
+          "line": 150,
+          "definitions": [
+            "FeedRow",
+            "listed",
+            "lawFeedListsEveryEvaluationPull",
+            "lawOrdinaryRunsListNothing"
+          ]
+        }
+      ],
+      "imports": [
+        "backend__closureConsent",
+        "backend__evaluationOptIn",
+        "contributor__prOpened"
+      ],
+      "references": [
+        {
+          "target": "../backend/evaluationOptIn.md",
+          "line": 10
+        },
+        {
+          "target": "./openedRun.md",
+          "line": 12
+        },
+        {
+          "target": "./prOpened.md",
+          "line": 16
+        },
+        {
+          "target": "../slopbot/evaluationLabel.md",
+          "line": 19
+        },
+        {
+          "target": "../points/workUnits.md",
+          "line": 20
+        }
+      ]
+    },
+    {
       "path": "spec/contributor/evidence.md",
       "sha256": "257dd702e4b25cd431a680977abb2c063b68fd00f184f0d615ce963434969cd7",
       "module": "contributor__evidence",
@@ -5891,7 +6060,7 @@
     },
     {
       "path": "spec/contributor/index.md",
-      "sha256": "b1e6ba64b77f012c7b38f4445831bfe1e2301765913831ae498cc385f8ffd119",
+      "sha256": "73b3f43e8a2dfe2cf2a89f144dd4412d3eff5fc30a591c5bbb4b6847b26e21e0",
       "module": "contributor",
       "stories": [],
       "rules": [],
@@ -6008,6 +6177,10 @@
         {
           "target": "./prOpened.md",
           "line": 44
+        },
+        {
+          "target": "./evaluationRun.md",
+          "line": 45
         }
       ]
     },
@@ -6646,18 +6819,18 @@
     },
     {
       "path": "spec/contributor/openedRun.md",
-      "sha256": "25629c6321f9ae843af339262ef68eac0a18e1c4c6daf12679cf962925554b97",
+      "sha256": "aab7fc93ab0ebe4ac4946f8f825dcfde40b9777f93a901a340ebf6b74c0c06b3",
       "module": "contributor__openedRun",
       "stories": [
         {
           "heading": "Story: Bind the ordinary PR-opened event to its own authenticated run",
-          "line": 19
+          "line": 21
         }
       ],
       "rules": [
         {
           "heading": "Story: Bind the ordinary PR-opened event to its own authenticated run / One invocation validates the PR, reuses its own run and records one exact event",
-          "line": 21,
+          "line": 23,
           "definitions": [
             "OpenedPhase",
             "OpenedFailure",
@@ -6689,7 +6862,7 @@
         },
         {
           "heading": "Story: Bind the ordinary PR-opened event to its own authenticated run / Simulation samples cover the project repository, a foreign repository and each reply",
-          "line": 79,
+          "line": 81,
           "definitions": [
             "attemptValues",
             "prRepositoryValues",
@@ -6713,6 +6886,10 @@
         {
           "target": "./sessionExchange.md",
           "line": 11
+        },
+        {
+          "target": "./evaluationRun.md",
+          "line": 18
         }
       ]
     },
@@ -23562,18 +23739,18 @@
     },
     {
       "path": "spec/points/workUnits.md",
-      "sha256": "e2abd3ff84854a85308aed2b7a094e4611a4dede49bc65a34068b3004f6290b1",
+      "sha256": "f44f427f141041bca4ef97560cff512d74b09e32e98a2f95c69edd5eeb6a5a0c",
       "module": "points__workUnits",
       "stories": [
         {
           "heading": "Story: Value one logical work unit once",
-          "line": 28
+          "line": 30
         }
       ],
       "rules": [
         {
           "heading": "Story: Value one logical work unit once / Current units are disjoint in PRs and commits",
-          "line": 30,
+          "line": 32,
           "definitions": [
             "Unit",
             "Units",
@@ -23588,7 +23765,7 @@
         },
         {
           "heading": "Story: Value one logical work unit once / A new group supersedes every current group it touches, whole",
-          "line": 54,
+          "line": 56,
           "definitions": [
             "Trees",
             "Promotion",
@@ -23606,7 +23783,7 @@
         },
         {
           "heading": "Story: Value one logical work unit once / A no-change promotion adds no unit and no value; missing trees stay unresolved",
-          "line": 87,
+          "line": 89,
           "definitions": [
             "coveredByAccepted",
             "promotionSeen",
@@ -23620,7 +23797,7 @@
         },
         {
           "heading": "Story: Value one logical work unit once / Acceptance and freezing follow the accepted merge and the reward month",
-          "line": 114,
+          "line": 116,
           "definitions": [
             "canAccept",
             "accept",
@@ -23638,8 +23815,26 @@
           ]
         },
         {
+          "heading": "Story: Value one logical work unit once / An evaluation pull request earns no accepted-work credit",
+          "line": 154,
+          "definitions": [
+            "EvaluationListing",
+            "evaluationListed",
+            "acceptedWorkCredit",
+            "mergedWorkScorable",
+            "lawEvaluationPullEarnsNoCredit",
+            "lawOtherAuthorsListingKeepsCredit",
+            "lawReceiptAfterAcceptanceKeepsCredit",
+            "lawNoFeedScoresNoDecemberWork",
+            "authorValues",
+            "otherAuthorValues",
+            "projectIdValues",
+            "prNodeValues"
+          ]
+        },
+        {
           "heading": "Story: Value one logical work unit once / Simulation samples join stacked PRs, refuse forks and classify promotions",
-          "line": 152,
+          "line": 195,
           "definitions": [
             "gValues",
             "unitValues",
@@ -23651,7 +23846,8 @@
       ],
       "imports": [
         "points__allocation",
-        "points__periods"
+        "points__periods",
+        "contributor__evaluationRun"
       ],
       "references": [
         {
@@ -23659,20 +23855,28 @@
           "line": 6
         },
         {
+          "target": "../contributor/evaluationRun.md",
+          "line": 8
+        },
+        {
           "target": "./periods.md",
-          "line": 22
+          "line": 24
         },
         {
           "target": "./allocation.md",
-          "line": 22
+          "line": 24
         },
         {
           "target": "./journal.md",
-          "line": 23
+          "line": 25
         },
         {
           "target": "./allocation.md",
-          "line": 57
+          "line": 59
+        },
+        {
+          "target": "../contributor/evaluationRun.md",
+          "line": 157
         }
       ]
     },
@@ -36765,6 +36969,50 @@
       ]
     },
     {
+      "path": "spec/slopbot/evaluationLabel.md",
+      "sha256": "2428a5a6f557744937615a71f1e30beb859b40ee0eb8fe3edeb862c99a6cef55",
+      "module": "slopbot__evaluationLabel",
+      "stories": [
+        {
+          "heading": "Story: Show the maintainer which pull requests are evaluation runs",
+          "line": 16
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Show the maintainer which pull requests are evaluation runs / Slopbot adds the label once, only to an evaluation pull request it reviews for contributors",
+          "line": 22,
+          "definitions": [
+            "evaluationLabelName",
+            "addsEvaluationLabel",
+            "lawOrdinaryPullIsNeverLabelled",
+            "lawLabelledPullIsNotLabelledAgain",
+            "lawSecurityOnlyRepositoryIsNeverLabelled",
+            "runsValues",
+            "openedValues",
+            "authorValues",
+            "projectValues",
+            "repositoryValues",
+            "prNodeValues"
+          ]
+        }
+      ],
+      "imports": [
+        "contributor__evaluationRun",
+        "contributor__prOpened"
+      ],
+      "references": [
+        {
+          "target": "../contributor/evaluationRun.md",
+          "line": 5
+        },
+        {
+          "target": "../points/workUnits.md",
+          "line": 11
+        }
+      ]
+    },
+    {
       "path": "spec/slopbot/eventLog.md",
       "sha256": "d0fc96525f42be2a22305a8205e8eac7918340a8f52ed81b7eed3f600f1b2bf5",
       "module": "slopbot__eventLog",
@@ -37044,7 +37292,7 @@
     },
     {
       "path": "spec/slopbot/index.md",
-      "sha256": "632c7c32c3f05ffc32f25e0f6b8556d47d342aec9d5e0ef599aa1dadb39f0da9",
+      "sha256": "d45d373107a2d006a04d99413a21a7db5af0f9c8519c43ba308b66c9a04c315f",
       "module": "slopbot",
       "stories": [],
       "rules": [],
@@ -37091,100 +37339,104 @@
           "line": 16
         },
         {
-          "target": "./reviewLease.md",
+          "target": "./evaluationLabel.md",
           "line": 17
         },
         {
-          "target": "./budgetBlocks.md",
+          "target": "./reviewLease.md",
           "line": 18
         },
         {
-          "target": "./spendAlerts.md",
+          "target": "./budgetBlocks.md",
           "line": 19
         },
         {
-          "target": "./valueRequests.md",
+          "target": "./spendAlerts.md",
           "line": 20
         },
         {
-          "target": "./valueInference.md",
+          "target": "./valueRequests.md",
           "line": 21
         },
         {
-          "target": "./valueHistory.md",
+          "target": "./valueInference.md",
           "line": 22
         },
         {
-          "target": "./historyReadAhead.md",
+          "target": "./valueHistory.md",
           "line": 23
         },
         {
-          "target": "./workUnits.md",
+          "target": "./historyReadAhead.md",
           "line": 24
         },
         {
-          "target": "./historicalImport.md",
+          "target": "./workUnits.md",
           "line": 25
         },
         {
-          "target": "./assessmentInbox.md",
+          "target": "./historicalImport.md",
           "line": 26
         },
         {
-          "target": "./valueEvidence.md",
+          "target": "./assessmentInbox.md",
           "line": 27
         },
         {
-          "target": "./categories.md",
+          "target": "./valueEvidence.md",
           "line": 28
         },
         {
-          "target": "./closure.md",
+          "target": "./categories.md",
           "line": 29
         },
         {
-          "target": "./closureActivation.md",
+          "target": "./closure.md",
           "line": 30
         },
         {
-          "target": "./closeCapacity.md",
+          "target": "./closureActivation.md",
           "line": 31
         },
         {
-          "target": "./closeAttempt.md",
+          "target": "./closeCapacity.md",
           "line": 32
         },
         {
-          "target": "./maintainerHold.md",
+          "target": "./closeAttempt.md",
           "line": 33
         },
         {
-          "target": "./appeals.md",
+          "target": "./maintainerHold.md",
           "line": 34
         },
         {
-          "target": "./composition.md",
+          "target": "./appeals.md",
           "line": 35
         },
         {
-          "target": "./valueDisputes.md",
+          "target": "./composition.md",
           "line": 36
         },
         {
-          "target": "./pointsDisputes.md",
+          "target": "./valueDisputes.md",
           "line": 37
         },
         {
-          "target": "./reportingReadiness.md",
+          "target": "./pointsDisputes.md",
           "line": 38
         },
         {
-          "target": "./publicFeeds.md",
+          "target": "./reportingReadiness.md",
           "line": 39
         },
         {
-          "target": "./intakeHistory.md",
+          "target": "./publicFeeds.md",
           "line": 40
+        },
+        {
+          "target": "./intakeHistory.md",
+          "line": 41
         }
       ]
     },

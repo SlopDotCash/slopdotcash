@@ -41,6 +41,7 @@ export const ManagedManifest = Schema.Struct({
   slopbot: Schema.optional(
     Schema.Struct({
       automaticClosure: Schema.optional(Schema.Boolean),
+      evaluationRuns: Schema.optional(Schema.Boolean),
       readyLabel: Schema.optional(Schema.Unknown),
       intakeCap: Schema.optional(Schema.Number),
       catchUpUntil: Schema.optional(Schema.String),
