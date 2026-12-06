@@ -1,0 +1,116 @@
+// spec/points/recovery.md, "Recover an already published payout-recognition suffix"
+import { d1Http, registryDatabases } from "@repo/platform/d1Http"
+import { gitBytes } from "@repo/platform/git"
+import type { Award, Journal } from "../kernels/records/canonical.ts"
+import { batchDigest } from "../kernels/records/ids.vibe"
+import { recognitionScope, vaultRecognitions } from "../payoutRecognition/awards.vibe"
+import { loadVaultPayouts, numericGithubId } from "../payoutRecognition/vault.vibe"
+import { recognitionHoldsMatch, repairRecognitionBatch } from "../publication/import.vibe"
+import { origins, recognitionRepairCopies, requireRecognitionExtension } from "../recovery/published.vibe"
+import { authenticatedPointsIndex } from "./data.vibe"
+
+export error RecognitionRepairRefused { message: string }
+
+const digestPattern = /^[a-f0-9]{64}$/u
+
+effect function waitFor(millis: number) {
+  try sleep(Duration.millis(millis))
+}
+
+effect function verifyCurrentMain() {
+  const expected = try Config.String("GITHUB_SHA")
+  const refusal = "The dispatched Points repair is no longer the current main checkout"
+  const checkout = try gitBytes({ args: ["rev-parse", "HEAD"], limit: 4096, seconds: 15 }, refusal)
+  const live = try gitBytes({ args: ["ls-remote", "--exit-code", "--refs", "https://github.com/SlopDotCash/slopdotcash.git", "refs/heads/main"], limit: 4096, seconds: 30 }, refusal)
+  const decoder = new TextDecoder()
+  if (!/^[a-f0-9]{40}$/u.test(expected) || decoder.decode(checkout).trim() !== expected
+    || decoder.decode(live).trim() !== expected + "\trefs/heads/main") {
+    throw new RecognitionRepairRefused({ message: refusal })
+  }
+}
+
+effect function verifyProjection(token: Redacted.Redacted<string>, indexDigest: string) {
+  if ((try authenticatedPointsIndex(token)) !== indexDigest) {
+    throw new RecognitionRepairRefused({ message: "The authenticated Points projection changed during review" })
+  }
+}
+
+function recognizes(award: Award, expected: Award) {
+  const month = expected.sourceId.split(":")[1]
+  const source = "payout:" + month + ":" + award.actor.id
+  return award.category === expected.category && award.amount === expected.amount
+    && award.occurredAt === expected.occurredAt && award.sourceUrl === expected.sourceUrl
+    && award.sourceId === source && award.workUnitId === source && !award.provisional
+}
+
+export effect function verifyRecognitionSuffix(checkpoint: Journal, projection: Journal, projectionDigest: string) {
+  try requireRecognitionExtension(checkpoint, projection)
+  const suffix = projection.revisions.slice(checkpoint.revisions.length)
+  const seen = new Set(checkpoint.revisions.filter((row) => row.award.category === "payout-received").map((row) => recognitionScope(row.award)))
+  for (const row of suffix) {
+    const scope = recognitionScope(row.award)
+    if (row.previous !== null || row.sourceRule !== "verified-payout-v1" || row.award.category !== "payout-received"
+      || row.decision !== undefined || row.penalty !== undefined || numericGithubId(row.award.actor.id) === undefined || seen.has(scope)) {
+      throw new RecognitionRepairRefused({ message: "The Pages extension is not a set of first payout-recognition roots" })
+    }
+    seen.add(scope)
+  }
+  const vaults = try loadVaultPayouts(suffix.map((row) => row.award.actor), origins.Production)
+  const first = new Map<string, Award>()
+  for (const { award } of try vaultRecognitions(vaults, projectionDigest)) {
+    const scope = recognitionScope(award)
+    if (!first.has(scope)) first.set(scope, award)
+  }
+  for (const { award } of suffix) {
+    const expected = first.get(recognitionScope(award))
+    if (expected === undefined || !recognizes(award, expected)) {
+      throw new RecognitionRepairRefused({ message: "A recognition does not match its first eligible finalized vault payment" })
+    }
+  }
+  return suffix.length
+}
+
+export effect function repairRecognitions(args: ReadonlyArray<string>) {
+  const [mode, checkpointDigest, projectionDigest] = args
+  if (args.length !== 3 || (mode !== "preview" && mode !== "apply") || checkpointDigest === undefined || projectionDigest === undefined
+    || !digestPattern.test(checkpointDigest) || !digestPattern.test(projectionDigest) || checkpointDigest === projectionDigest) {
+    throw new RecognitionRepairRefused({ message: "Usage: journal repair-recognitions <preview|apply> <checkpoint sha256> <projection sha256>" })
+  }
+  const dataToken = try Config.Redacted("PUBLIC_DATA_TOKEN")
+  const indexDigest = try authenticatedPointsIndex(dataToken)
+  const { checkpoint, pages } = try recognitionRepairCopies(indexDigest, waitFor)
+  const activeDigest = try batchDigest(checkpoint)
+  if ((try batchDigest(pages)) !== projectionDigest || (activeDigest !== checkpointDigest && activeDigest !== projectionDigest)) {
+    throw new RecognitionRepairRefused({ message: "The live Points digests differ from the reviewed repair" })
+  }
+  const alreadyPublished = activeDigest === projectionDigest
+  const additions = alreadyPublished ? 0 : try verifyRecognitionSuffix(checkpoint, pages, projectionDigest)
+  try verifyProjection(dataToken, indexDigest)
+  let result = alreadyPublished ? "already-current" : "preview"
+  if (mode === "apply") {
+    const accountId = try Config.String("CLOUDFLARE_ACCOUNT_ID")
+    const token = try Config.Redacted("CLOUDFLARE_API_TOKEN")
+    provide d1Http({ accountId, databaseId: registryDatabases.production, token }) {
+      if (!alreadyPublished) {
+        try verifyCurrentMain()
+        try repairRecognitionBatch(checkpoint, pages, () => effect {
+          try verifyProjection(dataToken, indexDigest)
+          try verifyCurrentMain()
+        })
+      }
+      if (!(try recognitionHoldsMatch(checkpointDigest, projectionDigest))) {
+        throw new RecognitionRepairRefused({ message: "The repaired checkpoint did not retain the predecessor assembly holds" })
+      }
+    }
+    const checked = try recognitionRepairCopies(indexDigest, waitFor)
+    if ((try batchDigest(checked.checkpoint)) !== projectionDigest || (try batchDigest(checked.pages)) !== projectionDigest
+      || (try authenticatedPointsIndex(dataToken)) !== indexDigest) {
+      throw new RecognitionRepairRefused({ message: "Public journal readback did not match the repaired checkpoint" })
+    }
+    result = alreadyPublished ? "already-published" : "applied"
+  }
+  try Console.log(JSON.stringify({
+    result, checkpointDigest, projectionDigest, indexDigest, additions,
+    revisions: pages.revisions.length, coverage: pages.coverage.length,
+  }))
+}
