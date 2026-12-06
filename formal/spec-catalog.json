@@ -8531,7 +8531,7 @@
     },
     {
       "path": "spec/fees/buyback.md",
-      "sha256": "6b115bb9ab55287a088308ec964959efe1aab2dba3b17c1d7260cfad32a27cdf",
+      "sha256": "40651dfacc58cafec784a08906816970c8f6d7ac5bfd847b84b58050bd332c03",
       "module": "fees__buyback",
       "stories": [
         {
@@ -8540,11 +8540,11 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time",
-          "line": 171
+          "line": 176
         },
         {
           "heading": "Story: Continue without counting income, shares or orders twice",
-          "line": 318
+          "line": 325
         }
       ],
       "rules": [
@@ -8605,6 +8605,7 @@
             "minimumBridge",
             "maximumBridgeCostBps",
             "maximumSafeValue",
+            "withinBridgeCost",
             "nativeFeeCeiling",
             "bridgeDecision",
             "decisionOf",
@@ -8619,7 +8620,7 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time / An EVM order first approves exactly its amount to the pinned bridge",
-          "line": 173,
+          "line": 178,
           "definitions": [
             "BridgeOrder",
             "unreleased",
@@ -8639,7 +8640,7 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time / A deposit is in transit only from its finalized order receipt; a failed order releases its share",
-          "line": 238,
+          "line": 244,
           "definitions": [
             "BridgeReceipt",
             "canLoseSend",
@@ -8653,7 +8654,7 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time / An unfilled order stays in transit until fulfillment or refund is proven",
-          "line": 263,
+          "line": 269,
           "definitions": [
             "ArrivalEvidence",
             "RefundEvidence",
@@ -8680,7 +8681,7 @@
         },
         {
           "heading": "Story: Continue without counting income, shares or orders twice / Cumulative accounting stays within its shares and every journal entry is past and positive",
-          "line": 320,
+          "line": 327,
           "definitions": [
             "openSend",
             "alwaysShareBounded",
@@ -8750,7 +8751,7 @@
         },
         {
           "target": "./conversion.md",
-          "line": 130
+          "line": 133
         }
       ]
     },
@@ -8827,7 +8828,7 @@
     },
     {
       "path": "spec/fees/buybackPool.md",
-      "sha256": "dd3ff8e5f130a49fba3110cb1177748c5d0976f7fd4017127292922b426a09f1",
+      "sha256": "ac9140fa98b2b8dce1b8c9c9f5dd1df8e997f308696a7ceae1ebe3f995933ad6",
       "module": "fees__buybackPool",
       "stories": [
         {
@@ -8840,11 +8841,11 @@
         },
         {
           "heading": "Story: Burn half of everything acquired, once",
-          "line": 258
+          "line": 277
         },
         {
           "heading": "Story: Keep the pool's totals within their shares",
-          "line": 313
+          "line": 332
         }
       ],
       "rules": [
@@ -8927,8 +8928,16 @@
           ]
         },
         {
-          "heading": "Story: Buy SLOP only within one set of caps and only from receipts / A purchase never spends more than the Robinhood fee wallet's finalized USDG balance",
+          "heading": "Story: Buy SLOP only within one set of caps and only from receipts / An order at the bridge minimum clears the purchase minimum after the largest allowed bridge cost",
           "line": 218,
+          "definitions": [
+            "lawMinimumBridgeOrderClearsPurchaseMinimum",
+            "takeAmountValues"
+          ]
+        },
+        {
+          "heading": "Story: Buy SLOP only within one set of caps and only from receipts / A purchase never spends more than the Robinhood fee wallet's finalized USDG balance",
+          "line": 237,
           "definitions": [
             "withinUsdgBalance",
             "sometimesPurchaseBelowCredit"
@@ -8936,7 +8945,7 @@
         },
         {
           "heading": "Story: Buy SLOP only within one set of caps and only from receipts / Acquired SLOP is credited only from the finalized swap receipt",
-          "line": 233,
+          "line": 252,
           "definitions": [
             "SwapReceipt",
             "SendReceipt",
@@ -8950,7 +8959,7 @@
         },
         {
           "heading": "Story: Burn half of everything acquired, once / Half of all acquired SLOP is burned, and a failed burn retries the same share",
-          "line": 260,
+          "line": 279,
           "definitions": [
             "BurnRequest",
             "canReceiveSlopFee",
@@ -8970,7 +8979,7 @@
         },
         {
           "heading": "Story: Keep the pool's totals within their shares / One run cap, one rolling cap and one burn share bound the whole pool",
-          "line": 315,
+          "line": 334,
           "definitions": [
             "alwaysPoolBounded",
             "alwaysBurnBounded",
@@ -8982,7 +8991,7 @@
         },
         {
           "heading": "Story: Keep the pool's totals within their shares / Simulation samples exercise matching, refused and failed evidence",
-          "line": 345,
+          "line": 364,
           "definitions": [
             "nowValues",
             "arrivalValues",
@@ -9030,6 +9039,10 @@
         {
           "target": "./buybackBinding.md",
           "line": 23
+        },
+        {
+          "target": "./buyback.md",
+          "line": 223
         }
       ]
     },
