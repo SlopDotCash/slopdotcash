@@ -15,6 +15,7 @@ PRD sections 2, 3, 6, 7, 8, 10, 11 and 12 govern these financial state machines.
 - [Full-width largest remainder](./allocation.md)
 - [Reward weights and payout exclusions](./payoutExclusions.md)
 - [Maintainer share of a monthly amount](./maintainerShare.md)
+- [Sponsor-funded review fund](./reviewFund.md)
 - [Monthly allocations](./monthly.md)
 - [Project monthly payment settings](./monthlySettings.md)
 - [Monthly root authorization journal](./monthlyCommitment.md)

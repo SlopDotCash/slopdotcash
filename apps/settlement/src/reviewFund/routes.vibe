@@ -1,0 +1,93 @@
+// spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts"
+import { Refused, handle, json, methodNotAllowed, sameOriginWrite } from "@repo/platform/http"
+import { type AnyRoute, type Refusal, cacheControl } from "@repo/platform/route"
+import { getPaymentsActorsByGithubIdVaultPayments as actorParity, getPaymentsMe as accountParity, getPaymentsProjectsByIdVault as vaultParity } from "../client/refusals.vibe"
+import { parsePeriod } from "../kernels/calendar.ts"
+import { projectReviewFunds, reviewFundDecisionReceipt, reviewFundGivingReport } from "./client.vibe"
+import { decisionReceipt, givingReport, listProjectReviewFunds } from "./store.vibe"
+
+function row(entry: { readonly status: number; readonly error: string; readonly message?: string }): Refusal {
+  return { status: entry.status, code: entry.error, message: entry.message ?? "" }
+}
+
+const refusals = {
+  cursor: row(actorParity.invalidPaymentCursor),
+  notFound: row(vaultParity.notFoundPrivateNoStore),
+  unavailable: row(accountParity.paymentsUnavailable),
+} satisfies Readonly<Record<string, Refusal>>
+
+const slugPattern = /^[a-z0-9][a-z0-9-]{0,63}$/u
+const positiveIntPattern = /^[1-9][0-9]{0,9}$/u
+const nonNegativeIntPattern = /^(?:0|[1-9][0-9]{0,9})$/u
+const maxReceiptPage = 100
+
+effect function served<A, E extends { readonly _tag: string }, R>(program: A!E!R) {
+  return program catch effect (error) => {
+    if (error._tag === "Refused") throw error
+    throw new Refused(refusals.unavailable)
+  }
+}
+
+effect function slugOf(raw: string | undefined) {
+  const value = raw ?? ""
+  if (!slugPattern.test(value)) throw new Refused(refusals.notFound)
+  return value
+}
+
+effect function periodOf(raw: string | undefined) {
+  const value = raw ?? ""
+  if (parsePeriod(value) === undefined) throw new Refused(refusals.notFound)
+  return value
+}
+
+effect function pageParams(query: URLSearchParams) {
+  const rawAfter = query.get("after")
+  const rawLimit = query.get("limit")
+  const after = rawAfter === null || rawAfter === "" ? 0 : (nonNegativeIntPattern.test(rawAfter) ? Number(rawAfter) : -1)
+  const limit = rawLimit === null || rawLimit === "" ? maxReceiptPage : (positiveIntPattern.test(rawLimit) ? Number(rawLimit) : -1)
+  if (!Number.isSafeInteger(after) || after < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > maxReceiptPage) {
+    throw new Refused(refusals.cursor)
+  }
+  return { after, limit }
+}
+
+function otherMethods(read: AnyRoute) {
+  return methodNotAllowed([read], effect {
+    const request = try HttpServerRequest.HttpServerRequest
+    const write = request.method !== "GET" && request.method !== "HEAD" && request.method !== "OPTIONS"
+    if (write && !(try sameOriginWrite())) {
+      return json({ error: "origin_forbidden" }, 403, { "cache-control": "private, no-store" })
+    }
+    return json({ error: "method_not_allowed" }, 405, { "cache-control": cacheControl(read.cache) })
+  })
+}
+
+export const reviewFundRoutes = Layer.mergeAll(
+  handle(projectReviewFunds, (input) => effect {
+    const projectId = try slugOf(input.params.id)
+    return try served(listProjectReviewFunds(projectId))
+  }),
+  otherMethods(projectReviewFunds),
+  handle(reviewFundGivingReport, (input) => effect {
+    const projectId = try slugOf(input.params.id)
+    const fundId = try slugOf(input.params.fundId)
+    const period = try periodOf(input.params.period)
+    const { after, limit } = try pageParams(input.query)
+    const report = try served(givingReport(projectId, fundId, period, after, limit))
+    if (report === undefined) throw new Refused(refusals.notFound)
+    return report
+  }),
+  otherMethods(reviewFundGivingReport),
+  handle(reviewFundDecisionReceipt, (input) => effect {
+    const projectId = try slugOf(input.params.id)
+    const fundId = try slugOf(input.params.fundId)
+    const period = try periodOf(input.params.period)
+    const rawSequence = input.params.sequence ?? ""
+    if (!positiveIntPattern.test(rawSequence)) throw new Refused(refusals.notFound)
+    const sequence = Number(rawSequence)
+    const found = try served(decisionReceipt(projectId, fundId, period, sequence))
+    if (found === undefined) throw new Refused(refusals.notFound)
+    return found
+  }),
+  otherMethods(reviewFundDecisionReceipt),
+)
