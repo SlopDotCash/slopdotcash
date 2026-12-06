@@ -4,7 +4,7 @@ import { type AttributionStatus, type Declaration, type TextSource, status } fro
 import { type ProjectRunReceipt, verifyRunReceipt } from "@repo/contributor/client"
 import { millisOf } from "@repo/platform/clock"
 import type { RegistryManifests } from "@repo/ports/backend"
-import { type Registry, exactIdentifier, registryOf, repositoryIdFromUrl, uniqueSorted } from "../../client/snapshot/checks.vibe"
+import { type Registry, exactIdentifier, findRepository, registryOf, repositoryIdFromUrl, uniqueSorted } from "../../client/snapshot/checks.vibe"
 import { leaderboardMethodology } from "../../client/snapshot/methodology.vibe"
 import type { AttributionCoverage, InvalidAttributionMarker, LeaderboardSnapshot, ModelAttribution, PublishedRepository, PullRequestOutcome, RegisteredRepository, ScoreOpportunity, ValueAssessmentSupersession } from "../../client/snapshot/schema.vibe"
 import { ruleVersion, schemaVersion, scoreWindowDays } from "../../client/snapshot/schema.vibe"
@@ -24,7 +24,7 @@ import { sortedModels } from "../ranks.vibe"
 import { scoreSnapshot } from "../snapshot.vibe"
 import { valueCoverage } from "./coverage.vibe"
 import type { JointRead, ValueDecision } from "./decisions.vibe"
-import { type AttributionSources, assemblyInputs, verifiedEverySource } from "./inputs.vibe"
+import { type AttributionSources, assemblyInputs, prizeProjects, verifiedEverySource } from "./inputs.vibe"
 import type { JointEvidence } from "./lines.vibe"
 import { reviewedImplementationUnits, reviewedUnitsBySource } from "./membership.vibe"
 import { assembleHolding, assemblyHeldIds, assemblyHoldsOf } from "./holds.vibe"
@@ -131,7 +131,7 @@ function hasOpportunitySignal(pullRequest: PullRequestRecord, files: ReadonlyArr
   return pullRequest.commitCount >= 1 && pullRequest.changedFiles >= 1 && pullRequest.additions + pullRequest.deletions >= 20
 }
 
-effect function openPullRequestOpportunities(registry: Registry, openPullRequests: ReadonlyArray<PullRequestRecord>, verified: ReadonlyArray<VerifiedEvidence>, held: ReadonlySet<string>) {
+effect function openPullRequestOpportunities(registry: Registry, openPullRequests: ReadonlyArray<PullRequestRecord>, verified: ReadonlyArray<VerifiedEvidence>, held: ReadonlySet<string>, prizes: ReadonlySet<string>) {
   const opportunities: ScoreOpportunity[] = []
   for (const pullRequest of openPullRequests) {
     const files = pullRequest.files
@@ -174,7 +174,8 @@ effect function openPullRequestOpportunities(registry: Registry, openPullRequest
     }
     if (pullRequest.isDraft) continue
     const reviews = uniqueReviews(pullRequest.reviews)
-    const pull = { author: pullRequest.author, mergedAt: -1 }
+    const projectId = findRepository(registry, repository)?.projectId
+    const pull = { author: pullRequest.author, mergedAt: -1, externalPrize: projectId !== undefined && prizes.has(projectId) }
     const qualified = new Set(reviews.flatMap((review) => review.author !== null && (review.state === "APPROVED" || review.state === "CHANGES_REQUESTED") && !emptyReview(reviewContent(reviewFacts(review, review.state))) ? [review.author.id] : []))
     const seen = new Set<string>()
     for (const review of [...reviews].sort(compareReviews)) {
@@ -594,7 +595,7 @@ export effect function assembleSnapshot(collection: Collection, scope: AssemblyS
   const reviewed = reviewedImplementationUnits(coverage, collection.source.repositories, try reviewedUnitsBySource(inputs.joint, collection.registry))
   const queue = try workQueue(collection, inputs.attribution.context)
   const pullRequestOutcomes = try pullRequestOutcomesOf(collection, inputs.attribution.context)
-  const opportunities = try openPullRequestOpportunities(registryOf(collection.registry), collection.openPullRequests, collection.evidence.artifacts, assemblyHeldIds(collection))
+  const opportunities = try openPullRequestOpportunities(registryOf(collection.registry), collection.openPullRequests, collection.evidence.artifacts, assemblyHeldIds(collection), try prizeProjects())
   const retained: RetainedAttributions = { events: new Set((inputs.facts.retainedReviews ?? []).map((event) => event.id)), attributions: collection.acceptedReviewHistory.value.attributions }
   const order = scoringOrder(inputs.facts)
   const current = try attributed(scored.ledger, scored.leaders, inputs.attribution, order, retained)

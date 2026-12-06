@@ -132,7 +132,7 @@ export function assemblyHoldsOf(holds: ReadonlyArray<AttributionHold>, sources: 
         if (!Number.isFinite(submitted) || submitted < valuePolicyAt) continue
         const reason = reviewExclusionReason(
           { author: review.author, state: review.state, submittedAt: submitted, body: review.body, inlineCommentCount: review.inlineCommentCount },
-          { author: source.author, mergedAt: acceptedAt },
+          { author: source.author, mergedAt: acceptedAt, externalPrize: source.externalPrize },
         )
         if (reason === "qualifies" && review.submittedAt !== null) times.add(review.submittedAt)
       }
