@@ -80,6 +80,6 @@ export function errorText(text: string): string {
   }
   const cappedRaw = out.length > 400 ? out.slice(0, 400) : out;
   const lastCode = cappedRaw.length === 0 ? 0 : cappedRaw.charCodeAt(cappedRaw.length - 1);
-  const capped = lastCode >= 0xd800 && lastCode <= 0xdbff ? cappedRaw.slice(0, -1) : cappedRaw;
+  const capped = lastCode >= 0xd800 && lastCode <= 0xdbff ? cappedRaw.slice(0, cappedRaw.length - 1) : cappedRaw;
   return capped.length > 0 ? capped : "unknown error";
 }
