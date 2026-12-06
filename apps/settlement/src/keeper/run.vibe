@@ -8,7 +8,7 @@ import type { KeeperMode } from "../../gen/settlement__keeperLifecycle.effect.vi
 import type { Chain } from "../../gen/settlement__keeperRpc.effect.vibe"
 import { type Machine as ScanMachine, failureResult } from "../../gen/settlement__keeperScan.effect.vibe"
 import { decodeAddress, factoryGetter, evmAddress } from "../chain/evm/abi.ts"
-import { verifyFinalized } from "../payments/verify.vibe"
+import { finalizedVerifier } from "../payments/verify.vibe"
 import type { EvmPaymentDeployment, EventReference, FinalizedPaymentEvent, PaymentDeployment, SolanaPaymentDeployment } from "../payments/terms.vibe"
 import { scanEvmPayments } from "../scan/evm.vibe"
 import { scanSolanaPayments } from "../scan/solana.vibe"
@@ -59,6 +59,10 @@ schema RegistryBody {
 
 const RUN_FAILED = "Operator keeper run failed; durable attempts are retained"
 
+export const ScheduledSolanaScanDeadline = Context.Reference<bigint | undefined>("settlement/keeper/ScheduledSolanaScanDeadline", {
+  defaultValue: () => undefined,
+})
+
 export interface RunScope {
   readonly config: KeeperConfig
   readonly mode: KeeperMode
@@ -102,12 +106,13 @@ function evidenceText(event: FinalizedPaymentEvent) {
 type IndexerServices = D1 | Journal | Experimental.Crypto.Crypto | HttpClient.HttpClient
 
 function keeperIndexer(target: PaymentDeployment, scope: string, scan: ScanMachine.Shape, services: Context.Context<IndexerServices>, classify: (error: unknown) => ClassifiedError) {
+  const verify = finalizedVerifier(target)
   return {
     index: (event) => Effect.mapError(Effect.provide(effect {
       try scan.send({ type: "beginReceipt" })
       const indexed = effect {
         const reference: EventReference = { kind: event.kind, transactionId: event.transactionId, eventIndex: event.eventIndex, obligationId: event.obligationId }
-        const evidence = try verifyFinalized(target, reference, event.kind === "paid" ? try reservedSource(scope, event.obligationId) : undefined)
+        const evidence = try verify(reference, event.kind === "paid" ? try reservedSource(scope, event.obligationId) : undefined)
         try scan.send({ type: "verifyReceipt", verified: true })
         if (event.kind === "reserved") try indexReserved(scope, event.obligationId, evidence.githubUserId, evidenceText(evidence))
         else if ((try indexPaid(scope, event.obligationId, evidenceText(evidence))) !== 1) throw new KeeperRefused({ message: "Finalized payment has no indexed funded award" })
@@ -258,7 +263,7 @@ effect function serveDeployment(scope: KeeperScope & Pick<RunScope, "award">, de
   return work catch effect (error) => try failedDeployment(scan, item, error, classifyFailure)
 }
 
-effect function serveSolanaDeployment(scope: SolanaScope & Pick<RunScope, "award">, deployment: SolanaDeployment, listing: Listing, run: RunState) {
+effect function serveSolanaDeployment(scope: SolanaScope & Pick<RunScope, "award">, deployment: SolanaDeployment, listing: Listing, run: RunState, scanDeadline: bigint | undefined) {
   const { config, mode } = scope
   const awardScope = `${deployment.projectId}:${deployment.vault}`
   const item = { projectId: deployment.projectId, vault: deployment.vault }
@@ -283,11 +288,16 @@ effect function serveSolanaDeployment(scope: SolanaScope & Pick<RunScope, "award
       }
       try scan.send({ type: "advance", checkPassed: true })
       const target = { projectId: deployment.projectId, network: deployment.network, vault: deployment.vault, owner: deployment.owner, feeRecipient: deployment.feeRecipient, scope: deployment.scope === "security-bounty" ? "PrivateBounty" as const : "Ordinary" as const, rpc: rpcUrls, family: "solana" as const, chain: "solana" as const, program: deployment.programId, project: deployment.projectPda, mint: deployment.asset, genesis: config.genesis } satisfies SolanaPaymentDeployment
-      provide Layer.mergeAll(Layer.succeed(PaymentIndexer, keeperIndexer(target, awardScope, scan, services, solanaCause)), Layer.succeed(PaymentRpc, { urls: { [deployment.network]: rpcUrls }, genesis: { [deployment.network]: config.genesis } })) {
-        const registered = { ...deployment, projectId: awardScope, revision: 0 }
-        try indexSelectedReservation(scope.award, registered)
-        try scanSolanaPayments(registered)
+      const mayStart = scanDeadline === undefined ? undefined : () => Effect.map(Clock.monotonicTimeNanos, (now) => now < scanDeadline)
+      const reservationScan = effect {
+        provide Layer.mergeAll(Layer.succeed(PaymentIndexer, keeperIndexer(target, awardScope, scan, services, solanaCause)), Layer.succeed(PaymentRpc, { urls: { [deployment.network]: rpcUrls }, genesis: { [deployment.network]: config.genesis } })) {
+          const registered = { ...deployment, projectId: awardScope, revision: 0 }
+          try indexSelectedReservation(scope.award, registered)
+          return try scanSolanaPayments(registered, mayStart)
+        }
       }
+      const scanBatch = try reservationScan
+      const deferred: KeeperResult[] = scanBatch === "budget-yielded" ? [{ ...item, operation: "payment-scan", state: "deferred" }] : []
       try scan.send({ type: "advance", checkPassed: true })
       const submit = (authorization: Authorization, admit: boolean, perRun: number) => submitSolanaMonthly(context, authorization, admit, perRun)
       const months = scope.award === undefined && deployment.scope === "ordinary"
@@ -299,20 +309,27 @@ effect function serveSolanaDeployment(scope: SolanaScope & Pick<RunScope, "award
         return try readSolanaPayment(context, id, actor)
       })
       try scan.send({ type: "advance", checkPassed: true })
-      return [...months, ...found]
+      return [...deferred, ...months, ...found]
     })
   }
   return work catch effect (error) => try failedDeployment(scan, item, error, solanaCause)
 }
 
-effect function serveReviewed(scope: RunScope, deployment: ReviewedDeployment, listing: Listing, run: RunState) {
+effect function serveReviewed(scope: RunScope, deployment: ReviewedDeployment, listing: Listing, run: RunState, scanDeadline: bigint | undefined) {
   const { config } = scope
-  if (config.family === "solana") return deployment.family === "solana" ? try serveSolanaDeployment({ ...scope, config }, deployment, listing, run) : []
+  if (config.family === "solana") return deployment.family === "solana" ? try serveSolanaDeployment({ ...scope, config }, deployment, listing, run, scanDeadline) : []
   return deployment.family === "evm" ? try serveDeployment({ ...scope, config }, deployment, listing, run) : []
 }
 
 function listingOf(body: RegistryBody, project: RegistryProject): Listing {
   return { active: project.status === "active", restricted: body.restrictions.some((entry) => entry.projectId === project.id) }
+}
+
+effect function shareScanDeadline(deadline: bigint | undefined, remaining: number) {
+  if (deadline === undefined || remaining === 1) return deadline
+  const now = try Clock.monotonicTimeNanos
+  const parts = try orDie(Effect.try(() => BigInt(remaining)))
+  return deadline <= now ? deadline : now + (deadline - now) / parts
 }
 
 export effect function runKeeper(scope: RunScope) {
@@ -328,7 +345,8 @@ export effect function runKeeper(scope: RunScope) {
     else selected.push(match)
   }
   const run: RunState = { gasReconciled: false }
-  for (const project of selected) {
+  const scanDeadline = try ScheduledSolanaScanDeadline
+  for (const [projectIndex, project] of selected.entries()) {
     const reviewed = try Effect.mapError(deploymentsOf(project, config.network), (error) => new KeeperRefused({ message: error.message }))
     const found = award === undefined ? reviewed : reviewed.filter((entry) => entry.scope === "ordinary")
     if (award !== undefined && found.length !== 1) throw new KeeperRefused({ message: "An exact award requires one reviewed ordinary vault on this network" })
@@ -336,7 +354,11 @@ export effect function runKeeper(scope: RunScope) {
       results.push({ projectId: project.id, vault: "", operation: "registry", state: "unavailable", error: DEPLOYMENT_MISSING })
       continue
     }
-    for (const deployment of found) results.push(...try serveReviewed(scope, deployment, listingOf(body, project), run))
+    const projectDeadline = try shareScanDeadline(scanDeadline, selected.length - projectIndex)
+    for (const [vaultIndex, deployment] of found.entries()) {
+      const vaultDeadline = try shareScanDeadline(projectDeadline, found.length - vaultIndex)
+      results.push(...try serveReviewed(scope, deployment, listingOf(body, project), run, vaultDeadline))
+    }
   }
   return { mode: modeLabel(mode), results } satisfies KeeperRun
 }

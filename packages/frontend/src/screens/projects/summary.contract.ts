@@ -2,9 +2,10 @@
 import { periodContaining } from "@repo/settlement/kernels/calendar";
 import { projectRewardSummaries, type RewardSummary } from "../../kernels/rewardSummary.ts";
 import { vectors } from "../../kernels/vectors.ts";
-import { project, unpromised } from "./fixtures.ts";
+import { listedThisMonth } from "../../../gen/frontend__poolListing.ts";
+import { bountyProject, project, unpromised } from "./fixtures.ts";
 import type { ShownProject } from "./project.schema.ts";
-import { projectFunding, shownPool } from "./summary.ts";
+import { projectFunding, projectListing, shownPool } from "./summary.ts";
 
 interface Case {
   readonly monthlyCapMinor: bigint;
@@ -37,3 +38,22 @@ export const aFundedPoolShowsThisMonthsAmount = vectors<Case, RewardSummary[]>(
   ],
   summaries,
 );
+
+const closingBounty = (closesAt: string | null): ShownProject => {
+  const { securityBounty } = bountyProject;
+  return securityBounty === undefined ? bountyProject : { ...bountyProject, securityBounty: { ...securityBounty, closesAt } };
+};
+
+// spec/frontend/poolListing.md, "A project left out of the lists still opens by direct link and says why"; spec/security/program.md, "Receipt terms come only from the open published revision"
+export const theInstallPanelReadsAProgramPastItsCloseAsClosed = vectors<ShownProject, boolean>([
+  [closingBounty("2999-01-01T00:00:00.000Z"), true],
+  [closingBounty(null), true],
+  [closingBounty("2026-12-10T12:00:00.000Z"), false],
+  [closingBounty("2000-01-01T00:00:00.000Z"), false],
+], (shownProject) =>
+  listedThisMonth(projectListing({
+    project: shownProject,
+    read: { status: "Current", vaults: [{ ...vault, freeBalance: 100_000_000n, totalGrossWithdrawn: 0n, monthStarts: [] }] },
+    networkPays: () => true,
+    nowMs: decemberMs,
+  })));

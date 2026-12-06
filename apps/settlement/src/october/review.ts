@@ -80,7 +80,7 @@ function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
-function archiveReplayOf(input: unknown): ReplayReference {
+export function decodeOctoberArchiveReplay(input: unknown): ReplayReference {
   const { runId, attempt, artifactId, qualificationSha256 } = exactRow(input, ["runId", "attempt", "artifactId", "qualificationSha256"],
     "Invalid protected Slop archive replay reference.");
   requireReview(isCount(runId) && runId > 0 && isCount(attempt) && attempt > 0 && isCount(artifactId) && artifactId > 0 && isDigest(qualificationSha256),
@@ -149,7 +149,7 @@ export function decodeOctoberReviewedPacket(bytes: Uint8Array, reviewedDigest: s
       hasArchive ? [...cutFields, "archiveReplay" as const] : cutFields, "Invalid reviewed Slop assessment cut.");
     requireReview(projects.length === 1 && projects[0]?.id === "slopdotcash" &&
       isCount(pointsRevisionCount) && pointsRevisionCount > 0 && isCount(jointThrough) && isCount(legacyThrough), "Invalid reviewed Slop assessment cut.");
-    slopCut = { pointsRevisionCount, jointThrough, legacyThrough, ...(hasArchive ? { archiveReplay: archiveReplayOf(archiveReplay) } : {}) };
+    slopCut = { pointsRevisionCount, jointThrough, legacyThrough, ...(hasArchive ? { archiveReplay: decodeOctoberArchiveReplay(archiveReplay) } : {}) };
   }
   return { producerGithubId, reviewerGithubId, reviewedAt, enforcementGeneration,
     evidence: evidence as OctoberReviewedPacket["evidence"], projects, ...(slopCut === undefined ? {} : { slopCut }) };

@@ -7,7 +7,7 @@ import { projectImage } from "../../../gen/frontend__presentation.ts";
 import { type Coverage, type FundingTag, fundingTag, listedAmount, listingWarning, listingWarningText, type PoolFacts, type PromiseFacts } from "../../../gen/frontend__projections.ts";
 import { reviewBudgetShown } from "../../../gen/frontend__views.ts";
 import { formatRewardCapDisplay, formatRewardMinor, type PoolCommitment } from "../../kernels/assetText.ts";
-import { type CardProject, cardPolicy, hasBountyOverview, hasProjectCardBounty, type SecurityBounty, securityBountyAmountLabel } from "../../kernels/rewardSummary.ts";
+import { type CardProject, cardPolicy, hasBountyOverview, hasProjectCardBounty, type SecurityBounty, securityBountyAmountLabel, securityBountyStatusAt } from "../../kernels/rewardSummary.ts";
 import { noPromise } from "./promise.ts";
 
 export interface Shown<T> {
@@ -128,7 +128,7 @@ function vaultedDisplay(project: ListedProject, amount: bigint): string {
 
 /** @throws {RangeError} */
 export function cardReward(project: ListedProject): CardReward {
-  const bounty = hasProjectCardBounty(project) ? project.securityBounty : undefined;
+  const bounty = hasProjectCardBounty(project, fromAmount(project.funding.amount)) ? project.securityBounty : undefined;
   const month = listingOfMonth(project);
   const pool = project.reward.kind === "monthly-pool";
   const amount = bounty ? securityBountyAmountLabel(bounty) : pool && month.tag === "NoTag" ? "Points only" : pool ? (month.tag === "Vaulted" ? vaultedDisplay(project, month.amount) : configuredDisplay(project, month.amount)) : "Points";
@@ -168,12 +168,12 @@ export function sponsorPoolLine(project: ListedProject): string {
 
 /** @throws {never} */
 export function openOffers(projects: ReadonlyArray<ListedProject>): ListedProject[] {
-  return projects.filter((project) => project.status === "active" && project.securityBounty?.status === "open");
+  return projects.filter((project) => project.status === "active" && project.securityBounty !== undefined && securityBountyStatusAt(project.securityBounty) === "open");
 }
 
 /** @throws {never} */
 function listingOf(project: Pick<CardProject, "securityBounty"> & { readonly funding: PoolFacts }): ListingFacts {
-  return { securityOpen: project.securityBounty?.status === "open", pool: project.funding };
+  return { securityOpen: project.securityBounty !== undefined && securityBountyStatusAt(project.securityBounty) === "open", pool: project.funding };
 }
 
 /** @throws {never} */
@@ -190,7 +190,7 @@ const tiers = { featured: "Featured", community: "Community", retired: "Retired"
 
 /** @throws {never} */
 function homeEntry(project: ListedProject): HomeEntry {
-  return { policy: cardPolicy(project), tier: tiers[project.listingTier], pool: project.funding };
+  return { policy: cardPolicy(project, fromAmount(project.funding.amount)), tier: tiers[project.listingTier], pool: project.funding };
 }
 
 /** @throws {never} */

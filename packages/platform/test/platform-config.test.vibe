@@ -1,0 +1,17 @@
+// spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"
+import { assert, it } from "@effect/vitest"
+import { localDevelopmentOrigin, loopbackOrigin } from "../src/config.vibe"
+
+it('loopbackOrigin refuses ports above 65535 like localDevelopmentOrigin (spec/fees/runtime.md, "The preflight refuses an incomplete live configuration")', () => {
+  assert.deepStrictEqual(
+    {
+      dev: loopbackOrigin("http://127.0.0.1:4466"),
+      max: loopbackOrigin("http://127.0.0.1:65535"),
+      overMax: loopbackOrigin("http://127.0.0.1:65536"),
+      fiveDigits: loopbackOrigin("http://127.0.0.1:99999"),
+      localOverMax: localDevelopmentOrigin("http://127.0.0.1:99999"),
+      missing: loopbackOrigin(undefined),
+    },
+    { dev: true, max: true, overMax: false, fiveDigits: false, localOverMax: false, missing: false },
+  )
+})

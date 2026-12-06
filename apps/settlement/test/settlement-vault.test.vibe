@@ -622,6 +622,12 @@ layer(ClusterStarted, { excludeTestServices: true, timeout: "900 seconds" })((it
       try refreshVaultSnapshots([deployment])
       try scanSolanaPayments(deployment)
       const discovered = try storedScan(scope)
+      let signatureStarts = 0
+      const yielded = try scanSolanaPayments(deployment, () => Effect.sync(() => {
+        signatureStarts += 1
+        return signatureStarts === 1
+      }))
+      const prefix = try storedScan(scope)
       const processed = try scanRefusal(deployment)
       const held = try storedScan(scope)
       const restarted = try scanRefusal(deployment)
@@ -630,6 +636,9 @@ layer(ClusterStarted, { excludeTestServices: true, timeout: "900 seconds" })((it
       const stale = sendSolanaScan(scope, { type: "checkpoint", generation: discovered.scan.generation, revision: discovered.scan.revision, identity: "PinnedGenesis", signature: staleEntry, observation: "FinalizedUnrelated" }) catch (error) => error._tag
       try same({
         discovered: [discovered.scan.phase, discovered.scan.cursor],
+        yielded,
+        signatureStarts,
+        prefix: [prefix.scan.generation, prefix.scan.revision, prefix.scan.frozenUntil, prefix.scan.cursor, prefix.scan.pending],
         processed,
         restarted,
         heldAt: held.scan.pending[0],
@@ -639,6 +648,9 @@ layer(ClusterStarted, { excludeTestServices: true, timeout: "900 seconds" })((it
         obligations: (try obligationsOf("solana-scan")).map(([, state]) => state),
       }, {
         discovered: ["Processing", ""],
+        yielded: "budget-yielded",
+        signatureStarts: 2,
+        prefix: [discovered.scan.generation, discovered.scan.revision + 1, discovered.scan.frozenUntil, discovered.scan.pending[0], discovered.scan.pending.slice(1)],
         processed: "Finalized transaction unavailable",
         restarted: "Finalized transaction unavailable",
         heldAt: try signatureOf(tokens, "pay classic"),

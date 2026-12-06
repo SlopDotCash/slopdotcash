@@ -1,7 +1,7 @@
 // spec/settlement/evmScan.md, "A run first authenticates the RPC chain, including for an empty page"; spec/settlement/signer.md, "A bind transaction retires only after its revert is finalized at the canonical block"
 import { BodyTooLarge, BodyUnreadable, boundedBytes } from "../browser.vibe"
 
-export error RpcUnavailable { method: string; endpoint: number; message: string; httpStatus?: number }
+export error RpcUnavailable { method: string; endpoint: number; message: string; httpStatus?: number; retryAfterMs?: number }
 export error RpcMalformed { method: string; issue: string }
 export error RpcRefused {
   method: string
@@ -46,26 +46,51 @@ export interface JsonRpc {
   call<A>(method: string, params: ReadonlyArray<unknown>, schema: Schema.Decoder<A>): A!RpcFailure
 }
 
+interface ScheduledRequest { readonly url: string; readonly method: string; readonly timeoutMs: number }
+type ExchangeError = RpcUnavailable | RpcMalformed
+
+export interface JsonRpcSchedule {
+  run<A, R>(request: ScheduledRequest, exchange: A!ExchangeError!R): A!ExchangeError!R
+}
+
+export const JsonRpcSchedule = Context.Reference<JsonRpcSchedule>("platform/chain/JsonRpcSchedule", {
+  defaultValue: () => ({ run: (_request, exchange) => exchange }),
+})
+
 const Envelope = Schema.Struct({ id: Schema.Unknown, result: Schema.optionalKey(Schema.Unknown), error: Schema.optionalKey(Schema.Unknown) })
 
 const WireError = Schema.Struct({ code: Schema.Number, message: Schema.String, data: Schema.optionalKey(Schema.Unknown) })
 
+function retryAfterMillis(header: string | undefined) {
+  const value = header?.trim() ?? ""
+  return /^\d{1,9}$/u.test(value) ? Number(value) * 1_000 : undefined
+}
+
 effect function request(client: HttpClient.HttpClient, url: string, endpoint: number, method: string, params: ReadonlyArray<unknown>, options: JsonRpcOptions, urls: ReadonlyArray<string>) {
-  const unavailable = (message: string, httpStatus?: number) => new RpcUnavailable({ method, endpoint, message: scrubbed(message, urls), ...(httpStatus === undefined ? {} : { httpStatus }) })
+  const unavailable = (message: string, httpStatus?: number, retryAfterMs?: number) => new RpcUnavailable({
+    method, endpoint, message: scrubbed(message, urls), ...(httpStatus === undefined ? {} : { httpStatus }),
+    ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
+  })
   const payload = try orDie(Effect.try(() => JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })))
   const outgoing = HttpClientRequest.bodyText(HttpClientRequest.post(url, { acceptJson: true }), payload, "application/json")
-  const bytes = timeout(effect {
-    const response = client.execute(outgoing) catch effect (error) => { throw unavailable(`transport failure: ${boundedMessage(error)}`) }
-    if (response.status < 200 || response.status > 299) throw unavailable(`RPC HTTP failure: ${response.status}`, response.status)
-    return boundedBytes(response, options.maxBytes, method) catch effect (error) => match (error) {
-      when BodyTooLarge: throw new RpcMalformed({ method, issue: `answer exceeds ${options.maxBytes} bytes` });
-      when BodyUnreadable: throw unavailable(`unreadable answer: ${boundedMessage(error.cause ?? error.reason)}`);
+  const exchange = effect {
+    return timeout(effect {
+      const response = client.execute(outgoing) catch effect (error) => { throw unavailable(`transport failure: ${boundedMessage(error)}`) }
+      if (response.status < 200 || response.status > 299) {
+        const delay = response.status === 429 ? retryAfterMillis(response.headers["retry-after"]) : undefined
+        throw unavailable(`RPC HTTP failure: ${response.status}`, response.status, delay)
+      }
+      return boundedBytes(response, options.maxBytes, method) catch effect (error) => match (error) {
+        when BodyTooLarge: throw new RpcMalformed({ method, issue: `answer exceeds ${options.maxBytes} bytes` });
+        when BodyUnreadable: throw unavailable(`unreadable answer: ${boundedMessage(error.cause ?? error.reason)}`);
+      }
+    }, Duration.millis(options.timeoutMs)) catch effect (error) => match (error) {
+      when RpcUnavailable: throw error;
+      when RpcMalformed: throw error;
+      default: throw unavailable(`timed out after ${options.timeoutMs} ms`);
     }
-  }, Duration.millis(options.timeoutMs)) catch effect (error) => match (error) {
-    when RpcUnavailable: throw error;
-    when RpcMalformed: throw error;
-    default: throw unavailable(`timed out after ${options.timeoutMs} ms`);
   }
+  const bytes = try (try JsonRpcSchedule).run({ url, method, timeoutMs: options.timeoutMs }, exchange)
   const parsed = Effect.try(() => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown) catch effect () => {
     throw new RpcMalformed({ method, issue: "answer is not JSON" })
   }

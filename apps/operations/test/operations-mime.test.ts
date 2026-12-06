@@ -1,8 +1,14 @@
 // spec/operations/notifications.md, "A failed or overdue case notice escalates once to a backup with current access"
 import { describe, expect, it } from "vitest";
-import { inboxMime } from "../src/notify/mime.ts";
+import { inboxMime, quotedPrintable } from "../src/notify/mime.ts";
 
 describe("inboxMime", () => {
+  it("never leaves a space or tab at the end of a soft-wrapped quoted-printable line", () => {
+    expect(quotedPrintable(`${"a".repeat(74)} b`)).toBe(`${"a".repeat(74)}=\r\n=20b`);
+    expect(quotedPrintable(`${"a".repeat(74)}\tb`)).toBe(`${"a".repeat(74)}=\r\n=09b`);
+    expect(quotedPrintable(`${"a".repeat(72)} =`)).toBe(`${"a".repeat(72)}=20=\r\n=3D`);
+  });
+
   it("strips control characters from headers and RFC 2047-encodes non-ASCII subjects", () => {
     const raw = inboxMime({
       from: "notify@slop.cash\r\nX-Injected: bad",

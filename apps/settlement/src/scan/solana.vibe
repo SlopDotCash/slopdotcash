@@ -80,39 +80,47 @@ effect function discover(deployment: SolanaScanDeployment, scope: { readonly pro
   }, oldestFirst)
 }
 
-effect function processPage(deployment: SolanaScanDeployment, scope: { readonly projectId: string; readonly network: string }, identity: ChainIdentity) {
+type ScanBatch = "batch-finished" | "budget-yielded"
+type SignatureAdmission = () => boolean!never
+
+effect function processPage(deployment: SolanaScanDeployment, scope: { readonly projectId: string; readonly network: string }, identity: ChainIdentity, mayStart?: SignatureAdmission) {
   const program = address(deployment.programId)
   if (program === undefined) throw new ScanRefused({ message: "Solana project deployment missing" })
   const first = try storedScan(scope)
   const generation = first.scan.generation
   let revision = first.scan.revision
   for (const entry of (first.top?.entries ?? []).slice(0, PER_RUN)) {
+    if (mayStart !== undefined && !(try mayStart())) return "budget-yielded" satisfies ScanBatch
     const observation = try observe(deployment, program, entry)
     if (observation === "Incomplete") throw new ScanRefused({ message: "Finalized transaction unavailable" })
     const advanced = sendSolanaScan(scope, { type: "checkpoint", generation, revision, identity, signature: entry.signature, observation }) catch effect (error) => {
       if (error._tag === "Rejected" || error._tag === "Conflict") return undefined
       throw error
     }
-    if (advanced === undefined) return
+    if (advanced === undefined) break
     revision = advanced.revision
   }
+  return "batch-finished" satisfies ScanBatch
 }
 
-effect function invocation(deployment: SolanaScanDeployment, identity: ChainIdentity) {
+effect function invocation(deployment: SolanaScanDeployment, identity: ChainIdentity, mayStart?: SignatureAdmission) {
   const scope = { projectId: deployment.projectId, network: deployment.network }
   const opened = try storedScan(scope)
   const scan = opened.scan.phase === "Idle"
     ? try sendSolanaScan(scope, { type: "openInterval", generation: Math.max(try Clock.currentTimeMillis, opened.scan.generation + 1), identity })
     : opened.scan
-  if (scan.phase === "Discovering") return try discover(deployment, scope, scan, identity)
+  if (scan.phase === "Discovering") {
+    try discover(deployment, scope, scan, identity)
+    return "batch-finished" satisfies ScanBatch
+  }
   if (scan.pending.length === 0) {
     try sendSolanaScan(scope, { type: "closeInterval", generation: scan.generation, revision: scan.revision, identity })
-    return
+    return "batch-finished" satisfies ScanBatch
   }
-  try processPage(deployment, scope, identity)
+  return try processPage(deployment, scope, identity, mayStart)
 }
 
-export effect function scanSolanaPayments(deployment: SolanaScanDeployment) {
+export effect function scanSolanaPayments(deployment: SolanaScanDeployment, mayStart?: SignatureAdmission) {
   const configured = try PaymentRpc
   const urls = configured.urls[deployment.network]
   if (urls === undefined) throw new ScanRefused({ message: "Private RPC configuration unavailable" })
@@ -121,6 +129,6 @@ export effect function scanSolanaPayments(deployment: SolanaScanDeployment) {
   if (identity === "MissingPin") throw new ScanRefused({ message: "Solana genesis trust root unavailable" })
   if (identity !== "PinnedGenesis") throw new ScanRefused({ message: "Wrong Solana cluster" })
   provide solanaRpc(options) {
-    try invocation(deployment, identity)
+    return try invocation(deployment, identity, mayStart)
   }
 }

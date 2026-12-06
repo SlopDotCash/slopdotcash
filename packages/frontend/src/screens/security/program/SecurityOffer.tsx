@@ -1,6 +1,7 @@
 // spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"; spec/security/program.md, "Receipt terms come only from the open published revision"
 import { splitKindOf, splitLabels } from "@repo/security/client";
 import { Metric, MetricGrid, Status } from "@repo/ui";
+import { securityBountyStatusAt } from "../../../kernels/rewardSummary.ts";
 import { programShares, type SharePreview } from "./amounts.ts";
 import type { ProgramTerms } from "./terms.schema.ts";
 
@@ -19,7 +20,7 @@ function offerLine(terms: ProgramTerms, shares: SharePreview): string {
 
 export function SecurityOffer({ terms, compact = false, amountPreview }: SecurityOfferProps) {
   const shares = amountPreview ?? (terms === undefined ? undefined : programShares(terms));
-  if (terms === undefined || terms.status !== "open" || shares === undefined)
+  if (terms === undefined || securityBountyStatusAt({ status: terms.status, closesAt: terms.capacity.closesAt }) !== "open" || shares === undefined)
     return (
       <p>
         <Status presentation={{ tone: "Neutral", icon: "Slash", label: "No bounty" }} />

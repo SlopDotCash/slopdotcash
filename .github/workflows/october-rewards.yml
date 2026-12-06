@@ -10,7 +10,7 @@ on:
           - eliza
           - slopdotcash
       first_review:
-        description: "Capture unsigned Eliza inputs for the owner"
+        description: "Capture unsigned October inputs for the selected project's owner"
         type: boolean
         default: false
       expected_points_digest:
@@ -18,6 +18,9 @@ on:
         type: string
       age_recipient:
         description: "Owner's public age X25519 recipient for a first review"
+        type: string
+      slop_replay_reference:
+        description: "Trusted Slop replay reference JSON, required only for a Slop first review"
         type: string
       reviewed_packet_sha256:
         description: "Owner-reviewed SHA-256 required to validate or import the private October packet"
@@ -38,7 +41,9 @@ jobs:
       github.ref == 'refs/heads/main' &&
       (!inputs.first_review ||
         (github.repository == 'SlopDotCash/slopdotcash' && github.actor_id == '18633264' &&
-         github.triggering_actor == 'lalalune' && inputs.project == 'eliza' &&
+         github.triggering_actor == 'lalalune' &&
+         ((inputs.project == 'eliza' && inputs.slop_replay_reference == '') ||
+          (inputs.project == 'slopdotcash' && inputs.slop_replay_reference != '')) &&
          !inputs.apply && inputs.reviewed_packet_sha256 == ''))
     environment: slop-production
     runs-on: ubuntu-24.04
@@ -70,9 +75,10 @@ jobs:
           printf '%s  %s\n' 'bdc69c09cbdd6cf8b1f333d372a1f58247b3a33146406333e30c0f26e8f51377' "$archive" | sha256sum --check --strict --status
           tar -xzf "$archive" -C "$RUNNER_TEMP" age/age
           "$RUNNER_TEMP/age/age" --encrypt --recipient "$AGE_RECIPIENT" </dev/null >/dev/null
-      - name: Capture and encrypt the unsigned Eliza inputs
+      - name: Capture and encrypt the unsigned October inputs
         if: inputs.first_review
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           SLOPBOT_APP_ID: ${{ secrets.SLOPBOT_APP_ID }}
@@ -80,17 +86,19 @@ jobs:
           EXPECTED_POINTS_DIGEST: ${{ inputs.expected_points_digest }}
           AGE_RECIPIENT: ${{ inputs.age_recipient }}
           OCTOBER_APPLY: "false"
-          OCTOBER_PROJECT: eliza
+          OCTOBER_PROJECT: ${{ inputs.project }}
+          OCTOBER_FIRST_REVIEW_REPLAY: ${{ inputs.slop_replay_reference }}
+          OCTOBER_GITHUB_READ_TOKEN: ${{ inputs.project == 'slopdotcash' && github.token || '' }}
         run: |
           set -euo pipefail
           umask 077
           [[ "$EXPECTED_POINTS_DIGEST" =~ ^[a-f0-9]{64}$ ]]
-          scratch="$(mktemp -d "$RUNNER_TEMP/eliza-october-first-review.XXXXXXXX")"
+          scratch="$(mktemp -d "$RUNNER_TEMP/$OCTOBER_PROJECT-october-first-review.XXXXXXXX")"
           trap 'rm -f -- "$scratch/review.json"; rmdir -- "$scratch"' EXIT
           node apps/settlement/dist/programs/main.js october-rewards "$RUNNER_TEMP/october-rewards/registry/snapshot.json" \
             capture "$EXPECTED_POINTS_DIGEST" "$scratch/review.json"
-          unset CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID SLOPBOT_APP_ID SLOPBOT_APP_PRIVATE_KEY
-          encrypted="$RUNNER_TEMP/eliza-october-first-review.json.age"
+          unset GITHUB_TOKEN CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID SLOPBOT_APP_ID SLOPBOT_APP_PRIVATE_KEY OCTOBER_GITHUB_READ_TOKEN
+          encrypted="$RUNNER_TEMP/$OCTOBER_PROJECT-october-first-review.json.age"
           "$RUNNER_TEMP/age/age" --encrypt --recipient "$AGE_RECIPIENT" --output "$encrypted" "$scratch/review.json"
           test -s "$encrypted"
           [[ "$(stat --format=%s "$encrypted")" -le 2105344 ]]
@@ -100,14 +108,15 @@ jobs:
         if: inputs.first_review
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: eliza-october-first-review-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/eliza-october-first-review.json.age
+          name: ${{ inputs.project }}-october-first-review-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/${{ inputs.project }}-october-first-review.json.age
           if-no-files-found: error
           retention-days: 3
           compression-level: 0
       - name: Validate and optionally import the private October proposal
         if: '!inputs.first_review'
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           SLOPBOT_APP_ID: ${{ secrets.SLOPBOT_APP_ID }}
@@ -116,5 +125,6 @@ jobs:
           REVIEWED_PACKET_SHA256: ${{ inputs.reviewed_packet_sha256 }}
           OCTOBER_APPLY: ${{ inputs.apply }}
           OCTOBER_PROJECT: ${{ inputs.project }}
+          OCTOBER_FIRST_REVIEW_REPLAY: ${{ inputs.slop_replay_reference }}
           OCTOBER_GITHUB_READ_TOKEN: ${{ inputs.project == 'slopdotcash' && github.token || '' }}
         run: node apps/settlement/dist/programs/main.js october-rewards "$RUNNER_TEMP/october-rewards/registry/snapshot.json"
