@@ -577,15 +577,10 @@ window.SLOP_DATA = {
 
   agentAccess: {
     endpoint: "/mcp",
-    keyPrefix: "slop_ag_",
+    notice: "The key lets your coding agent read your own Points, earnings and claims through Slop's MCP server. It cannot change, pay or claim anything. Keep it secret. Creating a new key or revoking stops the old one at once.",
     placeholderKey: "slop_ag_EXAMPLE0NOT0A0REAL0KEY0shown0once0x7f3k",
     rotatedPlaceholderKey: "slop_ag_EXAMPLE0ROTATED0NOT0A0REAL0KEY0q2m8",
-    createdAt: "Dec 6, 2026",
-    lastUsed: "Never",
-    setupLines: [
-      { client: "Claude Code", line: "claude mcp add --transport http slop https://slop.cash/mcp --header \"Authorization: Bearer <your agent key>\"" },
-      { client: "Other MCP clients", line: "{\"mcpServers\":{\"slop\":{\"url\":\"https://slop.cash/mcp\",\"headers\":{\"Authorization\":\"Bearer <your agent key>\"}}}}" },
-    ],
+    createdAt: "Dec 6, 2026, 14:05 UTC",
   },
 
   humanCheckKinds: [

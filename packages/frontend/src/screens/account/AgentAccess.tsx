@@ -38,9 +38,12 @@ export function AgentAccess({ runtime, githubId }: { runtime: PageRuntime; githu
         </div>
       ) : null}
       {lines.map((line, position) => (
-        <div key={line} className="flex items-start gap-2">
-          <pre className="min-w-0 flex-1 overflow-x-auto font-mono text-xs whitespace-pre-wrap break-all text-foreground">{line}</pre>
-          <CopyButton text={line} label={position === 0 ? "Copy Claude Code command" : "Copy MCP client configuration"} />
+        <div key={line} className="flex flex-col gap-1">
+          <p className="text-xs font-medium text-foreground">{position === 0 ? "Claude Code" : "Other MCP clients"}</p>
+          <div className="flex items-start gap-2">
+            <pre className="min-w-0 flex-1 overflow-x-auto font-mono text-xs whitespace-pre-wrap wrap-anywhere text-foreground">{line}</pre>
+            <CopyButton text={line} label={position === 0 ? "Copy Claude Code command" : "Copy MCP client configuration"} />
+          </div>
         </div>
       ))}
       <div className="flex flex-wrap gap-2">
