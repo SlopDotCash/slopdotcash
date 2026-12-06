@@ -2,7 +2,7 @@
 import type { PublicMember } from "@repo/backend/client";
 import { journalPenaltyAppliedThirds, type LeaderboardSnapshot } from "@repo/points/client";
 import type { CycleIndex } from "@repo/settlement/client";
-import { Alert, Button, cn, DataState, Disclosure, ExternalLink, Field, focusRing, Input, NotFound, shell, Skeleton, Status, target, Textarea } from "@repo/ui";
+import { Alert, Button, cn, DataState, Disclosure, ExternalLink, Field, focusRing, Input, NotFound, Select, shell, Skeleton, Status, target, Textarea } from "@repo/ui";
 import { profileCard, profileCardHeading, profileCardTitle } from "./ProfileActivity.tsx";
 import { Clock, Info, Mail, Wallet as WalletIcon } from "lucide-react";
 import { Cause, Effect, Exit, type Fiber, type ManagedRuntime, Stream } from "effect";
@@ -412,6 +412,7 @@ function RecruitingCard({ runtime, login, signedIn, isOwn }: { runtime: PageRunt
   const read = useOnce(runtime, `recruiting-profile:${login.toLowerCase()}`, () => readRecruitingProfile(login));
   const [company, setCompany] = useState("");
   const [roleTitle, setRoleTitle] = useState("");
+  const [projectId, setProjectId] = useState("");
   const [message, setMessage] = useState("");
   const { busy, error, notice, setNotice, act } = useAction(runtime);
 
@@ -420,9 +421,10 @@ function RecruitingCard({ runtime, login, signedIn, isOwn }: { runtime: PageRunt
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    act(requestRecruitingIntro({ targetLogin: status.login, company, roleTitle, message }), () => {
+    act(requestRecruitingIntro({ targetLogin: status.login, company, roleTitle, message, ...(projectId === "" ? {} : { projectId }) }), () => {
       setCompany("");
       setRoleTitle("");
+      setProjectId("");
       setMessage("");
       setNotice(`Introduction sent to @${status.login}'s Slop Inbox.`);
     });
@@ -436,6 +438,19 @@ function RecruitingCard({ runtime, login, signedIn, isOwn }: { runtime: PageRunt
       </div>
       <div className="mt-4 flex flex-col gap-3">
         {status.languages.length > 0 ? <p className="text-sm text-foreground">Languages: {status.languages.join(", ")}</p> : null}
+        {status.projects.length > 0 ? (
+          <p className="text-sm text-foreground">
+            Projects:{" "}
+            {status.projects.map((project, index) => (
+              <span key={project}>
+                {index > 0 ? ", " : null}
+                <a href={`/projects/${encodeURIComponent(project)}`} className={linkClass}>
+                  {project}
+                </a>
+              </span>
+            ))}
+          </p>
+        ) : null}
         {status.note !== "" ? <p className="text-sm text-muted-foreground">{status.note}</p> : null}
         {isOwn ? (
           <a href="/account#recruiting" className={linkClass}>
@@ -450,6 +465,16 @@ function RecruitingCard({ runtime, login, signedIn, isOwn }: { runtime: PageRunt
               <Field label="Role">
                 <Input value={roleTitle} maxLength={100} placeholder="Staff Engineer" onChange={(event) => setRoleTitle(event.target.value)} />
               </Field>
+              {status.projects.length > 0 ? (
+                <Field label="Project (optional)">
+                  <Select value={projectId} onChange={(event) => setProjectId(event.target.value)}>
+                    <option value="">Any project</option>
+                    {status.projects.map((project) => (
+                      <option key={project} value={project}>{project}</option>
+                    ))}
+                  </Select>
+                </Field>
+              ) : null}
               <Field label="Message">
                 <Textarea value={message} maxLength={1000} rows={3} placeholder="Introduce your team and role. Delivered strictly to their Slop Inbox." onChange={(event) => setMessage(event.target.value)} />
               </Field>
@@ -462,7 +487,7 @@ function RecruitingCard({ runtime, login, signedIn, isOwn }: { runtime: PageRunt
             </form>
           </Disclosure>
         ) : (
-          <a href="/login" className={linkClass}>
+          <a href={`/login?next=${encodeURIComponent(`/contributors/${status.login}`)}`} className={linkClass}>
             Sign in to request an introduction via Slop Inbox
           </a>
         )}
