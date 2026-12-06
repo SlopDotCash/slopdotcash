@@ -606,7 +606,7 @@ function notUsed(reason: string) {
   return [JSON.stringify({ event: "value_history_journal_not_used", reason })]
 }
 
-describe('Save waiting on the first history pages without changing a decision (spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository\'s journals when the feed serves them")', () => {
+describe(`Save waiting on the first history pages without changing a decision (spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository's journals when the feed serves them")`, () => {
   it.live("whole journals answer eight outcomes with two requests and decide what page-by-page reading decides", () => effect {
     const world = try seeded()
     const paged = try historiesAt(world, 6)

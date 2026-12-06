@@ -1388,7 +1388,7 @@ import { seededGithub, slopbotFake } from fakes
     ]))
   })
 
-  it.live('A qualifying trace doubles its author\'s own merged share once per work unit from December 2026 (spec/points/journal.md, "A qualifying trace doubles its author\'s own share of a credited unit once, from December 2026"; spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"; spec/points/window.md, "A hosted feed outage is read again on the configured delays; any other failure stops at once")', () => effect {
+  it.live(`A qualifying trace doubles its author's own merged share once per work unit from December 2026 (spec/points/journal.md, "A qualifying trace doubles its author's own share of a credited unit once, from December 2026"; spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"; spec/points/window.md, "A hosted feed outage is read again on the configured delays; any other failure stops at once")`, () => effect {
     const row = (runId: string, extra: Partial<Qualification> = {}): Qualification => ({
       runId, githubUserId: "101", projectId: "slop", repository, pullRequestNodeId: "PR_801", traceSha256: "a".repeat(64),
       finalizedAt: "2026-12-02T09:00:00.000Z", termsVersion: "private-trace-v4", doubling: "eligible",
@@ -1481,7 +1481,7 @@ import { seededGithub, slopbotFake } from fakes
     }
   })
 
-  it.effect('One qualifying trace backs one doubling even when its pull request feeds two work units of a joint decision (spec/points/journal.md, "A qualifying trace doubles its author\'s own share of a credited unit once, from December 2026"; spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check")', () => effect {
+  it.effect(`One qualifying trace backs one doubling even when its pull request feeds two work units of a joint decision (spec/points/journal.md, "A qualifying trace doubles its author's own share of a credited unit once, from December 2026"; spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check")`, () => effect {
     const frank = actor("frank")
     const gina = actor("gina")
     const traced = pull(901, "2026-12-05T10:00:00Z", frank, [commit("p1", frank, 10, 0), commit("p2", frank, 10, 0)], { traceQualification: { runId: "run_once", finalizedAt: "2026-12-05T09:00:00.000Z" } })
@@ -1600,7 +1600,7 @@ import { seededGithub, slopbotFake } from fakes
     }
   })
 
-  it.effect('A trace on a joint member merged before the snapshot window doubles nothing (spec/points/journal.md, "A qualifying trace doubles its author\'s own share of a credited unit once, from December 2026"; spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check")', () => effect {
+  it.effect(`A trace on a joint member merged before the snapshot window doubles nothing (spec/points/journal.md, "A qualifying trace doubles its author's own share of a credited unit once, from December 2026"; spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check")`, () => effect {
     const frank = actor("frank")
     const gina = actor("gina")
     const traced = { runId: "run_member", finalizedAt: "2026-12-02T09:00:00.000Z" }

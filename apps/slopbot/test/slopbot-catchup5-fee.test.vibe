@@ -728,7 +728,7 @@ layer(World, { timeout: "240 seconds" })((it) => {
       upper: { item: "refund_due", gate: "refund_due: wanted" },
     })
   })
-  it.effect('A pull request that names an open Slop wanted item of its own project and repository is invited work, and an item of another repository or project, one added after the opening, one done or withdrawn before it, or a number that names no item is not (spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"; spec/backend/wantedItems.md, "The public list serves a project\'s open items, newest first, at most 50")', () => effect {
+  it.effect(`A pull request that names an open Slop wanted item of its own project and repository is invited work, and an item of another repository or project, one added after the opening, one done or withdrawn before it, or a number that names no item is not (spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50")`, () => effect {
     const { fees } = try FeeWorld
     const item = (owner: string, number: number, repository: string, createdAt: number, finish: { readonly state: "done" | "withdrawn"; readonly at: number } | null) =>
       Effect.promise(() => fees.db.prepare("INSERT INTO wanted_items (project_id, number, repository, title, description, state, created_at, created_by, finished_at, finished_by) VALUES (?, ?, ?, ?, 'Done when it is merged.', ?, ?, '100', ?, ?)").bind(owner, number, repository, `Wanted item ${number}`, finish?.state ?? "open", iso(createdAt), finish === null ? null : iso(finish.at), finish === null ? null : "100").run())

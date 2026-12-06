@@ -109,7 +109,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
     try same({ off, withoutStoreKey, withoutClientKey, outbound: taken() }, { off: notFound, withoutStoreKey: notFound, withoutClientKey: notFound, outbound: [] })
   })
 
-  it.effect('No project is on the feed list, so with the setting on and Charter listed every sign-in and reply is refused before any outside call (spec/backend/blueskyReply.md, "Story: Reply to a project\'s post from its page"; spec/backend/blueskyReply.md, "A reply goes only to a top-level post now in a listed project\'s feed"; spec/backend/projectFeed.md, "Only a project on the feed list has a feed, and the list is empty")', () => effect {
+  it.effect(`No project is on the feed list, so with the setting on and Charter listed every sign-in and reply is refused before any outside call (spec/backend/blueskyReply.md, "Story: Reply to a project's post from its page"; spec/backend/blueskyReply.md, "A reply goes only to a top-level post now in a listed project's feed"; spec/backend/projectFeed.md, "Only a project on the feed list has a feed, and the list is empty")`, () => effect {
     const area = try Area
     try area.redeploy({ vars: { BLUESKY_REPLY: "on", BLUESKY_STORE_KEY: storeKey, BLUESKY_CLIENT_KEY: (try Keys).client } })
     try charterListed()
@@ -144,7 +144,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
     })
   })
 
-  it.effect('No project is on the feed list, so a sign-in from an account on another atproto server, by handle or did:web, is refused before any lookup (spec/backend/blueskyReply.md, "Story: Reply to a project\'s post from its page")', () => effect {
+  it.effect(`No project is on the feed list, so a sign-in from an account on another atproto server, by handle or did:web, is refused before any lookup (spec/backend/blueskyReply.md, "Story: Reply to a project's post from its page")`, () => effect {
     const area = try Area
     try area.redeploy({ vars: { BLUESKY_REPLY: "on", BLUESKY_STORE_KEY: storeKey, BLUESKY_CLIENT_KEY: (try Keys).client } })
     try charterListed()
