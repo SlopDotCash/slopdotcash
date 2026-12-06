@@ -1,0 +1,153 @@
+// spec/settlement/monthPledges.md, "Each month keeps the read of the newest block, and a read not taken changes nothing"; spec/settlement/vaultSnapshots.md, "An ordinary vault read stores its month pledges, keeping the newest read of each month"
+import { assert, layer } from "@effect/vitest"
+import { SYSTEM_PROGRAM, address, base64Encode, publicKey } from "@repo/platform/chain/solana"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1 } from "@repo/platform/d1"
+import { outbound } from "@repo/platform/http"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { serve } from "@repo/platform/testing/chains"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { Response } from "miniflare"
+import { accountDiscriminator } from "../src/chain/solana/accounts.ts"
+import { monthPledgeAddress, vaultAddress } from "../src/chain/solana/pda.ts"
+import { parsePeriod } from "../src/kernels/calendar.ts"
+import type { RegisteredDeployment } from "../src/vault/deployments.vibe"
+import { refreshVaultSnapshots } from "../src/vault/refresh.vibe"
+import { PaymentRpc } from "../src/vault/rpc.vibe"
+
+const GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG"
+const PROGRAM = "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS"
+const PROJECT = "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin"
+const SOURCE_COMMIT = "7fdedd3507c3f79217ccc896ace0e0b7472ca092"
+const BLOCK_TIME = 1796346000
+const DEPOSITED = 20_000_000_000n
+const PLEDGED = 10_000_000_000n
+const RENT = 890880
+
+const script = { totalsSlot: 100, pledgeSlot: 105, pledged: true }
+
+function u64le(bytes: Uint8Array, at: number, value: bigint) {
+  let rest = value
+  for (let index = 0; index < 8; index++) {
+    bytes[at + index] = Number(rest & 255n)
+    rest >>= 8n
+  }
+}
+
+function u32le(bytes: Uint8Array, at: number, value: number) {
+  for (let index = 0; index < 4; index++) bytes[at + index] = (value >> (index * 8)) & 255
+}
+
+function projectBytes(): Uint8Array {
+  const bytes = new Uint8Array(340)
+  bytes.set(accountDiscriminator("Project"), 0)
+  u64le(bytes, 208, DEPOSITED)
+  u64le(bytes, 332, script.pledged ? PLEDGED : 0n)
+  return bytes
+}
+
+function pledgeBytes(project: Uint8Array): Uint8Array {
+  const bytes = new Uint8Array(54)
+  bytes.set(accountDiscriminator("MonthPledge"), 0)
+  bytes.set(project, 8)
+  u32le(bytes, 40, 202612)
+  u64le(bytes, 44, PLEDGED)
+  bytes[52] = 1
+  bytes[53] = 255
+  return bytes
+}
+
+function accountJson(data: Uint8Array, lamports: number) {
+  return { data: [base64Encode(data), "base64"], executable: false, lamports, owner: PROGRAM, rentEpoch: 0 }
+}
+
+effect function migrated(name: string) {
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: name } })), (started) => promise(() => started.dispose()))
+  const applied = try promise(() => migrate(mf, "SLOP_DB", migrationsDir))
+  const broken = applied.find((file) => file.error !== undefined)
+  if (broken !== undefined) return try die(new Error(`migration ${broken.file} failed: ${broken.error}`))
+  return try promise(() => database(mf, "SLOP_DB"))
+}
+
+effect function rows(text: string, ...params: ReadonlyArray<string>) {
+  return try (try D1).all({ text, params })
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+layer(webCrypto, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
+  it.effect(`A Solana pledge read keeps the newest slot it observed when a later refresh reads an older finalized slot (spec/settlement/monthPledges.md, "Each month keeps the read of the newest block, and a read not taken changes nothing"; spec/settlement/vaultSnapshots.md, "An ordinary vault read stores its month pledges, keeping the newest read of each month")`, () => effect {
+    const program = address(PROGRAM)
+    const project = address(PROJECT)
+    if (program === undefined || project === undefined) return try die(new Error("the scripted addresses did not parse"))
+    const projectKey = publicKey(project)
+    if (projectKey === undefined) return try die(new Error("the scripted project key did not parse"))
+    const period = parsePeriod("2026-12")
+    if (period === undefined) return try die(new Error("the scripted period did not parse"))
+    const pledgedPda = monthPledgeAddress(program, project, period)
+    const db = try migrated("settlement-pledge-slot")
+    const served = try acquireRelease(promise(() => serve(async (request) => {
+      const parsed = JSON.parse(await request.text()) as { id?: unknown, method?: unknown, params?: unknown } | Array<{ id?: unknown, method?: unknown, params?: unknown }>
+      const calls = Array.isArray(parsed) ? parsed : [parsed]
+      const answers = calls.map((call) => {
+        let result: unknown = null
+        if (call.method === "getGenesisHash") result = GENESIS
+        else if (call.method === "getBlockTime") result = BLOCK_TIME
+        else if (call.method === "getMinimumBalanceForRentExemption") result = RENT
+        else if (call.method === "getAccountInfo") result = { context: { slot: script.totalsSlot }, value: accountJson(projectBytes(), 1) }
+        else if (call.method === "getMultipleAccounts") {
+          const addresses = (call.params as [Array<string>, unknown])[0]
+          if (addresses.length > 2) {
+            result = {
+              context: { slot: script.pledgeSlot },
+              value: addresses.map((entry, index) => index === 0
+                ? accountJson(projectBytes(), 1)
+                : script.pledged && entry === pledgedPda ? accountJson(pledgeBytes(projectKey), 1) : null),
+            }
+          } else {
+            result = {
+              context: { slot: script.totalsSlot },
+              value: [accountJson(projectBytes(), 1), accountJson(new Uint8Array(0), RENT + Number(DEPOSITED))],
+            }
+          }
+        }
+        return { jsonrpc: "2.0", id: call.id ?? null, result }
+      })
+      return new Response(JSON.stringify(Array.isArray(parsed) ? answers : answers[0]), { headers: { "content-type": "application/json" } })
+    })), (opened) => promise(() => opened.close()))
+    const deployment = {
+      projectId: "pledge-slot", scope: "ordinary", network: "solana-devnet", family: "solana", chain: "solana",
+      vault: vaultAddress(program, project), asset: SYSTEM_PROGRAM, owner: PROGRAM, identityAuthority: PROGRAM, feeRecipient: PROGRAM,
+      deploymentTransaction: "", sourceCommit: SOURCE_COMMIT, codeSha256: "0".repeat(64), bindingDelaySeconds: "0",
+      genesisHash: GENESIS, programId: PROGRAM, upgradeAuthority: null, projectPda: PROJECT,
+      networkDomain: "slop-escrow:solana-localnet", rotationAuthority: PROGRAM, rotationDelaySeconds: "0", revision: 1,
+    } satisfies RegisteredDeployment
+    provide Layer.mergeAll(d1(db), webCrypto, outbound, Layer.succeed(PaymentRpc, { urls: { "solana-devnet": Redacted.make([served.url]) }, genesis: { "solana-devnet": GENESIS } })) {
+      try refreshVaultSnapshots([deployment])
+      const stored = {
+        pledges: try rows("SELECT period, amount, open FROM vault_month_pledges WHERE project_id = ? AND amount <> '0' ORDER BY period", "pledge-slot"),
+        total: try rows("SELECT block_number, open_pledged_gross FROM vault_snapshots WHERE project_id = ?", "pledge-slot"),
+      }
+      script.totalsSlot = 102
+      script.pledgeSlot = 101
+      script.pledged = false
+      try refreshVaultSnapshots([deployment])
+      const kept = {
+        pledges: try rows("SELECT period, amount, open FROM vault_month_pledges WHERE project_id = ? AND amount <> '0' ORDER BY period", "pledge-slot"),
+        total: try rows("SELECT block_number, open_pledged_gross FROM vault_snapshots WHERE project_id = ?", "pledge-slot"),
+      }
+      try same({ stored, kept }, {
+        stored: {
+          pledges: [{ period: "2026-12", amount: "10000000000", open: 1 }],
+          total: [{ block_number: "100", open_pledged_gross: "10000000000" }],
+        },
+        kept: {
+          pledges: [{ period: "2026-12", amount: "10000000000", open: 1 }],
+          total: [{ block_number: "102", open_pledged_gross: "10000000000" }],
+        },
+      })
+    }
+  })
+})

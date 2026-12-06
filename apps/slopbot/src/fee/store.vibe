@@ -167,7 +167,7 @@ export effect function feeUnpaid(repositoryId: number, pullNumber: number) {
 export effect function paidUndecided(repositoryId: number, pullNumber: number, unmarkedOnly: boolean) {
   const found: typeof Found.Type | undefined = try first(Found, sql`SELECT 1 AS ok FROM submission_fee_items i
     JOIN slopbot_fee_gates g ON g.repository_id = i.repository_id AND g.pull_number = i.pull_number
-    WHERE i.repository_id = ${repositoryId} AND i.pull_number = ${pullNumber} AND i.paid_at IS NOT NULL AND i.outcome IS NULL
+    WHERE i.repository_id = ${repositoryId} AND i.pull_number = ${pullNumber} AND i.paid_at IS NOT NULL AND (i.outcome IS NULL OR i.outcome = 'kept_due')
       AND (${unmarkedOnly ? 1 : 0} = 0 OR g.state <> 'paid')`)
   return found !== undefined
 }

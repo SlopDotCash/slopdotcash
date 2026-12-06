@@ -1,6 +1,7 @@
 // spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"; spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/fees/conversion.md, "A same-nonce EVM replacement changes only its fees, in bounded steps"
 import type { Address, Hex } from "@repo/platform/chain/evm"
 import { nextReplacement } from "@repo/settlement/kernels/feeReplacement"
+import { replacementCeiling } from "../replacement/ceiling.vibe"
 import { definitions } from "../runtime/networks.vibe"
 import { burnAddress, chainIds, dln, kyberswap, robinhoodUsdg, slopToken } from "../runtime/pins.ts"
 import {
@@ -197,7 +198,7 @@ export effect function replacementTransaction(intent: EvmReplacement, wallet: Ad
   const step = nextReplacement({
     original: { maxFeePerGas: original.maxFeePerGas, maxPriorityFeePerGas: original.maxPriorityFeePerGas },
     latest: { maxFeePerGas: latest.maxFeePerGas, maxPriorityFeePerGas: latest.maxPriorityFeePerGas },
-    ceiling: original.maxFeePerGas * 3n,
+    ceiling: replacementCeiling(intent.network, original),
   })
   if (step.kind === "Keep" || step.fees.maxFeePerGas !== maxFeePerGas || step.fees.maxPriorityFeePerGas !== maxPriorityFeePerGas)
     return try refuse("limits", "the replacement fees are outside the bounded step")

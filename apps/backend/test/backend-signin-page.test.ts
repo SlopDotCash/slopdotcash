@@ -32,5 +32,13 @@ describe("identity signInPage escaping and href safety", () => {
 
     const badProtoRel = failurePage({ title: "Error", message: "Denied" }, "//evil.example/phish");
     expect(badProtoRel).toContain('<a href="/">Return to Slop</a>');
+
+    const badBackslash = failurePage({ title: "Error", message: "Denied" }, "/\\evil.example/phish");
+    expect(badBackslash).toContain('<a href="/">Return to Slop</a>');
+    expect(badBackslash).not.toContain("evil.example");
+
+    const badTab = failurePage({ title: "Error", message: "Denied" }, "/\t/evil.example/phish");
+    expect(badTab).toContain('<a href="/">Return to Slop</a>');
+    expect(badTab).not.toContain("evil.example");
   });
 });

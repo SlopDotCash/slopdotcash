@@ -1,6 +1,7 @@
 // spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope"; spec/slopbot/webhookDelivery.md, "An accepted reopen pins exact source before sending"; spec/slopbot/installation.md, "An older or tied change cannot revive a removed or suspended installation"; spec/slopbot/readyLabel.md, "A push, a review decision or a finished review queues a check, and the pull request's own events are GitHub's"; spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
+import type { PullRequestOutcome } from "@repo/ports/contributor"
 import type { InstallEvent, InstallEventKind } from "../../gen/slopbot__installation.effect.vibe"
 import type { ReadyTrigger, TriggerAction, TriggerEvent } from "../../gen/slopbot__readyLabel.effect.vibe"
 import { type Body, type GithubEvent, type JobKind, type ReopenSource, type ValueSource, noBody, noChange, noReopen, noValue } from "../../gen/slopbot__webhookDelivery.effect.vibe"
@@ -83,6 +84,7 @@ schema ReopenPart { node_id: string; updated_at: string }
 schema HeadPart { head: { sha: string } }
 schema IssueText { title: string; body: string | null }
 schema RepositoryList { repositories: ReadonlyArray<Identified> }
+schema OutcomePart { node_id: string; user: Identified; merged_at: string | null; merge_commit_sha: string | null; closed_at: string | null; updated_at: string }
 
 function part<A>(schema: Schema.Decoder<A>, value: unknown): A | undefined {
   return Option.getOrUndefined(Schema.decodeUnknownOption(schema)(value))
@@ -287,6 +289,17 @@ function installationOf(payload: Readonly<Record<string, unknown>>, action: stri
       repositories: (part(RepositoryList, payload)?.repositories ?? []).map((repository) => repository.id).filter((id) => Number.isSafeInteger(id) && id > 0),
     } satisfies InstallationChange,
   }
+}
+
+export function pullRequestOutcomeOf(event: string, deliveryId: string, payload: Readonly<Record<string, unknown>>): PullRequestOutcome | undefined {
+  const action = payload.action
+  const pull = part(OutcomePart, payload.pull_request)
+  const author = positive(pull?.user.id)
+  if (event !== "pull_request" || (action !== "closed" && action !== "reopened") || pull === undefined || author === 0) return undefined
+  const common = { deliveryId, pullRequestNodeId: pull.node_id, authorGithubId: String(author) }
+  if (action === "reopened") return { ...common, outcome: "reopened", occurredAt: pull.updated_at, mergeCommitSha: null }
+  if (pull.merged_at !== null) return pull.merge_commit_sha === null ? undefined : { ...common, outcome: "merged", occurredAt: pull.merged_at, mergeCommitSha: pull.merge_commit_sha }
+  return pull.closed_at === null ? undefined : { ...common, outcome: "closed", occurredAt: pull.closed_at, mergeCommitSha: null }
 }
 
 export effect function parse(event: string, deliveryId: string, payload: Readonly<Record<string, unknown>>, appUserId: string) {

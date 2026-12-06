@@ -339,9 +339,10 @@ function itemObj(item: Item): Obj {
   return new Obj(item.kind === "pull" ? "PullRequest" : "Issue", item);
 }
 
-const closing = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+(?:([\w.-]+\/[\w.-]+)#|#)(\d+)\b/giu;
+const closing = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:([\w.-]+\/[\w.-]+)#|#)(\d+)\b/giu;
 
 function closedRefs(pull: Pull): Array<{ readonly repo: string | null; readonly number: number }> {
+  if (pull.baseRef !== pull.repository.defaultBranch) return [];
   return [...pull.body.matchAll(closing)].map((found) => ({ repo: found[1] ?? null, number: Number(found[2]) }));
 }
 

@@ -170,17 +170,13 @@ lemma DayRelease(xs: seq<Spend>, id: int, now: int)
   DayReleaseLowers(xs, id, now, 0, 0);
 }
 
-// Committed share stays below half of a larger income.
 lemma ShareUnderLargerIncome(committed: seq<int>, income: seq<int>, larger: seq<int>)
   requires settlement__money_validAmount(committed) && settlement__money_validAmount(income) && settlement__money_validAmount(larger)
-  requires settlement__money_compareAmounts(committed, settlement__half_half(income).quotient) <= 0
+  requires settlement__money_compareAmounts(committed, income) <= 0
   requires settlement__money_compareAmounts(income, larger) <= 0
-  ensures settlement__money_compareAmounts(committed, settlement__half_half(larger).quotient) <= 0
+  ensures settlement__money_compareAmounts(committed, larger) <= 0
 {
-  settlement__half_lawHalfValid_ensures(income);
-  settlement__half_lawHalfValid_ensures(larger);
-  settlement__half_lawHalfOrder_ensures(income, larger);
-  settlement__money_lawNumericOrderTransitive_ensures(committed, settlement__half_half(income).quotient, settlement__half_half(larger).quotient);
+  settlement__money_lawNumericOrderTransitive_ensures(committed, income, larger);
 }
 
 // Adding a valid amount never decreases a valid amount.
@@ -419,7 +415,6 @@ lemma order_ensures(b: Buyback, request: BridgeOrder, by_: fees__runtime_Sender)
     UnchangedCumulative(b, after);
     SmallAmountNonnegativeValid(request.amount);
     Grows(b.committed, settlement__money_smallAmount(request.amount));
-    settlement__half_lawHalfValid_ensures(b.income);
     settlement__money_lawAddCommutative_ensures(b.committed, settlement__money_smallAmount(request.amount));
     settlement__money_lawAddMonotone_ensures(settlement__money_smallAmount(request.amount), b.committed);
     WindowAppendsNow(b.bridgeSpends, b.clock, Spend(request.orderId, b.clock, request.amount, false));
@@ -467,10 +462,9 @@ lemma settleOrder_ensures(b: Buyback, receipt: BridgeReceipt, by_: fees__runtime
     var after := settleOrder(b, receipt, by_);
     UnchangedCumulative(b, after);
     SmallAmountNonnegativeValid(b.orderAmount);
-    settlement__half_lawHalfValid_ensures(b.income);
     if !receipt.succeeded {
       Shrinks(b.committed, settlement__money_smallAmount(b.orderAmount));
-      settlement__money_lawNumericOrderTransitive_ensures(after.committed, b.committed, settlement__half_half(b.income).quotient);
+      settlement__money_lawNumericOrderTransitive_ensures(after.committed, b.committed, b.income);
       WindowRelease(b.bridgeSpends, b.order, b.clock);
       DayRelease(b.bridgeNative, b.order, b.clock);
       WindowRelease(b.bridgeNative, b.order, b.clock);
@@ -539,9 +533,8 @@ lemma observeRefund_ensures(b: Buyback, refund: RefundEvidence, by_: fees__runti
     var after := observeRefund(b, refund, by_);
     UnchangedCumulative(b, after);
     SmallAmountNonnegativeValid(b.orderAmount);
-    settlement__half_lawHalfValid_ensures(b.income);
     Shrinks(b.committed, settlement__money_smallAmount(b.orderAmount));
-    settlement__money_lawNumericOrderTransitive_ensures(after.committed, b.committed, settlement__half_half(b.income).quotient);
+    settlement__money_lawNumericOrderTransitive_ensures(after.committed, b.committed, b.income);
     WindowRelease(b.bridgeSpends, b.order, b.clock);
   }
 }
@@ -595,8 +588,7 @@ lemma initialHolds_ensures()
   var z := settlement__money_zero;
   assert b.income == z && b.committed == z;
   assert settlement__money_validAmount(z);
-  settlement__half_lawHalfValid_ensures(z);
-  settlement__money_lawZeroOrder_ensures(settlement__half_half(z).quotient);
+  settlement__money_lawZeroOrder_ensures(z);
   assert alwaysShareBounded(b);
   assert alwaysWindowLimits(b);
 }

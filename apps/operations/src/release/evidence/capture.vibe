@@ -267,6 +267,7 @@ export effect function captureEvidence(input: CaptureInput) {
   const index = artifactAt(artifacts, "index.html")
   const publishedIndex = try productionRootBytes(index)
   if (publishedIndex === undefined) throw refused("the built index could not accept the production analytics beacon")
+  const deploymentArtifacts = artifacts.flatMap((artifact) => artifact.path === ".well-known/agent-skills/index.json" ? [] : [artifact])
   const productionArtifacts = artifacts.flatMap((artifact) => liveDataPath(artifact.path) ? [] : [artifact.path === "index.html" ? { ...artifact, bytes: publishedIndex } : artifact])
   const asset = assetReference.exec(new TextDecoder().decode(index))?.[1]
   if (asset === undefined) throw refused("the built index omitted a hashed /assets reference")
@@ -274,7 +275,7 @@ export effect function captureEvidence(input: CaptureInput) {
   const deployment = try pagesDeployment(input.root, "Production", input.deploymentId, sourceSha)
   const started = try Clock.currentTimeMillis
   const cacheKey = `${sourceSha}-${started}`
-  const remoteArtifacts = [...try servedArtifacts(deployment.origin, artifacts, cacheKey), ...try servedArtifacts(productionOrigin, productionArtifacts, cacheKey)]
+  const remoteArtifacts = [...try servedArtifacts(deployment.origin, deploymentArtifacts, cacheKey), ...try servedArtifacts(productionOrigin, productionArtifacts, cacheKey)]
   const network = try productionNetwork(cacheKey, asset, publishedIndex)
   const skill: Array<{ readonly path: string; readonly bytes: number; readonly sha256: string }> = []
   for (const artifact of artifacts) {

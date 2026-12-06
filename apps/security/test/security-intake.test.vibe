@@ -226,11 +226,13 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const stored = try promise(() => rows(world, "SELECT COUNT(*) AS objects FROM security_intake_reports r JOIN security_submissions s ON s.id=r.submission_id WHERE s.reporter_github_id=?", busy))
     try same({
       eleventh: shown(eleventh),
+      retryAfter: eleventh.retryAfter,
       oversized: shown(oversized),
       busy: try counts(world, busy),
       stored,
     }, {
       eleventh: refusal(429, "intake_rate_limited", "Please wait before requesting more private report work."),
+      retryAfter: 3591,
       oversized: refusal(400, "invalid_request", "Request body must be a JSON object"),
       busy: { admissions: 10, submissions: 0, cases: 0 },
       stored: [{ objects: 0 }],

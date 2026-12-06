@@ -44,6 +44,13 @@ export {
   rpcHostRoutes,
 } from "./rpc.ts";
 export {
+  type PublishedSkillRecord,
+  type SkillRegistryEmulator,
+  type SkillRegistryState,
+  createSkillRegistryEmulator,
+  skillRegistryHosts,
+} from "./skillRegistry.ts";
+export {
   type TangledEmulator,
   type TangledState,
   type TangledTicket,

@@ -25,7 +25,7 @@ import { receiptNotices } from "./notices.vibe"
 
 interface Env {
   readonly SLOP_DB: D1Database
-  readonly PRIVATE_TRACES: R2Bucket
+  readonly SECURITY_REPORTS: R2Bucket
   readonly ADMIN_GITHUB_IDS: string
   readonly PROJECT_MODERATOR_GITHUB_IDS: string
   readonly SLOP_PRIVATE_INTAKE_MODE: string
@@ -152,7 +152,7 @@ export default worker({
     noEdgeCache,
     unconfiguredGitHubApp,
     rolesFrom(env),
-    reportBucket(faultyBucket(env.PRIVATE_TRACES, plan)),
+    reportBucket(faultyBucket(env.SECURITY_REPORTS, plan)),
     intakeSettings({ mode: env.SLOP_PRIVATE_INTAKE_MODE, automatic: false }),
     intakeApp(env),
     reportDepositSettings(env.SECURITY_REPORT_DEPOSIT ?? "off"),

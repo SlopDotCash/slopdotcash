@@ -13,7 +13,7 @@ import { type Entries, ordinaryScope, within } from "../journal/journal.vibe"
 import { type AttestationPlan, type AttestationRequest, type PlanOptions, type Planned, PlanRefused, consentOf, preparePlan } from "../monthlyCommitment/plan.vibe"
 import { type EvmReservation, type JournalContext, type JournalKey, type JournalRun, type SignedPlan, loadJournal, monthConsent, runJournal } from "../monthlyCommitment/store.vibe"
 import { amountOf } from "../monthly/store.vibe"
-import { AttesterConfig, type Deployment, DeploymentRefused, SignerUnavailable, onChain, reviewedDeployment } from "./evm.vibe"
+import { AttemptHeld, AttesterConfig, type Deployment, DeploymentRefused, LimitRefused, SignerUnavailable, onChain, reviewedDeployment } from "./evm.vibe"
 import { DeploymentMismatch, verifyEvmDeployment } from "../vault/evmTotals.vibe"
 import { signedIn } from "../sender.auth.vibe"
 
@@ -404,6 +404,8 @@ export interface PublicationReport {
 function outcomeOf(error: { readonly _tag: string }) {
   if (error._tag === "PublicationSkipped") return "skipped"
   if (error instanceof PlanRefused && Object.hasOwn(refusedFacts, error.code)) return `refused: ${error.code}`
+  if (error instanceof PlanRefused) return `failed: PlanRefused: ${error.code}`
+  if (error instanceof MonthlyRefused || error instanceof DeploymentRefused || error instanceof SignerUnavailable || error instanceof AttemptHeld || error instanceof LimitRefused) return `failed: ${error._tag}: ${error.reason}`
   return `failed: ${error._tag}`
 }
 

@@ -856,6 +856,42 @@ layer(Layer.mergeAll(Layer.provideMerge(Started, Layer.merge(webCrypto, NodeServ
       },
     })
   })
+
+  it.effect('A retained V1 root covering more than the frozen month does not admit the month (spec/settlement/monthlyCommitment.md, "A retained V1 authorization of the same frozen month may win on EVM")', () => effect {
+    const { escrow, reserveVault, legacyVault } = try Bench
+    const period = try monthOpen()
+    const combo = (month: MonthPlan, legacyEntries: ReadonlyArray<MonthlyEntry>) => effect {
+      const tree = try Effect.try(() => sumTree(month.entries))
+      const sequence = decodeUint(try promise(() => escrow.call(month.vault, SOURCE_SEQUENCE_CALL)), U256_MAX)
+      if (sequence === undefined) return try die(new Error("the vault answered a malformed source sequence"))
+      const reservation = { allocationDigest: month.snapshot, allocationRoot: tree.root.hash, wholeGross: tree.root.total, remainingGross: tree.root.total, count: month.entries.length, sourceSequence: sequence }
+      const digest = try Effect.try(() => monthlyReserveDigest({ chainId: escrow.chainId, vault: month.vault }, month.period, reservation))
+      const signatureHex = try signedBy(escrow.roles.authority, digest)
+      const evmReservation = { version: 2, allocationDigest: month.snapshot, allocationRoot: tree.root.hash, wholeGross: tree.root.total.toString(), remainingGross: tree.root.total.toString(), count: month.entries.length, sourceSequence: sequence.toString() }
+      const plan = planOf(month, tree.root.hash, digest, tree.root.total)
+      const legacyRoot = try Effect.try(() => allocationRoot(legacyEntries))
+      const legacyDigest = try Effect.try(() => monthlyDigest({ chainId: escrow.chainId, vault: month.vault }, month.period, legacyRoot))
+      const legacySignatureHex = try signedBy(escrow.roles.authority, legacyDigest)
+      const legacyTotal = legacyEntries.reduce((sum, entry) => sum + entry.gross, 0n)
+      const legacyPlan = planOf({ ...month, entries: legacyEntries }, legacyRoot, legacyDigest, legacyTotal)
+      const deployment = { vault: month.vault, asset: escrow.dollar, identityAuthority: try lower(escrow.roles.authority.address) }
+      try publish(month, { plan: { ...plan, deployment, evmReservation }, signatureHex, legacyAuthorization: { plan: { ...legacyPlan, deployment }, signatureHex: legacySignatureHex } })
+      return try Effect.try(() => commitMonthlyCalldata(month.period, legacyEntries, `0x${legacySignatureHex}` as Hex))
+    }
+    const exact = { projectId: legacyProject, vault: legacyVault, period, snapshot: word(0x5a01n), entries: [{ actor: 301n, gross: 100n, sourceDigest: word(0xc301n) }, { actor: 302n, gross: 200n, sourceDigest: word(0xc302n) }] } satisfies MonthPlan
+    const exactCommit = try combo(exact, exact.entries)
+    try anotherKeeper(legacyVault, [exactCommit])
+    const exactAnswer = monthAnswer(try keeperRun(try operatorConfig(escrow.chain.url, {}, undefined, { projectId: legacyProject, firstPeriod: period })), legacyProject, period)
+    const frozen = [{ actor: 201n, gross: 100n, sourceDigest: word(0xc201n) }, { actor: 202n, gross: 200n, sourceDigest: word(0xc202n) }]
+    const wide = { projectId: reserveProject, vault: reserveVault, period, snapshot: word(0x5a02n), entries: frozen } satisfies MonthPlan
+    const wideCommit = try combo(wide, [...frozen, { actor: 203n, gross: 50n, sourceDigest: word(0xc203n) }])
+    try anotherKeeper(reserveVault, [wideCommit])
+    const wideAnswer = monthAnswer(try keeperRun(try operatorConfig(escrow.chain.url, {}, undefined, { projectId: reserveProject, firstPeriod: period })), reserveProject, period)
+    try same({ exact: exactAnswer, wide: wideAnswer }, {
+      exact: { state: "execution-checked", alreadyCommitted: true, complete: true, error: undefined },
+      wide: { state: "waiting", alreadyCommitted: undefined, complete: "absent", error: "Legacy authorization differs from the frozen monthly allocation" },
+    })
+  })
 })
 
 interface FakeAccount {

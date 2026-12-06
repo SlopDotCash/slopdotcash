@@ -4,13 +4,13 @@ import { type AttributionStatus, type Declaration, type TextSource, status } fro
 import { type ProjectRunReceipt, verifyRunReceipt } from "@repo/contributor/client"
 import { millisOf } from "@repo/platform/clock"
 import type { RegistryManifests } from "@repo/ports/backend"
-import { type Registry, exactIdentifier, registryOf, repositoryIdFromUrl } from "../../client/snapshot/checks.vibe"
+import { type Registry, exactIdentifier, registryOf, repositoryIdFromUrl, uniqueSorted } from "../../client/snapshot/checks.vibe"
 import { leaderboardMethodology } from "../../client/snapshot/methodology.vibe"
-import type { AttributionCoverage, InvalidAttributionMarker, LeaderboardSnapshot, ModelAttribution, PublishedRepository, RegisteredRepository, ScoreOpportunity, ValueAssessmentSupersession } from "../../client/snapshot/schema.vibe"
+import type { AttributionCoverage, InvalidAttributionMarker, LeaderboardSnapshot, ModelAttribution, PublishedRepository, PullRequestOutcome, RegisteredRepository, ScoreOpportunity, ValueAssessmentSupersession } from "../../client/snapshot/schema.vibe"
 import { ruleVersion, schemaVersion, scoreWindowDays } from "../../client/snapshot/schema.vibe"
 import { type HistoricalPin, type HistoricalProject, historicalRepository, validateHistoricalSnapshot } from "../../client/snapshot/validate.vibe"
 import { AssemblyRefused, type Collection, SnapshotAssembly } from "../../collect/run/pipeline.vibe"
-import { type PullRequestEvidence, type PullTextSource, type VerifiedEvidence, maxEvidenceArtifactsPerSnapshot, maxEvidenceSourcesPerSnapshot, pullRequestEvidenceStatus } from "../../collect/evidence/artifacts.vibe"
+import { type PullRequestEvidence, type PullTextSource, type VerifiedEvidence, maxEvidenceArtifactsPerSnapshot, maxEvidenceSourcesPerSnapshot, pullRequestBodySource, pullRequestEvidenceStatus } from "../../collect/evidence/artifacts.vibe"
 import type { PullRequestRecord } from "../../collect/merged/hydrate.vibe"
 import type { Review as WireReview } from "../../collect/merged/wire.vibe"
 import { isNearMaterialTestChange, materialTestStats } from "../../kernels/scoring/legacyV2.ts"
@@ -516,6 +516,76 @@ effect function valueAssessmentSupersessionsOf(
   return rows
 }
 
+effect function pullRequestOutcomeOf(
+  pull: PullRequestRecord | Collection["work"]["outcomes"][number],
+  repository: string,
+  state: "open" | "merged" | "closed",
+  outcomeAt: string | null,
+  context: AttributionContext,
+) {
+  const author = pull.author !== null && !isBot(pull.author) ? pull.author : null
+  if (author === null) {
+    return {
+      id: pull.id,
+      repository,
+      number: pull.number,
+      state,
+      openedAt: pull.createdAt,
+      outcomeAt,
+      actorId: null,
+      models: [],
+      clients: [],
+      signed: false,
+    } satisfies PullRequestOutcome
+  }
+  const assessment = try assessModelAttribution([pullRequestBodySource(pull)], context, { verifyRunReceipts: true })
+  const own = assessment.declarations.filter((declaration) => declaration.actor?.id === author.id)
+  const models = uniqueSorted(exactModelIdentifiers(own))
+  const clients = uniqueSorted(own.flatMap((declaration) => {
+    const client = (declaration.client ?? declaration.run?.client)?.trim()
+    return client !== undefined && client !== "" ? [client] : []
+  }))
+  const signed = own.some((declaration) => declaration.run !== null)
+  return {
+    id: pull.id,
+    repository,
+    number: pull.number,
+    state,
+    openedAt: pull.createdAt,
+    outcomeAt,
+    actorId: author.id,
+    models,
+    clients,
+    signed,
+  } satisfies PullRequestOutcome
+}
+
+effect function pullRequestOutcomesOf(collection: Collection, context: AttributionContext) {
+  const seen = new Set<string>()
+  const rows: PullRequestOutcome[] = []
+  for (const repository of collection.work.collections) {
+    for (const outcome of repository.outcomes) {
+      if (seen.has(outcome.id)) continue
+      seen.add(outcome.id)
+      rows.push(try pullRequestOutcomeOf(outcome, repository.target.id, "merged", outcome.mergedAt, context))
+    }
+    for (const pull of repository.closedUnmerged) {
+      if (seen.has(pull.id)) continue
+      if (pull.closedAt === null) throw new AssemblyRefused({ message: "Closed unmerged review source is outside its census" })
+      seen.add(pull.id)
+      rows.push(try pullRequestOutcomeOf(pull, repository.target.id, "closed", pull.closedAt, context))
+    }
+  }
+  for (const pull of collection.openPullRequests) {
+    if (seen.has(pull.id)) continue
+    seen.add(pull.id)
+    const repository = repositoryIdFromUrl(context.registry, pull.url)
+    if (repository === undefined) throw new AssemblyRefused({ message: `Cannot derive a target repository from URL: ${pull.url}` })
+    rows.push(try pullRequestOutcomeOf(pull, repository, "open", null, context))
+  }
+  return rows.sort((left, right) => compareCodeUnits(left.id, right.id))
+}
+
 export effect function assembleSnapshot(collection: Collection, scope: AssemblyScope) {
   const inputs = try assemblyInputs(collection, scope.mode, scope.history ?? {})
   const scored = try scoreSnapshot(inputs.facts)
@@ -523,6 +593,7 @@ export effect function assembleSnapshot(collection: Collection, scope: AssemblyS
   const assemblyHolds = assemblyHoldsOf(collection.value.attributionHolds, inputs.sources)
   const reviewed = reviewedImplementationUnits(coverage, collection.source.repositories, try reviewedUnitsBySource(inputs.joint, collection.registry))
   const queue = try workQueue(collection, inputs.attribution.context)
+  const pullRequestOutcomes = try pullRequestOutcomesOf(collection, inputs.attribution.context)
   const opportunities = try openPullRequestOpportunities(registryOf(collection.registry), collection.openPullRequests, collection.evidence.artifacts, assemblyHeldIds(collection))
   const retained: RetainedAttributions = { events: new Set((inputs.facts.retainedReviews ?? []).map((event) => event.id)), attributions: collection.acceptedReviewHistory.value.attributions }
   const order = scoringOrder(inputs.facts)
@@ -579,6 +650,7 @@ export effect function assembleSnapshot(collection: Collection, scope: AssemblyS
     invalidAttributionMarkers: current.invalidAttributionMarkers,
     attributionCoverage: current.attributionCoverage,
     workQueue: queue,
+    ...(pullRequestOutcomes.length === 0 ? {} : { pullRequestOutcomes }),
     ...(reviewed.length === 0 ? {} : { reviewedImplementationUnits: reviewed }),
     ...(traceQualifications.length === 0 ? {} : { traceQualifications }),
   } satisfies LeaderboardSnapshot
