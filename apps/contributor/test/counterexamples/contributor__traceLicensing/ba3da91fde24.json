@@ -1,0 +1,26 @@
+{
+  "origin": "review of #4164: recordEarlierSetting (accepted) -> retire (accepted) -> recordEarlierSetting after retirement",
+  "seed": 1,
+  "trace": [
+    [
+      "7000001",
+      {
+        "type": "recordEarlierSetting",
+        "turnedOn": true
+      }
+    ],
+    [
+      "7000001",
+      {
+        "type": "retire"
+      }
+    ],
+    [
+      "7000001",
+      {
+        "type": "recordEarlierSetting",
+        "turnedOn": false
+      }
+    ]
+  ]
+}

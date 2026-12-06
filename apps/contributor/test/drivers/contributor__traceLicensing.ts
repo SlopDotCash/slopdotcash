@@ -118,7 +118,7 @@ const observe = async (): Promise<Licensing> => ({
 });
 
 const recordSetting = async (turnedOn: boolean) => {
-  if (await closed()) return "refused" as const;
+  if (await retired() || await closed()) return "refused" as const;
   if ((await row("SELECT enabled FROM trace_licensing_settings WHERE github_id = ?", account))?.enabled === Number(turnedOn)) {
     reply = "ReplyRecorded";
     return "accepted" as const;
