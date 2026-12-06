@@ -62,17 +62,17 @@ export async function anEvaluationRunNeedsTheProjectsSavedYes(): Promise<void> {
     const receipts = (await import(pathToFileURL(committedSkill(checkout)).href)) as Receipts;
 
     const reads: string[] = [];
-    const answering = (answer: (url: string, init: RequestInit) => Promise<Response>): Fetch => async (input, init = {}) => {
+    const answering = (answer: () => Response): Fetch => (input, init = {}) => {
       const url = input instanceof Request ? input.url : String(input);
       reads.push(`${init.method ?? "GET"} ${url} redirect=${init.redirect}`);
-      return answer(url, init);
+      return Promise.resolve().then(answer);
     };
-    await expect(receipts.evaluationAccepted({ fetchImpl: answering(async () => detail({ id: "slop-test", slopbot: {} })) })).rejects.toThrow("project slop-test has not opted in to evaluation runs; open no pull request for this evaluation run");
-    await expect(receipts.evaluationAccepted({ fetchImpl: answering(async () => detail({ id: "slop-test", slopbot: { evaluationRuns: false } })) })).rejects.toThrow("has not opted in");
-    await expect(receipts.evaluationAccepted({ fetchImpl: answering(async () => detail({ id: "other-project", slopbot: { evaluationRuns: true } })) })).rejects.toThrow("evaluation opt-in read named a different project");
-    await expect(receipts.evaluationAccepted({ fetchImpl: answering(async () => { throw new TypeError("redirect refused"); }) })).rejects.toThrow("evaluation opt-in read request failed");
-    await expect(receipts.evaluationAccepted({ fetchImpl: answering(async () => new Response("{}", { status: 503 })) })).rejects.toThrow("evaluation opt-in read request returned HTTP 503");
-    expect(await receipts.evaluationAccepted({ fetchImpl: answering(async () => detail({ id: "slop-test", slopbot: { evaluationRuns: true } })) })).toEqual({ projectId: "slop-test", revision: 3 });
+    await expect(receipts.evaluationAccepted({ fetchImpl: answering(() => detail({ id: "slop-test", slopbot: {} })) })).rejects.toThrow("project slop-test has not opted in to evaluation runs; open no pull request for this evaluation run");
+    await expect(receipts.evaluationAccepted({ fetchImpl: answering(() => detail({ id: "slop-test", slopbot: { evaluationRuns: false } })) })).rejects.toThrow("has not opted in");
+    await expect(receipts.evaluationAccepted({ fetchImpl: answering(() => detail({ id: "other-project", slopbot: { evaluationRuns: true } })) })).rejects.toThrow("evaluation opt-in read named a different project");
+    await expect(receipts.evaluationAccepted({ fetchImpl: answering(() => { throw new TypeError("redirect refused"); }) })).rejects.toThrow("evaluation opt-in read request failed");
+    await expect(receipts.evaluationAccepted({ fetchImpl: answering(() => new Response("{}", { status: 503 })) })).rejects.toThrow("evaluation opt-in read request returned HTTP 503");
+    expect(await receipts.evaluationAccepted({ fetchImpl: answering(() => detail({ id: "slop-test", slopbot: { evaluationRuns: true } })) })).toEqual({ projectId: "slop-test", revision: 3 });
     expect(new Set(reads)).toEqual(new Set([`GET ${projectAuthority} redirect=error`]));
 
     const fetchImpl: Fetch = async (input, init = {}) => {

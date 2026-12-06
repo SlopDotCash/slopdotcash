@@ -2,12 +2,10 @@
 import { Checkbox, Label } from "@repo/ui";
 
 export type EvaluationRunsProps = {
-  /** The saved setting: only `"true"` checks the box. */
   value: string;
   onChange: (value: "true" | "false") => void;
 };
 
-/** The owner's opt-in to judging evaluation runs, unchecked unless the saved setting is exactly yes. */
 export function EvaluationRuns({ value, onChange }: EvaluationRunsProps) {
   return (
     <div className="flex min-h-11 items-center gap-2.5">
