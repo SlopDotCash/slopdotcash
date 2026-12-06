@@ -248,6 +248,22 @@ the proposal and settles through its existing vault under the
 The commands in the [carried runbook](./october-payout-proposal-import.md)
 refer to the legacy checkout.
 
+#### Eliza owner review delivery
+
+Generate an X25519 identity in a private local directory with
+`age-keygen -o eliza-review.agekey`. Dispatch the
+[Eliza review workflow](../.github/workflows/eliza-october-replay-review.yml)
+on main from the designated owner account. Supply only the public `age1…`
+recipient and the exact source commit, run ID, successful attempt, receipt
+artifact ID, and qualification SHA-256 from the same staged replay.
+
+Download the encrypted review artifact within three days. Use
+`age --decrypt -i eliza-review.agekey -o eliza-october-review.json eliza-october-review.json.age`
+in the private local directory to read the unsigned bundle. Check the
+current Points and registry evidence before using it to review a separate
+correction packet. The publication and October import runners require their
+own exact source-commit evidence.
+
 #### Slop first-import evidence
 
 The reviewed packet binds `slopCut` with the public Points revision count and
