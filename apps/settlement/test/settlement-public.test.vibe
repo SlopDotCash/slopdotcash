@@ -918,14 +918,14 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       reopened,
       afterReopen,
     }, {
-      before: [200, cache, { logins: [] }],
+      before: [200, cache, { members: [] }],
       unsaved: { shown: false },
       refused: [[401, "not_signed_in"], [403, "origin_forbidden"], 400],
       saved: [{ shown: true }, { shown: true }, { shown: true }, { shown: false }, { shown: true }],
-      consented: [200, cache, { logins: ["Ada-L", "cy"] }],
+      consented: [200, cache, { members: [{ actor: "401", login: "Ada-L" }, { actor: "403", login: "cy" }] }],
       read: { shown: true },
-      closed: [200, cache, { logins: ["Ada-L"] }],
-      reopened: [200, cache, { logins: ["Ada-L"] }],
+      closed: [200, cache, { members: [{ actor: "401", login: "Ada-L" }] }],
+      reopened: [200, cache, { members: [{ actor: "401", login: "Ada-L" }] }],
       afterReopen: { shown: false },
     })
   })

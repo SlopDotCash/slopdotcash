@@ -19,11 +19,11 @@ export effect function earningsBoardLogins() {
     FROM earnings_board_names n JOIN points_members m ON m.github_id = n.github_user_id
     WHERE n.shown = 1 AND m.public = 1 AND m.closed_at IS NULL ORDER BY m.login LIMIT ${boardNameBound + 1}`)
   const named = boardNames(
-    found.map((row) => ({ actor: Number(row.github_user_id), shown: true })),
-    found.map((row) => ({ actor: Number(row.github_user_id), login: row.login, publicAccount: row.public === 1, closed: row.closed === 1 })),
+    found.map((row) => ({ actor: row.github_user_id, shown: true })),
+    found.map((row) => ({ actor: row.github_user_id, login: row.login, publicAccount: row.public === 1, closed: row.closed === 1 })),
   )
   if (!named.complete) throw new BoardNamesUnbounded()
-  return { logins: named.logins }
+  return { members: named.members }
 }
 
 export effect function earningsBoardChoice(githubUserId: string) {

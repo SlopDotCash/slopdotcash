@@ -594,7 +594,7 @@ describe("Keep the referral claim surface absent", () => {
   });
 });
 
-const receipt = (project: string, month: string, recipients: ReadonlyArray<readonly [string | null, string]>, total: string) => ({
+const receipt = (project: string, month: string, recipients: ReadonlyArray<readonly [string | null, string, string?]>, total: string) => ({
   anchor: `${project}-${month}`,
   projectId: project,
   project: `Project ${project}`,
@@ -606,7 +606,7 @@ const receipt = (project: string, month: string, recipients: ReadonlyArray<reado
   total,
   fee: "1",
   feeExact: true,
-  recipients: recipients.map(([login, received], index) => ({ login, received, transactions: [{ id: `0x${String(index).repeat(64)}`, url: `https://basescan.org/tx/0x${String(index).repeat(64)}` }] })),
+  recipients: recipients.map(([login, received, githubUserId], index) => ({ login, received, githubUserId, transactions: [{ id: `0x${String(index).repeat(64)}`, url: `https://basescan.org/tx/0x${String(index).repeat(64)}` }] })),
   own: null,
   privateRecords: false,
   reserved: null,
@@ -623,8 +623,8 @@ const boardRecord = {
   receipts: {
     builtAt: "2026-12-01T12:00:00.000Z",
     items: [
-      receipt("charter", "2026-11", [[users.ada.login, "1,200.50"], [users.lin.login, "300"]], "1,500.50"),
-      receipt("ledger", "2026-11", [[users.ada.login.toUpperCase(), "99.50"], [null, "0.50"]], "100"),
+      receipt("charter", "2026-11", [[users.ada.login, "1,200.50", "9999"], [users.lin.login, "300", String(users.lin.id)]], "1,500.50"),
+      receipt("ledger", "2026-11", [["ada-prior-login", "99.50", String(users.ada.id)], [users.ada.login, "0.50"]], "100"),
     ],
   },
 };
@@ -641,9 +641,9 @@ describe("See what members earned each month", () => {
     await site.open("/earnings-board");
     await shown(named("heading", "Earnings board", { level: 1 })).toMatchObject({ visible: true });
     await shown({ text: "1,600.50", exact: true }).toMatchObject({ visible: true });
-    await shown({ text: "3", exact: true }).toMatchObject({ visible: true });
-    await shown(notNamed).toMatchObject({ count: 3 });
-    await shown({ text: "1,300 USDC", within: members }).toMatchObject({ visible: true });
+    await shown({ text: "4", exact: true }).toMatchObject({ visible: true });
+    await shown(notNamed).toMatchObject({ count: 4 });
+    await shown({ text: "1,200.50 USDC", within: members }).toMatchObject({ visible: true });
     await shown({ text: "1,500.50 USDC", within: projects }).toMatchObject({ visible: true });
     await accessible();
 
@@ -652,13 +652,14 @@ describe("See what members earned each month", () => {
     await shown(named("button", "Hide my name")).toMatchObject({ visible: true });
     await site.open("/earnings-board");
     await shown(adaLink).toMatchObject({ visible: true });
-    await shown(notNamed).toMatchObject({ count: 2 });
+    await shown(notNamed).toMatchObject({ count: 3 });
+    await shown({ text: "99.50 USDC", within: members }).toMatchObject({ visible: true });
 
     await site.open("/account#earnings-board");
     await site.click(named("button", "Hide my name"));
     await shown(named("button", "Show my name")).toMatchObject({ visible: true });
     await site.open("/earnings-board");
-    await shown(notNamed).toMatchObject({ count: 3 });
+    await shown(notNamed).toMatchObject({ count: 4 });
     await shown(adaLink).toMatchObject({ count: 0 });
   });
 });

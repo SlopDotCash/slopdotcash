@@ -14099,7 +14099,7 @@
     },
     {
       "path": "spec/frontend/recordPages.md",
-      "sha256": "ac669d44a5fdf3fd787ab3bb0f9b030da5d8f0d7c69ff9999a5ca399d8100401",
+      "sha256": "eaaef04eb14897a6332d9733347cef28fbfa9bf33b0887702e81d4a092f256a6",
       "module": "frontend__recordPages",
       "stories": [
         {
@@ -14232,7 +14232,7 @@
         },
         {
           "heading": "Story: See what members earned each month / Each month lists every member and every project with what they were paid",
-          "line": 294,
+          "line": 296,
           "definitions": [
             "BoardProject",
             "BoardMonth",
@@ -32476,7 +32476,7 @@
     },
     {
       "path": "spec/settlement/publicRecords.md",
-      "sha256": "cb32fa14c324d6d8c46ac2398cca7ee925e439e1d646eb5844aaf6cf78c74136",
+      "sha256": "935f9890e11fc7a586f509a5e2522dfaa08c05246f566d1f1dfe5974c5cf5ae1",
       "module": "settlement__publicRecords",
       "stories": [
         {
@@ -32552,6 +32552,7 @@
           "definitions": [
             "BoardNameChoice",
             "BoardCandidate",
+            "BoardIdentity",
             "BoardNames",
             "boardNameBound",
             "boardNameShown",

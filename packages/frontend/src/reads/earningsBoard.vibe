@@ -22,13 +22,14 @@ function centsOf(text: string): number | undefined {
   return Number.isSafeInteger(cents) ? cents : undefined
 }
 
-function boardReceipt(receipt: Receipt): BoardReceipt | undefined {
+function boardReceipt(receipt: Receipt, consent: ReadonlyMap<string, string>): BoardReceipt | undefined {
   const totalCents = centsOf(receipt.total)
-  const recipients = receipt.recipients.map((recipient, index) => ({
-    key: recipient.login === null ? `unnamed:${receipt.anchor}:${index}` : recipient.login.toLowerCase(),
-    login: recipient.login ?? "",
-    cents: centsOf(recipient.received),
-  }))
+  const recipients = receipt.recipients.map((recipient, index) => {
+    const actor = recipient.githubUserId
+    const key = actor !== undefined ? `github:${actor}` : recipient.login === null
+      ? `unnamed:${receipt.anchor}:${index}` : `legacy:${recipient.login.toLowerCase()}`
+    return { key, login: consent.get(key) ?? "", cents: centsOf(recipient.received) }
+  })
   if (totalCents === undefined) return undefined
   const counted = recipients.flatMap((recipient) => recipient.cents === undefined ? [] : [{ ...recipient, cents: recipient.cents }])
   if (counted.length !== recipients.length) return undefined
@@ -40,10 +41,11 @@ export effect function loadEarningsBoard() {
   const names = call(earningsBoardNames, {}, { limitBytes: namesLimitBytes }) catch effect () => {
     throw new Unreadable({ message: "The list of named members could not be read." })
   }
-  const published = (record.receipts?.items ?? []).map(boardReceipt)
+  const consent = new Map(names.members.map((member) => [`github:${member.actor}`, member.login]))
+  const published = (record.receipts?.items ?? []).map((receipt) => boardReceipt(receipt, consent))
   const receipts = published.flatMap((receipt) => receipt === undefined ? [] : [receipt])
   if (receipts.length !== published.length) throw new Unreadable({ message: "A receipt amount is not in the expected form." })
-  const named = [...new Set(names.logins.map((login) => login.toLowerCase()))]
+  const named = [...consent.keys()]
   const months = boardMonths(receipts).sort().reverse()
   return { builtAt: record.receipts?.builtAt ?? record.builtAt, months: months.map((month) => boardMonth(receipts, month, named)) } satisfies EarningsBoard
 }

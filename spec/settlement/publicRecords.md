@@ -152,25 +152,26 @@ A member with no saved choice is not named. Only the member's own GitHub
 session reads or saves the choice; a wallet session, another member and an
 administrator cannot. Saving replaces the member's earlier choice, and closing
 the account saves no in the same write, so reopening it names no one again
-until the member says yes. The public list of named members holds the login of
+until the member says yes. The public list holds the immutable GitHub account ID and current login of
 each named member and nobody else, at most 10,000 of them; a larger list fails
 the read rather than naming some.
 
 ```quint
-type BoardNameChoice = { actor: int, shown: bool }
-type BoardCandidate = { actor: int, login: str, publicAccount: bool, closed: bool }
-type BoardNames = { complete: bool, logins: List[str] }
+type BoardNameChoice = { actor: str, shown: bool }
+type BoardCandidate = { actor: str, login: str, publicAccount: bool, closed: bool }
+type BoardIdentity = { actor: str, login: str }
+type BoardNames = { complete: bool, members: List[BoardIdentity] }
 pure val boardNameBound = 10000
 pure def boardNameShown(choices: List[BoardNameChoice], m: BoardCandidate): bool =
   m.publicAccount and not(m.closed) and choices.some(c => c.actor == m.actor and c.shown)
 pure def boardNames(choices: List[BoardNameChoice], members: List[BoardCandidate]): BoardNames =
   val named = members.select(m => boardNameShown(choices, m))
-  if (named.length() <= boardNameBound) { complete: true, logins: named.listMap(m => m.login) }
-  else { complete: false, logins: List() }
+  if (named.length() <= boardNameBound) { complete: true, members: named.listMap(m => { actor: m.actor, login: m.login }) }
+  else { complete: false, members: List() }
 pure def lawNoSavedChoiceNamesNobody(m: BoardCandidate): bool = not(boardNameShown(List(), m))
 pure def lawOnlyOpenPublicMembersAreNamed(choices: List[BoardNameChoice], m: BoardCandidate): bool =
   boardNameShown(choices, m) implies (m.publicAccount and not(m.closed))
-pure val mValues = Set({ actor: 3, login: "ada", publicAccount: true, closed: false },
-  { actor: 3, login: "ada", publicAccount: true, closed: true }, { actor: 4, login: "bo", publicAccount: false, closed: false })
-pure val choicesValues = Set(List(), List({ actor: 3, shown: true }), List({ actor: 3, shown: false }, { actor: 4, shown: true }))
+pure val mValues = Set({ actor: "3", login: "ada", publicAccount: true, closed: false },
+  { actor: "3", login: "ada", publicAccount: true, closed: true }, { actor: "4", login: "bo", publicAccount: false, closed: false })
+pure val choicesValues = Set(List(), List({ actor: "3", shown: true }), List({ actor: "3", shown: false }, { actor: "4", shown: true }))
 ```

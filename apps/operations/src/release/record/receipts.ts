@@ -1,4 +1,4 @@
-// spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"
+// spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"; spec/frontend/recordPages.md, "A member's row shows their name only when they chose to be named, and every other row is unnamed and still counted"
 import type { JsonFetcher } from "./agg.ts";
 
 export const PAY_API = "https://slop.cash/api/v1/payments";
@@ -216,6 +216,7 @@ export interface ReceiptItem {
   readonly fee: string;
   readonly feeExact: boolean;
   readonly recipients: ReadonlyArray<{
+    readonly githubUserId?: string;
     readonly login: string | null;
     readonly received: string;
     readonly transactions: ReadonlyArray<{ readonly id: string; readonly url: string }>;
@@ -342,7 +343,7 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
       entry.minor += p.net;
       if (!entry.txs.includes(p.tx)) entry.txs.push(p.tx);
     }
-    const people = [...byActor.values()].sort((a, b) =>
+    const people = [...byActor].map(([actor, recipient]) => ({ actor, ...recipient })).sort((a, b) =>
       a.minor > b.minor ? -1 : a.minor < b.minor ? 1 : String(a.login).localeCompare(String(b.login)),
     );
     const totalMinor = finalPayments.reduce((sum, p) => sum + p.net, 0n);
@@ -379,6 +380,7 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
       fee: amount(feeMinor, decimals),
       feeExact,
       recipients: people.map((r) => ({
+        ...(r.login === null ? {} : { githubUserId: r.actor }),
         login: r.login,
         received: amount(r.minor, decimals),
         transactions: r.txs.map((t) => ({ id: t, url: net.tx + t })),

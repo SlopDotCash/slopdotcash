@@ -271,9 +271,11 @@ pure def boardMonths(published: List[BoardReceipt]): List[str] = published.foldl
 
 ### A member's row shows their name only when they chose to be named, and every other row is unnamed and still counted
 
-A recipient is keyed by their login, or, when the receipt names no account,
-by a key of their own that no login can match. Their row adds what they
-received in every receipt of the month, per asset.
+A recipient is keyed by their immutable GitHub account ID when the receipt
+publishes it. Older rows can use their recorded login to group amounts, but
+only the immutable account ID matches consent. Rows without either identifier
+have their own key. A named row uses the account's current login. Each row
+adds what it received in every receipt of the month, per asset.
 
 ```quint
 type BoardMember = { key: str, name: str, amounts: List[BoardAmount] }
