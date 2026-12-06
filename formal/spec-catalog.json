@@ -18153,7 +18153,7 @@
     },
     {
       "path": "spec/operations/slopbotQuotaWitness.md",
-      "sha256": "1408e0a66701add93824f2ef6c0529fe775fc6062d1591eac63b3892558b0816",
+      "sha256": "f32d58ffacf4d4df55046f82e131853ec93e6bca14fa7e1541724015a12da567",
       "module": "operations__slopbotQuotaWitness",
       "stories": [
         {
@@ -28896,7 +28896,7 @@
     },
     {
       "path": "spec/settlement/keeperDiagnostics.md",
-      "sha256": "593cc7188102170296e959a73f9fc2c9c4a3babf3d79c7f2080d6501fe2a6563",
+      "sha256": "489c2cc0e54fed092e339ce8f9ced7592949294f0502cddd823758e04cd16e79",
       "module": "settlement__keeperDiagnostics",
       "stories": [
         {
@@ -28926,8 +28926,19 @@
           ]
         },
         {
-          "heading": "Story: Identify an unavailable stage without disclosing private data / Failed results aggregate into positive counts with no output for healthy work",
+          "heading": "Story: Identify an unavailable stage without disclosing private data / A failed EVM receipt read emits only an allowed method and status",
           "line": 54,
+          "definitions": [
+            "ReceiptTransportObservation",
+            "receiptTransportMethods",
+            "failedHttpStatus",
+            "receiptTransportObservation",
+            "lawReceiptTransportObservationIsBounded"
+          ]
+        },
+        {
+          "heading": "Story: Identify an unavailable stage without disclosing private data / Failed results aggregate into positive counts with no output for healthy work",
+          "line": 78,
           "definitions": [
             "Group",
             "DiagnosticSummary",
@@ -28950,7 +28961,7 @@
         },
         {
           "heading": "Story: Identify an unavailable stage without disclosing private data / An invocation exception reports only a fixed failure response",
-          "line": 105,
+          "line": 129,
           "definitions": [
             "KeeperResponseStatus",
             "invocationStatus",
@@ -28962,15 +28973,15 @@
       "references": [
         {
           "target": "./keeperLifecycle.md#core-completion-and-per-request-result-delivery-have-independent-lifetimes",
-          "line": 111
+          "line": 135
         },
         {
           "target": "./keeperLifecycle.md#restart-abandons-only-ephemeral-work-and-unresolved-callers-from-that-instance",
-          "line": 113
+          "line": 137
         },
         {
           "target": "./keeperLifecycle.md#public-and-wrong-internal-routes-cannot-start-work",
-          "line": 115
+          "line": 139
         }
       ]
     },

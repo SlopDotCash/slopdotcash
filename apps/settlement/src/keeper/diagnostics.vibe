@@ -1,5 +1,7 @@
 // spec/settlement/keeperDiagnostics.md, "A failure projects to fixed operation, state, stage and cause labels"; spec/settlement/keeperDiagnostics.md, "Failed results aggregate into positive counts with no output for healthy work"; spec/settlement/keeperDiagnostics.md, "An invocation exception reports only a fixed failure response"
-import { type ClassifiedError, type DiagnosticCause, type DiagnosticOperation, type DiagnosticResult, type DiagnosticState, type KeeperStage, invocationStatus, summarize } from "../../gen/settlement__keeperDiagnostics.effect.vibe"
+// spec/settlement/keeperDiagnostics.md, "A failed EVM receipt read emits only an allowed method and status"
+import { RpcUnavailable } from "@repo/platform/chain/rpc"
+import { type ClassifiedError, type DiagnosticCause, type DiagnosticOperation, type DiagnosticResult, type DiagnosticState, type KeeperStage, invocationStatus, receiptTransportObservation, summarize } from "../../gen/settlement__keeperDiagnostics.effect.vibe"
 
 export const STAGE_LABELS = ["preflight", "authority-read", "signer-role", "gas-reconcile", "payment-scan", "payment-evidence", "payment-index", "monthly-state", "award-state", "other"] as const
 export const CAUSE_LABELS = ["rpc-unavailable", "rpc-error", "other"] as const
@@ -47,6 +49,17 @@ export function classifyFailure(error: unknown): ClassifiedError {
   if (tag === "RpcUnavailable") return "EvmUnavailable"
   if (tag === "RpcRefused" || tag === "RpcMalformed") return "EvmFailure"
   return "UnrecognizedError"
+}
+
+export effect function logReceiptTransportFailure(error: unknown) {
+  if (!(error instanceof RpcUnavailable)) return
+  const status = error.httpStatus ?? 0
+  const [observation] = receiptTransportObservation(error.method, Number.isSafeInteger(status) ? status : 0)
+  if (observation === undefined) return
+  const failure = observation.status === 0 ? { kind: "transport" } : { kind: "http", status: observation.status }
+  provide Logger.LogToStderr = true {
+    try Effect.logWarning("operator_keeper_payment_evidence_rpc_unavailable", { schemaVersion: 1, method: observation.method, failure })
+  }
 }
 
 export function stageLabel(stage: KeeperStage): StageLabel {
