@@ -111,13 +111,15 @@ it.effect('A maintainer claim counts only from a trusted association or a claim 
   const lapsed = issue(["help wanted"], [claimComment("C2", "CLAIMING: taking this", "OWNER", 8 * day)])
   const outsider = issue(["help wanted"], [claimComment("C3", "CLAIMING: taking this", "CONTRIBUTOR", day)])
   const fenced = issue(["help wanted"], [claimComment("C4", "```\nCLAIMING: quoted\n```", "OWNER", day)])
+  const hidden = issue(["help wanted"], [claimComment("C6", "<!--\nCLAIMING: hidden\n-->", "OWNER", day)])
   const labelled = issue(["Help Wanted", " In Progress "], [])
   const epic = issue(["help wanted", "security-review"], [], "[Epic] Rework the census")
   const assigned = { ...issue(["help wanted"], [claimComment("C5", "CLAIMING: taking this", "OWNER", day)]), assignees: [contributor] }
-  const decisions = [fresh, lapsed, outsider, fenced, labelled, epic, assigned].map((item) => decide(censusItem(item, now)))
+  const decisions = [fresh, lapsed, outsider, fenced, hidden, labelled, epic, assigned].map((item) => decide(censusItem(item, now)))
   try Effect.try(() => assert.deepStrictEqual({ decisions, fresh: claimDecision(fresh, now), labelled: claimDecision(labelled, now), assigned: claimDecision(assigned, now) }, {
     decisions: [
       { status: "Excluded", reasons: ["Claimed"] },
+      { status: "Candidate", reasons: [] },
       { status: "Candidate", reasons: [] },
       { status: "Candidate", reasons: [] },
       { status: "Candidate", reasons: [] },
