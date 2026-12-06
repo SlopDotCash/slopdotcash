@@ -1,7 +1,8 @@
-# SLOP purchase pool and burn on Robinhood Chain
+# SLOP purchase pool and contributor share on Robinhood Chain
 
 PRD section 6 BUY-01 through BUY-07 and section 11 govern purchases and
-burns. The pinned implementation is the Robinhood Chain run of
+burns; the repository owner's request of 6 December 2026 ends new burns and
+keeps the burn share for contributors. The pinned implementation is the Robinhood Chain run of
 `workers/fee-converter/buyback.ts` (`arrivedCredit`, the buyback and burn
 legs) and migration `0121_fee_buyback.sql`. There is one pool for the whole
 buyback: every [bridge leg](./buyback.md) delivers into it, and the buyback
@@ -274,23 +275,38 @@ pure def sometimesPurchased(p: Pool): bool = M::positiveAmount(p.purchased)
 pure def sometimesPurchaseFailed(p: Pool): bool = p.purchase.phase == B::Failed
 ```
 
-## Story: Burn a quarter of everything acquired, once
+## Story: Keep a quarter of everything acquired for contributors
 
-### A quarter of all acquired SLOP is burned, the treasury holds the rest as SLOP, and a failed burn retries the same share
+### A quarter of all acquired SLOP is the contributor share, the treasury holds the rest, and no burn is signed from the owner's distribution decision
 
 Under the owner decision of 5 December 2026, 100% of verified fee income buys
-SLOP, 25% (a quarter) of all acquired SLOP is burned, and the treasury holds
-the remaining 75% as SLOP. A fee received in SLOP on Robinhood Chain needs no
-purchase: all of it counts as acquired. A burn sends exactly a quarter of
-everything acquired, rounded down (two exact halvings), less every burn
-already committed, to the canonical dead address. The remaining three
-quarters (`treasuryHeld`, acquired less the quarter burn share) stays held by
-the treasury as SLOP and is never burned. A paused token, a value below 5
-USDG or below ten times the gas cost waits as pending; a value beyond safe
-integer accounting is skipped; a dry run records the burn as quoted. One burn
-is open at a time. A finalized burn adds its exact quantity to the burned
-total; a failed burn releases its commitment so the same share is burned
-again. Total supply is not modeled as decreasing.
+SLOP, and the treasury holds 75% of all acquired SLOP. A fee received in SLOP
+on Robinhood Chain needs no purchase: all of it counts as acquired. The other
+25% (a quarter, rounded down by two exact halvings) was burned until the
+repository owner's request of 6 December 2026 replaced burning with
+distribution. From `burnsEnd`, 6 December 2026 00:00 UTC on the trusted
+Worker clock, the fee wallet signs no burn and decides no burn: the quarter
+stays in the fee wallet as the contributor share that [monthly distribution
+filings](./buybackDistribution.md) draw on. `contributorShare` is the quarter
+less every burn committed. No transfer of it exists yet: funding a
+distributor contract and posting roots is a later reviewed change that needs
+a deployed contract and an owner-approved signer power, and that change
+subtracts what it distributes. This change removes a signing action and adds
+none.
+
+Before `burnsEnd`, a burn sent exactly the quarter less every burn already
+committed to the canonical dead address. A paused token, a value below 5
+USDG or below ten times the gas cost waited as pending; a value beyond safe
+integer accounting was skipped; a dry run recorded the burn as quoted. One
+burn was open at a time. A burn journaled before `burnsEnd` still replays as
+a burn to the dead address, and one still open settles from its finalized
+receipt: a finalized burn adds its exact quantity to the burned total, which
+never decreases, and a failed burn releases its commitment; from `burnsEnd`
+what it released stays in the contributor share and is never burned again.
+The fee-wallet signer refuses a new burn intent; a burn signed before
+`burnsEnd` keeps only its same-nonce fee replacement, with unchanged content,
+so that it lands or fails. The remaining three quarters (`treasuryHeld`) is
+never burned or distributed. Total supply is not modeled as decreasing.
 
 ```quint
 type BurnRequest = { tx: int, quantity: M::Amount, value: int, gasValue: int, destination: str, tokenPaused: bool }
@@ -301,7 +317,9 @@ pure def receiveSlopFee(p: Pool, fee: SlopFee, by: R::Sender): Pool =
   { ...p, localSlopIncome: total, localSlopCommitted: total, slopReceipts: p.slopReceipts.append(fee.receipt) }
 pure def quarter(total: M::Amount): M::Amount = H::half(H::half(total).quotient).quotient
 pure def treasuryHeld(p: Pool): M::Amount = M::subtractAmounts(acquired(p), quarter(acquired(p)))
+pure val burnsEnd = 1796515200000
 pure def burnDue(p: Pool): M::Amount = M::subtractAmounts(quarter(acquired(p)), p.burnCommitted)
+pure def contributorShare(p: Pool): M::Amount = burnDue(p)
 pure def burnDecision(p: Pool, request: BurnRequest): PoolDecision =
   val base = { leg: BurnLeg, state: Pending, reason: NoReason, value: request.value, live: p.runtime.buybackMode == R::Live, at: p.clock }
   if (request.tokenPaused) { ...base, reason: TokenPaused }
@@ -310,13 +328,15 @@ pure def burnDecision(p: Pool, request: BurnRequest): PoolDecision =
   else if (request.value > maximumSafeValue) { ...base, state: Skipped, reason: UnsafeValue }
   else { ...base, state: Quoted }
 pure def canDecideBurn(p: Pool, burnRequest: BurnRequest, by: R::Sender): bool =
-  by == R::Worker and p.runNumber > 0 and p.runtime.buybackMode != R::Off and not(B::openSend(p.burn)) and burnRequest.value >= 0 and burnRequest.gasValue >= 0
+  by == R::Worker and p.clock < burnsEnd and p.runNumber > 0 and p.runtime.buybackMode != R::Off and not(B::openSend(p.burn))
+    and burnRequest.value >= 0 and burnRequest.gasValue >= 0
     and M::validAmount(burnRequest.quantity) and M::positiveAmount(burnRequest.quantity)
     and M::compareAmounts(p.burnCommitted, quarter(acquired(p))) <= 0 and M::equalAmounts(burnRequest.quantity, burnDue(p))
     and (burnDecision(p, burnRequest).state != Quoted or p.runtime.buybackMode == R::DryRun)
 pure def decideBurn(p: Pool, burnRequest: BurnRequest, by: R::Sender): Pool = note(burnDecision(p, burnRequest), p)
 pure def canBurn(p: Pool, burnRequest: BurnRequest, by: R::Sender): bool =
-  by == R::Worker and signs(p) and p.runNumber > 0 and not(B::openSend(p.burn)) and burnRequest.tx > 0 and not(p.txs.includes(burnRequest.tx))
+  by == R::Worker and p.clock < burnsEnd and signs(p) and p.runNumber > 0 and not(B::openSend(p.burn)) and burnRequest.tx > 0
+    and not(p.txs.includes(burnRequest.tx))
     and M::validAmount(burnRequest.quantity) and M::positiveAmount(burnRequest.quantity)
     and M::compareAmounts(p.burnCommitted, quarter(acquired(p))) <= 0
     and M::equalAmounts(burnRequest.quantity, burnDue(p)) and burnDecision(p, burnRequest).state == Quoted
@@ -333,15 +353,18 @@ pure def settleBurn(p: Pool, receipt: SendReceipt, by: R::Sender): Pool =
 pure def sometimesBurned(p: Pool): bool = p.burn.phase == B::Finalized and M::positiveAmount(p.burned)
 pure def sometimesBurnRetried(p: Pool): bool = p.burn.phase == B::Failed and M::positiveAmount(acquired(p))
 pure def sometimesBurnPending(p: Pool): bool = p.decisions.some(d => d.leg == BurnLeg and d.state == Pending)
+pure def sometimesContributorShareKept(p: Pool): bool = p.clock >= burnsEnd and M::positiveAmount(contributorShare(p))
+    and not(B::openSend(p.burn))
 ```
 
 ## Story: Keep the pool's totals within their shares
 
-### One run cap, one rolling cap and one burn share bound the whole pool
+### One run cap, one rolling cap and one contributor share bound the whole pool
 
 The value caps count the USDG value of every purchase, whatever asset it
 spends, so all assets share them. Cumulative burns never exceed a quarter
-(25%) of all acquired SLOP, and the quarter burn share plus the 75%
+(25%) of all acquired SLOP, so the contributor share (the quarter less every
+burn committed) is never negative, and the quarter plus the 75%
 treasury-held SLOP remainder (`treasuryHeld`) always reconstruct total
 acquired SLOP.
 
@@ -377,7 +400,7 @@ pure def stepRetained(before: Pool, after: Pool): bool = before.arrivals.every(a
 These sets bound simulation only.
 
 ```quint
-pure val nowValues = Set(B::buybackStart + 1, B::buybackStart + 3600001, B::buybackStart + 86400001)
+pure val nowValues = Set(B::buybackStart + 1, B::buybackStart + 3600001, B::buybackStart + 86400001, burnsEnd)
 pure val arrivalValues = Set({ network: R::Base, order: 1, takeAmount: 495000000, height: 2 },
   { network: R::Solana, order: 1, takeAmount: 495000000, height: 2 }, { network: R::Robinhood, order: 2, takeAmount: 495000000, height: 2 })
 pure val robinhoodFeeValues = Set({ receipt: 1, asset: 1, amount: 100000000, chainTime: B::buybackStart },
@@ -431,6 +454,10 @@ pure val eval_witness_sometimesBurnPending = (
   ("beginRun", R::Worker),
   ("receiveSlopFee", { receipt: 5, quantity: List(4), chainTime: B::buybackStart }, R::Worker),
   ("decideBurn", { tx: 25, quantity: List(1), value: 4000000, gasValue: 1000, destination: B::deadAddress, tokenPaused: false }, R::Worker)
+)
+pure val eval_witness_sometimesContributorShareKept = (
+  ("advanceClock", burnsEnd, R::Worker),
+  ("receiveSlopFee", { receipt: 5, quantity: List(4), chainTime: B::buybackStart }, R::Worker)
 )
 pure val eval_witness_sometimesBurnRetried = (
   ("setReleaseVariable", true, R::Owner),

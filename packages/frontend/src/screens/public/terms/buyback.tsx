@@ -10,8 +10,10 @@ export const buyback: TermsPage = {
       <h2>What it is</h2>
       <p>
         Since 5 December 2026, all verified fee income is allocated to SLOP on
-        Robinhood Chain. The buyback runs automatically. A quarter of the SLOP
-        acquired is burned, and the treasury keeps the other three quarters.
+        Robinhood Chain. The buyback runs automatically. The treasury keeps
+        three quarters of the SLOP acquired. From 6 December 2026 the other
+        quarter is set aside in the fee wallet for contributors instead of
+        being burned; paying it out is not live yet.
       </p>
 
       <h2>Where the money comes from</h2>
@@ -42,8 +44,8 @@ export const buyback: TermsPage = {
           KyberSwap. Fees received in SLOP count directly.
         </li>
         <li>
-          A quarter of the SLOP acquired goes to the burn address below.
-          The other three quarters stay in the Robinhood Chain fee wallet.
+          All SLOP acquired stays in the Robinhood Chain fee wallet. Until
+          6 December 2026 a quarter of it went to the burn address below.
         </li>
         <li>
           Every amount is worked out from a running total of what has come in
@@ -60,7 +62,7 @@ export const buyback: TermsPage = {
       <ul>
         <li>
           A transfer to Robinhood Chain starts at 25 USDC. A purchase starts at
-          22.5 USDG. A burn starts at 5 USDG worth of SLOP.
+          22.5 USDG.
         </li>
         <li>At most 1,000 USDG of purchases per run and 5,000 per day.</li>
         <li>
@@ -124,8 +126,8 @@ export const buyback: TermsPage = {
           the limits above.
         </li>
         <li>
-          The token's owner can pause the token. A pause stops purchases and
-          burns until it ends.
+          The token's owner can pause the token. A pause stops purchases
+          until it ends.
         </li>
         <li>
           The three quarters of acquired SLOP reserved for the treasury stay
