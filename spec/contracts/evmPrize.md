@@ -43,7 +43,8 @@ type Award = { source: int, actor: int, gross: int, fee: int, committedAt: int, 
 type Binding = { actor: int, version: int, activatesAt: int, cancelled: bool, prior: int, paidVersion: int,
   cancels: int }
 type Chunk = { index: int, entries: List[Entry], committed: bool }
-type SplitState = { round: int, chunks: List[Chunk], total: int, proposedAt: int, objected: bool, committed: bool }
+type SplitState = { round: int, chunks: List[Chunk], total: int, proposedAt: int, objected: bool, committed: bool,
+  voided: bool }
 type PrizeKey = { owner: str, id: int }
 type Prize = { now: int, deployed: bool, registrar: str, identity: str, pendingIdentity: str, identityEffectiveAt: int,
   splitSigner: str, pendingSplitSigner: str, splitSignerEffectiveAt: int, frozen: bool,
@@ -67,7 +68,8 @@ pure val maxChunkEntries = 50
 pure val maxChunks = 10
 pure val maxCancels = 3
 pure val never = 9007199254740991
-pure val noSplit: SplitState = { round: 0, chunks: List(), total: 0, proposedAt: 0, objected: false, committed: false }
+pure val noSplit: SplitState = { round: 0, chunks: List(), total: 0, proposedAt: 0, objected: false, committed: false,
+  voided: false }
 pure val initial: Prize = { now: 1, deployed: false, registrar: "", identity: "", pendingIdentity: "",
   identityEffectiveAt: 0, splitSigner: "", pendingSplitSigner: "", splitSignerEffectiveAt: 0, frozen: false,
   feeRecipient: "", bindingDelay: 0, allowedTokens: Set(), prizeIds: List(), prizeId: 0,
@@ -185,7 +187,10 @@ pure def sometimesSplitSignerRotated(p: Prize): bool = p.deployed and p.splitSig
 ### The registrar freezes bindings, splits, picks and payments in every vault at once, and lifts the freeze only with no rotation pending
 
 `freeze` stops `bindDestination`, `proposeSplit`, `commitSplitChunk`,
-`commitPicks` and `pay`; deposits, objections, binding cancellations,
+`commitPicks` and `pay`; while frozen the registrar may void a pending split
+none of whose chunks is committed, so a split a stolen signer proposed can be
+replaced by a new round once the signer is rotated and the factory unfrozen
+(rule below); deposits, objections, binding cancellations,
 withdrawals, reclaims and fee claims still work. Every vault's payout
 deadline and backstop keep running while frozen, so a long freeze lets a
 sponsor withdraw a split pot at its backstop and reclaim awards unpaid for a
@@ -320,7 +325,7 @@ round. Every award has a positive actor, gross and source; sources rise
 strictly across the whole split, so none repeats, and none was used before;
 the total fits the free balance. A proposal that could not commit is
 refused up front. A new round is accepted only when none exists or the last
-one was objected. No proposal is accepted in the last 72 hours before the
+one was objected or voided. No proposal is accepted in the last 72 hours before the
 backstop, so every accepted proposal can be committed before it.
 
 ```quint
@@ -334,19 +339,23 @@ pure def validSplit(p: Prize, chunks: List[List[Entry]]): bool =
     and risingSources(allEntries(chunks)) and totalOf(allEntries(chunks)) <= p.free
 pure def indexed(chunks: List[List[Entry]]): List[Chunk] =
   chunks.foldl(List(), (acc, c) => acc.append({ index: acc.length(), entries: c, committed: false }))
+pure def committedChunks(p: Prize): int = p.split.chunks.select(c => c.committed).length()
 pure def remaining(p: Prize): List[Entry] =
   p.split.chunks.foldl(List(), (acc, c) => if (c.committed) acc else acc.concat(c.entries))
-pure def splitPending(p: Prize): bool = p.split.round > 0 and not(p.split.objected) and not(p.split.committed)
+pure def splitPending(p: Prize): bool =
+  p.split.round > 0 and not(p.split.objected) and not(p.split.committed) and not(p.split.voided)
 pure def canProposeSplit(p: Prize, chunks: List[List[Entry]], attested: bool): bool =
   p.created and p.rule == Split and not(p.frozen) and p.now >= p.windowEnd and p.now < p.windowEnd + backstop - splitReview
-    and validSplit(p, chunks) and (p.split.round == 0 or (p.split.objected and not(p.split.committed))) and attested
+    and validSplit(p, chunks)
+    and (p.split.round == 0 or ((p.split.objected or p.split.voided) and not(p.split.committed))) and attested
 pure def proposeSplit(p: Prize, chunks: List[List[Entry]], attested: bool): Prize =
   { ...p, split: { round: p.split.round + 1, chunks: indexed(chunks), total: totalOf(allEntries(chunks)), proposedAt: p.now,
-    objected: false, committed: false } }
+    objected: false, committed: false, voided: false } }
 pure def alwaysSplitWellFormed(p: Prize): bool = p.split.round > 0 implies
   (p.rule == Split and p.split.proposedAt >= p.windowEnd and p.split.proposedAt <= p.now and p.split.total > 0
     and p.split.chunks.length() > 0 and p.split.chunks.length() <= maxChunks
     and not(p.split.objected and p.split.chunks.some(c => c.committed))
+    and not(p.split.voided and p.split.chunks.some(c => c.committed)) and not(p.split.voided and p.split.objected)
     and p.split.committed == p.split.chunks.every(c => c.committed))
 pure def alwaysProposalCommittableBeforeBackstop(p: Prize): bool =
   p.split.round > 0 implies p.split.proposedAt + splitReview < p.windowEnd + backstop
@@ -370,6 +379,25 @@ pure def alwaysOneObjection(p: Prize): bool = p.objections >= 0 and p.objections
 pure def sometimesObjected(p: Prize): bool = p.objections == 1
 ```
 
+### While the factory is frozen, the registrar voids a pending split before any chunk of it commits
+
+`voidSplit` is the registrar's, only while the factory is frozen, only for a
+proposed split that is neither objected nor committed and has no committed
+chunk. A voided round never commits; a new round may be proposed. Voiding
+does not use the sponsor's objection and does not open the lock: a split pot
+stays locked until a later split is committed or the backstop passes.
+
+```quint
+pure def canVoidSplit(p: Prize, by: str): bool =
+  p.created and p.frozen and by == p.registrar and splitPending(p) and not(p.split.chunks.some(c => c.committed))
+pure def voidSplit(p: Prize, by: str): Prize = { ...p, split: { ...p.split, voided: true } }
+pure def stepVoidOnlyByFrozenRegistrar(before: Prize, after: Prize): bool =
+  (after.split.voided and not(before.split.voided) and after.split.round == before.split.round) implies
+    (before.frozen and committedChunks(before) == 0 and after.objections == before.objections)
+pure def sometimesSplitVoided(p: Prize): bool = p.split.voided
+pure def sometimesCommittedAfterVoid(p: Prize): bool = p.split.committed and p.split.round > 1 and p.objections == 0
+```
+
 ### Anyone commits each chunk of the proposed split once, after its 72-hour review has passed without an objection
 
 `commitSplitChunk` takes a chunk's index and its exact awards. The split is
@@ -384,7 +412,6 @@ pure def commitSplitChunk(p: Prize, index: int, entries: List[Entry]): Prize =
   val q = recorded(entries, p)
   val chunks = q.split.chunks.foldl(List(), (acc, c) => acc.append(if (c.index == index) { ...c, committed: true } else c))
   { ...q, split: { ...q.split, chunks: chunks, committed: chunks.every(c => c.committed) } }
-pure def committedChunks(p: Prize): int = p.split.chunks.select(c => c.committed).length()
 pure def stepSplitCommitsAfterReview(before: Prize, after: Prize): bool =
   (committedChunks(after) > committedChunks(before) and after.split.round == before.split.round) implies
     (not(before.split.objected) and not(before.frozen) and before.now >= before.split.proposedAt + splitReview)
@@ -425,12 +452,15 @@ existing one activates three days later, and until then the binding in
 force before it stays payable, so a stolen identity key cannot redirect a
 committed award at once. The owner cancels a replacement that has not
 activated at any time, without using the cancel cap; the binding in force
-stays, and the cancelled replacement never activates (`never` stands for
-the contract's largest timestamp). An active binding is cancelled only by
+stays. The sponsor can therefore keep an actor on its existing binding as
+long as it likes: nothing is redirected, but if that wallet cannot receive
+(an issuer-frozen address) the award waits for the 365-day reclaim. A
+cancelled replacement never activates (`never` stands for the contract's
+largest timestamp). An active binding is cancelled only by
 the owner, only after the payout deadline, only for the latest unpaid
 uncancelled version inside its review or commit window, and at most three
-times between payments unless an identity rotation is pending. Binding is refused while the factory is
-frozen.
+times between payments unless an identity rotation is pending. Binding is
+refused while the factory is frozen.
 
 ```quint
 pure val noBinding: Binding = { actor: 0, version: 0, activatesAt: 0, cancelled: false, prior: 0, paidVersion: 0,
@@ -715,6 +745,26 @@ pure val eval_witness_sometimesFrozen = (
   ("deployFactory", 8453, "registrar", "attester", "signer", "fees", 0, "other"),
   ("createPrize", 1, "usdc", 1, 1000, 1210600, Split, 100, "sponsor"),
   ("freeze", "registrar"))
+pure val eval_witness_sometimesSplitVoided = (
+  ("deployFactory", 8453, "registrar", "attester", "signer", "fees", 0, "other"),
+  ("createPrize", 1, "usdc", 1, 1000, 1210600, Split, 100, "sponsor"),
+  ("deposit", 100, true, "other"),
+  ("tick", 1000, "other"),
+  ("proposeSplit", List(List({ actor: 1, gross: 50, source: 12 })), true, "other"),
+  ("freeze", "registrar"),
+  ("voidSplit", "registrar"))
+pure val eval_witness_sometimesCommittedAfterVoid = (
+  ("deployFactory", 8453, "registrar", "attester", "signer", "fees", 0, "other"),
+  ("createPrize", 1, "usdc", 1, 1000, 1210600, Split, 100, "sponsor"),
+  ("deposit", 100, true, "other"),
+  ("tick", 1000, "other"),
+  ("proposeSplit", List(List({ actor: 1, gross: 50, source: 12 })), true, "other"),
+  ("freeze", "registrar"),
+  ("voidSplit", "registrar"),
+  ("unfreeze", "registrar"),
+  ("proposeSplit", List(List({ actor: 1, gross: 50, source: 10 }, { actor: 2, gross: 4, source: 11 })), true, "other"),
+  ("tick", 260200, "other"),
+  ("commitSplitChunk", 0, List({ actor: 1, gross: 50, source: 10 }, { actor: 2, gross: 4, source: 11 }), "other"))
 pure val eval_witness_sometimesSameIdTwoOwners = (
   ("deployFactory", 8453, "registrar", "attester", "signer", "fees", 0, "other"),
   ("createOtherPrize", 1, "other"),

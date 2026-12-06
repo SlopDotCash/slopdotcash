@@ -46,6 +46,7 @@ contract PrizeVault {
         uint64 proposedAt;
         bool objected;
         bool committed;
+        bool voided;
         uint8 chunks;
         uint16 committedChunks;
     }
@@ -88,6 +89,7 @@ contract PrizeVault {
     error RotationNotReady();
     error CancelLimit();
     error Frozen();
+    error VoidedSplit();
 
     event Deposited(address indexed depositor, uint128 amount);
     event AwardCommitted(bytes32 indexed id, uint64 indexed actorId, uint128 gross, uint128 fee, bytes32 sourceDigest);
@@ -98,6 +100,7 @@ contract PrizeVault {
     event SplitProposed(uint32 round, bytes32 root, uint128 total, uint32 count);
     event SplitObjectionRecorded(uint32 round);
     event SplitChunkCommitted(uint32 round, uint8 index);
+    event SplitVoided(uint32 round);
     event PicksCommitted(uint32 batch, bytes32 root, uint128 total, uint32 count);
     event SplitCommitted(uint32 round, bytes32 root, uint128 total);
     event UnusedWithdrawn(address indexed destination, uint128 gross, uint128 net, uint128 fee);
@@ -478,9 +481,10 @@ contract PrizeVault {
         return (s.root, s.total, s.count, s.round, s.proposedAt, s.objected, s.committed);
     }
 
-    /// @notice The current split's chunk count and the bitmask of its committed chunks.
-    function splitChunks() external view returns (uint8 chunks, uint16 committedChunks) {
-        return (_split.chunks, _split.committedChunks);
+    /// @notice The current split's chunk count, the bitmask of its committed chunks, and whether the registrar
+    /// voided it.
+    function splitChunks() external view returns (uint8 chunks, uint16 committedChunks, bool voided) {
+        return (_split.chunks, _split.committedChunks, _split.voided);
     }
 
     /// @notice The root of one chunk of the current split.
@@ -494,7 +498,8 @@ contract PrizeVault {
     /// SPLIT_REVIEW before the backstop, so every accepted proposal can be committed before it. The split is 1 to
     /// MAX_SPLIT_CHUNKS chunks of 1 to MAX_CHUNK_ENTRIES awards, each with a positive actor, gross and source; sources
     /// rise strictly across the whole split, none was used before, and the total fits the free balance. A new proposal
-    /// is accepted only when none exists or the previous one was objected. Refused while the factory is frozen.
+    /// is accepted only when none exists or the previous one was objected or voided. Refused while the factory is
+    /// frozen.
     function proposeSplit(PrizeAward[][] calldata chunks, bytes calldata attestation) external notFrozen {
         if (rule != AwardRule.Split) revert InvalidInput();
         if (block.timestamp < windowEnd) revert TooEarly();
@@ -504,7 +509,7 @@ contract PrizeVault {
         SplitState storage s = _split;
         if (s.round != 0) {
             if (s.committed || s.committedChunks != 0) revert InvalidInput();
-            if (!s.objected) revert SplitPending();
+            if (!s.objected && !s.voided) revert SplitPending();
         }
         bytes32[] memory roots = new bytes32[](chunkCount);
         uint256 total;
@@ -533,7 +538,16 @@ contract PrizeVault {
             _chunkRoots[c] = roots[c];
         }
         _split = SplitState(
-            root, uint128(total), uint32(count), round, uint64(block.timestamp), false, false, uint8(chunkCount), 0
+            root,
+            uint128(total),
+            uint32(count),
+            round,
+            uint64(block.timestamp),
+            false,
+            false,
+            false,
+            uint8(chunkCount),
+            0
         );
         emit SplitProposed(round, root, uint128(total), uint32(count));
     }
@@ -543,12 +557,25 @@ contract PrizeVault {
     function objectSplit() external {
         if (msg.sender != owner) revert Unauthorized();
         SplitState storage s = _split;
-        if (s.round == 0 || s.objected || s.committed) revert InvalidInput();
+        if (s.round == 0 || s.objected || s.committed || s.voided) revert InvalidInput();
         if (objectionUsed) revert ObjectionUsed();
         if (block.timestamp >= uint256(s.proposedAt) + SPLIT_REVIEW) revert WindowClosed();
         objectionUsed = true;
         s.objected = true;
         emit SplitObjectionRecorded(s.round);
+    }
+
+    /// @notice While the factory is frozen, its registrar voids the pending split before any of its chunks is
+    /// committed, so a new round can be proposed once unfrozen. Voiding does not use the owner's objection and does
+    /// not open the lock.
+    function voidSplit() external {
+        if (msg.sender != factory.registrar()) revert Unauthorized();
+        SplitState storage s = _split;
+        if (!factory.frozen() || s.round == 0 || s.objected || s.committed || s.voided || s.committedChunks != 0) {
+            revert InvalidInput();
+        }
+        s.voided = true;
+        emit SplitVoided(s.round);
     }
 
     /// @notice Anyone may commit one chunk of the proposed split, once, after its review period has passed without
@@ -557,6 +584,7 @@ contract PrizeVault {
         SplitState storage s = _split;
         if (s.round == 0 || s.committed) revert InvalidInput();
         if (s.objected) revert SplitObjected();
+        if (s.voided) revert VoidedSplit();
         if (block.timestamp < uint256(s.proposedAt) + SPLIT_REVIEW) revert SplitPending();
         if (index >= s.chunks) revert InvalidInput();
         uint16 bit = uint16(1) << uint16(index);

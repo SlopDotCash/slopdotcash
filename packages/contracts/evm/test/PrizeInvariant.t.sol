@@ -182,7 +182,7 @@ contract PrizeRotationTest is PrizeBindingBase {
 
 /// @dev Drives a real Split vault and a real SponsorPicks vault through deposits, first bindings and replacements,
 /// chunked attested splits and picks, payments, reclaims, withdrawals, fee claims, freezes, rotations of both keys and
-/// time. Refused calls are allowed.
+/// time, and the registrar's void of a split while frozen. Refused calls are allowed.
 contract PrizeHandler {
     PrizeVm internal constant vm = PrizeVm(address(uint160(uint256(keccak256("hevm cheat code")))));
     uint256 internal constant MAX = 50_000e6;
@@ -228,6 +228,7 @@ contract PrizeHandler {
     uint256 public rotations;
     uint256 public signerRotations;
     uint256 public freezes;
+    uint256 public voids;
     uint256 public refusedWhileFrozen;
 
     constructor(
@@ -362,6 +363,13 @@ contract PrizeHandler {
         } catch {
             if (wasFrozen) ++refusedWhileFrozen;
         }
+    }
+
+    function voidSplit() external {
+        vm.prank(registrar);
+        try vaults[0].voidSplit() {
+            ++voids;
+        } catch {}
     }
 
     function objectSplit() external {
@@ -596,7 +604,14 @@ contract PrizeInvariantTest {
         handler.proposeSplit(4, 1 << 8);
         handler.objectSplit();
         handler.proposeSplit(4, 1 << 8);
-        require(handler.proposals() == 2 && handler.objections() == 1, "proposed twice");
+        handler.voidSplit();
+        require(handler.voids() == 0, "void needs a freeze");
+        handler.freeze(0);
+        handler.voidSplit();
+        handler.freeze(0);
+        require(handler.voids() == 1 && handler.freezes() == 1, "voided while frozen");
+        handler.proposeSplit(4, 1 << 8);
+        require(handler.proposals() == 3 && handler.objections() == 1, "proposed three times");
         handler.commitPicks(1, 1 << 8);
         handler.freeze(0);
         handler.warp(9);

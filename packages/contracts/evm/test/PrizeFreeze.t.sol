@@ -154,6 +154,90 @@ contract PrizeFreezeTest is PrizeSplitBase {
         require(usdc.balanceOf(sponsor) == 9_800e6, "pot back to the sponsor, not the attacker");
     }
 
+    function test_voidSplit_stolenSignerSplitVoidedAndReplacedAfterRotation() public {
+        vm.warp(windowEnd);
+        PrizeVault.PrizeAward[][] memory bad = grid(1, 1, 666, 10_000e6);
+        propose(bad, 1);
+        freeze();
+        vm.expectRevert(PrizeVault.Unauthorized.selector);
+        vault.voidSplit();
+        vm.prank(registrar);
+        vault.voidSplit();
+        vm.warp(block.timestamp + 72 hours);
+        vm.prank(registrar);
+        factory.unfreeze();
+        vm.expectRevert(PrizeVault.VoidedSplit.selector);
+        vault.commitSplitChunk(0, bad[0]);
+        vm.prank(sponsor);
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        vault.objectSplit();
+        freeze();
+        uint256 nextKey = 0x5158;
+        vm.prank(registrar);
+        factory.proposeSplitSigner(vm.addr(nextKey));
+        vm.warp(block.timestamp + 7 days);
+        factory.executeSplitSignerRotation();
+        vm.prank(registrar);
+        factory.unfreeze();
+        PrizeVault.PrizeAward[][] memory good = grid(2, 1, 1, 0);
+        good[0][0] = PrizeVault.PrizeAward(ALICE, 600e6, src(1));
+        good[1][0] = PrizeVault.PrizeAward(7, 400e6, src(2));
+        bytes memory oldSig = attest(SPLIT_KEY, good, 2);
+        vm.expectRevert(PrizeVault.InvalidAttestation.selector);
+        vault.proposeSplit(good, oldSig);
+        vault.proposeSplit(good, attest(nextKey, good, 2));
+        require(!vault.objectionUsed(), "objection still the sponsor's");
+        vm.warp(block.timestamp + 72 hours);
+        commitAll(good);
+        (,,, uint32 round,,, bool committed) = vault.split();
+        require(round == 2 && committed, "round 2 committed");
+        uint64 aliceVersion = bindAs(ALICE);
+        uint64 otherVersion = bindTo(7, EVIL_KEY + 2);
+        vm.warp(block.timestamp + BINDING_DELAY);
+        vault.pay(vault.awardId(src(1)), aliceVersion);
+        vault.pay(vault.awardId(src(2)), otherVersion);
+        require(usdc.balanceOf(wallet()) == 588e6 && usdc.balanceOf(vm.addr(EVIL_KEY + 2)) == 392e6, "paid");
+        require(usdc.balanceOf(vm.addr(0x666)) == 0, "attacker paid nothing");
+    }
+
+    function test_voidSplit_onlyWhileFrozenAndBeforeAnyChunkCommits() public {
+        vm.warp(windowEnd);
+        vm.prank(registrar);
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        vault.voidSplit();
+        PrizeVault.PrizeAward[][] memory c = grid(2, 1, 1, 100e6);
+        propose(c, 1);
+        vm.prank(registrar);
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        vault.voidSplit();
+        vm.warp(block.timestamp + 72 hours);
+        vault.commitSplitChunk(0, c[0]);
+        freeze();
+        vm.prank(registrar);
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        vault.voidSplit();
+        vm.prank(registrar);
+        factory.unfreeze();
+        vault.commitSplitChunk(1, c[1]);
+        freeze();
+        vm.prank(registrar);
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        vault.voidSplit();
+    }
+
+    function test_voidSplit_doesNotOpenTheLock() public {
+        vm.warp(windowEnd);
+        propose(grid(1, 1, 1, 100e6), 1);
+        freeze();
+        vm.prank(registrar);
+        vault.voidSplit();
+        vm.warp(payoutDeadline);
+        require(!vault.withdrawableNow(), "still locked");
+        vm.prank(sponsor);
+        vm.expectRevert(PrizeVault.Locked.selector);
+        vault.withdrawUnused(1e6);
+    }
+
     function test_splitSigner_cannotBindAndIdentityAuthorityCannotAttest() public {
         uint64 expiresAt = uint64(block.timestamp) + 1 days;
         vm.prank(splitSigner);

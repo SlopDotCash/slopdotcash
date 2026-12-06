@@ -770,7 +770,11 @@ charged once on each award and once on each withdrawal. Its EIP-712 domain is
 - **Freeze.** `freeze()` (registrar) stops `bindDestination`, `proposeSplit`,
   `commitSplitChunk`, `commitPicks` and `pay` in every vault at once
   (`Frozen`). Deposits, objections, binding cancellations, withdrawals,
-  reclaims and fee claims still work. `unfreeze()` is refused while either
+  reclaims and fee claims still work. While frozen the registrar may
+  `voidSplit()` a pending split none of whose chunks is committed
+  (`SplitVoided`), so a split a stolen signer proposed can be replaced by a
+  new round after the signer is rotated; voiding does not use the sponsor's
+  objection and does not open the lock. `unfreeze()` is refused while either
   rotation is pending. Every vault's payout deadline and backstop keep
   running while frozen, so a long freeze lets a sponsor withdraw a split pot
   at its backstop and reclaim awards unpaid for a year.
@@ -816,7 +820,10 @@ charged once on each award and once on each withdrawal. Its EIP-712 domain is
   exact binding. An actor's first binding activates at once; a binding that
   replaces an existing one activates 3 days later (`REBIND_DELAY`), and until
   then the binding in force before it (`priorBindings`) stays payable. The
-  owner can cancel a replacement that has not activated at any time. Anyone
+  owner can cancel a replacement that has not activated at any time, without
+  a limit: a sponsor can keep an actor on its existing binding, which still
+  pays, but if that wallet cannot receive (issuer-frozen) the award waits for
+  the 365-day reclaim. Anyone
   pays a committed award to its actor's payable binding once the binding
   delay has passed. An award still unpaid 365 days after its commit
   (`UNCLAIMED_AFTER`) can be returned to free funds by the owner

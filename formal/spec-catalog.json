@@ -5074,7 +5074,7 @@
     },
     {
       "path": "spec/contracts/evmPrize.md",
-      "sha256": "a1c253a946e008df57f322601cc0537ff1327115620568cf583cdee49742e5d8",
+      "sha256": "1fbbcc1834a242a0cae64dda765df06a56b817805a7824c5fad7dde9e7105836",
       "module": "contracts__evmPrize",
       "stories": [
         {
@@ -5083,15 +5083,15 @@
         },
         {
           "heading": "Story: Create and fund a prize pot",
-          "line": 206
+          "line": 211
         },
         {
           "heading": "Story: Award the pot only after the window closes",
-          "line": 281
+          "line": 286
         },
         {
           "heading": "Story: Pay awards and release what is left",
-          "line": 419
+          "line": 446
         }
       ],
       "rules": [
@@ -5135,7 +5135,7 @@
         },
         {
           "heading": "Story: Deploy a prize factory that nobody can upgrade / The registrar allows or disallows a token for new prizes at any time",
-          "line": 100,
+          "line": 102,
           "definitions": [
             "canSetAllowedToken",
             "setAllowedToken",
@@ -5144,14 +5144,14 @@
         },
         {
           "heading": "Story: Deploy a prize factory that nobody can upgrade / No call changes a deployed factory's fee recipient, delay or registrar, or a vault's owner, token, window or rule",
-          "line": 113,
+          "line": 115,
           "definitions": [
             "stepTermsFixed"
           ]
         },
         {
           "heading": "Story: Deploy a prize factory that nobody can upgrade / The registrar replaces the identity authority or the split signer only after seven days, and the four keys stay distinct",
-          "line": 131,
+          "line": 133,
           "definitions": [
             "freshKey",
             "canProposeIdentityAuthority",
@@ -5176,7 +5176,7 @@
         },
         {
           "heading": "Story: Deploy a prize factory that nobody can upgrade / The registrar freezes bindings, splits, picks and payments in every vault at once, and lifts the freeze only with no rotation pending",
-          "line": 185,
+          "line": 187,
           "definitions": [
             "canFreeze",
             "freeze",
@@ -5188,7 +5188,7 @@
         },
         {
           "heading": "Story: Create and fund a prize pot / The caller becomes the owner of a prize over an allowed token whose payout deadline falls 14 to 90 days after the window",
-          "line": 208,
+          "line": 213,
           "definitions": [
             "idTaken",
             "canCreatePrize",
@@ -5203,7 +5203,7 @@
         },
         {
           "heading": "Story: Create and fund a prize pot / Anyone deposits the exact amount until the window ends, and a deposit gives no refund right",
-          "line": 244,
+          "line": 249,
           "definitions": [
             "canDeposit",
             "deposit",
@@ -5215,7 +5215,7 @@
         },
         {
           "heading": "Story: Create and fund a prize pot / Every credited unit stays in exactly one bucket and the token balance covers them all",
-          "line": 262,
+          "line": 267,
           "definitions": [
             "unpaidPrincipal",
             "unpaidFees",
@@ -5228,7 +5228,7 @@
         },
         {
           "heading": "Story: Award the pot only after the window closes / An award list commits each source once, from free funds, with the 2% fee taken from its gross",
-          "line": 283,
+          "line": 288,
           "definitions": [
             "noAward",
             "awardFor",
@@ -5242,12 +5242,13 @@
         },
         {
           "heading": "Story: Award the pot only after the window closes / Anyone proposes the split signer's attested split once the window has ended, at least 72 hours before the backstop, and only a split that will commit",
-          "line": 314,
+          "line": 319,
           "definitions": [
             "allEntries",
             "risingSources",
             "validSplit",
             "indexed",
+            "committedChunks",
             "remaining",
             "splitPending",
             "canProposeSplit",
@@ -5260,7 +5261,7 @@
         },
         {
           "heading": "Story: Award the pot only after the window closes / The sponsor objects to one split proposal per vault, during its 72-hour review, and an objection never releases the pot early",
-          "line": 359,
+          "line": 368,
           "definitions": [
             "canObjectSplit",
             "objectSplit",
@@ -5269,13 +5270,23 @@
           ]
         },
         {
+          "heading": "Story: Award the pot only after the window closes / While the factory is frozen, the registrar voids a pending split before any chunk of it commits",
+          "line": 382,
+          "definitions": [
+            "canVoidSplit",
+            "voidSplit",
+            "stepVoidOnlyByFrozenRegistrar",
+            "sometimesSplitVoided",
+            "sometimesCommittedAfterVoid"
+          ]
+        },
+        {
           "heading": "Story: Award the pot only after the window closes / Anyone commits each chunk of the proposed split once, after its 72-hour review has passed without an objection",
-          "line": 373,
+          "line": 401,
           "definitions": [
             "chunkAt",
             "canCommitSplitChunk",
             "commitSplitChunk",
-            "committedChunks",
             "stepSplitCommitsAfterReview",
             "sometimesSplitCommitted",
             "sometimesSplitInChunks"
@@ -5283,7 +5294,7 @@
         },
         {
           "heading": "Story: Award the pot only after the window closes / The sponsor commits attested picks only between the window end and the payout deadline",
-          "line": 395,
+          "line": 422,
           "definitions": [
             "canCommitPicks",
             "commitPicks",
@@ -5295,7 +5306,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / The identity authority binds a wallet that co-signed the exact binding, a replacement waits three days, and the sponsor cannot cancel an active binding before the payout deadline",
-          "line": 421,
+          "line": 448,
           "definitions": [
             "noBinding",
             "bindingFor",
@@ -5315,7 +5326,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / Anyone pays a matured award to its actor's payable binding",
-          "line": 482,
+          "line": 512,
           "definitions": [
             "canPay",
             "pay",
@@ -5327,7 +5338,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / The sponsor withdraws nothing while the pot is locked",
-          "line": 516,
+          "line": 546,
           "definitions": [
             "withdrawable",
             "canWithdrawUnused",
@@ -5342,7 +5353,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / An award unpaid for 365 days after its commit returns to free funds by the sponsor's call and is never paid",
-          "line": 544,
+          "line": 574,
           "definitions": [
             "canReclaimAward",
             "reclaimAward",
@@ -5353,7 +5364,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / Anyone moves accrued fees to the factory's fee recipient",
-          "line": 563,
+          "line": 593,
           "definitions": [
             "canClaimFees",
             "claimFees",
@@ -5362,7 +5373,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / Simulation samples cover both chains, both rules, the lock, the review, the backstop, the freeze and replacements",
-          "line": 575,
+          "line": 605,
           "definitions": [
             "chainValues",
             "registrarValues",
@@ -5411,6 +5422,8 @@
             "eval_witness_sometimesIdentityRotated",
             "eval_witness_sometimesSplitSignerRotated",
             "eval_witness_sometimesFrozen",
+            "eval_witness_sometimesSplitVoided",
+            "eval_witness_sometimesCommittedAfterVoid",
             "eval_witness_sometimesSameIdTwoOwners"
           ]
         }

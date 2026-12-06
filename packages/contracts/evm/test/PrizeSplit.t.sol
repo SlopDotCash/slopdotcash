@@ -272,8 +272,8 @@ contract PrizeSplitTest is PrizeSplitBase {
         vm.expectRevert(PrizeVault.InvalidInput.selector);
         vault.commitSplitChunk(0, c[1]);
         vault.commitSplitChunk(0, c[0]);
-        (uint8 chunks, uint16 done) = vault.splitChunks();
-        require(chunks == 3 && done == 5, "mask");
+        (uint8 chunks, uint16 done, bool voided) = vault.splitChunks();
+        require(chunks == 3 && done == 5 && !voided, "mask");
         (,,,,,, bool committed) = vault.split();
         require(!committed, "not yet");
         vault.commitSplitChunk(1, c[1]);
