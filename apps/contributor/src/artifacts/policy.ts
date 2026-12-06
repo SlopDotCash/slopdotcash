@@ -118,12 +118,18 @@ interface UrlReference {
 
 function urlReferences(text: string): ReadonlyArray<UrlReference> {
   const references: UrlReference[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, number>();
   const add = (rawUrl: string, presentation: Presentation) => {
     const normalized = rawUrl.trim().replace(/^<|>$/g, "");
-    if (!seen.has(normalized)) {
-      seen.add(normalized);
+    const existingIndex = seen.get(normalized);
+    if (existingIndex === undefined) {
+      seen.set(normalized, references.length);
       references.push({ url: normalized, presentation });
+      return;
+    }
+    const existing = references[existingIndex];
+    if (existing !== undefined && existing.presentation === "link" && presentation !== "link") {
+      references[existingIndex] = { url: normalized, presentation };
     }
   };
   for (const match of text.matchAll(/(!?)\[[^\]]*\]\(\s*<?(https:\/\/[^)\s>]+)>?(?:\s+["'][^)]*["'])?\s*\)/gi)) {
