@@ -1239,7 +1239,12 @@
             "Story: A checker sees only the bounded, secret-free change package",
             "Story: Hold the check fee in escrow and release 80 to 85 percent on accepted completion",
             "Story: An independent arbiter resolves a disputed check once",
-            "Story: Ask for a hands-on check that only a person can do",
+            "Story: Ask for a hands-on check that only a person can do"
+          ]
+        },
+        {
+          "spec": "spec/backend/checkerOptIn.md",
+          "rules": [
             "Story: Opt in to take paid checks"
           ]
         }
