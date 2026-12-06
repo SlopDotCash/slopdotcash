@@ -1,9 +1,10 @@
-// spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/frontend/presentation.md, "Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros"; spec/backend/referralCodes.md, "A current reservation resolves through current open membership"
+// spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/frontend/presentation.md, "Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros"; spec/backend/referralCodes.md, "A current reservation resolves through current open membership"; spec/settlement/money.md, "The ordinary payout fee rate is one named number of basis points that every fee reads"
 import { Avatar, Button, Card, NetworkMark, Skeleton } from "@repo/ui";
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 import { ArrowRight, BookMarked, Bot, Check, GitBranch, Lock, Minus, Scale, UserPlus, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { projectImage } from "../../../../gen/frontend__presentation.ts";
+import { payoutFeeBasisPoints } from "../../../../gen/settlement__money.ts";
 import type { PageRuntime } from "../../../app/runtime.vibe";
 import type { MonthlyPoolValue, Proposal } from "../../../flows/projects/proposal.ts";
 import { type BountyTerms, bountyAmountPreview, privateBountyDisclosure, privateBountyTesting } from "../../../flows/security/program.vibe";
@@ -125,7 +126,7 @@ export function ListingPreview({ proposal: p, pool, bounty, licenseKnown, referr
           ) : p.fundingMode === "bounty" ? (
             <Fact term="Private bounty">None</Fact>
           ) : null}
-          {p.fundingMode === "monthly" ? <Fact term="Fee">2%</Fact> : null}
+          {p.fundingMode === "monthly" ? <Fact term="Fee">{payoutFeeBasisPoints / 100}%</Fact> : null}
           {website ? <Fact term="Website">{websiteLabel(website)}</Fact> : null}
           {handle ? <Fact term="X account">@{handle}</Fact> : null}
           {referrer ? (

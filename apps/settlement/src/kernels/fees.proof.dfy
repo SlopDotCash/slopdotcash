@@ -2,12 +2,14 @@ lemma ordinaryFeeBase_ensures(gross: int)
   ensures (ordinaryFeeBase(gross) >= 0)
   ensures ((gross <= 0) ==> (ordinaryFeeBase(gross) == 0))
   ensures ((gross > 0) ==> (ordinaryFeeBase(gross) <= gross))
-  ensures ((gross > 0) ==> ((((ordinaryFeeBase(gross) - 1) * 50) < gross) && (gross <= (ordinaryFeeBase(gross) * 50))))
+  ensures ((gross > 0) ==> ((((ordinaryFeeBase(gross) - 1) * ordinaryFeeDivisor) < gross) && (gross <= (ordinaryFeeBase(gross) * ordinaryFeeDivisor))))
 {
   if gross > 0 {
-    assert JSTruncDiv((gross + 49), 50) == (gross + 49) / 50;
-    assert ordinaryFeeBase(gross) == (gross + 49) / 50;
-    assert gross + 49 == ((gross + 49) / 50) * 50 + (gross + 49) % 50;
+    var x := gross + ordinaryFeeDivisor - 1;
+    assert ordinaryFeeDivisor > 0;
+    assert JSTruncDiv(x, ordinaryFeeDivisor) == x / ordinaryFeeDivisor;
+    assert ordinaryFeeBase(gross) == x / ordinaryFeeDivisor;
+    assert x == (x / ordinaryFeeDivisor) * ordinaryFeeDivisor + x % ordinaryFeeDivisor;
   }
 }
 

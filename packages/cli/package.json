@@ -11,6 +11,11 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
+  "dependencies": {
+    "@repo/frontend": "workspace:*",
+    "@repo/points": "workspace:*",
+    "@repo/settlement": "workspace:*"
+  },
   "devDependencies": {
     "@repo/platform": "workspace:*",
     "@types/node": "catalog:",

@@ -383,6 +383,10 @@ waiting or expired running delivery for the identical installation,
 repository ID, owner, name and pull request received by the claim time,
 without counting an attempt of their own, so a crashed earlier claim of the
 same pull request does not stay running. Completion needs the current claim and an unexpired lease.
+The store reads its clock when it records the outcome, after the consumer
+has reached it, so an outcome reached at or after the lease expiry is
+refused: another claim may already own the pull request by then. Retry and
+update times come from that same clock.
 
 ```quint
 pure val weekSeconds = 604800
@@ -423,6 +427,8 @@ pure def finish(v: ValueRequests, deliveryId: int, token: int, observation: Obse
 pure def lawBackoffIsBounded(attempts: int): bool = backoff(attempts) >= 3600 and backoff(attempts) <= weekSeconds
 pure def lawRetryBackoffIsBounded(retries: int): bool = retryWait(retries) >= 3600 and retryWait(retries) <= daySeconds
 pure def lawFirstRetryWaitsOneHour(attempts: int, now: int): bool = retryTime(Retry, attempts, 0, now) == now + 3600
+pure def lawFinishAtOrAfterExpiryRefused(v: ValueRequests, deliveryId: int, token: int, observation: Observation): bool =
+  v.now >= deliveryOf(v, deliveryId).leaseUntil implies not(canFinish(v, deliveryId, token, observation))
 pure def lawOtherOutcomesClearRetries(retries: int, code: Outcome): bool = code != Retry implies countedRetries(retries, code) == 0
 ```
 

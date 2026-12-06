@@ -220,8 +220,18 @@ transport only when the dispatch asks for it (`stage_review_handoff`), only
 at a current complete cut with no rejected binding, and only after reading
 the staged bundle back exactly; a scope change after staging still refuses
 the receipt. Only a sealed run that staged its bundle makes the review
-available, and `historical-replay-review.ts RECEIPT OUTPUT` then retrieves
-that exact bundle for an authorized operator.
+available, and the Points review command then retrieves that exact bundle
+within the existing private-packet boundary.
+
+The designated Eliza owner can request delivery of the sealed October
+bundle from a GitHub Actions manual dispatch on main. The protected review
+runner authenticates the exact successful historical replay run, attempt,
+artifact and qualification. It checks the donor's exact source commit is in
+the review runner's main ancestry. It verifies the stored private bundle
+against the trusted receipt before encrypting it to the single public age
+recipient supplied by the owner. Only the encrypted review leaves the
+runner. The review bundle is unsigned. Points publication and October
+import keep their separate owner review and exact source-commit guards.
 
 ```quint
 pure def canStageReview(a: AssessmentAudit, explicit: bool, qualified: bool, verifiedReadback: bool): bool =

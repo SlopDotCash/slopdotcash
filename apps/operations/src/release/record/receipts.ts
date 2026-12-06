@@ -1,4 +1,5 @@
-// spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"
+// spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"; spec/frontend/recordPages.md, "A member's row shows their name only when they chose to be named, and every other row is unnamed and still counted"; spec/settlement/money.md, "The ordinary payout fee rate is one named number of basis points that every fee reads"
+import { basisPointsScale, payoutFeeBasisPoints } from "../../../gen/settlement__money.ts";
 import type { JsonFetcher } from "./agg.ts";
 
 export const PAY_API = "https://slop.cash/api/v1/payments";
@@ -8,7 +9,6 @@ export const RECEIPTS_PAGE = "https://slop.cash/receipts";
 export const TEAM_IDS = ["18633264", "202660855"] as const;
 export const SETTLE_MS = 30 * 60 * 1000;
 export const MAX_PAGES = 50;
-export const FEE_BPS = 200n;
 
 export type RpcCaller = (url: string, method: string, params: ReadonlyArray<unknown>) => Promise<unknown>;
 
@@ -94,8 +94,9 @@ export function amount(minorUnits: bigint | number | string, decimals: number): 
 }
 
 export function feeOn(net: bigint | number | string): bigint {
-  const n = BigInt(net);
-  return (n * FEE_BPS + (10000n - FEE_BPS) - 1n) / (10000n - FEE_BPS);
+  const rate = BigInt(payoutFeeBasisPoints);
+  const kept = BigInt(basisPointsScale) - rate;
+  return (BigInt(net) * rate + kept - 1n) / kept;
 }
 
 export interface VaultPayment {
@@ -216,6 +217,7 @@ export interface ReceiptItem {
   readonly fee: string;
   readonly feeExact: boolean;
   readonly recipients: ReadonlyArray<{
+    readonly githubUserId?: string;
     readonly login: string | null;
     readonly received: string;
     readonly transactions: ReadonlyArray<{ readonly id: string; readonly url: string }>;
@@ -342,7 +344,7 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
       entry.minor += p.net;
       if (!entry.txs.includes(p.tx)) entry.txs.push(p.tx);
     }
-    const people = [...byActor.values()].sort((a, b) =>
+    const people = [...byActor].map(([actor, recipient]) => ({ actor, ...recipient })).sort((a, b) =>
       a.minor > b.minor ? -1 : a.minor < b.minor ? 1 : String(a.login).localeCompare(String(b.login)),
     );
     const totalMinor = finalPayments.reduce((sum, p) => sum + p.net, 0n);
@@ -379,6 +381,7 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
       fee: amount(feeMinor, decimals),
       feeExact,
       recipients: people.map((r) => ({
+        ...(r.login === null ? {} : { githubUserId: r.actor }),
         login: r.login,
         received: amount(r.minor, decimals),
         transactions: r.txs.map((t) => ({ id: t, url: net.tx + t })),

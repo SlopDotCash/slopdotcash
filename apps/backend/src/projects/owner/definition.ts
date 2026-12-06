@@ -1,7 +1,7 @@
-// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/projects.md, "An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/backlogRule.md, "A catch-up pause keeps a project in rotation for at most fourteen days"
+// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/projects.md, "An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/backlogRule.md, "A catch-up pause keeps a project in rotation for at most fourteen days"; spec/backend/projects.md, "A revision's reward records the named fee rate of its rail"; spec/backend/projects.md, "An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts"; spec/backend/projects.md, "An external prize keeps its event window and founder, and its pledge only rises once the event starts"; spec/points/seasons.md, "A project takes part in seasons only when its saved setting is exactly yes"
 import { catchUpCanMove, catchUpCanStart } from "../../../gen/backend__backlogRule.ts";
 import { maxCap, minCap } from "../../../gen/backend__intakeCap.ts";
-import { honorSystemValid, maxShareBasisPoints } from "../../../gen/backend__projects.ts";
+import { honorSystemValid, maxShareBasisPoints, pledgeWithinLimits, type PrizeTerms, prizeRevisionAccepted, railFeeBasisPoints } from "../../../gen/backend__projects.ts";
 import { githubUserIdFromNodeId } from "../nodeId.ts";
 import { legacyHolder } from "../store/legacy.ts";
 import { readyLabelProblem } from "./readyLabel.ts";
@@ -60,7 +60,6 @@ const hourMs = 3_600_000;
 const maxMonthlyCapMinor = 1_000_000_000_000_000n;
 const maxBaseUnits = (1n << 128n) - 1n;
 const maxSolanaBaseUnits = (1n << 64n) - 1n;
-const escrowPayoutFeeBasisPoints = 200;
 const contributorTemplate = "skills/project-contributor-template";
 const reviewerTemplate = "skills/project-reviewer-template";
 const stewardDisclosure = "Funds go directly to the project wallet. Slop does not hold or recover funds.";
@@ -662,7 +661,7 @@ function validateReward(value: unknown, field: string, { allowLegacyExternalPriz
   if (reward.paymentMode !== "disabled" && reward.paymentMode !== "enabled") fail(`${field}.paymentMode is invalid`);
   text(reward.monthlyCapDisplay, `${field}.monthlyCapDisplay`, { max: 80 });
   timestamp(reward.rewardStartAt, `${field}.rewardStartAt`);
-  const expectedFeeBasisPoints = reward.kind === "external-prize-share" ? 1000 : escrow === undefined ? 100 : escrowPayoutFeeBasisPoints;
+  const expectedFeeBasisPoints = railFeeBasisPoints(reward.kind === "external-prize-share" ? "PrizeShareRail" : escrow === undefined ? "UnvaultedPoolRail" : "VaultPoolRail");
   const legacyExternalPrizeFee = allowLegacyExternalPrizeFee && reward.kind === "external-prize-share" && reward.feeBasisPoints === 100;
   if (reward.cycle !== "calendar-month-utc" || (reward.feeBasisPoints !== expectedFeeBasisPoints && !legacyExternalPrizeFee)) fail(`${field} cycle or fee policy is invalid`);
   if (reward.kind === "monthly-pool") {
@@ -711,10 +710,19 @@ function validateReward(value: unknown, field: string, { allowLegacyExternalPriz
     )
       fail(`${field} external opportunity policy is inconsistent`);
     const external = record(reward.externalOpportunity, `${field}.externalOpportunity`);
-    exactKeys(external, ["advertisedAmountDisplay", "name", "url"], `${field}.externalOpportunity`);
+    const event = ["deadlineAt", "founderPledge"].filter((key) => Object.hasOwn(external, key));
+    exactKeys(external, ["advertisedAmountDisplay", "name", "url", ...event], `${field}.externalOpportunity`);
     text(external.name, `${field}.externalOpportunity.name`, { max: 160 });
     text(external.advertisedAmountDisplay, `${field}.externalOpportunity.advertisedAmountDisplay`, { max: 80 });
     url(external.url, `${field}.externalOpportunity.url`);
+    if (event.length === 1) fail(`${field}.externalOpportunity records its deadline and the founder's pledge together`);
+    if (event.length === 2) {
+      if (Date.parse(timestamp(external.deadlineAt, `${field}.externalOpportunity.deadlineAt`)) <= Date.parse(String(reward.rewardStartAt))) fail(`${field}.externalOpportunity.deadlineAt must be later than the event start`);
+      const pledge = record(external.founderPledge, `${field}.externalOpportunity.founderPledge`);
+      exactKeys(pledge, ["basisPoints", "githubId"], `${field}.externalOpportunity.founderPledge`);
+      numericId(pledge.githubId, `${field}.externalOpportunity.founderPledge.githubId`);
+      if (typeof pledge.basisPoints !== "number" || !Number.isInteger(pledge.basisPoints) || !pledgeWithinLimits(pledge.basisPoints)) fail(`${field}.externalOpportunity.founderPledge.basisPoints must be whole basis points from 1 to 10000`);
+    }
   } else {
     fail(`${field}.kind is unsupported`);
   }
@@ -742,7 +750,7 @@ interface DefinitionOptions {
 const projectKeys = ["authority", "description", "eyebrow", "funding", "headline", "id", "links", "listingTier", "modelPolicy", "name", "repositories", "reviewSkill", "reward", "schemaVersion", "skill", "slug", "status", "steward", "terms"];
 const optionalProjectKeys = ["image", "escrow", "participation", "rewardAsset", "contribution", "security", "securityBounty", "slopbot"];
 
-const slopbotSettings = ["catchUpUntil", "intakeCap", "readyLabel", "submissionFee", "wantedIssues"] as const;
+const slopbotSettings = ["catchUpUntil", "evaluationRuns", "intakeCap", "readyLabel", "seasons", "submissionFee", "wantedIssues"] as const;
 const submissionFeeMinor = /^[1-9][0-9]{0,15}$/u;
 const submissionFeeMinMinor = 1_000_000n;
 const submissionFeeMaxMinor = 10_000_000n;
@@ -771,6 +779,8 @@ function validateSlopbot(value: unknown): void {
   if (intakeCap !== undefined && (typeof intakeCap !== "number" || !Number.isSafeInteger(intakeCap) || intakeCap < minCap || intakeCap > maxCap)) fail(`${field}.intakeCap must be a whole number from ${minCap} to ${maxCap}`);
   if (slopbot.submissionFee !== undefined) validateSubmissionFee(slopbot.submissionFee, `${field}.submissionFee`);
   if (slopbot.wantedIssues !== undefined && typeof slopbot.wantedIssues !== "boolean") fail(`${field}.wantedIssues must be a boolean`);
+  if (slopbot.evaluationRuns !== undefined && typeof slopbot.evaluationRuns !== "boolean") fail(`${field}.evaluationRuns must be a boolean`);
+  if (slopbot.seasons !== undefined && typeof slopbot.seasons !== "boolean") fail(`${field}.seasons must be a boolean`);
   if (slopbot.catchUpUntil!== undefined &&!isExactUtc(slopbot.catchUpUntil)) fail(`${field}.catchUpUntil is invalid`);
   if (slopbot.catchUpHistory!== undefined) {
     const catchUpHistory = slopbot.catchUpHistory;
@@ -1123,11 +1133,39 @@ function assertCatchUpTransition(previous: unknown, next: unknown, nowIso: strin
 }
 
 /** @throws {never} */
+export function prizeTermsOf(project: unknown): PrizeTerms | undefined {
+  const reward = isRecord(project) && isRecord(project.reward) ? project.reward : undefined;
+  const external = isRecord(reward?.externalOpportunity) ? reward.externalOpportunity : undefined;
+  const pledge = isRecord(external?.founderPledge) ? external.founderPledge : undefined;
+  if (reward?.kind !== "external-prize-share" || pledge === undefined || typeof external?.deadlineAt !== "string" || typeof reward.rewardStartAt !== "string") return undefined;
+  const terms = isRecord(project) && isRecord(project.terms) ? project.terms : undefined;
+  const prize = isRecord(terms?.externalPrize) ? terms.externalPrize : undefined;
+  return {
+    organizer: typeof prize?.organizer === "string" && prize.organizer !== "",
+    rulesRecorded: typeof prize?.rulesSha256 === "string" && typeof prize.rulesCapturedAt === "string",
+    startsAt: Date.parse(reward.rewardStartAt),
+    deadline: Date.parse(external.deadlineAt),
+    founder: Number(pledge.githubId),
+    pledge: typeof pledge.basisPoints === "number" ? pledge.basisPoints : 0,
+  };
+}
+
+function assertPrizeTransition(previous: unknown, next: unknown, nowIso: string): void {
+  const prior = prizeTermsOf(previous);
+  if (prior === undefined) return;
+  const following = prizeTermsOf(next);
+  const now = Date.parse(nowIso);
+  if (following === undefined || !prizeRevisionAccepted(now, prior, { ...following, pledge: Math.max(following.pledge, prior.pledge) })) fail("An external prize keeps its event start, deadline, founder and the founder's pledge");
+  if (!prizeRevisionAccepted(now, prior, following)) fail("The founder's pledge cannot be lowered once the event has started");
+}
+
+/** @throws {never} */
 export function transitionProblem(previous: unknown, next: unknown, nowIso: string, trusted: Trusted = ownSections(previous)): string | undefined {
   return problemOf(() => {
     assertPolicyTransition(previous, next, trusted);
     assertPayoutExclusionTransition(previous, next, nowIso);
     assertCatchUpTransition(previous, next, nowIso);
+    assertPrizeTransition(previous, next, nowIso);
   });
 }
 

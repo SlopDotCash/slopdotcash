@@ -3,6 +3,7 @@
   "include": [
     "/",
     "/api/v1/*",
+    "/mcp",
     "/oauth/bluesky/*",
     "/data/*",
     "/secure-your-repo",
@@ -30,6 +31,8 @@
     "/record/",
     "/receipts",
     "/receipts/",
+    "/earnings-board",
+    "/earnings-board/",
     "/deposit",
     "/deposit/",
     "/referrals",

@@ -25,7 +25,7 @@ import { type ReleaseCall, ReserveReleases } from "../src/reserveRelease/routes.
 import { type AttesterObjectEnv, attesterRoutes } from "../src/signer/attesterRoutes.vibe"
 import { parseBaseUnits } from "../src/kernels/amounts.ts"
 import { ordinaryFeeBase } from "../src/kernels/fees.ts"
-import { PAYOUT_FEE_BASIS_POINTS, WITHDRAWAL_FEE_BASIS_POINTS } from "../src/kernels/networks.ts"
+import { payoutFeeBasisPoints, withdrawalFeeBasisPoints } from "../gen/settlement__money.ts"
 import { createJournal, journaled } from "../src/journal/journal.vibe"
 import { MonthlyFacts, awardSource, executionSnapshot } from "../src/monthly/store.vibe"
 import { ReleaseApprover, ReleaseRefused, type OwnerReleaseRequest, prepareRelease } from "../src/reserveRelease/release.vibe"
@@ -391,7 +391,7 @@ function registryManifestOf(reserve: Reserved, deployment: EvmDeployment): Regis
     bindingDelaySeconds: deployment.bindingDelaySeconds, rotationDelaySeconds: null, factory: deployment.factory, factoryCodeSha256: deployment.factoryCodeSha256, registrar: deployment.registrar,
     ...evmUpgrade === undefined ? {} : { evmUpgrade: { authority: evmUpgrade.authority, vaultImplementation: evmUpgrade.vaultImplementation, vaultImplementationCodeSha256: evmUpgrade.vaultImplementationCodeSha256, factoryImplementation: evmUpgrade.factoryImplementation, factoryImplementationCodeSha256: evmUpgrade.factoryImplementationCodeSha256 } },
   }
-  const manifest = JSON.stringify({ id: reserve.projectId, escrow: { schemaVersion: "1", effectiveCycle: period, chain: "base", feeBasisPoints: PAYOUT_FEE_BASIS_POINTS, withdrawalFeeBasisPoints: WITHDRAWAL_FEE_BASIS_POINTS, feeMode: "deduct-from-gross", deployments: [entry] } })
+  const manifest = JSON.stringify({ id: reserve.projectId, escrow: { schemaVersion: "1", effectiveCycle: period, chain: "base", feeBasisPoints: payoutFeeBasisPoints, withdrawalFeeBasisPoints, feeMode: "deduct-from-gross", deployments: [entry] } })
   return { projectId: reserve.projectId, active: true, revision: 1, manifest, manifestSha256: releaseManifestSha256, updatedAt: "2026-12-04T00:00:00.000Z" }
 }
 

@@ -17,6 +17,14 @@ The user's 13 November 2026 decision overrides one sentence of the source PRD.
 New project drafts start with automatic closure unchecked. Missing saved
 consent is false. Existing project consent stays as recorded.
 
+The owner's 4 December 2026 decision (#4069) overrides the PRD's "Payouts
+links to wallet management when needed" (section 3) and "register a wallet if
+needed" (section 4, contributor journey step 7). A member claims a reserved award from Payouts
+without setting up a wallet first: the claim registers and confirms a wallet
+of the award's family in the same dialog and never replaces a confirmed
+address (`spec/frontend/walletConsent.md`, "Story: Claim a reserved award from
+one link").
+
 Current policy includes November's repository-append flow, line-weighted
 implementation Points, the separate contributor allocation, buyback rules,
 referral reactivation conditions, custom referral links, public referred
@@ -239,6 +247,22 @@ the proposal and settles through its existing vault under the
 [October import rules](../spec/settlement/octoberImport.md).
 The commands in the [carried runbook](./october-payout-proposal-import.md)
 refer to the legacy checkout.
+
+#### Eliza owner review delivery
+
+Generate an X25519 identity in a private local directory with
+`age-keygen -o eliza-review.agekey`. Dispatch the
+[Eliza review workflow](../.github/workflows/eliza-october-replay-review.yml)
+on main from the designated owner account. Supply only the public `age1…`
+recipient and the exact source commit, run ID, successful attempt, receipt
+artifact ID, and qualification SHA-256 from the same staged replay.
+
+Download the encrypted review artifact within three days. Use
+`age --decrypt -i eliza-review.agekey -o eliza-october-review.json eliza-october-review.json.age`
+in the private local directory to read the unsigned bundle. Check the
+current Points and registry evidence before using it to review a separate
+correction packet. The publication and October import runners require their
+own exact source-commit evidence.
 
 #### Slop first-import evidence
 

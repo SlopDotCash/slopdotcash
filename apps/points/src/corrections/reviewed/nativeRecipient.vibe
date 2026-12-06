@@ -47,6 +47,7 @@ interface DistinctCarrierScope {
   readonly carrier: NativeCarrierRequest
   readonly firstParentSha: string
   readonly officialMerges: ReadonlyArray<RepositoryMerge>
+  readonly requireCanceledOrdinaryPrefix?: true
 }
 
 export type NativeDistinctCarrierRequest = DistinctCarrierScope & (
@@ -220,6 +221,7 @@ effect function distinctCarrier<E, R>(packet: NativeCorrectionScope, correction:
     carrier: { repository: packet.sourceAudit.repository, repositoryNodeId: packet.sourceAudit.repositoryNodeId,
       repositoryDatabaseId: carrier.repository.databaseId, integrationBranch, original: census, carrier: census, acceptedSha },
     firstParentSha, officialMerges: merged,
+    ...(packet.projectId === "eliza" ? { requireCanceledOrdinaryPrefix: true } : {}),
   }
   if (selected === undefined) {
     try require((try verify({ ...scope, mode: "discover" })) === undefined, "A direct carrier with accepted components requires the native distinct carrier selector")
@@ -243,12 +245,16 @@ export effect function verifyNativeCarrierRecipients<E = never, R = never, G = n
   baseline?: NativeCarrierBaseline, verifyDistinct?: VerifyNativeDistinctCarrier<D, T>,
 ) {
   const selected = new Map<string, VerifiedNativeCarrierCorrection>()
-  const corrections = packet.recipientCorrections
-  if (packet.projectId !== "slopdotcash" || corrections.length === 0) {
-    try require(corrections.every((correction) => correction.nativeCarrierSourceId === undefined && correction.nativeCarrierAliases === undefined && correction.nativeDistinctCarrier === undefined),
-      "Native carrier credit requires the reviewed Slop scope")
-    return selected satisfies VerifiedNativeCarriers
+  const slop = packet.projectId === "slopdotcash"
+  const eliza = packet.projectId === "eliza" && packet.sourceAudit.repository.toLowerCase() === "elizaos/eliza" &&
+    packet.sourceAudit.repositoryNodeId === "R_kgDOMT5cIg"
+  if (!slop) {
+    try require(packet.recipientCorrections.every((correction) => correction.nativeCarrierSourceId === undefined &&
+      correction.nativeCarrierAliases === undefined && (eliza || correction.nativeDistinctCarrier === undefined)),
+      "Native carrier selector is outside its reviewed project")
   }
+  const corrections = slop ? packet.recipientCorrections : packet.recipientCorrections.filter(({ nativeDistinctCarrier }) => nativeDistinctCarrier !== undefined)
+  if (corrections.length === 0) return selected satisfies VerifiedNativeCarriers
   const audit = new Map(packet.sourceAudit.sources.map((source) => [source.id, source] as const))
   const expected = new Map<string, AuditedSource>()
   const directGroups = new Map<string, PacketRecipientCorrection>()
@@ -267,7 +273,7 @@ export effect function verifyNativeCarrierRecipients<E = never, R = never, G = n
     const original = audit.get(correction.sourceId)
     if (original !== undefined) expected.set(original.id, original)
     else if (ordinary) {
-      throw refusal("Ordinary Slop recipient source is outside the exact historical census")
+      throw refusal("Ordinary native recipient source is outside the exact historical census")
     }
     if (carrierId === undefined) continue
     const carrier = audit.get(carrierId)

@@ -128,7 +128,7 @@ export function ReceiptsPage({ runtime }: { runtime: PageRuntime }) {
         return (
           <div data-ui-reveal="" className="flex flex-col gap-6">
             <p className="text-xs text-muted-foreground">
-              Rebuilt {day(record.receipts?.builtAt || record.builtAt)} from slop.cash&apos;s public payment record.
+              Rebuilt {day(record.receipts?.builtAt || record.builtAt)} from slop.cash&apos;s public payment record. Month by month: <a href="/earnings-board" className="text-primary underline underline-offset-4">earnings board</a>.
             </p>
             <p className="text-sm leading-prose text-muted-foreground">
               Each receipt below is one month in which a project on Slop Cash sent money from its own vault to people outside the project for work the project merged. It names who received what and links every transaction.

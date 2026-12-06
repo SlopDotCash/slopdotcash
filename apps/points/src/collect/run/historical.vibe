@@ -1,4 +1,4 @@
-// spec/points/reviewedHistory.md, "A historical replay scores only the pinned project's one repository"; spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed"; spec/points/assessmentAudit.md, "A closed review and a removed accepted merge bind only from exact public evidence"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"
+// spec/points/reviewedHistory.md, "A historical replay scores only the pinned project's one repository"; spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed"; spec/points/assessmentAudit.md, "A closed review and a removed accepted merge bind only from exact public evidence"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/workUnits.md, "An evaluation pull request earns no accepted-work credit"
 import { usesSlopRepositoryCensus } from "../../corrections/reviewed/packet.vibe"
 import { millisOf } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
@@ -15,6 +15,7 @@ import { readRegistry } from "../../snapshot/adaptPr.vibe"
 import { windowBounds } from "../../window/window.vibe"
 import { participationBans } from "../feeds/bans.vibe"
 import { acceptedReviewHistory, evaluatedContributions } from "../feeds/history.vibe"
+import { evaluationExclusions } from "../feeds/evaluationRuns.vibe"
 import { doublingQualifications } from "../feeds/traces.vibe"
 import type { MergedOutcome } from "../merged/wire.vibe"
 import { collectMergedWork, confirmReviewCensus } from "../merged/collection.vibe"
@@ -42,6 +43,14 @@ export interface HistoricalClosedBinding {
   readonly standaloneReview?: true
   readonly retainedMergeHold?: true
 }
+
+export type HistoricalCollectionPhase =
+  | "historical collection checkpoint"
+  | "historical merged and closed source collection"
+  | "historical native implementation attribution"
+  | "historical assessed value collection"
+  | "historical assessment context hydration"
+  | "historical collector snapshot"
 
 export interface HistoricalRequest {
   readonly registryPath: string
@@ -99,8 +108,9 @@ effect function pinnedTarget(request: HistoricalRequest) {
   return { target: { ...target, expectedNodeId: pin.repositoryNodeId, role: "primary" as const }, views: new Map([[entry.projectId, entry.view] as const]) }
 }
 
-export effect function collectHistorical(request: HistoricalRequest) {
+export effect function collectHistorical(request: HistoricalRequest, setPhase: (phase: HistoricalCollectionPhase) => void = () => undefined) {
   const { pin, project, mergedScope } = request
+  setPhase("historical collection checkpoint")
   try assertCheckpoint(request)
   const registry = try readRegistry(request.registryPath)
   try historicalRepository(registry, pin, project)
@@ -112,6 +122,7 @@ export effect function collectHistorical(request: HistoricalRequest) {
   request.implementation?.memo?.beginPass()
   const valuePolicyFromMs = millisOf(approvedHistoryFrom)
   const verificationFromMs = bounds.toMs - verificationWindowDays * dayMs
+  setPhase("historical merged and closed source collection")
   const collected = try collectMergedWork({
     targets: [target],
     nowMs: bounds.toMs,
@@ -125,6 +136,7 @@ export effect function collectHistorical(request: HistoricalRequest) {
   try assertMergedCensus(mergedScope.sources, collected.outcomes)
   try confirmReviewCensus(collected)
   const baseline = request.baseline
+  setPhase("historical native implementation attribution")
   const implementation = request.implementation === undefined ? undefined : try implementationFacts({
     repositories: collected.collections,
     windowFrom: bounds.from,
@@ -132,11 +144,15 @@ export effect function collectHistorical(request: HistoricalRequest) {
     request: { ...request.implementation, journal: () => effect { return baseline } },
     historical: true,
   })
+  setPhase("historical assessed value collection")
   const { work, evidence } = try verifiedEvidence(collected, { bounds, ids, views }, registry.targets.map((repository) => repository.id), request.evidenceToken)
   const { value, held } = try valueInputs(work, firstAttempt, { valuePolicyFromMs, closedContexts: valueContexts(request.closedContexts ?? new Map()) })
+  setPhase("historical assessment context hydration")
   const contexts = try valueContextPullRequests(value.jointValueDecisions, censusSourceIds(work))
+  setPhase("historical collector snapshot")
   const bans = try participationBans()
   const traceQualifications = try doublingQualifications(work.outcomes)
+  const evaluationPulls = try evaluationExclusions(work, contexts, request.registryOrigin)
   const cutoff = bounds.to
   const feeds = try penaltyFeeds([pin.projectId], cutoff)
   const root = request.dataRoot ?? "."
@@ -165,6 +181,7 @@ export effect function collectHistorical(request: HistoricalRequest) {
     source,
     ...(implementation === undefined ? {} : { implementation }),
     ...(traceQualifications === undefined ? {} : { traceQualifications }),
+    ...(evaluationPulls === undefined ? {} : { evaluationPulls }),
   }
   const snapshot = try createHistoricalSnapshot(collection, pin, project, implementation?.history)
   return { collection, snapshot }

@@ -45,7 +45,7 @@ export function inScannerDirectory(path: string): boolean {
   return SCANNER_DIRECTORIES.some((directory) => path.startsWith(directory)) && !SCANNER_EXCLUDED.some((directory) => path.startsWith(directory)) && !NOT_RUN.test(path);
 }
 const CODE = /\.(?:vibe|[cm]?[jt]sx?)$/u;
-const IMPORT = /(?<![@\w.$])(?:from\s*|import\s*\(\s*|import\s+|require\s*\(\s*)["']([^"'\n]+)["']/gu;
+const IMPORT = /(?<![@\w.$])(?:from\s*|import\s*\(\s*|import\s+|require\s*\(\s*)["']([^"'\n]+)["']|(?<![@\w.$])(?:import|require)\s*\(\s*`([^`$\n]+)`|(?<=^|[;\n{}])\s*import["']([^"'\n]+)["']/gmu;
 const QUINT_BLOCK = /^```quint\n([\s\S]*?)^```/gmu;
 const QUINT_IMPORT = /^\s*import\s+[^"\n]*\bfrom\s+"([^"\n]+)"/gmu;
 const EXTENSIONS = [".vibe", ".ts", ".tsx", ".mts", ".mjs", ".js", ".cjs", ".json"];
@@ -74,7 +74,7 @@ export function followsImports(path: string): boolean {
 
 /** @throws {never} */
 export function codeImports(text: string): string[] {
-  return [...text.matchAll(IMPORT)].map((match) => match[1] ?? "");
+  return [...text.matchAll(IMPORT)].map((match) => match[1] ?? match[2] ?? match[3] ?? "");
 }
 
 /** @throws {never} */

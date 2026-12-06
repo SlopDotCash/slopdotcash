@@ -26,6 +26,7 @@ obligation.
 - [Generated project skill rendering](./skillRendering.md)
 - [Skill template substitution and refusals](./rendering.md)
 - [Project skill publication and site discovery files](./publication.md)
+- [Model Context Protocol server](./mcpServer.md)
 - [Commit and registry authority for skill bytes](./skillAuthority.md)
 - [Skill package validation runtime](./skillValidation.md)
 - [Skill installation](./installation.md)
@@ -41,3 +42,4 @@ obligation.
 - [Session export cleaner and kept contents](./sessionCleaner.md)
 - [Opened pull request record](./openedRun.md)
 - [Authenticated pull_request_opened evidence](./prOpened.md)
+- [Evaluation runs](./evaluationRun.md)

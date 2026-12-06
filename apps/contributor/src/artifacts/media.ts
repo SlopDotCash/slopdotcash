@@ -193,34 +193,48 @@ function gifMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   const canvasHeight = little16(bytes, 8);
   if (!usefulImageDimensions(canvasWidth, canvasHeight)) return null;
   let offset = 13 + colorTableBytes(bytes[10] ?? 0);
-  let hasImagePayload = false;
+  let imagePayloadBytes = 0;
+  const partialAccepted = (): Dimensions | null => (!complete && imagePayloadBytes >= 256 ? image : null);
   while (offset < bytes.length) {
     const marker = bytes[offset];
-    if (marker === 0x3b) return hasImagePayload && offset + 1 === bytes.length ? image : null;
+    if (marker === 0x3b) return imagePayloadBytes >= 256 && offset + 1 === bytes.length ? image : null;
     if (marker === 0x21) {
-      if (offset + 2 > bytes.length) return null;
+      if (offset + 2 > bytes.length) return partialAccepted();
       const extension = gifSubBlocks(bytes, offset + 2);
-      if (!extension.complete) return null;
+      if (!extension.complete) return partialAccepted();
       offset = extension.offset;
       continue;
     }
-    if (marker !== 0x2c || offset + 10 > bytes.length) return null;
+    if (marker !== 0x2c) return null;
+    if (offset + 10 > bytes.length) {
+      if (offset + 3 <= bytes.length && little16(bytes, offset + 1) >= canvasWidth) return null;
+      if (offset + 5 <= bytes.length && little16(bytes, offset + 3) >= canvasHeight) return null;
+      if (offset + 7 <= bytes.length) {
+        const partialWidth = little16(bytes, offset + 5);
+        if (partialWidth === 0 || little16(bytes, offset + 1) + partialWidth > canvasWidth) return null;
+      }
+      if (offset + 9 <= bytes.length) {
+        const partialHeight = little16(bytes, offset + 7);
+        if (partialHeight === 0 || little16(bytes, offset + 3) + partialHeight > canvasHeight) return null;
+      }
+      return partialAccepted();
+    }
     const left = little16(bytes, offset + 1);
     const top = little16(bytes, offset + 3);
     const width = little16(bytes, offset + 5);
     const height = little16(bytes, offset + 7);
     if (width === 0 || height === 0 || left + width > canvasWidth || top + height > canvasHeight) return null;
     const codeSizeOffset = offset + 10 + colorTableBytes(bytes[offset + 9] ?? 0);
-    if (codeSizeOffset >= bytes.length) return null;
+    if (codeSizeOffset >= bytes.length) return partialAccepted();
     const codeSize = bytes[codeSizeOffset] ?? 0;
     if (codeSize < 2 || codeSize > 8) return null;
     const imageData = gifSubBlocks(bytes, codeSizeOffset + 1);
-    if (imageData.payloadBytes === 0) return null;
-    hasImagePayload ||= imageData.payloadBytes >= 256;
-    if (!imageData.complete) return !complete && hasImagePayload ? image : null;
+    if (imageData.payloadBytes === 0) return imageData.complete ? null : partialAccepted();
+    imagePayloadBytes += imageData.payloadBytes;
+    if (!imageData.complete) return partialAccepted();
     offset = imageData.offset;
   }
-  return !complete && hasImagePayload ? image : null;
+  return partialAccepted();
 }
 
 function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
@@ -231,9 +245,12 @@ function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   let offset = 12;
   let width = 0;
   let height = 0;
-  let hasImagePayload = false;
+  let hasStillPayload = false;
+  let anmfPayloadBytes = 0;
+  const hasImagePayload = (): boolean => hasStillPayload || anmfPayloadBytes >= 256;
   while (offset + 8 <= bytes.length) {
     const type = ascii(bytes, offset, offset + 4);
+    if (!/^[ -~]{4}$/.test(type)) return null;
     const size = view.getUint32(offset + 4, true);
     const dataStart = offset + 8;
     const dataEnd = dataStart + size;
@@ -247,18 +264,24 @@ function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       const bits = view.getUint32(dataStart + 1, true);
       width = (bits & 0x3fff) + 1;
       height = ((bits >>> 14) & 0x3fff) + 1;
-      hasImagePayload = available >= 256;
+      hasStillPayload ||= available >= 256;
     } else if (type === "VP8 " && available >= 10 && at(3) === 0x9d && at(4) === 0x01 && at(5) === 0x2a) {
       width = (at(6) | (at(7) << 8)) & 0x3fff;
       height = (at(8) | (at(9) << 8)) & 0x3fff;
-      hasImagePayload = available >= 256;
-    } else if (type === "ANMF" && available >= 256) {
-      hasImagePayload = true;
+      hasStillPayload ||= available >= 256;
+    } else if (type === "ANMF" && available >= 16) {
+      anmfPayloadBytes += available;
     }
-    if (paddedEnd > bytes.length) return !complete && hasImagePayload && usefulImageDimensions(width, height) ? image : null;
+    if (paddedEnd > bytes.length) {
+      return !complete && hasImagePayload() && usefulImageDimensions(width, height) ? image : null;
+    }
     offset = paddedEnd;
   }
-  return offset === bytes.length && hasImagePayload && usefulImageDimensions(width, height) ? image : null;
+  if (offset < bytes.length) {
+    if (complete) return null;
+    if (!/^[ -~]+$/.test(ascii(bytes, offset, Math.min(offset + 4, bytes.length)))) return null;
+  }
+  return hasImagePayload() && usefulImageDimensions(width, height) ? image : null;
 }
 
 interface IsoBox {
@@ -347,22 +370,37 @@ function isoBmffVideoMetadata(bytes: Uint8Array, complete: boolean): Dimensions 
   for (let offset = first.payloadStart + 8; offset + 4 <= first.end; offset += 4) brands.push(ascii(bytes, offset, offset + 4));
   if (!brands.some((brand) => isoBmffVideoBrands.has(brand) || isoBmffVideoOnlyBrands.has(brand))) return null;
   const hasVideoBrandClaim = brands.some((brand) => isoVideoCodecs.has(brand) || isoBmffVideoOnlyBrands.has(brand));
+  const view = viewOf(bytes);
   let offset = first.end;
   let moov: IsoBox | null = null;
-  let hasMediaPayload = false;
+  let mediaPayloadBytes = 0;
   while (offset + 8 <= bytes.length) {
     const box = isoBox(bytes, offset, bytes.length, complete);
-    if (box === null) return null;
+    if (box === null) {
+      if (
+        !complete &&
+        moov !== null &&
+        mediaPayloadBytes >= 1024 &&
+        view.getUint32(offset) === 1 &&
+        offset + 16 > bytes.length &&
+        /^[ -~]{4}$/.test(ascii(bytes, offset + 4, offset + 8))
+      ) {
+        break;
+      }
+      return null;
+    }
     if (box.type === "moov") moov = box;
-    if (box.type === "mdat") hasMediaPayload ||= box.end - box.payloadStart >= 1024 && box.availableEnd - box.payloadStart >= 1024;
+    if (box.type === "mdat") mediaPayloadBytes += Math.max(0, box.availableEnd - box.payloadStart);
     if (box.truncated) {
-      if (box.type !== "mdat" && box.type !== "moov") return null;
-      break;
+      if (complete) return null;
+      if (box.type === "mdat" || box.type === "moov") break;
+      if (moov !== null && mediaPayloadBytes >= 1024 && /^[ -~]{4}$/.test(box.type)) break;
+      return null;
     }
     offset = box.end;
   }
   if (complete && offset !== bytes.length) return null;
-  if (!hasMediaPayload) return null;
+  if (mediaPayloadBytes < 1024) return null;
   if (moov !== null && !moov.truncated) {
     const tracks = isoChildren(bytes, moov.payloadStart, moov.end)?.filter((box) => box.type === "trak") ?? [];
     return tracks.some((trak) => isoTrackIsVideo(bytes, trak)) ? video : null;

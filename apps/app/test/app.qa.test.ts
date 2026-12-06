@@ -148,13 +148,13 @@ function makePublicRecordPayload() {
           asset: "USDC",
           stable: true,
           contributors: 1,
-          total: "$1,250",
-          fee: "$25",
+          total: "1,225",
+          fee: "25",
           feeExact: true,
           recipients: [
             {
               login: "slop-contributor",
-              received: "$1,225",
+              received: "1,225",
               transactions: [
                 {
                   id: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -340,7 +340,7 @@ describe('Offline Emulated Browser QA across all routes, roles, stories, and fau
     }
   });
 
-  it('sweeps all public RouteKinds, all 9 ExtraRoutes, legacy redirects, and 404 across Desktop and Mobile with zero probe or overflow errors (spec/app/index.md, "Story: Open a page by its address"; spec/frontend/views.md, "Story: Read the sponsor statistics without mistaking them for scores"; spec/frontend/rankedSnapshot.md, "Story: Hydrate details only for real outcomes within the collected verification window"; spec/frontend/presentation.md, "Story: Read token tickers without mistaking them for a dollar valuation"; spec/frontend/presentation.md, "Story: Read exact amounts in their own asset"; spec/designSystem/index.md, "Story: Mean the same thing everywhere")', async () => {
+  it('sweeps all public RouteKinds, all 10 ExtraRoutes, legacy redirects, and 404 across Desktop and Mobile with zero probe or overflow errors (spec/app/index.md, "Story: Open a page by its address"; spec/frontend/views.md, "Story: Read the sponsor statistics without mistaking them for scores"; spec/frontend/rankedSnapshot.md, "Story: Hydrate details only for real outcomes within the collected verification window"; spec/frontend/presentation.md, "Story: Read token tickers without mistaking them for a dollar valuation"; spec/frontend/presentation.md, "Story: Read exact amounts in their own asset"; spec/designSystem/index.md, "Story: Mean the same thing everywhere")', async () => {
     const tokenTicker = displayTicker("ProjectToken", { canonicalSymbol: "SLOP", leadingDollars: 0, body: ["S", "L", "O", "P"] });
     expect(tokenTicker.prefixDollars).toBe(1);
     expect(tokenTicker.usdValuation).toBe(false);

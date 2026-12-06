@@ -4,35 +4,25 @@ import type { TermsPage } from "./terms.ts";
 
 export const buyback: TermsPage = {
   title: "SLOP buyback",
-  stamp: "Terms set 12 November 2026. Status updated 21 November 2026",
-  status: (
-    <p>
-      <strong>
-        Status: live since 12 November 2026. Nothing bought or burned yet.
-      </strong>{" "}
-      The first fees have come in from project payouts, but they are still below
-      the minimum purchase size. The first purchase and burn will be listed on
-      this page with their transactions once they are confirmed on chain.
-    </p>
-  ),
+  stamp: "Live since 12 November 2026. Purchase minimum approved 6 December 2026",
   body: (
     <>
       <h2>What it is</h2>
       <p>
-        Half of every fee Slop Cash collects goes to buying SLOP on Robinhood
-        Chain, and half of the SLOP bought is burned. It runs automatically. The
-        money comes from Slop's fees, not from the treasury.
+        Since 5 December 2026, all verified fee income is allocated to SLOP on
+        Robinhood Chain. The buyback runs automatically. A quarter of the SLOP
+        acquired is burned, and the treasury keeps the other three quarters.
       </p>
 
       <h2>Where the money comes from</h2>
       <ul>
         <li>
-          Contributor rewards and returned unused funds: Slop takes a 2% fee,
-          and half of it (1% of the gross amount) goes to the buyback.
+          The 2% fee on contributor rewards and returned unused funds goes to
+          the buyback.
         </li>
         <li>
-          Private security bounties: Slop's share is 25%, and half of it (12.5%
-          of the gross award) goes to the buyback.
+          The 25% share from private security bounties with that published
+          split goes to the buyback.
         </li>
         <li>Only fees received from 12 November 2026 00:00 UTC count.</li>
       </ul>
@@ -44,16 +34,16 @@ export const buyback: TermsPage = {
           Solana and Robinhood Chain.
         </li>
         <li>
-          From Base, Ethereum and Solana, half of the USDC fee income is moved
-          to Robinhood Chain as USDG through deBridge.
+          Eligible USDC fee income on Base, Ethereum and Solana moves to
+          Robinhood Chain as USDG through deBridge.
         </li>
         <li>
-          On Robinhood Chain, that USDG and half of the fees received there buy
-          SLOP through KyberSwap.
+          On Robinhood Chain, the USDG and eligible fees buy SLOP through
+          KyberSwap. Fees received in SLOP count directly.
         </li>
         <li>
-          Half of the SLOP bought is sent to the burn address below. The other
-          half stays in the Robinhood Chain fee wallet.
+          A quarter of the SLOP acquired goes to the burn address below.
+          The other three quarters stay in the Robinhood Chain fee wallet.
         </li>
         <li>
           Every amount is worked out from a running total of what has come in
@@ -70,7 +60,7 @@ export const buyback: TermsPage = {
       <ul>
         <li>
           A transfer to Robinhood Chain starts at 25 USDC. A purchase starts at
-          25 USDG. A burn starts at 5 USDG worth of SLOP.
+          22.5 USDG. A burn starts at 5 USDG worth of SLOP.
         </li>
         <li>At most 1,000 USDG of purchases per run and 5,000 per day.</li>
         <li>
@@ -138,8 +128,8 @@ export const buyback: TermsPage = {
           burns until it ends.
         </li>
         <li>
-          The half of the bought SLOP that is not burned stays in Slop's fee
-          wallet. If that changes, this page says so first.
+          The three quarters of acquired SLOP reserved for the treasury stay
+          in Slop's fee wallet. If that changes, this page says so first.
         </li>
       </ul>
 
