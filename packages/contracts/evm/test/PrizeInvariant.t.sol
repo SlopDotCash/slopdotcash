@@ -76,6 +76,8 @@ contract PrizeRotationTest is PrizeBindingBase {
         factory.proposeIdentityAuthority(registrar);
         vm.expectRevert(PrizeVault.InvalidInput.selector);
         factory.proposeIdentityAuthority(feeRecipient);
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        factory.proposeIdentityAuthority(splitSigner);
         factory.proposeIdentityAuthority(next());
         vm.expectRevert(PrizeFactory.RotationPending.selector);
         factory.proposeIdentityAuthority(address(0xBEEF));
@@ -112,22 +114,75 @@ contract PrizeRotationTest is PrizeBindingBase {
         vault.bindDestination(ALICE, wallet(), 0, claim, expiresAt, sig);
         (address dest, uint64 version) = vault.payableBinding(ALICE);
         require(dest == wallet() && version == 1, "bound by new authority");
+    }
+
+    function test_splitSignerRotation_effectiveAfter7DaysAndAttestsSplits() public {
+        vm.prank(authority);
+        vm.expectRevert(PrizeVault.Unauthorized.selector);
+        factory.proposeSplitSigner(next());
+        vm.startPrank(registrar);
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        factory.proposeSplitSigner(splitSigner);
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        factory.proposeSplitSigner(authority);
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        factory.proposeSplitSigner(registrar);
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        factory.proposeSplitSigner(feeRecipient);
+        factory.proposeSplitSigner(next());
+        vm.expectRevert(PrizeFactory.RotationPending.selector);
+        factory.proposeSplitSigner(address(0xBEEF));
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        factory.proposeIdentityAuthority(next());
+        vm.stopPrank();
+        require(factory.splitSignerEffectiveAt() == block.timestamp + 7 days, "effectiveAt");
+        vm.warp(block.timestamp + 7 days - 1);
+        vm.expectRevert(PrizeVault.RotationNotReady.selector);
+        factory.executeSplitSignerRotation();
+        vm.warp(block.timestamp + 1);
+        factory.executeSplitSignerRotation();
+        require(factory.splitSigner() == next() && vault.splitSigner() == next(), "rotated");
+        require(factory.pendingSplitSigner() == address(0) && factory.splitSignerEffectiveAt() == 0, "cleared");
+        require(factory.identityAuthority() == authority, "identity untouched");
 
         vm.warp(windowEnd);
-        PrizeVault.PrizeAward[] memory e = new PrizeVault.PrizeAward[](1);
-        e[0] = PrizeVault.PrizeAward(ALICE, 100e6, keccak256("s1"));
-        bytes32 root = vault.awardRoot(e);
-        bytes32 digest = vault.splitDigest(root, 100e6, 1, 1);
-        (uint8 v, bytes32 r, bytes32 s) = vm.sign(AUTHORITY_KEY, digest);
+        PrizeVault.PrizeAward[][] memory c = new PrizeVault.PrizeAward[][](1);
+        c[0] = new PrizeVault.PrizeAward[](1);
+        c[0][0] = PrizeVault.PrizeAward(ALICE, 100e6, bytes32(uint256(1)));
+        bytes32 digest = vault.splitDigest(keccak256(abi.encodePacked(vault.awardRoot(c[0]))), 100e6, 1, 1);
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(SPLIT_KEY, digest);
         vm.expectRevert(PrizeVault.InvalidAttestation.selector);
-        vault.proposeSplit(root, 100e6, 1, abi.encodePacked(r, s, v));
+        vault.proposeSplit(c, abi.encodePacked(r, s, v));
+        (v, r, s) = vm.sign(AUTHORITY_KEY, digest);
+        vm.expectRevert(PrizeVault.InvalidAttestation.selector);
+        vault.proposeSplit(c, abi.encodePacked(r, s, v));
         (v, r, s) = vm.sign(NEXT_KEY, digest);
-        vault.proposeSplit(root, 100e6, 1, abi.encodePacked(r, s, v));
+        vault.proposeSplit(c, abi.encodePacked(r, s, v));
+    }
+
+    function test_splitSignerRotation_registrarCancels() public {
+        vm.prank(registrar);
+        vm.expectRevert(PrizeFactory.NoRotationPending.selector);
+        factory.cancelSplitSignerRotation();
+        vm.expectRevert(PrizeFactory.NoRotationPending.selector);
+        factory.executeSplitSignerRotation();
+        vm.prank(registrar);
+        factory.proposeSplitSigner(next());
+        vm.prank(splitSigner);
+        vm.expectRevert(PrizeVault.Unauthorized.selector);
+        factory.cancelSplitSignerRotation();
+        vm.prank(registrar);
+        factory.cancelSplitSignerRotation();
+        vm.warp(block.timestamp + 7 days);
+        vm.expectRevert(PrizeFactory.NoRotationPending.selector);
+        factory.executeSplitSignerRotation();
+        require(factory.splitSigner() == splitSigner, "unchanged");
     }
 }
 
-/// @dev Drives a real Split vault and a real SponsorPicks vault through deposits, bindings, attested splits and
-/// picks, payments, reclaims, withdrawals, fee claims, authority rotations and time. Refused calls are allowed.
+/// @dev Drives a real Split vault and a real SponsorPicks vault through deposits, first bindings and replacements,
+/// chunked attested splits and picks, payments, reclaims, withdrawals, fee claims, freezes, rotations of both keys and
+/// time. Refused calls are allowed.
 contract PrizeHandler {
     PrizeVm internal constant vm = PrizeVm(address(uint160(uint256(keccak256("hevm cheat code")))));
     uint256 internal constant MAX = 50_000e6;
@@ -141,18 +196,28 @@ contract PrizeHandler {
     PrizeVault[2] public vaults;
     uint256 public authorityKey;
     uint256 public pendingKey;
+    uint256 public signerKey;
+    uint256 public pendingSignerKey;
     uint256 internal keyNonce;
     uint256 internal nonce;
 
     mapping(uint256 => bytes32[]) internal ids;
-    PrizeVault.PrizeAward[] internal proposed;
+    PrizeVault.PrizeAward[][] internal proposed;
 
     /// @dev Set if withdrawUnused ever succeeded while withdrawableNow() was false just before the call.
     bool public withdrewWhileLocked;
+    /// @dev Set if a split pot's free funds left before the backstop with its split uncommitted.
+    bool public splitWithdrawnUncommitted;
+    /// @dev Set if a call the freeze stops ever succeeded while the factory was frozen.
+    bool public movedWhileFrozen;
+    /// @dev Set if a payment went to a replacement binding before it activated.
+    bool public paidToPendingReplacement;
     uint256 public deposits;
     uint256 public binds;
+    uint256 public rebinds;
     uint256 public proposals;
     uint256 public objections;
+    uint256 public chunkCommits;
     uint256 public splitCommits;
     uint256 public pickCommits;
     uint256 public payments;
@@ -161,18 +226,27 @@ contract PrizeHandler {
     uint256 public feeClaims;
     uint256 public cancels;
     uint256 public rotations;
+    uint256 public signerRotations;
+    uint256 public freezes;
+    uint256 public refusedWhileFrozen;
 
-    constructor(PrizeFactory factory_, WideToken token_, address registrar_, address owner_, uint256 authorityKey_) {
+    constructor(
+        PrizeFactory factory_,
+        WideToken token_,
+        address registrar_,
+        address owner_,
+        uint256 authorityKey_,
+        uint256 signerKey_
+    ) {
         factory = factory_;
         token = token_;
         registrar = registrar_;
         owner = owner_;
         authorityKey = authorityKey_;
+        signerKey = signerKey_;
         keyNonce = authorityKey_;
-        PrizeVault splitVault = PrizeVault(factory.vaults(keccak256("split")));
-        PrizeVault picksVault = PrizeVault(factory.vaults(keccak256("picks")));
-        vaults[0] = splitVault;
-        vaults[1] = picksVault;
+        vaults[0] = PrizeVault(factory.vaults(owner_, keccak256("split")));
+        vaults[1] = PrizeVault(factory.vaults(owner_, keccak256("picks")));
     }
 
     function awardCount(uint256 which) external view returns (uint256) {
@@ -192,13 +266,13 @@ contract PrizeHandler {
         return uint64(1 + seed % ACTORS);
     }
 
-    function walletOf(uint64 actor) internal pure returns (address) {
-        return vm.addr(WALLET_KEY_BASE + actor);
-    }
-
     function sig(uint256 key, bytes32 digest) internal pure returns (bytes memory) {
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(key, digest);
         return abi.encodePacked(r, s, v);
+    }
+
+    function frozenCheck(bool wasFrozen) internal {
+        if (wasFrozen) movedWhileFrozen = true;
     }
 
     function deposit(uint256 seed, uint256 amount) external {
@@ -220,12 +294,18 @@ contract PrizeHandler {
         (, uint64 current,,,) = vault.bindings(actor);
         bytes32 claim = keccak256(abi.encode("claim", actor, current));
         uint64 expiresAt = uint64(block.timestamp) + 1 days;
-        uint256 walletKey = WALLET_KEY_BASE + actor;
-        bytes memory walletSig = sig(walletKey, vault.bindingDigest(actor, walletOf(actor), current, claim, expiresAt));
+        uint256 walletKey = WALLET_KEY_BASE + actor + 16 * (seed % 3);
+        address wallet = vm.addr(walletKey);
+        bytes memory walletSig = sig(walletKey, vault.bindingDigest(actor, wallet, current, claim, expiresAt));
+        bool wasFrozen = factory.frozen();
         vm.prank(vm.addr(authorityKey));
-        try vault.bindDestination(actor, walletOf(actor), current, claim, expiresAt, walletSig) {
+        try vault.bindDestination(actor, wallet, current, claim, expiresAt, walletSig) {
+            frozenCheck(wasFrozen);
             ++binds;
-        } catch {}
+            if (current != 0) ++rebinds;
+        } catch {
+            if (wasFrozen) ++refusedWhileFrozen;
+        }
     }
 
     function cancelBinding(uint256 seed, uint256 actorSeed) external {
@@ -238,35 +318,50 @@ contract PrizeHandler {
         } catch {}
     }
 
-    function entriesFor(uint256 seed, uint256 grossSeed, uint128 free)
+    function entriesFor(uint256 seed, uint256 grossSeed, uint128 free, uint256 n)
         internal
         returns (PrizeVault.PrizeAward[] memory e, uint128 total)
     {
-        uint256 n = 1 + seed % 4;
         e = new PrizeVault.PrizeAward[](n);
-        uint256 room = free / n;
+        uint256 room = free / (n * 3);
         for (uint256 i; i < n; ++i) {
             uint256 gross = grossSeed % 5 == 0 || room == 0 ? 1 + (grossSeed >> 8) % MAX : 1 + (grossSeed >> 8) % room;
-            e[i] = PrizeVault.PrizeAward(
-                actorOf(seed >> (8 * (i + 1))), uint128(gross), keccak256(abi.encode("src", nonce++))
-            );
+            e[i] = PrizeVault.PrizeAward(actorOf(seed >> (8 * (i + 1))), uint128(gross), bytes32(++nonce));
             total += uint128(gross);
         }
     }
 
     function proposeSplit(uint256 seed, uint256 grossSeed) external {
         PrizeVault vault = vaults[0];
-        (PrizeVault.PrizeAward[] memory e, uint128 total) = entriesFor(seed, grossSeed, vault.freeBalance());
+        uint256 chunkCount = 1 + seed % 3;
+        PrizeVault.PrizeAward[][] memory c = new PrizeVault.PrizeAward[][](chunkCount);
+        bytes32[] memory roots = new bytes32[](chunkCount);
+        uint128 total;
+        uint32 count;
+        for (uint256 i; i < chunkCount; ++i) {
+            uint128 t;
+            (c[i], t) = entriesFor(seed >> (4 * i), grossSeed >> i, vault.freeBalance(), 1 + (seed >> (2 * i)) % 3);
+            total += t;
+            count += uint32(c[i].length);
+            roots[i] = vault.awardRoot(c[i]);
+        }
         (,,, uint32 round,,,) = vault.split();
-        bytes32 root = vault.awardRoot(e);
-        bytes memory attestation = sig(authorityKey, vault.splitDigest(root, total, uint32(e.length), round + 1));
-        try vault.proposeSplit(root, total, uint32(e.length), attestation) {
+        bytes memory attestation =
+            sig(signerKey, vault.splitDigest(keccak256(abi.encodePacked(roots)), total, count, round + 1));
+        bool wasFrozen = factory.frozen();
+        try vault.proposeSplit(c, attestation) {
+            frozenCheck(wasFrozen);
             delete proposed;
-            for (uint256 i; i < e.length; ++i) {
-                proposed.push(e[i]);
+            for (uint256 i; i < chunkCount; ++i) {
+                proposed.push();
+                for (uint256 j; j < c[i].length; ++j) {
+                    proposed[i].push(c[i][j]);
+                }
             }
             ++proposals;
-        } catch {}
+        } catch {
+            if (wasFrozen) ++refusedWhileFrozen;
+        }
     }
 
     function objectSplit() external {
@@ -276,31 +371,42 @@ contract PrizeHandler {
         } catch {}
     }
 
-    function commitSplit() external {
+    function commitChunk(uint256 index) external {
         PrizeVault vault = vaults[0];
-        PrizeVault.PrizeAward[] memory e = proposed;
-        if (e.length == 0) return;
-        try vault.commitSplit(e) {
+        if (proposed.length == 0) return;
+        index %= proposed.length;
+        PrizeVault.PrizeAward[] memory e = proposed[index];
+        bool wasFrozen = factory.frozen();
+        try vault.commitSplitChunk(index, e) {
+            frozenCheck(wasFrozen);
             for (uint256 i; i < e.length; ++i) {
                 ids[0].push(vault.awardId(e[i].sourceDigest));
             }
-            ++splitCommits;
-        } catch {}
+            ++chunkCommits;
+            (,,,,,, bool committed) = vault.split();
+            if (committed) ++splitCommits;
+        } catch {
+            if (wasFrozen) ++refusedWhileFrozen;
+        }
     }
 
     function commitPicks(uint256 seed, uint256 grossSeed) external {
         PrizeVault vault = vaults[1];
-        (PrizeVault.PrizeAward[] memory e, uint128 total) = entriesFor(seed, grossSeed, vault.freeBalance());
+        (PrizeVault.PrizeAward[] memory e, uint128 total) =
+            entriesFor(seed, grossSeed, vault.freeBalance(), 1 + seed % 4);
         uint32 batch = vault.picksBatches() + 1;
-        bytes memory attestation =
-            sig(authorityKey, vault.picksDigest(vault.awardRoot(e), total, uint32(e.length), batch));
+        bytes memory attestation = sig(signerKey, vault.picksDigest(vault.awardRoot(e), total, uint32(e.length), batch));
+        bool wasFrozen = factory.frozen();
         vm.prank(owner);
         try vault.commitPicks(e, batch, attestation) {
+            frozenCheck(wasFrozen);
             for (uint256 i; i < e.length; ++i) {
                 ids[1].push(vault.awardId(e[i].sourceDigest));
             }
             ++pickCommits;
-        } catch {}
+        } catch {
+            if (wasFrozen) ++refusedWhileFrozen;
+        }
     }
 
     function pay(uint256 seed, uint256 index) external {
@@ -309,9 +415,17 @@ contract PrizeHandler {
         bytes32 id = ids[which][index % ids[which].length];
         (uint64 actor,,,,,) = vault.awards(id);
         (, uint64 version) = vault.payableBinding(actor);
+        (, uint64 latest,, uint64 activatesAt,) = vault.bindings(actor);
+        bool pending = block.timestamp < activatesAt;
+        if (seed % 3 == 0) version = latest;
+        bool wasFrozen = factory.frozen();
         try vault.pay(id, version) {
+            frozenCheck(wasFrozen);
+            if (pending && version == latest) paidToPendingReplacement = true;
             ++payments;
-        } catch {}
+        } catch {
+            if (wasFrozen) ++refusedWhileFrozen;
+        }
     }
 
     function reclaim(uint256 seed, uint256 index) external {
@@ -324,13 +438,16 @@ contract PrizeHandler {
     }
 
     function withdraw(uint256 seed, uint256 gross) external {
-        (, PrizeVault vault) = pick(seed);
+        (uint256 which, PrizeVault vault) = pick(seed);
         uint128 free = vault.freeBalance();
         gross = free == 0 || gross % 7 == 0 ? 1 + gross % MAX : 1 + gross % free;
         bool allowed = vault.withdrawableNow();
+        (,,,,,, bool committed) = vault.split();
+        bool beforeBackstop = block.timestamp < uint256(vault.windowEnd()) + vault.BACKSTOP();
         vm.prank(owner);
         try vault.withdrawUnused(uint128(gross)) {
             if (!allowed) withdrewWhileLocked = true;
+            if (which == 0 && beforeBackstop && !committed) splitWithdrawnUncommitted = true;
             ++withdrawals;
         } catch {}
     }
@@ -340,6 +457,18 @@ contract PrizeHandler {
         try vault.claimFees() {
             ++feeClaims;
         } catch {}
+    }
+
+    function freeze(uint256 seed) external {
+        if (!factory.frozen()) {
+            vm.prank(registrar);
+            try factory.freeze() {
+                ++freezes;
+            } catch {}
+        } else if (seed % 2 == 0) {
+            vm.prank(registrar);
+            try factory.unfreeze() {} catch {}
+        }
     }
 
     function rotate(uint256 seed) external {
@@ -359,6 +488,27 @@ contract PrizeHandler {
                 authorityKey = pendingKey;
                 pendingKey = 0;
                 ++rotations;
+            } catch {}
+        }
+    }
+
+    function rotateSigner(uint256 seed) external {
+        if (factory.pendingSplitSigner() == address(0)) {
+            uint256 key = ++keyNonce;
+            vm.prank(registrar);
+            try factory.proposeSplitSigner(vm.addr(key)) {
+                pendingSignerKey = key;
+            } catch {}
+        } else if (seed % 4 == 0) {
+            vm.prank(registrar);
+            try factory.cancelSplitSignerRotation() {
+                pendingSignerKey = 0;
+            } catch {}
+        } else {
+            try factory.executeSplitSignerRotation() {
+                signerKey = pendingSignerKey;
+                pendingSignerKey = 0;
+                ++signerRotations;
             } catch {}
         }
     }
@@ -384,6 +534,7 @@ contract PrizeHandler {
 contract PrizeInvariantTest {
     PrizeVm internal constant vm = PrizeVm(address(uint160(uint256(keccak256("hevm cheat code")))));
     uint256 internal constant AUTHORITY_KEY = 0xA11CE;
+    uint256 internal constant SPLIT_KEY = 0x5917;
     address internal constant REGISTRAR = address(0x4E6);
     address internal constant FEE_RECIPIENT = address(0xFEE);
     address internal constant OWNER = address(0x5B0);
@@ -397,7 +548,7 @@ contract PrizeInvariantTest {
         token = new WideToken(6);
         address[] memory tokens = new address[](1);
         tokens[0] = address(token);
-        factory = new PrizeFactory(REGISTRAR, vm.addr(AUTHORITY_KEY), FEE_RECIPIENT, 2 days, tokens);
+        factory = new PrizeFactory(REGISTRAR, vm.addr(AUTHORITY_KEY), vm.addr(SPLIT_KEY), FEE_RECIPIENT, 2 days, tokens);
         uint64 windowStart = uint64(block.timestamp) + 1 days;
         uint64 windowEnd = windowStart + 30 days;
         vm.prank(OWNER);
@@ -414,7 +565,7 @@ contract PrizeInvariantTest {
             AwardRule.SponsorPicks,
             1000e6
         );
-        handler = new PrizeHandler(factory, token, REGISTRAR, OWNER, AUTHORITY_KEY);
+        handler = new PrizeHandler(factory, token, REGISTRAR, OWNER, AUTHORITY_KEY, SPLIT_KEY);
     }
 
     function targetContracts() public view returns (address[] memory t) {
@@ -430,28 +581,40 @@ contract PrizeInvariantTest {
         handler.bind(0, 0);
         handler.bind(1, 0);
         handler.rotate(1);
+        handler.rotateSigner(1);
         handler.warp(13);
         handler.warp(13);
         handler.rotate(1);
-        require(handler.rotations() == 1, "rotated");
+        handler.rotateSigner(1);
+        require(handler.rotations() == 1 && handler.signerRotations() == 1, "rotated");
         handler.bind(0, 1);
         require(handler.binds() == 3, "new authority binds");
+        handler.bind(3, 0);
+        require(handler.rebinds() == 1, "replacement bound");
         handler.warp(13);
         handler.warp(13);
-        handler.proposeSplit(1, 1 << 8);
+        handler.proposeSplit(4, 1 << 8);
         handler.objectSplit();
-        handler.proposeSplit(1, 1 << 8);
+        handler.proposeSplit(4, 1 << 8);
         require(handler.proposals() == 2 && handler.objections() == 1, "proposed twice");
         handler.commitPicks(1, 1 << 8);
+        handler.freeze(0);
         handler.warp(9);
-        handler.commitSplit();
-        require(handler.splitCommits() == 1 && handler.pickCommits() == 1, "committed");
-        handler.warp(9);
-        handler.pay(0, 0);
+        handler.commitChunk(0);
         handler.pay(1, 0);
-        require(handler.payments() == 2, "paid");
-        handler.claimFees(0);
+        require(handler.refusedWhileFrozen() == 2 && handler.chunkCommits() == 0, "frozen");
+        handler.freeze(0);
+        handler.commitChunk(0);
+        handler.commitChunk(1);
+        require(handler.chunkCommits() == 2 && handler.splitCommits() == 1, "committed in chunks");
+        require(handler.pickCommits() == 1, "picked");
         handler.warp(9);
+        handler.pay(1, 0);
+        handler.pay(1, 0);
+        handler.pay(0, 0);
+        handler.pay(2, 0);
+        require(handler.payments() >= 2, "paid");
+        handler.claimFees(0);
         handler.withdraw(0, 1);
         require(handler.withdrawals() == 0, "locked before the deadline");
         handler.warp(13);
@@ -460,7 +623,7 @@ contract PrizeInvariantTest {
         handler.withdraw(0, 1);
         require(handler.withdrawals() == 1, "withdrew");
         handler.bind(0, 2);
-        require(handler.binds() == 4, "bound after the deadline");
+        require(handler.binds() == 5, "bound after the deadline");
         handler.cancelBinding(0, 2);
         require(handler.cancels() == 1, "cancelled in the wallet review window");
         handler.warp(12);
@@ -474,6 +637,9 @@ contract PrizeInvariantTest {
         invariant_reservedIsOpenAwards();
         invariant_feesAreAccountedFor();
         invariant_neverWithdrawnWhileLocked();
+        invariant_splitPotHeldUntilCommitOrBackstop();
+        invariant_nothingMovesWhileFrozen();
+        invariant_replacementNeverPaidEarly();
     }
 
     function invariant_balanceIsFreeReservedAndAccrued() public view {
@@ -523,5 +689,17 @@ contract PrizeInvariantTest {
 
     function invariant_neverWithdrawnWhileLocked() public view {
         require(!handler.withdrewWhileLocked(), "withdrew while locked");
+    }
+
+    function invariant_splitPotHeldUntilCommitOrBackstop() public view {
+        require(!handler.splitWithdrawnUncommitted(), "split pot released uncommitted");
+    }
+
+    function invariant_nothingMovesWhileFrozen() public view {
+        require(!handler.movedWhileFrozen(), "moved while frozen");
+    }
+
+    function invariant_replacementNeverPaidEarly() public view {
+        require(!handler.paidToPendingReplacement(), "replacement paid before it activated");
     }
 }

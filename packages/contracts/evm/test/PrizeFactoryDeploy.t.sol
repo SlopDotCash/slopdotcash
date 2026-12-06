@@ -45,6 +45,7 @@ contract PrizeFactoryDeployTest {
     address internal constant FEES = address(0xFEE5);
     address internal constant SPONSOR = address(0x5B0750);
     uint256 internal constant AUTHORITY_KEY = 0xA77E57;
+    uint256 internal constant SPLIT_KEY = 0x5917E5;
     uint256 internal constant WALLET_ONE_KEY = 0x1111;
     uint256 internal constant WALLET_TWO_KEY = 0x2222;
 
@@ -54,6 +55,7 @@ contract PrizeFactoryDeployTest {
         address stablecoin,
         address registrar,
         address identityAuthority,
+        address splitSigner,
         address feeRecipient,
         uint64 bindingDelay
     );
@@ -65,6 +67,10 @@ contract PrizeFactoryDeployTest {
 
     function authority() internal pure returns (address) {
         return vm.addr(AUTHORITY_KEY);
+    }
+
+    function signer() internal pure returns (address) {
+        return vm.addr(SPLIT_KEY);
     }
 
     function test_NamesEachChainsStablecoin() public {
@@ -83,10 +89,12 @@ contract PrizeFactoryDeployTest {
         vm.chainId(chain);
         vm.etch(token, hex"00");
         DeployPrizeFactory script = new DeployPrizeFactory();
-        PrizeFactory factory = script.deploy(REGISTRAR, authority(), FEES, 0);
+        PrizeFactory factory = script.deploy(REGISTRAR, authority(), signer(), FEES, 0);
         require(factory.registrar() == REGISTRAR, "registrar");
         require(factory.identityAuthority() == authority(), "identity authority");
+        require(factory.splitSigner() == signer(), "split signer");
         require(factory.feeRecipient() == FEES, "fee recipient");
+        require(!factory.frozen(), "not frozen");
         require(factory.bindingDelay() == 0, "binding delay");
         require(factory.pendingIdentityAuthority() == address(0), "no pending rotation");
         require(factory.allowedToken(token), "stablecoin allowed");
@@ -98,7 +106,7 @@ contract PrizeFactoryDeployTest {
         vm.chainId(8453);
         vm.etch(BASE_USDC, hex"00");
         DeployPrizeFactory script = new DeployPrizeFactory();
-        require(script.deploy(REGISTRAR, authority(), FEES, 14 days).bindingDelay() == 14 days, "delay");
+        require(script.deploy(REGISTRAR, authority(), signer(), FEES, 14 days).bindingDelay() == 14 days, "delay");
     }
 
     function test_ReportsTheDeployedAddressAndValues() public {
@@ -107,8 +115,11 @@ contract PrizeFactoryDeployTest {
         DeployPrizeFactory script = new DeployPrizeFactory();
         address next = vm.computeCreateAddress(tx.origin, vm.getNonce(tx.origin));
         vm.expectEmit(true, true, false, true, address(script));
-        emit PrizeFactoryDeployed(4663, next, ROBINHOOD_USDG, REGISTRAR, authority(), FEES, 0);
-        require(address(script.deploy(REGISTRAR, authority(), FEES, 0)) == next, "reported address is the deployment");
+        emit PrizeFactoryDeployed(4663, next, ROBINHOOD_USDG, REGISTRAR, authority(), signer(), FEES, 0);
+        require(
+            address(script.deploy(REGISTRAR, authority(), signer(), FEES, 0)) == next,
+            "reported address is the deployment"
+        );
     }
 
     function test_RefusesEveryOtherChain() public {
@@ -117,7 +128,7 @@ contract PrizeFactoryDeployTest {
         for (uint256 i = 0; i < others.length; i++) {
             vm.chainId(others[i]);
             vm.expectRevert(refusal("unsupported chain"));
-            script.deploy(REGISTRAR, authority(), FEES, 0);
+            script.deploy(REGISTRAR, authority(), signer(), FEES, 0);
         }
     }
 
@@ -126,14 +137,14 @@ contract PrizeFactoryDeployTest {
         vm.etch(BASE_USDC, hex"00");
         DeployPrizeFactory script = new DeployPrizeFactory();
         vm.expectRevert(refusal("old fee recipient"));
-        script.deploy(REGISTRAR, authority(), OLD_FEE_RECIPIENT, 0);
+        script.deploy(REGISTRAR, authority(), signer(), OLD_FEE_RECIPIENT, 0);
     }
 
     function test_RefusesAStablecoinWithNoCode() public {
         vm.chainId(8453);
         DeployPrizeFactory script = new DeployPrizeFactory();
         vm.expectRevert(refusal("stablecoin has no code"));
-        script.deploy(REGISTRAR, authority(), FEES, 0);
+        script.deploy(REGISTRAR, authority(), signer(), FEES, 0);
     }
 
     function test_RefusesABindingDelayAbove14Days() public {
@@ -141,7 +152,7 @@ contract PrizeFactoryDeployTest {
         vm.etch(BASE_USDC, hex"00");
         DeployPrizeFactory script = new DeployPrizeFactory();
         vm.expectRevert(refusal("binding delay above 14 days"));
-        script.deploy(REGISTRAR, authority(), FEES, 14 days + 1);
+        script.deploy(REGISTRAR, authority(), signer(), FEES, 14 days + 1);
     }
 
     function test_RefusesMissingOrSharedKeys() public {
@@ -149,17 +160,25 @@ contract PrizeFactoryDeployTest {
         vm.etch(BASE_USDC, hex"00");
         DeployPrizeFactory script = new DeployPrizeFactory();
         vm.expectRevert(refusal("keys are required"));
-        script.deploy(address(0), authority(), FEES, 0);
+        script.deploy(address(0), authority(), signer(), FEES, 0);
         vm.expectRevert(refusal("keys are required"));
-        script.deploy(REGISTRAR, address(0), FEES, 0);
+        script.deploy(REGISTRAR, address(0), signer(), FEES, 0);
         vm.expectRevert(refusal("keys are required"));
-        script.deploy(REGISTRAR, authority(), address(0), 0);
+        script.deploy(REGISTRAR, authority(), address(0), FEES, 0);
+        vm.expectRevert(refusal("keys are required"));
+        script.deploy(REGISTRAR, authority(), signer(), address(0), 0);
         vm.expectRevert(refusal("keys must differ"));
-        script.deploy(REGISTRAR, REGISTRAR, FEES, 0);
+        script.deploy(REGISTRAR, REGISTRAR, signer(), FEES, 0);
         vm.expectRevert(refusal("keys must differ"));
-        script.deploy(REGISTRAR, authority(), REGISTRAR, 0);
+        script.deploy(REGISTRAR, authority(), signer(), REGISTRAR, 0);
         vm.expectRevert(refusal("keys must differ"));
-        script.deploy(REGISTRAR, authority(), authority(), 0);
+        script.deploy(REGISTRAR, authority(), signer(), authority(), 0);
+        vm.expectRevert(refusal("keys must differ"));
+        script.deploy(REGISTRAR, authority(), authority(), FEES, 0);
+        vm.expectRevert(refusal("keys must differ"));
+        script.deploy(REGISTRAR, authority(), signer(), signer(), 0);
+        vm.expectRevert(refusal("keys must differ"));
+        script.deploy(REGISTRAR, authority(), REGISTRAR, FEES, 0);
     }
 
     function test_ForkBaseLifecycleWithRealUsdc() public {
@@ -181,7 +200,7 @@ contract PrizeFactoryDeployTest {
         emit log_named_uint("fork block", block.number);
         require(ForkToken(token).decimals() == 6, "six decimals");
         DeployPrizeFactory script = new DeployPrizeFactory();
-        PrizeFactory factory = script.deploy(REGISTRAR, authority(), FEES, 0);
+        PrizeFactory factory = script.deploy(REGISTRAR, authority(), signer(), FEES, 0);
 
         uint64 start = uint64(block.timestamp);
         uint64 windowEnd = start + 7 days;
@@ -211,19 +230,20 @@ contract PrizeFactoryDeployTest {
         vault.withdrawUnused(1);
 
         vm.warp(windowEnd);
-        PrizeVault.PrizeAward[] memory entries = new PrizeVault.PrizeAward[](2);
-        entries[0] = PrizeVault.PrizeAward(1, 300e6, keccak256("one"));
-        entries[1] = PrizeVault.PrizeAward(2, 200e6, keccak256("two"));
-        bytes32 root = vault.awardRoot(entries);
-        (uint8 v, bytes32 r, bytes32 s) = vm.sign(AUTHORITY_KEY, vault.splitDigest(root, 500e6, 2, 1));
-        vault.proposeSplit(root, 500e6, 2, abi.encodePacked(r, s, v));
+        PrizeVault.PrizeAward[][] memory chunks = new PrizeVault.PrizeAward[][](1);
+        chunks[0] = new PrizeVault.PrizeAward[](2);
+        chunks[0][0] = PrizeVault.PrizeAward(1, 300e6, bytes32(uint256(1)));
+        chunks[0][1] = PrizeVault.PrizeAward(2, 200e6, bytes32(uint256(2)));
+        bytes32 root = keccak256(abi.encodePacked(vault.awardRoot(chunks[0])));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(SPLIT_KEY, vault.splitDigest(root, 500e6, 2, 1));
+        vault.proposeSplit(chunks, abi.encodePacked(r, s, v));
         vm.warp(block.timestamp + 72 hours);
-        vault.commitSplit(entries);
+        vault.commitSplitChunk(0, chunks[0]);
 
         bind(vault, 1, WALLET_ONE_KEY);
         bind(vault, 2, WALLET_TWO_KEY);
-        vault.pay(vault.awardId(keccak256("one")), 1);
-        vault.pay(vault.awardId(keccak256("two")), 1);
+        vault.pay(vault.awardId(bytes32(uint256(1))), 1);
+        vault.pay(vault.awardId(bytes32(uint256(2))), 1);
 
         vm.prank(SPONSOR);
         vm.expectRevert(PrizeVault.Locked.selector);

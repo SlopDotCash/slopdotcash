@@ -12,11 +12,12 @@ interface PrizeFactoryDeploymentVm {
 
 /// @notice Deployment of the non-upgradeable prize factory on Base (8453, USDC) or Robinhood Chain (4663, USDG).
 /// The chain picks the only allowed token; every other chain is refused. Signing comes from Foundry's keystore or an
-/// external signer; the signer pays gas and holds no role. Required public addresses: PRIZE_REGISTRAR (manages the
-/// token allowlist and proposes identity authority rotations), PRIZE_IDENTITY_AUTHORITY (binds wallets and attests
-/// splits and picks) and PRIZE_FEE_RECIPIENT (fixed for the factory and every vault it creates; never the old
-/// escrow fee recipient). PRIZE_BINDING_DELAY is optional, in seconds, default 0, at most 14 days. The deployment
-/// moves no tokens and activates nothing until its address is recorded in a separate reviewed change.
+/// external signer; the signer pays gas and holds no role. Required public addresses, all pairwise distinct:
+/// PRIZE_REGISTRAR (manages the token allowlist, freezes the factory and proposes key rotations),
+/// PRIZE_IDENTITY_AUTHORITY (binds wallets), PRIZE_SPLIT_SIGNER (attests splits and picks) and PRIZE_FEE_RECIPIENT
+/// (fixed for the factory and every vault it creates; never the old escrow fee recipient). PRIZE_BINDING_DELAY is
+/// optional, in seconds, default 0, at most 14 days. The deployment moves no tokens and activates nothing until its
+/// address is recorded in a separate reviewed change.
 contract DeployPrizeFactory {
     PrizeFactoryDeploymentVm internal constant vm =
         PrizeFactoryDeploymentVm(address(uint160(uint256(keccak256("hevm cheat code")))));
@@ -32,6 +33,7 @@ contract DeployPrizeFactory {
         address stablecoin,
         address registrar,
         address identityAuthority,
+        address splitSigner,
         address feeRecipient,
         uint64 bindingDelay
     );
@@ -49,24 +51,30 @@ contract DeployPrizeFactory {
         return deploy(
             vm.envAddress("PRIZE_REGISTRAR"),
             vm.envAddress("PRIZE_IDENTITY_AUTHORITY"),
+            vm.envAddress("PRIZE_SPLIT_SIGNER"),
             vm.envAddress("PRIZE_FEE_RECIPIENT"),
             uint64(delay)
         );
     }
 
     /// @dev Separate from run() so the checks are testable without process-wide environment values.
-    function deploy(address registrar, address identityAuthority, address feeRecipient, uint64 bindingDelay)
-        public
-        returns (PrizeFactory factory)
-    {
+    function deploy(
+        address registrar,
+        address identityAuthority,
+        address splitSigner,
+        address feeRecipient,
+        uint64 bindingDelay
+    ) public returns (PrizeFactory factory) {
         address token = stablecoin(block.chainid);
         require(token.code.length > 0, "stablecoin has no code");
         require(
-            registrar != address(0) && identityAuthority != address(0) && feeRecipient != address(0),
+            registrar != address(0) && identityAuthority != address(0) && splitSigner != address(0)
+                && feeRecipient != address(0),
             "keys are required"
         );
         require(
-            registrar != identityAuthority && registrar != feeRecipient && identityAuthority != feeRecipient,
+            registrar != identityAuthority && registrar != splitSigner && registrar != feeRecipient
+                && identityAuthority != splitSigner && identityAuthority != feeRecipient && splitSigner != feeRecipient,
             "keys must differ"
         );
         require(feeRecipient != OLD_FEE_RECIPIENT, "old fee recipient");
@@ -74,16 +82,23 @@ contract DeployPrizeFactory {
         address[] memory allowed = new address[](1);
         allowed[0] = token;
         vm.startBroadcast();
-        factory = new PrizeFactory(registrar, identityAuthority, feeRecipient, bindingDelay, allowed);
+        factory = new PrizeFactory(registrar, identityAuthority, splitSigner, feeRecipient, bindingDelay, allowed);
         vm.stopBroadcast();
         require(factory.registrar() == registrar, "registrar mismatch");
         require(factory.identityAuthority() == identityAuthority, "identity authority mismatch");
+        require(factory.splitSigner() == splitSigner, "split signer mismatch");
         require(factory.feeRecipient() == feeRecipient, "fee recipient mismatch");
         require(factory.bindingDelay() == bindingDelay, "binding delay mismatch");
         require(
             factory.pendingIdentityAuthority() == address(0) && factory.identityAuthorityEffectiveAt() == 0,
             "unexpected pending rotation"
         );
+        require(
+            factory.pendingSplitSigner() == address(0) && factory.splitSignerEffectiveAt() == 0,
+            "unexpected pending split signer rotation"
+        );
+        require(!factory.frozen(), "factory frozen");
+        require(address(factory.deployer().factory()) == address(factory), "deployer mismatch");
         require(factory.allowedToken(token), "stablecoin not allowed");
         require(!factory.allowedToken(token == BASE_USDC ? ROBINHOOD_USDG : BASE_USDC), "other stablecoin allowed");
         require(
@@ -92,7 +107,14 @@ contract DeployPrizeFactory {
             "unexpected factory constants"
         );
         emit PrizeFactoryDeployed(
-            block.chainid, address(factory), token, registrar, identityAuthority, feeRecipient, bindingDelay
+            block.chainid,
+            address(factory),
+            token,
+            registrar,
+            identityAuthority,
+            splitSigner,
+            feeRecipient,
+            bindingDelay
         );
     }
 }

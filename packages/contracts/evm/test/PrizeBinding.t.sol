@@ -7,6 +7,7 @@ import {PrizeBase, PrizeVm} from "./PrizeVault.t.sol";
 
 contract PrizeVaultHarness is PrizeVault {
     constructor(
+        PrizeFactory factory_,
         bytes32 prizeId_,
         IERC20 token_,
         address owner_,
@@ -15,7 +16,7 @@ contract PrizeVaultHarness is PrizeVault {
         uint64 payoutDeadline_,
         AwardRule rule_,
         uint128 statedAmount_
-    ) PrizeVault(prizeId_, token_, owner_, windowStart_, windowEnd_, payoutDeadline_, rule_, statedAmount_) {}
+    ) PrizeVault(factory_, prizeId_, token_, owner_, windowStart_, windowEnd_, payoutDeadline_, rule_, statedAmount_) {}
 
     function commitForTest(bytes32 sourceDigest, uint64 actorId, uint128 gross) external {
         _commit(sourceDigest, actorId, gross);
@@ -24,15 +25,15 @@ contract PrizeVaultHarness is PrizeVault {
 
 abstract contract PrizeBindingBase is PrizeBase {
     uint256 internal constant WALLET_KEY = 0xB0B;
+    uint256 internal constant EVIL_KEY = 0xE11;
     uint64 internal constant ALICE = 4242;
     address internal relayer = address(0xAE1);
     PrizeVaultHarness internal vault;
 
     function setUp() public virtual override {
         super.setUp();
-        vm.prank(address(factory));
         vault = new PrizeVaultHarness(
-            PRIZE_ID, usdc, sponsor, windowStart, windowEnd, payoutDeadline, AwardRule.Split, 1000e6
+            factory, PRIZE_ID, usdc, sponsor, windowStart, windowEnd, payoutDeadline, AwardRule.Split, 1000e6
         );
         usdc.mint(depositor, 10_000e6);
         vm.prank(depositor);
@@ -46,13 +47,18 @@ abstract contract PrizeBindingBase is PrizeBase {
     }
 
     function bindAs(uint64 actor) internal returns (uint64 version) {
+        return bindTo(actor, WALLET_KEY);
+    }
+
+    function bindTo(uint64 actor, uint256 walletKey) internal returns (uint64 version) {
         (, uint64 current,,,) = vault.bindings(actor);
         uint64 expiresAt = uint64(block.timestamp) + 1 days;
         bytes32 claim = keccak256("claim");
-        bytes32 digest = vault.bindingDigest(actor, wallet(), current, claim, expiresAt);
-        (uint8 v, bytes32 r, bytes32 s) = vm.sign(WALLET_KEY, digest);
+        address dest = vm.addr(walletKey);
+        bytes32 digest = vault.bindingDigest(actor, dest, current, claim, expiresAt);
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(walletKey, digest);
         vm.prank(authority);
-        vault.bindDestination(actor, wallet(), current, claim, expiresAt, abi.encodePacked(r, s, v));
+        vault.bindDestination(actor, dest, current, claim, expiresAt, abi.encodePacked(r, s, v));
         return current + 1;
     }
 
@@ -173,10 +179,97 @@ contract PrizeBindingTest is PrizeBindingBase {
             vm.prank(sponsor);
             vault.cancelBinding(ALICE, v);
             v = bindAs(ALICE);
+            vm.warp(block.timestamp + 3 days);
         }
         vm.prank(sponsor);
         vm.expectRevert(PrizeVault.CancelLimit.selector);
         vault.cancelBinding(ALICE, v);
+    }
+
+    function test_rebind_compromisedAuthorityCannotRedirectCommittedAward() public {
+        bytes32 id = commitAward(keccak256("legit"), ALICE, 500e6);
+        uint64 good = bindAs(ALICE);
+        uint64 evil = bindTo(ALICE, EVIL_KEY);
+        (address dest, uint64 ver) = vault.payableBinding(ALICE);
+        assert(dest == wallet() && ver == good);
+        vm.warp(block.timestamp + BINDING_DELAY);
+        vm.expectRevert(PrizeVault.InvalidBinding.selector);
+        vault.pay(id, evil);
+        vm.prank(sponsor);
+        vault.cancelBinding(ALICE, evil);
+        vm.warp(block.timestamp + 3 days);
+        vm.expectRevert(PrizeVault.InvalidBinding.selector);
+        vault.pay(id, evil);
+        vault.pay(id, good);
+        assert(usdc.balanceOf(wallet()) == 490e6 && usdc.balanceOf(vm.addr(EVIL_KEY)) == 0);
+    }
+
+    function test_rebind_firstBindingImmediateReplacementAfterThreeDays() public {
+        uint64 first = bindAs(ALICE);
+        (, uint64 ver) = vault.payableBinding(ALICE);
+        assert(ver == first);
+        (,,, uint64 firstActivates,) = vault.bindings(ALICE);
+        assert(firstActivates == block.timestamp);
+        uint64 second = bindTo(ALICE, EVIL_KEY);
+        (,,, uint64 activatesAt,) = vault.bindings(ALICE);
+        assert(activatesAt == block.timestamp + 3 days);
+        (, uint64 priorVersion,,,) = vault.priorBindings(ALICE);
+        assert(priorVersion == first);
+        vm.warp(block.timestamp + 3 days - 1);
+        (, ver) = vault.payableBinding(ALICE);
+        assert(ver == first);
+        vm.warp(block.timestamp + 1);
+        (address dest, uint64 v2) = vault.payableBinding(ALICE);
+        assert(dest == vm.addr(EVIL_KEY) && v2 == second);
+    }
+
+    function test_rebind_replacingAPendingReplacementKeepsTheActiveBinding() public {
+        uint64 first = bindAs(ALICE);
+        bindTo(ALICE, EVIL_KEY);
+        vm.warp(block.timestamp + 1 days);
+        uint64 third = bindTo(ALICE, EVIL_KEY + 1);
+        (, uint64 ver) = vault.payableBinding(ALICE);
+        assert(ver == first);
+        vm.warp(block.timestamp + 3 days);
+        (, ver) = vault.payableBinding(ALICE);
+        assert(ver == third);
+    }
+
+    function test_rebind_ownerCancelsPendingReplacementDuringLock() public {
+        uint64 first = bindAs(ALICE);
+        uint64 second = bindTo(ALICE, EVIL_KEY);
+        vm.expectRevert(PrizeVault.Unauthorized.selector);
+        vault.cancelBinding(ALICE, second);
+        vm.prank(sponsor);
+        vault.cancelBinding(ALICE, second);
+        vm.prank(sponsor);
+        vm.expectRevert(PrizeVault.InvalidBinding.selector);
+        vault.cancelBinding(ALICE, second);
+        vm.warp(block.timestamp + 30 days);
+        (address dest, uint64 ver) = vault.payableBinding(ALICE);
+        assert(dest == wallet() && ver == first);
+        assert(vault.cancelCount(ALICE) == 0);
+        vm.prank(sponsor);
+        vm.expectRevert(PrizeVault.InvalidBinding.selector);
+        vault.cancelBinding(ALICE, first);
+        uint64 third = bindAs(ALICE);
+        assert(third == 3);
+        vm.warp(block.timestamp + 3 days);
+        (, ver) = vault.payableBinding(ALICE);
+        assert(ver == third);
+    }
+
+    function test_rebind_afterCancelledActiveBindingWaitsAndPaysNothingMeanwhile() public {
+        vm.warp(payoutDeadline);
+        uint64 first = bindAs(ALICE);
+        vm.prank(sponsor);
+        vault.cancelBinding(ALICE, first);
+        uint64 second = bindAs(ALICE);
+        (, uint64 ver) = vault.payableBinding(ALICE);
+        assert(ver == 0);
+        vm.warp(block.timestamp + 3 days);
+        (, ver) = vault.payableBinding(ALICE);
+        assert(ver == second);
     }
 
     function test_cancelBinding_refusedOutsideWindow() public {

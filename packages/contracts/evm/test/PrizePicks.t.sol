@@ -7,6 +7,8 @@ import {PrizeBase} from "./PrizeVault.t.sol";
 contract PrizePicksTest is PrizeBase {
     PrizeVault internal vault;
 
+    event log_named_uint(string key, uint256 val);
+
     constructor() {
         setUp();
     }
@@ -42,14 +44,14 @@ contract PrizePicksTest is PrizeBase {
     }
 
     function commit(PrizeVault.PrizeAward[] memory e, uint32 batch) internal {
-        bytes memory sig = attest(vault, AUTHORITY_KEY, e, batch);
+        bytes memory sig = attest(vault, SPLIT_KEY, e, batch);
         vm.prank(sponsor);
         vault.commitPicks(e, batch, sig);
     }
 
     function test_commitPicks_beforeWindowEnd_reverts() public {
         PrizeVault.PrizeAward[] memory e = picks("a", 1, 2);
-        bytes memory sig = attest(vault, AUTHORITY_KEY, e, 1);
+        bytes memory sig = attest(vault, SPLIT_KEY, e, 1);
         vm.prank(sponsor);
         vm.expectRevert(PrizeVault.TooEarly.selector);
         vault.commitPicks(e, 1, sig);
@@ -57,7 +59,7 @@ contract PrizePicksTest is PrizeBase {
 
     function test_commitPicks_afterDeadline_reverts() public {
         PrizeVault.PrizeAward[] memory e = picks("a", 1, 2);
-        bytes memory sig = attest(vault, AUTHORITY_KEY, e, 1);
+        bytes memory sig = attest(vault, SPLIT_KEY, e, 1);
         vm.warp(payoutDeadline);
         vm.prank(sponsor);
         vm.expectRevert(PrizeVault.WindowClosed.selector);
@@ -76,10 +78,19 @@ contract PrizePicksTest is PrizeBase {
         vault.commitPicks(e, 1, "");
     }
 
-    function test_commitPicks_tamperedEntries_reverts() public {
+    function test_commitPicks_identityAuthoritySignature_reverts() public {
         vm.warp(windowEnd);
         PrizeVault.PrizeAward[] memory e = picks("a", 1, 2);
         bytes memory sig = attest(vault, AUTHORITY_KEY, e, 1);
+        vm.prank(sponsor);
+        vm.expectRevert(PrizeVault.InvalidAttestation.selector);
+        vault.commitPicks(e, 1, sig);
+    }
+
+    function test_commitPicks_tamperedEntries_reverts() public {
+        vm.warp(windowEnd);
+        PrizeVault.PrizeAward[] memory e = picks("a", 1, 2);
+        bytes memory sig = attest(vault, SPLIT_KEY, e, 1);
         e[1].gross = 101e6;
         vm.prank(sponsor);
         vm.expectRevert(PrizeVault.InvalidAttestation.selector);
@@ -89,7 +100,7 @@ contract PrizePicksTest is PrizeBase {
     function test_commitPicks_notOwner_reverts() public {
         vm.warp(windowEnd);
         PrizeVault.PrizeAward[] memory e = picks("a", 1, 2);
-        bytes memory sig = attest(vault, AUTHORITY_KEY, e, 1);
+        bytes memory sig = attest(vault, SPLIT_KEY, e, 1);
         vm.expectRevert(PrizeVault.Unauthorized.selector);
         vault.commitPicks(e, 1, sig);
     }
@@ -103,7 +114,7 @@ contract PrizePicksTest is PrizeBase {
         );
         vm.warp(windowEnd);
         PrizeVault.PrizeAward[] memory e = picks("a", 1, 2);
-        bytes memory sig = attest(split, AUTHORITY_KEY, e, 1);
+        bytes memory sig = attest(split, SPLIT_KEY, e, 1);
         vm.prank(sponsor);
         vm.expectRevert(PrizeVault.InvalidInput.selector);
         split.commitPicks(e, 1, sig);
@@ -121,10 +132,23 @@ contract PrizePicksTest is PrizeBase {
         require(actor == 12, "award");
     }
 
+    function test_commitPicks_50Entries_gas() public {
+        vm.warp(windowEnd);
+        PrizeVault.PrizeAward[] memory e = picks("g", 1, 50);
+        bytes memory sig = attest(vault, SPLIT_KEY, e, 1);
+        vm.prank(sponsor);
+        uint256 g = gasleft();
+        vault.commitPicks(e, 1, sig);
+        uint256 used = g - gasleft();
+        emit log_named_uint("commitPicks 50 entries gas", used);
+        require(used < 8_000_000, "under 8M");
+        require(vault.freeBalance() == 5_000e6, "committed");
+    }
+
     function test_commitPicks_replayedBatch_reverts() public {
         vm.warp(windowEnd);
         PrizeVault.PrizeAward[] memory e = picks("a", 1, 2);
-        bytes memory sig = attest(vault, AUTHORITY_KEY, e, 1);
+        bytes memory sig = attest(vault, SPLIT_KEY, e, 1);
         commit(e, 1);
         vm.prank(sponsor);
         vm.expectRevert(PrizeVault.InvalidInput.selector);
@@ -134,7 +158,7 @@ contract PrizePicksTest is PrizeBase {
     function test_commitPicks_skippedBatch_reverts() public {
         vm.warp(windowEnd);
         PrizeVault.PrizeAward[] memory e = picks("a", 1, 2);
-        bytes memory sig = attest(vault, AUTHORITY_KEY, e, 2);
+        bytes memory sig = attest(vault, SPLIT_KEY, e, 2);
         vm.prank(sponsor);
         vm.expectRevert(PrizeVault.InvalidInput.selector);
         vault.commitPicks(e, 2, sig);
@@ -142,8 +166,9 @@ contract PrizePicksTest is PrizeBase {
 
     function test_commitPicks_aboveFree_reverts() public {
         vm.warp(windowEnd);
-        PrizeVault.PrizeAward[] memory e = picks("a", 1, 101);
-        bytes memory sig = attest(vault, AUTHORITY_KEY, e, 1);
+        PrizeVault.PrizeAward[] memory e = picks("a", 1, 50);
+        e[0].gross = 6_000e6;
+        bytes memory sig = attest(vault, SPLIT_KEY, e, 1);
         vm.prank(sponsor);
         vm.expectRevert(PrizeVault.InsufficientFreeBalance.selector);
         vault.commitPicks(e, 1, sig);
@@ -156,10 +181,12 @@ contract PrizePicksTest is PrizeBase {
         vm.prank(sponsor);
         vm.expectRevert(PrizeVault.InvalidInput.selector);
         vault.commitPicks(none, 1, "");
-        PrizeVault.PrizeAward[] memory big = picks("a", 1, 201);
+        PrizeVault.PrizeAward[] memory big = picks("a", 1, 51);
+        bytes memory bigSig = attest(vault, SPLIT_KEY, big, 1);
         vm.prank(sponsor);
         vm.expectRevert(PrizeVault.InvalidInput.selector);
-        vault.commitPicks(big, 1, "");
+        vault.commitPicks(big, 1, bigSig);
+        commit(picks("b", 1, 50), 1);
     }
 
     function test_commitPicks_duplicateSource_revertsWholeBatch() public {
@@ -167,7 +194,7 @@ contract PrizePicksTest is PrizeBase {
         commit(picks("a", 1, 2), 1);
         PrizeVault.PrizeAward[] memory e = picks("c", 20, 2);
         e[1].sourceDigest = keccak256(abi.encode(bytes32("a"), uint256(0)));
-        bytes memory sig = attest(vault, AUTHORITY_KEY, e, 2);
+        bytes memory sig = attest(vault, SPLIT_KEY, e, 2);
         vm.prank(sponsor);
         vm.expectRevert(PrizeVault.DuplicateAward.selector);
         vault.commitPicks(e, 2, sig);
@@ -189,7 +216,7 @@ contract PrizePicksTest is PrizeBase {
         );
         vm.warp(windowEnd);
         PrizeVault.PrizeAward[] memory e = picks("a", 1, 2);
-        bytes memory sig = attest(vault, AUTHORITY_KEY, e, 1);
+        bytes memory sig = attest(vault, SPLIT_KEY, e, 1);
         vm.prank(sponsor);
         vm.expectRevert(PrizeVault.InvalidAttestation.selector);
         other.commitPicks(e, 1, sig);

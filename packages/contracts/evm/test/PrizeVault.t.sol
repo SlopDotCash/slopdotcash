@@ -2,7 +2,7 @@
 pragma solidity 0.8.30;
 
 import {IERC20} from "../src/ProjectEscrow.sol";
-import {AwardRule, PrizeFactory, PrizeVault} from "../src/PrizeVault.sol";
+import {AwardRule, PrizeFactory, PrizeVault, PrizeVaultDeployer} from "../src/PrizeVault.sol";
 import {WideToken} from "./WideToken.sol";
 
 interface PrizeVm {
@@ -33,8 +33,10 @@ abstract contract PrizeBase {
     event Deposited(address indexed depositor, uint128 amount);
 
     uint256 internal constant AUTHORITY_KEY = 0xA11CE;
+    uint256 internal constant SPLIT_KEY = 0x5917;
     address internal registrar = address(0x4E6);
     address internal authority = vm.addr(AUTHORITY_KEY);
+    address internal splitSigner = vm.addr(SPLIT_KEY);
     address internal feeRecipient = address(0xFEE);
     address internal sponsor = address(0x5B0);
     address internal depositor = address(0xDE9);
@@ -51,7 +53,7 @@ abstract contract PrizeBase {
         usdc = new WideToken(6);
         address[] memory tokens = new address[](1);
         tokens[0] = address(usdc);
-        factory = new PrizeFactory(registrar, authority, feeRecipient, BINDING_DELAY, tokens);
+        factory = new PrizeFactory(registrar, authority, splitSigner, feeRecipient, BINDING_DELAY, tokens);
         windowStart = uint64(block.timestamp) + 1 days;
         windowEnd = windowStart + 30 days;
         payoutDeadline = windowEnd + 30 days;
@@ -67,7 +69,7 @@ abstract contract PrizeBase {
 
     function fund(address who, uint128 amount) internal {
         usdc.mint(who, amount);
-        address vault = factory.vaults(PRIZE_ID);
+        address vault = factory.vaults(sponsor, PRIZE_ID);
         vm.prank(who);
         usdc.approve(vault, amount);
     }
@@ -96,7 +98,7 @@ contract PrizeVaultTest is PrizeBase {
 
     function test_createPrize_recordsTerms() public {
         PrizeVault vault = createPrize(AwardRule.Split);
-        eq(factory.vaults(PRIZE_ID), address(vault));
+        eq(factory.vaults(sponsor, PRIZE_ID), address(vault));
         eq(address(vault.factory()), address(factory));
         eq(vault.prizeId(), PRIZE_ID);
         eq(address(vault.token()), address(usdc));
@@ -109,6 +111,8 @@ contract PrizeVaultTest is PrizeBase {
         eq(uint256(uint8(vault.rule())), 0);
         eq(vault.statedAmount(), 1000e6);
         eq(vault.identityAuthority(), authority);
+        eq(vault.splitSigner(), splitSigner);
+        eq(address(factory.deployer().factory()), address(factory));
         yes(vault.domainSeparator() != bytes32(0));
     }
 
@@ -117,6 +121,27 @@ contract PrizeVaultTest is PrizeBase {
         vm.prank(sponsor);
         vm.expectRevert(PrizeFactory.DuplicatePrize.selector);
         factory.createPrize(PRIZE_ID, address(usdc), windowStart, windowEnd, payoutDeadline, AwardRule.Split, 1);
+    }
+
+    function test_createPrize_idsArePerOwner() public {
+        address squatter = address(0xBADBAD);
+        vm.prank(squatter);
+        address squatted = factory.createPrize(
+            PRIZE_ID, address(usdc), windowStart, windowEnd, payoutDeadline, AwardRule.SponsorPicks, 1
+        );
+        PrizeVault vault = createPrize(AwardRule.Split);
+        eq(PrizeVault(squatted).owner(), squatter);
+        eq(vault.owner(), sponsor);
+        eq(factory.vaults(squatter, PRIZE_ID), squatted);
+        eq(factory.vaults(sponsor, PRIZE_ID), address(vault));
+        eq(factory.vaults(address(0xD00D), PRIZE_ID), address(0));
+        yes(squatted != address(vault));
+    }
+
+    function test_deployer_onlyFactoryDeploys() public {
+        PrizeVaultDeployer deployer = factory.deployer();
+        vm.expectRevert(PrizeVault.Unauthorized.selector);
+        deployer.deploy(PRIZE_ID, address(usdc), sponsor, windowStart, windowEnd, payoutDeadline, AwardRule.Split, 1);
     }
 
     function test_createPrize_rejectsTokenNotAllowed() public {
@@ -220,30 +245,30 @@ contract PrizeVaultTest is PrizeBase {
 
     function test_factory_constructorRejectsZeroOrSharedKeys() public {
         address[] memory none = new address[](0);
-        address a = address(0xAA);
-        address b = address(0xBB);
-        address c = address(0xCC);
-        vm.expectRevert(PrizeVault.InvalidInput.selector);
-        new PrizeFactory(address(0), b, c, 1, none);
-        vm.expectRevert(PrizeVault.InvalidInput.selector);
-        new PrizeFactory(a, address(0), c, 1, none);
-        vm.expectRevert(PrizeVault.InvalidInput.selector);
-        new PrizeFactory(a, b, address(0), 1, none);
-        vm.expectRevert(PrizeVault.InvalidInput.selector);
-        new PrizeFactory(a, a, c, 1, none);
-        vm.expectRevert(PrizeVault.InvalidInput.selector);
-        new PrizeFactory(a, b, a, 1, none);
-        vm.expectRevert(PrizeVault.InvalidInput.selector);
-        new PrizeFactory(a, b, b, 1, none);
+        address[4] memory k = [address(0xAA), address(0xBB), address(0xCC), address(0xDD)];
+        for (uint256 i; i < 4; ++i) {
+            address[4] memory z = [k[0], k[1], k[2], k[3]];
+            z[i] = address(0);
+            vm.expectRevert(PrizeVault.InvalidInput.selector);
+            new PrizeFactory(z[0], z[1], z[2], z[3], 1, none);
+            for (uint256 j; j < 4; ++j) {
+                if (i == j) continue;
+                address[4] memory d = [k[0], k[1], k[2], k[3]];
+                d[j] = d[i];
+                vm.expectRevert(PrizeVault.InvalidInput.selector);
+                new PrizeFactory(d[0], d[1], d[2], d[3], 1, none);
+            }
+        }
+        new PrizeFactory(k[0], k[1], k[2], k[3], 1, none);
     }
 
     function test_factory_bindingDelayBounds() public {
         address[] memory none = new address[](0);
-        new PrizeFactory(address(0xAA), address(0xBB), address(0xCC), 14 days, none);
+        new PrizeFactory(address(0xAA), address(0xBB), address(0xDD), address(0xCC), 14 days, none);
         vm.expectRevert(PrizeVault.InvalidInput.selector);
-        new PrizeFactory(address(0xAA), address(0xBB), address(0xCC), 14 days + 1, none);
+        new PrizeFactory(address(0xAA), address(0xBB), address(0xDD), address(0xCC), 14 days + 1, none);
         vm.expectRevert(PrizeVault.InvalidInput.selector);
-        new PrizeFactory(address(0xAA), address(0xBB), address(0xCC), 30 days + 1, none);
+        new PrizeFactory(address(0xAA), address(0xBB), address(0xDD), address(0xCC), 30 days + 1, none);
     }
 
     function test_setAllowedToken_onlyRegistrar() public {

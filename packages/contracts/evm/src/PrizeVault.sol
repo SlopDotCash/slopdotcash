@@ -14,14 +14,15 @@ enum AwardRule {
 contract PrizeVault {
     struct Award {
         uint64 actorId;
-        uint128 gross;
         uint128 fee;
-        bytes32 sourceDigest;
         uint64 committedAt;
+        uint128 gross;
         bool paid;
+        bytes32 sourceDigest;
     }
 
-    /// @dev The latest authority binding for an actor. activatesAt records its immediate activation.
+    /// @dev An authority binding for an actor. A first binding activates at once; a replacement activates
+    /// REBIND_DELAY later, and the binding it replaces stays payable until then.
     struct Binding {
         address destination;
         uint64 version;
@@ -45,10 +46,14 @@ contract PrizeVault {
         uint64 proposedAt;
         bool objected;
         bool committed;
+        uint8 chunks;
+        uint16 committedChunks;
     }
 
     uint8 public constant MAX_CANCELS_BETWEEN_PAYMENTS = 3;
-    uint32 public constant MAX_SPLIT_ENTRIES = 200;
+    uint32 public constant MAX_CHUNK_ENTRIES = 50;
+    uint8 public constant MAX_SPLIT_CHUNKS = 10;
+    uint64 public constant REBIND_DELAY = 3 days;
     uint64 public constant SPLIT_REVIEW = 72 hours;
     uint64 public constant BACKSTOP = 90 days;
     uint64 public constant UNCLAIMED_AFTER = 365 days;
@@ -82,6 +87,7 @@ contract PrizeVault {
     error ReentrantCall();
     error RotationNotReady();
     error CancelLimit();
+    error Frozen();
 
     event Deposited(address indexed depositor, uint128 amount);
     event AwardCommitted(bytes32 indexed id, uint64 indexed actorId, uint128 gross, uint128 fee, bytes32 sourceDigest);
@@ -91,6 +97,7 @@ contract PrizeVault {
     event BindingCancelled(uint64 indexed actorId, uint64 version);
     event SplitProposed(uint32 round, bytes32 root, uint128 total, uint32 count);
     event SplitObjectionRecorded(uint32 round);
+    event SplitChunkCommitted(uint32 round, uint8 index);
     event PicksCommitted(uint32 batch, bytes32 root, uint128 total, uint32 count);
     event SplitCommitted(uint32 round, bytes32 root, uint128 total);
     event UnusedWithdrawn(address indexed destination, uint128 gross, uint128 net, uint128 fee);
@@ -128,26 +135,32 @@ contract PrizeVault {
     uint128 public totalGrossWithdrawn;
     uint128 public totalWithdrawalFees;
     mapping(bytes32 => bool) public reclaimed;
-    mapping(bytes32 => Award) public awards;
-    mapping(bytes32 => bool) public consumedSources;
+    mapping(bytes32 => Award) private _awards;
     mapping(uint64 => Binding) public bindings;
+    mapping(uint64 => Binding) public priorBindings;
     mapping(uint64 => uint64) public paidVersion;
     mapping(uint64 => uint64) public lastCommittedAt;
     mapping(uint64 => uint8) public cancelCount;
     SplitState private _split;
+    bytes32[MAX_SPLIT_CHUNKS] private _chunkRoots;
     uint32 private _picksBatches;
     bool public objectionUsed;
     bool private entered;
 
     modifier nonReentrant() {
-        if (entered) revert ReentrantCall();
-        entered = true;
+        _enter();
         _;
         entered = false;
     }
 
-    /// @dev Only the factory creates vaults; it supplies the terms and the fee recipient and binding delay.
+    function _enter() private {
+        if (entered) revert ReentrantCall();
+        entered = true;
+    }
+
+    /// @dev The factory's deployer creates vaults; the factory supplies the fee recipient and binding delay.
     constructor(
+        PrizeFactory factory_,
         bytes32 prizeId_,
         IERC20 token_,
         address owner_,
@@ -157,7 +170,6 @@ contract PrizeVault {
         AwardRule rule_,
         uint128 statedAmount_
     ) {
-        PrizeFactory factory_ = PrizeFactory(msg.sender);
         factory = factory_;
         feeRecipient = factory_.feeRecipient();
         bindingDelay = factory_.bindingDelay();
@@ -171,9 +183,23 @@ contract PrizeVault {
         statedAmount = statedAmount_;
     }
 
-    /// @notice The identity authority is the factory's current one.
+    modifier notFrozen() {
+        _notFrozen();
+        _;
+    }
+
+    function _notFrozen() private view {
+        if (factory.frozen()) revert Frozen();
+    }
+
+    /// @notice The identity authority is the factory's current one. It only binds wallets.
     function identityAuthority() public view returns (address) {
         return factory.identityAuthority();
+    }
+
+    /// @notice The split signer is the factory's current one. It attests splits and batches of picks.
+    function splitSigner() public view returns (address) {
+        return factory.splitSigner();
     }
 
     /// @notice EIP-712 domain: the chain and this vault, so a signature cannot be replayed elsewhere.
@@ -219,6 +245,21 @@ contract PrizeVault {
         return keccak256(abi.encode(block.chainid, address(this), sourceDigest));
     }
 
+    /// @notice An award by ID.
+    function awards(bytes32 id)
+        external
+        view
+        returns (uint64 actorId, uint128 gross, uint128 fee, bytes32 sourceDigest, uint64 committedAt, bool paid)
+    {
+        Award storage a = _awards[id];
+        return (a.actorId, a.gross, a.fee, a.sourceDigest, a.committedAt, a.paid);
+    }
+
+    /// @notice True once a source has an award in this vault, paid, unpaid or reclaimed. A source is used once.
+    function consumedSources(bytes32 sourceDigest) public view returns (bool) {
+        return _awards[awardId(sourceDigest)].actorId != 0;
+    }
+
     /// @notice The 2% fee deducted from a gross award, rounded up once per award.
     function payoutFee(uint128 gross) public pure returns (uint128) {
         return EscrowMath.payoutFee(gross);
@@ -238,21 +279,22 @@ contract PrizeVault {
     function _commit(bytes32 sourceDigest, uint64 actorId, uint128 gross) internal {
         if (actorId == 0 || gross == 0 || sourceDigest == bytes32(0)) revert InvalidInput();
         bytes32 id = awardId(sourceDigest);
-        if (awards[id].actorId != 0 || consumedSources[sourceDigest]) revert DuplicateAward();
+        if (_awards[id].actorId != 0) revert DuplicateAward();
         if (gross > freeBalance) revert InsufficientFreeBalance();
         uint128 fee = payoutFee(gross);
         freeBalance -= gross;
         reservedPrincipal += gross - fee;
         reservedFees += fee;
         uint64 committedAt = uint64(block.timestamp);
-        awards[id] = Award(actorId, gross, fee, sourceDigest, committedAt, false);
+        _awards[id] = Award(actorId, fee, committedAt, gross, false, sourceDigest);
         lastCommittedAt[actorId] = committedAt;
-        consumedSources[sourceDigest] = true;
         emit AwardCommitted(id, actorId, gross, fee, sourceDigest);
     }
 
     /// @notice Direct authority transaction plus the destination wallet's EIP-712 signature over the same
-    /// fields; chain ID and target contract bind both. expectedVersion prevents stale or reordered updates.
+    /// fields; chain ID and target contract bind both. expectedVersion prevents stale or reordered updates. An
+    /// actor's first binding activates at once; a replacement activates REBIND_DELAY later, and until then the
+    /// binding in force before it stays payable. Refused while the factory is frozen.
     function bindDestination(
         uint64 actorId,
         address destination,
@@ -260,7 +302,7 @@ contract PrizeVault {
         bytes32 claimDigest,
         uint64 expiresAt,
         bytes calldata walletSignature
-    ) external {
+    ) external notFrozen {
         if (msg.sender != factory.identityAuthority()) revert Unauthorized();
         if (
             actorId == 0 || destination == address(0) || destination == address(this) || claimDigest == bytes32(0)
@@ -275,20 +317,35 @@ contract PrizeVault {
         }
         uint64 version = expectedVersion + 1;
         uint64 activatesAt = uint64(block.timestamp);
+        if (expectedVersion != 0) {
+            Binding storage latest = bindings[actorId];
+            if (block.timestamp >= latest.activatesAt) {
+                if (latest.cancelled) delete priorBindings[actorId];
+                else priorBindings[actorId] = latest;
+            }
+            activatesAt += REBIND_DELAY;
+        }
         bindings[actorId] = Binding(destination, version, claimDigest, activatesAt, false);
         emit DestinationBound(actorId, destination, version, claimDigest, activatesAt);
     }
 
-    /// @notice Cancel the latest unpaid binding during its review window or an award's commit window. Refused
-    /// before the payout deadline, so the owner cannot block awards while the prize is open.
+    /// @notice The owner cancels a replacement binding that has not activated yet at any time; the binding in
+    /// force before it stays payable. An active binding is cancelled only after the payout deadline, during its
+    /// review window or an award's commit window, so the owner cannot block awards while the prize is open.
     function cancelBinding(uint64 actorId, uint64 expectedVersion) external {
         if (msg.sender != owner) revert Unauthorized();
-        if (block.timestamp < payoutDeadline) revert Locked();
         Binding storage binding = bindings[actorId];
         if (
             binding.version == 0 || binding.version != expectedVersion || binding.cancelled
                 || binding.version == paidVersion[actorId]
         ) revert InvalidBinding();
+        if (block.timestamp < binding.activatesAt) {
+            binding.cancelled = true;
+            binding.activatesAt = type(uint64).max;
+            emit BindingCancelled(actorId, expectedVersion);
+            return;
+        }
+        if (block.timestamp < payoutDeadline) revert Locked();
         uint64 committedAt = lastCommittedAt[actorId];
         bool walletReviewWindow = block.timestamp < uint256(binding.activatesAt) + bindingDelay;
         bool commitWindow = committedAt != 0 && block.timestamp < committedAt + bindingDelay;
@@ -301,18 +358,19 @@ contract PrizeVault {
         emit BindingCancelled(actorId, expectedVersion);
     }
 
-    /// @notice The binding a payment to this actor would use now: the latest verified, uncancelled binding.
+    /// @notice The binding a payment to this actor would use now: the latest binding once active and
+    /// uncancelled, or while it waits to activate, the binding in force before it.
     function payableBinding(uint64 actorId) public view returns (address destination, uint64 version) {
         Binding storage binding = bindings[actorId];
-        if (binding.version != 0 && !binding.cancelled && block.timestamp >= binding.activatesAt) {
-            return (binding.destination, binding.version);
-        }
+        if (block.timestamp < binding.activatesAt) binding = priorBindings[actorId];
+        if (binding.version != 0 && !binding.cancelled) return (binding.destination, binding.version);
         return (address(0), 0);
     }
 
-    /// @notice Pays an award to its actor's current binding once the award's commit delay has passed. Anyone can call it.
-    function pay(bytes32 id, uint64 expectedBindingVersion) external nonReentrant {
-        Award storage award = awards[id];
+    /// @notice Pays an award to its actor's current binding once the award's commit delay has passed. Anyone can
+    /// call it. Refused while the factory is frozen.
+    function pay(bytes32 id, uint64 expectedBindingVersion) external nonReentrant notFrozen {
+        Award storage award = _awards[id];
         if (award.actorId == 0 || award.paid || reclaimed[id]) revert InvalidInput();
         if (block.timestamp < award.committedAt + bindingDelay) revert AwardPending();
         (address destination, uint64 version) = payableBinding(award.actorId);
@@ -353,7 +411,7 @@ contract PrizeVault {
         return level[0];
     }
 
-    /// @notice The digest the identity authority signs to attest a split for a round.
+    /// @notice The digest the split signer signs to attest a split for a round.
     function splitDigest(bytes32 root, uint128 total, uint32 count, uint32 round) public view returns (bytes32) {
         return keccak256(
             abi.encodePacked(
@@ -362,7 +420,7 @@ contract PrizeVault {
         );
     }
 
-    /// @notice The digest the identity authority signs to attest a batch of sponsor picks.
+    /// @notice The digest the split signer signs to attest a batch of sponsor picks.
     function picksDigest(bytes32 root, uint128 total, uint32 count, uint32 batch) public view returns (bytes32) {
         return keccak256(
             abi.encodePacked(
@@ -376,14 +434,15 @@ contract PrizeVault {
         return _picksBatches;
     }
 
-    /// @notice The owner commits one attested batch of sponsor picks, once the window has ended and before the
-    /// payout deadline. Batches are numbered consecutively and each commit is all or nothing.
-    function commitPicks(PrizeAward[] calldata entries, uint32 batch, bytes calldata attestation) external {
+    /// @notice The owner commits one batch of at most MAX_CHUNK_ENTRIES sponsor picks attested by the split signer,
+    /// once the window has ended and before the payout deadline. Batches are numbered consecutively and each commit
+    /// is all or nothing. Refused while the factory is frozen.
+    function commitPicks(PrizeAward[] calldata entries, uint32 batch, bytes calldata attestation) external notFrozen {
         if (msg.sender != owner) revert Unauthorized();
         if (rule != AwardRule.SponsorPicks) revert InvalidInput();
         if (block.timestamp < windowEnd) revert TooEarly();
         if (block.timestamp >= payoutDeadline) revert WindowClosed();
-        if (entries.length == 0 || entries.length > MAX_SPLIT_ENTRIES) revert InvalidInput();
+        if (entries.length == 0 || entries.length > MAX_CHUNK_ENTRIES) revert InvalidInput();
         if (batch != _picksBatches + 1) revert InvalidInput();
         uint128 total;
         for (uint256 i; i < entries.length; ++i) {
@@ -391,7 +450,7 @@ contract PrizeVault {
         }
         bytes32 root = awardRoot(entries);
         uint32 count = uint32(entries.length);
-        if (!signedBy(picksDigest(root, total, count, batch), factory.identityAuthority(), attestation)) {
+        if (!signedBy(picksDigest(root, total, count, batch), factory.splitSigner(), attestation)) {
             revert InvalidAttestation();
         }
         _picksBatches = batch;
@@ -419,28 +478,68 @@ contract PrizeVault {
         return (s.root, s.total, s.count, s.round, s.proposedAt, s.objected, s.committed);
     }
 
-    /// @notice Anyone may submit the identity authority's attested split once the window has ended. A new
-    /// proposal is accepted only when none exists or the previous one was objected.
-    function proposeSplit(bytes32 root, uint128 total, uint32 count, bytes calldata attestation) external {
-        if (rule != AwardRule.Split) revert InvalidInput();
-        if (block.timestamp < windowEnd) revert TooEarly();
-        if (block.timestamp >= uint256(windowEnd) + BACKSTOP) revert WindowClosed();
-        if (root == bytes32(0) || total == 0 || count == 0 || count > MAX_SPLIT_ENTRIES) revert InvalidInput();
-        SplitState storage s = _split;
-        if (s.round != 0) {
-            if (s.committed) revert InvalidInput();
-            if (!s.objected) revert SplitPending();
-        }
-        if (total > freeBalance) revert InsufficientFreeBalance();
-        uint32 round = s.round + 1;
-        if (!signedBy(splitDigest(root, total, count, round), factory.identityAuthority(), attestation)) {
-            revert InvalidAttestation();
-        }
-        _split = SplitState(root, total, count, round, uint64(block.timestamp), false, false);
-        emit SplitProposed(round, root, total, count);
+    /// @notice The current split's chunk count and the bitmask of its committed chunks.
+    function splitChunks() external view returns (uint8 chunks, uint16 committedChunks) {
+        return (_split.chunks, _split.committedChunks);
     }
 
-    /// @notice The owner may object to one proposal during its review period, once per vault.
+    /// @notice The root of one chunk of the current split.
+    function splitChunkRoot(uint256 index) external view returns (bytes32) {
+        if (index >= _split.chunks) revert InvalidInput();
+        return _chunkRoots[index];
+    }
+
+    /// @notice Anyone may submit the split signer's attested split, whose root is keccak256 over the ordered chunk
+    /// roots (each the awardRoot of its chunk), once the window has ended and at least
+    /// SPLIT_REVIEW before the backstop, so every accepted proposal can be committed before it. The split is 1 to
+    /// MAX_SPLIT_CHUNKS chunks of 1 to MAX_CHUNK_ENTRIES awards, each with a positive actor, gross and source; sources
+    /// rise strictly across the whole split, none was used before, and the total fits the free balance. A new proposal
+    /// is accepted only when none exists or the previous one was objected. Refused while the factory is frozen.
+    function proposeSplit(PrizeAward[][] calldata chunks, bytes calldata attestation) external notFrozen {
+        if (rule != AwardRule.Split) revert InvalidInput();
+        if (block.timestamp < windowEnd) revert TooEarly();
+        if (block.timestamp >= uint256(windowEnd) + BACKSTOP - SPLIT_REVIEW) revert WindowClosed();
+        uint256 chunkCount = chunks.length;
+        if (chunkCount == 0 || chunkCount > MAX_SPLIT_CHUNKS) revert InvalidInput();
+        SplitState storage s = _split;
+        if (s.round != 0) {
+            if (s.committed || s.committedChunks != 0) revert InvalidInput();
+            if (!s.objected) revert SplitPending();
+        }
+        bytes32[] memory roots = new bytes32[](chunkCount);
+        uint256 total;
+        uint256 count;
+        bytes32 lastSource;
+        for (uint256 c; c < chunkCount; ++c) {
+            PrizeAward[] calldata chunk = chunks[c];
+            if (chunk.length == 0 || chunk.length > MAX_CHUNK_ENTRIES) revert InvalidInput();
+            for (uint256 i; i < chunk.length; ++i) {
+                PrizeAward calldata e = chunk[i];
+                if (e.actorId == 0 || e.gross == 0 || e.sourceDigest <= lastSource) revert InvalidInput();
+                if (consumedSources(e.sourceDigest)) revert DuplicateAward();
+                lastSource = e.sourceDigest;
+                total += e.gross;
+            }
+            count += chunk.length;
+            roots[c] = awardRoot(chunk);
+        }
+        if (total > freeBalance) revert InsufficientFreeBalance();
+        bytes32 root = keccak256(abi.encodePacked(roots));
+        uint32 round = s.round + 1;
+        if (!signedBy(splitDigest(root, uint128(total), uint32(count), round), factory.splitSigner(), attestation)) {
+            revert InvalidAttestation();
+        }
+        for (uint256 c; c < chunkCount; ++c) {
+            _chunkRoots[c] = roots[c];
+        }
+        _split = SplitState(
+            root, uint128(total), uint32(count), round, uint64(block.timestamp), false, false, uint8(chunkCount), 0
+        );
+        emit SplitProposed(round, root, uint128(total), uint32(count));
+    }
+
+    /// @notice The owner may object to one proposal during its review period, once per vault. An objection never
+    /// releases the pot early: it stays locked until a later split is committed or the backstop passes.
     function objectSplit() external {
         if (msg.sender != owner) revert Unauthorized();
         SplitState storage s = _split;
@@ -452,30 +551,35 @@ contract PrizeVault {
         emit SplitObjectionRecorded(s.round);
     }
 
-    /// @notice Anyone may commit the proposed split once its review period has passed without an objection.
-    function commitSplit(PrizeAward[] calldata entries) external {
+    /// @notice Anyone may commit one chunk of the proposed split, once, after its review period has passed without
+    /// an objection. The split is committed when every chunk is. Refused while the factory is frozen.
+    function commitSplitChunk(uint256 index, PrizeAward[] calldata chunk) external notFrozen {
         SplitState storage s = _split;
         if (s.round == 0 || s.committed) revert InvalidInput();
         if (s.objected) revert SplitObjected();
         if (block.timestamp < uint256(s.proposedAt) + SPLIT_REVIEW) revert SplitPending();
-        if (entries.length != s.count || awardRoot(entries) != s.root) revert InvalidInput();
-        s.committed = true;
-        uint256 sum;
-        for (uint256 i; i < entries.length; ++i) {
-            sum += entries[i].gross;
-            _commit(entries[i].sourceDigest, entries[i].actorId, entries[i].gross);
+        if (index >= s.chunks) revert InvalidInput();
+        uint16 bit = uint16(1) << uint16(index);
+        if (s.committedChunks & bit != 0 || awardRoot(chunk) != _chunkRoots[index]) revert InvalidInput();
+        uint16 done = s.committedChunks | bit;
+        s.committedChunks = done;
+        for (uint256 i; i < chunk.length; ++i) {
+            _commit(chunk[i].sourceDigest, chunk[i].actorId, chunk[i].gross);
         }
-        if (sum != s.total) revert InvalidInput();
-        emit SplitCommitted(s.round, s.root, s.total);
+        emit SplitChunkCommitted(s.round, uint8(index));
+        if (done == (uint16(1) << uint16(s.chunks)) - 1) {
+            s.committed = true;
+            emit SplitCommitted(s.round, s.root, s.total);
+        }
     }
 
-    /// @notice True once the owner may withdraw free funds: after the backstop, or after the payout deadline
-    /// when no split is pending (proposed, not objected, not committed).
+    /// @notice True once the owner may withdraw free funds: always from the window end plus BACKSTOP; before that,
+    /// from the payout deadline for a sponsor-picks pot, and for a split pot only once its split is committed. While
+    /// the factory is frozen these clocks keep running, so a frozen split pot can reach the backstop uncommitted.
     function withdrawableNow() public view returns (bool) {
         if (block.timestamp >= uint256(windowEnd) + BACKSTOP) return true;
         if (block.timestamp < payoutDeadline) return false;
-        SplitState storage s = _split;
-        return !(s.round != 0 && !s.objected && !s.committed);
+        return rule == AwardRule.SponsorPicks || _split.committed;
     }
 
     /// @notice The owner withdraws free funds less the 2% fee once the lock allows it.
@@ -496,7 +600,7 @@ contract PrizeVault {
     /// @notice The owner returns an unpaid award to free funds 365 days after its commit. It can never be paid.
     function reclaimAward(bytes32 id) external {
         if (msg.sender != owner) revert Unauthorized();
-        Award storage award = awards[id];
+        Award storage award = _awards[id];
         if (award.actorId == 0 || award.paid || reclaimed[id]) revert InvalidInput();
         if (block.timestamp < uint256(award.committedAt) + UNCLAIMED_AFTER) revert TooEarly();
         reclaimed[id] = true;
@@ -534,8 +638,10 @@ contract PrizeVault {
     }
 }
 
-/// @notice Creates prize vaults. The registrar manages the token allowlist and proposes identity authority
-/// rotations, which take effect 7 days later. Neither this factory nor its vaults can be upgraded.
+/// @notice Creates prize vaults. The registrar manages the token allowlist, can freeze bindings, splits, picks and
+/// payments in every vault at once, and proposes rotations of the identity authority (binds wallets) and of the
+/// split signer (attests splits and picks), each taking effect 7 days later. Neither this factory nor its vaults can
+/// be upgraded.
 contract PrizeFactory {
     uint64 public constant AUTHORITY_ROTATION_DELAY = 7 days;
     uint64 public constant MIN_PAYOUT_PERIOD = 14 days;
@@ -546,14 +652,19 @@ contract PrizeFactory {
     error RotationPending();
     error NoRotationPending();
 
+    PrizeVaultDeployer public immutable deployer;
     address public immutable registrar;
     address public immutable feeRecipient;
     uint64 public immutable bindingDelay;
     address public identityAuthority;
     address public pendingIdentityAuthority;
     uint64 public identityAuthorityEffectiveAt;
+    address public splitSigner;
+    address public pendingSplitSigner;
+    uint64 public splitSignerEffectiveAt;
+    bool public frozen;
     mapping(address => bool) public allowedToken;
-    mapping(bytes32 => address) public vaults;
+    mapping(bytes32 => address) private _vaults;
 
     event PrizeCreated(
         bytes32 indexed prizeId,
@@ -567,6 +678,11 @@ contract PrizeFactory {
     event IdentityAuthorityRotationProposed(address indexed current, address indexed proposed, uint64 effectiveAt);
     event IdentityAuthorityRotationCancelled(address indexed proposed);
     event IdentityAuthorityRotated(address indexed previous, address indexed next);
+    event SplitSignerRotationProposed(address indexed current, address indexed proposed, uint64 effectiveAt);
+    event SplitSignerRotationCancelled(address indexed proposed);
+    event SplitSignerRotated(address indexed previous, address indexed next);
+    event FactoryFrozen();
+    event FactoryUnfrozen();
 
     modifier onlyRegistrar() {
         if (msg.sender != registrar) revert PrizeVault.Unauthorized();
@@ -576,20 +692,24 @@ contract PrizeFactory {
     constructor(
         address registrar_,
         address identityAuthority_,
+        address splitSigner_,
         address feeRecipient_,
         uint64 bindingDelay_,
         address[] memory allowedTokens
     ) {
         if (
-            registrar_ == address(0) || identityAuthority_ == address(0) || feeRecipient_ == address(0)
-                || registrar_ == identityAuthority_ || registrar_ == feeRecipient_
-                || identityAuthority_ == feeRecipient_
+            registrar_ == address(0) || identityAuthority_ == address(0) || splitSigner_ == address(0)
+                || feeRecipient_ == address(0) || registrar_ == identityAuthority_ || registrar_ == splitSigner_
+                || registrar_ == feeRecipient_ || identityAuthority_ == splitSigner_
+                || identityAuthority_ == feeRecipient_ || splitSigner_ == feeRecipient_
         ) revert PrizeVault.InvalidInput();
         if (bindingDelay_ > MAX_BINDING_DELAY || bindingDelay_ > MAX_FACTORY_BINDING_DELAY) {
             revert PrizeVault.InvalidInput();
         }
+        deployer = new PrizeVaultDeployer();
         registrar = registrar_;
         identityAuthority = identityAuthority_;
+        splitSigner = splitSigner_;
         feeRecipient = feeRecipient_;
         bindingDelay = bindingDelay_;
         for (uint256 i = 0; i < allowedTokens.length; i++) {
@@ -599,6 +719,11 @@ contract PrizeFactory {
         }
     }
 
+    /// @notice The vault an owner created for a prize ID. Prize IDs are per owner.
+    function vaults(address owner, bytes32 prizeId) external view returns (address) {
+        return _vaults[keccak256(abi.encode(owner, prizeId))];
+    }
+
     /// @notice The registrar allows or disallows a token for new prizes. Existing prizes are unaffected.
     function setAllowedToken(address token, bool allowed) external onlyRegistrar {
         if (token == address(0)) revert PrizeVault.InvalidInput();
@@ -606,7 +731,8 @@ contract PrizeFactory {
         emit TokenAllowed(token, allowed);
     }
 
-    /// @notice The caller becomes the owner of a new vault for this prize ID.
+    /// @notice The caller becomes the owner of a new vault for this prize ID, which is the caller's own: another
+    /// owner may use the same ID, the same owner may not.
     function createPrize(
         bytes32 prizeId,
         address token,
@@ -616,26 +742,45 @@ contract PrizeFactory {
         AwardRule rule,
         uint128 statedAmount
     ) external returns (address vault) {
-        if (vaults[prizeId] != address(0)) revert DuplicatePrize();
+        bytes32 key = keccak256(abi.encode(msg.sender, prizeId));
+        if (_vaults[key] != address(0)) revert DuplicatePrize();
         if (
             prizeId == bytes32(0) || !allowedToken[token] || windowEnd <= windowStart || statedAmount == 0
                 || payoutDeadline < uint256(windowEnd) + MIN_PAYOUT_PERIOD
                 || payoutDeadline > uint256(windowEnd) + MAX_PAYOUT_PERIOD
         ) revert PrizeVault.InvalidInput();
-        vault = address(
-            new PrizeVault(
-                prizeId, IERC20(token), msg.sender, windowStart, windowEnd, payoutDeadline, rule, statedAmount
-            )
-        );
-        vaults[prizeId] = vault;
+        vault = deployer.deploy(prizeId, token, msg.sender, windowStart, windowEnd, payoutDeadline, rule, statedAmount);
+        _vaults[key] = vault;
         emit PrizeCreated(prizeId, vault, msg.sender, token, windowEnd, rule);
     }
 
-    /// @notice Starts the notice period for a replacement identity authority. One proposal at a time.
+    /// @notice The registrar freezes bindings, split proposals and commits, picks and payments in every vault at
+    /// once. Deposits, objections, withdrawals, reclaims and fee claims still work, and every vault's payout deadline
+    /// and backstop keep running, so a long freeze can let a sponsor withdraw a split pot at its backstop and reclaim
+    /// unpaid awards after a year.
+    function freeze() external onlyRegistrar {
+        if (frozen) revert PrizeVault.InvalidInput();
+        frozen = true;
+        emit FactoryFrozen();
+    }
+
+    /// @notice The registrar lifts a freeze, only once no rotation of either key is pending.
+    function unfreeze() external onlyRegistrar {
+        if (!frozen) revert PrizeVault.InvalidInput();
+        if (pendingIdentityAuthority != address(0) || pendingSplitSigner != address(0)) revert RotationPending();
+        frozen = false;
+        emit FactoryUnfrozen();
+    }
+
+    function distinctKey(address next) private view returns (bool) {
+        return next != address(0) && next != identityAuthority && next != splitSigner && next != registrar
+            && next != feeRecipient && next != pendingIdentityAuthority && next != pendingSplitSigner;
+    }
+
+    /// @notice Starts the notice period for a replacement identity authority, distinct from every other key. One
+    /// proposal at a time.
     function proposeIdentityAuthority(address next) external onlyRegistrar {
-        if (next == address(0) || next == identityAuthority || next == registrar || next == feeRecipient) {
-            revert PrizeVault.InvalidInput();
-        }
+        if (!distinctKey(next)) revert PrizeVault.InvalidInput();
         if (pendingIdentityAuthority != address(0)) revert RotationPending();
         uint64 effectiveAt = uint64(block.timestamp) + AUTHORITY_ROTATION_DELAY;
         pendingIdentityAuthority = next;
@@ -662,5 +807,66 @@ contract PrizeFactory {
         delete pendingIdentityAuthority;
         delete identityAuthorityEffectiveAt;
         emit IdentityAuthorityRotated(previous, next);
+    }
+
+    /// @notice Starts the notice period for a replacement split signer, distinct from every other key. One proposal
+    /// at a time.
+    function proposeSplitSigner(address next) external onlyRegistrar {
+        if (!distinctKey(next)) revert PrizeVault.InvalidInput();
+        if (pendingSplitSigner != address(0)) revert RotationPending();
+        uint64 effectiveAt = uint64(block.timestamp) + AUTHORITY_ROTATION_DELAY;
+        pendingSplitSigner = next;
+        splitSignerEffectiveAt = effectiveAt;
+        emit SplitSignerRotationProposed(splitSigner, next, effectiveAt);
+    }
+
+    /// @notice The registrar withdraws its own pending split signer proposal.
+    function cancelSplitSignerRotation() external onlyRegistrar {
+        address proposed = pendingSplitSigner;
+        if (proposed == address(0)) revert NoRotationPending();
+        delete pendingSplitSigner;
+        delete splitSignerEffectiveAt;
+        emit SplitSignerRotationCancelled(proposed);
+    }
+
+    /// @notice Anyone may execute a split signer proposal once its notice period has passed.
+    function executeSplitSignerRotation() external {
+        address next = pendingSplitSigner;
+        if (next == address(0)) revert NoRotationPending();
+        if (block.timestamp < splitSignerEffectiveAt) revert PrizeVault.RotationNotReady();
+        address previous = splitSigner;
+        splitSigner = next;
+        delete pendingSplitSigner;
+        delete splitSignerEffectiveAt;
+        emit SplitSignerRotated(previous, next);
+    }
+}
+
+/// @notice Holds the vault creation code so the factory stays within the contract size limit. Only the factory that
+/// created it deploys vaults through it.
+contract PrizeVaultDeployer {
+    PrizeFactory public immutable factory;
+
+    constructor() {
+        factory = PrizeFactory(msg.sender);
+    }
+
+    /// @notice Deploys one vault on the factory's behalf.
+    function deploy(
+        bytes32 prizeId,
+        address token,
+        address owner,
+        uint64 windowStart,
+        uint64 windowEnd,
+        uint64 payoutDeadline,
+        AwardRule rule,
+        uint128 statedAmount
+    ) external returns (address) {
+        if (msg.sender != address(factory)) revert PrizeVault.Unauthorized();
+        return address(
+            new PrizeVault(
+                factory, prizeId, IERC20(token), owner, windowStart, windowEnd, payoutDeadline, rule, statedAmount
+            )
+        );
     }
 }
