@@ -97,12 +97,12 @@ pure def evaluationPullRequest(s: EvaluationRuns, opened: PO::OpenedRun, author:
   prNode: str): bool =
   PO::participationProof(opened, author, project, repository, prNode)
     and s.runs.some(r => r.serverRun == opened.serverRun and r.evaluation and r.project == project)
-pure def evaluationTiming(mark: int, opened: int, created: int, ended: int): bool =
-  mark > 0 and mark <= created and created <= opened and (ended == 0 or opened < ended)
-pure def lawLateEvaluationMark(mark: int, opened: int, created: int, ended: int): bool =
-  mark > created implies not(evaluationTiming(mark, opened, created, ended))
-pure def lawLateEvaluationOpened(mark: int, opened: int, created: int, ended: int): bool =
-  (ended > 0 and opened >= ended) implies not(evaluationTiming(mark, opened, created, ended))
+pure def evaluationTiming(markMillis: int, eventMillis: int, creationMillis: int, endingMillis: int): bool =
+  markMillis > 0 and markMillis <= creationMillis and creationMillis <= eventMillis and (endingMillis == 0 or eventMillis < endingMillis)
+pure def lawLateEvaluationMark(markMillis: int, eventMillis: int, creationMillis: int, endingMillis: int): bool =
+  markMillis > creationMillis implies not(evaluationTiming(markMillis, eventMillis, creationMillis, endingMillis))
+pure def lawLateEvaluationOpened(markMillis: int, eventMillis: int, creationMillis: int, endingMillis: int): bool =
+  (endingMillis > 0 and eventMillis >= endingMillis) implies not(evaluationTiming(markMillis, eventMillis, creationMillis, endingMillis))
 pure def lawNoOpenedEvidenceNoEvaluation(s: EvaluationRuns, author: int, project: int, repository: str, prNode: str): bool =
   not(evaluationPullRequest(s, PO::noOpenedRun, author, project, repository, prNode))
 pure def lawOrdinaryRunsMarkNothing(opened: PO::OpenedRun, author: int, project: int, repository: str, prNode: str): bool =
