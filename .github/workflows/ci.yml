@@ -230,15 +230,27 @@ jobs:
     steps:
       - run: touch "$RUNNER_TEMP/job-start"
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
       - id: setup
         uses: ./.github/actions/setup
         with:
           job: lint
-      - env:
+      - id: pr-gate
+        name: Refuse uncited tests, broken citations and unformalized rules this change adds
+        if: github.event_name != 'push'
+        env:
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          if [[ -n $QUEUE_BASE ]]; then git fetch --no-tags --depth=1 origin "$QUEUE_BASE"; base=$QUEUE_BASE; else base=$(git rev-parse HEAD^1); fi
+          pnpm -s cli pr-gate --base "$base"
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        env:
           TASKS: ${{ github.event_name == 'push' && 'typecheck //#lint:js //#lint:css //#analyze //#formal:check' || 'typecheck //#lint:js //#lint:css //#formal:check' }}
         run: pnpm all $TASKS --concurrency=3 --continue=dependencies-successful --summarize --log-order=stream
       - id: verify-emulate-qa
         name: Verify emulate coverage and QA status
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: |
           node vibestack/spec.ts emulate status
           node vibestack/spec.ts emulate audit
