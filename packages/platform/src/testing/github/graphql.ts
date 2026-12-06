@@ -672,6 +672,7 @@ const types: Record<string, ObjectType> = {
       changedFilesIfAvailable: scalar("Int", ({ commit, repo }) => counts(repo, commit).changed),
       parents: { type: "CommitConnection", resolve: ({ commit, repo }, args) => connection("Commit", commit.parents.map((sha) => commitObj(repo, sha)), args) },
       author: { type: "GitActor", resolve: ({ commit }) => new Obj("GitActor", commit) },
+      authors: { type: "GitActorConnection", resolve: ({ commit }, args) => connection("GitActor", [new Obj("GitActor", commit)], args) },
       committer: { type: "GitActor", resolve: ({ commit }) => new Obj("GitActor", commit) },
       tree: { type: "Tree", resolve: ({ commit }) => new Obj("Tree", { commit, prefix: "" }) },
       statusCheckRollup: {
@@ -725,6 +726,8 @@ const types: Record<string, ObjectType> = {
       conclusion: scalar("CheckConclusionState", ({ runs }) => {
         if (!runs.every((run) => run.status === "completed")) return null;
         if (runs.some((run) => run.conclusion === "failure")) return "FAILURE";
+        if (runs.some((run) => run.conclusion === "timed_out")) return "TIMED_OUT";
+        if (runs.some((run) => run.conclusion === "action_required")) return "ACTION_REQUIRED";
         if (runs.some((run) => run.conclusion === "cancelled")) return "CANCELLED";
         return "SUCCESS";
       }),

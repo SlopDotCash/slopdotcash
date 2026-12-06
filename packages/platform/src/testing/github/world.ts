@@ -252,7 +252,8 @@ export function blobSha(content: Uint8Array): string {
   return createHash("sha1").update(`blob ${content.length}\0`).update(content).digest("hex");
 }
 
-function treeSha(files: ReadonlyMap<string, Uint8Array>, symlinks: ReadonlyMap<string, string> = new Map(), prefix = ""): string {
+/** @throws {never} */
+export function treeSha(files: ReadonlyMap<string, Uint8Array>, symlinks: ReadonlyMap<string, string> = new Map(), prefix = ""): string {
   const entries = new Map<string, { mode: string; sha: string }>();
   const allPaths = new Set<string>([...files.keys(), ...symlinks.keys()]);
   for (const path of allPaths) {
@@ -280,6 +281,71 @@ function treeSha(files: ReadonlyMap<string, Uint8Array>, symlinks: ReadonlyMap<s
 /** @throws {never} */
 export function treeOf(commit: Commit, prefix = ""): string {
   return treeSha(commit.files, commit.symlinks, prefix);
+}
+
+function ancestorDistances(lookup: (sha: string) => Commit | undefined, start: string): Map<string, number> {
+  const distances = new Map<string, number>();
+  const queue: Array<readonly [string, number]> = [[start, 0]];
+  while (queue.length > 0) {
+    const next = queue.shift();
+    if (next === undefined) break;
+    const [sha, depth] = next;
+    if (distances.has(sha)) continue;
+    distances.set(sha, depth);
+    const commit = lookup(sha);
+    if (commit === undefined) continue;
+    for (const parent of commit.parents) {
+      if (!distances.has(parent)) queue.push([parent, depth + 1]);
+    }
+  }
+  return distances;
+}
+
+/** @throws {never} */
+export function findMergeBase(
+  lookup: ReadonlyMap<string, Commit> | ((sha: string) => Commit | undefined),
+  shaA: string,
+  shaB: string,
+): Commit | undefined {
+  const get = typeof lookup === "function" ? lookup : (sha: string) => lookup.get(sha);
+  if (get(shaA) === undefined || get(shaB) === undefined) return undefined;
+  const distA = ancestorDistances(get, shaA);
+  const distB = ancestorDistances(get, shaB);
+  let bestSha: string | undefined;
+  let bestScore = Number.POSITIVE_INFINITY;
+  for (const [sha, dA] of distA) {
+    const dB = distB.get(sha);
+    if (dB === undefined) continue;
+    const score = dA + dB;
+    if (score < bestScore) {
+      bestScore = score;
+      bestSha = sha;
+    }
+  }
+  return bestSha === undefined ? undefined : get(bestSha);
+}
+
+function commitTreeBytes(commit: Commit): ReadonlyMap<string, Uint8Array> {
+  if (commit.symlinks.size === 0) return commit.files;
+  const combined = new Map<string, Uint8Array>(commit.files);
+  for (const [path, target] of commit.symlinks) {
+    combined.set(path, encoder.encode(target));
+  }
+  return combined;
+}
+
+function derivedPullFiles(
+  repo: Repository,
+  headRepo: Repository | null | undefined,
+  baseSha: string,
+  headSha: string,
+): ReadonlyArray<ChangedFile> | undefined {
+  const lookup = (sha: string) => repo.commits.get(sha) ?? (headRepo ? headRepo.commits.get(sha) : undefined);
+  const baseCommit = lookup(baseSha);
+  const headCommit = lookup(headSha);
+  if (baseCommit === undefined || headCommit === undefined) return undefined;
+  const compareBase = findMergeBase(lookup, baseSha, headSha) ?? baseCommit;
+  return changedFilesFromTrees(commitTreeBytes(compareBase), commitTreeBytes(headCommit));
 }
 
 /** @throws {never} */
@@ -818,13 +884,9 @@ export class GitHubWorld {
       : headRepo === null
         ? fields.author
         : headRepo?.owner;
-    const baseCommit = repo.commits.get(baseSha);
-    const headCommit = repo.commits.get(headSha) ?? (headRepo ? headRepo.commits.get(headSha) : undefined);
     const files: ReadonlyArray<ChangedFile> = input.files !== undefined
       ? input.files
-      : baseCommit !== undefined && headCommit !== undefined
-        ? changedFilesFromTrees(baseCommit.files, headCommit.files)
-        : [];
+      : derivedPullFiles(repo, headRepo, baseSha, headSha) ?? [];
     const pull: Pull = {
       kind: "pull",
       ...fields,
@@ -1076,10 +1138,8 @@ export class GitHubWorld {
       pull.additions = input.additions ?? input.changedFiles.reduce((sum, file) => sum + file.additions, 0);
       pull.deletions = input.deletions ?? input.changedFiles.reduce((sum, file) => sum + file.deletions, 0);
     } else {
-      const baseCommit = repo.commits.get(pull.baseSha);
-      const nextCommit = repo.commits.get(sha) ?? targetRepo.commits.get(sha);
-      if (baseCommit !== undefined && nextCommit !== undefined) {
-        const derived = changedFilesFromTrees(baseCommit.files, nextCommit.files);
+      const derived = derivedPullFiles(repo, targetRepo, pull.baseSha, sha);
+      if (derived !== undefined) {
         pull.files = derived;
         pull.additions = input.additions ?? derived.reduce((sum, file) => sum + file.additions, 0);
         pull.deletions = input.deletions ?? derived.reduce((sum, file) => sum + file.deletions, 0);
@@ -1126,10 +1186,8 @@ export class GitHubWorld {
       pull.additions = options.additions ?? options.files.reduce((sum, file) => sum + file.additions, 0);
       pull.deletions = options.deletions ?? options.files.reduce((sum, file) => sum + file.deletions, 0);
     } else {
-      const baseCommit = repo.commits.get(pull.baseSha);
-      const nextCommit = repo.commits.get(nextSha) ?? targetRepo.commits.get(nextSha);
-      if (baseCommit !== undefined && nextCommit !== undefined) {
-        const derived = changedFilesFromTrees(baseCommit.files, nextCommit.files);
+      const derived = derivedPullFiles(repo, targetRepo, pull.baseSha, nextSha);
+      if (derived !== undefined) {
         pull.files = derived;
         pull.additions = options.additions ?? derived.reduce((sum, file) => sum + file.additions, 0);
         pull.deletions = options.deletions ?? derived.reduce((sum, file) => sum + file.deletions, 0);

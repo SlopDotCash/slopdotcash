@@ -17,10 +17,14 @@ import { maxRetries } from "../src/jobs/retry.vibe"
 import { journeyBuild } from "./support/journey.vibe"
 
 module host {
+  import { createHash } from "node:crypto"
   import { createServer } from "node:http"
+  import { bundle, database, migrate, startWorker } from "@repo/platform/testing"
   import { type EmulatedBox, type LocalMergeVerifier, startStandaloneEmulator } from "@repo/platform/testing/emulate"
   import { type ChangedFile, emitWebhook } from "@repo/platform/testing/github"
+  import { migrationsDir } from "@repo/platform/testing/paths"
   import type { ProviderCall, ProviderUsage } from "@repo/platform/testing/providers"
+  import { journeyBuild } from "./support/journey.vibe"
 
   export const installationId = 9801
   export const mainRepo = { id: 8801, owner: "ada", name: "gadgets", path: "ada/gadgets" } as const
@@ -169,8 +173,8 @@ module host {
       "low-broken", "low-churn", "low-evidence", "low-defect",
       "mid-partial", "high-clean",
       "dup-author", "dup-other", "sup-a", "sup-b",
-      "cond-draft", "cond-force", "cond-binary", "cond-huge", "cond-revert", "cond-reopen", "cond-appeal", "cond-fee", "cond-budget", "cond-block", "cond-rate",
-      "scope-outsider", "vibe-attacker", "vibe-clean", "val-author", "gate-outsider", "dispute-user",
+      "cond-draft", "cond-force", "cond-binary", "cond-huge", "cond-revert", "cond-reopen", "cond-appeal", "cond-fee", "cond-budget", "cond-block", "cond-rate", "cond-edited",
+      "scope-outsider", "slop-participant", "vibe-attacker", "vibe-clean", "val-author", "gate-outsider", "dispute-user",
       "scope-author", "vibe-author", "gate-author", "budget-author", "spend-author",
     ]
     contributors.forEach((login, index) => world.addUser({ id: 600 + index, login, nodeId: `U_${login}` }))
@@ -388,6 +392,8 @@ module host {
 
     const symlinkSha = box.fakes.github.world.addSymlink(mainRepo.path, "AGENTS-LINK.md", "AGENTS.md", { branch: "symlink-test", author: "ada", message: "Add symlink" })
     const symlinkRes = await callApi(`/repos/${mainRepo.path}/contents/AGENTS-LINK.md?ref=${symlinkSha}`)
+    const rawSymlinkRes = await globalThis.fetch(`${api}/__raw/${mainRepo.path}/${symlinkSha}/AGENTS-LINK.md`)
+    const rawSymlinkText = await rawSymlinkRes.text()
 
     const autoPr = createPullCommit(box, mainRepo.path, {
       branch: "auto-diff-rebase",
@@ -404,13 +410,29 @@ module host {
     })
     box.fakes.github.world.addCheckRun(mainRepo.path, { name: "gql-tests", headSha: autoSecondSha, status: "completed", conclusion: "success" })
     box.fakes.github.world.addCommitStatus(mainRepo.path, { sha: autoSecondSha, state: "success", context: "ci/gql" })
+    const timedOutPr = createPullCommit(box, mainRepo.path, {
+      branch: "gql-timed-out",
+      author: "ada",
+      title: "Timed out check suite",
+      body: "Checks timed_out mapping.",
+      files: { "src/timedOut.ts": "export const t = 1\n" },
+    })
+    box.fakes.github.world.addCheckRun(mainRepo.path, { name: "ci", headSha: timedOutPr.headSha, status: "completed", conclusion: "timed_out" })
+    const actionReqPr = createPullCommit(box, mainRepo.path, {
+      branch: "gql-action-required",
+      author: "ada",
+      title: "Action required check suite",
+      body: "Checks action_required mapping.",
+      files: { "src/actionReq.ts": "export const a = 1\n" },
+    })
+    box.fakes.github.world.addCheckRun(mainRepo.path, { name: "ci", headSha: actionReqPr.headSha, status: "completed", conclusion: "action_required" })
     const autoFilesRes = await callApi(`/repos/${mainRepo.path}/pulls/${autoPr.number}/files`)
     const patchDraftOn = await callApi(`/repos/${mainRepo.path}/pulls/${autoPr.number}`, { method: "PATCH", body: JSON.stringify({ draft: true }) })
     const patchDraftOff = await callApi(`/repos/${mainRepo.path}/pulls/${autoPr.number}`, { method: "PATCH", body: JSON.stringify({ draft: false }) })
     const gqlRes = await callApi("/graphql", {
       method: "POST",
       body: JSON.stringify({
-        query: `query($owner: String!, $name: String!, $num: Int!) {
+        query: `query($owner: String!, $name: String!, $num: Int!, $timedNum: Int!, $actionNum: Int!) {
           repository(owner: $owner, name: $name) {
             pullRequest(number: $num) {
               mergeable
@@ -425,9 +447,15 @@ module host {
                 }
               }
             }
+            timedOut: pullRequest(number: $timedNum) {
+              commits(last: 1) { nodes { commit { checkSuites(first: 5) { nodes { conclusion } } } } }
+            }
+            actionReq: pullRequest(number: $actionNum) {
+              commits(last: 1) { nodes { commit { checkSuites(first: 5) { nodes { conclusion } } } } }
+            }
           }
         }`,
-        variables: { owner: mainRepo.owner, name: mainRepo.name, num: autoPr.number },
+        variables: { owner: mainRepo.owner, name: mainRepo.name, num: autoPr.number, timedNum: timedOutPr.number, actionNum: actionReqPr.number },
       }),
     })
     const rebaseMergeRes = await callApi(`/repos/${mainRepo.path}/pulls/${autoPr.number}/merge`, {
@@ -437,18 +465,26 @@ module host {
     const mainHistoryRes = await callApi(`/repos/${mainRepo.path}/commits?sha=main&per_page=5`)
     const mainMessages = (Array.isArray(mainHistoryRes.body) ? mainHistoryRes.body : [])
       .map((entry) => ((entry as { readonly commit?: { readonly message?: string } }).commit?.message ?? ""))
-    const gqlPr = ((obj(gqlRes).data as { readonly repository?: { readonly pullRequest?: Record<string, unknown> } } | undefined)?.repository?.pullRequest) ?? {}
+    const gqlRepo = ((obj(gqlRes).data as { readonly repository?: Record<string, unknown> } | undefined)?.repository) ?? {}
+    const gqlPr = (gqlRepo.pullRequest as Record<string, unknown> | undefined) ?? {}
     const gqlCommit = (((gqlPr.commits as { readonly nodes?: ReadonlyArray<{ readonly commit?: Record<string, unknown> }> } | undefined)?.nodes ?? [])[0]?.commit) ?? {}
     const gqlSuites = ((gqlCommit.checkSuites as { readonly nodes?: ReadonlyArray<{ readonly status?: string; readonly conclusion?: string }> } | undefined)?.nodes ?? [])
+    const firstConclusion = (field: unknown) =>
+      ((((((field as { readonly commits?: { readonly nodes?: ReadonlyArray<{ readonly commit?: { readonly checkSuites?: { readonly nodes?: ReadonlyArray<{ readonly conclusion?: string }> } } }> } } | undefined)?.commits?.nodes ?? [])[0]?.commit?.checkSuites?.nodes ?? [])[0]?.conclusion) ?? null))
 
     const standalone = await startStandaloneEmulator({ service: "slopbot" })
     let standaloneChecks: {
+      readonly healthOk: boolean
+      readonly dlqStatus: number
       readonly seedOk: boolean
       readonly replyOk: boolean
       readonly llmStatus: number
       readonly callsCount: number
       readonly webhookStatus: number
       readonly webhookSigValid: boolean
+      readonly workerWebhookStatus: number
+      readonly cronOutcome: string
+      readonly mergeVerifierOk: boolean
     }
     const sink = createServer((req, res) => {
       const sig = req.headers["x-hub-signature-256"]
@@ -459,6 +495,8 @@ module host {
       await new Promise<void>((resolve) => sink.listen(0, "127.0.0.1", () => resolve()))
       const addr = sink.address()
       const sinkPort = typeof addr === "object" && addr !== null ? addr.port : 0
+      const healthRes = await globalThis.fetch(`${standalone.origin}/health`)
+      const healthJson = await healthRes.json() as { readonly service?: string; readonly ok?: boolean }
       const seedRes = await globalThis.fetch(`${standalone.origin}/__control/seed`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -466,7 +504,12 @@ module host {
           users: [{ id: 501, login: "solo" }],
           repos: [{ id: 5001, owner: "solo", name: "demo", files: { "README.md": "Solo demo\n" } }],
           installations: [{ id: 7001, account: "solo", repositories: "all" }],
+          projects: [{ id: "solo-demo", repoPath: "solo/demo", repositoryId: 5001 }],
         }),
+      })
+      const seedJson = await seedRes.json() as { readonly operatorToken?: string }
+      const dlqRes = await globalThis.fetch(`${standalone.origin}/api/v1/operator/dlq`, {
+        headers: { authorization: `Bearer ${seedJson.operatorToken ?? ""}` },
       })
       const replyRes = await globalThis.fetch(`${standalone.origin}/__control/reply`, {
         method: "POST",
@@ -487,13 +530,35 @@ module host {
       })
       const webhookJson = await webhookRes.json() as { readonly status?: number; readonly body?: string }
       const sinkBody = webhookJson.body ? JSON.parse(webhookJson.body) as { readonly hasSig?: boolean } : {}
+      const workerWebhookRes = await globalThis.fetch(`${standalone.origin}/__control/webhook`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ event: "ping", payload: { zen: "slopbot-local" }, installationId: 7001 }),
+      })
+      const workerWebhookJson = await workerWebhookRes.json() as { readonly status?: number }
+      const cronRes = await globalThis.fetch(`${standalone.origin}/__control/cron`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      })
+      const cronJson = await cronRes.json() as { readonly outcome?: string }
+      const mvRes = await globalThis.fetch(`${standalone.origin}/__control/merge-verifier`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ method: "recover", inputs: [], fileRequests: [] }),
+      })
       standaloneChecks = {
+        healthOk: healthRes.status === 200 && healthJson.service === "slopbot" && healthJson.ok === true,
+        dlqStatus: dlqRes.status,
         seedOk: seedRes.status === 200,
         replyOk: replyRes.status === 200,
         llmStatus: llmRes.status,
         callsCount: (callsJson.providerCalls ?? []).length,
         webhookStatus: webhookJson.status ?? 0,
         webhookSigValid: sinkBody.hasSig === true,
+        workerWebhookStatus: workerWebhookJson.status ?? 0,
+        cronOutcome: cronJson.outcome ?? "",
+        mergeVerifierOk: mvRes.status === 200,
       }
     } finally {
       await new Promise<void>((resolve) => sink.close(() => resolve()))
@@ -514,10 +579,18 @@ module host {
       mergeGates: [blockedMerge.status, wrongShaMerge.status, mergedRes.status, obj(mergedRes).merged],
       forcePushRecorded: box.fakes.github.world.pull(mainRepo.path, forkPrNum).timeline.some((entry) => entry.event === "head_ref_force_pushed"),
       customTimestamp: customEvent?.createdAt,
-      symlink: [symlinkRes.status, obj(symlinkRes).type, obj(symlinkRes).target],
+      symlink: [symlinkRes.status, obj(symlinkRes).type, obj(symlinkRes).target, rawSymlinkRes.status, rawSymlinkText],
       autoDerivedFiles: (Array.isArray(autoFilesRes.body) ? autoFilesRes.body : []).map((f) => (f as { readonly filename?: string }).filename),
       patchDraft: [patchDraftOn.status, obj(patchDraftOn).draft, patchDraftOff.status, obj(patchDraftOff).draft],
-      graphql: [gqlPr.mergeable, gqlPr.mergeStateStatus, (gqlPr.statusCheckRollup as { readonly state?: string } | undefined)?.state, gqlSuites[0]?.status, gqlSuites[0]?.conclusion],
+      graphql: [
+        gqlPr.mergeable,
+        gqlPr.mergeStateStatus,
+        (gqlPr.statusCheckRollup as { readonly state?: string } | undefined)?.state,
+        gqlSuites[0]?.status,
+        gqlSuites[0]?.conclusion,
+        firstConclusion(gqlRepo.timedOut),
+        firstConclusion(gqlRepo.actionReq),
+      ],
       rebasePreserved: [rebaseMergeRes.status, mainMessages.includes("Second rebase commit") && mainMessages.includes("Auto-diff and rebase multi-commit PR")],
       standaloneChecks,
     }
@@ -608,6 +681,50 @@ module host {
 
   export function setPullState(box: EmulatedBox, repoPath: string, number: number, state: "open" | "closed"): void {
     box.fakes.github.world.pull(repoPath, number).state = state
+  }
+
+  export function updatePullText(box: EmulatedBox, repoPath: string, number: number, title: string, body: string): void {
+    const pull = box.fakes.github.world.pull(repoPath, number)
+    pull.title = title
+    pull.body = body
+  }
+
+  export function addHistoricalMergePull(box: EmulatedBox, repoPath: string, author: string): { readonly number: number; readonly mergeSha: string } {
+    const { world } = box.fakes.github
+    const repo = world.repo(repoPath)
+    const baseSha = repo.branches.get("main") ?? ""
+    const sideSha = world.addCommit(repoPath, {
+      branch: "hist-merge-side",
+      parents: [baseSha],
+      author,
+      message: "Side branch change before merge",
+      files: { "src/histSide.ts": "export const side = 1\n" },
+    })
+    const featureSha = world.addCommit(repoPath, {
+      branch: "hist-merge-branch",
+      parents: [baseSha],
+      author,
+      message: "Feature commit for historical merge",
+      files: { "src/histFeature.ts": "export const histFeature = 1\n" },
+    })
+    const innerMergeSha = world.addCommit(repoPath, {
+      branch: "hist-merge-branch",
+      parents: [featureSha, sideSha],
+      author,
+      message: "Merge side branch into historical feature",
+      files: { "src/histFeature.ts": "export const histFeature = 1\n", "src/histSide.ts": "export const side = 1\n" },
+    })
+    const number = world.addPull({
+      repo: repoPath,
+      author,
+      title: "HIST-MERGE-PR historical merge with two-parent commit",
+      body: "Historical PR merged before API start for MergeVerifier RPC.",
+      headRef: "hist-merge-branch",
+      headSha: innerMergeSha,
+      commits: [featureSha, innerMergeSha],
+    })
+    const mergeSha = world.mergePull(repoPath, number, { by: "maintainer", method: "merge", mergedAt: "2026-10-15T12:00:00.000Z" })
+    return { number, mergeSha }
   }
 
   /** @throws {never} */
@@ -734,53 +851,116 @@ module host {
     )
   }
 
-  export async function invokeLocalMergeVerifier(
-    mergeVerifier: LocalMergeVerifier,
+  export async function invokeMergeVerifierThroughSlopbot(
     box: EmulatedBox,
+    mergeVerifier: LocalMergeVerifier,
     repoPath: string,
     prNumber: number,
-  ): Promise<{ readonly reconstructedCount: number; readonly recoveredBlobSha: string | null }> {
-    const repo = box.fakes.github.world.repo(repoPath)
-    const pull = box.fakes.github.world.pull(repoPath, prNumber)
-    const mergeSha = pull.mergeCommit ?? pull.headSha
-    const mergeCommit = repo.commits.get(mergeSha)
-    const firstFile = pull.files[0]?.path ?? "README.md"
-    const input = {
-      repository: repoPath,
-      repositoryNodeId: repo.nodeId,
-      repositoryDatabaseId: repo.id,
-      pull: { head: { sha: pull.headSha } },
-      files: [{ filename: firstFile }],
-      commits: [{ sha: mergeSha, parents: (mergeCommit?.parents ?? []).map((sha) => ({ sha })) }],
-      commitAttribution: [{ sha: mergeSha, changedPaths: [firstFile], limitations: [] }],
-    }
-    const host = mergeVerifier.worker.services?.HOST
-    if (typeof host !== "function") throw new Error("expected MergeVerifier HOST handler")
-    const { Request: WorkerRequest } = await import("miniflare")
-    const recRes = await host(new WorkerRequest("http://merge-verifier.internal/reconstruct", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ inputs: [input], bundleByteLength: 64 }),
-    }))
-    const recJson = await recRes.json() as ReadonlyArray<{ readonly mergeResolutions: ReadonlyArray<unknown> }>
-    const fileRes = await host(new WorkerRequest("http://merge-verifier.internal/recover", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        inputs: [input],
-        fileRequests: [{ repository: repoPath, repositoryNodeId: repo.nodeId, ref: mergeSha, path: firstFile }],
-        bundleByteLength: 64,
-      }),
-    }))
-    const fileJson = await fileRes.json() as { readonly entries: ReadonlyArray<{ readonly blobSha: string | null }> }
-    return {
-      reconstructedCount: recJson[0]?.mergeResolutions.length ?? 0,
-      recoveredBlobSha: fileJson.entries[0]?.blobSha ?? null,
+    manifest: string,
+  ): Promise<{ readonly recoverCalls: number; readonly reconstructCalls: number; readonly bundleByteLength: number }> {
+    const slopbotScript = await bundle(journeyBuild.root, { entry: "slopbot" })
+    const bridgeModule = `export default {
+      async fetch(request, env) {
+        const { adminId, envelope, bundleBase64 } = await request.json();
+        const raw = atob(bundleBase64);
+        const bytes = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
+        try {
+          const receipt = await env.SLOPBOT_VALUE_IMPORT.publishSubscription(adminId, envelope, bytes);
+          return Response.json({ ok: true, receipt });
+        } catch (error) {
+          return Response.json({ ok: false, error: String(error?.message ?? error) }, { status: 400 });
+        }
+      },
+    };`
+    const mf = startWorker({
+      module: bridgeModule,
+      d1: { SLOPBOT_DB: "slop-private" },
+      services: {
+        SLOPBOT_VALUE_IMPORT: { worker: "slopbot", entrypoint: "HistoricalValuePublisher" },
+      },
+      workers: {
+        SLOPBOT: {
+          name: "slopbot",
+          script: slopbotScript,
+          d1: { SLOPBOT_DB: "slop-private" },
+          services: {
+            VALUE_MERGE_VERIFIER: mergeVerifier.serviceBinding,
+          },
+          vars: {
+            SLOPBOT_APP_ID: box.fakes.github.app.id,
+            SLOPBOT_APP_PRIVATE_KEY: box.fakes.github.app.privateKeyPem,
+            SLOPBOT_APP_USER_ID: String(box.fakes.github.app.bot.id),
+            SLOPBOT_WEBHOOK_SECRET: webhookSecret,
+            SLOPBOT_VALUE_START_AT: "2026-11-01T00:00:00.000Z",
+            SLOPBOT_PRODUCER_REVISION: "a".repeat(40),
+            ADMIN_GITHUB_IDS: "100",
+            PROJECT_MODERATOR_GITHUB_IDS: "100",
+            GITHUB_API_BASE_URL: box.origins.github,
+          },
+        },
+        MERGE_VERIFIER_SERVICE: mergeVerifier.worker,
+      },
+      outbound: box.outboundHandler,
+    })
+    try {
+      await mf.ready
+      const failed = (await migrate(mf, "SLOPBOT_DB", migrationsDir)).find((entry) => entry.error !== undefined)
+      if (failed !== undefined) throw new Error(`merge verifier rpc migration ${failed.file} failed: ${failed.error}`)
+      const db = await database(mf, "SLOPBOT_DB", "worker")
+      const at = "2026-11-15T00:00:00.000Z"
+      const digest = createHash("sha256").update(manifest).digest("hex")
+      await db.prepare("INSERT OR IGNORE INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('e2e-gadgets', 1, ?, ?, 'Created', ?)").bind(manifest, digest, at).run()
+      await db.prepare("INSERT OR IGNORE INTO project_revision_kinds (project_id, revision, kind) VALUES ('e2e-gadgets', 1, 'Created')").run()
+      await db.prepare("INSERT OR IGNORE INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('e2e-gadgets', 'active', 1, ?, ?, ?, ?)").bind(manifest, digest, at, at).run()
+      await db.prepare("INSERT OR IGNORE INTO project_repositories (repository_key, project_id) VALUES (?, 'e2e-gadgets')").bind(repoPath).run()
+      await db.prepare("INSERT OR IGNORE INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (?, 100, 'ada', 'User', ?, 1)").bind(installationId, at).run()
+      const envelope = {
+        mode: "work-unit",
+        installationId,
+        sources: [{ repository: repoPath, pullRequestNumber: prNumber, contextPaths: [] }],
+        supersedes: [],
+        legacyPredecessors: [],
+        revisionReason: null,
+        result: {
+          assessedAt: "2026-10-16T00:00:00.000Z",
+          sourceDigest: "0".repeat(64),
+          rubricVersion: "slop-value-rubric:v1",
+          provenance: {
+            channel: "claude-subscription",
+            provider: "anthropic",
+            model: "claude-opus-4-6",
+            client: "claude-code",
+            exactVariant: null,
+            identityEvidence: "self-reported",
+            apiReceipt: null,
+          },
+          verdict: { units: [] },
+        },
+      }
+      const beforeCount = mergeVerifier.calls.length
+      await mf.dispatchFetch("https://import-bridge.local/", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          adminId: "100",
+          envelope,
+          bundleBase64: Buffer.from("PACK").toString("base64"),
+        }),
+      })
+      const addedCalls = mergeVerifier.calls.slice(beforeCount)
+      const recoverCalls = addedCalls.filter((call) => call.kind === "recover" && call.repositories.includes(repoPath)).length
+      const reconstructCalls = addedCalls.filter((call) => call.kind === "reconstruct" && call.repositories.includes(repoPath)).length
+      const bundleByteLength = addedCalls.find((call) => call.kind === "reconstruct")?.bundleByteLength ?? 0
+      return { recoverCalls, reconstructCalls, bundleByteLength }
+    } finally {
+      await mf.dispose()
     }
   }
 }
 
 import {
+  addHistoricalMergePull,
   addWorldComment,
   addWorldCommentAt,
   allPrsRepo,
@@ -803,7 +983,7 @@ import {
   hasGithubStatus,
   installationId,
   internetOf,
-  invokeLocalMergeVerifier,
+  invokeMergeVerifierThroughSlopbot,
   mainRepo,
   marketplacePurchasePayload,
   mergeAndCloseSuperseded,
@@ -827,6 +1007,7 @@ import {
   spendDeniedBody,
   splitPrompt,
   surplusKey,
+  updatePullText,
   usedLoopbackOrigins,
   userIdOf,
   valueAssessmentJson,
@@ -1032,18 +1213,23 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       mergeGates: [405, 409, 200, true],
       forcePushRecorded: true,
       customTimestamp: "2026-11-10T09:08:07.000Z",
-      symlink: [200, "symlink", "AGENTS.md"],
+      symlink: [200, "symlink", "AGENTS.md", 200, "AGENTS.md"],
       autoDerivedFiles: ["src/auto1.ts", "src/auto2.ts"],
       patchDraft: [200, true, 200, false],
-      graphql: ["MERGEABLE", "CLEAN", "SUCCESS", "COMPLETED", "SUCCESS"],
+      graphql: ["MERGEABLE", "CLEAN", "SUCCESS", "COMPLETED", "SUCCESS", "TIMED_OUT", "ACTION_REQUIRED"],
       rebasePreserved: [200, true],
       standaloneChecks: {
+        healthOk: true,
+        dlqStatus: 200,
         seedOk: true,
         replyOk: true,
         llmStatus: 200,
         callsCount: 1,
         webhookStatus: 202,
         webhookSigValid: true,
+        workerWebhookStatus: 202,
+        cronOutcome: "ok",
+        mergeVerifierOk: true,
       },
     })
   })
@@ -1193,6 +1379,8 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     scriptVerdict(box, "LOW-VERIFIED-DEFECT", verdictJson("low_quality", 0.91, "Initial review before verified regression receipt.", "CONTRIBUTING.md", "Every change must include real unit tests", ["breaks verified test suite"]), 1)
     scriptVerdict(box, "MID-PARTIAL-FIX", verdictJson("low_quality", 0.72, "Partial fix handles the happy path but misses null input and boundary cases.", "CONTRIBUTING.md", "Every change must include real unit tests", ["if (input) return input.trim()"], ["Edge-case tests not yet run"]))
     scriptVerdict(box, "HIGH-CLEAN-PR", verdictJson("none", 0.97, "Clean, well-tested fix aligned with project policy.", "", "", []))
+    scriptVerdict(box, "READY-CONFLICT-PR", verdictJson("none", 0.97, "Clean change but branch has merge conflicts.", "", "", []))
+    scriptVerdict(box, "READY-FAILING-CI-PR", verdictJson("none", 0.97, "Clean change but CI check failed.", "", "", []))
     scriptVerdict(
       box,
       (call) => primaryCallText(call).includes("DUP-EXACT-WORK") && primaryCallText(call).includes("Service observations about one related open item"),
@@ -1250,6 +1438,29 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       box.fakes.github.world.addReview(mainRepo.path, highClean.number, { author: "maintainer", state: "APPROVED", body: "Approved", commitId: highClean.headSha })
       box.fakes.github.world.addCheckRun(mainRepo.path, { name: "test", headSha: highClean.headSha, status: "completed", conclusion: "success" })
 
+      const conflictReadyPr = createPullCommit(box, mainRepo.path, {
+        branch: "ready-conflict",
+        author: "high-clean",
+        title: "READY-CONFLICT-PR merge conflict blocks ready label",
+        body: "Approved fix with merge conflict.",
+        files: { "src/conflict.ts": "export const conflict = 1\n" },
+        mergeable: false,
+        mergeableState: "dirty",
+      })
+      box.fakes.github.world.addReview(mainRepo.path, conflictReadyPr.number, { author: "maintainer", state: "APPROVED", body: "Approved", commitId: conflictReadyPr.headSha })
+
+      const failingCiReadyPr = createPullCommit(box, mainRepo.path, {
+        branch: "ready-failing-ci",
+        author: "high-clean",
+        title: "READY-FAILING-CI-PR failing CI check blocks ready label",
+        body: "Approved fix with failing CI check.",
+        files: { "src/failingCi.ts": "export const ci = 1\n" },
+        mergeable: true,
+        mergeableState: "unstable",
+      })
+      box.fakes.github.world.addReview(mainRepo.path, failingCiReadyPr.number, { author: "maintainer", state: "APPROVED", body: "Approved", commitId: failingCiReadyPr.headSha })
+      box.fakes.github.world.addCheckRun(mainRepo.path, { name: "test", headSha: failingCiReadyPr.headSha, status: "completed", conclusion: "failure" })
+
       const dupFirst = createPullCommit(box, mainRepo.path, {
         branch: "dup-1",
         author: "dup-author",
@@ -1292,7 +1503,7 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
         body: "Supersedes previous PR.",
         files: { "src/sup.ts": "export const sup = 2\n" },
       })
-      return { lowBroken, lowChurn, lowEvidence, lowDefect, midPartial, highClean, dupFirst, dupSecond, dupNear, dupCrossAuthor, supOld, supNew }
+      return { lowBroken, lowChurn, lowEvidence, lowDefect, midPartial, highClean, conflictReadyPr, failingCiReadyPr, dupFirst, dupSecond, dupNear, dupCrossAuthor, supOld, supNew }
     })
 
     for (const [tag, pr] of [
@@ -1302,6 +1513,8 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       ["low-defect", seeded.lowDefect],
       ["mid-partial", seeded.midPartial],
       ["high-clean", seeded.highClean],
+      ["ready-conflict", seeded.conflictReadyPr],
+      ["ready-failing-ci", seeded.failingCiReadyPr],
       ["dup-first", seeded.dupFirst],
     ] as const) {
       const payload = try Effect.try(() => prPayload(box, mainRepo.path, pr.number, "opened"))
@@ -1387,6 +1600,8 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const lowDefectComments = botComments(box, mainRepo.path, seeded.lowDefect.number)
     const midOut = try reviewOf(seeded.midPartial.number)
     const highOut = try reviewOf(seeded.highClean.number)
+    try reviewOf(seeded.conflictReadyPr.number)
+    try reviewOf(seeded.failingCiReadyPr.number)
     const dupSecondOut = try reviewOf(seeded.dupSecond.number)
     const dupNearOut = try reviewOf(seeded.dupNear.number)
     const dupCrossOut = try reviewOf(seeded.dupCrossAuthor.number)
@@ -1399,10 +1614,27 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       },
       (rows) => rows.length > 0 && rows[0]?.state === "ready",
     )
+    const conflictReadyRows = try waitUntil(
+      effect {
+        return try area.sql("SELECT pull_number, state, reason FROM slopbot_ready_labels WHERE repository_id = ? AND pull_number = ?", mainRepo.id, seeded.conflictReadyPr.number)
+      },
+      (rows) => rows.length > 0 && rows[0]?.state === "not-ready",
+    )
+    const failingCiReadyRows = try waitUntil(
+      effect {
+        return try area.sql("SELECT pull_number, state, reason FROM slopbot_ready_labels WHERE repository_id = ? AND pull_number = ?", mainRepo.id, seeded.failingCiReadyPr.number)
+      },
+      (rows) => rows.length > 0 && rows[0]?.state === "not-ready",
+    )
 
     try Effect.try(() => mergeAndCloseSuperseded(box, mainRepo.path, seeded.supNew.number, seeded.supOld.number))
     const mergedNotice = try sendWebhook(area, box, "pull_request", try Effect.try(() => prPayload(box, mainRepo.path, seeded.supNew.number, "closed", "maintainer")), "e2e-sup-merged")
     const supersededClosed = try sendWebhook(area, box, "pull_request", try Effect.try(() => prPayload(box, mainRepo.path, seeded.supOld.number, "closed", "maintainer")), "e2e-sup-closed")
+    const supNewValueReqs = try area.sql("SELECT delivery_id FROM slopbot_value_requests WHERE repository_id = ? AND pull_request_number = ?", mainRepo.id, seeded.supNew.number)
+    const supOldNodeId = pullMeta(box, mainRepo.path, seeded.supOld.number).nodeId
+    const supOldPenalties = try area.sql("SELECT COUNT(*) AS count FROM slopbot_penalties WHERE item_node_id = ?", supOldNodeId)
+    const supOldJournal = try area.sql("SELECT COUNT(*) AS count FROM slopbot_value_journal WHERE pull_request_node_id = ?", supOldNodeId)
+    const supOldLabels = pullLabels(box, mainRepo.path, seeded.supOld.number)
 
     assert.deepStrictEqual({
       lowBroken: [lowBrokenOut.category, lowBrokenOut.state, lowBrokenOut.labels],
@@ -1417,10 +1649,20 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       ],
       midPartial: [midOut.category, midOut.state, midOut.labels],
       highClean: [highOut.category, readyRows[0]?.state, pullLabels(box, mainRepo.path, seeded.highClean.number)],
+      readyBlocked: {
+        conflict: [conflictReadyRows[0]?.state, pullLabels(box, mainRepo.path, seeded.conflictReadyPr.number).includes("slopbot:ready")],
+        failingCi: [failingCiReadyRows[0]?.state, pullLabels(box, mainRepo.path, seeded.failingCiReadyPr.number).includes("slopbot:ready")],
+      },
       dupSecond: [dupSecondOut.category, dupSecondOut.labels],
       dupNear: [dupNearOut.category, dupNearOut.labels],
       dupCrossAuthor: [dupCrossOut.category, dupCrossOut.labels],
-      supersededWebhooks: [mergedNotice.status === 200 || mergedNotice.status === 202, supersededClosed.status === 200 || supersededClosed.status === 202],
+      superseded: {
+        webhooks: [mergedNotice.status === 200 || mergedNotice.status === 202, supersededClosed.status === 200 || supersededClosed.status === 202],
+        supNewQueuedForValue: supNewValueReqs.length >= 1,
+        supOldZeroPenalties: Number(supOldPenalties[0]?.count ?? -1) === 0,
+        supOldNoDuplicateLabel: !supOldLabels.includes("slopbot: duplicate"),
+        supOldZeroValueJournal: Number(supOldJournal[0]?.count ?? -1) === 0,
+      },
     }, {
       lowBroken: ["low_quality", "open", ["slopbot: low quality"]],
       lowChurn: ["busywork", "open", ["slopbot: busywork"]],
@@ -1428,10 +1670,20 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       lowDefect: ["low_quality", "open", ["slopbot: low quality"], true, true],
       midPartial: ["low_quality", "open", []],
       highClean: ["none", "ready", ["slopbot:ready"]],
+      readyBlocked: {
+        conflict: ["not-ready", false],
+        failingCi: ["not-ready", false],
+      },
       dupSecond: ["duplicate", ["slopbot: duplicate"]],
       dupNear: ["gaming", ["slopbot: gaming"]],
       dupCrossAuthor: ["none", []],
-      supersededWebhooks: [true, true],
+      superseded: {
+        webhooks: [true, true],
+        supNewQueuedForValue: true,
+        supOldZeroPenalties: true,
+        supOldNoDuplicateLabel: true,
+        supOldZeroValueJournal: true,
+      },
     })
   })
 
@@ -1562,7 +1814,14 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
         body: "Tests GitHub 403 rate limit retry.",
         files: { "src/rate.ts": "export const rate = true\n" },
       })
-      return { forkPr, draftPr, botPr, maintainerPr, multiPr, binaryPr, hugePr, revertPr, reopenPr, appealPr, feePr, budgetFailoverPr, rateLimitPr }
+      const editedPr = createPullCommit(box, mainRepo.path, {
+        branch: "cond-edited",
+        author: "cond-edited",
+        title: "COND-EDITED-PR initial title",
+        body: "Initial description before edit.",
+        files: { "src/edited.ts": "export const edited = 1\n" },
+      })
+      return { forkPr, draftPr, botPr, maintainerPr, multiPr, binaryPr, hugePr, revertPr, reopenPr, appealPr, feePr, budgetFailoverPr, rateLimitPr, editedPr }
     })
 
     try expectAccepted((try sendWebhook(area, box, "pull_request", try Effect.try(() => prPayload(box, mainRepo.path, items.draftPr.number, "opened")), "e2e-c-draft-open")).status)
@@ -1585,6 +1844,7 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       ["revert", items.revertPr],
       ["reopen", items.reopenPr],
       ["appeal", items.appealPr],
+      ["edited", items.editedPr],
     ] as const) {
       const payload = try Effect.try(() => prPayload(box, mainRepo.path, pr.number, "opened"))
       try expectAccepted((try sendWebhook(area, box, "pull_request", payload, `e2e-c-${tag}`)).status)
@@ -1597,6 +1857,13 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const revertRows = try waitForReview(area, mainRepo.id, items.revertPr.number)
     try waitForReview(area, mainRepo.id, items.reopenPr.number)
     try waitForReview(area, mainRepo.id, items.appealPr.number)
+    try waitForReview(area, mainRepo.id, items.editedPr.number)
+
+    try Effect.try(() => updatePullText(box, mainRepo.path, items.editedPr.number, "COND-EDITED-PR updated scope", "Updated body content after PR edit."))
+    try expectAccepted((try sendWebhook(area, box, "pull_request", try Effect.try(() => prPayload(box, mainRepo.path, items.editedPr.number, "edited")), "e2e-c-edited-update")).status)
+    const editedRows = try waitForReview(area, mainRepo.id, items.editedPr.number, 2)
+    const editedDigests = try area.sql("SELECT DISTINCT content_digest FROM slopbot_reviews WHERE repository_id = ? AND item_number = ?", mainRepo.id, items.editedPr.number)
+    const editedPromptUpdated = findAllProviderCalls(box, "Updated body content after PR edit.").length >= 1
 
     try Effect.try(() => forcePushStep(box, mainRepo.path, items.multiPr.number))
     try expectAccepted((try sendWebhook(area, box, "pull_request", try Effect.try(() => prPayload(box, mainRepo.path, items.multiPr.number, "synchronize")), "e2e-c-force-sync")).status)
@@ -1606,6 +1873,19 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     try expectAccepted((try sendWebhook(area, box, "pull_request", try Effect.try(() => prPayload(box, mainRepo.path, items.reopenPr.number, "closed", "maintainer")), "e2e-c-reopen-close")).status)
     try Effect.try(() => setPullState(box, mainRepo.path, items.reopenPr.number, "open"))
     try expectAccepted((try sendWebhook(area, box, "pull_request", try Effect.try(() => prPayload(box, mainRepo.path, items.reopenPr.number, "reopened", "maintainer")), "e2e-c-reopen-open")).status)
+    const reopenNodeId = pullMeta(box, mainRepo.path, items.reopenPr.number).nodeId
+    const reopenDeliveryRows = try waitUntil(
+      effect {
+        return try area.sql("SELECT reopen_confirmed_at IS NOT NULL AS confirmed FROM slopbot_deliveries WHERE delivery_id = ?", "e2e-c-reopen-open")
+      },
+      (rows) => rows.length > 0 && Number(rows[0]?.confirmed ?? 0) === 1,
+    )
+    const reopenActionRows = try waitUntil(
+      effect {
+        return try area.sql("SELECT action, detail FROM slopbot_actions WHERE item_node_id = ? AND action = 'human_reopen'", reopenNodeId)
+      },
+      (rows) => rows.length > 0,
+    )
 
     const appealBody = "/slopbot appeal This is a real fix, not spam."
     const appealCommentId = try Effect.try(() => addWorldComment(box, mainRepo.path, items.appealPr.number, "cond-reopen", appealBody))
@@ -1627,6 +1907,21 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       },
       (rows) => rows.length > 0 && rows[0]?.state === "asked",
     )
+    const feeAskedLabels = pullLabels(box, feeRepo.path, items.feePr.number)
+    try area.sql(
+      "UPDATE submission_fee_items SET paid_at = '2026-11-16T00:00:00.000Z', paid_network = 'base-mainnet', paid_deposit_id = 777 WHERE repository_id = ? AND pull_number = ?",
+      feeRepo.id,
+      items.feePr.number,
+    )
+    try area.scheduled("*/5 * * * *")
+    const feePaidGateRows = try waitUntil(
+      effect {
+        return try area.sql("SELECT state FROM slopbot_fee_gates WHERE repository_id = ? AND pull_number = ?", feeRepo.id, items.feePr.number)
+      },
+      (rows) => rows.length > 0 && rows[0]?.state === "paid",
+    )
+    const feeReleasedReviews = try waitForReview(area, feeRepo.id, items.feePr.number, 2)
+    const feePaidLabels = pullLabels(box, feeRepo.path, items.feePr.number)
 
     try promise(() => box.controls.providers.armFault({
       path: "/anthropic/v1/messages",
@@ -1643,25 +1938,10 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       effect { return hasGithubStatus(box, `/repositories/${mainRepo.id}/pulls/${items.rateLimitPr.number}`, 403) },
       (hit) => hit,
     )
-    let rateLimitRows = try waitUntil(
-      effect {
-        return try area.sql(
-          "SELECT status FROM slopbot_reviews WHERE repository_id = ? AND item_number = ? ORDER BY created_at DESC",
-          mainRepo.id,
-          items.rateLimitPr.number,
-        )
-      },
-      (rows) => rows.length > 0 && rows[0]?.status === "completed",
-      35,
-    )
-    if (rateLimitRows[0]?.status !== "completed") {
-      try expectAccepted((try sendWebhook(area, box, "pull_request", try Effect.try(() => prPayload(box, mainRepo.path, items.rateLimitPr.number, "synchronize")), "e2e-c-rate-limit-retry")).status)
-      rateLimitRows = try waitForReview(area, mainRepo.id, items.rateLimitPr.number)
-    }
+    const rateLimitRows = try waitForReview(area, mainRepo.id, items.rateLimitPr.number)
 
     const hugePrompt = splitPrompt(findProviderCall(box, "COND-HUGE-DIFF"))
     const failoverPrompt = splitPrompt(findAllProviderCalls(box, "COND-FAILOVER").find((call) => call.route === "orbio"))
-    const feeLabels = pullLabels(box, feeRepo.path, items.feePr.number)
 
     try promise(() => assertBoxBoundaries(box))
 
@@ -1674,13 +1954,26 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       binaryStatus: binaryRows[0]?.status,
       hugeAdvisory: [hugeRows[0]?.status, hugePrompt !== undefined && hugePrompt.system.includes("limited advisory review")],
       revertStatus: revertRows[0]?.status,
+      reopen: [
+        Number(reopenDeliveryRows[0]?.confirmed ?? 0) === 1,
+        reopenActionRows[0]?.action,
+      ],
+      edited: [editedRows.length, editedDigests.length, editedPromptUpdated],
       appeal: [
         appealWebhook.status === 200 || appealWebhook.status === 202,
         appealRows[0]?.draft,
         appealLabels.includes("slopbot: appeal"),
         appealBotCommentPosted,
       ],
-      feeGate: [feeRows[0]?.state, feeLabels.includes("slopbot:fee-needed")],
+      feeGate: {
+        asked: [feeRows[0]?.state, feeAskedLabels.includes("slopbot:fee-needed")],
+        paidRelease: [
+          feePaidGateRows[0]?.state,
+          feeReleasedReviews[0]?.status,
+          feePaidLabels.includes("slopbot:fee-paid"),
+          !feePaidLabels.includes("slopbot:fee-needed"),
+        ],
+      },
       failover: [failoverRows[0]?.status, failoverPrompt?.route],
       rateLimit: [rateLimitHit, rateLimitRows[0]?.status],
     }, {
@@ -1692,8 +1985,13 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       binaryStatus: "completed",
       hugeAdvisory: ["completed", true],
       revertStatus: "completed",
+      reopen: [true, "human_reopen"],
+      edited: [2, 2, true],
       appeal: [true, "uphold", true, true],
-      feeGate: ["asked", true],
+      feeGate: {
+        asked: ["asked", true],
+        paidRelease: ["paid", "completed", true, true],
+      },
       failover: ["completed", "orbio"],
       rateLimit: [true, "completed"],
     })
@@ -1726,6 +2024,13 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
         title: "SCOPE-SLOP-ONLY non-slop submission without evidence",
         body: "No evidence provided.",
         files: { "src/scopeA.ts": "export const scopeA = 1\n" },
+      })
+      const slopParticipantPr = createPullCommit(box, slopOnlyRepo.path, {
+        branch: "scope-slop-participant",
+        author: "slop-participant",
+        title: "SCOPE-SLOP-PARTICIPANT Slop submission missing evidence",
+        body: "No evidence provided.\n\nMade via @slopdotcash",
+        files: { "src/scopePart.ts": "export const scopePart = 1\n" },
       })
       const allPrsPr = createPullCommit(box, allPrsRepo.path, {
         branch: "scope-all-prs",
@@ -1785,10 +2090,27 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       })
       box.fakes.github.world.addReview(vibeRepo.path, vibeProtectedPr.number, { author: "maintainer", state: "APPROVED", body: "Looks good", commitId: vibeProtectedPr.headSha })
       box.fakes.github.world.addCheckRun(vibeRepo.path, { name: "test", headSha: vibeProtectedPr.headSha, status: "completed", conclusion: "success" })
-      return { slopOnlyPr, allPrsPr, shadowDefectPr, vibeBadPr, vibeAdvisoryPr, vibeProtectedPr }
+      return { slopOnlyPr, slopParticipantPr, allPrsPr, shadowDefectPr, vibeBadPr, vibeAdvisoryPr, vibeProtectedPr }
     })
 
+    const participantGithubId = String(userIdOf(box, "slop-participant"))
+    const participantNodeId = pullMeta(box, slopOnlyRepo.path, scopePrs.slopParticipantPr.number).nodeId
+    const participantAt = "2026-11-16T00:00:00.000Z"
+    try area.sql(
+      "INSERT OR IGNORE INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES (?, ?, 'slop-participant', ?, 0, 5)",
+      "actor-slop-participant", participantGithubId, participantAt,
+    )
+    try area.sql(
+      "INSERT OR IGNORE INTO trace_runs (id, client_run_id, github_user_id, github_login, project_id, repository, project_policy_revision, provider, model, client, client_version, state, created_at, create_idempotency_key) VALUES (?, ?, ?, 'slop-participant', 'e2e-slop-only', ?, '1', 'p', 'm', 'c', '1', 'awaiting_trace', ?, ?)",
+      "run-e2e-slop-participant", `pr_opened_${participantNodeId}`, participantGithubId, slopOnlyRepo.path, participantAt, "run-e2e-slop-participant",
+    )
+    try area.sql(
+      "INSERT OR IGNORE INTO run_progress_events (id, run_id, github_user_id, kind, occurred_at, source, github_object_id, created_at, idempotency_key) VALUES (?, ?, ?, 'pull_request_opened', ?, 'agent', ?, ?, ?)",
+      "event-e2e-slop-participant", "run-e2e-slop-participant", participantGithubId, participantAt, participantNodeId, participantAt, "event-e2e-slop-participant",
+    )
+
     try expectAccepted((try sendWebhook(area, box, "pull_request", try Effect.try(() => prPayload(box, slopOnlyRepo.path, scopePrs.slopOnlyPr.number, "opened")), "e2e-scope-slop-only")).status)
+    try expectAccepted((try sendWebhook(area, box, "pull_request", try Effect.try(() => prPayload(box, slopOnlyRepo.path, scopePrs.slopParticipantPr.number, "synchronize")), "e2e-scope-slop-participant")).status)
     try expectAccepted((try sendWebhook(area, box, "pull_request", try Effect.try(() => prPayload(box, allPrsRepo.path, scopePrs.allPrsPr.number, "opened")), "e2e-scope-all-prs")).status)
     try expectAccepted((try sendWebhook(area, box, "pull_request", try Effect.try(() => prPayload(box, allPrsRepo.path, scopePrs.shadowDefectPr.number, "opened")), "e2e-shadow-defect")).status)
     try expectAccepted((try sendWebhook(area, box, "pull_request", try Effect.try(() => prPayload(box, vibeRepo.path, scopePrs.vibeBadPr.number, "opened")), "e2e-vibe-bad")).status)
@@ -1796,6 +2118,7 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     try expectAccepted((try sendWebhook(area, box, "pull_request", try Effect.try(() => prPayload(box, vibeRepo.path, scopePrs.vibeProtectedPr.number, "opened")), "e2e-vibe-protected")).status)
 
     try waitForReview(area, slopOnlyRepo.id, scopePrs.slopOnlyPr.number)
+    try waitForReview(area, slopOnlyRepo.id, scopePrs.slopParticipantPr.number)
     try waitForReview(area, allPrsRepo.id, scopePrs.allPrsPr.number)
     try waitForReview(area, allPrsRepo.id, scopePrs.shadowDefectPr.number)
     const vibeBadRows = try waitForReview(area, vibeRepo.id, scopePrs.vibeBadPr.number)
@@ -1850,6 +2173,8 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     try waitForReview(area, allPrsRepo.id, scopePrs.shadowDefectPr.number, 2)
     const qualityShadowRows = try area.sql("SELECT defect_id FROM slopbot_quality_shadow WHERE item_node_id = ?", shadowMeta.nodeId)
 
+    const participantCloseRows = try area.sql("SELECT state, penalty_eligible FROM slopbot_close_attempts WHERE repository_id = ? AND item_node_id = ? ORDER BY rowid DESC LIMIT 1", slopOnlyRepo.id, participantNodeId)
+    const participantPenalties = try area.sql("SELECT category, debit_thirds FROM slopbot_penalties WHERE item_node_id = ?", participantNodeId)
     const allPrsCloseRows = try area.sql("SELECT state, penalty_eligible FROM slopbot_close_attempts WHERE repository_id = ? ORDER BY rowid DESC LIMIT 1", allPrsRepo.id)
     const allPrsPenalties = try area.sql("SELECT COUNT(*) AS count FROM slopbot_penalties WHERE item_node_id = ?", pullMeta(box, allPrsRepo.path, scopePrs.allPrsPr.number).nodeId)
 
@@ -1927,10 +2252,25 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       (rows) => rows.length > 0,
     )
     const valRevertReqRows = try area.sql("SELECT delivery_id FROM slopbot_value_requests WHERE repository_id = ? AND pull_request_number = ?", mainRepo.id, valRevertPr.number)
+    const valRevertProcRows = try waitUntil(
+      effect {
+        return try area.sql(
+          "SELECT p.state, p.outcome FROM slopbot_value_processing p JOIN slopbot_value_requests r ON r.delivery_id = p.delivery_id WHERE r.repository_id = ? AND r.pull_request_number = ?",
+          mainRepo.id,
+          valRevertPr.number,
+        )
+      },
+      (rows) => rows.length > 0 && rows[0]?.outcome !== null,
+    )
+    const valRevertNodeId = pullMeta(box, mainRepo.path, valRevertPr.number).nodeId
+    const valRevertJournalRows = try area.sql("SELECT COUNT(*) AS count FROM slopbot_value_journal WHERE pull_request_node_id = ?", valRevertNodeId)
     const revertLlmCalls = findAllProviderCalls(box, `Reverts #${valMergedPr.number}`).filter((call) => call.system.includes("Assess accepted open-source outcomes"))
     const valueCalls = findAllProviderCalls(box, "VAL-MERGED-PR").filter((call) => call.system.includes("Assess accepted open-source outcomes"))
     const postMergeCommentLocked = valueCalls.length > 0 && valueCalls.every((call) => !call.messages.some((m) => m.content.includes("POST-MERGE-INJECTION-LOCK")))
-    const mergeVerifierOut = try promise(() => invokeLocalMergeVerifier(mergeVerifier, box, mainRepo.path, valMergedPr.number))
+    const histMergePr = try Effect.try(() => addHistoricalMergePull(box, mainRepo.path, "val-author"))
+    const mergeVerifierOut = try promise(() =>
+      invokeMergeVerifierThroughSlopbot(box, mergeVerifier, mainRepo.path, histMergePr.number, buildManifest("e2e-gadgets", mainRepo.id, mainRepo.path, { readyLabel: true })),
+    )
 
     const marketplaceRes = try sendWebhook(
       area,
@@ -1940,6 +2280,13 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       "e2e-marketplace-purchase",
     )
     try expectAccepted(marketplaceRes.status)
+    const marketplaceAccounts = try area.sql(
+      "SELECT account_id, account_login, plan_tier, cancelled_at FROM slopbot_marketplace_accounts WHERE account_id = 100",
+    )
+    const marketplaceDeliveries = try area.sql(
+      "SELECT delivery_id FROM slopbot_marketplace_deliveries WHERE delivery_id = ?",
+      "e2e-marketplace-purchase",
+    )
     try area.sql(
       "INSERT OR REPLACE INTO slopbot_gate_only_repositories (repository_id, installation_id, account_id, owner, repo, enabled, amount_minor, enabled_since, standing_deposits, updated_at) VALUES (?, ?, 100, ?, ?, 1, '1000000', '2026-11-15T00:00:00.000Z', 1, '2026-11-15T00:00:00.000Z')",
       gateOnlyRepo.id, installationId, gateOnlyRepo.owner, gateOnlyRepo.name,
@@ -2071,6 +2418,10 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     try same({
       closureScope: {
         slopOnlyState: pullState(box, slopOnlyRepo.path, scopePrs.slopOnlyPr.number),
+        slopParticipantState: pullState(box, slopOnlyRepo.path, scopePrs.slopParticipantPr.number),
+        slopParticipantAttemptState: participantCloseRows[0]?.state,
+        slopParticipantPenaltyEligible: Number(participantCloseRows[0]?.penalty_eligible ?? -1),
+        slopParticipantPenaltyRecorded: participantPenalties.length === 1 && Number(participantPenalties[0]?.debit_thirds ?? 0) > 0,
         allPrsState: pullState(box, allPrsRepo.path, scopePrs.allPrsPr.number),
         allPrsAttemptState: allPrsCloseRows[0]?.state,
         allPrsPenaltyEligible: Number(allPrsCloseRows[0]?.penalty_eligible ?? -1),
@@ -2093,11 +2444,20 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
         directPushRecorded: directPushJournalRows.length > 0,
         postMergeCommentLocked,
         revertRequested: valRevertReqRows.length > 0,
+        revertProcessedNoPublish: valRevertProcRows.length > 0 && valRevertProcRows[0]?.outcome !== "published" && Number(valRevertJournalRows[0]?.count ?? -1) === 0,
         revertSkippedWithoutLlm: revertLlmCalls.length === 0,
-        mergeVerifierReconstructed: mergeVerifierOut.reconstructedCount >= 1,
-        mergeVerifierBlobRecovered: mergeVerifierOut.recoveredBlobSha !== null,
+        mergeVerifierRecoverViaSlopbot: mergeVerifierOut.recoverCalls >= 1,
+        mergeVerifierReconstructViaSlopbot: mergeVerifierOut.reconstructCalls >= 1,
+        mergeVerifierBundleBytes: mergeVerifierOut.bundleByteLength,
       },
       marketplaceGateOnly: {
+        accountFromWebhook: [
+          Number(marketplaceAccounts[0]?.account_id ?? 0),
+          marketplaceAccounts[0]?.account_login,
+          marketplaceAccounts[0]?.plan_tier,
+          marketplaceAccounts[0]?.cancelled_at,
+        ],
+        deliveryRecorded: marketplaceDeliveries.length === 1,
         asked: gateOnlyFeeRows[0]?.state,
         label: pullLabels(box, gateOnlyRepo.path, gateOnlyPr.number).includes("slopbot:fee-needed"),
         zeroValueRequests: Number(gateOnlyValueRows[0]?.count ?? -1) === 0,
@@ -2119,6 +2479,10 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     }, {
       closureScope: {
         slopOnlyState: "open",
+        slopParticipantState: "closed",
+        slopParticipantAttemptState: "confirmed",
+        slopParticipantPenaltyEligible: 1,
+        slopParticipantPenaltyRecorded: true,
         allPrsState: "closed",
         allPrsAttemptState: "confirmed",
         allPrsPenaltyEligible: 0,
@@ -2141,11 +2505,15 @@ layer(E2ELayer, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
         directPushRecorded: true,
         postMergeCommentLocked: true,
         revertRequested: true,
+        revertProcessedNoPublish: true,
         revertSkippedWithoutLlm: true,
-        mergeVerifierReconstructed: true,
-        mergeVerifierBlobRecovered: true,
+        mergeVerifierRecoverViaSlopbot: true,
+        mergeVerifierReconstructViaSlopbot: true,
+        mergeVerifierBundleBytes: 4,
       },
       marketplaceGateOnly: {
+        accountFromWebhook: [100, "ada", "free", null],
+        deliveryRecorded: true,
         asked: "asked",
         label: true,
         zeroValueRequests: true,

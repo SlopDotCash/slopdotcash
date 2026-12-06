@@ -644,6 +644,9 @@ function buildQaWorkerConfig(params: {
     assets: artifacts.assets,
     d1: { SLOP_DB: "slop-private" },
     r2: ["PRIVATE_TRACES", "SECURITY_REPORTS", "VETTING_EVIDENCE", "PUBLIC_DATA"],
+    services: {
+      SLOPBOT_VALUE_IMPORT: { worker: "slopbot", entrypoint: "HistoricalValuePublisher" },
+    },
     vars: {
       ADMIN_GITHUB_IDS: String(defaultRoles.admin.id),
       PROJECT_MODERATOR_GITHUB_IDS: String(defaultRoles.admin.id),
@@ -712,6 +715,10 @@ function buildQaWorkerConfig(params: {
         ratelimits: {
           IDENTITY_START_LIMITER: { limit: 600, period: 60 },
           IDENTITY_POLL_LIMITER: { limit: 6000, period: 60 },
+        },
+        services: {
+          REPORTING_READINESS: { worker: "slopbot", entrypoint: "ReportingReadinessRefresher" },
+          SLOP_NOTIFY: { worker: "notify", entrypoint: "default" },
         },
         vars: {
           SLOP_ENVIRONMENT: "production",

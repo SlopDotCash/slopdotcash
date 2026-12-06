@@ -25,7 +25,7 @@
         "packages/platform/src/testing/emulate/index.ts"
       ],
       "status": "unverified",
-      "contractHash": "5432feb91af5606b8efce8e93a0f430abd0c8325e3c479e11cc1d451670199b9",
+      "contractHash": "a4684886a88c033cb32bf11143fec1010b2ffa2e52d54cbf4a9bcc2d42b16ab1",
       "notes": "Stateful Wayback Machine (web.archive.org) save and replay capture proof emulator for Tangled awards."
     },
     {
@@ -41,7 +41,7 @@
         "packages/platform/src/testing/emulate/index.ts"
       ],
       "status": "unverified",
-      "contractHash": "7b925928a635e8bfe1d1199efc304d46d09faa0140655db48498b0f20ddc57ab",
+      "contractHash": "4de49e3f9cba19be57aa31d0c54dd3f604108e54238545a12c3e061169f1fb76",
       "notes": "Loopback EVM JSON-RPC emulator and Anvil fault proxy for Base mainnet and Base Sepolia."
     },
     {
@@ -55,7 +55,7 @@
         "packages/platform/src/testing/emulate/index.ts"
       ],
       "status": "unverified",
-      "contractHash": "64d610d760f71a681b93a177f717f0b1fa489f273e06463b145b88087d54ab3b",
+      "contractHash": "d2eb4134810f52a6f515a89b8c7a5387542cf862f8c8d04377555a39c9a84d98",
       "notes": "Stateful Bluesky public AppView feed and ATProto PDS/OAuth PAR/DPoP/token/createRecord emulator."
     },
     {
@@ -82,7 +82,7 @@
         "packages/platform/src/testing/emulate/index.ts"
       ],
       "status": "unverified",
-      "contractHash": "14b007beaed7bc44a042edc877569b08cf7054cc00b2a9b2bd91e92106fa9d25",
+      "contractHash": "850345ef02d1e36b64760b9dfa5f42e592170ed4b3fe53d8b124d39cb190a3cf",
       "notes": "Stateful Cloudflare REST API v4 emulator (Workers, Pages, D1 HTTP, secrets, schedules, lost-response faults)."
     },
     {
@@ -96,7 +96,7 @@
         "packages/platform/src/testing/emulate/index.ts"
       ],
       "status": "unverified",
-      "contractHash": "64d610d760f71a681b93a177f717f0b1fa489f273e06463b145b88087d54ab3b",
+      "contractHash": "d2eb4134810f52a6f515a89b8c7a5387542cf862f8c8d04377555a39c9a84d98",
       "notes": "Stateful DNS-over-HTTPS (cloudflare-dns.com) TXT record lookup emulator for ATProto handle verification."
     },
     {
@@ -111,7 +111,7 @@
         "packages/platform/src/testing/emulate/index.ts"
       ],
       "status": "unverified",
-      "contractHash": "32053d96dbdd3d4c4088d9124f2ffc3f81c77970e7c66026da1b67b4eb28bd5c",
+      "contractHash": "845237103bff70fcfabba462c594855d1bfec7ce0f3d8adc8d7139ff02786bf7",
       "notes": "Stateful deBridge DLN cross-chain order creation and status emulator."
     },
     {
@@ -134,8 +134,8 @@
         "packages/platform/src/testing/emulate/serve.ts"
       ],
       "status": "verified",
-      "contractHash": "1c13987ec5efa3d271f8f61816a61c304ac03a6ff04b6972b7ef62444621c967",
-      "verifiedAt": "2026-12-06T16:00:00.000Z",
+      "contractHash": "d8ad0063e5ecd8a6bddc5ac51f54d5e02c8061d0761ada3ce92d9cf02c779ac6",
+      "verifiedAt": "2026-12-06T17:30:00.000Z",
       "verifiedEndpoints": [
         "GET /repos/:owner/:repo/contents/*path",
         "GET /repos/:owner/:repo/compare/:spec",
@@ -165,8 +165,8 @@
         "packages/platform/src/testing/emulate/serve.ts"
       ],
       "status": "verified",
-      "contractHash": "e59991d15dfa1c3a7dc83e4b08d5db5900c87a1ece3bebf592599014f6d064a9",
-      "verifiedAt": "2026-12-06T16:00:00.000Z",
+      "contractHash": "2f7ab0947ba4d17d248e151bf18dfee52a9e464c8c97a33fa427b03170e8bb11",
+      "verifiedAt": "2026-12-06T17:30:00.000Z",
       "verifiedEndpoints": [
         "GET /:owner/:repo/:ref/*path"
       ],
@@ -187,7 +187,7 @@
         "packages/platform/src/testing/emulate/index.ts"
       ],
       "status": "unverified",
-      "contractHash": "2609044ead4c630e8458b02cd56cbdbbac19d4217e0a6443774f33dc061a3f98",
+      "contractHash": "007e49bf96a1e05514344fee735986c04b2fc993ec3ce5ec5dc591407d54754b",
       "notes": "Stateful Jupiter Swap v1 quote and swap emulator covering api.jup.ag, JUPITER_API_URL, and JUPITER_API_KEY."
     },
     {
@@ -202,7 +202,7 @@
         "packages/platform/src/testing/emulate/index.ts"
       ],
       "status": "unverified",
-      "contractHash": "1aad2ed80ecb2940528574cbce133fa4d244a1e03c903eb548ed202fe0ecca20",
+      "contractHash": "cbb30c4d210657f5f6fbbd864f14daed0b52a11b60c2472d5616022879ba766d",
       "notes": "Stateful KyberSwap Aggregator route and build emulator with scripted quotes and fault modes."
     },
     {
@@ -217,8 +217,8 @@
         "packages/platform/src/testing/emulate/serve.ts"
       ],
       "status": "verified",
-      "contractHash": "bf1cf28ade53a05ac9bcab4fdbef1240835fc2e758fc433b1cd887e424db7a5a",
-      "verifiedAt": "2026-12-06T16:00:00.000Z",
+      "contractHash": "cd3970f786f516118b361ca44d3c8cdef0b7f76e9fb5c57fb2eb21e79ec1ba35",
+      "verifiedAt": "2026-12-06T17:30:00.000Z",
       "verifiedEndpoints": [
         "POST /api/v1/messages",
         "POST /__control/reply",
@@ -240,7 +240,7 @@
         "packages/platform/src/testing/emulate/index.ts"
       ],
       "status": "unverified",
-      "contractHash": "64d610d760f71a681b93a177f717f0b1fa489f273e06463b145b88087d54ab3b",
+      "contractHash": "d2eb4134810f52a6f515a89b8c7a5387542cf862f8c8d04377555a39c9a84d98",
       "notes": "Stateful did:plc directory emulator serving DID documents and handle verification records."
     },
     {
@@ -256,7 +256,7 @@
         "packages/platform/src/testing/emulate/index.ts"
       ],
       "status": "unverified",
-      "contractHash": "7b925928a635e8bfe1d1199efc304d46d09faa0140655db48498b0f20ddc57ab",
+      "contractHash": "4de49e3f9cba19be57aa31d0c54dd3f604108e54238545a12c3e061169f1fb76",
       "notes": "Loopback EVM and Solana JSON-RPC emulator and fault proxy for PublicNode RPC endpoints."
     },
     {
@@ -272,7 +272,7 @@
         "packages/platform/src/testing/emulate/index.ts"
       ],
       "status": "unverified",
-      "contractHash": "7b925928a635e8bfe1d1199efc304d46d09faa0140655db48498b0f20ddc57ab",
+      "contractHash": "4de49e3f9cba19be57aa31d0c54dd3f604108e54238545a12c3e061169f1fb76",
       "notes": "Loopback EVM JSON-RPC emulator and Anvil fault proxy for Robinhood Chain mainnet and testnet."
     },
     {
@@ -298,15 +298,18 @@
         "packages/platform/src/testing/github/webhooks.ts",
         "packages/platform/src/testing/emulate/index.ts",
         "packages/platform/src/testing/emulate/mergeVerifier.ts",
+        "packages/platform/src/testing/emulate/localMergeVerifierWorker.mjs",
         "packages/platform/src/testing/emulate/serve.ts",
         "packages/platform/src/testing/qa/index.ts"
       ],
       "status": "verified",
-      "contractHash": "a92ce31d2d2d4149ff6086a3156503ab04884ac4f86e55ee8dad92c19caeed37",
-      "verifiedAt": "2026-12-06T16:00:00.000Z",
+      "contractHash": "4ab93e6233c1de79763e29993ec7859a32aa42ce9eee2ced23ca3a06e0cb5e78",
+      "verifiedAt": "2026-12-06T17:30:00.000Z",
       "verifiedEndpoints": [
+        "GET /health",
         "POST /github/webhook",
         "POST /v1/points-disputes",
+        "GET /api/v1/operator/dlq",
         "POST /__control/webhook",
         "RPC MergeVerifier.reconstruct",
         "RPC MergeVerifier.recover"
@@ -330,7 +333,7 @@
         "packages/platform/src/testing/emulate/index.ts"
       ],
       "status": "unverified",
-      "contractHash": "d77d3b6236ead243c4c190ce1abb3cb5e9bce02245350af801548a39f805e1de",
+      "contractHash": "35314b5fe9d4507edb09ab44ec56d43fed2edd710b732950494555b27f6d251e",
       "notes": "Loopback Solana JSON-RPC emulator, signature history fake, and solana-test-validator fault proxy."
     },
     {
@@ -345,7 +348,7 @@
         "packages/platform/src/testing/emulate/index.ts"
       ],
       "status": "unverified",
-      "contractHash": "f39c96588efb035b9fcf3c00bbab9fd47dd5c40d6c51be017dafd7c3d2c78c0c",
+      "contractHash": "12eba20d53c35807ceb2aa37afcd357780dc815c3541ca75fca0ae9ce9b8dac4",
       "notes": "Loopback Solana recovery RPC emulator and fault proxy."
     },
     {
@@ -360,8 +363,8 @@
         "packages/platform/src/testing/emulate/serve.ts"
       ],
       "status": "verified",
-      "contractHash": "bf1cf28ade53a05ac9bcab4fdbef1240835fc2e758fc433b1cd887e424db7a5a",
-      "verifiedAt": "2026-12-06T16:00:00.000Z",
+      "contractHash": "cd3970f786f516118b361ca44d3c8cdef0b7f76e9fb5c57fb2eb21e79ec1ba35",
+      "verifiedAt": "2026-12-06T17:30:00.000Z",
       "verifiedEndpoints": [
         "POST /anthropic/v1/messages",
         "POST /v1/responses",
@@ -384,7 +387,7 @@
         "packages/platform/src/testing/emulate/index.ts"
       ],
       "status": "unverified",
-      "contractHash": "5432feb91af5606b8efce8e93a0f430abd0c8325e3c479e11cc1d451670199b9",
+      "contractHash": "a4684886a88c033cb32bf11143fec1010b2ffa2e52d54cbf4a9bcc2d42b16ab1",
       "notes": "Stateful Tangled XRPC ticket, pull, patch, and HTML repository emulator."
     },
     {
@@ -398,7 +401,7 @@
         "packages/platform/src/testing/emulate/index.ts"
       ],
       "status": "unverified",
-      "contractHash": "6b924a57adcd133435ee3961d5fde49b854366adee745be853c2cc3afbc7b2a7",
+      "contractHash": "7da97ff363f2f6b24a1aa3995a809bfaf3f9bb0ff15df6d2ea0f48b893f3f030",
       "notes": "Stateful X OAuth 2.0 PKCE S256 authorize/token/revoke and /2/users/me emulator."
     }
   ],
