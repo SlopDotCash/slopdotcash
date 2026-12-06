@@ -30,11 +30,14 @@ function octoberFreshness(scope: OctoberScope, manifest: string, eligibility: Re
   ]
 }
 
-export function octoberFirstReviewGuards(scope: OctoberScope, manifest: string, eligibility: ReadonlyArray<Statement>) {
-  return [
+// spec/settlement/octoberImport.md, "Planning computes the packet and writes nothing"
+export effect function octoberFirstReviewCurrent(scope: OctoberScope, manifest: string, eligibility: ReadonlyArray<Statement>) {
+  const queries = guardQueries([
     sql`NOT ${exists(sql`SELECT 1 FROM monthly_reward_bases WHERE project_id = ${scope.id} AND period = ${scope.period}`)}`,
     ...octoberFreshness(scope, manifest, eligibility),
-  ]
+  ])
+  const results = try (try D1).batch(queries)
+  return results.length === queries.length && results.every(({ rows }) => rows.length === 1 && rows[0]?.ok === 1)
 }
 
 export function octoberStatements(proposal: Proposal, manifest: string, capturedAt: string, eligibility: ReadonlyArray<Statement>) {
