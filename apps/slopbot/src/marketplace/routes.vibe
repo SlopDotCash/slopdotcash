@@ -1,0 +1,162 @@
+// spec/slopbot/marketplace.md, "Paid organization plans require 100 active Marketplace installs and free plans cover public repositories only"; spec/slopbot/marketplace.md, "A gate-only repository uses bounded submission fee settings and requires an active plan, active installation and no pool registration"; spec/slopbot/repositoryScope.md, "Gate-only mode applies only to an active Marketplace installation of an unregistered repository, with no pool or Points"
+import { type Actor, Refused, handle } from "@repo/platform/http"
+import { Registry, Restrictions } from "@repo/ports/backend"
+import { effectivePlan, paidPlanInstallThreshold } from "../../gen/slopbot__marketplace.effect.vibe"
+import { type Visibility, planCoversVisibility, slopbotScope } from "../../gen/slopbot__repositoryScope.effect.vibe"
+import {
+  type GateOnlyEnrollRequest,
+  type GateOnlyRepositoryConfig,
+  type MarketplaceListingAnswer,
+  marketplaceListing,
+  marketplaceRepositoryDelete,
+  marketplaceRepositoryPut,
+  marketplaceRepositoryRead,
+} from "../client/marketplace.vibe"
+import { observe } from "../scope/facts.vibe"
+import { RepositoryAccessReader } from "../value/inbox/access.vibe"
+import { appManifestFor, marketplacePlans, paidTierUnlocked } from "./manifest.ts"
+import {
+  InvalidGateOnlyFeeSetting,
+  accountSubscription,
+  activeMarketplaceInstalls,
+  disableGateOnlyRepository,
+  enrollGateOnlyRepository,
+  gateOnlyRepository,
+  observeGateOnly,
+} from "./store.vibe"
+
+const repositoryPattern = /^([A-Za-z0-9_.-]{1,100})\/([A-Za-z0-9_.-]{1,100})$/u
+const numericId = /^[1-9][0-9]{0,15}$/u
+const privateNoStore = { "cache-control": "private, no-store" } as const
+const defaultWebhookUrl = "https://slopbot.slop.cash/github/webhook"
+const defaultHomepageUrl = "https://slop.cash"
+
+function refused(status: number, code: string, message: string) {
+  return new Refused({ status, code, message, headers: privateNoStore })
+}
+
+function parseRepoQuery(repository: string, repositoryId: number) {
+  const matched = repositoryPattern.exec(repository)
+  if (matched === null || !Number.isSafeInteger(repositoryId) || repositoryId <= 0) return undefined
+  return { owner: matched[1] ?? "", repo: matched[2] ?? "", path: `${matched[1] ?? ""}/${matched[2] ?? ""}`, repositoryId }
+}
+
+function parseRepoParams(query: URLSearchParams) {
+  const repository = query.get("repository") ?? ""
+  const idText = query.get("repositoryId") ?? ""
+  if (!numericId.test(idText)) return undefined
+  return parseRepoQuery(repository, Number(idText))
+}
+
+effect function verifiedAccess(actor: Actor, target: { readonly owner: string; readonly repo: string; readonly path: string; readonly repositoryId: number }) {
+  const access = try (try RepositoryAccessReader).read({ path: target.path, repositoryId: target.repositoryId }, { githubId: actor.githubId, login: actor.login })
+  if (access === undefined) throw refused(503, "github_unavailable", "Repository access could not be verified")
+  if (access.installation === "missing") throw refused(404, "installation_missing", "Slopbot is not installed on this repository")
+  if (access.installation === "suspended") throw refused(403, "installation_suspended", "Slopbot installation is suspended")
+  if (access.permission !== "admin" && access.permission !== "write") throw refused(403, "forbidden", "Maintainer write or admin access is required")
+  if (access.repository === undefined || access.repository.id !== target.repositoryId) throw refused(503, "github_unavailable", "Repository identity could not be verified")
+  const canonical = parseRepoQuery(access.repository.full_name, access.repository.id)
+  if (canonical === undefined) throw refused(503, "github_unavailable", "Repository identity could not be verified")
+  return { installationId: access.installationId, repository: access.repository, canonical }
+}
+
+effect function repositoryConfigOf(
+  target: { readonly owner: string; readonly repo: string; readonly path: string; readonly repositoryId: number },
+  installationId: number,
+  ownerAccountId: number,
+  visibility: Visibility,
+) {
+  const [observed, subscription, row] = try.all [
+    observeGateOnly({ owner: target.owner, repo: target.repo, repositoryId: target.repositoryId }, installationId, visibility, true),
+    accountSubscription(ownerAccountId),
+    gateOnlyRepository(target.repositoryId),
+  ]
+  return {
+    repositoryId: target.repositoryId,
+    installationId,
+    accountId: row?.account_id ?? ownerAccountId,
+    repository: target.path,
+    enabled: row?.enabled === 1,
+    amountMinor: row?.amount_minor ?? null,
+    enabledSince: row?.enabled_since ?? null,
+    standingDeposits: row === undefined ? true : row.standing_deposits === 1,
+    plan: effectivePlan(subscription),
+    scope: observed.scope,
+    requiresDeposit: observed.requiresDeposit,
+    poolParticipation: false,
+    pointsPayout: false,
+  } satisfies GateOnlyRepositoryConfig
+}
+
+effect function listingAnswer() {
+  const activeInstalls = try activeMarketplaceInstalls()
+  return {
+    schema: "slopbot-marketplace-v1",
+    activeInstalls,
+    paidPlanInstallThreshold,
+    paidTierUnlocked: paidTierUnlocked(activeInstalls),
+    plans: marketplacePlans,
+    appManifest: appManifestFor(defaultWebhookUrl, defaultHomepageUrl),
+  } satisfies MarketplaceListingAnswer
+}
+
+effect function readRepository(actor: Actor, query: URLSearchParams) {
+  const target = parseRepoParams(query)
+  if (target === undefined) throw refused(400, "invalid_request", "Valid repository and repositoryId are required")
+  const access = try verifiedAccess(actor, target)
+  const visibility: Visibility = access.repository.private ? "PrivateRepo" : "PublicRepo"
+  return try repositoryConfigOf(access.canonical, access.installationId, access.repository.owner.id, visibility)
+}
+
+effect function enrollRepository(actor: Actor, body: typeof GateOnlyEnrollRequest.Type) {
+  const target = parseRepoQuery(body.repository, body.repositoryId)
+  if (target === undefined) throw refused(400, "invalid_request", "Valid repository and repositoryId are required")
+  const access = try verifiedAccess(actor, target)
+  const canonical = access.canonical
+  const ownerId = access.repository.owner.id
+  const visibility: Visibility = access.repository.private ? "PrivateRepo" : "PublicRepo"
+  const [registered, byPermanentId, subscription, standing] = try.all [
+    observe({ owner: canonical.owner, repo: canonical.repo, repositoryId: canonical.repositoryId }),
+    (try Registry).byRepository(String(canonical.repositoryId)),
+    accountSubscription(ownerId),
+    (try Restrictions).account(String(ownerId)),
+  ]
+  if (slopbotScope(registered.observation) !== "Unregistered" || byPermanentId !== undefined) {
+    throw refused(409, "registered_pool_project", "Registered pool projects use pool submission fee settings instead of gate-only mode")
+  }
+  if (standing.banned) throw refused(403, "account_restricted", "Restricted accounts cannot enable gate-only mode")
+  const plan = effectivePlan(subscription)
+  const orgAccount = access.repository.owner.type === "Organization" && subscription.accountType === "OrgAccount"
+  if (!planCoversVisibility(plan, visibility, orgAccount)) {
+    throw refused(403, "plan_required", "An active Marketplace plan covering this repository's visibility is required")
+  }
+  enrollGateOnlyRepository({
+    repositoryId: canonical.repositoryId,
+    installationId: access.installationId,
+    accountId: ownerId,
+    owner: canonical.owner,
+    repo: canonical.repo,
+    ...(body.amountMinor === undefined ? {} : { amountMinor: body.amountMinor }),
+    ...(body.standingDeposits === undefined ? {} : { standingDeposits: body.standingDeposits }),
+  }) catch effect (error) => {
+    if (error instanceof InvalidGateOnlyFeeSetting) throw refused(400, "invalid_fee_setting", "Submission fee amount is outside the permitted bounds")
+    throw error
+  }
+  return try repositoryConfigOf(canonical, access.installationId, ownerId, visibility)
+}
+
+effect function disableRepository(actor: Actor, query: URLSearchParams) {
+  const target = parseRepoParams(query)
+  if (target === undefined) throw refused(400, "invalid_request", "Valid repository and repositoryId are required")
+  const access = try verifiedAccess(actor, target)
+  const visibility: Visibility = access.repository.private ? "PrivateRepo" : "PublicRepo"
+  try disableGateOnlyRepository(access.canonical.repositoryId)
+  return try repositoryConfigOf(access.canonical, access.installationId, access.repository.owner.id, visibility)
+}
+
+export const marketplaceRoutes = Layer.mergeAll(
+  handle(marketplaceListing, () => listingAnswer()),
+  handle(marketplaceRepositoryRead, (input) => readRepository(input.actor, input.query)),
+  handle(marketplaceRepositoryPut, (input) => enrollRepository(input.actor, input.body)),
+  handle(marketplaceRepositoryDelete, (input) => disableRepository(input.actor, input.query)),
+)

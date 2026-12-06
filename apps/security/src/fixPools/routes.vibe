@@ -1,0 +1,284 @@
+// spec/security/fixPools.md, "A new programme charges the 15% security fee on top while earlier 75/25 programmes keep their immutable terms"; spec/security/fixPools.md, "Opening and monthly rollovers require fresh finalized vault funds from the funding observer"; spec/security/fixPools.md, "Known vulnerabilities register privately and accept at most one independent fix within budget"; spec/security/fixPools.md, "Shipping precedes disclosure, finalized payouts settle once, and undisclosed findings never declassify"
+import { randomId } from "@repo/platform/crypto"
+import { DatabaseFailure, databaseTemporarilyUnavailable } from "@repo/platform/d1"
+import { type Actor, Refused, body, handleRaw, json } from "@repo/platform/http"
+import { cacheControl } from "@repo/platform/route"
+import { Registry, Restrictions } from "@repo/ports/backend"
+import {
+  CreateFixPoolBody,
+  FixPoolActionBody,
+  OpenFixPoolMonthBody,
+  RegisterFixVulnerabilityBody,
+  ReviewFixBody,
+  SubmitFixBody,
+  acceptSecurityFix,
+  closeSecurityFixPool,
+  createSecurityFixPool,
+  discloseSecurityFixFinding,
+  getSecurityFixPool,
+  listSecurityFixPools,
+  openSecurityFixPool,
+  openSecurityFixPoolMonth,
+  pauseSecurityFixPool,
+  readPrivateSecurityFixVulnerability,
+  registerSecurityFixVulnerability,
+  rejectSecurityFix,
+  shipSecurityFix,
+  submitSecurityFix,
+} from "../client/fixPools.vibe"
+import { projectId as projectIdPattern } from "../intake/availability.vibe"
+import {
+  FixPoolRefused,
+  acceptVulnerabilityFix,
+  closeFixProgramme,
+  configureFixProgramme,
+  discloseVulnerabilityFinding,
+  listPublicFixProgrammes,
+  openContinuousMonth,
+  openFixProgramme,
+  pauseFixProgramme,
+  readPrivateVulnerability,
+  readPublicFixProgramme,
+  registerKnownVulnerability,
+  rejectVulnerabilityFix,
+  shipVulnerabilityFix,
+  submitVulnerabilityFix,
+} from "./store.vibe"
+import { validProgrammeId } from "./types.ts"
+
+const privateHeaders = { "cache-control": "private, no-store", "x-robots-tag": "noindex" } as const
+const publicHeaders = { "cache-control": cacheControl(listSecurityFixPools.cache) }
+
+function refused(status: number, code: string, message: string, headers: Readonly<Record<string, string>> = privateHeaders) {
+  return new Refused({ status, code, message, headers })
+}
+
+function parseSlotIndex(raw: string): number | undefined {
+  if (!/^[1-9][0-9]*$/u.test(raw)) return undefined
+  const value = Number(raw)
+  return Number.isSafeInteger(value) && value > 0 ? value : undefined
+}
+
+effect function wrapError(error: unknown, headers: Readonly<Record<string, string>>) {
+  if (error instanceof Refused) throw error
+  if (error instanceof FixPoolRefused) throw refused(error.status, error.code, error.message, headers)
+  if (error instanceof DatabaseFailure && databaseTemporarilyUnavailable(error)) {
+    throw refused(503, "temporarily_unavailable", "Temporarily unavailable. Try again.", headers)
+  }
+  try Effect.logError("security fix pools API failure")
+  throw refused(500, "internal_error", "Security fix pools service error.", headers)
+}
+
+effect function listHandler(query: URLSearchParams) {
+  const rawProjectId = query.get("projectId")
+  const projectId = rawProjectId === null || rawProjectId === "" ? undefined : rawProjectId.trim()
+  if (projectId !== undefined && !projectIdPattern.test(projectId)) {
+    throw refused(400, "invalid_request", "projectId is invalid.", { "cache-control": "no-store" })
+  }
+  const programmes = try listPublicFixProgrammes(projectId)
+  return json({ programmes }, 200, publicHeaders)
+}
+
+effect function detailHandler(programmeId: string) {
+  if (!validProgrammeId(programmeId)) {
+    throw refused(404, "programme_not_found", "fix programme not found", { "cache-control": "no-store" })
+  }
+  const programme = try readPublicFixProgramme(programmeId)
+  return json({ programme }, 200, publicHeaders)
+}
+
+effect function createHandler(actor: Actor) {
+  const input = try body(CreateFixPoolBody, createSecurityFixPool.limitKib)
+  const standing = try (try Restrictions).account(actor.githubId)
+  if (standing.banned) throw refused(403, "participation_banned", "This account cannot create a security fix pool.")
+  const projectId = input.projectId.trim()
+  if (!projectIdPattern.test(projectId)) throw refused(400, "invalid_request", "projectId is invalid.")
+  const asset = input.asset.trim()
+  if (asset === "") throw refused(400, "invalid_request", "asset is required.")
+  const project = try (try Registry).project(projectId)
+  if (project === undefined) throw refused(404, "project_not_found", "Project not found.")
+  if (project.listingTier === "Retired" || project.rowStatus !== "Active") {
+    throw refused(422, "project_not_active", "Only active registered projects can open a security fix pool.")
+  }
+  const restriction = try (try Restrictions).project(projectId)
+  if (restriction.restricted) throw refused(403, "project_restricted", "Restricted projects cannot open a new security fix pool.")
+  const id = input.id !== undefined && input.id.trim() !== "" ? input.id.trim() : `sfp_${(try randomId()).replace(/[^A-Za-z0-9_-]/gu, "").slice(0, 24)}`
+  const programme = try configureFixProgramme({
+    id,
+    projectId,
+    sponsorGithubId: actor.githubId,
+    reviewerGithubIds: input.reviewerGithubIds,
+    kind: input.kind,
+    feeMode: input.feeMode ?? "sponsor-on-top-15",
+    asset,
+    poolBudgetMinor: input.poolBudgetMinor,
+    defaultAwardMinor: input.defaultAwardMinor,
+    monthlyBudgetMinor: input.monthlyBudgetMinor,
+    monthlyPriceMinor: input.monthlyPriceMinor,
+    idempotencyKey: input.idempotencyKey,
+  })
+  return json({ programme }, 201, privateHeaders)
+}
+
+effect function statusActionHandler(programmeId: string, actor: Actor, action: "open" | "pause" | "close") {
+  if (!validProgrammeId(programmeId)) throw refused(404, "programme_not_found", "fix programme not found")
+  const input = try body(FixPoolActionBody, openSecurityFixPool.limitKib)
+  const programme = action === "open"
+    ? try openFixProgramme(programmeId, actor.githubId, input.idempotencyKey)
+    : action === "pause"
+      ? try pauseFixProgramme(programmeId, actor.githubId, input.idempotencyKey)
+      : try closeFixProgramme(programmeId, actor.githubId, input.idempotencyKey)
+  return json({ programme }, 200, privateHeaders)
+}
+
+effect function openMonthHandler(programmeId: string, actor: Actor) {
+  if (!validProgrammeId(programmeId)) throw refused(404, "programme_not_found", "fix programme not found")
+  const input = try body(OpenFixPoolMonthBody, openSecurityFixPoolMonth.limitKib)
+  const programme = try openContinuousMonth(programmeId, actor.githubId, input.month, input.idempotencyKey)
+  return json({ programme }, 201, privateHeaders)
+}
+
+effect function registerVulnerabilityHandler(programmeId: string, actor: Actor) {
+  if (!validProgrammeId(programmeId)) throw refused(404, "programme_not_found", "fix programme not found")
+  const input = try body(RegisterFixVulnerabilityBody, registerSecurityFixVulnerability.limitKib)
+  const vulnerabilityId = input.vulnerabilityId !== undefined && input.vulnerabilityId.trim() !== ""
+    ? input.vulnerabilityId.trim()
+    : `sfv_${(try randomId()).replace(/[^A-Za-z0-9_-]/gu, "").slice(0, 24)}`
+  const programme = try registerKnownVulnerability({
+    programmeId,
+    vulnerabilityId,
+    slotIndex: input.slotIndex,
+    reviewerGithubId: actor.githubId,
+    privateFinding: input.privateFinding,
+    fixedAwardMinor: input.fixedAwardMinor,
+    idempotencyKey: input.idempotencyKey,
+  })
+  return json({ programme }, 201, privateHeaders)
+}
+
+effect function readPrivateHandler(programmeId: string, rawSlot: string, actor: Actor) {
+  if (!validProgrammeId(programmeId)) throw refused(404, "programme_not_found", "fix programme not found")
+  const slotIndex = parseSlotIndex(rawSlot)
+  if (slotIndex === undefined) throw refused(404, "slot_not_found", "known vulnerability slot not found")
+  const vulnerability = try readPrivateVulnerability(programmeId, slotIndex, actor.githubId)
+  return json({ vulnerability }, 200, privateHeaders)
+}
+
+effect function submitFixHandler(programmeId: string, rawSlot: string, actor: Actor) {
+  const standing = try (try Restrictions).account(actor.githubId)
+  if (standing.banned) throw refused(403, "participation_banned", "This account cannot submit vulnerability fixes.")
+  if (!validProgrammeId(programmeId)) throw refused(404, "programme_not_found", "fix programme not found")
+  const slotIndex = parseSlotIndex(rawSlot)
+  if (slotIndex === undefined) throw refused(404, "slot_not_found", "known vulnerability slot not found")
+  const input = try body(SubmitFixBody, submitSecurityFix.limitKib)
+  const programme = try submitVulnerabilityFix({
+    programmeId,
+    slotIndex,
+    fixerGithubId: actor.githubId,
+    patchSha256: input.patchSha256,
+    idempotencyKey: input.idempotencyKey,
+  })
+  return json({ programme }, 200, privateHeaders)
+}
+
+effect function rejectFixHandler(programmeId: string, rawSlot: string, actor: Actor) {
+  if (!validProgrammeId(programmeId)) throw refused(404, "programme_not_found", "fix programme not found")
+  const slotIndex = parseSlotIndex(rawSlot)
+  if (slotIndex === undefined) throw refused(404, "slot_not_found", "known vulnerability slot not found")
+  const input = try body(FixPoolActionBody, rejectSecurityFix.limitKib)
+  const programme = try rejectVulnerabilityFix(programmeId, slotIndex, actor.githubId, input.idempotencyKey)
+  return json({ programme }, 200, privateHeaders)
+}
+
+effect function reviewActionHandler(programmeId: string, rawSlot: string, actor: Actor, action: "accept" | "ship" | "disclose") {
+  if (!validProgrammeId(programmeId)) throw refused(404, "programme_not_found", "fix programme not found")
+  const slotIndex = parseSlotIndex(rawSlot)
+  if (slotIndex === undefined) throw refused(404, "slot_not_found", "known vulnerability slot not found")
+  const input = try body(ReviewFixBody, acceptSecurityFix.limitKib)
+  const reviewInput = {
+    programmeId,
+    slotIndex,
+    reviewerGithubId: actor.githubId,
+    patchSha256: input.patchSha256,
+    idempotencyKey: input.idempotencyKey,
+  }
+  const programme = action === "accept"
+    ? try acceptVulnerabilityFix(reviewInput)
+    : action === "ship"
+      ? try shipVulnerabilityFix(reviewInput)
+      : try discloseVulnerabilityFinding(reviewInput)
+  return json({ programme }, 200, privateHeaders)
+}
+
+export const fixPoolRoutes = Layer.mergeAll(
+  handleRaw(listSecurityFixPools, (input) => effect {
+    return listHandler(input.query) catch effect (error) => {
+      return try wrapError(error, { "cache-control": "no-store" })
+    }
+  }),
+  handleRaw(getSecurityFixPool, (input) => effect {
+    return detailHandler(input.params.id ?? "") catch effect (error) => {
+      return try wrapError(error, { "cache-control": "no-store" })
+    }
+  }),
+  handleRaw(createSecurityFixPool, (input) => effect {
+    return createHandler(input.actor) catch effect (error) => {
+      return try wrapError(error, privateHeaders)
+    }
+  }),
+  handleRaw(openSecurityFixPool, (input) => effect {
+    return statusActionHandler(input.params.id ?? "", input.actor, "open") catch effect (error) => {
+      return try wrapError(error, privateHeaders)
+    }
+  }),
+  handleRaw(pauseSecurityFixPool, (input) => effect {
+    return statusActionHandler(input.params.id ?? "", input.actor, "pause") catch effect (error) => {
+      return try wrapError(error, privateHeaders)
+    }
+  }),
+  handleRaw(closeSecurityFixPool, (input) => effect {
+    return statusActionHandler(input.params.id ?? "", input.actor, "close") catch effect (error) => {
+      return try wrapError(error, privateHeaders)
+    }
+  }),
+  handleRaw(openSecurityFixPoolMonth, (input) => effect {
+    return openMonthHandler(input.params.id ?? "", input.actor) catch effect (error) => {
+      return try wrapError(error, privateHeaders)
+    }
+  }),
+  handleRaw(registerSecurityFixVulnerability, (input) => effect {
+    return registerVulnerabilityHandler(input.params.id ?? "", input.actor) catch effect (error) => {
+      return try wrapError(error, privateHeaders)
+    }
+  }),
+  handleRaw(readPrivateSecurityFixVulnerability, (input) => effect {
+    return readPrivateHandler(input.params.id ?? "", input.params.slotIndex ?? "", input.actor) catch effect (error) => {
+      return try wrapError(error, privateHeaders)
+    }
+  }),
+  handleRaw(submitSecurityFix, (input) => effect {
+    return submitFixHandler(input.params.id ?? "", input.params.slotIndex ?? "", input.actor) catch effect (error) => {
+      return try wrapError(error, privateHeaders)
+    }
+  }),
+  handleRaw(rejectSecurityFix, (input) => effect {
+    return rejectFixHandler(input.params.id ?? "", input.params.slotIndex ?? "", input.actor) catch effect (error) => {
+      return try wrapError(error, privateHeaders)
+    }
+  }),
+  handleRaw(acceptSecurityFix, (input) => effect {
+    return reviewActionHandler(input.params.id ?? "", input.params.slotIndex ?? "", input.actor, "accept") catch effect (error) => {
+      return try wrapError(error, privateHeaders)
+    }
+  }),
+  handleRaw(shipSecurityFix, (input) => effect {
+    return reviewActionHandler(input.params.id ?? "", input.params.slotIndex ?? "", input.actor, "ship") catch effect (error) => {
+      return try wrapError(error, privateHeaders)
+    }
+  }),
+  handleRaw(discloseSecurityFixFinding, (input) => effect {
+    return reviewActionHandler(input.params.id ?? "", input.params.slotIndex ?? "", input.actor, "disclose") catch effect (error) => {
+      return try wrapError(error, privateHeaders)
+    }
+  }),
+)

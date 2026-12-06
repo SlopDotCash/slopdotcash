@@ -167,7 +167,7 @@ lemma recordVaultFunding_ensures(l: InvoiceLedger, id: int, deposit: DepositLink
     var after := recordVaultFunding(l, id, deposit, by_);
     InvoicesWellFormedFilter(l);
     InvoicesWellFormedFilter(after);
-    var u :| 0 <= u < |l.invoices| && l.invoices[u].id == id && withinFundingGap(l.invoices[u], l.now);
+    var u :| 0 <= u < |l.invoices| && l.invoices[u].id == id && withinFundingGap(l.invoices[u], l.now) && depositMatchesInvoice(l.invoices[u], deposit);
     UniqueIdIndex(l, id, u);
     assert l.invoices[u] in l.invoices;
     forall r | r in l.invoices

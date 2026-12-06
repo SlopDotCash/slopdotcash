@@ -1,0 +1,108 @@
+// spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/settlement/reviewFund.md, "Term changes start with the next UTC month, and a month settles once from a complete read"
+import { nowSeconds } from "@repo/platform/clock"
+import { github } from "@repo/platform/github"
+import { githubApp, unconfiguredGitHubApp } from "@repo/platform/github/app"
+import { RegistryManifests } from "@repo/ports/backend"
+import { monthEnd } from "../../gen/settlement__monthly.effect.vibe"
+import { type Period, formatPeriod, parsePeriod, periodContaining, shiftPeriod } from "../kernels/calendar.ts"
+import { maintainerDecisions, noDecisionReader } from "../monthly/maintainerDecisions.vibe"
+import { countedRepositoriesOf } from "../monthly/maintainerShare.vibe"
+import { exclusionsOf, manifestOf } from "../monthly/store.vibe"
+import { type SettleReviewFundResult, listConfiguredReviewFunds, settleReviewFundMonth } from "../reviewFund/store.vibe"
+
+export error ReviewFundArguments { message: string }
+export error ReviewFundSettlementFailed { message: string }
+
+interface ParsedArgs {
+  readonly period: Period
+  readonly fundId: string | undefined
+}
+
+effect function lastClosedPeriod(now: number) {
+  return try orDie(Effect.try(() => shiftPeriod(periodContaining(now), -1)))
+}
+
+effect function parseArgs(args: ReadonlyArray<string>, now: number) {
+  let period: Period | undefined = undefined
+  let fundId: string | undefined = undefined
+  for (let index = 0; index < args.length; index += 1) {
+    const token = args[index]
+    const value = args[index + 1]
+    if (token === "--cycle") {
+      if (value === undefined || period !== undefined) throw new ReviewFundArguments({ message: "usage: settle-review-funds [--cycle YYYY-MM] [--fund <fund-id>]" })
+      const parsed = parsePeriod(value)
+      if (parsed === undefined) throw new ReviewFundArguments({ message: "cycle must be YYYY-MM" })
+      period = parsed
+      index += 1
+      continue
+    }
+    if (token === "--fund") {
+      if (value === undefined || value.trim() === "" || fundId !== undefined) throw new ReviewFundArguments({ message: "usage: settle-review-funds [--cycle YYYY-MM] [--fund <fund-id>]" })
+      fundId = value.trim()
+      index += 1
+      continue
+    }
+    throw new ReviewFundArguments({ message: "usage: settle-review-funds [--cycle YYYY-MM] [--fund <fund-id>]" })
+  }
+  return { period: period ?? try lastClosedPeriod(now), fundId } satisfies ParsedArgs
+}
+
+effect function decisionReader() {
+  const primary = (try Config.withDefault(Config.String("GH_TOKEN"), "")).trim()
+  const token = primary !== "" ? primary : (try Config.withDefault(Config.String("GITHUB_TOKEN"), "")).trim()
+  if (token === "") return noDecisionReader
+  const appId = (try Config.withDefault(Config.String("SLOPBOT_APP_ID"), "")).trim()
+  const privateKey = try Config.withDefault(Config.Redacted("SLOPBOT_APP_PRIVATE_KEY"), Redacted.make(""))
+  const app = appId === "" || Redacted.value(privateKey) === "" ? unconfiguredGitHubApp : githubApp({ appId, privateKey, userAgent: "slop-review-fund" })
+  return Layer.provide(maintainerDecisions, Layer.mergeAll(github({ token: Redacted.make(token), userAgent: "slop-review-fund" }), app))
+}
+
+function line(outcome: SettleReviewFundResult) {
+  if (outcome.kind === "Unread") return `::error::[Slop] ${outcome.period} review fund ${outcome.fundId} was not settled: maintainer decisions could not be read (${outcome.reason})`
+  if (outcome.kind === "Settled") return `[Slop] settled ${outcome.period} review fund ${outcome.fundId}: ${outcome.paidDecisions}/${outcome.countedDecisions} paid, total ${outcome.totalPaidBase}, report ${outcome.reportSha256}`
+  if (outcome.kind === "AlreadySettled") return `[Slop] ${outcome.period} review fund ${outcome.fundId} was already settled (${outcome.reportSha256})`
+  return `[Slop] skipped ${outcome.period} review fund ${outcome.fundId}: not effective yet`
+}
+
+export effect function settleReviewFundsWithReader(args: ReadonlyArray<string>) {
+  const now = try nowSeconds()
+  const parsed = try parseArgs(args, now)
+  if (now < monthEnd(parsed.period)) throw new ReviewFundArguments({ message: `cycle ${formatPeriod(parsed.period)} has not closed` })
+  const funds = try listConfiguredReviewFunds(parsed.fundId)
+  const failed: string[] = []
+  for (const fund of funds) {
+    const manifestRow = try (try RegistryManifests).project(fund.projectId)
+    if (manifestRow === undefined) {
+      try Console.error(`::error::[Slop] ${formatPeriod(parsed.period)} review fund ${fund.fundId} failed: project ${fund.projectId} has no manifest`)
+      failed.push(fund.fundId)
+      continue
+    }
+    const manifest = manifestOf(fund.projectId, manifestRow.manifest) catch () => undefined
+    if (manifest === undefined) {
+      try Console.error(`::error::[Slop] ${formatPeriod(parsed.period)} review fund ${fund.fundId} failed: project ${fund.projectId} manifest is invalid`)
+      failed.push(fund.fundId)
+      continue
+    }
+    const repositories = countedRepositoriesOf(manifest, parsed.period)
+    const exclusions = exclusionsOf(manifest)
+    const outcome = settleReviewFundMonth({ fundId: fund.fundId, period: parsed.period, repositories, exclusions }) catch effect (error) => {
+      try Effect.logError("review fund settlement failed", { fundId: fund.fundId, error: error._tag })
+      return undefined
+    }
+    if (outcome === undefined) failed.push(fund.fundId)
+    else if (outcome.kind === "Unread") {
+      try Console.error(line(outcome))
+      failed.push(fund.fundId)
+    } else {
+      try Console.log(line(outcome))
+    }
+  }
+  if (failed.length > 0) throw new ReviewFundSettlementFailed({ message: `review fund settlement refused for ${failed.join(", ")}` })
+}
+
+export effect function settleReviewFunds(args: ReadonlyArray<string>) {
+  const reader = try decisionReader()
+  provide reader {
+    try settleReviewFundsWithReader(args)
+  }
+}

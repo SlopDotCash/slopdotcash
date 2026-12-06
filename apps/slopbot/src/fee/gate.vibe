@@ -14,6 +14,7 @@ import type { ReviewJob } from "../jobs/job.vibe"
 import { gateOnlyProjectId, gateOnlyRepository, observeGateOnly } from "../marketplace/store.vibe"
 import { addLabels, removeLabel } from "../publish/labels.vibe"
 import { type ScopedItem, requireScope } from "../publish/scope.vibe"
+import { monthlyReviewOpen } from "../review/cap.vibe"
 import { exemptionOf } from "../routing/facts.vibe"
 import { type FeeReleaseWhy, feeCoveredComment, feeMarker, feeNeededComment, feeReleasedComment, feeWays } from "./comments.ts"
 import { askItem, itemByPull, releaseItem } from "./items.vibe"
@@ -339,7 +340,7 @@ export effect function readGateOnlyRepository(pull: PullRef) {
   return { readable: true, visibility: (read.private ? "PrivateRepo" : "PublicRepo") as Visibility, owner: read.owner }
 }
 
-effect function requireGateOnlyScope(pull: PullRef) {
+export effect function requireGateOnlyScope(pull: PullRef) {
   const { readable, visibility } = try readGateOnlyRepository(pull)
   const observed = try observeGateOnly({ owner: pull.owner, repo: pull.repo, repositoryId: pull.repositoryId }, pull.installationId, visibility, readable)
   if (!observed.requiresDeposit || observed.repoRow === undefined) throw new GateOnlyScopeRefused({ repositoryId: pull.repositoryId, scope: observed.scope })
@@ -530,26 +531,36 @@ export effect function gateMarketplaceFee(ask: GateOnlyFeeAsk) {
   return step === "FeeWaits"
 }
 
+export type GateOnlyReviewOutcome =
+  | { readonly kind: "unregistered" }
+  | { readonly kind: "settled"; readonly result: string }
+  | { readonly kind: "ready"; readonly projectId: string; readonly exemption: FeeExemption }
+
 export effect function handleGateOnlyReview(job: ReviewJob, appUserId: string) {
-  if (job.itemKind !== "pull_request") return undefined
+  if (job.itemKind !== "pull_request") return { kind: "unregistered" } satisfies GateOnlyReviewOutcome
   const enrolled = try gateOnlyRepository(job.repositoryId)
-  if (enrolled === undefined) return undefined
+  if (enrolled === undefined) return { kind: "unregistered" } satisfies GateOnlyReviewOutcome
   const pullRef: PullRef = { installationId: job.installationId, repositoryId: job.repositoryId, owner: job.owner, repo: job.repo, number: job.number }
   const { readable, visibility, owner } = try readGateOnlyRepository(pullRef)
   const observed = try observeGateOnly({ owner: job.owner, repo: job.repo, repositoryId: job.repositoryId }, job.installationId, visibility, readable)
   const existing = try gateRow(pullRef)
-  if (observed.scope !== "ScopeGateOnly" && existing === undefined) return undefined
+  if (observed.scope !== "ScopeGateOnly" && existing === undefined) return { kind: "unregistered" } satisfies GateOnlyReviewOutcome
   const pull = try absentOn404((try GitHub).json(`/repositories/${job.repositoryId}/pulls/${job.number}`, GateOnlyPullRead))
-  if (pull === undefined) return "item or repository not readable"
-  if (pull.state !== "open" || pull.merged === true || pull.draft === true || pull.user.type === "Bot" || String(pull.user.id) === appUserId) return "gate-only: pull request not eligible"
+  if (pull === undefined) return { kind: "settled", result: "item or repository not readable" } satisfies GateOnlyReviewOutcome
+  if (pull.state !== "open" || pull.merged === true || pull.draft === true || pull.user.type === "Bot" || String(pull.user.id) === appUserId) {
+    return { kind: "settled", result: "gate-only: pull request not eligible" } satisfies GateOnlyReviewOutcome
+  }
   const exemption: FeeExemption = owner === undefined ? "ExemptionUnknown" : try exemptionOf(job.repositoryId, owner, { id: pull.user.id, login: pull.user.login })
+  const mayAsk = try monthlyReviewOpen({ repositoryId: job.repositoryId, itemKind: "pull_request", number: job.number })
   const appUser = Number(appUserId)
   const waits = try gateMarketplaceFee({
     target: { pull: pullRef, itemNodeId: pull.node_id ?? "", appUser: Number.isSafeInteger(appUser) && appUser > 0 ? appUser : 0 },
     exemption,
-    mayAsk: true,
+    mayAsk,
     author: { id: pull.user.id, login: pull.user.login },
     openedAt: pull.created_at ?? null,
   })
-  return waits ? feeNeededReason : "gate-only: submission fee satisfied"
+  if (waits) return { kind: "settled", result: feeNeededReason } satisfies GateOnlyReviewOutcome
+  if (observed.scope !== "ScopeGateOnly") return { kind: "settled", result: "gate-only: submission fee released" } satisfies GateOnlyReviewOutcome
+  return { kind: "ready", projectId: observed.projectId, exemption } satisfies GateOnlyReviewOutcome
 }

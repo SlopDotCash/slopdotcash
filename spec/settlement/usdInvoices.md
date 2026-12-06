@@ -25,19 +25,20 @@ funding-gap window (`gapLimit`). An unpaid `Issued` invoice may be voided
 payment reference (`SecretPaymentRef`). While `PaidAwaitingFunding`, the funds
 sit in the funding gap: they are not publicly attributed and are not counted as
 vault balance. Within the gap window (`now <= paidAt + gapLimit`), the operator
-may link a unique finalized vault deposit `(network, vault, txId, eventIndex)`
-to move the invoice to `VaultFunded`. One finalized deposit may be linked to at
-most one invoice. At any point while `PaidAwaitingFunding` — and exclusively
-after the gap window expires (`now > paidAt + gapLimit`) — the operator may
-initiate a refund (`RefundRequested`), which freezes vault funding permanently,
-and complete it (`Refunded`) with a secret off-chain refund reference. `Voided`,
-`VaultFunded` and `Refunded` are terminal and never change.
+may link a unique finalized vault deposit `(network, vault, txId, eventIndex,
+project, amountCents)` whose target project and USD amount match the invoice
+exactly to move the invoice to `VaultFunded`. One finalized deposit may be
+linked to at most one invoice. At any point while `PaidAwaitingFunding` — and
+exclusively after the gap window expires (`now > paidAt + gapLimit`) — the
+operator may initiate a refund (`RefundRequested`), which freezes vault funding
+permanently, and complete it (`Refunded`) with a secret off-chain refund
+reference. `Voided`, `VaultFunded` and `Refunded` are terminal and never change.
 
 ```quint
 type InvoiceSender = OperatorSender | PublicSender
 type InvoiceStatus = Issued | Voided | PaidAwaitingFunding | VaultFunded | RefundRequested | Refunded
 type SecretPaymentRef = str
-type DepositLink = { network: str, vault: str, txId: str, eventIndex: int }
+type DepositLink = { network: str, vault: str, txId: str, eventIndex: int, project: str, amountCents: int }
 type UsdInvoice = { id: int, project: str, programme: str, funderName: str, amountCents: int, gapLimit: int,
   status: InvoiceStatus, issuedAt: int, paidAt: int, resolvedAt: int,
   paymentRef: SecretPaymentRef, refundRef: SecretPaymentRef, deposit: DepositLink }
@@ -45,15 +46,18 @@ type InvoiceLedger = { now: int, invoices: List[UsdInvoice] }
 type PublicAttribution = { invoiceId: int, project: str, programme: str, funderName: str, amountCents: int,
   deposit: DepositLink, fundedAt: int }
 
-pure val noDeposit: DepositLink = { network: "", vault: "", txId: "", eventIndex: -1 }
+pure val noDeposit: DepositLink = { network: "", vault: "", txId: "", eventIndex: -1, project: "", amountCents: 0 }
 pure val emptyRef: SecretPaymentRef = ""
 pure val initial: InvoiceLedger = { now: 1, invoices: List() }
 
 pure def validDeposit(d: DepositLink): bool =
-  d.network != "" and d.vault != "" and d.txId != "" and d.eventIndex >= 0
+  d.network != "" and d.vault != "" and d.txId != "" and d.eventIndex >= 0 and d.project != "" and d.amountCents > 0
 
 pure def sameDeposit(a: DepositLink, b: DepositLink): bool =
   a.network == b.network and a.txId == b.txId and a.eventIndex == b.eventIndex
+
+pure def depositMatchesInvoice(o: UsdInvoice, d: DepositLink): bool =
+  d.project == o.project and d.amountCents == o.amountCents
 
 pure def isTerminal(st: InvoiceStatus): bool =
   st == Voided or st == VaultFunded or st == Refunded
@@ -97,7 +101,7 @@ pure def recordPayment(l: InvoiceLedger, id: int, paymentRef: SecretPaymentRef, 
 
 pure def canRecordVaultFunding(l: InvoiceLedger, id: int, deposit: DepositLink, by: InvoiceSender): bool =
   by == OperatorSender and validDeposit(deposit) and not(depositAlreadyLinked(l, deposit))
-    and l.invoices.some(o => o.id == id and withinFundingGap(o, l.now))
+    and l.invoices.some(o => o.id == id and withinFundingGap(o, l.now) and depositMatchesInvoice(o, deposit))
 
 pure def recordVaultFunding(l: InvoiceLedger, id: int, deposit: DepositLink, by: InvoiceSender): InvoiceLedger =
   { ...l, invoices: l.invoices.listMap(o =>
@@ -140,6 +144,10 @@ pure def publicAttributions(l: InvoiceLedger): List[PublicAttribution] =
 
 pure def lawOverdueGapCannotFund(invRec: UsdInvoice, now: int): bool =
   isGapOverdue(invRec, now) implies not(withinFundingGap(invRec, now))
+
+pure def lawVaultFundingRequiresExactProjectAndAmount(invRec: UsdInvoice, deposit: DepositLink): bool =
+  (invRec.status == VaultFunded and invRec.deposit == deposit and depositMatchesInvoice(invRec, invRec.deposit))
+    implies (deposit.project == invRec.project and deposit.amountCents == invRec.amountCents)
 ```
 
 ### Invariants and reachability
@@ -159,7 +167,8 @@ pure def invoiceWellFormed(o: UsdInvoice, now: int): bool =
     and (o.status == Voided implies o.paidAt == 0 and o.resolvedAt >= o.issuedAt and o.resolvedAt <= now and o.deposit == noDeposit)
     and (o.status == PaidAwaitingFunding implies o.paidAt >= o.issuedAt and o.paidAt <= now and o.resolvedAt == 0 and o.deposit == noDeposit)
     and (o.status == VaultFunded implies o.paidAt >= o.issuedAt and o.resolvedAt >= o.paidAt
-      and o.resolvedAt <= o.paidAt + o.gapLimit and o.resolvedAt <= now and validDeposit(o.deposit))
+      and o.resolvedAt <= o.paidAt + o.gapLimit and o.resolvedAt <= now
+      and validDeposit(o.deposit) and depositMatchesInvoice(o, o.deposit))
     and (o.status == RefundRequested implies o.paidAt >= o.issuedAt and o.paidAt <= now and o.resolvedAt == 0 and o.deposit == noDeposit)
     and (o.status == Refunded implies o.paidAt >= o.issuedAt and o.resolvedAt >= o.paidAt and o.resolvedAt <= now and o.deposit == noDeposit)
 
@@ -207,8 +216,10 @@ pure val paymentRefValues = Set("wire-001")
 pure val refundRefValues = Set("refund-001")
 pure val depositValues = Set(
   noDeposit,
-  { network: "base-mainnet", vault: "0x1111", txId: "0xaaa", eventIndex: 0 },
-  { network: "base-mainnet", vault: "0x1111", txId: "0xbbb", eventIndex: 1 }
+  { network: "base-mainnet", vault: "0x1111", txId: "0xaaa", eventIndex: 0, project: "eliza", amountCents: 100000 },
+  { network: "base-mainnet", vault: "0x1111", txId: "0xbbb", eventIndex: 1, project: "eliza", amountCents: 100000 },
+  { network: "base-mainnet", vault: "0x1111", txId: "0xccc", eventIndex: 2, project: "eliza", amountCents: 50000 },
+  { network: "base-mainnet", vault: "0x1111", txId: "0xddd", eventIndex: 3, project: "other", amountCents: 100000 }
 )
 pure val invRecValues = Set(
   { id: 1, project: "eliza", programme: "prize-pilot", funderName: "Acme Foundation", amountCents: 100000, gapLimit: 3,
@@ -226,7 +237,7 @@ pure val eval_refuse_canIssueInvoice = { id: 1, project: "eliza", programme: "pr
 pure val eval_witness_sometimesVaultFunded = (
   ("issueInvoice", 1, "eliza", "prize-pilot", "Acme Foundation", 100000, 3, OperatorSender),
   ("recordPayment", 1, "wire-001", OperatorSender),
-  ("recordVaultFunding", 1, { network: "base-mainnet", vault: "0x1111", txId: "0xaaa", eventIndex: 0 }, OperatorSender)
+  ("recordVaultFunding", 1, { network: "base-mainnet", vault: "0x1111", txId: "0xaaa", eventIndex: 0, project: "eliza", amountCents: 100000 }, OperatorSender)
 )
 pure val eval_witness_sometimesGapOverdueAndRefunded = (
   ("issueInvoice", 1, "eliza", "prize-pilot", "Acme Foundation", 100000, 3, OperatorSender),

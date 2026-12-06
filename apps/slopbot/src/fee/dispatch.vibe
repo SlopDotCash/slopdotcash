@@ -1,10 +1,12 @@
 // spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes"; spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"
 import { isoAt } from "@repo/platform/clock"
 import { rows, sql } from "@repo/platform/d1"
-import { RegistryManifests } from "@repo/ports/backend"
+import { RegistryManifests, Restrictions } from "@repo/ports/backend"
 import { FeeOutcome } from "@repo/ports/slopbot"
 import { feeSettingAbsent, feeSettingOn } from "../../gen/backend__submissionFeeSettings.effect.vibe"
 import { type FeeFacts, canDispatch, feeDispatchBatch } from "../../gen/slopbot__submissionFeeGate.effect.vibe"
+import { effectivePlan } from "../../gen/slopbot__marketplace.effect.vibe"
+import { activeInstallation } from "../installation/store.vibe"
 import { feeJob, send } from "../jobs/job.vibe"
 import { GateOnlyRepoRow, accountSubscription, gateOnlyProjectId, gateOnlySettingOf } from "../marketplace/store.vibe"
 import { parsedManifest, publishedWays, stepped, storedSettingOf } from "./gate.vibe"
@@ -51,17 +53,28 @@ effect function projectSettings() {
     const manifest = parsedManifest(registered.manifest) catch () => undefined
     settings.set(registered.projectId, storedSettingOf(manifest))
   }
+  const restrictions = try Restrictions
   const accountIds = [...new Set(gateOnly.map((row) => row.account_id))]
-  const subscriptions = new Map(
-    try Effect.forEach(
+  const installationIds = [...new Set(gateOnly.map((row) => row.installation_id))]
+  const [accountStates, installStates] = try.all [
+    Effect.forEach(
       accountIds,
-      (accountId) => Effect.map(accountSubscription(accountId), (subscription) => [accountId, subscription] as const),
+      (accountId) => effect {
+        const [subscription, standing] = try.all [accountSubscription(accountId), restrictions.account(String(accountId))]
+        return [accountId, effectivePlan(subscription) !== "NoPlan" && !standing.banned] as const
+      },
       { concurrency: 4 },
     ),
-  )
+    Effect.forEach(
+      installationIds,
+      (installationId) => Effect.map(activeInstallation(installationId), (active) => [installationId, active] as const),
+      { concurrency: 4 },
+    ),
+  ]
+  const accountActive = new Map(accountStates)
+  const installActive = new Map(installStates)
   for (const row of gateOnly) {
-    const subscription = subscriptions.get(row.account_id)
-    if (subscription !== undefined && subscription.known && !subscription.cancelled && subscription.activePlan !== "NoPlan") {
+    if (accountActive.get(row.account_id) === true && installActive.get(row.installation_id) === true) {
       settings.set(gateOnlyProjectId(row.repository_id), gateOnlySettingOf(row))
     }
   }

@@ -1581,6 +1581,12 @@ jobs:
       - name: Refuse older retained production data
         run: node "$BUNDLE/apps/points/dist/programs/main.js" retained-fresh "$BUNDLE/site" "$RUNNER_TEMP/repository-registry.json"
 
+      - name: Import the collected Points journal
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node "$BUNDLE/apps/points/dist/programs/main.js" journal import "$BUNDLE/site/data" "$RUNNER_TEMP/repository-registry.json" --current-origin https://slop.cash
+
       - name: Publish the collected data generation
         id: data
         env:
@@ -1591,13 +1597,6 @@ jobs:
           node "$BUNDLE/apps/points/dist/programs/main.js" data publish "$BUNDLE/site/data" https://slop.cash 2>&1 | tee "$log"
           outcome="$(sed -n 's/^\[points\] live data generation: \(own\|newer\)$/\1/p' "$log" | tail -n 1)"
           echo "outcome=$outcome" >> "$GITHUB_OUTPUT"
-
-      - name: Import the published Points journal
-        if: steps.data.outputs.outcome == 'own'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: node "$BUNDLE/apps/points/dist/programs/main.js" journal import "$BUNDLE/site/data" "$RUNNER_TEMP/repository-registry.json" --current-origin https://slop.cash
 
   profiles:
     name: Refresh contributor profiles without a code release

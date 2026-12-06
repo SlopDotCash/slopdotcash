@@ -26,6 +26,8 @@
 /receipts/ / 200
 /earnings-board / 200
 /earnings-board/ / 200
+/recruiting / 200
+/recruiting/ / 200
 /deposit / 200
 /deposit/ / 200
 /referrals / 200
@@ -44,6 +46,8 @@
 /prize-pots/ / 200
 /sloperator / 200
 /sloperator/ / 200
+/proving-ground / 200
+/proving-ground/ / 200
 /sponsor-programmes / 200
 /sponsor-programmes/ / 200
 /sponsor-programmes/* / 200

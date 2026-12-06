@@ -3,10 +3,12 @@ import { deployCommand } from "./deploy.ts";
 import { deviceCommand } from "./device.ts";
 import { prGateCommand } from "./prGate.ts";
 import { publishSkillCommand } from "./publishSkill.ts";
+import { reviewFundCommand } from "./reviewFund.ts";
 import { seasonTableCommand } from "./seasonTable.ts";
 import { statusCommand } from "./status.ts";
 import { testFingerprintCommand } from "./testFingerprint.ts";
 import { treasuryReportCommand } from "./treasuryReport.ts";
+import { usdInvoiceCommand } from "./usdInvoice.ts";
 import { verifyLiveCommand } from "./verifyLive.ts";
 
 const emulateCommand = defineCommand({
@@ -129,7 +131,9 @@ export const commands: readonly RegisteredCommand[] = [
   publishSkillCommand,
   testFingerprintCommand,
   prGateCommand,
+  reviewFundCommand,
   treasuryReportCommand,
+  usdInvoiceCommand,
   seasonTableCommand,
   emulateCommand,
   qaCommand,

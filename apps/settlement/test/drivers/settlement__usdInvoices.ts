@@ -161,6 +161,7 @@ const dispatchEvent = async (event: Event, by: InvoiceSender) => {
           Rejected: () => Effect.succeed("refused" as const),
           UsdInvoiceInputInvalid: () => Effect.succeed("refused" as const),
           VaultDepositMissing: () => Effect.succeed("refused" as const),
+          VaultDepositMismatch: () => Effect.succeed("refused" as const),
         }),
       ),
     );

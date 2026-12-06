@@ -63,6 +63,7 @@ it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Ea
   const privacy = try servedShell("/privacy", "local")
   const secure = try servedShell("/secure-your-repo", "local")
   const sloperator = try servedShell("/sloperator", "local")
+  const provingGround = try servedShell("/proving-ground", "local")
   const sponsorProgrammes = try servedShell("/sponsor-programmes", "local")
   const sponsorProgrammeDetail = try servedShell("/sponsor-programmes/acme-alpha-q1", "local")
   const source = try Effect.try(() => shellSource())
@@ -71,6 +72,7 @@ it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Ea
       count(production, 'href="https://slop.cash/points"'), production.includes("static.cloudflareinsights.com"),
       count(sponsors, 'href="https://slop.cash/sponsors"'), sponsors.includes("<title>Fund a project · Slop</title>"),
       count(secure, 'href="https://slop.cash/"'), count(secure, 'href="https://slop.cash/secure-your-repo"'), count(secure, 'content="https://slop.cash/secure-your-repo"'),
+      count(provingGround, 'href="https://slop.cash/proving-ground"'), count(provingGround, 'content="https://slop.cash/proving-ground"'), provingGround.includes("<title>Proving ground · Slop</title>"),
       home === source, unknown === source, deposit === source,
       count(record, 'href="https://slop.cash/record"'), count(record, 'content="https://slop.cash/record"'), record.includes("<title>Public record · Slop</title>"), count(record, 'content="Public record · Slop"'),
       encodedRecord === record,
@@ -81,7 +83,7 @@ it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Ea
       count(sloperator, 'href="https://slop.cash/sloperator"'), sloperator.includes("<title>Sloperator for macOS · Slop</title>"),
       count(sponsorProgrammes, 'href="https://slop.cash/sponsor-programmes"'), sponsorProgrammes.includes("<title>Sponsor programmes · Slop</title>"),
       count(sponsorProgrammeDetail, 'href="https://slop.cash/sponsor-programmes/acme-alpha-q1"'), sponsorProgrammeDetail.includes("<title>Sponsor programme · Slop</title>")],
-    [0, 1, 1, 1, true, 1, true, 0, 1, 1, true, true, true, 1, 1, true, 2, true, 1, 1, 1, 1, 1, 1, 1, 1, true, 1, true, 1, true],
+    [0, 1, 1, 1, true, 1, true, 0, 1, 1, 1, 1, true, true, true, true, 1, 1, true, 2, true, 1, 1, 1, 1, 1, 1, 1, 1, true, 1, true, 1, true],
   ))
 })
 

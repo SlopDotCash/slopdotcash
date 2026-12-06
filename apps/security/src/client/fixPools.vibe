@@ -1,0 +1,311 @@
+// spec/security/fixPools.md, "A new programme charges the 15% security fee on top while earlier 75/25 programmes keep their immutable terms"; spec/security/fixPools.md, "Opening and monthly rollovers require fresh finalized vault funds from the funding observer"; spec/security/fixPools.md, "Known vulnerabilities register privately and accept at most one independent fix within budget"; spec/security/fixPools.md, "Shipping precedes disclosure, finalized payouts settle once, and undisclosed findings never declassify"
+import { type AnyRoute, route } from "@repo/platform/route"
+
+export schema FixPoolKind = "fix-pool" | "continuous-monthly"
+export schema FixPoolStatus = "paused" | "open" | "closed"
+export schema FixPoolFeeMode = "deduct-from-gross-75-25" | "sponsor-on-top-15"
+export schema FixSlotStage = "open" | "fix-submitted" | "fix-accepted" | "shipped"
+export schema FixFindingVisibility = "private" | "disclosed"
+
+export schema FixAwardShares {
+  readonly grossMinor: string
+  readonly researcherMinor: string
+  readonly slopMinor: string
+}
+
+export schema PublicFixSlot {
+  readonly id: string
+  readonly slotIndex: number
+  readonly fixedAwardMinor: string
+  readonly reservedMinor: string
+  readonly shares: FixAwardShares
+  readonly stage: FixSlotStage
+  readonly visibility: FixFindingVisibility
+  readonly acceptedMonth: number
+  readonly settledReceiptId: string | null
+  readonly findingSha256: string | null
+  readonly disclosedFinding: string | null
+}
+
+export schema PrivateFixSlot {
+  readonly id: string
+  readonly slotIndex: number
+  readonly fixedAwardMinor: string
+  readonly reservedMinor: string
+  readonly shares: FixAwardShares
+  readonly stage: FixSlotStage
+  readonly visibility: FixFindingVisibility
+  readonly findingSha256: string
+  readonly privateFinding: string
+  readonly fixAuthorGithubId: string | null
+  readonly submittedPatchSha256: string | null
+  readonly acceptedPatchSha256: string | null
+  readonly acceptedByGithubId: string | null
+  readonly acceptedMonth: number
+  readonly settledReceiptId: string | null
+}
+
+export schema PublicFixProgramme {
+  readonly id: string
+  readonly projectId: string
+  readonly kind: FixPoolKind
+  readonly status: FixPoolStatus
+  readonly feeMode: FixPoolFeeMode
+  readonly asset: string
+  readonly poolBudgetMinor: string
+  readonly defaultAwardMinor: string
+  readonly monthlyBudgetMinor: string
+  readonly monthlyPriceMinor: string
+  readonly activeMonth: number
+  readonly monthSpendMinor: string
+  readonly monthsRecorded: ReadonlyArray<number>
+  readonly committedMinor: string
+  readonly openReservedMinor: string
+  readonly fundingFinalized: boolean
+  readonly fundingObservedAt: string | null
+  readonly fundingAsset: string
+  readonly fundingFreeMinor: string
+  readonly revision: number
+  readonly slots: ReadonlyArray<PublicFixSlot>
+}
+
+export schema FixPoolListAnswer {
+  readonly programmes: ReadonlyArray<PublicFixProgramme>
+}
+
+export schema FixPoolAnswer {
+  readonly programme: PublicFixProgramme
+}
+
+export schema PrivateVulnerabilityAnswer {
+  readonly vulnerability: PrivateFixSlot
+}
+
+export schema CreateFixPoolBody {
+  readonly id?: string
+  readonly projectId: string
+  readonly reviewerGithubIds: ReadonlyArray<string>
+  readonly kind: FixPoolKind
+  readonly feeMode?: FixPoolFeeMode
+  readonly asset: string
+  readonly poolBudgetMinor: string
+  readonly defaultAwardMinor: string
+  readonly monthlyBudgetMinor: string
+  readonly monthlyPriceMinor: string
+  readonly idempotencyKey: string
+}
+
+export schema FixPoolActionBody {
+  readonly idempotencyKey: string
+}
+
+export schema OpenFixPoolMonthBody {
+  readonly month: number
+  readonly idempotencyKey: string
+}
+
+export schema RegisterFixVulnerabilityBody {
+  readonly vulnerabilityId?: string
+  readonly slotIndex: number
+  readonly privateFinding: string
+  readonly fixedAwardMinor: string
+  readonly idempotencyKey: string
+}
+
+export schema SubmitFixBody {
+  readonly patchSha256: string
+  readonly idempotencyKey: string
+}
+
+export schema ReviewFixBody {
+  readonly patchSha256: string
+  readonly idempotencyKey: string
+}
+
+const securityHeaders = { "cache-control": "private, no-store", "x-robots-tag": "noindex" } as const
+
+export const listSecurityFixPools = route({
+  method: "GET",
+  path: "/api/v1/security-fix-pools",
+  access: "public",
+  limitKib: 1,
+  request: undefined,
+  answer: FixPoolListAnswer,
+  rejected: "invalid_request",
+  cache: { browserSeconds: 60 },
+})
+
+export const getSecurityFixPool = route({
+  method: "GET",
+  path: "/api/v1/security-fix-pools/:id",
+  access: "public",
+  limitKib: 1,
+  request: undefined,
+  answer: FixPoolAnswer,
+  rejected: "programme_not_found",
+  cache: { browserSeconds: 60 },
+})
+
+export const createSecurityFixPool = route({
+  method: "POST",
+  path: "/api/v1/security-fix-pools",
+  access: "sessionWrite",
+  limitKib: 8,
+  request: CreateFixPoolBody,
+  answer: FixPoolAnswer,
+  rejected: "invalid_programme_terms",
+  cache: "private",
+  status: 201,
+  refusalHeaders: securityHeaders,
+})
+
+export const openSecurityFixPool = route({
+  method: "POST",
+  path: "/api/v1/security-fix-pools/:id/open",
+  access: "sessionWrite",
+  limitKib: 4,
+  request: FixPoolActionBody,
+  answer: FixPoolAnswer,
+  rejected: "cannot_open_programme",
+  cache: "private",
+  refusalHeaders: securityHeaders,
+})
+
+export const pauseSecurityFixPool = route({
+  method: "POST",
+  path: "/api/v1/security-fix-pools/:id/pause",
+  access: "sessionWrite",
+  limitKib: 4,
+  request: FixPoolActionBody,
+  answer: FixPoolAnswer,
+  rejected: "cannot_pause_programme",
+  cache: "private",
+  refusalHeaders: securityHeaders,
+})
+
+export const closeSecurityFixPool = route({
+  method: "POST",
+  path: "/api/v1/security-fix-pools/:id/close",
+  access: "sessionWrite",
+  limitKib: 4,
+  request: FixPoolActionBody,
+  answer: FixPoolAnswer,
+  rejected: "cannot_close_programme",
+  cache: "private",
+  refusalHeaders: securityHeaders,
+})
+
+export const openSecurityFixPoolMonth = route({
+  method: "POST",
+  path: "/api/v1/security-fix-pools/:id/months",
+  access: "sessionWrite",
+  limitKib: 4,
+  request: OpenFixPoolMonthBody,
+  answer: FixPoolAnswer,
+  rejected: "cannot_open_month",
+  cache: "private",
+  status: 201,
+  refusalHeaders: securityHeaders,
+})
+
+export const registerSecurityFixVulnerability = route({
+  method: "POST",
+  path: "/api/v1/security-fix-pools/:id/vulnerabilities",
+  access: "sessionWrite",
+  limitKib: 128,
+  request: RegisterFixVulnerabilityBody,
+  answer: FixPoolAnswer,
+  rejected: "cannot_register_vulnerability",
+  cache: "private",
+  status: 201,
+  refusalHeaders: securityHeaders,
+})
+
+export const readPrivateSecurityFixVulnerability = route({
+  method: "GET",
+  path: "/api/v1/security-fix-pools/:id/vulnerabilities/:slotIndex/private",
+  access: "session",
+  limitKib: 1,
+  request: undefined,
+  answer: PrivateVulnerabilityAnswer,
+  rejected: "forbidden",
+  cache: "private",
+  refusalHeaders: securityHeaders,
+})
+
+export const submitSecurityFix = route({
+  method: "POST",
+  path: "/api/v1/security-fix-pools/:id/vulnerabilities/:slotIndex/fixes",
+  access: "sessionWrite",
+  limitKib: 4,
+  request: SubmitFixBody,
+  answer: FixPoolAnswer,
+  rejected: "cannot_submit_fix",
+  cache: "private",
+  refusalHeaders: securityHeaders,
+})
+
+export const rejectSecurityFix = route({
+  method: "POST",
+  path: "/api/v1/security-fix-pools/:id/vulnerabilities/:slotIndex/reject",
+  access: "sessionWrite",
+  limitKib: 4,
+  request: FixPoolActionBody,
+  answer: FixPoolAnswer,
+  rejected: "cannot_reject_fix",
+  cache: "private",
+  refusalHeaders: securityHeaders,
+})
+
+export const acceptSecurityFix = route({
+  method: "POST",
+  path: "/api/v1/security-fix-pools/:id/vulnerabilities/:slotIndex/accept",
+  access: "sessionWrite",
+  limitKib: 4,
+  request: ReviewFixBody,
+  answer: FixPoolAnswer,
+  rejected: "cannot_accept_fix",
+  cache: "private",
+  refusalHeaders: securityHeaders,
+})
+
+export const shipSecurityFix = route({
+  method: "POST",
+  path: "/api/v1/security-fix-pools/:id/vulnerabilities/:slotIndex/ship",
+  access: "sessionWrite",
+  limitKib: 4,
+  request: ReviewFixBody,
+  answer: FixPoolAnswer,
+  rejected: "cannot_ship_fix",
+  cache: "private",
+  refusalHeaders: securityHeaders,
+})
+
+export const discloseSecurityFixFinding = route({
+  method: "POST",
+  path: "/api/v1/security-fix-pools/:id/vulnerabilities/:slotIndex/disclose",
+  access: "sessionWrite",
+  limitKib: 4,
+  request: ReviewFixBody,
+  answer: FixPoolAnswer,
+  rejected: "cannot_disclose_before_ship",
+  cache: "private",
+  refusalHeaders: securityHeaders,
+})
+
+export const fixPoolsApi: ReadonlyArray<AnyRoute> = [
+  listSecurityFixPools,
+  getSecurityFixPool,
+  createSecurityFixPool,
+  openSecurityFixPool,
+  pauseSecurityFixPool,
+  closeSecurityFixPool,
+  openSecurityFixPoolMonth,
+  registerSecurityFixVulnerability,
+  readPrivateSecurityFixVulnerability,
+  submitSecurityFix,
+  rejectSecurityFix,
+  acceptSecurityFix,
+  shipSecurityFix,
+  discloseSecurityFixFinding,
+]

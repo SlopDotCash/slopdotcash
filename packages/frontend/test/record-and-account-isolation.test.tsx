@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/frontend/composition.md, "Account changes erase drafts and preserve every child invariant"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/backend/sponsorProgrammes.md, "Story: Set up and fund a sponsor programme under recorded rules"; spec/backend/sponsorProgrammes.md, "The project owner can never withdraw or redirect a sponsor's balance"; spec/backend/sponsorProgrammes.md, "Story: Reallocate or refund unspent funds when a project falls out of rotation"
+// spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/frontend/composition.md, "Account changes erase drafts and preserve every child invariant"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/settlement/usdInvoices.md, "Story: Expose only vault-funded invoices in public "Funded by" receipts"; spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in on account settings"; spec/backend/recruitingOptIn.md, "Story: Request an employer introduction strictly via Slop Inbox"; spec/backend/sponsorProgrammes.md, "Story: Set up and fund a sponsor programme under recorded rules"; spec/backend/sponsorProgrammes.md, "The project owner can never withdraw or redirect a sponsor's balance"; spec/backend/sponsorProgrammes.md, "Story: Reallocate or refund unspent funds when a project falls out of rotation"
 import { scheduler } from "node:timers/promises";
 import { Effect, Layer, ManagedRuntime } from "effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -8,12 +8,17 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Route } from "../gen/app.ts";
 import { type PageRuntime, pageServices } from "../src/app/runtime.vibe";
+import { fundersValid } from "../src/reads/funders.vibe";
+import { SPONSOR_PROGRAMME_TERMS } from "../src/reads/sponsorProgrammes.vibe";
+import { RecruitingOptIn } from "../src/screens/account/RecruitingOptIn.tsx";
 import { TangledLink } from "../src/screens/account/TangledLink.tsx";
 import { TraceCollection } from "../src/screens/account/TraceCollection.tsx";
+import { VaultFunders } from "../src/screens/funding/vault/VaultFunders.tsx";
+import { InboxItem } from "../src/screens/inbox/InboxItem.tsx";
 import { ReceiptsPage } from "../src/screens/public/ReceiptsPage.tsx";
 import { RecordPage } from "../src/screens/public/RecordPage.tsx";
+import { RecruitingDirectoryPage } from "../src/screens/public/RecruitingDirectoryPage.tsx";
 import { SponsorProgrammePage } from "../src/screens/public/SponsorProgrammePage.tsx";
-import { SPONSOR_PROGRAMME_TERMS } from "../src/reads/sponsorProgrammes.vibe";
 import { BrowserSession } from "../src/session/browserSession.vibe";
 
 const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -416,6 +421,252 @@ describe("TangledLink UI link, unlink, and loading skeleton", () => {
     await flush();
     expect(unlinkedCalls).toBe(1);
     expect(host.textContent).toContain("Link Tangled account");
+  });
+
+  it('renders Funded by USD invoice attributions naming the real funder and linking the invoice and on-chain deposit (spec/settlement/usdInvoices.md, "Story: Expose only vault-funded invoices in public "Funded by" receipts"; spec/frontend/projections.md, "Story: Let anyone fund a project from its public page and see who funded")', async () => {
+    const invoiceAttribution = {
+      invoiceId: 1,
+      invoiceNumber: "INV-2026-0001",
+      programmeKind: "sponsor-programme",
+      funderName: "Acme Foundation",
+      funderUrl: "https://acme.example",
+      amountCents: 500_000,
+      currency: "USD" as const,
+      fundedAt: "2026-12-06T00:06:00.000Z",
+    };
+    const attributedDeposit = {
+      id: "base-mainnet:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:0",
+      projectId: "eliza",
+      network: "base-mainnet",
+      chain: "base" as const,
+      vault: "0x4444444444444444444444444444444444444444",
+      depositor: "0x4444444444444444444444444444444444444444",
+      githubLogin: "operator-login-should-not-show",
+      amountBase: "5000000000",
+      assetAddress: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      assetDecimals: 6,
+      transactionId: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      depositedAt: "2026-12-06T00:05:00.000Z",
+      invoiceAttribution,
+    };
+    const validFunders = {
+      projectId: "eliza",
+      deposits: [
+        attributedDeposit,
+        {
+          id: "base-mainnet:0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:0",
+          projectId: "eliza",
+          network: "base-mainnet",
+          chain: "base" as const,
+          vault: "0x4444444444444444444444444444444444444444",
+          depositor: "0x1111111111111111111111111111111111111111",
+          githubLogin: "direct-funder",
+          amountBase: "1000000",
+          assetAddress: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          assetDecimals: 6,
+          transactionId: "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          depositedAt: "2026-12-06T00:01:00.000Z",
+        },
+      ],
+      total: 2,
+      servedAt: "2026-12-06T00:10:00.000Z",
+    };
+
+    expect(fundersValid(validFunders, "eliza")).toBe(true);
+    expect(
+      fundersValid(
+        {
+          ...validFunders,
+          deposits: [
+            {
+              ...attributedDeposit,
+              invoiceAttribution: { ...invoiceAttribution, funderUrl: "javascript:alert(1)" },
+            },
+          ],
+        },
+        "eliza",
+      ),
+    ).toBe(false);
+
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    try {
+      await act(() => Promise.resolve(root.render(<VaultFunders view="FundersListed" funders={validFunders} onRetry={() => undefined} />)));
+      const text = host.textContent ?? "";
+      expect(text).toContain("Acme Foundation");
+      expect(text).toContain("USD invoice INV-2026-0001");
+      expect(text).toContain("direct-funder");
+      expect(text).not.toContain("operator-login-should-not-show");
+      const funderLink = [...host.querySelectorAll("a")].find((anchor) => anchor.textContent === "Acme Foundation");
+      expect(funderLink?.getAttribute("href")).toBe("https://acme.example");
+      const txLinks = [...host.querySelectorAll('a[aria-label="View deposit transaction"]')];
+      expect(txLinks).toHaveLength(2);
+    } finally {
+      await act(() => Promise.resolve(root.unmount()));
+      host.remove();
+    }
+  });
+});
+
+describe("Recruiting opt-in, directory filtering, and Inbox presentation", () => {
+  it("loads recruiting opt-in off by default, toggles on/off with expected actor, and evicts on sign-out", async () => {
+    let activeSession: { readonly githubId: string; readonly githubLogin: string; readonly admin: boolean } | null = {
+      githubId: "7",
+      githubLogin: "octo",
+      admin: false,
+    };
+    let holdPostSignOut = false;
+    const expectedActors: Array<string | null> = [];
+    let state = {
+      optedIn: false,
+      disclosure: "Turning this on lists your public GitHub login, languages, and projects in the recruiting directory and lets signed-in employers send introduction requests to your Slop Inbox. Slop never shares your email address and sends no recruiting emails.",
+      languages: [] as ReadonlyArray<string>,
+      projects: [] as ReadonlyArray<string>,
+      note: "",
+      updatedAt: null as string | null,
+    };
+
+    const fetcher: typeof globalThis.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      const url = new URL(request.url, "https://slop.cash");
+      if (url.pathname === "/api/v1/project-session") return jsonResponse(200, { session: activeSession });
+      if (url.pathname === "/api/v1/points/signout" && request.method === "POST") {
+        activeSession = null;
+        holdPostSignOut = true;
+        return jsonResponse(200, { signedOut: true });
+      }
+      if (url.pathname === "/api/v1/recruiting/opt-in" && request.method === "GET") {
+        expectedActors.push(request.headers.get("x-slop-expected-github-id"));
+        if (holdPostSignOut) return new Promise<Response>(() => undefined);
+        return jsonResponse(200, state);
+      }
+      if (url.pathname === "/api/v1/recruiting/opt-in" && request.method === "POST") {
+        expectedActors.push(request.headers.get("x-slop-expected-github-id"));
+        const body = (await request.json()) as { optedIn: boolean; languages?: string[]; projects?: string[]; note?: string };
+        state = {
+          ...state,
+          optedIn: body.optedIn,
+          languages: body.languages ?? state.languages,
+          projects: body.projects ?? state.projects,
+          note: body.note ?? state.note,
+          updatedAt: body.optedIn ? "2026-12-06T01:00:00.000Z" : "2026-12-06T02:00:00.000Z",
+        };
+        return jsonResponse(200, state);
+      }
+      return jsonResponse(404, { error: "not_found" });
+    };
+
+    const runtime = makeRuntime(accountRoute, fetcher);
+    await runtime.runPromise(Effect.flatMap(BrowserSession, (session) => session.observe("load")));
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    opened.push({ root, runtime });
+
+    await act(() => Promise.resolve(root.render(<RecruitingOptIn key="same" runtime={runtime} githubId="7" />)));
+    await flush();
+    expect(host.textContent).toContain("Status: off");
+    expect(host.textContent).toContain("never shares your email address");
+    expect(host.querySelector('a[href="/recruiting"]')).not.toBeNull();
+
+    const optInButton = [...host.querySelectorAll("button")].find((btn) => btn.textContent?.includes("Opt in to recruiting"));
+    expect(optInButton).toBeDefined();
+    await act(() => Promise.resolve(optInButton?.click()));
+    await flush();
+    expect(host.textContent).toContain("Status: opted in");
+
+    const turnOffButton = [...host.querySelectorAll("button")].find((btn) => btn.textContent?.includes("Turn off"));
+    expect(turnOffButton).toBeDefined();
+    await act(() => Promise.resolve(turnOffButton?.click()));
+    await flush();
+    expect(host.textContent).toContain("Status: off");
+    expect(expectedActors).toEqual(["7", "7", "7"]);
+
+    await act(() => runtime.runPromise(Effect.flatMap(BrowserSession, (session) => session.signOut())));
+    await flush();
+    expect(host.textContent).not.toContain("Status: off");
+    expect(host.querySelector('[aria-label="Loading recruiting settings"]')).not.toBeNull();
+  });
+
+  it("filters the recruiting directory via query parameters, preserves filter selects on zero matches, and renders recruiting Inbox notices cleanly", async () => {
+    const requestedUrls: string[] = [];
+    const allMembers = [
+      {
+        githubId: "42",
+        login: "alice-dev",
+        languages: ["TypeScript", "Rust"],
+        projects: ["slop"],
+        note: "Compiler systems",
+        optedInAt: "2026-12-05T00:00:00.000Z",
+      },
+      {
+        githubId: "43",
+        login: "bob-dev",
+        languages: ["Go"],
+        projects: ["other"],
+        note: "Backend Go",
+        optedInAt: "2026-12-05T00:00:00.000Z",
+      },
+    ];
+
+    const fetcher: typeof globalThis.fetch = (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), "https://slop.cash");
+      if (url.pathname === "/api/v1/project-session") return Promise.resolve(jsonResponse(200, { session: null }));
+      if (url.pathname === "/api/v1/recruiting/directory") {
+        requestedUrls.push(`${url.pathname}${url.search}`);
+        const lang = url.searchParams.get("language")?.toLowerCase() ?? "";
+        const proj = url.searchParams.get("project")?.toLowerCase() ?? "";
+        const members = allMembers.filter(
+          (m) => (lang === "" || m.languages.some((l) => l.toLowerCase() === lang)) && (proj === "" || m.projects.some((p) => p.toLowerCase() === proj)),
+        );
+        return Promise.resolve(jsonResponse(200, { members, languages: ["Go", "Rust", "TypeScript"], projects: ["other", "slop"] }));
+      }
+      return Promise.resolve(jsonResponse(404, { error: "not_found" }));
+    };
+
+    history.replaceState(null, "", "/recruiting?language=go&project=SLOP");
+    const runtime = makeRuntime(unknownRoute, fetcher);
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    opened.push({ root, runtime });
+
+    await act(() => Promise.resolve(root.render(<RecruitingDirectoryPage runtime={runtime} />)));
+    await flush();
+    expect(requestedUrls).toContain("/api/v1/recruiting/directory?language=go&project=SLOP");
+    expect(host.textContent).toContain("No opted-in contributors match the selected filters.");
+    const langSelect = host.querySelector<HTMLSelectElement>("#recruiting-filter-language");
+    const projSelect = host.querySelector<HTMLSelectElement>("#recruiting-filter-project");
+    expect(langSelect?.value).toBe("Go");
+    expect(projSelect?.value).toBe("slop");
+
+    history.replaceState(null, "", "/recruiting");
+    const noticeHost = document.body.appendChild(document.createElement("div"));
+    const noticeRoot = createRoot(noticeHost);
+    opened.push({ root: noticeRoot, runtime });
+    await act(() =>
+      Promise.resolve(
+        noticeRoot.render(
+          <ol>
+            <InboxItem
+              notice={{
+                eventKey: "recruiting-intro:intro-1",
+                kind: "project_revision",
+                subject: "Acme",
+                detail: "Recruiting introduction from @acme-hiring at Acme for Staff Engineer: Loved your Rust work.",
+                actionPath: "/account#recruiting",
+                sourceAt: "2026-12-06T12:00:00.000Z",
+                createdAt: "2026-12-06T12:00:00.000Z",
+                readAt: null,
+              }}
+              onMark={() => undefined}
+              onAcknowledge={() => undefined}
+            />
+          </ol>,
+        ),
+      ),
+    );
+    expect(noticeHost.textContent).toContain("Recruiting introduction from Acme");
+    expect(noticeHost.textContent).not.toContain("settings changed");
+    expect(noticeHost.querySelector('a[href="/account#recruiting"]')?.getAttribute("aria-label")).toContain("Manage recruiting settings");
   });
 });
 

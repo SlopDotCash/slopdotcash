@@ -101,7 +101,7 @@ export function readCompact(bytes: Uint8Array, at: number): CompactRead {
     if (at + i >= bytes.length) return { error: 1, value: 0, next: at };
     const byte = bytes[at + i];
     value += (byte % 128) * factor;
-    if (byte < 128) return { error: 0, value, next: at + i + 1 };
+    if (byte < 128) return (i > 0 && byte === 0) || value > 65535 ? { error: 2, value: 0, next: at } : { error: 0, value, next: at + i + 1 };
     factor *= 128;
     i += 1;
   }

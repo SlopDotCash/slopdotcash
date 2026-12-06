@@ -1,4 +1,4 @@
-// spec/frontend/projections.md, "Story: Let anyone fund a project from its public page and see who funded"; spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"
+// spec/frontend/projections.md, "Story: Let anyone fund a project from its public page and see who funded"; spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"; spec/settlement/usdInvoices.md, "Public attribution lists only VaultFunded invoices and omits all secret payment references"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 import { Button, DataState, ExternalLink, ListItem, NetworkMark, Skeleton, TokenAmount } from "@repo/ui";
 import { ExternalLink as LinkOut } from "lucide-react";
@@ -32,12 +32,32 @@ function Depositor({ address }: { address: string }) {
   );
 }
 
+function safeHttpsHref(raw: string | null | undefined): string | undefined {
+  if (!raw || !raw.startsWith("https://")) return undefined;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" && parsed.username === "" && parsed.password === "" && parsed.hostname.length > 0 ? raw : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function FunderRow({ deposit }: { deposit: Deposit }) {
   const href = transactionUrl(deposit.network, deposit.transactionId);
+  const attribution = deposit.invoiceAttribution;
+  const funderHref = safeHttpsHref(attribution?.funderUrl);
   return (
     <ListItem
       title={
-        deposit.githubLogin ? (
+        attribution ? (
+          funderHref ? (
+            <ExternalLink href={funderHref} className={linkClass}>
+              {attribution.funderName}
+            </ExternalLink>
+          ) : (
+            <span className="font-bold text-foreground">{attribution.funderName}</span>
+          )
+        ) : deposit.githubLogin ? (
           <a href={`/contributors/${encodeURIComponent(deposit.githubLogin)}`} className={linkClass}>
             {deposit.githubLogin}
           </a>
@@ -46,10 +66,17 @@ function FunderRow({ deposit }: { deposit: Deposit }) {
         )
       }
       detail={
-        <span className="flex items-center gap-1">
+        <span className="flex flex-wrap items-center gap-1">
           <NetworkMark network={CHAIN_NAMES[deposit.chain]} showName={false} size="sm" />
           {formatDate(deposit.depositedAt)}
-          {deposit.githubLogin ? (
+          {attribution ? (
+            <>
+              {" · "}
+              <span>USD invoice {attribution.invoiceNumber}</span>
+              {" · "}
+              <Depositor address={deposit.depositor} />
+            </>
+          ) : deposit.githubLogin ? (
             <>
               {" · "}
               <Depositor address={deposit.depositor} />

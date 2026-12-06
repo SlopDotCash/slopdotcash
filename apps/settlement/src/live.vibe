@@ -25,6 +25,7 @@ import { PayeeAudienceLive } from "./payments/audience.vibe"
 import { BindingAttemptsLive } from "./payments/bindingAttempts.vibe"
 import { gatedMethods, publicRoutes } from "./public/routes.vibe"
 import { referralRoutes } from "./referrals/routes.vibe"
+import { reviewFundOperatorApi } from "./reviewFund/client.vibe"
 import { reviewFundRoutes } from "./reviewFund/routes.vibe"
 import { ReleaseHeld, ReleaseUnavailable, ReserveReleases, reserveReleaseRoutes } from "./reserveRelease/routes.vibe"
 import { SecurityProgramFundsLive } from "./securityScope/programFunds.vibe"
@@ -73,7 +74,7 @@ export { sweepSavedVaultCreations } from "./owner/savedCreations.vibe"
 export { type RecoveryBindings, bindingRecovery } from "./operator/reconcileBinding.vibe"
 export { PaymentRpc, paymentRpc, reviewedGenesis } from "./vault/rpc.vibe"
 
-const writesAndPrivateReads: ReadonlyArray<AnyRoute> = [...ownerApi, ...monthlyCommitmentApi, ...monthlyApi, ...vaultSetupApi.filter((route) => route !== projectVaultSolanaFunding), ...reserveReleaseApi, ...identityHoldApi, ...usdInvoiceApi.filter((route) => route !== publicProjectInvoiceAttributionsRoute)]
+const writesAndPrivateReads: ReadonlyArray<AnyRoute> = [...ownerApi, ...monthlyCommitmentApi, ...monthlyApi, ...vaultSetupApi.filter((route) => route !== projectVaultSolanaFunding), ...reserveReleaseApi, ...identityHoldApi, ...usdInvoiceApi.filter((route) => route !== publicProjectInvoiceAttributionsRoute), ...reviewFundOperatorApi]
 
 export const otherMethodRoutes = [...new Set(writesAndPrivateReads.map((route) => route.path))]
   .map((path) => writesAndPrivateReads.filter((route) => route.path === path))

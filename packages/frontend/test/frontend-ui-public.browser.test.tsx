@@ -200,13 +200,62 @@ describe("Open every product route at its existing address", () => {
       ["/cycles", "Payment cycles"],
       ["/points", "Contributors"],
       ["/login", "Log in"],
+      ["/sloperator", "Sloperator for macOS"],
     ];
     for (const [path, title] of pages) {
       await opened(path, title);
       await accessible();
+      if (path === "/sloperator") {
+        await shown(named("link", "Download for macOS")).toMatchObject({
+          visible: true,
+          href: "https://github.com/SlopDotCash/sloperator/releases/latest/download/Sloperator.dmg",
+        });
+        await shown(named("link", "Sloperator")).toMatchObject({ visible: true, href: "/sloperator" });
+      }
     }
     expect((await site.open("/")).status).toBe(200);
     await shown(contributorHeading).toMatchObject({ visible: true });
+    await accessible();
+  });
+
+  // spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"
+  it("proving ground publishes opted-in projects, repositories, sample sizes and review-fund payment terms", async () => {
+    await list(pool("pg-alpha", 1491, "50000000", "$50", {
+      slopbot: { evaluationRuns: true },
+      repositories: [`${steward.login}/pg-alpha`, `${steward.login}/pg-alpha-sdk`],
+    }));
+    await list(pool("pg-beta", 1492, "50000000", "$50", { slopbot: { evaluationRuns: false } }));
+    const now = new Date().toISOString();
+    await site.sql(
+      "INSERT INTO review_funds(id,project_id,sponsor_name,network,chain,vault,asset_address,asset_decimals,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+      "rf-pilot",
+      "pg-alpha",
+      "Eval Lab",
+      "base-mainnet",
+      "base",
+      "0x1111111111111111111111111111111111111111",
+      "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      6,
+      String(steward.id),
+      now,
+    );
+    await site.sql(
+      "INSERT INTO review_fund_terms(fund_id,sequence,fee_per_decision_base,maintainer_cap_base,monthly_budget_base,effective_from_period,actor_id,created_at) VALUES(?,?,?,?,?,?,?,?)",
+      "rf-pilot",
+      1,
+      "25000000",
+      "500000000",
+      "2000000000",
+      "2026-12",
+      String(steward.id),
+      now,
+    );
+    await opened("/proving-ground", "Proving ground");
+    await shown(named("link", "Project pg-alpha")).toMatchObject({ visible: true, href: "/projects/pg-alpha" });
+    expect((await site.read(named("link", "Project pg-beta"))).count).toBe(0);
+    await shown({ text: `${steward.login}/pg-alpha, ${steward.login}/pg-alpha-sdk` }).toMatchObject({ visible: true });
+    await shown({ text: "25 USDC/decision" }).toMatchObject({ visible: true });
+    await shown({ text: "Eval Lab" }).toMatchObject({ visible: true });
     await accessible();
   });
 

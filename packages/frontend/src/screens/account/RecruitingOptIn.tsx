@@ -1,7 +1,7 @@
-// spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in on account settings"; spec/backend/recruitingOptIn.md, "Recruiting opt-in starts off by default and never exposes a member's email"
+// spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in on account settings"; spec/backend/recruitingOptIn.md, "Recruiting opt-in starts off by default and never exposes a member's email"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
 import { Alert, Button, Field, Input, Skeleton } from "@repo/ui";
 import { type FormEvent, useState } from "react";
-import { retryOnce, useAction, useOnce } from "../../app/hooks.ts";
+import { retryOnce, useAction, usePrivateOnce } from "../../app/hooks.ts";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import { type RecruitingOptInState, readRecruitingOptIn, saveRecruitingOptIn } from "./recruitingApi.vibe";
 
@@ -36,7 +36,10 @@ function RecruitingForm({
 
   return (
     <form className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4" onSubmit={submit}>
-      <p className="text-sm text-muted-foreground">{state.disclosure}</p>
+      <p className="text-sm text-muted-foreground">
+        {state.disclosure}{" "}
+        <a href="/recruiting" className="text-primary underline underline-offset-4">View recruiting directory</a>
+      </p>
       <p className="text-sm font-medium text-foreground">{state.optedIn ? "Status: opted in" : "Status: off"}</p>
       <Field label="Languages" className="w-full max-w-md">
         <Input value={languages} placeholder="TypeScript, Rust" onChange={(event) => setLanguages(event.target.value)} />
@@ -71,8 +74,8 @@ function RecruitingForm({
 
 export function RecruitingOptIn({ runtime, githubId }: { runtime: PageRuntime; githubId: string }) {
   const key = `recruiting-opt-in:${githubId}`;
-  const read = useOnce(runtime, key, () => readRecruitingOptIn());
-  const [saved, setSaved] = useState<RecruitingOptInState | undefined>(undefined);
+  const read = usePrivateOnce(runtime, key, () => readRecruitingOptIn(githubId));
+  const [saved, setSaved] = useState<{ readonly forRead: RecruitingOptInState; readonly value: RecruitingOptInState } | undefined>(undefined);
   const { busy, error, notice, setNotice, act } = useAction(runtime);
 
   if (read.status === "running") return <Skeleton shape="lines" count={3} label="Loading recruiting settings" />;
@@ -83,7 +86,7 @@ export function RecruitingOptIn({ runtime, githubId }: { runtime: PageRuntime; g
       </Alert>
     );
   }
-  const current = saved ?? read.value;
+  const current = saved !== undefined && saved.forRead === read.value ? saved.value : read.value;
   return (
     <RecruitingForm
       key={current.updatedAt ?? "initial"}
@@ -92,8 +95,8 @@ export function RecruitingOptIn({ runtime, githubId }: { runtime: PageRuntime; g
       error={error}
       notice={notice}
       onSave={(next) =>
-        act(saveRecruitingOptIn(next), (updated) => {
-          setSaved(updated);
+        act(saveRecruitingOptIn(next, githubId), (updated) => {
+          setSaved({ forRead: read.value, value: updated });
           setNotice(updated.optedIn ? "Recruiting opt-in saved." : "Recruiting opt-in turned off.");
         })
       }
