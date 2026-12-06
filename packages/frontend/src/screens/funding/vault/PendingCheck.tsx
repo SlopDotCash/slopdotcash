@@ -19,6 +19,8 @@ export type PendingCheckProps = {
   canCheck: boolean;
   /** A wallet or chain request is running. */
   busy?: boolean;
+  referenceLabel?: string;
+  checkLabel?: string;
   /** Reads the chain for the saved request. */
   onCheck: () => void;
   /** Saves the hash the owner found in wallet activity, then checks it; offered while no hash is saved. */
@@ -28,9 +30,9 @@ export type PendingCheckProps = {
 };
 
 /** A saved wallet request that must be verified before another is sent, with its recovery controls. */
-export function PendingCheck({ action, status, amount, hash, explorerUrl, solana = false, canCheck, busy = false, onCheck, onEnterHash, onConfirmUnsent }: PendingCheckProps) {
+export function PendingCheck({ action, status, amount, hash, explorerUrl, solana = false, canCheck, busy = false, referenceLabel, checkLabel = "Check transaction", onCheck, onEnterHash, onConfirmUnsent }: PendingCheckProps) {
   const [candidate, setCandidate] = useState("");
-  const label = solana ? "Transaction signature" : "Transaction hash";
+  const label = referenceLabel ?? (solana ? "Transaction signature" : "Transaction hash");
   return (
     <TransactionStatus
       presentation={status === undefined ? { tone: "Notice", icon: "Clock", label: `${action} awaiting verification. Do not send it again.` } : { tone: "Notice", icon: "Spinner", label: status }}
@@ -53,12 +55,12 @@ export function PendingCheck({ action, status, amount, hash, explorerUrl, solana
                 <Input value={candidate} disabled={busy} autoComplete="off" spellCheck={false} onChange={(event) => setCandidate(event.target.value)} />
               </Field>
               <Button type="submit" variant="secondary" disabled={!canCheck || candidate.trim() === ""} loading={busy}>
-                Check transaction
+                {checkLabel}
               </Button>
             </form>
           ) : (
             <Button variant="secondary" disabled={!canCheck} loading={busy} onClick={onCheck}>
-              Check transaction
+              {checkLabel}
             </Button>
           )}
           {onConfirmUnsent && candidate.trim() === "" ? (

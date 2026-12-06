@@ -12170,7 +12170,7 @@
     },
     {
       "path": "spec/frontend/ownerMonthly.md",
-      "sha256": "4d771ae5eef321a8227a2abb771076bad7b1ba370d866c9bef32b929652986c3",
+      "sha256": "cc4db7eaa6ddc833785cd9966b92ee54ea9ea11cd3cd3c28ac49e0f6b6d4714d",
       "module": "frontend__ownerMonthly",
       "stories": [
         {
@@ -12183,7 +12183,7 @@
         },
         {
           "heading": "Story: Read the private bounty vault's funds under current authority",
-          "line": 237
+          "line": 288
         }
       ],
       "rules": [
@@ -12278,8 +12278,25 @@
           ]
         },
         {
+          "heading": "Story: Sign the owner's monthly transactions from a saved attempt / An October award batch preserves every reviewed source and requires an exact finalized receipt",
+          "line": 237,
+          "definitions": [
+            "AwardReservation",
+            "AwardReservationScope",
+            "AwardReservationCall",
+            "AwardReservationPlan",
+            "AwardReservationReceipt",
+            "octoberBaseAwardScope",
+            "uniqueAwardReservations",
+            "awardReservationsMatch",
+            "reviewedAwardCalls",
+            "ownerAwardBatchMatches",
+            "ownerAwardBatchFinalized"
+          ]
+        },
+        {
           "heading": "Story: Read the private bounty vault's funds under current authority / The funds view is loading, error or ready for the current owner only",
-          "line": 239,
+          "line": 290,
           "definitions": [
             "canOpenFunds",
             "openFunds",
@@ -12291,7 +12308,7 @@
         },
         {
           "heading": "Story: Read the private bounty vault's funds under current authority / Rules",
-          "line": 261,
+          "line": 312,
           "definitions": [
             "flowSaved",
             "alwaysAttemptsSaved",
@@ -31247,7 +31264,7 @@
     },
     {
       "path": "spec/settlement/octoberImport.md",
-      "sha256": "bbd067b31fedb6cf769005f88bd7750192daba37a5d4deaf30abdc279598d8d5",
+      "sha256": "0310e4af93206b30378f66b429072dec66fa2006f6132e7b150390c594dfe825",
       "module": "settlement__octoberImport",
       "stories": [
         {
@@ -31281,7 +31298,7 @@
         },
         {
           "heading": "Story: Write each reviewed October proposal once / An apply run writes only under the reviewed digest, current main and the production lock",
-          "line": 76,
+          "line": 79,
           "definitions": [
             "entryFor",
             "eligibleNow",
@@ -31299,7 +31316,7 @@
         },
         {
           "heading": "Story: Write each reviewed October proposal once / A proposal already written is never added to or replaced",
-          "line": 119,
+          "line": 122,
           "definitions": [
             "canMonthlyPropose",
             "monthlyPropose",
@@ -31314,7 +31331,7 @@
         },
         {
           "heading": "Story: Write each reviewed October proposal once / Imports, kept workflow proposals, withheld recipients and replays are reachable",
-          "line": 150,
+          "line": 153,
           "definitions": [
             "sometimesImported",
             "sometimesWorkflowProposalKept",
@@ -31343,13 +31360,13 @@
         },
         {
           "target": "./payoutExclusions.md",
-          "line": 82
+          "line": 85
         }
       ]
     },
     {
       "path": "spec/settlement/ownerTransactions.md",
-      "sha256": "5e4bfbc10147f92841b5fb944f3de42de4ea7ef452aa0f415339601b2243fd02",
+      "sha256": "b10f90a59f87d4369f56aebc4540ad54b43ac6eedcb5c33b7f2b5234121dcbeb",
       "module": "settlement__ownerTransactions",
       "stories": [
         {
@@ -31376,8 +31393,15 @@
           ]
         },
         {
-          "heading": "Story: Review, sign elsewhere, and check exactly once / The pending request is saved before the wallet call and recovered without resubmission",
+          "heading": "Story: Review, sign elsewhere, and check exactly once / Only the current Slop owner receives the complete funded October Base group",
           "line": 84,
+          "definitions": [
+            "octoberBaseGroupEligible"
+          ]
+        },
+        {
+          "heading": "Story: Review, sign elsewhere, and check exactly once / The pending request is saved before the wallet call and recovered without resubmission",
+          "line": 103,
           "definitions": [
             "allowedPrefix",
             "canSavePending",
@@ -31389,7 +31413,7 @@
         },
         {
           "heading": "Story: Review, sign elsewhere, and check exactly once / Only the exact finalized submitted transaction completes the request",
-          "line": 107,
+          "line": 126,
           "definitions": [
             "canCheckResult",
             "checkResult",
@@ -31405,7 +31429,7 @@
         },
         {
           "heading": "Story: Review, sign elsewhere, and check exactly once / Simulation samples",
-          "line": 134,
+          "line": 153,
           "definitions": [
             "kindValues",
             "factsSample",
@@ -31428,7 +31452,7 @@
         },
         {
           "target": "../frontend/monthLock.md",
-          "line": 93
+          "line": 112
         }
       ]
     },

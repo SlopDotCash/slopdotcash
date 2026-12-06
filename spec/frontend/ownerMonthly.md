@@ -234,6 +234,57 @@ pure def check(v: OwnerMonthly, target: Target, result: ChainResult, by: int): O
   else v
 ```
 
+### An October award batch preserves every reviewed source and requires an exact finalized receipt
+
+A Slop October Base batch uses only funded awards from the frozen month.
+Before prompting, the connected owner confirms a fixed, ordered group.
+The review binds the current project revision and manifest, frozen snapshot,
+registered vault, asset, owner wallet and network. The wallet action is
+prepared from the authenticated frozen actor census and its complete
+per-actor funded plans. The browser checks each amount and exact 2% fee,
+then independently rebuilds the deterministic award ID and zero-value
+call data. The calls preserve the reviewed actor, source, gross and fee.
+No actor, award ID or source occurs twice. A contributor with no payout
+wallet still receives the full reservation. A wallet that
+already supports atomic calls may review the group. Its capacity determines
+whether the group fits in one request.
+
+Keep the saved commitment pending until the canonical finalized receipt
+evidence for that request confirms the entire ordered group. A partial or
+different event list remains unresolved. Separate per-award reservation
+continues to use the same award identity evidence.
+
+```quint
+type AwardReservation = { id: str, actor: str, source: str, gross: str, fee: str }
+type AwardReservationScope = { project: str, cycle: str, network: str, vault: str, asset: str, owner: str,
+  chainId: int, revision: int, manifest: str, snapshot: str }
+type AwardReservationCall = { vault: str, value: str, award: AwardReservation }
+type AwardReservationPlan = { scope: AwardReservationScope, awards: List[AwardReservation] }
+type AwardReservationReceipt = { scope: AwardReservationScope, requestMatches: bool, atomic: bool, canonical: bool,
+  finalized: bool, succeeded: bool, awards: List[AwardReservation] }
+pure def octoberBaseAwardScope(scope: AwardReservationScope): bool =
+  scope.project == "slopdotcash" and scope.cycle == "2026-10" and scope.network == "base-mainnet" and scope.chainId == 8453
+    and scope.vault != "" and scope.asset != "" and scope.owner != "" and scope.revision > 0 and scope.manifest != "" and scope.snapshot != ""
+pure def uniqueAwardReservations(awards: List[AwardReservation]): bool =
+  awards.length() > 0
+    and awards.foldl(true, (valid, row) => valid and row.actor != "" and row.actor != "0" and row.id != "" and row.source != ""
+      and row.gross != "" and row.gross != "0" and row.fee != "")
+    and awards.foldl(Set(), (ids, row) => ids.union(Set(row.id))).size() == awards.length()
+    and awards.foldl(Set(), (actors, row) => actors.union(Set(row.actor))).size() == awards.length()
+    and awards.foldl(Set(), (sources, row) => sources.union(Set(row.source))).size() == awards.length()
+pure def awardReservationsMatch(expected: List[AwardReservation], observed: List[AwardReservation]): bool =
+  uniqueAwardReservations(expected) and observed == expected
+pure def reviewedAwardCalls(plan: AwardReservationPlan): List[AwardReservationCall] =
+  plan.awards.listMap(row => { vault: plan.scope.vault, value: "0x0", award: row })
+pure def ownerAwardBatchMatches(plan: AwardReservationPlan, latestScope: AwardReservationScope,
+  calls: List[AwardReservationCall], ownerApproved: bool, atomicSupported: bool): bool =
+  octoberBaseAwardScope(plan.scope) and plan.scope == latestScope and ownerApproved and atomicSupported
+    and uniqueAwardReservations(plan.awards) and calls == reviewedAwardCalls(plan)
+pure def ownerAwardBatchFinalized(plan: AwardReservationPlan, receipt: AwardReservationReceipt): bool =
+  octoberBaseAwardScope(plan.scope) and receipt.scope == plan.scope and receipt.requestMatches and receipt.atomic and receipt.canonical
+    and receipt.finalized and receipt.succeeded and awardReservationsMatch(plan.awards, receipt.awards)
+```
+
 ## Story: Read the private bounty vault's funds under current authority
 
 ### The funds view is loading, error or ready for the current owner only

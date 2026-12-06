@@ -1,12 +1,16 @@
 // spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"; spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"
+import { isBlockhash } from "@repo/platform/chain/solana";
 import { Result, Schema } from "effect";
 
 const address = Schema.String.check(Schema.isPattern(/^0x[0-9a-f]{40}$/u));
 const data = Schema.String.check(Schema.isPattern(/^0x(?:[0-9a-f]{2})*$/u));
 const quantity = Schema.String.check(Schema.isPattern(/^0x(?:0|[1-9a-f][0-9a-f]*)$/u));
 const hash = Schema.String.check(Schema.isPattern(/^(?:0x[0-9a-f]{64})?$/u));
+const awardDigest = Schema.String.check(Schema.isPattern(/^0x[0-9a-f]{64}$/u));
+const snapshotDigest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u));
 const units = Schema.String.check(Schema.isPattern(/^[1-9][0-9]{0,19}$/u));
-const blockhash = Schema.String.check(Schema.isPattern(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/u));
+const awardAmount = Schema.String.check(Schema.isPattern(/^[1-9][0-9]{0,38}$/u));
+const blockhash = Schema.String.check(Schema.isPattern(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/u)).check(Schema.makeFilter((text: string) => isBlockhash(text), { expected: "a base58 32-byte blockhash" }));
 
 export const PlannedCall = Schema.Struct({ to: address, data, value: quantity });
 
@@ -21,6 +25,28 @@ export const EvmBatchPlan = Schema.Struct({
   calls: Schema.Array(PlannedCall).check(Schema.isMinLength(1), Schema.isMaxLength(3)),
   reference: Schema.String.check(Schema.isMaxLength(4096)),
   transaction: hash,
+});
+
+// spec/frontend/ownerMonthly.md, "An October award batch preserves every reviewed source and requires an exact finalized receipt"
+export const maxAwardBatchSize = 75;
+export const EvmAwardBatchPlan = Schema.Struct({
+  kind: Schema.Literal("evmAwardBatch"),
+  scope: Schema.Struct({
+    project: Schema.Literal("slopdotcash"),
+    cycle: Schema.Literal("2026-10"),
+    network: Schema.Literal("base-mainnet"),
+    chainId: Schema.Literal(8453),
+    owner: address,
+    vault: address,
+    asset: address,
+    revision: Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0)),
+    manifest: snapshotDigest,
+    snapshot: snapshotDigest,
+  }),
+  awards: Schema.Array(Schema.Struct({ id: awardDigest, actor: units, source: awardDigest, gross: awardAmount, fee: awardAmount }))
+    .check(Schema.isMinLength(1), Schema.isMaxLength(maxAwardBatchSize)),
+  calls: Schema.Array(PlannedCall).check(Schema.isMinLength(1), Schema.isMaxLength(maxAwardBatchSize)),
+  prePromptBlock: units,
 });
 
 export const SolanaFundingPlan = Schema.Struct({ kind: Schema.Literal("solanaFunding"), operation: Schema.Literals(["deposit", "withdraw"]), gross: units, blockhash });
@@ -56,12 +82,13 @@ export const VaultCreationPlan = Schema.Struct({
   capDisplay: Schema.String,
 });
 
-export const OwnerPlan = Schema.Union([EvmCallPlan, EvmDepositPlan, EvmBatchPlan, SolanaFundingPlan, SolanaCommitmentPlan, EvmReleasePlan, EvmSettingPlan, SolanaSettingPlan, VaultCreationPlan]);
+export const OwnerPlan = Schema.Union([EvmCallPlan, EvmDepositPlan, EvmBatchPlan, EvmAwardBatchPlan, SolanaFundingPlan, SolanaCommitmentPlan, EvmReleasePlan, EvmSettingPlan, SolanaSettingPlan, VaultCreationPlan]);
 
 export type PlannedCall = typeof PlannedCall.Type;
 export type EvmCallPlan = typeof EvmCallPlan.Type;
 export type EvmDepositPlan = typeof EvmDepositPlan.Type;
 export type EvmBatchPlan = typeof EvmBatchPlan.Type;
+export type EvmAwardBatchPlan = typeof EvmAwardBatchPlan.Type;
 export type SolanaFundingPlan = typeof SolanaFundingPlan.Type;
 export type SolanaCommitmentPlan = typeof SolanaCommitmentPlan.Type;
 export type EvmReleasePlan = typeof EvmReleasePlan.Type;

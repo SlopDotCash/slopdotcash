@@ -1,5 +1,5 @@
 // spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"; spec/frontend/ownerVault.md, "A timer asks only for a wallet-returned hash the owner is not editing"; spec/frontend/provisionalVault.md, "Reviewed identity and current chain evidence govern the form"; spec/frontend/provisionalVault.md, "Registration polling leaves an open wallet prompt and last verified form alone on unavailable reads"; spec/frontend/provisionalVault.md, "Only the owner opens the provisional token deposit prompt, after storage saves its attempt"; spec/frontend/provisionalVault.md, "Included deposits are received pending finality only when there is an exact deposit event"; spec/frontend/ownerMonthly.md, "The funds view is loading, error or ready for the current owner only"; spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"; spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"
-import { SYSTEM_PROGRAM, address } from "@repo/platform/chain/solana"
+import { SYSTEM_PROGRAM, address, isSignature } from "@repo/platform/chain/solana"
 import { creationOf } from "@repo/settlement/chain/evm/creation"
 import { createVaultCalldata } from "@repo/settlement/chain/evm/factories"
 import { digest, u64 } from "@repo/settlement/chain/solana/bytes"
@@ -213,7 +213,7 @@ function sameWallet(network: string, left: string, right: string): boolean {
 
 export function creationIdValid(network: string, value: string): boolean {
   const family = familyOfNetwork(network)
-  return family === "evm" ? /^0x[0-9a-fA-F]{64}$/u.test(value) : family === "solana" && /^[1-9A-HJ-NP-Za-km-z]{86,88}$/u.test(value)
+  return family === "evm" ? /^0x[0-9a-fA-F]{64}$/u.test(value) : family === "solana" && isSignature(value)
 }
 
 export function ownerClaims(options: SetupOptions, network: string): ReadonlyArray<AccountWallet> {
