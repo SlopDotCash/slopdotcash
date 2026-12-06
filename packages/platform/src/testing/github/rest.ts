@@ -1382,8 +1382,15 @@ export function raw(world: GitHubWorld, url: URL): Response {
   const [, owner = "", name = "", ref = "", ...rest] = url.pathname.split("/").map(decodeURIComponent);
   const repo = world.findRepo(`${owner}/${name}`);
   const sha = repo === undefined || repo.private ? undefined : resolveRef(repo, ref);
-  const bytes = sha === undefined ? undefined : repo?.commits.get(sha)?.files.get(rest.join("/"));
-  return bytes === undefined
-    ? new Response("404: Not Found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } })
-    : new Response(Buffer.from(bytes), { headers: { "content-type": "text/plain; charset=utf-8" } });
+  const filePath = rest.join("/");
+  const commit = sha === undefined ? undefined : repo?.commits.get(sha);
+  const bytes = commit?.files.get(filePath);
+  if (bytes !== undefined) {
+    return new Response(Buffer.from(bytes), { headers: { "content-type": "text/plain; charset=utf-8" } });
+  }
+  const symlinkTarget = commit?.symlinks.get(filePath);
+  if (symlinkTarget !== undefined) {
+    return new Response(symlinkTarget, { headers: { "content-type": "text/plain; charset=utf-8" } });
+  }
+  return new Response("404: Not Found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
 }

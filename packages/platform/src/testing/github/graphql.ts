@@ -726,6 +726,8 @@ const types: Record<string, ObjectType> = {
       conclusion: scalar("CheckConclusionState", ({ runs }) => {
         if (!runs.every((run) => run.status === "completed")) return null;
         if (runs.some((run) => run.conclusion === "failure")) return "FAILURE";
+        if (runs.some((run) => run.conclusion === "timed_out")) return "TIMED_OUT";
+        if (runs.some((run) => run.conclusion === "action_required")) return "ACTION_REQUIRED";
         if (runs.some((run) => run.conclusion === "cancelled")) return "CANCELLED";
         return "SUCCESS";
       }),

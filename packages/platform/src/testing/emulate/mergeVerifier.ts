@@ -4,10 +4,11 @@ import { gzipSync } from "node:zlib";
 import { Response as WorkerResponse } from "miniflare";
 import type { ExtraWorker, Handler } from "../../testing.ts";
 import { changes } from "../github/diff.ts";
-import { type GitHubWorld, blobSha } from "../github/world.ts";
+import { type Commit, type GitHubWorld, blobSha, findMergeBase, treeSha } from "../github/world.ts";
 
 const MERGE_GIT_VERSION = "git version 2.56.0";
 const zeroTree = "0".repeat(40);
+const encoder = new TextEncoder();
 
 interface LocalMergeInput {
   readonly repository: string;
@@ -87,12 +88,72 @@ function fileRequestsSha256(requests: ReadonlyArray<LocalFileRequest>): string {
   );
 }
 
-function treeDigest(files: ReadonlyMap<string, Uint8Array>): string {
-  const entries = [...files.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  const body = Buffer.concat(
-    entries.map(([name, bytes]) => Buffer.concat([Buffer.from(`100644 ${name}\0`), Buffer.from(blobSha(bytes), "hex")])),
-  );
-  return createHash("sha1").update(`tree ${body.length}\0`).update(body).digest("hex");
+interface TreeEntry {
+  readonly mode: "100644" | "120000";
+  readonly bytes: Uint8Array;
+  readonly sha: string;
+}
+
+function entryOf(commit: Commit | undefined, path: string): TreeEntry | undefined {
+  if (commit === undefined) return undefined;
+  const symlink = commit.symlinks.get(path);
+  if (symlink !== undefined) {
+    const bytes = encoder.encode(symlink);
+    return { mode: "120000", bytes, sha: blobSha(bytes) };
+  }
+  const file = commit.files.get(path);
+  if (file !== undefined) {
+    return { mode: "100644", bytes: file, sha: blobSha(file) };
+  }
+  return undefined;
+}
+
+function sameEntry(left: TreeEntry | undefined, right: TreeEntry | undefined): boolean {
+  if (left === undefined && right === undefined) return true;
+  if (left === undefined || right === undefined) return false;
+  return left.mode === right.mode && left.sha === right.sha;
+}
+
+function combinedBytes(files: ReadonlyMap<string, Uint8Array>, symlinks: ReadonlyMap<string, string>): Map<string, Uint8Array> {
+  const combined = new Map<string, Uint8Array>(files);
+  for (const [path, target] of symlinks) combined.set(path, encoder.encode(target));
+  return combined;
+}
+
+function threeWayMerge(base: Commit | undefined, parent0: Commit | undefined, parent1: Commit | undefined) {
+  const allPaths = new Set<string>([
+    ...(base?.files.keys() ?? []),
+    ...(base?.symlinks.keys() ?? []),
+    ...(parent0?.files.keys() ?? []),
+    ...(parent0?.symlinks.keys() ?? []),
+    ...(parent1?.files.keys() ?? []),
+    ...(parent1?.symlinks.keys() ?? []),
+  ]);
+  const autoFiles = new Map<string, Uint8Array>();
+  const autoSymlinks = new Map<string, string>();
+  const conflictPaths = new Set<string>();
+  const decoder = new TextDecoder();
+  const store = (path: string, entry: TreeEntry | undefined) => {
+    if (entry === undefined) return;
+    if (entry.mode === "120000") autoSymlinks.set(path, decoder.decode(entry.bytes));
+    else autoFiles.set(path, entry.bytes);
+  };
+  for (const path of [...allPaths].sort()) {
+    const baseEntry = entryOf(base, path);
+    const p0 = entryOf(parent0, path);
+    const p1 = entryOf(parent1, path);
+    if (sameEntry(p0, p1)) {
+      store(path, p0);
+    } else if (sameEntry(p0, baseEntry)) {
+      store(path, p1);
+    } else if (sameEntry(p1, baseEntry)) {
+      store(path, p0);
+    } else {
+      conflictPaths.add(path);
+      store(path, p1 ?? p0);
+    }
+  }
+  return { autoFiles, autoSymlinks, conflictPaths };
 }
 
 function reconstructOne(world: GitHubWorld, input: LocalMergeInput) {
@@ -103,18 +164,25 @@ function reconstructOne(world: GitHubWorld, input: LocalMergeInput) {
     const parents = commitRef.parents.map((parent) => parent.sha);
     const commit = repo?.commits.get(commitRef.sha);
     const resolvedTree = commit?.tree ?? zeroTree;
-    const parent0Files = repo?.commits.get(parents[0] ?? "")?.files ?? new Map<string, Uint8Array>();
-    const parent1Files = repo?.commits.get(parents[1] ?? "")?.files ?? new Map<string, Uint8Array>();
-    const autoFiles = new Map<string, Uint8Array>(parent0Files);
-    for (const [path, bytes] of parent1Files) autoFiles.set(path, bytes);
+    const parent0Sha = parents[0] ?? "";
+    const parent1Sha = parents[1] ?? "";
+    const parent0 = repo?.commits.get(parent0Sha);
+    const parent1 = repo?.commits.get(parent1Sha);
+    const mergeBase = repo === undefined ? undefined : findMergeBase(repo.commits, parent0Sha, parent1Sha);
+    const { autoFiles, autoSymlinks, conflictPaths } = threeWayMerge(mergeBase, parent0, parent1);
     const actualFiles = commit?.files ?? autoFiles;
-    const diffEntries = changes(autoFiles, actualFiles);
-    const paths = diffEntries.map((entry) => entry.filename);
+    const actualSymlinks = commit?.symlinks ?? autoSymlinks;
+    const autoCombined = combinedBytes(autoFiles, autoSymlinks);
+    const actualCombined = combinedBytes(actualFiles, actualSymlinks);
+    const diffEntries = changes(autoCombined, actualCombined);
+    const modeChangedPaths = [...new Set([...autoSymlinks.keys(), ...actualSymlinks.keys()])]
+      .filter((path) => autoSymlinks.has(path) !== actualSymlinks.has(path));
+    const paths = [...new Set([...diffEntries.map((entry) => entry.filename), ...modeChangedPaths])].sort();
     const patch = diffEntries
       .map((entry) => (entry.patch === undefined ? "" : `--- a/${entry.filename}\n+++ b/${entry.filename}\n${entry.patch}`))
       .filter((chunk) => chunk !== "")
       .join("\n");
-    const automaticTree = paths.length === 0 ? resolvedTree : treeDigest(autoFiles);
+    const automaticTree = paths.length === 0 && conflictPaths.size === 0 ? resolvedTree : treeSha(autoFiles, autoSymlinks);
     resolutions.push({
       kind: "automatic" as const,
       commitSha: commitRef.sha,
@@ -122,7 +190,7 @@ function reconstructOne(world: GitHubWorld, input: LocalMergeInput) {
       gitVersion: MERGE_GIT_VERSION,
       automaticTree,
       resolvedTree,
-      hadConflicts: paths.length > 0,
+      hadConflicts: conflictPaths.size > 0 || paths.length > 0,
       patch,
       patchSha256: sha256Hex(patch),
       paths,
@@ -139,15 +207,17 @@ function recoverFiles(world: GitHubWorld, fileRequests: ReadonlyArray<LocalFileR
   const entries = fileRequests.map((req) => {
     const repo = world.findRepo(req.repository);
     const commit = repo?.commits.get(req.ref);
-    const bytes = commit?.files.get(req.path);
-    const treeSha = commit?.tree ?? zeroTree;
+    const symlinkTarget = commit?.symlinks.get(req.path);
+    const bytes = symlinkTarget !== undefined ? encoder.encode(symlinkTarget) : commit?.files.get(req.path);
+    const mode = symlinkTarget !== undefined ? ("120000" as const) : ("100644" as const);
+    const treeShaValue = commit?.tree ?? zeroTree;
     if (bytes === undefined) {
       return {
         repository: req.repository,
         repositoryNodeId: req.repositoryNodeId,
         ref: req.ref,
         path: req.path,
-        treeSha,
+        treeSha: treeShaValue,
         mode: null,
         blobSha: null,
       };
@@ -166,8 +236,8 @@ function recoverFiles(world: GitHubWorld, fileRequests: ReadonlyArray<LocalFileR
       repositoryNodeId: req.repositoryNodeId,
       ref: req.ref,
       path: req.path,
-      treeSha,
-      mode: "100644" as const,
+      treeSha: treeShaValue,
+      mode,
       blobSha: sha,
     };
   });

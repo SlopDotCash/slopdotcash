@@ -98,10 +98,10 @@ function localSlopbotVars(): Record<string, string> {
     SLOPBOT_WEBHOOK_SECRET: process.env.SLOPBOT_WEBHOOK_SECRET?.trim() || "local-dev-slopbot-webhook-secret",
     SLOPBOT_ORBIO_FALLBACK: process.env.SLOPBOT_ORBIO_FALLBACK?.trim() || "on",
     SUBMISSION_FEE_MODE: process.env.SUBMISSION_FEE_MODE?.trim() || "live",
+    OPERATOR_FEED_TOKEN: process.env.OPERATOR_FEED_TOKEN?.trim() || "local-dev-operator-token-0123456789",
   };
   for (const key of [
     "GITHUB_API_BASE_URL",
-    "GITHUB_RAW_BASE_URL",
     "ORBIO_BASE_URL",
     "SURPLUS_BASE_URL",
     "ORBIO_API_KEY",
@@ -440,6 +440,21 @@ function provisionCoreWorkers(
       ? `slop-notify-${ctx.stageTarget.stage}`
       : notifyConfig.file.name;
 
+    const localMergeVerifierWorker = ctx.isLocal
+      ? yield* Cloudflare.Worker("LocalMergeVerifier", {
+          name: `slop-merge-verifier-${ctx.stageTarget.stage}`,
+          main: path.join(rootDir, "packages/platform/src/testing/emulate/localMergeVerifierWorker.mjs"),
+          bundle: false,
+          workersDev: true,
+          compatibility: workerCompatibility(slopbotConfig),
+          env: {
+            ...(process.env.SLOPBOT_EMULATE_URL?.trim()
+              ? { SLOPBOT_EMULATE_URL: process.env.SLOPBOT_EMULATE_URL.trim() }
+              : {}),
+          },
+        }).pipe(Alchemy.AdoptPolicy.adopt(true))
+      : undefined;
+
     const slopbotWorker = yield* Cloudflare.Worker("Slopbot", {
       name: ctx.isLocal ? `slop-slopbot-${ctx.stageTarget.stage}` : slopbotConfig.file.name,
       main: resolveWorkerScript(slopbotConfig),
@@ -457,7 +472,7 @@ function provisionCoreWorkers(
         ...workerVars(slopbotConfig, ctx.isLocal ? localSlopbotVars() : {}),
         SLOPBOT_DB: data.slopDb,
         VALUE_MERGE_VERIFIER: Cloudflare.WorkerEntrypoint(
-          sandboxWorker,
+          localMergeVerifierWorker ?? sandboxWorker,
           findServiceBinding(slopbotConfig, "VALUE_MERGE_VERIFIER")?.entrypoint ?? "MergeVerifier",
         ),
         ...(slopbotQueue ? { SLOPBOT_QUEUE: slopbotQueue } : {}),
@@ -472,6 +487,13 @@ function provisionCoreWorkers(
         deadLetterQueue: slopbotDlq.queueName,
         settings: queueConsumerSettings(slopbotConsumerConfig),
       }).pipe(Alchemy.AdoptPolicy.adopt(true));
+      if (ctx.isLocal) {
+        yield* Cloudflare.Queues.Consumer("SlopbotJobsDlqConsumer", {
+          queueId: slopbotDlq.queueId,
+          scriptName: slopbotWorker.workerName,
+          settings: { batchSize: 1, maxRetries: 0 },
+        }).pipe(Alchemy.AdoptPolicy.adopt(true));
+      }
     }
 
     const notifyWorker = yield* Cloudflare.Worker("Notify", {
