@@ -18901,7 +18901,7 @@
     },
     {
       "path": "spec/points/assessmentAudit.md",
-      "sha256": "da9b1c6298fd2637d98efebfa5bc64a00d1035456adf89875cb4cc21858720ad",
+      "sha256": "bfac690848becd916cb8398659620d3fbbb0044a10e6046ad87b95b537c19e80",
       "module": "points__assessmentAudit",
       "stories": [
         {
