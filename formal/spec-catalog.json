@@ -38236,7 +38236,7 @@
     },
     {
       "path": "spec/slopbot/submissionFeeGate.md",
-      "sha256": "4ef2a43f15b639dfea121bf833b6b6a705139b72e36b863c16eb30a9c65a299d",
+      "sha256": "479d2b35f30aa24f559723adb7ee0c5851f17837c905a1595dfbc756368ab348",
       "module": "slopbot__submissionFeeGate",
       "stories": [
         {
@@ -38379,7 +38379,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and never close for it / A withdrawn payment asks again",
-          "line": 413,
+          "line": 422,
           "definitions": [
             "canObserveWithdrawn",
             "observeWithdrawn",
@@ -38392,7 +38392,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and never close for it / Due checks are claimed before they are sent, 20 every five minutes",
-          "line": 438,
+          "line": 447,
           "definitions": [
             "feeDispatchBatch",
             "feeDispatchSeconds",
@@ -38410,7 +38410,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and never close for it / Simulation samples cover every mode, exemption, setting and pull request state",
-          "line": 483,
+          "line": 492,
           "definitions": [
             "liveFacts",
             "factsValues",
@@ -38458,7 +38458,7 @@
         },
         {
           "target": "../backend/wantedItems.md",
-          "line": 268
+          "line": 273
         }
       ]
     },

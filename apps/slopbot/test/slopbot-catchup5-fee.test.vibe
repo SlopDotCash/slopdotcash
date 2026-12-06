@@ -350,6 +350,11 @@ effect function paidBy(number: number, millis: number) {
   try Effect.promise(() => fees.db.prepare("UPDATE submission_fee_items SET paid_at = ?, paid_network = 'base-mainnet', paid_deposit_id = ? WHERE repository_id = ? AND pull_number = ?").bind(iso(millis), number, repositoryId, number).run())
 }
 
+effect function resolverSend(number: number, millis: number) {
+  const { fees } = try FeeWorld
+  try Effect.promise(() => fees.db.prepare("INSERT INTO submission_fee_sends (id, network, mode, contract, deposits, resolver, tx_id, raw_tx, evm_nonce, maximum_native_wei, state, reason, block_number, created_at, updated_at, finalized_at) VALUES (?, 'base-mainnet', 'live', ?, ?, ?, ?, '0x02deadbeef', ?, '900000000000', 'submitted', NULL, NULL, ?, ?, NULL)").bind(`sfs_journey_${number}`, `0x${"1".repeat(40)}`, JSON.stringify([{ id: number, refund: false }]), `0x${"2".repeat(40)}`, `0x${number.toString(16).padStart(64, "0")}`, number, iso(millis), iso(millis)).run())
+}
+
 effect function closed(number: number, millis: number, merged: boolean) {
   const { fees } = try FeeWorld
   fees.reports.set(number, { ...fees.reports.get(number), state: "closed", merged, closed_at: iso(millis) })
@@ -566,6 +571,60 @@ layer(World, { timeout: "240 seconds" })((it) => {
       undecidedMarked: { item: "refund_due", gate: "refund_due: undecided" },
       onTheDay: { item: null, gate: { reason: "fee-paid", next_check_at: iso(refundAt + 7 * day) } },
       undecidedAppealed: { held: { item: null, gate: { reason: "fee-paid", next_check_at: iso(refundAt + 2 * hour + day) } }, item: "refund_due", gate: "refund_due: undecided" },
+    })
+  })
+
+  it.effect('A pull request merged after its fee was kept due is refund due, a merge after a resolver send stays kept due, and a merge after a failed resolver send is refund due (spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row")', () => effect {
+    const { fees } = try FeeWorld
+    const baseline = try opened("Merged before any outcome", t0 - 1000)
+    const reopened = try opened("Merged after kept due", t0 - 1000)
+    const sent = try opened("Merged after a resolver send", t0 - 1000)
+    const failedSend = try opened("Merged after a failed resolver send", t0 - 1000)
+    for (const number of [baseline, reopened, sent, failedSend]) try gated(number, t0)
+    for (const number of [baseline, reopened, sent, failedSend]) try paidBy(number, t0 + 1000)
+    for (const number of [baseline, reopened, sent, failedSend]) try refreshed(number, t0 + 3000)
+    try closed(baseline, t0 + 4000, true)
+    try refreshed(baseline, t0 + 5000)
+    try closed(reopened, t0 + 4000, false)
+    try refreshed(reopened, t0 + 4000 + 7 * day)
+    const keptDue = (try seen(reopened)).item?.outcome ?? null
+    fees.reports.set(reopened, { ...fees.reports.get(reopened), state: "open", merged: false, closed_at: null })
+    try closed(reopened, t0 + 4000 + 8 * day, true)
+    try refreshed(reopened, t0 + 4000 + 8 * day + 1000)
+    try closed(sent, t0 + 4000, false)
+    try refreshed(sent, t0 + 4000 + 7 * day)
+    const sentKeptDue = (try seen(sent)).item?.outcome ?? null
+    try resolverSend(sent, t0 + 4000 + 7 * day + 1000)
+    fees.reports.set(sent, { ...fees.reports.get(sent), state: "open", merged: false, closed_at: null })
+    try closed(sent, t0 + 4000 + 8 * day, true)
+    try refreshed(sent, t0 + 4000 + 8 * day + 1000)
+    try Effect.promise(() => fees.db.prepare("UPDATE submission_fee_sends SET state = 'failed', reason = 'conformance', updated_at = ? WHERE id = ?").bind(iso(t0 + 4000 + 8 * day + 2000), `sfs_journey_${sent}`).run())
+    try closed(failedSend, t0 + 4000, false)
+    try refreshed(failedSend, t0 + 4000 + 7 * day)
+    const failedKeptDue = (try seen(failedSend)).item?.outcome ?? null
+    try resolverSend(failedSend, t0 + 4000 + 7 * day + 1000)
+    try Effect.promise(() => fees.db.prepare("UPDATE submission_fee_sends SET state = 'failed', reason = 'conformance', updated_at = ? WHERE id = ?").bind(iso(t0 + 4000 + 7 * day + 2000), `sfs_journey_${failedSend}`).run())
+    fees.reports.set(failedSend, { ...fees.reports.get(failedSend), state: "open", merged: false, closed_at: null })
+    try closed(failedSend, t0 + 4000 + 8 * day, true)
+    try refreshed(failedSend, t0 + 4000 + 8 * day + 1000)
+    try same({
+      baseline: (try seen(baseline)).item?.outcome ?? null,
+      keptDue,
+      afterMerge: (try seen(reopened)).item?.outcome ?? null,
+      sentKeptDue,
+      afterSentMerge: (try seen(sent)).item?.outcome ?? null,
+      sentNextCheck: (try gateOf(sent))?.next_check_at ?? null,
+      failedKeptDue,
+      afterFailedMerge: (try seen(failedSend)).item?.outcome ?? null,
+    }, {
+      baseline: "refund_due",
+      keptDue: "kept_due",
+      afterMerge: "refund_due",
+      sentKeptDue: "kept_due",
+      afterSentMerge: "kept_due",
+      sentNextCheck: iso(t0 + 4000 + 8 * day + 1000 + day),
+      failedKeptDue: "kept_due",
+      afterFailedMerge: "refund_due",
     })
   })
 
