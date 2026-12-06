@@ -76,6 +76,7 @@ const moovOnlyPrefix = joined([ftyp(avcBrands), moov(videoTrack, 70_000), mediaD
 const straddledMoov = joined([ftyp(avcBrands), box("mdat", new Uint8Array(64_000).fill(7)), moov(videoTrack, 70_000)]);
 const smallPayload = joined([ftyp(avcBrands), box("mdat", new Uint8Array(500).fill(7)), box("free", new Uint8Array(70_000)), moov(videoTrack)]);
 const m4vAtEnd = joined([ftyp(["M4V ", "M4V ", "mp42"]), mediaData, moov(videoTrack)]);
+const m4vOnlyAtEnd = joined([ftyp(["M4V ", "M4V "]), mediaData, moov(videoTrack)]);
 const corruptMoovPrefix = joined([
   ftyp(avcBrands),
   box("mdat", new Uint8Array(64_000).fill(7)),
@@ -116,6 +117,14 @@ describe("MP4 evidence video recognition from a partial read", () => {
 
   it("recognizes a moov-at-end M4V from its first 64 KiB", () => {
     expect(mediaKind(m4vAtEnd.subarray(0, prefixLimit), false)).toBe("video");
+  });
+
+  it("recognizes a moov-at-end M4V with only M4V brands from its first 64 KiB", () => {
+    expect(mediaKind(m4vOnlyAtEnd.subarray(0, prefixLimit), false)).toBe("video");
+  });
+
+  it("still refuses a complete audio-only M4V with only M4V brands", () => {
+    expect(mediaKind(joined([ftyp(["M4V ", "M4V "]), mediaData, moov(audioTrack)]), true)).toBeNull();
   });
 
   it("still refuses a prefix that shows a video moov but no media payload", () => {
