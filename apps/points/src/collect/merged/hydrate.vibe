@@ -199,8 +199,8 @@ function openSetChanged(error: unknown) {
   return typeof error === "object" && error !== null && "_tag" in error && error._tag === "OpenSetChanged"
 }
 
-export effect function retryOpenBatch<A, E, R>(state: ExpectedState, hydrate: () => A!E!R, attempt = 1): A!(E | OpenSetChanged)!R {
-  return hydrate() catch effect (error) => {
+export effect function retryOpenBatch<A, E, R>(state: ExpectedState, hydrate: (attempt: number) => A!E!R, attempt = 1): A!(E | OpenSetChanged)!R {
+  return hydrate(attempt) catch effect (error) => {
     if (state !== "open" || !openSetChanged(error)) throw error
     if (attempt >= maxTransientAttempts) throw new OpenSetChanged({ message: `Open work batch changed during ${maxTransientAttempts} consecutive hydration attempts` })
     return try retryOpenBatch(state, hydrate, attempt + 1)
@@ -454,7 +454,7 @@ effect function completeIssue(node: IssueNode, path: string) {
       if (after === null || after === "" || cursors.has(after)) throw new MergedRecordInvalid({ message: `Issue #${node.number} reference cursor is missing or repeated` })
       cursors.add(after)
       const page = (try decoded(IssueReferencesData, try (try Graphql).execute(moreIssueReferencesQuery, { id: node.id, after }), "data")).node.timelineItems
-      if (page.totalCount !== first.totalCount) throw new MergedRecordInvalid({ message: `Issue #${node.number} references changed during collection` })
+      if (page.totalCount !== first.totalCount) throw new OpenSetChanged({ message: `Issue #${node.number} references changed during collection` })
       references.push(...page.nodes)
       pageInfo = page.pageInfo
     }
@@ -509,9 +509,9 @@ effect function completeIssue(node: IssueNode, path: string) {
 export effect function hydrateIssues(references: ReadonlyArray<NodeReference>, state: ExpectedState) {
   const issues: IssueRecord[] = []
   for (const batch of chunks(references, detailBatchSize)) {
-    const hydrated = try retryOpenBatch(state, () => effect {
+    const hydrated = try retryOpenBatch(state, (attempt) => effect {
       const ids = batch.map((reference) => reference.id)
-      const nodes = try detailNodes(try executeNodeBatch(issueDetailsQuery, ids, { includeReferences: state === "open" }), ids)
+      const nodes = try detailNodes(try executeNodeBatch(issueDetailsQuery, ids, { includeReferences: state === "open" }, { freshNodeAnswers: attempt > 1 }), ids)
       const completed: IssueRecord[] = []
       for (const [index, value] of nodes.entries()) {
         const path = `data.nodes[${index}]`
