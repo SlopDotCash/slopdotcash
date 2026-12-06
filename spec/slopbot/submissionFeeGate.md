@@ -305,7 +305,7 @@ pure def settlementFor(paidAt: int, pull: PullFacts, now: int): FeeDecision =
      else if (pull.invited == InvitedWork and not(pull.keepMarked)) { settlement: RefundDue, nextCheckAt: 0 }
      else if (pull.invited == InvitedWork and pull.keepMarkedAt <= 0) { settlement: NoSettlement, nextCheckAt: now + recheckSeconds }
      else if (pull.invited == InvitedWork and pull.keepMarkedAt > keptAt) { settlement: RefundDue, nextCheckAt: 0 }
-     else { settlement: KeptDue, nextCheckAt: 0 })
+     else { settlement: KeptDue, nextCheckAt: now + recheckSeconds })
   else if (paidAt <= 0) { settlement: NoSettlement, nextCheckAt: now + recheckSeconds }
   else if (now >= refundAt) { settlement: RefundDue, nextCheckAt: 0 }
   else { settlement: NoSettlement, nextCheckAt: if (refundAt < now + recheckSeconds) refundAt else now + recheckSeconds }
