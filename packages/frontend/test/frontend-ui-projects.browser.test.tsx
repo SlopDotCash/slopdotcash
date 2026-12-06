@@ -1195,6 +1195,31 @@ describe("Deposit and withdraw only free funds", () => {
   });
 });
 
+// spec/frontend/monthLock.md, "Story: Lock months from the owner's wallet"; spec/frontend/monthLock.md, "The card appears only once the finalized read shows pledge support"; spec/frontend/projections.md, "The public page offers only a deposit, after the no-refund disclosure"
+it("offers the month's lock review from Manage when a finalized vault supports it", async () => {
+  const fullName = await repository(users.oli, "lock-months");
+  const id = await createProject(users.oli, fullName, "Lock months");
+  const deployed = await site.vault({ projectId: id });
+  await monthlyPool(id, users.oli, { escrow: true });
+  await site.sql("UPDATE vault_snapshots SET open_pledged_gross = '0' WHERE project_id = ? AND vault = ?", id, deployed.vault);
+  await site.wallets({ evm: { name: "Anvil Wallet" } });
+  await site.walletAccount(6);
+  await manage(id);
+
+  const funding: Target = { label: "Fund or withdraw ·", exact: false };
+  const lock: Target = { label: "Lock months ·", exact: false };
+  const review = named("button", "Review lock", { within: lock });
+  await shown(lock).toMatchObject({ visible: true });
+  await shown(review).toMatchObject({ count: 0 });
+  await site.click(named("button", "Connect Anvil Wallet", { within: funding }));
+  await shown({ ...field("Amount per month"), within: lock }).toMatchObject({ value: "5" });
+  await shown(review).toMatchObject({ visible: true, disabled: false });
+
+  await site.open(`/projects/${encodeURIComponent(id)}/funding`);
+  await shown(named("button", "Fund this project", { exact: false })).toMatchObject({ visible: true });
+  await shown(lock).toMatchObject({ count: 0 });
+});
+
 // spec/frontend/navigation.md, "Story: Resume an authorized destination after signing in"
 describe("Resume an authorized destination after signing in", () => {
   // spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"
