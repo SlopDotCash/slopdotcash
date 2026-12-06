@@ -237,6 +237,15 @@ contract PrizeVaultTest is PrizeBase {
         new PrizeFactory(a, b, b, 1, none);
     }
 
+    function test_factory_bindingDelayBounds() public {
+        address[] memory none = new address[](0);
+        new PrizeFactory(address(0xAA), address(0xBB), address(0xCC), 14 days, none);
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        new PrizeFactory(address(0xAA), address(0xBB), address(0xCC), 14 days + 1, none);
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        new PrizeFactory(address(0xAA), address(0xBB), address(0xCC), 30 days + 1, none);
+    }
+
     function test_setAllowedToken_onlyRegistrar() public {
         WideToken other = new WideToken(6);
         vm.expectRevert(PrizeVault.Unauthorized.selector);

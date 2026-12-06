@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
-import {IERC20} from "./ProjectEscrow.sol";
+import {IERC20, MAX_BINDING_DELAY} from "./ProjectEscrow.sol";
 
 /// @notice How a prize pot is awarded: split among accepted recipients, or picked by the sponsor.
 enum AwardRule {
@@ -119,6 +119,7 @@ contract PrizeVault {
 contract PrizeFactory {
     uint64 public constant AUTHORITY_ROTATION_DELAY = 7 days;
     uint64 public constant MIN_PAYOUT_PERIOD = 14 days;
+    uint64 public constant MAX_FACTORY_BINDING_DELAY = MIN_PAYOUT_PERIOD;
     uint64 public constant MAX_PAYOUT_PERIOD = 90 days;
 
     error DuplicatePrize();
@@ -164,6 +165,9 @@ contract PrizeFactory {
                 || registrar_ == identityAuthority_ || registrar_ == feeRecipient_
                 || identityAuthority_ == feeRecipient_
         ) revert PrizeVault.InvalidInput();
+        if (bindingDelay_ > MAX_BINDING_DELAY || bindingDelay_ > MAX_FACTORY_BINDING_DELAY) {
+            revert PrizeVault.InvalidInput();
+        }
         registrar = registrar_;
         identityAuthority = identityAuthority_;
         feeRecipient = feeRecipient_;
