@@ -955,6 +955,15 @@
           "rules": [
             "Story: Keep the lists to projects whose maintainers are keeping up"
           ]
+        },
+        {
+          "spec": "spec/slopbot/humanChecks.md",
+          "rules": [
+            "Story: Only an independent, eligible human checker claims a check",
+            "Story: A checker sees only the bounded, secret-free change package",
+            "Story: Hold the check fee in escrow and release 80 to 85 percent on accepted completion",
+            "Story: An independent arbiter resolves a disputed check once"
+          ]
         }
       ],
       "status": "source-preserved-domain-mapped",
@@ -989,6 +998,13 @@
           "spec": "spec/slopbot/submissionFeeGate.md",
           "rules": [
             "Story: Ask an outside contributor's deposit before the review, and never close for it / Record-only mode notes the ask and writes nothing else"
+          ]
+        },
+        {
+          "spec": "spec/slopbot/marketplace.md",
+          "rules": [
+            "Story: Track GitHub Marketplace plans and purchase webhooks in GitHub's order",
+            "Story: Gate outside pull requests for unregistered Marketplace repositories without a pool or Points"
           ]
         }
       ],

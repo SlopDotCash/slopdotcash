@@ -37468,8 +37468,141 @@
       ]
     },
     {
+      "path": "spec/slopbot/humanChecks.md",
+      "sha256": "e763d8a267c73a923b205d919b1880e1d5c0b542aba33d5ad1109ad3c6d7b1c9",
+      "module": "slopbot__humanChecks",
+      "stories": [
+        {
+          "heading": "Story: Only an independent, eligible human checker claims a check",
+          "line": 15
+        },
+        {
+          "heading": "Story: A checker sees only the bounded, secret-free change package",
+          "line": 46
+        },
+        {
+          "heading": "Story: Hold the check fee in escrow and release 80 to 85 percent on accepted completion",
+          "line": 74
+        },
+        {
+          "heading": "Story: An independent arbiter resolves a disputed check once",
+          "line": 164
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Only an independent, eligible human checker claims a check / Eligibility requires a standing verified human account, no restriction, no strike freeze and an identity distinct from the requester",
+          "line": 21,
+          "definitions": [
+            "CheckerProfile",
+            "maxAllowedStrikes",
+            "eligibleChecker",
+            "lawRequesterNeverChecksOwnWork",
+            "lawRestrictedOrStruckCheckerRefused",
+            "lawUnverifiedOrUnqualifiedCheckerRefused"
+          ]
+        },
+        {
+          "heading": "Story: A checker sees only the bounded, secret-free change package / The checker view is a bounded, redacted pre-submission package with no credentials",
+          "line": 52,
+          "definitions": [
+            "ReviewPackage",
+            "maxPackageBytes",
+            "noPackage",
+            "validPackage",
+            "lawUnredactedOrOversizedPackageRefused"
+          ]
+        },
+        {
+          "heading": "Story: Hold the check fee in escrow and release 80 to 85 percent on accepted completion / Escrow locks the full bounded fee and splits payouts strictly within 80 to 85 percent",
+          "line": 81,
+          "definitions": [
+            "CheckPhase",
+            "CheckVerdict",
+            "DisputeResolution",
+            "HumanCheck",
+            "minFeeMinor",
+            "maxFeeMinor",
+            "minCheckerShareBps",
+            "maxCheckerShareBps",
+            "bpsScale",
+            "claimExpirySeconds",
+            "deliveryWindowSeconds",
+            "disputeWindowSeconds",
+            "initial",
+            "checkerPayout",
+            "platformFee",
+            "terminal",
+            "canElapse",
+            "elapse",
+            "canOpenCheck",
+            "openCheck",
+            "canCancelUnclaimed",
+            "cancelUnclaimed",
+            "canExpireUnclaimed",
+            "expireUnclaimed",
+            "canClaimCheck",
+            "claimCheck",
+            "canReclaimAbandoned",
+            "reclaimAbandoned",
+            "canDeliverCheck",
+            "deliverCheck",
+            "releaseEscrow",
+            "canAcceptCheck",
+            "acceptCheck",
+            "canAutoRelease",
+            "autoRelease",
+            "lawSplitConservesGrossFee"
+          ]
+        },
+        {
+          "heading": "Story: An independent arbiter resolves a disputed check once / A dispute freezes escrow within the 72-hour window and is decided once by a moderator who is neither requester nor checker",
+          "line": 171,
+          "definitions": [
+            "canOpenDispute",
+            "openDispute",
+            "canResolveDispute",
+            "resolveDispute",
+            "alwaysMoneyConserved",
+            "alwaysEscrowMatchesPhase",
+            "alwaysRolesDistinct",
+            "alwaysStrikeOnlyOnUpheldDispute",
+            "alwaysClockPositive",
+            "stepTerminalIsIrreversible",
+            "sometimesAcceptedRelease",
+            "sometimesAutoReleased",
+            "sometimesDisputeUpheldRefund",
+            "sometimesDisputeRejectedRelease",
+            "sometimesExpiredRefund",
+            "sometimesCancelledByRequester",
+            "validPkg",
+            "pkgValues",
+            "goodProfile",
+            "profileValues",
+            "byValues",
+            "requesterValues",
+            "feeMinorValues",
+            "shareBpsValues",
+            "secondsValues",
+            "eval_refuse_canElapse",
+            "reportDigestValues",
+            "reasonDigestValues",
+            "eval_witness_sometimesAcceptedRelease",
+            "eval_witness_sometimesAutoReleased",
+            "eval_witness_sometimesDisputeUpheldRefund",
+            "eval_witness_sometimesDisputeRejectedRelease",
+            "eval_witness_sometimesExpiredRefund",
+            "eval_witness_sometimesCancelledByRequester",
+            "eval_witness_canReclaimAbandoned"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": []
+    },
+    {
       "path": "spec/slopbot/index.md",
-      "sha256": "d45d373107a2d006a04d99413a21a7db5af0f9c8519c43ba308b66c9a04c315f",
+      "sha256": "6013b4c71cbf44a57caedf09feb19e99f1ca0bda213237c082ea6ee5889f5fd7",
       "module": "slopbot",
       "stories": [],
       "rules": [],
@@ -37480,140 +37613,148 @@
           "line": 7
         },
         {
-          "target": "./repositoryScope.md",
+          "target": "./marketplace.md",
           "line": 8
         },
         {
-          "target": "./webhookDelivery.md",
+          "target": "./repositoryScope.md",
           "line": 9
         },
         {
-          "target": "./eventLog.md",
+          "target": "./webhookDelivery.md",
           "line": 10
         },
         {
-          "target": "./jobQueue.md",
+          "target": "./eventLog.md",
           "line": 11
         },
         {
-          "target": "./routing.md",
+          "target": "./jobQueue.md",
           "line": 12
         },
         {
-          "target": "./reviewCap.md",
+          "target": "./routing.md",
           "line": 13
         },
         {
-          "target": "./review.md",
+          "target": "./reviewCap.md",
           "line": 14
         },
         {
-          "target": "./submissionFeeGate.md",
+          "target": "./review.md",
           "line": 15
         },
         {
-          "target": "./readyLabel.md",
+          "target": "./submissionFeeGate.md",
           "line": 16
         },
         {
-          "target": "./evaluationLabel.md",
+          "target": "./readyLabel.md",
           "line": 17
         },
         {
-          "target": "./reviewLease.md",
+          "target": "./evaluationLabel.md",
           "line": 18
         },
         {
-          "target": "./budgetBlocks.md",
+          "target": "./reviewLease.md",
           "line": 19
         },
         {
-          "target": "./spendAlerts.md",
+          "target": "./budgetBlocks.md",
           "line": 20
         },
         {
-          "target": "./valueRequests.md",
+          "target": "./spendAlerts.md",
           "line": 21
         },
         {
-          "target": "./valueInference.md",
+          "target": "./valueRequests.md",
           "line": 22
         },
         {
-          "target": "./valueHistory.md",
+          "target": "./valueInference.md",
           "line": 23
         },
         {
-          "target": "./historyReadAhead.md",
+          "target": "./valueHistory.md",
           "line": 24
         },
         {
-          "target": "./workUnits.md",
+          "target": "./historyReadAhead.md",
           "line": 25
         },
         {
-          "target": "./historicalImport.md",
+          "target": "./workUnits.md",
           "line": 26
         },
         {
-          "target": "./assessmentInbox.md",
+          "target": "./historicalImport.md",
           "line": 27
         },
         {
-          "target": "./valueEvidence.md",
+          "target": "./assessmentInbox.md",
           "line": 28
         },
         {
-          "target": "./categories.md",
+          "target": "./valueEvidence.md",
           "line": 29
         },
         {
-          "target": "./closure.md",
+          "target": "./categories.md",
           "line": 30
         },
         {
-          "target": "./closureActivation.md",
+          "target": "./closure.md",
           "line": 31
         },
         {
-          "target": "./closeCapacity.md",
+          "target": "./closureActivation.md",
           "line": 32
         },
         {
-          "target": "./closeAttempt.md",
+          "target": "./closeCapacity.md",
           "line": 33
         },
         {
-          "target": "./maintainerHold.md",
+          "target": "./closeAttempt.md",
           "line": 34
         },
         {
-          "target": "./appeals.md",
+          "target": "./maintainerHold.md",
           "line": 35
         },
         {
-          "target": "./composition.md",
+          "target": "./appeals.md",
           "line": 36
         },
         {
-          "target": "./valueDisputes.md",
+          "target": "./composition.md",
           "line": 37
         },
         {
-          "target": "./pointsDisputes.md",
+          "target": "./valueDisputes.md",
           "line": 38
         },
         {
-          "target": "./reportingReadiness.md",
+          "target": "./pointsDisputes.md",
           "line": 39
         },
         {
-          "target": "./publicFeeds.md",
+          "target": "./reportingReadiness.md",
           "line": 40
         },
         {
-          "target": "./intakeHistory.md",
+          "target": "./publicFeeds.md",
           "line": 41
+        },
+        {
+          "target": "./intakeHistory.md",
+          "line": 42
+        },
+        {
+          "target": "./humanChecks.md",
+          "line": 43
         }
       ]
     },
@@ -37996,6 +38137,114 @@
         {
           "target": "./appeals.md",
           "line": 16
+        }
+      ]
+    },
+    {
+      "path": "spec/slopbot/marketplace.md",
+      "sha256": "967fee13a5f949a35fd658f9889761e8d2b6486d0cb1abee94139af1a41c9616",
+      "module": "slopbot__marketplace",
+      "stories": [
+        {
+          "heading": "Story: Track GitHub Marketplace plans and purchase webhooks in GitHub's order",
+          "line": 27
+        },
+        {
+          "heading": "Story: Gate outside pull requests for unregistered Marketplace repositories without a pool or Points",
+          "line": 142
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Track GitHub Marketplace plans and purchase webhooks in GitHub's order / Paid organization plans require 100 active Marketplace installs and free plans cover public repositories only",
+          "line": 33,
+          "definitions": [
+            "AccountKind",
+            "PurchaseAction",
+            "PurchaseEvent",
+            "Subscription",
+            "paidPlanInstallThreshold",
+            "initial",
+            "paidPlansOfferable",
+            "planPermitted",
+            "lawPaidPlanNeedsHundredInstalls",
+            "lawPaidPlanNeedsOrganization",
+            "lawFreePlanAlwaysPermitted"
+          ]
+        },
+        {
+          "heading": "Story: Track GitHub Marketplace plans and purchase webhooks in GitHub's order / An older or tied purchase webhook cannot revive a cancelled plan",
+          "line": 66,
+          "definitions": [
+            "newer",
+            "tie",
+            "planFitsAccount",
+            "applies",
+            "changedBy",
+            "canDeliver",
+            "deliver",
+            "alwaysUnknownSubscriptionIsEmpty",
+            "alwaysCancelledHasNoPlan",
+            "alwaysPaidPlanBelongsToOrg",
+            "alwaysCountersNonNegative",
+            "stepEffectiveTimeNeverRewinds",
+            "lawOlderPurchaseIgnored",
+            "lawTieCancelWins",
+            "lawPendingChangeKeepsActivePlan",
+            "lawOtherPurchaseActionChangesNothing",
+            "sometimesFreeActive",
+            "sometimesPaidOrgActive",
+            "sometimesPendingChange",
+            "sometimesCancelled",
+            "sometimesInvalidTimeRetryable"
+          ]
+        },
+        {
+          "heading": "Story: Gate outside pull requests for unregistered Marketplace repositories without a pool or Points / A gate-only repository uses bounded submission fee settings and requires an active plan, active installation and no pool registration",
+          "line": 148,
+          "definitions": [
+            "effectivePlan",
+            "gateOnlyScope",
+            "gateOnlyRequiresDeposit",
+            "lawCancelledSubscriptionNeverGates",
+            "lawDisabledSettingNeverGates",
+            "lawGateOnlyNeverScoresPoints",
+            "lawGateOnlyExcludesPrivateOnFreePlan",
+            "lawGateOnlyNeverOverridesRegisteredProject",
+            "eValues",
+            "sValues",
+            "registryValues",
+            "installValues",
+            "feeSettingValues",
+            "activeInstallsValues"
+          ]
+        }
+      ],
+      "imports": [
+        "slopbot__repositoryScope",
+        "slopbot__installation",
+        "backend__submissionFeeSettings"
+      ],
+      "references": [
+        {
+          "target": "./installation.md",
+          "line": 13
+        },
+        {
+          "target": "./repositoryScope.md",
+          "line": 14
+        },
+        {
+          "target": "../backend/submissionFeeSettings.md",
+          "line": 15
+        },
+        {
+          "target": "./webhookDelivery.md",
+          "line": 17
+        },
+        {
+          "target": "./repositoryScope.md",
+          "line": 152
         }
       ]
     },
@@ -38529,12 +38778,16 @@
     },
     {
       "path": "spec/slopbot/repositoryScope.md",
-      "sha256": "872b3bc60a17a1b10ce63f3582bfd94ace9de721cbceb47cf26cdf9437072df3",
+      "sha256": "b5520003a1e792751c10c07c5fa869e2de1be09fdc01dddec4af463e5d06ffed",
       "module": "slopbot__repositoryScope",
       "stories": [
         {
           "heading": "Story: A repository answers only to its permanent identity",
           "line": 19
+        },
+        {
+          "heading": "Story: A gate-only Marketplace installation enforces the submission deposit without a pool or Points",
+          "line": 149
         }
       ],
       "rules": [
@@ -38596,6 +38849,32 @@
             "activeInstall",
             "fullAuthority",
             "aValues"
+          ]
+        },
+        {
+          "heading": "Story: A gate-only Marketplace installation enforces the submission deposit without a pool or Points / Gate-only mode applies only to an active Marketplace installation of an unregistered repository, with no pool or Points",
+          "line": 153,
+          "definitions": [
+            "MarketplacePlan",
+            "EffectiveScope",
+            "GateOnlyObservation",
+            "planCoversVisibility",
+            "gateOnlyAuthorized",
+            "effectiveScope",
+            "mayGateFee",
+            "mayReviewScreen",
+            "mayParticipateInPool",
+            "mayScorePoints",
+            "lawGateOnlyNeverParticipatesInPool",
+            "lawGateOnlyRequiresFeeGateAndActiveInstall",
+            "lawFreePlanIsPublicOnly",
+            "lawPaidOrgPlanPrivateRequiresOrg",
+            "lawUnknownVisibilityNeverGateOnly",
+            "lawRegisteredProjectNeverDowngradedToGateOnly",
+            "lawRestrictedAccountNeverGateOnly",
+            "unregisteredObservation",
+            "gateOnlyBase",
+            "gValues"
           ]
         }
       ],
