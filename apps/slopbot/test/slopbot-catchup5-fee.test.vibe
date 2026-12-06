@@ -628,6 +628,37 @@ layer(World, { timeout: "240 seconds" })((it) => {
     })
   })
 
+  it.effect('A kept fee is looked at again a day after it is kept due, so a merge whose webhook was lost is still seen (spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row")', () => effect {
+    const { fees } = try FeeWorld
+    const baseline = try opened("Merged before any outcome again", t0 - 1000)
+    const lost = try opened("Merged after kept due, webhook lost", t0 - 1000)
+    for (const number of [baseline, lost]) try gated(number, t0)
+    for (const number of [baseline, lost]) try paidBy(number, t0 + 1000)
+    for (const number of [baseline, lost]) try refreshed(number, t0 + 3000)
+    try closed(baseline, t0 + 4000, true)
+    try refreshed(baseline, t0 + 5000)
+    try closed(lost, t0 + 4000, false)
+    try refreshed(lost, t0 + 4000 + 7 * day)
+    const keptDue = (try seen(lost)).item?.outcome ?? null
+    const keptNextCheck = (try gateOf(lost))?.next_check_at ?? null
+    fees.reports.set(lost, { ...fees.reports.get(lost), state: "open", merged: false, closed_at: null })
+    try closed(lost, t0 + 4000 + 8 * day, true)
+    fees.sent.length = 0
+    try at(t0 + 4000 + 8 * day + 1000, dispatchFeeChecks())
+    const dispatched = fees.sent.filter((job) => job.number === lost).length
+    try same({
+      baseline: (try seen(baseline)).item?.outcome ?? null,
+      keptDue,
+      keptNextCheck,
+      dispatched,
+    }, {
+      baseline: "refund_due",
+      keptDue: "kept_due",
+      keptNextCheck: iso(t0 + 4000 + 7 * day + day),
+      dispatched: 1,
+    })
+  })
+
   it.effect('Wanted work on an issue with more than a hundred label events before the opening is still invited work, and a wanted label removed past the hundredth event no longer invites (spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row")', () => effect {
     const wantedAt = t0 - day
     const filler = Array.from({ length: 100 }, (_, index) => ({ event: "labeled", label: "triage", at: wantedAt - (100 - index) * 1000 }))
