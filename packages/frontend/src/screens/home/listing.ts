@@ -128,7 +128,7 @@ function vaultedDisplay(project: ListedProject, amount: bigint): string {
 
 /** @throws {RangeError} */
 export function cardReward(project: ListedProject): CardReward {
-  const bounty = hasProjectCardBounty(project) ? project.securityBounty : undefined;
+  const bounty = hasProjectCardBounty(project, fromAmount(project.funding.amount)) ? project.securityBounty : undefined;
   const month = listingOfMonth(project);
   const pool = project.reward.kind === "monthly-pool";
   const amount = bounty ? securityBountyAmountLabel(bounty) : pool && month.tag === "NoTag" ? "Points only" : pool ? (month.tag === "Vaulted" ? vaultedDisplay(project, month.amount) : configuredDisplay(project, month.amount)) : "Points";
@@ -190,7 +190,7 @@ const tiers = { featured: "Featured", community: "Community", retired: "Retired"
 
 /** @throws {never} */
 function homeEntry(project: ListedProject): HomeEntry {
-  return { policy: cardPolicy(project), tier: tiers[project.listingTier], pool: project.funding };
+  return { policy: cardPolicy(project, fromAmount(project.funding.amount)), tier: tiers[project.listingTier], pool: project.funding };
 }
 
 /** @throws {never} */
