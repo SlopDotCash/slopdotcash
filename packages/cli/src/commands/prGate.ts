@@ -200,11 +200,13 @@ export const prGateCommand = defineCommand({
       return { ok: false, exitCode: 2, message: `cannot resolve the base: ${error instanceof Error ? error.message : String(error)}` };
     }
     const tree = path.join(ctx.rootDir, ".cache", "pr-gate", base);
+    const archive = `${tree}.tar`;
     fs.rmSync(tree, { recursive: true, force: true });
     fs.mkdirSync(tree, { recursive: true });
     try {
       try {
-        execFileSync("sh", ["-c", 'git archive "$1" | tar -x -C "$2"', "sh", base, tree], { cwd: ctx.rootDir, stdio: ["ignore", "ignore", "pipe"] });
+        git(ctx.rootDir, ["archive", "--format=tar", "-o", archive, base]);
+        execFileSync("tar", ["-xf", archive, "-C", tree], { stdio: ["ignore", "ignore", "pipe"] });
       } catch (error: unknown) {
         return { ok: false, exitCode: 2, message: `cannot archive ${base}: ${error instanceof Error ? error.message : String(error)}` };
       }
@@ -224,6 +226,7 @@ export const prGateCommand = defineCommand({
       return { ok: false, exitCode: 1, message: `${String(gate.added.length)} problems this change adds over ${base.slice(0, 7)}`, data: gate };
     } finally {
       fs.rmSync(tree, { recursive: true, force: true });
+      fs.rmSync(archive, { force: true });
     }
   },
 });
