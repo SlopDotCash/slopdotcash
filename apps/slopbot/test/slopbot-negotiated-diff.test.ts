@@ -1,6 +1,6 @@
 // spec/slopbot/valueEvidence.md, "Line counts come from the exact patch or from hash-verified file text, and must sum to the commit's totals"
 import { describe, expect, it } from "vitest";
-import { modifiedDiffSection } from "../src/value/proofs/negotiatedDiff.ts";
+import { modifiedDiffSection, patchMatchesTexts } from "../src/value/proofs/negotiatedDiff.ts";
 
 const filename = "src/example.json";
 const headers = [
@@ -40,6 +40,12 @@ describe("an exact GitHub diff section", () => {
     expect(modifiedDiffSection(diff([...first, ...first]), filename)).toBeUndefined();
     expect(modifiedDiffSection(diff([...first, "+extra"]), filename)).toBeUndefined();
     expect(modifiedDiffSection(diff(first).slice(0, -1), filename)).toBeUndefined();
+  });
+
+  it("matches a pure-deletion hunk at its stated position and refuses a non-canonical new start", () => {
+    expect(patchMatchesTexts("@@ -1,2 +0,0 @@\n-a\n-b", "a\nb\n", "")).toBe(true);
+    expect(patchMatchesTexts("@@ -2 +1,0 @@\n-b", "a\nb\nc\n", "a\nc\n")).toBe(true);
+    expect(patchMatchesTexts("@@ -2 +2,0 @@\n-b", "a\nb\nc\n", "a\nc\n")).toBe(false);
   });
 
   it("refuses a possible quoted duplicate of an otherwise complete target section", () => {
