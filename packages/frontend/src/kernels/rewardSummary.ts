@@ -1,4 +1,4 @@
-// spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/backend/listing.md, "Funding never decides placement and placement never establishes funding"
+// spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/backend/listing.md, "Funding never decides placement and placement never establishes funding"; spec/security/program.md, "Receipt terms come only from the open published revision"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 import type { Chain } from "@repo/settlement/kernels/networks";
 import { type BountyMode, bountyOverview, type CardPolicy, type CardVariant, cardNamesBounty, cardVariants } from "../../gen/frontend__views.ts";
@@ -30,6 +30,7 @@ export interface SecurityBounty {
   readonly status: SecurityProgramStatus;
   readonly eligibility: BountyEligibility;
   readonly amount: BountyAmount;
+  readonly closesAt?: string | null;
 }
 
 export interface CardProject {
@@ -60,12 +61,19 @@ function compactWhole(value: string): string {
 }
 
 /** @throws {never} */
+export function securityBountyStatusAt(bounty: Pick<SecurityBounty, "status" | "closesAt">, nowMs: number = Date.now()): SecurityProgramStatus {
+  if (bounty.status !== "open" || bounty.closesAt == null) return bounty.status;
+  const closesAtMs = Date.parse(bounty.closesAt);
+  return Number.isFinite(closesAtMs) && closesAtMs <= nowMs ? "closed" : bounty.status;
+}
+
+/** @throws {never} */
 export function cardPolicy({ status, reward, securityBounty }: CardProject): CardPolicy {
   return {
     reward: reward.kind === "external-prize-share" ? "ExternalPrizeShare" : "MonthlyPoolReward",
     monthlyCapPositive: reward.monthlyCapMinor > 0n,
     bounty: securityBounty ? bountyModes[securityBounty.rewardMode] : "NoBounty",
-    bountyOpen: securityBounty?.status === "open",
+    bountyOpen: securityBounty !== undefined && securityBountyStatusAt(securityBounty) === "open",
     active: status === "active",
   };
 }
@@ -97,7 +105,7 @@ function summariesOf(variant: CardVariant, { reward, rewardAsset, securityBounty
       return [monthlyPoolSummary(reward.monthlyCapMinor, rewardAsset)];
     case "SecurityBountyCard":
       return securityBounty
-        ? [{ kind: "security-bounty", amount: securityBountyAmountLabel(securityBounty), status: securityBounty.status, eligibility: securityBounty.eligibility }]
+        ? [{ kind: "security-bounty", amount: securityBountyAmountLabel(securityBounty), status: securityBountyStatusAt(securityBounty), eligibility: securityBounty.eligibility }]
         : [];
     case "PointsOnlyCard":
       return [{ kind: "points-only" }];

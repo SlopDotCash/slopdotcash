@@ -4,7 +4,7 @@ import type { SecurityProgramStatus } from "../../kernels/rewardSummary.ts";
 import { bounty, community, configured, funded, held, pointsOnly, pool, prize, promised, reviewed, tokenPool, unread, unverified, withdrawn } from "./fixtures.ts";
 
 const unreadable = (project: ListedProject, read: "PoolFailed" | "PoolStale" | "PoolLoading"): ListedProject => ({ ...project, funding: { ...project.funding, read } });
-import { type CardReward, cardLines, cardReward, compactPrizeLabel, homeDescription, homeProjectOrder, homeProjects, homeSections, listedThisMonth, type ListedProject, onSponsors, sponsorPoolLine } from "./listing.ts";
+import { type CardReward, cardLines, cardReward, compactPrizeLabel, homeDescription, homeProjectOrder, homeProjects, homeSections, listedThisMonth, type ListedProject, onSponsors, openOffers, sponsorPoolLine } from "./listing.ts";
 
 const separateBounty = (status: SecurityProgramStatus): ListedProject => ({
   ...community[0],
@@ -12,6 +12,10 @@ const separateBounty = (status: SecurityProgramStatus): ListedProject => ({
   slug: `bounty-${status}`,
   securityBounty: { rewardMode: "separate", status, eligibility: "in-scope-security", amount: { grossMinor: 50_000_000_000n, decimals: 6 }, funding: { state: "verified" } },
 });
+
+const offerBounty = { rewardMode: "separate", status: "open", eligibility: "in-scope-security", amount: { grossMinor: 50_000_000_000n, decimals: 6 }, funding: { state: "verified" } } as const;
+
+const offerProject = (closesAt: string | null): ListedProject => ({ ...separateBounty("open"), securityBounty: Object.assign({}, offerBounty, { closesAt }) });
 
 const named = (project: ListedProject, id: string, patch: Partial<ListedProject> = {}): ListedProject => ({ ...project, ...patch, id, slug: id });
 
@@ -126,3 +130,10 @@ export const homeCutsADescriptionAtFiveHundredCodePoints = vectors<string, strin
   [`${"a".repeat(499)} b`, `${"a".repeat(499)}...`],
   ["\u{1F600}".repeat(501), `${"\u{1F600}".repeat(500)}...`],
 ], homeDescription);
+
+// spec/security/program.md, "Receipt terms come only from the open published revision"
+export const openOffersLeaveAnExpiredProgramOut = vectors<ReadonlyArray<ListedProject>, string[]>([
+  [[offerProject("2999-01-01T00:00:00.000Z")], ["bounty-open"]],
+  [[offerProject(null)], ["bounty-open"]],
+  [[offerProject("2000-01-01T00:00:00.000Z")], []],
+], (projects) => ids(openOffers(projects)));
