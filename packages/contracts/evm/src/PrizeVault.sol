@@ -50,6 +50,8 @@ contract PrizeVault {
     uint8 public constant MAX_CANCELS_BETWEEN_PAYMENTS = 3;
     uint32 public constant MAX_SPLIT_ENTRIES = 200;
     uint64 public constant SPLIT_REVIEW = 72 hours;
+    uint64 public constant BACKSTOP = 90 days;
+    uint64 public constant UNCLAIMED_AFTER = 365 days;
 
     bytes32 private constant BINDING_TYPEHASH = keccak256(
         "DestinationBinding(uint64 actorId,address destination,uint64 expectedVersion,bytes32 claimDigest,uint64 expiresAt)"
@@ -88,6 +90,8 @@ contract PrizeVault {
     event SplitProposed(uint32 round, bytes32 root, uint128 total, uint32 count);
     event SplitObjectionRecorded(uint32 round);
     event SplitCommitted(uint32 round, bytes32 root, uint128 total);
+    event UnusedWithdrawn(address indexed destination, uint128 gross, uint128 net, uint128 fee);
+    event AwardReclaimed(bytes32 indexed id, uint128 gross);
     event FeesClaimed(address indexed feeRecipient, uint128 amount);
     event Paid(
         bytes32 indexed id,
@@ -118,6 +122,9 @@ contract PrizeVault {
     uint128 public totalPaid;
     uint128 public totalPayoutFees;
     uint128 public accruedFees;
+    uint128 public totalGrossWithdrawn;
+    uint128 public totalWithdrawalFees;
+    mapping(bytes32 => bool) public reclaimed;
     mapping(bytes32 => Award) public awards;
     mapping(bytes32 => bool) public consumedSources;
     mapping(uint64 => Binding) public bindings;
@@ -302,7 +309,7 @@ contract PrizeVault {
     /// @notice Pays an award to its actor's current binding once the award's commit delay has passed. Anyone can call it.
     function pay(bytes32 id, uint64 expectedBindingVersion) external nonReentrant {
         Award storage award = awards[id];
-        if (award.actorId == 0 || award.paid) revert InvalidInput();
+        if (award.actorId == 0 || award.paid || reclaimed[id]) revert InvalidInput();
         if (block.timestamp < award.committedAt + bindingDelay) revert AwardPending();
         (address destination, uint64 version) = payableBinding(award.actorId);
         if (version == 0 || version != expectedBindingVersion) revert InvalidBinding();
@@ -366,6 +373,7 @@ contract PrizeVault {
     function proposeSplit(bytes32 root, uint128 total, uint32 count, bytes calldata attestation) external {
         if (rule != AwardRule.Split) revert InvalidInput();
         if (block.timestamp < windowEnd) revert TooEarly();
+        if (block.timestamp >= uint256(windowEnd) + BACKSTOP) revert WindowClosed();
         if (root == bytes32(0) || total == 0 || count == 0 || count > MAX_SPLIT_ENTRIES) revert InvalidInput();
         SplitState storage s = _split;
         if (s.round != 0) {
@@ -408,6 +416,43 @@ contract PrizeVault {
         }
         if (sum != s.total) revert InvalidInput();
         emit SplitCommitted(s.round, s.root, s.total);
+    }
+
+    /// @notice True once the owner may withdraw free funds: after the backstop, or after the payout deadline
+    /// when no split is pending (proposed, not objected, not committed).
+    function withdrawableNow() public view returns (bool) {
+        if (block.timestamp >= uint256(windowEnd) + BACKSTOP) return true;
+        if (block.timestamp < payoutDeadline) return false;
+        SplitState storage s = _split;
+        return !(s.round != 0 && !s.objected && !s.committed);
+    }
+
+    /// @notice The owner withdraws free funds less the 2% fee once the lock allows it.
+    function withdrawUnused(uint128 gross) external nonReentrant {
+        if (msg.sender != owner) revert Unauthorized();
+        if (gross == 0) revert InvalidInput();
+        if (!withdrawableNow()) revert Locked();
+        if (gross > freeBalance) revert InsufficientFreeBalance();
+        freeBalance -= gross;
+        uint128 fee = payoutFee(gross);
+        totalGrossWithdrawn += gross;
+        totalWithdrawalFees += fee;
+        accruedFees += fee;
+        sendExact(owner, gross - fee);
+        emit UnusedWithdrawn(owner, gross, gross - fee, fee);
+    }
+
+    /// @notice The owner returns an unpaid award to free funds 365 days after its commit. It can never be paid.
+    function reclaimAward(bytes32 id) external {
+        if (msg.sender != owner) revert Unauthorized();
+        Award storage award = awards[id];
+        if (award.actorId == 0 || award.paid || reclaimed[id]) revert InvalidInput();
+        if (block.timestamp < uint256(award.committedAt) + UNCLAIMED_AFTER) revert TooEarly();
+        reclaimed[id] = true;
+        reservedPrincipal -= award.gross - award.fee;
+        reservedFees -= award.fee;
+        freeBalance += award.gross;
+        emit AwardReclaimed(id, award.gross);
     }
 
     /// @notice Anyone can move accrued fees to the fee recipient. Only this call depends on that address.
