@@ -1,26 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { defineCommand } from "../runner.ts";
+import { inBatches, readJson } from "./publicRead.ts";
 import { normalizeOrigin } from "./verifyLive.ts";
-
-const maxBodyBytes = 16 * 1024 * 1024;
-const readConcurrency = 4;
-
-async function readJson(origin: string, pathname: string): Promise<unknown> {
-  const response = await fetch(new URL(pathname, origin), { headers: { accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
-  if (!response.ok) throw new Error(`${pathname} answered ${String(response.status)}`);
-  const text = await response.text();
-  if (text.length > maxBodyBytes) throw new Error(`${pathname} is larger than ${String(maxBodyBytes)} bytes`);
-  return JSON.parse(text) as unknown;
-}
-
-async function inBatches<T, R>(items: readonly T[], read: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = [];
-  for (let start = 0; start < items.length; start += readConcurrency) {
-    results.push(...(await Promise.all(items.slice(start, start + readConcurrency).map(read))));
-  }
-  return results;
-}
 
 function usd(microDollars: number): string {
   return (microDollars / 1_000_000).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -56,9 +38,11 @@ export const treasuryReportCommand = defineCommand({
   },
   run: async ({ flags }, ctx) => {
     const kernel = await import("@repo/settlement/kernels/treasuryReport");
+    const calendar = await import("@repo/settlement/kernels/calendar");
     const origin = normalizeOrigin(flags.url ?? "https://slop.cash");
     if (origin === undefined) return { ok: false, message: `Invalid origin "${flags.url ?? ""}".`, exitCode: 2 };
-    if (flags.month === undefined) return { ok: false, message: "Pass --month YYYY-MM.", exitCode: 2 };
+    if (flags.month === undefined || calendar.parsePeriod(flags.month) === undefined) return { ok: false, message: "Pass --month as a month written YYYY-MM.", exitCode: 2 };
+    if (flags.registry === "") return { ok: false, message: "--registry must not be empty.", exitCode: 2 };
     try {
       const month = kernel.reportMonth(flags.month);
       const registry = kernel.parseTreasuryRegistry(

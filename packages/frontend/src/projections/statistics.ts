@@ -6,7 +6,7 @@ import { Schema } from "effect";
 import whoBuildsText from "../../../../data/who-builds/2026-09-17/snapshot.json?raw";
 import { type MergeRow, mergeLine } from "../../gen/frontend__projections.ts";
 import { decidedPulls, declarationCounts, mergeRateBps, minOutcomeSample, outcomeRowShown, selectedOutcomeMonth } from "../../gen/frontend__views.ts";
-import { type ModelIdentityKey, modelIdentityKey } from "./modelIdentity.ts";
+import { clientKey, exactModelKey, type ModelIdentityKey, modelIdentityKey } from "./modelIdentity.ts";
 
 export { whoBuildsText };
 
@@ -395,15 +395,8 @@ function bucketOf<T>(map: Map<string, T>, key: string, create: () => T): T {
 }
 
 /** @throws {never} */
-function normalizedClient(value: string | null | undefined): string | null {
-  if (!value) return null;
-  const trimmed = value.trim().toLowerCase();
-  return trimmed === "" ? null : trimmed;
-}
-
-/** @throws {never} */
 function clientOf(attribution: ModelAttribution): string | null {
-  return normalizedClient(attribution.client ?? attribution.run?.client);
+  return clientKey(attribution.client ?? attribution.run?.client);
 }
 
 /** @throws {never} */
@@ -411,16 +404,6 @@ function monthOfIso(iso: string | null | undefined): string | null {
   if (!iso) return null;
   const month = iso.slice(0, 7);
   return monthPattern.test(month) ? month : null;
-}
-
-/** @throws {never} */
-function parseExactModelKey(identifier: string): ModelIdentityKey | null {
-  const separator = identifier.indexOf("/");
-  if (separator <= 0) return null;
-  const provider = identifier.slice(0, separator);
-  const model = identifier.slice(separator + 1);
-  if (unavailableModel(model)) return null;
-  return modelIdentityKey(provider, model);
 }
 
 /** @throws {never} */
@@ -528,14 +511,8 @@ function recordPullRequestOutcomes(
   if (snapshot.pullRequestOutcomes !== undefined) {
     for (const pull of snapshot.pullRequestOutcomes) {
       if (!inMonth(pull.outcomeAt ?? pull.openedAt)) continue;
-      const modelKeys = [...new Set(pull.models.flatMap((identifier) => {
-        const parsedKey = parseExactModelKey(identifier);
-        return parsedKey === null ? [] : [parsedKey.key];
-      }))];
-      const clientKeys = [...new Set(pull.clients.flatMap((client) => {
-        const normalized = normalizedClient(client);
-        return normalized === null ? [] : [normalized];
-      }))];
+      const modelKeys = [...new Set(pull.models.flatMap((identifier) => exactModelKey(identifier) ?? []))];
+      const clientKeys = [...new Set(pull.clients.flatMap((client) => clientKey(client) ?? []))];
       sets.openedSources.add(pull.id);
       if (pull.state === "merged") sets.mergedSources.add(pull.id);
       else if (pull.state === "closed") sets.closedSources.add(pull.id);
@@ -579,10 +556,7 @@ function recordPullRequestOutcomes(
   for (const item of snapshot.workQueue?.pullRequests ?? []) {
     if (!inMonth(item.createdAt) || sets.openedSources.has(item.id)) continue;
     sets.openedSources.add(item.id);
-    const modelKeys = [...new Set(item.model.identifiers.flatMap((identifier) => {
-      const parsedKey = parseExactModelKey(identifier);
-      return parsedKey === null ? [] : [parsedKey.key];
-    }))];
+    const modelKeys = [...new Set(item.model.identifiers.flatMap((identifier) => exactModelKey(identifier) ?? []))];
     if (modelKeys.length > 0) sets.openedWithModel.add(item.id);
     for (const key of modelKeys) {
       const bucket = bucketOf(models, key, newModelBucket);

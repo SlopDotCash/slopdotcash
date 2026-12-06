@@ -639,7 +639,6 @@ export const publishSkillCommand = defineCommand({
     const registry = resolved.registry;
 
     const outDir = flags.out ? path.resolve(ctx.cwd, flags.out) : undefined;
-    const files = outDir && !flags["dry-run"] ? writePackages(outDir, validated) : [];
     const token = process.env[registry.tokenEnv]?.trim() ?? "";
     const tokenPresent = token.length > 0;
 
@@ -664,7 +663,7 @@ export const publishSkillCommand = defineCommand({
           tokenEnv: registry.tokenEnv,
           tokenPresent,
           ...(outDir ? { outDir } : {}),
-          files,
+          files: [],
           receipts,
         },
         lines: receipts.map(
@@ -702,6 +701,8 @@ export const publishSkillCommand = defineCommand({
         },
       };
     }
+
+    const files = outDir ? writePackages(outDir, validated) : [];
 
     const receipts: PublishReceipt[] = [];
     for (const skill of validated) {

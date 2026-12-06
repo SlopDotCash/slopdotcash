@@ -893,6 +893,12 @@ importers:
 
   packages/cli:
     dependencies:
+      '@repo/frontend':
+        specifier: workspace:*
+        version: link:../frontend
+      '@repo/points':
+        specifier: workspace:*
+        version: link:../../apps/points
       '@repo/settlement':
         specifier: workspace:*
         version: link:../../apps/settlement

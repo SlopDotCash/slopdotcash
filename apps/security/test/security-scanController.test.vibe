@@ -29,13 +29,15 @@ layer(Layer.mergeAll(NodeServices.layer, systemGit), { excludeTestServices: true
       "import { foo } from \"@repo/settlement/multi/foo\"",
       "import { runnerMayScan } from \"../../gen/security__scanController.effect.vibe\"",
       "import { Effect } from \"effect\"",
+      "import\"../../../points/src/side-effect.vibe\"",
+      "void import(`../../../points/src/dynamic.vibe`)",
       "",
     ].join("\n"))))
     const files = try scannerInputs(resolved.path)
     try same({
       sorted: [...files].sort().join("\n") === files.join("\n"),
       entries: [...SCANNER_ENTRIES, ...SCANNER_FILES].every((path) => files.includes(path)),
-      imported: ["apps/security/src/programs/scan.vibe", "packages/platform/src/git/index.ts", "packages/platform/package.json", "apps/settlement/src/other/abi.ts", "apps/settlement/src/other/deep/abi.ts", "apps/settlement/src/multi/foo/foo.ts", "apps/settlement/package.json"].every((path) => files.includes(path)),
+      imported: ["apps/security/src/programs/scan.vibe", "packages/platform/src/git/index.ts", "packages/platform/package.json", "apps/settlement/src/other/abi.ts", "apps/settlement/src/other/deep/abi.ts", "apps/settlement/src/multi/foo/foo.ts", "apps/settlement/package.json", "apps/points/src/side-effect.vibe", "apps/points/src/dynamic.vibe"].every((path) => files.includes(path)),
       generatedFromSpec: ["spec/security/scanController.md", "spec/security/kernel.md"].every((path) => files.includes(path)),
       notRun: ["apps/security/src/scanner/run/pass.test.vibe", "apps/security/src/scanner/run/README.md"].some((path) => files.includes(path)),
       unrelated: files.includes("apps/points/src/unrelated.vibe"),
