@@ -98,6 +98,7 @@ export async function anEvaluationRunNeedsTheProjectsSavedYes(): Promise<void> {
     expect(await marks()).toEqual([{ run_id: started.serverRunId, github_user_id: author.githubId, project_id: "slop-test", project_revision: 3 }]);
 
     await publishRevision(site, 4, { evaluationRuns: false });
+    await expect(site.rows("INSERT INTO evaluation_runs (run_id, github_user_id, project_id, project_revision, created_at) VALUES (?, ?, ?, ?, ?)", plain.serverRunId, author.githubId, "slop-test", 3, at)).rejects.toThrow("the current project revision does not accept evaluation runs");
     const opened = await receipts.recordPullRequestOpened({ ...evaluated, evaluationRun: started.evaluationRun }, opening);
     const again = await receipts.recordPullRequestOpened({ ...evaluated, evaluationRun: started.evaluationRun }, opening);
     await expect(receipts.recordPullRequestOpened({ ...evaluated, clientVersion: "2.0.1", evaluationRun: started.evaluationRun }, opening)).rejects.toThrow("trace run creation request returned HTTP 409");

@@ -1,21 +1,29 @@
 // spec/points/workUnits.md, "An evaluation pull request earns no accepted-work credit"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/points/window.md, "A hosted feed outage is read again on the configured delays; any other failure stops at once"
 import { millisOf } from "@repo/platform/clock"
 import { EvaluationPullRequest, EvaluationPullRequestsAnswer, evaluationPullRequestsRoute } from "@repo/contributor/client"
+import { consistentRegistry } from "@repo/operations/release/registry"
+import { defaultRegistryOrigin } from "../../census/projects.vibe"
 import { evaluationExclusionFromMs } from "../../score/facts.vibe"
-import { FeedRefused, decodedFeed, feedJson, feedTimeoutMs } from "./authoritative.vibe"
+import { FeedRefused, ValueFeedUnavailable, decodedFeed, feedJson, feedTimeoutMs } from "./authoritative.vibe"
 
-export const evaluationFeedUrl = `https://slop.cash${evaluationPullRequestsRoute.path}`
+export const evaluationFeedUrl = `${defaultRegistryOrigin}${evaluationPullRequestsRoute.path}`
 const evaluationFeed = "evaluation pull requests"
 const maximumPages = 10_000
 
 export type EvaluationPull = EvaluationPullRequest
 
-export effect function evaluationPulls(timeoutMs = feedTimeoutMs) {
+export effect function evaluationPulls(timeoutMs = feedTimeoutMs, origin = defaultRegistryOrigin) {
   const found: EvaluationPull[] = []
   let cursor: string | null = null
   for (let page = 0; page < maximumPages; page += 1) {
-    const url = cursor === null ? evaluationFeedUrl : `${evaluationFeedUrl}?cursor=${encodeURIComponent(cursor)}`
-    const body = try feedJson({ feed: evaluationFeed, url, unavailable: "The evaluation pull request feed is unavailable", oversized: "The evaluation pull request feed exceeds its bound", notFoundIsOutage: true, timeoutMs })
+    const url = new URL(evaluationPullRequestsRoute.path, origin)
+    if (cursor !== null) url.search = `?cursor=${encodeURIComponent(cursor)}`
+    const body = feedJson({ feed: evaluationFeed, url: url.href, unavailable: "The evaluation pull request feed is unavailable", oversized: "The evaluation pull request feed exceeds its bound", notFoundIsOutage: true, timeoutMs }) catch effect (error) => {
+      if (page !== 0 || !(error instanceof ValueFeedUnavailable) || error.status !== 404) throw error
+      const history = try consistentRegistry(origin, { fresh: true })
+      if (history.revisions.some(({ manifest }) => optedIn(manifest.slopbot))) throw error
+      return { evaluations: [], nextCursor: null }
+    }
     const answer = try decodedFeed(EvaluationPullRequestsAnswer, body, evaluationFeed, "The evaluation pull request feed has an invalid shape")
     found.push(...answer.evaluations)
     if (answer.nextCursor === null) return found
@@ -25,7 +33,11 @@ export effect function evaluationPulls(timeoutMs = feedTimeoutMs) {
   throw new FeedRefused({ feed: evaluationFeed, reason: "The evaluation pull request feed exceeds its page bound" })
 }
 
-export effect function evaluationExclusions(outcomes: ReadonlyArray<{ readonly mergedAt: string }>) {
+function optedIn(slopbot: unknown): boolean {
+  return typeof slopbot === "object" && slopbot !== null && "evaluationRuns" in slopbot && slopbot.evaluationRuns === true
+}
+
+export effect function evaluationExclusions(outcomes: ReadonlyArray<{ readonly mergedAt: string }>, origin = defaultRegistryOrigin) {
   if (!outcomes.some((outcome) => millisOf(outcome.mergedAt) >= evaluationExclusionFromMs)) return undefined
-  return try evaluationPulls()
+  return try evaluationPulls(feedTimeoutMs, origin)
 }

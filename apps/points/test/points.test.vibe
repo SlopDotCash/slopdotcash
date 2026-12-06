@@ -1490,6 +1490,34 @@ import { seededGithub, slopbotFake } from fakes
     }))
   })
 
+  it.live('A missing evaluation feed is empty only before any project has opted in (spec/points/workUnits.md, "An evaluation pull request earns no accepted-work credit")', () => effect {
+    const origin = "https://staging.slop.cash"
+    const url = `${origin}/api/v1/evaluation-pull-requests`
+    const list = /^https:\/\/staging\.slop\.cash\/api\/v1\/projects\?snapshot=/u
+    const revisions = /^https:\/\/staging\.slop\.cash\/api\/v1\/project-revisions\?snapshot=/u
+    const net = scripted()
+    const current = { id: "slop", slopbot: { evaluationRuns: false } }
+    const wasOptedIn = { id: "slop", slopbot: { evaluationRuns: true } }
+    provide outboundVia(net.fetcher), webCrypto {
+      const digest = try sha256Hex(JSON.stringify(current))
+      const optedInDigest = try sha256Hex(JSON.stringify(wasOptedIn))
+      const recorded = { reason: "Owner decision", createdAt: "2026-12-02T00:00:00.000Z", projectId: "slop" }
+      const first = { ...recorded, revision: 1, manifest: current, manifestSha256: digest }
+      net.reply(url, { status: 404 }, { status: 404 })
+      net.reply(list, { json: { schemaVersion: "1", projects: [current], restrictions: [] } }, { json: { schemaVersion: "1", projects: [current], restrictions: [] } })
+      net.reply(revisions,
+        { json: { schemaVersion: "1", revisions: [first] } },
+        { json: { schemaVersion: "1", revisions: [{ ...first, manifest: wasOptedIn, manifestSha256: optedInDigest }, { ...first, revision: 2 }] } })
+      const beforeOptIn = try evaluationPulls(undefined, origin)
+      const afterOptOut = try Effect.flip(evaluationPulls(undefined, origin))
+      try Effect.try(() => {
+        assert.deepEqual(beforeOptIn, [])
+        assert.equal(afterOptOut._tag, "ValueFeedUnavailable")
+        assert.deepEqual(net.unexpected, [])
+      })
+    }
+  })
+
   it.live('An evaluation pull request listed for its own author and project earns no accepted-work credit, alone or in a joint unit, while other pull requests keep theirs (spec/points/workUnits.md, "An evaluation pull request earns no accepted-work credit"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/points/window.md, "A hosted feed outage is read again on the configured delays; any other failure stops at once")', () => effect {
     const row = (runId: string, extra: Partial<EvaluationPull> = {}): EvaluationPull => ({ runId, githubUserId: "101", projectId: "slop", repository, pullRequestNodeId: "PR_921", ...extra })
     const cursor = "2026-12-02T09:00:00.000Z|evt_a"

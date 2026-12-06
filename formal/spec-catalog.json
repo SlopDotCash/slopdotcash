@@ -5793,7 +5793,7 @@
     },
     {
       "path": "spec/contributor/evaluationRun.md",
-      "sha256": "338bcab246882695ee81be27347768104e7b331600f4fa506d68a18cd7a18d79",
+      "sha256": "0f17d3748db5123bfcc3e9ff7f2db1248c564d3b2d7f49baeb49e60b2c9a4aed",
       "module": "contributor__evaluationRun",
       "stories": [
         {
@@ -5802,11 +5802,11 @@
         },
         {
           "heading": "Story: Open no evaluation pull request on a project that has not opted in",
-          "line": 108
+          "line": 110
         },
         {
           "heading": "Story: List evaluation pull requests for the Points scoring",
-          "line": 134
+          "line": 136
         }
       ],
       "rules": [
@@ -5837,7 +5837,7 @@
         },
         {
           "heading": "Story: Mark a run as an evaluation run only on a project that opted in / An evaluation pull request is the author's own opened evidence on an evaluation run",
-          "line": 79,
+          "line": 81,
           "definitions": [
             "evaluationPullRequest",
             "lawNoOpenedEvidenceNoEvaluation",
@@ -5853,7 +5853,7 @@
         },
         {
           "heading": "Story: Open no evaluation pull request on a project that has not opted in / The server accepts the evaluation run before any branch, and a refused PR is closed",
-          "line": 110,
+          "line": 112,
           "definitions": [
             "mayOpenEvaluation",
             "lawUnacceptedRunOpensNoEvaluation",
@@ -5863,7 +5863,7 @@
         },
         {
           "heading": "Story: List evaluation pull requests for the Points scoring / The public evaluation feed lists every author-opened pull request on a marked run",
-          "line": 136,
+          "line": 138,
           "definitions": [
             "FeedRow",
             "listed",
@@ -23726,7 +23726,7 @@
     },
     {
       "path": "spec/points/workUnits.md",
-      "sha256": "74d872ee09a1878e11f69a5c284328df0a5923cded753527eba8c90a65ce5082",
+      "sha256": "255cebed641397016d319f1115aeb700bd54dddf6ec0206158d29ee7f47dc003",
       "module": "points__workUnits",
       "stories": [
         {
@@ -23820,7 +23820,7 @@
         },
         {
           "heading": "Story: Value one logical work unit once / Simulation samples join stacked PRs, refuse forks and classify promotions",
-          "line": 185,
+          "line": 188,
           "definitions": [
             "gValues",
             "unitValues",

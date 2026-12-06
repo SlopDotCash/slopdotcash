@@ -337,7 +337,7 @@ effect function generation(request: CollectRequest, bounds: WindowBounds, regist
   if (request.onPhase !== undefined) try request.onPhase("penalties, bans and source metadata")
   const bans = try participationBans()
   const traceQualifications = try doublingQualifications(work.outcomes)
-  const evaluationPulls = try evaluationExclusions(work.outcomes)
+  const evaluationPulls = try evaluationExclusions(work.outcomes, origin)
   const cutoff = bounds.to
   const penaltyProjects = [...new Set(registry.registered.map((repository) => repository.projectId))]
     .filter((projectId) => historyProjects === undefined || historyProjects.has(projectId))

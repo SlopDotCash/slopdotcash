@@ -2,6 +2,7 @@
 import { millisOf } from "@repo/platform/clock"
 import { DeploymentTier } from "@repo/platform/config"
 import { sha256Hex } from "@repo/platform/crypto"
+import { ConstraintViolation, DatabaseFailure } from "@repo/platform/d1"
 import { type Admission, type Bearer, bytesBody, handleRaw, strictBody } from "@repo/platform/http"
 import { IntakeHealth } from "@repo/ports/operations"
 import { traceCollectionReadyAt } from "../../gen/operations__intakeHealth.effect.vibe"
@@ -105,7 +106,12 @@ effect function created(input: Admission<"bearer">) {
   const acceptance = evaluation ? try evaluationAcceptance(request.projectId) : undefined
   if (acceptance !== undefined && !acceptance.accepted && !(try runKeyed(actor.githubId, key))) throw refused(rows.evaluationNotAccepted)
   const mark = acceptance?.accepted === true ? { evaluation: { revision: acceptance.revision } } : {}
-  const settled = try settledOr(createRun({ run: { owner: actor.githubId, createKey: key }, owner: actor.githubId, login: actor.login, key, request, ...mark }), rows.idempotencyConflictIdempotencyKeyWasReused)
+  const settled = try settledOr(effect {
+    return createRun({ run: { owner: actor.githubId, createKey: key }, owner: actor.githubId, login: actor.login, key, request, ...mark }) catch effect (error) => {
+      if ((error instanceof ConstraintViolation || error instanceof DatabaseFailure) && error.message.includes("the current project revision does not accept evaluation runs")) throw refused(rows.evaluationNotAccepted)
+      throw error
+    }
+  }, rows.idempotencyConflictIdempotencyKeyWasReused)
   const reply = settled.state.reply
   if (reply === "ReplyBanned") throw refused(rows.participationBanned)
   if (reply === "ReplyConflict") throw refused(rows.idempotencyConflictIdempotencyKeyWasReused)

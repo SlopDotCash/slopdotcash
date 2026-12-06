@@ -1,7 +1,7 @@
 // spec/slopbot/evaluationLabel.md, "Slopbot adds the label once, only to an evaluation pull request it reviews for contributors"; spec/contributor/evaluationRun.md, "An evaluation pull request is the author's own opened evidence on an evaluation run"
 import { assert, layer } from "@effect/vitest"
 import { isoNow } from "@repo/platform/clock"
-import { webCrypto } from "@repo/platform/crypto"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { Area, type AreaShape, areaLayer } from "@repo/platform/testing/area"
 import { githubFake } from "@repo/platform/testing/github"
 import { internet } from "@repo/platform/testing/internet"
@@ -99,7 +99,7 @@ effect function opened(area: AreaShape, login: Author, node: string, marked: boo
   const run = `run-${login}`
   try area.sql("INSERT INTO trace_runs (id, client_run_id, github_user_id, github_login, project_id, repository, project_policy_revision, provider, model, client, client_version, state, created_at, create_idempotency_key) VALUES (?, ?, ?, ?, ?, ?, '3', 'p', 'm', 'c', '1', 'awaiting_trace', ?, ?)", run, `pr_opened_${node}`, githubId, login, target.projectId, path, at, run)
   try area.sql("INSERT INTO run_progress_events (id, run_id, github_user_id, kind, occurred_at, source, github_object_id, created_at, idempotency_key) VALUES (?, ?, ?, 'pull_request_opened', ?, 'agent', ?, ?, ?)", `event-${run}`, run, githubId, at, node, at, `event-${run}`)
-  if (marked) try area.sql("INSERT INTO evaluation_runs (run_id, github_user_id, project_id, project_revision, created_at) VALUES (?, ?, ?, 2, ?)", run, githubId, target.projectId, at)
+  if (marked) try area.sql("INSERT INTO evaluation_runs (run_id, github_user_id, project_id, project_revision, created_at) VALUES (?, ?, ?, 1, ?)", run, githubId, target.projectId, at)
 }
 
 effect function reviewOf(area: AreaShape, login: Author, delivery: string) {
@@ -112,6 +112,11 @@ layer(Evaluation, { excludeTestServices: true, timeout: "300 seconds" })((it) =>
   it.effect('Slopbot labels slopbot:evaluation once on the pull request its author opened on an evaluation run, and never on an ordinary pull request or one whose evaluation mark belongs to another pull request (spec/slopbot/evaluationLabel.md, "Slopbot adds the label once, only to an evaluation pull request it reviews for contributors"; spec/contributor/evaluationRun.md, "An evaluation pull request is the author\'s own opened evidence on an evaluation run")', () => effect {
     const area = try Area
     const { fake, net, providers } = try World
+    const at = try isoNow()
+    const manifest = JSON.stringify({ id: target.projectId, status: "active", slopbot: { evaluationRuns: true } })
+    const digest = try sha256Hex(manifest)
+    try area.sql("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, 'Evaluation opt-in', ?)", target.projectId, manifest, digest, at)
+    try area.sql("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'active', 1, ?, ?, ?, ?)", target.projectId, manifest, digest, at, at)
     try area.sql("INSERT INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (?, 100, 'ada', 'User', ?, 1) ON CONFLICT (installation_id) DO NOTHING", installationId, try isoNow())
     try area.sql("CREATE TABLE IF NOT EXISTS close_jobs (kind TEXT NOT NULL, body TEXT NOT NULL)")
     try opened(area, "marked", (try itemOf("marked")).nodeId, true)

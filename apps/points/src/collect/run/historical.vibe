@@ -152,7 +152,7 @@ export effect function collectHistorical(request: HistoricalRequest, setPhase: (
   setPhase("historical collector snapshot")
   const bans = try participationBans()
   const traceQualifications = try doublingQualifications(work.outcomes)
-  const evaluationPulls = try evaluationExclusions(work.outcomes)
+  const evaluationPulls = try evaluationExclusions(work.outcomes, request.registryOrigin)
   const cutoff = bounds.to
   const feeds = try penaltyFeeds([pin.projectId], cutoff)
   const root = request.dataRoot ?? "."

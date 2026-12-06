@@ -155,8 +155,11 @@ pure def sometimesPromotionHeld(s: Units): bool = s.heldPromotions.length() > 0 
 
 Issue #4064 keeps evaluation runs out of ordinary Points. Scoring merged
 work from December 2026 needs the complete public
-[evaluation feed](../contributor/evaluationRun.md); a feed it cannot read
-completely stops the collection. A merged pull request the feed lists for
+[evaluation feed](../contributor/evaluationRun.md) from the same environment
+as the registry. A collection stops when it cannot read every page. During
+initial rollout, a missing first page means there are no evaluation pull
+requests only if a fresh, complete registry and revision history confirm
+that no project has ever opted in. A merged pull request the feed lists for
 its own author and project earns no accepted-work credit and no trace
 doubling, for its author or anyone sharing its commits, and a work unit
 with such a pull request among its sources earns none either. A listing

@@ -31,6 +31,8 @@ authenticated author can make one for their own pull request.
 Creating a run names its idempotency key, project and whether it is an
 evaluation run. An evaluation run needs the current revision's saved Yes;
 otherwise the server answers `evaluation_not_accepted` and records nothing.
+The revision still needs to be current when the run and its evaluation mark
+are stored together.
 An ordinary run needs no opt-in. A retried creation under the same key with
 the same mark returns the run already recorded, even after an opt-out; one
 that would change the project or the mark is refused and changes nothing.
