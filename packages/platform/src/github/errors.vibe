@@ -9,6 +9,11 @@ export error GitHubMalformed { path: string; issue: string }
 
 export type GitHubFailure = NotFound | GitHubRefused | RateLimited | GitHubUnavailable | GitHubMalformed
 
+export function githubFailureStatus(failure: GitHubFailure): number | undefined {
+  const status = failure._tag === "NotFound" ? 404 : "status" in failure ? failure.status : undefined
+  return typeof status === "number" && Number.isInteger(status) && status >= 100 && status <= 599 ? status : undefined
+}
+
 export type RefusalStatus = 401 | 403 | 410 | 422
 
 export type Classification = "ok" | "notFound" | "refused" | "rateLimited" | "unavailable"
