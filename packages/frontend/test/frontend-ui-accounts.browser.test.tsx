@@ -593,3 +593,73 @@ describe("Keep the referral claim surface absent", () => {
     await shown({ text: "Referral rewards could not be loaded. Retry." }).toMatchObject({ count: 0 });
   });
 });
+
+const receipt = (project: string, month: string, recipients: ReadonlyArray<readonly [string | null, string, string?]>, total: string) => ({
+  anchor: `${project}-${month}`,
+  projectId: project,
+  project: `Project ${project}`,
+  month,
+  networkName: "Base",
+  asset: "USDC",
+  stable: true,
+  contributors: recipients.length,
+  total,
+  fee: "1",
+  feeExact: true,
+  recipients: recipients.map(([login, received, githubUserId], index) => ({ login, received, githubUserId, transactions: [{ id: `0x${String(index).repeat(64)}`, url: `https://basescan.org/tx/0x${String(index).repeat(64)}` }] })),
+  own: null,
+  privateRecords: false,
+  reserved: null,
+  firstSentAt: `${month}-28T00:00:00.000Z`,
+  lastSentAt: `${month}-28T00:00:00.000Z`,
+  merges: null,
+});
+
+const boardRecord = {
+  builtAt: "2026-12-01T12:00:00.000Z",
+  money: { transfers: 0, paidUsdc: 0, allocatedUsdc: 0, unclaimedUsdc: 0, platformFeeCollected: true, pools: [] },
+  projects: [],
+  proposal: { projectId: "charter", cycleId: "2026-11", status: "paid", allocations: 0, capUsdc: 0, approvedUsdc: 0, generatedAt: "2026-12-01T00:00:00.000Z" },
+  receipts: {
+    builtAt: "2026-12-01T12:00:00.000Z",
+    items: [
+      receipt("charter", "2026-11", [[users.ada.login, "1,200.50", "9999"], [users.lin.login, "300", String(users.lin.id)]], "1,500.50"),
+      receipt("ledger", "2026-11", [["ada-prior-login", "99.50", String(users.ada.id)], [users.ada.login, "0.50"]], "100"),
+    ],
+  },
+};
+
+// spec/frontend/recordPages.md, "Story: See what members earned each month"; spec/settlement/publicRecords.md, "Story: Name a paid member on the earnings board only with their consent"
+describe("See what members earned each month", () => {
+  // spec/frontend/recordPages.md, "A month's totals are the sums of its published receipts, per asset, and its people paid count each recipient once"; spec/frontend/recordPages.md, "A member's row shows their name only when they chose to be named, and every other row is unnamed and still counted"; spec/frontend/recordPages.md, "Each month lists every member and every project with what they were paid"; spec/settlement/publicRecords.md, "A member is named on the earnings board only while their own saved choice is yes and their account is open and public"
+  it("a paid member's name shows on the board only while they have it on", async () => {
+    await site.serve("/data/record.json", 200, boardRecord);
+    const members = named("region", "November 2026: members");
+    const projects = named("region", "November 2026: projects");
+    const adaLink = named("link", users.ada.login, { within: members });
+    const notNamed = { text: "Not named", within: members };
+    await site.open("/earnings-board");
+    await shown(named("heading", "Earnings board", { level: 1 })).toMatchObject({ visible: true });
+    await shown({ text: "1,600.50", exact: true }).toMatchObject({ visible: true });
+    await shown({ text: "4", exact: true }).toMatchObject({ visible: true });
+    await shown(notNamed).toMatchObject({ count: 4 });
+    await shown({ text: "1,200.50 USDC", within: members }).toMatchObject({ visible: true });
+    await shown({ text: "1,500.50 USDC", within: projects }).toMatchObject({ visible: true });
+    await accessible();
+
+    await signIn(users.ada.login, "/account#earnings-board");
+    await site.click(named("button", "Show my name"));
+    await shown(named("button", "Hide my name")).toMatchObject({ visible: true });
+    await site.open("/earnings-board");
+    await shown(adaLink).toMatchObject({ visible: true });
+    await shown(notNamed).toMatchObject({ count: 3 });
+    await shown({ text: "99.50 USDC", within: members }).toMatchObject({ visible: true });
+
+    await site.open("/account#earnings-board");
+    await site.click(named("button", "Hide my name"));
+    await shown(named("button", "Show my name")).toMatchObject({ visible: true });
+    await site.open("/earnings-board");
+    await shown(notNamed).toMatchObject({ count: 4 });
+    await shown(adaLink).toMatchObject({ count: 0 });
+  });
+});

@@ -1,4 +1,4 @@
-// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"
+// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/settlement/publicRecords.md, "A member is named on the earnings board only while their own saved choice is yes and their account is open and public"
 import { tangledLinkReturnFragment } from "@repo/backend/client";
 import { PageHeader, Skeleton } from "@repo/ui";
 import { UserRound } from "lucide-react";
@@ -8,6 +8,7 @@ import { PageShell } from "../../app/PageShell.tsx";
 import { loginHrefFor, useSession } from "../../app/useSession.ts";
 import { writeClipboard } from "../../platform/navigatorClipboard.ts";
 import { ReferralSection } from "../../referrals/index.ts";
+import { EarningsBoardSetting } from "./EarningsBoardSetting.tsx";
 import { EmailPreferences } from "./EmailPreferences.tsx";
 import {
   type AccountRuntime,
@@ -145,6 +146,11 @@ export function SettingsPage({ runtime }: PageProps) {
       <Wallets section={section} signInHref={loginHrefFor(shown, walletsAddress)} />
       {signedIn ? <Email section={section} signInHref={loginHrefFor(shown, notificationsAddress)} localMailHref={local === undefined ? undefined : `${local}/__dev/mail`} /> : null}
       {signedIn ? <ReferralSection runtime={runtime} /> : null}
+      {signedIn ? (
+        <SettingsSection id="earnings-board" title="Earnings board">
+          <EarningsBoardSetting runtime={runtime} />
+        </SettingsSection>
+      ) : null}
       {walletSignIn}
       {githubId !== undefined ? (
         <SettingsSection id="trace-licensing" title="Collect traces">

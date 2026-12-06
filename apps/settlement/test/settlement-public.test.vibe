@@ -83,6 +83,7 @@ service Public {
   read(tier: Tier, path: string, headers?: Readonly<Record<string, string>>): Answer!!
   readImports(path: string, headers?: Readonly<Record<string, string>>): Answer!!
   otherMethod(method: string, path: string, headers?: Readonly<Record<string, string>>): MethodAnswer!!
+  write(path: string, body: string, headers: Readonly<Record<string, string>>): Answer!!
   readDeposits(tier: Tier, path: string): Funders!!
 }
 
@@ -300,6 +301,13 @@ const Started = Layer.effect(Public, effect {
     const body: unknown = try orDie(Effect.try(() => text === "" ? null : JSON.parse(text) as unknown))
     return { status: response.status, body, cache: response.headers.get("cache-control") } satisfies Answer
   }
+  const write = (path: string, body: string, headers: Readonly<Record<string, string>>) => effect {
+    const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test${path}`, { method: "POST", headers, body })))
+    const response = try promise(() => sites.production.fetch(request as unknown as globalThis.Request, {}, context))
+    const text = try promise(() => response.text())
+    const answer: unknown = try orDie(Effect.try(() => text === "" ? null : JSON.parse(text) as unknown))
+    return { status: response.status, body: answer, cache: response.headers.get("cache-control") } satisfies Answer
+  }
   const otherMethod = (method: string, path: string, headers: Readonly<Record<string, string>> = {}) => effect {
     const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test${path}`, { method, headers })))
     const response = try promise(() => sites.production.fetch(request as unknown as globalThis.Request, {}, context))
@@ -314,6 +322,7 @@ const Started = Layer.effect(Public, effect {
     read: (tier, path, headers = {}) => answered(sites[tier], path, headers),
     readImports: (path, headers = {}) => answered(importSite, path, headers),
     otherMethod,
+    write,
     readDeposits: (tier, path) => effect {
       const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test${path}`, { method: "GET" })))
       const response = try promise(() => depositSites[tier].fetch(request as unknown as globalThis.Request, {}, context))
@@ -894,5 +903,66 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
         malformed: true,
       })
     }
+  })
+
+  it.effect('Name a paid member on the earnings board only with their consent: only the member\'s own session saves the choice, missing consent and a private or closed account name nobody, and closing the account withdraws it (spec/settlement/publicRecords.md, "Story: Name a paid member on the earnings board only with their consent"; spec/settlement/publicRecords.md, "A member is named on the earnings board only while their own saved choice is yes and their account is open and public")', () => effect {
+    const site = try Public
+    provide d1(site.reads) {
+      try (try D1).batch([
+        sql`INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES ('actor-401', '401', 'Ada-L', '2026-01-01T00:00:00.000Z', 1, 5)`,
+        sql`INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES ('actor-402', '402', 'bo', '2026-01-01T00:00:00.000Z', 1, 5)`,
+        sql`INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES ('actor-403', '403', 'cy', '2026-01-01T00:00:00.000Z', 1, 5)`,
+        sql`INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES ('actor-404', '404', 'dee', '2026-01-01T00:00:00.000Z', 1, 5)`,
+      ])
+    }
+    const path = "/api/v1/payments/earnings-board/name"
+    const json = { origin: "https://slop.test", "content-type": "application/json" }
+    const as = (githubId: string) => ({ ...json, "x-test-github-id": githubId })
+    const names = () => effect {
+      const answer = try site.read("production", "/api/v1/payments/earnings-board/names")
+      return [answer.status, answer.cache, answer.body]
+    }
+    const before = try names()
+    const unsaved = (try site.read("production", path, { "x-test-github-id": "402" })).body
+    const signedOut = try site.write(path, JSON.stringify({ shown: true }), json)
+    const crossOrigin = try site.write(path, JSON.stringify({ shown: true }), { ...as("401"), origin: "https://elsewhere.test" })
+    const invalid = try site.write(path, JSON.stringify({ shown: "yes" }), as("401"))
+    const saved: unknown[] = []
+    for (const [githubId, shown] of [["401", true], ["403", true], ["404", true], ["404", false], ["102", true]] as const) {
+      saved.push((try site.write(path, JSON.stringify({ shown }), as(githubId))).body)
+    }
+    const consented = try names()
+    const read = (try site.read("production", path, { "x-test-github-id": "401" })).body
+    provide d1(site.reads) {
+      try (try D1).run(sql`UPDATE points_members SET closed_at = '2026-11-17T12:00:00.000Z', public = 0 WHERE github_id = '403'`)
+    }
+    const closed = try names()
+    provide d1(site.reads) {
+      try (try D1).run(sql`UPDATE points_members SET closed_at = NULL, public = 1 WHERE github_id = '403'`)
+    }
+    const reopened = try names()
+    const afterReopen = (try site.read("production", path, { "x-test-github-id": "403" })).body
+    const cache = "private, no-store"
+    try same({
+      before,
+      unsaved,
+      refused: [[signedOut.status, (signedOut.body as { error: string }).error], [crossOrigin.status, (crossOrigin.body as { error: string }).error], invalid.status],
+      saved,
+      consented,
+      read,
+      closed,
+      reopened,
+      afterReopen,
+    }, {
+      before: [200, cache, { members: [] }],
+      unsaved: { shown: false },
+      refused: [[401, "not_signed_in"], [403, "origin_forbidden"], 400],
+      saved: [{ shown: true }, { shown: true }, { shown: true }, { shown: false }, { shown: true }],
+      consented: [200, cache, { members: [{ actor: "401", login: "Ada-L" }, { actor: "403", login: "cy" }] }],
+      read: { shown: true },
+      closed: [200, cache, { members: [{ actor: "401", login: "Ada-L" }] }],
+      reopened: [200, cache, { members: [{ actor: "401", login: "Ada-L" }] }],
+      afterReopen: { shown: false },
+    })
   })
 })
