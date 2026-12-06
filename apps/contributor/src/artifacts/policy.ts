@@ -160,12 +160,13 @@ export function withReferencedDefinitions(body: string, rowText: string): string
   const additions: string[] = [];
   for (const usage of referenceUsages(rowText)) {
     const url = definitions.get(usage.label);
-    if (url !== undefined && !present.has(usage.label) && !added.has(usage.label)) {
+    if (url !== undefined && present.get(usage.label) !== url && !added.has(usage.label)) {
       added.add(usage.label);
       additions.push(`[${usage.label}]: ${url}`);
     }
   }
-  return additions.length === 0 ? rowText : `${rowText}\n${additions.join("\n")}`;
+  // Body definitions come first so they win over row-local duplicates, as in the rendered body.
+  return additions.length === 0 ? rowText : `${additions.join("\n")}\n${rowText}`;
 }
 
 function urlReferences(text: string): ReadonlyArray<UrlReference> {
