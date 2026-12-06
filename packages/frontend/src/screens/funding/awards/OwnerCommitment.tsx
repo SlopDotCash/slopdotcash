@@ -1,12 +1,14 @@
 // spec/frontend/ownerMonthly.md, "Commitment, automatic-payment setting and reserve release each keep one recoverable attempt"; spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"; spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"; spec/settlement/ownerTransactions.md, "Only the exact finalized submitted transaction completes the request"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
-import { Address, Alert, Button, Card, CardTitle, ExternalLink, Status, WalletChooser } from "@repo/ui";
+import { Address, Alert, Button, Card, CardTitle, Disclosure, ExternalLink, Field, Input, Status, WalletChooser } from "@repo/ui";
 import { ExternalLink as ExternalLinkIcon, Lock } from "lucide-react";
 import { useState } from "react";
 import { useMachine as useMonthly } from "../../../../gen/frontend__ownerMonthly.react.ts";
 import { knownAssetSymbol } from "../../../kernels/assetText.ts";
 import { transactionUrl } from "../../../kernels/explorers.ts";
+import type { ReviewedAwardBatch } from "../../../wallets/owner/awardReservationBatch.vibe";
 import { monthlyMessages } from "../../../wallets/owner/ownerMonthly.vibe";
+import { maxAwardBatchSize } from "../../../wallets/owner/ownerPlans.schema.ts";
 import { useSettled } from "../vault/hooks.ts";
 import { NetworkName, PendingCheck } from "../vault/index.ts";
 import {
@@ -20,7 +22,10 @@ import {
   connectOwner,
   enterCommitmentHash,
   reviewCommitment,
+  reviewCommitmentBatch,
+  savedCommitmentIsBatch,
   sendCommitment,
+  sendCommitmentBatch,
   unreadableCommitment,
 } from "./awards.vibe";
 import { useAwardAction, useAwardOffers } from "./hooks.ts";
@@ -32,6 +37,7 @@ export type OwnerCommitmentProps = {
   vault: string;
   family: "evm" | "solana";
   githubUserId?: string;
+  batchCount?: number;
   login?: string;
   onFinalized: (checked: Checked) => void;
 };
@@ -79,12 +85,15 @@ export function CommitmentResult({ network, checked }: { network: string; checke
   );
 }
 
-export function OwnerCommitment({ runtime, account, network, vault, family, githubUserId, login, onFinalized }: OwnerCommitmentProps) {
+// spec/frontend/ownerMonthly.md, "An October award batch preserves every reviewed source and requires an exact finalized receipt"
+export function OwnerCommitment({ runtime, account, network, vault, family, githubUserId, batchCount = 0, login, onFinalized }: OwnerCommitmentProps) {
   const monthly = useMonthly(runtime);
   const offers = useAwardOffers(runtime);
   const { busy, error, act } = useAwardAction(runtime);
   const [wallet, setWallet] = useState<Connection>();
   const [review, setReview] = useState<CommitmentShown>();
+  const [batchReview, setBatchReview] = useState<ReviewedAwardBatch>();
+  const [groupSize, setGroupSize] = useState<number>();
   const [result, setResult] = useState<Checked>();
   const [cleared, setCleared] = useState(0);
   const cardAct: typeof act = (work, then) => {
@@ -93,25 +102,32 @@ export function OwnerCommitment({ runtime, account, network, vault, family, gith
   };
   const unreadable = useSettled(runtime, `unreadable-commitment:${cleared}`, () => unreadableCommitment());
   const state = monthly.state;
+  const savedBatch = useSettled(runtime, `saved-commitment-batch:${state?.commitment.slot.identity ?? ""}`, () => savedCommitmentIsBatch());
   if (state === undefined) return null;
   const flow = state.commitment;
   const pending = live.has(flow.phase) && flow.slotOwner === account;
   const slotUnreadable = unreadable.status === "done" && unreadable.value;
-  if (!pending && githubUserId === undefined && !slotUnreadable) return null;
+  if (!pending && githubUserId === undefined && batchCount === 0 && !slotUnreadable) return null;
   const hash = flow.slot.hash || flow.slot.candidate;
+  const batch = savedBatch.status === "done" && savedBatch.value;
+  const maxSize = Math.min(batchCount, maxAwardBatchSize);
+  const limit = Math.min(groupSize ?? maxSize, maxSize);
   const solana = family === "solana";
   const shownLogin = review?.login ?? login;
+  const titleSuffix = batchReview || batch || (shownLogin === undefined && batchCount > 0) ? " October awards" : shownLogin ? ` · ${shownLogin}` : "";
+  const shownVault = batchReview?.scope.vault ?? review?.vault ?? vault;
   const checked = (outcome: Checked) => {
     setResult(outcome);
     if (outcome.status === "finalized") {
       setReview(undefined);
+      setBatchReview(undefined);
       onFinalized(outcome);
     }
   };
   return (
     <Card className="flex flex-col gap-4" aria-label="Authorize award commitment">
       <CardTitle className="flex items-center gap-2">
-        Reserve{shownLogin ? ` · ${shownLogin}` : ""} <NetworkName network={network} />
+        Reserve{titleSuffix} <NetworkName network={network} />
       </CardTitle>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {result ? <CommitmentResult network={network} checked={result} /> : null}
@@ -133,6 +149,7 @@ export function OwnerCommitment({ runtime, account, network, vault, family, gith
           cardAct(connectOwner(Number(offer.id)), (connection) => {
             setWallet(connection);
             setReview(undefined);
+            setBatchReview(undefined);
           })
         }
       />
@@ -142,7 +159,9 @@ export function OwnerCommitment({ runtime, account, network, vault, family, gith
           status="Pending · don't resend"
           hash={hash}
           solana={solana}
-          explorerUrl={transactionUrl(network, hash || undefined)}
+          explorerUrl={batch || savedBatch.status !== "done" ? undefined : transactionUrl(network, hash || undefined)}
+          referenceLabel={batch ? "Wallet batch reference" : undefined}
+          checkLabel={batch ? "Check batch" : undefined}
           canCheck={wallet !== undefined}
           busy={busy}
           onCheck={() => wallet && cardAct(checkCommitment(wallet), checked)}
@@ -151,7 +170,7 @@ export function OwnerCommitment({ runtime, account, network, vault, family, gith
         />
       ) : wallet && githubUserId !== undefined && !slotUnreadable ? (
         <>
-          <Button variant="secondary" className="self-start" loading={busy} onClick={() => cardAct(reviewCommitment(wallet, githubUserId), setReview)}>
+          <Button variant="secondary" className="self-start" loading={busy} onClick={() => cardAct(reviewCommitment(wallet, githubUserId), (next) => { setBatchReview(undefined); setReview(next); })}>
             Review
           </Button>
           {review ? (
@@ -179,7 +198,41 @@ export function OwnerCommitment({ runtime, account, network, vault, family, gith
           ) : null}
         </>
       ) : null}
-      {pending || review ? <Identifier preview={`Vault ${short(review?.vault ?? vault)}`} label="vault address" value={review?.vault ?? vault} /> : null}
+      {!pending && wallet?.family === "evm" && maxSize > 0 && !slotUnreadable ? (
+        <section aria-label="October reservations" className="flex flex-col gap-3">
+          <Field label="Awards in this group" className="max-w-48">
+            <Input type="number" min={1} max={maxSize} step={1} value={limit} disabled={busy}
+              onChange={(event) => {
+                setGroupSize(event.currentTarget.valueAsNumber || 0);
+                setBatchReview(undefined);
+              }} />
+          </Field>
+          <Button variant="secondary" className="self-start" loading={busy} disabled={!Number.isInteger(limit) || limit < 1}
+            onClick={() => cardAct(reviewCommitmentBatch(wallet, limit), (next) => { setReview(undefined); setBatchReview(next); })}>
+            Review October award group
+          </Button>
+          {batchReview ? (
+            <>
+              <p className="text-sm text-foreground">
+                {batchReview.plan.awards.length} awards · {units(batchReview.gross, batchReview.decimals)} gross · {units(batchReview.fee, batchReview.decimals)} fee · {units(batchReview.net, batchReview.decimals)} net
+              </p>
+              <Identifier preview={knownAssetSymbol({ network: batchReview.scope.network, assetAddress: batchReview.scope.asset, assetDecimals: batchReview.decimals }) ?? `Token ${short(batchReview.scope.asset)}`} label="token address" value={batchReview.scope.asset} />
+              <Disclosure summary="Reviewed recipients">
+                <ul className="flex flex-col gap-1 text-sm">
+                  {batchReview.plan.awards.map((award, index) => (
+                    <li key={award.id}>{batchReview.logins[index] ?? award.actor} · {units(award.gross, batchReview.decimals)} gross · {units(award.fee, batchReview.decimals)} fee</li>
+                  ))}
+                </ul>
+              </Disclosure>
+              <Button className="self-start" loading={busy}
+                onClick={() => cardAct(sendCommitmentBatch(wallet, batchReview), () => setBatchReview(undefined))}>
+                Reserve group in wallet
+              </Button>
+            </>
+          ) : null}
+        </section>
+      ) : null}
+      {pending || review || batchReview ? <Identifier preview={`Vault ${short(shownVault)}`} label="vault address" value={shownVault} /> : null}
       {wallet && !pending ? (
         <Button
           variant="ghost"
@@ -188,6 +241,7 @@ export function OwnerCommitment({ runtime, account, network, vault, family, gith
           onClick={() => {
             setWallet(undefined);
             setReview(undefined);
+            setBatchReview(undefined);
           }}
         >
           Choose another wallet

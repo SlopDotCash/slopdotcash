@@ -10,6 +10,7 @@ import { WalletChoice, type WalletOffer, walletChoiceServices } from "../../../w
 import { type EvmConnection, connectEvm } from "../../../wallets/core/evm.vibe"
 import { type SolanaConnection, connectSolana } from "../../../wallets/core/solana.vibe"
 import { sessionSlots } from "../../../wallets/core/slots.ts"
+import { type ReviewedAwardBatch, batchAwardMessages, checkEvmAwardBatch, reviewEvmAwardBatch, sendEvmAwardBatch } from "../../../wallets/owner/awardReservationBatch.vibe"
 import { type Deployment, deploymentOf } from "../../../wallets/owner/commitmentCalls.ts"
 import { type ChainStatus, type SolanaCommitmentReview, type VerifiedCommitment, checkEvmCommitment, checkSolanaCommitment, commitmentMessages, evmVaultOf, familyOf, requestCommitment, reviewSolanaCommitment, sendEvmCommitment, sendSolanaCommitment } from "../../../wallets/owner/commitments.vibe"
 import { type EvmVault, enterVaultWallet, readVault } from "../../../wallets/owner/evmVault.vibe"
@@ -244,7 +245,7 @@ export effect function connectOwner(id: number) {
     connection = { family: "solana", address: solana.address, solana }
   } else throw stopped(awardMessages.unsupported)
   const saved = try monthly.saved("Commitment")
-  const from = saved.plan?.kind === "evmCall" ? saved.plan.from : undefined
+  const from = saved.plan?.kind === "evmCall" ? saved.plan.from : saved.plan?.kind === "evmAwardBatch" ? saved.plan.scope.owner : undefined
   if (from !== undefined && from !== connection.address.toLowerCase()) throw stopped(`${awardMessages.reconnect}${from}`)
   return connection
 }
@@ -305,6 +306,33 @@ export effect function sendCommitment(connection: Connection, shown: CommitmentS
   return try monthly.submit("Commitment", (before) => sendEvmCommitment(wallet, vault, current, before))
 }
 
+// spec/frontend/ownerMonthly.md, "An October award batch preserves every reviewed source and requires an exact finalized receipt"
+export effect function reviewCommitmentBatch(connection: Connection, limit: number) {
+  const { monthly } = try AwardsDesk
+  try refreshAwards()
+  const target = try reservable()
+  const { vault, wallet } = try evmVaultFor(target, connection)
+  const shown = try reviewEvmAwardBatch(wallet, vault, target.view, limit)
+  if ((try monthly.machine.get()).commitment.phase !== "Reviewed") try monthly.review("Commitment")
+  return shown
+}
+
+// spec/frontend/ownerMonthly.md, "An October award batch preserves every reviewed source and requires an exact finalized receipt"
+export effect function sendCommitmentBatch(connection: Connection, shown: ReviewedAwardBatch) {
+  const { monthly } = try AwardsDesk
+  try refreshAwards()
+  const target = try reservable()
+  const { vault, wallet } = try evmVaultFor(target, connection)
+  const fresh = try reviewEvmAwardBatch(wallet, vault, target.view, shown.limit)
+  if (JSON.stringify(fresh.plan) !== JSON.stringify(shown.plan) || JSON.stringify(fresh.calls) !== JSON.stringify(shown.calls))
+    throw stopped(batchAwardMessages.changed)
+  return try monthly.submit("Commitment", (before) => sendEvmAwardBatch(wallet, vault, fresh, before))
+}
+
+export effect function savedCommitmentIsBatch() {
+  return (try (try AwardsDesk).monthly.saved("Commitment")).plan?.kind === "evmAwardBatch"
+}
+
 function verifiedOf(target: Reservable, award: SavedAward): VerifiedCommitment {
   const fee = ordinaryFeeBase(award.gross)
   const login = target.run.awards.find((entry) => entry.githubUserId === award.githubUserId)?.login ?? ""
@@ -333,6 +361,12 @@ export effect function checkCommitment(connection: Connection) {
   const saved = try monthly.saved("Commitment")
   const hash = saved.attempt.hash !== "" ? saved.attempt.hash : saved.attempt.candidate
   if (hash === "") throw stopped(awardMessages.enterHash)
+  if (saved.plan?.kind === "evmAwardBatch") {
+    const { vault, wallet } = try evmVaultFor(target, connection)
+    const checked = try checkEvmAwardBatch(wallet, vault, saved.plan, hash)
+    try monthly.check("Commitment", () => Effect.succeed(resultOf(checked.status)))
+    return checked satisfies Checked
+  }
   let status: ChainStatus
   if (connection.family === "solana") {
     const { wallet } = try solanaFor(target, connection)
