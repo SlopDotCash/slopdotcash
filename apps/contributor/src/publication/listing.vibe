@@ -16,6 +16,8 @@ schema ExternalPrizeReward { readonly kind: "external-prize-share" }
 schema ExternalPrizeField { readonly reward: ExternalPrizeReward }
 schema IntakeCapSetting { readonly intakeCap: number }
 schema IntakeCapField { readonly slopbot: IntakeCapSetting }
+schema RewardAsset { readonly kind: string; readonly decimals: number; readonly symbol: string }
+schema RewardAssetField { readonly rewardAsset: RewardAsset }
 
 export type IndexablePoolStateLabel = "funded" | "funding-unverified" | "external-prize" | "security-bounty-only"
 
@@ -42,6 +44,7 @@ const securityOpen = Schema.is(SecurityProgramField)
 const monthlyPoolOf = Schema.is(MonthlyPoolField)
 const externalPrizeOf = Schema.is(ExternalPrizeField)
 const intakeCapOf = Schema.is(IntakeCapField)
+const rewardAssetOf = Schema.is(RewardAssetField)
 
 function limbsOf(minor: string): Amount {
   if (!minorDigits.test(minor)) return [1]
@@ -57,6 +60,27 @@ function utcMonth(now: number): string {
 function configuredMinor(pool: MonthlyPoolReward, now: number): string {
   const month = utcMonth(now)
   return pool.cycleCaps?.find((cap) => cap.cycleId === month)?.monthlyCapMinor ?? pool.monthlyCapMinor
+}
+
+function groupedWhole(value: string): string {
+  return value.replace(/\B(?=(\d{3})+(?!\d))/gu, ",")
+}
+
+function baseUnitsDisplay(minor: string, decimals: number): string {
+  const digits = minor.replace(/^0+(?=\d)/u, "")
+  const padded = digits.padStart(decimals + 1, "0")
+  const whole = groupedWhole(padded.slice(0, padded.length - decimals))
+  const fraction = decimals === 0 ? "" : padded.slice(padded.length - decimals).replace(/0+$/u, "")
+  return fraction === "" ? whole : `${whole}.${fraction}`
+}
+
+function currentCapDisplay(reward: MonthlyPoolReward, capMinor: string, manifest: unknown): string | null {
+  if (reward.monthlyCapDisplay === undefined) return null
+  if (capMinor === reward.monthlyCapMinor || !minorDigits.test(capMinor)) return reward.monthlyCapDisplay
+  const asset = rewardAssetOf(manifest) ? manifest.rewardAsset : undefined
+  if (asset !== undefined && (!Number.isInteger(asset.decimals) || asset.decimals < 0 || asset.decimals > 36)) return reward.monthlyCapDisplay
+  const amount = baseUnitsDisplay(capMinor, asset?.decimals ?? 6)
+  return asset === undefined || asset.kind === "stablecoin" ? `$${amount}` : `${amount} ${asset.symbol}`
 }
 
 function fundedPool(facts: PoolMonthFacts): PoolFacts {
@@ -124,7 +148,7 @@ export function projectPoolSummary(funding: FundingRead, project: RegistryManife
     securityBountyOpen: bountyOpen,
     currency: reward?.currency ?? null,
     monthlyCapMinor: capMinor,
-    monthlyCapDisplay: reward?.monthlyCapDisplay ?? null,
+    monthlyCapDisplay: reward === undefined || capMinor === null ? null : currentCapDisplay(reward, capMinor, manifest),
   }
 }
 

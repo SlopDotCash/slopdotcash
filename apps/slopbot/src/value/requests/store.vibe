@@ -1,11 +1,11 @@
 // spec/slopbot/valueRequests.md, "A request claimed three times without an outcome ends as exhausted attempts"; spec/slopbot/valueRequests.md, "A retry or incomplete source keeps one fixed reason code"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"; spec/slopbot/valueRequests.md, "A run claims for an installation only within its remaining GitHub allowance"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
-import { type RowMismatch, type Statement, decoded, list, rows, sql } from "@repo/platform/d1"
+import { RowMismatch, type Statement, decoded, list, rows, sql } from "@repo/platform/d1"
 import { type Aggregate, Conflict, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import type { RegistryObservation } from "../../../gen/slopbot__repositoryScope.effect.vibe"
 import { active } from "../../../gen/slopbot__installation.effect.vibe"
-import { type Delivery, type NotAState, type Observation, type Outcome, type ValueRequests, Rejected, apply, decodeState, deliveryOf, initial, mayUseGroup, outcomeFor, parked, pickFor, pullAttempts, pullRetries, reasonOf, settleDelivery, tokenLive } from "../../../gen/slopbot__valueRequests.effect.vibe"
+import { type Delivery, NotAState, type Observation, type Outcome, type ValueRequests, Rejected, apply, decodeState, deliveryOf, ended, initial, mayUseGroup, outcomeFor, parked, pickFor, pullAttempts, pullRetries, reasonOf, settleDelivery, tokenLive } from "../../../gen/slopbot__valueRequests.effect.vibe"
 import { installationOf } from "../../installation/store.vibe"
 import { atCurrentPath, observe } from "../../scope/facts.vibe"
 import { DeliveryRow, type Numbering, type Source, deliveriesVersion, deliveriesWhere, deliveryFrom, numbered, outcomeNames, scopeKeysOf, stateNames, timeOf } from "./rows.vibe"
@@ -436,8 +436,30 @@ export effect function recordOutcome(claim: Claim, gathered: Gathered, sources: 
       const row = current.rows[index]
       if (after !== before && row !== undefined) writes.push(try settledWrite(row.delivery_id, before, after, reason))
     }
-    return { value: code, writes } satisfies Decision<Outcome>
+    return { value: ended(code, attempts, retries), writes } satisfies Decision<Outcome>
   })
+}
+
+export type Started = { readonly kind: "claimed"; readonly claim: Claim; readonly run: Run } | { readonly kind: "abandoned" } | { readonly kind: "refused" } | { readonly kind: "unreadable" }
+
+effect function claimedOrAbandoned(run: Run, deliveryId: string) {
+  const claimed = try claimRequest(run, deliveryId)
+  if (claimed !== undefined) return { kind: "claimed", ...claimed } satisfies Started
+  return { kind: (try abandonUnfinished(deliveryId)) === undefined ? "refused" : "abandoned" } satisfies Started
+}
+
+effect function unreadable(deliveryId: string, issue: string) {
+  try Effect.logError(JSON.stringify({ event: "value_request_unreadable", delivery: deliveryId, issue }))
+  return { kind: "unreadable" } satisfies Started
+}
+
+export effect function startRequest(run: Run, deliveryId: string) {
+  const started: Started = claimedOrAbandoned(run, deliveryId) catch effect (error) => match (error) {
+    when NotAState: try unreadable(deliveryId, "NotAState");
+    when RowMismatch: try unreadable(deliveryId, "RowMismatch");
+    default: throw error;
+  }
+  return started
 }
 
 export effect function claimed(claim: Claim, wanted: ReadonlyArray<string>) {

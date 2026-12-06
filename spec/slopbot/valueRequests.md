@@ -25,15 +25,18 @@ The [incomplete-assessment queue](./assessmentInbox.md) reads these rows.
 
 ### A ten-minute claim needs a due row and no other live claim on the same pull request
 
-Each five-minute run claims due requests until none remain, thirty have
+Each five-minute run claims due requests until none remain, sixty have
 been claimed or four minutes have passed, and sends each claim to the
 [job queue](./jobQueue.md) as its own value job; the queue runs every job in
 its own invocation, which gathers and records that one claim's outcome
 (operator decision, 2 December 2026). A run therefore never waits on a
 provider, and a job that fails or is cut off leaves only its own claim
 running until the lease ends, when the request is due again. With a
-ten-minute lease and a five-minute run, at most sixty claims are live at
-once. The spend cap needs no lower count: every model call first reserves
+ten-minute lease and a five-minute run, at most one hundred and twenty
+claims are live at once (operator decision, 6 December 2026: about 12,500
+pull requests waited while most installations kept more than half of their
+GitHub allowance unused, so the run size, not the allowance, held the
+queue). The spend cap needs no lower count: every model call first reserves
 its maximum against the monthly budget in one conditional write
 (`valueInference`), so concurrent jobs cannot reserve past it. A run reads
 the due requests once, in four reads: the oldest new requests by arrival,
@@ -42,7 +45,12 @@ lease end, each through its own order and at most twice the run's limit,
 then one indexed read of the claim state of just the pull requests those
 requests belong to, which tells live claims, pull requests already started,
 backing off or parked. It claims down that list, one request per pull
-request, skipping a request whose claim is refused. When a full read of one
+request, skipping a request whose claim is refused, and skipping with a
+logged `value_request_unreadable` event a request whose stored rows are not
+a state of this model, so one bad row never ends a run (operator decision,
+6 December 2026: eight waiting rows that carried a retry count under an
+incomplete-source outcome, written on 4 December, reached the head of the
+due list and failed every run from about 07:30 to 09:40 UTC on 6 December). When a full read of one
 order leaves fewer requests that can be claimed than the run's limit,
 because the others are held back or their pull request holds a live claim,
 the run reads on in that order from the last request it read, with the
@@ -96,7 +104,7 @@ type ValueRequests = { now: int, lastToken: int, deliveries: List[Delivery], gro
   install: I::Installation, runStartedAt: int, runClaims: int, parkedChecks: List[ParkedCheck] }
 pure val leaseSeconds = 600
 pure val apiStart = 1793491200
-pure val runRequests = 30
+pure val runRequests = 60
 pure val runSeconds = 240
 pure val runInterval = 300
 pure val initial: ValueRequests = { now: 1793491300, lastToken: 0, deliveries: List(), groups: List(),
@@ -181,7 +189,7 @@ ends as exhausted attempts, within one lease of expiring instead of waiting
 behind every due retry (operator decision, 4 December 2026: on 4 December
 1,209 requests sat running with expired leases, the oldest since
 24 November, because the oldest due requests then were retries due since
-24 November). Expired claims are few: at most sixty claims are live at
+24 November). Expired claims are few: at most one hundred and twenty claims are live at
 once, and the claim limit ends one after three claims. After them a run
 picks its next request by how many it has claimed so far. The first,
 third, fifth and every later odd-numbered claim takes the oldest due
@@ -232,7 +240,7 @@ due reads, so they neither take a claim nor hide the other installations'
 due requests behind them. An expired claim stays in the reads and is skipped
 inside the run. An allowance that cannot be read limits nothing: the job's
 own refusal then pauses the installation. So that one installation's backlog
-cannot take a whole run, a run first gives each installation at most ten
+cannot take a whole run, a run first gives each installation at most twenty
 claims and hands out what is left only when no other request can be picked.
 None of this changes which requests are due, their outcomes or their retry
 times; it only decides which due requests a run leaves for a later run.
@@ -245,7 +253,7 @@ allowance was already spent.
 ```quint
 pure val allowanceReserve = 1000
 pure val claimCost = 100
-pure val installationShare = 10
+pure val installationShare = 20
 pure val pauseFloorSeconds = 60
 pure val pauseCeilSeconds = 3900
 pure def claimsWithin(remaining: int): int =
@@ -369,7 +377,18 @@ same way stops taking claims from the rest of the queue (operator decision,
 one retry for the pull request, from the highest retry count any of its
 requests carries, and waits one hour doubled per earlier retry, two, four
 and eight hours, then one day from the fifth retry on. Any other outcome
-sets the retry count back to none. Operator decision, 4 December 2026: on
+sets the retry count back to none. A pull request does not wait for good:
+its fifth blocked attempt as an incomplete source, and its eighth transient
+retry in a row, end the request with the final exhausted-attempts outcome
+instead of another wait. It keeps the provisional credit an unassessed pull
+request has, stays in the maintainer's Inbox through its source gap, keeps
+the reason code of the outcome that ended it, and is assessed again only
+when a new delivery for the pull request arrives or the operator makes it
+due after a rule change. A wait for authority or for the budget never ends
+this way. Operator decision, 6 December 2026: on 6 December 5,310 pull
+requests waited as incomplete sources and 6,741 as retries, about four in
+ten claims went to a pull request that had failed the same way before, and
+a source blocked five times came back every week for good. Operator decision, 4 December 2026: on
 4 December 17,102 requests waited as transient retries, 16,713 of them due,
 and a retry that waited only one hour came back every hour and took half of
 every run; elizaOS/eliza published 1 to 9 pull requests an hour.
@@ -399,6 +418,12 @@ pure def retryWait(retries: int): int =
   else if (retries == 3) 28800 else daySeconds
 pure def counted(attempts: int, code: Outcome): int = attempts + (if (blocked(code)) 1 else 0)
 pure def countedRetries(retries: int, code: Outcome): int = if (code == Retry) retries + 1 else 0
+pure val blockedLimit = 5
+pure val retryLimit = 8
+pure def ended(code: Outcome, attempts: int, retries: int): Outcome =
+  if (code == SourceIncomplete and counted(attempts, code) >= blockedLimit) AttemptsExhausted
+  else if (code == Retry and countedRetries(retries, code) >= retryLimit) AttemptsExhausted
+  else code
 pure def retryTime(code: Outcome, attempts: int, retries: int, now: int): int =
   if (terminal(code) or code == Parked) 0
   else if (code == Retry) now + retryWait(retries) else now + backoff(attempts)
@@ -408,11 +433,12 @@ pure def settles(d: Delivery, owner: Delivery, now: int): bool =
   d.key == owner.key and d.receivedAt <= owner.claimedAt
     and (d.state == Unread or d.state == Waiting or (d.state == Running and d.leaseUntil <= now))
 pure def settleDelivery(d: Delivery, owner: Delivery, code: Outcome, now: int, attempts: int, retries: int): Delivery =
+  val finalCode = ended(code, attempts, retries)
   if (d.id == owner.id or settles(d, owner, now))
-    { ...d, state: if (terminal(code)) Completed else Waiting, code: code, leaseUntil: 0,
-      retryAt: retryTime(code, attempts, retries, now), attempts: counted(attempts, code),
-      retries: countedRetries(retries, code),
-      incompleteSince: gapSince(d.incompleteSince, code, now), updatedAt: now, claims: 0 }
+    { ...d, state: if (terminal(finalCode)) Completed else Waiting, code: finalCode, leaseUntil: 0,
+      retryAt: retryTime(finalCode, attempts, retries, now), attempts: counted(attempts, code),
+      retries: countedRetries(retries, finalCode),
+      incompleteSince: gapSince(d.incompleteSince, finalCode, now), updatedAt: now, claims: 0 }
   else d
 pure def canFinish(v: ValueRequests, deliveryId: int, token: int, observation: Observation): bool =
   val d = deliveryOf(v, deliveryId)
@@ -430,6 +456,14 @@ pure def lawFirstRetryWaitsOneHour(attempts: int, now: int): bool = retryTime(Re
 pure def lawFinishAtOrAfterExpiryRefused(v: ValueRequests, deliveryId: int, token: int, observation: Observation): bool =
   v.now >= deliveryOf(v, deliveryId).leaseUntil implies not(canFinish(v, deliveryId, token, observation))
 pure def lawOtherOutcomesClearRetries(retries: int, code: Outcome): bool = code != Retry implies countedRetries(retries, code) == 0
+pure def lawRepeatedFailureEnds(attempts: int, retries: int): bool =
+  (attempts >= blockedLimit - 1 implies terminal(ended(SourceIncomplete, attempts, retries)))
+    and (retries >= retryLimit - 1 implies terminal(ended(Retry, attempts, retries)))
+pure def lawOnlyRepeatedFailureEndsEarly(code: Outcome, attempts: int, retries: int): bool =
+  ended(code, attempts, retries) != code implies
+    ((code == SourceIncomplete and attempts >= blockedLimit - 1) or (code == Retry and retries >= retryLimit - 1))
+pure def lawConfigurationWaitsNeverEnd(attempts: int, retries: int): bool =
+  ended(AuthorityWait, attempts, retries) == AuthorityWait and ended(BudgetWait, attempts, retries) == BudgetWait
 ```
 
 ### A retry or incomplete source keeps one fixed reason code
@@ -443,7 +477,9 @@ name. Otherwise a retry records `installation-inactive`, `group-held`,
 An incomplete source records `pull-unreadable`, `close-time-invalid`,
 `evidence`, `work-unit`, or `group:` and the reason the group collection
 gave (such as `group:carrier-too-large`). Every delivery the outcome settles
-records the same code, and any other outcome, and every claim, clears it.
+records the same code, and any other outcome, and every claim, clears it;
+a request ended as exhausted by its repeated incomplete source or retry
+keeps that outcome's code.
 The code is never message, model or limitation text. Once, when this rule
 shipped, every claim left running past its lease became a due retry at its
 old lease end with one retry counted and the code `claim-expired`. Operator decision,
