@@ -71,7 +71,6 @@ pure val eval_witness_sometimesRemountDropsStaleAnswer =
   ("remount", "staleAnswer")
 ```
 
-<<<<<<< HEAD
 ## Story: Find the pools with money this month and learn what an unverified authority asks of its owner
 
 > As a visitor, I want the record's registered projects to show the open pools
@@ -213,14 +212,14 @@ type ArchivedPool = { settled: bool, woundUp: bool, transfersRecorded: bool, sch
   cap: ArchivedCap, reviewOpen: bool }
 type ArchivedState = ArchivedPaid | ArchivedWoundUp | ArchivedTransfersRecorded | ArchivedScheduled | ArchivedApproved
   | ArchivedInReview | AwaitingOwnerCloseOut | ClosedNothingOwed
-pure def archivedState(pool: ArchivedPool): ArchivedState =
-  if (pool.settled) ArchivedPaid
-  else if (pool.woundUp) ArchivedWoundUp
-  else if (pool.transfersRecorded) ArchivedTransfersRecorded
-  else if (pool.scheduled) ArchivedScheduled
-  else if (pool.approved) ArchivedApproved
-  else if (pool.reviewOpen) ArchivedInReview
-  else if (pool.cap == CapZero) ClosedNothingOwed
+pure def archivedState(archived: ArchivedPool): ArchivedState =
+  if (archived.settled) ArchivedPaid
+  else if (archived.woundUp) ArchivedWoundUp
+  else if (archived.transfersRecorded) ArchivedTransfersRecorded
+  else if (archived.scheduled) ArchivedScheduled
+  else if (archived.approved) ArchivedApproved
+  else if (archived.reviewOpen) ArchivedInReview
+  else if (archived.cap == CapZero) ClosedNothingOwed
   else AwaitingOwnerCloseOut
 pure def lawAnEndedReviewNeverWaits(archived: ArchivedPool): bool =
   not(archived.reviewOpen) implies archivedState(archived) != ArchivedInReview

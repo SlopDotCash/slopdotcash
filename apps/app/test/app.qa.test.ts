@@ -741,7 +741,7 @@ describe('Offline Emulated Browser QA across all routes, roles, stories, and fau
 
       await page.goto(`${app.siteOrigin}/record`, { waitUntil: "load" });
       await waitForSettled(page);
-      const cycles = page.getByRole("region", { name: "Monthly cycles" });
+      const cycles = page.getByRole("region", { name: "Monthly cycles", exact: true });
       await expect.poll(() => cycles.innerText(), { timeout: 15_000 }).toContain("Trial · Proposal never approved, awaiting the owner's close-out");
       const cyclesText = await cycles.innerText();
       expect(cyclesText).toContain("Closed, no funds committed, nothing owed");
