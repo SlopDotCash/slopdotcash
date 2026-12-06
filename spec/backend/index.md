@@ -35,3 +35,5 @@ verification remain external evidence boundaries for the future shell.
 - [Submission fee terms](./submissionFeeTerms.md)
 - [Submission fee settings](./submissionFeeSettings.md)
 - [Wallet sign-in](./walletSignIn.md)
+- [Sponsor programmes](./sponsorProgrammes.md)
+- [Recruiting opt-in and Inbox introductions](./recruitingOptIn.md)

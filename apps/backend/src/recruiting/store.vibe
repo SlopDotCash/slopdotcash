@@ -1,0 +1,257 @@
+// spec/backend/recruitingOptIn.md, "Recruiting opt-in starts off by default and never exposes a member's email"; spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"
+import { isoAt } from "@repo/platform/clock"
+import { randomId } from "@repo/platform/crypto"
+import { D1, first, rows, sql } from "@repo/platform/d1"
+import { recruitingDisclosure } from "../../gen/backend__recruitingOptIn.effect.vibe"
+import type {
+  RecruitingDirectoryAnswer,
+  RecruitingDirectoryEntry,
+  RecruitingIntroAnswer,
+  RecruitingOptInState,
+  RecruitingProfileStatus,
+} from "../client/recruiting.vibe"
+
+schema OptInRow {
+  readonly github_id: string
+  readonly opted_in: number
+  readonly languages_json: string
+  readonly projects_json: string
+  readonly note: string
+  readonly opted_in_at: string | null
+  readonly updated_at: string
+}
+
+schema DirectoryRow {
+  readonly github_id: string
+  readonly login: string
+  readonly languages_json: string
+  readonly projects_json: string
+  readonly note: string
+  readonly opted_in_at: string | null
+  readonly updated_at: string
+}
+
+schema MemberTargetRow {
+  readonly github_id: string
+  readonly login: string
+  readonly public: number
+  readonly opted_in: number | null
+  readonly languages_json: string | null
+  readonly projects_json: string | null
+  readonly note: string | null
+}
+
+schema CountRow { readonly n: number }
+
+const dayMs = 24 * 60 * 60 * 1000
+const duplicateWindowMs = 30 * dayMs
+
+effect function parseStringArray(raw: string | null) {
+  if (raw === null) return [] as ReadonlyArray<string>
+  const parsed = Effect.try(() => JSON.parse(raw) as unknown) catch () => []
+  if (!Array.isArray(parsed)) return [] as ReadonlyArray<string>
+  return parsed.filter((entry): entry is string => typeof entry === "string")
+}
+
+export effect function isMemberPublic(githubId: string) {
+  const row = try first(
+    CountRow,
+    sql`SELECT count(*) AS n FROM points_members WHERE github_id = ${githubId} AND closed_at IS NULL AND public = 1`,
+  )
+  return (row?.n ?? 0) === 1
+}
+
+export effect function readOptInState(githubId: string) {
+  const row = try first(
+    OptInRow,
+    sql`SELECT github_id, opted_in, languages_json, projects_json, note, opted_in_at, updated_at FROM recruiting_opt_in WHERE github_id = ${githubId}`,
+  )
+  if (row === undefined) {
+    return {
+      optedIn: false,
+      disclosure: recruitingDisclosure,
+      languages: [],
+      projects: [],
+      note: "",
+      updatedAt: null,
+    } satisfies RecruitingOptInState
+  }
+  return {
+    optedIn: row.opted_in === 1,
+    disclosure: recruitingDisclosure,
+    languages: try parseStringArray(row.languages_json),
+    projects: try parseStringArray(row.projects_json),
+    note: row.note,
+    updatedAt: row.updated_at,
+  } satisfies RecruitingOptInState
+}
+
+export interface SaveOptIn {
+  readonly githubId: string
+  readonly optedIn: boolean
+  readonly languages: ReadonlyArray<string>
+  readonly projects: ReadonlyArray<string>
+  readonly note: string
+}
+
+export effect function saveOptInState(input: SaveOptIn, nowMs: number) {
+  const at = try isoAt(nowMs)
+  const existing = try first(
+    OptInRow,
+    sql`SELECT github_id, opted_in, languages_json, projects_json, note, opted_in_at, updated_at FROM recruiting_opt_in WHERE github_id = ${input.githubId}`,
+  )
+  const optedInFlag = input.optedIn ? 1 : 0
+  const optedInAt = input.optedIn ? (existing?.opted_in === 1 && existing.opted_in_at !== null ? existing.opted_in_at : at) : null
+  const languagesJson = JSON.stringify(input.languages)
+  const projectsJson = JSON.stringify(input.projects)
+  const db = try D1
+  try db.batch([
+    sql`INSERT INTO recruiting_opt_in (github_id, opted_in, languages_json, projects_json, note, opted_in_at, updated_at)
+      VALUES (${input.githubId}, ${optedInFlag}, ${languagesJson}, ${projectsJson}, ${input.note}, ${optedInAt}, ${at})
+      ON CONFLICT(github_id) DO UPDATE SET
+        opted_in = excluded.opted_in,
+        languages_json = excluded.languages_json,
+        projects_json = excluded.projects_json,
+        note = excluded.note,
+        opted_in_at = excluded.opted_in_at,
+        updated_at = excluded.updated_at`,
+    sql`INSERT INTO recruiting_opt_in_events (github_id, opted_in, languages_json, projects_json, at)
+      VALUES (${input.githubId}, ${optedInFlag}, ${languagesJson}, ${projectsJson}, ${at})`,
+  ])
+  return {
+    optedIn: input.optedIn,
+    disclosure: recruitingDisclosure,
+    languages: input.languages,
+    projects: input.projects,
+    note: input.note,
+    updatedAt: at,
+  } satisfies RecruitingOptInState
+}
+
+export effect function queryDirectory(languageFilter: string | undefined, projectFilter: string | undefined) {
+  const found = try rows(
+    DirectoryRow,
+    sql`SELECT r.github_id, m.login, r.languages_json, r.projects_json, r.note, r.opted_in_at, r.updated_at
+      FROM recruiting_opt_in r
+      JOIN points_members m ON m.github_id = r.github_id
+      WHERE r.opted_in = 1 AND m.closed_at IS NULL AND m.public = 1
+      ORDER BY coalesce(r.opted_in_at, r.updated_at) DESC, m.login ASC
+      LIMIT 200`,
+  )
+  const wantedLanguage = languageFilter?.toLowerCase()
+  const wantedProject = projectFilter?.toLowerCase()
+  const allLanguages = new Set<string>()
+  const allProjects = new Set<string>()
+  const members: RecruitingDirectoryEntry[] = []
+  for (const row of found) {
+    const languages = try parseStringArray(row.languages_json)
+    const projects = try parseStringArray(row.projects_json)
+    for (const language of languages) allLanguages.add(language)
+    for (const project of projects) allProjects.add(project)
+    const languageMatches = wantedLanguage === undefined || languages.some((entry) => entry.toLowerCase() === wantedLanguage)
+    const projectMatches = wantedProject === undefined || projects.some((entry) => entry.toLowerCase() === wantedProject)
+    if (languageMatches && projectMatches) {
+      members.push({
+        githubId: row.github_id,
+        login: row.login,
+        languages,
+        projects,
+        note: row.note,
+        optedInAt: row.opted_in_at ?? row.updated_at,
+      })
+    }
+  }
+  return {
+    members,
+    languages: [...allLanguages].sort((left, right) => left.localeCompare(right)),
+    projects: [...allProjects].sort((left, right) => left.localeCompare(right)),
+  } satisfies RecruitingDirectoryAnswer
+}
+
+export effect function readProfileStatus(login: string) {
+  const row = try first(
+    MemberTargetRow,
+    sql`SELECT m.github_id, m.login, m.public, r.opted_in, r.languages_json, r.projects_json, r.note
+      FROM points_members m
+      LEFT JOIN recruiting_opt_in r ON r.github_id = m.github_id
+      WHERE lower(m.login) = lower(${login}) AND m.closed_at IS NULL
+      LIMIT 1`,
+  )
+  if (row === undefined || row.public !== 1 || row.opted_in !== 1) {
+    return { login, optedIn: false, languages: [], projects: [], note: "" } satisfies RecruitingProfileStatus
+  }
+  return {
+    login: row.login,
+    optedIn: true,
+    languages: try parseStringArray(row.languages_json),
+    projects: try parseStringArray(row.projects_json),
+    note: row.note ?? "",
+  } satisfies RecruitingProfileStatus
+}
+
+export effect function findOptedInTarget(targetLogin: string) {
+  return try first(
+    MemberTargetRow,
+    sql`SELECT m.github_id, m.login, m.public, r.opted_in, r.languages_json, r.projects_json, r.note
+      FROM points_members m
+      JOIN recruiting_opt_in r ON r.github_id = m.github_id
+      WHERE lower(m.login) = lower(${targetLogin}) AND m.closed_at IS NULL AND m.public = 1 AND r.opted_in = 1
+      LIMIT 1`,
+  )
+}
+
+export effect function recentIntroCountForRequester(requesterGithubId: string, nowMs: number) {
+  const since = try isoAt(nowMs - dayMs)
+  const found = try first(
+    CountRow,
+    sql`SELECT count(*) AS n FROM recruiting_introductions WHERE requester_github_id = ${requesterGithubId} AND created_at >= ${since}`,
+  )
+  return found?.n ?? 0
+}
+
+export effect function hasRecentPairIntro(requesterGithubId: string, targetGithubId: string, nowMs: number) {
+  const since = try isoAt(nowMs - duplicateWindowMs)
+  const found = try first(
+    CountRow,
+    sql`SELECT count(*) AS n FROM recruiting_introductions WHERE requester_github_id = ${requesterGithubId} AND target_github_id = ${targetGithubId} AND created_at >= ${since}`,
+  )
+  return (found?.n ?? 0) > 0
+}
+
+export interface NewIntroduction {
+  readonly requesterGithubId: string
+  readonly requesterLogin: string
+  readonly targetGithubId: string
+  readonly targetLogin: string
+  readonly company: string
+  readonly roleTitle: string
+  readonly message: string
+  readonly projectId: string | null
+}
+
+export effect function deliverInboxIntroduction(input: NewIntroduction, nowMs: number) {
+  const at = try isoAt(nowMs)
+  const id = `intro-${try randomId()}`
+  const eventKey = `recruiting-intro:${id}`
+  const subject = input.company.slice(0, 80)
+  const projectSuffix = input.projectId === null ? "" : ` (project: ${input.projectId})`
+  const detail = `Recruiting introduction from @${input.requesterLogin} at ${input.company} for ${input.roleTitle}${projectSuffix}: ${input.message}`.slice(0, 1000)
+  const db = try D1
+  try db.batch([
+    sql`INSERT INTO recruiting_introductions (
+      id, requester_github_id, requester_login, target_github_id, target_login,
+      company, role_title, message, project_id, event_key, created_at
+    ) VALUES (
+      ${id}, ${input.requesterGithubId}, ${input.requesterLogin}, ${input.targetGithubId}, ${input.targetLogin},
+      ${input.company}, ${input.roleTitle}, ${input.message}, ${input.projectId}, ${eventKey}, ${at}
+    )`,
+    sql`INSERT INTO notifications (event_key, recipient_github_id, kind, subject, detail, action_path, source_at, created_at)
+      VALUES (${eventKey}, ${input.targetGithubId}, 'project_revision', ${subject}, ${detail}, '/account#recruiting', ${at}, ${at})`,
+  ])
+  return {
+    id,
+    targetLogin: input.targetLogin,
+    deliveredVia: "inbox",
+    createdAt: at,
+  } satisfies RecruitingIntroAnswer
+}
