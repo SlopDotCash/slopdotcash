@@ -7,6 +7,7 @@
     ".muse/worktrees/**",
     "vibestack/examples/**",
     "prototype/**",
+    "**/test/fixture/**",
     "**/test/fixtures/**",
     "**/test/**",
     "**/*.test.*",

@@ -211,6 +211,8 @@ export default {
   compilers: { ts: compileTs, vibe: compileVibe, vibex: compileVibe },
   "ignore": [
     "vibestack/examples/**",
+    "prototype/**",
+    "**/test/fixture/**",
     "**/test/fixtures/**",
     "scripts/escrow-acceptance/**"
   ],
@@ -227,8 +229,10 @@ export default {
         "vibestack/gen-fast.ts",
         "vibestack/lsc-worker.ts",
         "vibestack/conform-worker.ts",
+        "vibestack/memory-preload.ts",
         "vibestack/machine.ts",
         "vibestack/{emulate,qa}/index.ts",
+        "vibestack/testing/plain-properties.ts",
         "vibestack/*/test/*.test.ts",
         "vibestack/testing/test/fixture/*/src/*.{schema,contract}.{ts,vibe}"
       ],
@@ -239,6 +243,8 @@ export default {
       ],
       "ignoreBinaries": [
         "boat",
+        "ruff",
+        "semgrep",
         "systemd-run",
         "xz"
       ],

@@ -1,6 +1,6 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
-  "globalPassThroughEnv": ["QUINT_HOME", "SLOP_PYTHON", "VITEST_MAX_WORKERS"],
+  "globalPassThroughEnv": ["QUINT_HOME", "SLOP_PYTHON", "VITEST_MAX_WORKERS", "CHROME"],
   "globalDependencies": [
     ".nvmrc",
     "pnpm-workspace.yaml",
@@ -13,11 +13,14 @@
     "vibestack/stories/**",
     "vibestack/design/**",
     "vibestack/remote/**",
+    "vibestack/emulate/**",
+    "vibestack/qa/**",
+    "vibestack/targets/**",
     "!vibestack/**/{node_modules,.cache}/**",
     "!vibestack/selftest.ts",
     "!vibestack/remote-cache.ts",
     "!vibestack/proof/lib.dfy",
-    "!vibestack/{testing,stories,design,remote,emulate,qa}/test/**",
+    "!vibestack/{testing,stories,design,remote,emulate,qa,targets}/test/**",
     ".cache/toolchain.json"
   ],
   "tasks": {
