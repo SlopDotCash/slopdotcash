@@ -23,6 +23,8 @@ export function scannerRepository(root: string, name: string, scan: string): Wor
   repository.write("apps/security/src/scanner/run/pass.test.vibe", "\n");
   repository.write("apps/security/src/scanner/run/README.md", "\n");
   repository.write("apps/points/src/unrelated.vibe", "\n");
+  repository.write("apps/points/src/side-effect.vibe", "\n");
+  repository.write("apps/points/src/dynamic.vibe", "\n");
   repository.git(["add", "-A"]);
   repository.commit("Scanner fixture");
   return repository;
