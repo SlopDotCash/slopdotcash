@@ -29,7 +29,8 @@ export interface SearchedRepository {
   readonly full_name: string
 }
 
-schema PermissionRead { readonly permission: string }
+schema PermissionUser { readonly id: number }
+schema PermissionRead { readonly permission: string; readonly user?: PermissionUser | null }
 schema MergedPull { readonly number: number }
 schema MergedSearch { readonly total_count: number; readonly items: ReadonlyArray<MergedPull> }
 schema Counted { readonly n: number }
@@ -42,11 +43,17 @@ effect function membershipStatus(path: string) {
   return status
 }
 
+effect function collaboratorMaintainer(repositoryId: number, actor: Author) {
+  const permission = try absentOn404((try GitHub).json(`/repositories/${repositoryId}/collaborators/${encodeURIComponent(actor.login)}/permission`, PermissionRead))
+  if (permission === undefined) return false
+  if (permission.user?.id !== actor.id) return false
+  return permission.permission === "admin" || permission.permission === "write"
+}
+
 effect function lookedUpExemption(repositoryId: number, owner: Account, author: Author) {
-  const permission = try absentOn404((try GitHub).json(`/repositories/${repositoryId}/collaborators/${author.login}/permission`, PermissionRead))
-  if (permission !== undefined && (permission.permission === "admin" || permission.permission === "write")) return "Exempt" satisfies Exemption
+  if (try collaboratorMaintainer(repositoryId, author)) return "Exempt" satisfies Exemption
   if (owner.type !== "Organization") return "NotExempt" satisfies Exemption
-  const status = try membershipStatus(`/orgs/${owner.login}/members/${author.login}`)
+  const status = try membershipStatus(`/orgs/${encodeURIComponent(owner.login)}/members/${encodeURIComponent(author.login)}`)
   return (status === 204 ? "Exempt" : status === 404 ? "NotExempt" : "ExemptionUnknown") satisfies Exemption
 }
 
@@ -54,6 +61,12 @@ export effect function exemptionOf(repositoryId: number, owner: Account, author:
   if (author.id === owner.id) return "Exempt" satisfies Exemption
   const exemption: Exemption = lookedUpExemption(repositoryId, owner, author) catch () => "ExemptionUnknown" satisfies Exemption
   return exemption
+}
+
+export effect function maintainerPermissionOf(repositoryId: number, owner: Account, actor: Author) {
+  if (actor.id === owner.id) return "Exempt" satisfies Exemption
+  const permission: Exemption = Effect.map(collaboratorMaintainer(repositoryId, actor), (maintainer) => (maintainer ? "Exempt" : "NotExempt") satisfies Exemption) catch () => "ExemptionUnknown" satisfies Exemption
+  return permission
 }
 
 export effect function mergeHistory(repository: SearchedRepository, author: Author) {

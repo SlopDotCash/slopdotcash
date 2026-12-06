@@ -44,9 +44,20 @@ schema ReleaseVar {
 
 export const reviewedRecords: ReviewedRecords = { decisions: [], qualifications: [], verifiers: [] }
 
+const embeddedEvidenceRelease: ReleaseEvidence = {
+  sequence: 1,
+  branch: "MainBranch",
+  workflow: "ProductionRelease",
+  reviewedPullRequest: 3063,
+  sourceSha: "bf73d46fa",
+  closureEnabled: false,
+  evidenceClosureEnabled: true,
+}
+
 export effect function releaseOf(vars: ActivationVars) {
-  const text = vars.SLOPBOT_RELEASE
-  if (text === undefined || text.trim() === "") return undefined
+  const text = vars.SLOPBOT_RELEASE?.trim() ?? ""
+  const evidenceEnabled = vars.SLOPBOT_EVIDENCE_CLOSURE_ENABLED === "true"
+  if (text === "" || text === "enabled") return evidenceEnabled ? embeddedEvidenceRelease : undefined
   const release = try jsonVar("SLOPBOT_RELEASE", text, ReleaseVar)
   if (!Number.isSafeInteger(release.sequence) || !Number.isSafeInteger(release.reviewedPullRequest)) throw new ConfigInvalid({ name: "SLOPBOT_RELEASE", issue: "sequence and reviewedPullRequest must be whole numbers" })
   return {
@@ -56,7 +67,7 @@ export effect function releaseOf(vars: ActivationVars) {
     reviewedPullRequest: release.reviewedPullRequest,
     sourceSha: release.sourceSha,
     closureEnabled: vars.SLOPBOT_CLOSURE_ENABLED === "true",
-    evidenceClosureEnabled: vars.SLOPBOT_EVIDENCE_CLOSURE_ENABLED === "true",
+    evidenceClosureEnabled: evidenceEnabled,
   } satisfies ReleaseEvidence
 }
 

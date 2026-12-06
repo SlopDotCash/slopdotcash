@@ -2,8 +2,9 @@
 import { millisOf } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
 import { D1, sql } from "@repo/platform/d1"
+import { Roles } from "@repo/platform/roles"
 import type { Admission } from "../../gen/slopbot__closeCapacity.effect.vibe"
-import { type Candidate, type LeaseView, type RefusalReason, canAddModeratorLabel, canBlockClose, canCommentBlocked, canConfirmCloseComment, canNotifyModerator, disputed, mayReserve } from "../../gen/slopbot__closeAttempt.effect.vibe"
+import { type Candidate, type LeaseView, type RefusalReason, canAddModeratorLabel, canBlockClose, canCommentBlocked, canConfirmCloseComment, canNotifyModerator, canObserveModerators, disputed, mayReserve } from "../../gen/slopbot__closeAttempt.effect.vibe"
 import type { GateObservation } from "../../gen/slopbot__closure.effect.vibe"
 import { CloseAttemptMissing, confirmSlot, rejectSlot, reserveSlot } from "../closeCapacity/store.vibe"
 import { type CloseRequest, closeComment, closeRecheck } from "../closure/decide.vibe"
@@ -17,7 +18,7 @@ import { addLabels } from "../publish/labels.vibe"
 import type { CallRecord } from "../route/route.vibe"
 import { type ReviewSettings, type Session, commentTargetOf, completeReview, failReview, reviewDetails, scopeOf, settleFailure } from "../review/run.vibe"
 import type { Verdict } from "../review/verdict.vibe"
-import { type ItemTarget, githubClosedAt, requestClose } from "./github.vibe"
+import { type ItemTarget, githubClosedAt, requestClose, verifyClosedBy } from "./github.vibe"
 import { activeScamPenalty, moderatorLabel, moderatorRecipients, noticeScamReview } from "./moderators.vibe"
 import { activePenalty, confirmedReopenCoverage, confirmedReopenFor, penaltyNotice, recordPenaltyStatements, reversePenalty } from "./penalty.vibe"
 import { type ReopenSubject, observeDisputes, reconcileConfirmedReopen } from "./reopen.vibe"
@@ -116,7 +117,15 @@ effect function commentedInstead(request: CloseRequest, record: AttemptRecord, r
   return try labeledOnly(request, `labeled (${category})`)
 }
 
+effect function activeModeratorIds() {
+  const raw = try (try Roles).snapshot("moderator")
+  return raw.map((id) => Number(id)).filter((id) => Number.isSafeInteger(id) && id > 0)
+}
+
 effect function notifyModerators(closing: Closing, closedAt: string) {
+  const activeModerators = try activeModeratorIds()
+  const before = try attemptState(closing.record)
+  if (canObserveModerators(before, activeModerators)) try sendAttempt(closing.record, { type: "observeModerators", activeModerators })
   const state = try attemptState(closing.record)
   const recipients = (try moderatorRecipients(closing.author.id)).filter((recipient) => canNotifyModerator(state, Number(recipient)))
   try noticeScamReview({
@@ -244,14 +253,22 @@ effect function closing(request: CloseRequest) {
   }
   try sendAttempt(record, { type: "reserveClose", grant: { repository: identity.repository, itemNode: identity.itemNode, revision: identity.revision, attemptId: reserved.attemptId, fence: fence.model, leaseToken: lease.token, observedSeq: gate.seq } })
   try sendAttempt(record, { type: "requestClose" })
-  const answer = try requestClose(itemOf(session.job))
+  const itemTarget = itemOf(session.job)
+  const answer = try requestClose(itemTarget)
   if (answer.kind === "refused") {
     try rejectSlot({ repositoryId: session.target.repositoryId, itemNodeId: identity.itemNode, reviewKey: session.reviewKey, attemptKey: reserved.attemptKey, status: answer.status })
     try sendAttempt(record, { type: "rejectClose", githubRefusal: { attemptId: reserved.attemptId, status: answer.status } })
     throw new CloseRefused({ itemNodeId: identity.itemNode, status: answer.status })
   }
   if (answer.kind === "unknown") throw new CloseUnconfirmed({ itemNodeId: identity.itemNode, status: answer.status })
-  return try confirmed(closingOf(request, record), reserved.attemptKey, answer.closedAt)
+  const verified = try verifyClosedBy(itemTarget, session.settings.appUserId)
+  if (verified.kind === "other") {
+    try rejectSlot({ repositoryId: session.target.repositoryId, itemNodeId: identity.itemNode, reviewKey: session.reviewKey, attemptKey: reserved.attemptKey, status: 422 })
+    try sendAttempt(record, { type: "rejectClose", githubRefusal: { attemptId: reserved.attemptId, status: 422 } })
+    return try labeledOnly(request, "item closed by another actor before Slopbot close")
+  }
+  if (verified.kind === "unknown") throw new CloseUnconfirmed({ itemNodeId: identity.itemNode, status: 200 })
+  return try confirmed(closingOf(request, record), reserved.attemptKey, verified.closedAt)
 }
 
 export effect function closeCandidate(request: CloseRequest) {
@@ -277,7 +294,7 @@ export effect function reconcileClose(reconciling: Reconciling, settings: Review
   if (row === undefined || stored === undefined) throw new CloseAttemptMissing({ attemptKey: close.attempt_id })
   const labels = (issue.labels ?? []).map((label) => label.name)
   const recovered = try restoredAttempt(row, stored, labels.includes(moderatorLabel))
-  const claimed = try claimReview(reviewRowOf(target, context, close.review_key), { token: try randomId(), route: "MayCloseReview" })
+  const claimed = try claimReview(reviewRowOf(target, context, close.review_key), { token: try randomId(), route: stored.state === "confirmed" ? "SkipNotOpen" : "MayCloseReview" })
   if (claimed.kind === "completed") return "review already completed"
   if (claimed.kind === "limited") throw new ReviewBusy({ remainingSeconds: busySeconds })
   const appUser = Number(settings.appUserId)
@@ -313,7 +330,11 @@ export effect function closedItemNotices(job: ReviewJob, context: ReviewContext)
   const row = try confirmedAttempt(issue.node_id, penalty.revision ?? context.revision)
   const stored = row === undefined ? undefined : storedOf(row)
   if (row === undefined || stored === undefined) return
-  const state = try attemptState(try openAttempt((try restoredAttempt(row, stored, false)).state))
+  const record = try openAttempt((try restoredAttempt(row, stored, false)).state)
+  const activeModerators = try activeModeratorIds()
+  const before = try attemptState(record)
+  if (canObserveModerators(before, activeModerators)) try sendAttempt(record, { type: "observeModerators", activeModerators })
+  const state = try attemptState(record)
   const recipients = (try moderatorRecipients(issue.user.id)).filter((recipient) => canNotifyModerator(state, Number(recipient)))
   try noticeScamReview({
     owner: job.owner,

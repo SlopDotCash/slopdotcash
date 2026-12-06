@@ -81,6 +81,7 @@ effect function projectView(projectId: string) {
     network: networkOf(manifest),
     asset: assetAddressOf(manifest),
     closureConsent: manifest.slopbot?.automaticClosure === true,
+    closureScope: manifest.slopbot?.automaticClosure === true && manifest.slopbot?.closureScope === "all_prs" ? "all_prs" : "slop_only",
     ...facts === undefined || facts.intake_repository === null ? {} : { securityIntakeRepository: facts.intake_repository },
   } satisfies ProjectView
 }

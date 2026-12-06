@@ -8,6 +8,7 @@ export type Status = "Active" | "Paused"
 export type Tier = "Community" | "Featured" | "Retired"
 export type Retirement = "NotRetired" | "OwnerRemoved" | "AdminDelisted" | "RestrictionRetired"
 export type SavedConsent = "Absent" | "Enabled" | "Disabled"
+export type ClosureScope = "SlopOnly" | "AllPullRequests"
 export type Participation = "OpenParticipation" | "Archived" | "PermissionRequired"
 
 export interface Facts {
@@ -64,6 +65,10 @@ export function participationOf(manifest: Manifest): Participation {
 export function consentOf(manifest: Manifest): SavedConsent {
   const saved = manifest.slopbot?.automaticClosure
   return saved === undefined ? "Absent" : saved ? "Enabled" : "Disabled"
+}
+
+export function closureScopeOf(manifest: Manifest): ClosureScope {
+  return manifest.slopbot?.automaticClosure === true && manifest.slopbot?.closureScope === "all_prs" ? "AllPullRequests" : "SlopOnly"
 }
 
 export function fieldsCompleteOf(manifest: Manifest): boolean {

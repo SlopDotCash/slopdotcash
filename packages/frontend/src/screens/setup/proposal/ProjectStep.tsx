@@ -89,7 +89,14 @@ export function ProjectStep({ proposal: p, picker, branches, branchesLoading, ex
           <TextField key={field} label={contributionLabels[field].label} name={field} multiline value={p[field]} error={shown(field)} onChange={(value) => onChange(field, value)} />
         ))}
       </div>
-      {p.fundingMode === "bounty" ? null : <ClosureConsent value={p.automaticClosure} onChange={(value) => onChange("automaticClosure", value)} />}
+      {p.fundingMode === "bounty" ? null : (
+        <ClosureConsent
+          value={p.automaticClosure}
+          onChange={(value) => onChange("automaticClosure", value)}
+          scope={p.closureScope}
+          onScopeChange={(value) => onChange("closureScope", value)}
+        />
+      )}
       <ContributionSettings bountyOnly={p.fundingMode === "bounty"} value={{ submissionFee: p.submissionFee, wantedIssues: p.wantedIssues, reportDeposit: p.reportDeposit }} onChange={onChange} />
       {p.copyrightModel !== "unknown" || p.inboundMode !== "unknown" ? (
         <section aria-label="Saved legal terms" className="flex flex-col gap-4">

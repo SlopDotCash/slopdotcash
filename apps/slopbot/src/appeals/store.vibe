@@ -1,10 +1,11 @@
 // spec/slopbot/appeals.md, "Only the author opens an appeal of a recorded finding, once per revision"; spec/slopbot/appeals.md, "Slopbot stores one draft, and the published criteria escalate it to a moderator"; spec/slopbot/appeals.md, "Only the appellant or a current maintainer answers a draft; rejection escalates"; spec/slopbot/appeals.md, "Only a moderator other than the appellant decides an escalated appeal"; spec/slopbot/appeals.md, "A verified maintainer reopen of the revision resolves the appeal as upheld, even after escalation"; spec/slopbot/appeals.md, "The scheduled dispatcher escalates an appeal still unresolved seven days after it opened"; spec/slopbot/appeals.md, "Each stage comment is posted once and a resolution retry resumes its recorded writes"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { RowMismatch, type Statement, decoded, first, sql } from "@repo/platform/d1"
+import { Roles } from "@repo/platform/roles"
 import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import { Restrictions } from "@repo/ports/backend"
 import { type Notice, Notices } from "@repo/ports/operations"
-import { closeConfidence, currentTableVersion, escalationDebit } from "../../gen/slopbot__categories.effect.vibe"
+import { closeConfidence, confirmedMalicious, currentTableVersion, escalationDebit } from "../../gen/slopbot__categories.effect.vibe"
 import { type Appeal, type AppealSubject, type DraftChoice, type Entry, type Escalation, type Event, NotAState, type ProjectScope, type Resolution, type ResolvedVia, type SiblingStatus, apply, decodeState, enabled, initial, noSubject, resolutionSeconds, slopModerators } from "../../gen/slopbot__appeals.effect.vibe"
 import { pointsPerThird, tableVersionOf } from "../closeAttempt/penalty.vibe"
 import type { AppealDueJob } from "../jobs/job.vibe"
@@ -36,6 +37,7 @@ schema BanRow { readonly banned: number }
 schema LeaseRow { readonly claim_token: string | null; readonly lease_expires_at: string | null }
 schema KeyRow { readonly appeal_key: string }
 schema SiblingRow { readonly denied: number | null; readonly escalated: number | null; readonly deny_draft: number | null }
+schema ReopenRow { readonly reopened: number }
 
 export type Stage = "draft" | "escalation" | "resolution"
 export type ResolverRole = "appellant" | "maintainer" | "moderator"
@@ -63,6 +65,7 @@ export interface Loaded {
   readonly candidate: AppealSubject
   readonly banned: boolean
   readonly sibling: SiblingStatus
+  readonly moderators: ReadonlyArray<number>
   readonly fenceHeld: boolean
   readonly at: string
   readonly millis: number
@@ -234,6 +237,22 @@ function siblingRead(appealKey: string) {
     FROM slopbot_appeals WHERE item_node_id = ${itemOfKey(appealKey)} AND appeal_key <> ${appealKey} AND appeal_key NOT LIKE 'value-appeal:%'`
 }
 
+function reopenRead(appealKey: string) {
+  const itemNodeId = itemOfKey(appealKey)
+  const revision = revisionOfKey(appealKey)
+  return sql`SELECT (
+    EXISTS (SELECT 1 FROM slopbot_actions WHERE review_key = ${`reopen:${itemNodeId}:${revision}`} AND action = 'human_reopen')
+    OR EXISTS (SELECT 1 FROM slopbot_deliveries WHERE reopen_confirmed_at IS NOT NULL
+      AND json_extract(reopen_source, '$.itemNodeId') = ${itemNodeId}
+      AND json_extract(reopen_source, '$.revision') = ${revision})
+  ) AS reopened`
+}
+
+export effect function activeModerators() {
+  const raw = try (try Roles).snapshot("moderator")
+  return raw.map((id) => Number(id)).filter((id) => Number.isSafeInteger(id) && id > 0)
+}
+
 function leaseRead(fence: PublicationFence | undefined) {
   return fence === undefined
     ? sql`SELECT NULL AS claim_token, NULL AS lease_expires_at WHERE 0`
@@ -263,7 +282,7 @@ effect function subjectOf(appealKey: string, author: number, scope: ProjectScope
   } satisfies AppealSubject
 }
 
-function resolvedOf(row: typeof AppealRow.Type, escalated: boolean): { readonly via: ResolvedVia; readonly resolvedBy: number } {
+function resolvedOf(row: typeof AppealRow.Type, escalated: boolean, subject: AppealSubject, reopenedByMaintainer: boolean, moderators: ReadonlyArray<number>): { readonly via: ResolvedVia; readonly resolvedBy: number } {
   const appellant = Number(row.appellant_github_id)
   switch (row.resolved_by) {
     case null:
@@ -271,9 +290,13 @@ function resolvedOf(row: typeof AppealRow.Type, escalated: boolean): { readonly 
     case "appellant":
       return { via: "AcceptedDraft", resolvedBy: appellant }
     case "moderator":
-      return { via: "ModeratorDecision", resolvedBy: slopModerators.find((moderator) => moderator !== appellant) ?? 0 }
-    case "maintainer":
-      return { via: escalated || row.resolution === "upheld" ? "MaintainerReopen" : "AcceptedDraft", resolvedBy: appellant }
+      return { via: "ModeratorDecision", resolvedBy: moderators.find((moderator) => moderator !== appellant) ?? slopModerators.find((moderator) => moderator !== appellant) ?? 0 }
+    case "maintainer": {
+      const maintainerId = appellant === 1 ? 2 : 1
+      const draftMatches = row.draft !== null && ((row.resolution === "upheld") === (row.draft === "uphold"))
+      const lowStakes = !escalated && row.draft_confidence !== null && hundredths(row.draft_confidence) >= closeConfidence && subject.debit < escalationDebit && !confirmedMalicious(subject.category) && subject.scope !== "ScopeRetired"
+      return { via: !reopenedByMaintainer && draftMatches && lowStakes ? "AcceptedDraft" : "MaintainerReopen", resolvedBy: maintainerId }
+    }
   }
 }
 
@@ -286,8 +309,8 @@ function journalOf(row: typeof AppealRow.Type, posted: ReadonlyArray<typeof Post
   return timed.sort((left, right) => left.at < right.at ? -1 : left.at > right.at ? 1 : left.order - right.order).map((each) => each.entry)
 }
 
-effect function stateOf(appealKey: string, options: AppealOptions, rows: ReadonlyArray<Rows>) {
-  const [appealRows, postedRows, findingRows, penaltyRows, banRows, leaseRows, siblingRows] = rows
+effect function stateOf(appealKey: string, options: AppealOptions, liveModerators: ReadonlyArray<number>, rows: ReadonlyArray<Rows>) {
+  const [appealRows, postedRows, findingRows, penaltyRows, banRows, leaseRows, siblingRows, reopenRows] = rows
   const [row] = try decoded(AppealRow, appealRows ?? [], "slopbot appeal")
   const posted = try decoded(PostedRow, postedRows ?? [], "slopbot appeal comments")
   const [finding] = try decoded(FindingRow, findingRows ?? [], "slopbot appealed finding")
@@ -295,6 +318,7 @@ effect function stateOf(appealKey: string, options: AppealOptions, rows: Readonl
   const [ban] = try decoded(BanRow, banRows ?? [], "slopbot appellant ban")
   const [lease] = try decoded(LeaseRow, leaseRows ?? [], "slopbot appeal publication")
   const [siblings] = try decoded(SiblingRow, siblingRows ?? [], "slopbot sibling appeals")
+  const [reopen] = try decoded(ReopenRow, reopenRows ?? [], "slopbot appeal reopen")
   const millis = try Clock.currentTimeMillis
   const at = try isoAt(millis)
   const now = Math.floor(millis / 1000)
@@ -304,14 +328,15 @@ effect function stateOf(appealKey: string, options: AppealOptions, rows: Readonl
   const candidate = try subjectOf(appealKey, author, scope, finding, penalty)
   const banned = (ban?.banned ?? 0) === 1
   const sibling = siblingStatusOf(siblings)
-  if (row === undefined) return { appeal: { ...initial, now }, row, candidate, banned, sibling, fenceHeld, at, millis } satisfies Loaded
+  const moderators = liveModerators.length > 0 ? [...liveModerators] : [...slopModerators]
+  if (row === undefined) return { appeal: { ...initial, now, moderators }, row, candidate, banned, sibling, moderators: liveModerators, fenceHeld, at, millis } satisfies Loaded
   const openedAt = seconds(row.opened_at)
   const queuedAt = row.queued_at === null ? 0 : seconds(row.queued_at)
   if (openedAt > now || queuedAt > now) throw new AppealClockBehind({ appealKey })
   const escalation = escalationOf(row.escalation)
   if (escalation === undefined) throw new RowMismatch({ text: "slopbot appeal", issue: "unknown escalation reason" })
   const escalated = escalation !== "NotEscalated"
-  const { via, resolvedBy } = resolvedOf(row, escalated)
+  const { via, resolvedBy } = resolvedOf(row, escalated, candidate, (reopen?.reopened ?? 0) === 1, moderators)
   const postedStage = (stage: Stage) => posted.some((each) => each.review_key === stageKey(appealKey, stage))
   const appeal = try decodeState({
     opened: true,
@@ -323,7 +348,8 @@ effect function stateOf(appealKey: string, options: AppealOptions, rows: Readonl
     draft: row.draft === null ? "NoDraft" : drafts[row.draft],
     draftConfidence: row.draft_confidence === null ? 0 : hundredths(row.draft_confidence),
     escalation,
-    notices: escalated ? [...slopModerators] : [],
+    moderators,
+    notices: escalated ? [...moderators] : [],
     ban: "BanUnknown",
     resolution: row.resolution === null ? "Unresolved" : resolutions[row.resolution],
     via,
@@ -334,7 +360,7 @@ effect function stateOf(appealKey: string, options: AppealOptions, rows: Readonl
     journal: journalOf(row, posted, resolvedBy),
     sibling: "SiblingUnknown",
   } satisfies Appeal)
-  return { appeal, row, candidate, banned, sibling, fenceHeld, at, millis } satisfies Loaded
+  return { appeal, row, candidate, banned, sibling, moderators: liveModerators, fenceHeld, at, millis } satisfies Loaded
 }
 
 effect function appellantOf(appealKey: string, options: AppealOptions) {
@@ -348,15 +374,18 @@ effect function aggregateOf(appealKey: string, options: AppealOptions) {
   const at = try isoAt(try Clock.currentTimeMillis)
   const lease = leaseRead(options.fence)
   const siblings = siblingRead(appealKey)
+  const reopen = reopenRead(appealKey)
+  const liveModerators = try activeModerators()
   const aggregate: Aggregate<Loaded, NotAState | RowMismatch | AppealClockBehind, never> = {
     name: `slopbot appeal ${appealKey}`,
     version: sql`SELECT coalesce((SELECT opened_at || ':' || coalesce(draft, '-') || ':' || coalesce(draft_confidence, '-') || ':' || coalesce(escalated_at, '-') || ':'
         || coalesce(queued_at, '-') || ':' || coalesce(resolved_at, '-') || ':' || coalesce(resolved_by, '-') FROM slopbot_appeals WHERE appeal_key = ${appealKey}), 'none')
       || '|' || (SELECT count(*) FROM (${postedRead(appealKey)})) || '|' || (SELECT banned FROM (${banRead}))
       || '|' || coalesce((SELECT coalesce(claim_token, '-') || ':' || coalesce(lease_expires_at, '-') FROM (${lease})), 'none')
-      || '|' || (SELECT coalesce(denied, '-') || ':' || coalesce(escalated, '-') || ':' || coalesce(deny_draft, '-') FROM (${siblings})) AS version`,
-    reads: [appealRead(appealKey), postedRead(appealKey), findingRead(appealKey, at), penaltyRead(appealKey, at), banRead, lease, siblings],
-    decode: (rows) => stateOf(appealKey, options, rows),
+      || '|' || (SELECT coalesce(denied, '-') || ':' || coalesce(escalated, '-') || ':' || coalesce(deny_draft, '-') FROM (${siblings}))
+      || '|' || (SELECT reopened FROM (${reopen})) AS version`,
+    reads: [appealRead(appealKey), postedRead(appealKey), findingRead(appealKey, at), penaltyRead(appealKey, at), banRead, lease, siblings, reopen],
+    decode: (rows) => stateOf(appealKey, options, liveModerators, rows),
   }
   return aggregate
 }
@@ -438,6 +467,7 @@ effect function writesFor(appealKey: string, options: AppealOptions, loaded: Loa
       ]
     }
     case "observeTime":
+    case "observeModerators":
     case "observeBan":
     case "observeSibling":
       return []

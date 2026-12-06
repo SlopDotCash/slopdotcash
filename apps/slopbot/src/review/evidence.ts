@@ -1,5 +1,5 @@
 // spec/slopbot/closure.md, "The evidence finding names a field that the declared change types of a signed Slop submission require"
-import { type ChangeType, type EvidenceField, commonEvidence, evidenceFinding, requiredEvidence, validChangeTypes } from "../../gen/slopbot__closure.ts";
+import { type ChangeType, type EvidenceField, commonEvidence, evidenceFindingForScope, requiredEvidence, validChangeTypes } from "../../gen/slopbot__closure.ts";
 
 export const participationFooter = "Made via @slopdotcash";
 export const evidenceHeading = "## Evidence";
@@ -136,7 +136,7 @@ export function hasSlopParticipationFooter(body: string): boolean {
 }
 
 /** @throws {never} */
-export function missingSubmissionEvidence(body: string, policy: readonly PolicyText[]): MissingEvidence | null {
+export function missingSubmissionEvidenceForScope(body: string, policy: readonly PolicyText[], closeAll: boolean): MissingEvidence | null {
   const guide = publishedGuide(policy);
   if (guide === undefined) return null;
   const lines = visibleLines(body);
@@ -150,10 +150,15 @@ export function missingSubmissionEvidence(body: string, policy: readonly PolicyT
   const typesMalformed = declared.length === 0 || types.length !== declared.length;
   const screenshots = types.includes("Ui") && guideListsScreenshots(guide);
   const supplied = allFields.filter((field) => hasEvidence(field, evidenceValue(section, fieldLabels[field])));
-  if (!evidenceFinding(true, footer, typesMalformed, types, supplied, screenshots)) return null;
+  if (!evidenceFindingForScope(true, footer, closeAll, typesMalformed, types, supplied, screenshots)) return null;
   const required = requiredEvidence(types, screenshots);
   const fields = ordered([...commonEvidence, ...types.flatMap((type) => requiredEvidence([type], false)), ...required])
     .filter((field) => required.includes(field) && !supplied.includes(field))
     .map((field) => fieldLabels[field]);
   return { source: guide.path, quote: evidenceHeading, fields: validChangeTypes(types, typesMalformed) ? fields : [changeTypesLabel, ...fields] };
+}
+
+/** @throws {never} */
+export function missingSubmissionEvidence(body: string, policy: readonly PolicyText[]): MissingEvidence | null {
+  return missingSubmissionEvidenceForScope(body, policy, false);
 }

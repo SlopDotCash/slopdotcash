@@ -42,6 +42,7 @@ export const emptyProposal = Object.freeze({
   securityContact: "",
   closurePolicy: "",
   automaticClosure: "false",
+  closureScope: "slop_only",
   submissionFee: "true",
   wantedIssues: "true",
   reportDeposit: "true",

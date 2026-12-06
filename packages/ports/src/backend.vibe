@@ -62,6 +62,7 @@ export schema ProjectView {
   readonly network?: Network
   readonly asset?: string
   readonly closureConsent: boolean
+  readonly closureScope?: "slop_only" | "all_prs"
   readonly securityIntakeRepository?: string
 }
 

@@ -3,7 +3,7 @@ import { millisOf } from "@repo/platform/clock"
 import { type Statement, first, sql } from "@repo/platform/d1"
 import { Registry } from "@repo/ports/backend"
 import { Enforcement } from "@repo/ports/security"
-import { type Candidate, type CloseAttempt, type Event, type ProjectFence, Machine, decodeState, initial, machineOver, noAttempt, noFence, noLease, unreadItem } from "../../gen/slopbot__closeAttempt.effect.vibe"
+import { type Candidate, type CloseAttempt, type Event, type ProjectFence, Machine, decodeState, initial, machineOver, noAttempt, noFence, noLease, slopModerators, unreadItem } from "../../gen/slopbot__closeAttempt.effect.vibe"
 import { type AssessedVerdict, type GateObservation, unobserved } from "../../gen/slopbot__closure.effect.vibe"
 import type { CloseFence } from "../closeCapacity/store.vibe"
 import type { CallRecord } from "../route/route.vibe"
@@ -83,6 +83,8 @@ export function decidedState(candidate: Candidate, decided: GateObservation): Cl
     releasedSeq: 0,
     blocked: "NotBlocked",
     blockedCommented: false,
+    moderators: [...slopModerators],
+    moderatorsObserved: false,
     moderatorNotices: [],
     moderatorLabel: false,
     maintainerReopened: false,
@@ -136,7 +138,7 @@ function attestedOf(verdict: Verdict, callId: string): AssessedVerdict {
       confidenceHundredths: hundredths(verdict.confidence),
       limitations: verdict.limitations.length > 0,
       objectiveDefect: verdict.objective_defect ?? "",
-      deterministic: false,
+      deterministic: verdict.category === "missing_evidence",
     },
     grounded: true,
     related: verdict.category === "duplicate",
@@ -189,6 +191,8 @@ export effect function restoredAttempt(row: typeof AttemptRow.Type, stored: Stor
     releasedSeq: 0,
     blocked: "NotBlocked",
     blockedCommented: false,
+    moderators: [...slopModerators],
+    moderatorsObserved: false,
     moderatorNotices: [],
     moderatorLabel: confirmed && moderatorLabel,
     maintainerReopened: false,

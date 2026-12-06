@@ -2,6 +2,7 @@
 import { Effect, Layer, ManagedRuntime } from "effect";
 import { webCrypto } from "@repo/platform/crypto";
 import { d1, sql } from "@repo/platform/d1";
+import { Roles } from "@repo/platform/roles";
 import { database, migrate, startWorker } from "@repo/platform/testing";
 import { settableClock } from "@repo/platform/testing/clock";
 import { migrationsDir } from "@repo/platform/testing/paths";
@@ -25,7 +26,14 @@ const restrictions = Layer.succeed(Restrictions, {
   fence: () => Effect.succeed(sql`1`),
   unbanned: () => Effect.succeed(sql`1`),
 });
-const runtime = ManagedRuntime.make(Layer.mergeAll(d1(db), webCrypto, clock.layer, restrictions, noticePorts));
+let activeModerators: ReadonlyArray<number> = [18633264, 202660855];
+const roles = Layer.succeed(Roles, {
+  has: (githubId, role) => Effect.sync(() => role === "moderator" && activeModerators.includes(Number(githubId))),
+  isTeam: (githubId) => Effect.sync(() => activeModerators.includes(Number(githubId))),
+  snapshot: (role) => Effect.sync(() => role === "moderator" ? activeModerators.map(String) : []),
+  ownerSession: () => Effect.succeed(undefined),
+});
+const runtime = ManagedRuntime.make(Layer.mergeAll(d1(db), webCrypto, clock.layer, restrictions, roles, noticePorts));
 
 type Role = "appellant" | "maintainer" | "moderator" | null;
 type Observed = Pick<Appeal, "opened" | "subject" | "appellant" | "openedAt" | "now" | "queuedAt" | "draft" | "draftConfidence" | "escalation" | "notices" | "resolution" | "postedDraft" | "postedEscalation" | "postedResolution"> & { readonly resolvedRole: Role };
@@ -131,6 +139,11 @@ async function dispatch(raw: Event, by: number): Promise<"accepted" | "refused">
       if (outcome === "accepted") sibling = event.siblingStatus;
       return outcome;
     }
+    case "observeModerators": {
+      const outcome = await committed([{ event, by }]);
+      if (outcome === "accepted") activeModerators = [...event.activeModerators];
+      return outcome;
+    }
     case "draft":
       return committed([{ event, by, confidence: event.confidenceHundredths / 100 }]);
     case "escalateByCriteria":
@@ -204,6 +217,7 @@ export const driver: Driver<Observed> & AsyncDisposable = {
     opened = false;
     ban = "BanUnknown";
     sibling = "SiblingUnknown";
+    activeModerators = [18633264, 202660855];
     clock.set(0);
   },
   dispatch: (_key, event: Event, by) => dispatch(event, Number(by ?? 0)),
