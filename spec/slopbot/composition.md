@@ -289,7 +289,7 @@ pure def notifyModerator(c: Slopbot, by: int, recipient: int): Slopbot =
 pure def alwaysSlopbotReopensOnlyOwnClose(c: Slopbot): bool = c.attempt.slopbotReopened implies
   (c.attempt.attempt.state == CA::Confirmed and (c.attempt.maintainerReopened or c.attempt.appealUpheld))
 pure def alwaysScamNoticesOnce(c: Slopbot): bool =
-  c.attempt.moderatorNotices.subseteq(CA::slopModerators) and
+  c.attempt.moderatorNotices.subseteq(c.attempt.moderators) and
   (c.attempt.moderatorNotices.size() > 0 implies
     (c.attempt.attempt.state == CA::Confirmed and c.attempt.candidate.triage.verdict.category == F::Scam and
      c.penalties.rows.some(r => r.moderatorReview)))

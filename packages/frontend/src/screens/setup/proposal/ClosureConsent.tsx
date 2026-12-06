@@ -1,4 +1,4 @@
-// spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/backend/closureConsent.md, "Closure scope defaults to slop.cash PRs only unless the maintainer explicitly opts in to closing all PRs"
+// spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/backend/closureConsent.md, "Automatic closure covers slop.cash pull requests by default unless the maintainer opts into closing all pull requests"
 import { Checkbox, Label } from "@repo/ui";
 
 export type ClosureConsentProps = {

@@ -54,7 +54,7 @@ effect function chooseName(actor: string) {
     when ConstraintViolation: throw new Refused(lostRace);
     default: throw error;
   }
-  return { code: next.reservations[`$${name.key}`]?.text ?? name.text }
+  return { code: next.reservations[name.key]?.text ?? name.text }
 }
 
 function pathOf(pathname: string): ReferralPath {

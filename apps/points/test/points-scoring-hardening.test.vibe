@@ -183,7 +183,7 @@ layer(runtime, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
     }))
   })
 
-  it.effect('Verified Co-authored-by trailers split commit line weight and co-authors can double their own share with a qualifying v4 trace (spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths"; spec/points/journal.md, "A qualifying trace doubles its author\'s own accepted-work share once")', () => effect {
+  it.effect(`Verified Co-authored-by trailers split commit line weight and co-authors can double their own share with a qualifying v4 trace (spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths"; spec/points/journal.md, "A qualifying trace doubles its author's own share of a credited unit once, from December 2026")`, () => effect {
     const alice = actor("alice")
     const bob = actor("bob")
     const commitWithCoAuthor = {

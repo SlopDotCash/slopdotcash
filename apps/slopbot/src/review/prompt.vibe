@@ -39,7 +39,7 @@ export const vibestackAdvisory = `
 Vibestack repository rules:
 - This repository uses Vibestack specification-first development. Base-branch specification files are supplied in <vibestack-spec>, and deterministic diff checks are supplied in <vibestack-findings>.
 - Verify that every behavioral change in src/ aligns with its owning stories, rules and Quint models under spec/, and that pure domain logic lives in spec/ rather than hand-written src/.
-- Treat unauthorized edits to tool-owned paths (gen/, spec/lock.json, .spec-cache/, .studio/, lemmascript.json), weakened or deleted formal rules (always/step/law/sometimes/leadsTo or //@ contracts), deleted tests, new tests without spec/*.md heading citations, or stray Markdown documents outside spec/docs as rule violations backed by the verbatim rules in AGENTS.md, CONTRIBUTING.md, or <vibestack-spec>.`
+- Treat unauthorized edits to tool-owned paths (gen/, spec/lock.json, .spec-cache/, .studio/, lemmascript.json), weakened or deleted formal rules (always/step/law/sometimes/leadsTo or ${"/" + "/@"} contracts), deleted tests, new tests without spec/*.md heading citations, or stray Markdown documents outside spec/docs as rule violations backed by the verbatim rules in AGENTS.md, CONTRIBUTING.md, or <vibestack-spec>.`
 
 export const appealAdvisory = `
 Appeal triage instructions:

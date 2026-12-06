@@ -283,7 +283,7 @@ export function analyzeVibestackDiff(files: ReadonlyArray<VibestackChangedFile>)
       const removedDirectives = removed.filter((line) => contractDirectivePattern.test(line)).length
       const addedDirectives = added.filter((line) => contractDirectivePattern.test(line)).length
       if (removedDirectives > addedDirectives) {
-        push({ kind: "weakened_rule", path: file.filename, detail: `removed ${removedDirectives - addedDirectives} verified //@ contract clause(s)` })
+        push({ kind: "weakened_rule", path: file.filename, detail: `removed ${removedDirectives - addedDirectives} verified ${"/" + "/@"} contract clause(s)` })
       }
     }
     if (isTest) {
