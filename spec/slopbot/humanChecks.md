@@ -5,8 +5,19 @@ checks: an agent or its operator escrows a fee for an independent human checker
 to inspect a change before submission. The checker keeps 80 to 85% of the fee,
 and the platform retains the remaining 15 to 20%.
 
-This document is the specification deliverable required before any build of
-Engine 8. It defines four areas formally: who may be a checker, what the
+The repository owner's request of 6 December 2026 widens the check from a diff
+review to work only a person can do: manual QA of the running change, a test
+on a named real device, browser or operating system, an accessibility check,
+and a usability walkthrough. A checker takes only the kinds they opted in to
+take ([paid check opt-in](../backend/checkerOptIn.md)). No contract can yet
+hold a check fee and split it, so the escrow below is the required behaviour
+of that future custody, not a built payment path.
+
+This document began as the specification deliverable required before any
+build of Engine 8. The owner's request above, not yet recorded in the PRD,
+approves building only the checker's saved opt-in; check requests, their
+storage, custody, release and payouts stay unbuilt until the PRD records a
+decision to build them. It defines four areas formally: who may be a checker, what the
 checker sees, how the fee is held and released, and how a bad check is
 disputed. Every actor parameter `by` is an authenticated permanent account ID
 supplied by the host shell, never taken from request text. Money amounts are
@@ -25,10 +36,14 @@ requester's permanent account ID, a verified human account status, no active
 account restriction, at most two upheld bad-check strikes (`maxAllowedStrikes`),
 and qualification for the target repository's check pool. An operator cannot
 claim their own check, and a restricted, unverified, unqualified or struck-out
-account cannot claim any check.
+account cannot claim any check. The profile also carries the member's own
+paid check opt-in (`optIn`), which the host shell must load from the saved
+opt-in of the signed-in member, never from request text.
 
 ```quint
-type CheckerProfile = { verifiedHuman: bool, restricted: bool, activeStrikes: int, repositoryQualified: bool }
+import checkerOptIn as CO from "../backend/checkerOptIn"
+type CheckerProfile = { verifiedHuman: bool, restricted: bool, activeStrikes: int, repositoryQualified: bool,
+  optIn: CO::CheckerOptIn }
 pure val maxAllowedStrikes = 2
 pure def eligibleChecker(by: int, requester: int, profile: CheckerProfile): bool =
   by > 0 and requester > 0 and by != requester and profile.verifiedHuman and not(profile.restricted)
@@ -41,6 +56,121 @@ pure def lawRestrictedOrStruckCheckerRefused(by: int, requester: int, profile: C
 pure def lawUnverifiedOrUnqualifiedCheckerRefused(by: int, requester: int, profile: CheckerProfile): bool =
   (not(profile.verifiedHuman) or not(profile.repositoryQualified)) implies
     not(eligibleChecker(by, requester, profile))
+```
+
+### Only a member who takes the request's kind is offered it open, and the requester sees no checker before a claim
+
+An open request is offered only to an eligible member, other than the
+requester, whose own saved opt-in takes its kind; a member who never opted in,
+or opted out, is offered nothing and cannot claim, whatever else their profile
+says. Opting out never reaches a check already claimed: delivery reads only the
+claim. The requester is shown no checker until a member claims the check, and
+what a claim records is the same whatever the claimer's opt-in holds, so the
+check never tells the requester any member's opt-in.
+
+```quint
+pure def offeredOpen(c: HumanCheck, by: int, profile: CheckerProfile): bool =
+  c.phase == Open and eligibleChecker(by, c.requester, profile) and profile.optIn.member == by
+    and CO::takesKind(profile.optIn, c.request.kind)
+pure def shownChecker(c: HumanCheck): int = c.checker
+pure def lawMemberNotTakingKindIsNotOffered(c: HumanCheck, by: int, profile: CheckerProfile): bool =
+  not(CO::takesKind(profile.optIn, c.request.kind)) implies
+    (not(offeredOpen(c, by, profile)) and not(canClaimCheck(c, by, profile, CO::BrowserSession)))
+pure def lawOfferedMemberClaimsFromBrowser(c: HumanCheck, by: int, profile: CheckerProfile): bool =
+  offeredOpen(c, by, profile) iff canClaimCheck(c, by, profile, CO::BrowserSession)
+pure def lawClaimNeedsTheClaimersOwnOptIn(c: HumanCheck, by: int, profile: CheckerProfile,
+  channel: CO::SignInChannel): bool =
+  canClaimCheck(c, by, profile, channel) implies
+    (profile.optIn.member == by and profile.optIn.optedIn and CO::takesKind(profile.optIn, c.request.kind))
+pure def lawNeverOptedInOrOptedOutNeverClaims(c: HumanCheck, by: int, profile: CheckerProfile,
+  channel: CO::SignInChannel): bool =
+  not(canClaimCheck(c, by, { ...profile, optIn: { ...CO::initial, member: by } }, channel))
+    and not(canClaimCheck(c, by, { ...profile, optIn: CO::optOut(profile.optIn, by, CO::BrowserSession) }, channel))
+pure def lawClaimRecordsNoOptIn(c: HumanCheck, by: int, profile: CheckerProfile, otherProfile: CheckerProfile,
+  channel: CO::SignInChannel): bool =
+  claimCheck(c, by, profile, channel) == claimCheck(c, by, otherProfile, channel)
+pure def alwaysRequesterSeesNoCheckerBeforeClaim(c: HumanCheck): bool =
+  (c.phase == Empty or c.phase == Open or c.phase == Cancelled) implies shownChecker(c) == 0
+```
+
+## Story: Ask for a hands-on check that only a person can do
+
+> As a member whose agent produced a change, I want to pay a person to run it
+> and follow my written test steps, try it on a named real device, check it
+> with a screen reader or keyboard, or walk through it as a user, and to get
+> their verdict with evidence of what they did, never an agent's guess.
+
+### A request fixes its kind, its written steps or question, and the named environment of a device test
+
+The kind is fixed when the request opens and never changes: `ChangeReview`
+keeps today's diff review, and `ManualQa`, `DeviceTest`, `AccessibilityCheck`
+and `UsabilityWalkthrough` are hands-on kinds. A hands-on request states the
+digest of its written test steps or question; a change review may state one.
+A device test, and only a device test, names the real device, browser and
+operating system to use.
+
+```quint
+type CheckRequest = { kind: CO::CheckKind, stepsDigest: str, environment: str }
+pure val changeReviewRequest: CheckRequest = { kind: CO::ChangeReview, stepsDigest: "", environment: "" }
+pure def handsOn(kind: CO::CheckKind): bool = kind != CO::ChangeReview
+pure def validRequest(r: CheckRequest): bool =
+  (handsOn(r.kind) implies r.stepsDigest != "") and ((r.kind == CO::DeviceTest) iff (r.environment != ""))
+pure def alwaysRequestFixedAndValid(c: HumanCheck): bool =
+  c.phase != Empty implies validRequest(c.request)
+pure def stepRequestNeverChangesOnceOpen(before: HumanCheck, after: HumanCheck): bool =
+  before.phase != Empty implies after.request == before.request
+pure def lawHandsOnRequestStatesSteps(request: CheckRequest): bool =
+  (handsOn(request.kind) and request.stepsDigest == "") implies not(validRequest(request))
+pure def lawDeviceTestNamesEnvironment(request: CheckRequest): bool =
+  ((request.kind == CO::DeviceTest and request.environment == "")
+    or (request.kind != CO::DeviceTest and request.environment != "")) implies not(validRequest(request))
+```
+
+### A hands-on check is delivered only with a bounded evidence digest beside the verdict and notes
+
+Delivering a hands-on check needs, beside the verdict and the notes digest,
+the digest and size of the checker's recording or step log, at most 2 GiB
+(`maxEvidenceBytes`). The model requires a digest; the host shell refuses,
+before the machine sees it, any evidence digest that is not a SHA-256 written
+as 64 lowercase hexadecimal characters, which Quint cannot test. A change review keeps today's delivery rule: a
+verdict and a notes digest, with evidence optional. Before a request opens
+there is no verdict and no evidence.
+
+```quint
+type Evidence = { digest: str, sizeBytes: int }
+pure val maxEvidenceBytes = 2147483648
+pure val noEvidence: Evidence = { digest: "", sizeBytes: 0 }
+pure def validEvidence(e: Evidence): bool = e.digest != "" and e.sizeBytes > 0 and e.sizeBytes <= maxEvidenceBytes
+pure def evidenceFits(kind: CO::CheckKind, e: Evidence): bool =
+  if (handsOn(kind)) validEvidence(e) else (e == noEvidence or validEvidence(e))
+pure def alwaysDeliveredHandsOnCarriesEvidence(c: HumanCheck): bool =
+  (c.phase == Empty implies (c.verdict == NoVerdict and c.evidence == noEvidence))
+    and (c.verdict != NoVerdict implies evidenceFits(c.request.kind, c.evidence))
+pure def lawHandsOnWithoutEvidenceRefused(kind: CO::CheckKind, evidence: Evidence): bool =
+  (handsOn(kind) and not(validEvidence(evidence))) implies not(evidenceFits(kind, evidence))
+pure def lawChangeReviewKeepsTodaysDelivery(evidence: Evidence): bool =
+  evidenceFits(CO::ChangeReview, noEvidence) and (validEvidence(evidence) implies evidenceFits(CO::ChangeReview, evidence))
+```
+
+### Only the checker's own signed-in browser session claims or delivers a check
+
+The check is meant for a person. The host shell names, from the credential it
+admitted, how the sender signed in, and refuses a claim or delivery whose
+channel differs from it; claiming and delivering need the checker's own
+cookie-authenticated browser session (`BrowserSession`), and an agent key or a
+bearer token is refused. A browser session does not prove that a person, not an
+agent driving the browser, is acting in it.
+
+```quint
+pure def lawAgentNeverClaims(c: HumanCheck, by: int, profile: CheckerProfile): bool =
+  not(canClaimCheck(c, by, profile, CO::AgentKey)) and not(canClaimCheck(c, by, profile, CO::BearerToken))
+pure def lawAgentNeverDelivers(c: HumanCheck, by: int, verdict: CheckVerdict, reportDigest: str, evidence: Evidence): bool =
+  not(canDeliverCheck(c, by, verdict, reportDigest, evidence, CO::AgentKey))
+    and not(canDeliverCheck(c, by, verdict, reportDigest, evidence, CO::BearerToken))
+pure def sometimesHandsOnReleasedWithEvidence(c: HumanCheck): bool =
+  c.phase == Released and handsOn(c.request.kind) and validEvidence(c.evidence) and c.checkerPaid > 0
+pure def sometimesDeviceTestDelivered(c: HumanCheck): bool =
+  c.phase == Delivered and c.request.kind == CO::DeviceTest and c.request.environment != ""
 ```
 
 ## Story: A checker sees only the bounded, secret-free change package
@@ -94,6 +224,9 @@ abandon it past the deadline, the check reopens with escrow intact and the
 claim cleared. Once delivered (`Delivered`), the requester may accept
 immediately or let the 72-hour dispute window (`disputeWindowSeconds`) elapse;
 either releases 80–85% to the checker and 15–20% to the platform.
+The request's kind, its steps and, for a hands-on kind, the delivered evidence
+follow the hands-on story below; a claim and a delivery come only from the
+checker's signed-in browser session.
 
 ```quint
 type CheckPhase = Empty | Open | Claimed | Delivered | Disputed | Released | Refunded | Cancelled
@@ -102,7 +235,8 @@ type DisputeResolution = NoResolution | DisputeUpheld | DisputeRejected
 type HumanCheck = { now: int, phase: CheckPhase, requester: int, checker: int, arbiter: int, feeMinor: int,
   shareBps: int, escrowHeld: int, checkerPaid: int, platformPaid: int, requesterRefunded: int, pkg: ReviewPackage,
   verdict: CheckVerdict, reportDigest: str, openedAt: int, claimedAt: int, deliveredAt: int, disputedAt: int,
-  disputeReasonDigest: str, resolution: DisputeResolution, checkerStrikeRecorded: bool }
+  disputeReasonDigest: str, resolution: DisputeResolution, checkerStrikeRecorded: bool, request: CheckRequest,
+  evidence: Evidence }
 pure val minFeeMinor = 1000000
 pure val maxFeeMinor = 500000000
 pure val minCheckerShareBps = 8000
@@ -114,35 +248,42 @@ pure val disputeWindowSeconds = 259200
 pure val initial: HumanCheck = { now: 1, phase: Empty, requester: 0, checker: 0, arbiter: 0, feeMinor: 0,
   shareBps: 0, escrowHeld: 0, checkerPaid: 0, platformPaid: 0, requesterRefunded: 0, pkg: noPackage,
   verdict: NoVerdict, reportDigest: "", openedAt: 0, claimedAt: 0, deliveredAt: 0, disputedAt: 0,
-  disputeReasonDigest: "", resolution: NoResolution, checkerStrikeRecorded: false }
+  disputeReasonDigest: "", resolution: NoResolution, checkerStrikeRecorded: false, request: changeReviewRequest,
+  evidence: noEvidence }
 pure def checkerPayout(grossMinor: int, shareBps: int): int = (grossMinor * shareBps) / bpsScale
 pure def platformFee(grossMinor: int, shareBps: int): int = grossMinor - checkerPayout(grossMinor, shareBps)
 pure def terminal(p: CheckPhase): bool = p == Released or p == Refunded or p == Cancelled
 pure def canElapse(c: HumanCheck, seconds: int): bool = seconds > 0
 pure def elapse(c: HumanCheck, seconds: int): HumanCheck = { ...c, now: c.now + seconds }
-pure def canOpenCheck(c: HumanCheck, by: int, pkg: ReviewPackage, feeMinor: int, shareBps: int): bool =
+pure def canOpenCheck(c: HumanCheck, by: int, pkg: ReviewPackage, feeMinor: int, shareBps: int,
+  request: CheckRequest): bool =
   c.phase == Empty and by > 0 and validPackage(pkg) and feeMinor >= minFeeMinor and feeMinor <= maxFeeMinor
-    and shareBps >= minCheckerShareBps and shareBps <= maxCheckerShareBps
-pure def openCheck(c: HumanCheck, by: int, pkg: ReviewPackage, feeMinor: int, shareBps: int): HumanCheck =
+    and shareBps >= minCheckerShareBps and shareBps <= maxCheckerShareBps and validRequest(request)
+pure def openCheck(c: HumanCheck, by: int, pkg: ReviewPackage, feeMinor: int, shareBps: int,
+  request: CheckRequest): HumanCheck =
   { ...c, phase: Open, requester: by, feeMinor: feeMinor, shareBps: shareBps, escrowHeld: feeMinor,
-    pkg: pkg, openedAt: c.now }
+    pkg: pkg, openedAt: c.now, request: request }
 pure def canCancelUnclaimed(c: HumanCheck, by: int): bool = c.phase == Open and by == c.requester
 pure def cancelUnclaimed(c: HumanCheck, by: int): HumanCheck =
   { ...c, phase: Cancelled, escrowHeld: 0, requesterRefunded: c.escrowHeld }
 pure def canExpireUnclaimed(c: HumanCheck): bool = c.phase == Open and c.now >= c.openedAt + claimExpirySeconds
 pure def expireUnclaimed(c: HumanCheck): HumanCheck =
   { ...c, phase: Refunded, escrowHeld: 0, requesterRefunded: c.escrowHeld }
-pure def canClaimCheck(c: HumanCheck, by: int, profile: CheckerProfile): bool =
-  c.phase == Open and eligibleChecker(by, c.requester, profile)
-pure def claimCheck(c: HumanCheck, by: int, profile: CheckerProfile): HumanCheck =
+pure def canClaimCheck(c: HumanCheck, by: int, profile: CheckerProfile, channel: CO::SignInChannel): bool =
+  c.phase == Open and eligibleChecker(by, c.requester, profile) and profile.optIn.member == by
+    and CO::takesKind(profile.optIn, c.request.kind) and CO::personChannel(channel)
+pure def claimCheck(c: HumanCheck, by: int, profile: CheckerProfile, channel: CO::SignInChannel): HumanCheck =
   { ...c, phase: Claimed, checker: by, claimedAt: c.now }
 pure def canReclaimAbandoned(c: HumanCheck): bool = c.phase == Claimed and c.now >= c.claimedAt + deliveryWindowSeconds
 pure def reclaimAbandoned(c: HumanCheck): HumanCheck =
   { ...c, phase: Open, checker: 0, claimedAt: 0, openedAt: c.now }
-pure def canDeliverCheck(c: HumanCheck, by: int, verdict: CheckVerdict, reportDigest: str): bool =
+pure def canDeliverCheck(c: HumanCheck, by: int, verdict: CheckVerdict, reportDigest: str, evidence: Evidence,
+  channel: CO::SignInChannel): bool =
   c.phase == Claimed and by == c.checker and verdict != NoVerdict and reportDigest != ""
-pure def deliverCheck(c: HumanCheck, by: int, verdict: CheckVerdict, reportDigest: str): HumanCheck =
-  { ...c, phase: Delivered, verdict: verdict, reportDigest: reportDigest, deliveredAt: c.now }
+    and evidenceFits(c.request.kind, evidence) and CO::personChannel(channel)
+pure def deliverCheck(c: HumanCheck, by: int, verdict: CheckVerdict, reportDigest: str, evidence: Evidence,
+  channel: CO::SignInChannel): HumanCheck =
+  { ...c, phase: Delivered, verdict: verdict, reportDigest: reportDigest, deliveredAt: c.now, evidence: evidence }
 pure def releaseEscrow(arbiter: int, resolution: DisputeResolution, c: HumanCheck): HumanCheck =
   val toChecker = checkerPayout(c.escrowHeld, c.shareBps)
   val toPlatform = platformFee(c.escrowHeld, c.shareBps)
@@ -237,10 +378,26 @@ pure def sometimesCancelledByRequester(c: HumanCheck): bool = c.phase == Cancell
 pure val validPkg: ReviewPackage = { repositoryId: 101, baseRevision: "abc123", diffDigest: "diff-sha",
   summaryDigest: "brief-sha", sizeBytes: 4096, redacted: true }
 pure val pkgValues = Set(validPkg, { ...validPkg, redacted: false }, { ...validPkg, sizeBytes: maxPackageBytes + 1 })
-pure val goodProfile: CheckerProfile = { verifiedHuman: true, restricted: false, activeStrikes: 0, repositoryQualified: true }
+pure val checkerOptedIn: CO::CheckerOptIn =
+  CO::optIn({ ...CO::initial, member: 20 }, 20, CO::BrowserSession, CO::allCheckKinds)
+pure val goodProfile: CheckerProfile = { verifiedHuman: true, restricted: false, activeStrikes: 0, repositoryQualified: true,
+  optIn: checkerOptedIn }
 pure val profileValues = Set(goodProfile, { ...goodProfile, restricted: true },
   { ...goodProfile, activeStrikes: 3 }, { ...goodProfile, verifiedHuman: false },
-  { ...goodProfile, repositoryQualified: false })
+  { ...goodProfile, repositoryQualified: false },
+  { ...goodProfile, optIn: CO::optOut(checkerOptedIn, 20, CO::BrowserSession) },
+  { ...goodProfile, optIn: { ...CO::initial, member: 20 } },
+  { ...goodProfile, optIn: { ...checkerOptedIn, member: 30 } },
+  { ...goodProfile, optIn: CO::optIn(checkerOptedIn, 20, CO::BrowserSession, Set(CO::ChangeReview)) })
+pure val otherProfileValues = profileValues
+pure val deviceTestRequest: CheckRequest = { kind: CO::DeviceTest, stepsDigest: "steps-sha",
+  environment: "Pixel 8, Android 15, Chrome 131" }
+pure val manualQaRequest: CheckRequest = { kind: CO::ManualQa, stepsDigest: "steps-sha", environment: "" }
+pure val requestValues = Set(changeReviewRequest, manualQaRequest, deviceTestRequest,
+  { ...manualQaRequest, stepsDigest: "" }, { ...deviceTestRequest, environment: "" })
+pure val recordingEvidence: Evidence = { digest: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+  sizeBytes: 52428800 }
+pure val evidenceValues = Set(noEvidence, recordingEvidence, { ...recordingEvidence, sizeBytes: maxEvidenceBytes + 1 })
 pure val byValues = Set(10, 20, 30, 0)
 pure val requesterValues = Set(10, 20)
 pure val feeMinorValues = Set(1000000, 10000000, 500000000, 999999)
@@ -250,38 +407,47 @@ pure val eval_refuse_canElapse = { seconds: -1 }
 pure val reportDigestValues = Set("report-sha", "")
 pure val reasonDigestValues = Set("reason-sha", "")
 pure val eval_witness_sometimesAcceptedRelease = (
-  ("openCheck", 10, validPkg, 10000000, 8000),
-  ("claimCheck", 20, goodProfile),
-  ("deliverCheck", 20, ReadyToSubmit, "report-sha"),
+  ("openCheck", 10, validPkg, 10000000, 8000, changeReviewRequest),
+  ("claimCheck", 20, goodProfile, CO::BrowserSession),
+  ("deliverCheck", 20, ReadyToSubmit, "report-sha", noEvidence, CO::BrowserSession),
   ("acceptCheck", 10))
 pure val eval_witness_sometimesAutoReleased = (
-  ("openCheck", 10, validPkg, 10000000, 8500),
-  ("claimCheck", 20, goodProfile),
-  ("deliverCheck", 20, NeedsChanges, "report-sha"),
+  ("openCheck", 10, validPkg, 10000000, 8500, changeReviewRequest),
+  ("claimCheck", 20, goodProfile, CO::BrowserSession),
+  ("deliverCheck", 20, NeedsChanges, "report-sha", noEvidence, CO::BrowserSession),
   ("elapse", 259200, 10),
   ("autoRelease", 10))
 pure val eval_witness_sometimesDisputeUpheldRefund = (
-  ("openCheck", 10, validPkg, 10000000, 8250),
-  ("claimCheck", 20, goodProfile),
-  ("deliverCheck", 20, DoNotSubmit, "report-sha"),
+  ("openCheck", 10, validPkg, 10000000, 8250, changeReviewRequest),
+  ("claimCheck", 20, goodProfile, CO::BrowserSession),
+  ("deliverCheck", 20, DoNotSubmit, "report-sha", noEvidence, CO::BrowserSession),
   ("openDispute", 10, "reason-sha"),
   ("resolveDispute", 30, true, true))
 pure val eval_witness_sometimesDisputeRejectedRelease = (
-  ("openCheck", 10, validPkg, 10000000, 8000),
-  ("claimCheck", 20, goodProfile),
-  ("deliverCheck", 20, ReadyToSubmit, "report-sha"),
+  ("openCheck", 10, validPkg, 10000000, 8000, changeReviewRequest),
+  ("claimCheck", 20, goodProfile, CO::BrowserSession),
+  ("deliverCheck", 20, ReadyToSubmit, "report-sha", noEvidence, CO::BrowserSession),
   ("openDispute", 10, "reason-sha"),
   ("resolveDispute", 30, true, false))
 pure val eval_witness_sometimesExpiredRefund = (
-  ("openCheck", 10, validPkg, 1000000, 8000),
+  ("openCheck", 10, validPkg, 1000000, 8000, changeReviewRequest),
   ("elapse", 86400, 10),
   ("expireUnclaimed", 10))
 pure val eval_witness_sometimesCancelledByRequester = (
-  ("openCheck", 10, validPkg, 1000000, 8000),
+  ("openCheck", 10, validPkg, 1000000, 8000, changeReviewRequest),
   ("cancelUnclaimed", 10))
 pure val eval_witness_canReclaimAbandoned = (
-  ("openCheck", 10, validPkg, 1000000, 8000),
-  ("claimCheck", 20, goodProfile),
+  ("openCheck", 10, validPkg, 1000000, 8000, changeReviewRequest),
+  ("claimCheck", 20, goodProfile, CO::BrowserSession),
   ("elapse", 86400, 10),
   ("reclaimAbandoned", 10))
+pure val eval_witness_sometimesHandsOnReleasedWithEvidence = (
+  ("openCheck", 10, validPkg, 10000000, 8000, deviceTestRequest),
+  ("claimCheck", 20, goodProfile, CO::BrowserSession),
+  ("deliverCheck", 20, ReadyToSubmit, "report-sha", recordingEvidence, CO::BrowserSession),
+  ("acceptCheck", 10))
+pure val eval_witness_sometimesDeviceTestDelivered = (
+  ("openCheck", 10, validPkg, 10000000, 8000, deviceTestRequest),
+  ("claimCheck", 20, goodProfile, CO::BrowserSession),
+  ("deliverCheck", 20, NeedsChanges, "report-sha", recordingEvidence, CO::BrowserSession))
 ```

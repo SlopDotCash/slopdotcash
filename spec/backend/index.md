@@ -37,3 +37,4 @@ verification remain external evidence boundaries for the future shell.
 - [Wallet sign-in](./walletSignIn.md)
 - [Sponsor programmes](./sponsorProgrammes.md)
 - [Recruiting opt-in and Inbox introductions](./recruitingOptIn.md)
+- [Paid check opt-in](./checkerOptIn.md)
