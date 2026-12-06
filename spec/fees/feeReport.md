@@ -41,7 +41,8 @@ type RecordState = QuotedRecord | DustPendingRecord | SkippedRecord | NoRouteRec
 type BridgeOutcome = NoOutcome | ArrivedOutcome | RefundedOutcome
 type JournalRecord = { id: int, kind: RecordKind, network: R::Network, live: bool, state: RecordState, token: str,
   targetToken: str, amountIn: M::Amount, amountOut: M::Amount, txId: str, landedTxId: str, reason: str, createdAt: int,
-  finalizedAt: int, order: int, outcome: BridgeOutcome, feeWallet: str, projectId: str, vault: str, signedBytes: SecretSignedBytes }
+  finalizedAt: int, order: int, outcome: BridgeOutcome, bridgeArrival: M::Amount, feeWallet: str,
+  projectId: str, vault: str, signedBytes: SecretSignedBytes }
 type ReportLine = { id: int, kind: RecordKind, network: R::Network, live: bool, state: RecordState, token: str,
   targetToken: str, amountIn: M::Amount, amountOut: M::Amount, txId: str, landedTxId: str, reason: str, createdAt: int,
   order: int, outcome: BridgeOutcome }
@@ -193,10 +194,12 @@ The ledger holds only live, finalized bridge orders, purchases and burns: a
 dry run, a send still in flight, a failed send, a conversion, an approval and
 a claim never appear. A ledger line is the projection below of one journal
 record: the send's kind, network, input and output tokens and amounts,
-transactions, the time it became final, bridge order and proven outcome. It
-has no place for the reason, the fee wallet, a project or vault, the quote or
-the signed transaction, and the shell renders each line from it, adding only
-the journal identifiers of the row and its bridge order.
+transactions, the time it became final, bridge order and proven outcome.
+For an arrived bridge order the output is the amount of USDG in its
+finalized arrival record. The input remains the amount sent on the source
+chain. The public line has no place for the reason, the fee wallet, a project
+or vault, the quote or the signed transaction, and the shell renders each line
+from it, adding only the journal identifiers of the row and its bridge order.
 
 ```quint
 type LedgerAccess = LedgerGranted | LedgerMethodNotAllowed
@@ -204,8 +207,9 @@ type LedgerLine = { id: int, kind: RecordKind, network: R::Network, token: str, 
   amountOut: M::Amount, txId: str, landedTxId: str, finalizedAt: int, order: int, outcome: BridgeOutcome }
 pure def ledgerAccess(method: Method): LedgerAccess = if (method == Get) LedgerGranted else LedgerMethodNotAllowed
 pure def ledgerLineOf(r: JournalRecord): LedgerLine = { id: r.id, kind: r.kind, network: r.network, token: r.token,
-  targetToken: r.targetToken, amountIn: r.amountIn, amountOut: r.amountOut, txId: r.txId, landedTxId: r.landedTxId,
-  finalizedAt: r.finalizedAt, order: r.order, outcome: r.outcome }
+  targetToken: r.targetToken, amountIn: r.amountIn,
+  amountOut: if (r.kind == BridgeRecord and r.outcome == ArrivedOutcome) r.bridgeArrival else r.amountOut,
+  txId: r.txId, landedTxId: r.landedTxId, finalizedAt: r.finalizedAt, order: r.order, outcome: r.outcome }
 ```
 
 ### The ledger pages every finalized send and totals all finalized sends

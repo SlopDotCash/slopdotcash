@@ -1328,7 +1328,7 @@ async function journaled(kind: "bridge" | "buyback" | "burn", id: string, token:
   const bridge = kind === "bridge";
   await site.sql(
     "INSERT INTO fee_conversions(kind,id,run_id,network,mode,fee_wallet,token,target_token,amount_in,route,min_amount_out,quote,tx_id,raw_tx,expires_at,amount_out,state,created_at,updated_at,submitted_at,finalized_at) VALUES(?,?,'ledger-run-1',?,'live',?,?,?,?,NULL,?,?,?,'SIGNED-LEDGER-SECRET',1,?,'finalized',?,?,?,?)",
-    kind, id, bridge ? "base" : "robinhood", `0x${"a".repeat(40)}`, token, bridge ? usdgToken : slopToken, amountIn, amountOut, bridge ? JSON.stringify({ orderId: bridgeOrder }) : "{}", tx, amountOut, now, now, now, now,
+    kind, id, bridge ? "base" : "robinhood", `0x${"a".repeat(40)}`, token, bridge ? usdgToken : slopToken, amountIn, amountOut, bridge ? JSON.stringify({ orderId: bridgeOrder, takeAmount: "22500000" }) : "{}", tx, amountOut, now, now, now, now,
   );
 }
 
@@ -1338,17 +1338,28 @@ describe("Publish the burn ledger", () => {
   it("/buyback lists each purchase and burn once final", async () => {
     await opened("/buyback", "SLOP buyback");
     await shown({ text: "Nothing has been bought or burned yet.", within: ledger }).toMatchObject({ visible: true });
-    await journaled("bridge", "ledger-bridge-1", baseUsdcToken, "500000000", "500000000", `0x${"b1".repeat(32)}`);
+    await journaled("bridge", "ledger-bridge-1", baseUsdcToken, "25000000", "25000000", `0x${"b1".repeat(32)}`);
     await journaled("buyback", "ledger-buyback-1", usdgToken, "250000000", "5000000000000000000000", purchaseTx);
     await journaled("burn", "ledger-burn-1", slopToken, "2500000000000000000000", "2500000000000000000000", burnTx);
     await opened("/buyback", "SLOP buyback");
-    for (const text of ["5,000 SLOP", "2,500 SLOP", "250 USDG", "From Base: 500 USDC in transit", `Order ${bridgeOrder.slice(0, 10)}…${bridgeOrder.slice(-8)}`])
+    for (const text of ["5,000 SLOP", "2,500 SLOP", "250 USDG", "From Base: 25 USDC in transit", `Order ${bridgeOrder.slice(0, 10)}…${bridgeOrder.slice(-8)}`])
       await shown({ text, within: ledger }).toMatchObject({ visible: true });
     for (const tx of [purchaseTx, burnTx])
       await shown(named("link", `${tx.slice(0, 10)}…${tx.slice(-8)}`, { within: ledger })).toMatchObject({ visible: true, href: `https://robinhoodchain.blockscout.com/tx/${tx}` });
     expect(await textOf(ledger)).not.toContain("SIGNED-LEDGER-SECRET");
     for (const text of ["SLOP in the fee wallet", "Unavailable"])
       await shown({ text, exact: true, within: ledger }).toMatchObject({ visible: true });
+
+    const now = new Date().toISOString();
+    const expires = new Date(Date.now() + 60_000).toISOString();
+    await site.sql("INSERT INTO fee_converter_locks (network, run_id, expires_at) VALUES ('robinhood', 'ledger-arrival', ?)", expires);
+    await site.sql(
+      "INSERT INTO fee_bridge_outcomes (bridge_id, source_network, order_id, outcome, token, amount, evidence_network, evidence_block, evidence_block_hash, run_id, observed_at) VALUES ('ledger-bridge-1', 'base', ?, 'arrived', ?, '22500000', 'robinhood', 1, ?, 'ledger-arrival', ?)",
+      bridgeOrder, usdgToken, `0x${"e4".repeat(32)}`, now,
+    );
+    await opened("/buyback", "SLOP buyback");
+    await shown({ text: "22.5 USDG", exact: true, within: ledger }).toMatchObject({ visible: true });
+    await shown({ text: "25 USDG", exact: true, within: ledger }).toMatchObject({ count: 0 });
 
     const old = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     await site.sql(

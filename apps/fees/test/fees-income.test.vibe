@@ -466,7 +466,7 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
       { kind: "conversion", id: "conv-old-0002", network: "base", mode: "live", token: tokenOne, target: usdc, amountIn: "3", route: "kyberswap", minimum: "1", quote: "{}", tx: `0x${"c2".repeat(32)}`, raw: "SIGNED-SECRET-TWO", expires: 1, amountOut: "2", state: "finalized", at: try at(30) },
       { kind: "approval", id: "approval-0001", network: "base", mode: "live", token: tokenOne, target: usdc, amountIn: "1000000000000000000000001", route: "kyberswap", minimum: null, quote: "{}", tx: `0x${"a1".repeat(32)}`, raw: "SIGNED-SECRET-THREE", expires: null, amountOut: "0", state: "finalized", at: try at(3) },
       { kind: "conversion", id: "conv-new-0001", network: "base", mode: "live", token: tokenOne, target: usdc, amountIn: "1000000000000000000000001", route: "kyberswap", minimum: "4900000", quote: "{}", tx: `0x${"c1".repeat(32)}`, raw: "SIGNED-SECRET-ONE", expires: 1, amountOut: "5000000", state: "finalized", at: try at(2) },
-      { kind: "bridge", id: "bridge-00001", network: "base", mode: "live", token: usdc, target: robinhoodUsdg, amountIn: "500000000", route: "debridge", minimum: "499000000", quote: JSON.stringify({ orderId }), tx: `0x${"b1".repeat(32)}`, raw: "SIGNED-SECRET-FOUR", expires: null, amountOut: "500000000", state: "finalized", at: try at(1.5) },
+      { kind: "bridge", id: "bridge-00001", network: "base", mode: "live", token: usdc, target: robinhoodUsdg, amountIn: "500000000", route: "debridge", minimum: "499000000", quote: JSON.stringify({ orderId, takeAmount: "450000000" }), tx: `0x${"b1".repeat(32)}`, raw: "SIGNED-SECRET-FOUR", expires: null, amountOut: "500000000", state: "finalized", at: try at(1.5) },
       { kind: "buyback", id: "buyback-0001", network: "robinhood", mode: "live", token: robinhoodUsdg, target: slop, amountIn: "250000000", route: "kyberswap", minimum: "100", quote: "{}", tx: `0x${"d1".repeat(32)}`, raw: "SIGNED-SECRET-FIVE", expires: 1, amountOut: "1000", state: "finalized", at: try at(1.25) },
       { kind: "conversion", id: "conv-dry-0003", network: "ethereum", mode: "dry_run", token: tokenTwo, target: circleUsdc.ethereum, amountIn: "7", route: "kyberswap", minimum: "6", quote: "{}", tx: null, raw: null, expires: null, amountOut: null, state: "quoted", at: try at(1) },
       { kind: "claim", id: "claim-live-0001", network: "base", mode: "live", token: tokenOne, target: tokenOne, amountIn: "1", route: null, minimum: null, quote: claimQuote, tx: `0x${"e1".repeat(32)}`, raw: "SIGNED-SECRET-SIX", expires: null, amountOut: "9000000000000000000000", state: "finalized", at: try at(30) },
@@ -595,6 +595,12 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
       ...burn, id: `burn-old-${index}`, tx: `0x${(1000 + index).toString(16).padStart(64, "0")}`, amountIn: "1", amountOut: "1", at: olderAt,
     }))
     const database = try D1
+    const outcomeRun = "ledger-arrival-proof"
+    try database.batch([
+      sql`INSERT INTO fee_converter_locks (network, run_id, expires_at) VALUES ('robinhood', ${outcomeRun}, ${try at(-1)})`,
+      sql`INSERT INTO fee_bridge_outcomes (bridge_id, source_network, order_id, outcome, token, amount, evidence_network, evidence_block, evidence_block_hash, run_id, observed_at)
+        VALUES (${bridge.id}, 'base', ${orderId}, 'arrived', ${robinhoodUsdg}, '450000000', 'robinhood', 1, ${`0x${"e4".repeat(32)}`}, ${outcomeRun}, ${try at(0)})`,
+    ])
     try database.batch([seeded(late), ...older.slice(0, 54).map(seeded)])
     try database.batch(older.slice(54).map(seeded))
     const firstPage = try Schema.decodeUnknownEffect(BurnLedger)((try ask(burnLedgerPath, { rpcUrl: robinhood.url })).body)
@@ -614,6 +620,7 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
       first: firstPage.lines.length,
       last: secondPage.next,
       total: firstPage.burned,
+      arrived: firstPage.lines.find((line) => line.id === bridge.id),
       ordered: [...firstPage.lines, ...secondPage.lines].map((row) => row.id),
       balance: firstPage.balance,
       unavailable: refreshed.balance,
@@ -623,6 +630,7 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
       first: 100,
       last: null,
       total: "504",
+      arrived: { ...sent(bridge, orderId), amountOut: "450000000", outcome: "arrived" },
       ordered: [burn.id, buyback.id, bridge.id, ...[...older].reverse().map((row) => row.id)],
       balance: { amount: amount.toString(), block: Number(observed.number).toString(), blockHash: observed.hash, blockTime: observedTime },
       unavailable: null,

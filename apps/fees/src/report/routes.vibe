@@ -19,7 +19,8 @@ schema ReportRow {
   approval_tx_id: string | null; tx_id: string | null; landed_tx_id: string | null; amount_out: string | null
   token_balance_before: string | null; target_balance_before: string | null; target_balance_after: string | null
   state: string; reason: string | null; created_at: string; submitted_at: string | null; finalized_at: string | null
-  order_id: string | null; outcome: "arrived" | "refunded" | null; fee_wallet: string; project_id: string | null; vault: string | null
+  order_id: string | null; outcome: "arrived" | "refunded" | null; arrival_amount: string | null
+  fee_wallet: string; project_id: string | null; vault: string | null
 }
 
 type Row = typeof ReportRow.Type
@@ -49,7 +50,7 @@ effect function reportRows(now: number) {
   return try rows(ReportRow, sql`SELECT c.rowid AS seq, c.id, c.kind, c.network, c.mode, c.token, c.target_token, c.amount_in, c.route,
       c.quote_amount_out, c.min_amount_out, c.price_impact_bps, c.approval_tx_id, c.tx_id, c.landed_tx_id, c.amount_out,
       c.token_balance_before, c.target_balance_before, c.target_balance_after, c.state, c.reason, c.created_at, c.submitted_at,
-      c.finalized_at, json_extract(c.quote, '$.orderId') AS order_id, o.outcome, c.fee_wallet,
+      c.finalized_at, json_extract(c.quote, '$.orderId') AS order_id, o.outcome, NULL AS arrival_amount, c.fee_wallet,
       json_extract(c.quote, '$.projectId') AS project_id, json_extract(c.quote, '$.vault') AS vault
     FROM fee_conversions c LEFT JOIN fee_bridge_outcomes o ON o.bridge_id = c.id
     WHERE c.rowid IN (SELECT rowid FROM fee_conversions WHERE kind = 'conversion' ORDER BY created_at DESC, rowid DESC LIMIT ${recentLimit})
@@ -69,7 +70,8 @@ effect function ledgerRows(through: string, before?: LedgerWindow) {
   return try rows(ReportRow, sql`SELECT c.rowid AS seq, c.id, c.kind, c.network, c.mode, c.token, c.target_token, c.amount_in, c.route,
       c.quote_amount_out, c.min_amount_out, c.price_impact_bps, c.approval_tx_id, c.tx_id, c.landed_tx_id, c.amount_out,
       c.token_balance_before, c.target_balance_before, c.target_balance_after, c.state, c.reason, c.created_at, c.submitted_at,
-      c.finalized_at, json_extract(c.quote, '$.orderId') AS order_id, o.outcome, c.fee_wallet, NULL AS project_id, NULL AS vault
+      c.finalized_at, json_extract(c.quote, '$.orderId') AS order_id, o.outcome,
+      CASE WHEN o.outcome = 'arrived' THEN o.amount END AS arrival_amount, c.fee_wallet, NULL AS project_id, NULL AS vault
     FROM fee_conversions c LEFT JOIN fee_bridge_outcomes o ON o.bridge_id = c.id
     WHERE c.mode = 'live' AND c.state = 'finalized' AND c.kind IN ('bridge', 'buyback', 'burn')
       AND c.finalized_at <= ${through}
@@ -108,6 +110,7 @@ effect function recordOf(row: Row) {
     finalizedAt: row.finalized_at === null ? 0 : millisOf(row.finalized_at),
     order: 0,
     outcome: row.outcome === null ? "NoOutcome" : outcomes[row.outcome],
+    bridgeArrival: try limbs(row.arrival_amount, label),
     feeWallet: row.fee_wallet,
     projectId: row.project_id ?? "",
     vault: row.vault ?? "",

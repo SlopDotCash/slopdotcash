@@ -9958,7 +9958,7 @@
     },
     {
       "path": "spec/fees/feeReport.md",
-      "sha256": "55b2acc3c4588a089d96a4ac4297702f2a9f6a4a1e7d5d5af1f867b7e7c5a887",
+      "sha256": "3cad37957b41b41d72898d509db703f88102205b89f7b82669083ab35a98410a",
       "module": "fees__feeReport",
       "stories": [
         {
@@ -9967,7 +9967,7 @@
         },
         {
           "heading": "Story: Publish the burn ledger",
-          "line": 182
+          "line": 183
         }
       ],
       "rules": [
@@ -9991,7 +9991,7 @@
         },
         {
           "heading": "Story: Show administrators what the fee wallets did / The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target",
-          "line": 58,
+          "line": 59,
           "definitions": [
             "recentLimit",
             "reportDayMs",
@@ -10013,7 +10013,7 @@
         },
         {
           "heading": "Story: Show administrators what the fee wallets did / The buyback block shows the latest orders, purchases and burns with their outcomes and live totals",
-          "line": 102,
+          "line": 103,
           "definitions": [
             "LegTotal",
             "BuybackBlock",
@@ -10028,7 +10028,7 @@
         },
         {
           "heading": "Story: Show administrators what the fee wallets did / The claims block shows the latest 100 claim attempts, finalized live claim totals per network, fee wallet and token, and 24-hour claim state counts",
-          "line": 137,
+          "line": 138,
           "definitions": [
             "ClaimLine",
             "ClaimTotal",
@@ -10047,7 +10047,7 @@
         },
         {
           "heading": "Story: Publish the burn ledger / Anyone reads the burn ledger, and it holds only live, finalized buyback sends and no private field",
-          "line": 188,
+          "line": 189,
           "definitions": [
             "LedgerAccess",
             "LedgerLine",
@@ -10057,7 +10057,7 @@
         },
         {
           "heading": "Story: Publish the burn ledger / The ledger pages every finalized send and totals all finalized sends",
-          "line": 211,
+          "line": 215,
           "definitions": [
             "LedgerWindow",
             "BurnLedger",
@@ -10073,7 +10073,7 @@
         },
         {
           "heading": "Story: Publish the burn ledger / SLOP in the fee wallet names its verified finalized Robinhood block",
-          "line": 253,
+          "line": 257,
           "definitions": [
             "maxFeeWalletBlockAgeMs",
             "freshFeeWalletBlock"
