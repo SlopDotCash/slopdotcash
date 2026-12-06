@@ -357,7 +357,7 @@ export effect function consumeValueJob(job: ValueJob) {
 export effect function dispatchValueRequests() {
   const started = try Clock.currentTimeMillis
   let run = try startRun(idle)
-  const due = try dueRequests(runRequests + abandonsPerRun, try pausedInstallations())
+  const due = try dueRequests(runRequests + abandonsPerRun, try pausedInstallations(), run.startedAt + runSeconds)
   const installations = [...new Set([...due.expired, ...due.fresh, ...due.oldest].map((request) => request.installationId))]
   const allowed = try allowancesOf(installations)
   const claims = new Map<number, number>()
