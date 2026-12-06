@@ -23,6 +23,8 @@ schema LedgerRow {
 
 schema AlertRow { month: string; threshold: number; recorded: number; outcome: string | null }
 
+schema MonthSummaryRow { total: number; estimated: number; calls: number }
+
 schema NoticeRow { call_id: number; claimed: number; outcome: string | null; recorded_at: string | null; suppression: string | null }
 
 export interface LedgerCall {
@@ -72,6 +74,17 @@ export function monthNumber(text: string) {
 
 export function monthOf(iso: string) {
   return iso.slice(0, 7)
+}
+
+export function monthRange(month: string) {
+  const year = Number(month.slice(0, 4))
+  const ordinal = Number(month.slice(5, 7))
+  const nextYear = ordinal === 12 ? year + 1 : year
+  const nextMonth = ordinal === 12 ? 1 : ordinal + 1
+  return {
+    start: `${month}-01`,
+    end: `${String(nextYear).padStart(4, "0")}-${String(nextMonth).padStart(2, "0")}-01`,
+  }
 }
 
 export effect function windowAt(now: number) {
@@ -136,8 +149,15 @@ function noticeReads(scope: Statement) {
 
 function version(scope: Scope) {
   return sql`SELECT (SELECT count(*) || ':' || coalesce(max(c.id), 0) FROM slopbot_costs c WHERE ${scope.costs})
-    || '|' || coalesce((SELECT group_concat(month || ':' || threshold || ':' || coalesce(outcome, '-'), ',') FROM (${alertReads(scope.alerts)})), '')
-    || '|' || coalesce((SELECT group_concat(call_id || ':' || claimed || ':' || coalesce(outcome, '-') || ':' || coalesce(suppression, '-'), ',') FROM (${noticeReads(scope.costs)})), '') AS version`
+    || '|' || (SELECT count(*) || ':' || coalesce(max(a.threshold_micro_usd), 0) || ':' || count(r.month) || ':' || coalesce(max(r.threshold_micro_usd), 0)
+      FROM slopbot_spend_alerts a LEFT JOIN slopbot_spend_alert_receipts r ON r.month = a.month AND r.threshold_micro_usd = a.threshold_micro_usd
+      WHERE ${scope.alerts})
+    || '|' || (SELECT count(*) || ':' || coalesce(max(n.call_id), 0) || ':' || coalesce(sum(CASE WHEN n.claimed_at IS NOT NULL THEN 1 ELSE 0 END), 0)
+      || ':' || count(r.call_id) || ':' || coalesce(max(r.call_id), 0) || ':' || count(s.call_id) || ':' || coalesce(max(s.call_id), 0)
+      FROM slopbot_provider_failure_notices n JOIN slopbot_costs c ON c.id = n.call_id
+      LEFT JOIN slopbot_provider_failure_receipts r ON r.call_id = n.call_id
+      LEFT JOIN slopbot_provider_failure_suppressions s ON s.call_id = n.call_id
+      WHERE ${scope.costs}) AS version`
 }
 
 effect function ledgerOf([costRows, alertRows, noticeRows]: ReadonlyArray<Rows>) {
@@ -185,9 +205,62 @@ function ledger(scope: Scope): Aggregate<Ledger, NotAState | RowMismatch, never>
   }
 }
 
+function monthBounds(month: string): Statement {
+  const { start, end } = monthRange(month)
+  return sql`(c.created_at >= ${start} AND c.created_at < ${end})`
+}
+
+function monthsPredicate(texts: NonEmpty<string>): Statement {
+  const [first, ...rest] = texts
+  let predicate = monthBounds(first)
+  for (const month of rest) predicate = sql`${predicate} OR ${monthBounds(month)}`
+  return sql`(${predicate})`
+}
+
 function months(texts: NonEmpty<string>): Scope {
   const listed = list(texts)
-  return { name: `slopbot spend in ${texts.join(", ")}`, costs: sql`substr(c.created_at, 1, 7) IN ${listed}`, alerts: sql`a.month IN ${listed}` }
+  return { name: `slopbot spend in ${texts.join(", ")}`, costs: monthsPredicate(texts), alerts: sql`a.month IN ${listed}` }
+}
+
+interface MonthLedger {
+  readonly spend: Spend
+  readonly estimatedCalls: number
+}
+
+effect function monthLedgerOf(month: string, [summaryRows, alertRows]: ReadonlyArray<Rows>) {
+  const [summary] = try decoded(MonthSummaryRow, summaryRows ?? [], "slopbot monthly spend")
+  const alerts = try decoded(AlertRow, alertRows ?? [], "slopbot spend alerts")
+  const total = summary?.total ?? 0
+  const calls = summary?.calls ?? 0
+  const costs: CostRow[] = calls > 0
+    ? [{ id: 1, month: monthNumber(month), amount: total, provider: "Surplus", failure: "NotFailed", billed: 0, historical: false, job: 1, model: "", cause: "", at: 0 }]
+    : []
+  const spend = try decodeState({
+    costs,
+    alerts: alerts.map((row) => ({ month: monthNumber(row.month), threshold: row.threshold, recorded: row.recorded, receipt: receiptOf(row.outcome) })),
+    failures: [],
+  })
+  return { spend, estimatedCalls: summary?.estimated ?? 0 } satisfies MonthLedger
+}
+
+function monthMilestone(month: string): Aggregate<MonthLedger, NotAState | RowMismatch, never> {
+  const bounds = monthBounds(month)
+  return {
+    name: `slopbot spend milestone in ${month}`,
+    version: sql`SELECT (SELECT count(*) || ':' || coalesce(max(c.id), 0) || ':' || coalesce(sum(coalesce(c.provider_cost_micro_usd, c.cost_micro_usd)), 0)
+        FROM slopbot_costs c WHERE ${bounds})
+      || '|' || (SELECT count(*) || ':' || coalesce(max(a.threshold_micro_usd), 0) || ':' || count(r.month) || ':' || coalesce(max(r.threshold_micro_usd), 0)
+        FROM slopbot_spend_alerts a LEFT JOIN slopbot_spend_alert_receipts r ON r.month = a.month AND r.threshold_micro_usd = a.threshold_micro_usd
+        WHERE a.month = ${month}) AS version`,
+    reads: [
+      sql`SELECT coalesce(sum(coalesce(c.provider_cost_micro_usd, c.cost_micro_usd)), 0) AS total,
+          coalesce(sum(CASE WHEN c.provider_cost_micro_usd IS NULL THEN 1 ELSE 0 END), 0) AS estimated,
+          count(*) AS calls
+        FROM slopbot_costs c WHERE ${bounds}`,
+      alertReads(sql`a.month = ${month}`),
+    ],
+    decode: (rows) => monthLedgerOf(month, rows),
+  }
 }
 
 function failureScope(callId: number, window: Window): Scope {
@@ -210,14 +283,14 @@ export effect function spendIn(texts: NonEmpty<string>) {
 }
 
 export effect function claimMilestone(month: string) {
-  return try update(ledger(months([month])), (current) => effect {
+  return try update(monthMilestone(month), (current) => effect {
     const number = monthNumber(month)
     try apply(current.spend, { type: "claimMilestone", month: number })
     const claimed: ClaimedMilestone = {
       month,
       thresholdMicroUsd: claimedTop(current.spend, number) + interval,
       recordedMicroUsd: monthTotal(current.spend, number),
-      estimatedCalls: current.calls.filter((found) => !found.known).length,
+      estimatedCalls: current.estimatedCalls,
     }
     const at = try isoNow()
     return {
@@ -228,7 +301,7 @@ export effect function claimMilestone(month: string) {
 }
 
 export effect function recordMilestoneReceipt(month: string, threshold: number, accepted: boolean) {
-  return try update(ledger(months([month])), (current) => effect {
+  return try update(monthMilestone(month), (current) => effect {
     const next = try apply(current.spend, { type: "deliverMilestone", month: monthNumber(month), threshold, accepted })
     const at = try isoNow()
     return {

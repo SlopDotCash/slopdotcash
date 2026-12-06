@@ -99,15 +99,25 @@ effect function requireIntegrationBranch(api: AutoMergeApi, repository: string, 
 effect function standingApprovers(api: AutoMergeApi, repository: string, pull: ParsedPull, labelledAt: number) {
   const reviews = try readPages(api, `/repos/${repository}/pulls/${pull.number}/reviews`, "the reviews", autoMergeReviewPageLimit)
   const summary = try unwrap(parseReviewSummary(reviews, pull.headSha, pull.authorId, labelledAt))
-  for (const review of summary.requests) {
-    const data = try readJson(api, `/repos/${repository}/collaborators/${encodeURIComponent(review.login)}/permission`, `the permission of ${review.login}`)
-    if (try unwrap(parsePermissionWrites(data, review))) throw new AutoMergeSkip({ reason: `${review.login} has an open change request` })
-  }
-  const approvers: string[] = []
-  for (const review of summary.approvals) {
-    const data = try readJson(api, `/repos/${repository}/collaborators/${encodeURIComponent(review.login)}/permission`, `the permission of ${review.login}`)
-    if (try unwrap(parsePermissionWrites(data, review))) approvers.push(review.login)
-  }
+  const requestChecks = try Effect.forEach(
+    summary.requests,
+    (review) => effect {
+      const data = try readJson(api, `/repos/${repository}/collaborators/${encodeURIComponent(review.login)}/permission`, `the permission of ${review.login}`)
+      return { login: review.login, writes: try unwrap(parsePermissionWrites(data, review)) }
+    },
+    { concurrency: 4 },
+  )
+  const blocker = requestChecks.find((check) => check.writes)
+  if (blocker !== undefined) throw new AutoMergeSkip({ reason: `${blocker.login} has an open change request` })
+  const approvalChecks = try Effect.forEach(
+    summary.approvals,
+    (review) => effect {
+      const data = try readJson(api, `/repos/${repository}/collaborators/${encodeURIComponent(review.login)}/permission`, `the permission of ${review.login}`)
+      return (try unwrap(parsePermissionWrites(data, review))) ? review.login : undefined
+    },
+    { concurrency: 4 },
+  )
+  const approvers = approvalChecks.filter((login): login is string => login !== undefined)
   if (approvers.length === 0) throw new AutoMergeSkip({ reason: "no approval at its head commit is from an account with write access" })
   if (!summary.headSeenBeforeLabel) throw new AutoMergeSkip({ reason: "the ready label is older than every review of its head commit" })
   return approvers.sort()

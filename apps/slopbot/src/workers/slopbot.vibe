@@ -15,8 +15,8 @@ import { repositoryAccessRoutes } from "../access/route.vibe"
 import { type ActivationVars, ClosureActivation, closureActivation } from "../activation/config.vibe"
 import { dispatchDueAppeals } from "../appeals/due.vibe"
 import { budgetJobs } from "../budget/store.vibe"
-import { pointsDisputeRoutes } from "../disputes/internalRoute.vibe"
-import { processPendingPointsDisputes } from "../disputes/pointsTriage.vibe"
+import { pointsDisputeQueueRoutes } from "../disputes/internalRoute.vibe"
+import { enqueuePendingPointsDisputes } from "../disputes/pointsTriage.vibe"
 import { dispatchFeeChecks } from "../fee/dispatch.vibe"
 import { checkStandingDeposits } from "../fee/standing.vibe"
 import { submissionFeeMode } from "../fee/store.vibe"
@@ -83,7 +83,7 @@ const scheduled = byCron<Layer.Success<ReturnType<typeof services>>>({
     { name: "slopbot ready labels", run: () => Effect.asVoid(dispatchReadyChecks()) },
     { name: "slopbot submission fees", run: () => Effect.asVoid(dispatchFeeChecks()) },
     { name: "slopbot standing deposits", run: () => Effect.asVoid(checkStandingDeposits()) },
-    { name: "slopbot points disputes", run: () => Effect.asVoid(processPendingPointsDisputes()) },
+    { name: "slopbot points disputes", run: () => Effect.asVoid(enqueuePendingPointsDisputes()) },
     { name: "slopbot parked value requests", run: () => Effect.asVoid(resumeParked()) },
     { name: "slopbot value requests", run: () => Effect.asVoid(dispatchValueRequests()) },
     ...spendJobs,
@@ -105,7 +105,7 @@ const notFound = HttpRouter.add("*", "*", HttpServerResponse.text("not found", {
 
 export default worker({
   services,
-  routes: Layer.mergeAll(ingressRoutes, feedRoutes, eventLogRoutes, repositoryAccessRoutes, pointsDisputeRoutes, notFound),
+  routes: Layer.mergeAll(ingressRoutes, feedRoutes, eventLogRoutes, repositoryAccessRoutes, pointsDisputeQueueRoutes, notFound),
   scheduled,
   queue: (message) => settle(message, dispatchJob),
 })

@@ -145,7 +145,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     try same({
       refreshed: [refreshed.status, refreshed.body],
       rows: rows.results.map(({ attempted_at, ...row }) => ({ ...row, attempted: typeof attempted_at === "string" && isoInstant.test(attempted_at) && attempted_at > verifiedBefore })),
-      reads: requestsSince(slopbot.github, before).filter((line) => !line.startsWith("POST /app/installations")),
+      reads: requestsSince(slopbot.github, before).filter((line) => !line.startsWith("POST /app/installations")).sort(),
       observed: observed.map((answer) => attemptMasked(answer.body)),
       outboundErrors: slopbot.outboundErrors,
     }, {
@@ -158,13 +158,13 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
         { project_id: "foxtrot", project_revision: 1, repository_key: "ada/foxtrot", repository_id: null, repository_node_id: null, enabled: null, verified_at: null, failure: "app-not-installed", attempted: true },
       ],
       reads: [
-        "GET /repos/ada/alpha/installation 200",
         "GET /repos/ada/alpha 200",
+        "GET /repos/ada/alpha/installation 200",
         "GET /repos/ada/alpha/private-vulnerability-reporting 403",
         "GET /repos/ada/bravo/installation 404",
         "GET /repos/ada/charlie/installation 500",
-        "GET /repos/ada/echo/installation 200",
         "GET /repos/ada/echo 200",
+        "GET /repos/ada/echo/installation 200",
         "GET /repos/ada/foxtrot/installation 404",
       ],
       observed: [
@@ -187,6 +187,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       call(accessUrl(site, maintainer)),
     ]
     const silent = requestsSince(slopbot.github, quiet)
+    const beforeAnswers = slopbot.github.requests.length
     const answers = try all([
       call(accessUrl(internal, { ...maintainer, repository: "ada/bravo", repositoryId: "7002" })),
       call(accessUrl(internal, { ...maintainer, repository: "dee/tools", repositoryId: "7010" })),
@@ -195,6 +196,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       call(accessUrl(internal, { ...maintainer, githubId: "999" })),
       call(accessUrl(internal, { ...maintainer, repositoryId: "7003" })),
     ])
+    const mintedOn501 = requestsSince(slopbot.github, beforeAnswers).filter((line) => line === "POST /app/installations/501/access_tokens 201").length
     try orDie(Effect.try(() => slopbot.github.failNext("GET /repos/ada/alpha/installation", { status: 502 })))
     const outage = try call(accessUrl(internal, maintainer))
     try orDie(Effect.try(() => slopbot.github.world.renameRepo("ada/charlie", "ada/charlie-next")))
@@ -211,6 +213,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       renamed: [renamed.status, renamed.body],
       renamedReadiness,
       renamedReads,
+      mintedOn501,
       tokens: [...refused, ...answers, outage, renamed].filter((answer) => /gh[su]_/u.test(answer.text)).length,
     }, {
       refused: [
@@ -238,6 +241,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       renamed: [503, { error: "unavailable" }],
       renamedReadiness: { repository_id: null, enabled: null, failure: "unavailable" },
       renamedReads: ["GET /repos/ada/charlie/installation 301"],
+      mintedOn501: 2,
       tokens: 0,
     })
   })

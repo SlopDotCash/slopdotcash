@@ -4,6 +4,7 @@ import type { D1Database, R2Bucket } from "../src/bindings.ts"
 import { randomId, webCrypto } from "../src/crypto.vibe"
 import { type NonEmpty, allChunked, chunked, d1, list, sql } from "../src/d1.vibe"
 import { fileJournal } from "../src/journal.vibe"
+import { type Aggregate, update } from "../src/stored.vibe"
 import { bundle, database, startWorker, storage } from "../src/testing.ts"
 import { type Outbound, internet } from "../src/testing/internet.ts"
 import { PartedRow, entries, prepared, recorded } from "./worker/storage.vibe"
@@ -244,5 +245,45 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       ],
       unexpected: [],
     }))
+  })
+
+  it.effect('Aggregate CAS retries stale versions with Conflict and propagates genuine JSON SQL errors as DatabaseFailure (spec/slopbot/budgetBlocks.md, "Only the current claim owner records an immutable block")', () => effect {
+    const { db } = try Storage
+    try promise(() => db.exec("CREATE TABLE IF NOT EXISTS cas_items (id INTEGER PRIMARY KEY, ver INTEGER NOT NULL)"))
+    try promise(() => db.prepare("INSERT OR REPLACE INTO cas_items (id, ver) VALUES (1, 1)").run())
+    provide d1(db) {
+      const aggregate: Aggregate<number, never, never> = {
+        name: "cas_item",
+        version: sql`SELECT CAST(ver AS TEXT) AS version FROM cas_items WHERE id = 1`,
+        reads: [sql`SELECT ver FROM cas_items WHERE id = 1`],
+        decode: ([found]) => succeed(Number(found?.[0]?.ver ?? 0)),
+      }
+      let bumped = 0
+      const staleAggregate: Aggregate<number, never, never> = {
+        ...aggregate,
+        version: sql`SELECT CAST(ver + ${1} AS TEXT) AS version FROM cas_items WHERE id = 1`,
+        decode: ([found]) => effect {
+          bumped += 1
+          return Number(found?.[0]?.ver ?? 0)
+        },
+      }
+      const conflictTag = update(
+        {
+          ...staleAggregate,
+          version: sql`SELECT CAST(ver AS TEXT) AS version FROM cas_items WHERE id = 1`,
+        },
+        (ver) => effect {
+          try promise(() => db.prepare("UPDATE cas_items SET ver = ver + 1 WHERE id = 1").run())
+          return { value: ver, writes: [sql`UPDATE cas_items SET ver = ${ver + 1} WHERE id = 1`] }
+        },
+        2,
+      ) catch (error) => error._tag
+      const jsonErrorTag = update(
+        aggregate,
+        (ver) => succeed({ value: ver, writes: [sql`SELECT json('not valid json') AS bad`] }),
+        2,
+      ) catch (error) => error._tag
+      try Effect.try(() => assert.deepStrictEqual({ conflictTag, bumped, jsonErrorTag }, { conflictTag: "Conflict", bumped: 2, jsonErrorTag: "DatabaseFailure" }))
+    }
   })
 })

@@ -4,6 +4,7 @@ import { route } from "@repo/platform/route"
 import { disputeKeyPattern } from "@repo/points/client"
 import { repositoryAccessOrigin } from "../access/route.vibe"
 import { slopbotPostGithubWebhook, slopbotPostV1PointsDisputes } from "../client/refusals.vibe"
+import { pointsDisputeJob, send } from "../jobs/job.vibe"
 import { processPointsDispute } from "./pointsTriage.vibe"
 
 schema TriageRequest { readonly key: string }
@@ -35,7 +36,7 @@ effect function requestedKey() {
   return key !== undefined && disputeKeyPattern.test(key) ? key : undefined
 }
 
-effect function triageAnswer() {
+effect function triageAnswer(enqueue: boolean) {
   const url = new URL((try HttpServerRequest.HttpServerRequest).originalUrl)
   if (url.origin !== repositoryAccessOrigin) {
     const notFound = slopbotPostGithubWebhook.otherMethods.notFound
@@ -43,8 +44,15 @@ effect function triageAnswer() {
   }
   const key = try requestedKey()
   if (key === undefined) return invalid()
-  try processPointsDispute(key)
+  if (enqueue) {
+    const queued = Effect.as(send(pointsDisputeJob(key)), true) catch () => false
+    if (!queued) return HttpServerResponse.jsonUnsafe({ error: "unavailable" }, { status: 503, contentType: "application/json" })
+  } else {
+    try processPointsDispute(key)
+  }
   return HttpServerResponse.jsonUnsafe({ accepted: true } satisfies typeof TriageAccepted.Type, { status: 200, contentType: "application/json" })
 }
 
-export const pointsDisputeRoutes = handleRaw(pointsDisputeTriage, () => triageAnswer())
+export const pointsDisputeRoutes = handleRaw(pointsDisputeTriage, () => triageAnswer(false))
+
+export const pointsDisputeQueueRoutes = handleRaw(pointsDisputeTriage, () => triageAnswer(true))

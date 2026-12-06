@@ -15,10 +15,14 @@ schema PendingNotice { call_id: number }
 const pendingMonth = sql`WITH monthly AS (
     SELECT substr(created_at, 1, 7) AS month, sum(coalesce(provider_cost_micro_usd, cost_micro_usd)) AS recorded
     FROM slopbot_costs GROUP BY substr(created_at, 1, 7)
-  ), pending AS (
-    SELECT monthly.month, monthly.recorded, coalesce((SELECT max(threshold_micro_usd) FROM slopbot_spend_alerts a WHERE a.month = monthly.month), 0) + ${interval} AS threshold
-    FROM monthly
-  ) SELECT month FROM pending WHERE recorded >= threshold ORDER BY month LIMIT 1`
+  ), claimed AS (
+    SELECT month, max(threshold_micro_usd) AS top FROM slopbot_spend_alerts GROUP BY month
+  )
+  SELECT monthly.month
+  FROM monthly
+  LEFT JOIN claimed ON claimed.month = monthly.month
+  WHERE monthly.recorded >= coalesce(claimed.top, 0) + ${interval}
+  ORDER BY monthly.month LIMIT 1`
 
 function pendingNotice(settled: string) {
   return sql`SELECT n.call_id FROM slopbot_provider_failure_notices n JOIN slopbot_costs c ON c.id = n.call_id

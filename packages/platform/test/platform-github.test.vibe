@@ -391,4 +391,42 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       unsigned: { verified: false },
     }))
   })
+
+  it.effect('Transient GET 502, 503 and bounded 429 retry with jitter while writes and long rate limits fail immediately (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
+    const harness = try Harness
+    const token = try orDie(Effect.try(() => harness.fake.tokens.user("octo")))
+    const retry = { maxRetries: 2, baseDelayMs: 5, maxDelayMs: 25, maxRetryAfterSeconds: 1 } as const
+    const client = github({ token: Redacted.make(token), userAgent: "slop-platform-test", retry })
+    const runWithFake = <A, E>(program: A!E!GitHub) =>
+      provideService(Effect.provide(Effect.provide(program, client), FetchHttpClient.layer), FetchHttpClient.Fetch, harness.fake.fetch)
+
+    try sync(() => {
+      harness.fake.failNext(/\/users\/octo(?:$|\?)/u, { status: 503 })
+      harness.fake.failNext(/\/users\/octo(?:$|\?)/u, { status: 502 })
+    })
+    const recoveredGateway = try runWithFake(effect { return (try (try GitHub).json("/users/octo", Login)).login })
+
+    try sync(() => harness.fake.failNext(/\/users\/octo(?:$|\?)/u, { status: 429 }))
+    const recovered429 = try runWithFake(effect { return (try (try GitHub).json("/users/octo", Login)).login })
+
+    try sync(() => harness.fake.failNext(/\/users\/octo(?:$|\?)/u, { rateLimit: { secondary: true, retryAfterSeconds: 0 } }))
+    const recoveredShortLimit = try runWithFake(effect { return (try (try GitHub).json("/users/octo", Login)).login })
+
+    const beforeLong = sentTo(harness.fake, "/users/octo")
+    try sync(() => harness.fake.failNext(/\/users\/octo(?:$|\?)/u, { rateLimit: { secondary: true, retryAfterSeconds: 30 } }))
+    const longLimit = runWithFake(effect { return (try (try GitHub).json("/users/octo", Login)).login }) catch (error) => error._tag
+    const longLimitSent = sentTo(harness.fake, "/users/octo") - beforeLong
+
+    const issue = harness.issues[0] ?? 0
+    const writePath = `/repos/octo/tool-1/issues/${issue}/comments`
+    const beforeWrite = sentTo(harness.fake, writePath)
+    try sync(() => harness.fake.failNext(new RegExp(`^POST ${writePath}$`, "u"), { status: 503 }))
+    const writeFailure = runWithFake(effect { return (try (try GitHub).send("POST", writePath, { body: "once" })).status }) catch (error) => error._tag
+    const writeSent = sentTo(harness.fake, writePath) - beforeWrite
+
+    try Effect.try(() => assert.deepStrictEqual(
+      { recoveredGateway, recovered429, recoveredShortLimit, longLimit, longLimitSent, writeFailure, writeSent },
+      { recoveredGateway: "octo", recovered429: "octo", recoveredShortLimit: "octo", longLimit: "RateLimited", longLimitSent: 1, writeFailure: "GitHubUnavailable", writeSent: 1 },
+    ))
+  })
 })

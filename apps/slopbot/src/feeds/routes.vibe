@@ -51,6 +51,16 @@ schema ManifestRepository { id: string; aliases?: ReadonlyArray<string>; nodeId?
 schema ManifestAuthority { repositoryNodeId: string }
 schema HistoryManifest { id: string; authority: ManifestAuthority; repositories: ReadonlyArray<ManifestRepository> }
 schema PenaltyJson { records_json: string }
+schema ProjectIdRow { project_id: string }
+
+interface IndexedManifest {
+  readonly id: string
+  readonly byKey: ReadonlyMap<string, HistoryRepository>
+  readonly byNodeId: ReadonlyMap<string, HistoryRepository>
+}
+
+const maxCachedManifests = 512
+const manifestCache = new Map<string, IndexedManifest>()
 
 const PenaltyRows = Schema.Array(PenaltyRow)
 
@@ -79,9 +89,32 @@ function refusalFor(decided: FeedAnswer, refusals: FeedRefusals) {
   return decided.httpStatus === 503 ? refused(refusals.unavailable) : refused(refusals.invalid)
 }
 
+function indexManifest(manifest: typeof HistoryManifest.Type): IndexedManifest {
+  const byKey = new Map<string, HistoryRepository>()
+  const byNodeId = new Map<string, HistoryRepository>()
+  manifest.repositories.forEach((repository, position) => {
+    const entry: HistoryRepository = { id: repository.id, nodeId: position === 0 ? manifest.authority.repositoryNodeId : repository.nodeId ?? null }
+    for (const candidate of [repository.id, ...repository.aliases ?? []]) {
+      const normalized = candidate.toLowerCase()
+      if (!byKey.has(normalized)) byKey.set(normalized, entry)
+    }
+    if (entry.nodeId !== null && !byNodeId.has(entry.nodeId)) byNodeId.set(entry.nodeId, entry)
+  })
+  return { id: manifest.id, byKey, byNodeId }
+}
+
 effect function manifestOf(text: string) {
+  const cached = manifestCache.get(text)
+  if (cached !== undefined) return cached
   const parsed = try parsedJson(text, "manifest is not JSON")
-  return Schema.decodeUnknownEffect(HistoryManifest)(parsed) catch effect () => { throw new HistoryUnreadable({ issue: "manifest does not decode" }) }
+  const decoded = Schema.decodeUnknownEffect(HistoryManifest)(parsed) catch effect () => { throw new HistoryUnreadable({ issue: "manifest does not decode" }) }
+  const indexed = indexManifest(decoded)
+  if (manifestCache.size >= maxCachedManifests) {
+    const oldest = manifestCache.keys().next().value
+    if (oldest !== undefined) manifestCache.delete(oldest)
+  }
+  manifestCache.set(text, indexed)
+  return indexed
 }
 
 effect function registeredProject(projectId: string) {
@@ -90,18 +123,24 @@ effect function registeredProject(projectId: string) {
   return (try manifestOf(found.manifest)).id === projectId
 }
 
-function repositoryIn(manifest: typeof HistoryManifest.Type, key: string, nodeId: string | null): HistoryRepository | undefined {
-  const index = nodeId === null
-    ? manifest.repositories.findIndex((repository) => [repository.id, ...repository.aliases ?? []].some((id) => id.toLowerCase() === key))
-    : manifest.authority.repositoryNodeId === nodeId ? 0 : manifest.repositories.findIndex((repository, position) => position > 0 && repository.nodeId === nodeId)
-  const repository = manifest.repositories[index]
-  if (repository === undefined) return undefined
-  return { id: repository.id, nodeId: index === 0 ? manifest.authority.repositoryNodeId : repository.nodeId ?? null }
+function repositoryIn(manifest: IndexedManifest, key: string, nodeId: string | null): HistoryRepository | undefined {
+  return nodeId === null ? manifest.byKey.get(key) : manifest.byNodeId.get(nodeId)
 }
 
 effect function registeredRepository(repository: string, nodeId: string | null) {
   const key = repository.toLowerCase()
-  for (const registered of try (try RegistryManifests).current()) {
+  const manifests = try RegistryManifests
+  if (nodeId === null && key !== "") {
+    const mapped = first(ProjectIdRow, sql`SELECT project_id FROM project_repositories WHERE repository_key = ${key} LIMIT 1`) catch () => undefined
+    if (mapped !== undefined) {
+      const project = try manifests.project(mapped.project_id)
+      if (project !== undefined) {
+        const direct = repositoryIn(try manifestOf(project.manifest), key, null)
+        if (direct !== undefined) return direct
+      }
+    }
+  }
+  for (const registered of try manifests.current()) {
     const found = repositoryIn(try manifestOf(registered.manifest), key, nodeId)
     if (found !== undefined) return found
   }

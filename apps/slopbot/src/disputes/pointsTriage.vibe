@@ -3,6 +3,8 @@ import { disputeKeyPattern } from "@repo/points/client"
 import { type Lease, type Triage, disputeSource, pendingDisputes, triageDispute } from "@repo/points/live"
 import { Registry } from "@repo/ports/backend"
 import { accessFacts } from "../access/facts.vibe"
+import { activeBudgetBlockUntil } from "../budget/store.vibe"
+import { pointsDisputeJob, send } from "../jobs/job.vibe"
 import { scopeAllows } from "../publish/scope.vibe"
 import { hundredths } from "../review/verdict.vibe"
 import { recordCalls } from "../route/calls.vibe"
@@ -47,7 +49,7 @@ effect function availability(appealKey: string, projectId: string, appellantGith
 
 effect function drafted<E, R>(appealKey: string, lease: Lease, installationId: number, item: string, mayCall: () => boolean!E!R) {
   const outcome = effect {
-    const routed = try runRoute({ system: triageSystem, policy: triagePolicy, item }, "high", valueDraftOutput, mayCall)
+    const routed = try runRoute({ system: triageSystem, policy: triagePolicy, item }, "medium", valueDraftOutput, mayCall)
     try recordCalls(appealKey, installationId, "triage", routed.calls)
     return routed
   } catch effect (error) => {
@@ -56,6 +58,9 @@ effect function drafted<E, R>(appealKey: string, lease: Lease, installationId: n
   }
   const inFlight = { ...lease, callsInFlight: true }
   if (outcome.kind !== "answered") {
+    if (outcome.kind === "budgetBlocked") {
+      try Effect.logWarning("Points dispute triage blocked by provider budget", { appealKey, resetAt: outcome.denial.resetAt })
+    }
     try step(appealKey, { type: "failTriage", lease: inFlight })
     return false
   }
@@ -70,6 +75,12 @@ effect function triage(appealKey: string, lease: Lease) {
   const found = try availability(appealKey, award.projectId, source.appellantGithubId, award.actor.login)
   if (found.availability !== "Available") {
     try step(appealKey, { type: "escalateUnavailable", lease, availability: found.availability })
+    return
+  }
+  const blockedUntil = try activeBudgetBlockUntil()
+  if (blockedUntil !== undefined) {
+    try Effect.logWarning("Points dispute triage skipped during active budget block", { appealKey, blockedUntil })
+    try step(appealKey, { type: "failTriage", lease })
     return
   }
   if (try holds(appealKey, lease)) {
@@ -96,6 +107,32 @@ export effect function processPointsDispute(appealKey: string) {
   if (!claimed.accepted || claimed.token === undefined) return
   const lease: Lease = { token: claimed.token, callsInFlight: false }
   try ensuring(triageOrUnavailable(appealKey, lease), effect { step(appealKey, { type: "release", lease }) catch () => undefined })
+}
+
+export effect function enqueuePendingPointsDisputes() {
+  const processed: string[] = []
+  const failed: string[] = []
+  for (const appealKey of try pendingDisputes()) {
+    const overdue = step(appealKey, { type: "escalateOverdue" }) catch effect (error) => {
+      try Effect.logError("Points dispute overdue check failed", appealKey, error)
+      return undefined
+    }
+    if (overdue === undefined) {
+      failed.push(appealKey)
+      continue
+    }
+    if (overdue.accepted) {
+      processed.push(appealKey)
+      continue
+    }
+    const queued = Effect.as(send(pointsDisputeJob(appealKey)), true) catch effect (error) => {
+      try Effect.logError("Points dispute queue enqueue failed", appealKey, error)
+      return false
+    }
+    if (queued) processed.push(appealKey)
+    else failed.push(appealKey)
+  }
+  return { processed, failed } satisfies TriageReport
 }
 
 export effect function processPendingPointsDisputes() {
