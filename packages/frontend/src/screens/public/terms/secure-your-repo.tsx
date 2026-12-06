@@ -102,7 +102,8 @@ export const secureYourRepo: TermsPage = {
   links: (
     <>
       <a href="/">slop.cash</a> · <a href="/how-it-works">How it works</a> ·{" "}
-      <a href="/projects/new">List your repo</a>
+      <a href="/projects/new">List your repo</a> ·{" "}
+      <a href="/security">Reporting a vulnerability?</a>
     </>
   ),
 };
