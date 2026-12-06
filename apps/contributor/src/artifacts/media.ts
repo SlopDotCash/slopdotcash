@@ -192,34 +192,36 @@ function gifMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   const canvasHeight = little16(bytes, 8);
   if (!usefulImageDimensions(canvasWidth, canvasHeight)) return null;
   let offset = 13 + colorTableBytes(bytes[10] ?? 0);
-  let hasImagePayload = false;
+  let imagePayloadBytes = 0;
+  const partialAccepted = (): Dimensions | null => (!complete && imagePayloadBytes >= 256 ? image : null);
   while (offset < bytes.length) {
     const marker = bytes[offset];
-    if (marker === 0x3b) return hasImagePayload && offset + 1 === bytes.length ? image : null;
+    if (marker === 0x3b) return imagePayloadBytes >= 256 && offset + 1 === bytes.length ? image : null;
     if (marker === 0x21) {
-      if (offset + 2 > bytes.length) return null;
+      if (offset + 2 > bytes.length) return partialAccepted();
       const extension = gifSubBlocks(bytes, offset + 2);
-      if (!extension.complete) return null;
+      if (!extension.complete) return partialAccepted();
       offset = extension.offset;
       continue;
     }
-    if (marker !== 0x2c || offset + 10 > bytes.length) return null;
+    if (marker !== 0x2c) return null;
+    if (offset + 10 > bytes.length) return partialAccepted();
     const left = little16(bytes, offset + 1);
     const top = little16(bytes, offset + 3);
     const width = little16(bytes, offset + 5);
     const height = little16(bytes, offset + 7);
     if (width === 0 || height === 0 || left + width > canvasWidth || top + height > canvasHeight) return null;
     const codeSizeOffset = offset + 10 + colorTableBytes(bytes[offset + 9] ?? 0);
-    if (codeSizeOffset >= bytes.length) return null;
+    if (codeSizeOffset >= bytes.length) return partialAccepted();
     const codeSize = bytes[codeSizeOffset] ?? 0;
     if (codeSize < 2 || codeSize > 8) return null;
     const imageData = gifSubBlocks(bytes, codeSizeOffset + 1);
-    if (imageData.payloadBytes === 0) return null;
-    hasImagePayload ||= imageData.payloadBytes >= 256;
-    if (!imageData.complete) return !complete && hasImagePayload ? image : null;
+    if (imageData.payloadBytes === 0) return imageData.complete ? null : partialAccepted();
+    imagePayloadBytes += imageData.payloadBytes;
+    if (!imageData.complete) return partialAccepted();
     offset = imageData.offset;
   }
-  return !complete && hasImagePayload ? image : null;
+  return partialAccepted();
 }
 
 function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
