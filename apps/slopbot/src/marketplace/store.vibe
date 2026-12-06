@@ -101,10 +101,6 @@ export function gateOnlyProjectId(repositoryId: number): string {
   return `gate-only:${repositoryId}`
 }
 
-export function isGateOnlyProjectId(projectId: string): boolean {
-  return projectId.startsWith("gate-only:")
-}
-
 export function gateOnlySettingOf(row: typeof GateOnlyRepoRow.Type | undefined): StoredFeeSetting {
   if (row === undefined) return feeSettingAbsent
   const wellFormed = amountPattern.test(row.amount_minor) && Number.isSafeInteger(Number(row.amount_minor))
