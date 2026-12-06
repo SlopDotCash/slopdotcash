@@ -16,7 +16,9 @@ belong to the [project bounty machine](./bounty.md).
 ### The receipt creates the case and the first screening version under the program's terms
 
 The program issues the terms at the receipt time. A program paused or
-closed after receipt leaves the case's frozen terms unchanged. Nothing is
+closed after receipt leaves the case's frozen terms unchanged. The
+journey's program was created before the fee charged on top, so it keeps
+the standard split. Nothing is
 screened, assessed, triaged, decided or forwarded before the atomic receipt, and
 screening exclusions remain unset with no shown or recorded assessment attempts.
 
@@ -31,7 +33,7 @@ import assessment as A from "./assessment"
 import forwarding as F from "./forwarding"
 type Journey = { program: P::Program, intake: I::Intake, screening: S::Screening, privateCase: C::PrivateCase,
   assessment: A::Assessment, assessmentAttempts: List[int], forwarding: F::Forwarding, reportingReady: bool }
-pure val openProgram: P::Program = { ...P::initial, project: "umia", offer: P::standardOffer, revision: 1, publishedAt: 1, revisions: List(1) }
+pure val openProgram: P::Program = { ...P::initial, project: "umia", feeOnTop: false, offer: P::standardOffer, revision: 1, publishedAt: 1, revisions: List(1) }
 pure val initial: Journey = { program: openProgram, intake: I::initial, screening: S::initial, privateCase: C::initial,
   assessment: A::initial, assessmentAttempts: List(), forwarding: F::initial, reportingReady: true }
 pure def received(r: Journey): bool = r.intake.phase == I::Received

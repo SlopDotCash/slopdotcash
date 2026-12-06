@@ -4,15 +4,16 @@ import { sha256Hex } from "@repo/platform/crypto"
 import { verifyWebhook } from "@repo/platform/github/webhook"
 import { bytesBody } from "@repo/platform/http"
 import { type PullRequestOutcome, RunEvidence } from "@repo/ports/contributor"
+import { Registry } from "@repo/ports/backend"
 import { type Bytes, type Event, type Outcome, type Webhook, apply, initial, noBody, qualifiedJob, queueDelaySeconds, request } from "../../gen/slopbot__webhookDelivery.effect.vibe"
 import { queuesReadyCheck } from "../../gen/slopbot__readyLabel.effect.vibe"
-import { type RegistryObservation, slopbotScope } from "../../gen/slopbot__repositoryScope.effect.vibe"
+import { type RegistryObservation, mayAssessValue, slopbotScope } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import { slopbotPostGithubWebhook as refusals } from "../client/refusals.vibe"
 import { servedProjects } from "../installation/notices.vibe"
 import type { Change } from "../installation/store.vibe"
 import { feeCheckWanted } from "../fee/dispatch.vibe"
 import { eventRecord, recordEvent } from "../events/log.vibe"
-import { send } from "../jobs/job.vibe"
+import { directPushJob, send } from "../jobs/job.vibe"
 import { handleMarketplacePurchase, maybeQueueGateOnlyReview } from "../marketplace/webhook.vibe"
 import { readyLabelWanted } from "../ready/store.vibe"
 import { type RepositoryRef, observe, unregistered } from "../scope/facts.vibe"
@@ -139,13 +140,26 @@ effect function finishedInstallation(context: Context, claimed: Webhook, parsed:
   return committed ?? try stepped(claimed, { type: "finishInstallation", requestId, committed: false })
 }
 
+interface LookupCache {
+  readonly ref: RepositoryRef
+  readonly result: Lookup
+}
+
+function sameRepo(a: RepositoryRef, b: RepositoryRef) {
+  return a.repositoryId === b.repositoryId && a.owner === b.owner && a.repo === b.repo
+}
+
+effect function lookedOnce(ref: RepositoryRef, cached: LookupCache | undefined) {
+  if (cached !== undefined && sameRepo(cached.ref, ref)) return cached
+  return { ref, result: try looked(ref) } satisfies LookupCache
+}
+
 effect function valueLookups(state: Webhook) {
   const { body } = request(state, requestId)
-  if (!body.valueCandidate) return { registration: unregistered, writeRegistration: unregistered, lookupOk: true }
+  if (!body.valueCandidate) return { registration: unregistered, writeRegistration: unregistered, lookupOk: true, cached: undefined as LookupCache | undefined }
   const ref = { owner: body.value.owner, repo: body.value.repo, repositoryId: body.value.repository }
-  const first = try looked(ref)
-  const recheck = first.lookupOk && slopbotScope(first.registration) === "Contributor" ? try looked(ref) : first
-  return { registration: first.registration, writeRegistration: recheck.registration, lookupOk: first.lookupOk && recheck.lookupOk }
+  const cached = try lookedOnce(ref, undefined)
+  return { registration: cached.result.registration, writeRegistration: cached.result.registration, lookupOk: cached.result.lookupOk, cached }
 }
 
 effect function completed(context: Context, state: Webhook) {
@@ -164,32 +178,80 @@ effect function queuedFee(parsed: Parsed) {
   if (fee !== undefined && (try feeCheckWanted(fee))) try send(fee)
 }
 
+effect function queuedDirectPush(parsed: Parsed, cached: LookupCache | undefined) {
+  const { push } = parsed
+  if (push === undefined || push.commits.length === 0 || parsed.body.selfSender) return
+  const ref: RepositoryRef = { owner: push.owner, repo: push.repo, repositoryId: push.repositoryId }
+  const lookedUp = try lookedOnce(ref, cached)
+  if (!lookedUp.result.lookupOk || !mayAssessValue(slopbotScope(lookedUp.result.registration))) return
+  let matchesBranch = push.isDefaultBranch
+  if (!matchesBranch) {
+    const found = (try Registry).byPath(`${push.owner}/${push.repo}`) catch () => undefined
+    const repo = found?.project.repositories.find((entry) => entry.id === String(push.repositoryId))
+    matchesBranch = repo !== undefined && repo.integrationBranch !== "" && repo.integrationBranch === push.branch
+  }
+  if (!matchesBranch) return
+  try send(directPushJob({
+    deliveryId: `${push.deliveryId}:push`,
+    installationId: push.installationId,
+    repositoryId: push.repositoryId,
+    owner: push.owner,
+    repo: push.repo,
+    branch: push.branch,
+    beforeSha: push.before,
+    afterSha: push.after,
+    commits: push.commits,
+  }))
+}
+
 function queueDelay(settings: WebhookSettings.Shape, eventName: string, payload: Readonly<Record<string, unknown>>, parsed: Parsed) {
   const pull = payload.pull_request
   const body = typeof pull === "object" && pull !== null && "body" in pull ? pull.body : undefined
   return queueDelaySeconds(settings.evidenceSwitch === "true", parsed.body.job, eventName === "pull_request" && payload.action === "opened", typeof body === "string" && hasSlopParticipationFooter(body))
 }
 
+interface RoutedOutcome {
+  readonly state: Webhook
+  readonly gateOnlyQueued: boolean
+}
+
 effect function routed(context: Context, claimed: Webhook, parsed: Parsed, delaySeconds: number) {
   const lookups = try valueLookups(claimed)
-  const valued = try durable(context, claimed, { type: "inspectValue", requestId, ...lookups })
+  const valueEvent: Event = { type: "inspectValue", requestId, registration: lookups.registration, writeRegistration: lookups.writeRegistration, lookupOk: lookups.lookupOk }
+  const valued = request(claimed, requestId).body.valueCandidate
+    ? try durable(context, claimed, valueEvent)
+    : try stepped(claimed, valueEvent)
   queuedReady(parsed) catch effect (error) => {
     try Effect.logError("slopbot ready side-queue failed", { delivery: context.deliveryId, failure: error._tag })
   }
   queuedFee(parsed) catch effect (error) => {
     try Effect.logError("slopbot fee side-queue failed", { delivery: context.deliveryId, failure: error._tag })
   }
-  if (settled(valued)) return valued
+  queuedDirectPush(parsed, lookups.cached) catch effect (error) => {
+    try Effect.logError("slopbot direct push side-queue failed", { delivery: context.deliveryId, failure: error._tag })
+  }
+  if (settled(valued)) return { state: valued, gateOnlyQueued: false } satisfies RoutedOutcome
   const job = qualifiedJob(parsed.body) === "NoJob" ? undefined : parsed.job
-  const queueLookup = job === undefined ? { registration: unregistered, lookupOk: true } : try looked({ owner: job.owner, repo: job.repo, repositoryId: job.repositoryId })
-  let state = try durable(context, valued, { type: "inspectQueue", requestId, ...queueLookup })
+  const queueLookup = job === undefined || job.kind === "points_dispute"
+    ? { registration: unregistered, lookupOk: true }
+    : (try lookedOnce({ owner: job.owner, repo: job.repo, repositoryId: job.repositoryId }, lookups.cached)).result
+  const queueEvent: Event = { type: "inspectQueue", requestId, ...queueLookup }
+  let state = queueLookup.lookupOk
+    ? try stepped(valued, queueEvent)
+    : try durable(context, valued, queueEvent)
   if (request(state, requestId).phase === "PersistReopen") state = try durable(context, state, { type: "bindReopen", requestId, strictSource: parsed.strictSource })
   if (request(state, requestId).phase === "SendQueue" && job !== undefined) {
     const sent = send(job, delaySeconds) catch () => false
-    state = try durable(context, state, { type: "send", requestId, ack: sent === false ? "QueueRejected" : "QueuedAndAcked" })
+    const sendEvent: Event = { type: "send", requestId, ack: sent === false ? "QueueRejected" : "QueuedAndAcked" }
+    state = sent === false ? try durable(context, state, sendEvent) : try stepped(state, sendEvent)
+  }
+  let gateOnlyQueued = false
+  const awaiting = request(state, requestId)
+  if (awaiting.phase === "AwaitCompletion" && (awaiting.completion === "NotRegistered" || awaiting.completion === "Ignored") && !parsed.body.selfSender && parsed.job !== undefined && parsed.job.kind === "review") {
+    gateOnlyQueued = try maybeQueueGateOnlyReview(parsed.job, parsed.body.publicRepo, delaySeconds)
   }
   if (request(state, requestId).phase === "AwaitCompletion") state = try completed(context, state)
-  return state
+  return { state, gateOnlyQueued } satisfies RoutedOutcome
 }
 
 effect function releasing(context: Context, claimed: Webhook, parsed: Parsed, delaySeconds: number) {
@@ -200,13 +262,19 @@ effect function releasing(context: Context, claimed: Webhook, parsed: Parsed, de
   }
 }
 
+function declaredOversized(contentLength: string | undefined) {
+  return contentLength !== undefined && /^\d+$/u.test(contentLength) && Number(contentLength) > webhookLimitBytes
+}
+
 export effect function webhook() {
   const http = try HttpServerRequest.HttpServerRequest
   const settings = try WebhookSettings
-  const read = bytesBody(webhookLimitBytes, ["application/json", "application/x-www-form-urlencoded"]) catch effect (refused) => {
-    if (refused.status === 413) return undefined
-    throw refused
-  }
+  const read = declaredOversized(http.headers["content-length"])
+    ? undefined
+    : bytesBody(webhookLimitBytes, ["application/json", "application/x-www-form-urlencoded"]) catch effect (refused) => {
+      if (refused.status === 413) return undefined
+      throw refused
+    }
   const bytes: Bytes = read === undefined ? { digest: "unread", length: webhookLimitBytes + 1 } : { digest: try sha256Hex(read), length: read.length }
   const received = try stepped(initial, { type: "receive", requestId, bytes, route: true })
   if (read === undefined || settled(received)) return replied(received, refusals.payloadTooLarge)
@@ -229,6 +297,9 @@ export effect function webhook() {
     try Effect.logError("slopbot pull request outcome write failed", { delivery: deliveryId, failure: error._tag })
   }
   const parsed = decoded.payload === undefined ? undefined : try parse(eventName, deliveryId, decoded.payload, settings.appUserId)
+  if (parsed?.push !== undefined && parsed.push.isDefaultBranch) {
+    try Effect.logInfo("slopbot direct push decoded", { delivery: deliveryId, repositoryId: parsed.push.repositoryId, branch: parsed.push.branch, commits: parsed.push.commits.length, after: parsed.push.after })
+  }
   const claimable = try stepped(authenticated, { type: "decode", requestId, decodedBytes: bytes, strictUtf8: decoded.strictUtf8, jsonObject: decoded.jsonObject, body: parsed?.body ?? { ...noBody, deliveryId } })
   if (settled(claimable) || parsed === undefined) return replied(claimable, decoded.refusal)
   const context: Context = { deliveryId, eventName, reopen: parsed.reopen, installation: installationChange(deliveryId, parsed, []) }
@@ -236,10 +307,7 @@ export effect function webhook() {
   if (settled(claimed)) return replied(claimed)
   if (request(claimed, requestId).phase === "InstallPending") return replied(try finishedInstallation(context, claimed, parsed))
   const delaySeconds = queueDelay(settings, eventName, decoded.payload ?? {}, parsed)
-  const result = try releasing(context, claimed, parsed, delaySeconds)
-  const answer = request(result, requestId)
-  if ((answer.result === "NotRegistered" || answer.result === "Ignored") && !parsed.body.selfSender && parsed.job !== undefined && parsed.job.kind === "review") {
-    if (try maybeQueueGateOnlyReview(parsed.job, parsed.body.publicRepo, delaySeconds)) return textAnswer(202, "queued")
-  }
-  return replied(result)
+  const { state, gateOnlyQueued } = try releasing(context, claimed, parsed, delaySeconds)
+  if (gateOnlyQueued) return textAnswer(202, "queued")
+  return replied(state)
 }

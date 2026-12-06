@@ -16,7 +16,7 @@ import { collectEvidence } from "../evidence/collect.vibe"
 import { type ContextSelection, collectContext, validContextSelections } from "../evidence/context.vibe"
 import { EvidenceRefused, type RegisteredRepository, type RelatedPullRequest, evidenceMatchesRepository, findRepository } from "../evidence/types.vibe"
 import { validateEvidenceAssessment, valueRubricVersion } from "../inference/assessment.vibe"
-import { producerRecognized } from "../inference/publish.vibe"
+import { formatValuePolicyFiles, producerRecognized } from "../inference/publish.vibe"
 import { retainedCopyBindings } from "../retained/copy.vibe"
 import { retention } from "../retained/repair.vibe"
 import { noChangePromotionDeferralOnly } from "../workUnits/acceptance.vibe"
@@ -186,7 +186,7 @@ effect function registered(run: Run, repositoryId: string) {
 
 effect function policyAt(repositoryId: number, sha: string) {
   const { files } = try loadPolicy(repositoryId, sha)
-  return { sha, text: files.some((file) => file.truncated) ? "" : files.map((file) => `${file.path}\n${file.text}`).join("\n\n") }
+  return { sha, text: formatValuePolicyFiles(files) ?? "" }
 }
 
 effect function hydrated(run: Run, repository: RegisteredRepository, identity: PublicRepository, raw: WorkUnitSource, contextPaths: ReadonlyArray<ContextSelection>, recipe: MergeRecipe | undefined, negotiatedDiff = false) {

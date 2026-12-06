@@ -61,7 +61,14 @@ export function slotsRead(scope: AuthorScope): Statement {
 }
 
 export function slotsVersion(scope: AuthorScope): Statement {
-  return sql`coalesce((SELECT group_concat(review_key || ':' || status || ':' || coalesce(claim_token, '-') || ':' || coalesce(lease_expires_at, '-') || ':' || coalesce(completed_at, '-') || ':' || coalesce(close_state, '-') || ':' || coalesce(closed_at, '-'), ',') FROM (${slotsRead(scope)})), '')`
+  return sql`coalesce((SELECT count(*)
+    || ':' || coalesce(sum(CASE status WHEN 'running' THEN 1 WHEN 'completed' THEN 1000 WHEN 'failed' THEN 1000000 ELSE 1000000000 END), 0)
+    || ':' || coalesce(sum(CASE close_state WHEN 'pending' THEN 1 WHEN 'confirmed' THEN 1000 WHEN 'rejected' THEN 1000000 ELSE 0 END), 0)
+    || ':' || coalesce(max(coalesce(lease_expires_at, '')), '')
+    || ':' || coalesce(max(coalesce(completed_at, '')), '')
+    || ':' || coalesce(max(coalesce(closed_at, '')), '')
+    || ':' || coalesce(max(CASE WHEN review_key = ${scope.reviewKey} THEN status || ':' || coalesce(claim_token, '-') || ':' || coalesce(lease_expires_at, '-') || ':' || coalesce(completed_at, '-') || ':' || coalesce(close_state, '-') || ':' || coalesce(closed_at, '-') END), '')
+    FROM (${slotsRead(scope)})), '')`
 }
 
 function slotOfRow(row: typeof SlotRow.Type, key: number): Slot {

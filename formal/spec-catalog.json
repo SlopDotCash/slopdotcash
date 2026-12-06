@@ -1353,7 +1353,7 @@
     },
     {
       "path": "spec/backend/closureConsent.md",
-      "sha256": "55bccd5e735c1795f3497a9ed46ced432599bedcacb0f23db509870db4c52fba",
+      "sha256": "0ee57254bfd0afa0c80eb206cb270714267a3e027c321411a23ab6fc3a3e7330",
       "module": "backend__closureConsent",
       "stories": [
         {
@@ -1386,6 +1386,21 @@
             "lawUncheckingDisablesClosure",
             "lawUntouchedExistingConsentRetainsMeaning",
             "lawCheckingEnablesClosure"
+          ]
+        },
+        {
+          "heading": "Story: An authorized maintainer may explicitly enable or disable closure / Automatic closure covers slop.cash pull requests by default unless the maintainer opts into closing all pull requests",
+          "line": 62,
+          "definitions": [
+            "ClosureScope",
+            "defaultClosureScope",
+            "effectiveClosureScope",
+            "newProjectClosureScope",
+            "savedClosureScope",
+            "lawDefaultClosureScopeIsSlopOnly",
+            "lawNoConsentMeansSlopOnlyScope",
+            "lawBountyOnlyScopeIsSlopOnly",
+            "lawAllPullRequestsNeedsConsentAndOptIn"
           ]
         }
       ],
@@ -26479,7 +26494,7 @@
     },
     {
       "path": "spec/security/journey.md",
-      "sha256": "1f7458b5a709a164151b071705bd53a40d38a1dcf4305b4e431da2b10648948f",
+      "sha256": "3bec59574e5466eebbec1a241f18fe54f0de47ff57492c8d6280260ad702a402",
       "module": "security__journey",
       "stories": [
         {
@@ -26515,7 +26530,7 @@
         },
         {
           "heading": "Story: Carry one report from durable receipt to a decision and optional forwarding / Screening, human routing review and owner notification use the live records",
-          "line": 71,
+          "line": 73,
           "definitions": [
             "canClaimScreening",
             "claimScreening",
@@ -26532,7 +26547,7 @@
         },
         {
           "heading": "Story: Carry one report from durable receipt to a decision and optional forwarding / A reporter revision needs the forwarding draft, the open case and admission, and advances every version together",
-          "line": 97,
+          "line": 99,
           "definitions": [
             "revisionEvidence",
             "canReplace",
@@ -26548,7 +26563,7 @@
         },
         {
           "heading": "Story: Carry one report from durable receipt to a decision and optional forwarding / The maintainer assessment starts only for a qualified current version",
-          "line": 136,
+          "line": 138,
           "definitions": [
             "canObserveQualified",
             "observeQualified",
@@ -26563,7 +26578,7 @@
         },
         {
           "heading": "Story: Carry one report from durable receipt to a decision and optional forwarding / Forwarding sends only the current qualified version with the reporter's grant",
-          "line": 166,
+          "line": 168,
           "definitions": [
             "sendGate",
             "canObserveReadiness",
@@ -26585,7 +26600,7 @@
         },
         {
           "heading": "Story: Carry one report from durable receipt to a decision and optional forwarding / Simulation samples",
-          "line": 198,
+          "line": 200,
           "definitions": [
             "keyValues",
             "digestValues",
@@ -36373,7 +36388,7 @@
     },
     {
       "path": "spec/slopbot/appeals.md",
-      "sha256": "960bb639bcfac1bf0f57db7f630ccc1e2a09994f53212a648b26ef8eacb863a3",
+      "sha256": "168242988fc6c05aeaf75d34ab5b08aef1d4b0bb2d6f094d37c6aa809690c044",
       "module": "slopbot__appeals",
       "stories": [
         {
@@ -36382,11 +36397,11 @@
         },
         {
           "heading": "Story: The draft is accepted or rejected, and escalated appeals go to a moderator",
-          "line": 170
+          "line": 177
         },
         {
           "heading": "Story: Unresolved appeals reach a moderator after seven days and stages are posted once",
-          "line": 266
+          "line": 278
         }
       ],
       "rules": [
@@ -36428,6 +36443,8 @@
           "definitions": [
             "canObserveTime",
             "observeTime",
+            "canObserveModerators",
+            "observeModerators",
             "canObserveBan",
             "observeBan",
             "canObserveSibling",
@@ -36446,6 +36463,7 @@
             "canEscalateRetired",
             "escalateRetired",
             "alwaysEscalationNotifiesModerators",
+            "stepEscalationNotifiesCurrentModerators",
             "alwaysRetiredHasNoDraft",
             "stepDraftOnce",
             "stepEscalationOnce",
@@ -36458,7 +36476,7 @@
         },
         {
           "heading": "Story: The draft is accepted or rejected, and escalated appeals go to a moderator / Only the appellant or a current maintainer answers a draft; rejection escalates",
-          "line": 172,
+          "line": 179,
           "definitions": [
             "ActorRole",
             "AuthorityCheck",
@@ -36482,11 +36500,12 @@
         },
         {
           "heading": "Story: The draft is accepted or rejected, and escalated appeals go to a moderator / Only a moderator other than the appellant decides an escalated appeal",
-          "line": 218,
+          "line": 225,
           "definitions": [
             "canModeratorDecide",
             "moderatorDecide",
             "alwaysNoSelfModeration",
+            "stepModeratorDecisionRequiresCurrentRole",
             "alwaysAcceptedOnlyUnescalatedLowStakes",
             "alwaysEscalatedResolvedOnlyByModeratorOrReopen",
             "sometimesModeratorDecided"
@@ -36494,7 +36513,7 @@
         },
         {
           "heading": "Story: The draft is accepted or rejected, and escalated appeals go to a moderator / A verified maintainer reopen of the revision resolves the appeal as upheld, even after escalation",
-          "line": 240,
+          "line": 252,
           "definitions": [
             "ReopenRecord",
             "canMaintainerReopen",
@@ -36507,7 +36526,7 @@
         },
         {
           "heading": "Story: Unresolved appeals reach a moderator after seven days and stages are posted once / The scheduled dispatcher escalates an appeal still unresolved seven days after it opened",
-          "line": 268,
+          "line": 280,
           "definitions": [
             "due",
             "canDispatchDue",
@@ -36525,7 +36544,7 @@
         },
         {
           "heading": "Story: Unresolved appeals reach a moderator after seven days and stages are posted once / Each stage comment is posted once and a resolution retry resumes its recorded writes",
-          "line": 291,
+          "line": 303,
           "definitions": [
             "canPostDraft",
             "postDraft",
@@ -36542,11 +36561,12 @@
         },
         {
           "heading": "Story: Unresolved appeals reach a moderator after seven days and stages are posted once / Simulation samples cover authors and others, high and low stakes, bans and moderators",
-          "line": 321,
+          "line": 333,
           "definitions": [
             "spamSubject",
             "subjectValues",
             "byValues",
+            "activeModeratorsValues",
             "authorityValues",
             "decisionValues",
             "confidenceHundredthsValues",
@@ -36935,7 +36955,7 @@
     },
     {
       "path": "spec/slopbot/closeAttempt.md",
-      "sha256": "67d04e1f7bbcd3b8681634276e468be74b0712acf1fbe257060d17db58864088",
+      "sha256": "5005f6f1c5d3d6d7adf10a034bf05785d82a1712e239ca1d5fcd7caf6ff41652",
       "module": "slopbot__closeAttempt",
       "stories": [
         {
@@ -36948,7 +36968,7 @@
         },
         {
           "heading": "Story: A maintainer reopen or an upheld appeal undoes Slopbot's own close",
-          "line": 270
+          "line": 280
         }
       ],
       "rules": [
@@ -37047,9 +37067,11 @@
         },
         {
           "heading": "Story: Confirm or release an attempt only on GitHub's evidence / A confirmed scam closure notifies each moderator once and adds the moderator label",
-          "line": 229,
+          "line": 233,
           "definitions": [
             "slopModerators",
+            "canObserveModerators",
+            "observeModerators",
             "moderatorPenaltyRecorded",
             "canNotifyModerator",
             "notifyModerator",
@@ -37065,7 +37087,7 @@
         },
         {
           "heading": "Story: A maintainer reopen or an upheld appeal undoes Slopbot's own close / A reopen or appeal of the revision stops any further reservation or request",
-          "line": 272,
+          "line": 282,
           "definitions": [
             "canObserveReopen",
             "observeReopen",
@@ -37080,7 +37102,7 @@
         },
         {
           "heading": "Story: A maintainer reopen or an upheld appeal undoes Slopbot's own close / Slopbot reopens its own close, read fresh, after a maintainer reopen or an upheld appeal",
-          "line": 301,
+          "line": 311,
           "definitions": [
             "CurrentItemState",
             "unreadItem",
@@ -37101,7 +37123,7 @@
         },
         {
           "heading": "Story: A maintainer reopen or an upheld appeal undoes Slopbot's own close / Simulation samples cover stale rechecks, lost leases, changed fences and refusals",
-          "line": 341,
+          "line": 351,
           "definitions": [
             "candidateTriage",
             "candidateConfirm",
@@ -37117,6 +37139,7 @@
             "capacityRefusalValues",
             "closeEventValues",
             "recipientValues",
+            "activeModeratorsValues",
             "reopenValues",
             "appellantValues",
             "appealOutcomeValues",
@@ -37292,7 +37315,7 @@
     },
     {
       "path": "spec/slopbot/closure.md",
-      "sha256": "c2c5d9d591d081915758a3a9a6e8e67d3bc38c1d7316c21ce9b7c3a6c37ad963",
+      "sha256": "0e37a629a82b382b6c0c24d39a8a7b4de1b0a2088744eea77cc21652d5c27140",
       "module": "slopbot__closure",
       "stories": [
         {
@@ -37301,11 +37324,11 @@
         },
         {
           "heading": "Story: Label certain findings and security results without closing",
-          "line": 582
+          "line": 642
         },
         {
           "heading": "Story: Reopen and appeal decisions stop further automatic action on the revision",
-          "line": 627
+          "line": 687
         }
       ],
       "rules": [
@@ -37323,6 +37346,7 @@
             "Assignment",
             "AuthorRole",
             "PolicyFile",
+            "FileClosureScope",
             "CategoryMode",
             "ReviewIdentity",
             "SourceObservation",
@@ -37337,20 +37361,24 @@
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / The effective policy keeps file opt-outs, category restrictions and the saved project consent",
-          "line": 94,
+          "line": 95,
           "definitions": [
             "defaultMode",
             "effectiveMode",
             "effectiveClosure",
+            "effectiveClosureScope",
+            "closesAllPullRequests",
             "lawMissingConsentNeverCloses",
             "lawInvalidFileIsLabelOnly",
             "lawNeverCloseCategoriesNeverModeClose",
-            "lawFileOptOutWins"
+            "lawFileOptOutWins",
+            "lawFileScopeOptOutWins",
+            "lawAllPullRequestsNeedsEffectiveClosure"
           ]
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / A repository file is valid only with version 1, a known audience, known keys and category modes, and a daily close cap from 0 to 200",
-          "line": 131,
+          "line": 152,
           "definitions": [
             "FileValue",
             "CategoryOverride",
@@ -37369,6 +37397,7 @@
             "fileIssuesOf",
             "filePullRequestsOf",
             "fileClosureOf",
+            "fileClosureScopeOf",
             "fileReviewExemptOf",
             "categoryKeyOf",
             "modeNamed",
@@ -37389,7 +37418,7 @@
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / Only the author's own authenticated run for the exact PR supplies participation authority",
-          "line": 248,
+          "line": 285,
           "definitions": [
             "Membership",
             "PrOpenedEvent",
@@ -37403,7 +37432,7 @@
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / Grounding and the duplicate relation are checked by the service, never taken from the model",
-          "line": 276,
+          "line": 313,
           "definitions": [
             "PolicyRead",
             "Verdict",
@@ -37423,7 +37452,7 @@
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / Two independent grounded verdicts with the same category are required before any close",
-          "line": 316,
+          "line": 353,
           "definitions": [
             "initiallyUncertain",
             "confirms",
@@ -37435,7 +37464,7 @@
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / Closing also needs current production activation, a qualified category and every independent gate",
-          "line": 349,
+          "line": 386,
           "definitions": [
             "ActivationView",
             "GateObservation",
@@ -37445,18 +37474,22 @@
             "evidenceClose",
             "evidencePath",
             "closePolicyFor",
+            "authorEligibleToClose",
+            "penaltyEligibleFor",
             "closePathFor",
             "closeGatesFor",
             "lawInactiveNeverAllows",
             "lawModelMissingEvidenceIsLabel",
             "lawEvidenceCloseNeedsTheFreshFinding",
             "lawEvidenceCloseKeepsEveryOtherGate",
+            "lawSlopOnlyRequiresParticipation",
+            "lawPenaltyAlwaysNeedsParticipation",
             "lawIssuesNeverPassGates"
           ]
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / A decision is recorded once and keeps its scope, verdicts and outcome",
-          "line": 421,
+          "line": 473,
           "definitions": [
             "Phase",
             "ClosureOutcome",
@@ -37500,7 +37533,7 @@
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / The evidence finding names a field that the declared change types of a signed Slop submission require",
-          "line": 511,
+          "line": 563,
           "definitions": [
             "ChangeType",
             "EvidenceField",
@@ -37508,6 +37541,8 @@
             "requiredEvidence",
             "validChangeTypes",
             "evidenceFinding",
+            "evidenceFindingForScope",
+            "lawSlopOnlyEvidenceNeedsFooter",
             "lawDocsAloneNeedsOnlyCommonFields",
             "lawUnsignedOrUnguidedNeverFinds",
             "lawCompleteEvidenceFindsNothing",
@@ -37517,7 +37552,7 @@
         },
         {
           "heading": "Story: Label certain findings and security results without closing / A certain finding that cannot close is labeled once; out-of-scope is label-only and a model's missing-evidence finding is a label",
-          "line": 584,
+          "line": 644,
           "definitions": [
             "canLabelFinding",
             "labelFinding",
@@ -37529,7 +37564,7 @@
         },
         {
           "heading": "Story: Label certain findings and security results without closing / A restricted project permits only an authorized security comment and the confirmed scam label",
-          "line": 611,
+          "line": 671,
           "definitions": [
             "canCommentSecurity",
             "commentSecurity",
@@ -37542,7 +37577,7 @@
         },
         {
           "heading": "Story: Reopen and appeal decisions stop further automatic action on the revision / A maintainer reopen or an author appeal blocks further review actions on that revision",
-          "line": 629,
+          "line": 689,
           "definitions": [
             "ReopenActorRole",
             "ReopenEvidence",
@@ -37559,7 +37594,7 @@
         },
         {
           "heading": "Story: Reopen and appeal decisions stop further automatic action on the revision / An upheld appeal or a maintainer reopen removes the decision's finding label",
-          "line": 663,
+          "line": 723,
           "definitions": [
             "AppealVerdict",
             "AppealOutcome",
@@ -37573,7 +37608,7 @@
         },
         {
           "heading": "Story: Reopen and appeal decisions stop further automatic action on the revision / Simulation samples include allowed and refused repository, participation and verdict observations",
-          "line": 684,
+          "line": 744,
           "definitions": [
             "verifiedSource",
             "ownRun",
@@ -37629,25 +37664,25 @@
         },
         {
           "target": "./review.md",
-          "line": 137
+          "line": 158
         },
         {
           "target": "./closureActivation.md",
-          "line": 368
+          "line": 410
         },
         {
           "target": "./closeCapacity.md",
-          "line": 374
+          "line": 417
         },
         {
           "target": "../contributor/workflow.md",
-          "line": 545
+          "line": 597
         }
       ]
     },
     {
       "path": "spec/slopbot/closureActivation.md",
-      "sha256": "a873c6d902d803c624a8e02e747d07f3123a923ecf9af6d5d9ceddc3c9d9f5ed",
+      "sha256": "1e336fa768f4089e74f9d71f5b1a5fa8d2744c8f5b42d700aa415526ab1552a4",
       "module": "slopbot__closureActivation",
       "stories": [
         {
@@ -37776,7 +37811,7 @@
         },
         {
           "heading": "Story: Keep closure off until a reviewed production release activates it with reviewed evidence / Simulation samples include unreviewed counts, label-only categories, other actors and unreviewed releases",
-          "line": 327,
+          "line": 332,
           "definitions": [
             "reviewed",
             "reviewValues",
@@ -37815,7 +37850,7 @@
     },
     {
       "path": "spec/slopbot/composition.md",
-      "sha256": "eaf573359bc11d7c61af53de518abb5b0d1c50b6ebe53c8e908e5bc55eed2f56",
+      "sha256": "84e9a5189fdf0d448449833df6bf57fa31024cc89a5112f22759509106af704a",
       "module": "slopbot__composition",
       "stories": [
         {

@@ -33,9 +33,20 @@ export const onlyAnExplicitYesOutsideABountyAsksForClosure = vectors<Proposal, b
   (proposal) => (draftManifest({ proposal, actor: undefined, valid: true, now }).manifest.slopbot as { automaticClosure?: unknown } | undefined)?.automaticClosure === true,
 );
 
+export const closureScopeDefaultsToSlopOnlyAndNeedsExplicitOptInWithConsent = vectors<Proposal, unknown>(
+  [
+    [filled, undefined],
+    [{ ...filled, automaticClosure: "true" }, undefined],
+    [{ ...filled, automaticClosure: "false", closureScope: "all_prs" }, undefined],
+    [{ ...filled, automaticClosure: "true", closureScope: "all_prs" }, "all_prs"],
+    [{ ...filled, automaticClosure: "true", closureScope: "all_prs", fundingMode: "bounty" }, undefined],
+  ],
+  (proposal) => (draftManifest({ proposal, actor: undefined, valid: true, now }).manifest.slopbot as { closureScope?: unknown } | undefined)?.closureScope,
+);
+
 export const aNewListingAsksForTheFeeWantedIssuesAndDepositUnlessTurnedOff = vectors<Proposal, readonly [unknown, unknown]>(
   [
-    [filled, [{ automaticClosure: false, submissionFee: { enabled: true }, wantedIssues: true }, undefined]],
+    [filled, [{ submissionFee: { enabled: true }, wantedIssues: true }, undefined]],
     [{ ...filled, automaticClosure: "true", wantedIssues: "false" }, [{ automaticClosure: true, submissionFee: { enabled: true } }, undefined]],
     [optedOut, [undefined, { reportDeposit: false }]],
     [{ ...filled, fundingMode: "bounty", automaticClosure: "true" }, [undefined, undefined]],

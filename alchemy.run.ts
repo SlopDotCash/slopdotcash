@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
 import { spawnSync } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import * as Cloudflare from "@alchemy.run/cloudflare";
@@ -77,6 +78,40 @@ const localIdentityVars: Readonly<Record<string, string>> = {
   IDENTITY_STATE_KEY: Buffer.alloc(32, 1).toString("base64url"),
   IDENTITY_ASSERTION_KEY: Buffer.alloc(32, 2).toString("base64url"),
 };
+
+let cachedLocalSlopbotPrivateKey: string | undefined;
+
+function localSlopbotPrivateKey(): string {
+  const configured = process.env.SLOPBOT_APP_PRIVATE_KEY?.trim();
+  if (configured) return configured;
+  cachedLocalSlopbotPrivateKey ??= generateKeyPairSync("rsa", { modulusLength: 2048 })
+    .privateKey.export({ format: "pem", type: "pkcs8" })
+    .toString();
+  return cachedLocalSlopbotPrivateKey;
+}
+
+function localSlopbotVars(): Record<string, string> {
+  const vars: Record<string, string> = {
+    SLOPBOT_APP_ID: process.env.SLOPBOT_APP_ID?.trim() || "1001",
+    SLOPBOT_APP_PRIVATE_KEY: localSlopbotPrivateKey(),
+    SLOPBOT_APP_USER_ID: process.env.SLOPBOT_APP_USER_ID?.trim() || "41000001",
+    SLOPBOT_WEBHOOK_SECRET: process.env.SLOPBOT_WEBHOOK_SECRET?.trim() || "local-dev-slopbot-webhook-secret",
+    SLOPBOT_ORBIO_FALLBACK: process.env.SLOPBOT_ORBIO_FALLBACK?.trim() || "on",
+    SUBMISSION_FEE_MODE: process.env.SUBMISSION_FEE_MODE?.trim() || "live",
+    OPERATOR_FEED_TOKEN: process.env.OPERATOR_FEED_TOKEN?.trim() || "local-dev-operator-token-0123456789",
+  };
+  for (const key of [
+    "GITHUB_API_BASE_URL",
+    "ORBIO_BASE_URL",
+    "SURPLUS_BASE_URL",
+    "ORBIO_API_KEY",
+    "SURPLUS_API_KEY",
+  ] as const) {
+    const value = process.env[key]?.trim();
+    if (value) vars[key] = value;
+  }
+  return vars;
+}
 
 function workerVars(
   config: ReviewedConfig,
@@ -325,7 +360,7 @@ function provisionCoreWorkers(
     const notifyConfig = findReviewedConfig(ctx.reviewed, "operations", "notify", ctx.tier);
     const backupConfig = findReviewedConfig(ctx.reviewed, "operations", "backup", ctx.tier);
     const sandboxConfig = findReviewedConfig(ctx.reviewed, "security", "sandbox", ctx.tier);
-    const slopbotConfig = findReviewedConfig(ctx.reviewed, "slopbot", "slopbot", ctx.tier);
+    const slopbotConfig = findReviewedConfig(ctx.reviewed, "slopbot", "slopbot", ctx.isLocal ? "Production" : ctx.tier);
 
     const backupWorker = yield* Cloudflare.Worker("VettingBackup", {
       name: ctx.isLocal ? `slop-backup-${ctx.stageTarget.stage}` : backupConfig.file.name,
@@ -385,17 +420,40 @@ function provisionCoreWorkers(
       ? yield* Cloudflare.Queues.Queue("SlopbotJobsQueue", {
           name: slopbotConfig.file.queues?.producers?.[0]?.queue ?? "slopbot-jobs",
         }).pipe(Alchemy.AdoptPolicy.adopt(true), Alchemy.RemovalPolicy.retain())
-      : undefined;
+      : ctx.isLocal
+        ? yield* Cloudflare.Queues.Queue("SlopbotJobsQueue", {
+            name: `slopbot-jobs-${ctx.stageTarget.stage}`,
+          }).pipe(Alchemy.AdoptPolicy.adopt(true))
+        : undefined;
 
     const slopbotDlq = ctx.isProduction
       ? yield* Cloudflare.Queues.Queue("SlopbotJobsDlq", {
           name: slopbotConfig.file.queues?.consumers?.[0]?.dead_letter_queue ?? "slopbot-jobs-dlq",
         }).pipe(Alchemy.AdoptPolicy.adopt(true), Alchemy.RemovalPolicy.retain())
-      : undefined;
+      : ctx.isLocal
+        ? yield* Cloudflare.Queues.Queue("SlopbotJobsDlq", {
+            name: `slopbot-jobs-dlq-${ctx.stageTarget.stage}`,
+          }).pipe(Alchemy.AdoptPolicy.adopt(true))
+        : undefined;
 
     const notifyWorkerName = ctx.isLocal
       ? `slop-notify-${ctx.stageTarget.stage}`
       : notifyConfig.file.name;
+
+    const localMergeVerifierWorker = ctx.isLocal
+      ? yield* Cloudflare.Worker("LocalMergeVerifier", {
+          name: `slop-merge-verifier-${ctx.stageTarget.stage}`,
+          main: path.join(rootDir, "packages/platform/src/testing/emulate/localMergeVerifierWorker.mjs"),
+          bundle: false,
+          workersDev: true,
+          compatibility: workerCompatibility(slopbotConfig),
+          env: {
+            ...(process.env.SLOPBOT_EMULATE_URL?.trim()
+              ? { SLOPBOT_EMULATE_URL: process.env.SLOPBOT_EMULATE_URL.trim() }
+              : {}),
+          },
+        }).pipe(Alchemy.AdoptPolicy.adopt(true))
+      : undefined;
 
     const slopbotWorker = yield* Cloudflare.Worker("Slopbot", {
       name: ctx.isLocal ? `slop-slopbot-${ctx.stageTarget.stage}` : slopbotConfig.file.name,
@@ -411,10 +469,10 @@ function provisionCoreWorkers(
         ? { crons: [...slopbotConfig.file.triggers.crons] }
         : {}),
       env: {
-        ...workerVars(slopbotConfig),
+        ...workerVars(slopbotConfig, ctx.isLocal ? localSlopbotVars() : {}),
         SLOPBOT_DB: data.slopDb,
         VALUE_MERGE_VERIFIER: Cloudflare.WorkerEntrypoint(
-          sandboxWorker,
+          localMergeVerifierWorker ?? sandboxWorker,
           findServiceBinding(slopbotConfig, "VALUE_MERGE_VERIFIER")?.entrypoint ?? "MergeVerifier",
         ),
         ...(slopbotQueue ? { SLOPBOT_QUEUE: slopbotQueue } : {}),
@@ -428,6 +486,12 @@ function provisionCoreWorkers(
         scriptName: slopbotWorker.workerName,
         deadLetterQueue: slopbotDlq.queueName,
         settings: queueConsumerSettings(slopbotConsumerConfig),
+      }).pipe(Alchemy.AdoptPolicy.adopt(true));
+      const slopbotDlqConsumerConfig = slopbotConfig.file.queues?.consumers?.[1];
+      yield* Cloudflare.Queues.Consumer("SlopbotJobsDlqConsumer", {
+        queueId: slopbotDlq.queueId,
+        scriptName: slopbotWorker.workerName,
+        settings: queueConsumerSettings(slopbotDlqConsumerConfig) ?? { batchSize: 1, maxRetries: 0 },
       }).pipe(Alchemy.AdoptPolicy.adopt(true));
     }
 
@@ -501,7 +565,7 @@ function provisionCoreWorkers(
       },
     }).pipe(Alchemy.AdoptPolicy.adopt(true));
 
-    return { backupWorker, sandboxWorker, slopbotWorker, notifyWorker, identityWorker };
+    return { backupWorker, sandboxWorker, slopbotWorker, notifyWorker, identityWorker, slopbotQueue, slopbotDlq };
   });
 }
 
@@ -708,6 +772,7 @@ export default Alchemy.Stack(
         environment: envName,
         url: localSite.url,
         identityUrl: core.identityWorker.url,
+        slopbotUrl: core.slopbotWorker.url,
         workers: {
           backup: core.backupWorker.workerName,
           sandbox: core.sandboxWorker.workerName,
@@ -725,6 +790,8 @@ export default Alchemy.Stack(
         queues: {
           backup: data.backupQueue.queueName,
           backupDlq: data.backupDlq.queueName,
+          ...(core.slopbotQueue ? { slopbot: core.slopbotQueue.queueName } : {}),
+          ...(core.slopbotDlq ? { slopbotDlq: core.slopbotDlq.queueName } : {}),
         },
         migrations: migrationLedger.count,
         assetHash: assets.hash,

@@ -21,6 +21,14 @@ export interface IndirectBinding {
   readonly observedOnBranchAt: string
 }
 
+export interface DirectCommitPushBinding {
+  readonly integrationBranch: string
+  readonly baseSha: string
+  readonly headSha: string
+  readonly commitShas: ReadonlyArray<string>
+  readonly evidenceUrls: ReadonlyArray<string>
+}
+
 export interface SourceBinding {
   readonly repository: string
   readonly repositoryNodeId: string
@@ -30,6 +38,7 @@ export interface SourceBinding {
   readonly headSha: string
   readonly mergeSha: string | null
   readonly indirectAcceptance?: IndirectBinding
+  readonly directCommitPush?: DirectCommitPushBinding
   readonly occurredAt: string
   readonly policySha: string
   readonly sourceDigest: string

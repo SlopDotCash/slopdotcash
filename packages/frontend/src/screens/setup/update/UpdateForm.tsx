@@ -81,7 +81,14 @@ export function UpdateForm({ review, manifest, shown, open, onOpen, onChange, on
           </div>
         </div>
       </Disclosure>
-      <ClosureConsent value={value.automaticClosure} onChange={(entry) => onChange("automaticClosure", entry)} />
+      {review.bountyOnly ? null : (
+        <ClosureConsent
+          value={value.automaticClosure}
+          onChange={(entry) => onChange("automaticClosure", entry)}
+          scope={value.closureScope}
+          onScopeChange={(entry) => onChange("closureScope", entry)}
+        />
+      )}
       <EvaluationRuns value={value.evaluationRuns} onChange={(entry) => onChange("evaluationRuns", entry)} />
       <div className="flex min-h-11 items-center gap-2.5">
         <Checkbox id={fieldId("seasons")} name="seasons" checked={value.seasons === "true"} onCheckedChange={(checked) => onChange("seasons", String(checked === true))} />

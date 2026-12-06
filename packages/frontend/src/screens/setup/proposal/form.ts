@@ -187,7 +187,8 @@ export function withField(wizard: Wizard, field: Exclude<ProposalField, "reposit
             requiredTests: current.requiredTests === privateBountyTesting ? "" : current.requiredTests,
           };
   const promise = field === "fundingMode" && value !== "monthly" ? { honorSystem: "false" } : {};
-  return { ...wizard, proposal: { ...current, [field]: value, ...branch, ...funding, ...promise } };
+  const scope = (field === "automaticClosure" && value !== "true") || (field === "fundingMode" && value === "bounty") ? { closureScope: "slop_only" } : {};
+  return { ...wizard, proposal: { ...current, [field]: value, ...branch, ...funding, ...promise, ...scope } };
 }
 
 /** @throws {never} */

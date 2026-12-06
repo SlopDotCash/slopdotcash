@@ -292,9 +292,14 @@ no qualification record and no owner decision naming a qualifier. It changes
 like the general switch, only with a reviewed production release of `main`,
 in release order of its own; a release reporting it on switches it on, one
 reporting it off switches it off, independently of the general switch and of
-any qualification. Closure's `ActivationView.evidenceEnabled` is exactly
-`evidenceEnabled` here. Every other gate of closure still applies to the
-evidence close.
+any qualification. When `SLOPBOT_EVIDENCE_CLOSURE_ENABLED` is `"true"` and
+`SLOPBOT_RELEASE` is unset or carries the deploy gate string `"enabled"`, the
+worker uses the embedded reviewed evidence-closure release record shipped with
+this production build (PR #3063, `bf73d46fa` on `main` via
+`production-release`); any other non-empty `SLOPBOT_RELEASE` must parse as a
+reviewed release JSON record, and malformed or unreviewed values fail closed.
+Closure's `ActivationView.evidenceEnabled` is exactly `evidenceEnabled` here.
+Every other gate of closure still applies to the evidence close.
 
 ```quint
 pure def reviewedEvidenceRelease(a: Activation, release: ReleaseEvidence): bool =

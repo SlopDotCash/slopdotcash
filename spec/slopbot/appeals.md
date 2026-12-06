@@ -51,14 +51,14 @@ type BanStatus = BanUnknown | NotBanned | Banned
 type Stage = DraftStage | EscalationStage | ResolutionStage
 type Entry = { stage: Stage, by: int }
 type Appeal = { opened: bool, subject: AppealSubject, appellant: int, openedAt: int, now: int, queuedAt: int,
-  draft: DraftChoice, draftConfidence: int, escalation: Escalation, notices: Set[int], ban: BanStatus,
-  resolution: Resolution, via: ResolvedVia, resolvedBy: int,
+  draft: DraftChoice, draftConfidence: int, escalation: Escalation, moderators: Set[int], notices: Set[int],
+  ban: BanStatus, resolution: Resolution, via: ResolvedVia, resolvedBy: int,
   postedDraft: bool, postedEscalation: bool, postedResolution: bool, journal: List[Entry], sibling: SiblingStatus }
 pure val noSubject: AppealSubject = { item: "", revision: "", author: 0, category: F::NoFinding, tableVersion: 0, debit: 0,
   scope: ScopeActive }
 pure val initial: Appeal = { opened: false, subject: noSubject, appellant: 0, openedAt: 0, now: 0, queuedAt: 0,
-  draft: NoDraft, draftConfidence: 0, escalation: NotEscalated, notices: Set(), ban: BanUnknown,
-  resolution: Unresolved, via: NotResolved, resolvedBy: 0,
+  draft: NoDraft, draftConfidence: 0, escalation: NotEscalated, moderators: slopModerators, notices: Set(),
+  ban: BanUnknown, resolution: Unresolved, via: NotResolved, resolvedBy: 0,
   postedDraft: false, postedEscalation: false, postedResolution: false, journal: List(), sibling: SiblingUnknown }
 pure val slopModerators: Set[int] = Set(18633264, 202660855)
 pure val resolutionSeconds = 604800
@@ -117,6 +117,10 @@ uphold when the Evidence section now passes the check of
 ```quint
 pure def canObserveTime(a: Appeal, observedAt: int): bool = observedAt >= a.now
 pure def observeTime(a: Appeal, observedAt: int): Appeal = { ...a, now: observedAt }
+pure def canObserveModerators(a: Appeal, activeModerators: Set[int]): bool =
+  unresolved(a) and activeModerators.size() > 0 and activeModerators.forall(m => m > 0)
+pure def observeModerators(a: Appeal, activeModerators: Set[int]): Appeal =
+  { ...a, moderators: activeModerators }
 pure def canObserveBan(a: Appeal, status: BanStatus): bool = unresolved(a) and status != BanUnknown
 pure def observeBan(a: Appeal, status: BanStatus): Appeal = { ...a, ban: status }
 pure def canObserveSibling(a: Appeal, siblingStatus: SiblingStatus): bool =
@@ -144,7 +148,7 @@ pure def criteriaReason(a: Appeal): Escalation =
   else if (siblingHeld(a)) SiblingHeld
   else publishedReason(a)
 pure def escalatedWith(reason: Escalation, a: Appeal): Appeal =
-  { ...a, escalation: reason, notices: slopModerators,
+  { ...a, escalation: reason, notices: a.moderators,
     journal: a.journal.append({ stage: EscalationStage, by: 0 }) }
 pure def canEscalateByCriteria(a: Appeal): bool =
   unresolved(a) and not(escalated(a)) and a.draft != NoDraft and a.ban != BanUnknown and a.sibling != SiblingUnknown and
@@ -153,8 +157,11 @@ pure def escalateByCriteria(a: Appeal): Appeal = escalatedWith(criteriaReason(a)
 pure def canEscalateRetired(a: Appeal): bool = unresolved(a) and retired(a) and not(escalated(a))
 pure def escalateRetired(a: Appeal): Appeal = escalatedWith(RetiredProject, a)
 pure def alwaysEscalationNotifiesModerators(a: Appeal): bool =
-  (escalated(a) iff a.notices.size() > 0) and a.notices.subseteq(slopModerators) and
-  (escalated(a) implies slopModerators.subseteq(a.notices))
+  a.moderators.size() > 0 and a.moderators.forall(m => m > 0) and
+  (escalated(a) iff a.notices.size() > 0) and a.notices.forall(m => m > 0)
+pure def stepEscalationNotifiesCurrentModerators(before: Appeal, after: Appeal): bool =
+  (not(escalated(before)) and escalated(after)) implies
+    (after.notices.subseteq(before.moderators) and before.moderators.subseteq(after.notices))
 pure def alwaysRetiredHasNoDraft(a: Appeal): bool = retired(a) implies a.draft == NoDraft and not(a.postedDraft)
 pure def stepDraftOnce(before: Appeal, after: Appeal): bool = before.draft != NoDraft implies
   after.draft == before.draft and after.draftConfidence == before.draftConfidence
@@ -217,17 +224,22 @@ pure def sometimesBanEscalatedBeforeDraft(a: Appeal): bool = a.escalation == Par
 
 ### Only a moderator other than the appellant decides an escalated appeal
 
-`/slopbot uphold` or `/slopbot deny` from a Slop moderator decides an
-escalated appeal. A moderator cannot decide their own appeal.
+`/slopbot uphold` or `/slopbot deny` from a currently active Slop moderator
+decides an escalated appeal. Active moderators start from the PRD section 9
+seed actors and are observed from the live moderator role snapshot before
+escalation and before any moderator decision so role grants and revocations
+take effect immediately. A moderator cannot decide their own appeal.
 
 ```quint
 pure def canModeratorDecide(a: Appeal, by: int, uphold: bool): bool =
-  unresolved(a) and escalated(a) and slopModerators.contains(by) and by != a.appellant
+  unresolved(a) and escalated(a) and a.moderators.contains(by) and by != a.appellant
 pure def moderatorDecide(a: Appeal, by: int, uphold: bool): Appeal =
   { ...a, resolution: if (uphold) Upheld else Denied, via: ModeratorDecision, resolvedBy: by,
     journal: a.journal.append({ stage: ResolutionStage, by: by }) }
 pure def alwaysNoSelfModeration(a: Appeal): bool = a.via == ModeratorDecision implies
-  a.resolvedBy != a.appellant and slopModerators.contains(a.resolvedBy) and escalated(a)
+  a.resolvedBy != a.appellant and a.moderators.contains(a.resolvedBy) and escalated(a)
+pure def stepModeratorDecisionRequiresCurrentRole(before: Appeal, via: str, after: Appeal): bool =
+  via == "moderatorDecide" implies before.moderators.contains(after.resolvedBy)
 pure def alwaysAcceptedOnlyUnescalatedLowStakes(a: Appeal): bool = a.via == AcceptedDraft implies
   not(escalated(a)) and a.draft != NoDraft and a.draftConfidence >= F::closeConfidence and
   a.subject.debit < F::escalationDebit and not(F::confirmedMalicious(a.subject.category)) and not(retired(a)) and
@@ -329,7 +341,8 @@ pure val subjectValues = Set(spamSubject, { ...spamSubject, category: F::Scam, d
   { ...spamSubject, debit: 240 }, { ...spamSubject, tableVersion: 2 }, { ...spamSubject, tableVersion: 3 },
   { ...spamSubject, category: F::MissingEvidence, tableVersion: 2, debit: 10 },
   { ...spamSubject, category: F::MissingEvidence, tableVersion: 1, debit: 10 })
-pure val byValues = Set(5, 6, 18633264)
+pure val byValues = Set(5, 6, 18633264, 999)
+pure val activeModeratorsValues = Set(slopModerators, Set(202660855, 999), Set(999))
 pure val authorityValues = Set({ actor: 6, item: "pr", role: CurrentMaintainer }, { actor: 6, item: "pr", role: NotMaintainer },
   { actor: 6, item: "pr", role: RoleUnavailable }, { actor: 18633264, item: "pr", role: CurrentMaintainer })
 pure val decisionValues = Set({ item: "pr", revision: "head", actor: 6, role: CurrentMaintainer },

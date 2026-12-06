@@ -1,14 +1,17 @@
 // spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths"
 import { gitBytes, publicGitArguments } from "@repo/platform/git"
 import { gitObjectId, sha256Of, utf8Text } from "@repo/platform/git/bytes"
+import { isExcludedLineWeightPath } from "../../kernels/scoring/lines.ts"
 import { type LineEdge, type LineHunk, type TextLineWeights, acceptedTextLineWeights, lineHunks } from "./lineage.vibe"
 import type { ImplementationEvidenceUnavailable } from "./native.vibe"
 
 export interface AcceptedLineRange {
   readonly baseTree: string
   readonly acceptedBaseTree: string
+  readonly rebasedBaseTree?: string
   readonly acceptedTree: string
   readonly submitted: ReadonlyArray<{ readonly commit: string; readonly tree: string }>
+  readonly filterNoise?: boolean
 }
 
 type FetchBlobs<R> = (oids: ReadonlyArray<string>) => boolean!ImplementationEvidenceUnavailable!R
@@ -169,27 +172,53 @@ effect function pathHunks(directory: string, edge: TreeChange, path: string) {
   return patch === undefined || patch === "" ? undefined : lineHunks(patch)
 }
 
-effect function netCounts(directory: string, edge: TreeChange, path: string) {
-  if (unchangedText(edge.paths.get(path))) return zero
-  const raw = utf8Text(try gitRead(directory, ["diff", ...diffOptions, "--numstat", "-z", edge.before, edge.after, "--", path], diffLimit))
-  const matched = /^([0-9]+)\t([0-9]+)\t([^\0]+)\0$/u.exec(raw ?? "")
-  if (matched?.[3] !== path) return undefined
-  const additions = Number(matched[1])
-  const deletions = Number(matched[2])
-  return Number.isSafeInteger(additions) && Number.isSafeInteger(deletions) ? { additions, deletions } : undefined
+const diffConcurrency = 8
+
+effect function numstatMap(directory: string, edge: TreeChange, ignoreWhitespace: boolean) {
+  const args = ignoreWhitespace
+    ? ["diff", ...diffOptions, "-w", "--numstat", "-z", edge.before, edge.after, "--"]
+    : ["diff", ...diffOptions, "--numstat", "-z", edge.before, edge.after, "--"]
+  const raw = utf8Text(try gitRead(directory, args, diffLimit))
+  if (raw === undefined) return undefined
+  const counts = new Map<string, TextLineWeights>()
+  if (raw === "") return counts
+  const records = raw.split("\0")
+  if (records.pop() !== "") return undefined
+  for (const record of records) {
+    const matched = /^([0-9]+|-)\t([0-9]+|-)\t([^\0]+)$/u.exec(record)
+    if (matched === null) return undefined
+    const path = matched[3] ?? ""
+    if (matched[1] === "-" || matched[2] === "-") continue
+    const additions = Number(matched[1])
+    const deletions = Number(matched[2])
+    if (!Number.isSafeInteger(additions) || !Number.isSafeInteger(deletions)) return undefined
+    counts.set(path, { additions, deletions })
+  }
+  return counts
 }
 
 function sum(left: TextLineWeights, right: TextLineWeights): TextLineWeights {
   return { additions: left.additions + right.additions, deletions: left.deletions + right.deletions }
 }
 
-effect function pathWeights(directory: string, path: string, accepted: TreeChange, changes: ReadonlyArray<TreeChange>, range: AcceptedLineRange) {
-  const net = try pathHunks(directory, accepted, path)
+effect function pathWeights(
+  directory: string,
+  path: string,
+  accepted: TreeChange,
+  changes: ReadonlyArray<TreeChange>,
+  range: AcceptedLineRange,
+  acceptedNetMap: ReadonlyMap<string, TextLineWeights> | undefined,
+  acceptedNonWsMap: ReadonlyMap<string, TextLineWeights> | undefined,
+  edgeNonWsMaps: ReadonlyArray<ReadonlyMap<string, TextLineWeights> | undefined>,
+) {
+  const [net, edgeHunks] = try.all [
+    pathHunks(directory, accepted, path),
+    Effect.forEach(changes, (edge) => pathHunks(directory, edge, path), { concurrency: diffConcurrency }),
+  ]
   if (net === undefined) return undefined
   const sequence: LineEdge[] = []
-  for (const [index, edge] of changes.entries()) {
+  for (const [index, hunks] of edgeHunks.entries()) {
     const entry = range.submitted[index]
-    const hunks = try pathHunks(directory, edge, path)
     if (entry === undefined || hunks === undefined) return undefined
     sequence.push({ commit: entry.commit, hunks })
   }
@@ -197,33 +226,87 @@ effect function pathWeights(directory: string, path: string, accepted: TreeChang
   if (lines === undefined) return undefined
   const length = [...lines.values()].reduce(sum, zero)
   const expected = net.reduce((counts, hunk) => sum(counts, { additions: hunk.afterCount, deletions: hunk.beforeCount }), zero)
-  const counts = try netCounts(directory, accepted, path)
-  return counts !== undefined && length.additions === expected.additions && length.deletions === expected.deletions &&
-    length.additions === counts.additions && length.deletions === counts.deletions ? lines : undefined
+  const counts = acceptedNetMap === undefined
+    ? undefined
+    : unchangedText(accepted.paths.get(path)) ? zero : acceptedNetMap.get(path)
+  if (counts === undefined || length.additions !== expected.additions || length.deletions !== expected.deletions ||
+    length.additions !== counts.additions || length.deletions !== counts.deletions) return undefined
+  const acceptedNonWs = acceptedNonWsMap === undefined
+    ? undefined
+    : unchangedText(accepted.paths.get(path)) ? zero : acceptedNonWsMap.get(path) ?? zero
+  if (acceptedNonWs === undefined) return lines
+  if (acceptedNonWs.additions === 0 && acceptedNonWs.deletions === 0) return new Map<string, TextLineWeights>()
+  const edgeNonWs = new Map<string, TextLineWeights>()
+  const filtered = new Map<string, TextLineWeights>()
+  let totalFiltered = 0
+  for (const [index, edge] of changes.entries()) {
+    const entry = range.submitted[index]
+    if (entry === undefined) continue
+    const raw = lines.get(entry.commit)
+    const map = edgeNonWsMaps[index]
+    const nonWs = map === undefined
+      ? undefined
+      : unchangedText(edge.paths.get(path)) ? zero : map.get(path) ?? zero
+    if (nonWs !== undefined) edgeNonWs.set(entry.commit, nonWs)
+    if (raw === undefined) continue
+    const capped = nonWs === undefined ? raw : { additions: Math.min(raw.additions, nonWs.additions), deletions: Math.min(raw.deletions, nonWs.deletions) }
+    filtered.set(entry.commit, capped)
+    totalFiltered += capped.additions + capped.deletions
+  }
+  if (totalFiltered > 0) return filtered
+  const recovered = new Map<string, TextLineWeights>()
+  for (const [commit, nonWs] of edgeNonWs) {
+    if (nonWs.additions === 0 && nonWs.deletions === 0) continue
+    recovered.set(commit, { additions: Math.min(nonWs.additions, acceptedNonWs.additions), deletions: Math.min(nonWs.deletions, acceptedNonWs.deletions) })
+  }
+  return recovered
 }
 
 effect function verifiedLineRange<R>(directory: string, range: AcceptedLineRange, fetchBlobs: FetchBlobs<R>) {
   const submitted = range.submitted.at(-1)
   if (submitted === undefined || range.submitted.length > acceptedLineCommitLimit ||
-    ![range.baseTree, range.acceptedBaseTree, range.acceptedTree, ...range.submitted.flatMap(({ commit, tree }) => [commit, tree])].every((value) => oid.test(value)) ||
+    ![range.baseTree, range.acceptedBaseTree, range.acceptedTree, ...(range.rebasedBaseTree === undefined ? [] : [range.rebasedBaseTree]), ...range.submitted.flatMap(({ commit, tree }) => [commit, tree])].every((value) => oid.test(value)) ||
     new Set(range.submitted.map(({ commit }) => commit)).size !== range.submitted.length) return undefined
-  const actual = try rawDiff(directory, range.acceptedBaseTree, range.acceptedTree)
+  let effectiveAcceptedBaseTree = range.acceptedBaseTree
+  let actual = try rawDiff(directory, effectiveAcceptedBaseTree, range.acceptedTree)
   const proposed = try rawDiff(directory, range.baseTree, submitted.tree)
-  if (actual.length !== proposed.length || !actual.every((byte, index) => byte === proposed[index])) return undefined
+  let matched = actual.length === proposed.length && actual.every((byte, index) => byte === proposed[index])
+  if (!matched && range.rebasedBaseTree !== undefined && range.rebasedBaseTree !== range.acceptedBaseTree) {
+    const rebasedActual = try rawDiff(directory, range.rebasedBaseTree, range.acceptedTree)
+    if (rebasedActual.length === proposed.length && rebasedActual.every((byte, index) => byte === proposed[index])) {
+      effectiveAcceptedBaseTree = range.rebasedBaseTree
+      actual = rebasedActual
+      matched = true
+    }
+  }
+  if (!matched) return undefined
   const paths = rawPaths(actual)
   if (paths === undefined) return undefined
   const renamed = zeroRenames(paths)
   if (renamed === undefined) return undefined
+  const filterNoise = range.filterNoise !== false
   const moved = renamedPaths(renamed)
-  const counted = new Set([...paths.keys()].filter((path) => !moved.has(path)))
-  const accepted: TreeChange = { before: range.acceptedBaseTree, after: range.acceptedTree, paths, renames: renamed }
+  const counted = new Set([...paths.keys()].filter((path) => !moved.has(path) && (!filterNoise || !isExcludedLineWeightPath(path))))
+  const accepted: TreeChange = { before: effectiveAcceptedBaseTree, after: range.acceptedTree, paths, renames: renamed }
   const changes = try edgeChanges(directory, range, counted)
   if (changes === undefined || !eachRenameObserved(accepted, changes)) return undefined
   const hashes = neededBlobs(counted, [...changes, accepted])
   if (hashes === undefined || !(try verifiedTextBlobs(directory, hashes, fetchBlobs))) return undefined
+  const [acceptedNetMap, acceptedNonWsMap, edgeNonWsMaps] = filterNoise
+    ? try.all [
+        numstatMap(directory, accepted, false),
+        numstatMap(directory, accepted, true),
+        Effect.forEach(changes, (edge) => numstatMap(directory, edge, true), { concurrency: diffConcurrency }),
+      ]
+    : [try numstatMap(directory, accepted, false), undefined, [] as ReadonlyArray<ReadonlyMap<string, TextLineWeights> | undefined>] as const
+  const countedList = [...counted]
+  const pathResults = try Effect.forEach(
+    countedList,
+    (path) => pathWeights(directory, path, accepted, changes, range, acceptedNetMap, acceptedNonWsMap, edgeNonWsMaps),
+    { concurrency: diffConcurrency },
+  )
   const weights = new Map<string, TextLineWeights>(range.submitted.map(({ commit }) => [commit, zero] as const))
-  for (const path of counted) {
-    const found = try pathWeights(directory, path, accepted, changes, range)
+  for (const found of pathResults) {
     if (found === undefined) return undefined
     for (const [commit, counts] of found) {
       const before = weights.get(commit)

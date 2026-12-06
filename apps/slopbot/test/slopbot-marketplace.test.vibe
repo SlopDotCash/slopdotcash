@@ -14,10 +14,13 @@ import { migrationsDir } from "@repo/platform/testing/paths"
 import { asFetch } from "@repo/platform/testing/quotes"
 import { type ProjectView, Registry, RegistryManifests, Restrictions, SubmissionFeeRates, SubmissionFeeSetting } from "@repo/ports/backend"
 import { Enforcement } from "@repo/ports/security"
-import { gateMarketplaceFee } from "../src/fee/gate.vibe"
-import { feeNeededLabel, SubmissionFeeMode } from "../src/fee/store.vibe"
+import { dispatchFeeChecks } from "../src/fee/dispatch.vibe"
+import { gateMarketplaceFee, handleGateOnlyReview } from "../src/fee/gate.vibe"
+import { refreshSubmissionFee } from "../src/fee/refresh.vibe"
+import { feeNeededLabel, feePaidLabel, SubmissionFeeMode } from "../src/fee/store.vibe"
 import { standingDepositCoveredLabel } from "../src/fee/standing.vibe"
 import { webhookSettings } from "../src/ingress/webhook.vibe"
+import { JobQueue } from "../src/jobs/job.vibe"
 import { maxRetries } from "../src/jobs/retry.vibe"
 import { appManifestFor, offeredPlansFor, paidTierUnlocked } from "../src/marketplace/manifest.ts"
 import { activeMarketplaceInstalls, disableGateOnlyRepository, enrollGateOnlyRepository, gateOnlyProjectId, observeGateOnly } from "../src/marketplace/store.vibe"
@@ -459,5 +462,104 @@ layer(GateOnlyWorld, { excludeTestServices: true, timeout: "180 seconds" })((it)
     try inWorld(t0 + 8_500_000, disableGateOnlyRepository(gateOnlyRepoId))
     const disabledRow = try firstRow("SELECT enabled FROM slopbot_gate_only_repositories WHERE repository_id = ?", [gateOnlyRepoId])
     try same(disabledRow, { enabled: 0 })
+  })
+
+  it.effect('Gate-only review handler, cron fee dispatcher, and fee refresh work end-to-end without triggering AI review or Points (spec/slopbot/marketplace.md, "Story: Gate outside pull requests for unregistered Marketplace repositories without a pool or Points"; spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row")', () => effect {
+    const { world, services } = try GateWorld
+    const dispatched: Array<{ readonly number?: number }> = []
+    const fullServices = Layer.mergeAll(services, Layer.succeed(JobQueue, { send: (job) => Effect.sync(() => { dispatched.push(job as { readonly number?: number }) }) }))
+    const inFull = <A, E>(atMillis: number, program: A!E!Layer.Success<typeof fullServices>) => effect {
+      world.clock.set(atMillis)
+      provide fullServices {
+        return try program
+      }
+    }
+
+    try inFull(t0 + 9_000_000, handleMarketplacePurchase("mp-e2e-reactivate", purchasePayload("purchased", userAcct, freePlan, "2026-12-06T12:30:00+00:00")))
+    try inFull(t0 + 9_000_000, enrollGateOnlyRepository({
+      repositoryId: gateOnlyRepoId,
+      installationId: userInstallId,
+      accountId: userAccountId,
+      owner: "ada",
+      repo: "gate-only-app",
+      amountMinor: "2000000",
+    }))
+    try Effect.try(() => {
+      world.fake.world.addPull({ repo: "ada/gate-only-app", number: 4, author: "carol", title: "Gate review PR", body: "E2E test", createdAt: "2026-12-06T13:00:00.000Z", headSha })
+      world.fake.world.addPull({ repo: "ada/gate-only-app", number: 5, author: "carol", title: "Gate disable PR", body: "Disable test", createdAt: "2026-12-06T13:05:00.000Z", headSha })
+    })
+
+    const gated4 = try inFull(t0 + 11_000_000, handleGateOnlyReview({
+      kind: "review",
+      deliveryId: "rev-gate-4",
+      installationId: userInstallId,
+      repositoryId: gateOnlyRepoId,
+      owner: "ada",
+      repo: "gate-only-app",
+      itemKind: "pull_request",
+      number: 4,
+    }, String(world.fake.app.bot.id)))
+    dispatched.length = 0
+    try inFull(t0 + 11_100_000, dispatchFeeChecks())
+    const dispatchedWhileActive = dispatched.map((job) => job.number)
+
+    try Effect.promise(() => world.db.prepare("UPDATE submission_fee_items SET paid_at = ?, paid_network = 'base-mainnet', paid_deposit_id = 99 WHERE repository_id = ? AND pull_number = 4").bind("2026-12-06T13:10:00.000Z", gateOnlyRepoId).run())
+    const refreshedPaid = try inFull(t0 + 11_500_000, refreshSubmissionFee({
+      kind: "submission_fee",
+      deliveryId: "fee-4-paid",
+      installationId: userInstallId,
+      repositoryId: gateOnlyRepoId,
+      owner: "ada",
+      repo: "gate-only-app",
+      itemKind: "pull_request",
+      number: 4,
+    }))
+    const pr4Labels = try pullLabels(4)
+
+    const gated5 = try inFull(t0 + 11_600_000, handleGateOnlyReview({
+      kind: "review",
+      deliveryId: "rev-gate-5",
+      installationId: userInstallId,
+      repositoryId: gateOnlyRepoId,
+      owner: "ada",
+      repo: "gate-only-app",
+      itemKind: "pull_request",
+      number: 5,
+    }, String(world.fake.app.bot.id)))
+    try inFull(t0 + 11_700_000, disableGateOnlyRepository(gateOnlyRepoId))
+    dispatched.length = 0
+    try inFull(t0 + 11_800_000, dispatchFeeChecks())
+    const dispatchedAfterDisable = dispatched.map((job) => job.number)
+    const refreshedReleased = try inFull(t0 + 11_900_000, refreshSubmissionFee({
+      kind: "submission_fee",
+      deliveryId: "fee-5-release",
+      installationId: userInstallId,
+      repositoryId: gateOnlyRepoId,
+      owner: "ada",
+      repo: "gate-only-app",
+      itemKind: "pull_request",
+      number: 5,
+    }))
+    const pr5Labels = try pullLabels(5)
+
+    try same({
+      gated4,
+      pr4DispatchedWhileActive: dispatchedWhileActive.includes(4),
+      refreshedPaid,
+      pr4Labels,
+      gated5,
+      pr5DispatchedAfterDisable: dispatchedAfterDisable.includes(5),
+      refreshedReleased,
+      pr5Labels,
+    }, {
+      gated4: "fee-needed",
+      pr4DispatchedWhileActive: false,
+      refreshedPaid: { outcome: "submission fee paid", review: false },
+      pr4Labels: [feePaidLabel],
+      gated5: "fee-needed",
+      pr5DispatchedAfterDisable: true,
+      refreshedReleased: { outcome: "submission fee released: setting off", review: false },
+      pr5Labels: [],
+    })
   })
 })

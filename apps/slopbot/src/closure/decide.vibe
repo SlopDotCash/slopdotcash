@@ -1,12 +1,12 @@
 // spec/slopbot/closure.md, "Two independent grounded verdicts with the same category are required before any close"; spec/slopbot/closure.md, "Closing also needs current production activation, a qualified category and every independent gate"; spec/slopbot/closure.md, "A decision is recorded once and keeps its scope, verdicts and outcome"; spec/slopbot/closure.md, "A certain finding that cannot close is labeled once; out-of-scope is label-only and a model's missing-evidence finding is a label"; spec/slopbot/closure.md, "The evidence finding names a field that the declared change types of a signed Slop submission require"; spec/slopbot/closureActivation.md, "The missing-evidence closure has its own reviewed switch, which needs no model qualification"; spec/slopbot/closure.md, "A restricted project permits only an authorized security comment and the confirmed scam label"; spec/slopbot/closure.md, "A maintainer reopen or an author appeal blocks further review actions on that revision"; spec/slopbot/closure.md, "Review actions require the exact current source and effective repository scope"; spec/slopbot/closure.md, "The effective policy keeps file opt-outs, category restrictions and the saved project consent"; spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/slopbot/closureActivation.md, "Objective closure also needs the qualified profile, a shadow proposal under the current key and the 1 November 2026 effective time"
 import { Registry } from "@repo/ports/backend"
 import { confident, permittedAction, requiresObjectiveVerifier } from "../../gen/slopbot__categories.effect.vibe"
-import { type Closure, type GateObservation, type RepositoryScope, type ReviewIdentity, type SourceObservation, canDecide, canLabelFinding, canLabelSecurityScam, canObserveReopen, Rejected, closeGatesFor, closePathFor, confirms, effectiveClosure, evidenceClose, effectiveMode, initiallyUncertain, mayReview as closureMayReview, needsConfirm, participationAuthority, revisionDisputed } from "../../gen/slopbot__closure.effect.vibe"
+import { type Closure, type GateObservation, type RepositoryScope, type ReviewIdentity, type SourceObservation, authorEligibleToClose, canDecide, canLabelFinding, canLabelSecurityScam, canObserveReopen, Rejected, closePathFor, closesAllPullRequests, confirms, effectiveClosure, evidenceClose, effectiveMode, initiallyUncertain, needsConfirm, penaltyEligibleFor, revisionDisputed } from "../../gen/slopbot__closure.effect.vibe"
 import type { Scope } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import { slopbotScope } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import type { Exemption } from "../../gen/slopbot__routing.effect.vibe"
 import { ClosureActivation, activationView } from "../activation/config.vibe"
-import { type CountedReceipt, citedReceipt, countedReceipts, qualitySubject, verifierQualified } from "../activation/quality.vibe"
+import { type CountedReceipt, citedReceipt, countedReceipts, qualitySubject, recordQualityShadow, verifierQualified } from "../activation/quality.vibe"
 import { type ReviewContext, loadContext, sameReviewEvidence } from "../context/load.vibe"
 import { activeInstallation } from "../installation/store.vibe"
 import { assertReviewClaim } from "../lease/store.vibe"
@@ -88,7 +88,9 @@ effect function sourceOf(session: Session, context: ReviewContext, observed: Obs
   const { target } = session
   const projectId = observed.projectId === target.projectId ? target.projectId : undefined
   const project = projectId === undefined ? undefined : try (try Registry).project(projectId)
-  return {
+  const consent = project?.closureConsent === true ? "Enabled" : "Absent"
+  const closureScope = project?.closureConsent === true && project?.closureScope === "all_prs" ? "AllPullRequests" : "SlopOnly"
+  const base: SourceObservation = {
     identity: identityFor(target, context),
     scope: projectId === undefined ? "Unregistered" : scopes[slopbotScope(observed.observation)],
     source: same ? "SourceCurrent" : "SourceSuperseded",
@@ -100,13 +102,16 @@ effect function sourceOf(session: Session, context: ReviewContext, observed: Obs
     assignment: context.issue.assignees.length > 0 ? "Assigned" : "Unassigned",
     authorRole: roles[exemption],
     projectRevision: project?.revision ?? 0,
-    consent: project?.closureConsent === true ? "Enabled" : "Absent",
+    consent,
+    closureScope,
     file: context.policyFile.file,
     fileClosure: context.policyFile.fileClosure,
+    fileClosureScope: context.policyFile.fileClosureScope,
     fileOverrides: context.policyFile.fileOverrides,
     securityAuthorized: projectId !== undefined && scopeAllows(observed, projectId, "security"),
-    evidenceMissing: evidenceVerdictOf(target, context) !== undefined,
-  } satisfies SourceObservation
+    evidenceMissing: false,
+  }
+  return { ...base, evidenceMissing: evidenceVerdictOf(target, context, closesAllPullRequests(base)) !== undefined } satisfies SourceObservation
 }
 
 effect function gateOf(session: Session, context: ReviewContext, observed: Observed, exemption: Exemption, triage: Verdict, confirm: Verdict | undefined, same: boolean) {
@@ -127,9 +132,16 @@ effect function handedGate(session: Session, triage: Verdict) {
 
 effect function freshGate(session: Session, triage: Verdict, confirm: Verdict | undefined) {
   const observed = try observe(session.ref)
-  const fresh = try loadContext(session.target, observed)
-  if (fresh === undefined || !(try sameReviewEvidence(session.target, fresh, session.context, session.related))) return undefined
-  const exemption = session.target.itemKind === "pull_request" && !session.target.securityOnly ? try exemptionOf(session.target.repositoryId, fresh.repository.owner, fresh.issue.user) : "ExemptionUnknown" satisfies Exemption
+  const project = observed.projectId === session.target.projectId ? try (try Registry).project(session.target.projectId) : undefined
+  const liveTarget = {
+    ...session.target,
+    consent: project?.closureConsent === true ? "Enabled" as const : "Absent" as const,
+    closureScope: project?.closureConsent === true && project?.closureScope === "all_prs" ? "all_prs" as const : "slop_only" as const,
+    ...(project?.contribution === undefined ? {} : { contribution: project.contribution }),
+  }
+  const fresh = try loadContext(liveTarget, observed)
+  if (fresh === undefined || !(try sameReviewEvidence(liveTarget, fresh, session.context, session.related))) return undefined
+  const exemption = liveTarget.itemKind === "pull_request" && !liveTarget.securityOnly ? try exemptionOf(liveTarget.repositoryId, fresh.repository.owner, fresh.issue.user) : "ExemptionUnknown" satisfies Exemption
   return try gateOf(session, fresh, observed, exemption, triage, confirm, true)
 }
 
@@ -164,8 +176,9 @@ function groundingReason(assessed: Assessed, context: ReviewContext) {
   if (!grounding.evidenceFound) return "no verbatim evidence from the item"
   if (grounding.policy !== "PolicyComplete") return "repository guidance missing or incomplete"
   if (verdict.rule_refs.length === 0) return "no cited rule"
+  const policyFiles = [...context.policy, ...context.vibestack.specFiles]
   const missing = verdict.rule_refs.find((ref) => {
-    const file = context.policy.find((each) => each.path === ref.source)
+    const file = policyFiles.find((each) => each.path === ref.source)
     return file === undefined || ref.quote.trim().length < 8 || !file.text.includes(ref.quote)
   })
   return `cited rule not found verbatim in ${missing?.source ?? verdict.rule_refs[0]?.source ?? "the guidance"}`
@@ -196,7 +209,7 @@ export function blockedReason(judged: Judged, gate: GateObservation, cited: bool
   if (!(evidence ? gate.activation.evidenceEnabled : gate.activation.enabled)) return "closure is disabled for Slopbot (pending production activation)"
   if (source.file === "FileInvalid") return "policy file problem: the repository file is not a valid Slopbot policy"
   if (!effectiveClosure(source)) return "maintainer has not enabled closure"
-  if (identity.kind !== "PullRequest" || source.authorRole !== "NonMaintainer" || !participationAuthority(gate.participation, identity)) return "author is not eligible for automatic closure"
+  if (identity.kind !== "PullRequest" || source.authorRole !== "NonMaintainer" || !authorEligibleToClose(gate, identity)) return "author is not eligible for automatic closure"
   if (!closeMode) return "objective closure awaits reviewed qualification"
   if (!evidence && !gate.activation.categoryQualified) return "closure is not qualified for this category"
   if (objective && !gate.activation.verifierQualified) return "objective closure awaits reviewed qualification"
@@ -280,18 +293,51 @@ export effect function closeRecheck(request: CloseRequest) {
   return (try freshGate(request.session, request.verdict, request.confirm?.verdict))?.observation
 }
 
-export effect function closeStillAllowed(request: CloseRequest) {
-  const { session } = request
-  if (session.target.securityOnly) return false
-  const gate = try freshGate(session, request.verdict, request.confirm?.verdict)
-  if (gate === undefined) return false
-  const observation = { ...gate.observation, seq: request.closure.gate.seq + 1 }
-  const reopened = (try recordedReopens(request.closure.identity)).length > 0
-  return !reopened && closureMayReview({ ...request.closure, gate: observation }) && closeGatesFor(observation, request.closure.identity, request.closure.triage, request.closure.confirm)
-}
-
 export function closeComment(request: CloseRequest, blockedClose: string) {
   return commentOf(request, "label", blockedClose)
+}
+
+effect function maybeRecordQualityShadow(finding: Finding, record: ClosureRecord, gate: GateRead, confirm: Assessed | undefined) {
+  const { session, triage } = finding
+  if (triage.verdict.category !== "low_quality" || initiallyUncertain(triage.assessed)) return confirm
+  const { source } = gate.observation
+  const identity = identityFor(session.target, session.context)
+  if (
+    identity.kind !== "PullRequest"
+    || source.installation !== "InstallationActive"
+    || source.scope !== "Active"
+    || source.item !== "ItemOpen"
+    || source.draft
+    || source.coverage !== "CoverageComplete"
+    || source.assignment !== "Unassigned"
+    || source.authorRole !== "NonMaintainer"
+    || !effectiveClosure(source)
+    || effectiveMode(source, "LowQuality") !== "ModeClose"
+    || !authorEligibleToClose({ ...gate.observation, seq: 1 }, identity)
+  ) return confirm
+  const nowMillis = try Clock.currentTimeMillis
+  if (citedReceipt(triage.verdict, gate.receipts, nowMillis) === undefined) return confirm
+  let second = confirm
+  if (second === undefined) {
+    const modelled = try confirmFinding(finding)
+    if (modelled.kind === "settled") return modelled.result
+    second = modelled.assessed
+  }
+  if (!confirms(triage.assessed, second.assessed)) return second
+  const cited = citedByBoth(triage.verdict, second.verdict, gate.receipts, nowMillis)
+  if (cited === undefined || (try disputed(record, identity))) return second
+  const { trust } = try ClosureActivation
+  try recordQualityShadow({
+    reviewKey: session.reviewKey,
+    repositoryId: session.target.repositoryId,
+    itemNodeId: session.context.issue.node_id,
+    revision: session.context.revision,
+    policyDigest: session.context.policyDigest,
+    profileSha256: cited.receipt.receiptProfile,
+    verifierKey: trust.verifierKey,
+    defectId: cited.defect.id,
+  })
+  return second
 }
 
 effect function deciding<E, R>(found: Finding, hooks: ClosureHooks<E, R>) {
@@ -315,6 +361,9 @@ effect function deciding<E, R>(found: Finding, hooks: ClosureHooks<E, R>) {
     if (typeof late === "string") return late === changedBeforeAction ? try abandoned(session, triage.verdict, late) : settled(late)
     confirm = late
   }
+  const shadowed = try maybeRecordQualityShadow(finding, record, gate, confirm)
+  if (typeof shadowed === "string") return settled(shadowed)
+  confirm = shadowed
   if (!canDecide(try closureState(record))) return try abandoned(session, triage.verdict, changedBeforeAction)
   const closure = try sendClosure(record, { type: "decide" })
   const judged: Judged = { session, verdict: triage.verdict, category: triage.verdict.category, triage, confirm, closure }
@@ -328,7 +377,7 @@ effect function deciding<E, R>(found: Finding, hooks: ClosureHooks<E, R>) {
   if (closure.outcome === "CloseCandidate") {
     const stopped = try labeledFirst(judged, record, null, hooks)
     if (stopped !== undefined) return stopped
-    return { kind: "close", request: { ...judged, confirm, penaltyEligible: session.routed.route === "MayCloseReview", dailyCap: session.context.config.dailyCloseCap } } satisfies ClosureDecision
+    return { kind: "close", request: { ...judged, confirm, penaltyEligible: penaltyEligibleFor(closure.gate, closure.identity), dailyCap: session.context.config.dailyCloseCap } } satisfies ClosureDecision
   }
   const cited = citedByBoth(triage.verdict, confirm?.verdict, gate.receipts, try Clock.currentTimeMillis) !== undefined
   return try labeled(judged, record, closure.gate, cited, hooks)

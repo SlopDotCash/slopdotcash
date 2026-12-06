@@ -7,19 +7,22 @@ const ci = "CI or GitHub settings";
 const dependencies = "a dependency manifest or lockfile";
 const payments = "contracts or payment code";
 const policy = "a skill, agent or policy file";
+const vibestack = "a Vibestack specification, proof or generated file";
 const manifest = "the Slop project manifest";
 const security = "SECURITY.md";
 const binary = "a binary file or a file without a text diff";
 const deleted = "a deleted file";
 const owner = "a path this project protects";
 
-const rootDirectories: ReadonlyMap<string, string> = new Map(
-  [".github", ".circleci", ".buildkite", ".woodpecker", ".gitlab", ".azure-pipelines"].map((name) => [name, ci] as const),
-);
+const rootDirectories: ReadonlyMap<string, string> = new Map([
+  ...[".github", ".circleci", ".buildkite", ".woodpecker", ".gitlab", ".azure-pipelines"].map((name) => [name, ci] as const),
+  ...["spec", "vibestack"].map((name) => [name, vibestack] as const),
+]);
 
 const anyDirectories: ReadonlyMap<string, string> = new Map([
   ...["contracts", "contract", "payments", "payment", "escrow", "billing", "wallet", "wallets"].map((name) => [name, payments] as const),
-  ...["skills", ".claude", ".cursor", ".windsurf"].map((name) => [name, policy] as const),
+  ...["skills", ".agents", ".claude", ".cursor", ".windsurf"].map((name) => [name, policy] as const),
+  ...["gen", ".spec-cache", ".studio"].map((name) => [name, vibestack] as const),
 ]);
 
 const fileNames: ReadonlyMap<string, string> = new Map([
@@ -42,6 +45,7 @@ const fileNames: ReadonlyMap<string, string> = new Map([
     "skill.md", "agents.md", "claude.md", "gemini.md", "contributing.md", "codeowners", "code_of_conduct.md",
     ".cursorrules", ".windsurfrules",
   ].map((name) => [name, policy] as const),
+  ...["spec.md", "vibestack.json", "lemmascript.json"].map((name) => [name, vibestack] as const),
   ["slop-project.json", manifest],
   ["slopbot.json", manifest],
   ["security.md", security],
@@ -53,6 +57,7 @@ const filePatterns: ReadonlyArray<readonly [RegExp, string]> = [
   [/\.(?:sol|vy|move|cairo)$/u, payments],
   [/^hardhat\.config\.[a-z]+$/u, payments],
   [/^(?:license|licence|copying)(?:\.[^/]*)?$/u, policy],
+  [/\.proof\.dfy$/u, vibestack],
 ];
 
 const binaryExtensions: ReadonlySet<string> = new Set([

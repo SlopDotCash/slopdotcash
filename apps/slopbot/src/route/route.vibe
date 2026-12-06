@@ -73,6 +73,8 @@ export interface ProviderKeys {
   readonly ORBIO_API_KEY?: string
   readonly SURPLUS_API_KEY?: string
   readonly SLOPBOT_ORBIO_FALLBACK?: string
+  readonly ORBIO_BASE_URL?: string
+  readonly SURPLUS_BASE_URL?: string
 }
 
 function chainFrom(first: Provider) {
@@ -110,9 +112,15 @@ export function stepOf(provider: Provider): Step {
 const noUsage: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
 
 export function routeProviders(keys: ProviderKeys) {
+  const orbioBaseUrl = keys.ORBIO_BASE_URL?.trim()
+  const surplusBaseUrl = keys.SURPLUS_BASE_URL?.trim()
   return providers({
-    ...(keys.ORBIO_API_KEY === undefined || keys.SLOPBOT_ORBIO_FALLBACK === "off" ? {} : { orbio: { apiKey: Redacted.make(keys.ORBIO_API_KEY) } }),
-    ...(keys.SURPLUS_API_KEY === undefined ? {} : { surplus: { apiKey: Redacted.make(keys.SURPLUS_API_KEY) } }),
+    ...(keys.ORBIO_API_KEY === undefined || keys.SLOPBOT_ORBIO_FALLBACK === "off"
+      ? {}
+      : { orbio: { apiKey: Redacted.make(keys.ORBIO_API_KEY), ...(orbioBaseUrl ? { baseUrl: orbioBaseUrl } : {}) } }),
+    ...(keys.SURPLUS_API_KEY === undefined
+      ? {}
+      : { surplus: { apiKey: Redacted.make(keys.SURPLUS_API_KEY), ...(surplusBaseUrl ? { baseUrl: surplusBaseUrl } : {}) } }),
     timeoutMs: 120_000,
     maxReplyBytes: 1024 * 1024,
   })

@@ -10,16 +10,19 @@ import { closeCandidate, closedItemNotices, reconcileClose } from "../closeAttem
 import { reopenedHook } from "../closeAttempt/reopen.vibe"
 import { changedBeforeAction, changedBeforeLabel, decideFinding } from "../closure/decide.vibe"
 import { closureEligibility } from "../closure/participation.vibe"
+import { processPointsDispute } from "../disputes/pointsTriage.vibe"
 import { valueDisputeHooks } from "../disputes/valueHooks.vibe"
 import { feeCheckWanted } from "../fee/dispatch.vibe"
 import { feeReviewJob, refreshSubmissionFee } from "../fee/refresh.vibe"
 import { recordHold } from "../holds/record.vibe"
 import { applyMaintainerHold } from "../holds/timeline.vibe"
-import { type Job, type ReviewJob, type SubmissionFeeJob, type ValueJob, feeJob, send } from "../jobs/job.vibe"
-import type { Handled } from "../jobs/retry.vibe"
+import { type Job, type PointsDisputeJob, type ReviewJob, type SubmissionFeeJob, type ValueJob, feeJob, send } from "../jobs/job.vibe"
+import { type Handled, ReviewBusy } from "../jobs/retry.vibe"
 import { queueReadyAfterReview, refreshReadyLabel } from "../ready/refresh.vibe"
 import { type ReviewHooks, type ReviewSettings, reviewItem } from "../review/run.vibe"
 import { consumeValueJob } from "../value/inference/consumer.vibe"
+import { pauseForRefusal, pausedRemainingSeconds } from "../value/requests/allowance.vibe"
+import { runDirectPushAssessment } from "../value/workUnits/directCommits.vibe"
 
 export service JobSettings {
   readonly review: ReviewSettings
@@ -68,7 +71,7 @@ effect function feeCheckAfterReview(review: ReviewJob) {
   }
 }
 
-type InstalledJob = Exclude<Job, ValueJob>
+type InstalledJob = Exclude<Job, ValueJob | PointsDisputeJob>
 
 effect function afterReview(job: InstalledJob) {
   if (job.kind !== "review" || job.itemKind !== "pull_request") return
@@ -95,19 +98,31 @@ effect function handled(job: InstalledJob) {
     case "appeal":
     case "human_reopen":
       return try recordHumanSignal(job, appeal, hooks)
+    case "direct_push":
+      return try runDirectPushAssessment(job)
   }
 }
 
 effect function installed(job: InstalledJob) {
+  const pausedSeconds = pausedRemainingSeconds(job.installationId) catch () => 0
+  if (pausedSeconds > 0) throw new ReviewBusy({ remainingSeconds: pausedSeconds })
   const app = try GitHubApp
   provide app.asInstallation(String(job.installationId)) {
-    return try handled(job)
+    return handled(job) catch effect (error) => {
+      pauseForRefusal(job.installationId, error) catch () => false
+      throw error
+    }
   }
 }
 
 export effect function dispatchJob(job: Job) {
   if (job.kind === "value") {
     try consumeValueJob(job)
+    const done: Handled = "Done"
+    return done
+  }
+  if (job.kind === "points_dispute") {
+    try processPointsDispute(job.appealKey)
     const done: Handled = "Done"
     return done
   }

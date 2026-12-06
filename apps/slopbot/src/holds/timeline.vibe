@@ -12,7 +12,7 @@ import type { MaintainerHoldJob } from "../jobs/job.vibe"
 import { addLabels, removeLabel, uncertainLabel } from "../publish/labels.vibe"
 import type { ScopedItem } from "../publish/scope.vibe"
 import type { ReviewSettings } from "../review/run.vibe"
-import { exemptionOf } from "../routing/facts.vibe"
+import { maintainerPermissionOf } from "../routing/facts.vibe"
 import { type Observed, observe as observeScope } from "../scope/facts.vibe"
 import { type HoldLoaded, type HoldScope, commitHold, loadHold, storedHold } from "./store.vibe"
 
@@ -96,11 +96,12 @@ export effect function maintainerActedSince(job: MaintainerHoldJob, owner: typeo
   for (const entry of entries) {
     const at = entry.submitted_at ?? entry.created_at
     const actor = entry.actor ?? entry.user
-    if (at === undefined || passiveEvents.has(entry.event ?? "") || millisOf(at) < start || actor == null || String(actor.id) === appUserId) continue
+    const atMillis = at === undefined ? Number.NaN : millisOf(at)
+    if (!Number.isFinite(atMillis) || passiveEvents.has(entry.event ?? "") || atMillis < start || actor == null || String(actor.id) === appUserId) continue
     actors.set(actor.id, actor)
   }
   for (const actor of actors.values()) {
-    const exemption = try exemptionOf(job.repositoryId, owner, actor)
+    const exemption = try maintainerPermissionOf(job.repositoryId, owner, actor)
     if (exemption === "ExemptionUnknown") return "TimelineUnknown" satisfies MaintainerTimeline
     if (exemption === "Exempt") return "MaintainerAction" satisfies MaintainerTimeline
   }

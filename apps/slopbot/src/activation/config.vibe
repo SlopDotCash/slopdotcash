@@ -8,6 +8,7 @@ import { signedIn } from "../sender.auth.vibe"
 export interface ActivationVars {
   readonly SLOPBOT_CLOSURE_ENABLED?: string
   readonly SLOPBOT_EVIDENCE_CLOSURE_ENABLED?: string
+  readonly SLOPBOT_CLOSURE_RELEASE?: string
   readonly SLOPBOT_RELEASE?: string
   readonly SLOPBOT_QUALITY_VERIFIER_KEY?: string
   readonly SLOPBOT_QUALITY_PROFILE_SHA256?: string
@@ -44,11 +45,26 @@ schema ReleaseVar {
 
 export const reviewedRecords: ReviewedRecords = { decisions: [], qualifications: [], verifiers: [] }
 
+const embeddedEvidenceRelease: ReleaseEvidence = {
+  sequence: 1,
+  branch: "MainBranch",
+  workflow: "ProductionRelease",
+  reviewedPullRequest: 3063,
+  sourceSha: "bf73d46fa",
+  closureEnabled: false,
+  evidenceClosureEnabled: true,
+}
+
 export effect function releaseOf(vars: ActivationVars) {
-  const text = vars.SLOPBOT_RELEASE
-  if (text === undefined || text.trim() === "") return undefined
-  const release = try jsonVar("SLOPBOT_RELEASE", text, ReleaseVar)
-  if (!Number.isSafeInteger(release.sequence) || !Number.isSafeInteger(release.reviewedPullRequest)) throw new ConfigInvalid({ name: "SLOPBOT_RELEASE", issue: "sequence and reviewedPullRequest must be whole numbers" })
+  const explicit = vars.SLOPBOT_CLOSURE_RELEASE?.trim() ?? ""
+  const legacy = vars.SLOPBOT_RELEASE?.trim() ?? ""
+  const evidenceEnabled = vars.SLOPBOT_EVIDENCE_CLOSURE_ENABLED === "true"
+  const useExplicit = explicit !== ""
+  const varName = useExplicit ? "SLOPBOT_CLOSURE_RELEASE" : "SLOPBOT_RELEASE"
+  const text = useExplicit ? explicit : legacy
+  if (!useExplicit && (text === "" || text === "enabled")) return evidenceEnabled ? embeddedEvidenceRelease : undefined
+  const release = try jsonVar(varName, text, ReleaseVar)
+  if (!Number.isSafeInteger(release.sequence) || !Number.isSafeInteger(release.reviewedPullRequest)) throw new ConfigInvalid({ name: varName, issue: "sequence and reviewedPullRequest must be whole numbers" })
   return {
     sequence: release.sequence,
     branch: release.branch === "main" ? "MainBranch" : "OtherBranch",
@@ -56,7 +72,7 @@ export effect function releaseOf(vars: ActivationVars) {
     reviewedPullRequest: release.reviewedPullRequest,
     sourceSha: release.sourceSha,
     closureEnabled: vars.SLOPBOT_CLOSURE_ENABLED === "true",
-    evidenceClosureEnabled: vars.SLOPBOT_EVIDENCE_CLOSURE_ENABLED === "true",
+    evidenceClosureEnabled: evidenceEnabled,
   } satisfies ReleaseEvidence
 }
 
