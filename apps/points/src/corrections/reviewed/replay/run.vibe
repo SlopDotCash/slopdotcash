@@ -4,7 +4,7 @@ import type { RepositoryRegistry } from "../../../client/snapshot/schema.vibe"
 import type { HistoricalPin, HistoricalProject } from "../../../client/snapshot/validate.vibe"
 import { parsedJson } from "@repo/platform/git/bytes"
 import { nativeProofReader } from "../../../collect/implementation/native.vibe"
-import { type HistoricalRequest, collectHistorical } from "../../../collect/run/historical.vibe"
+import { type HistoricalCollectionPhase, type HistoricalRequest, collectHistorical } from "../../../collect/run/historical.vibe"
 import { actionsToken } from "../../../ingestion/token.vibe"
 import { repositoriesOf } from "../../../journal/build.vibe"
 import { PointsJournal } from "../../../kernels/records/records.schema.ts"
@@ -18,7 +18,7 @@ import type { AssessmentAudit } from "../../../../gen/points__assessmentAudit.ts
 import { advanceAudit } from "../audit/cut.vibe"
 import { historicalClosedContextBindings, historicalEmptyLegacyClosureBindings } from "./bindings.vibe"
 import { historicalAssessmentTransport } from "./history.vibe"
-import { mergedHistoricalReplaySnapshot } from "./merged.vibe"
+import { type HistoricalClosedOutcomeRefused, mergedHistoricalReplaySnapshot } from "./merged.vibe"
 import type { ReplaySummary } from "./receipt.vibe"
 import { verifyOrdinaryArchive } from "./archiveProducer.vibe"
 import { archiveOrdinarySummary, isArchivedOrdinarySummary, matchesArchivedOrdinaryProof } from "./archivedOrdinary.ts"
@@ -27,7 +27,9 @@ import { phased, reviewedServices } from "./services.vibe"
 import { type ReplayContext, projectHistoricalValueChanges, verifyHistoricalClosedReviews, verifyHistoricalValueReplay } from "./value.vibe"
 
 export type ReplayPhase = "trusted invocation" | AuditPhase | "historical replay input verification" | "historical value collection"
+  | HistoricalCollectionPhase
   | "historical snapshot reconstruction" | "historical closed-review verification" | "historical value projection"
+  | `historical snapshot reconstruction (${HistoricalClosedOutcomeRefused["reason"]})`
   | "historical replay qualification" | "ordinary archive proof" | "private replay review staging"
 
 export type HistoryTransport = Layer.Layer<HttpClient.HttpClient, ReviewedRefused, HttpClient.HttpClient>
@@ -76,9 +78,9 @@ function packetOf(audited: AuditedScope, valueSnapshot: unknown, valueKeys: Read
   }
 }
 
-effect function historicalCollection<E, R>(inputs: Layer.Layer<ValueInputs, E, R>, request: HistoricalRequest) {
+effect function historicalCollection<E, R>(inputs: Layer.Layer<ValueInputs, E, R>, request: HistoricalRequest, setPhase: (phase: HistoricalCollectionPhase) => void) {
   provide inputs {
-    return try collectHistorical(request)
+    return try collectHistorical(request, setPhase)
   }
 }
 
@@ -110,9 +112,9 @@ effect function replayed<E, R>(audited: AuditedScope, registryPath: string, valu
     closedContexts: approved,
     implementation: { proofs, memo: undefined },
     evidenceToken: try actionsToken(),
-  })
+  }, setPhase)
   setPhase("historical snapshot reconstruction")
-  const snapshot = try mergedHistoricalReplaySnapshot({
+  const snapshot = mergedHistoricalReplaySnapshot({
     collection: collected.collection,
     pin: context.pin,
     project,
@@ -121,7 +123,10 @@ effect function replayed<E, R>(audited: AuditedScope, registryPath: string, valu
     approved,
     emptyLegacyClosures: historicalEmptyLegacyClosureBindings(receipt),
     history: collected.collection.implementation?.history,
-  })
+  }) catch effect (error) => {
+    if (error._tag === "HistoricalClosedOutcomeRefused") setPhase(`historical snapshot reconstruction (${error.reason})`)
+    throw error
+  }
   const raw: unknown = parsedJson(JSON.stringify(snapshot))?.value
   setPhase("historical closed-review verification")
   const closedReviews = try verifyHistoricalClosedReviews(snapshot, receipt, audited.catalog)

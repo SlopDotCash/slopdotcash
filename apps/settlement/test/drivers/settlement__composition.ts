@@ -14,7 +14,7 @@ import type { Binding, Dispatch, DispatchRequest, Receipt, Target } from "../../
 import type { Vault } from "../../gen/settlement__vault.ts";
 import type { Bytes32, EvmAddress } from "../../src/chain/evm/abi.ts";
 import { fromAmount, toAmount } from "../../src/kernels/amounts.ts";
-import { bountyFeeBase, bountyResearcherBase, ordinaryFeeBase, ordinaryNetBase, privateSplitPossible } from "../../src/kernels/fees.ts";
+import { bountyFeeBase, bountyResearcherBase, ordinaryFeeBase, ordinaryNetBase, privateSplitPossibleBase } from "../../src/kernels/fees.ts";
 import { type Leased, acquire, ambiguous, capture, prepare, recordSuccess, releaseAuthorized } from "../../src/payments/dispatch.vibe";
 import { indexPaymentEvent, obligationState } from "../../src/payments/ledger.vibe";
 import { ownToken } from "../../src/payments/obligation.vibe";
@@ -247,7 +247,7 @@ async function dispatched(event: Event): Promise<Outcome> {
     const gross = fromAmount(event.gross);
     if (gross <= 0n || !validTarget(event.target) || event.target.vault !== "vault" || event.target.asset !== "asset") return "refused";
     const ordinaryMatch = event.purpose === "Ordinary" && event.rail === "OrdinaryVault";
-    const bountyMatch = event.purpose === "PrivateStandard" && event.rail === "StandardBountyVault" && privateSplitPossible(gross);
+    const bountyMatch = event.purpose === "PrivateStandard" && event.rail === "StandardBountyVault" && privateSplitPossibleBase(gross);
     if (!ordinaryMatch && !bountyMatch) return "refused";
     world.configured = true;
     world.purpose = event.purpose;

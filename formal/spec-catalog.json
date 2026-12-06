@@ -2805,7 +2805,7 @@
     },
     {
       "path": "spec/backend/projects.md",
-      "sha256": "64af23e24c08be192da03700de0aec47a79dacb4bb6c2c3531d7c0d4b4db4bcb",
+      "sha256": "c5f9c1b4b9e7772aa24850662f7d151b8915519455e4d8badaab0c24a77764d7",
       "module": "backend__projects",
       "stories": [
         {
@@ -2814,11 +2814,11 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority",
-          "line": 256
+          "line": 323
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval",
-          "line": 712
+          "line": 812
         }
       ],
       "rules": [
@@ -2893,8 +2893,22 @@
           ]
         },
         {
-          "heading": "Story: Create or publish a project without routine approval / An applicant cancels a pending application or update without GitHub access",
+          "heading": "Story: Create or publish a project without routine approval / An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts",
           "line": 203,
+          "definitions": [
+            "PrizeTerms",
+            "maxPledgeBasisPoints",
+            "pledgeWithinLimits",
+            "prizeOpens",
+            "lawPrizeOpensBeforeItsStartWithItsFoundersPledge",
+            "prize1",
+            "prizeValues",
+            "nowValues"
+          ]
+        },
+        {
+          "heading": "Story: Create or publish a project without routine approval / An applicant cancels a pending application or update without GitHub access",
+          "line": 253,
           "definitions": [
             "canCancelApplication",
             "cancelApplication",
@@ -2906,7 +2920,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / The setup check activates a paused project that passes every check",
-          "line": 224,
+          "line": 274,
           "definitions": [
             "InstallationRead",
             "SetupCheck",
@@ -2918,8 +2932,16 @@
           ]
         },
         {
+          "heading": "Story: Create or publish a project without routine approval / A revision's reward records the named fee rate of its rail",
+          "line": 306,
+          "definitions": [
+            "FeeRail",
+            "railFeeBasisPoints"
+          ]
+        },
+        {
           "heading": "Story: Maintain a live project with current GitHub authority / Owner revisions publish at once against the expected revision",
-          "line": 258,
+          "line": 325,
           "definitions": [
             "Clearance",
             "ConsentChoice",
@@ -2947,7 +2969,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment",
-          "line": 393,
+          "line": 460,
           "definitions": [
             "HonorField",
             "RewardPromise",
@@ -2961,7 +2983,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / The maintainer share is an owner setting whose history only the server writes",
-          "line": 427,
+          "line": 494,
           "definitions": [
             "ShareEntry",
             "maxShareBasisPoints",
@@ -2979,8 +3001,21 @@
           ]
         },
         {
+          "heading": "Story: Maintain a live project with current GitHub authority / An external prize keeps its event window and founder, and its pledge only rises once the event starts",
+          "line": 554,
+          "definitions": [
+            "prizeRevisionAccepted",
+            "ownerPledgeChange",
+            "lawPledgeNeverLoweredOnceStarted",
+            "lawRaisingAPledgeIsAccepted",
+            "lawOnlyTheFounderChangesThePledge",
+            "priorPrizeValues",
+            "nextPrizeValues"
+          ]
+        },
+        {
           "heading": "Story: Maintain a live project with current GitHub authority / Appending a repository pauses the project and its work counts from next month",
-          "line": 487,
+          "line": 587,
           "definitions": [
             "appendable",
             "facts2",
@@ -2995,7 +3030,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Automatic-closure consent changes only by an owner revision or an administrator exception",
-          "line": 524,
+          "line": 624,
           "definitions": [
             "lawConsentOnlySaveRecordsConsentChange",
             "stepConsentChangesOnlyByOwnerOrAdministratorRevision"
@@ -3003,7 +3038,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A current maintainer removes a project and a lost reply can be retried",
-          "line": 548,
+          "line": 648,
           "definitions": [
             "Removal",
             "canRemove",
@@ -3017,7 +3052,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A finalized owner vault registration appends one revision for the current maintainer",
-          "line": 590,
+          "line": 690,
           "definitions": [
             "VaultPurpose",
             "VaultRegistration",
@@ -3034,7 +3069,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A current repository administrator moves the integration branch with a committed declaration",
-          "line": 647,
+          "line": 747,
           "definitions": [
             "BranchChange",
             "canMoveBranch",
@@ -3049,7 +3084,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Administrators hold, delist, change the steward or place a project",
-          "line": 714,
+          "line": 814,
           "definitions": [
             "Exception",
             "exceptionAppendsValid",
@@ -3068,7 +3103,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / A restriction retires the listing and reinstatement restores only a paused Community listing",
-          "line": 838,
+          "line": 938,
           "definitions": [
             "retirableForRestriction",
             "withRestrictionRetirement",
@@ -3081,7 +3116,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Funding is a fact of the current revision and the clock only advances",
-          "line": 867,
+          "line": 967,
           "definitions": [
             "canAdvanceMonth",
             "advanceMonth",
@@ -3092,7 +3127,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Reachable registry outcomes",
-          "line": 893,
+          "line": 993,
           "definitions": [
             "listed",
             "sometimesCreatedPaused",
@@ -3133,7 +3168,8 @@
         }
       ],
       "imports": [
-        "backend__closureConsent"
+        "backend__closureConsent",
+        "settlement__money"
       ],
       "references": [
         {
@@ -3149,60 +3185,68 @@
           "line": 18
         },
         {
-          "target": "../security/reportDeposit.md",
-          "line": 265
+          "target": "../frontend/projections.md",
+          "line": 235
         },
         {
-          "target": "./readyLabelSettings.md",
-          "line": 268
-        },
-        {
-          "target": "./intakeCap.md",
-          "line": 269
-        },
-        {
-          "target": "./submissionFeeSettings.md",
-          "line": 269
-        },
-        {
-          "target": "../points/seasons.md",
-          "line": 270
-        },
-        {
-          "target": "./closureConsent.md",
-          "line": 275
-        },
-        {
-          "target": "../frontend/projectLinks.md",
-          "line": 281
-        },
-        {
-          "target": "./closureConsent.md",
-          "line": 283
-        },
-        {
-          "target": "./projectComposition.md",
+          "target": "../settlement/money.md",
           "line": 311
         },
         {
+          "target": "../security/reportDeposit.md",
+          "line": 332
+        },
+        {
+          "target": "./readyLabelSettings.md",
+          "line": 335
+        },
+        {
+          "target": "./intakeCap.md",
+          "line": 336
+        },
+        {
+          "target": "./submissionFeeSettings.md",
+          "line": 336
+        },
+        {
+          "target": "../points/seasons.md",
+          "line": 337
+        },
+        {
+          "target": "./closureConsent.md",
+          "line": 342
+        },
+        {
+          "target": "../frontend/projectLinks.md",
+          "line": 348
+        },
+        {
+          "target": "./closureConsent.md",
+          "line": 350
+        },
+        {
+          "target": "./projectComposition.md",
+          "line": 378
+        },
+        {
           "target": "../frontend/views.md",
-          "line": 451
+          "line": 518
         },
         {
           "target": "../settlement/maintainerShare.md",
-          "line": 454
+          "line": 521
         },
         {
           "target": "./projectComposition.md",
-          "line": 558
+          "line": 658
         },
         {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 612
+          "line": 712
         },
         {
           "target": "./projectComposition.md",
-          "line": 657
+          "line": 757
         }
       ]
     },
@@ -13512,7 +13556,7 @@
     },
     {
       "path": "spec/frontend/projections.md",
-      "sha256": "c29b6dcd05ac840847c0a3226ea33c1b6cc7dc76ccd48d9033be5820cdd1bb1b",
+      "sha256": "2dcf018301f08425d4064042b083e84a02971c1cbef88be6d484919ea5340bea",
       "module": "frontend__projections",
       "stories": [
         {
@@ -13529,19 +13573,19 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it",
-          "line": 255
+          "line": 297
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness",
-          "line": 450
+          "line": 492
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded",
-          "line": 513
+          "line": 555
         },
         {
           "heading": "Story: See my contributor allocation on Payouts",
-          "line": 625
+          "line": 667
         }
       ],
       "rules": [
@@ -13654,8 +13698,29 @@
           ]
         },
         {
+          "heading": "Story: Read Points standings with equal ranks for equal totals / An external prize's standing freezes at its deadline and gives its founder nothing",
+          "line": 255,
+          "definitions": [
+            "PrizeEntry",
+            "PrizeLimits",
+            "prizeParts",
+            "countsForPrize",
+            "earnsFromPrize",
+            "prizePoints",
+            "pledgedPoolParts",
+            "lawLateWorkLeavesThePrizeStanding",
+            "lawFounderHasNoPrizeStanding",
+            "lawPledgedPoolNeverExceedsThePrize",
+            "limitsValues",
+            "contributorValues",
+            "lateValues",
+            "prizeEntriesValues",
+            "pledgeValues"
+          ]
+        },
+        {
           "heading": "Story: Show a monthly amount only while the vault holds it / Pool funding is Funded, Withdrawn or points only",
-          "line": 257,
+          "line": 299,
           "definitions": [
             "PoolRead",
             "PoolDisplay",
@@ -13676,7 +13741,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / An owner's honor-system promise shows this month's amount as promised, never as vault-backed",
-          "line": 331,
+          "line": 373,
           "definitions": [
             "PromiseWarning",
             "PromiseFacts",
@@ -13692,7 +13757,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted",
-          "line": 377,
+          "line": 419,
           "definitions": [
             "FundingTag",
             "listedAmount",
@@ -13708,7 +13773,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Slop's pages refuse a withdrawal below the promised amount",
-          "line": 417,
+          "line": 459,
           "definitions": [
             "withdrawalAllowedOnSlopPages",
             "lawWithdrawalKeepsPromise",
@@ -13721,7 +13786,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The cycle page lists public cuts with distinct loading, error, empty and list states",
-          "line": 452,
+          "line": 494,
           "definitions": [
             "CutListView",
             "noCutsText",
@@ -13733,7 +13798,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The merge line stays hidden until a repository is read, and a failed read shows its date",
-          "line": 478,
+          "line": 520,
           "definitions": [
             "MergeRow",
             "MergeLine",
@@ -13750,7 +13815,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / The public page offers only a deposit, after the no-refund disclosure",
-          "line": 519,
+          "line": 561,
           "definitions": [
             "SavedFunding",
             "PublicFunding",
@@ -13767,7 +13832,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / Free funds show how many whole months of the current amount they cover",
-          "line": 552,
+          "line": 594,
           "definitions": [
             "FreeRead",
             "Coverage",
@@ -13784,7 +13849,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / \"Funded by\" lists finalized deposits, naming a depositor only by a single public account",
-          "line": 589,
+          "line": 631,
           "definitions": [
             "FundersView",
             "noFundersText",
@@ -13796,7 +13861,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / Payouts shows only the signed-in account's allocation row, and a failed read is unavailable, never absent",
-          "line": 631,
+          "line": 673,
           "definitions": [
             "AllocationRecipient",
             "AllocationFile",
@@ -13819,7 +13884,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / The row is Sent with a transfer, Unclaimed after the final batch, Scheduled with a timely wallet, and otherwise Awaiting wallet until the deadline and Unclaimed from it",
-          "line": 690,
+          "line": 732,
           "definitions": [
             "timelyAllocationWallet",
             "allocationDisplay",
@@ -13867,52 +13932,56 @@
           "line": 210
         },
         {
+          "target": "../backend/projects.md",
+          "line": 258
+        },
+        {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 280
+          "line": 322
         },
         {
           "target": "./vaultLocks.md",
-          "line": 286
+          "line": 328
         },
         {
           "target": "./presentation.md",
-          "line": 337
+          "line": 379
         },
         {
           "target": "./poolListing.md",
-          "line": 347
+          "line": 389
         },
         {
           "target": "./vaultLocks.md",
-          "line": 426
+          "line": 468
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 454
+          "line": 496
         },
         {
           "target": "./requests.md",
-          "line": 457
+          "line": 499
         },
         {
           "target": "../backend/mergeActivity.md",
-          "line": 481
+          "line": 523
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 591
+          "line": 633
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 599
+          "line": 641
         },
         {
           "target": "../settlement/contributorAllocation.md",
-          "line": 643
+          "line": 685
         },
         {
           "target": "../ui/status.md",
-          "line": 700
+          "line": 742
         }
       ]
     },
@@ -14427,7 +14496,7 @@
     },
     {
       "path": "spec/frontend/referralSettings.md",
-      "sha256": "a69600ecf4c0d7e5fb4d696232bc4fc6c8bccca3b5de3c73bdbcf5408899049c",
+      "sha256": "efaac8554806980fb0e396c2b5c25cd06b4f96b6ccc2fc6854514e55773b5709",
       "module": "frontend__referralSettings",
       "stories": [
         {
@@ -14500,7 +14569,7 @@
         },
         {
           "target": "../settlement/referrals.md",
-          "line": 88
+          "line": 89
         }
       ]
     },
@@ -22634,7 +22703,7 @@
     },
     {
       "path": "spec/points/reviewedHistory.md",
-      "sha256": "23ec0a3d39fc57b093de66617c3cbb55f6dca14419ebf7dc7bcfbbb9765ac0c8",
+      "sha256": "ea5f888701cc7f02a3827ee251796a676dd27600171ac753f48b00a8ba9fa504",
       "module": "points__reviewedHistory",
       "stories": [
         {
@@ -22707,7 +22776,7 @@
         },
         {
           "heading": "Story: Apply a reviewed historical packet only as the owner reviewed it / A duplicate retirement zeroes only an October pool whose every claim an earlier accepted source already covers",
-          "line": 204,
+          "line": 218,
           "definitions": [
             "AcceptedPromotion",
             "promotionKeepsContent",
@@ -22797,7 +22866,7 @@
         },
         {
           "heading": "Story: Apply a reviewed historical packet only as the owner reviewed it / A historical replay scores only the pinned project's one repository",
-          "line": 559,
+          "line": 573,
           "definitions": [
             "HistoricalScope",
             "HistoricalInput",
@@ -22838,7 +22907,7 @@
         },
         {
           "target": "./authorship.md",
-          "line": 571
+          "line": 585
         }
       ]
     },
@@ -30007,7 +30076,7 @@
     },
     {
       "path": "spec/settlement/money.md",
-      "sha256": "02a0598059dbe2d06aea630063c9f6819c089fdd3c68808b49c2d927b291e87e",
+      "sha256": "d4ddbe8f043fed891607a2528105a1ab3893543b62c967b3634dd3d9473edf1a",
       "module": "settlement__money",
       "stories": [
         {
@@ -30016,11 +30085,11 @@
         },
         {
           "heading": "Story: Admit the exact supported token behavior",
-          "line": 180
+          "line": 206
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values",
-          "line": 202
+          "line": 228
         }
       ],
       "rules": [
@@ -30103,8 +30172,21 @@
           ]
         },
         {
-          "heading": "Story: Preserve every base unit / Ordinary fees round upward and private splits require exact division",
+          "heading": "Story: Preserve every base unit / The ordinary payout fee rate is one named number of basis points that every fee reads",
           "line": 153,
+          "definitions": [
+            "basisPointsScale",
+            "payoutFeeBasisPoints",
+            "withdrawalFeeBasisPoints",
+            "unvaultedPoolFeeBasisPoints",
+            "externalPrizeFeeBasisPoints",
+            "ordinaryFeeDivisor",
+            "lawOrdinaryFeeIsThePayoutRate"
+          ]
+        },
+        {
+          "heading": "Story: Preserve every base unit / Ordinary fees round upward and private splits require exact division",
+          "line": 179,
           "definitions": [
             "ordinaryFee",
             "ordinaryNet",
@@ -30116,7 +30198,7 @@
         },
         {
           "heading": "Story: Preserve every base unit / Contract amounts stay inside the unsigned integer range of their network",
-          "line": 166,
+          "line": 192,
           "definitions": [
             "maxU64",
             "maxU128",
@@ -30126,7 +30208,7 @@
         },
         {
           "heading": "Story: Admit the exact supported token behavior / Token-2022 admission permits only immutable metadata and immutable token ownership",
-          "line": 182,
+          "line": 208,
           "definitions": [
             "AssetKind",
             "token2022Admissible",
@@ -30135,7 +30217,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Multiplication accumulates shifted limb products without converting the amount to a number",
-          "line": 204,
+          "line": 230,
           "definitions": [
             "multiplySmall",
             "multiplyAmounts",
@@ -30145,7 +30227,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Full-width products preserve value, distributivity, and exact cancellation",
-          "line": 225,
+          "line": 251,
           "definitions": [
             "lawMultiplyCongruence",
             "lawMultiplyCommutative",
@@ -30157,7 +30239,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Long division chooses each quotient limb by ten fixed binary decisions",
-          "line": 249,
+          "line": 275,
           "definitions": [
             "quotientBits",
             "quotientCandidate",
@@ -30172,7 +30254,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Full-width ordinary and private fee calculations conserve every base unit",
-          "line": 280,
+          "line": 306,
           "definitions": [
             "ordinaryFeeAmount",
             "ordinaryNetAmount",
@@ -30185,7 +30267,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / The legacy floor fee is exactly one base unit below the ordinary fee when 50 does not divide the gross, and equal to it otherwise",
-          "line": 296,
+          "line": 322,
           "definitions": [
             "legacyFloorFeeAmount",
             "ordinaryFeeEvidenceMatches",
@@ -30194,7 +30276,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Multiplication, division and derived fees preserve valid limb representations",
-          "line": 326,
+          "line": 352,
           "definitions": [
             "lawMultiplySmallValid",
             "lawMultiplyValid",
@@ -30205,7 +30287,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 345,
+          "line": 371,
           "definitions": [
             "assetValues",
             "decimalsValues",
@@ -30227,11 +30309,11 @@
       "references": [
         {
           "target": "../contracts/evmEscrow.md",
-          "line": 302
+          "line": 328
         },
         {
           "target": "./payment.md",
-          "line": 310
+          "line": 336
         }
       ]
     },

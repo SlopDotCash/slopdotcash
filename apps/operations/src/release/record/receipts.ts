@@ -1,4 +1,5 @@
-// spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"; spec/frontend/recordPages.md, "A member's row shows their name only when they chose to be named, and every other row is unnamed and still counted"
+// spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"; spec/frontend/recordPages.md, "A member's row shows their name only when they chose to be named, and every other row is unnamed and still counted"; spec/settlement/money.md, "The ordinary payout fee rate is one named number of basis points that every fee reads"
+import { basisPointsScale, payoutFeeBasisPoints } from "../../../gen/settlement__money.ts";
 import type { JsonFetcher } from "./agg.ts";
 
 export const PAY_API = "https://slop.cash/api/v1/payments";
@@ -8,7 +9,6 @@ export const RECEIPTS_PAGE = "https://slop.cash/receipts";
 export const TEAM_IDS = ["18633264", "202660855"] as const;
 export const SETTLE_MS = 30 * 60 * 1000;
 export const MAX_PAGES = 50;
-export const FEE_BPS = 200n;
 
 export type RpcCaller = (url: string, method: string, params: ReadonlyArray<unknown>) => Promise<unknown>;
 
@@ -94,8 +94,9 @@ export function amount(minorUnits: bigint | number | string, decimals: number): 
 }
 
 export function feeOn(net: bigint | number | string): bigint {
-  const n = BigInt(net);
-  return (n * FEE_BPS + (10000n - FEE_BPS) - 1n) / (10000n - FEE_BPS);
+  const rate = BigInt(payoutFeeBasisPoints);
+  const kept = BigInt(basisPointsScale) - rate;
+  return (BigInt(net) * rate + kept - 1n) / kept;
 }
 
 export interface VaultPayment {

@@ -1,4 +1,4 @@
-// spec/settlement/money.md, "Full-width ordinary and private fee calculations conserve every base unit"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"
+// spec/settlement/money.md, "The ordinary payout fee rate is one named number of basis points that every fee reads"; spec/settlement/money.md, "Full-width ordinary and private fee calculations conserve every base unit"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"
 import { Arbitrary, Schema } from "effect";
 import { contract } from "vibestack/testing";
 import { ordinaryFeeAmount, ordinaryNetAmount, privateFeeAmount, privateResearcherAmount } from "../../gen/settlement__money.ts";
@@ -17,6 +17,14 @@ export const ordinaryFeeMatchesTheFullWidthRule = contract({
     && fee === fromAmount(ordinaryFeeAmount(toAmount(value)))
     && net === fromAmount(ordinaryNetAmount(toAmount(value)))
     && (value === 0n || payoutAmountsAccepted(value, fee, net, false, MAX_BASE_UNITS)),
+});
+
+const deployedEscrowFee = (value: bigint) => (value + 49n) / 50n;
+
+export const ordinaryFeeMatchesTheDeployedEscrow = contract({
+  input: gross,
+  run: ordinaryFeeBase,
+  invariant: (value, fee) => fee === deployedEscrowFee(value),
 });
 
 const divisibleByFour = Arbitrary.schema(Schema.BigInt.check(Schema.isBetweenBigInt({ minimum: 1n, maximum: MAX_BASE_UNITS / 4n })))
