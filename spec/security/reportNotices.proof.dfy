@@ -7,8 +7,6 @@ lemma RNNoticeCodeMod(notice: ReportNotice, id: int)
   var c := noticeCode(notice);
   assert c == 1 || c == 2 || c == 3;
   assert k == 10 * id + c && k >= 0;
-  assert MathAbs(k) == k && MathAbs(10) == 10;
-  assert JSFloorDiv(k, 10) == id;
   assert quotient_security__reportNotices(k, 10) == id;
   assert remainder_security__reportNotices(k, 10) == c;
 }
