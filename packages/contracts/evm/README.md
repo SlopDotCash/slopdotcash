@@ -740,3 +740,78 @@ refusals of other chains and of missing or shared roles, and the pinned
 mainnet address and runtime code hash. The AI-assisted internal review is the
 [source repository's](../../../docs/submission-deposits-ai-review-2026-11-18.md);
 it is not an audit.
+
+## Prize vaults
+
+`src/PrizeVault.sol` holds sponsor-funded prize pots: one `PrizeVault` per
+prize, created by a `PrizeFactory`. Neither contract has a proxy, an
+initializer or an upgrade path, so nobody, Slop included, can change a
+vault's rules once it exists; a fix ships as a new factory for new prizes.
+The vault keeps `ProjectEscrow`'s binding, payment and fee functions under the
+same names (`bindDestination`, `cancelBinding`, `payableBinding`, `pay`,
+`withdrawUnused`, `claimFees`) and the same 2% fee, `EscrowMath.payoutFee`,
+charged once on each award and once on each withdrawal. Its EIP-712 domain is
+`SlopPrizeVault`, version `1`, the chain id and the vault's address.
+
+- The factory is deployed with a registrar, an identity authority and a fee
+  recipient, three different addresses, and a binding delay of at most 14
+  days. The fee recipient and the binding delay are immutable and copied into
+  every vault, so a vault's fees can never be redirected. The registrar
+  allows or disallows tokens for new prizes (an existing vault keeps its
+  token) and proposes a new identity authority, which anyone can make
+  effective 7 days later; the registrar can withdraw a pending proposal.
+- `createPrize(prizeId, token, windowStart, windowEnd, payoutDeadline, rule,
+  statedAmount)` makes the caller the vault's owner (the sponsor). The token
+  must be allowed, the window must end after it starts, the stated amount
+  must be positive, and the payout deadline must fall 14 to 90 days after the
+  window ends. A prize id is used once. The rule is `Split` (divided among
+  accepted work by an attested split) or `SponsorPicks` (winners named by the
+  sponsor and co-signed by the identity authority).
+- Anyone deposits an ERC-20 amount until the window ends, with an exact
+  balance check, so fee-on-transfer tokens are refused. A depositor gets no
+  refund right. Tokens sent without `deposit` are not credited.
+- **Lock.** The owner cannot withdraw before the payout deadline, cannot cancel
+  a binding before it, and nobody can commit an award before the window ends.
+  After the payout deadline the owner withdraws free funds less 2%, unless a
+  split is pending (proposed, not objected, not committed). From the window
+  end plus 90 days (`BACKSTOP`) the owner may withdraw free funds whatever is
+  pending, and no split can be proposed.
+- **Split.** After the window ends, anyone submits the identity authority's
+  signature over a Merkle root of up to 200 awards, their total and count, and
+  a round number. The total must fit the free balance. It becomes committable
+  72 hours later (`SPLIT_REVIEW`); anyone then commits it by presenting the
+  exact list. During those 72 hours the owner may object once per vault
+  (`SplitObjectionRecorded`); an objected round never commits
+  (`SplitObjected`), and a new round may be proposed.
+- **Picks.** On a `SponsorPicks` vault the owner commits batches of up to 200
+  awards, each batch signed by the identity authority with its consecutive
+  batch number, after the window ends and before the payout deadline.
+- **Payment.** The identity authority binds a destination that co-signed the
+  exact binding; anyone pays a committed award to its actor's latest
+  uncancelled binding once the binding delay has passed. An award still
+  unpaid 365 days after its commit (`UNCLAIMED_AFTER`) can be returned to
+  free funds by the owner (`reclaimAward`); it is then never payable.
+- `claimFees` sends accrued fees to the factory's fee recipient and is the
+  only call that depends on it.
+
+`script/DeployPrizeFactory.s.sol` deploys a factory on Base (chain id 8453),
+allowing only USDC `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`, or on
+Robinhood Chain (chain id 4663), allowing only USDG
+`0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168`, and refuses every other chain.
+It reads `PRIZE_REGISTRAR`, `PRIZE_IDENTITY_AUTHORITY`, `PRIZE_FEE_RECIPIENT`
+and the optional `PRIZE_BINDING_DELAY` (seconds, default 0, at most 14 days),
+refuses the escrow factory's fee recipient
+`0x8f77C37D8650776bFe73c9b12B15209eE15D9b86` and missing or shared keys, and
+reads every value back after deploying. It moves no tokens.
+
+`test/PrizeVault.t.sol`, `test/PrizeBinding.t.sol`, `test/PrizeSplit.t.sol`,
+`test/PrizePicks.t.sol` and `test/PrizeLock.t.sol` cover each path and its
+refusals; `test/PrizeInvariant.t.sol` runs random sponsor, depositor,
+authority and passer-by sequences and checks that the vault holds exactly
+what it owes. `test/PrizeFactoryDeploy.t.sol` covers the deployment script
+and, with `BASE_RPC_URL` and `ROBINHOOD_RPC_URL` set, runs a whole prize on a
+fork of each chain with the real stablecoin (create, deposit, split, bind,
+pay, withdraw the rest, claim fees); without them those two tests are
+skipped. [The prize vault specification](../../../spec/contracts/evmPrize.md)
+states the rules as laws. [The deployment record](../DEPLOY-MAINNET.md#prize-factory)
+is filled in when a factory is deployed.
