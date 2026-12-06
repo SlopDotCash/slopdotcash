@@ -1,7 +1,7 @@
-// spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/slopbot/workUnits.md, "A referenced pull request that can never join the group is left out instead of holding it"; spec/slopbot/workUnits.md, "A pull request found only by reference in another UTC month is left out"; spec/slopbot/workUnits.md, "A carrier merged later outside the integration branch is left out"; spec/slopbot/workUnits.md, "A carrier merged later and too large to read whole is left out"; spec/slopbot/valueEvidence.md, "A complete census is shared for an hour after the source it serves was accepted"; spec/slopbot/valueEvidence.md, "Accepted-commit census pages past the GraphQL limit through compare and refuses an overflow"
+// spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/slopbot/workUnits.md, "A referenced pull request that can never join the group is left out instead of holding it"; spec/slopbot/workUnits.md, "A pull request found only by reference in another UTC month is left out"; spec/slopbot/workUnits.md, "A carrier merged later outside the integration branch is left out"; spec/slopbot/workUnits.md, "A carrier too large to read whole is left out"; spec/slopbot/valueEvidence.md, "A complete census is shared for an hour after the source it serves was accepted"; spec/slopbot/valueEvidence.md, "Accepted-commit census pages past the GraphQL limit through compare and refuses an overflow"
 import { parsedJson as parsedText } from "@repo/platform/git/bytes"
 import { GitHub } from "@repo/platform/github"
-import { type Discovery, joins, laterLargeCarrier, octopusCarries, promotedCarrier, referenceOtherMonth, unreadUnmergedLeftOut } from "../../../gen/slopbot__workUnits.effect.vibe"
+import { type Discovery, joins, largeCarrier, octopusCarries, promotedCarrier, referenceOtherMonth, unreadUnmergedLeftOut } from "../../../gen/slopbot__workUnits.effect.vibe"
 import type { AcceptanceFailure } from "../evidence/acceptance.vibe"
 import { collectEvidence } from "../evidence/collect.vibe"
 import { type ContextSelection, collectContext, validContextSelections } from "../evidence/context.vibe"
@@ -169,7 +169,7 @@ effect function visitSource(visit: Visit, startAt: number) {
     const size = try answer(`/repos/${repository.id}/pulls/${selected.number}`, PullSize)
     if (size !== undefined && promotedCarrier(selected.discovery, millis(size.merged_at) || 0, selected.foundAt ?? 0, repository.integrationBranch === "" || size.base.ref === repository.integrationBranch)) return "LeftOut"
     const readWhole = size !== undefined && Number.isSafeInteger(size.commits) && size.commits <= groupCarrierCommitLimit
-    if (size !== undefined && laterLargeCarrier(selected.discovery, millis(size.merged_at) || 0, selected.foundAt ?? 0, readWhole)) return "LeftOut"
+    if (size !== undefined && largeCarrier(selected.discovery, readWhole)) return "LeftOut"
     if (size !== undefined && unreadUnmergedLeftOut(false, size.merged_at !== null, false, readWhole)) return "LeftOut"
     if (!readWhole) return try incomplete("carrier-too-large", selected, [`commits ${size?.commits ?? "unreadable"}`])
   }

@@ -54,27 +54,28 @@ effect function withHistoricalPull(world: World) {
 }
 
 const batchNumber = 6
+const earlyBatchNumber = 7
 
-effect function withBatchPull(world: World) {
+effect function withBatchPull(world: World, number = batchNumber, mergedAt = "2026-11-07T21:55:48Z") {
   try Effect.try(() => {
     const commits: string[] = []
     let parent = world.base
     for (let index = 0; index <= groupCarrierCommitLimit; index += 1) {
-      parent = world.fake.world.addCommit(repository, { branch: "batch", parents: [parent], message: `Batch step ${index}`, author: "ada", date: "2026-11-07T00:00:00Z", files: { [`batch/${index}.ts`]: `export const step = ${index};\n` } })
+      parent = world.fake.world.addCommit(repository, { branch: `batch-${number}`, parents: [parent], message: `Batch ${number} step ${index}`, author: "ada", date: "2026-11-04T00:00:00Z", files: { [`batch-${number}/${index}.ts`]: `export const step = ${index};\n` } })
       commits.push(parent)
     }
-    const merge = world.fake.world.addCommit(repository, { branch: "batch-merge", parents: [world.base, parent], message: `Merge pull request #${batchNumber}`, author: "ada", date: "2026-11-07T21:55:48Z", files: {} })
+    const merge = world.fake.world.addCommit(repository, { branch: `batch-merge-${number}`, parents: [world.base, parent], message: `Merge pull request #${number}`, author: "ada", date: mergedAt, files: {} })
     world.fake.world.addPull({
       repo: repository,
-      number: batchNumber,
+      number,
       author: "ada",
       title: "Batch merge",
-      createdAt: "2026-11-07T00:00:00Z",
+      createdAt: "2026-11-04T00:00:00Z",
       headSha: parent,
       commits,
-      mergedAt: "2026-11-07T21:55:48Z",
+      mergedAt,
       mergeCommit: merge,
-      files: [{ path: "batch/0.ts", status: "added", additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+export const step = 0;" }],
+      files: [{ path: `batch-${number}/0.ts`, status: "added", additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+export const step = 0;" }],
     })
   })
 }
@@ -154,6 +155,7 @@ const Started = Layer.unwrap(effect {
   const world = try seeded()
   try withHistoricalPull(world)
   try withBatchPull(world)
+  try withBatchPull(world, earlyBatchNumber, "2026-11-04T23:59:56Z")
   try withStalePull(world)
   try withLaterMonthPull(world)
   const octopus = try withOctopusPulls(world)
@@ -223,13 +225,14 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     })
   })
 
-  it.effect('A carrier merged later with more than the commit limit is left out without its evidence being read, and the group is collected (spec/slopbot/workUnits.md, "A carrier merged later and too large to read whole is left out")', () => effect {
+  it.effect('A carrier with more than the commit limit, merged later or four seconds earlier, is left out without its evidence being read, and the group is collected (spec/slopbot/workUnits.md, "A carrier too large to read whole is left out")', () => effect {
     const { world } = try Journey
     const [firstId, secondId] = world.pullIds
     const batch = try grouped(world, [], [batchNumber])
-    const batchEvidenceReads = world.fake.requests.filter((request) => request.url.includes(`/pulls/${batchNumber}/`)).length
+    const early = try grouped(world, [], [earlyBatchNumber])
+    const evidenceReads = world.fake.requests.filter((request) => request.url.includes(`/pulls/${batchNumber}/`) || request.url.includes(`/pulls/${earlyBatchNumber}/`)).length
 
-    try same({ batch, batchEvidenceReads }, { batch: [[1, firstId], [2, secondId]], batchEvidenceReads: 0 })
+    try same({ batch, early, evidenceReads }, { batch: [[1, firstId], [2, secondId]], early: [[1, firstId], [2, secondId]], evidenceReads: 0 })
   })
 
   it.effect('A referenced pull request never merged with more than the commit limit is left out without its evidence being read, and the group is collected (spec/slopbot/workUnits.md, "A candidate never merged that cannot be read whole is left out")', () => effect {
