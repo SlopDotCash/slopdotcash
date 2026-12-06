@@ -969,6 +969,38 @@ describe("project CLI", () => {
     }
   });
 
+  test("emulate refuses an empty --manifest instead of reading a directory as the manifest", async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-empty-manifest-"));
+    try {
+      fs.mkdirSync(path.join(tmpRoot, "emulators"));
+      fs.writeFileSync(path.join(tmpRoot, "emulators", "manifest.json"), '{"version":1,"entries":[]}\n');
+
+      for (const argv of [
+        ["emulate", "status", "--manifest", ""],
+        ["emulate", "audit", "--manifest", "   "],
+        ["emulate", "status", "--manifest="],
+      ]) {
+        const recorder = createRecorder();
+        expect(await runCli({ argv: [...argv, "--json"], commands, rootDir: tmpRoot, cwd: tmpRoot, io: recorder.io })).toBe(2);
+        expect(parseJson(recorder.out())).toEqual({ ok: false, command: "emulate", error: "--manifest must not be empty." });
+      }
+      const human = createRecorder();
+      expect(await runCli({ argv: ["emulate", "status", "--manifest", ""], commands, rootDir: tmpRoot, cwd: tmpRoot, io: human.io })).toBe(2);
+      expect(human.err()).toBe("error: --manifest must not be empty.\n");
+      expect(human.out()).toBe("");
+
+      const named = createRecorder();
+      expect(
+        await runCli({ argv: ["emulate", "status", "--manifest", "emulators/manifest.json", "--json"], commands, rootDir: tmpRoot, cwd: tmpRoot, io: named.io }),
+      ).toBe(0);
+      const status = parseJson(named.out()) as { ok: boolean; data: { manifestPath: string; exists: boolean } };
+      expect(status.ok).toBe(true);
+      expect(status.data).toMatchObject({ manifestPath: "emulators/manifest.json", exists: true });
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
   test("publish-skill validates, packages, dry-runs, and publishes global skills to registries offline", async () => {
     const validated = createRecorder();
     expect(
