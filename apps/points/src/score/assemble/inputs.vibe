@@ -22,8 +22,9 @@ import { type AttributionContext, type AttributionOptions, assessModelAttributio
 import { currentFinalizedIndex } from "../attribution/finalizedTraces.vibe"
 import { scoreRatifications } from "../attribution/ratifications.vibe"
 import { assertReviewRecordReceiptJoin, parseReviewRecordBlock } from "../attribution/reviewRecords.vibe"
-import type { Activity, Actor, AutomatedReview, ClosedPull, Commit, ImplementationHistory, JointDecision, MergedPull, Penalty, Review, ScoreEvent, ScoringFacts, ScoringMode, TraceBinding } from "../facts.vibe"
+import type { Activity, Actor, AutomatedReview, ClosedPull, Commit, DirectCommitSource, ImplementationHistory, JointDecision, MergedPull, Penalty, Review, ScoreEvent, ScoringFacts, ScoringMode, TraceBinding } from "../facts.vibe"
 import { isBot, jointSpansMonths, traceDoublingFromMs } from "../facts.vibe"
+import { parseDirectCommitWorkUnitRecord, verifiedCoAuthors } from "../merges.vibe"
 import { type EvidenceActor, type JointCommit, type JointRead, type ValueDecision, assessmentOf, decisionMismatch, decisionsOf, jointOf } from "./decisions.vibe"
 import { assemblyHeldIds } from "./holds.vibe"
 
@@ -129,7 +130,10 @@ const doublingFeedMissing = "Merged work from December 2026 needs the complete t
 effect function traceBindings(collection: Collection) {
   const qualifications = collection.traceQualifications
   if (qualifications === undefined) {
-    if (collection.work.outcomes.some((outcome) => millisOf(outcome.mergedAt) >= traceDoublingFromMs)) throw new AssemblyRefused({ message: doublingFeedMissing })
+    const hasDecDirect = (collection.directCommitRecords ?? []).some((row) =>
+      parseDirectCommitWorkUnitRecord(row).some((unit) => millisOf(unit.occurredAt) >= traceDoublingFromMs),
+    )
+    if (collection.work.outcomes.some((outcome) => millisOf(outcome.mergedAt) >= traceDoublingFromMs) || hasDecDirect) throw new AssemblyRefused({ message: doublingFeedMissing })
     return new Map<string, ReadonlyArray<Qualification>>()
   }
   const byPull = new Map<string, Qualification[]>()
@@ -201,6 +205,23 @@ export function traceBinding(pull: TracedPull, byPull: ReadonlyMap<string, Reado
   return found === undefined ? undefined : { runId: found.runId, finalizedAt: found.finalizedAt }
 }
 
+export function traceBindingsByActor(
+  pull: Omit<TracedPull, "author">,
+  actors: ReadonlyArray<Actor | null>,
+  byPull: ReadonlyMap<string, ReadonlyArray<Qualification>>,
+  registry: Registry,
+): ReadonlyMap<string, TraceBinding> | undefined {
+  const merged = millisOf(pull.mergedAt)
+  if (!(merged >= traceDoublingFromMs)) return undefined
+  const bindings = new Map<string, TraceBinding>()
+  for (const actor of actors) {
+    if (actor === null || isBot(actor) || bindings.has(actor.id)) continue
+    const found = traceBinding({ ...pull, author: actor }, byPull, registry)
+    if (found !== undefined) bindings.set(actor.id, found)
+  }
+  return bindings.size > 0 ? bindings : undefined
+}
+
 function reservationKey(repository: string, number: number, actorId: string) {
   return `${repository}\u0000${number}\u0000${actorId}`
 }
@@ -245,6 +266,8 @@ function commitOf(outcome: MergedOutcome, commit: OutcomeCommit, retained: Reado
     deletions: commit.deletions,
     attributions: evidence?.attributions ?? [],
     resolutions: evidence?.resolutions ?? [],
+    ...(commit.message === undefined ? {} : { message: commit.message }),
+    ...(commit.coAuthors === undefined ? {} : { coAuthors: commit.coAuthors }),
   }
 }
 
@@ -507,6 +530,21 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
   const attributionHeld = new Set(value.attributionHolds.map((hold) => hold.sourceId))
   const retained = new Map(value.retainedCommitCredits.map((credit) => [retainedKey(credit.pullRequestId, credit.commitSha), credit] as const))
   const valueActors = new Map<string, Actor>(value.valueActors.map((actor) => [actor.id, actor] as const))
+  const knownActors = new Map<string, Actor>(valueActors)
+  for (const actor of collection.directCommitActors ?? []) if (!knownActors.has(actor.id)) knownActors.set(actor.id, actor)
+  for (const credit of value.retainedCommitCredits) if (!knownActors.has(credit.actor.id)) knownActors.set(credit.actor.id, credit.actor)
+  for (const repository of work.collections) {
+    for (const outcome of repository.outcomes) {
+      if (outcome.author !== null && !knownActors.has(outcome.author.id)) knownActors.set(outcome.author.id, outcome.author)
+      for (const commit of outcome.commits ?? []) {
+        if (commit.author !== null && !knownActors.has(commit.author.id)) knownActors.set(commit.author.id, commit.author)
+        for (const coAuthor of commit.coAuthors ?? []) if (!knownActors.has(coAuthor.id)) knownActors.set(coAuthor.id, coAuthor)
+      }
+    }
+  }
+  for (const record of collection.valueContextPullRequests) {
+    if (record.author !== null && !knownActors.has(record.author.id)) knownActors.set(record.author.id, record.author)
+  }
   const reads = try jointReads(joint, value.jointValueDecisions)
   const jointCommits = new Map(reads.flatMap((read) => read.sources.map((source) => [source.pull.node_id, source.commits] as const)))
   const jointPulls = new Map(reads.flatMap((read) => read.sources.map((source) => [source.pull.node_id, source.pull] as const)))
@@ -544,7 +582,13 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
       const body = pullRequestBodySource(outcome)
       bodies.set(outcome.id, body)
       pullSources.set(outcome.id, bySource)
+      const commits = outcome.commits === null ? null : outcome.commits.map((commit) => commitOf(outcome, commit, retained, evidence?.find((candidate) => candidate.oid === commit.oid)))
+      const pullActors: ReadonlyArray<Actor | null> = [
+        outcome.author,
+        ...(commits ?? []).flatMap((commit) => [commit.author, commit.retained?.actor ?? null, ...(commit.coAuthors ?? []), ...verifiedCoAuthors(commit, commit.author, knownActors)]),
+      ]
       const binding = traceBinding({ id: outcome.id, mergedAt: outcome.mergedAt, author: outcome.author, repository: repository.target.id, project: repository.target.projectId, headSha: outcome.headRefOid }, qualified, registry)
+      const bindingsByActor = traceBindingsByActor({ id: outcome.id, mergedAt: outcome.mergedAt, repository: repository.target.id, project: repository.target.projectId, headSha: outcome.headRefOid }, pullActors, qualified, registry)
       merged.push({
         id: outcome.id,
         number: outcome.number,
@@ -556,7 +600,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
         mergedAt: outcome.mergedAt,
         author: outcome.author,
         headRefOid: outcome.headRefOid,
-        commits: outcome.commits === null ? null : outcome.commits.map((commit) => commitOf(outcome, commit, retained, evidence?.find((candidate) => candidate.oid === commit.oid))),
+        commits,
         reviews: reviewsOf(record?.reviews ?? [], try tracedReviews(record?.reviews ?? [], bySource, context)),
         assessment,
         ratification: underValuePolicy(outcome.mergedAt) || detailed.has(outcome.id) ? (ratifications.get(outcome.id) ?? null) : null,
@@ -565,6 +609,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
         ...(evaluationOf({ id: outcome.id, author: outcome.author, project: repository.target.projectId, createdAt: outcome.createdAt, endedAt: outcome.mergedAt }, evaluationRuns) ? { evaluationRun: true } : {}),
         traceUpload: try authorTraced(outcome, body, context),
         ...(binding === undefined ? {} : { traceQualification: binding }),
+        ...(bindingsByActor === undefined ? {} : { traceQualificationsByActor: bindingsByActor }),
         automatedReviews: record === undefined ? [] : try automatedReviewsOf(record, textSources, repository.target.id, evaluated.reserved, context),
         ...(collection.implementation?.markers.get(outcome.id) ?? {}),
         ...(found?.status === "assessed" ? { valueActorIds: found.implementationActorNodeIds } : {}),
@@ -595,8 +640,13 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
     const evaluatedRun = endedAt !== null && evaluationOf({ id: record.id, author: record.author, project, createdAt: record.createdAt, endedAt }, evaluationRuns)
     const common = { id: record.id, number: record.number, repository, project, url: record.url, title: record.title, author: record.author, headRefOid: record.headRefOid, commits: evidenceCommits(jointCommits.get(record.id), valueActors), reviews: reviewsOf(record.reviews, untraced), assessment: null, reviewValues: [], externalPrize: prizes.has(project), ...(evaluatedRun ? { evaluationRun: true } : {}) }
     if (record.mergedAt !== null) {
+      const contextActors: ReadonlyArray<Actor | null> = [
+        record.author,
+        ...(common.commits ?? []).flatMap((commit) => [commit.author, commit.retained?.actor ?? null, ...(commit.coAuthors ?? []), ...verifiedCoAuthors(commit, commit.author, knownActors)]),
+      ]
       const binding = traceBinding({ id: record.id, mergedAt: record.mergedAt, author: record.author, repository, project, headSha: record.headRefOid }, qualified, registry)
-      contexts.push({ ...common, mergedAt: record.mergedAt, ratification: ratifications.get(record.id) ?? null, traceUpload: false, ...(binding === undefined ? {} : { traceQualification: binding }), automatedReviews: [] })
+      const bindingsByActor = traceBindingsByActor({ id: record.id, mergedAt: record.mergedAt, repository, project, headSha: record.headRefOid }, contextActors, qualified, registry)
+      contexts.push({ ...common, mergedAt: record.mergedAt, ratification: ratifications.get(record.id) ?? null, traceUpload: false, ...(binding === undefined ? {} : { traceQualification: binding }), ...(bindingsByActor === undefined ? {} : { traceQualificationsByActor: bindingsByActor }), automatedReviews: [] })
     }
     else if (pull.closed_at !== null) contexts.push({ ...common, closedAt: pull.closed_at })
     else throw new AssemblyRefused({ message: memberRefused, pullRequestIds: [record.id] })
@@ -609,6 +659,38 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
     ...ordered.map((pull) => ({ id: pull.id, repository: pull.repository, number: pull.number, url: pull.url, acceptedAt: pull.mergedAt, merged: pull, author: pull.author, closedBy: null, reviews: pull.reviews, externalPrize: pull.externalPrize })),
     ...closed.map((pull) => ({ id: pull.id, repository: pull.repository, number: pull.number, url: pull.url, acceptedAt: pull.closedAt, merged: undefined, author: pull.author, closedBy: pull.closedBy ?? null, reviews: pull.reviews, externalPrize: pull.externalPrize })),
   ]
+  const directCommits: DirectCommitSource[] = []
+  for (const row of collection.directCommitRecords ?? []) {
+    for (const unit of parseDirectCommitWorkUnitRecord(row, assessmentSourceAt(row.recorded_at))) {
+      const occurredAtMs = millisOf(unit.occurredAt)
+      if (occurredAtMs < traceDoublingFromMs || occurredAtMs < bounds.fromMs || occurredAtMs >= bounds.toMs) continue
+      const targetRepo = findRepository(registry, unit.repository)
+      if (targetRepo === undefined || targetRepo.projectId !== unit.project) continue
+      const unitActors: Actor[] = []
+      const seenActorIds = new Set<string>()
+      for (const claim of unit.claims) {
+        for (const actorId of claim.actorIds) {
+          if (seenActorIds.has(actorId)) continue
+          seenActorIds.add(actorId)
+          const actor = knownActors.get(actorId)
+          if (actor !== undefined) unitActors.push(actor)
+        }
+      }
+      const bindingsByActor = traceBindingsByActor(
+        { id: unit.id, mergedAt: unit.occurredAt, repository: targetRepo.id, project: unit.project, headSha: unit.headSha },
+        unitActors,
+        qualified,
+        registry,
+      )
+      directCommits.push({
+        ...unit,
+        repository: targetRepo.id,
+        actors: unitActors,
+        ...(prizes.has(unit.project) ? { externalPrize: true } : {}),
+        ...(bindingsByActor === undefined ? {} : { traceQualificationsByActor: bindingsByActor }),
+      })
+    }
+  }
   const facts: ScoringFacts = {
     ...history,
     mode,
@@ -619,6 +701,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
     closedUnmerged: closed,
     contexts,
     joint: reads.map((read) => read.decision),
+    ...(directCommits.length === 0 ? {} : { directCommits }),
     valueActors,
     evaluated: evaluated.selected,
     attributionHolds: attributionHeld,

@@ -295,8 +295,18 @@ function ledgerProblem(registry: Registry, event: ScoreEvent, raw: unknown, path
   const timing = iso(event.occurredAt, `${path}.occurredAt`) ?? (event.scoreDecisionAt === undefined ? undefined : iso(event.scoreDecisionAt, `${path}.scoreDecisionAt`))
   if (timing !== undefined) return timing
   if ((event.scoreDecisionSourceId ?? "").startsWith("value:") && event.scoreDecisionAt === undefined) return "Value score event requires its decision time"
-  if (event.acceptanceKind !== undefined && (event.acceptanceKind !== "indirect-integration" || event.category !== "merged-pull-request" || !valueDecision.test(event.scoreDecisionSourceId ?? "") || !event.id.includes(":joint:"))) {
-    return "Indirect acceptance requires a joint value award"
+  if (event.acceptanceKind !== undefined) {
+    if (event.acceptanceKind === "indirect-integration") {
+      if (event.category !== "merged-pull-request" || !valueDecision.test(event.scoreDecisionSourceId ?? "") || !event.id.includes(":joint:")) {
+        return "Indirect acceptance requires a joint value award"
+      }
+    } else if (event.acceptanceKind === "direct-commit") {
+      if (event.category !== "merged-pull-request" || !valueDecision.test(event.scoreDecisionSourceId ?? "") || event.source.kind !== "commit" || millis(event.occurredAt) < millis(traceDoublingEffectiveAt)) {
+        return "Direct commit acceptance requires a December 2026+ commit value award"
+      }
+    } else {
+      return "Indirect acceptance requires a joint value award"
+    }
   }
   const reason = nonEmpty(event.reason, `${path}.reason`)
   if (reason !== undefined) return reason
@@ -310,7 +320,7 @@ function ledgerProblem(registry: Registry, event: ScoreEvent, raw: unknown, path
     if (decision.hostname !== "github.com" || !/^\/SlopDotCash\/slopdotcash\/issues\/[1-9]\d*$/u.test(decision.pathname) || decision.search !== "" || decision.hash !== "") return `${path}.continuity decision URL is invalid`
   }
   const source = oneOf(event.repository, repositoryIds, `${path}.repository`) ?? nonEmpty(event.source.id, `${path}.source.id`)
-    ?? oneOf(event.source.kind, ["comment", "external", "issue", "pull-request", "review"], `${path}.source.kind`) ?? nonEmpty(event.source.title, `${path}.source.title`)
+    ?? oneOf(event.source.kind, ["comment", "commit", "external", "issue", "pull-request", "review"], `${path}.source.kind`) ?? nonEmpty(event.source.title, `${path}.source.title`)
   if (source !== undefined) return source
   if (event.reviewHistory !== undefined) {
     const history = reviewHistoryProblem(registry, event, raw, path)
@@ -319,6 +329,16 @@ function ledgerProblem(registry: Registry, event: ScoreEvent, raw: unknown, path
   if (event.source.kind === "external") {
     const external = externalSourceProblem(event, raw, path, externalIds)
     if (external !== undefined) return external
+  } else if (event.source.kind === "commit") {
+    if (has(at(raw, "source"), "platform") || has(at(raw, "source"), "evidence")) return `${path}.source platform and evidence are reserved for external sources`
+    if (event.source.number !== 0) return `${path}.source.number must be 0 for direct commit sources`
+    const parsed = secureUrl(event.source.url, `${path}.source.url`)
+    if (typeof parsed === "string") return parsed
+    const match = /^\/([^/]+)\/([^/]+)\/commit\/([0-9a-f]{40})$/iu.exec(parsed.pathname)
+    const found = match === null ? undefined : findRepository(registry, `${match[1] ?? ""}/${match[2] ?? ""}`)
+    if (parsed.hostname.toLowerCase() !== "github.com" || parsed.search !== "" || parsed.hash !== "" || match === null || found === undefined || found.id !== findRepository(registry, event.repository)?.id) {
+      return `${path}.source.url must identify a commit in its declared registry repository`
+    }
   } else {
     if (has(at(raw, "source"), "platform") || has(at(raw, "source"), "evidence")) return `${path}.source platform and evidence are reserved for external sources`
     const located = positiveInteger(event.source.number, `${path}.source.number`) ?? repositoryUrl(registry, event.source.url, `${path}.source.url`, event.source.kind as "comment" | "issue" | "pull-request" | "review", event.source.number, event.repository)

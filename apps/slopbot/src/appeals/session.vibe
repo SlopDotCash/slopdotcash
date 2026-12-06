@@ -9,7 +9,7 @@ import { activeInstallation } from "../installation/store.vibe"
 import type { AppealCommandJob, AppealDueJob, AppealJob } from "../jobs/job.vibe"
 import { type ScopedItem, type WriteScope } from "../publish/scope.vibe"
 import { type Observed, type RepositoryRef, observe } from "../scope/facts.vibe"
-import { exemptionOf } from "../routing/facts.vibe"
+import { maintainerPermissionOf } from "../routing/facts.vibe"
 import { slopbotScope } from "../../gen/slopbot__repositoryScope.effect.vibe"
 
 export type AnyAppealJob = AppealJob | AppealCommandJob | AppealDueJob
@@ -90,7 +90,7 @@ export effect function appealSession(job: AnyAppealJob, settings: AppealSettings
 export effect function maintainerRole(session: AppealSession, senderId: number) {
   const sender = try absentOn404((try GitHub).json(`/user/${senderId}`, SenderRead))
   if (sender === undefined || sender.id !== senderId) return "NotMaintainer" satisfies ActorRole
-  const exemption = try exemptionOf(session.repository.id, session.repository.owner, { id: sender.id, login: sender.login })
-  if (exemption === "ExemptionUnknown") throw new AppealFailed({ reason: "maintainer status is unknown; the command is retried" })
-  return (exemption === "Exempt" ? "CurrentMaintainer" : "NotMaintainer") satisfies ActorRole
+  const permission = try maintainerPermissionOf(session.repository.id, session.repository.owner, { id: sender.id, login: sender.login })
+  if (permission === "ExemptionUnknown") throw new AppealFailed({ reason: "maintainer status is unknown; the command is retried" })
+  return (permission === "Exempt" ? "CurrentMaintainer" : "NotMaintainer") satisfies ActorRole
 }

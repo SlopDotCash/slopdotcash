@@ -96,6 +96,7 @@ export function ListingPreview({ proposal: p, pool, bounty, licenseKnown, referr
             <>
               <Fact term="Auto-close">
                 <OnOff on={choices.closureConsent} />
+                {choices.closureConsent ? <Chip>{p.closureScope === "all_prs" ? "All pull requests" : "slop.cash PRs only"}</Chip> : null}
               </Fact>
               <Fact term="Submission fee">
                 <OnOff on={choices.submissionFee} />

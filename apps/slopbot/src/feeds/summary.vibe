@@ -1,90 +1,127 @@
 // spec/slopbot/publicFeeds.md, "The per-repository summary counts reviewed, blocked, labeled, closed, reopened and appealed items from D1 only"
-import { isoNow, millisOf } from "@repo/platform/clock"
-import { D1, decoded, sql } from "@repo/platform/d1"
+import { isoNow } from "@repo/platform/clock"
+import { rows, sql } from "@repo/platform/d1"
 import { answered, handleRaw, json } from "@repo/platform/http"
 import { cacheControl } from "@repo/platform/route"
-import type { ItemActivity } from "../../gen/slopbot__publicFeeds.ts"
-import { listedInSummary, summarize } from "../../gen/slopbot__publicFeeds.effect.vibe"
 import { otherSummaryMethods, summary } from "../client/feeds.vibe"
 import { getSlopbotSummary } from "../client/refusals.vibe"
 import { refusalHeaders } from "./routes.vibe"
 import { HistoryUnreadable, parsedJson } from "../value/history/read.vibe"
 
-schema ItemRow {
+schema SummaryRow {
   repository_id: number
-  completed: number
-  failed: number
-  latest_blocked: number
-  labeled: number
-  first_close: string | null
-  latest_reopen: string | null
-  latest_appeal: string | null
+  installation_ids: string
+  items_reviewed: number
+  items_blocked: number
+  items_labeled: number
+  items_closed: number
+  closures_reopened: number
+  closures_appealed: number
+  bad_time: number
+  last_activity_at: string | null
 }
-
-schema RepositoryRow { repository_id: number; installation_ids: string; last_activity_at: string | null }
 
 const InstallationIds = Schema.Array(Schema.Number)
 
-const itemActivity = sql`WITH listed AS (SELECT DISTINCT repository_id FROM slopbot_reviews WHERE status IN ('completed', 'failed')),
-  items AS (
-    SELECT repository_id, item_node_id FROM slopbot_reviews WHERE repository_id IN (SELECT repository_id FROM listed)
-    UNION SELECT repository_id, item_node_id FROM slopbot_actions WHERE repository_id IN (SELECT repository_id FROM listed))
-  SELECT i.repository_id,
-    EXISTS (SELECT 1 FROM slopbot_reviews v WHERE v.repository_id = i.repository_id AND v.item_node_id = i.item_node_id AND v.status = 'completed') AS completed,
-    EXISTS (SELECT 1 FROM slopbot_reviews v WHERE v.repository_id = i.repository_id AND v.item_node_id = i.item_node_id AND v.status = 'failed') AS failed,
-    EXISTS (SELECT 1 FROM slopbot_reviews v JOIN slopbot_budget_blocks b ON b.review_key = v.review_key AND b.claim_token = v.claim_token
-      WHERE v.repository_id = i.repository_id AND v.item_node_id = i.item_node_id AND v.status = 'failed'
-        AND NOT EXISTS (SELECT 1 FROM slopbot_reviews newer WHERE newer.repository_id = v.repository_id AND newer.item_node_id = v.item_node_id AND newer.rowid > v.rowid)) AS latest_blocked,
-    EXISTS (SELECT 1 FROM slopbot_actions a WHERE a.repository_id = i.repository_id AND a.item_node_id = i.item_node_id AND a.action = 'label') AS labeled,
-    (SELECT MIN(a.created_at) FROM slopbot_actions a WHERE a.repository_id = i.repository_id AND a.item_node_id = i.item_node_id AND a.action = 'close') AS first_close,
-    (SELECT MAX(a.created_at) FROM slopbot_actions a WHERE a.repository_id = i.repository_id AND a.item_node_id = i.item_node_id AND a.action = 'human_reopen') AS latest_reopen,
-    (SELECT MAX(a.created_at) FROM slopbot_actions a WHERE a.repository_id = i.repository_id AND a.item_node_id = i.item_node_id AND a.action = 'appeal') AS latest_appeal
-  FROM items i ORDER BY i.repository_id, i.item_node_id`
-
-const repositoryActivity = sql`WITH base AS (
-    SELECT installation_id, repository_id, COALESCE(completed_at, created_at) AS at FROM slopbot_reviews WHERE status IN ('completed', 'failed'))
-  SELECT r.repository_id,
-    (SELECT json_group_array(installation_id) FROM (SELECT DISTINCT installation_id FROM base b WHERE b.repository_id = r.repository_id ORDER BY installation_id)) AS installation_ids,
-    MAX(r.at, COALESCE((SELECT MAX(a.created_at) FROM slopbot_actions a WHERE a.repository_id = r.repository_id), '')) AS last_activity_at
-  FROM (SELECT repository_id, MAX(at) AS at FROM base GROUP BY repository_id) r ORDER BY r.repository_id`
-
-effect function instant(iso: string | null) {
-  if (iso === null) return 0
-  const millis = millisOf(iso)
-  if (!Number.isSafeInteger(millis) || millis <= 0) throw new HistoryUnreadable({ issue: "summary time is not an instant" })
-  return millis
-}
-
-effect function activityOf(row: typeof ItemRow.Type) {
-  return {
-    completedReview: row.completed === 1,
-    failedReview: row.failed === 1,
-    latestBudgetBlocked: row.latest_blocked === 1,
-    labeled: row.labeled === 1,
-    firstCloseAt: try instant(row.first_close),
-    latestReopenAt: try instant(row.latest_reopen),
-    latestAppealAt: try instant(row.latest_appeal),
-  } satisfies ItemActivity
-}
+const repositorySummary = sql`WITH review_ranked AS MATERIALIZED (
+    SELECT repository_id, item_node_id, installation_id, status, review_key, claim_token,
+      COALESCE(completed_at, created_at) AS activity_at,
+      ROW_NUMBER() OVER (PARTITION BY repository_id, item_node_id ORDER BY rowid DESC) AS rn
+    FROM slopbot_reviews
+  ),
+  review_items AS (
+    SELECT repository_id, item_node_id,
+      MAX(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed,
+      MAX(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed,
+      MAX(CASE WHEN rn = 1 AND status = 'failed' AND EXISTS (
+        SELECT 1 FROM slopbot_budget_blocks b WHERE b.review_key = review_ranked.review_key AND b.claim_token = review_ranked.claim_token
+      ) THEN 1 ELSE 0 END) AS blocked,
+      MAX(CASE WHEN status IN ('completed', 'failed') THEN activity_at END) AS last_review_at
+    FROM review_ranked
+    GROUP BY repository_id, item_node_id
+  ),
+  review_by_repo AS (
+    SELECT repository_id,
+      SUM(completed) AS items_reviewed,
+      SUM(CASE WHEN failed = 1 AND blocked = 1 THEN 1 ELSE 0 END) AS items_blocked,
+      MAX(last_review_at) AS last_review_at
+    FROM review_items
+    GROUP BY repository_id
+    HAVING SUM(completed) > 0 OR SUM(failed) > 0
+  ),
+  installs AS (
+    SELECT repository_id, json_group_array(installation_id) AS installation_ids
+    FROM (
+      SELECT DISTINCT repository_id, installation_id
+      FROM review_ranked
+      WHERE status IN ('completed', 'failed')
+      ORDER BY repository_id, installation_id
+    )
+    GROUP BY repository_id
+  ),
+  action_agg AS (
+    SELECT a.repository_id, a.item_node_id,
+      MAX(CASE WHEN a.action = 'label' THEN 1 ELSE 0 END) AS labeled,
+      MIN(CASE WHEN a.action = 'close' THEN julianday(a.created_at) END) AS first_close_jd,
+      MAX(CASE WHEN a.action = 'human_reopen' THEN julianday(a.created_at) END) AS latest_reopen_jd,
+      MAX(CASE WHEN a.action = 'appeal' THEN julianday(a.created_at) END) AS latest_appeal_jd,
+      MAX(CASE WHEN a.action IN ('close', 'human_reopen', 'appeal') AND julianday(a.created_at) IS NULL THEN 1 ELSE 0 END) AS bad_time,
+      MAX(a.created_at) AS last_action_at
+    FROM slopbot_actions a
+    JOIN review_by_repo l ON l.repository_id = a.repository_id
+    GROUP BY a.repository_id, a.item_node_id
+  ),
+  action_by_repo AS (
+    SELECT repository_id,
+      SUM(labeled) AS items_labeled,
+      SUM(CASE WHEN first_close_jd IS NOT NULL THEN 1 ELSE 0 END) AS items_closed,
+      SUM(CASE WHEN first_close_jd IS NOT NULL AND latest_reopen_jd IS NOT NULL AND latest_reopen_jd >= first_close_jd THEN 1 ELSE 0 END) AS closures_reopened,
+      SUM(CASE WHEN first_close_jd IS NOT NULL AND latest_appeal_jd IS NOT NULL AND latest_appeal_jd >= first_close_jd THEN 1 ELSE 0 END) AS closures_appealed,
+      MAX(bad_time) AS bad_time,
+      MAX(last_action_at) AS last_action_at
+    FROM action_agg
+    GROUP BY repository_id
+  )
+  SELECT rv.repository_id,
+    i.installation_ids,
+    rv.items_reviewed,
+    rv.items_blocked,
+    COALESCE(ac.items_labeled, 0) AS items_labeled,
+    COALESCE(ac.items_closed, 0) AS items_closed,
+    COALESCE(ac.closures_reopened, 0) AS closures_reopened,
+    COALESCE(ac.closures_appealed, 0) AS closures_appealed,
+    COALESCE(ac.bad_time, 0) AS bad_time,
+    CASE
+      WHEN ac.last_action_at IS NULL THEN rv.last_review_at
+      WHEN rv.last_review_at IS NULL THEN ac.last_action_at
+      WHEN julianday(ac.last_action_at) > julianday(rv.last_review_at) THEN ac.last_action_at
+      ELSE rv.last_review_at
+    END AS last_activity_at
+  FROM review_by_repo rv
+  JOIN installs i ON i.repository_id = rv.repository_id
+  LEFT JOIN action_by_repo ac ON ac.repository_id = rv.repository_id
+  ORDER BY rv.repository_id`
 
 effect function repositories() {
-  const [items, listed] = try (try D1).batch([itemActivity, repositoryActivity])
-  const activity = try decoded(ItemRow, items?.rows ?? [], "slopbot summary items")
-  const byRepository = new Map<number, ItemActivity[]>()
-  for (const row of activity) {
-    const group = byRepository.get(row.repository_id)
-    const entry = try activityOf(row)
-    if (group === undefined) byRepository.set(row.repository_id, [entry])
-    else group.push(entry)
-  }
+  const listed = try rows(SummaryRow, repositorySummary)
   const summaries: Array<Readonly<Record<string, unknown>>> = []
-  for (const repository of try decoded(RepositoryRow, listed?.rows ?? [], "slopbot summary repositories")) {
-    const own = byRepository.get(repository.repository_id) ?? []
-    if (!listedInSummary(own)) continue
-    const installationIds = Schema.decodeUnknownEffect(InstallationIds)(try parsedJson(repository.installation_ids, "installation ids are not JSON")) catch effect () => {
+  for (const repository of listed) {
+    if (repository.bad_time === 1) throw new HistoryUnreadable({ issue: "summary time is not an instant" })
+    const decodedIds = Schema.decodeUnknownEffect(InstallationIds)(try parsedJson(repository.installation_ids, "installation ids are not JSON")) catch effect () => {
       throw new HistoryUnreadable({ issue: "installation ids do not decode" })
     }
-    summaries.push({ installationIds, repositoryId: repository.repository_id, ...summarize(own), lastActivityAt: repository.last_activity_at || null })
+    const installationIds = [...decodedIds].sort((a, b) => a - b)
+    summaries.push({
+      installationIds,
+      repositoryId: repository.repository_id,
+      itemsReviewed: repository.items_reviewed,
+      itemsBlocked: repository.items_blocked,
+      itemsLabeled: repository.items_labeled,
+      itemsClosed: repository.items_closed,
+      closuresReopened: repository.closures_reopened,
+      closuresAppealed: repository.closures_appealed,
+      lastActivityAt: repository.last_activity_at || null,
+    })
   }
   return summaries
 }

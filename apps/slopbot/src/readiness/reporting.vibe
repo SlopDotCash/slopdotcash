@@ -6,11 +6,15 @@ import { recordObservation } from "./store.vibe"
 import { registeredProjects } from "./targets.vibe"
 
 export effect function refreshReportingReadiness() {
-  const observed: ObservedProject[] = []
-  for (const target of try registeredProjects()) {
-    const read = try reportingRead(target)
-    const failure = try recordObservation(target, read, try Clock.currentTimeMillis)
-    observed.push({ projectId: observed.length + 1, retired: false, paused: target.listing === "Paused", read: read.kind, failure })
-  }
+  const targets = try registeredProjects()
+  const observed = try Effect.forEach(
+    targets,
+    (target, index) => effect {
+      const read = try reportingRead(target)
+      const failure = try recordObservation(target, read, try Clock.currentTimeMillis)
+      return { projectId: index + 1, retired: false, paused: target.listing === "Paused", read: read.kind, failure } satisfies ObservedProject
+    },
+    { concurrency: 4 },
+  )
   return refreshTally(observed)
 }

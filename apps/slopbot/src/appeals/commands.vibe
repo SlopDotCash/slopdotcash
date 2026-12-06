@@ -1,10 +1,10 @@
 // spec/slopbot/appeals.md, "Only the appellant or a current maintainer answers a draft; rejection escalates"; spec/slopbot/appeals.md, "Slopbot stores one draft, and the published criteria escalate it to a moderator"; spec/slopbot/appeals.md, "Only a moderator other than the appellant decides an escalated appeal"; spec/slopbot/appeals.md, "Each stage comment is posted once and a resolution retry resumes its recorded writes"
-import { type AuthorityCheck, slopModerators } from "../../gen/slopbot__appeals.effect.vibe"
+import type { AuthorityCheck } from "../../gen/slopbot__appeals.effect.vibe"
 import type { AppealCommandJob } from "../jobs/job.vibe"
 import { finishAppeal } from "./finish.vibe"
 import { publishStage } from "./publication.vibe"
 import { type AppealHooks, type AppealSession, type AppealSettings, appealSession, maintainerRole } from "./session.vibe"
-import { type Loaded, appealPrefix, commitAppeal, itemOfKey, latestAppealKey, loadAppeal } from "./store.vibe"
+import { type Loaded, activeModerators, appealPrefix, commitAppeal, itemOfKey, latestAppealKey, loadAppeal } from "./store.vibe"
 
 const moderatorDecides = "a Slop moderator decides this appeal"
 const escalatedNow = ["escalateSiblingAtAnswer", "escalateByCriteria", "escalateBanAtAnswer"] as const
@@ -53,11 +53,17 @@ effect function moderatorDecision(session: AppealSession, appealKey: string, loa
   const job = session.job
   if (job.kind !== "appeal_command") return "no open appeal"
   const sender = job.senderId
-  if (!slopModerators.includes(sender)) return "only a Slop moderator can decide an escalated appeal"
+  const moderators = try activeModerators()
+  if (!moderators.includes(sender)) return "only a Slop moderator can decide an escalated appeal"
   if (sender === loaded.appeal.appellant) return "a moderator cannot decide their own appeal"
   if (loaded.appeal.escalation === "NotEscalated") return "this appeal is not escalated"
-  const decided = try commitAppeal(appealKey, {}, () => [{ event: { type: "moderatorDecide", uphold: job.command === "uphold" }, by: sender, optional: true }])
-  if (!decided.applied.includes("moderatorDecide") && decided.appeal.resolution === "Unresolved") return "this appeal is not escalated"
+  const decided = try commitAppeal(appealKey, {}, (current) => [
+    ...current.moderators.length > 0 ? [{ event: { type: "observeModerators" as const, activeModerators: [...current.moderators] }, by: 0, optional: true }] : [],
+    { event: { type: "moderatorDecide" as const, uphold: job.command === "uphold" }, by: sender, optional: true },
+  ])
+  if (!decided.applied.includes("moderatorDecide") && decided.appeal.resolution === "Unresolved") {
+    return decided.appeal.escalation === "NotEscalated" ? "this appeal is not escalated" : "only a Slop moderator can decide an escalated appeal"
+  }
   return try finishAppeal(session, appealKey)
 }
 

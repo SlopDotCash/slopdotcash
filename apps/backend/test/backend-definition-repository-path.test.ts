@@ -74,6 +74,13 @@ it('rejects a repository alias that traverses with a dot segment (spec/backend/p
   }
 });
 
+it('rejects all_prs closureScope when automaticClosure is not true (spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting")', () => {
+  expect(definitionProblem({ ...projectWithAlias(undefined), slopbot: { automaticClosure: false, closureScope: "all_prs" } }, {})).toMatch(/requires automaticClosure/);
+  expect(definitionProblem({ ...projectWithAlias(undefined), slopbot: { closureScope: "all_prs" } }, {})).toMatch(/requires automaticClosure/);
+  expect(definitionProblem({ ...projectWithAlias(undefined), slopbot: { automaticClosure: true, closureScope: "all_prs" } }, {})).toBeUndefined();
+  expect(definitionProblem({ ...projectWithAlias(undefined), slopbot: { automaticClosure: false, closureScope: "slop_only" } }, {})).toBeUndefined();
+});
+
 it('rejects an empty-string field in project.security (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")', () => {
   expect(definitionProblem({ ...projectWithAlias(undefined), security: { "": true } }, {})).toMatch(/project\.security has unexpected or missing fields/);
 });

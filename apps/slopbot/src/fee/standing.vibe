@@ -1,7 +1,7 @@
 // spec/slopbot/submissionFeeGate.md, "Only a live fee with a published contract asks, and only a new outside pull request of a project with the setting on"; spec/slopbot/submissionFeeGate.md, "An ask that stops applying is taken back and its unpaid item removed"
 import { keepFeeLabel } from "@repo/backend/client"
 import { isoAt, millisOf } from "@repo/platform/clock"
-import { D1, first, rows, sql } from "@repo/platform/d1"
+import { D1, type Statement, allChunked, first, list, rows, sql } from "@repo/platform/d1"
 import { GitHub } from "@repo/platform/github"
 import { GitHubApp } from "@repo/platform/github/app"
 import { RegistryManifests } from "@repo/ports/backend"
@@ -60,6 +60,7 @@ schema DepositOutcomeRow {
   readonly outcome: string | null
 }
 schema DepositCoverSummary {
+  readonly deposit_id: string
   readonly repository_id: number
   readonly pull_number: number
   readonly state: CoverState
@@ -176,10 +177,12 @@ export effect function recordStandingCoverGate(pull: PullRef, commentId: number,
   try keepGate(pull, { state: "released", reason: standingCoverReason, commentId, nextCheckAt: null }, at)
 }
 
+const maxKeepMarkPages = 20
+
 effect function keepMarkedAtOf(cover: typeof WatchedCoverRow.Type) {
   const github = try GitHub
   let before: string | null = null
-  for (;;) {
+  for (let pageNumber = 0; pageNumber < maxKeepMarkPages; pageNumber += 1) {
     const answer: typeof KeepMarkAnswer.Type | undefined = github.graphql(keepMarkQuery, { owner: cover.owner, repo: cover.repo, number: cover.pull_number, before }, KeepMarkAnswer) catch () => undefined
     const page = answer?.repository?.pullRequest?.timelineItems
     if (page === undefined) return 0
@@ -191,6 +194,7 @@ effect function keepMarkedAtOf(cover: typeof WatchedCoverRow.Type) {
     if (events.length > 0 || !page.pageInfo.hasPreviousPage || older === null || older === before) return keepMarkAt(events)
     before = older
   }
+  return 0
 }
 
 effect function readCoverPull(cover: typeof WatchedCoverRow.Type, nowMillis: number) {
@@ -210,28 +214,37 @@ effect function readCovers(nowMillis: number, at: string) {
     JOIN standing_deposits d ON d.id = c.deposit_id
     WHERE d.outcome IS NULL AND c.state IN ('watch', 'pending', 'clear') AND c.next_check_at IS NOT NULL AND c.next_check_at <= ${at}
     ORDER BY c.updated_at, c.next_check_at LIMIT ${standingCoverBatch}`)
-  let read = 0
-  for (const cover of due) {
-    const found = try readCoverPull(cover, nowMillis)
-    if (found === undefined) {
-      try (try D1).run(sql`UPDATE standing_deposit_covers SET updated_at = ${at} WHERE repository_id = ${cover.repository_id} AND pull_number = ${cover.pull_number}`)
-      continue
-    }
-    const reading = coverReading(cover, found.pull, nowMillis, found.keepMarkedAt)
-    if (reading.unreadableTime !== null) {
-      try Effect.logWarning("slopbot standing cover unreadable time", {
-        depositId: cover.deposit_id,
-        repositoryId: cover.repository_id,
-        pullNumber: cover.pull_number,
-        field: reading.unreadableTime,
-      })
-    }
-    try (try D1).run(sql`UPDATE standing_deposit_covers
-      SET state = ${reading.state}, pr_open = ${reading.prOpen}, strike_seen_at = ${reading.strikeSeenAt}, next_check_at = ${reading.nextCheckAt}, updated_at = ${at}
-      WHERE repository_id = ${cover.repository_id} AND pull_number = ${cover.pull_number} AND state = ${cover.state}`)
-    read += 1
-  }
-  return read
+  if (due.length === 0) return 0
+  const checked = try Effect.forEach(
+    due,
+    (cover) => effect {
+      const found = try readCoverPull(cover, nowMillis)
+      if (found === undefined) {
+        return {
+          read: 0,
+          statement: sql`UPDATE standing_deposit_covers SET updated_at = ${at} WHERE repository_id = ${cover.repository_id} AND pull_number = ${cover.pull_number}`,
+        }
+      }
+      const reading = coverReading(cover, found.pull, nowMillis, found.keepMarkedAt)
+      if (reading.unreadableTime !== null) {
+        try Effect.logWarning("slopbot standing cover unreadable time", {
+          depositId: cover.deposit_id,
+          repositoryId: cover.repository_id,
+          pullNumber: cover.pull_number,
+          field: reading.unreadableTime,
+        })
+      }
+      return {
+        read: 1,
+        statement: sql`UPDATE standing_deposit_covers
+          SET state = ${reading.state}, pr_open = ${reading.prOpen}, strike_seen_at = ${reading.strikeSeenAt}, next_check_at = ${reading.nextCheckAt}, updated_at = ${at}
+          WHERE repository_id = ${cover.repository_id} AND pull_number = ${cover.pull_number} AND state = ${cover.state}`,
+      }
+    },
+    { concurrency: 4 },
+  )
+  try (try D1).batch(checked.map((entry) => entry.statement))
+  return checked.reduce((total, entry) => total + entry.read, 0)
 }
 
 effect function decideDeposits(nowMillis: number, at: string) {
@@ -257,10 +270,22 @@ effect function decideDeposits(nowMillis: number, at: string) {
         )
       )
     ORDER BY d.paid_at, d.id LIMIT ${standingDepositBatch}`)
-  let decided = 0
+  if (deposits.length === 0) return 0
+  const allCovers = try allChunked(
+    DepositCoverSummary,
+    deposits.map((deposit) => deposit.id),
+    (ids) => sql`SELECT deposit_id, repository_id, pull_number, state, strike_seen_at FROM standing_deposit_covers
+      WHERE deposit_id IN ${list(ids)} ORDER BY deposit_id, strike_seen_at IS NULL, strike_seen_at, covered_at`,
+  )
+  const coversByDeposit = new Map<string, Array<typeof DepositCoverSummary.Type>>()
+  for (const cover of allCovers) {
+    const group = coversByDeposit.get(cover.deposit_id)
+    if (group === undefined) coversByDeposit.set(cover.deposit_id, [cover])
+    else group.push(cover)
+  }
+  const updates: Statement[] = []
   for (const deposit of deposits) {
-    const covers = try rows(DepositCoverSummary, sql`SELECT repository_id, pull_number, state, strike_seen_at FROM standing_deposit_covers
-      WHERE deposit_id = ${deposit.id} ORDER BY strike_seen_at IS NULL, strike_seen_at, covered_at`)
+    const covers = coversByDeposit.get(deposit.id) ?? []
     const due = standingDepositDue(
       { paidAt: deposit.paid_at, withdrawRequestedAt: deposit.withdraw_requested_at, outcome: deposit.outcome },
       covers.map((cover) => cover.state),
@@ -270,12 +295,13 @@ effect function decideDeposits(nowMillis: number, at: string) {
     const strike = due === "kept_due" ? covers.find((cover) => cover.state === "strike") : undefined
     if (due === "kept_due" && strike === undefined) continue
     const reason = due === "kept_due" ? "strike" : standingRefundReason(deposit.paid_at, deposit.withdraw_requested_at)
-    const changes = try (try D1).run(sql`UPDATE standing_deposits
+    updates.push(sql`UPDATE standing_deposits
       SET outcome = ${due}, outcome_reason = ${reason}, outcome_at = ${at}, strike_repository_id = ${strike?.repository_id ?? null}, strike_pull_number = ${strike?.pull_number ?? null}
       WHERE id = ${deposit.id} AND paid_at IS NOT NULL AND outcome IS NULL AND cancelled_at IS NULL`)
-    if (changes === 1) decided += 1
   }
-  return decided
+  if (updates.length === 0) return 0
+  const outcomes = try (try D1).batch(updates)
+  return outcomes.filter((outcome) => outcome.changes === 1).length
 }
 
 export effect function checkStandingDeposits() {

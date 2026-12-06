@@ -49,7 +49,7 @@ export effect function seededKept() {
   const created = try Effect.try(() => world.addRepo({ id: 7413, owner: "ada", name: "kept", files: { "README.md": "kept\n" } }))
   const base = try Effect.try(() => world.addCommit(repository, { message: "Base", author: "ada", date: "2026-11-01T00:00:00Z", files: { "notes.md": "notes\n" } }))
   const original = try Effect.try(() => world.addCommit(repository, { branch: "original", parents: [base], message: "Add a", author: "ada", date: "2026-11-02T00:00:00Z", files: { "a.ts": text("a.ts") } }))
-  const copy = try Effect.try(() => world.addCommit(repository, { branch: "copy", parents: [base], message: "Add a (carried from #1)", author: "ada", date: "2026-11-03T00:00:00Z", files: { "a.ts": text("a.ts") } }))
+  const copy = try Effect.try(() => world.addCommit(repository, { branch: "copy", parents: [base], message: "Add a (carried from #1)", author: "grace", date: "2026-11-03T00:00:00Z", files: { "a.ts": text("a.ts") } }))
   const merge = try Effect.try(() => world.addCommit(repository, { branch: "merge", parents: [base, copy], message: "Merge pull request #2", author: "grace", date: "2026-11-05T00:00:00Z", files: { "a.ts": text("a.ts") } }))
   const sharedBase = try Effect.try(() => world.addCommit(repository, { branch: "repairable", parents: [base], message: "Add z", author: "ada", date: "2026-11-06T00:00:00Z", files: { "z.ts": text("z.ts") } }))
   const originalFollowUp = try Effect.try(() => world.addCommit(repository, { branch: "repairable", parents: [sharedBase], message: "Add format", author: "ada", date: "2026-11-07T00:00:00Z", files: { "format.ts": text("format.ts") } }))

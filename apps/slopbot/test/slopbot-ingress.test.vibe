@@ -3,6 +3,7 @@ import { assert, layer } from "@effect/vitest"
 import { Area, type AreaShape, areaLayer } from "@repo/platform/testing/area"
 import { signature256 } from "@repo/platform/testing/github"
 import { maxRetries } from "../src/jobs/retry.vibe"
+import { pushSummaryOf } from "../src/ingress/payload.vibe"
 import { busyNumber, lostQueueNumber } from "./support/ingressNumbers.vibe"
 import { journeyBuild } from "./support/journey.vibe"
 
@@ -303,6 +304,59 @@ layer(ingressArea({ SLOPBOT_EVIDENCE_CLOSURE_ENABLED: "true" }), { excludeTestSe
       attempts: [{ n: maxRetries + 1 }],
       direct: [["message-0"], ["message-1"]],
     })
+  })
+
+  it.effect('Direct-push webhooks decode branch commit summaries cleanly and ignore deleted, tag and private pushes (spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope")', () => effect {
+    const area = try Area
+    try prepared(area)
+    const before = "a".repeat(40)
+    const after = "b".repeat(40)
+    const basePush = {
+      ref: "refs/heads/main",
+      before,
+      after,
+      deleted: false,
+      forced: false,
+      commits: [{ id: after, distinct: true }, { id: before, distinct: false }],
+      repository: { id: 7001, name: "widgets", private: false, default_branch: "main", owner: { login: "ada" } },
+      installation: { id: 9100 },
+      sender: { id: 77 },
+    }
+    const decodedDefault = pushSummaryOf("push", "p-default", basePush)
+    const decodedDeleted = pushSummaryOf("push", "p-deleted", { ...basePush, deleted: true })
+    const decodedTag = pushSummaryOf("push", "p-tag", { ...basePush, ref: "refs/tags/v1.0.0" })
+    const decodedPrivate = pushSummaryOf("push", "p-private", { ...basePush, repository: { ...basePush.repository, private: true } })
+    const deliveredPush = try delivered(area, "push", basePush, { deliveryId: "p-default" })
+    const featurePush = try delivered(area, "push", { ...basePush, ref: "refs/heads/feature-branch" }, { deliveryId: "p-feature" })
+    const queuedDirectPush = try eventually(area.sql("SELECT queue, kind, delivery FROM ingress_jobs WHERE delivery = 'p-default:push'"), (rows) => rows.length > 0)
+    const queuedFeaturePush = try area.sql("SELECT queue, kind, delivery FROM ingress_jobs WHERE delivery = 'p-feature:push'")
+    try same(
+      { decodedDefault, decodedDeleted, decodedTag, decodedPrivate, deliveredPush, featurePush, queuedDirectPush, queuedFeaturePush },
+      {
+        decodedDefault: {
+          deliveryId: "p-default",
+          installationId: 9100,
+          repositoryId: 7001,
+          owner: "ada",
+          repo: "widgets",
+          branch: "main",
+          defaultBranch: "main",
+          isDefaultBranch: true,
+          before,
+          after,
+          forced: false,
+          commits: [after],
+          senderId: 77,
+        },
+        decodedDeleted: undefined,
+        decodedTag: undefined,
+        decodedPrivate: undefined,
+        deliveredPush: [202, "ignored"],
+        featurePush: [202, "ignored"],
+        queuedDirectPush: [{ queue: "slopbot-jobs", kind: "direct_push", delivery: "p-default:push" }],
+        queuedFeaturePush: [],
+      },
+    )
   })
 })
 

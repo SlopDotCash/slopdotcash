@@ -3,6 +3,7 @@ import { isoAt, millisOf } from "@repo/platform/clock"
 import { utf8 } from "@repo/platform/crypto"
 import { failureText, refusalDuring } from "@repo/platform/refusal"
 import { type CensusOutcome, type HistoricalClosedContext, ValueEvidenceRefused, ValueInputs, type ValueInputsRead } from "@repo/ports/points"
+import type { WorkUnitHistoryRow } from "@repo/ports/slopbot"
 import { type ProjectView } from "../../../gen/points__census.effect.vibe"
 import { type Identities, NotCollected, type OpenCensus, OpenSetChanged, censusPass, collectOpen, identities, openEvidenceCurrent, openSource } from "../../census/collect.vibe"
 import { type CollectedTarget, collectedTargets, defaultRegistryOrigin, fetchRegistry } from "../../census/projects.vibe"
@@ -12,6 +13,8 @@ import { validatePublishable } from "../../client/snapshot/validate.vibe"
 import { Graphql, SourceNodeUnavailable, type UnavailableSource as ProbedSource } from "../../ingestion/graphql.vibe"
 import { checkpointMessage } from "../../ingestion/read.vibe"
 import { valuePolicyAt } from "../../kernels/scoring/legacyV2.ts"
+import { type Actor, traceDoublingFromMs } from "../../score/facts.vibe"
+import { parseDirectCommitWorkUnitRecord } from "../../score/merges.vibe"
 import { readRegistry } from "../../snapshot/adaptPr.vibe"
 import { atomicWrite, attempt } from "../../snapshot/files.vibe"
 import { defaultSnapshotPath } from "../../snapshot/write.vibe"
@@ -21,13 +24,14 @@ import { type AcceptedReviewHistory, type EvaluatedContribution, type Retained, 
 import { type PenaltyFeedRecord, projectPenaltyState } from "../feeds/penalties.vibe"
 import { type EvaluationPull, evaluationExclusions } from "../feeds/evaluationRuns.vibe"
 import { type Qualification, doublingQualifications } from "../feeds/traces.vibe"
+import { workUnitJournal } from "../feeds/value.vibe"
 import { type PullRequestEvidence, evidenceVerificationCandidates, verifyPullRequestEvidence } from "../evidence/artifacts.vibe"
 import { type MergedRepository, type MergedWork, type RepositoryCollection, collectMergedWork, confirmReviewCensus, probeUnavailableSources } from "../merged/collection.vibe"
 import { commitLineLoader } from "../merged/commits.vibe"
 import { type ImplementationCollected, type ImplementationRequest, implementationFacts } from "../implementation/facts.vibe"
 import type { MemoSession } from "../memo/memo.vibe"
 import { type IssueRecord, type PullRequestRecord, type ReviewRecord, maxTransientAttempts } from "../merged/hydrate.vibe"
-import { type MergedOutcome, dedupedById } from "../merged/wire.vibe"
+import { ActorNode, type MergedOutcome, actorFragment, actorOf, arrayAt, chunks, decoded, dedupedById } from "../merged/wire.vibe"
 import { valueContextPullRequests } from "./contexts.vibe"
 import { type OpenRecords, openHydration, openRecords } from "./openFacts.vibe"
 
@@ -86,6 +90,8 @@ export interface Collection {
   readonly implementation?: ImplementationCollected
   readonly traceQualifications?: ReadonlyArray<Qualification>
   readonly evaluationPulls?: ReadonlyArray<EvaluationPull>
+  readonly directCommitRecords?: ReadonlyArray<WorkUnitHistoryRow>
+  readonly directCommitActors?: ReadonlyArray<Actor>
 }
 
 export service SnapshotAssembly {
@@ -317,6 +323,72 @@ export effect function collectSourceMetadata(
   return { openIssues, openPullRequests, generatedAt, verificationWindowFrom, latestPreflightUpdate, source }
 }
 
+const directCommitActorsQuery = `
+  query LeaderboardDirectCommitActors($ids: [ID!]!) {
+    nodes(ids: $ids) {
+      ...LeaderboardActor
+    }
+    rateLimit { cost limit remaining resetAt }
+  }
+  ${actorFragment}
+`
+
+effect function collectDirectCommitInputs(work: MergedWork<OpenCollection>, value: ValueInputsRead, bounds: WindowBounds) {
+  if (bounds.toMs <= traceDoublingFromMs) {
+    return { records: [] as ReadonlyArray<WorkUnitHistoryRow>, actors: [] as ReadonlyArray<Actor>, timestamps: [] as ReadonlyArray<{ readonly mergedAt: string }> }
+  }
+  const byDigest = new Map<string, WorkUnitHistoryRow>()
+  const timestamps: Array<{ readonly mergedAt: string }> = []
+  const neededActorIds = new Set<string>()
+  const knownActorIds = new Set<string>(value.valueActors.map((actor) => actor.id))
+  for (const outcome of work.outcomes) {
+    if (outcome.author !== null) knownActorIds.add(outcome.author.id)
+    for (const commit of outcome.commits ?? []) {
+      if (commit.author !== null) knownActorIds.add(commit.author.id)
+      for (const coAuthor of commit.coAuthors ?? []) knownActorIds.add(coAuthor.id)
+    }
+  }
+  for (const collection of work.collections) {
+    const journal = workUnitJournal({ repository: collection.target.id, pinnedNodeId: collection.preflight.id }, null, collection.preflight.id) catch () => undefined
+    if (journal === undefined) continue
+    for (const row of journal.rows) {
+      if (byDigest.has(row.record_digest)) continue
+      const parsed = parseDirectCommitWorkUnitRecord(row)
+      if (parsed.length === 0) continue
+      const inRange = parsed.filter((unit) => {
+        const at = millisOf(unit.occurredAt)
+        return Number.isFinite(at) && at >= traceDoublingFromMs && at >= bounds.fromMs && at < bounds.toMs
+      })
+      if (inRange.length === 0) continue
+      byDigest.set(row.record_digest, row)
+      for (const unit of inRange) {
+        timestamps.push({ mergedAt: unit.occurredAt })
+        for (const claim of unit.claims) {
+          for (const actorId of claim.actorIds) if (!knownActorIds.has(actorId)) neededActorIds.add(actorId)
+        }
+      }
+    }
+  }
+  const hydratedActors: Actor[] = []
+  const unresolvedIds = [...neededActorIds].sort()
+  if (unresolvedIds.length > 0) {
+    const client = try Graphql
+    for (const batch of chunks(unresolvedIds, 100)) {
+      const data = client.execute(directCommitActorsQuery, { ids: batch }) catch () => undefined
+      if (data === undefined) continue
+      const nodes = arrayAt(data.nodes, "data.nodes") catch () => []
+      for (const [index, raw] of nodes.entries()) {
+        if (raw === null || raw === undefined) continue
+        const node = decoded(ActorNode, raw, `directCommitActors[${index}]`) catch () => undefined
+        if (node === undefined) continue
+        const actor = actorOf(node, `directCommitActors[${index}]`) catch () => undefined
+        if (actor !== undefined && actor !== null) hydratedActors.push(actor)
+      }
+    }
+  }
+  return { records: [...byDigest.values()], actors: hydratedActors, timestamps }
+}
+
 effect function generation(request: CollectRequest, bounds: WindowBounds, registry: RepositoryRegistry, recollection: Recollection) {
   const origin = request.registryOrigin ?? defaultRegistryOrigin
   const registered = try fetchRegistry(origin)
@@ -347,12 +419,13 @@ effect function generation(request: CollectRequest, bounds: WindowBounds, regist
   if (request.onPhase !== undefined) try request.onPhase("commit attributions and value histories")
   const { value, held } = try valueInputs(work, recollection)
   const contexts = try valueContextPullRequests(value.jointValueDecisions, censusSourceIds(work))
+  const directCommits = try collectDirectCommitInputs(work, value, bounds)
   const deadline = request.discussionCheckpoint?.deadlineMs
   const checkedAt = try Clock.currentTimeMillis
   if (deadline !== undefined && checkedAt >= deadline) throw new CollectDeferred({ message: checkpointMessage })
   if (request.onPhase !== undefined) try request.onPhase("penalties, bans and source metadata")
   const bans = try participationBans()
-  const traceQualifications = try doublingQualifications(work.outcomes)
+  const traceQualifications = try doublingQualifications([...work.outcomes, ...directCommits.timestamps])
   const evaluationPulls = try evaluationExclusions(work, contexts, origin)
   const cutoff = bounds.to
   const penaltyProjects = [...new Set(registry.registered.map((repository) => repository.projectId))]
@@ -386,6 +459,8 @@ effect function generation(request: CollectRequest, bounds: WindowBounds, regist
     ...(implementation === undefined ? {} : { implementation }),
     ...(traceQualifications === undefined ? {} : { traceQualifications }),
     ...(evaluationPulls === undefined ? {} : { evaluationPulls }),
+    ...(directCommits.records.length === 0 ? {} : { directCommitRecords: directCommits.records }),
+    ...(directCommits.actors.length === 0 ? {} : { directCommitActors: directCommits.actors }),
   }
   if (request.onPhase !== undefined) try request.onPhase("assembling the snapshot")
   const raw = try (try SnapshotAssembly).assemble(collection)

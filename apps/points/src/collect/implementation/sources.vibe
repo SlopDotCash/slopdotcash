@@ -13,6 +13,7 @@ export interface AcceptedImplementationSource {
 
 export interface AcceptedLineSource extends AcceptedImplementationSource {
   readonly submittedOids: ReadonlyArray<string>
+  readonly filterNoise?: boolean
 }
 
 export type Acceptance = AcceptedImplementationSource | "ineligible" | null
@@ -21,6 +22,7 @@ export interface CurrentAcceptance {
   readonly outcome: MergedOutcome
   readonly markers: AcceptanceMarkers
   readonly lineSource?: AcceptedLineSource
+  readonly lineSourceShape?: string
   readonly implementationSource: { readonly source: AcceptedImplementationSource; readonly changedFiles: number } | undefined
 }
 
@@ -130,11 +132,21 @@ export effect function currentAcceptance(value: unknown, outcome: MergedOutcome,
     (merge.additions !== outcome.additions || merge.deletions !== outcome.deletions)
   const markers: AcceptanceMarkers = countsDiffer ? { ...ordinary, acceptedLineCountsDiffer: true } : ordinary
   const submitted = outcome.commits
-  const lineSource = changed && totalCount > 1 && node.headRefOid === outcome.headRefOid &&
+  const headMatches = typeof node.headRefOid === "string" && node.headRefOid.toLowerCase() === outcome.headRefOid.toLowerCase()
+  const lineSource = changed && totalCount > 1 && headMatches &&
     submitted !== null && submitted.length === totalCount && submitted.every((member) => member.parentCount === 1)
     ? { ...acceptance, submittedOids: submitted.map((member) => member.oid) }
     : undefined
-  const current: CurrentAcceptance = { ...none, markers, ...(lineSource === undefined ? {} : { lineSource }) }
+  const changedFiles = node.changedFiles
+  const lineSourceShape = lineSource !== undefined && typeof changedFiles === "number" && Number.isSafeInteger(changedFiles) && changedFiles > 0
+    ? implementationShape(changedFiles, outcome.additions, outcome.deletions)
+    : undefined
+  const current: CurrentAcceptance = {
+    ...none,
+    markers,
+    ...(lineSource === undefined ? {} : { lineSource }),
+    ...(lineSourceShape === undefined ? {} : { lineSourceShape }),
+  }
   const page = absent(commits.pageInfo) ? undefined : try recordAt(commits.pageInfo, `${path}.commits.pageInfo`)
   const nodes = Array.isArray(commits.nodes) ? commits.nodes : []
   const edge = nodes.length === 1 && !absent(nodes[0]) ? try recordAt(nodes[0], `${path}.commits.nodes[0]`) : undefined
@@ -164,7 +176,9 @@ export function implementationSourcesByShape(current: ReadonlyArray<CurrentAccep
 }
 
 export function implementationDigestCandidates(current: ReadonlyArray<CurrentAcceptance>, priorShapes: ReadonlySet<string> = new Set()) {
-  return [...implementationSourcesByShape(current)].flatMap(([shape, sources]) => priorShapes.has(shape) || new Set(sources.map((source) => source.headSha)).size > 1 ? sources : [])
+  const lineShapes = new Set(current.flatMap(({ lineSourceShape }) => lineSourceShape === undefined ? [] : [lineSourceShape]))
+  return [...implementationSourcesByShape(current)].flatMap(([shape, sources]) =>
+    priorShapes.has(shape) || lineShapes.has(shape) || new Set(sources.map((source) => source.headSha)).size > 1 ? sources : [])
 }
 
 export function dedupedSources(sources: ReadonlyArray<AcceptedImplementationSource>) {

@@ -75,8 +75,9 @@ function rewardOf(p: Proposal, now: string, actor: BountyActor | undefined) {
 
 function contributionSettings(p: Proposal) {
   const choices = listingChoicesOf(p);
+  const closeAll = choices.closureConsent && p.closureScope === "all_prs";
   const slopbot = choices.closureConsent || choices.submissionFee || choices.wantedIssues
-    ? { slopbot: { automaticClosure: choices.closureConsent, ...(choices.submissionFee ? { submissionFee: { enabled: true } } : {}), ...(choices.wantedIssues ? { wantedIssues: true } : {}) } }
+    ? { slopbot: { ...(choices.closureConsent ? { automaticClosure: true } : {}), ...(closeAll ? { closureScope: "all_prs" } : {}), ...(choices.submissionFee ? { submissionFee: { enabled: true } } : {}), ...(choices.wantedIssues ? { wantedIssues: true } : {}) } }
     : {};
   return { ...slopbot, ...(choices.reportDeposit ? {} : { security: { reportDeposit: false } }) };
 }

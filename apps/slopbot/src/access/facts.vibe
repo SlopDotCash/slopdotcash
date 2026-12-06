@@ -1,5 +1,5 @@
 // spec/slopbot/reportingReadiness.md, "The repository-access route answers installation presence and a login's base permission and never returns a token"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"
-import { GitHub, NotFound, github } from "@repo/platform/github"
+import { GitHub, NotFound, defaultReadRetry, github } from "@repo/platform/github"
 import { GitHubApp } from "@repo/platform/github/app"
 import type { AccessFacts, GrantedPermission } from "../../gen/slopbot__reportingReadiness.ts"
 
@@ -28,6 +28,29 @@ error UnexpectedAnswer { issue: string }
 const userAgent = "slopbot"
 const roleName = /^[A-Za-z0-9 _-]{1,64}$/u
 const repositoryPath = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u
+const tokenRefreshBufferMs = 5 * 60 * 1_000
+const fallbackTokenTtlMs = 50 * 60 * 1_000
+const maxCachedTokens = 256
+
+interface CachedToken {
+  readonly token: Redacted.Redacted<string>
+  readonly refreshAt: number
+}
+
+const tokenCaches = new WeakMap<GitHubApp.Shape, Map<string, CachedToken>>()
+
+function tokenCacheOf(app: GitHubApp.Shape) {
+  let cache = tokenCaches.get(app)
+  if (cache === undefined) {
+    cache = new Map<string, CachedToken>()
+    tokenCaches.set(app, cache)
+  }
+  return cache
+}
+
+function tokenCacheKey(installationId: number, repositoryId: string) {
+  return `${installationId}:${repositoryId}`
+}
 
 const permissions: Readonly<Record<string, GrantedPermission>> = {
   admin: "PermissionAdmin",
@@ -71,9 +94,25 @@ effect function identityOf(facts: unknown) {
   return identity
 }
 
+export service GitHubAuthority {
+  readonly authority: string | undefined
+}
+
+export function githubAuthority(authority: string | undefined) {
+  const normalized = authority?.trim().replace(/\/+$/u, "")
+  return Layer.succeed(GitHubAuthority, { authority: normalized !== undefined && normalized.length > 0 ? normalized : undefined })
+}
+
+effect function configuredAuthority() {
+  const configured = try Effect.serviceOption(GitHubAuthority)
+  return Option.isSome(configured) ? configured.value.authority : undefined
+}
+
 effect function installationOf(request: AccessRequest) {
-  const jwt = Redacted.make(try (try GitHubApp).appJwt())
-  provide github({ token: jwt, userAgent }) {
+  const githubApp = try GitHubApp
+  const authority = try configuredAuthority()
+  const jwt = Redacted.make(try githubApp.appJwt())
+  provide github({ token: jwt, userAgent, retry: defaultReadRetry, ...(authority === undefined ? {} : { authority }) }) {
     const app = try GitHub
     const found = app.json(`/repos/${request.owner}/${request.repo}/installation`, Fields, { followRenamed: false }) catch effect (error) => match (error) {
       when NotFound: undefined;
@@ -84,16 +123,34 @@ effect function installationOf(request: AccessRequest) {
     if (installationId === 0) throw new UnexpectedAnswer({ issue: "GitHub installation id is invalid" })
     const suspendedAt = found["suspended_at"]
     if (suspendedAt !== null && suspendedAt !== undefined) return { kind: "suspended", installationId } as const
+    const cache = tokenCacheOf(githubApp)
+    const key = tokenCacheKey(installationId, request.repositoryId)
+    const now = try Clock.currentTimeMillis
+    const cached = cache.get(key)
+    if (cached !== undefined && now < cached.refreshAt) {
+      return { kind: "installed", installationId, token: cached.token } as const
+    }
     const issued = try app.send("POST", `/app/installations/${installationId}/access_tokens`, { repository_ids: [Number(request.repositoryId)], permissions: { metadata: "read" } }, Fields)
     const token = fieldOf(issued.value, "token")
-    return typeof token === "string" && token.length >= 16
-      ? { kind: "installed", installationId, token: Redacted.make(token) } as const
-      : { kind: "tokenRefused", installationId } as const
+    if (typeof token !== "string" || token.length < 16) return { kind: "tokenRefused", installationId } as const
+    const expiresAtRaw = fieldOf(issued.value, "expires_at")
+    const expiresAt = typeof expiresAtRaw === "string" ? Date.parse(expiresAtRaw) : Number.NaN
+    const refreshAt = Number.isFinite(expiresAt) ? expiresAt - tokenRefreshBufferMs : now + fallbackTokenTtlMs
+    const redacted = Redacted.make(token)
+    if (refreshAt > now) {
+      if (cache.size >= maxCachedTokens) {
+        const oldest = cache.keys().next().value
+        if (oldest !== undefined) cache.delete(oldest)
+      }
+      cache.set(key, { token: redacted, refreshAt })
+    }
+    return { kind: "installed", installationId, token: redacted } as const
   }
 }
 
 effect function installedFacts(request: AccessRequest, installationId: number, token: Redacted.Redacted<string>) {
-  provide github({ token, userAgent }) {
+  const authority = try configuredAuthority()
+  provide github({ token, userAgent, retry: defaultReadRetry, ...(authority === undefined ? {} : { authority }) }) {
     const reads = try GitHub
     const facts = try reads.json(`/repos/${request.owner}/${request.repo}`, Schema.Unknown)
     const fullName = fieldOf(facts, "full_name")

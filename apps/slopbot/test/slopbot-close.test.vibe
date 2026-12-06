@@ -20,6 +20,7 @@ const installationId = 9600
 const repo: Target = { id: 8201, path: "ada/closing", projectId: "close-project" }
 const capped: Target = { id: 8202, path: "ada/capped", projectId: "capped-project" }
 const brakes: Target = { id: 8203, path: "ada/brakes", projectId: "brakes-project" }
+const raceRepo: Target = { id: 8204, path: "ada/race", projectId: "race-project" }
 const policy = { "README.md": "Keep changes small.\n", "CONTRIBUTING.md": "Every change must link an approved issue before review.\n" }
 const oneCloseADay = { ...policy, ".github/slopbot.json": JSON.stringify({ version: 1, audience: "protection", closure: true, dailyCloseCap: 1 }) }
 const spamText = "Buy cheap tokens at spam-shop today and get rich."
@@ -35,8 +36,8 @@ const qualified = JSON.stringify({
   decisions: [{ kind: "QualifierNamed", reference: "test decision naming the qualifier", actor: 4 }],
   qualifications: [qualification("Spam"), qualification("Scam")],
 })
-const projects = [repo, capped, brakes].map((target) => ({ projectId: target.projectId, path: target.path, repositoryId: String(target.id), rowStatus: "Active", retirement: "NotRetired", restriction: "Clear", closureConsent: true }))
-const authors = ["mia", "sam", "cap1", "cap2", "brk1", "brk2", "slow", "rej", "reo", "late", "dis", "wait", "act", "who", "kim", "rev"]
+const projects = [repo, capped, brakes, raceRepo].map((target) => ({ projectId: target.projectId, path: target.path, repositoryId: String(target.id), rowStatus: "Active", retirement: "NotRetired", restriction: "Clear", closureConsent: true }))
+const authors = ["mia", "sam", "cap1", "cap2", "brk1", "brk2", "slow", "rej", "reo", "late", "dis", "wait", "act", "who", "kim", "rev", "hrace", "hpending"]
 const blockedByCapacity = "_This item was not closed: closure authority changed, the daily cap was reached, or a close is already pending._"
 
 function verdict(category: string, summary: string, quote: string) {
@@ -57,6 +58,7 @@ async function seed() {
   world.addRepo({ id: repo.id, owner: "ada", name: "closing", files: policy })
   world.addRepo({ id: capped.id, owner: "ada", name: "capped", files: oneCloseADay })
   world.addRepo({ id: brakes.id, owner: "ada", name: "brakes", files: policy })
+  world.addRepo({ id: raceRepo.id, owner: "ada", name: "race", files: policy })
   const items = {
     mia: await pullOf(world, repo.path, "mia", "MIA-TOKEN tokens", spamText),
     sam: await pullOf(world, repo.path, "sam", "SAM-TOKEN airdrop", scamText),
@@ -73,6 +75,8 @@ async function seed() {
     act: await pullOf(world, repo.path, "act", "ACT-TOKEN tokens", spamText),
     who: await pullOf(world, repo.path, "who", "WHO-TOKEN tokens", spamText),
     rev: await pullOf(world, repo.path, "rev", "REV-TOKEN airdrop", scamText),
+    hrace: await pullOf(world, raceRepo.path, "hrace", "HRACE-TOKEN tokens", spamText),
+    hpending: await pullOf(world, raceRepo.path, "hpending", "HPENDING-TOKEN tokens", spamText),
   }
   world.addInstallation({ id: installationId, account: "ada", repositories: "all", permissions: { metadata: "read", contents: "read", issues: "write", pull_requests: "write" } })
   const providers = providerFake()
@@ -117,7 +121,7 @@ const Closing = Layer.unwrap(effect {
 })
 
 const idOf = (login: string) => 601 + authors.indexOf(login)
-const targetOf = (login: Author) => login.startsWith("cap") ? capped : login.startsWith("brk") ? brakes : repo
+const targetOf = (login: Author) => login.startsWith("cap") ? capped : login.startsWith("brk") ? brakes : login.startsWith("h") ? raceRepo : repo
 
 function about(token: string) {
   return (call: ProviderCall) => call.route === "orbio" && call.messages.some((message) => message.content.includes(token))
@@ -494,6 +498,59 @@ layer(Closing, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       patches: [0, 0, 0],
       removed: { cleaned: true, reversed: false },
       afterReopen: [],
+      unexpected: [0, 0, 0],
+    })
+  })
+
+  it.effect(`A human-close race never confirms a Slopbot close or debits Points, and a pending close attempt on a human-closed PR releases its daily cap slot on replay (spec/slopbot/closeAttempt.md, "Only GitHub's own close event confirms and only a definitive refusal releases"; spec/slopbot/closeCapacity.md, "A reservation, its confirmation and its rejection are each recorded once, on GitHub's evidence")`, () => effect {
+    const area = try Area
+    const { fake, items, net, providers } = try World
+    try installed(area)
+    for (const login of ["hrace", "hpending"] as const) try eligible(area, login)
+    providers.reply(about("HRACE-TOKEN"), { text: verdict("spam", "Spam race triage.", spamQuote) })
+    providers.reply(about("HRACE-TOKEN"), { text: verdict("spam", "Spam race confirm.", spamQuote) })
+    const ada = try Effect.try(() => fake.world.account("ada"))
+    const hraceItem = try Effect.try(() => fake.world.item(raceRepo.path, items.hrace))
+    try Effect.try(() => fake.alterNext(new RegExp(`^PATCH .*/repositories/${raceRepo.id}/pulls/${items.hrace}$`, "u"), (response) => {
+      fake.world.record(hraceItem, "closed", ada)
+      return response
+    }))
+    const race = try closeOf(area, "hrace")
+    const raceAttempts = try attemptsOf(area, "hrace")
+    const racePenalty = try penaltyOf(area, "hrace")
+
+    const hpItem = try itemOf("hpending")
+    const hpHead = try headOf("hpending")
+    const at = try isoNow()
+    const pendingVerdict = { category: "spam", confidence: 0.97, rule_refs: [{ source: "universal", quote: spamQuote }], evidence: [spamQuote], summary: "Pending spam.", limitations: [], objective_defect: null }
+    try area.sql("INSERT INTO slopbot_reviews (review_key, installation_id, repository_id, item_kind, item_number, item_node_id, author_id, revision, content_digest, policy_digest, status, created_at) VALUES (?, ?, ?, 'pull_request', ?, ?, ?, ?, 'cd', 'pd', 'failed', ?)",
+      "review-hpending", installationId, raceRepo.id, items.hpending, hpItem.nodeId, idOf("hpending"), hpHead, at)
+    try area.sql("INSERT INTO slopbot_close_attempts (attempt_id, review_key, repository_id, project_id, item_node_id, author_id, revision, recovery_json, penalty_eligible, state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'pending', ?)",
+      "attempt-hpending", "review-hpending", raceRepo.id, raceRepo.projectId, hpItem.nodeId, idOf("hpending"), hpHead, JSON.stringify({ verdict: pendingVerdict, triage: null, confirm: null }), at)
+    try Effect.try(() => {
+      const item = fake.world.item(raceRepo.path, items.hpending)
+      item.state = "closed"
+      item.closedAt = at
+      fake.world.record(item, "closed", ada)
+    })
+    const released = try closeOf(area, "hpending")
+    const hpAttempts = try attemptsOf(area, "hpending")
+    const hpPenalty = try penaltyOf(area, "hpending")
+    try same({
+      race,
+      raceAttempts,
+      racePenalty,
+      released,
+      hpAttempts,
+      hpPenalty,
+      unexpected: [net.unexpected.length, providers.unanswered.length, area.outboundErrors.length],
+    }, {
+      race: { kind: "close", result: "item closed by another actor before Slopbot close" },
+      raceAttempts: [{ state: "rejected", comment_confirmed: 0 }],
+      racePenalty: [],
+      released: { kind: "settled", result: "item closed by another actor; pending close released" },
+      hpAttempts: [{ state: "rejected", comment_confirmed: 0 }],
+      hpPenalty: [],
       unexpected: [0, 0, 0],
     })
   })

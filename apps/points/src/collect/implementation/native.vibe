@@ -123,9 +123,9 @@ export effect function readAcceptedImplementationProofs(directory: string, sourc
   return { digests, unavailable } satisfies AcceptedImplementationProofs
 }
 
-effect function fetchTips(directory: string, url: string, tips: ReadonlyArray<string>, blobs = false) {
+effect function fetchTips(directory: string, url: string, tips: ReadonlyArray<string>, blobs = false, depth = 2) {
   const filter = blobs ? [] : ["--filter=blob:none"]
-  const args = publicGitArguments(directory, ["fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--depth=2", ...filter, url, ...tips])
+  const args = publicGitArguments(directory, ["fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", `--depth=${depth}`, ...filter, url, ...tips])
   const output = runGit({ args, env: publicEnvironment(directory), limit: diagnosticLimit, seconds: gitSeconds, stderrLimit: diagnosticLimit }, nativeUnavailable) catch effect () => {
     return undefined
   }
@@ -164,6 +164,18 @@ export effect function loadAcceptedImplementationProofs(repository: ProofReposit
   })
 }
 
+effect function rebasedBaseTreeOf(directory: string, mergeSha: string, steps: number) {
+  let cursor = mergeSha
+  for (let hop = 0; hop < steps; hop += 1) {
+    const current = readCommit(directory, cursor) catch () => undefined
+    const [parent] = current?.parents ?? []
+    if (current === undefined || current.parents.length !== 1 || parent === undefined) return undefined
+    cursor = parent
+  }
+  const base = readCommit(directory, cursor) catch () => undefined
+  return base?.tree
+}
+
 effect function lineRange(directory: string, source: AcceptedLineSource) {
   const accepted = try readCommit(directory, source.mergeSha)
   if (source.mergeSha === source.headSha || accepted.tree !== source.mergeTreeSha || accepted.parents.length !== source.mergeParentShas.length ||
@@ -181,8 +193,17 @@ effect function lineRange(directory: string, source: AcceptedLineSource) {
     next = parent
   }
   if (pending.size > 0 || submitted.length !== source.submittedOids.length) return undefined
-  return { baseTree: (try readCommit(directory, next)).tree, acceptedBaseTree: source.firstParentTreeSha,
-    acceptedTree: accepted.tree, submitted: submitted.reverse() } satisfies AcceptedLineRange
+  const rebasedBaseTree = source.mergeParentShas.length === 1 && source.submittedOids.length > 1
+    ? try rebasedBaseTreeOf(directory, source.mergeSha, source.submittedOids.length)
+    : undefined
+  return {
+    baseTree: (try readCommit(directory, next)).tree,
+    acceptedBaseTree: source.firstParentTreeSha,
+    ...(rebasedBaseTree === undefined ? {} : { rebasedBaseTree }),
+    acceptedTree: accepted.tree,
+    submitted: submitted.reverse(),
+    ...(source.filterNoise === undefined ? {} : { filterNoise: source.filterNoise }),
+  } satisfies AcceptedLineRange
 }
 
 effect function loadAcceptedLineProof(repository: ProofRepository, source: AcceptedLineSource) {
@@ -196,14 +217,16 @@ effect function loadAcceptedLineProof(repository: ProofRepository, source: Accep
     if (lossyText(try nativeGit(directory, ["--version"], headerLimit)).trim() !== MERGE_GIT_VERSION) return undefined
     try nativeGit(directory, ["init", "--bare", "--template=", "--quiet"], headerLimit)
     const url = `https://github.com/${repository.full_name}.git`
-    effect function fetchObjects(objects: ReadonlyArray<string>, blobs: boolean) {
+    effect function fetchObjects(objects: ReadonlyArray<string>, blobs: boolean, depth = 2) {
       const present = [...new Set(objects)]
       for (let offset = 0; offset < present.length; offset += fetchBatchSize) {
-        if ((try fetchTips(directory, url, present.slice(offset, offset + fetchBatchSize), blobs)) !== undefined) return false
+        if ((try fetchTips(directory, url, present.slice(offset, offset + fetchBatchSize), blobs, depth)) !== undefined) return false
       }
       return true
     }
-    if (!(try fetchObjects([source.mergeSha, ...source.mergeParentShas, ...source.submittedOids], false))) return undefined
+    const mergeDepth = source.mergeParentShas.length === 1 && source.submittedOids.length > 1 ? source.submittedOids.length + 1 : 2
+    if (!(try fetchObjects([source.mergeSha], false, mergeDepth))) return undefined
+    if (!(try fetchObjects([...source.mergeParentShas, ...source.submittedOids], false))) return undefined
     const range = try lineRange(directory, source)
     if (range === undefined) return undefined
     const proof = try readAcceptedLineRange(directory, range, (blobs) => fetchObjects(blobs, true))

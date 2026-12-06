@@ -1,5 +1,5 @@
 // spec/slopbot/closure.md, "The evidence finding names a field that the declared change types of a signed Slop submission require"
-import { type ChangeType, type EvidenceField, commonEvidence, evidenceFinding, requiredEvidence, validChangeTypes } from "../../gen/slopbot__closure.ts";
+import { type ChangeType, type EvidenceField, commonEvidence, evidenceFindingForScope, requiredEvidence, validChangeTypes } from "../../gen/slopbot__closure.ts";
 
 export const participationFooter = "Made via @slopdotcash";
 export const evidenceHeading = "## Evidence";
@@ -104,9 +104,21 @@ function evidenceValue(section: string[], label: string): string | undefined {
   return values.length === 1 ? values[0] : undefined;
 }
 
+const placeholderHosts = /^(?:(?:[\w-]+\.)*example\.(?:com|net|org)|(?:[\w-]+\.)*(?:example|invalid|localhost)|localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|(?:www\.)?(?:placeholder|dummy|fake)\.[a-z]+|foo\.bar|test\.com)$/iu;
+const placeholderPaths = /^\/(?:todo|tbd|placeholder|none|n\/?a|example|foo|bar|\.{2,})\/?$/iu;
+const placeholderPhrases = /^(?:will\s+(?:add|provide|update|upload)|coming\s+soon\b|to\s+be\s+(?:added|determined|provided|done)\b|see\s+(?:above|below|pr|description|diff)\b|placeholder\b|no\s+(?:changes?|evidence|logs?|tests?)\s+(?:needed|required|applicable)\b)/iu;
+
 function checkableLink(reference: string): boolean {
   const url = URL.parse(reference);
-  return url !== null && url.pathname.length > 1 && url.username === "" && url.password === "" && url.hostname.includes(".") && !/^(?:www\.)?example\.(?:com|net|org)$/iu.test(url.hostname);
+  return url !== null && url.pathname.length > 1 && url.username === "" && url.password === "" && url.hostname.includes(".") &&
+    !placeholderHosts.test(url.hostname) && !placeholderPaths.test(url.pathname);
+}
+
+function substantiveInlineText(value: string): boolean {
+  if (placeholderPhrases.test(value)) return false;
+  const words = value.match(/[\p{L}\p{N}][\p{L}\p{N}_./-]*/gu) ?? [];
+  if (words.length < 5) return false;
+  return new Set(words.map((word) => word.toLowerCase())).size >= 4;
 }
 
 function hasEvidence(field: EvidenceField, value: string | undefined): boolean {
@@ -115,7 +127,7 @@ function hasEvidence(field: EvidenceField, value: string | undefined): boolean {
   if (/^(?:n\/?a\b|not applicable\b|none\b|tbd\b|todo\b|pending\b)/iu.test(value)) return false;
   if (/^not (?:run|tested)\b/iu.test(value)) return linked;
   if (field === "UiVideo" || field === "UiScreenshots") return linked;
-  return linked || (value.match(/[\p{L}\p{N}][\p{L}\p{N}_./-]*/gu)?.length ?? 0) >= 5;
+  return linked || substantiveInlineText(value);
 }
 
 function publishedGuide(policy: readonly PolicyText[]): PolicyText | undefined {
@@ -136,7 +148,7 @@ export function hasSlopParticipationFooter(body: string): boolean {
 }
 
 /** @throws {never} */
-export function missingSubmissionEvidence(body: string, policy: readonly PolicyText[]): MissingEvidence | null {
+export function missingSubmissionEvidenceForScope(body: string, policy: readonly PolicyText[], closeAll: boolean): MissingEvidence | null {
   const guide = publishedGuide(policy);
   if (guide === undefined) return null;
   const lines = visibleLines(body);
@@ -150,10 +162,15 @@ export function missingSubmissionEvidence(body: string, policy: readonly PolicyT
   const typesMalformed = declared.length === 0 || types.length !== declared.length;
   const screenshots = types.includes("Ui") && guideListsScreenshots(guide);
   const supplied = allFields.filter((field) => hasEvidence(field, evidenceValue(section, fieldLabels[field])));
-  if (!evidenceFinding(true, footer, typesMalformed, types, supplied, screenshots)) return null;
+  if (!evidenceFindingForScope(true, footer, closeAll, typesMalformed, types, supplied, screenshots)) return null;
   const required = requiredEvidence(types, screenshots);
   const fields = ordered([...commonEvidence, ...types.flatMap((type) => requiredEvidence([type], false)), ...required])
     .filter((field) => required.includes(field) && !supplied.includes(field))
     .map((field) => fieldLabels[field]);
   return { source: guide.path, quote: evidenceHeading, fields: validChangeTypes(types, typesMalformed) ? fields : [changeTypesLabel, ...fields] };
+}
+
+/** @throws {never} */
+export function missingSubmissionEvidence(body: string, policy: readonly PolicyText[]): MissingEvidence | null {
+  return missingSubmissionEvidenceForScope(body, policy, false);
 }

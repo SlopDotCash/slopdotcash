@@ -753,7 +753,7 @@ interface DefinitionOptions {
 const projectKeys = ["authority", "description", "eyebrow", "funding", "headline", "id", "links", "listingTier", "modelPolicy", "name", "repositories", "reviewSkill", "reward", "schemaVersion", "skill", "slug", "status", "steward", "terms"];
 const optionalProjectKeys = ["image", "escrow", "participation", "rewardAsset", "contribution", "security", "securityBounty", "slopbot"];
 
-const slopbotSettings = ["catchUpUntil", "evaluationRuns", "intakeCap", "readyLabel", "seasons", "submissionFee", "wantedIssues"] as const;
+const slopbotSettings = ["catchUpUntil", "closureScope", "evaluationRuns", "intakeCap", "readyLabel", "seasons", "submissionFee", "wantedIssues"] as const;
 const submissionFeeMinor = /^[1-9][0-9]{0,15}$/u;
 const submissionFeeMinMinor = 1_000_000n;
 const submissionFeeMaxMinor = 10_000_000n;
@@ -776,6 +776,8 @@ function validateSlopbot(value: unknown): void {
     if (consent.length + history.length + settings.length === 0) fail(`${field} has unexpected or missing fields`);
     exactKeys(slopbot, [...consent,...history,...settings], field);
   if (slopbot.automaticClosure !== undefined && typeof slopbot.automaticClosure !== "boolean") fail(`${field}.automaticClosure must be a boolean`);
+  if (slopbot.closureScope !== undefined && slopbot.closureScope !== "slop_only" && slopbot.closureScope !== "all_prs") fail(`${field}.closureScope must be "slop_only" or "all_prs"`);
+  if (slopbot.closureScope === "all_prs" && slopbot.automaticClosure !== true) fail(`${field}.closureScope "all_prs" requires automaticClosure to be true`);
   const readyLabel = slopbot.readyLabel === undefined ? undefined : readyLabelProblem(slopbot.readyLabel, `${field}.readyLabel`);
   if (readyLabel !== undefined) fail(readyLabel);
   const { intakeCap } = slopbot;

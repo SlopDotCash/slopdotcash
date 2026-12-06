@@ -16,14 +16,14 @@ export interface Decision<A> {
 
 export error Conflict { aggregate: string; attempts: number }
 
-const staleMarker = "stale aggregate version"
+const staleMarker = "stale_aggregate_version_cas"
 
 function guarded(version: Statement, observed: string): Statement {
-  return sql`SELECT CASE WHEN (${version}) IS ${observed} THEN 1 ELSE json(${staleMarker}) END AS fresh`
+  return sql`SELECT CASE WHEN (${version}) IS ${observed} THEN 1 ELSE json_extract('{}', ${staleMarker}) END AS fresh`
 }
 
 function isStale(error: D1Error): boolean {
-  return error instanceof DatabaseFailure && error.message.includes("malformed JSON")
+  return error instanceof DatabaseFailure && error.message.includes("bad JSON path") && error.message.includes(staleMarker)
 }
 
 export effect function load<S, LE, LR>(aggregate: Aggregate<S, LE, LR>) {

@@ -72,21 +72,22 @@ export effect function collectRetainedMergeReferences(source: RetainedSource) {
   if (source.pull.merged_at !== null || source.pull.state !== "closed") return { references, limitations: [] } satisfies RetainedOutcome
   const hints = retainedAcknowledgements(source).flatMap((comment) => abbreviations(source.repository, comment).map((abbreviation) => ({ comment, abbreviation })))
   if (hints.length > discoveryLimit) return { references, limitations: [discoveryBoundsReached] } satisfies RetainedOutcome
-  for (const { comment, abbreviation } of hints) {
+  const found = try Effect.forEach(hints, ({ comment, abbreviation }) => effect {
     const resolved = try resolvedCommit(source.repository, abbreviation)
     const sha = text(resolved, "sha")
     if (
       sha === undefined || !commitPattern.test(sha) || !sha.startsWith(abbreviation) ||
       text(resolved, "html_url") !== `https://github.com/${source.repository}/commit/${sha}`
-    ) continue
+    ) return undefined
     const accepted = try acceptingPull(source.repository, sha)
     const at = millis(acknowledgementTime(comment))
     if (
       accepted === undefined || accepted.mergedBy !== comment.user?.node_id || !Number.isFinite(at) ||
       at < millis(accepted.mergedAt) || !(source.pull.number < accepted.number)
-    ) continue
-    references.push({ commentNodeId: comment.node_id, acknowledgementSha256: acknowledgementDigest(source, comment), abbreviation, commitSha: sha })
-  }
+    ) return undefined
+    return { commentNodeId: comment.node_id, acknowledgementSha256: acknowledgementDigest(source, comment), abbreviation, commitSha: sha } satisfies RetainedMergeReference
+  }, { concurrency: 4 })
+  for (const reference of found) if (reference !== undefined) references.push(reference)
   return { references, limitations: [] } satisfies RetainedOutcome
 }
 

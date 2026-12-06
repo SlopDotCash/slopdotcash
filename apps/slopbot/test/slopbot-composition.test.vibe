@@ -2,6 +2,7 @@
 import { assert, it } from "@effect/vitest"
 import { webCrypto } from "@repo/platform/crypto"
 import { D1, d1, sql } from "@repo/platform/d1"
+import { rolesFrom } from "@repo/platform/roles"
 import { openMemoryD1 } from "@repo/platform/sqliteD1"
 import { settableClock } from "@repo/platform/testing/clock"
 import { readMigrations } from "@repo/platform/testing/paths"
@@ -91,7 +92,7 @@ it.effect('Closes only from a complete current review under the live claim, refu
   const clock = settableClock(2000)
   try ensuring(
     effect {
-      provide Layer.mergeAll(d1(memory.database), webCrypto, clock.layer, makePorts(), noticePorts) {
+      provide Layer.mergeAll(d1(memory.database), webCrypto, clock.layer, makePorts(), rolesFrom({ ADMIN_GITHUB_IDS: "18633264,202660855", PROJECT_MODERATOR_GITHUB_IDS: "18633264,202660855" }), noticePorts) {
         const db = try D1
         const itemNode = "pr-comp-1"
         const reviewKey = "comp-review-1"
@@ -161,7 +162,7 @@ it.effect('A confirmed close debits once, and either a maintainer reopen or an u
   const clock = settableClock(startMs)
   try ensuring(
     effect {
-      provide Layer.mergeAll(d1(memory.database), webCrypto, clock.layer, makePorts(), noticePorts) {
+      provide Layer.mergeAll(d1(memory.database), webCrypto, clock.layer, makePorts(), rolesFrom({ ADMIN_GITHUB_IDS: "18633264,202660855", PROJECT_MODERATOR_GITHUB_IDS: "18633264,202660855" }), noticePorts) {
         const db = try D1
         const closeAndDebit = (itemNode: string, reviewKey: string, tokenText: string) => effect {
           clock.set(startMs)

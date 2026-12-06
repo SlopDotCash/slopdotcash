@@ -1,7 +1,7 @@
 // spec/slopbot/valueRequests.md, "A request claimed three times without an outcome ends as exhausted attempts"; spec/slopbot/valueRequests.md, "A retry or incomplete source keeps one fixed reason code"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"; spec/slopbot/valueRequests.md, "A run claims for an installation only within its remaining GitHub allowance"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
-import { RowMismatch, type Statement, decoded, list, rows, sql } from "@repo/platform/d1"
+import { D1, RowMismatch, type Statement, decoded, list, rows, sql } from "@repo/platform/d1"
 import { type Aggregate, Conflict, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import type { RegistryObservation } from "../../../gen/slopbot__repositoryScope.effect.vibe"
 import { active } from "../../../gen/slopbot__installation.effect.vibe"
@@ -462,6 +462,15 @@ export effect function startRequest(run: Run, deliveryId: string) {
   return started
 }
 
+export effect function releaseUnqueuedClaim(claim: Claim) {
+  const now = try isoAt((try nowSeconds()) * 1000)
+  return try (try D1).run(sql`UPDATE slopbot_value_processing
+    SET state = 'waiting', outcome = 'retry', claim_token = '', retry_at = ${now}, lease_until = ${now}, updated_at = ${now},
+      unfinished_claims = 0,
+      reason = 'queue-send-failed'
+    WHERE delivery_id = ${claim.deliveryId} AND claim_token = ${claim.token} AND state = 'running'`)
+}
+
 export effect function claimed(claim: Claim, wanted: ReadonlyArray<string>) {
   const now = try nowSeconds()
   return (try load(aggregate(claimScope(claim.deliveryId), { now, run: idle, wanted }))).state
@@ -515,17 +524,19 @@ export effect function resumeParked(limit = parkedChecksPerRun) {
     ) parked LEFT JOIN slopbot_value_parked_checks c
       ON c.repository_id = parked.repository_id AND c.owner = parked.owner AND c.repo = parked.repo
     ORDER BY c.checked_at IS NOT NULL, c.checked_at, parked.repository_id, parked.owner, parked.repo LIMIT ${limit}`)
-  let resumed = 0
-  const failed: number[] = []
-  for (const row of targets) {
+  const results = try Effect.forEach(targets, (row) => effect {
     const target: Target = { repositoryId: row.repository_id, owner: row.owner, repo: row.repo }
     const outcome = try exit(checkedTarget(target))
-    if (Exit.isSuccess(outcome)) resumed += outcome.value
-    else {
-      failed.push(row.repository_id)
-      try Effect.logError("slopbot parked check failed", { repository: row.repository_id }, outcome.cause)
-      try deferParked(target)
-    }
+    if (Exit.isSuccess(outcome)) return { resumed: outcome.value, failedId: undefined } as const
+    try Effect.logError("slopbot parked check failed", { repository: row.repository_id }, outcome.cause)
+    try deferParked(target)
+    return { resumed: 0, failedId: row.repository_id } as const
+  }, { concurrency: 4 })
+  let resumed = 0
+  const failed: number[] = []
+  for (const entry of results) {
+    resumed += entry.resumed
+    if (entry.failedId !== undefined) failed.push(entry.failedId)
   }
   if (failed.length > 0) throw new ParkedChecksFailed({ repositories: failed })
   return resumed

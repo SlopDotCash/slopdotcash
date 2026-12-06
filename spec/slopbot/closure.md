@@ -64,21 +64,22 @@ type Coverage = CoverageUnknown | CoverageComplete | CoverageLimited
 type Assignment = AssignmentUnknown | Unassigned | Assigned
 type AuthorRole = RoleUnknown | Maintainer | NonMaintainer
 type PolicyFile = FileAbsent | FileValid | FileInvalid
+type FileClosureScope = FileScopeAbsent | FileScopeSlopOnly | FileScopeAllPullRequests
 type CategoryMode = ModeOff | ModeLabel | ModeClose
 type ReviewIdentity = { project: int, repository: int, kind: ReviewItemKind, itemNode: str, revision: str,
   contentDigest: str, author: int }
 type SourceObservation = { identity: ReviewIdentity, scope: RepositoryScope, source: SourceStatus,
   installation: InstallationStatus, item: ItemCondition, closedBy: ClosedBy, draft: bool, coverage: Coverage,
   assignment: Assignment, authorRole: AuthorRole, projectRevision: int, consent: CC::SavedConsent,
-  file: PolicyFile, fileClosure: bool, fileOverrides: List[CategoryOverride], securityAuthorized: bool,
-  evidenceMissing: bool }
+  closureScope: CC::ClosureScope, file: PolicyFile, fileClosure: bool, fileClosureScope: FileClosureScope,
+  fileOverrides: List[CategoryOverride], securityAuthorized: bool, evidenceMissing: bool }
 pure val reviewedItem: ReviewIdentity = { project: 1, repository: 7, kind: PullRequest, itemNode: "pr",
   revision: "head", contentDigest: "review", author: 5 }
 pure val unknownSource: SourceObservation = { identity: reviewedItem, scope: Unregistered, source: SourceUnknown,
   installation: InstallationUnknown, item: ItemUnknown, closedBy: NotClosed, draft: false, coverage: CoverageUnknown,
   assignment: AssignmentUnknown, authorRole: RoleUnknown, projectRevision: 0, consent: CC::Absent,
-  file: FileInvalid, fileClosure: false, fileOverrides: List(), securityAuthorized: false,
-  evidenceMissing: false }
+  closureScope: CC::SlopOnly, file: FileInvalid, fileClosure: false, fileClosureScope: FileScopeAbsent,
+  fileOverrides: List(), securityAuthorized: false, evidenceMissing: false }
 pure def sourceUsable(o: SourceObservation, identity: ReviewIdentity): bool =
   o.identity == identity and o.source == SourceCurrent and o.installation == InstallationActive and
   o.item == ItemOpen and not(o.draft) and o.coverage != CoverageUnknown
@@ -103,7 +104,12 @@ default modes (`DEFAULT_CATEGORIES` in `contracts.ts`) are off for `none`,
 label for `out_of_scope` and `low_quality`, and close for every other
 category, `missing_evidence` included since #3063. So without a file a
 low-quality finding is only labeled, and whether a `missing_evidence`
-finding may close is the evidence path of the closing rule below.
+finding may close is the evidence path of the closing rule below. Effective
+closure scope defaults to `SlopOnly` (only `slop.cash` pull requests); it
+broadens to `AllPullRequests` only when effective closure is enabled and
+either the saved project setting or a valid repository file explicitly opts
+into `all_prs`, with a valid repository file setting `slop_only` always
+restricting closure back to `SlopOnly`.
 
 ```quint
 pure def defaultMode(category: F::Category): CategoryMode =
@@ -118,6 +124,16 @@ pure def effectiveMode(o: SourceObservation, category: F::Category): CategoryMod
   else fileModeOf(o.fileOverrides, category)
 pure def effectiveClosure(o: SourceObservation): bool =
   CC::consents(o.consent) and (o.file == FileAbsent or (o.file == FileValid and o.fileClosure))
+pure def effectiveClosureScope(o: SourceObservation): CC::ClosureScope =
+  if (not(effectiveClosure(o))) CC::SlopOnly
+  else if (o.file == FileAbsent) CC::effectiveClosureScope(o.consent, o.closureScope)
+  else if (o.file == FileValid)
+    (if (o.fileClosureScope == FileScopeSlopOnly) CC::SlopOnly
+     else if (o.fileClosureScope == FileScopeAllPullRequests) CC::AllPullRequests
+     else CC::effectiveClosureScope(o.consent, o.closureScope))
+  else CC::SlopOnly
+pure def closesAllPullRequests(o: SourceObservation): bool =
+  effectiveClosure(o) and effectiveClosureScope(o) == CC::AllPullRequests
 pure def lawMissingConsentNeverCloses(sampleObservation: SourceObservation): bool =
   sampleObservation.consent != CC::Enabled implies not(effectiveClosure(sampleObservation))
 pure def lawInvalidFileIsLabelOnly(sampleObservation: SourceObservation, category: F::Category): bool =
@@ -126,6 +142,11 @@ pure def lawNeverCloseCategoriesNeverModeClose(sampleObservation: SourceObservat
   F::neverCloses(category) implies effectiveMode(sampleObservation, category) != ModeClose
 pure def lawFileOptOutWins(sampleObservation: SourceObservation): bool =
   (sampleObservation.file == FileValid and not(sampleObservation.fileClosure)) implies not(effectiveClosure(sampleObservation))
+pure def lawFileScopeOptOutWins(sampleObservation: SourceObservation): bool =
+  (sampleObservation.file == FileValid and sampleObservation.fileClosureScope == FileScopeSlopOnly) implies
+    effectiveClosureScope(sampleObservation) == CC::SlopOnly
+pure def lawAllPullRequestsNeedsEffectiveClosure(sampleObservation: SourceObservation): bool =
+  closesAllPullRequests(sampleObservation) implies effectiveClosure(sampleObservation)
 ```
 
 ### A repository file is valid only with version 1, a known audience, known keys and category modes, and a daily close cap from 0 to 200
@@ -137,22 +158,23 @@ adapter reads `.github/slopbot.json` from the default branch tip, at most
 at its target commit ([review](./review.md)). A file that exists but is truncated,
 unreadable or not JSON is invalid, never a reason to use the defaults. A
 valid file is one JSON object whose keys are among `version`, `audience`,
-`issues`, `pullRequests`, `closure`, `reviewExempt`, `dailyCloseCap` and
-`categories`; whose `version` is exactly the number 1; whose `audience` is
-`protection` or `participants`; whose four flags, when present, are
-booleans (absent: `issues` and `pullRequests` true, `closure` and
-`reviewExempt` false); whose `dailyCloseCap`, when present, is an integer
-from 0 to 200 (absent: 25); and whose `categories`, when present, is an
-object mapping the nine category names other than `none` to `off`, `label`
-or `close` (development refuses `close` only for the categories in
-`NEVER_CLOSE`, which since #3063 holds `none` alone, and `none` is not a
-category key). Unlisted categories keep their default modes. As in the
-development code, `out_of_scope: "close"` and `missing_evidence: "close"`
-leave the file valid; the effective policy above still makes `out_of_scope`
-label-only, and a model's `missing_evidence` verdict is still a label. Every
-other problem makes the observation
-`FileInvalid`, which the rule above makes label-only with no closure and
-the default cap of 25. The shell parses the bytes into `RepositoryFile`:
+`issues`, `pullRequests`, `closure`, `closureScope`, `reviewExempt`,
+`dailyCloseCap` and `categories`; whose `version` is exactly the number 1;
+whose `audience` is `protection` or `participants`; whose optional
+`closureScope` is `"slop_only"` or `"all_prs"` (absent defers to the saved
+project setting); whose four flags, when present, are booleans (absent:
+`issues` and `pullRequests` true, `closure` and `reviewExempt` false); whose
+`dailyCloseCap`, when present, is an integer from 0 to 200 (absent: 25); and
+whose `categories`, when present, is an object mapping the nine category
+names other than `none` to `off`, `label` or `close` (development refuses
+`close` only for the categories in `NEVER_CLOSE`, which since #3063 holds
+`none` alone, and `none` is not a category key). Unlisted categories keep
+their default modes. As in the development code, `out_of_scope: "close"` and
+`missing_evidence: "close"` leave the file valid; the effective policy above
+still makes `out_of_scope` label-only, and a model's `missing_evidence`
+verdict is still a label. Every other problem makes the observation
+`FileInvalid`, which the rule above makes label-only with no closure and the
+default cap of 25. The shell parses the bytes into `RepositoryFile`:
 `ValueInteger` is a JSON number that is a whole number, and an integer
 outside the safe range is `ValueOther`.
 
@@ -162,9 +184,9 @@ type CategoryOverride = { categoryKey: str, modeName: str }
 type RepositoryFile = { jsonObject: bool, truncated: bool, fileKeys: List[str], versionValue: FileValue,
   versionNumber: int, audienceValue: FileValue, audienceText: str, issuesValue: FileValue, issuesSetting: bool,
   pullRequestsValue: FileValue, pullRequestsSetting: bool, closureValue: FileValue, closureSetting: bool,
-  reviewExemptValue: FileValue, reviewExemptSetting: bool, capValue: FileValue, capNumber: int,
-  categoriesValue: FileValue, overrides: List[CategoryOverride] }
-pure val fileConfigKeys = Set("version", "audience", "issues", "pullRequests", "closure", "reviewExempt",
+  closureScopeValue: FileValue, closureScopeText: str, reviewExemptValue: FileValue, reviewExemptSetting: bool,
+  capValue: FileValue, capNumber: int, categoriesValue: FileValue, overrides: List[CategoryOverride] }
+pure val fileConfigKeys = Set("version", "audience", "issues", "pullRequests", "closure", "closureScope", "reviewExempt",
   "dailyCloseCap", "categories")
 pure val fileCategoryKeys = Set("spam", "scam", "empty", "duplicate", "out_of_scope", "busywork",
   "missing_evidence", "gaming", "low_quality")
@@ -180,6 +202,8 @@ pure def repositoryFileValid(f: RepositoryFile): bool =
   f.versionValue == ValueInteger and f.versionNumber == 1 and
   f.audienceValue == ValueText and (f.audienceText == "protection" or f.audienceText == "participants") and
   optionalBoolean(f.issuesValue) and optionalBoolean(f.pullRequestsValue) and optionalBoolean(f.closureValue) and
+  (f.closureScopeValue == ValueMissing or
+    (f.closureScopeValue == ValueText and (f.closureScopeText == "slop_only" or f.closureScopeText == "all_prs"))) and
   optionalBoolean(f.reviewExemptValue) and
   (f.capValue == ValueMissing or
     (f.capValue == ValueInteger and f.capNumber >= 0 and f.capNumber <= fileMaxDailyCloseCap)) and
@@ -191,6 +215,10 @@ pure def fileFlagOf(f: RepositoryFile, flagValue: FileValue, flagSetting: bool, 
 pure def fileIssuesOf(f: RepositoryFile): bool = fileFlagOf(f, f.issuesValue, f.issuesSetting, true)
 pure def filePullRequestsOf(f: RepositoryFile): bool = fileFlagOf(f, f.pullRequestsValue, f.pullRequestsSetting, true)
 pure def fileClosureOf(f: RepositoryFile): bool = fileFlagOf(f, f.closureValue, f.closureSetting, false)
+pure def fileClosureScopeOf(f: RepositoryFile): FileClosureScope =
+  if (not(repositoryFileValid(f)) or f.closureScopeValue != ValueText) FileScopeAbsent
+  else if (f.closureScopeText == "all_prs") FileScopeAllPullRequests
+  else FileScopeSlopOnly
 pure def fileReviewExemptOf(f: RepositoryFile): bool = fileFlagOf(f, f.reviewExemptValue, f.reviewExemptSetting, false)
 pure def categoryKeyOf(category: F::Category): str =
   if (category == F::Spam) "spam" else if (category == F::Scam) "scam" else if (category == F::EmptyItem) "empty"
@@ -208,6 +236,7 @@ pure def lawFileCapWithinRange(sampleFile: RepositoryFile): bool =
 pure def lawInvalidFileNeverOptsIn(sampleFile: RepositoryFile): bool =
   not(repositoryFileValid(sampleFile)) implies
     (policyFileOf(true, sampleFile) == FileInvalid and not(fileClosureOf(sampleFile)) and
+      fileClosureScopeOf(sampleFile) == FileScopeAbsent and
       fileDailyCloseCap(sampleFile) == fileDefaultDailyCloseCap)
 pure def lawUnknownKeyInvalidates(sampleFile: RepositoryFile): bool =
   sampleFile.fileKeys.some(k => not(fileConfigKeys.contains(k))) implies not(repositoryFileValid(sampleFile))
@@ -225,16 +254,24 @@ pure def lawUnlistedCategoryKeepsDefault(sampleFile: RepositoryFile, category: F
     fileModeOf(sampleFile.overrides, category) == defaultMode(category)
 pure def lawAbsentSettingsUseDefaults(category: F::Category): bool =
   fileIssuesOf(minimalFile) and filePullRequestsOf(minimalFile) and not(fileClosureOf(minimalFile)) and
+  fileClosureScopeOf(minimalFile) == FileScopeAbsent and
   not(fileReviewExemptOf(minimalFile)) and fileDailyCloseCap(minimalFile) == fileDefaultDailyCloseCap and
   fileModeOf(minimalFile.overrides, category) == defaultMode(category)
 pure val minimalFile: RepositoryFile = { jsonObject: true, truncated: false, fileKeys: List("version", "audience"),
   versionValue: ValueInteger, versionNumber: 1, audienceValue: ValueText, audienceText: "protection",
   issuesValue: ValueMissing, issuesSetting: false, pullRequestsValue: ValueMissing, pullRequestsSetting: false,
-  closureValue: ValueMissing, closureSetting: false, reviewExemptValue: ValueMissing, reviewExemptSetting: false,
-  capValue: ValueMissing, capNumber: 0, categoriesValue: ValueMissing, overrides: List() }
+  closureValue: ValueMissing, closureSetting: false, closureScopeValue: ValueMissing, closureScopeText: "",
+  reviewExemptValue: ValueMissing, reviewExemptSetting: false, capValue: ValueMissing, capNumber: 0,
+  categoriesValue: ValueMissing, overrides: List() }
 pure val sampleFileValues = Set(minimalFile,
   { ...minimalFile, fileKeys: List("version", "audience", "closure", "dailyCloseCap"), closureValue: ValueBool,
     closureSetting: true, capValue: ValueInteger, capNumber: 200 },
+  { ...minimalFile, fileKeys: List("version", "audience", "closure", "closureScope"), closureValue: ValueBool,
+    closureSetting: true, closureScopeValue: ValueText, closureScopeText: "all_prs" },
+  { ...minimalFile, fileKeys: List("version", "audience", "closure", "closureScope"), closureValue: ValueBool,
+    closureSetting: true, closureScopeValue: ValueText, closureScopeText: "slop_only" },
+  { ...minimalFile, fileKeys: List("version", "audience", "closureScope"), closureScopeValue: ValueText,
+    closureScopeText: "any" },
   { ...minimalFile, capValue: ValueInteger, capNumber: 201 }, { ...minimalFile, versionNumber: 2 },
   { ...minimalFile, audienceText: "everyone" }, { ...minimalFile, fileKeys: List("version", "audience", "extra") },
   { ...minimalFile, truncated: true }, { ...minimalFile, jsonObject: false }, { ...minimalFile, issuesValue: ValueText },
@@ -352,11 +389,16 @@ One gate observation carries the source, participation and activation read
 together, with a sequence number that increases with each read. The closure
 gates are: active full-review scope, a current open PR (never an issue) with
 complete coverage, no assignee, a known non-maintainer author, effective
-closure consent, a close mode for the category, participation authority, the
-global switch on with the category qualified (and the objective verifier for
-low quality), two confirming verdicts, and no reopen or appeal of this
-revision. The close attempt evaluates the same gates again on a later
-observation before it reserves capacity.
+closure consent, a close mode for the category, either `slop.cash`
+participation authority (`participationAuthority`) or an explicit maintainer
+`"all_prs"` closure scope (`closesAllPullRequests`), the global switch on
+with the category qualified (and the objective verifier for low quality), two
+confirming verdicts, and no reopen or appeal of this revision. Points
+penalties remain strictly gated on `participationAuthority`
+(`penaltyEligibleFor`), so non-`slop.cash` authors are never debited Points
+even when `"all_prs"` closure closes their pull request. The close attempt
+evaluates the same gates again on a later observation before it reserves
+capacity.
 
 A `missing_evidence` finding takes the evidence path instead (`runReview`
 and `stillMayClose` in `review.ts`, development `bf73d46fa`, #3063,
@@ -369,11 +411,12 @@ evidence switch of [closure activation](./closureActivation.md), which needs
 no category qualification. Every other gate above still applies: active
 full-review scope, an open pull request with complete coverage, no assignee,
 a non-maintainer author, the saved project consent (unchecked for a new
-project, false when missing), the file's close mode, participation
-authority, and no reopen or appeal; the reopen breaker and the daily cap are
-the [close capacity](./closeCapacity.md) the close attempt reserves. A
-model's `missing_evidence` verdict never takes the closing path: it is a
-label.
+project, false when missing), the file's close mode, author closure
+eligibility (`participationAuthority` by default, or `closesAllPullRequests`
+when the maintainer opted into `"all_prs"`), and no reopen or appeal; the
+reopen breaker and the daily cap are the [close capacity](./closeCapacity.md)
+the close attempt reserves. A model's `missing_evidence` verdict never takes
+the closing path: it is a label.
 
 ```quint
 type ActivationView = { enabled: bool, category: F::Category, categoryQualified: bool, verifierQualified: bool,
@@ -395,8 +438,12 @@ pure def closePolicyFor(g: GateObservation, identity: ReviewIdentity, category: 
   mayActOrdinaryFor(g.source, identity) and identity.kind == PullRequest and
   g.source.assignment == Unassigned and g.source.authorRole == NonMaintainer and effectiveClosure(g.source) and
   effectiveMode(g.source, category) == ModeClose and F::permittedAction(category) == F::CloseAllowed
+pure def authorEligibleToClose(g: GateObservation, identity: ReviewIdentity): bool =
+  participationAuthority(g.participation, identity) or closesAllPullRequests(g.source)
+pure def penaltyEligibleFor(g: GateObservation, identity: ReviewIdentity): bool =
+  participationAuthority(g.participation, identity)
 pure def closePathFor(g: GateObservation, identity: ReviewIdentity, category: F::Category): bool =
-  closePolicyFor(g, identity, category) and participationAuthority(g.participation, identity) and
+  closePolicyFor(g, identity, category) and authorEligibleToClose(g, identity) and
   activationAllows(g.activation, category)
 pure def closeGatesFor(g: GateObservation, identity: ReviewIdentity, t: AssessedVerdict, k: AssessedVerdict): bool =
   closePathFor(g, identity, t.verdict.category) and evidencePath(g, t) and (evidenceClose(g, t) or confirms(t, k))
@@ -412,8 +459,13 @@ pure def lawEvidenceCloseNeedsTheFreshFinding(g: GateObservation, identity: Revi
 pure def lawEvidenceCloseKeepsEveryOtherGate(g: GateObservation, identity: ReviewIdentity, sampleVerdict: AssessedVerdict,
   otherVerdict: AssessedVerdict): bool =
   closeGatesFor(g, identity, sampleVerdict, otherVerdict) implies
-    (closePolicyFor(g, identity, sampleVerdict.verdict.category) and participationAuthority(g.participation, identity) and
+    (closePolicyFor(g, identity, sampleVerdict.verdict.category) and authorEligibleToClose(g, identity) and
       activationAllows(g.activation, sampleVerdict.verdict.category))
+pure def lawSlopOnlyRequiresParticipation(g: GateObservation, identity: ReviewIdentity): bool =
+  effectiveClosureScope(g.source) == CC::SlopOnly implies
+    (authorEligibleToClose(g, identity) iff participationAuthority(g.participation, identity))
+pure def lawPenaltyAlwaysNeedsParticipation(g: GateObservation, identity: ReviewIdentity): bool =
+  penaltyEligibleFor(g, identity) implies participationAuthority(g.participation, identity)
 pure def lawIssuesNeverPassGates(g: GateObservation, identity: ReviewIdentity, category: F::Category): bool =
   identity.kind == Issue implies not(closePolicyFor(g, identity, category))
 ```
@@ -562,6 +614,14 @@ pure def evidenceFinding(guide: bool, footer: bool, typesMalformed: bool, types:
   supplied: Set[EvidenceField], guideScreenshots: bool): bool =
   guide and footer and
     (not(validChangeTypes(types, typesMalformed)) or not(requiredEvidence(types, guideScreenshots).subseteq(supplied)))
+pure def evidenceFindingForScope(guide: bool, footer: bool, closeAll: bool, typesMalformed: bool, types: Set[ChangeType],
+  supplied: Set[EvidenceField], guideScreenshots: bool): bool =
+  guide and (footer or closeAll) and
+    (not(validChangeTypes(types, typesMalformed)) or not(requiredEvidence(types, guideScreenshots).subseteq(supplied)))
+pure def lawSlopOnlyEvidenceNeedsFooter(guide: bool, footer: bool, typesMalformed: bool, types: Set[ChangeType],
+  supplied: Set[EvidenceField], guideScreenshots: bool): bool =
+  evidenceFindingForScope(guide, footer, false, typesMalformed, types, supplied, guideScreenshots) iff
+    evidenceFinding(guide, footer, typesMalformed, types, supplied, guideScreenshots)
 pure def lawDocsAloneNeedsOnlyCommonFields(guideScreenshots: bool): bool =
   requiredEvidence(Set(Docs), guideScreenshots).subseteq(commonEvidence) and
     commonEvidence.subseteq(requiredEvidence(Set(Docs), guideScreenshots))
@@ -691,8 +751,8 @@ They do not bound production values.
 pure val verifiedSource: SourceObservation = { identity: reviewedItem, scope: Active, source: SourceCurrent,
   installation: InstallationActive, item: ItemOpen, closedBy: NotClosed, draft: false, coverage: CoverageComplete,
   assignment: Unassigned, authorRole: NonMaintainer, projectRevision: 3, consent: CC::Enabled,
-  file: FileAbsent, fileClosure: false, fileOverrides: List(), securityAuthorized: false,
-  evidenceMissing: false }
+  closureScope: CC::SlopOnly, file: FileAbsent, fileClosure: false, fileClosureScope: FileScopeAbsent,
+  fileOverrides: List(), securityAuthorized: false, evidenceMissing: false }
 pure val ownRun: PrOpenedEvent = { actor: 5, sessionActor: 5, project: 1, repository: 7, prNode: "pr" }
 pure val eligibleParticipation: ParticipationEvidence = { member: 5, membership: MemberActive,
   events: List(ownRun), copiedMarker: false }
@@ -705,11 +765,16 @@ pure val eligibleGate: GateObservation = { seq: 1, source: verifiedSource, parti
 pure val observationValues = Set(eligibleGate, { ...eligibleGate, seq: 2 },
   { ...eligibleGate, seq: 2, source: { ...verifiedSource, scope: SecurityOnly, securityAuthorized: true } },
   { ...eligibleGate, seq: 1, source: { ...verifiedSource, coverage: CoverageLimited } },
-  { ...eligibleGate, seq: 3, source: { ...verifiedSource, consent: CC::Absent } }, evidenceGate,
+  { ...eligibleGate, seq: 3, source: { ...verifiedSource, consent: CC::Absent } },
+  { ...eligibleGate, seq: 3, source: { ...verifiedSource, closureScope: CC::AllPullRequests }, participation: noParticipation },
+  evidenceGate,
   { ...evidenceGate, seq: 5, activation: activeSpam })
 pure val sampleObservationValues = Set(verifiedSource,
   { ...verifiedSource, scope: ReversalOnly }, { ...verifiedSource, consent: CC::Absent },
   { ...verifiedSource, consent: CC::Disabled }, { ...verifiedSource, coverage: CoverageLimited },
+  { ...verifiedSource, closureScope: CC::AllPullRequests },
+  { ...verifiedSource, closureScope: CC::AllPullRequests, file: FileValid, fileClosure: true, fileClosureScope: FileScopeSlopOnly },
+  { ...verifiedSource, file: FileValid, fileClosure: true, fileClosureScope: FileScopeAllPullRequests },
   { ...verifiedSource, file: FileValid, fileClosure: false,
     fileOverrides: List({ categoryKey: "spam", modeName: "close" }) },
   { ...verifiedSource, file: FileValid, fileClosure: true },

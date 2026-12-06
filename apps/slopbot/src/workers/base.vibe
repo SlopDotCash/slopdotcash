@@ -3,13 +3,16 @@ import type { D1Database } from "@repo/platform/bindings"
 import { secret } from "@repo/platform/config"
 import { webCrypto } from "@repo/platform/crypto"
 import { d1 } from "@repo/platform/d1"
+import { defaultReadRetry } from "@repo/platform/github"
 import { githubApp } from "@repo/platform/github/app"
 import { Caller, Unauthenticated, outbound } from "@repo/platform/http"
+import { githubAuthority } from "../access/facts.vibe"
 
 export interface AppVars {
   readonly SLOPBOT_DB: D1Database
   readonly SLOPBOT_APP_ID: string
   readonly SLOPBOT_APP_PRIVATE_KEY?: string
+  readonly GITHUB_API_BASE_URL?: string
 }
 
 const noSessions = Layer.succeed(Caller, {
@@ -21,10 +24,11 @@ const noSessions = Layer.succeed(Caller, {
 function app(vars: AppVars) {
   return Layer.unwrap(effect {
     const privateKey = try secret("SLOPBOT_APP_PRIVATE_KEY", vars.SLOPBOT_APP_PRIVATE_KEY)
-    return Layer.provide(githubApp({ appId: vars.SLOPBOT_APP_ID, privateKey, userAgent: "slopbot" }), outbound)
+    const authority = vars.GITHUB_API_BASE_URL?.trim()
+    return Layer.provide(githubApp({ appId: vars.SLOPBOT_APP_ID, privateKey, userAgent: "slopbot", retry: defaultReadRetry, ...(authority ? { authority } : {}) }), outbound)
   })
 }
 
 export function appServices(vars: AppVars) {
-  return Layer.mergeAll(d1(vars.SLOPBOT_DB), webCrypto, outbound, noSessions, app(vars))
+  return Layer.mergeAll(d1(vars.SLOPBOT_DB), webCrypto, outbound, noSessions, app(vars), githubAuthority(vars.GITHUB_API_BASE_URL))
 }

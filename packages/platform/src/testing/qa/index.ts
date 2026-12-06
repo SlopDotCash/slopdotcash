@@ -19,7 +19,7 @@ import {
   writeEvidenceBundle,
 } from "vibestack/qa";
 import { type WorkerOptions, bundle, migrate, startWorker } from "../../testing.ts";
-import { type CredentialBoundaryRule, type EmulatedBox, type EmulatedBoxOptions, startEmulatedBox } from "../emulate/index.ts";
+import { type CredentialBoundaryRule, type EmulatedBox, type EmulatedBoxOptions, type LocalMergeVerifier, createLocalMergeVerifier, startEmulatedBox } from "../emulate/index.ts";
 import { type MailCapture, mailCapture } from "../mail.ts";
 import { migrationsDir, repoRoot } from "../paths.ts";
 
@@ -101,13 +101,16 @@ export interface EmulatedApp extends AsyncDisposable {
   readonly siteOrigin: string;
   readonly techOrigin: string;
   readonly identityOrigin: string;
+  readonly slopbotOrigin: string;
   readonly box: EmulatedBox;
   readonly mail: MailCapture;
+  readonly mergeVerifier: LocalMergeVerifier;
   readonly roles: Readonly<Record<QaRoleName, QaAccount>> & { readonly reader: QaAccount };
   readonly credentials: readonly CredentialBoundaryRule[];
   readonly browserUnexpectedRequests: readonly string[];
   dispatchSite(request: WorkerRequest): Promise<WorkerResponse>;
   dispatchIdentity(request: WorkerRequest): Promise<WorkerResponse>;
+  dispatchSlopbot(request: WorkerRequest): Promise<WorkerResponse>;
   querySql<T = Readonly<Record<string, unknown>>>(sql: string, params?: readonly (string | number | null)[]): Promise<readonly T[]>;
   execSql(sql: string, params?: readonly (string | number | null)[]): Promise<void>;
   publishDataFiles(
@@ -119,6 +122,7 @@ export interface EmulatedApp extends AsyncDisposable {
   setAtprotoConsentCode(code: string): void;
   attachBrowserRouting(context: QaBrowserContextLike): Promise<void>;
   runNotifyCron(): Promise<{ readonly outcome: string }>;
+  runSlopbotCron(): Promise<{ readonly outcome: string }>;
   /** @throws {Error} */
   assertNoBrowserUnexpectedRequests(): void;
   close(): Promise<void>;
@@ -148,6 +152,9 @@ interface ScheduledWorkerHandle {
 const SITE_ORIGIN = "https://slop.cash";
 const TECH_ORIGIN = "https://slop.tech";
 const IDENTITY_ORIGIN = "https://identity.slop.cash";
+const SLOPBOT_ORIGIN = "https://slopbot.slop.cash";
+const QA_SURPLUS_API_KEY = "qa-surplus-api-key-0000000000000000000000000001";
+const QA_ORBIO_API_KEY = "qa-orbio-api-key-000000000000000000000000000001";
 const PUBLIC_DATA_TOKEN = "qa-public-data-token-00000000000000000000000001";
 const TRACE_AUTH_SECRET = "qa-trace-auth-secret-0000000000000000000000000001";
 const X_CLIENT_ID = "qa-x-client-id";
@@ -192,7 +199,7 @@ async function resolveArtifacts(): Promise<BuiltArtifacts> {
   const distSite = join(distAssets, "_worker.js");
   const distNotify = join(distAssets, "notify.js");
   const distIdentity = join(backendRoot, "dist/identity.js");
-  const distSlopbot = join(slopbotRoot, "dist/repositoryAccess.js");
+  const distSlopbot = join(slopbotRoot, "dist/slopbot.js");
 
   const prebuiltReady =
     existsSync(join(distAssets, "index.html")) &&
@@ -242,7 +249,7 @@ async function resolveArtifacts(): Promise<BuiltArtifacts> {
     existsSync(distSite) ? Promise.resolve(distSite) : bundle(appRoot, { entry: "_worker" }),
     existsSync(distNotify) ? Promise.resolve(distNotify) : bundle(appRoot, { entry: "notify" }),
     existsSync(distIdentity) ? Promise.resolve(distIdentity) : bundle(backendRoot, { entry: "identity" }),
-    existsSync(distSlopbot) ? Promise.resolve(distSlopbot) : bundle(slopbotRoot, { entry: "repositoryAccess" }),
+    existsSync(distSlopbot) ? Promise.resolve(distSlopbot) : bundle(slopbotRoot, { entry: "slopbot" }),
   ]);
 
   return { assets: outDir, siteScript, notifyScript, identityScript, slopbotScript };
@@ -625,17 +632,21 @@ function buildQaWorkerConfig(params: {
   readonly artifacts: BuiltArtifacts;
   readonly box: EmulatedBox;
   readonly mail: MailCapture;
+  readonly mergeVerifier: LocalMergeVerifier;
   readonly readToken: string;
   readonly scannerConfigured: string;
   readonly blueskyClientKey: string;
   readonly extraVars?: Readonly<Record<string, string>>;
 }): WorkerOptions {
-  const { artifacts, box, mail, readToken, scannerConfigured, blueskyClientKey, extraVars } = params;
+  const { artifacts, box, mail, mergeVerifier, readToken, scannerConfigured, blueskyClientKey, extraVars } = params;
   return {
     script: artifacts.siteScript,
     assets: artifacts.assets,
     d1: { SLOP_DB: "slop-private" },
     r2: ["PRIVATE_TRACES", "SECURITY_REPORTS", "VETTING_EVIDENCE", "PUBLIC_DATA"],
+    services: {
+      SLOPBOT_VALUE_IMPORT: { worker: "slopbot", entrypoint: "HistoricalValuePublisher" },
+    },
     vars: {
       ADMIN_GITHUB_IDS: String(defaultRoles.admin.id),
       PROJECT_MODERATOR_GITHUB_IDS: String(defaultRoles.admin.id),
@@ -665,10 +676,35 @@ function buildQaWorkerConfig(params: {
       SLOPBOT: {
         name: "slopbot",
         script: artifacts.slopbotScript,
+        routes: [`${new URL(SLOPBOT_ORIGIN).host}/*`],
         d1: { SLOPBOT_DB: "slop-private" },
+        queues: {
+          producers: { SLOPBOT_QUEUE: "slopbot-jobs" },
+          consumers: {
+            "slopbot-jobs": { maxRetries: 5, deadLetterQueue: "slopbot-jobs-dlq" },
+            "slopbot-jobs-dlq": { maxRetries: 0 },
+          },
+        },
+        services: {
+          SLOP_NOTIFY: { worker: "notify", entrypoint: "default" },
+          VALUE_MERGE_VERIFIER: mergeVerifier.serviceBinding,
+        },
         vars: {
           SLOPBOT_APP_ID: box.fakes.github.app.id,
           SLOPBOT_APP_PRIVATE_KEY: box.fakes.github.app.privateKeyPem,
+          SLOPBOT_APP_USER_ID: String(box.fakes.github.app.bot.id),
+          SLOPBOT_WEBHOOK_SECRET: box.fakes.github.app.webhookSecret,
+          SLOPBOT_CLOSURE_ENABLED: "false",
+          SLOPBOT_EVIDENCE_CLOSURE_ENABLED: "true",
+          SUBMISSION_FEE_MODE: "live",
+          SLOPBOT_ORBIO_FALLBACK: "on",
+          SURPLUS_API_KEY: QA_SURPLUS_API_KEY,
+          ORBIO_API_KEY: QA_ORBIO_API_KEY,
+          ADMIN_GITHUB_IDS: String(defaultRoles.admin.id),
+          PROJECT_MODERATOR_GITHUB_IDS: String(defaultRoles.admin.id),
+          GITHUB_API_BASE_URL: box.origins.github,
+          SURPLUS_BASE_URL: box.origins.providers,
+          ORBIO_BASE_URL: box.origins.providers,
         },
       },
       SLOP_IDENTITY: {
@@ -679,6 +715,10 @@ function buildQaWorkerConfig(params: {
         ratelimits: {
           IDENTITY_START_LIMITER: { limit: 600, period: 60 },
           IDENTITY_POLL_LIMITER: { limit: 6000, period: 60 },
+        },
+        services: {
+          REPORTING_READINESS: { worker: "slopbot", entrypoint: "ReportingReadinessRefresher" },
+          SLOP_NOTIFY: { worker: "notify", entrypoint: "default" },
         },
         vars: {
           SLOP_ENVIRONMENT: "production",
@@ -704,6 +744,7 @@ function buildQaWorkerConfig(params: {
           NOTIFY_UNSUBSCRIBE_KEY,
         },
       },
+      MERGE_VERIFIER_SERVICE: mergeVerifier.worker,
     },
   };
 }
@@ -711,6 +752,7 @@ function buildQaWorkerConfig(params: {
 export async function bootEmulatedApp(options: BootEmulatedAppOptions = {}): Promise<EmulatedApp> {
   const box = await startEmulatedBox(options.box);
   const mail = mailCapture();
+  const mergeVerifier = createLocalMergeVerifier(() => box.fakes.github.world);
   const scanner = makeScannerKey();
   const blueskyClientKey = await makeBlueskyClientKey();
   seedEmulators(box);
@@ -721,6 +763,7 @@ export async function bootEmulatedApp(options: BootEmulatedAppOptions = {}): Pro
     artifacts,
     box,
     mail,
+    mergeVerifier,
     readToken,
     scannerConfigured: scanner.configured,
     blueskyClientKey,
@@ -753,6 +796,7 @@ export async function bootEmulatedApp(options: BootEmulatedAppOptions = {}): Pro
 
     const dispatchSite = (request: WorkerRequest): Promise<WorkerResponse> => mf.dispatchFetch(request);
     const dispatchIdentity = (request: WorkerRequest): Promise<WorkerResponse> => mf.dispatchFetch(request);
+    const dispatchSlopbot = (request: WorkerRequest): Promise<WorkerResponse> => mf.dispatchFetch(request);
 
     const bridge = await startLoopbackBridge(dispatchSite);
     bridgeServer = bridge.server;
@@ -761,9 +805,13 @@ export async function bootEmulatedApp(options: BootEmulatedAppOptions = {}): Pro
     let atprotoConsentCode = "code-tangled-alice";
     const browserUnexpectedRequests: string[] = [];
 
+    const githubLoopbackHost = new URL(box.origins.github).host;
+    const providersLoopbackHost = new URL(box.origins.providers).host;
     const credentials: readonly CredentialBoundaryRule[] = [
-      { name: "GITHUB_APP_CLIENT_SECRET", secret: box.fakes.github.app.clientSecret, allowedHosts: ["github.com", "api.github.com"], allowedServices: ["github"] },
-      { name: "SLOP_GITHUB_READ_TOKEN", secret: readToken, allowedHosts: ["api.github.com", "github.com"], allowedServices: ["github"] },
+      { name: "GITHUB_APP_CLIENT_SECRET", secret: box.fakes.github.app.clientSecret, allowedHosts: ["github.com", "api.github.com", githubLoopbackHost], allowedServices: ["github"] },
+      { name: "SLOP_GITHUB_READ_TOKEN", secret: readToken, allowedHosts: ["api.github.com", "github.com", githubLoopbackHost], allowedServices: ["github"] },
+      { name: "QA_SURPLUS_API_KEY", secret: QA_SURPLUS_API_KEY, allowedHosts: ["api.surplusintelligence.ai", providersLoopbackHost], allowedServices: ["providers"] },
+      { name: "QA_ORBIO_API_KEY", secret: QA_ORBIO_API_KEY, allowedHosts: ["api.orbio.so", providersLoopbackHost], allowedServices: ["providers"] },
       { name: "X_CLIENT_SECRET", secret: X_CLIENT_SECRET, allowedHosts: ["api.x.com"], allowedServices: ["xOAuth"] },
       { name: "TRACE_AUTH_SECRET", secret: TRACE_AUTH_SECRET, allowedHosts: [], allowedServices: [] },
     ];
@@ -888,6 +936,11 @@ export async function bootEmulatedApp(options: BootEmulatedAppOptions = {}): Pro
       return notify.scheduled({ cron: "*/5 * * * *" });
     };
 
+    const runSlopbotCron = async (): Promise<{ readonly outcome: string }> => {
+      const slopbot = (await mf.getWorker("slopbot")) as unknown as ScheduledWorkerHandle;
+      return slopbot.scheduled({ cron: "*/5 * * * *" });
+    };
+
     const close = async (): Promise<void> => {
       await Promise.allSettled([
         bridgeServer
@@ -906,13 +959,16 @@ export async function bootEmulatedApp(options: BootEmulatedAppOptions = {}): Pro
       siteOrigin: SITE_ORIGIN,
       techOrigin: TECH_ORIGIN,
       identityOrigin: IDENTITY_ORIGIN,
+      slopbotOrigin: SLOPBOT_ORIGIN,
       box,
       mail,
+      mergeVerifier,
       roles: defaultRoles,
       credentials,
       browserUnexpectedRequests,
       dispatchSite,
       dispatchIdentity,
+      dispatchSlopbot,
       querySql,
       execSql,
       publishDataFiles,
@@ -925,6 +981,7 @@ export async function bootEmulatedApp(options: BootEmulatedAppOptions = {}): Pro
       },
       attachBrowserRouting,
       runNotifyCron,
+      runSlopbotCron,
       assertNoBrowserUnexpectedRequests: () => {
         if (browserUnexpectedRequests.length === 0) return;
         throw new Error(`Browser attempted unexpected external requests (${browserUnexpectedRequests.length}): ${browserUnexpectedRequests.join(", ")}`);

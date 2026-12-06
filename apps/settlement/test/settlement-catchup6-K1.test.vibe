@@ -430,7 +430,7 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
     }
   }))
 
-  it.effect(`Eliza's first review reports the refused owner check and delivers no private file (spec/settlement/octoberImport.md, "Planning computes the packet and writes nothing")`, () => scoped(effect {
+  it.effect(`Eliza's first review uses the workflow credential, reports a refused owner check and delivers no private file (spec/settlement/octoberImport.md, "Planning computes the packet and writes nothing")`, () => scoped(effect {
     const { db } = try Journey
     const path = try Config.withDefault(Config.String("PATH"), "")
     provide NodeServices.layer, Layer.provide(systemGit, ConfigProvider.layer(ConfigProvider.fromUnknown({ PATH: path }))) {
@@ -457,6 +457,7 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
         GITHUB_ACTOR_ID: String(reviewer.id),
         GITHUB_TRIGGERING_ACTOR: "lalalune",
         GITHUB_WORKFLOW_REF: "SlopDotCash/slopdotcash/.github/workflows/october-rewards.yml@refs/heads/main",
+        GITHUB_TOKEN: try Effect.try(() => world.hub.tokens.user(reviewer.login)),
         OCTOBER_APPLY: "false",
       }, ["october-rewards", world.registryPath, "capture", "b".repeat(64), output])
       try same({ result, written: try fs.exists(output), requests: world.requests }, {
@@ -464,6 +465,8 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
         written: false,
         requests: [`api.github.com/user/${reviewer.id}`, `api.github.com${repositoryPath}/installation`, "api.github.com/app/installations/78/access_tokens", `api.github.com${repositoryPath}`, `api.github.com${permissionPath}`],
       })
+      const [lookup, , , repository, collaborator] = world.hub.requests
+      try same([lookup?.credential, repository?.credential, collaborator?.credential], [`user:${reviewer.login}`, "installation:78", "installation:78"])
     }
   }))
 

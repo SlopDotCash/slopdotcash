@@ -126,13 +126,14 @@ export effect function octoberRewards<E>(args: ReadonlyArray<string>, seams: Oct
 
     stage = capture ? "first review and production registry" : "reviewed packet and production registry"
     const reviewed = capture ? undefined : (try reviewedPacket(projectId, digest))
+    const githubToken = Option.getOrUndefined(try Config.option(Config.Redacted("GITHUB_TOKEN")))
     const appId = try Config.String("SLOPBOT_APP_ID")
     const privateKey = try Config.Redacted("SLOPBOT_APP_PRIVATE_KEY")
     const accountId = try Config.String("CLOUDFLARE_ACCOUNT_ID")
     const token = try Config.Redacted("CLOUDFLARE_API_TOKEN")
     const registry = Layer.mergeAll(Layer.provideMerge(RestrictionsLive, EnforcementRowsLive), RegistryLive)
     const privateDatabase = Layer.mergeAll(configuredEnforcementPorts, seams.database(accountId, token))
-    const ownerAuthority = Layer.mergeAll(github({ userAgent }), githubApp({ appId, privateKey, userAgent }))
+    const ownerAuthority = Layer.mergeAll(github({ token: githubToken, userAgent }), githubApp({ appId, privateKey, userAgent }))
     provide Layer.merge(Layer.provideMerge(registry, privateDatabase), ownerAuthority) {
       const enforcementGeneration = try generation()
       const view = try (try Registry).project(projectId)

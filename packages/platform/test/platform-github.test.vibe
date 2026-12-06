@@ -2,7 +2,9 @@ import { assert, layer } from "@effect/vitest"
 import { Headers, Response } from "miniflare"
 import { type Handler, bundle, startWorker } from "../src/testing.ts"
 import { type ScriptedFailure, githubFake } from "../src/testing/github.ts"
-import { GitHub, github } from "../src/github/client.vibe"
+import { GitHub, github, isReadOnlyGraphQLQuery, noRetry } from "../src/github/client.vibe"
+import { GitHubApp, githubApp } from "../src/github/app.vibe"
+import { webCrypto } from "../src/crypto.vibe"
 import type { GitHubFailure } from "../src/github/errors.vibe"
 
 interface Answer { readonly status: number; readonly body: unknown }
@@ -389,6 +391,190 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       accepted: { verified: true },
       altered: { verified: false },
       unsigned: { verified: false },
+    }))
+  })
+
+  it.effect('Transient GET 502, 503 and bounded 429 retry with jitter while writes and long rate limits fail immediately (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
+    const harness = try Harness
+    const token = try orDie(Effect.try(() => harness.fake.tokens.user("octo")))
+    const retry = { maxRetries: 2, baseDelayMs: 5, maxDelayMs: 25, maxRetryAfterSeconds: 1 } as const
+    const client = github({ token: Redacted.make(token), userAgent: "slop-platform-test", retry })
+    const runWithFake = <A, E>(program: A!E!GitHub) =>
+      provideService(Effect.provide(Effect.provide(program, client), FetchHttpClient.layer), FetchHttpClient.Fetch, harness.fake.fetch)
+
+    try sync(() => {
+      harness.fake.failNext(/\/users\/octo(?:$|\?)/u, { status: 503 })
+      harness.fake.failNext(/\/users\/octo(?:$|\?)/u, { status: 502 })
+    })
+    const recoveredGateway = try runWithFake(effect { return (try (try GitHub).json("/users/octo", Login)).login })
+
+    try sync(() => harness.fake.failNext(/\/users\/octo(?:$|\?)/u, { status: 429 }))
+    const recovered429 = try runWithFake(effect { return (try (try GitHub).json("/users/octo", Login)).login })
+
+    try sync(() => harness.fake.failNext(/\/users\/octo(?:$|\?)/u, { rateLimit: { secondary: true, retryAfterSeconds: 0 } }))
+    const recoveredShortLimit = try runWithFake(effect { return (try (try GitHub).json("/users/octo", Login)).login })
+
+    const beforeLong = sentTo(harness.fake, "/users/octo")
+    try sync(() => harness.fake.failNext(/\/users\/octo(?:$|\?)/u, { rateLimit: { secondary: true, retryAfterSeconds: 30 } }))
+    const longLimit = runWithFake(effect { return (try (try GitHub).json("/users/octo", Login)).login }) catch (error) => error._tag
+    const longLimitSent = sentTo(harness.fake, "/users/octo") - beforeLong
+
+    const issue = harness.issues[0] ?? 0
+    const writePath = `/repos/octo/tool-1/issues/${issue}/comments`
+    const beforeWrite = sentTo(harness.fake, writePath)
+    try sync(() => harness.fake.failNext(new RegExp(`^POST ${writePath}$`, "u"), { status: 503 }))
+    const writeFailure = runWithFake(effect { return (try (try GitHub).send("POST", writePath, { body: "once" })).status }) catch (error) => error._tag
+    const writeSent = sentTo(harness.fake, writePath) - beforeWrite
+
+    try Effect.try(() => assert.deepStrictEqual(
+      { recoveredGateway, recovered429, recoveredShortLimit, longLimit, longLimitSent, writeFailure, writeSent },
+      { recoveredGateway: "octo", recovered429: "octo", recoveredShortLimit: "octo", longLimit: "RateLimited", longLimitSent: 1, writeFailure: "GitHubUnavailable", writeSent: 1 },
+    ))
+  })
+
+  it.effect('Read-only GraphQL queries and transient network failures retry while GraphQL mutations do not, and githubApp enables read retry by default with explicit opt-out (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
+    const harness = try Harness
+    const token = try orDie(Effect.try(() => harness.fake.tokens.user("octo")))
+    const retry = { maxRetries: 2, baseDelayMs: 5, maxDelayMs: 25, maxRetryAfterSeconds: 1 } as const
+    const client = github({ token: Redacted.make(token), userAgent: "slop-platform-test", retry })
+    schema Viewer { viewer: { login: string } }
+    const runWithFake = <A, E>(program: A!E!GitHub, fetchImpl: typeof globalThis.fetch = harness.fake.fetch) =>
+      provideService(Effect.provide(Effect.provide(program, client), FetchHttpClient.layer), FetchHttpClient.Fetch, fetchImpl)
+
+    const classifications = {
+      shorthand: isReadOnlyGraphQLQuery("{ viewer { login } }"),
+      namedQuery: isReadOnlyGraphQLQuery("query ($id: ID!) { node(id: $id) { ...F } } fragment F on User { login }"),
+      mutationVarName: isReadOnlyGraphQLQuery("query ($mutation: Boolean!, $subscription: Int) { viewer { login } }"),
+      stringLiteralMutation: isReadOnlyGraphQLQuery('query { search(query: "mutation", type: ISSUE) { issueCount } }'),
+      commentMutation: isReadOnlyGraphQLQuery("# mutation comment\nquery { viewer { login } }"),
+      mutation: isReadOnlyGraphQLQuery("mutation { addComment(input: {}) { clientMutationId } }"),
+      mixedMutation: isReadOnlyGraphQLQuery("query Q { viewer { login } } mutation M { addComment(input: {}) { clientMutationId } }"),
+      subscription: isReadOnlyGraphQLQuery("subscription { ping }"),
+    }
+
+    let gqlQueryCalls = 0
+    const gqlQueryFetch: typeof globalThis.fetch = async () => {
+      gqlQueryCalls += 1
+      if (gqlQueryCalls === 1) return new Response("bad gateway", { status: 502 }) as unknown as globalThis.Response
+      return new Response(JSON.stringify({ data: { viewer: { login: "octo" } } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }) as unknown as globalThis.Response
+    }
+    const recoveredGraphQL = try runWithFake(effect {
+      return (try (try GitHub).graphql("query { viewer { login } }", {}, Viewer)).viewer.login
+    }, gqlQueryFetch)
+
+    let prefixedGqlCalls = 0
+    const prefixedGqlFetch: typeof globalThis.fetch = async () => {
+      prefixedGqlCalls += 1
+      if (prefixedGqlCalls === 1) return new Response("bad gateway", { status: 502 }) as unknown as globalThis.Response
+      return new Response(JSON.stringify({ data: { viewer: { login: "octo" } } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }) as unknown as globalThis.Response
+    }
+    const prefixedClient = github({ authority: "https://proxy.test/github", token: Redacted.make(token), userAgent: "slop-platform-test", retry })
+    const recoveredPrefixedGraphQL = try provideService(
+      Effect.provide(Effect.provide(effect {
+        return (try (try GitHub).graphql("query ($mutation: Boolean!) { viewer { login } }", { mutation: true }, Viewer)).viewer.login
+      }, prefixedClient), FetchHttpClient.layer),
+      FetchHttpClient.Fetch,
+      prefixedGqlFetch,
+    )
+
+    let gqlMutationCalls = 0
+    const gqlMutationFetch: typeof globalThis.fetch = async () => {
+      gqlMutationCalls += 1
+      return new Response("service unavailable", { status: 503 }) as unknown as globalThis.Response
+    }
+    const mutationError = runWithFake(effect {
+      return (try (try GitHub).graphql("mutation { addComment(input: {}) { clientMutationId } }", {}, Schema.Unknown))
+    }, gqlMutationFetch) catch (error) => error._tag
+
+    let netCalls = 0
+    const flakyNetworkFetch: typeof globalThis.fetch = async (input, init) => {
+      netCalls += 1
+      if (netCalls === 1) throw new TypeError("transient connection reset")
+      return harness.fake.fetch(input, init)
+    }
+    const recoveredNetwork = try runWithFake(effect {
+      return (try (try GitHub).json("/users/octo", Login)).login
+    }, flakyNetworkFetch)
+
+    const appDefault = Layer.provideMerge(
+      githubApp({ appId: harness.fake.app.id, privateKey: Redacted.make(harness.fake.app.privateKeyPem), userAgent: "slop-test" }),
+      Layer.merge(FetchHttpClient.layer, webCrypto),
+    )
+    const appNoRetry = Layer.provideMerge(
+      githubApp({ appId: harness.fake.app.id, privateKey: Redacted.make(harness.fake.app.privateKeyPem), userAgent: "slop-test", retry: noRetry }),
+      Layer.merge(FetchHttpClient.layer, webCrypto),
+    )
+
+    let defaultAppCalls = 0
+    const defaultAppFetch: typeof globalThis.fetch = async () => {
+      defaultAppCalls += 1
+      if (defaultAppCalls === 1) return new Response("bad gateway", { status: 502 }) as unknown as globalThis.Response
+      return new Response(JSON.stringify({ id: 77 }), { status: 200, headers: { "content-type": "application/json" } }) as unknown as globalThis.Response
+    }
+    const defaultAppRecovered = try provideService(
+      Effect.provide(effect {
+        return try (try GitHubApp).installationFor("octo", "tool-1")
+      }, appDefault),
+      FetchHttpClient.Fetch,
+      defaultAppFetch,
+    )
+
+    let noRetryAppCalls = 0
+    const noRetryAppFetch: typeof globalThis.fetch = async () => {
+      noRetryAppCalls += 1
+      return new Response("bad gateway", { status: 502 }) as unknown as globalThis.Response
+    }
+    const noRetryAppError = provideService(
+      Effect.provide(effect {
+        return try (try GitHubApp).installationFor("octo", "tool-1")
+      }, appNoRetry),
+      FetchHttpClient.Fetch,
+      noRetryAppFetch,
+    ) catch (error) => error._tag
+
+    try Effect.try(() => assert.deepStrictEqual({
+      classifications,
+      recoveredGraphQL,
+      gqlQueryCalls,
+      recoveredPrefixedGraphQL,
+      prefixedGqlCalls,
+      mutationError,
+      gqlMutationCalls,
+      recoveredNetwork,
+      netCalls,
+      defaultAppRecovered,
+      defaultAppCalls,
+      noRetryAppError,
+      noRetryAppCalls,
+    }, {
+      classifications: {
+        shorthand: true,
+        namedQuery: true,
+        mutationVarName: true,
+        stringLiteralMutation: true,
+        commentMutation: true,
+        mutation: false,
+        mixedMutation: false,
+        subscription: false,
+      },
+      recoveredGraphQL: "octo",
+      gqlQueryCalls: 2,
+      recoveredPrefixedGraphQL: "octo",
+      prefixedGqlCalls: 2,
+      mutationError: "GitHubUnavailable",
+      gqlMutationCalls: 1,
+      recoveredNetwork: "octo",
+      netCalls: 2,
+      defaultAppRecovered: "77",
+      defaultAppCalls: 2,
+      noRetryAppError: "GitHubUnavailable",
+      noRetryAppCalls: 1,
     }))
   })
 })

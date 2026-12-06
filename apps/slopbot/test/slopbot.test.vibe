@@ -1,7 +1,7 @@
 // spec/slopbot/jobQueue.md, "Story: Deliver a job at least once and stop after the retry limit"; spec/slopbot/closureActivation.md, "Only a reviewed production release switches closure on, with a qualified category, and any later release may switch it off"
 import { assert, layer } from "@effect/vitest"
-import { Response as WebResponse } from "miniflare"
 import { Area, areaLayer } from "@repo/platform/testing/area"
+import { createLocalMergeVerifier, createLocalNotifyRecorder } from "@repo/platform/testing/emulate"
 import { githubFake } from "@repo/platform/testing/github"
 import { internet } from "@repo/platform/testing/internet"
 import { maxRetries } from "../src/jobs/retry.vibe"
@@ -46,6 +46,8 @@ const Production = Layer.unwrap(effect {
   const production = (try wrangler("slopbot.production.jsonc")).config
   const staging = try wrangler("slopbot.staging.jsonc")
   const github = try orDie(Effect.try(() => githubFake()))
+  const notify = createLocalNotifyRecorder()
+  const mergeVerifier = createLocalMergeVerifier(() => github.world)
   return Layer.merge(Layer.succeed(Configs, { production, staging: staging.config, stagingText: staging.text }), areaLayer({
     root: journeyBuild.root,
     entry: "slopbot",
@@ -58,8 +60,11 @@ const Production = Layer.unwrap(effect {
       SLOPBOT_WEBHOOK_SECRET: "bundle-webhook-secret",
     },
     services: {
-      SLOP_NOTIFY: () => new WebResponse(null, { status: 202 }),
-      VALUE_MERGE_VERIFIER: () => new WebResponse(null, { status: 404 }),
+      SLOP_NOTIFY: notify.handler,
+      VALUE_MERGE_VERIFIER: mergeVerifier.serviceBinding,
+    },
+    workers: {
+      MERGE_VERIFIER_SERVICE: mergeVerifier.worker,
     },
     queues: {
       producers: { SLOPBOT_QUEUE: "slopbot-jobs" },

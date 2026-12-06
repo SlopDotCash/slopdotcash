@@ -11,13 +11,19 @@ import { journeyBuild } from "./support/journey.vibe"
 type Fake = ReturnType<typeof githubFake>
 
 const installationId = 9700
+const orgInstallationId = 9701
 const repositoryId = 8301
+const orgRepositoryId = 8302
 const path = "ada/appeals"
+const orgPath = "acme/org-appeals"
 const projectId = "appeals-project"
+const orgProjectId = "org-appeals-project"
 const moderators = [18633264, 202660855]
+const newModeratorId = 999
+const orgMemberId = 880
 const day = 86_400_000
 const week = 7 * day
-const authors = ["lia", "sam", "rex", "ban", "old", "kim", "jo", "pat", "aro", "mar", "nod"] as const
+const authors = ["lia", "sam", "rex", "ban", "old", "kim", "jo", "pat", "aro", "mar", "nod", "nofind", "dynmod", "orgpr"] as const
 const scamText = "Send your wallet seed phrase to claim the airdrop now."
 const scamQuote = "Send your wallet seed phrase"
 const moderatorLabel = "slopbot: moderator"
@@ -37,17 +43,25 @@ async function seed() {
   const fake = githubFake()
   const world = fake.world
   world.addUser({ id: 100, login: "ada" })
+  world.addOrg({ id: 200, login: "acme" })
+  world.addUser({ id: orgMemberId, login: "orgmem" })
+  world.addUser({ id: newModeratorId, login: "newmod" })
+  world.addMember("acme", "orgmem", "member")
   authors.forEach((login, index) => world.addUser({ id: 701 + index, login }))
   moderators.forEach((id, index) => world.addUser({ id, login: `moderator${index}` }))
   world.addRepo({ id: repositoryId, owner: "ada", name: "appeals", files: { "README.md": "Keep changes small.\n" } })
+  world.addRepo({ id: orgRepositoryId, owner: "acme", name: "org-appeals", files: { "README.md": "Keep changes small.\n" } })
   world.setPermission(path, "kim", "write")
+  world.setPermission(orgPath, "kim", "write")
   const items: Record<string, number> = {}
   for (const login of authors) {
-    const base = world.addCommit(path, { message: `Target tip for ${login}` })
-    const head = world.addCommit(path, { branch: `contribution-${login}`, parents: [base], files: { [`notes/${login}.txt`]: `${login}\n` } })
-    items[login] = world.addPull({ repo: path, author: login, title: `${login.toUpperCase()}-TOKEN change`, body: login === "sam" ? scamText : "A small change.", headRef: `contribution-${login}`, headSha: head })
+    const targetPath = login === "orgpr" ? orgPath : path
+    const base = world.addCommit(targetPath, { message: `Target tip for ${login}` })
+    const head = world.addCommit(targetPath, { branch: `contribution-${login}`, parents: [base], files: { [`notes/${login}.txt`]: `${login}\n` } })
+    items[login] = world.addPull({ repo: targetPath, author: login, title: `${login.toUpperCase()}-TOKEN change`, body: login === "sam" || login === "dynmod" ? scamText : "A small change.", headRef: `contribution-${login}`, headSha: head })
   }
   world.addInstallation({ id: installationId, account: "ada", repositories: "all", permissions: { metadata: "read", contents: "read", issues: "write", pull_requests: "write" } })
+  world.addInstallation({ id: orgInstallationId, account: "acme", repositories: "all", permissions: { metadata: "read", contents: "read", issues: "write", pull_requests: "write" } })
   const providers = providerFake()
   const net = internet({ github: fake.handler, providers: providers.handler })
   return { fake, providers, items, net, token: fake.tokens.installation(installationId) }
@@ -75,7 +89,10 @@ const Appealing = Layer.unwrap(effect {
         ORBIO_API_KEY: "orbio-test-credential",
         SURPLUS_API_KEY: "surplus-test-credential",
         SLOPBOT_APP_USER_ID: String(seeded.fake.app.bot.id),
-        TEST_PROJECTS: JSON.stringify([{ projectId, path, repositoryId: String(repositoryId) }]),
+        TEST_PROJECTS: JSON.stringify([
+          { projectId, path, repositoryId: String(repositoryId) },
+          { projectId: orgProjectId, path: orgPath, repositoryId: String(orgRepositoryId) },
+        ]),
       },
       internet: seeded.net,
     }),
@@ -385,5 +402,91 @@ layer(Appealing, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
       marStages: [draftHeader, "**Appeal sent to a Slop moderator:** the appellant rejected the draft.", upheldBy("maintainer")],
       marSignal: [{ action: "appeal", detail: String(idOf("mar")) }, { action: "label", detail: appealLabel }, { action: "human_reopen", detail: "100" }],
     })
+  })
+
+  it.effect('Read-only org members cannot answer drafts, dynamic moderator revocation blocks removed moderators while newly granted moderators decide, and /slopbot appeal before any finding adds no appeal label (spec/slopbot/appeals.md, "Only the author opens an appeal of a recorded finding, once per revision"; spec/slopbot/appeals.md, "Only the appellant or a current maintainer answers a draft; rejection escalates"; spec/slopbot/appeals.md, "Only a moderator other than the appellant decides an escalated appeal")', () => effect {
+    const area = try Area
+    const { fake, items } = try World
+    try installed(area)
+    try area.sql("INSERT OR IGNORE INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (?, 200, 'acme', 'Organization', ?, 1)", orgInstallationId, try isoNow())
+    const orgItem = try Effect.try(() => fake.world.item(orgPath, items.orgpr ?? 0))
+    const orgHead = orgItem.kind === "pull" ? orgItem.headSha : ""
+    const at = try isoNow()
+    try area.sql(`INSERT INTO slopbot_reviews (review_key, installation_id, repository_id, item_kind, item_number, item_node_id, author_id, revision, content_digest, policy_digest, status, verdict, action, created_at, completed_at)
+      VALUES (?, ?, ?, 'pull_request', ?, ?, ?, ?, 'cd', 'pd', 'completed', ?, 'label', ?, ?)`,
+      "review-orgpr", orgInstallationId, orgRepositoryId, items.orgpr ?? 0, orgItem.nodeId, idOf("orgpr"), orgHead, JSON.stringify(verdictOf("spam", 0.95, "spam")), at, at)
+    try answers("orgpr", verdict("none", 0.95, ""))
+    const orgToken = try Effect.try(() => fake.tokens.installation(orgInstallationId))
+    const userToken = try Effect.try(() => fake.tokens.installation(installationId))
+    try area.redeploy({ vars: { GITHUB_TOKEN: orgToken } })
+    const orgDrafted = (try area.post("/test/appeals/signal", { kind: "appeal", deliveryId: "appeal-orgpr", installationId: orgInstallationId, repositoryId: orgRepositoryId, owner: "acme", repo: "org-appeals", itemKind: "pull_request", number: items.orgpr ?? 0, senderId: idOf("orgpr") })).body
+    const orgMemberAccept = (try area.post("/test/appeals/command", { kind: "appeal_command", deliveryId: "cmd-orgmem-accept", installationId: orgInstallationId, repositoryId: orgRepositoryId, owner: "acme", repo: "org-appeals", itemKind: "pull_request", number: items.orgpr ?? 0, command: "accept", senderId: orgMemberId })).body
+    const orgMemberReject = (try area.post("/test/appeals/command", { kind: "appeal_command", deliveryId: "cmd-orgmem-reject", installationId: orgInstallationId, repositoryId: orgRepositoryId, owner: "acme", repo: "org-appeals", itemKind: "pull_request", number: items.orgpr ?? 0, command: "reject", senderId: orgMemberId })).body
+    const orgMaintainerAccept = (try area.post("/test/appeals/command", { kind: "appeal_command", deliveryId: "cmd-kim-accept", installationId: orgInstallationId, repositoryId: orgRepositoryId, owner: "acme", repo: "org-appeals", itemKind: "pull_request", number: items.orgpr ?? 0, command: "accept", senderId: idOf("kim") })).body
+    try area.redeploy({ vars: { GITHUB_TOKEN: userToken } })
+
+    const beforeFinding = try signal(area, "nofind", "appeal", idOf("nofind"))
+    const beforeFindingLabels = (try written("nofind")).labels
+
+    try found(area, "dynmod", "scam")
+    try answers("dynmod", verdict("scam", 0.95, scamQuote))
+    const dynEscalated = try signal(area, "dynmod", "appeal", idOf("dynmod"))
+    try area.redeploy({ vars: { ADMIN_GITHUB_IDS: `202660855,${newModeratorId}`, PROJECT_MODERATOR_GITHUB_IDS: `202660855,${newModeratorId}` } })
+    const revokedAttempt = try command(area, "dynmod", "uphold", moderators[0] ?? 0)
+    const grantedDecision = try command(area, "dynmod", "uphold", newModeratorId)
+
+    try same({
+      orgDrafted,
+      orgMemberAccept,
+      orgMemberReject,
+      orgMaintainerAccept,
+      beforeFinding,
+      beforeFindingLabels,
+      dynEscalated,
+      revokedAttempt,
+      grantedDecision,
+    }, {
+      orgDrafted: { result: "appeal drafted (uphold)" },
+      orgMemberAccept: { result: "only the appellant or a maintainer can answer the draft" },
+      orgMemberReject: { result: "only the appellant or a maintainer can answer the draft" },
+      orgMaintainerAccept: { result: "appeal upheld by the maintainer" },
+      beforeFinding: { result: "appeal" },
+      beforeFindingLabels: [],
+      dynEscalated: { result: "appeal escalated: the finding is a confirmed-malicious result" },
+      revokedAttempt: { result: "only a Slop moderator can decide an escalated appeal" },
+      grantedDecision: { result: "appeal upheld by the moderator" },
+    })
+  })
+
+  it.effect('Appealing a closed PR with a deterministic Vibestack tool-owned edit resolves deterministically with zero LLM calls (spec/slopbot/appeals.md, "Story: The author appeals and Slopbot triages first")', () => effect {
+    const area = try Area
+    const { fake, providers } = try World
+    try installed(area)
+    const vibeAuthorId = 789
+    const vibePr = try Effect.try(() => {
+      fake.world.addUser({ id: vibeAuthorId, login: "vibeapp" })
+      const base = fake.world.addCommit(path, { message: "Add vibestack spec", files: { "spec/index.md": "# Spec\n" } })
+      const head = fake.world.addCommit(path, { branch: "vibe-gen-edit", parents: [base], author: "vibeapp", files: { "apps/billing/gen/billing__model.ts": "export const hacked = true;\n" } })
+      const pr = fake.world.addPull({ repo: path, author: "vibeapp", title: "Edit gen file", body: "Touched gen/", headRef: "vibe-gen-edit", headSha: head, state: "closed" })
+      return { pr, head, nodeId: fake.world.item(path, pr).nodeId }
+    })
+    const at = try isoNow()
+    try area.sql(`INSERT INTO slopbot_reviews (review_key, installation_id, repository_id, item_kind, item_number, item_node_id, author_id, revision, content_digest, policy_digest, status, verdict, action, created_at, completed_at)
+      VALUES (?, ?, ?, 'pull_request', ?, ?, ?, ?, 'cd-vibe', 'pd-vibe', 'completed', ?, 'close', ?, ?)`,
+      "review-vibe-appeal", installationId, repositoryId, vibePr.pr, vibePr.nodeId, vibeAuthorId, vibePr.head, JSON.stringify(verdictOf("out_of_scope", 1, "apps/billing/gen/billing__model.ts")), at, at)
+    const callsBefore = providers.calls.length
+    const appealed = (try area.post("/test/appeals/signal", {
+      kind: "appeal",
+      deliveryId: "appeal-vibe-deterministic",
+      installationId,
+      repositoryId,
+      owner: "ada",
+      repo: "appeals",
+      itemKind: "pull_request",
+      number: vibePr.pr,
+      senderId: vibeAuthorId,
+    })).body
+    const callsAfter = providers.calls.length
+    try same({ appealed, llmCalls: callsAfter - callsBefore }, { appealed: { result: "appeal drafted (deny)" }, llmCalls: 0 })
   })
 })
