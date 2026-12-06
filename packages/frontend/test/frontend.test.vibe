@@ -58,6 +58,7 @@ import { locks } from "../src/platform/locks.vibe"
 import { type BrowserStore, LocalStore, SessionStore, storeOver } from "../src/platform/storage.vibe"
 import { publishedShare } from "../src/projections/maintainerShare.ts"
 import { type ProfileActorSource, resolveProfileActor } from "../src/projections/profile.ts"
+import { summarizeModelOutcomes, summarizeMonthlyOutcomeRates } from "../src/projections/statistics.ts"
 import { allocateByWeight, projectCycleView, type ProjectTerms } from "../src/projections/projectView.ts"
 import { globalStandings, reviewerStandings, standingHistory, standingsFor } from "../src/projections/standings.ts"
 import { snapshotStandings } from "../src/screens/profiles/profile.ts"
@@ -3842,6 +3843,119 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
           changed: "43",
         })
       }
+    })
+  })
+
+  it.effect('Model and client merge-rate projections count opened, merged and closed pull requests from footer and signed attributions, apply the sample minimum, and filter by month without changing scores (spec/frontend/views.md, "Model outcome statistics aggregate self-reported identities against accepted outcomes and never change a score"; spec/frontend/views.md, "Merge rate tables count opened, merged and closed pull requests per model and per client for a chosen month and hide rows below the sample minimum")', () => effect {
+    const actor = (id: string, login: string) => ({ id, login, avatarUrl: `https://avatars.githubusercontent.com/u/${id}`, url: `https://github.com/${login}`, kind: "User" })
+    const alice = actor("U_alice", "alice")
+    const bob = actor("U_bob", "bob")
+    const pull = (id: string, number: number, state: "open" | "merged" | "closed", openedAt: string, outcomeAt: string | null, actorId: string | null, models: ReadonlyArray<string>, clients: ReadonlyArray<string>, signed: boolean) => ({
+      id,
+      repository: "elizaOS/eliza",
+      number,
+      state,
+      openedAt,
+      outcomeAt,
+      actorId,
+      models,
+      clients,
+      signed,
+    })
+    const snapshot = {
+      attributions: [
+        {
+          id: "PR_dec_1:body:machine-marker:0",
+          sourceId: "PR_dec_1:body",
+          sourceUrl: "https://github.com/elizaOS/eliza/pull/1",
+          artifactId: "PR_dec_1",
+          actor: alice,
+          provider: "anthropic",
+          model: "claude-opus-4-5",
+          identifier: "anthropic/claude-opus-4-5",
+          client: "claude-code",
+          skillRevision: null,
+          run: null,
+          format: "machine-marker",
+          status: "self-reported",
+        },
+        {
+          id: "PR_dec_2:body:visible-declaration:0",
+          sourceId: "PR_dec_2:body",
+          sourceUrl: "https://github.com/elizaOS/eliza/pull/2",
+          artifactId: "PR_dec_2",
+          actor: bob,
+          provider: "openai-codex",
+          model: "gpt-5",
+          identifier: "openai-codex/gpt-5",
+          client: "codex",
+          skillRevision: null,
+          run: null,
+          format: "visible-declaration",
+          status: "self-reported",
+        },
+      ],
+      ledger: [
+        {
+          id: "PR_dec_1:merged",
+          actor: alice,
+          category: "merged-pull-request",
+          points: 10,
+          scoreThirds: 30,
+          occurredAt: "2026-12-03T12:00:00.000Z",
+          repository: "elizaOS/eliza",
+          source: { id: "PR_dec_1", kind: "pull-request", number: 1, title: "Merged 1", url: "https://github.com/elizaOS/eliza/pull/1" },
+          reason: "Merged PR",
+        },
+      ],
+      pullRequestOutcomes: [
+        pull("PR_dec_1", 1, "merged", "2026-12-01T10:00:00.000Z", "2026-12-03T12:00:00.000Z", alice.id, ["anthropic/claude-opus-4-5"], ["claude-code"], true),
+        pull("PR_dec_2", 2, "merged", "2026-12-02T10:00:00.000Z", "2026-12-03T13:00:00.000Z", alice.id, ["anthropic/claude-opus-4.5"], ["claude-code"], false),
+        pull("PR_dec_3", 3, "merged", "2026-12-02T11:00:00.000Z", "2026-12-03T14:00:00.000Z", bob.id, ["anthropic/claude-opus-4-5"], ["claude-code"], false),
+        pull("PR_dec_4", 4, "merged", "2026-12-02T12:00:00.000Z", "2026-12-03T15:00:00.000Z", bob.id, ["anthropic/claude-opus-4-5"], ["cursor"], false),
+        pull("PR_dec_5", 5, "closed", "2026-12-02T13:00:00.000Z", "2026-12-04T10:00:00.000Z", alice.id, ["anthropic/claude-opus-4-5"], ["claude-code"], false),
+        pull("PR_dec_6", 6, "closed", "2026-12-02T14:00:00.000Z", "2026-12-04T11:00:00.000Z", bob.id, ["anthropic/claude-opus-4-5"], ["claude-code"], false),
+        pull("PR_dec_7", 7, "open", "2026-12-04T12:00:00.000Z", null, alice.id, ["anthropic/claude-opus-4-5"], ["claude-code"], false),
+        pull("PR_dec_8", 8, "merged", "2026-12-02T15:00:00.000Z", "2026-12-04T12:00:00.000Z", bob.id, ["openai-codex/gpt-5"], ["codex"], false),
+        pull("PR_dec_9", 9, "merged", "2026-12-02T16:00:00.000Z", "2026-12-04T13:00:00.000Z", bob.id, ["openai/gpt-5"], ["codex"], false),
+        pull("PR_dec_10", 10, "closed", "2026-12-02T17:00:00.000Z", "2026-12-04T14:00:00.000Z", bob.id, ["openai/gpt-5"], ["codex"], false),
+        pull("PR_dec_11", 11, "closed", "2026-12-02T18:00:00.000Z", "2026-12-04T15:00:00.000Z", bob.id, ["openai/gpt-5"], ["codex"], false),
+        pull("PR_dec_12", 12, "open", "2026-12-04T16:00:00.000Z", null, bob.id, ["openai/gpt-5"], ["codex"], false),
+        pull("PR_nov_1", 13, "merged", "2026-11-10T10:00:00.000Z", "2026-11-12T10:00:00.000Z", alice.id, ["openai/gpt-5"], ["codex"], false),
+        pull("PR_nov_2", 14, "merged", "2026-11-11T10:00:00.000Z", "2026-11-13T10:00:00.000Z", alice.id, ["openai/gpt-5"], ["codex"], false),
+        pull("PR_nov_3", 15, "merged", "2026-11-12T10:00:00.000Z", "2026-11-14T10:00:00.000Z", alice.id, ["openai/gpt-5"], ["codex"], false),
+        pull("PR_nov_4", 16, "closed", "2026-11-13T10:00:00.000Z", "2026-11-15T10:00:00.000Z", bob.id, ["openai/gpt-5"], ["codex"], false),
+        pull("PR_nov_5", 17, "closed", "2026-11-14T10:00:00.000Z", "2026-11-16T10:00:00.000Z", bob.id, ["openai/gpt-5"], ["codex"], false),
+      ],
+    }
+    const dec = summarizeModelOutcomes(snapshot, { month: "2026-12" })
+    const nov = summarizeModelOutcomes(snapshot, { month: "2026-11" })
+    const fallback = summarizeModelOutcomes(snapshot, { month: "2025-01" })
+    const monthly = summarizeMonthlyOutcomeRates(snapshot)
+    const legacy = summarizeModelOutcomes({ attributions: snapshot.attributions, ledger: snapshot.ledger })
+    try same({
+      months: dec.availableMonths,
+      fallbackMonth: fallback.month,
+      decModels: dec.eligibleModels.map(({ key, openedPullRequests, mergedPullRequests, closedPullRequests, decidedPullRequests, mergeRate }) => ({ key, openedPullRequests, mergedPullRequests, closedPullRequests, decidedPullRequests, mergeRate })),
+      decHiddenModels: dec.models.filter((row) => !row.meetsMinimumSample).map(({ key, openedPullRequests, decidedPullRequests }) => ({ key, openedPullRequests, decidedPullRequests })),
+      decClients: dec.eligibleClients.map(({ client, openedPullRequests, mergedPullRequests, closedPullRequests, decidedPullRequests, mergeRate }) => ({ client, openedPullRequests, mergedPullRequests, closedPullRequests, decidedPullRequests, mergeRate })),
+      novModels: nov.eligibleModels.map(({ key, openedPullRequests, mergedPullRequests, closedPullRequests, decidedPullRequests, mergeRate }) => ({ key, openedPullRequests, mergedPullRequests, closedPullRequests, decidedPullRequests, mergeRate })),
+      novClients: nov.eligibleClients.map(({ client, openedPullRequests, mergedPullRequests, closedPullRequests, decidedPullRequests, mergeRate }) => ({ client, openedPullRequests, mergedPullRequests, closedPullRequests, decidedPullRequests, mergeRate })),
+      monthlyCount: monthly.length,
+      legacyClients: legacy.clients.map(({ client, mergedPullRequests, declarations }) => ({ client, mergedPullRequests, declarations })),
+    }, {
+      months: ["2026-12", "2026-11"],
+      fallbackMonth: "2026-12",
+      decModels: [{ key: "anthropic/claude-opus-4.5", openedPullRequests: 7, mergedPullRequests: 4, closedPullRequests: 2, decidedPullRequests: 6, mergeRate: 0.6666 }],
+      decHiddenModels: [{ key: "openai/gpt-5", openedPullRequests: 5, decidedPullRequests: 4 }],
+      decClients: [{ client: "claude-code", openedPullRequests: 6, mergedPullRequests: 3, closedPullRequests: 2, decidedPullRequests: 5, mergeRate: 0.6 }],
+      novModels: [{ key: "openai/gpt-5", openedPullRequests: 5, mergedPullRequests: 3, closedPullRequests: 2, decidedPullRequests: 5, mergeRate: 0.6 }],
+      novClients: [{ client: "codex", openedPullRequests: 5, mergedPullRequests: 3, closedPullRequests: 2, decidedPullRequests: 5, mergeRate: 0.6 }],
+      monthlyCount: 2,
+      legacyClients: [
+        { client: "claude-code", mergedPullRequests: 1, declarations: 1 },
+        { client: "codex", mergedPullRequests: 0, declarations: 1 },
+      ],
     })
   })
 }

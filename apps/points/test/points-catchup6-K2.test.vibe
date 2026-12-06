@@ -38,10 +38,13 @@ effect function same(actual: unknown, expected: unknown) {
 
 module verified {
   import { githubUserIdFromNodeId as decoded } from "@repo/backend/nodeId"
+  import { tracedBody as signedBody } from "./support/catchup3-e1/attribution.ts"
   /** @throws {never} */
   export function githubUserIdFromNodeId(node: string): bigint { return decoded(node) }
+  /** @throws {never} */
+  export function tracedBody(at: string): string { return signedBody(at) }
 }
-import { githubUserIdFromNodeId } from verified
+import { githubUserIdFromNodeId, tracedBody } from verified
 
 error LateReviewFixtureMissing { message: string }
 error CensusFixtureMissing { message: string }
@@ -588,5 +591,86 @@ it.effect('A reviewed record binds its source through the repository\'s register
     const viaName = try units("old/repo")
     const unknown = units("other/repo") catch (error) => message(error)
     try same({ viaAlias, viaName, unknown }, { viaAlias: [JSON.stringify(["R_x", "PR_a"])], viaName: [JSON.stringify(["R_x", "PR_a"])], unknown: "Reviewed implementation source binding is invalid (k)" })
+  }
+})
+
+it.live('Publish pull request outcomes with footer model and client attributions for merged, closed-without-merging, and open pull requests without altering scores (spec/points/modelAttribution.md, "The status is complete, partial, invalid or missing, in that order"; spec/points/modelAttribution.md, "Attribution never changes Points, rank, share or payment")', () => effect {
+  const world = try Effect.try(() => seeded())
+  provide Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world)) {
+    const { collection } = try collected(world)
+    const registry = repositoryRegistry(world)
+    const scope = { mode: "rolling" as const, repositories: rollingRepositories(collection) }
+    const baseline = try assembleSnapshot(collection, scope)
+    const visibleFooter = [
+      "Closes the experiment without merging.",
+      "",
+      "AI provider/model: openai / gpt-5",
+      "Client / agent tooling: codex",
+    ].join("\n")
+    const unsignedMarker = [
+      "Merged work with an unsigned v1 marker.",
+      "",
+      "AI provider/model: anthropic / claude-sonnet-4-5",
+      "Client / agent tooling: cursor",
+      `Contribution skill revision: ${repository}@${"a".repeat(40)}:skills/widgets/SKILL.md`,
+      "Attribution status: self-reported",
+      "— [widgets-agent]",
+      `<!-- slop-contribution-attribution:v1 ${JSON.stringify({ provider: "anthropic", model: "claude-sonnet-4-5", client: "cursor", skill_revision: `${repository}@${"a".repeat(40)}:skills/widgets/SKILL.md` })} -->`,
+    ].join("\n")
+    const attributedOutcome = <T extends { readonly id: string; readonly body: string; readonly mergedAt: string | null }>(pull: T): T => {
+      if (pull.id === world.ids.paired && pull.mergedAt !== null) return { ...pull, body: tracedBody(pull.mergedAt) }
+      if (pull.id === world.ids.stacked) return { ...pull, body: unsignedMarker }
+      return pull
+    }
+    const withFooters: Collection = {
+      ...collection,
+      work: {
+        ...collection.work,
+        outcomes: collection.work.outcomes.map(attributedOutcome),
+        mergedPullRequests: collection.work.mergedPullRequests.map(attributedOutcome),
+        reviewedMergedPullRequests: collection.work.reviewedMergedPullRequests.map(attributedOutcome),
+        closedUnmergedPullRequests: collection.work.closedUnmergedPullRequests.map((pull) => ({ ...pull, body: visibleFooter })),
+        collections: collection.work.collections.map((entry) => ({
+          ...entry,
+          outcomes: entry.outcomes.map(attributedOutcome),
+          detailed: entry.detailed.map(attributedOutcome),
+          reviewed: entry.reviewed.map(attributedOutcome),
+          closedUnmerged: entry.closedUnmerged.map((pull) => ({ ...pull, body: visibleFooter })),
+        })),
+      },
+      openPullRequests: collection.openPullRequests.map((pull) => ({ ...pull, body: unsignedMarker })),
+    }
+    const assembled = try assembleSnapshot(withFooters, scope)
+    try validateSnapshot(assembled, registry)
+    const outcomes = assembled.pullRequestOutcomes ?? []
+    const byId = new Map(outcomes.map((row) => [row.id, row] as const))
+    const mergedRow = byId.get(world.ids.paired)
+    const unsignedMergedRow = byId.get(world.ids.stacked)
+    const closedRow = byId.get(world.ids.closed)
+    const openPull = collection.openPullRequests[0]
+    const openRow = openPull === undefined ? undefined : byId.get(openPull.id)
+    const tampered = { ...assembled, pullRequestOutcomes: outcomes.slice(0, -1) }
+    const countRefusal = validateSnapshot(tampered, registry) catch (error) => message(error)
+    const badModel = { ...assembled, pullRequestOutcomes: outcomes.map((row, index) => index === 0 ? { ...row, models: ["openai/unknown"] } : row) }
+    const modelRefusal = validateSnapshot(badModel, registry) catch (error) => message(error)
+    try same({
+      scoresUnchanged: JSON.stringify(assembled.leaders.map(({ reportedModels: _ignored, ...rest }) => rest)) === JSON.stringify(baseline.leaders.map(({ reportedModels: _ignored, ...rest }) => rest)) && JSON.stringify(assembled.ledger) === JSON.stringify(baseline.ledger),
+      totalOutcomes: outcomes.length,
+      mergedRow: mergedRow === undefined ? undefined : { state: mergedRow.state, models: mergedRow.models, clients: mergedRow.clients, signed: mergedRow.signed },
+      unsignedMergedRow: unsignedMergedRow === undefined ? undefined : { state: unsignedMergedRow.state, models: unsignedMergedRow.models, clients: unsignedMergedRow.clients, signed: unsignedMergedRow.signed },
+      closedRow: closedRow === undefined ? undefined : { state: closedRow.state, models: closedRow.models, clients: closedRow.clients, signed: closedRow.signed },
+      openRow: openRow === undefined ? undefined : { state: openRow.state, outcomeAt: openRow.outcomeAt, models: openRow.models, clients: openRow.clients, signed: openRow.signed },
+      countRefusal,
+      modelRefusal,
+    }, {
+      scoresUnchanged: true,
+      totalOutcomes: collection.work.outcomes.length + collection.work.closedUnmergedPullRequests.length + collection.openPullRequests.length,
+      mergedRow: { state: "merged", models: ["anthropic/claude-opus-4-1"], clients: ["claude-code"], signed: true },
+      unsignedMergedRow: { state: "merged", models: ["anthropic/claude-sonnet-4-5"], clients: ["cursor"], signed: false },
+      closedRow: { state: "closed", models: ["openai/gpt-5"], clients: ["codex"], signed: false },
+      openRow: openPull === undefined ? undefined : { state: "open", outcomeAt: null, models: ["anthropic/claude-sonnet-4-5"], clients: ["cursor"], signed: false },
+      countRefusal: "snapshot.pullRequestOutcomes counts do not match source.counts",
+      modelRefusal: "snapshot.pullRequestOutcomes[0].models[0] must be an exact provider/model identifier",
+    })
   }
 })

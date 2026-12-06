@@ -11,7 +11,7 @@ import { overLimitNotice } from "../gen/backend__backlogRule.ts";
 import { pausedNotice } from "../gen/backend__intakeCap.ts";
 import { wantedLabelName } from "../gen/backend__mergeActivity.ts";
 import { promiseNoticeText } from "../gen/frontend__projections.ts";
-import { contributorPullSearchUrl, type RegisteredRepository } from "@repo/points/client";
+import { contributorPullSearchUrl, leaderboardMethodology, paymentReviewBasisOmittedReason, paymentReviewPolicy, paymentReviewPolicyAt, type RegisteredRepository, ruleVersion, schemaVersion, scoreWindowDays, verificationWindowDays } from "@repo/points/client";
 import { formatDateTime } from "../src/app/format.ts";
 import { formatRewardMinor } from "../src/kernels/assetText.ts";
 import { loginPath } from "../src/platform/environment.ts";
@@ -993,6 +993,132 @@ describe("Backlog rule on Home and /sponsors", () => {
 
     expect((await site.open(`/projects/${backlog.id}`)).status).toBe(200);
     await shown({ text: overLimitNotice, exact: true }).toMatchObject({ visible: true });
+  });
+});
+
+// spec/frontend/views.md, "Story: Read the sponsor statistics without mistaking them for scores"
+describe("Sponsor merge-rate tables", () => {
+  // spec/frontend/views.md, "Who-builds counts come only from the committed 2026-09-17 snapshot pinned by its digest"; spec/frontend/views.md, "Model outcome statistics aggregate self-reported identities against accepted outcomes and never change a score"; spec/frontend/views.md, "Merge rate tables count opened, merged and closed pull requests per model and per client for a chosen month and hide rows below the sample minimum"
+  it("shows model and client rates and switches months", async () => {
+    const project = pool("j4-stats", 1490, "50000000", "$50");
+    await list(project);
+    const repository = `${steward.login}/${project.id}`;
+    const repoNodeId = `R_${project.repositoryId}`;
+    const from = "2026-10-31T00:00:00.000Z";
+    const to = "2026-12-05T00:00:00.000Z";
+    const outcome = (id: string, number: number, state: "open" | "merged" | "closed", openedAt: string, outcomeAt: string | null, models: ReadonlyArray<string>, clients: ReadonlyArray<string>, signed: boolean) => ({
+      id,
+      repository,
+      number,
+      state,
+      openedAt,
+      outcomeAt,
+      actorId: `U_${steward.login}`,
+      models,
+      clients,
+      signed,
+    });
+    const pullRequestOutcomes = [
+      outcome("PR_01", 1, "merged", "2026-12-01T10:00:00.000Z", "2026-12-02T10:00:00.000Z", ["anthropic/claude-opus-4-5"], ["claude-code"], true),
+      outcome("PR_02", 2, "merged", "2026-12-01T11:00:00.000Z", "2026-12-02T11:00:00.000Z", ["anthropic/claude-opus-4-5"], ["claude-code"], false),
+      outcome("PR_03", 3, "merged", "2026-12-01T12:00:00.000Z", "2026-12-02T12:00:00.000Z", ["anthropic/claude-opus-4-5"], ["claude-code"], false),
+      outcome("PR_04", 4, "merged", "2026-12-01T13:00:00.000Z", "2026-12-02T13:00:00.000Z", ["anthropic/claude-opus-4-5"], ["claude-code"], false),
+      outcome("PR_05", 5, "closed", "2026-12-01T14:00:00.000Z", "2026-12-03T10:00:00.000Z", ["anthropic/claude-opus-4-5"], ["claude-code"], false),
+      outcome("PR_06", 6, "closed", "2026-12-01T15:00:00.000Z", "2026-12-03T11:00:00.000Z", ["anthropic/claude-opus-4-5"], ["claude-code"], false),
+      outcome("PR_07", 7, "open", "2026-12-04T10:00:00.000Z", null, ["anthropic/claude-opus-4-5"], ["claude-code"], false),
+      outcome("PR_08", 8, "merged", "2026-12-01T16:00:00.000Z", "2026-12-03T12:00:00.000Z", ["openai/gpt-5"], ["codex"], false),
+      outcome("PR_09", 9, "merged", "2026-12-01T17:00:00.000Z", "2026-12-03T13:00:00.000Z", ["openai/gpt-5"], ["codex"], false),
+      outcome("PR_10", 10, "closed", "2026-12-01T18:00:00.000Z", "2026-12-03T14:00:00.000Z", ["openai/gpt-5"], ["codex"], false),
+      outcome("PR_11", 11, "closed", "2026-12-01T19:00:00.000Z", "2026-12-03T15:00:00.000Z", ["openai/gpt-5"], ["codex"], false),
+      outcome("PR_12", 12, "merged", "2026-11-10T10:00:00.000Z", "2026-11-12T10:00:00.000Z", ["openai/gpt-5"], ["codex"], false),
+      outcome("PR_13", 13, "merged", "2026-11-11T10:00:00.000Z", "2026-11-13T10:00:00.000Z", ["openai/gpt-5"], ["codex"], false),
+      outcome("PR_14", 14, "merged", "2026-11-12T10:00:00.000Z", "2026-11-14T10:00:00.000Z", ["openai/gpt-5"], ["codex"], false),
+      outcome("PR_15", 15, "closed", "2026-11-13T10:00:00.000Z", "2026-11-15T10:00:00.000Z", ["openai/gpt-5"], ["codex"], false),
+      outcome("PR_16", 16, "closed", "2026-11-14T10:00:00.000Z", "2026-11-16T10:00:00.000Z", ["openai/gpt-5"], ["codex"], false),
+    ];
+    const openWorkItem = {
+      id: "PR_07",
+      kind: "pull-request",
+      number: 7,
+      title: "Open PR",
+      url: `https://github.com/${repository}/pull/7`,
+      repository,
+      author: { id: `U_${steward.login}`, login: steward.login, avatarUrl: `https://avatars.githubusercontent.com/u/${steward.id}`, url: `https://github.com/${steward.login}`, kind: "User" },
+      createdAt: "2026-12-04T10:00:00.000Z",
+      updatedAt: "2026-12-04T10:00:00.000Z",
+      labels: [],
+      priority: "normal",
+      actionability: "actionable",
+      isDraft: false,
+      filesAvailable: true,
+      reviewDecision: null,
+      activeReviewRequestCount: 0,
+      commentCount: 0,
+      claim: { status: "unclaimed", source: "none", kind: null, actors: [], claimedAt: null },
+      selection: { status: "candidate", reasons: [] },
+      evidence: { status: "missing", points: 0, maxPoints: 6, categories: [] },
+      model: { status: "complete", identifiers: ["anthropic/claude-opus-4-5"], machineMarkerCount: 0, invalidMarkerCount: 0, eligibleSourceCount: 1, validSourceCount: 1, missingSourceCount: 0, invalidSourceCount: 0, humanOnlySourceCount: 0, provenance: "self-reported" },
+    };
+    const snapshot = {
+      schemaVersion,
+      repository,
+      repositories: [{ id: repository, owner: steward.login, name: project.id, displayName: repository, githubUrl: `https://github.com/${repository}`, description: "Build tooling.", integrationBranch: "main", projectId: project.id, role: "primary" }],
+      ruleVersion,
+      generatedAt: to,
+      sourceUpdatedAt: "2026-12-04T10:00:00.000Z",
+      stale: false,
+      window: { days: scoreWindowDays, from, to },
+      methodology: leaderboardMethodology,
+      source: {
+        provider: "github-graphql",
+        fetchedAt: to,
+        cutoffAt: to,
+        repositoryId: repoNodeId,
+        repositories: [{ id: repository, repositoryId: repoNodeId }],
+        requestCount: 1,
+        searchSliceCount: 1,
+        rateLimit: { cost: 1, limit: 5000, remaining: 4999, resetAt: "2026-12-05T01:00:00.000Z" },
+        counts: { mergedPullRequests: 9, detailedMergedPullRequests: 0, closedUnmergedPullRequests: 6, closedIssues: 0, detailedClosedIssues: 0, resolvedIssues: 0, openIssues: 0, openPullRequests: 1 },
+        verificationWindow: { days: verificationWindowDays, from, to },
+        evidenceVerification: { status: "complete", sourceCount: 0, artifactCount: 0, maxSources: 64, maxArtifacts: 64 },
+      },
+      leaders: [],
+      ledger: [],
+      paymentReviewBasisOmitted: { policy: paymentReviewPolicy, effectiveAt: paymentReviewPolicyAt, reason: paymentReviewBasisOmittedReason },
+      opportunities: [],
+      attributions: [],
+      invalidAttributionMarkers: [],
+      attributionCoverage: { status: "missing", eligibleSourceCount: 0, validSourceCount: 0, missingSourceCount: 0, invalidSourceCount: 0, humanOnlySourceCount: 0 },
+      workQueue: { issues: [], pullRequests: [openWorkItem] },
+      pullRequestOutcomes,
+    };
+    await site.clock(to);
+    await site.serve("/data/leaderboard.json", 200, snapshot);
+
+    await opened("/sponsors", "Fund a project");
+    const modelTable = { label: "Merge rate by model for December 2026" } satisfies Target;
+    const clientTable = { label: "Merge rate by client for December 2026" } satisfies Target;
+    await shown(modelTable).toMatchObject({ visible: true });
+    await shown(clientTable).toMatchObject({ visible: true });
+    await shown({ text: "anthropic/claude-opus-4.5", within: modelTable }).toMatchObject({ visible: true });
+    await shown({ text: "67% (n=6)", within: modelTable }).toMatchObject({ visible: true });
+    await shown({ text: "openai/gpt-5", within: modelTable }).toMatchObject({ count: 0 });
+    await shown({ text: "claude-code", within: clientTable }).toMatchObject({ visible: true });
+    await shown({ text: "67% (n=6)", within: clientTable }).toMatchObject({ visible: true });
+    await shown({ text: "codex", within: clientTable }).toMatchObject({ count: 0 });
+    await accessible();
+
+    await site.select(named("combobox", "Month"), "November 2026");
+    const novModelTable = { label: "Merge rate by model for November 2026" } satisfies Target;
+    const novClientTable = { label: "Merge rate by client for November 2026" } satisfies Target;
+    await shown(novModelTable).toMatchObject({ visible: true });
+    await shown(novClientTable).toMatchObject({ visible: true });
+    await shown({ text: "openai/gpt-5", within: novModelTable }).toMatchObject({ visible: true });
+    await shown({ text: "60% (n=5)", within: novModelTable }).toMatchObject({ visible: true });
+    await shown({ text: "anthropic/claude-opus-4.5", within: novModelTable }).toMatchObject({ count: 0 });
+    await shown({ text: "codex", within: novClientTable }).toMatchObject({ visible: true });
+    await shown({ text: "60% (n=5)", within: novClientTable }).toMatchObject({ visible: true });
+    await accessible();
   });
 });
 
