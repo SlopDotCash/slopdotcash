@@ -3161,6 +3161,7 @@ lemma EscLegacyFoldFrame(period: int, time: int, acc: LegacyFold, xs: seq<Legacy
     && res.vault == acc.vault.vault && res.owner == acc.vault.owner && res.feeRecipient == acc.vault.feeRecipient
     && res.bindingDelay == acc.vault.bindingDelay && res.at == acc.vault.at && res.clock == acc.vault.clock
     && res.implementation == acc.vault.implementation && res.authority == acc.vault.authority
+    && res.superseded == acc.vault.superseded
   decreases |xs|
 {
   hide *;
@@ -3504,6 +3505,22 @@ lemma EscLegacyShape(e: Escrow, legacy: LegacyCommitment, ev: ChainEvent, a: Esc
 {
 }
 
+lemma EscLegacySuperseded(e: Escrow, legacy: LegacyCommitment, ev: ChainEvent)
+  ensures stepImplementationHistoryAppendOnly(e, "admitLegacyMonth", admitLegacyMonth(e, legacy, ev))
+{
+  hide *;
+  reveal admitLegacyMonth, closePledge, advance, stepImplementationHistoryAppendOnly;
+  var nt := legacyNewTotal(e, legacy.entries);
+  var w := closePledge(legacy.period, advance(ev, e)).(
+    free := settlement__money_subtractAmounts(e.free, nt),
+    committed := settlement__money_addAmounts(e.committed, nt),
+    admissionsWhileOff := offAdmission(e),
+    months := (e.months + [MonthReserve(legacy.period, "v1", legacy.root, legacyTotal(legacy.entries), settlement__money_zero, settlement__money_zero, settlement__money_zero, |legacy.entries|, ev.time, ev.time)])
+  );
+  assert w.superseded == e.superseded;
+  EscLegacyFoldFrame(legacy.period, ev.time, LegacyFold(w, 0), legacy.entries);
+}
+
 lemma admitLegacyMonth_ensures(e: Escrow, legacy: LegacyCommitment, ev: ChainEvent)
   ensures (inv(e) ==> canAdmitLegacyMonth(e, legacy, ev) ==> alwaysEvmReleaseWhole(admitLegacyMonth(e, legacy, ev)))
   ensures (inv(e) ==> canAdmitLegacyMonth(e, legacy, ev) ==> alwaysTouchedMonthsShrink(admitLegacyMonth(e, legacy, ev)))
@@ -3546,5 +3563,6 @@ lemma admitLegacyMonth_ensures(e: Escrow, legacy: LegacyCommitment, ev: ChainEve
     EscLegacyMonthsRelease(e, legacy, ev, a);
     EscLegacyPledges(e, legacy, ev, a);
     EscLegacyShape(e, legacy, ev, a);
+    EscLegacySuperseded(e, legacy, ev);
   }
 }
