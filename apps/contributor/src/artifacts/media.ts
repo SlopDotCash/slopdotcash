@@ -452,8 +452,8 @@ function webmMetadata(bytes: Uint8Array): Dimensions | null {
   if (segment?.id !== "18538067") return null;
   const children = ebmlChildren(bytes, segment.payloadStart, segment.availableEnd);
   const tracks = children?.find((element) => element.id === "1654ae6b" && !element.truncated);
-  const cluster = children?.find((element) => element.id === "1f43b675");
-  if (tracks === undefined || cluster === undefined || !webmClusterHasPayload(bytes, cluster)) return null;
+  const hasClusterPayload = children?.some((element) => element.id === "1f43b675" && webmClusterHasPayload(bytes, element)) ?? false;
+  if (tracks === undefined || !hasClusterPayload) return null;
   return webmHasVideoTrack(bytes, tracks) ? video : null;
 }
 
