@@ -33,7 +33,9 @@ const httpsAddressPattern = /^https:\/\/[^/\\]/iu;
 
 const xError = "Enter an X handle such as @slopcash, or its x.com link.";
 
-const withScheme = (text: string) => (schemePattern.test(text) ? text : `https://${text}`);
+const hostPortPattern = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+:\d+(?:[/?#]|$)/iu;
+
+const withScheme = (text: string) => (hostPortPattern.test(text) || !schemePattern.test(text) ? `https://${text}` : text);
 
 /** An X account as an owner types it (`@handle`, `handle`, or an x.com or twitter.com profile link), stored as `https://x.com/<handle>`; empty is none. @throws {never} */
 export function normalizeXInput(input: string): LinkInput {
