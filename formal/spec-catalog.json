@@ -5089,7 +5089,7 @@
     },
     {
       "path": "spec/contracts/evmPrize.md",
-      "sha256": "cce6eab6f9000212cdb0f3f25497bcc7f432ba364ab96d0d8434dcf8882c142f",
+      "sha256": "6bbc81c4013fb8bc7141be897809bf8e3daa9c84c12bba18d93a284c1bcd7f0b",
       "module": "contracts__evmPrize",
       "stories": [
         {
@@ -5106,7 +5106,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left",
-          "line": 482
+          "line": 486
         }
       ],
       "rules": [
@@ -5284,7 +5284,7 @@
         },
         {
           "heading": "Story: Award the pot only after the window closes / The sponsor objects to one split proposal per vault, during its 72-hour review, and an objection never releases the pot early",
-          "line": 404,
+          "line": 408,
           "definitions": [
             "canObjectSplit",
             "objectSplit",
@@ -5294,7 +5294,7 @@
         },
         {
           "heading": "Story: Award the pot only after the window closes / While the factory is frozen, the registrar voids a pending split before any chunk of it commits",
-          "line": 418,
+          "line": 422,
           "definitions": [
             "canVoidSplit",
             "voidSplit",
@@ -5305,7 +5305,7 @@
         },
         {
           "heading": "Story: Award the pot only after the window closes / Anyone commits each chunk of the proposed split once, after its 72-hour review has passed without an objection",
-          "line": 437,
+          "line": 441,
           "definitions": [
             "chunkAt",
             "canCommitSplitChunk",
@@ -5317,7 +5317,7 @@
         },
         {
           "heading": "Story: Award the pot only after the window closes / The sponsor commits attested picks only between the window end and the payout deadline",
-          "line": 458,
+          "line": 462,
           "definitions": [
             "canCommitPicks",
             "commitPicks",
@@ -5329,7 +5329,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / The identity authority binds a wallet that co-signed the exact binding, a replacement waits three days, and the sponsor cannot cancel an active binding before the payout deadline",
-          "line": 484,
+          "line": 488,
           "definitions": [
             "noBinding",
             "bindingFor",
@@ -5352,7 +5352,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / While the factory is frozen, the registrar voids an actor's bindings so none of them pays",
-          "line": 561,
+          "line": 565,
           "definitions": [
             "canVoidBinding",
             "voidBinding",
@@ -5362,7 +5362,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / Anyone pays a matured award to its actor's payable binding",
-          "line": 588,
+          "line": 592,
           "definitions": [
             "canPay",
             "pay",
@@ -5374,7 +5374,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / The sponsor withdraws nothing while the pot is locked",
-          "line": 622,
+          "line": 626,
           "definitions": [
             "withdrawable",
             "canWithdrawUnused",
@@ -5389,7 +5389,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / An award unpaid for 365 days after its commit returns to free funds by the sponsor's call and is never paid",
-          "line": 650,
+          "line": 654,
           "definitions": [
             "canReclaimAward",
             "reclaimAward",
@@ -5400,7 +5400,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / Anyone moves accrued fees to the factory's fee recipient",
-          "line": 669,
+          "line": 673,
           "definitions": [
             "canClaimFees",
             "claimFees",
@@ -5409,7 +5409,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / Simulation samples cover both chains, both rules, the lock, the review, the backstop, the freeze and replacements",
-          "line": 681,
+          "line": 685,
           "definitions": [
             "chainValues",
             "registrarValues",

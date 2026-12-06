@@ -62,9 +62,8 @@ effect function member(githubId: string, login: string) {
   return { githubId, nodeId, login, cookie: `__Host-slop_points=${token}` } satisfies Member
 }
 
-effect function seedProject(projectId: string, ownerGithubId: string, ownerLogin: string) {
-  const area = try Area
-  const manifest = JSON.stringify({
+function projectManifest(projectId: string, ownerGithubId: string, ownerLogin: string) {
+  return JSON.stringify({
     id: projectId,
     slug: projectId,
     name: projectId,
@@ -87,6 +86,11 @@ effect function seedProject(projectId: string, ownerGithubId: string, ownerLogin
       monthlyCapMinor: "1000000000",
     },
   })
+}
+
+effect function seedProject(projectId: string, ownerGithubId: string, ownerLogin: string) {
+  const area = try Area
+  const manifest = projectManifest(projectId, ownerGithubId, ownerLogin)
   const digest = try sha256Hex(manifest)
   try area.sql(
     "INSERT OR IGNORE INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, 'Registered', ?)",
@@ -102,6 +106,29 @@ effect function seedProject(projectId: string, ownerGithubId: string, ownerLogin
     digest,
     "2026-11-01T00:00:00.000Z",
     "2026-11-01T00:00:00.000Z",
+  )
+}
+
+effect function setProjectSteward(projectId: string, revision: number, ownerGithubId: string, ownerLogin: string) {
+  const area = try Area
+  const manifest = projectManifest(projectId, ownerGithubId, ownerLogin)
+  const digest = try sha256Hex(manifest)
+  const at = `2026-11-0${revision}T00:00:00.000Z`
+  try area.sql(
+    "INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, ?, ?, ?, 'StewardChanged', ?)",
+    projectId,
+    revision,
+    manifest,
+    digest,
+    at,
+  )
+  try area.sql(
+    "UPDATE projects SET revision = ?, manifest = ?, manifest_sha256 = ?, updated_at = ? WHERE id = ?",
+    revision,
+    manifest,
+    digest,
+    at,
+    projectId,
   )
 }
 
@@ -264,12 +291,12 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       headers: { cookie: sponsor.cookie },
     })
     const refundIntentId = String((fields(refundIntentAns).intent as Body).id)
-    try area.sql("UPDATE projects SET manifest = json_set(manifest, '$.steward.github.actorId', ?) WHERE id = ?", sponsor.githubId, "proj-alpha")
+    try setProjectSteward("proj-alpha", 2, sponsor.githubId, sponsor.login)
     const sponsorBecameOwnerExecRefused = shown(try area.request(`/api/v1/sponsor-programmes/acme-alpha-q1/intents/${refundIntentId}/execute`, {
       json: {},
       headers: { cookie: sponsor.cookie },
     }))
-    try area.sql("UPDATE projects SET manifest = json_set(manifest, '$.steward.github.actorId', ?) WHERE id = ?", owner.githubId, "proj-alpha")
+    try setProjectSteward("proj-alpha", 3, owner.githubId, owner.login)
     const refundExecAns = try area.request(`/api/v1/sponsor-programmes/acme-alpha-q1/intents/${refundIntentId}/execute`, {
       json: {},
       headers: { cookie: sponsor.cookie },
