@@ -88,6 +88,15 @@ describe("fragmented and ranged ISO BMFF video media kind", () => {
       isoBoxBytes("free", new Uint8Array(500)),
     ]);
     expect(mediaKind(withTrailingFree.subarray(0, withTrailingFree.length - 100), false)).toBe("video");
+
+    const cutoffInExtendedHeader = concatBytes([
+      ftypBox("isom"),
+      moovVideoBox(),
+      isoBoxBytes("mdat", new Uint8Array(2048).fill(5)),
+      Uint8Array.from([0x00, 0x00, 0x00, 0x01, 0x66, 0x72, 0x65, 0x65, 0x00, 0x00, 0x00, 0x00]),
+    ]);
+    expect(mediaKind(cutoffInExtendedHeader, false)).toBe("video");
+    expect(mediaKind(cutoffInExtendedHeader, true)).toBeNull();
   });
 
   it("still rejects insufficient total mdat payload, truncated moov, and non-ASCII trailing box types", () => {

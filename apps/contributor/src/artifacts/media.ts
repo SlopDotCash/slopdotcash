@@ -332,12 +332,25 @@ function isoBmffVideoMetadata(bytes: Uint8Array, complete: boolean): Dimensions 
   const brands = [ascii(bytes, first.payloadStart, first.payloadStart + 4)];
   for (let offset = first.payloadStart + 8; offset + 4 <= first.end; offset += 4) brands.push(ascii(bytes, offset, offset + 4));
   if (!brands.some((brand) => isoBmffVideoBrands.has(brand))) return null;
+  const view = viewOf(bytes);
   let offset = first.end;
   let moov: IsoBox | null = null;
   let mediaPayloadBytes = 0;
   while (offset + 8 <= bytes.length) {
     const box = isoBox(bytes, offset, bytes.length, complete);
-    if (box === null) return null;
+    if (box === null) {
+      if (
+        !complete &&
+        moov !== null &&
+        mediaPayloadBytes >= 1024 &&
+        view.getUint32(offset) === 1 &&
+        offset + 16 > bytes.length &&
+        /^[ -~]{4}$/.test(ascii(bytes, offset + 4, offset + 8))
+      ) {
+        break;
+      }
+      return null;
+    }
     if (box.type === "moov") {
       if (box.truncated) return null;
       moov = box;
