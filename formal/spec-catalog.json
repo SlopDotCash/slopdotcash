@@ -18136,7 +18136,7 @@
     },
     {
       "path": "spec/operations/slopbotQuotaWitness.md",
-      "sha256": "f1e66733892990e4c28c8363285af4ff0e801324fbe34c3155a9de471391a2c3",
+      "sha256": "1408e0a66701add93824f2ef6c0529fe775fc6062d1591eac63b3892558b0816",
       "module": "operations__slopbotQuotaWitness",
       "stories": [
         {
@@ -18180,7 +18180,7 @@
         },
         {
           "heading": "Story: Witness the installation quota with a temporary metadata-only grant / A quota reading is valid only when its windows agree on one public repository and the named commit",
-          "line": 86,
+          "line": 87,
           "definitions": [
             "QuotaReading",
             "coherent",
@@ -18197,7 +18197,7 @@
         },
         {
           "heading": "Story: Witness the installation quota with a temporary metadata-only grant / Every minted grant is revoked, and only a verified reading with a 204 revocation writes the receipt",
-          "line": 128,
+          "line": 129,
           "definitions": [
             "canCleanup",
             "cleanup",
