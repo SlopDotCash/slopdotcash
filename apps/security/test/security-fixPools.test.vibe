@@ -1,11 +1,15 @@
 // spec/security/fixPools.md, "Story: Configure, fund and operate a fix pool or continuous monthly programme"; spec/security/fixPools.md, "Story: Keep known vulnerabilities private until an independently accepted fix ships"
 import { assert, it } from "@effect/vitest"
+import { CallerLive } from "@repo/backend/caller"
 import type { D1Database } from "@repo/platform/bindings"
-import { webCrypto } from "@repo/platform/crypto"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { ConstraintViolation, D1, DatabaseFailure, d1, rows, sql } from "@repo/platform/d1"
 import { openMemoryD1 } from "@repo/platform/sqliteD1"
 import { settableClock } from "@repo/platform/testing/clock"
 import { readMigrations } from "@repo/platform/testing/paths"
+import { type ProjectView, Registry, Restrictions } from "@repo/ports/backend"
+import { Request as WorkerRequest } from "miniflare"
+import { fixPoolRoutes } from "../src/fixPools/routes.vibe"
 import {
   FixPoolRefused,
   acceptVulnerabilityFix,
@@ -19,6 +23,7 @@ import {
   pauseFixProgramme,
   readPrivateVulnerability,
   readPublicFixProgramme,
+  recordEarlierFixProgramme,
   registerKnownVulnerability,
   rejectVulnerabilityFix,
   settleVulnerabilityPayout,
@@ -37,11 +42,28 @@ const reviewerA = "20"
 const reviewerB = "21"
 const fixer = "30"
 const outsider = "99"
+const bannedActor = "777"
 const project = "slop-vault"
+const origin = "https://slop.test"
 const patchBad = "11".repeat(32)
 const patchGood = "22".repeat(32)
 const patchSecond = "33".repeat(32)
 const secretFindingText = "CRITICAL: reentrancy in withdrawVault allows draining free balance before lock update."
+
+const projectFixture: ProjectView = {
+  projectId: project,
+  revision: 1,
+  manifestSha256: "a".repeat(64),
+  rowStatus: "Active",
+  manifestStatus: "Active",
+  listingTier: "Community",
+  retirement: "NotRetired",
+  stewardGithubId: sponsor,
+  stewardAccount: "UserSteward",
+  listing: { fromApplication: false },
+  repositories: [{ id: "1001", nodeId: "R_vault", fullName: "slop-test/vault", integrationBranch: "main", aliases: [] }],
+  closureConsent: false,
+}
 
 effect function seedProject(db: D1Database, projectId: string, atIso: string) {
   const manifest = JSON.stringify({ id: projectId, status: "active", repositories: [{ id: "slop-test/vault" }] })
@@ -50,6 +72,18 @@ effect function seedProject(db: D1Database, projectId: string, atIso: string) {
     db.prepare("INSERT OR IGNORE INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, 'Fix pool test seed', ?)").bind(projectId, manifest, sha, atIso),
     db.prepare("INSERT OR IGNORE INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'active', 1, ?, ?, ?, ?)").bind(projectId, manifest, sha, atIso, atIso),
   ]))
+}
+
+effect function seedSession(db: D1Database, githubId: string, nowMs: number) {
+  const token = `fp_${githubId.padStart(20, "0")}_${"x".repeat(32)}`
+  const tokenHash = try sha256Hex(token)
+  const atIso = new Date(nowMs).toISOString()
+  const expiresIso = new Date(nowMs + 86_400_000).toISOString()
+  try promise(() => db.batch([
+    db.prepare("INSERT OR IGNORE INTO points_members (actor_id, github_id, login, joined_at, public) VALUES (?, ?, ?, ?, 0)").bind(`actor-${githubId}`, githubId, `member-${githubId}`, atIso),
+    db.prepare("INSERT INTO points_sessions (token_hash, actor_id, expires_at) VALUES (?, ?, ?)").bind(tokenHash, `actor-${githubId}`, expiresIso),
+  ]))
+  return `__Host-slop_points=${token}`
 }
 
 effect function expectRefusal<A, E, R>(work: A!E!R, expectedCode: string) {
@@ -68,7 +102,7 @@ effect function expectConstraintFailure<A, E, R>(work: A!E!R) {
   try Effect.try(() => assert.strictEqual(blocked, true))
 }
 
-it.effect("Fix pool lifecycle keeps known findings private until an independently accepted fix ships and enforces approved 75/25 fee policy", () => effect {
+it.effect("Fix pool charges 15% fee on top so fixer receives full award and keeps known findings private until shipped", () => effect {
   const memory = try Effect.try(() => openMemoryD1(readMigrations()))
   const baseMs = Date.UTC(2026, 11, 6, 12, 0, 0)
   const clock = settableClock(baseMs)
@@ -77,25 +111,7 @@ it.effect("Fix pool lifecycle keeps known findings private until an independentl
     provide Layer.mergeAll(d1(memory.database), clock.layer, webCrypto) {
       try expectRefusal(
         configureFixProgramme({
-          id: "sfp_unapproved_fee",
-          projectId: project,
-          sponsorGithubId: sponsor,
-          reviewerGithubIds: [reviewerA, reviewerB],
-          kind: "fix-pool",
-          feeMode: "sponsor-on-top-15-pending-contract",
-          asset: "usdc",
-          poolBudgetMinor: "200000000",
-          defaultAwardMinor: "100000000",
-          monthlyBudgetMinor: "0",
-          monthlyPriceMinor: "0",
-          idempotencyKey: "cfg-unapproved-01",
-        }),
-        "fee_mode_unapproved",
-      )
-
-      try expectRefusal(
-        configureFixProgramme({
-          id: "sfp_indivisible_01",
+          id: "sfp_legacy_rejected",
           projectId: project,
           sponsorGithubId: sponsor,
           reviewerGithubIds: [reviewerA, reviewerB],
@@ -103,12 +119,12 @@ it.effect("Fix pool lifecycle keeps known findings private until an independentl
           feeMode: "deduct-from-gross-75-25",
           asset: "usdc",
           poolBudgetMinor: "200000000",
-          defaultAwardMinor: "100000001",
+          defaultAwardMinor: "100000000",
           monthlyBudgetMinor: "0",
           monthlyPriceMinor: "0",
-          idempotencyKey: "cfg-indivisible-01",
+          idempotencyKey: "cfg-legacy-rej-01",
         }),
-        "invalid_programme_terms",
+        "fee_mode_unapproved",
       )
 
       const configured = try configureFixProgramme({
@@ -117,16 +133,16 @@ it.effect("Fix pool lifecycle keeps known findings private until an independentl
         sponsorGithubId: sponsor,
         reviewerGithubIds: [reviewerA, reviewerB],
         kind: "fix-pool",
-        feeMode: "deduct-from-gross-75-25",
+        feeMode: "sponsor-on-top-15",
         asset: "usdc",
-        poolBudgetMinor: "200000000",
-        defaultAwardMinor: "100000000",
+        poolBudgetMinor: "202000002",
+        defaultAwardMinor: "101000001",
         monthlyBudgetMinor: "0",
         monthlyPriceMinor: "0",
         idempotencyKey: "cfg-fixpool-0001",
       })
       try Effect.try(() => assert.strictEqual(configured.status, "paused"))
-      try Effect.try(() => assert.strictEqual(configured.feeMode, "deduct-from-gross-75-25"))
+      try Effect.try(() => assert.strictEqual(configured.feeMode, "sponsor-on-top-15"))
 
       try expectRefusal(openFixProgramme(configured.id, sponsor, "open-before-funds-01"), "cannot_open_programme")
 
@@ -147,12 +163,23 @@ it.effect("Fix pool lifecycle keeps known findings private until an independentl
         programmeId: configured.id,
         observerId: -1,
         finalized: false,
-        observedAtMs: baseMs - 1000,
+        observedAtMs: baseMs - 2000,
         asset: "usdc",
         freeMinor: "500000000",
         idempotencyKey: "obs-unfinalized-01",
       })
       try expectRefusal(openFixProgramme(configured.id, sponsor, "open-unfinalized-01"), "cannot_open_programme")
+
+      try observeFixProgrammeFunding({
+        programmeId: configured.id,
+        observerId: -1,
+        finalized: true,
+        observedAtMs: baseMs - 1000,
+        asset: "usdc",
+        freeMinor: "101000001",
+        idempotencyKey: "obs-award-only-01",
+      })
+      try expectRefusal(openFixProgramme(configured.id, sponsor, "open-no-fee-funds-1"), "cannot_open_programme")
 
       try observeFixProgrammeFunding({
         programmeId: configured.id,
@@ -173,17 +200,18 @@ it.effect("Fix pool lifecycle keeps known findings private until an independentl
         slotIndex: 1,
         reviewerGithubId: reviewerA,
         privateFinding: secretFindingText,
-        fixedAwardMinor: "100000000",
+        fixedAwardMinor: "101000001",
         idempotencyKey: "reg-vuln-00000001",
       })
       try Effect.try(() => assert.strictEqual(registered.slots.length, 1))
       try Effect.try(() => assert.strictEqual(registered.slots[0]?.visibility, "private"))
       try Effect.try(() => assert.strictEqual(registered.slots[0]?.disclosedFinding, null))
       try Effect.try(() => assert.strictEqual(registered.slots[0]?.findingSha256, null))
+      try Effect.try(() => assert.strictEqual(registered.slots[0]?.reservedMinor, "116150002"))
       try Effect.try(() => assert.deepStrictEqual(registered.slots[0]?.shares, {
-        grossMinor: "100000000",
-        researcherMinor: "75000000",
-        slopMinor: "25000000",
+        grossMinor: "101000001",
+        researcherMinor: "101000001",
+        slopMinor: "15150001",
       }))
 
       try expectRefusal(readPrivateVulnerability(configured.id, 1, outsider), "forbidden")
@@ -191,6 +219,7 @@ it.effect("Fix pool lifecycle keeps known findings private until an independentl
 
       const privateView = try readPrivateVulnerability(configured.id, 1, reviewerB)
       try Effect.try(() => assert.strictEqual(privateView.privateFinding, secretFindingText))
+      try Effect.try(() => assert.strictEqual(privateView.reservedMinor, "116150002"))
 
       const auditRows = try rows(AuditRow, sql`SELECT actor_github_id, actor_role, access_kind FROM security_fix_pool_access_log WHERE programme_id = ${configured.id} ORDER BY id`)
       try Effect.try(() => assert.deepStrictEqual(auditRows, [
@@ -234,8 +263,8 @@ it.effect("Fix pool lifecycle keeps known findings private until an independentl
         patchSha256: patchGood,
         idempotencyKey: "acc-good-00000001",
       })
-      try Effect.try(() => assert.strictEqual(accepted.committedMinor, "100000000"))
-      try Effect.try(() => assert.strictEqual(accepted.openReservedMinor, "100000000"))
+      try Effect.try(() => assert.strictEqual(accepted.committedMinor, "101000001"))
+      try Effect.try(() => assert.strictEqual(accepted.openReservedMinor, "116150002"))
       try Effect.try(() => assert.strictEqual(accepted.slots[0]?.visibility, "private"))
       try Effect.try(() => assert.strictEqual(accepted.slots[0]?.disclosedFinding, null))
 
@@ -259,8 +288,21 @@ it.effect("Fix pool lifecycle keeps known findings private until an independentl
           programmeId: configured.id,
           slotIndex: 1,
           observerId: -1,
+          receiptId: "tx-payout-no-fee",
+          grossMinor: "101000001",
+          finalized: true,
+          idempotencyKey: "settle-nofee-0001",
+        }),
+        "cannot_settle_payout",
+      )
+
+      try expectRefusal(
+        settleVulnerabilityPayout({
+          programmeId: configured.id,
+          slotIndex: 1,
+          observerId: -1,
           receiptId: "tx-payout-01",
-          grossMinor: "100000000",
+          grossMinor: "116150002",
           finalized: false,
           idempotencyKey: "settle-unfinal-01",
         }),
@@ -272,12 +314,12 @@ it.effect("Fix pool lifecycle keeps known findings private until an independentl
         slotIndex: 1,
         observerId: -1,
         receiptId: "tx-payout-01",
-        grossMinor: "100000000",
+        grossMinor: "116150002",
         finalized: true,
         idempotencyKey: "settle-final-0001",
       })
       try Effect.try(() => assert.strictEqual(settled.openReservedMinor, "0"))
-      try Effect.try(() => assert.strictEqual(settled.fundingFreeMinor, "400000000"))
+      try Effect.try(() => assert.strictEqual(settled.fundingFreeMinor, "383849998"))
       try Effect.try(() => assert.strictEqual(settled.slots[0]?.settledReceiptId, "tx-payout-01"))
 
       try expectRefusal(
@@ -286,7 +328,7 @@ it.effect("Fix pool lifecycle keeps known findings private until an independentl
           slotIndex: 1,
           observerId: -1,
           receiptId: "tx-payout-02",
-          grossMinor: "100000000",
+          grossMinor: "116150002",
           finalized: true,
           idempotencyKey: "settle-twice-0001",
         }),
@@ -316,12 +358,13 @@ it.effect("Fix pool lifecycle keeps known findings private until an independentl
       try Effect.try(() => assert.strictEqual(disclosed.slots[0]?.findingSha256?.length, 64))
 
       try expectConstraintFailure((try D1).run(sql`DELETE FROM security_fix_programmes WHERE id = ${configured.id}`))
-      try expectConstraintFailure((try D1).run(sql`UPDATE security_fix_programmes SET fee_mode = 'deduct-from-gross-75-25', pool_budget_minor = '999000000' WHERE id = ${configured.id}`))
+      try expectConstraintFailure((try D1).run(sql`UPDATE security_fix_programmes SET fee_mode = 'deduct-from-gross-75-25' WHERE id = ${configured.id}`))
+      try expectConstraintFailure((try D1).run(sql`UPDATE security_fix_programmes SET pool_budget_minor = '999000000' WHERE id = ${configured.id}`))
     }
   }, effect { memory.close() })
 })
 
-it.effect("Continuous monthly programme enforces monthly budgets, configurable monthly price, append-only months, and closure permanence", () => effect {
+it.effect("Continuous monthly programme enforces 15% on-top reserves, monthly budgets, configurable monthly price, append-only months, and closure permanence", () => effect {
   const memory = try Effect.try(() => openMemoryD1(readMigrations()))
   const baseMs = Date.UTC(2026, 11, 6, 12, 0, 0)
   const clock = settableClock(baseMs)
@@ -334,7 +377,7 @@ it.effect("Continuous monthly programme enforces monthly budgets, configurable m
         sponsorGithubId: sponsor,
         reviewerGithubIds: [reviewerA, reviewerB],
         kind: "continuous-monthly",
-        feeMode: "deduct-from-gross-75-25",
+        feeMode: "sponsor-on-top-15",
         asset: "usdc",
         poolBudgetMinor: "0",
         defaultAwardMinor: "100000000",
@@ -344,6 +387,19 @@ it.effect("Continuous monthly programme enforces monthly budgets, configurable m
       })
       try Effect.try(() => assert.strictEqual(configured.monthlyBudgetMinor, "160000000"))
       try Effect.try(() => assert.strictEqual(configured.monthlyPriceMinor, "3000000000"))
+      try Effect.try(() => assert.strictEqual(configured.feeMode, "sponsor-on-top-15"))
+
+      try observeFixProgrammeFunding({
+        programmeId: configured.id,
+        observerId: -1,
+        finalized: true,
+        observedAtMs: baseMs - 1000,
+        asset: "usdc",
+        freeMinor: "160000000",
+        idempotencyKey: "obs-cont-short-01",
+      })
+      try openFixProgramme(configured.id, sponsor, "open-cont-0000001")
+      try expectRefusal(openContinuousMonth(configured.id, sponsor, 202612, "month-202612-shrt"), "cannot_open_month")
 
       try observeFixProgrammeFunding({
         programmeId: configured.id,
@@ -354,7 +410,6 @@ it.effect("Continuous monthly programme enforces monthly budgets, configurable m
         freeMinor: "600000000",
         idempotencyKey: "obs-cont-00000001",
       })
-      try openFixProgramme(configured.id, sponsor, "open-cont-0000001")
 
       try registerKnownVulnerability({
         programmeId: configured.id,
@@ -397,6 +452,7 @@ it.effect("Continuous monthly programme enforces monthly budgets, configurable m
         idempotencyKey: "acc-dec-000000001",
       })
       try Effect.try(() => assert.strictEqual(acceptedDec.monthSpendMinor, "100000000"))
+      try Effect.try(() => assert.strictEqual(acceptedDec.openReservedMinor, "115000000"))
       try Effect.try(() => assert.strictEqual(acceptedDec.slots[0]?.acceptedMonth, 202612))
 
       try registerKnownVulnerability({
@@ -440,6 +496,7 @@ it.effect("Continuous monthly programme enforces monthly budgets, configurable m
       })
       try Effect.try(() => assert.strictEqual(acceptedJan.monthSpendMinor, "100000000"))
       try Effect.try(() => assert.strictEqual(acceptedJan.committedMinor, "200000000"))
+      try Effect.try(() => assert.strictEqual(acceptedJan.openReservedMinor, "230000000"))
 
       const paused = try pauseFixProgramme(configured.id, sponsor, "pause-cont-000001")
       try Effect.try(() => assert.strictEqual(paused.status, "paused"))
@@ -484,4 +541,358 @@ it.effect("Continuous monthly programme enforces monthly budgets, configurable m
       )
     }
   }, effect { memory.close() })
+})
+
+it.effect("Earlier 75/25 fix programmes retain their immutable split and settlement terms across migration 0242", () => effect {
+  const allMigrations = try Effect.try(() => readMigrations())
+  const before0242 = allMigrations.filter((migration) => migration.file < "0242_")
+  const migration0242 = allMigrations.find((migration) => migration.file.startsWith("0242_"))
+  if (migration0242 === undefined) return try die(new Error("migration 0242 missing"))
+  const memory = try Effect.try(() => openMemoryD1(before0242))
+  const baseMs = Date.UTC(2026, 11, 6, 12, 0, 0)
+  const clock = settableClock(baseMs)
+  try ensuring(effect {
+    try seedProject(memory.database, project, new Date(baseMs).toISOString())
+    provide Layer.mergeAll(d1(memory.database), clock.layer, webCrypto) {
+      try expectRefusal(
+        recordEarlierFixProgramme(
+          {
+            id: "sfp_earlier_spoof",
+            projectId: project,
+            sponsorGithubId: sponsor,
+            reviewerGithubIds: [reviewerA],
+            kind: "fix-pool",
+            feeMode: "deduct-from-gross-75-25",
+            asset: "usdc",
+            poolBudgetMinor: "200000000",
+            defaultAwardMinor: "100000000",
+            monthlyBudgetMinor: "0",
+            monthlyPriceMinor: "0",
+            idempotencyKey: "cfg-earlier-spoof",
+          },
+          Number(sponsor),
+        ),
+        "recorder_only",
+      )
+
+      try expectRefusal(
+        recordEarlierFixProgramme(
+          {
+            id: "sfp_earlier_indiv",
+            projectId: project,
+            sponsorGithubId: sponsor,
+            reviewerGithubIds: [reviewerA],
+            kind: "fix-pool",
+            feeMode: "deduct-from-gross-75-25",
+            asset: "usdc",
+            poolBudgetMinor: "200000000",
+            defaultAwardMinor: "100000001",
+            monthlyBudgetMinor: "0",
+            monthlyPriceMinor: "0",
+            idempotencyKey: "cfg-earlier-indiv",
+          },
+          -2,
+        ),
+        "invalid_programme_terms",
+      )
+
+      const legacy = try recordEarlierFixProgramme(
+        {
+          id: "sfp_earlier_7525",
+          projectId: project,
+          sponsorGithubId: sponsor,
+          reviewerGithubIds: [reviewerA, reviewerB],
+          kind: "fix-pool",
+          feeMode: "deduct-from-gross-75-25",
+          asset: "usdc",
+          poolBudgetMinor: "200000000",
+          defaultAwardMinor: "100000000",
+          monthlyBudgetMinor: "0",
+          monthlyPriceMinor: "0",
+          idempotencyKey: "cfg-earlier-7525",
+        },
+        -2,
+      )
+      try Effect.try(() => assert.strictEqual(legacy.feeMode, "deduct-from-gross-75-25"))
+
+      try observeFixProgrammeFunding({
+        programmeId: legacy.id,
+        observerId: -1,
+        finalized: true,
+        observedAtMs: baseMs,
+        asset: "usdc",
+        freeMinor: "200000000",
+        idempotencyKey: "obs-earlier-7525",
+      })
+      try openFixProgramme(legacy.id, sponsor, "open-earlier-7525")
+      const registered = try registerKnownVulnerability({
+        programmeId: legacy.id,
+        vulnerabilityId: "sfv_earlier_01",
+        slotIndex: 1,
+        reviewerGithubId: reviewerA,
+        privateFinding: "Legacy 75/25 finding",
+        fixedAwardMinor: "100000000",
+        idempotencyKey: "reg-earlier-7525",
+      })
+      try Effect.try(() => assert.strictEqual(registered.slots[0]?.reservedMinor, "100000000"))
+      try Effect.try(() => assert.deepStrictEqual(registered.slots[0]?.shares, {
+        grossMinor: "100000000",
+        researcherMinor: "75000000",
+        slopMinor: "25000000",
+      }))
+
+      try promise(() => memory.database.exec(migration0242.sql))
+      const fkIssues = try promise(() => memory.database.prepare("PRAGMA foreign_key_check").all())
+      try Effect.try(() => assert.deepStrictEqual(fkIssues.results, []))
+
+      const afterUpgrade = try readPublicFixProgramme(legacy.id)
+      try Effect.try(() => assert.strictEqual(afterUpgrade.feeMode, "deduct-from-gross-75-25"))
+      try Effect.try(() => assert.strictEqual(afterUpgrade.slots.length, 1))
+
+      const newer = try configureFixProgramme({
+        id: "sfp_after_0242_01",
+        projectId: project,
+        sponsorGithubId: sponsor,
+        reviewerGithubIds: [reviewerA, reviewerB],
+        kind: "fix-pool",
+        feeMode: "sponsor-on-top-15",
+        asset: "usdc",
+        poolBudgetMinor: "200000000",
+        defaultAwardMinor: "100000000",
+        monthlyBudgetMinor: "0",
+        monthlyPriceMinor: "0",
+        idempotencyKey: "cfg-after-0242-01",
+      })
+      try Effect.try(() => assert.strictEqual(newer.feeMode, "sponsor-on-top-15"))
+
+      try submitVulnerabilityFix({
+        programmeId: legacy.id,
+        slotIndex: 1,
+        fixerGithubId: fixer,
+        patchSha256: patchGood,
+        idempotencyKey: "sub-earlier-7525",
+      })
+      const accepted = try acceptVulnerabilityFix({
+        programmeId: legacy.id,
+        slotIndex: 1,
+        reviewerGithubId: reviewerB,
+        patchSha256: patchGood,
+        idempotencyKey: "acc-earlier-7525",
+      })
+      try Effect.try(() => assert.strictEqual(accepted.openReservedMinor, "100000000"))
+      const settled = try settleVulnerabilityPayout({
+        programmeId: legacy.id,
+        slotIndex: 1,
+        observerId: -1,
+        receiptId: "tx-legacy-01",
+        grossMinor: "100000000",
+        finalized: true,
+        idempotencyKey: "set-earlier-7525",
+      })
+      try Effect.try(() => assert.strictEqual(settled.openReservedMinor, "0"))
+      try expectConstraintFailure((try D1).run(sql`UPDATE security_fix_programmes SET fee_mode = 'sponsor-on-top-15' WHERE id = ${legacy.id}`))
+    }
+  }, effect { memory.close() })
+})
+
+it.effect("HTTP routes serve fix pools and continuous monthly programmes with 15% on-top fees and private-finding access control", () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const baseMs = Date.UTC(2026, 11, 6, 12, 0, 0)
+  const clock = settableClock(baseMs)
+  const registryLayer = Layer.mergeAll(
+    Layer.succeed(Registry, {
+      project: (projectId) => succeed(projectId === project ? projectFixture : undefined),
+      byRepository: () => succeed(undefined),
+      byPath: () => succeed(undefined),
+      active: () => succeed([projectFixture]),
+      pausedProjects: () => succeed([]),
+      appendVaultRegistration: () => Effect.die(new Error("unused in fix pool route test")),
+      fence: () => succeed(sql`1`),
+    } satisfies Registry.Shape),
+    Layer.succeed(Restrictions, {
+      account: (githubId) => succeed({ banned: githubId === bannedActor }),
+      project: () => succeed({ restricted: false }),
+      fence: () => succeed(sql`SELECT 1`),
+      unbanned: () => succeed(sql`1`),
+    } satisfies Restrictions.Shape),
+  )
+  const serviceLayer = Layer.provideMerge(
+    CallerLive,
+    Layer.mergeAll(d1(memory.database), clock.layer, webCrypto, registryLayer),
+  )
+  const routesLayer = Layer.provideMerge(
+    fixPoolRoutes as Layer.Layer<never, never, HttpRouter.HttpRouter>,
+    serviceLayer,
+  )
+  const web = HttpRouter.toWebHandler(routesLayer, { disableLogger: true })
+  try ensuring(effect {
+    try seedProject(memory.database, project, new Date(baseMs).toISOString())
+    const sponsorCookie = try seedSession(memory.database, sponsor, baseMs).pipe(Effect.provide(webCrypto))
+    const reviewerCookie = try seedSession(memory.database, reviewerA, baseMs).pipe(Effect.provide(webCrypto))
+    const fixerCookie = try seedSession(memory.database, fixer, baseMs).pipe(Effect.provide(webCrypto))
+    const outsiderCookie = try seedSession(memory.database, outsider, baseMs).pipe(Effect.provide(webCrypto))
+    const bannedCookie = try seedSession(memory.database, bannedActor, baseMs).pipe(Effect.provide(webCrypto))
+
+    const send = async (method: "GET" | "POST", path: string, cookie?: string, payload?: unknown) => {
+      const headers: Record<string, string> = {
+        ...cookie === undefined ? {} : { cookie },
+        ...payload === undefined ? {} : { "content-type": "application/json", origin },
+      }
+      const response = await web.handler(
+        new WorkerRequest(`${origin}${path}`, {
+          method,
+          headers,
+          ...payload === undefined ? {} : { body: JSON.stringify(payload) },
+        }) as unknown as globalThis.Request,
+      )
+      return {
+        status: response.status,
+        headers: response.headers,
+        body: await response.json() as Record<string, unknown>,
+      }
+    }
+
+    const bannedCreate = try promise(() => send("POST", "/api/v1/security-fix-pools", bannedCookie, {
+      id: "sfp_http_banned",
+      projectId: project,
+      reviewerGithubIds: [reviewerA],
+      kind: "fix-pool",
+      asset: "usdc",
+      poolBudgetMinor: "200000000",
+      defaultAwardMinor: "100000000",
+      monthlyBudgetMinor: "0",
+      monthlyPriceMinor: "0",
+      idempotencyKey: "http-banned-0001",
+    }))
+    try Effect.try(() => assert.strictEqual(bannedCreate.status, 403))
+    try Effect.try(() => assert.strictEqual(bannedCreate.body.error, "participation_banned"))
+
+    const rejectedLegacy = try promise(() => send("POST", "/api/v1/security-fix-pools", sponsorCookie, {
+      id: "sfp_http_legacy",
+      projectId: project,
+      reviewerGithubIds: [reviewerA, reviewerB],
+      kind: "fix-pool",
+      feeMode: "deduct-from-gross-75-25",
+      asset: "usdc",
+      poolBudgetMinor: "200000000",
+      defaultAwardMinor: "100000000",
+      monthlyBudgetMinor: "0",
+      monthlyPriceMinor: "0",
+      idempotencyKey: "http-legacy-0001",
+    }))
+    try Effect.try(() => assert.strictEqual(rejectedLegacy.status, 400))
+    try Effect.try(() => assert.strictEqual(rejectedLegacy.body.error, "fee_mode_unapproved"))
+
+    const created = try promise(() => send("POST", "/api/v1/security-fix-pools", sponsorCookie, {
+      id: "sfp_http_pool_01",
+      projectId: project,
+      reviewerGithubIds: [reviewerA, reviewerB],
+      kind: "fix-pool",
+      asset: "usdc",
+      poolBudgetMinor: "200000000",
+      defaultAwardMinor: "100000000",
+      monthlyBudgetMinor: "0",
+      monthlyPriceMinor: "0",
+      idempotencyKey: "http-create-0001",
+    }))
+    try Effect.try(() => assert.strictEqual(created.status, 201))
+    const createdProgramme = created.body.programme as { readonly id: string; readonly feeMode: string; readonly status: string }
+    try Effect.try(() => assert.strictEqual(createdProgramme.id, "sfp_http_pool_01"))
+    try Effect.try(() => assert.strictEqual(createdProgramme.feeMode, "sponsor-on-top-15"))
+    try Effect.try(() => assert.strictEqual(createdProgramme.status, "paused"))
+
+    provide Layer.mergeAll(d1(memory.database), clock.layer, webCrypto) {
+      try observeFixProgrammeFunding({
+        programmeId: "sfp_http_pool_01",
+        observerId: -1,
+        finalized: true,
+        observedAtMs: baseMs,
+        asset: "usdc",
+        freeMinor: "300000000",
+        idempotencyKey: "http-funds-00001",
+      })
+    }
+
+    const outsiderOpen = try promise(() => send("POST", "/api/v1/security-fix-pools/sfp_http_pool_01/open", outsiderCookie, {
+      idempotencyKey: "http-open-outsdr",
+    }))
+    try Effect.try(() => assert.strictEqual(outsiderOpen.status, 409))
+
+    const opened = try promise(() => send("POST", "/api/v1/security-fix-pools/sfp_http_pool_01/open", sponsorCookie, {
+      idempotencyKey: "http-open-000001",
+    }))
+    try Effect.try(() => assert.strictEqual(opened.status, 200))
+
+    const registered = try promise(() => send("POST", "/api/v1/security-fix-pools/sfp_http_pool_01/vulnerabilities", reviewerCookie, {
+      vulnerabilityId: "sfv_http_slot_01",
+      slotIndex: 1,
+      privateFinding: secretFindingText,
+      fixedAwardMinor: "100000000",
+      idempotencyKey: "http-reg-0000001",
+    }))
+    try Effect.try(() => assert.strictEqual(registered.status, 201))
+
+    const publicBeforeShip = try promise(() => send("GET", "/api/v1/security-fix-pools/sfp_http_pool_01"))
+    try Effect.try(() => assert.strictEqual(publicBeforeShip.status, 200))
+    const pubProgBefore = publicBeforeShip.body.programme as { readonly slots: ReadonlyArray<{ readonly disclosedFinding: string | null; readonly reservedMinor: string }> }
+    try Effect.try(() => assert.strictEqual(pubProgBefore.slots[0]?.disclosedFinding, null))
+    try Effect.try(() => assert.strictEqual(pubProgBefore.slots[0]?.reservedMinor, "115000000"))
+
+    const outsiderPrivate = try promise(() => send("GET", "/api/v1/security-fix-pools/sfp_http_pool_01/vulnerabilities/1/private", outsiderCookie))
+    try Effect.try(() => assert.strictEqual(outsiderPrivate.status, 403))
+
+    const reviewerPrivate = try promise(() => send("GET", "/api/v1/security-fix-pools/sfp_http_pool_01/vulnerabilities/1/private", reviewerCookie))
+    try Effect.try(() => assert.strictEqual(reviewerPrivate.status, 200))
+    try Effect.try(() => assert.strictEqual(reviewerPrivate.headers.get("cache-control"), "private, no-store"))
+    const privateSlot = reviewerPrivate.body.vulnerability as { readonly privateFinding: string }
+    try Effect.try(() => assert.strictEqual(privateSlot.privateFinding, secretFindingText))
+
+    const bannedSubmit = try promise(() => send("POST", "/api/v1/security-fix-pools/sfp_http_pool_01/vulnerabilities/1/fixes", bannedCookie, {
+      patchSha256: patchGood,
+      idempotencyKey: "http-ban-sub-001",
+    }))
+    try Effect.try(() => assert.strictEqual(bannedSubmit.status, 403))
+    try Effect.try(() => assert.strictEqual(bannedSubmit.body.error, "participation_banned"))
+
+    const submitted = try promise(() => send("POST", "/api/v1/security-fix-pools/sfp_http_pool_01/vulnerabilities/1/fixes", fixerCookie, {
+      patchSha256: patchGood,
+      idempotencyKey: "http-sub-0000001",
+    }))
+    try Effect.try(() => assert.strictEqual(submitted.status, 200))
+
+    const accepted = try promise(() => send("POST", "/api/v1/security-fix-pools/sfp_http_pool_01/vulnerabilities/1/accept", reviewerCookie, {
+      patchSha256: patchGood,
+      idempotencyKey: "http-acc-0000001",
+    }))
+    try Effect.try(() => assert.strictEqual(accepted.status, 200))
+    const acceptedProg = accepted.body.programme as { readonly committedMinor: string; readonly openReservedMinor: string }
+    try Effect.try(() => assert.strictEqual(acceptedProg.committedMinor, "100000000"))
+    try Effect.try(() => assert.strictEqual(acceptedProg.openReservedMinor, "115000000"))
+
+    const earlyDisclose = try promise(() => send("POST", "/api/v1/security-fix-pools/sfp_http_pool_01/vulnerabilities/1/disclose", reviewerCookie, {
+      patchSha256: patchGood,
+      idempotencyKey: "http-early-disc1",
+    }))
+    try Effect.try(() => assert.strictEqual(earlyDisclose.status, 409))
+
+    const shipped = try promise(() => send("POST", "/api/v1/security-fix-pools/sfp_http_pool_01/vulnerabilities/1/ship", reviewerCookie, {
+      patchSha256: patchGood,
+      idempotencyKey: "http-ship-000001",
+    }))
+    try Effect.try(() => assert.strictEqual(shipped.status, 200))
+
+    const disclosed = try promise(() => send("POST", "/api/v1/security-fix-pools/sfp_http_pool_01/vulnerabilities/1/disclose", reviewerCookie, {
+      patchSha256: patchGood,
+      idempotencyKey: "http-disc-000001",
+    }))
+    try Effect.try(() => assert.strictEqual(disclosed.status, 200))
+
+    const listed = try promise(() => send("GET", `/api/v1/security-fix-pools?projectId=${project}`))
+    try Effect.try(() => assert.strictEqual(listed.status, 200))
+    const listedProgrammes = listed.body.programmes as ReadonlyArray<{ readonly slots: ReadonlyArray<{ readonly disclosedFinding: string | null }> }>
+    try Effect.try(() => assert.strictEqual(listedProgrammes[0]?.slots[0]?.disclosedFinding, secretFindingText))
+  }, effect {
+    try promise(() => web.dispose())
+    memory.close()
+  })
 })
