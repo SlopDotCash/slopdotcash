@@ -13,7 +13,9 @@ interface PrizeFactoryDeploymentVm {
 /// @notice Deployment of the non-upgradeable prize factory on Base (8453, USDC) or Robinhood Chain (4663, USDG).
 /// The chain picks the only allowed token; every other chain is refused. Signing comes from Foundry's keystore or an
 /// external signer; the signer pays gas and holds no role. Required public addresses, all pairwise distinct:
-/// PRIZE_REGISTRAR (manages the token allowlist, freezes the factory and proposes key rotations),
+/// PRIZE_REGISTRAR (manages the token allowlist, freezes the factory, voids splits and bindings while frozen and
+/// proposes key rotations, its own included; it is the root of trust for split pots and must be a multisig such as a
+/// Safe already deployed on the chain, so an address with no code is refused),
 /// PRIZE_IDENTITY_AUTHORITY (binds wallets), PRIZE_SPLIT_SIGNER (attests splits and picks) and PRIZE_FEE_RECIPIENT
 /// (fixed for the factory and every vault it creates; never the old escrow fee recipient). PRIZE_BINDING_DELAY is
 /// optional, in seconds, default 0, at most 14 days. The deployment moves no tokens and activates nothing until its
@@ -77,6 +79,7 @@ contract DeployPrizeFactory {
                 && identityAuthority != splitSigner && identityAuthority != feeRecipient && splitSigner != feeRecipient,
             "keys must differ"
         );
+        require(registrar.code.length > 0, "registrar must be a contract");
         require(feeRecipient != OLD_FEE_RECIPIENT, "old fee recipient");
         require(bindingDelay <= MAX_BINDING_DELAY, "binding delay above 14 days");
         address[] memory allowed = new address[](1);
@@ -85,6 +88,10 @@ contract DeployPrizeFactory {
         factory = new PrizeFactory(registrar, identityAuthority, splitSigner, feeRecipient, bindingDelay, allowed);
         vm.stopBroadcast();
         require(factory.registrar() == registrar, "registrar mismatch");
+        require(
+            factory.pendingRegistrar() == address(0) && factory.registrarEffectiveAt() == 0,
+            "unexpected pending registrar transfer"
+        );
         require(factory.identityAuthority() == identityAuthority, "identity authority mismatch");
         require(factory.splitSigner() == splitSigner, "split signer mismatch");
         require(factory.feeRecipient() == feeRecipient, "fee recipient mismatch");

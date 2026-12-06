@@ -88,6 +88,7 @@ contract PrizeFactoryDeployTest {
     function checkDeploys(uint256 chain, address token, address other) internal {
         vm.chainId(chain);
         vm.etch(token, hex"00");
+        vm.etch(REGISTRAR, hex"00");
         DeployPrizeFactory script = new DeployPrizeFactory();
         PrizeFactory factory = script.deploy(REGISTRAR, authority(), signer(), FEES, 0);
         require(factory.registrar() == REGISTRAR, "registrar");
@@ -105,6 +106,7 @@ contract PrizeFactoryDeployTest {
     function test_ReadsBackANonzeroBindingDelay() public {
         vm.chainId(8453);
         vm.etch(BASE_USDC, hex"00");
+        vm.etch(REGISTRAR, hex"00");
         DeployPrizeFactory script = new DeployPrizeFactory();
         require(script.deploy(REGISTRAR, authority(), signer(), FEES, 14 days).bindingDelay() == 14 days, "delay");
     }
@@ -112,6 +114,7 @@ contract PrizeFactoryDeployTest {
     function test_ReportsTheDeployedAddressAndValues() public {
         vm.chainId(4663);
         vm.etch(ROBINHOOD_USDG, hex"00");
+        vm.etch(REGISTRAR, hex"00");
         DeployPrizeFactory script = new DeployPrizeFactory();
         address next = vm.computeCreateAddress(tx.origin, vm.getNonce(tx.origin));
         vm.expectEmit(true, true, false, true, address(script));
@@ -135,6 +138,7 @@ contract PrizeFactoryDeployTest {
     function test_RefusesTheOldFeeRecipient() public {
         vm.chainId(8453);
         vm.etch(BASE_USDC, hex"00");
+        vm.etch(REGISTRAR, hex"00");
         DeployPrizeFactory script = new DeployPrizeFactory();
         vm.expectRevert(refusal("old fee recipient"));
         script.deploy(REGISTRAR, authority(), signer(), OLD_FEE_RECIPIENT, 0);
@@ -150,14 +154,26 @@ contract PrizeFactoryDeployTest {
     function test_RefusesABindingDelayAbove14Days() public {
         vm.chainId(8453);
         vm.etch(BASE_USDC, hex"00");
+        vm.etch(REGISTRAR, hex"00");
         DeployPrizeFactory script = new DeployPrizeFactory();
         vm.expectRevert(refusal("binding delay above 14 days"));
         script.deploy(REGISTRAR, authority(), signer(), FEES, 14 days + 1);
     }
 
+    function test_RefusesARegistrarWithNoCode() public {
+        vm.chainId(8453);
+        vm.etch(BASE_USDC, hex"00");
+        DeployPrizeFactory script = new DeployPrizeFactory();
+        vm.expectRevert(refusal("registrar must be a contract"));
+        script.deploy(REGISTRAR, authority(), signer(), FEES, 0);
+        vm.etch(REGISTRAR, hex"00");
+        require(script.deploy(REGISTRAR, authority(), signer(), FEES, 0).registrar() == REGISTRAR, "deployed");
+    }
+
     function test_RefusesMissingOrSharedKeys() public {
         vm.chainId(8453);
         vm.etch(BASE_USDC, hex"00");
+        vm.etch(REGISTRAR, hex"00");
         DeployPrizeFactory script = new DeployPrizeFactory();
         vm.expectRevert(refusal("keys are required"));
         script.deploy(address(0), authority(), signer(), FEES, 0);
@@ -197,6 +213,7 @@ contract PrizeFactoryDeployTest {
         }
         vm.createSelectFork(url);
         require(block.chainid == chain, "fork chain");
+        vm.etch(REGISTRAR, hex"00");
         emit log_named_uint("fork block", block.number);
         require(ForkToken(token).decimals() == 6, "six decimals");
         DeployPrizeFactory script = new DeployPrizeFactory();

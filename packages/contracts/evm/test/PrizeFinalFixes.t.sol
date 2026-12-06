@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
-import {PrizeVault} from "../src/PrizeVault.sol";
+import {PrizeFactory, PrizeVault} from "../src/PrizeVault.sol";
 import {PrizeBindingBase} from "./PrizeBinding.t.sol";
 
 /// @dev Regressions for the final whole-branch review (6 December 2026).
@@ -121,5 +121,74 @@ contract PrizeFinalFixesTest is PrizeBindingBase {
         vm.prank(sponsor);
         vm.expectRevert(PrizeVault.InvalidBinding.selector);
         vault.cancelBinding(ALICE, v);
+    }
+
+    // I-3: the registrar moves in two steps with the same 7-day notice as the other keys.
+    function test_registrarTransfer_twoStepsWithNotice() public {
+        address next = address(0x4E7);
+        vm.prank(sponsor);
+        vm.expectRevert(PrizeVault.Unauthorized.selector);
+        factory.proposeRegistrar(next);
+        vm.startPrank(registrar);
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        factory.proposeRegistrar(address(0));
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        factory.proposeRegistrar(registrar);
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        factory.proposeRegistrar(authority);
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        factory.proposeRegistrar(splitSigner);
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        factory.proposeRegistrar(feeRecipient);
+        vm.expectRevert(PrizeFactory.NoRotationPending.selector);
+        factory.cancelRegistrarTransfer();
+        factory.proposeRegistrar(next);
+        vm.expectRevert(PrizeFactory.RotationPending.selector);
+        factory.proposeRegistrar(address(0x4E8));
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        factory.proposeIdentityAuthority(next);
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        factory.proposeSplitSigner(next);
+        vm.stopPrank();
+        assert(factory.pendingRegistrar() == next);
+        assert(factory.registrarEffectiveAt() == block.timestamp + 7 days);
+        vm.prank(next);
+        vm.expectRevert(PrizeVault.RotationNotReady.selector);
+        factory.acceptRegistrar();
+        vm.warp(block.timestamp + 7 days);
+        vm.prank(registrar);
+        vm.expectRevert(PrizeVault.Unauthorized.selector);
+        factory.acceptRegistrar();
+        vm.prank(next);
+        factory.acceptRegistrar();
+        assert(factory.registrar() == next && factory.pendingRegistrar() == address(0));
+        assert(factory.registrarEffectiveAt() == 0);
+        vm.prank(registrar);
+        vm.expectRevert(PrizeVault.Unauthorized.selector);
+        factory.freeze();
+        bindAs(ALICE);
+        vm.prank(next);
+        factory.freeze();
+        vm.prank(registrar);
+        vm.expectRevert(PrizeVault.Unauthorized.selector);
+        vault.voidBinding(ALICE);
+        vm.prank(next);
+        vault.voidBinding(ALICE);
+    }
+
+    function test_registrarTransfer_cancelledByCurrentRegistrar() public {
+        address next = address(0x4E7);
+        vm.prank(registrar);
+        factory.proposeRegistrar(next);
+        vm.prank(next);
+        vm.expectRevert(PrizeVault.Unauthorized.selector);
+        factory.cancelRegistrarTransfer();
+        vm.prank(registrar);
+        factory.cancelRegistrarTransfer();
+        vm.warp(block.timestamp + 7 days);
+        vm.prank(next);
+        vm.expectRevert(PrizeVault.Unauthorized.selector);
+        factory.acceptRegistrar();
+        assert(factory.registrar() == registrar);
     }
 }

@@ -691,9 +691,9 @@ contract PrizeVault {
 }
 
 /// @notice Creates prize vaults. The registrar manages the token allowlist, can freeze bindings, splits, picks and
-/// payments in every vault at once, and proposes rotations of the identity authority (binds wallets) and of the
-/// split signer (attests splits and picks), each taking effect 7 days later. Neither this factory nor its vaults can
-/// be upgraded.
+/// payments in every vault at once, voids splits and bindings while frozen, and proposes rotations of the identity
+/// authority (binds wallets), of the split signer (attests splits and picks) and of itself, each taking effect 7 days
+/// later. The registrar is the root of trust for split pots and must be a multisig. No contract here can be upgraded.
 contract PrizeFactory {
     uint64 public constant AUTHORITY_ROTATION_DELAY = 7 days;
     uint64 public constant MIN_PAYOUT_PERIOD = 14 days;
@@ -705,7 +705,6 @@ contract PrizeFactory {
     error NoRotationPending();
 
     PrizeVaultDeployer public immutable deployer;
-    address public immutable registrar;
     address public immutable feeRecipient;
     uint64 public immutable bindingDelay;
     address public identityAuthority;
@@ -714,6 +713,9 @@ contract PrizeFactory {
     address public splitSigner;
     address public pendingSplitSigner;
     uint64 public splitSignerEffectiveAt;
+    address public registrar;
+    address public pendingRegistrar;
+    uint64 public registrarEffectiveAt;
     bool public frozen;
     mapping(address => bool) public allowedToken;
     mapping(bytes32 => address) private _vaults;
@@ -733,6 +735,9 @@ contract PrizeFactory {
     event SplitSignerRotationProposed(address indexed current, address indexed proposed, uint64 effectiveAt);
     event SplitSignerRotationCancelled(address indexed proposed);
     event SplitSignerRotated(address indexed previous, address indexed next);
+    event RegistrarTransferProposed(address indexed current, address indexed proposed, uint64 effectiveAt);
+    event RegistrarTransferCancelled(address indexed proposed);
+    event RegistrarTransferred(address indexed previous, address indexed next);
     event FactoryFrozen();
     event FactoryUnfrozen();
 
@@ -826,7 +831,40 @@ contract PrizeFactory {
 
     function distinctKey(address next) private view returns (bool) {
         return next != address(0) && next != identityAuthority && next != splitSigner && next != registrar
-            && next != feeRecipient && next != pendingIdentityAuthority && next != pendingSplitSigner;
+            && next != feeRecipient && next != pendingIdentityAuthority && next != pendingSplitSigner
+            && next != pendingRegistrar;
+    }
+
+    /// @notice The registrar proposes its successor, distinct from every other key, effective after the same notice
+    /// period. One proposal at a time.
+    function proposeRegistrar(address next) external onlyRegistrar {
+        if (!distinctKey(next)) revert PrizeVault.InvalidInput();
+        if (pendingRegistrar != address(0)) revert RotationPending();
+        uint64 effectiveAt = uint64(block.timestamp) + AUTHORITY_ROTATION_DELAY;
+        pendingRegistrar = next;
+        registrarEffectiveAt = effectiveAt;
+        emit RegistrarTransferProposed(registrar, next, effectiveAt);
+    }
+
+    /// @notice The registrar withdraws its own pending successor.
+    function cancelRegistrarTransfer() external onlyRegistrar {
+        address proposed = pendingRegistrar;
+        if (proposed == address(0)) revert NoRotationPending();
+        delete pendingRegistrar;
+        delete registrarEffectiveAt;
+        emit RegistrarTransferCancelled(proposed);
+    }
+
+    /// @notice The proposed registrar takes over once the notice period has passed.
+    function acceptRegistrar() external {
+        address next = pendingRegistrar;
+        if (msg.sender != next || next == address(0)) revert PrizeVault.Unauthorized();
+        if (block.timestamp < registrarEffectiveAt) revert PrizeVault.RotationNotReady();
+        address previous = registrar;
+        registrar = next;
+        delete pendingRegistrar;
+        delete registrarEffectiveAt;
+        emit RegistrarTransferred(previous, next);
     }
 
     /// @notice Starts the notice period for a replacement identity authority, distinct from every other key. One
