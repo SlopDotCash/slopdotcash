@@ -5,7 +5,6 @@ import { D1, first, rows, sql } from "@repo/platform/d1"
 import {
   type Event,
   type HoldStatus,
-  type IdentityHoldLedger,
   type PayerDecision,
   type PayerEntities,
   type PayerEntity,
@@ -16,7 +15,6 @@ import {
   type TaxFormKind,
   type ThresholdDecision,
   type Thresholds,
-  type VerificationRecord,
   apply,
   decodeEvent,
   decodeState,
@@ -454,5 +452,3 @@ export effect function publicPayoutProjection(nowIso: string) {
 export effect function decodedIdentityHoldEvent(raw: unknown) {
   return try decodeEvent(raw) satisfies Event
 }
-
-export type { IdentityHoldLedger, PayoutGateRecord, VerificationRecord }

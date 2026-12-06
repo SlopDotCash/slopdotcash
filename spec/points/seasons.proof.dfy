@@ -261,7 +261,7 @@ lemma lawCapRedistributesExcess_ensures(pool: int)
     FilterThree((other: ProjectPoints) => (other.project == c.project), a, b, c);
     ValidProjectsThree(a, b, c);
     assert validProjectPoints(xs);
-    QuotientExact(400, 10000);
+    QuotientNonNeg(4000000, 10000);
     assert projectCap(1000, 4000) == 400;
     var p0 := CapState([], 1000);
     OpenEntriesBridge(xs, []);
@@ -295,7 +295,7 @@ lemma lawCapRedistributesExcess_ensures(pool: int)
     assert capStep(p2, xs, 400) == p2;
     FoldThree((pass: CapState, unused: ProjectPoints) => capStep(pass, xs, 400), p0, a, b, c);
     assert settleCaps(1000, 400, xs) == p2;
-    QuotientExact(200, 5);
+    QuotientNonNeg(1000, 5);
     assert openFloor(200, 5, c) == 200;
     FoldOne((acc: int, e: ProjectPoints) => (acc + openFloor(200, 5, e)), 0, c);
     assert openFloorTotal(200, 5, [c]) == 200;
@@ -348,22 +348,6 @@ lemma QuotientStrictUpper(a: int, b: int, bound: int)
   var q := quotient_points__seasons(a, b);
   if q >= bound {
     assert q * b >= bound * b;
-  }
-}
-
-lemma QuotientExact(q: int, b: int)
-  requires q >= 0 && b > 0
-  ensures quotient_points__seasons(q * b, b) == q
-{
-  QuotientNonNeg(q * b, b);
-  var got := quotient_points__seasons(q * b, b);
-  if got < q {
-    assert got + 1 <= q;
-    assert (got + 1) * b <= q * b;
-  } else if got > q {
-    assert got >= q + 1;
-    assert got * b >= (q + 1) * b;
-    assert (q + 1) * b == q * b + b;
   }
 }
 
