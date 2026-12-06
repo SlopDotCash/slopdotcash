@@ -543,7 +543,7 @@ Owner decision, 10 November 2026: a programmatic buyback of SLOP, the Slop Cash 
 | Limit | Value |
 | --- | --- |
 | Buyback share of fee income | 100% (50% before 5 December 2026) |
-| Contributor share of acquired SLOP | 25%, distributed monthly (BUY-08); burned from 5 to 6 December 2026 |
+| Contributor share of acquired SLOP | 25%, distributed monthly (BUY-08) |
 | Treasury-held share of acquired SLOP | 75% |
 | Burn share of acquired SLOP | None from 6 December 2026 (50% before 5 December 2026, 25% from 5 to 6 December 2026) |
 | Minimum bridge order | 25 USDC of available buyback funds |
