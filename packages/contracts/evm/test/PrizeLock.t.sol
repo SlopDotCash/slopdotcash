@@ -18,7 +18,8 @@ contract PrizeLockTest is PrizeBindingBase {
     function proposeAt(PrizeVault.PrizeAward[] memory e, uint32 round) internal {
         bytes32 root = vault.awardRoot(e);
         uint128 total = 300e6;
-        (uint8 v, bytes32 r, bytes32 s) = vm.sign(AUTHORITY_KEY, vault.splitDigest(root, total, uint32(e.length), round));
+        (uint8 v, bytes32 r, bytes32 s) =
+            vm.sign(AUTHORITY_KEY, vault.splitDigest(root, total, uint32(e.length), round));
         vault.proposeSplit(root, total, uint32(e.length), abi.encodePacked(r, s, v));
     }
 

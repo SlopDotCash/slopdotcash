@@ -747,6 +747,9 @@ it is not an audit.
 prize, created by a `PrizeFactory`. Neither contract has a proxy, an
 initializer or an upgrade path, so nobody, Slop included, can change a
 vault's rules once it exists; a fix ships as a new factory for new prizes.
+The one key a vault reads live is the identity authority (held by Slop; it
+attests splits and picks and binds wallets), which the factory's registrar
+can replace after 7 days' notice.
 The vault keeps `ProjectEscrow`'s binding, payment and fee functions under the
 same names (`bindDestination`, `cancelBinding`, `payableBinding`, `pay`,
 `withdrawUnused`, `claimFees`) and the same 2% fee, `EscrowMath.payoutFee`,

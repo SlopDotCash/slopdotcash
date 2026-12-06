@@ -190,7 +190,11 @@ contract PrizeFactoryDeployTest {
         vm.expectRevert(PrizeVault.InvalidInput.selector);
         factory.createPrize(keccak256("other"), other, start, windowEnd, payoutDeadline, AwardRule.Split, 1000e6);
 
-        uint256 feesBefore = ForkToken(token).balanceOf(FEES);
+        uint256[3] memory before = [
+            ForkToken(token).balanceOf(FEES),
+            ForkToken(token).balanceOf(vm.addr(WALLET_ONE_KEY)),
+            ForkToken(token).balanceOf(vm.addr(WALLET_TWO_KEY))
+        ];
         dealToken(token, SPONSOR, 1000e6);
         vm.prank(SPONSOR);
         PrizeVault vault = PrizeVault(
@@ -230,10 +234,10 @@ contract PrizeFactoryDeployTest {
         vault.claimFees();
 
         ForkToken t = ForkToken(token);
-        require(t.balanceOf(vm.addr(WALLET_ONE_KEY)) == 294e6, "first recipient net of 2%");
-        require(t.balanceOf(vm.addr(WALLET_TWO_KEY)) == 196e6, "second recipient net of 2%");
+        require(t.balanceOf(vm.addr(WALLET_ONE_KEY)) - before[1] == 294e6, "first recipient net of 2%");
+        require(t.balanceOf(vm.addr(WALLET_TWO_KEY)) - before[2] == 196e6, "second recipient net of 2%");
         require(t.balanceOf(SPONSOR) == 490e6, "sponsor leftover net of 2%");
-        require(t.balanceOf(FEES) - feesBefore == 20e6, "fees to the factory's recipient");
+        require(t.balanceOf(FEES) - before[0] == 20e6, "fees to the factory's recipient");
         require(t.balanceOf(address(vault)) == 0, "vault empty");
         require(vault.freeBalance() == 0 && vault.accruedFees() == 0, "nothing left owed");
         require(vault.reservedPrincipal() == 0 && vault.reservedFees() == 0, "nothing reserved");

@@ -5074,30 +5074,30 @@
     },
     {
       "path": "spec/contracts/evmPrize.md",
-      "sha256": "9939322eecd4a680616ef420ee2d7f0b91fe83741c35e072012ad72b86ee13f0",
+      "sha256": "a04d84cdc54458004694563fb906e6708a70e2f9edb281c845d0cd5bc1f4e6bb",
       "module": "contracts__evmPrize",
       "stories": [
         {
           "heading": "Story: Deploy a prize factory that nobody can upgrade",
-          "line": 19
+          "line": 22
         },
         {
           "heading": "Story: Create and fund a prize pot",
-          "line": 124
+          "line": 144
         },
         {
           "heading": "Story: Award the pot only after the window closes",
-          "line": 181
+          "line": 201
         },
         {
           "heading": "Story: Pay awards and release what is left",
-          "line": 288
+          "line": 308
         }
       ],
       "rules": [
         {
           "heading": "Story: Deploy a prize factory that nobody can upgrade / The factory is deployed once on Base with USDC or on Robinhood Chain with USDG, with three separate keys and a new fee recipient",
-          "line": 21,
+          "line": 24,
           "definitions": [
             "AwardRule",
             "Entry",
@@ -5129,15 +5129,24 @@
           ]
         },
         {
+          "heading": "Story: Deploy a prize factory that nobody can upgrade / The registrar allows or disallows a token for new prizes at any time",
+          "line": 85,
+          "definitions": [
+            "canSetAllowedToken",
+            "setAllowedToken",
+            "sometimesTokenDisallowed"
+          ]
+        },
+        {
           "heading": "Story: Deploy a prize factory that nobody can upgrade / No call changes a deployed factory's fee recipient, delay or registrar, or a vault's owner, token, window or rule",
-          "line": 80,
+          "line": 98,
           "definitions": [
             "stepTermsFixed"
           ]
         },
         {
           "heading": "Story: Deploy a prize factory that nobody can upgrade / The registrar replaces the identity authority only after seven days, and the three keys stay distinct",
-          "line": 95,
+          "line": 115,
           "definitions": [
             "canProposeIdentityAuthority",
             "proposeIdentityAuthority",
@@ -5153,7 +5162,7 @@
         },
         {
           "heading": "Story: Create and fund a prize pot / The caller becomes the owner of a prize over an allowed token whose payout deadline falls 14 to 90 days after the window",
-          "line": 126,
+          "line": 146,
           "definitions": [
             "canCreatePrize",
             "createPrize",
@@ -5163,7 +5172,7 @@
         },
         {
           "heading": "Story: Create and fund a prize pot / Anyone deposits the exact amount until the window ends, and a deposit gives no refund right",
-          "line": 144,
+          "line": 164,
           "definitions": [
             "canDeposit",
             "deposit",
@@ -5175,7 +5184,7 @@
         },
         {
           "heading": "Story: Create and fund a prize pot / Every credited unit stays in exactly one bucket and the token balance covers them all",
-          "line": 162,
+          "line": 182,
           "definitions": [
             "unpaidPrincipal",
             "unpaidFees",
@@ -5188,7 +5197,7 @@
         },
         {
           "heading": "Story: Award the pot only after the window closes / An award list commits each source once, from free funds, with the 2% fee taken from its gross",
-          "line": 183,
+          "line": 203,
           "definitions": [
             "noAward",
             "awardFor",
@@ -5202,7 +5211,7 @@
         },
         {
           "heading": "Story: Award the pot only after the window closes / Anyone proposes the identity authority's attested split once the window has ended and before the backstop",
-          "line": 214,
+          "line": 234,
           "definitions": [
             "splitPending",
             "canProposeSplit",
@@ -5213,7 +5222,7 @@
         },
         {
           "heading": "Story: Award the pot only after the window closes / The sponsor objects to one split proposal per vault, during its 72-hour review",
-          "line": 236,
+          "line": 256,
           "definitions": [
             "canObjectSplit",
             "objectSplit",
@@ -5223,7 +5232,7 @@
         },
         {
           "heading": "Story: Award the pot only after the window closes / Anyone commits the proposed split once its 72-hour review has passed without an objection",
-          "line": 247,
+          "line": 267,
           "definitions": [
             "canCommitSplit",
             "commitSplit",
@@ -5233,7 +5242,7 @@
         },
         {
           "heading": "Story: Award the pot only after the window closes / The sponsor commits attested picks only between the window end and the payout deadline",
-          "line": 265,
+          "line": 285,
           "definitions": [
             "canCommitPicks",
             "commitPicks",
@@ -5245,7 +5254,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / The identity authority binds a wallet that co-signed the exact binding, and the sponsor cannot cancel one before the payout deadline",
-          "line": 290,
+          "line": 310,
           "definitions": [
             "noBinding",
             "bindingFor",
@@ -5261,7 +5270,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / Anyone pays a matured award to its actor's latest uncancelled binding",
-          "line": 330,
+          "line": 350,
           "definitions": [
             "canPay",
             "pay",
@@ -5270,7 +5279,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / The sponsor withdraws nothing while the pot is locked",
-          "line": 352,
+          "line": 372,
           "definitions": [
             "withdrawable",
             "canWithdrawUnused",
@@ -5284,7 +5293,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / An award unpaid for 365 days after its commit returns to free funds by the sponsor's call and is never paid",
-          "line": 376,
+          "line": 396,
           "definitions": [
             "canReclaimAward",
             "reclaimAward",
@@ -5295,7 +5304,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / Anyone moves accrued fees to the factory's fee recipient",
-          "line": 395,
+          "line": 415,
           "definitions": [
             "canClaimFees",
             "claimFees",
@@ -5304,7 +5313,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / Simulation samples cover both chains, both rules, the lock, the review and the backstop",
-          "line": 407,
+          "line": 427,
           "definitions": [
             "chainValues",
             "registrarValues",
@@ -5343,6 +5352,7 @@
             "eval_witness_sometimesWithdrawnAtBackstop",
             "eval_witness_sometimesPicksCommitted",
             "eval_witness_sometimesReclaimed",
+            "eval_witness_sometimesTokenDisallowed",
             "eval_witness_sometimesIdentityRotated"
           ]
         }
@@ -5353,7 +5363,7 @@
       "references": [
         {
           "target": "../settlement/",
-          "line": 17
+          "line": 20
         }
       ]
     },

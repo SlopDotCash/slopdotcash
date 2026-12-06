@@ -5,7 +5,10 @@ This specification owns the on-chain state of `PrizeFactory` and
 prize pots over chosen repositories and a fixed window, locked by rule until
 the window closes and the awards are committed (operator decision,
 6 December 2026). Neither contract has a proxy, an initializer or an upgrade
-path, so the rules below are the vault's rules for its whole life. One state
+path, so the rules below are the vault's rules for its whole life. The one
+key a vault reads live is the identity authority (held by Slop; it attests
+splits and picks and binds wallets), which the factory's registrar can
+replace after seven days' notice. One state
 holds the factory and the first prize vault it creates. Addresses are
 strings, the empty string is the zero address, and `"oldFees"` stands for
 `0x8f77C37D8650776bFe73c9b12B15209eE15D9b86`, the escrow factory's fee
@@ -25,7 +28,9 @@ chain: USDC on Base (8453), USDG on Robinhood Chain (4663), and refuses every
 other chain. The registrar, identity authority and fee recipient are nonzero
 and pairwise distinct, the fee recipient is never the escrow factory's, and
 the binding delay is from zero through 14 days. The fee recipient and the
-binding delay are immutable and copied into every vault.
+binding delay are immutable and copied into every vault. The registrar may
+later allow or disallow tokens for new prizes; an existing prize keeps its
+token.
 
 ```quint
 import money as M from "../settlement/money"
@@ -35,7 +40,7 @@ type Award = { source: int, actor: int, gross: int, fee: int, committedAt: int, 
 type Binding = { actor: int, version: int, activatesAt: int, cancelled: bool, paidVersion: int, cancels: int }
 type SplitState = { round: int, entries: List[Entry], total: int, proposedAt: int, objected: bool, committed: bool }
 type Prize = { now: int, deployed: bool, registrar: str, identity: str, pendingIdentity: str, identityEffectiveAt: int,
-  feeRecipient: str, bindingDelay: int, allowedToken: str,
+  feeRecipient: str, bindingDelay: int, allowedTokens: Set[str],
   created: bool, owner: str, token: str, windowStart: int, windowEnd: int, payoutDeadline: int, rule: AwardRule,
   stated: int, free: int, deposited: int, reservedPrincipal: int, reservedFees: int, paid: int, payoutFees: int,
   grossWithdrawn: int, withdrawalFees: int, accruedFees: int, claimedFees: int, ownerRefunded: int,
@@ -54,7 +59,7 @@ pure val maxEntries = 200
 pure val maxCancels = 3
 pure val noSplit: SplitState = { round: 0, entries: List(), total: 0, proposedAt: 0, objected: false, committed: false }
 pure val initial: Prize = { now: 1, deployed: false, registrar: "", identity: "", pendingIdentity: "",
-  identityEffectiveAt: 0, feeRecipient: "", bindingDelay: 0, allowedToken: "",
+  identityEffectiveAt: 0, feeRecipient: "", bindingDelay: 0, allowedTokens: Set(),
   created: false, owner: "", token: "", windowStart: 0, windowEnd: 0, payoutDeadline: 0, rule: Split,
   stated: 0, free: 0, deposited: 0, reservedPrincipal: 0, reservedFees: 0, paid: 0, payoutFees: 0,
   grossWithdrawn: 0, withdrawalFees: 0, accruedFees: 0, claimedFees: 0, ownerRefunded: 0,
@@ -66,10 +71,10 @@ pure def canDeployFactory(p: Prize, chain: int, registrar: str, identity: str, f
     and feeRecipient != oldFeeRecipient and delay >= 0 and delay <= maxFactoryBindingDelay
 pure def deployFactory(p: Prize, chain: int, registrar: str, identity: str, feeRecipient: str, delay: int): Prize =
   { ...p, deployed: true, registrar: registrar, identity: identity, feeRecipient: feeRecipient, bindingDelay: delay,
-    allowedToken: stablecoinOf(chain) }
+    allowedTokens: Set(stablecoinOf(chain)) }
 pure def alwaysFeeRecipientNew(p: Prize): bool = p.deployed implies
   (p.feeRecipient != "" and p.feeRecipient != oldFeeRecipient and p.bindingDelay >= 0
-    and p.bindingDelay <= maxFactoryBindingDelay and (p.allowedToken == "usdc" or p.allowedToken == "usdg"))
+    and p.bindingDelay <= maxFactoryBindingDelay and not(p.allowedTokens.contains("")))
 pure def alwaysUndeployedEmpty(p: Prize): bool = not(p.deployed) implies
   (not(p.created) and p.registrar == "" and p.identity == "" and p.feeRecipient == "" and p.pendingIdentity == "")
 pure def canTick(p: Prize, timestamp: int): bool = timestamp > p.now
@@ -77,16 +82,31 @@ pure def tick(p: Prize, timestamp: int): Prize = { ...p, now: timestamp }
 pure def alwaysClockStarted(p: Prize): bool = p.now > 0
 ```
 
+### The registrar allows or disallows a token for new prizes at any time
+
+`setAllowedToken` is the registrar's and refuses the zero address. It never
+touches an existing prize.
+
+```quint
+pure def canSetAllowedToken(p: Prize, token: str, allowed: bool, by: str): bool =
+  p.deployed and by == p.registrar and token != ""
+pure def setAllowedToken(p: Prize, token: str, allowed: bool, by: str): Prize =
+  { ...p, allowedTokens: if (allowed) p.allowedTokens.union(Set(token)) else p.allowedTokens.exclude(Set(token)) }
+pure def sometimesTokenDisallowed(p: Prize): bool = p.created and not(p.allowedTokens.contains(p.token))
+```
+
 ### No call changes a deployed factory's fee recipient, delay or registrar, or a vault's owner, token, window or rule
 
 There is no upgrade, initializer or setter for these values: the vault reads
 the fee recipient and binding delay from the factory once, in its
-constructor. A bug is fixed by deploying a new factory for new prizes.
+constructor. A bug is fixed by deploying a new factory for new prizes. The
+token allowlist is not among them: it governs only new prizes, and an
+existing prize keeps its token.
 
 ```quint
 pure def stepTermsFixed(before: Prize, after: Prize): bool =
   (before.deployed implies (after.feeRecipient == before.feeRecipient and after.bindingDelay == before.bindingDelay
-    and after.registrar == before.registrar and after.allowedToken == before.allowedToken))
+    and after.registrar == before.registrar))
   and (before.created implies (after.owner == before.owner and after.token == before.token
     and after.windowStart == before.windowStart and after.windowEnd == before.windowEnd
     and after.payoutDeadline == before.payoutDeadline and after.rule == before.rule and after.stated == before.stated))
@@ -128,14 +148,14 @@ pure def sometimesIdentityRotated(p: Prize): bool = p.deployed and p.identity ==
 ```quint
 pure def canCreatePrize(p: Prize, token: str, windowStart: int, windowEnd: int, payoutDeadline: int,
   rule: AwardRule, stated: int, by: str): bool =
-  p.deployed and not(p.created) and by != "" and token == p.allowedToken and windowEnd > windowStart and stated > 0
+  p.deployed and not(p.created) and by != "" and p.allowedTokens.contains(token) and windowEnd > windowStart and stated > 0
     and payoutDeadline >= windowEnd + minPayoutPeriod and payoutDeadline <= windowEnd + maxPayoutPeriod
 pure def createPrize(p: Prize, token: str, windowStart: int, windowEnd: int, payoutDeadline: int,
   rule: AwardRule, stated: int, by: str): Prize =
   { ...p, created: true, owner: by, token: token, windowStart: windowStart, windowEnd: windowEnd,
     payoutDeadline: payoutDeadline, rule: rule, stated: stated }
 pure def alwaysPrizeWellFormed(p: Prize): bool = p.created implies
-  (p.deployed and p.owner != "" and p.token == p.allowedToken and p.windowEnd > p.windowStart and p.stated > 0
+  (p.deployed and p.owner != "" and p.token != "" and p.windowEnd > p.windowStart and p.stated > 0
     and p.payoutDeadline >= p.windowEnd + minPayoutPeriod and p.payoutDeadline <= p.windowEnd + maxPayoutPeriod)
 pure def alwaysUncreatedEmpty(p: Prize): bool = not(p.created) implies
   (p.deposited == 0 and p.balance == 0 and p.awards.length() == 0 and p.split.round == 0 and p.bindings.length() == 0)
@@ -417,7 +437,7 @@ pure val feeRecipientValues = Set("fees", "oldFees", "attester")
 pure val delayValues = Set(0, 86400, 1209601)
 pure val successorValues = Set("nextAttester", "registrar", "fees")
 pure val byValues = Set("sponsor", "registrar", "attester", "nextAttester", "other")
-pure val tokenValues = Set("usdc", "usdg")
+pure val tokenValues = Set("usdc", "usdg", "other", "")
 pure val windowStartValues = Set(1, 2000)
 pure val windowEndValues = Set(1000)
 pure val payoutDeadlineValues = Set(1210600, 7777000, 8641000)
@@ -491,6 +511,10 @@ pure val eval_witness_sometimesReclaimed = (
   ("commitPicks", List({ actor: 1, gross: 50, source: 12 }), 1, true, "sponsor"),
   ("tick", 39400000, "other"),
   ("reclaimAward", 12, "sponsor"))
+pure val eval_witness_sometimesTokenDisallowed = (
+  ("deployFactory", 8453, "registrar", "attester", "fees", 0, "other"),
+  ("createPrize", "usdc", 1, 1000, 1210600, Split, 100, "sponsor"),
+  ("setAllowedToken", "usdc", false, "registrar"))
 pure val eval_witness_sometimesIdentityRotated = (
   ("deployFactory", 8453, "registrar", "attester", "fees", 0, "other"),
   ("proposeIdentityAuthority", "nextAttester", "registrar"),
