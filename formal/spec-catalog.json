@@ -2801,7 +2801,7 @@
     },
     {
       "path": "spec/backend/projects.md",
-      "sha256": "d43bf0af0f46af7d431b2bc9e2dbb06363ed51155ce819a67f5694f05182a680",
+      "sha256": "d83cdb82f0483eeb68d3445ef14bb79032a69e8bf643248421016a7a6b06586a",
       "module": "backend__projects",
       "stories": [
         {
@@ -2810,11 +2810,11 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority",
-          "line": 306
+          "line": 323
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval",
-          "line": 795
+          "line": 812
         }
       ],
       "rules": [
@@ -2928,8 +2928,16 @@
           ]
         },
         {
+          "heading": "Story: Create or publish a project without routine approval / A revision's reward records the named fee rate of its rail",
+          "line": 306,
+          "definitions": [
+            "FeeRail",
+            "railFeeBasisPoints"
+          ]
+        },
+        {
           "heading": "Story: Maintain a live project with current GitHub authority / Owner revisions publish at once against the expected revision",
-          "line": 308,
+          "line": 325,
           "definitions": [
             "Clearance",
             "ConsentChoice",
@@ -2957,7 +2965,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment",
-          "line": 443,
+          "line": 460,
           "definitions": [
             "HonorField",
             "RewardPromise",
@@ -2971,7 +2979,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / The maintainer share is an owner setting whose history only the server writes",
-          "line": 477,
+          "line": 494,
           "definitions": [
             "ShareEntry",
             "maxShareBasisPoints",
@@ -2990,7 +2998,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / An external prize keeps its event window and founder, and its pledge only rises once the event starts",
-          "line": 537,
+          "line": 554,
           "definitions": [
             "prizeRevisionAccepted",
             "ownerPledgeChange",
@@ -3003,7 +3011,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Appending a repository pauses the project and its work counts from next month",
-          "line": 570,
+          "line": 587,
           "definitions": [
             "appendable",
             "facts2",
@@ -3018,7 +3026,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Automatic-closure consent changes only by an owner revision or an administrator exception",
-          "line": 607,
+          "line": 624,
           "definitions": [
             "lawConsentOnlySaveRecordsConsentChange",
             "stepConsentChangesOnlyByOwnerOrAdministratorRevision"
@@ -3026,7 +3034,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A current maintainer removes a project and a lost reply can be retried",
-          "line": 631,
+          "line": 648,
           "definitions": [
             "Removal",
             "canRemove",
@@ -3040,7 +3048,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A finalized owner vault registration appends one revision for the current maintainer",
-          "line": 673,
+          "line": 690,
           "definitions": [
             "VaultPurpose",
             "VaultRegistration",
@@ -3057,7 +3065,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A current repository administrator moves the integration branch with a committed declaration",
-          "line": 730,
+          "line": 747,
           "definitions": [
             "BranchChange",
             "canMoveBranch",
@@ -3072,7 +3080,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Administrators hold, delist, change the steward or place a project",
-          "line": 797,
+          "line": 814,
           "definitions": [
             "Exception",
             "exceptionAppendsValid",
@@ -3091,7 +3099,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / A restriction retires the listing and reinstatement restores only a paused Community listing",
-          "line": 921,
+          "line": 938,
           "definitions": [
             "retirableForRestriction",
             "withRestrictionRetirement",
@@ -3104,7 +3112,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Funding is a fact of the current revision and the clock only advances",
-          "line": 950,
+          "line": 967,
           "definitions": [
             "canAdvanceMonth",
             "advanceMonth",
@@ -3115,7 +3123,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Reachable registry outcomes",
-          "line": 976,
+          "line": 993,
           "definitions": [
             "listed",
             "sometimesCreatedPaused",
@@ -3156,7 +3164,8 @@
         }
       ],
       "imports": [
-        "backend__closureConsent"
+        "backend__closureConsent",
+        "settlement__money"
       ],
       "references": [
         {
@@ -3176,56 +3185,60 @@
           "line": 235
         },
         {
+          "target": "../settlement/money.md",
+          "line": 311
+        },
+        {
           "target": "../security/reportDeposit.md",
-          "line": 315
+          "line": 332
         },
         {
           "target": "./readyLabelSettings.md",
-          "line": 318
+          "line": 335
         },
         {
           "target": "./intakeCap.md",
-          "line": 319
+          "line": 336
         },
         {
           "target": "./submissionFeeSettings.md",
-          "line": 319
+          "line": 336
         },
         {
           "target": "./closureConsent.md",
-          "line": 325
+          "line": 342
         },
         {
           "target": "../frontend/projectLinks.md",
-          "line": 331
+          "line": 348
         },
         {
           "target": "./closureConsent.md",
-          "line": 333
+          "line": 350
         },
         {
           "target": "./projectComposition.md",
-          "line": 361
+          "line": 378
         },
         {
           "target": "../frontend/views.md",
-          "line": 501
+          "line": 518
         },
         {
           "target": "../settlement/maintainerShare.md",
-          "line": 504
+          "line": 521
         },
         {
           "target": "./projectComposition.md",
-          "line": 641
+          "line": 658
         },
         {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 695
+          "line": 712
         },
         {
           "target": "./projectComposition.md",
-          "line": 740
+          "line": 757
         }
       ]
     },
@@ -29889,7 +29902,7 @@
     },
     {
       "path": "spec/settlement/money.md",
-      "sha256": "02a0598059dbe2d06aea630063c9f6819c089fdd3c68808b49c2d927b291e87e",
+      "sha256": "d4ddbe8f043fed891607a2528105a1ab3893543b62c967b3634dd3d9473edf1a",
       "module": "settlement__money",
       "stories": [
         {
@@ -29898,11 +29911,11 @@
         },
         {
           "heading": "Story: Admit the exact supported token behavior",
-          "line": 180
+          "line": 206
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values",
-          "line": 202
+          "line": 228
         }
       ],
       "rules": [
@@ -29985,8 +29998,21 @@
           ]
         },
         {
-          "heading": "Story: Preserve every base unit / Ordinary fees round upward and private splits require exact division",
+          "heading": "Story: Preserve every base unit / The ordinary payout fee rate is one named number of basis points that every fee reads",
           "line": 153,
+          "definitions": [
+            "basisPointsScale",
+            "payoutFeeBasisPoints",
+            "withdrawalFeeBasisPoints",
+            "unvaultedPoolFeeBasisPoints",
+            "externalPrizeFeeBasisPoints",
+            "ordinaryFeeDivisor",
+            "lawOrdinaryFeeIsThePayoutRate"
+          ]
+        },
+        {
+          "heading": "Story: Preserve every base unit / Ordinary fees round upward and private splits require exact division",
+          "line": 179,
           "definitions": [
             "ordinaryFee",
             "ordinaryNet",
@@ -29998,7 +30024,7 @@
         },
         {
           "heading": "Story: Preserve every base unit / Contract amounts stay inside the unsigned integer range of their network",
-          "line": 166,
+          "line": 192,
           "definitions": [
             "maxU64",
             "maxU128",
@@ -30008,7 +30034,7 @@
         },
         {
           "heading": "Story: Admit the exact supported token behavior / Token-2022 admission permits only immutable metadata and immutable token ownership",
-          "line": 182,
+          "line": 208,
           "definitions": [
             "AssetKind",
             "token2022Admissible",
@@ -30017,7 +30043,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Multiplication accumulates shifted limb products without converting the amount to a number",
-          "line": 204,
+          "line": 230,
           "definitions": [
             "multiplySmall",
             "multiplyAmounts",
@@ -30027,7 +30053,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Full-width products preserve value, distributivity, and exact cancellation",
-          "line": 225,
+          "line": 251,
           "definitions": [
             "lawMultiplyCongruence",
             "lawMultiplyCommutative",
@@ -30039,7 +30065,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Long division chooses each quotient limb by ten fixed binary decisions",
-          "line": 249,
+          "line": 275,
           "definitions": [
             "quotientBits",
             "quotientCandidate",
@@ -30054,7 +30080,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Full-width ordinary and private fee calculations conserve every base unit",
-          "line": 280,
+          "line": 306,
           "definitions": [
             "ordinaryFeeAmount",
             "ordinaryNetAmount",
@@ -30067,7 +30093,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / The legacy floor fee is exactly one base unit below the ordinary fee when 50 does not divide the gross, and equal to it otherwise",
-          "line": 296,
+          "line": 322,
           "definitions": [
             "legacyFloorFeeAmount",
             "ordinaryFeeEvidenceMatches",
@@ -30076,7 +30102,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Multiplication, division and derived fees preserve valid limb representations",
-          "line": 326,
+          "line": 352,
           "definitions": [
             "lawMultiplySmallValid",
             "lawMultiplyValid",
@@ -30087,7 +30113,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 345,
+          "line": 371,
           "definitions": [
             "assetValues",
             "decimalsValues",
@@ -30109,11 +30135,11 @@
       "references": [
         {
           "target": "../contracts/evmEscrow.md",
-          "line": 302
+          "line": 328
         },
         {
           "target": "./payment.md",
-          "line": 310
+          "line": 336
         }
       ]
     },
