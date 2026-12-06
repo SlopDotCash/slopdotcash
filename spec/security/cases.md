@@ -373,7 +373,9 @@ commits nothing until an independent moderator approves it. Only the
 own record of every case, hold and funds snapshot of the project, bound to
 this case revision. A banned reporter or decider, or a quarantined, banned or
 retired program, starts no new commitment. A standard award commits to a
-reviewed bounty-vault reservation or to a direct standard award. A full
+reviewed bounty-vault reservation or to a direct standard award. A
+fee-on-top award commits only to a reservation of its sponsor's bounty vault,
+which holds the award and the fee on top; it has no direct route. A full
 award never uses either: it stays approved with no payment rail until a
 full-award payment path is approved and released.
 A migrated case's imported bounty-vault reservation is already a commitment,
@@ -393,7 +395,8 @@ type ProjectClearance = { caseRevision: int, firstQualifying: bool, rootCauseFre
 pure def mayStartCommitment(c: PrivateCase, by: int, clearance: ProjectClearance): bool = clearance.caseRevision == c.revision
   and clearance.firstQualifying and clearance.rootCauseFree and not(c.authority.programRestricted)
   and not(c.authority.banned.includes(c.reporter)) and not(c.authority.banned.includes(by))
-  and (c.terms.split == T::FullAward or clearance.rail != NoRail)
+  and (c.terms.split == T::FullAward or clearance.rail == VaultRail
+    or (c.terms.split == T::StandardSplit and clearance.rail == DirectRail))
 pure def committedWith(amount: M::Amount, rail: Rail, c: PrivateCase): PrivateCase =
   { ...c, award: Approved, grossChosen: amount,
     commitment: if (c.terms.split == T::FullAward) FullAwardHeld else if (rail == VaultRail) VaultReservation else DirectAward,

@@ -33,7 +33,13 @@ with an audited administrator split approval recorded for that exact program
 revision. A standard split divides exactly by four. The owner's exclusion
 lines are part of the revision ([terms](./terms.md)), so a change applies
 only to later reports. A full award is an
-after-approval pledge: it binds no 75/25 bounty vault.
+after-approval pledge: it binds no 75/25 bounty vault. Under the owner
+decision of 4 December 2026 a program first published after it charges its
+sponsor the security fee on top of each award: its first revision cannot
+choose the standard split. Whether a program charges the fee on top is fixed
+at its first publication; no later revision of a published program switches
+it, so a program published earlier keeps the 75/25 split and its received
+reports and committed awards keep the terms they were made under.
 
 ```quint
 import money as M from "../settlement/money"
@@ -60,12 +66,15 @@ pure def offerShapeValid(p: Program, offer: Offer, revision: int): bool = offer.
   and T::exclusionLinesValid(offer.excludedFindings)
   and M::validAmount(offer.gross) and M::positiveAmount(offer.gross)
   and (if (offer.split == T::StandardSplit) M::privateSplitPossible(offer.gross)
+    else if (offer.split == T::FeeOnTop) true
     else p.project == platformProject and offer.policy == T::AfterApproval and p.splitApprovals.includes(revision))
+pure def feeModeKept(p: Program, offer: Offer): bool =
+  if (p.revision == 0) offer.split != T::StandardSplit else (offer.split == T::FeeOnTop) == (p.offer.split == T::FeeOnTop)
 pure def fundedEnough(p: Program, offer: Offer): bool =
   offer.status != Open or offer.policy == T::AfterApproval or (p.funding == VerifiedAvailable and p.fundingAsset == offer.asset)
 pure def canPublish(p: Program, by: int, owner: VerifiedOwner, offer: Offer, nowMs: int): bool =
   ownerMatches(p, owner, by) and nowMs > 0 and nowMs >= p.publishedAt
-    and offerShapeValid(p, offer, p.revision + 1) and fundedEnough(p, offer)
+    and offerShapeValid(p, offer, p.revision + 1) and feeModeKept(p, offer) and fundedEnough(p, offer)
     and ((offer.status == Open and offer.policy == T::Prefunded) implies (nowMs >= p.fundingObservedAt and nowMs - p.fundingObservedAt <= 1800000))
 pure def publish(p: Program, by: int, owner: VerifiedOwner, offer: Offer, nowMs: int): Program =
   { ...p, offer: offer, revision: p.revision + 1, publishedAt: nowMs, revisions: p.revisions.append(p.revision + 1) }
@@ -149,6 +158,9 @@ pure def stepRevisionsAppendOnly(before: Program, after: Program): bool = after.
   and (after.revisions == before.revisions or after.revisions == before.revisions.append(after.revision))
   and (before.project == "" or after.project == before.project)
 pure def stepNoRemoval(before: Program, after: Program): bool = before.offer.status != Unpublished implies after.offer.status != Unpublished
+pure def stepFeeModeFixed(before: Program, after: Program): bool = before.revision > 0 implies
+  ((after.offer.split == T::FeeOnTop) == (before.offer.split == T::FeeOnTop))
+pure def sometimesOnTopOpen(p: Program): bool = p.offer.status == Open and p.offer.split == T::FeeOnTop
 pure def lawReceiptTermsValid(p: Program, receivedAt: int): bool =
   (alwaysPublishedOfferExact(p) and receivedAt > 0 and p.projectRevision > 0 and p.publishedAt >= 0) implies T::validReceipt(receiptTerms(p, receivedAt))
 pure def sometimesOpenPledge(p: Program): bool = p.offer.status == Open and p.offer.policy == T::AfterApproval and p.funding == Pledged
@@ -161,7 +173,7 @@ pure def stepAdministratorsConfigured(before: Program, after: Program): bool =
   after.administrators.subseteq(before.administrators) and before.administrators.subseteq(after.administrators)
 ```
 
-### Simulation samples cover both projects, both splits and stale funds
+### Simulation samples cover both projects, every split and stale funds
 
 Sender -1 is the funding observer.
 
@@ -172,10 +184,11 @@ pure val byValues = Set(-1, 7, 18633264)
 pure val projectValues = Set("umia", "slopdotcash")
 pure val standardOffer: Offer = { status: Open, policy: T::AfterApproval, eligibility: T::InScopeSecurity, gross: List(100),
   split: T::StandardSplit, asset: "usdc", excludedFindings: List(3, 300) }
-pure val eurcPrefundedOffer: Offer = { ...standardOffer, policy: T::Prefunded, asset: "eurc" }
-pure val offerValues = Set(standardOffer, { ...standardOffer, policy: T::Prefunded }, { ...standardOffer, status: Paused },
-  { ...standardOffer, status: Closed }, { ...standardOffer, split: T::FullAward, gross: List(101) }, { ...standardOffer, gross: List(101) },
-  { ...standardOffer, excludedFindings: List(2) }, eurcPrefundedOffer)
+pure val onTopOffer: Offer = { ...standardOffer, split: T::FeeOnTop, gross: List(101) }
+pure val eurcPrefundedOffer: Offer = { ...onTopOffer, policy: T::Prefunded, asset: "eurc" }
+pure val offerValues = Set(standardOffer, onTopOffer, { ...onTopOffer, policy: T::Prefunded }, { ...onTopOffer, status: Paused },
+  { ...onTopOffer, status: Closed }, { ...standardOffer, split: T::FullAward, gross: List(101) }, { ...standardOffer, gross: List(101) },
+  { ...onTopOffer, excludedFindings: List(2) }, eurcPrefundedOffer)
 pure val snapshotValues = Set({ finalized: true, observedAt: 1, asset: "usdc", free: List(500) },
   { finalized: false, observedAt: 2, asset: "usdc", free: List(500) }, { finalized: true, observedAt: 3, asset: "usdc", free: List(0) },
   { finalized: true, observedAt: 4, asset: "eurc", free: List(500) })

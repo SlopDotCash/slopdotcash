@@ -105,7 +105,10 @@ vault-backed: it reserves only when the finalized free balance observed
 within 30 minutes, minus open reservations, covers the gross amount;
 otherwise it stays pending and the owner repeats the action once funded.
 Without a compatible vault, a qualified direct route admits a direct standard
-award. A full award needs neither and binds no vault.
+award. A full award needs neither and binds no vault. A fee-on-top award
+has no rail until the payment rail of the sponsored bounty vault, which
+reserves the award plus the fee on top, is released into this machine; until
+then it stays pending as an unfunded award does.
 
 ```quint
 pure def fundsFresh(b: Bounty, asset: str): bool = b.funds.finalized and b.funds.asset == asset and asset != ""
@@ -114,7 +117,7 @@ pure def fundsCover(b: Bounty, amount: M::Amount): bool =
   M::compareAmounts(b.reserved, b.funds.free) <= 0 and M::compareAmounts(M::subtractAmounts(b.funds.free, b.reserved), amount) >= 0
 pure def railFor(b: Bounty, id: int, amount: M::Amount): C::Rail =
   val c = caseOf(b, id)
-  if (c.terms.split == T::FullAward) C::NoRail
+  if (c.terms.split == T::FullAward or c.terms.split == T::FeeOnTop) C::NoRail
   else if (b.funds.asset == c.terms.asset and c.terms.asset != "") (if (fundsFresh(b, c.terms.asset) and fundsCover(b, amount)) C::VaultRail else C::NoRail)
   else if (b.route.qualified and b.route.asset == c.terms.asset) C::DirectRail else C::NoRail
 pure def clearanceFor(b: Bounty, id: int, amount: M::Amount): C::ProjectClearance =
