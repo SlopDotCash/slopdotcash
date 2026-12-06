@@ -26494,7 +26494,7 @@
     },
     {
       "path": "spec/security/journey.md",
-      "sha256": "1f7458b5a709a164151b071705bd53a40d38a1dcf4305b4e431da2b10648948f",
+      "sha256": "e55fb26ed8fdeb3c65cffad39cb09c21dc87dde9418e930f538df9fe3b9d45f0",
       "module": "security__journey",
       "stories": [
         {

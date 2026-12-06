@@ -31,7 +31,7 @@ import assessment as A from "./assessment"
 import forwarding as F from "./forwarding"
 type Journey = { program: P::Program, intake: I::Intake, screening: S::Screening, privateCase: C::PrivateCase,
   assessment: A::Assessment, assessmentAttempts: List[int], forwarding: F::Forwarding, reportingReady: bool }
-pure val openProgram: P::Program = { ...P::initial, project: "umia", offer: P::standardOffer, revision: 1, publishedAt: 1, revisions: List(1) }
+pure val openProgram: P::Program = { ...P::initial, project: "umia", offer: P::standardOffer, revision: 1, publishedAt: 1, revisions: List(1), feeOnTop: false }
 pure val initial: Journey = { program: openProgram, intake: I::initial, screening: S::initial, privateCase: C::initial,
   assessment: A::initial, assessmentAttempts: List(), forwarding: F::initial, reportingReady: true }
 pure def received(r: Journey): bool = r.intake.phase == I::Received
