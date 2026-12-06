@@ -1,10 +1,10 @@
-// spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"
+// spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/security/program.md, "Receipt terms come only from the open published revision"
 import { periodContaining } from "@repo/settlement/kernels/calendar";
 import { projectRewardSummaries, type RewardSummary } from "../../kernels/rewardSummary.ts";
 import { vectors } from "../../kernels/vectors.ts";
-import { project, unpromised } from "./fixtures.ts";
+import { bountyProject, project, unpromised } from "./fixtures.ts";
 import type { ShownProject } from "./project.schema.ts";
-import { projectFunding, shownPool } from "./summary.ts";
+import { projectFunding, projectListing, shownPool } from "./summary.ts";
 
 interface Case {
   readonly monthlyCapMinor: bigint;
@@ -36,4 +36,27 @@ export const aFundedPoolShowsThisMonthsAmount = vectors<Case, RewardSummary[]>(
     [{ monthlyCapMinor: 500_000_000n, monthlyCapDisplay: "$500", cycleCaps: [{ cycleId: "2026-12", monthlyCapMinor: 900_000_000n }], freeBalance: 100_000_000n }, [{ kind: "points-only" }]],
   ],
   summaries,
+);
+
+function projectPageSecurityOpen(closesAt: string | null): boolean {
+  const shownProject: ShownProject = {
+    ...bountyProject,
+    securityBounty: bountyProject.securityBounty === undefined ? undefined : { ...bountyProject.securityBounty, closesAt },
+  };
+  return projectListing({
+    project: shownProject,
+    read: { status: "Current", vaults: [{ ...vault, freeBalance: 100_000_000n, totalGrossWithdrawn: 0n, monthStarts: [] }] },
+    networkPays: () => true,
+    nowMs: decemberMs,
+  }).securityOpen;
+}
+
+// spec/security/program.md, "Receipt terms come only from the open published revision"
+export const anExpiredBountyReadsClosedOnTheProjectPage = vectors<string | null, boolean>(
+  [
+    [null, true],
+    ["2999-01-01T00:00:00.000Z", true],
+    ["2000-01-01T00:00:00.000Z", false],
+  ],
+  projectPageSecurityOpen,
 );
