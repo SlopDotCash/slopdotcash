@@ -79,7 +79,7 @@ const Started = Layer.effect(HoldWorld, effect {
     setTime: (iso) => sync(() => { clock.set(Date.parse(iso)) }),
     call: (method, path, body, headers = {}) => effect {
       const requestHeaders: Record<string, string> = { ...headers }
-      if (body !== undefined) requestHeaders["content-type"] = "application/json"
+      if (body !== undefined && requestHeaders["content-type"] === undefined) requestHeaders["content-type"] = "application/json"
       const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test${path}`, {
         method,
         headers: requestHeaders,
@@ -271,6 +271,22 @@ layer(Started)("settlement payout identity hold gate", (it) => {
       { "x-test-github-id": OPERATOR_ID, origin: "https://evil.example" },
     )
     try same(crossOriginWrite.status, 403)
+
+    const missingOriginWrite = try world.call(
+      "POST",
+      "/api/v1/operator/identity-holds/thresholds",
+      { programme: "ordinary-monthly", thresholdMicro: null, reason: "Missing origin" },
+      { "x-test-github-id": OPERATOR_ID },
+    )
+    try same(missingOriginWrite.status, 403)
+
+    const nonJsonWrite = try world.call(
+      "POST",
+      "/api/v1/operator/identity-holds/thresholds",
+      { programme: "ordinary-monthly", thresholdMicro: null, reason: "Non-JSON content-type" },
+      { "x-test-github-id": OPERATOR_ID, origin: "https://slop.test", "content-type": "text/plain" },
+    )
+    try same(nonJsonWrite.status, 403)
 
     const operatorRead = try world.call("GET", `/api/v1/operator/identity-holds/verifications/${PAYEE_ID}`, undefined, { "x-test-github-id": OPERATOR_ID })
     try same(operatorRead.status, 200)

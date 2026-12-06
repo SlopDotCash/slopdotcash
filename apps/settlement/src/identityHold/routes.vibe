@@ -1,6 +1,6 @@
 // spec/settlement/payoutIdentityHold.md, "Thresholds start disabled, payer entities start unassigned, and only operators change them or record verifications"; spec/settlement/payoutIdentityHold.md, "Private identity checks and tax forms never appear in public reads"
 import { isoNow } from "@repo/platform/clock"
-import { Caller, handleRaw, json, jsonBody, refuse } from "@repo/platform/http"
+import { Caller, handleRaw, json, jsonBody, refuse, sameOriginWrite } from "@repo/platform/http"
 import { Roles } from "@repo/platform/roles"
 import { type AnyRoute, route } from "@repo/platform/route"
 import { privateReadAccess } from "../../gen/settlement__payoutIdentityHold.effect.vibe"
@@ -26,7 +26,7 @@ const UnknownAnswer = Schema.Record(Schema.String, Schema.Unknown)
 export const operatorThresholdRoute = route({
   method: "POST",
   path: "/api/v1/operator/identity-holds/thresholds",
-  access: "public",
+  access: "sessionWrite",
   limitKib: 16,
   request: UnknownBody,
   answer: UnknownAnswer,
@@ -38,7 +38,7 @@ export const operatorThresholdRoute = route({
 export const operatorPayerEntityRoute = route({
   method: "POST",
   path: "/api/v1/operator/identity-holds/payer-entities",
-  access: "public",
+  access: "sessionWrite",
   limitKib: 16,
   request: UnknownBody,
   answer: UnknownAnswer,
@@ -50,7 +50,7 @@ export const operatorPayerEntityRoute = route({
 export const operatorVerificationRecordRoute = route({
   method: "POST",
   path: "/api/v1/operator/identity-holds/verifications",
-  access: "public",
+  access: "sessionWrite",
   limitKib: 16,
   request: UnknownBody,
   answer: UnknownAnswer,
@@ -62,7 +62,7 @@ export const operatorVerificationRecordRoute = route({
 export const operatorVerificationReadRoute = route({
   method: "GET",
   path: "/api/v1/operator/identity-holds/verifications/:githubUserId",
-  access: "public",
+  access: "session",
   limitKib: 1,
   request: undefined,
   answer: UnknownAnswer,
@@ -74,7 +74,7 @@ export const operatorVerificationReadRoute = route({
 export const operatorVerificationRevokeRoute = route({
   method: "POST",
   path: "/api/v1/operator/identity-holds/verifications/:githubUserId/revoke",
-  access: "public",
+  access: "sessionWrite",
   limitKib: 4,
   request: UnknownBody,
   answer: UnknownAnswer,
@@ -86,7 +86,7 @@ export const operatorVerificationRevokeRoute = route({
 export const operatorHeldListRoute = route({
   method: "GET",
   path: "/api/v1/operator/identity-holds/held",
-  access: "public",
+  access: "session",
   limitKib: 1,
   request: undefined,
   answer: UnknownAnswer,
@@ -98,7 +98,7 @@ export const operatorHeldListRoute = route({
 export const operatorReleaseHoldRoute = route({
   method: "POST",
   path: "/api/v1/operator/identity-holds/payouts/:obligationId/release",
-  access: "public",
+  access: "sessionWrite",
   limitKib: 4,
   request: UnknownBody,
   answer: UnknownAnswer,
@@ -110,7 +110,7 @@ export const operatorReleaseHoldRoute = route({
 export const operatorCancelHoldRoute = route({
   method: "POST",
   path: "/api/v1/operator/identity-holds/payouts/:obligationId/cancel",
-  access: "public",
+  access: "sessionWrite",
   limitKib: 4,
   request: UnknownBody,
   answer: UnknownAnswer,
@@ -149,11 +149,8 @@ function isTaxForm(value: unknown): value is StoredTaxForm {
 
 effect function requireOperator(descriptor: AnyRoute, write: boolean) {
   const request = try HttpServerRequest.HttpServerRequest
-  if (write) {
-    const origin = request.headers.origin
-    if (origin !== undefined && origin !== new URL(request.originalUrl).origin) {
-      throw refuse(403, "origin_not_allowed", "Same-origin access is required")
-    }
+  if (write && !(try sameOriginWrite())) {
+    throw refuse(403, "origin_not_allowed", "Same-origin JSON access is required")
   }
   if (request.headers.authorization !== undefined) {
     throw refuse(403, "forbidden", "Session authentication is required")

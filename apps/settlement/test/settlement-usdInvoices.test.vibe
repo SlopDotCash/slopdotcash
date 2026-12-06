@@ -72,7 +72,7 @@ const Started = Layer.effect(InvoiceWorld, effect {
     setTime: (iso) => sync(() => { clock.set(Date.parse(iso)) }),
     call: (method, path, body, headers = {}) => effect {
       const requestHeaders: Record<string, string> = { ...headers }
-      if (body !== undefined) requestHeaders["content-type"] = "application/json"
+      if (body !== undefined && requestHeaders["content-type"] === undefined) requestHeaders["content-type"] = "application/json"
       const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test${path}`, {
         method,
         headers: requestHeaders,
@@ -302,6 +302,31 @@ layer(Started)("settlement USD invoice ledger and funded-by attribution", (it) =
       { "x-test-github-id": OPERATOR_ID, origin: "https://evil.example" },
     )
     try same(crossOriginIssue.status, 403)
+
+    const missingOriginIssue = try world.call(
+      "POST",
+      "/api/v1/operator/usd-invoices",
+      { id: 10, invoiceNumber: "INV-10", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "NoOrigin", amountCents: 1000, gapLimitSeconds: 3600 },
+      { "x-test-github-id": OPERATOR_ID },
+    )
+    try same(missingOriginIssue.status, 403)
+
+    const nonJsonIssue = try world.call(
+      "POST",
+      "/api/v1/operator/usd-invoices",
+      { id: 10, invoiceNumber: "INV-10", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "TextPlain", amountCents: 1000, gapLimitSeconds: 3600 },
+      { "x-test-github-id": OPERATOR_ID, origin: "https://slop.test", "content-type": "text/plain" },
+    )
+    try same(nonJsonIssue.status, 403)
+
+    const validOperatorIssue = try world.call(
+      "POST",
+      "/api/v1/operator/usd-invoices",
+      { id: 10, invoiceNumber: "INV-10", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "Valid Funder", amountCents: 1000, gapLimitSeconds: 3600 },
+      { "x-test-github-id": OPERATOR_ID, origin: "https://slop.test" },
+    )
+    try same(validOperatorIssue.status, 201)
+    try same(validOperatorIssue.cache, "private, no-store")
 
     const publicRead = try world.call("GET", "/api/v1/payments/projects/eliza/invoice-attributions")
     try same(publicRead.status, 200)
