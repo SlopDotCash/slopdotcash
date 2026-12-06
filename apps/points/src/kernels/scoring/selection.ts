@@ -394,11 +394,40 @@ export function normalizedLine(line: string): string {
   return withoutPairs(withoutPairs(content, 42), 95);
 }
 
+export interface VisibleLinePart { text: string; inComment: boolean }
+
+/** @throws {never} */
+export function visibleLinePart(line: string, inComment: boolean): VisibleLinePart {
+  let out = "";
+  let hidden = inComment;
+  let i = 0;
+  while (i < line.length) {
+    //@ invariant 0 <= i && i <= line.length
+    //@ decreases line.length - i
+    if (hidden) {
+      if (line.startsWith("-->", i)) {
+        hidden = false;
+        i = i + 3;
+      } else {
+        i = i + 1;
+      }
+    } else if (line.startsWith("<!--", i)) {
+      hidden = true;
+      i = i + 4;
+    } else {
+      out = out + line.slice(i, i + 1);
+      i = i + 1;
+    }
+  }
+  return { text: out, inComment: hidden };
+}
+
 /** @throws {never} */
 export function markdownLines(body: string): string[] {
   const lines: string[] = [];
   let fenceMarker = 0;
   let fenceLength = 0;
+  let inComment = false;
   let offset = 0;
   while (offset <= body.length) {
     //@ invariant 0 <= offset && offset <= body.length + 1
@@ -409,7 +438,12 @@ export function markdownLines(body: string): string[] {
       end = end + 1;
     }
     const raw = body.slice(offset, end);
-    const line = raw.endsWith("\r") ? raw.slice(0, raw.length - 1) : raw;
+    let line = raw.endsWith("\r") ? raw.slice(0, raw.length - 1) : raw;
+    if (fenceMarker === 0 && inComment) {
+      const visible = visibleLinePart(line, inComment);
+      line = visible.text;
+      inComment = visible.inComment;
+    }
     const fence = fenceOf(line);
     if (fence.marker !== 0) {
       if (fenceMarker === 0) {
@@ -420,7 +454,9 @@ export function markdownLines(body: string): string[] {
         fenceLength = 0;
       }
     } else if (fenceMarker === 0 && !isQuoteLine(line) && !isIndentedCode(line)) {
-      const normalized = normalizedLine(line);
+      const visible = visibleLinePart(line, inComment);
+      inComment = visible.inComment;
+      const normalized = normalizedLine(visible.text);
       if (!normalized.startsWith("`")) lines.push(normalized);
     }
     offset = end + 1;
