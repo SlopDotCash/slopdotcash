@@ -8,10 +8,10 @@ import { type Event, type FundTerms, type ReceiptStatus, type ReviewFundMonth, a
 import { fromAmount, parseBaseUnits } from "../kernels/amounts.ts"
 import { type Period, formatPeriod, parsePeriod, periodContaining, shiftPeriod } from "../kernels/calendar.ts"
 import { ordinaryFeeBase } from "../kernels/fees.ts"
-import { NETWORKS, isChain, isNetworkKey, maxBaseUnitsForChain } from "../kernels/networks.ts"
+import { EVM_NATIVE_ASSET, NETWORKS, SOLANA_NATIVE_ASSET, type Chain, isChain, isNetworkKey, maxBaseUnitsForChain } from "../kernels/networks.ts"
 import { type CountedRepository, type MaintainerDecision, MaintainerDecisions } from "../monthly/maintainerDecisions.vibe"
 import { signedIn } from "../sender.auth.vibe"
-import { type ProjectReviewFunds, type ReviewFundDecisionReceipt, type ReviewFundGivingReport, type ReviewFundMetadata, type ReviewFundMonthSummary, type ReviewFundPayoutRailState, type ReviewFundPayoutView, ReviewFundReceiptStatus, type ReviewFundReceiptView, type ReviewFundSummary, type ReviewFundTermsView } from "./client.vibe"
+import { type OperatorReviewFunds, type ProjectReviewFunds, type ReviewFundDecisionReceipt, type ReviewFundGivingReport, type ReviewFundMetadata, type ReviewFundMonthSummary, type ReviewFundOperatorSummary, type ReviewFundPayoutRailState, type ReviewFundPayoutView, ReviewFundReceiptStatus, type ReviewFundReceiptView, type ReviewFundSummary, type ReviewFundTermsView } from "./client.vibe"
 
 module limbs {
   import { toAmount as convert } from "../kernels/amounts.ts"
@@ -22,6 +22,21 @@ import { amountOf } from limbs
 
 const slugPattern = /^[a-z0-9][a-z0-9-]{0,63}$/u
 const actorPattern = /^[1-9][0-9]{0,19}$/u
+const evmAddressPattern = /^0x[0-9a-fA-F]{40}$/u
+const solanaAddressPattern = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/u
+
+function canonicalAddress(chain: Chain, raw: string, allowNative: boolean): string | undefined {
+  const trimmed = raw.trim()
+  if (chain === "solana") {
+    if (!solanaAddressPattern.test(trimmed)) return undefined
+    if (!allowNative && trimmed === SOLANA_NATIVE_ASSET) return undefined
+    return trimmed
+  }
+  if (!evmAddressPattern.test(trimmed)) return undefined
+  const lowered = trimmed.toLowerCase()
+  if (!allowNative && lowered === EVM_NATIVE_ASSET) return undefined
+  return lowered
+}
 
 export error ReviewFundRefused { code: string; message: string }
 
@@ -271,10 +286,10 @@ export effect function createReviewFund(input: CreateReviewFundInput) {
   if (sponsorName.length === 0 || sponsorName.length > 120) throw refuse("invalid_sponsor", "Sponsor name must be 1 to 120 characters")
   if (!isNetworkKey(input.network)) throw refuse("invalid_network", "Unsupported settlement network")
   const chain = NETWORKS[input.network].chain
-  const vault = input.vault.trim()
-  const assetAddress = input.assetAddress.trim()
-  if (vault.length === 0 || vault.length > 128) throw refuse("invalid_vault", "Vault address is required")
-  if (assetAddress.length === 0 || assetAddress.length > 128) throw refuse("invalid_asset", "Asset address is required")
+  const vault = canonicalAddress(chain, input.vault, false)
+  const assetAddress = canonicalAddress(chain, input.assetAddress, true)
+  if (vault === undefined) throw refuse("invalid_vault", "Vault address must be a valid non-zero address for the settlement chain")
+  if (assetAddress === undefined) throw refuse("invalid_asset", "Asset address must be valid for the settlement chain")
   if (!Number.isInteger(input.assetDecimals) || input.assetDecimals < 0 || input.assetDecimals > 36) throw refuse("invalid_decimals", "Asset decimals must be an integer from 0 to 36")
   if (!actorPattern.test(input.actorId)) throw refuse("invalid_actor", "Operator actor id is invalid")
   const effective = parsePeriod(input.effectiveFromPeriod)
@@ -336,6 +351,9 @@ export effect function updateReviewFundTerms(input: UpdateReviewFundTermsInput) 
   }
   const latestTerms = try first(TermsRow, sql`SELECT sequence, fee_per_decision_base, maintainer_cap_base, monthly_budget_base, effective_from_period, created_at FROM review_fund_terms WHERE fund_id = ${input.fundId} ORDER BY sequence DESC LIMIT 1`)
   if (latestTerms === undefined) throw refuse("fund_not_found", "Review fund has no initial terms")
+  if (effectiveText < latestTerms.effective_from_period) {
+    throw refuse("retroactive_terms", "Term revisions cannot precede an already scheduled effective period")
+  }
   const checked = try parsedTerms(fund.chain, input.feePerDecisionBase, input.maintainerCapBase, input.monthlyBudgetBase)
   const machine = try fundMonth({ ...initial, period: currentPeriod })
   machine.send({ type: "setTerms", terms: checked.terms }, signedIn(operator)) catch effect () => {
@@ -388,6 +406,11 @@ export effect function settleReviewFundMonth(input: SettleReviewFundInput) {
   const termsRow = try first(TermsRow, sql`SELECT sequence, fee_per_decision_base, maintainer_cap_base, monthly_budget_base, effective_from_period, created_at FROM review_fund_terms WHERE fund_id = ${input.fundId} AND effective_from_period <= ${periodText} ORDER BY effective_from_period DESC, sequence DESC LIMIT 1`)
   if (termsRow === undefined) {
     return { kind: "NotEffectiveYet", fundId: input.fundId, period: periodText } satisfies SettleReviewFundResult
+  }
+  const nowSec = try nowSeconds()
+  const currentPeriod = try orDie(Effect.try(() => periodContaining(nowSec)))
+  if (input.period >= currentPeriod) {
+    throw refuse("month_not_closed", "Review fund month cannot settle before the UTC month closes")
   }
   const checked = try parsedTerms(fund.chain, termsRow.fee_per_decision_base, termsRow.maintainer_cap_base, termsRow.monthly_budget_base)
   if (input.repositories.length === 0) throw refuse("no_repositories", "At least one counted repository is required")
@@ -529,7 +552,16 @@ export effect function settleReviewFundMonth(input: SettleReviewFundInput) {
   for (const payout of payouts) {
     writes.push(sql`INSERT INTO review_fund_payouts (fund_id, period, github_user_id, github_login, decisions, paid_decisions, gross_base, fee_base, net_base, network, vault, source_digest) VALUES (${input.fundId}, ${periodText}, ${payout.githubUserId}, ${payout.githubLogin}, ${payout.decisions}, ${payout.paidDecisions}, ${payout.grossBase}, ${payout.feeBase}, ${payout.netBase}, ${fund.network}, ${fund.vault}, ${payout.sourceDigest})`)
   }
-  try (try D1).batch(writes)
+  const raced = (try D1).batch(writes) catch effect (error) => {
+    if (error instanceof ConstraintViolation) {
+      const stored = try first(MonthRow, sql`SELECT period, terms_sequence, fee_per_decision_base, maintainer_cap_base, monthly_budget_base, total_paid_base, counted_decisions, paid_decisions, capped_decisions, budget_stopped_decisions, excluded_decisions, decisions_sha256, report_sha256, settled_at FROM review_fund_months WHERE fund_id = ${input.fundId} AND period = ${periodText}`)
+      if (stored !== undefined) return stored
+    }
+    throw error
+  }
+  if (raced !== undefined && "report_sha256" in raced) {
+    return { kind: "AlreadySettled", fundId: input.fundId, period: periodText, reportSha256: raced.report_sha256 } satisfies SettleReviewFundResult
+  }
 
   return {
     kind: "Settled",
@@ -575,6 +607,7 @@ export effect function givingReport(projectId: string, fundId: string, periodTex
     schemaVersion: "1",
     fund: metadataOf(fund),
     period: month.period,
+    termsSequence: month.terms_sequence,
     feePerDecisionBase: month.fee_per_decision_base,
     maintainerCapBase: month.maintainer_cap_base,
     monthlyBudgetBase: month.monthly_budget_base,
@@ -609,6 +642,35 @@ export effect function decisionReceipt(projectId: string, fundId: string, period
     reportSha256: month.report_sha256,
     receipt: receiptViewOf(receipt),
   } satisfies ReviewFundDecisionReceipt
+}
+
+export effect function listConfiguredReviewFunds(fundId?: string) {
+  if (fundId !== undefined) {
+    if (!slugPattern.test(fundId)) throw refuse("invalid_fund_id", "Review fund id is invalid")
+    const found = try first(FundRow, sql`SELECT id, project_id, sponsor_name, network, chain, vault, asset_address, asset_decimals, created_at FROM review_funds WHERE id = ${fundId}`)
+    if (found === undefined) throw refuse("fund_not_found", "Review fund not found")
+    return [metadataOf(found)]
+  }
+  const funds = try rows(FundRow, sql`SELECT id, project_id, sponsor_name, network, chain, vault, asset_address, asset_decimals, created_at FROM review_funds ORDER BY created_at ASC, id ASC`)
+  return funds.map(metadataOf)
+}
+
+export effect function listOperatorReviewFunds(projectId?: string) {
+  if (projectId !== undefined && !slugPattern.test(projectId)) throw refuse("invalid_project_id", "Project id is invalid")
+  const funds = projectId === undefined
+    ? try rows(FundRow, sql`SELECT id, project_id, sponsor_name, network, chain, vault, asset_address, asset_decimals, created_at FROM review_funds ORDER BY created_at ASC, id ASC`)
+    : try rows(FundRow, sql`SELECT id, project_id, sponsor_name, network, chain, vault, asset_address, asset_decimals, created_at FROM review_funds WHERE project_id = ${projectId} ORDER BY created_at ASC, id ASC`)
+  const summaries: ReviewFundOperatorSummary[] = []
+  for (const fund of funds) {
+    const termsHistory = try rows(TermsRow, sql`SELECT sequence, fee_per_decision_base, maintainer_cap_base, monthly_budget_base, effective_from_period, created_at FROM review_fund_terms WHERE fund_id = ${fund.id} ORDER BY sequence ASC`)
+    const months = try rows(MonthRow, sql`SELECT period, terms_sequence, fee_per_decision_base, maintainer_cap_base, monthly_budget_base, total_paid_base, counted_decisions, paid_decisions, capped_decisions, budget_stopped_decisions, excluded_decisions, decisions_sha256, report_sha256, settled_at FROM review_fund_months WHERE fund_id = ${fund.id} ORDER BY period DESC`)
+    summaries.push({
+      fund: metadataOf(fund),
+      termsHistory: termsHistory.map(termsViewOf),
+      months: months.map(monthSummaryOf),
+    })
+  }
+  return { schemaVersion: "1", funds: summaries } satisfies OperatorReviewFunds
 }
 
 export effect function payoutPlan(fundId: string, periodText: string) {
