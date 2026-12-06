@@ -1,6 +1,7 @@
 // spec/slopbot/valueInference.md, "Admit at most three unresolved or non-free attempts for the same key"; spec/slopbot/valueInference.md, "Usage precedes retained output and explicit completion"
 import { type Statement, first, sql } from "@repo/platform/d1"
 import { budgetExhausted } from "../../route/route.vibe"
+import { monthRange } from "../../spend/store.vibe"
 
 export const attemptLimit = 3
 
@@ -34,8 +35,9 @@ export interface Reservation {
 export function reserveWrite(reservation: Reservation): Statement {
   const { key, attemptId, month, monthly, at } = reservation
   const maximum = monthly === null ? null : reservation.maximum
+  const { start, end } = monthRange(month)
   return sql`WITH used AS (
-      SELECT COALESCE(SUM(COALESCE(provider_cost_micro_usd, cost_micro_usd)), 0) AS cost FROM slopbot_costs WHERE substr(created_at, 1, 7) = ${month}
+      SELECT COALESCE(SUM(COALESCE(provider_cost_micro_usd, cost_micro_usd)), 0) AS cost FROM slopbot_costs WHERE created_at >= ${start} AND created_at < ${end}
     ), held AS (
       SELECT COALESCE(SUM(reserved_micro_usd), 0) AS cost, COUNT(*) - COUNT(approved_limit_micro_usd) AS unknown
       FROM slopbot_value_budget_reservations r
@@ -85,12 +87,13 @@ export interface ExternalBudget {
 }
 
 export effect function externalBudget(key: string, month: string) {
+  const { start, end } = monthRange(month)
   const own = sql`SELECT attempt_id FROM slopbot_value_inference_attempts WHERE inference_key = ${key}`
   const open = sql`FROM slopbot_value_budget_reservations r
     WHERE NOT EXISTS (SELECT 1 FROM slopbot_value_budget_reconciliations c WHERE c.attempt_id = r.attempt_id) AND r.attempt_id NOT IN (${own})`
   const found = try first(OtherBudget, sql`SELECT
       (SELECT COALESCE(SUM(COALESCE(provider_cost_micro_usd, cost_micro_usd)), 0) FROM slopbot_costs
-        WHERE substr(created_at, 1, 7) = ${month} AND review_key NOT IN (${own})) AS used,
+        WHERE created_at >= ${start} AND created_at < ${end} AND review_key NOT IN (${own})) AS used,
       (SELECT COALESCE(SUM(reserved_micro_usd), 0) ${open}) AS held,
       (SELECT COUNT(*) - COUNT(approved_limit_micro_usd) ${open}) AS unknown`)
   return { otherUsed: found?.used ?? 0, otherHeld: found?.held ?? 0, otherUnbounded: (found?.unknown ?? 0) > 0 } satisfies ExternalBudget

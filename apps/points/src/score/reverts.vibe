@@ -78,28 +78,45 @@ function bodyMentionsTargetCommit(body: string, target: MergedPull): boolean {
 
 export function revertEvidenceMatches(revert: MergedPull, target: MergedPull): boolean {
   if (bodyMentionsTargetCommit(revert.body ?? "", target)) return true
+  if (revert.commits !== null && revert.commits.length === 0) return false
   const revertPaths = changedPathsOf(revert)
   const targetPaths = changedPathsOf(target)
   if (revertPaths === undefined || targetPaths === undefined || targetPaths.size === 0) return true
-  for (const path of revertPaths) if (targetPaths.has(path)) return true
-  return false
+  if (revertPaths.size === 0) return false
+  let overlap = 0
+  for (const path of revertPaths) if (targetPaths.has(path)) overlap += 1
+  if (overlap === 0) return false
+  if (targetPaths.size >= 4 && overlap * 2 < targetPaths.size) return false
+  return true
 }
 
 function revertPull({ pull, at }: Timed, byNumber: ReadonlyMap<number, Timed>): { readonly record: RevertPull; readonly declaredRevert: boolean } {
   const names = namesOf(pull)
   const body = pull.body ?? ""
   const revertTitle = pull.title.trim().toLowerCase().startsWith("revert")
-  const rawRevertsNumber = numbersAfter(revertsReference, body, names)[0] ?? 0
-  const declaredRevert = revertTitle && rawRevertsNumber > 0
-  const target = rawRevertsNumber > 0 ? byNumber.get(rawRevertsNumber) : undefined
-  const evidenceVerified = target === undefined || revertEvidenceMatches(pull, target.pull)
+  const referencedNumbers = [...new Set(numbersAfter(revertsReference, body, names))].filter((number) => number > 0 && number !== pull.number)
+  const declaredRevert = revertTitle && referencedNumbers.length > 0
+  let verifiedNumber = 0
+  if (revertTitle) {
+    for (const candidate of referencedNumbers) {
+      const target = byNumber.get(candidate)
+      if (target === undefined) {
+        if (verifiedNumber === 0) verifiedNumber = candidate
+        continue
+      }
+      if (revertEvidenceMatches(pull, target.pull)) {
+        verifiedNumber = candidate
+        break
+      }
+    }
+  }
   return {
     declaredRevert,
     record: {
       number: pull.number,
       mergedAt: at,
       revertTitle,
-      revertsNumber: evidenceVerified ? rawRevertsNumber : 0,
+      revertsNumber: verifiedNumber,
       fixesNumbers: closingNumbers(body, names),
     },
   }

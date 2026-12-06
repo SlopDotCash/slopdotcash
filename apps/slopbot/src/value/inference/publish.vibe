@@ -128,10 +128,30 @@ export effect function assertListed(sources: ReadonlyArray<SourceIdentity>) {
   if (sources.some((source) => !listed.has(source.repositoryDatabaseId))) throw new ValueRefused({ reason: "Repository is not selected for this installation" })
 }
 
+const policyHeadChars = 48_000
+const policyTailChars = 12_000
+
+export function formatValuePolicyFiles(files: ReadonlyArray<{ readonly path: string; readonly text: string; readonly truncated: boolean }>): string | undefined {
+  if (files.length === 0) return undefined
+  const formatted: string[] = []
+  for (const file of files) {
+    if (file.truncated && file.text.trim() === "") return undefined
+    const body = !file.truncated
+      ? file.text
+      : file.text.length > policyHeadChars + policyTailChars
+        ? `${file.text.slice(0, policyHeadChars)}\n\n[truncated to fit 64 KiB policy budget]\n\n${file.text.slice(-policyTailChars)}`
+        : `${file.text}\n\n[truncated to fit 64 KiB policy budget]`
+    formatted.push(`${file.path}\n${body}`)
+  }
+  const text = formatted.join("\n\n")
+  return text.trim() === "" ? undefined : text
+}
+
 export effect function loadValuePolicy(repositoryId: number, sha: string) {
   const { files } = try loadPolicy(repositoryId, sha)
-  if (files.length === 0 || files.some((file) => file.truncated)) throw new ValueRefused({ reason: "Complete pinned policy is required for value publication" })
-  return { sha, text: files.map((file) => `${file.path}\n${file.text}`).join("\n\n") } satisfies Policy
+  const text = formatValuePolicyFiles(files)
+  if (text === undefined) throw new ValueRefused({ reason: "Complete pinned policy is required for value publication" })
+  return { sha, text } satisfies Policy
 }
 
 export function pinOf(registered: Registered, repositoryKeys: ReadonlyArray<string>): RegistryPin {

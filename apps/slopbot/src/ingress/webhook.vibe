@@ -4,15 +4,16 @@ import { sha256Hex } from "@repo/platform/crypto"
 import { verifyWebhook } from "@repo/platform/github/webhook"
 import { bytesBody } from "@repo/platform/http"
 import { type PullRequestOutcome, RunEvidence } from "@repo/ports/contributor"
+import { Registry } from "@repo/ports/backend"
 import { type Bytes, type Event, type Outcome, type Webhook, apply, initial, noBody, qualifiedJob, queueDelaySeconds, request } from "../../gen/slopbot__webhookDelivery.effect.vibe"
 import { queuesReadyCheck } from "../../gen/slopbot__readyLabel.effect.vibe"
-import { type RegistryObservation } from "../../gen/slopbot__repositoryScope.effect.vibe"
+import { type RegistryObservation, mayAssessValue, slopbotScope } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import { slopbotPostGithubWebhook as refusals } from "../client/refusals.vibe"
 import { servedProjects } from "../installation/notices.vibe"
 import type { Change } from "../installation/store.vibe"
 import { feeCheckWanted } from "../fee/dispatch.vibe"
 import { eventRecord, recordEvent } from "../events/log.vibe"
-import { send } from "../jobs/job.vibe"
+import { directPushJob, send } from "../jobs/job.vibe"
 import { handleMarketplacePurchase, maybeQueueGateOnlyReview } from "../marketplace/webhook.vibe"
 import { readyLabelWanted } from "../ready/store.vibe"
 import { type RepositoryRef, observe, unregistered } from "../scope/facts.vibe"
@@ -177,6 +178,32 @@ effect function queuedFee(parsed: Parsed) {
   if (fee !== undefined && (try feeCheckWanted(fee))) try send(fee)
 }
 
+effect function queuedDirectPush(parsed: Parsed, cached: LookupCache | undefined) {
+  const { push } = parsed
+  if (push === undefined || push.commits.length === 0 || parsed.body.selfSender) return
+  const ref: RepositoryRef = { owner: push.owner, repo: push.repo, repositoryId: push.repositoryId }
+  const lookedUp = try lookedOnce(ref, cached)
+  if (!lookedUp.result.lookupOk || !mayAssessValue(slopbotScope(lookedUp.result.registration))) return
+  let matchesBranch = push.isDefaultBranch
+  if (!matchesBranch) {
+    const found = (try Registry).byPath(`${push.owner}/${push.repo}`) catch () => undefined
+    const repo = found?.project.repositories.find((entry) => entry.id === String(push.repositoryId))
+    matchesBranch = repo !== undefined && repo.integrationBranch !== "" && repo.integrationBranch === push.branch
+  }
+  if (!matchesBranch) return
+  try send(directPushJob({
+    deliveryId: `${push.deliveryId}:push`,
+    installationId: push.installationId,
+    repositoryId: push.repositoryId,
+    owner: push.owner,
+    repo: push.repo,
+    branch: push.branch,
+    beforeSha: push.before,
+    afterSha: push.after,
+    commits: push.commits,
+  }))
+}
+
 function queueDelay(settings: WebhookSettings.Shape, eventName: string, payload: Readonly<Record<string, unknown>>, parsed: Parsed) {
   const pull = payload.pull_request
   const body = typeof pull === "object" && pull !== null && "body" in pull ? pull.body : undefined
@@ -199,6 +226,9 @@ effect function routed(context: Context, claimed: Webhook, parsed: Parsed, delay
   }
   queuedFee(parsed) catch effect (error) => {
     try Effect.logError("slopbot fee side-queue failed", { delivery: context.deliveryId, failure: error._tag })
+  }
+  queuedDirectPush(parsed, lookups.cached) catch effect (error) => {
+    try Effect.logError("slopbot direct push side-queue failed", { delivery: context.deliveryId, failure: error._tag })
   }
   if (settled(valued)) return { state: valued, gateOnlyQueued: false } satisfies RoutedOutcome
   const job = qualifiedJob(parsed.body) === "NoJob" ? undefined : parsed.job

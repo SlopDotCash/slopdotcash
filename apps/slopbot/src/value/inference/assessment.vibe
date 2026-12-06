@@ -2,6 +2,7 @@
 import { millisOf } from "@repo/platform/clock"
 import { sha256Of } from "@repo/platform/git/bytes"
 import { isCreditEligibleCommitAuthor } from "@repo/points/client"
+import type { VibestackContext } from "../../context/vibestack.vibe"
 import type { Evidence } from "../evidence/types.vibe"
 import { valueAdditionCount, valueDeletionCount } from "../proofs/changes.vibe"
 import { lockedMergedEvidence, validateWorkUnitPartition } from "../workUnits/prepare.vibe"
@@ -159,11 +160,36 @@ function modelEvidenceOf(raw: Evidence, prefix: string, seen: Map<string, string
   return { ...evidence, files, mergeCommitEvidence, commitAttribution }
 }
 
+const boundaryTags = /<(\/?)(untrusted-evidence-[a-f0-9]+|policy-guidance|vibestack-spec|vibestack-findings|file)\b/giu
+
+export function escapeValueBoundaryTags(text: string): string {
+  return text.replace(boundaryTags, "&lt;$1$2")
+}
+
 export function framedUntrustedEvidence(itemJson: string): string {
   const nonce = sha256Of(itemJson).slice(0, 16)
   const tag = `untrusted-evidence-${nonce}`
-  const safe = itemJson.replaceAll(`</${tag}>`, `<\\/${tag}>`)
+  const safe = escapeValueBoundaryTags(itemJson)
   return `<${tag}>\n${safe}\n</${tag}>`
+}
+
+export function framedPolicyText(policyText: string): string {
+  return `<policy-guidance>\n${escapeValueBoundaryTags(policyText)}\n</policy-guidance>`
+}
+
+export function vibestackEvidenceSection(vibestack: VibestackContext | undefined): string {
+  if (vibestack === undefined || !vibestack.detected) return ""
+  const parts: string[] = []
+  if (vibestack.specFiles.length > 0) {
+    const files = vibestack.specFiles
+      .map((file) => `<file name="${escapeValueBoundaryTags(file.path).replaceAll('"', "&quot;")}">\n${escapeValueBoundaryTags(file.text)}\n</file>`)
+      .join("\n")
+    parts.push(`<vibestack-spec>\n${files}\n</vibestack-spec>`)
+  }
+  if (vibestack.findings.length > 0) {
+    parts.push(`<vibestack-findings>${escapeValueBoundaryTags(JSON.stringify(vibestack.findings))}</vibestack-findings>`)
+  }
+  return parts.join("\n")
 }
 
 export effect function valueModelSource(evidence: Evidence | WorkUnitEvidence) {
@@ -588,30 +614,43 @@ function singleEffortOf(evidence: Evidence): "medium" | "high" {
 function jointPolicyBlock(group: WorkUnitEvidence): string {
   const unique = new Map<string, string>()
   for (const { policy } of group.sources) {
-    if (!unique.has(policy.sha)) unique.set(policy.sha, policy.text)
+    const digest = sha256Of(policy.text)
+    if (!unique.has(digest)) unique.set(digest, policy.text)
   }
   const sections = [...unique.entries()]
     .sort(([left], [right]) => left.localeCompare(right))
-    .map(([sha, text]) => `Project policy at ${sha}:\n${text}`)
-  return sections.length === 0 ? jointPolicy : `${jointPolicy}\n\n${sections.join("\n\n")}`
+    .map(([, text]) => text)
+  return framedPolicyText(sections.length === 0 ? jointPolicy : `${jointPolicy}\n\n${sections.join("\n\n")}`)
 }
 
-export effect function singleValueCall(evidence: Evidence, policy: Policy) {
+export effect function singleValueCall(evidence: Evidence, policy: Policy, vibestack?: VibestackContext) {
   const locked = lockedMergedEvidence(evidence)
   const model = try valueModelSource(locked)
-  const item = `${valueOutcomeRules(locked).trim()}\n\n${citationRule(locked.evidenceUrls).trim()}\n\n${framedUntrustedEvidence(model.item)}`
+  const specSection = vibestackEvidenceSection(vibestack)
+  const itemParts = [
+    `Policy revision: ${policy.sha}`,
+    valueOutcomeRules(locked).trim(),
+    citationRule(locked.evidenceUrls).trim(),
+    ...(specSection === "" ? [] : [specSection]),
+    framedUntrustedEvidence(model.item),
+  ]
   return {
-    prompt: { system: valueSystemPrompt + model.systemSuffix, policy: `Project policy at ${policy.sha}:\n${policy.text}`, item },
+    prompt: { system: valueSystemPrompt + model.systemSuffix, policy: framedPolicyText(policy.text), item: itemParts.join("\n\n") },
     output: { name: "slop_value_assessment", effort: singleEffortOf(locked), schema: valueAssessmentSchema, validate: (value: unknown) => validateEvidenceAssessment(value, evidence), explain: (value: unknown) => explainEvidenceAssessment(value, evidence), sizeBand: (verdict: ValueAssessment) => sizeBandOf(verdict) },
   } satisfies ValueCall<ValueAssessment>
 }
 
-export effect function jointValueCall(group: WorkUnitEvidence) {
+export effect function jointValueCall(group: WorkUnitEvidence, vibestack?: VibestackContext) {
   const model = try valueModelSource(group)
   const urls = group.sources.flatMap(({ evidence: source }) => lockedMergedEvidence(source).evidenceUrls)
-  const item = `${citationRule(urls).trim()}\n\n${framedUntrustedEvidence(model.item)}`
+  const specSection = vibestackEvidenceSection(vibestack)
+  const itemParts = [
+    citationRule(urls).trim(),
+    ...(specSection === "" ? [] : [specSection]),
+    framedUntrustedEvidence(model.item),
+  ]
   return {
-    prompt: { system: valueSystemPrompt + model.systemSuffix + jointInstructions, policy: jointPolicyBlock(group), item },
+    prompt: { system: valueSystemPrompt + model.systemSuffix + jointInstructions, policy: jointPolicyBlock(group), item: itemParts.join("\n\n") },
     output: { name: "slop_joint_value_assessment", effort: "high", schema: workUnitSchema, validate: (value: unknown) => validateWorkUnitAssessment(value, group), explain: (value: unknown) => explainWorkUnitAssessment(value, group), sizeBand: (verdict: WorkUnitAssessment) => sizeBandOf(verdict) },
   } satisfies ValueCall<WorkUnitAssessment>
 }
