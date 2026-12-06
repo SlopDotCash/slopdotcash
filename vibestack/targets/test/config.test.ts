@@ -7,7 +7,12 @@ import {
   allIgnoreDirs,
   allTargets,
   detectOwnerLang,
+  ensureTargetsLoaded,
   getTarget,
+  hasTarget,
+  listTargets,
+  loadTarget,
+  REGISTERED_TARGET_LANGS,
   registerTarget,
   requireTarget,
   type TargetBackend,
@@ -377,11 +382,18 @@ describe("validateOwnerDir security and overlap checks", () => {
 });
 
 describe("target registry and detectOwnerLang", () => {
-  it("registers, retrieves, and enumerates target backends and extensions", () => {
+  it("registers, lazily loads, retrieves, and enumerates target backends and extensions", async () => {
+    expect(REGISTERED_TARGET_LANGS).toEqual(["vibelang", "ts", "rust", "python", "solidity", "solana", "swift", "kotlin"]);
+    expect(hasTarget("swift")).toBe(true);
+    expect(hasTarget("specs-only")).toBe(false);
+
+    await ensureTargetsLoaded(["swift", "kotlin"]);
     const prevSwift = requireTarget("swift");
     const kotlinBackend = requireTarget("kotlin");
     expect(prevSwift.id).toBe("swift");
     expect(kotlinBackend.id).toBe("kotlin");
+    expect(await loadTarget("swift")).toBe(prevSwift);
+    expect(await loadTarget("specs-only")).toBeUndefined();
 
     const stub: TargetBackend = {
       id: "swift",
@@ -399,6 +411,7 @@ describe("target registry and detectOwnerLang", () => {
       registerTarget(stub);
       expect(getTarget("swift")).toBe(stub);
       expect(requireTarget("swift")).toBe(stub);
+      expect(listTargets()).toContain(stub);
       expect(allTargets()).toContain(stub);
       expect(allTargets()).toContain(kotlinBackend);
       expect(allCodeExtensions().has(".swiftinterface")).toBe(true);

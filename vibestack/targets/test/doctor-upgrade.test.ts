@@ -13,15 +13,9 @@ import {
   allIgnoreDirs,
   allTargets,
   getTarget,
-  kotlinTarget,
-  pythonTarget,
+  loadTarget,
+  REGISTERED_TARGET_LANGS,
   requireTarget,
-  rustTarget,
-  solanaTarget,
-  solidityTarget,
-  swiftTarget,
-  tsTarget,
-  vibelangTarget,
 } from "../index.ts";
 import { gitignoreEntriesFor, initProject, upgradeProject } from "../../upgrade.ts";
 
@@ -54,18 +48,17 @@ afterAll(() => {
 });
 
 describe("targets/index.ts registry", () => {
-  it("registers and exports all 8 built-in targets", () => {
+  it("registers and lazily loads all 8 built-in targets", async () => {
+    expect([...REGISTERED_TARGET_LANGS].sort()).toEqual(["kotlin", "python", "rust", "solana", "solidity", "swift", "ts", "vibelang"]);
+
+    for (const lang of REGISTERED_TARGET_LANGS) {
+      const backend = await loadTarget(lang);
+      expect(backend?.id).toBe(lang);
+      expect(getTarget(lang)).toBe(backend);
+    }
+
     const ids = allTargets().map((t) => t.id).sort();
     expect(ids).toEqual(["kotlin", "python", "rust", "solana", "solidity", "swift", "ts", "vibelang"]);
-
-    expect(getTarget("vibelang")).toBe(vibelangTarget);
-    expect(getTarget("ts")).toBe(tsTarget);
-    expect(getTarget("rust")).toBe(rustTarget);
-    expect(getTarget("python")).toBe(pythonTarget);
-    expect(getTarget("solidity")).toBe(solidityTarget);
-    expect(getTarget("solana")).toBe(solanaTarget);
-    expect(getTarget("swift")).toBe(swiftTarget);
-    expect(getTarget("kotlin")).toBe(kotlinTarget);
 
     expect(requireTarget("solidity").mode).toBe("contract-conformance");
     expect(requireTarget("solana").mode).toBe("contract-conformance");
@@ -170,20 +163,51 @@ describe("doctor Chromium skipping and polyglot target toolchains", () => {
         },
       },
     });
+    fs.mkdirSync(path.join(hybridDir, "apps/web"), { recursive: true });
+    fs.writeFileSync(path.join(hybridDir, "apps/web/index.html"), "<!doctype html><html></html>\n", "utf8");
     expect(projectNeedsChromium(hybridDir)).toBe(true);
 
     const webDir = makeTempDir("vs-doc-web-");
-    writeJson(path.join(webDir, "package.json"), { name: "web-app", type: "module" });
+    writeJson(path.join(webDir, "package.json"), { name: "web-app", type: "module", dependencies: { react: "^19.0.0" } });
     expect(projectNeedsChromium(webDir)).toBe(true);
+
+    const backendOnlyTs = makeTempDir("vs-doc-backend-ts-");
+    writeJson(path.join(backendOnlyTs, "package.json"), {
+      name: "order-worker",
+      type: "module",
+      devDependencies: { vibelang: "0.0.13", "vibelang-vite": "0.0.13", vite: "8.3.5", vitest: "5.1.0" },
+    });
+    expect(projectNeedsChromium(backendOnlyTs)).toBe(false);
+
+    const repoRoot = path.resolve(VIBESTACK_PKG_DIR, "../..");
+    expect(projectNeedsChromium(path.join(repoRoot, "examples/order"))).toBe(false);
+    expect(projectNeedsChromium(path.join(repoRoot, "template"))).toBe(true);
+    expect(projectNeedsChromium(path.join(repoRoot, "examples/fullstack"))).toBe(true);
+    expect(projectNeedsChromium(path.join(repoRoot, "examples/everything-dev"))).toBe(true);
+    expect(projectNeedsChromium(path.join(repoRoot, "examples/rust-game"))).toBe(true);
+    expect(projectNeedsChromium(path.join(repoRoot, "examples/python-llm"))).toBe(true);
   });
 
-  it("omits Chromium check from doctor() on pure Rust, Python, and Solidity repos", async () => {
+  it("omits Chromium, pnpm, stack, and unconfigured optional tools from doctor() on pure Rust, Python, and Solidity repos", async () => {
     const rustDir = makeTempDir("vs-doctor-run-rust-");
     writeJson(path.join(rustDir, "vibestack.json"), { defaults: { lang: "rust" } });
     const rustReport = await doctor(rustDir);
     expect(rustReport.checks.find((c) => c.name === "chromium")).toBeUndefined();
+    expect(rustReport.checks.find((c) => c.name === "pnpm")).toBeUndefined();
+    expect(rustReport.checks.find((c) => c.name === "stack")).toBeUndefined();
+    expect(rustReport.checks.find((c) => c.name === "cargo-nextest")).toBeUndefined();
+    expect(rustReport.checks.find((c) => c.name === "cargo-audit")).toBeUndefined();
+    expect(rustReport.checks.find((c) => c.name === "cargo-deny")).toBeUndefined();
     expect(rustReport.checks.some((c) => c.name === "cargo")).toBe(true);
     expect(rustReport.checks.some((c) => c.name === "rustc")).toBe(true);
+
+    const pyDir = makeTempDir("vs-doctor-run-py-");
+    writeJson(path.join(pyDir, "vibestack.json"), { defaults: { lang: "python" } });
+    const pyReport = await doctor(pyDir);
+    expect(pyReport.checks.find((c) => c.name === "chromium")).toBeUndefined();
+    expect(pyReport.checks.find((c) => c.name === "pnpm")).toBeUndefined();
+    expect(pyReport.checks.find((c) => c.name === "stack")).toBeUndefined();
+    expect(pyReport.checks.find((c) => c.name === "ty")).toBeUndefined();
 
     const solDir = makeTempDir("vs-doctor-run-sol-");
     writeJson(path.join(solDir, "vibestack.json"), {
@@ -191,8 +215,13 @@ describe("doctor Chromium skipping and polyglot target toolchains", () => {
     });
     const solReport = await doctor(solDir);
     expect(solReport.checks.find((c) => c.name === "chromium")).toBeUndefined();
+    expect(solReport.checks.find((c) => c.name === "pnpm")).toBeUndefined();
+    expect(solReport.checks.find((c) => c.name === "stack")).toBeUndefined();
     expect(solReport.checks.some((c) => c.name === "forge")).toBe(true);
-    expect(solReport.checks.some((c) => c.name === "halmos")).toBe(true);
+    expect(solReport.checks.find((c) => c.name === "solc")).toBeUndefined();
+    expect(solReport.checks.find((c) => c.name === "halmos")).toBeUndefined();
+    expect(solReport.checks.find((c) => c.name === "slither")).toBeUndefined();
+    expect(solReport.checks.find((c) => c.name === "aderyn")).toBeUndefined();
   });
 
   it("checks Rust, Python, Solidity, Solana, Swift, and Kotlin toolchains accurately", async () => {
@@ -227,11 +256,14 @@ describe("doctor Chromium skipping and polyglot target toolchains", () => {
       spec: { owners: { vault: { dir: "contracts", lang: "solidity", verify: "halmos" } } },
     });
     const solLocal = await checkTargetToolchains(solDir, makeMockOptions({ forge: "forge 1.0.0" }, false));
-    expect(solLocal.map((c) => [c.name, c.status])).toEqual([["forge", "ok"], ["solc", "warn"], ["halmos", "warn"]]);
+    expect(solLocal.map((c) => [c.name, c.status])).toEqual([["forge", "ok"], ["halmos", "warn"]]);
     const solCi = await checkTargetToolchains(solDir, makeMockOptions({ forge: "forge 1.0.0" }, true));
-    expect(solCi.map((c) => [c.name, c.status])).toEqual([["forge", "ok"], ["solc", "warn"], ["halmos", "fail"]]);
+    expect(solCi.map((c) => [c.name, c.status])).toEqual([["forge", "ok"], ["halmos", "fail"]]);
 
     const solanaDir = makeTempDir("vs-tc-solana-");
+    fs.writeFileSync(path.join(solanaDir, "Anchor.toml"), '[toolchain]\nanchor_version = "0.30.1"\n', "utf8");
+    fs.mkdirSync(path.join(solanaDir, "programs/vault"), { recursive: true });
+    fs.writeFileSync(path.join(solanaDir, "programs/vault/Cargo.toml"), '[package]\nname = "vault"\n[dependencies]\nanchor-lang = "0.30"\n', "utf8");
     writeJson(path.join(solanaDir, "vibestack.json"), {
       spec: {
         owners: {
@@ -243,6 +275,13 @@ describe("doctor Chromium skipping and polyglot target toolchains", () => {
     const solanaChecks = await checkTargetToolchains(solanaDir, makeMockOptions({ cargo: "cargo 1.85.0", rustc: "rustc 1.85.0" }));
     expect(solanaChecks.filter((c) => c.name === "cargo")).toHaveLength(1);
     expect(solanaChecks.find((c) => c.name === "anchor")?.status).toBe("warn");
+
+    const pinocchioDir = makeTempDir("vs-tc-pinocchio-");
+    fs.writeFileSync(path.join(pinocchioDir, "Anchor.toml"), '[toolchain]\n', "utf8");
+    fs.writeFileSync(path.join(pinocchioDir, "Cargo.toml"), '[package]\nname = "pin"\n[dependencies]\npinocchio = "0.8"\n', "utf8");
+    writeJson(path.join(pinocchioDir, "vibestack.json"), { defaults: { lang: "solana" } });
+    const pinChecks = await checkTargetToolchains(pinocchioDir, makeMockOptions({ cargo: "cargo 1.85.0" }));
+    expect(pinChecks.find((c) => c.name === "anchor")).toBeUndefined();
 
     const nativeDir = makeTempDir("vs-tc-native-");
     fs.mkdirSync(path.join(nativeDir, "android"), { recursive: true });
@@ -282,6 +321,16 @@ describe("initProject and upgradeProject on non-Node / polyglot repos", () => {
       expect(fs.existsSync(path.join(dir, "tsconfig.json"))).toBe(false);
       expect(fs.existsSync(path.join(dir, "vitest.config.ts"))).toBe(false);
       expect(fs.existsSync(path.join(dir, ".agents", ".vibestack-manifest.json"))).toBe(true);
+      expect(fs.existsSync(path.join(dir, ".agents/skills/alchemy/SKILL.md"))).toBe(false);
+      expect(fs.existsSync(path.join(dir, ".agents/skills/benchmark-checklist/SKILL.md"))).toBe(false);
+      expect(fs.existsSync(path.join(dir, ".agents/skills/LICENSE.pstack"))).toBe(false);
+      expect(fs.existsSync(path.join(dir, ".agents/skills/prove/SKILL.md"))).toBe(true);
+      const agentsMd = fs.readFileSync(path.join(dir, "AGENTS.md"), "utf8");
+      expect(agentsMd).toContain("vibestack check");
+      expect(agentsMd).not.toContain("pnpm check");
+      expect(agentsMd).not.toContain("pnpm selftest");
+      expect(agentsMd).not.toContain("Alchemy");
+      expect(agentsMd).not.toContain("CONTRIBUTING.md");
       expect(JSON.parse(fs.readFileSync(path.join(dir, "vibestack.json"), "utf8"))).toEqual({
         defaults: { lang: tc.expectedLang },
       });
@@ -321,8 +370,12 @@ describe("initProject and upgradeProject on non-Node / polyglot repos", () => {
     expect(live.bumped).toEqual([]);
     expect(live.pinned).toEqual([]);
     expect(fs.existsSync(path.join(dir, "package.json"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, ".agents/skills/alchemy/SKILL.md"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, ".agents/skills/benchmark-checklist/SKILL.md"))).toBe(false);
     expect(live.doctor).toBeDefined();
     expect(live.doctor?.checks.find((c) => c.name === "chromium")).toBeUndefined();
+    expect(live.doctor?.checks.find((c) => c.name === "pnpm")).toBeUndefined();
+    expect(live.doctor?.checks.find((c) => c.name === "stack")).toBeUndefined();
     expect(live.doctor?.checks.some((c) => c.name === "cargo")).toBe(true);
   });
 
@@ -397,7 +450,7 @@ describe("doctor Chromium for polyglot explore, toolchain extras, CLI help, devi
     expect(projectNeedsChromium(rustOwnerExplore)).toBe(true);
   });
 
-  it("reports optional rustfmt and ty hints in checkPolyglotToolchainExtras", async () => {
+  it("reports optional rustfmt and configured ty checks in checkPolyglotToolchainExtras", async () => {
     const makeMockOptions = (present: Record<string, string>) => ({
       findBinary: (name: string) => (name in present ? `/mock/bin/${name}` : undefined),
       readVersion: (bin: string) => Promise.resolve(present[path.basename(bin)]),
@@ -405,18 +458,23 @@ describe("doctor Chromium for polyglot explore, toolchain extras, CLI help, devi
 
     const rustDir = makeTempDir("vs-extra-rust-");
     writeJson(path.join(rustDir, "vibestack.json"), { defaults: { lang: "rust" } });
-    const rustExtras = await checkPolyglotToolchainExtras(rustDir, makeMockOptions({}));
+    const rustExtras = await checkPolyglotToolchainExtras(rustDir, { ...makeMockOptions({}), includeOptionalNextest: false });
     expect(rustExtras.find((c) => c.name === "rustfmt")?.status).toBe("warn");
+    expect(rustExtras.find((c) => c.name === "cargo-nextest")).toBeUndefined();
+    expect(rustExtras.find((c) => c.name === "cargo-audit")).toBeUndefined();
+    expect(rustExtras.find((c) => c.name === "cargo-deny")).toBeUndefined();
 
     const pyDir = makeTempDir("vs-extra-py-");
     writeJson(path.join(pyDir, "vibestack.json"), { defaults: { lang: "python" } });
-    const pyExtrasWarn = await checkPolyglotToolchainExtras(pyDir, makeMockOptions({}));
-    expect(pyExtrasWarn.find((c) => c.name === "ty")?.status).toBe("warn");
+    const pyExtras = await checkPolyglotToolchainExtras(pyDir, makeMockOptions({}));
+    expect(pyExtras.find((c) => c.name === "ty")).toBeUndefined();
 
     const pyTyDir = makeTempDir("vs-extra-py-ty-");
     writeJson(path.join(pyTyDir, "vibestack.json"), { defaults: { lang: "python" }, stages: { types: "ty" } });
     const pyExtrasFail = await checkPolyglotToolchainExtras(pyTyDir, makeMockOptions({}));
     expect(pyExtrasFail.find((c) => c.name === "ty")?.status).toBe("fail");
+    const pyTyToolchains = await checkTargetToolchains(pyTyDir, makeMockOptions({}));
+    expect(pyTyToolchains.find((c) => c.name === "pyright")).toBeUndefined();
   });
 
   it("documents compare, mutate, and device in vibestack --help and accepts UniFFI flags on vibestack device", async () => {
@@ -509,6 +567,29 @@ describe("init --lang, target-aware .gitignore, doctor polyglot --install, devic
     initProject(specsDir, { lang: "specs-only", yes: true, warn: () => {} });
     expect(JSON.parse(fs.readFileSync(path.join(specsDir, "vibestack.json"), "utf8"))).toEqual({ mode: "specs-only" });
     expect(fs.readFileSync(path.join(specsDir, ".gitignore"), "utf8")).not.toContain("node_modules/");
+
+    const plainTsDir = makeTempDir("vs-init-plain-ts-");
+    writeJson(path.join(plainTsDir, "package.json"), { name: "plain-ts", type: "module" });
+    initProject(plainTsDir, { mode: "typescript", yes: true, warn: () => {} });
+    const plainTsIgnore = fs.readFileSync(path.join(plainTsDir, ".gitignore"), "utf8");
+    expect(plainTsIgnore).toContain("node_modules/");
+    expect(plainTsIgnore).toContain("dist/");
+    expect(plainTsIgnore).not.toContain(".vibe/");
+    expect(plainTsIgnore).not.toContain(".turbo/");
+    expect(plainTsIgnore).not.toContain(".alchemy/");
+    expect(plainTsIgnore).not.toContain(".wrangler/");
+    expect(fs.existsSync(path.join(plainTsDir, ".agents/skills/alchemy/SKILL.md"))).toBe(false);
+    expect(fs.existsSync(path.join(plainTsDir, ".agents/skills/benchmark-checklist/SKILL.md"))).toBe(false);
+
+    const specsWithPkg = makeTempDir("vs-init-specs-pkg-");
+    writeJson(path.join(specsWithPkg, "package.json"), { name: "specs-pkg" });
+    writeJson(path.join(specsWithPkg, "vibestack.json"), { mode: "specs-only" });
+    const specsPkgEntries = gitignoreEntriesFor(specsWithPkg);
+    expect(specsPkgEntries).toContain("node_modules/");
+    expect(specsPkgEntries).not.toContain(".vibe/");
+    expect(specsPkgEntries).not.toContain(".alchemy/");
+    expect(specsPkgEntries).not.toContain(".wrangler/");
+    expect(specsPkgEntries).not.toContain(".turbo/");
   });
 
   it("uses non-Node command hints in doctor(), probes advisory tools, and installs Rust/Python toolchains on --install", async () => {
@@ -537,7 +618,13 @@ describe("init --lang, target-aware .gitignore, doctor polyglot --install, devic
 
     const solKontrolDir = makeTempDir("vs-doc-kontrol-");
     writeJson(path.join(solKontrolDir, "vibestack.json"), {
-      spec: { owners: { vault: { dir: "contracts", lang: "solidity", verify: "kontrol" } } },
+      spec: {
+        owners: {
+          vault: { dir: "contracts", lang: "solidity", verify: "kontrol" },
+          auditor: { dir: "audits", lang: "solidity", verify: "slither" },
+          staticCheck: { dir: "static", lang: "solidity", verify: "aderyn" },
+        },
+      },
     });
     const solProbes = await checkTargetToolchains(solKontrolDir, { ...mockMissing, ci: true });
     expect(solProbes.find((c) => c.name === "kontrol")?.status).toBe("fail");
@@ -545,7 +632,10 @@ describe("init --lang, target-aware .gitignore, doctor polyglot --install, devic
     expect(solExtras.map((c) => c.name)).toEqual(expect.arrayContaining(["slither", "aderyn"]));
 
     const solanaDir = makeTempDir("vs-doc-solana-extras-");
-    writeJson(path.join(solanaDir, "vibestack.json"), { defaults: { lang: "solana" } });
+    writeJson(path.join(solanaDir, "vibestack.json"), { defaults: { lang: "solana" }, stages: { verify: "audit" } });
+    fs.writeFileSync(path.join(solanaDir, "Anchor.toml"), '[toolchain]\n', "utf8");
+    fs.writeFileSync(path.join(solanaDir, "Cargo.toml"), '[package]\nname = "sol"\n[dependencies]\nanchor-lang = "0.30"\n', "utf8");
+    fs.mkdirSync(path.join(solanaDir, "trident-tests"), { recursive: true });
     const solanaProbes = await checkTargetToolchains(solanaDir, mockMissing);
     expect(solanaProbes.map((c) => c.name)).toEqual(expect.arrayContaining(["cargo", "solana", "cargo-build-sbf", "anchor"]));
     const solanaExtras = await checkPolyglotToolchainExtras(solanaDir, mockMissing);

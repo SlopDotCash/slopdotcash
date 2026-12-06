@@ -273,7 +273,139 @@ async function runDeviceCommand(argv: readonly string[], cwd: string): Promise<n
   }
 }
 
-if (command === "stories" || command === "tokens") {
+const stripDoubleDash = (args: readonly string[]): string[] => {
+  const out = args.slice();
+  const sep = out.indexOf("--");
+  if (sep >= 0) out.splice(sep, 1);
+  return out;
+};
+const extractSingleDir = (args: string[], allowedFlags: readonly string[]): string | undefined => {
+  const dirs = args.filter((arg) => !allowedFlags.includes(arg));
+  if (dirs.length === 1 && !dirs[0].startsWith("-")) {
+    const dir = dirs[0];
+    args.splice(args.indexOf(dir), 1);
+    return dir;
+  }
+  return undefined;
+};
+const fitsPattern = (given: readonly string[], allowed: readonly (readonly string[])[]): boolean =>
+  allowed.some((pattern) => pattern.length === given.length && pattern.every((x, i) => x === "*" || x === given[i]));
+const printUsageError = async () => {
+  console.error((await import("./commands.ts")).USAGE);
+  process.exitCode = 2;
+};
+
+if (!command) {
+  await printUsageError();
+} else if (command === "--help" || command === "-h") {
+  if (stripDoubleDash(rest).length === 0) console.log((await import("./commands.ts")).USAGE);
+  else await printUsageError();
+} else if (command === "doctor") {
+  if (!needsNode26()) {
+    try {
+      const args = stripDoubleDash(rest);
+      const allowed = ["--install-dafny", "--install", "--json"] as const;
+      const dir = extractSingleDir(args, allowed);
+      if (args.every((arg) => (allowed as readonly string[]).includes(arg)) && !(args.includes("--install") && args.includes("--install-dafny"))) {
+        const targetRoot = dir ? (await import("./util.ts")).projectRoot(dir) : process.cwd();
+        const { doctor, formatDoctorReport } = await import("./doctor.ts");
+        const report = await doctor(targetRoot, {
+          install: args.includes("--install") ? "all" : args.includes("--install-dafny") ? "dafny" : "none",
+        });
+        console.log(args.includes("--json") ? JSON.stringify(report) : formatDoctorReport(report));
+        process.exitCode = report.ok ? 0 : 1;
+      } else {
+        await printUsageError();
+      }
+    } catch (e) {
+      console.error((e as Error).message);
+      process.exitCode = 1;
+    }
+  }
+} else if (command === "init") {
+  if (!needsNode26()) {
+    try {
+      const args = stripDoubleDash(rest);
+      const { parseInitArgs } = await import("./commands.ts");
+      const { dir, options: initOpts } = parseInitArgs(args);
+      const targetRoot = dir ? (await import("./util.ts")).projectRoot(dir) : process.cwd();
+      const { initProject } = await import("./upgrade.ts");
+      const done = initProject(targetRoot, initOpts);
+      console.log(done.length ? `added: ${done.join(", ")}` : "nothing to add: everything is already there");
+    } catch (e) {
+      console.error((e as Error).message);
+      process.exitCode = 1;
+    }
+  }
+} else if (command === "upgrade") {
+  if (!needsNode26()) {
+    try {
+      const args = stripDoubleDash(rest);
+      const [{ parseUpgradeArgs }, { upgradeProject, formatUpgradeResult }] = await Promise.all([
+        import("./commands.ts"),
+        import("./upgrade.ts"),
+      ]);
+      const summary = await upgradeProject(process.cwd(), parseUpgradeArgs(args));
+      console.log(formatUpgradeResult(summary));
+      if (summary.doctor && !summary.doctor.ok) process.exitCode = 1;
+    } catch (e) {
+      console.error((e as Error).message);
+      process.exitCode = 1;
+    }
+  }
+} else if (command === "studio") {
+  if (!needsNode26()) {
+    const args = stripDoubleDash(rest);
+    if (fitsPattern(args.filter((arg) => arg !== "--open"), [[], ["*"], ["--port", "*"], ["*", "--port", "*"]])) {
+      (await import("./commands.ts")).launchStudio(process.cwd(), args);
+    } else {
+      await printUsageError();
+    }
+  }
+} else if (command === "create") {
+  if (!needsNode26()) {
+    (await import("./commands.ts")).launchCreate(process.cwd(), rest);
+  }
+} else if (command === "cache") {
+  if (!needsNode26()) {
+    try {
+      const args = stripDoubleDash(rest);
+      const dir = extractSingleDir(args, ["why", "--json"]);
+      if (args[0] === "why" && args.slice(1).every((arg) => arg === "--json")) {
+        const targetRoot = dir ? (await import("./util.ts")).projectRoot(dir) : process.cwd();
+        const [{ explainMisses }, { showMisses }] = await Promise.all([
+          import("./cache.ts"),
+          import("./commands.ts"),
+        ]);
+        const explained = explainMisses(targetRoot);
+        console.log(args.includes("--json") ? JSON.stringify(explained) : showMisses(explained));
+      } else {
+        await printUsageError();
+      }
+    } catch (e) {
+      console.error((e as Error).message);
+      process.exitCode = 1;
+    }
+  }
+} else if (command === "new") {
+  if (!needsNode26()) {
+    try {
+      const args = stripDoubleDash(rest);
+      if (args.length <= 1) {
+        const [{ createNewSpec }, { badSpecName, specFiles, specName }] = await Promise.all([
+          import("./commands.ts"),
+          import("./parse.ts"),
+        ]);
+        console.log(`wrote ${createNewSpec(process.cwd(), args[0] ?? "", { badSpecName, specFiles, specName })}; run \`pnpm check\``);
+      } else {
+        await printUsageError();
+      }
+    } catch (e) {
+      console.error((e as Error).message);
+      process.exitCode = 1;
+    }
+  }
+} else if (command === "stories" || command === "tokens") {
   process.argv.splice(2, 1);
   await (command === "stories" ? import("./stories/cli.ts") : import("./design/cli.ts"));
 } else if (command === "device") {

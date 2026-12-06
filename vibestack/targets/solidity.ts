@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import ts from "typescript";
+import type * as TS from "typescript";
 import { entry, recall, store } from "../cache.ts";
 import { cacheDirectory } from "../config.ts";
 import { emitSolidityOwner, toSolidityCamel, toSolidityPascal } from "../gen/solidity.ts";
@@ -11,15 +11,15 @@ import { policyLintStageFailure } from "../lint-polyglot.ts";
 import { exec } from "../run.ts";
 import type { Step } from "../simulate.ts";
 import type { TestProfile } from "../testing/profile.ts";
-import { digest, fileDigestIfExists } from "../util.ts";
+import { digest, fileDigestIfExists, tsApi } from "../util.ts";
 import {
   collectOwnerFiles,
-  computeOwnerFastStamps,
   computeOwnerFingerprint,
   findBinaryIn,
   isFormatSkipped,
   probeToolVersion,
 } from "./shared.ts";
+import { collectTargetFastStamps } from "./stamps.ts";
 import type {
   ModuleIR,
   ReplayRequest,
@@ -97,13 +97,7 @@ function collectSolidityFiles(dir: string): string[] {
 }
 
 function solidityFastStamps(root: string, ownerDir: string, clock?: { maxCtimeMs: number }): readonly [string, string][] {
-  const extraDirs = foundryExtraDirs();
-  return computeOwnerFastStamps(
-    root,
-    collectSolidityFiles(ownerDir),
-    clock,
-    ["forge", "anvil", "halmos", "kontrol", "slither", "aderyn"].map((name) => ({ name, path: findBinary(name, extraDirs) })),
-  );
+  return collectTargetFastStamps("solidity", ownerDir, root, clock);
 }
 
 function solidityInputFingerprint(ownerDir: string, kind: "types" | "tests" | "driver", mode: TestProfile): string | undefined {
@@ -200,9 +194,9 @@ function canonicalizeAbi(abi: unknown): string {
   return JSON.stringify(canonicalizeAbiEntries(abi).map((e) => e.entry));
 }
 
-function tsExprToValue(node: ts.Expression): unknown {
+function tsExprToValue(ts: typeof TS, node: TS.Expression): unknown {
   if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isParenthesizedExpression(node)) {
-    return tsExprToValue(node.expression);
+    return tsExprToValue(ts, node.expression);
   }
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
   if (ts.isNumericLiteral(node)) return Number(node.text);
@@ -210,7 +204,7 @@ function tsExprToValue(node: ts.Expression): unknown {
   if (node.kind === ts.SyntaxKind.FalseKeyword) return false;
   if (node.kind === ts.SyntaxKind.NullKeyword) return null;
   if (ts.isArrayLiteralExpression(node)) {
-    return node.elements.map((el) => (ts.isExpression(el) ? tsExprToValue(el) : undefined));
+    return node.elements.map((el) => (ts.isExpression(el) ? tsExprToValue(ts, el) : undefined));
   }
   if (ts.isObjectLiteralExpression(node)) {
     const out: Record<string, unknown> = {};
@@ -220,7 +214,7 @@ function tsExprToValue(node: ts.Expression): unknown {
       if (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) || ts.isNumericLiteral(prop.name)) {
         key = prop.name.text;
       }
-      if (key !== undefined) out[key] = tsExprToValue(prop.initializer);
+      if (key !== undefined) out[key] = tsExprToValue(ts, prop.initializer);
     }
     return out;
   }
@@ -228,11 +222,12 @@ function tsExprToValue(node: ts.Expression): unknown {
 }
 
 function extractAbisFromTs(source: string): unknown[][] {
+  const ts = tsApi();
   const sf = ts.createSourceFile("wagmi.ts", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const found: unknown[][] = [];
-  const visit = (node: ts.Node) => {
+  const visit = (node: TS.Node) => {
     if (ts.isVariableDeclaration(node) && node.initializer) {
-      const val = tsExprToValue(node.initializer);
+      const val = tsExprToValue(ts, node.initializer);
       if (Array.isArray(val) && val.some((item) => typeof item === "object" && item !== null && "type" in item)) {
         found.push(val);
         return;
