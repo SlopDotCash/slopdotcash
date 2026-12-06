@@ -37,10 +37,17 @@ export type CronJobs<R = unknown> = Readonly<Record<string, ReadonlyArray<Job<R>
 export error CronUnknown { cron: string }
 export error JobsFailed { cron: string; failed: ReadonlyArray<string> }
 
+function reasonsOf(error: unknown) {
+  if (typeof error !== "object" || error === null || !("failures" in error) || !Array.isArray(error.failures)) return undefined
+  const reasons = error.failures.filter((failure): failure is string => typeof failure === "string").slice(0, 20).map((failure) => failure.replace(/[a-z][a-z0-9+.-]*:\/\/\S+/giu, "<url>").replace(/\p{Cc}+/gu, " ").slice(0, 300))
+  return reasons.length === 0 ? undefined : reasons
+}
+
 export function failureOf(error: unknown) {
   const tag = typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : error instanceof Error ? error.name : "unknown"
   const message = typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" ? error.message.replace(/\p{Cc}+/gu, " ").slice(0, 300) : ""
-  return { failure: tag, detail: message }
+  const reasons = reasonsOf(error)
+  return reasons === undefined ? { failure: tag, detail: message } : { failure: tag, detail: message, reasons }
 }
 
 effect function runCron<R>(jobs: CronJobs<R>, controller: ScheduledController) {

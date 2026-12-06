@@ -6,6 +6,7 @@ import { createBuilder } from "vite"
 import type { D1Database } from "../src/bindings.ts"
 import { sha256Hex, webCrypto } from "../src/crypto.vibe"
 import { scheduled } from "../src/testing.ts"
+import { failureOf } from "../src/worker.vibe"
 import { workerBuild } from "../src/vite.ts"
 
 const root = new URL("..", import.meta.url).pathname
@@ -157,6 +158,11 @@ layer(Layer.mergeAll(Layer.provide(Started, NodeServices.layer), NodeServices.la
       { outcomes: [failing.outcome, passing.outcome, unknown.outcome], records: [afterFailing - before, afterPassing - before, afterUnknown - before] },
       { outcomes: ["exception", "ok", "exception"], records: [1, 2, 2] },
     )
+  })
+
+  it.effect('A scheduled payments run reports its recorded failures in the job log (spec/operations/paymentRun.md, "Each step of a payments run fails alone and the run reports every failure at its end")', () => effect {
+    try same(failureOf(new Error("plain failure")), { failure: "Error", detail: "plain failure" })
+    try same(failureOf({ _tag: "PaymentRunFailed", run: "payments", failures: ["base-sepolia 0xVault: RPC configuration unavailable", "solana-mainnet: scan failed at https://rpc.example/?api-key=secret"] }), { failure: "PaymentRunFailed", detail: "", reasons: ["base-sepolia 0xVault: RPC configuration unavailable", "solana-mainnet: scan failed at <url>"] })
   })
 
   it.effect('A Node program runs one named command and exits 0 on success even with a handle left open, 75 on a deferral, 1 on a failure and 2 for an unknown command (spec/operations/paymentRun.md, "Each step of a payments run fails alone and the run reports every failure at its end")', () => effect {
