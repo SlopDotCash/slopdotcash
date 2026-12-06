@@ -23790,7 +23790,7 @@
     },
     {
       "path": "spec/security/cases.md",
-      "sha256": "e74b88a0e8c5ee7494e0a8b6586920a9a5809721b73d26c738e0b311d65cf5a5",
+      "sha256": "d8ede462253b1a68bc53cf0af2ce968e2ed38d89c6296c94cbbfe9d5a52c280f",
       "module": "security__cases",
       "stories": [
         {
@@ -24051,7 +24051,7 @@
         },
         {
           "heading": "Story: Import reports filed straight on GitHub without a maintainer pressing import / The queue job imports GitHub reports of active security programs only, five programs a run",
-          "line": 618,
+          "line": 624,
           "definitions": [
             "ImportProject",
             "imported",
@@ -24107,7 +24107,7 @@
         },
         {
           "target": "./screening.md",
-          "line": 620
+          "line": 626
         }
       ]
     },

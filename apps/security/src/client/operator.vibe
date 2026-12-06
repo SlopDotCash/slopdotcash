@@ -13,10 +13,16 @@ export schema SecurityQueueProject {
   readonly oldestOpenAt: string
 }
 
+export schema SecurityQueueTotals {
+  readonly received: number
+  readonly projects: number
+}
+
 export schema SecurityQueueSummary {
   readonly schema: "slop-security-queue-v1"
   readonly generatedAt: string
   readonly projects: ReadonlyArray<SecurityQueueProject>
+  readonly totals?: SecurityQueueTotals
 }
 
 export schema SecurityQueueAnalysisRan {
