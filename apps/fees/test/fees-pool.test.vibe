@@ -55,6 +55,7 @@ const minimumGeneration = 9
 const dailyBudgetGeneration = 10
 const unsettledHoldGeneration = 11
 const replayGeneration = 12
+const excessBurnGeneration = 13
 const usdg = robinhoodUsdg as Address
 const other = "0x00000000000000000000000000000000000000e7" as Address
 const unvalued = "0x00000000000000000000000000000000000000e8" as Address
@@ -764,6 +765,35 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       burns: [["finalized", null, quarterOfFee.toString()], ["failed", "burn transaction reverted", quarterOfFee.toString()]],
       fresh: "facts: the fee wallet no longer signs a SLOP burn; the burn share is kept for contributors",
       replaced: [true, true, true, true, true, true],
+    })
+  })
+
+  it.effect(`A pool replayed from a journal whose burns, made under the deployed rule that burns half of acquired SLOP, exceed the quarter loads with those exact burns, a contributor share of zero and the treasury-held three quarters unchanged (spec/fees/buybackPool.md, "Burns committed beyond the quarter reduce the contributor share to zero"; spec/fees/buybackPool.md, "One run cap, one rolling cap and one contributor share bound the whole pool")`, () => effect {
+    const { robinhood } = try Fixture
+    const world = try opened(excessBurnGeneration)
+    const wallet = walletOf(excessBurnGeneration)
+    try step(world, { type: "setReleaseVariable", variable: true }, "Owner")
+    try step(world, { type: "publishWorker", config: { ...dryRun, buybackMode: "Live" } }, "ReleaseWorkflow")
+    try step(world, { type: "verifyReadiness" }, "Owner")
+    const runId = try leased(world)
+    try promise(() => robinhood.rpc("anvil_setBalance", [wallet, word(10n ** 19n)]))
+    const fee = 100n * 10n ** 18n
+    const halfOfFee = 50n * 10n ** 18n
+    try stored(robinhood, slop, slotOf(wallet), fee)
+    try instanceOf(world, [], [{ receipt: `g${excessBurnGeneration}-slop-1`, amount: fee, chainTime: start + hour }])
+    try journaledBurn(world, runId, halfOfFee, 1)
+    try finalize(robinhood)
+    const landed = try ran(world, runId)
+    const loaded = try Effect.provide(poolOf(world.instance), services(world))
+
+    try same({
+      landed: [recorded(landed), whole(landed.state.burned), whole(landed.state.burnCommitted), whole(contributorShare(landed.state)), whole(treasuryHeld(landed.state)), landed.state.burn.phase, landed.state.burnsEnded],
+      loaded: [whole(loaded.state.burnCommitted), whole(contributorShare(loaded.state)), whole(treasuryHeld(loaded.state))],
+      dead: (try slopOf(robinhood, burnAddress as Address)).toString(),
+    }, {
+      landed: [["beginRun", "settleBurn"], halfOfFee.toString(), halfOfFee.toString(), "0", (75n * 10n ** 18n).toString(), "Finalized", true],
+      loaded: [halfOfFee.toString(), "0", (75n * 10n ** 18n).toString()],
+      dead: halfOfFee.toString(),
     })
   })
 })

@@ -286,13 +286,14 @@ SLOP, and the treasury holds 75% of all acquired SLOP. A fee received in SLOP
 on Robinhood Chain needs no purchase: all of it counts as acquired. The other
 25% (a quarter, rounded down by two exact halvings) was the burn share until
 the repository owner's request of 6 December 2026 replaced burning with
-distribution. The reviewed release that carries this request ends burns
-(`endBurns`, sent once by the release workflow): from that release the pool
-decides no burn and the fee wallet signs none, whatever the clock says. The
-quarter stays in the fee wallet as the contributor share that [monthly
-distribution filings](./buybackDistribution.md) draw on. `contributorShare`
-is the quarter less every burn committed; what is still to be distributed is
-that share less what earlier filings placed. No transfer of it exists yet:
+distribution. The reviewed release that carries this request ends burns: the
+released pool starts with burns ended, and `endBurns` models that release
+boundary; no workflow step sends it. From that release the pool decides no
+burn and the fee wallet signs none, whatever the clock says. The quarter
+stays in the fee wallet as the contributor share that [monthly distribution
+filings](./buybackDistribution.md) draw on. `contributorShare` is the quarter
+less every burn committed, and never less than zero; what is still to be
+distributed is that share less what earlier filings placed. No transfer of it exists yet:
 funding a distributor contract and posting roots is a later reviewed change
 that needs a deployed contract and an owner-approved signer power. This
 change removes a signing action and adds none.
@@ -322,7 +323,9 @@ pure def receiveSlopFee(p: Pool, fee: SlopFee, by: R::Sender): Pool =
 pure def quarter(total: M::Amount): M::Amount = H::half(H::half(total).quotient).quotient
 pure def treasuryHeld(p: Pool): M::Amount = M::subtractAmounts(acquired(p), quarter(acquired(p)))
 pure def burnDue(p: Pool): M::Amount = M::subtractAmounts(quarter(acquired(p)), p.burnCommitted)
-pure def contributorShare(p: Pool): M::Amount = burnDue(p)
+pure def unburnedQuarter(total: M::Amount, committed: M::Amount): M::Amount =
+  if (M::compareAmounts(committed, quarter(total)) >= 0) M::zero else M::subtractAmounts(quarter(total), committed)
+pure def contributorShare(p: Pool): M::Amount = unburnedQuarter(acquired(p), p.burnCommitted)
 pure def burnDecision(p: Pool, request: BurnRequest): PoolDecision =
   val base = { leg: BurnLeg, state: Pending, reason: NoReason, value: request.value, live: p.runtime.buybackMode == R::Live, at: p.clock }
   if (request.tokenPaused) { ...base, reason: TokenPaused }
@@ -365,16 +368,43 @@ pure def sometimesContributorShareKept(p: Pool): bool = p.burnsEnded and M::posi
 pure def sometimesBurnSettledAfterEnd(p: Pool): bool = p.burnsEnded and p.burn.phase == B::Finalized and M::positiveAmount(p.burned)
 ```
 
+### Burns committed beyond the quarter reduce the contributor share to zero
+
+Production still runs the 10 November 2026 rule until this change is
+promoted, and that rule burns half of acquired SLOP. Its burns are rows of
+the Robinhood Chain fee journal, and the pool replays every journaled burn
+with its exact quantity, so a replayed pool can hold committed burns beyond
+the quarter. Burns committed beyond the quarter reduce the contributor share
+to zero: it saturates at zero and is never negative, and it is never more
+than the quarter. How such excess burns are attributed (against the
+treasury-held three quarters, or against later contributor shares) is an
+open owner decision (PRD section 9); the pool decides nothing about it. The
+pool itself never commits a burn beyond the quarter: a burn it commits
+brings its committed burns at most to the quarter of what it has acquired.
+
+```quint
+pure def lawContributorShareSaturates(total: M::Amount, committed: M::Amount): bool =
+  (M::validAmount(total) and M::validAmount(committed)) implies
+    (M::validAmount(unburnedQuarter(total, committed)) and M::compareAmounts(unburnedQuarter(total, committed), quarter(total)) <= 0
+      and (if (M::compareAmounts(committed, quarter(total)) >= 0) unburnedQuarter(total, committed) == M::zero
+        else M::equalAmounts(M::addAmounts(unburnedQuarter(total, committed), committed), quarter(total))))
+pure val totalValues = Set(List(8), List(0, 4), List(999, 999))
+pure val committedValues = Set(List(0), List(1), List(2), List(4), List(0, 2), List(0, 1))
+pure def stepBurnsWithinQuarter(before: Pool, via: str, after: Pool): bool =
+  via == "burn" implies M::compareAmounts(after.burnCommitted, quarter(acquired(before))) <= 0
+```
+
 ## Story: Keep the pool's totals within their shares
 
 ### One run cap, one rolling cap and one contributor share bound the whole pool
 
 The value caps count the USDG value of every purchase, whatever asset it
-spends, so all assets share them. Cumulative burns never exceed a quarter
-(25%) of all acquired SLOP, so the contributor share (the quarter less every
-burn committed) is never negative, and the quarter plus the 75%
-treasury-held SLOP remainder (`treasuryHeld`) always reconstruct total
-acquired SLOP.
+spends, so all assets share them. The pool never commits a burn beyond a
+quarter (25%) of all acquired SLOP, and the contributor share (the quarter
+less every burn committed) is never negative and never more than the
+quarter, even when a replayed journal holds burns beyond the quarter. The
+quarter plus the 75% treasury-held SLOP remainder (`treasuryHeld`) always
+reconstruct total acquired SLOP.
 
 ```quint
 pure def alwaysPoolBounded(p: Pool): bool = p.credits.every(c => c.credit >= 0) and p.runSpent >= 0 and p.runSpent <= runCap
@@ -386,7 +416,7 @@ pure def alwaysBurnBounded(p: Pool): bool = M::validAmount(p.burned) and M::vali
   and M::validAmount(p.purchased) and M::validAmount(p.burnQuantity)
   and M::validAmount(p.localSlopIncome) and M::validAmount(p.localSlopCommitted)
   and M::compareAmounts(p.localSlopCommitted, p.localSlopIncome) <= 0
-  and M::compareAmounts(p.burnCommitted, quarter(acquired(p))) <= 0
+  and M::validAmount(contributorShare(p)) and M::compareAmounts(contributorShare(p), quarter(acquired(p))) <= 0
   and M::validAmount(treasuryHeld(p))
   and M::equalAmounts(M::addAmounts(quarter(acquired(p)), treasuryHeld(p)), acquired(p))
   and (if (B::openSend(p.burn)) M::equalAmounts(p.burnCommitted, M::addAmounts(p.burned, p.burnQuantity))
