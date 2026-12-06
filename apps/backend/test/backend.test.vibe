@@ -468,6 +468,40 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
 })
 
 layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect('An owner opts in to evaluation runs and out again, each a boolean published at once as presentation, and a project starts without the setting (spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => effect {
+    const area = try Area
+    const world = try World
+    const steward = try member(stewardId)
+    const tool = try listed("evaluation-tool", "tool", primaryId)
+    const id = tool.id
+    const created = try area.request("/api/v1/projects", { json: { manifest: manifest(tool) }, as: steward })
+    const fresh = try stored(id)
+    const refused: Array<ReadonlyArray<unknown>> = []
+    for (const evaluationRuns of ["true", 1, null, {}]) refused.push(refusedNaming(try revise(steward, id, { manifest: withSlopbot(fresh.manifest, { evaluationRuns }), expectedRevision: 1 }), "evaluationRuns"))
+    const on = try revise(steward, id, { manifest: withSlopbot(fresh.manifest, { evaluationRuns: true }), expectedRevision: 1 })
+    const afterOn = try stored(id)
+    const off = try revise(steward, id, { manifest: withSlopbot(afterOn.manifest, { evaluationRuns: false }), expectedRevision: 2 })
+    const afterOff = try stored(id)
+    const changes = { presentation: ["slopbot"], executable: [], financial: [] }
+    try same({
+      created: [created.status, fresh.revision, field(fresh.manifest, "slopbot")],
+      refused,
+      on: [on.status, field(on.body, "changes"), afterOn.revision, field(afterOn.manifest, "slopbot")],
+      off: [off.status, field(off.body, "changes"), afterOff.revision, field(afterOff.manifest, "slopbot")],
+      unexpected: world.net.unexpected,
+      outboundErrors: area.outboundErrors,
+    }, {
+      created: [201, 1, undefined],
+      refused: Array.from({ length: 4 }, () => [422, "invalid_manifest", true]),
+      on: [200, changes, 2, { evaluationRuns: true }],
+      off: [200, changes, 3, { evaluationRuns: false }],
+      unexpected: [],
+      outboundErrors: [],
+    })
+  })
+})
+
+layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
   it.effect('Creating an already listed repository or a taken id points the owner to the listing, and a new project cannot submit a share history (spec/backend/projectRegistry.md, "A new or appended repository must be unlisted and unrestricted by id and path"; spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes")', () => effect {
     const area = try Area
     const world = try World

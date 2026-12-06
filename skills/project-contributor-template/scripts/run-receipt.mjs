@@ -96,6 +96,7 @@ const SESSION_SETTINGS_FILE = "session-upload.json";
 const DOUBLING_LINE =
   "From the 2026-12 reward month, a qualifying session doubles your own accepted-work Points for this pull request when it is merged: https://slop.cash/protocol/private-trace-v4.md";
 const PRIVATE_REQUEST_INTAKE_STATUS = `${TRACE_AUTHORITY}/api/v1/private-request-intake`;
+const PUBLIC_PROJECT_AUTHORITY = "https://slop.cash/api/v1/projects";
 // The Slop repository is the one trust root for the generic skill template
 // (PRD section 4, SKL-04). elizaOS/army and elizaOS/slopdotcash are earlier
 // names of the same repository (scripts/protocol-identity.mjs sourceRepository),
@@ -151,6 +152,8 @@ Commands:
   authorize Show local installed source without a live authorization check
   start    Capture an optional usage baseline from the installed skill
   trace    Permanently upload this run's private trace and finalize it
+  evaluation Before branching for an evaluation run, read this project's
+           public revision and stop unless its owner accepts evaluation runs
   opened   After the pull request exists, sign in with GitHub and record its
            pull_request_opened event; uploads no trace, usage, or source
   session  After the pull request exists, clean this run's agent session on
@@ -172,7 +175,9 @@ Common options:
 
 Opened requires --pull-request <url>, --pull-request-node-id <id> (from
 gh pr view <url> --json id --jq .id), --client-version, and the same
---provider, --model, and --client as the footer.
+--provider, --model, and --client as the footer. Add --evaluation only after
+evaluation succeeded for this run; Slop refuses it on a project that has not
+opted in, and Slopbot labels the pull request slopbot:evaluation.
 
 Session requires --run, --pull-request, --pull-request-node-id,
 --client-version, --provider, --model and --client. --log <path> names a log
@@ -1695,6 +1700,7 @@ async function authenticatedServerRun(
     model: state.model,
     client: state.client,
     clientVersion,
+    ...(state.evaluation === true ? { evaluation: true } : {}),
   };
   const created = await jsonRequest(
     fetchImpl,
@@ -1956,7 +1962,15 @@ function projectPullRequestUrl(value) {
  * cannot create this record for another person.
  */
 export async function recordPullRequestOpened(
-  { pullRequest, pullRequestNodeId, provider, model, client, clientVersion },
+  {
+    pullRequest,
+    pullRequestNodeId,
+    provider,
+    model,
+    client,
+    clientVersion,
+    evaluation = false,
+  },
   {
     fetchImpl = globalThis.fetch,
     assertionProvider = slopIdentityAssertion,
@@ -1977,6 +1991,7 @@ export async function recordPullRequestOpened(
     provider,
     model,
     client,
+    evaluation,
   };
   const { created, token } = await authenticatedServerRun(
     state,
@@ -1992,6 +2007,46 @@ export async function recordPullRequestOpened(
     { pullRequest, pullRequestNodeId, provider, model, client, clientVersion },
     { fetchImpl, provenance, now },
   );
+}
+
+export async function evaluationAccepted({
+  fetchImpl = globalThis.fetch,
+} = {}) {
+  if (typeof fetchImpl !== "function")
+    fail("Slop project transport is unavailable");
+  const detail = await jsonRequest(
+    fetchImpl,
+    `${PUBLIC_PROJECT_AUTHORITY}/${encodeURIComponent(PROJECT.projectId)}`,
+    { method: "GET", headers: { Accept: "application/json" } },
+    [
+      "manifestSha256",
+      "project",
+      "revision",
+      "schemaVersion",
+      "skillsPublished",
+      "updatedAt",
+      "vetting",
+    ],
+    "evaluation opt-in read",
+  );
+  const project = detail.project;
+  if (
+    detail.schemaVersion !== "1" ||
+    !Number.isSafeInteger(detail.revision) ||
+    detail.revision < 1 ||
+    typeof project !== "object" ||
+    project === null ||
+    Array.isArray(project) ||
+    project.id !== PROJECT.projectId
+  ) {
+    fail("evaluation opt-in read named a different project");
+  }
+  if (project.slopbot?.evaluationRuns !== true) {
+    fail(
+      `project ${PROJECT.projectId} has not opted in to evaluation runs; open no pull request for this evaluation run`,
+    );
+  }
+  return { projectId: PROJECT.projectId, revision: detail.revision };
 }
 
 function pullRequestNodeIdOf(value) {
@@ -2432,6 +2487,7 @@ function parseArguments(args) {
     allowPackageExecution: false,
     client: null,
     clientVersion: null,
+    evaluation: false,
     json: false,
     lane: null,
     log: null,
@@ -2454,6 +2510,7 @@ function parseArguments(args) {
     provided.add(argument);
     if (argument === "--verify-policy") options.verifyPolicy = true;
     else if (argument === "--json") options.json = true;
+    else if (argument === "--evaluation") options.evaluation = true;
     else if (argument === "--skip") options.skip = true;
     else if (argument === "--allow-package-execution") {
       options.allowPackageExecution = true;
@@ -2502,6 +2559,7 @@ function parseArguments(args) {
       "authorize",
       "disclose",
       "doctor",
+      "evaluation",
       "finish",
       "help",
       "opened",
@@ -2515,7 +2573,7 @@ function parseArguments(args) {
     ].includes(options.action)
   ) {
     fail(
-      "command must be authorize, disclose, opened, preview, doctor, status, start, trace, session, trace-off, trace-on, or finish",
+      "command must be authorize, disclose, evaluation, opened, preview, doctor, status, start, trace, session, trace-off, trace-on, or finish",
     );
   }
   const allowedArguments = {
@@ -2550,10 +2608,12 @@ function parseArguments(args) {
       "--trajectory",
       "--usage-unavailable",
     ]),
+    evaluation: new Set(["--json"]),
     help: new Set(),
     opened: new Set([
       "--client",
       "--client-version",
+      "--evaluation",
       "--json",
       "--model",
       "--provider",
@@ -3536,7 +3596,16 @@ export async function main(args = process.argv.slice(2), testOptions) {
   else if (options.action === "session") await sessionRun(options, testOptions);
   else if (options.action === "trace-off") sessionSetting(options, false);
   else if (options.action === "trace-on") sessionSetting(options, true);
-  else if (options.action === "opened") {
+  else if (options.action === "evaluation") {
+    const result = await evaluationAccepted();
+    renderResult(
+      {
+        ...result,
+        message: `Project ${result.projectId} revision ${result.revision} accepts evaluation runs.`,
+      },
+      options.json,
+    );
+  } else if (options.action === "opened") {
     const result = await recordPullRequestOpened(options);
     renderResult(
       {

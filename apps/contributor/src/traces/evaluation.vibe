@@ -1,8 +1,8 @@
 // spec/contributor/evaluationRun.md, "A run records its evaluation mark once, with the revision that accepted it"; spec/contributor/evaluationRun.md, "An evaluation pull request is the author's own opened evidence on an evaluation run"; spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"
 import { D1, type Statement, decoded, sql } from "@repo/platform/d1"
 import { RegistryManifests } from "@repo/ports/backend"
-import type { SavedConsent } from "../../gen/backend__closureConsent.ts"
-import { acceptsEvaluation } from "../../gen/backend__evaluationOptIn.ts"
+import type { SavedConsent } from "../../gen/backend__closureConsent.effect.vibe"
+import { acceptsEvaluation } from "../../gen/backend__evaluationOptIn.effect.vibe"
 import { manifestOf } from "../publication/gate.vibe"
 
 export interface EvaluationAcceptance {
@@ -15,8 +15,8 @@ schema Present {
 }
 
 function savedOf(manifest: unknown): SavedConsent {
-  const slopbot = typeof manifest === "object" && manifest !== null && !Array.isArray(manifest) ? Reflect.get(manifest, "slopbot") : undefined
-  const saved: unknown = typeof slopbot === "object" && slopbot !== null && !Array.isArray(slopbot) ? Reflect.get(slopbot, "evaluationRuns") : undefined
+  const slopbot: unknown = typeof manifest === "object" && manifest !== null && "slopbot" in manifest ? manifest.slopbot : undefined
+  const saved: unknown = typeof slopbot === "object" && slopbot !== null && "evaluationRuns" in slopbot ? slopbot.evaluationRuns : undefined
   return saved === true ? "Enabled" : saved === false ? "Disabled" : "Absent"
 }
 
