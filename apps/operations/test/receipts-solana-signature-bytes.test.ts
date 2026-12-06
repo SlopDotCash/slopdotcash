@@ -7,9 +7,9 @@ const citation = 'spec/operations/recordPublication.md, "Every release rebuilds 
 describe("Release receipt Solana transaction signature byte-length validation", () => {
   it(`rejects non-64-byte Solana transaction signatures before calling RPC (${citation})`, async () => {
     let calls = 0;
-    const rpcCall = async () => {
+    const rpcCall = () => {
       calls += 1;
-      return { value: [{ err: null, confirmationStatus: "finalized" }] };
+      return Promise.resolve({ value: [{ err: null, confirmationStatus: "finalized" }] });
     };
     for (const badSignature of ["2".repeat(64), "2".repeat(80), "z".repeat(88), "z".repeat(90), "1".repeat(65)]) {
       expect(await chainFinal(rpcCall, "solana-mainnet", badSignature)).toBe(false);
@@ -20,9 +20,9 @@ describe("Release receipt Solana transaction signature byte-length validation", 
   it(`accepts exact 64-byte Solana signatures and queries finality (${citation})`, async () => {
     for (const validSignature of ["5".repeat(88), "1".repeat(64)]) {
       const seen: Array<readonly [string, ReadonlyArray<unknown>]> = [];
-      const rpcCall = async (_url: string, method: string, params: ReadonlyArray<unknown>) => {
+      const rpcCall = (_url: string, method: string, params: ReadonlyArray<unknown>) => {
         seen.push([method, params]);
-        return { value: [{ err: null, confirmationStatus: "finalized" }] };
+        return Promise.resolve({ value: [{ err: null, confirmationStatus: "finalized" }] });
       };
       expect(await chainFinal(rpcCall, "solana-mainnet", validSignature)).toBe(true);
       expect(seen).toEqual([["getSignatureStatuses", [[validSignature], { searchTransactionHistory: true }]]]);
