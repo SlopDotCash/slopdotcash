@@ -72,22 +72,10 @@ normal replay for that scope.
 An authorized operator downloads `receipt.json` from the exact successful
 canonical main replay run and attempt. With the existing private packet account
 credentials and encryption key provisioned in the environment, use
-`node apps/points/dist/programs/main.js reviewed replay-review RECEIPT.json OUTPUT.json`
+`bun --no-env-file scripts/historical-replay-review.ts RECEIPT.json OUTPUT.json`
 to retrieve the exact unsigned bundle into a new private file. The reviewing
 owner uses those inputs with the current correction and eligibility evidence to
 review the separate canonical project packet and its SHA-256.
-
-The designated Eliza owner can also retrieve the October bundle through
-`eliza-october-replay-review.yml` on main. From a private local directory,
-generate an X25519 identity with `age-keygen -o eliza-review.agekey` and supply
-only the public `age1…` recipient. Copy the exact commit, run ID, successful
-attempt, receipt artifact ID and qualification SHA-256 from the same trusted
-replay. After the protected workflow succeeds, download its encrypted review
-artifact and open it locally using
-`age --decrypt -i eliza-review.agekey -o eliza-october-review.json eliza-october-review.json.age`.
-The encrypted artifact is retained for three days. The decrypted bundle gives
-the owner the captured review inputs. Check the current Points and registry
-evidence before using it to review a separate correction packet.
 
 An applying packet records `replayQualification` with the exact GitHub
 Actions run ID, attempt, artifact ID and qualification SHA-256. The reviewer
