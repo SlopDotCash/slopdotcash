@@ -63,9 +63,10 @@ The App JWT finds the repository's installation, which must belong to the
 configured App ID, and mints a token for that repository's ID with
 `metadata: read` alone, or with `metadata: read` and `contents: read` when a
 reviewed commit is named. A grant whose permission set differs from the
-mode's, or one that expires within a minute, is revoked without a quota read. A refused mint
-leaves no grant; a mint whose response is lost leaves an unknown grant that
-only expiry ends.
+mode's, one that expires within a minute, or one with an unknown expiry is
+revoked without a quota read. A refused mint leaves no grant. A mint whose
+response supplies no usable token leaves an unknown grant that only expiry
+ends.
 
 ```quint
 pure def canIssue(w: QuotaWitness, answer: MintOutcome): bool = w.phase == Minting
@@ -136,6 +137,12 @@ read (repository, SHA, installation, HTTP 200 and remaining quota) only in
 commit mode, and states that nothing was written to production. A cancelled run
 writes nothing, and a grant it held stays unknown until expiry. Each phase
 fixes what the run may hold, so the steps occur only in this order.
+
+When a provider step fails, the refusal identifies that step and its numeric
+HTTP status when available. It keeps request paths, identifiers, credentials
+and provider error text private. A failure during quota reading still goes
+through token revocation before returning the refusal. If cleanup also fails,
+the refusal includes both steps and their available statuses.
 
 ```quint
 pure def canCleanup(w: QuotaWitness, confirmed: bool): bool = w.phase == Cleaning
