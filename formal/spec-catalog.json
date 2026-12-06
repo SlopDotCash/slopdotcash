@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "8960b7f4f6b23d8afc5177d09860c1daabbc6bf05e52d9f066e5425d234e893a",
+      "sha256": "25218e3607cfb256a6301a255e2b0a24bbcf272d94e37bc655d5f0b640b8ab54",
       "module": "app",
       "stories": [
         {
