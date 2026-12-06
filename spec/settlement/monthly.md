@@ -655,6 +655,41 @@ pure def recordPaid(m: Monthly, award: AwardFact): Monthly =
   { ...m, obligations: obligations, phase: if (obligations.every(o => o.progress == Paid)) Completed else Funded }
 ```
 
+## Story: Know when a month is due to be paid
+
+> As a contributor, I want one published pay day for every month, so I know
+> when a funded month's award is due and can tell when it is late.
+
+### A month's pay day is one fixed day of the following UTC month, after its cutoff and on a day every month has
+
+Every month has the same pay day: day `payDayOfMonth` of the following UTC
+month, at its first second (`payDayAt`). This constant is the only place the
+day is set. The pay day falls after the month's cutoff, `cutoffSeconds` after
+the month ends, so a month frozen at its cutoff is frozen before it. It falls
+on or before the 28th, so every month has it and the vault contract's
+commitment window, which closes `cutoffSeconds` after the following month
+ends ([monthly commitment](./monthlyCommitment.md) `windowClosesAt`), is
+still open on it.
+
+The pay day is the date by which a frozen, covered month's obligations are
+due. It is a published date and changes no state: the payments scheduler
+hands each published month to the project's configured executor ([monthly
+execution](./monthlyExecution.md)), Slop holds no payment key, and nothing
+pays because the pay day arrives. Passing it closes and forfeits nothing. A
+month not yet covered stays owed and its obligations are created once its
+vault covers it ("Fresh finalized free funds must cover this month and every
+earlier unreserved obligation"), and a month whose commitment window closes
+unadmitted stays payable one award at a time (monthly commitment, "An
+unadmitted month whose window closes is refused and funds stay free").
+
+```quint
+pure val payDayOfMonth = 10
+pure val shortestMonthDays = 28
+pure def payDayAt(period: int): int = monthEnd(period) + (payDayOfMonth - 1) * 86400
+pure def lawPayDayFollowsTheCutoffOnADayEveryMonthHas(period: int): bool =
+  payDayAt(period) > monthEnd(period) + cutoffSeconds and payDayOfMonth >= 1 and payDayOfMonth <= shortestMonthDays
+```
+
 ## Story: Amounts, recipients and history stay exact
 
 ### The allocation is conserved within the month's pool

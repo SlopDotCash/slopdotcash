@@ -14112,7 +14112,7 @@
     },
     {
       "path": "spec/frontend/recordPages.md",
-      "sha256": "467cd078c44a6e5892b7d0a14fc1932ec871c73379b7274aa227726a9e2aaacf",
+      "sha256": "d502996fec86f52c1d19e672f07322676c949cfb9e05664661ec15ee932558a6",
       "module": "frontend__recordPages",
       "stories": [
         {
@@ -14122,6 +14122,10 @@
         {
           "heading": "Story: Find the pools with money this month and learn what an unverified authority asks of its owner",
           "line": 74
+        },
+        {
+          "heading": "Story: Read how every archived month ended, or what it still awaits",
+          "line": 185
         }
       ],
       "rules": [
@@ -14192,6 +14196,20 @@
             "authorityLabel",
             "authorityNoteShown"
           ]
+        },
+        {
+          "heading": "Story: Read how every archived month ended, or what it still awaits / An archived pool that was never approved awaits the owner's close-out unless it committed nothing",
+          "line": 191,
+          "definitions": [
+            "ArchivedCap",
+            "ArchivedPool",
+            "ArchivedState",
+            "archivedState",
+            "lawAnEndedReviewNeverWaits",
+            "lawOnlyAnUnapprovedUnpaidPoolAwaitsTheOwner",
+            "lawNothingOwedOnlyWhenTheCapIsKnownZero",
+            "archivedValues"
+          ]
         }
       ],
       "imports": [
@@ -14215,6 +14233,10 @@
         {
           "target": "../backend/projects.md",
           "line": 173
+        },
+        {
+          "target": "../settlement/monthly.md",
+          "line": 197
         }
       ]
     },
@@ -14946,7 +14968,7 @@
     },
     {
       "path": "spec/frontend/views.md",
-      "sha256": "ba25292c01eecf6b85b28fad3f921d9742686a3134a26f6b9cf874b8d31c8d50",
+      "sha256": "ebd68b98509fafff124defb5e65f97d610bc1e3c7279e2aa3d423a5d408f296e",
       "module": "frontend__views",
       "stories": [
         {
@@ -14955,11 +14977,11 @@
         },
         {
           "heading": "Story: Read a contributor's profile",
-          "line": 245
+          "line": 298
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores",
-          "line": 320
+          "line": 373
         }
       ],
       "rules": [
@@ -15041,8 +15063,24 @@
           ]
         },
         {
-          "heading": "Story: Read a project's rewards and activity at a glance / Cycle archive filters keep only selections that a published cycle supports",
+          "heading": "Story: Read a project's rewards and activity at a glance / A cycle page publishes the month's pay day, and reads late only when a published record shows the month unsettled after it",
           "line": 203,
+          "definitions": [
+            "PaymentStage",
+            "PaymentSettlement",
+            "PaymentInput",
+            "payDayApplies",
+            "paymentStage",
+            "lawSettledReadsPaid",
+            "lawLateOnlyFromThePayDayWhenARecordShowsItOpen",
+            "lawUnknownSettlementIsNeverLate",
+            "lawDueBecomesLateWhenThePayDayPassesOnAnOpenRecord",
+            "paymentValues"
+          ]
+        },
+        {
+          "heading": "Story: Read a project's rewards and activity at a glance / Cycle archive filters keep only selections that a published cycle supports",
+          "line": 256,
           "definitions": [
             "CycleRecord",
             "ArchiveFilter",
@@ -15059,7 +15097,7 @@
         },
         {
           "heading": "Story: Read a contributor's profile / A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login",
-          "line": 256,
+          "line": 309,
           "definitions": [
             "ProfileSource",
             "MemberRecord",
@@ -15086,7 +15124,7 @@
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores / Who-builds counts come only from the committed 2026-09-17 snapshot pinned by its digest",
-          "line": 325,
+          "line": 378,
           "definitions": [
             "whoBuildsDate",
             "whoBuildsSha256",
@@ -15097,7 +15135,7 @@
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores / Model outcome statistics aggregate self-reported identities against accepted outcomes and never change a score",
-          "line": 345,
+          "line": 398,
           "definitions": [
             "ModelDeclaration",
             "declarationCounts",
@@ -15108,7 +15146,7 @@
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores / Merge rate tables count opened, merged and closed pull requests per model and per client for a chosen month and hide rows below the sample minimum",
-          "line": 374,
+          "line": 427,
           "definitions": [
             "PullOutcome",
             "minOutcomeSample",
@@ -15158,7 +15196,7 @@
         },
         {
           "target": "../points/modelAttribution.md",
-          "line": 357
+          "line": 410
         }
       ]
     },
@@ -29969,7 +30007,7 @@
     },
     {
       "path": "spec/settlement/monthly.md",
-      "sha256": "0b5eae30053a849a6e662b10d8cd777e8fe922527022da10a8fafd5afef85ed6",
+      "sha256": "e7e664c98dffbe1abacebd3405928d8a967291a3b9cc6de957daa8a4f14c28ff",
       "module": "settlement__monthly",
       "stories": [
         {
@@ -29989,8 +30027,12 @@
           "line": 572
         },
         {
-          "heading": "Story: Amounts, recipients and history stay exact",
+          "heading": "Story: Know when a month is due to be paid",
           "line": 658
+        },
+        {
+          "heading": "Story: Amounts, recipients and history stay exact",
+          "line": 693
         }
       ],
       "rules": [
@@ -30214,8 +30256,18 @@
           ]
         },
         {
+          "heading": "Story: Know when a month is due to be paid / A month's pay day is one fixed day of the following UTC month, after its cutoff and on a day every month has",
+          "line": 663,
+          "definitions": [
+            "payDayOfMonth",
+            "shortestMonthDays",
+            "payDayAt",
+            "lawPayDayFollowsTheCutoffOnADayEveryMonthHas"
+          ]
+        },
+        {
           "heading": "Story: Amounts, recipients and history stay exact / The allocation is conserved within the month's pool",
-          "line": 660,
+          "line": 695,
           "definitions": [
             "alwaysAllocationConserved",
             "proposedPhase",
@@ -30226,21 +30278,21 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Every cut keeps its reason bounds, its change and exactly one Inbox notice",
-          "line": 700,
+          "line": 735,
           "definitions": [
             "alwaysCutsRecorded"
           ]
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / The public cut list is exactly each contributor's latest change when that change is a cut",
-          "line": 715,
+          "line": 750,
           "definitions": [
             "alwaysPublicCutsCurrent"
           ]
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / A month with a cut freezes no earlier than 24 hours after the latest cut, unless its pledge freezes it at the cutoff",
-          "line": 725,
+          "line": 760,
           "definitions": [
             "alwaysAutomaticHonoursCutNotice",
             "alwaysFreezeAfterCutNotice",
@@ -30249,7 +30301,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Obligations follow the frozen shares exactly, excluding only banned accounts",
-          "line": 744,
+          "line": 779,
           "definitions": [
             "alwaysObligationsMatchShares",
             "alwaysEveryPayableShareAccounted",
@@ -30260,7 +30312,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Frozen amounts, recorded triggers and obligation progress never move backwards",
-          "line": 759,
+          "line": 794,
           "definitions": [
             "frozenPhase",
             "stepFrozenStable",
@@ -30275,7 +30327,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Proposals, changes, cuts, freezes, exclusions and payments are reachable",
-          "line": 796,
+          "line": 831,
           "definitions": [
             "sometimesWalletlessReserve",
             "sometimesCompleted",
@@ -30403,8 +30455,12 @@
           "line": 582
         },
         {
+          "target": "./monthlyCommitment.md",
+          "line": 671
+        },
+        {
           "target": "./octoberImport.md",
-          "line": 662
+          "line": 697
         }
       ]
     },
