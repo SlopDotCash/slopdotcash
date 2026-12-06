@@ -15,7 +15,7 @@ import {
   vibestackEvidenceSection,
 } from "../src/value/inference/assessment.vibe"
 import { formatValuePolicyFiles, isSubscriptionProvenance, loadValuePolicy } from "../src/value/inference/publish.vibe"
-import { collectDirectPushWorkUnits, directCommitValueCall, filterDirectCommits } from "../src/value/workUnits/directCommits.vibe"
+import { collectDirectPushWorkUnits, directCommitValueCall, directPushPolicyRef, filterDirectCommits } from "../src/value/workUnits/directCommits.vibe"
 import { lockedMergedEvidence, prepareWorkUnitEvidence, sourceDigestOf } from "../src/value/workUnits/prepare.vibe"
 import { sourceKindOf } from "../src/value/workUnits/store.vibe"
 import { type Policy, Retention } from "../src/value/workUnits/types.vibe"
@@ -367,6 +367,8 @@ layer(webCrypto, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
         if (path.startsWith("/repositories/99/contents?ref=")) return try decoded(schema, [{ type: "dir", name: "spec", path: "spec" }], path)
         if (path.startsWith("/repositories/42/contents/spec?ref=")) return try decoded(schema, [{ type: "file", name: "index.md", path: "spec/index.md" }], path)
         if (path.startsWith("/repositories/99/contents/spec?ref=")) return try decoded(schema, [{ type: "file", name: "index.md", path: "spec/index.md" }], path)
+        if (path === `/repositories/42/contents/AGENTS.md?ref=${"b".repeat(40)}`) return try decoded(schema, { type: "file", content: base64("Pinned base rules."), encoding: "base64", size: 18 }, path)
+        if (path === `/repositories/42/contents/AGENTS.md?ref=${"d".repeat(40)}`) return try decoded(schema, { type: "file", content: base64("Tampered head rules."), encoding: "base64", size: 20 }, path)
         if (path.startsWith("/repositories/42/contents/AGENTS.md")) return try decoded(schema, { type: "file", content: base64("Repo rules."), encoding: "base64", size: 11 }, path)
         if (path.startsWith("/repositories/42/contents/spec/index.md")) return try decoded(schema, { type: "file", content: base64("# Core Spec"), encoding: "base64", size: 11 }, path)
         if (path.startsWith("/repositories/99/contents/spec/index.md")) return try decoded(schema, { type: "file", content: base64("# Aux Spec"), encoding: "base64", size: 10 }, path)
@@ -415,6 +417,14 @@ layer(webCrypto, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       repositoryDatabaseId: 99,
       pull: { ...baseEvidence().pull, node_id: "PR_99", number: 99, base: { sha: "9".repeat(40), ref: "develop" } },
     }
+    const basePushSha = "b".repeat(40)
+    const directPolicyRefNormal = directPushPolicyRef(basePushSha, directSha)
+    const directPolicyRefInitial = directPushPolicyRef(parentSha, directSha)
+    const prePushPolicy = try (effect {
+      provide fakeGitHub {
+        return try loadValuePolicy(42, directPolicyRefNormal)
+      }
+    })
     const multiVibe = try (effect {
       provide fakeGitHub {
         return try loadJointVibestackContext([{ evidence: baseEvidence(), policy }, { evidence: secondEvidence, policy }])
@@ -424,12 +434,14 @@ layer(webCrypto, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       middleKept: noDoubleTrunc !== undefined && noDoubleTrunc.includes("MIDDLE_KEEP") && noDoubleTrunc.includes("[truncated to fit 64 KiB policy budget]"),
       attrEscapedAndBound: escapedSpec.includes('name="spec/a&quot;b&amp;c&lt;d&gt;.md"') && escapedSpec.includes('<vibestack-spec boundary="abc1234567890def">') && escapedSpec.includes('<vibestack-findings boundary="abc1234567890def">'),
       projectPolicyInjected: loadedPolicy.text.includes("slop.cash/project-policy") && loadedPolicy.text.includes("Only core fixes."),
+      directPolicyPrePushIsolated: [directPolicyRefNormal === basePushSha, directPolicyRefInitial === directSha, prePushPolicy.sha === basePushSha, prePushPolicy.text.includes("Pinned base rules.") && !prePushPolicy.text.includes("Tampered head rules.")],
       coAuthorResolved: directUnit?.actorNodeIds,
       multiRepoSpecs: multiVibe?.specFiles.map((file) => file.path).sort(),
     }, {
       middleKept: true,
       attrEscapedAndBound: true,
       projectPolicyInjected: true,
+      directPolicyPrePushIsolated: [true, true, true, true],
       coAuthorResolved: ["U_alice", "U_carol"],
       multiRepoSpecs: ["ada/aux:spec/index.md", "ada/core:spec/index.md"],
     }))

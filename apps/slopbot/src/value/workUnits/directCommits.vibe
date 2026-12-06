@@ -403,6 +403,10 @@ effect function withoutClaimed(unit: DirectCommitWorkUnit, policy: Policy, claim
   } satisfies DirectCommitWorkUnit
 }
 
+export function directPushPolicyRef(beforeSha: string, afterSha: string): string {
+  return isOid(beforeSha) && beforeSha !== zeroSha ? beforeSha : afterSha
+}
+
 export effect function runDirectPushAssessment(job: DirectPushJob) {
   const current = try atCurrentPath({ owner: job.owner, repo: job.repo, repositoryId: job.repositoryId })
   const observed = try observe(current)
@@ -424,7 +428,7 @@ export effect function runDirectPushAssessment(job: DirectPushJob) {
   const nowIso = try isoNow()
   const pushCommits = try fetchDirectPushCommits(repository.id, job.commits, nowIso)
   if (pushCommits.length === 0) return "direct push ignored (no readable commits)"
-  const policy = try loadValuePolicy(identity.id, job.afterSha, registered.view.contribution)
+  const policy = try loadValuePolicy(identity.id, directPushPolicyRef(job.beforeSha, job.afterSha), registered.view.contribution)
   const rawUnit = try collectDirectPushWorkUnits({
     repository: repository.id,
     repositoryNodeId: identity.node_id,

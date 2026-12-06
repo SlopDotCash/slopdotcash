@@ -487,13 +487,12 @@ function provisionCoreWorkers(
         deadLetterQueue: slopbotDlq.queueName,
         settings: queueConsumerSettings(slopbotConsumerConfig),
       }).pipe(Alchemy.AdoptPolicy.adopt(true));
-      if (ctx.isLocal) {
-        yield* Cloudflare.Queues.Consumer("SlopbotJobsDlqConsumer", {
-          queueId: slopbotDlq.queueId,
-          scriptName: slopbotWorker.workerName,
-          settings: { batchSize: 1, maxRetries: 0 },
-        }).pipe(Alchemy.AdoptPolicy.adopt(true));
-      }
+      const slopbotDlqConsumerConfig = slopbotConfig.file.queues?.consumers?.[1];
+      yield* Cloudflare.Queues.Consumer("SlopbotJobsDlqConsumer", {
+        queueId: slopbotDlq.queueId,
+        scriptName: slopbotWorker.workerName,
+        settings: queueConsumerSettings(slopbotDlqConsumerConfig) ?? { batchSize: 1, maxRetries: 0 },
+      }).pipe(Alchemy.AdoptPolicy.adopt(true));
     }
 
     const notifyWorker = yield* Cloudflare.Worker("Notify", {
