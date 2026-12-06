@@ -51,9 +51,11 @@ project can take, such as everything beyond five capped projects' worth, and
 the units lost to rounding down, is carried. A project with no weight
 receives nothing. A month whose amount is not a valid Amount, or whose
 projects repeat an identifier, carry an invalid reserved amount, or list an
-account twice or with a weight that is not positive among their contributors
-or maintainers, is invalid: it places nothing and carries everything, and
-the filing refuses it rather than file a different distribution.
+account twice, or an account or weight that is not positive, among their
+contributors or maintainers, is invalid: it places nothing and carries
+everything, and the filing refuses it rather than file a different
+distribution. A row with no Points or no decision is not a weight and is
+left out before the split.
 
 ```quint
 import money as M from "../settlement/money"

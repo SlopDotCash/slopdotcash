@@ -9367,7 +9367,7 @@
     },
     {
       "path": "spec/fees/buybackDistribution.md",
-      "sha256": "ec05cb247c99a012ffb8cc54e586bd1f2a08390d7c396fa004add62d30be2425",
+      "sha256": "e6f2db3d2f58a639ef19b8a385f40f1dde96dc748076c65099d182c91b79b1ea",
       "module": "fees__buybackDistribution",
       "stories": [
         {
@@ -9399,7 +9399,7 @@
         },
         {
           "heading": "Story: Share the month's contributor SLOP across projects and their members / Inside a project, maintainers take a quarter when a decision counted, and contributors share the rest by accepted work",
-          "line": 104,
+          "line": 106,
           "definitions": [
             "Role",
             "Entry",
@@ -9412,7 +9412,7 @@
         },
         {
           "heading": "Story: Share the month's contributor SLOP across projects and their members / The month's distribution places every unit once or carries it to the next month",
-          "line": 143,
+          "line": 145,
           "definitions": [
             "ProjectShare",
             "Distribution",
@@ -9423,7 +9423,7 @@
         },
         {
           "heading": "Story: Share the month's contributor SLOP across projects and their members / Laws of the month's distribution",
-          "line": 173,
+          "line": 175,
           "definitions": [
             "maintainedIn",
             "reversed",
@@ -9442,7 +9442,7 @@
         },
         {
           "heading": "Story: Share the month's contributor SLOP across projects and their members / Simulation samples",
-          "line": 228,
+          "line": 230,
           "definitions": [
             "sampleOwner",
             "funded",
@@ -9479,7 +9479,7 @@
         },
         {
           "target": "../settlement/allocation.md",
-          "line": 114
+          "line": 116
         }
       ]
     },
