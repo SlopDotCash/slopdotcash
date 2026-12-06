@@ -1,7 +1,7 @@
 // spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"
 import { type Credential, type Credentials, granted } from "./oauth.ts";
 import {
-  type Access, type Account, type Advisory, type App, type Comment, type Commit, type Deployment, type GitHubWorld, type Installation, type Item, type Label,
+  type Access, type Account, type Advisory, type App, type ChangedFile, type CheckRun, type Comment, type Commit, type CommitStatus, type Deployment, type GitHubWorld, type Installation, type Item, type Label,
   type Permission, type Pull, type Repository, type Review, type TimelineEvent, blobSha, permissionRank, sortedByTime, treeOf,
 } from "./world.ts";
 
@@ -209,7 +209,15 @@ export function issueJson(authority: string, world: GitHubWorld, item: Item) {
 /** @throws {never} */
 export function pullJson(authority: string, world: GitHubWorld, pull: Pull) {
   const repo = pull.repository;
-  const side = (ref: string, sha: string) => ({ label: `${repo.owner.login}:${ref}`, ref, sha, user: userJson(authority, repo.owner), repo: repositoryJson(authority, repo) });
+  const baseSide = { label: `${repo.owner.login}:${pull.baseRef}`, ref: pull.baseRef, sha: pull.baseSha, user: userJson(authority, repo.owner), repo: repositoryJson(authority, repo) };
+  const headOwner = pull.headOwner ?? (pull.headRepo === undefined ? repo.owner : pull.headRepo === null ? pull.author : pull.headRepo.owner);
+  const headSide = {
+    label: `${headOwner.login}:${pull.headRef}`,
+    ref: pull.headRef,
+    sha: pull.headSha,
+    user: userJson(authority, headOwner),
+    repo: pull.headRepo === undefined ? repositoryJson(authority, repo) : pull.headRepo === null ? null : repositoryJson(authority, pull.headRepo),
+  };
   return {
     id: pull.id,
     node_id: pull.nodeId,
@@ -233,10 +241,11 @@ export function pullJson(authority: string, world: GitHubWorld, pull: Pull) {
     merged_at: pull.mergedAt,
     merge_commit_sha: pull.mergeCommit,
     merged: pull.mergedAt !== null,
-    mergeable: null,
+    mergeable: pull.mergeable,
+    ...(pull.mergeableState === undefined ? {} : { mergeable_state: pull.mergeableState }),
     merged_by: pull.mergedBy === null ? null : userJson(authority, pull.mergedBy),
-    head: side(pull.headRef, pull.headSha),
-    base: side(pull.baseRef, pull.baseSha),
+    head: headSide,
+    base: baseSide,
     author_association: association(world, repo, pull.author),
     comments: pull.comments.length,
     review_comments: pull.reviewComments.length,
@@ -380,6 +389,101 @@ export interface LineDiff {
   readonly patch: string;
 }
 
+interface DiffOp {
+  readonly kind: "=" | "-" | "+";
+  readonly oldIndex: number;
+  readonly newIndex: number;
+  readonly line: string;
+}
+
+const myersMaxDistance = 2000;
+
+function myersCore(before: ReadonlyArray<string>, after: ReadonlyArray<string>, oldOffset: number, newOffset: number): DiffOp[] {
+  const n = before.length;
+  const m = after.length;
+  const max = Math.min(n + m, myersMaxDistance);
+  const offset = max + 1;
+  const v = new Int32Array(2 * offset + 1);
+  const trace: Int32Array[] = [];
+  let found = -1;
+  for (let d = 0; d <= max; d += 1) {
+    trace.push(v.slice());
+    for (let k = -d; k <= d; k += 2) {
+      let x: number;
+      if (k === -d || (k !== d && (v[offset + k - 1] ?? 0) < (v[offset + k + 1] ?? 0))) {
+        x = v[offset + k + 1] ?? 0;
+      } else {
+        x = (v[offset + k - 1] ?? 0) + 1;
+      }
+      let y = x - k;
+      while (x < n && y < m && before[x] === after[y]) {
+        x += 1;
+        y += 1;
+      }
+      v[offset + k] = x;
+      if (x >= n && y >= m) {
+        found = d;
+        break;
+      }
+    }
+    if (found !== -1) break;
+  }
+  if (found === -1) {
+    return [
+      ...before.map((line, idx): DiffOp => ({ kind: "-", oldIndex: oldOffset + idx, newIndex: newOffset, line })),
+      ...after.map((line, idx): DiffOp => ({ kind: "+", oldIndex: oldOffset + n, newIndex: newOffset + idx, line })),
+    ];
+  }
+  const reversed: DiffOp[] = [];
+  let x = n;
+  let y = m;
+  for (let d = found; d > 0; d -= 1) {
+    const snap = trace[d] ?? v;
+    const k = x - y;
+    const prevK = k === -d || (k !== d && (snap[offset + k - 1] ?? 0) < (snap[offset + k + 1] ?? 0)) ? k + 1 : k - 1;
+    const prevX = snap[offset + prevK] ?? 0;
+    const prevY = prevX - prevK;
+    while (x > prevX && y > prevY) {
+      x -= 1;
+      y -= 1;
+      reversed.push({ kind: "=", oldIndex: oldOffset + x, newIndex: newOffset + y, line: before[x] ?? "" });
+    }
+    if (x === prevX) {
+      y -= 1;
+      reversed.push({ kind: "+", oldIndex: oldOffset + x, newIndex: newOffset + y, line: after[y] ?? "" });
+    } else {
+      x -= 1;
+      reversed.push({ kind: "-", oldIndex: oldOffset + x, newIndex: newOffset + y, line: before[x] ?? "" });
+    }
+  }
+  while (x > 0 && y > 0) {
+    x -= 1;
+    y -= 1;
+    reversed.push({ kind: "=", oldIndex: oldOffset + x, newIndex: newOffset + y, line: before[x] ?? "" });
+  }
+  reversed.reverse();
+  const normalized: DiffOp[] = [];
+  let cursor = 0;
+  while (cursor < reversed.length) {
+    const current = reversed[cursor];
+    if (current === undefined) break;
+    if (current.kind === "=") {
+      normalized.push(current);
+      cursor += 1;
+      continue;
+    }
+    const dels: DiffOp[] = [];
+    const adds: DiffOp[] = [];
+    while (cursor < reversed.length && reversed[cursor]?.kind !== "=") {
+      const op = reversed[cursor];
+      if (op !== undefined) (op.kind === "-" ? dels : adds).push(op);
+      cursor += 1;
+    }
+    normalized.push(...dels, ...adds);
+  }
+  return normalized;
+}
+
 /** @throws {never} */
 export function lineDiff(old: Uint8Array | undefined, now: Uint8Array | undefined): LineDiff | undefined {
   const before = terminatedLines(old), after = terminatedLines(now);
@@ -389,30 +493,157 @@ export function lineDiff(old: Uint8Array | undefined, now: Uint8Array | undefine
   while (prefix < shortest && before[prefix] === after[prefix]) prefix += 1;
   let suffix = 0;
   while (suffix < shortest - prefix && before[before.length - 1 - suffix] === after[after.length - 1 - suffix]) suffix += 1;
-  const start = Math.max(0, prefix - patchContext);
-  const trailing = Math.min(suffix, patchContext);
-  const removed = before.slice(prefix, before.length - suffix), added = after.slice(prefix, after.length - suffix);
-  const oldCount = prefix - start + removed.length + trailing, newCount = prefix - start + added.length + trailing;
-  const patch = [
-    `@@ -${hunkRange(start, oldCount)} +${hunkRange(start, newCount)} @@`,
-    ...patchLines(" ", before.slice(start, prefix)),
-    ...patchLines("-", removed),
-    ...patchLines("+", added),
-    ...patchLines(" ", before.slice(before.length - suffix, before.length - suffix + trailing)),
-  ].join("\n");
-  return { additions: added.length, deletions: removed.length, patch };
+  const coreBefore = before.slice(prefix, before.length - suffix);
+  const coreAfter = after.slice(prefix, after.length - suffix);
+  if (coreBefore.length === 0 && coreAfter.length === 0) return { additions: 0, deletions: 0, patch: "" };
+  const ops: DiffOp[] = [
+    ...before.slice(0, prefix).map((line, idx): DiffOp => ({ kind: "=", oldIndex: idx, newIndex: idx, line })),
+    ...myersCore(coreBefore, coreAfter, prefix, prefix),
+    ...before.slice(before.length - suffix).map((line, idx): DiffOp => ({
+      kind: "=",
+      oldIndex: before.length - suffix + idx,
+      newIndex: after.length - suffix + idx,
+      line,
+    })),
+  ];
+  const changeIndices: number[] = [];
+  let additions = 0;
+  let deletions = 0;
+  for (const [idx, op] of ops.entries()) {
+    if (op.kind === "+") {
+      additions += 1;
+      changeIndices.push(idx);
+    } else if (op.kind === "-") {
+      deletions += 1;
+      changeIndices.push(idx);
+    }
+  }
+  const ranges: Array<{ start: number; end: number }> = [];
+  for (const idx of changeIndices) {
+    const start = Math.max(0, idx - patchContext);
+    const end = Math.min(ops.length - 1, idx + patchContext);
+    const previous = ranges.at(-1);
+    if (previous !== undefined && start <= previous.end + 1) previous.end = Math.max(previous.end, end);
+    else ranges.push({ start, end });
+  }
+  const hunks = ranges.map(({ start, end }) => {
+    const slice = ops.slice(start, end + 1);
+    const first = slice[0];
+    const oldStart = first?.oldIndex ?? 0;
+    const newStart = first?.newIndex ?? 0;
+    const oldCount = slice.filter((op) => op.kind !== "+").length;
+    const newCount = slice.filter((op) => op.kind !== "-").length;
+    const lines = slice.flatMap((op) => patchLines(op.kind === "=" ? " " : op.kind, [op.line]));
+    return [`@@ -${hunkRange(oldStart, oldCount)} +${hunkRange(newStart, newCount)} @@`, ...lines].join("\n");
+  });
+  return { additions, deletions, patch: hunks.join("\n") };
 }
 
-function changes(before: ReadonlyMap<string, Uint8Array>, after: ReadonlyMap<string, Uint8Array>) {
+function lineSimilarity(a: Uint8Array, b: Uint8Array): number {
+  const left = terminatedLines(a);
+  const right = terminatedLines(b);
+  if (left === undefined || right === undefined || left.length < 3 || right.length < 3) return 0;
+  const counts = new Map<string, number>();
+  for (const line of left) counts.set(line, (counts.get(line) ?? 0) + 1);
+  let shared = 0;
+  for (const line of right) {
+    const remaining = counts.get(line) ?? 0;
+    if (remaining > 0) {
+      shared += 1;
+      counts.set(line, remaining - 1);
+    }
+  }
+  return (2 * shared) / (left.length + right.length);
+}
+
+interface DiffFileEntry {
+  readonly sha: string | null;
+  readonly filename: string;
+  readonly previous_filename?: string;
+  readonly status: "added" | "modified" | "removed" | "renamed";
+  readonly additions: number;
+  readonly deletions: number;
+  readonly changes: number;
+  readonly patch?: string;
+}
+
+function changes(before: ReadonlyMap<string, Uint8Array>, after: ReadonlyMap<string, Uint8Array>): DiffFileEntry[] {
   const paths = [...new Set([...before.keys(), ...after.keys()])].sort();
-  return paths.flatMap((path) => {
+  const addedPaths: string[] = [];
+  const removedPaths: string[] = [];
+  const result: DiffFileEntry[] = [];
+  for (const path of paths) {
     const old = before.get(path), now = after.get(path);
-    if (old !== undefined && now !== undefined && blobSha(old) === blobSha(now)) return [];
-    const diff = lineDiff(old, now);
+    if (old !== undefined && now !== undefined) {
+      if (blobSha(old) === blobSha(now)) continue;
+      const diff = lineDiff(old, now);
+      const additions = diff?.additions ?? 0, deletions = diff?.deletions ?? 0;
+      result.push({ sha: blobSha(now), filename: path, status: "modified", additions, deletions, changes: additions + deletions, ...(diff === undefined ? {} : { patch: diff.patch }) });
+    } else if (old === undefined && now !== undefined) {
+      addedPaths.push(path);
+    } else if (old !== undefined && now === undefined) {
+      removedPaths.push(path);
+    }
+  }
+  const matchedRemoved = new Set<string>();
+  const matchedAdded = new Set<string>();
+  for (const addedPath of addedPaths) {
+    const now = after.get(addedPath);
+    if (now === undefined) continue;
+    const nowSha = blobSha(now);
+    const exact = removedPaths.find((candidate) => {
+      if (matchedRemoved.has(candidate)) return false;
+      const old = before.get(candidate);
+      return old !== undefined && blobSha(old) === nowSha;
+    });
+    if (exact !== undefined) {
+      matchedRemoved.add(exact);
+      matchedAdded.add(addedPath);
+      result.push({ sha: nowSha, filename: addedPath, previous_filename: exact, status: "renamed", additions: 0, deletions: 0, changes: 0 });
+    }
+  }
+  for (const addedPath of addedPaths) {
+    if (matchedAdded.has(addedPath)) continue;
+    const now = after.get(addedPath);
+    if (now === undefined) continue;
+    let bestPath: string | undefined;
+    let bestScore = 0.6;
+    for (const candidate of removedPaths) {
+      if (matchedRemoved.has(candidate)) continue;
+      const old = before.get(candidate);
+      if (old === undefined) continue;
+      const score = lineSimilarity(old, now);
+      if (score >= bestScore) {
+        bestScore = score;
+        bestPath = candidate;
+      }
+    }
+    if (bestPath !== undefined) {
+      const old = before.get(bestPath);
+      matchedRemoved.add(bestPath);
+      matchedAdded.add(addedPath);
+      const diff = lineDiff(old, now);
+      const additions = diff?.additions ?? 0, deletions = diff?.deletions ?? 0;
+      result.push({ sha: blobSha(now), filename: addedPath, previous_filename: bestPath, status: "renamed", additions, deletions, changes: additions + deletions, ...(diff === undefined ? {} : { patch: diff.patch }) });
+    }
+  }
+  for (const addedPath of addedPaths) {
+    if (matchedAdded.has(addedPath)) continue;
+    const now = after.get(addedPath);
+    if (now === undefined) continue;
+    const diff = lineDiff(undefined, now);
     const additions = diff?.additions ?? 0, deletions = diff?.deletions ?? 0;
-    const status = old === undefined ? "added" : now === undefined ? "removed" : "modified";
-    return [{ sha: now === undefined ? null : blobSha(now), filename: path, status, additions, deletions, changes: additions + deletions, ...(diff === undefined ? {} : { patch: diff.patch }) }];
-  });
+    result.push({ sha: blobSha(now), filename: addedPath, status: "added", additions, deletions, changes: additions + deletions, ...(diff === undefined ? {} : { patch: diff.patch }) });
+  }
+  for (const removedPath of removedPaths) {
+    if (matchedRemoved.has(removedPath)) continue;
+    const old = before.get(removedPath);
+    if (old === undefined) continue;
+    const diff = lineDiff(old, undefined);
+    const additions = diff?.additions ?? 0, deletions = diff?.deletions ?? 0;
+    result.push({ sha: null, filename: removedPath, status: "removed", additions, deletions, changes: additions + deletions, ...(diff === undefined ? {} : { patch: diff.patch }) });
+  }
+  return result.sort((a, b) => a.filename.localeCompare(b.filename));
 }
 
 function commitJson(authority: string, world: GitHubWorld, repo: Repository, commit: Commit, detailed: boolean) {
@@ -639,7 +870,8 @@ function tree(ctx: Context, repo: Repository, sha: string): Response {
 const compareFileLimit = 300;
 
 function compare(ctx: Context, repo: Repository, spec: string): Response {
-  const [baseRef = "", headRef = ""] = spec.split("...");
+  const threeDot = spec.includes("...");
+  const [baseRef = "", headRef = ""] = threeDot ? spec.split("...") : spec.split("..");
   const base = resolveRef(repo, baseRef), head = resolveRef(repo, headRef);
   if (base === undefined || head === undefined) return failure(404, "Not Found");
   const fromHead = ancestors(repo, head), fromBase = ancestors(repo, base);
@@ -649,7 +881,8 @@ function compare(ctx: Context, repo: Repository, spec: string): Response {
   const commitOf = (sha: string | undefined) => (sha === undefined ? undefined : repo.commits.get(sha));
   const baseCommit = commitOf(mergeBase), baseHead = commitOf(base);
   if (baseHead === undefined) return notFound();
-  const files = changes(baseCommit?.files ?? new Map(), commitOf(head)?.files ?? new Map()).slice(0, compareFileLimit);
+  const diffFrom = threeDot ? baseCommit : baseHead;
+  const files = changes(diffFrom?.files ?? new Map(), commitOf(head)?.files ?? new Map()).slice(0, compareFileLimit);
   const commits = ahead.flatMap((sha) => commitOf(sha) ?? []).sort((a, b) => a.date.localeCompare(b.date));
   const rendered = (commit: Commit) => commitJson(ctx.authority, ctx.world, repo, commit, false);
   const comparison = (listed: unknown[], withFiles: boolean) => ({
@@ -666,6 +899,36 @@ function compare(ctx: Context, repo: Repository, spec: string): Response {
   if (!query.has("per_page") && !query.has("page")) return reply(200, comparison(commits.map(rendered), true));
   const firstPage = (Number(query.get("page") ?? 1) || 1) <= 1;
   return page(ctx, commits, rendered, (listed) => comparison(listed, firstPage));
+}
+
+function checkRunJson(authority: string, repo: Repository, run: CheckRun) {
+  return {
+    id: run.id,
+    node_id: run.nodeId,
+    name: run.name,
+    head_sha: run.headSha,
+    status: run.status,
+    conclusion: run.conclusion,
+    started_at: run.startedAt,
+    completed_at: run.completedAt,
+    details_url: run.detailsUrl,
+    url: `${authority}/repos/${fullName(repo)}/check-runs/${run.id}`,
+    html_url: `https://github.com/${fullName(repo)}/runs/${run.id}`,
+  };
+}
+
+function commitStatusJson(authority: string, repo: Repository, status: CommitStatus) {
+  return {
+    id: status.id,
+    node_id: status.nodeId,
+    state: status.state,
+    context: status.context,
+    description: status.description,
+    target_url: status.targetUrl,
+    created_at: status.createdAt,
+    updated_at: status.createdAt,
+    url: `${authority}/repos/${fullName(repo)}/statuses/${status.sha}`,
+  };
 }
 
 function created(ctx: Context): string {
@@ -701,6 +964,55 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
         (author === undefined || commit.author?.login.toLowerCase() === author) &&
         (since === null || commit.date >= since) && (until === null || commit.date <= until));
       return page(ctx, list, (commit) => commitJson(ctx.authority, ctx.world, repo, commit, false));
+    },
+  },
+  {
+    method: "GET", path: "/commits/:sha/pulls", need: read(["contents", "pull_requests"]),
+    run: (ctx, repo, { sha = "" }) => {
+      const resolved = resolveRef(repo, sha);
+      if (resolved === undefined) return notFound();
+      const pulls = [...repo.items.values()]
+        .filter((item): item is Pull => item.kind === "pull" && (item.commits.includes(resolved) || item.headSha === resolved || item.mergeCommit === resolved))
+        .sort((a, b) => a.number - b.number);
+      return page(ctx, pulls, (pull) => pullJson(ctx.authority, ctx.world, pull));
+    },
+  },
+  {
+    method: "GET", path: "/commits/:ref/check-runs", need: read(["checks", "contents"]),
+    run: (ctx, repo, { ref = "" }) => {
+      const sha = resolveRef(repo, ref);
+      if (sha === undefined) return failure(422, `No commit found for SHA: ${ref}`);
+      const checkName = ctx.url.searchParams.get("check_name");
+      const status = ctx.url.searchParams.get("status");
+      const runs = repo.checkRuns.filter((run) =>
+        run.headSha === sha && (checkName === null || run.name === checkName) && (status === null || run.status === status));
+      return page(ctx, runs, (run) => checkRunJson(ctx.authority, repo, run), (rendered) => ({ total_count: runs.length, check_runs: rendered }));
+    },
+  },
+  {
+    method: "GET", path: "/commits/:ref/status", need: read(["statuses", "contents"]),
+    run: (ctx, repo, { ref = "" }) => {
+      const sha = resolveRef(repo, ref);
+      if (sha === undefined) return notFound();
+      const latestByContext = new Map<string, CommitStatus>();
+      for (const status of repo.commitStatuses) {
+        if (status.sha === sha) latestByContext.set(status.context, status);
+      }
+      const latest = [...latestByContext.values()];
+      const combined = latest.some((entry) => entry.state === "failure" || entry.state === "error")
+        ? "failure"
+        : latest.length === 0 || latest.some((entry) => entry.state === "pending")
+          ? "pending"
+          : "success";
+      return reply(200, {
+        state: combined,
+        statuses: latest.map((entry) => commitStatusJson(ctx.authority, repo, entry)),
+        sha,
+        total_count: latest.length,
+        repository: repositoryJson(ctx.authority, repo),
+        commit_url: `${ctx.authority}/repos/${fullName(repo)}/commits/${sha}`,
+        url: `${ctx.authority}/repos/${fullName(repo)}/commits/${sha}/status`,
+      });
     },
   },
   {
@@ -753,17 +1065,147 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
       const sort = ctx.url.searchParams.get("sort") ?? "created", direction = ctx.url.searchParams.get("direction") ?? "desc";
       const key = sort === "updated" ? "updatedAt" : "createdAt";
       const pulls = [...repo.items.values()].filter((item): item is Pull => item.kind === "pull")
-        .filter((pull) => (state === "all" || pull.state === state) && (base === null || pull.baseRef === base) && (head === null || `${repo.owner.login}:${pull.headRef}` === head))
+        .filter((pull) => {
+          const headOwner = pull.headOwner ?? (pull.headRepo === undefined ? repo.owner : pull.headRepo === null ? pull.author : pull.headRepo.owner);
+          return (state === "all" || pull.state === state) && (base === null || pull.baseRef === base) &&
+            (head === null || `${headOwner.login}:${pull.headRef}` === head || `${repo.owner.login}:${pull.headRef}` === head);
+        })
         .sort((a, b) => (direction === "asc" ? 1 : -1) * (a[key].localeCompare(b[key]) || a.number - b.number));
       return page(ctx, pulls, (pull) => pullJson(ctx.authority, ctx.world, pull));
+    },
+  },
+  {
+    method: "POST", path: "/pulls", need: write("pull_requests"),
+    run: (ctx, repo) => {
+      const actor = actorOf(ctx);
+      const body = fields(ctx.body);
+      if (actor === undefined || typeof body.title !== "string" || typeof body.head !== "string" || typeof body.base !== "string") {
+        return failure(422, "Validation Failed");
+      }
+      const colon = body.head.indexOf(":");
+      const headOwnerLogin = colon === -1 ? undefined : body.head.slice(0, colon);
+      const headRef = colon === -1 ? body.head : body.head.slice(colon + 1);
+      const forkRepo = headOwnerLogin === undefined || headOwnerLogin.toLowerCase() === repo.owner.login.toLowerCase()
+        ? undefined
+        : ctx.world.findRepo(`${headOwnerLogin}/${repo.name}`) ?? ctx.world.repositories().find((candidate) => candidate.owner.login.toLowerCase() === headOwnerLogin.toLowerCase() && candidate.branches.has(headRef));
+      const sourceRepo = forkRepo ?? repo;
+      const baseSha = resolveRef(repo, body.base);
+      const headSha = resolveRef(sourceRepo, headRef) ?? resolveRef(repo, headRef);
+      const baseCommit = baseSha === undefined ? undefined : repo.commits.get(baseSha);
+      const headCommit = headSha === undefined ? undefined : (sourceRepo.commits.get(headSha) ?? repo.commits.get(headSha));
+      let files: ReadonlyArray<ChangedFile> | undefined;
+      let commits: ReadonlyArray<string> | undefined;
+      if (baseCommit !== undefined && headCommit !== undefined) {
+        if (sourceRepo !== repo) repo.commits.set(headCommit.sha, headCommit);
+        const diffFiles = changes(baseCommit.files, headCommit.files);
+        files = diffFiles.map((entry) => ({
+          path: entry.filename,
+          additions: entry.additions,
+          deletions: entry.deletions,
+          status: entry.status,
+          ...(entry.previous_filename === undefined ? {} : { previousPath: entry.previous_filename }),
+          ...(entry.patch === undefined ? {} : { patch: entry.patch }),
+        }));
+        const fromBase = ancestors(repo, baseCommit.sha);
+        const fromHead = ancestors(sourceRepo, headCommit.sha).filter((sha) => !fromBase.includes(sha));
+        commits = fromHead.length > 0 ? fromHead.reverse() : [headCommit.sha];
+      }
+      const number = ctx.world.addPull({
+        repo: fullName(repo),
+        author: actor.login,
+        title: body.title,
+        body: typeof body.body === "string" ? body.body : "",
+        baseRef: body.base,
+        headRef,
+        ...(headSha === undefined ? {} : { headSha }),
+        ...(forkRepo === undefined ? {} : { headRepo: fullName(forkRepo), headOwner: forkRepo.owner.login }),
+        ...(headOwnerLogin !== undefined && forkRepo === undefined && ctx.world.findAccount(headOwnerLogin) !== undefined ? { headOwner: headOwnerLogin } : {}),
+        ...(typeof body.draft === "boolean" ? { draft: body.draft } : {}),
+        ...(files === undefined ? {} : { files }),
+        ...(commits === undefined ? {} : { commits }),
+      });
+      return reply(201, pullJson(ctx.authority, ctx.world, ctx.world.pull(fullName(repo), number)));
     },
   },
   { method: "GET", path: "/pulls/:number", need: read("pull_requests"), run: (ctx, repo, params) => withPull(repo, params, (pull) => reply(200, pullJson(ctx.authority, ctx.world, pull))) },
   { method: "GET", path: "/pulls/:number/files", need: read("pull_requests"), run: (ctx, repo, params) => withPull(repo, params, (pull) => page(ctx, pull.files.slice(0, 3000), (file) => ({ sha: null, filename: file.path, status: file.status, additions: file.additions, deletions: file.deletions, changes: file.additions + file.deletions, ...(file.patch === undefined ? {} : { patch: file.patch }), ...(file.previousPath === undefined ? {} : { previous_filename: file.previousPath }) }))) },
   { method: "GET", path: "/pulls/:number/reviews", need: read("pull_requests"), run: (ctx, repo, params) => withPull(repo, params, (pull) => page(ctx, sortedByTime(pull.reviews.map((review) => ({ ...review, createdAt: review.submittedAt }))), (review) => reviewJson(ctx.authority, ctx.world, pull, review))) },
+  {
+    method: "POST", path: "/pulls/:number/reviews", need: write("pull_requests"),
+    run: (ctx, repo, params) => withPull(repo, params, (pull) => {
+      const actor = actorOf(ctx);
+      if (actor === undefined) return failure(401, "Requires authentication");
+      const body = fields(ctx.body);
+      const event = typeof body.event === "string" ? body.event.toUpperCase() : undefined;
+      const state = event === "APPROVE" ? "APPROVED" : event === "REQUEST_CHANGES" ? "CHANGES_REQUESTED" : event === "COMMENT" ? "COMMENTED" : "PENDING";
+      const id = ctx.world.addReview(fullName(repo), pull.number, {
+        author: actor.login,
+        state,
+        body: typeof body.body === "string" ? body.body : "",
+        ...(typeof body.commit_id === "string" ? { commitId: body.commit_id } : {}),
+      });
+      if (Array.isArray(body.comments)) {
+        for (const entry of body.comments) {
+          const item = fields(entry);
+          if (typeof item.path === "string" && typeof item.body === "string" && item.body !== "") {
+            ctx.world.addComment(fullName(repo), pull.number, {
+              author: actor.login,
+              body: item.body,
+              path: item.path,
+              line: typeof item.line === "number" ? item.line : typeof item.position === "number" ? item.position : 1,
+              reviewId: id,
+            });
+          }
+        }
+      }
+      const review = pull.reviews.find((candidate) => candidate.id === id);
+      return review === undefined ? notFound() : reply(200, reviewJson(ctx.authority, ctx.world, pull, review));
+    }),
+  },
   { method: "GET", path: "/pulls/:number/comments", need: read("pull_requests"), run: (ctx, repo, params) => withPull(repo, params, (pull) => page(ctx, sortedByTime(pull.reviewComments), (comment) => commentJson(ctx.authority, ctx.world, pull, comment))) },
-  { method: "GET", path: "/pulls/:number/commits", need: read(["contents", "pull_requests"]), run: (ctx, repo, params) => withPull(repo, params, (pull) => page(ctx, pull.commits.flatMap((sha) => repo.commits.get(sha) ?? []), (commit) => commitJson(ctx.authority, ctx.world, repo, commit, false), undefined, 250)) },
+  {
+    method: "POST", path: "/pulls/:number/comments", need: write("pull_requests"),
+    run: (ctx, repo, params) => withPull(repo, params, (pull) => {
+      const actor = actorOf(ctx);
+      const body = fields(ctx.body);
+      if (actor === undefined || typeof body.body !== "string" || body.body === "" || typeof body.path !== "string") {
+        return failure(422, "Validation Failed");
+      }
+      const id = ctx.world.addComment(fullName(repo), pull.number, {
+        author: actor.login,
+        body: body.body,
+        path: body.path,
+        line: typeof body.line === "number" ? body.line : typeof body.position === "number" ? body.position : 1,
+      });
+      const comment = pull.reviewComments.find((candidate) => candidate.id === id);
+      return comment === undefined ? notFound() : reply(201, commentJson(ctx.authority, ctx.world, pull, comment));
+    }),
+  },
+  { method: "GET", path: "/pulls/:number/commits", need: read(["contents", "pull_requests"]), run: (ctx, repo, params) => withPull(repo, params, (pull) => page(ctx, pull.commits.flatMap((sha) => repo.commits.get(sha) ?? (pull.headRepo ? pull.headRepo.commits.get(sha) : undefined) ?? []), (commit) => commitJson(ctx.authority, ctx.world, repo, commit, false), undefined, 250)) },
   { method: "GET", path: "/pulls/:number/merge", need: read("pull_requests"), run: (_ctx, repo, params) => withPull(repo, params, (pull) => (pull.mergedAt === null ? notFound() : new Response(null, { status: 204 }))) },
+  {
+    method: "PUT", path: "/pulls/:number/merge", need: write("pull_requests"),
+    run: (ctx, repo, params) => withPull(repo, params, (pull) => {
+      const actor = actorOf(ctx);
+      if (actor === undefined) return failure(401, "Requires authentication");
+      if (pull.mergedAt !== null || pull.state !== "open" || pull.draft || pull.mergeable === false) {
+        return failure(405, "Pull Request is not mergeable");
+      }
+      const body = fields(ctx.body);
+      if (typeof body.sha === "string" && body.sha !== pull.headSha) {
+        return failure(409, "Head branch was modified. Review and try the merge again.");
+      }
+      const rawMethod = body.merge_method;
+      const method = rawMethod === "squash" || rawMethod === "rebase" ? rawMethod : "merge";
+      const sha = ctx.world.mergePull(fullName(repo), pull.number, {
+        by: actor.login,
+        method,
+        ...(typeof body.commit_title === "string" ? { commitTitle: body.commit_title } : {}),
+        ...(typeof body.commit_message === "string" ? { commitMessage: body.commit_message } : {}),
+      });
+      return reply(200, { sha, merged: true, message: "Pull Request successfully merged" });
+    }),
+  },
   { method: "PATCH", path: "/pulls/:number", need: write("pull_requests"), run: (ctx, repo, params) => withPull(repo, params, (pull) => setState(ctx, pull, fields(ctx.body)) ?? reply(200, pullJson(ctx.authority, ctx.world, pull))) },
   {
     method: "GET", path: "/issues", need: read("issues"),
@@ -779,6 +1221,25 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
       return page(ctx, list, (item) => issueJson(ctx.authority, ctx.world, item));
     },
   },
+  {
+    method: "POST", path: "/issues", need: write("issues"),
+    run: (ctx, repo) => {
+      const actor = actorOf(ctx);
+      const body = fields(ctx.body);
+      if (actor === undefined || typeof body.title !== "string" || body.title === "") return failure(422, "Validation Failed");
+      const labels = Array.isArray(body.labels) ? body.labels.filter((entry): entry is string => typeof entry === "string") : undefined;
+      const assignees = Array.isArray(body.assignees) ? body.assignees.filter((entry): entry is string => typeof entry === "string") : undefined;
+      const number = ctx.world.addIssue({
+        repo: fullName(repo),
+        author: actor.login,
+        title: body.title,
+        body: typeof body.body === "string" ? body.body : "",
+        ...(labels === undefined ? {} : { labels }),
+        ...(assignees === undefined ? {} : { assignees }),
+      });
+      return reply(201, issueJson(ctx.authority, ctx.world, ctx.world.item(fullName(repo), number)));
+    },
+  },
   { method: "GET", path: "/issues/comments/:id", need: read(items), run: (ctx, repo, { id = "" }) => withComment(repo, id, (item, comment) => reply(200, commentJson(ctx.authority, ctx.world, item, comment))) },
   {
     method: "PATCH", path: "/issues/comments/:id", need: write(items),
@@ -790,6 +1251,17 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
       comment.body = body;
       comment.updatedAt = created(ctx);
       return reply(200, commentJson(ctx.authority, ctx.world, item, comment));
+    }),
+  },
+  {
+    method: "DELETE", path: "/issues/comments/:id", need: write(items),
+    run: (ctx, repo, { id = "" }) => withComment(repo, id, (item, comment) => {
+      if (ctx.credential.kind === "user" && ctx.credential.account !== comment.author && permissionRank[ctx.world.permission(repo, ctx.credential.account)] < permissionRank.maintain) return failure(403, "Must have admin rights to Repository.");
+      if (ctx.credential.kind === "installation" && comment.author !== ctx.credential.installation.app.bot) return failure(403, "Resource not accessible by integration");
+      const idx = item.comments.indexOf(comment);
+      if (idx !== -1) item.comments.splice(idx, 1);
+      ctx.world.touch(item, created(ctx));
+      return new Response(null, { status: 204 });
     }),
   },
   { method: "GET", path: "/issues/:number", need: read(items), run: (ctx, repo, params) => withItem(repo, params, (item) => reply(200, issueJson(ctx.authority, ctx.world, item))) },
@@ -827,6 +1299,22 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
     }),
   },
   { method: "GET", path: "/labels", need: read("metadata"), run: (ctx, repo) => page(ctx, [...repo.labels.values()], (label) => labelJson(ctx.authority, repo, label)) },
+  {
+    method: "POST", path: "/labels", need: write(items),
+    run: (ctx, repo) => {
+      const body = fields(ctx.body);
+      if (typeof body.name !== "string" || body.name.trim() === "") return failure(422, "Validation Failed");
+      if (repo.labels.has(body.name.toLowerCase())) {
+        return reply(422, { message: "Validation Failed", errors: [{ resource: "Label", code: "already_exists", field: "name" }], documentation_url: docs });
+      }
+      const label = ctx.world.addLabel(fullName(repo), {
+        name: body.name,
+        ...(typeof body.color === "string" ? { color: body.color.replace(/^#/u, "") } : {}),
+        ...(typeof body.description === "string" ? { description: body.description } : {}),
+      });
+      return reply(201, labelJson(ctx.authority, repo, label));
+    },
+  },
   {
     method: "GET", path: "/labels/:name", need: read("metadata"),
     run: (ctx, repo, { name = "" }) => {

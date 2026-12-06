@@ -15,7 +15,10 @@ export function signature256(secret: string, bytes: Uint8Array): string {
 
 /** @throws {never} */
 export function signedDelivery(app: App, event: string, payload: object, delivery: Delivery): Request {
-  const body = delivery.installationId === undefined ? payload : { ...payload, installation: { id: delivery.installationId, node_id: `MDIzOkludGVncmF0aW9uSW5zdGFsbGF0aW9u${delivery.installationId}` } };
+  const hasInstallation = "installation" in payload && (payload as { readonly installation?: unknown }).installation !== undefined;
+  const body = delivery.installationId === undefined || hasInstallation
+    ? payload
+    : { ...payload, installation: { id: delivery.installationId, node_id: `MDIzOkludGVncmF0aW9uSW5zdGFsbGF0aW9u${delivery.installationId}` } };
   const bytes = new TextEncoder().encode(JSON.stringify(body));
   return new Request(delivery.url ?? "https://slopbot.test/github/webhook", {
     method: "POST",
@@ -32,4 +35,14 @@ export function signedDelivery(app: App, event: string, payload: object, deliver
       "x-hub-signature-256": signature256(app.webhookSecret, bytes),
     },
   });
+}
+
+export async function emitWebhook(
+  app: App,
+  target: (request: Request) => Promise<Response> | Response,
+  event: string,
+  payload: object,
+  delivery: Delivery = {},
+): Promise<Response> {
+  return target(signedDelivery(app, event, payload, delivery));
 }
