@@ -1,5 +1,7 @@
 import { assert, layer } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { systemGit } from "@repo/platform/git"
 import { type Answer, Area, areaLayer } from "@repo/platform/testing/area"
 import { type Coverage, type Journal, type Revision, type RevisionBody, journalText } from "../src/kernels/records/canonical.ts"
 import { batchDigest, journalFile, pointKey, pointRevisionId } from "../src/kernels/records/ids.vibe"
@@ -7,6 +9,7 @@ import { projectionFiles } from "../src/publication/projections.vibe"
 import { type StageFacts, publishable } from "../src/publication/publish.vibe"
 import { publishedCheckpoint, publishedJournal } from "../src/corrections/collect/published.vibe"
 import { recoverPublished, retainedProductionJournal, verifyRetainedProduction } from "../src/recovery/published.vibe"
+import { repairRecognitions } from "../src/programs/recognitionRepair.vibe"
 import { verifyUnchangedBaseline } from "../src/corrections/reviewed/verify.vibe"
 import type { Environment } from "../gen/points__recovery.ts"
 import { type Site, absentService, areaApi, site } from "./support/u11/pages.ts"
@@ -132,7 +135,7 @@ effect function recoveredBy(fake: Site, environment: Environment, bootstrap: boo
   return { outcome: outcome === null ? "Bootstrapped" : journalText(outcome), waits }
 }
 
-layer(Layer.mergeAll(Published, webCrypto, FetchHttpClient.layer), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
+layer(Layer.mergeAll(Published, webCrypto, FetchHttpClient.layer, NodeServices.layer), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
   it.effect('Import on real migrations: a racing import or a protected change refuses the whole batch and readers see the previous history (spec/points/publication.md, "Story: Keep published history stable when imports race or fail"; spec/points/publication.md, "A publisher stages a candidate without changing what readers see"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/points/publication.md, "Refusal and interruption leave the public history untouched"; spec/points/periods.md, "A period freezes only when settlement has frozen, reserved or completed it, or an obligation exists"; spec/points/periods.md, "Direct transfers, owner allocation changes and unmapped legacy obligations also freeze their project-months")', () => effect {
     const area = try Area
     const at = (day: string) => `2026-10-${day}T00:00:00.000Z`
@@ -346,5 +349,61 @@ layer(Layer.mergeAll(Published, webCrypto, FetchHttpClient.layer), { excludeTest
       },
       indexDigest: ranked.indexDigest,
     })
+  })
+
+  it.effect('Protected repair previews the exact published recognition only (spec/points/recovery.md, "Recover an already published payout-recognition suffix")', () => effect {
+    const earlier = try served()
+    const seed = try fixture("2026-12-05T00:00:00.000Z", [], [])
+    if (earlier === undefined) try imported(seed.text)
+    const checkpoint = earlier ?? seed.journal
+    const checkpointDigest = try batchDigest(checkpoint)
+    const actor = { id: "MDQ6VXNlcjcwMjM=", login: "critic" }
+    const source = "payout:2026-11:" + actor.id
+    const paidAt = "2026-12-06T08:00:00.000Z"
+    const control = {
+      id: "first", projectId: "delta", network: "solana-mainnet", chain: "solana",
+      contributionMonth: "2026-11", assetAddress: "fixture-asset", assetDecimals: 6,
+      netBase: "980000", transactionId: "first-finalized", indexedAt: paidAt,
+    }
+    const later = { ...control, id: "second", transactionId: "second-finalized", indexedAt: "2026-12-06T09:00:00.000Z" }
+    const recordedAt = "2026-12-06T10:00:00.000Z"
+    const award: RevisionBody = {
+      previous: null,
+      recordedAt,
+      sourceDigest: "c".repeat(64),
+      sourceRule: "verified-payout-v1",
+      award: {
+        key: try pointKey({ projectId: "delta", actorId: actor.id, category: "payout-received", sourceId: source }),
+        actor, projectId: "delta", category: "payout-received", amount: 25, occurredAt: paidAt,
+        sourceId: source, sourceUrl: "https://slop.cash/cycles/delta/2026-11", workUnitId: source, provisional: false,
+      },
+    }
+    const next = { id: try pointRevisionId(award), ...award } satisfies Revision
+    const candidate = try fixture(recordedAt, checkpoint.coverage, [...checkpoint.revisions, next])
+    const projectionDigest = try batchDigest(candidate.journal)
+    const files = try pagesOf(candidate.journal)
+    const index = files["/data/points.json"] ?? ""
+    const indexDigest = try sha256Hex(index)
+    const api = areaApi(try Area)
+    const prepare = (hash: string, payments: ReadonlyArray<typeof control>) => site({
+      api,
+      files: {
+        ...files,
+        "/api/v1/operator/data-generations": JSON.stringify({
+          format: "slop-data-generation-v1", leaderboardGeneratedAt: recordedAt, profilesGeneratedAt: recordedAt,
+          files: [{ path: "/data/points.json", sha256: hash, size: new TextEncoder().encode(index).length }],
+        }),
+        "/api/v1/payments/actors/7023/vault-payments": JSON.stringify({ payments, through: payments.length, next: null, total: payments.length }),
+      },
+    })
+    const configuration = Layer.merge(systemGit, ConfigProvider.layer(ConfigProvider.fromUnknown({ PUBLIC_DATA_TOKEN: "t".repeat(32) })))
+    const run = (mirrored: Site) => Effect.provide(
+      provideService(repairRecognitions(["preview", checkpointDigest, projectionDigest]), FetchHttpClient.Fetch, mirrored.fetch),
+      configuration,
+    )
+    try run(prepare(indexDigest, [later, control]))
+    const wrongIndex = try Effect.flip(run(prepare("0".repeat(64), [control])))
+    const wrongPayout = try Effect.flip(run(prepare(indexDigest, [later])))
+    try same([wrongIndex._tag, wrongPayout._tag, fields(try published()).batch], ["RecoveryRefused", "RecognitionRepairRefused", checkpointDigest])
   })
 })

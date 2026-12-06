@@ -8,7 +8,7 @@ import { maxIndexBytes, maxPageBytes, maxRevisions, maxShardBytes, pointsRule, s
 import { assembleProjection } from "../publication/projections.vibe"
 import type { PublishedRecord } from "../../gen/points__publication.ts"
 import { type Event as TransportEvent, type ProjectionRead, Machine as TransportMachine, initial as transportInitial, machineOver as transportOver, resetWaitMs, resetsOf } from "../../gen/points__projectionTransport.effect.vibe"
-import { type CopyEvidence, type CopyState, type Environment, type Event, type PublicHistory, type Recovery, type RecoveryEvidence, type SourceCoverage, Machine, enabled, initial, machineOver, retainedCandidateMatches, retainedCopiesAgree, retainedGenerationTime } from "../../gen/points__recovery.effect.vibe"
+import { type CopyEvidence, type CopyState, type Environment, type Event, type PublicHistory, type Recovery, type RecoveryEvidence, type SourceCoverage, Machine, enabled, initial, machineOver, recognitionRepairExtends, retainedCandidateMatches, retainedCopiesAgree, retainedGenerationTime } from "../../gen/points__recovery.effect.vibe"
 
 export error RecoveryRefused { outcome: string; message: string }
 
@@ -227,7 +227,7 @@ effect function projectionParts(origin: string, read: TransportMachine.Shape, wa
   return parts
 }
 
-effect function pagesCopy(origin: string, wait: (millis: number) => void!!) {
+effect function pagesCopy(origin: string, wait: (millis: number) => void!!, indexSha256?: string) {
   const read = try transportRun()
   const generations = new Map<string, number>()
   let rollover = false
@@ -237,6 +237,7 @@ effect function pagesCopy(origin: string, wait: (millis: number) => void!!) {
     if (typeof answer === "string") return try refusedRead(read, unavailable)
     if (answer.status === 404) return absent
     if (answer.status < 200 || answer.status > 299) return try refusedRead(read, unavailable)
+    if (indexSha256 !== undefined && (try sha256Hex(answer.bytes)) !== indexSha256) return try refusedRead(read, unverified)
     const text = try textOf(answer.bytes)
     if (text === undefined) return try refusedRead(read, unverified)
     const index = try jsonOf(answer.bytes)
@@ -337,6 +338,30 @@ export effect function recoverPublished(options: RecoveryOptions) {
   if (outcome.tag === "Bootstrapped") return null
   if (outcome.tag === "Recovered") return try restored(outcome, names)
   throw new RecoveryRefused({ outcome: outcome.tag, message: refusals[outcome.tag] ?? outcome.tag })
+}
+
+// spec/points/recovery.md, "Recover an already published payout-recognition suffix"
+export effect function recognitionRepairCopies(indexSha256: string, wait: RecoveryOptions["wait"]) {
+  const origin = origins.Production
+  const checkpoint = try checkpointCopy(origin, wait)
+  const pages = try pagesCopy(origin, wait, indexSha256)
+  if (checkpoint.journal === undefined || pages.journal === undefined) {
+    throw new RecoveryRefused({ outcome: "UnverifiedCopy", message: "Payout-recognition repair requires the verified D1 checkpoint and authenticated Pages index" })
+  }
+  return { checkpoint: checkpoint.journal, pages: pages.journal }
+}
+
+export effect function requireRecognitionExtension(checkpoint: Journal, pages: Journal) {
+  const names: Names = { records: new Map(), revisions: new Map(), coverage: new Map(), instants: new Map() }
+  const evidence = {
+    requested: "Production",
+    explicitBootstrap: false,
+    checkpoint: try evidenceOf({ state: "CopyPresent", journal: checkpoint }, "Production", names),
+    pages: try evidenceOf({ state: "CopyPresent", journal: pages }, "Production", names),
+  } satisfies RecoveryEvidence
+  if (!recognitionRepairExtends(evidence)) {
+    throw new RecoveryRefused({ outcome: "DivergingHistory", message: "The Pages journal is not an exact checkpoint extension with unchanged ordered coverage" })
+  }
 }
 
 // spec/points/recovery.md, "A retained production release without a journal import carries only committed Points"
