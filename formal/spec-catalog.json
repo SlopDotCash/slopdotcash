@@ -1353,7 +1353,7 @@
     },
     {
       "path": "spec/backend/checkerOptIn.md",
-      "sha256": "f8f25a3c614783c683da4fe3a12d8af1da3748718433f9dbe7b7766657a5caf5",
+      "sha256": "dc3238e590cb7fd408049b3d35ba70d2b2dcb39da98dcea914ccb868a8187875",
       "module": "backend__checkerOptIn",
       "stories": [
         {
@@ -9573,18 +9573,18 @@
     },
     {
       "path": "spec/fees/buybackDistribution.md",
-      "sha256": "e6f2db3d2f58a639ef19b8a385f40f1dde96dc748076c65099d182c91b79b1ea",
+      "sha256": "37720c4cee4ed2f2b60e21231cd365eb2d90f80c746ad2cfa4e7c22abf9ea300",
       "module": "fees__buybackDistribution",
       "stories": [
         {
           "heading": "Story: Share the month's contributor SLOP across projects and their members",
-          "line": 35
+          "line": 34
         }
       ],
       "rules": [
         {
           "heading": "Story: Share the month's contributor SLOP across projects and their members / The month's amount is split across projects by weight, and no project receives more than the cap",
-          "line": 41,
+          "line": 40,
           "definitions": [
             "ProjectMonth",
             "capBasisPoints",
@@ -9605,7 +9605,7 @@
         },
         {
           "heading": "Story: Share the month's contributor SLOP across projects and their members / Inside a project, maintainers take a quarter when a decision counted, and contributors share the rest by accepted work",
-          "line": 106,
+          "line": 105,
           "definitions": [
             "Role",
             "Entry",
@@ -9618,7 +9618,7 @@
         },
         {
           "heading": "Story: Share the month's contributor SLOP across projects and their members / The month's distribution places every unit once or carries it to the next month",
-          "line": 145,
+          "line": 144,
           "definitions": [
             "ProjectShare",
             "Distribution",
@@ -9629,7 +9629,7 @@
         },
         {
           "heading": "Story: Share the month's contributor SLOP across projects and their members / Laws of the month's distribution",
-          "line": 175,
+          "line": 174,
           "definitions": [
             "maintainedIn",
             "reversed",
@@ -9648,7 +9648,7 @@
         },
         {
           "heading": "Story: Share the month's contributor SLOP across projects and their members / Simulation samples",
-          "line": 230,
+          "line": 229,
           "definitions": [
             "sampleOwner",
             "funded",
@@ -9669,29 +9669,29 @@
       "references": [
         {
           "target": "../settlement/monthly.md",
-          "line": 18
+          "line": 17
         },
         {
           "target": "../settlement/payoutExclusions.md",
-          "line": 19
+          "line": 18
         },
         {
           "target": "../settlement/money.md",
-          "line": 22
+          "line": 21
         },
         {
           "target": "../settlement/publicRecords.md",
-          "line": 26
+          "line": 25
         },
         {
           "target": "../settlement/allocation.md",
-          "line": 116
+          "line": 115
         }
       ]
     },
     {
       "path": "spec/fees/buybackPool.md",
-      "sha256": "77ee2e6df09241996e493d79ea18e0c1e6ce9a67a455af90f69fcd7808e4acdc",
+      "sha256": "b8bfee19734885cbfed9feee256b905209af3963e648114dc2389b91f3b9f27b",
       "module": "fees__buybackPool",
       "stories": [
         {
@@ -38749,34 +38749,34 @@
     },
     {
       "path": "spec/slopbot/humanChecks.md",
-      "sha256": "2342fb4302141bc5668697ed6abb9432977c67e6bdfb07b361712995099589b3",
+      "sha256": "5a127ccc7e70f04ec2fea4b011d3472f7b81e3e3995cc9262e7d4f3d62056e15",
       "module": "slopbot__humanChecks",
       "stories": [
         {
           "heading": "Story: Only an independent, eligible human checker claims a check",
-          "line": 26
+          "line": 28
         },
         {
           "heading": "Story: Ask for a hands-on check that only a person can do",
-          "line": 96
+          "line": 98
         },
         {
           "heading": "Story: A checker sees only the bounded, secret-free change package",
-          "line": 176
+          "line": 178
         },
         {
           "heading": "Story: Hold the check fee in escrow and release 80 to 85 percent on accepted completion",
-          "line": 204
+          "line": 206
         },
         {
           "heading": "Story: An independent arbiter resolves a disputed check once",
-          "line": 305
+          "line": 307
         }
       ],
       "rules": [
         {
           "heading": "Story: Only an independent, eligible human checker claims a check / Eligibility requires a standing verified human account, no restriction, no strike freeze and an identity distinct from the requester",
-          "line": 32,
+          "line": 34,
           "definitions": [
             "CheckerProfile",
             "maxAllowedStrikes",
@@ -38788,7 +38788,7 @@
         },
         {
           "heading": "Story: Only an independent, eligible human checker claims a check / Only a member who takes the request's kind is offered it open, and the requester sees no checker before a claim",
-          "line": 61,
+          "line": 63,
           "definitions": [
             "offeredOpen",
             "shownChecker",
@@ -38802,7 +38802,7 @@
         },
         {
           "heading": "Story: Ask for a hands-on check that only a person can do / A request fixes its kind, its written steps or question, and the named environment of a device test",
-          "line": 103,
+          "line": 105,
           "definitions": [
             "CheckRequest",
             "changeReviewRequest",
@@ -38816,7 +38816,7 @@
         },
         {
           "heading": "Story: Ask for a hands-on check that only a person can do / A hands-on check is delivered only with a bounded evidence digest beside the verdict and notes",
-          "line": 129,
+          "line": 131,
           "definitions": [
             "Evidence",
             "maxEvidenceBytes",
@@ -38830,7 +38830,7 @@
         },
         {
           "heading": "Story: Ask for a hands-on check that only a person can do / Only the checker's own signed-in browser session claims or delivers a check",
-          "line": 155,
+          "line": 157,
           "definitions": [
             "lawAgentNeverClaims",
             "lawAgentNeverDelivers",
@@ -38840,7 +38840,7 @@
         },
         {
           "heading": "Story: A checker sees only the bounded, secret-free change package / The checker view is a bounded, redacted pre-submission package with no credentials",
-          "line": 182,
+          "line": 184,
           "definitions": [
             "ReviewPackage",
             "maxPackageBytes",
@@ -38851,7 +38851,7 @@
         },
         {
           "heading": "Story: Hold the check fee in escrow and release 80 to 85 percent on accepted completion / Escrow locks the full bounded fee and splits payouts strictly within 80 to 85 percent",
-          "line": 211,
+          "line": 213,
           "definitions": [
             "CheckPhase",
             "CheckVerdict",
@@ -38893,7 +38893,7 @@
         },
         {
           "heading": "Story: An independent arbiter resolves a disputed check once / A dispute freezes escrow within the 72-hour window and is decided once by a moderator who is neither requester nor checker",
-          "line": 312,
+          "line": 314,
           "definitions": [
             "canOpenDispute",
             "openDispute",
@@ -38948,7 +38948,7 @@
       "references": [
         {
           "target": "../backend/checkerOptIn.md",
-          "line": 12
+          "line": 13
         }
       ]
     },

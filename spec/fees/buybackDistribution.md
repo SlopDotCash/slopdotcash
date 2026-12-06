@@ -3,10 +3,9 @@
 The repository owner's request of 6 December 2026 replaces burning with
 distribution: the share of acquired SLOP that the [purchase
 pool](./buybackPool.md) used to burn is shared once a month among the
-contributors and maintainers of registered projects. PRD section 6 ("SLOP
-buyback and burn", BUY-05 and its burn parameters) still describes the burn;
-it does not yet record this request, and the owner's recorded PRD update
-governs before this distribution is accepted. This library computes one
+contributors and maintainers of registered projects. PRD section 6 records
+this request ("SLOP contributor distribution", BUY-08 to BUY-14) and lists its
+open owner decisions in section 9. This library computes one
 closed UTC month's distribution. It moves nothing: a filing it produces is
 recorded and published, and transferring it, funding a distributor contract
 or posting a root is a later reviewed change that needs a deployed contract

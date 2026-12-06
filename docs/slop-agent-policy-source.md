@@ -74,20 +74,24 @@ alias only.
     to be burned and three quarters are held for the treasury. Owner decision
     of 6 December 2026: that quarter is not burned; it is the monthly
     contributor share (PRD section 6, "SLOP contributor distribution"), which
-    is computed and published but moves no SLOP. For the buyback only, the
+    is computed only: storing and publishing its filings needs its own
+    reviewed change, and it moves no SLOP. For the buyback only, the
     same keys may also sign: an exact approval and one deBridge DLN order that
     sends USDC from Base, Ethereum or Solana to the Robinhood Chain fee wallet
     as USDG; and on Robinhood Chain, fee claims on reviewed vaults and an
     exact approval and a checked swap into SLOP with output to the same
-    wallet. Under the 6 December decision they sign no burn and no
+    wallet. Under the 6 December decision they sign no new burn and no
     distribution transfer: funding a distributor or posting its claim roots
     needs a deployed contract and a new owner-approved signer power, and no
-    existing key has it. Transitional: until a reviewed release implements the
-    5 and 6 December decisions, the deployed Worker signs only what its
-    release signs, which on production is the 10 November rule including its
-    transfer of half of the acquired SLOP to the burn address
-    `0x000000000000000000000000000000000000dEaD`. A burn it finalizes stays
-    burned and is journaled. Pausing that burn sooner needs a reviewed
+    existing key has it. For a burn journaled earlier they sign only the
+    same-nonce fee replacement, with unchanged content. Transitional: the
+    deployed production Worker, released from `main`, keeps its released
+    behaviour until this change is promoted to `main`: the 10 November rule
+    including its transfer of half of the acquired SLOP to the burn address
+    `0x000000000000000000000000000000000000dEaD`. On that release the release
+    workflow sends the one-time `endBurns` transition, and the Worker decides
+    and signs no new burn. A burn signed before that may still land; it stays
+    burned and is journaled. Pausing burning sooner needs a reviewed
     configuration change and is an open owner decision (PRD section 9). Every order
     names that fee wallet as receiver, order authority and refund beneficiary,
     checked before signing. A fee the buyback cannot count keeps its earlier
@@ -569,15 +573,17 @@ shows "not converted"; USDG stays USDG and project tokens stay unchanged.
 When the SLOP buyback is active (owner decisions of 10 November and
 5 December 2026), all verified fee income is bridged or swapped into SLOP as
 PRD section 6 describes. A quarter of the SLOP acquired is the monthly
-contributor share (owner decision, 6 December 2026): projects weigh by the
-stablecoin their vault reserved or paid that month, no project takes more
-than 20% of the month's amount, a quarter of each project's part goes to its
-maintainers by outside pull requests decided and the rest by that month's
-accepted-work Points. It never changes Points or pool payments, and it is
-filed only until a distributor is approved. The other three quarters, and
-each month's rounding remainder, are treasury-held SLOP. Nothing is burned
-under that decision; the deployed Worker keeps its release's burn until a
-reviewed release ships (PRD section 6 signer table).
+contributor share (owner decision, 6 December 2026), less every burn
+committed: projects weigh by the six-decimal reference stablecoin their vault
+reserved or paid that month, no project takes more than 20% of the month's
+amount, a quarter of each project's part goes to its maintainers by outside
+pull requests decided and the rest by the project's verified closed-month
+Points; what a month cannot place carries to the next. It never changes
+Points or pool payments, and it is computed only until a distributor is
+approved. The other three quarters are treasury-held SLOP. No new burn is
+signed under that decision once this change is promoted to `main`; until
+then the deployed production Worker keeps its released burn (PRD section 6
+signer table).
 Other networks without a verified USDC route keep the fee token pending.
 Conversion never blocks or touches a contributor payment. The approved keeper and
 fee-converter EVM replacement changes only fee fields, with the same nonce and

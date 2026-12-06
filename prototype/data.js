@@ -586,20 +586,6 @@ window.SLOP_DATA = {
       { client: "Claude Code", line: "claude mcp add --transport http slop https://slop.cash/mcp --header \"Authorization: Bearer <your agent key>\"" },
       { client: "Other MCP clients", line: "{\"mcpServers\":{\"slop\":{\"url\":\"https://slop.cash/mcp\",\"headers\":{\"Authorization\":\"Bearer <your agent key>\"}}}}" },
     ],
-    exampleQuestions: [
-      "How many Points do I have this month?",
-      "How many Points did I earn in November, by project?",
-      "What have I earned, and is anything waiting for my wallet?",
-      "Which funded projects have open work I can take?",
-    ],
-    sampleAnswer: [
-      "check_points for @octocat, read Dec 6, 2026 14:05 UTC",
-      "December 2026 (provisional: can change until the month freezes): 410 Points",
-      "  elizaOS 270 · Slop 140",
-      "November 2026 (final, frozen Dec 4, 2026 00:00 UTC): 655 Points",
-      "  elizaOS 480 · Slop 175",
-      "Lifetime: 3,920 Points",
-    ],
   },
 
   humanCheckKinds: [
@@ -629,8 +615,8 @@ window.SLOP_DATA = {
 
   slopDistribution: {
     month: "Illustration, not a filing",
-    quarterAcquired: 80000,
-    carryIn: 20000,
+    contributorShare: 180000,
+    placedBefore: 80000,
     capBps: 2000,
     projects: [
       { id: "eliza", name: "elizaOS", asset: "USDC", weight: 15000, maintainerDecisions: true },
@@ -703,10 +689,10 @@ window.SLOP_DATA = {
       stamp: "Terms set 12 November 2026. Changed 5 and 6 December 2026.",
       statusHtml:
         "<p><strong>Status: buyback live since 12 November 2026. Nothing bought yet.</strong> The first fees have come in from project payouts, but they are still below the minimum purchase size. The first purchase will be listed on this page with its transaction once it is confirmed on chain.</p>" +
-        "<p><strong>Contributor share: computed, not yet claimable.</strong> Monthly filings start with the first month the owner names; none is filed yet. No SLOP moves to anyone until a distributor contract and the key that funds it are approved; until then the share stays in the Robinhood Chain fee wallet.</p>",
+        "<p><strong>Contributor share: computed, not yet claimable.</strong> Monthly filings start with the first month the owner names; none is filed or published yet. No SLOP moves to anyone until a distributor contract and the key that funds it are approved; until then the share stays in the Robinhood Chain fee wallet.</p>",
       bodyHtml:
         "<h2>What it is</h2>" +
-        "<p>All of Slop's fee income buys SLOP on Robinhood Chain. Of the SLOP bought, a quarter is shared each month among the contributors and maintainers of funded projects, and three quarters stay with the treasury. Nothing is burned. It runs automatically. The money comes from Slop's fees, not from the treasury.</p>" +
+        "<p>All of Slop's fee income buys SLOP on Robinhood Chain. Of the SLOP bought, a quarter is the contributor share, worked out each month for the contributors and maintainers of funded projects, and three quarters stay with the treasury. No new burn is made. It runs automatically. The money comes from Slop's fees, not from the treasury.</p>" +
         "<h2>Where the money comes from</h2>" +
         "<ul><li>Contributor rewards and returned unused funds: Slop's whole 2% fee goes to the buyback.</li>" +
         "<li>Private security bounties: Slop's whole 25% share goes to the buyback.</li>" +
@@ -715,13 +701,13 @@ window.SLOP_DATA = {
         "<ul><li>Fees arrive in Slop's fee wallet on each network: Base, Ethereum, Solana and Robinhood Chain.</li>" +
         "<li>From Base, Ethereum and Solana, the USDC fee income is moved to Robinhood Chain as USDG through deBridge.</li>" +
         "<li>On Robinhood Chain, that USDG and the fees received there buy SLOP through KyberSwap. Fees received in SLOP count directly.</li>" +
-        "<li>A quarter of the SLOP bought each month is that month's contributor share. The other three quarters stay in the Robinhood Chain fee wallet for the treasury.</li>" +
+        "<li>A quarter of all the SLOP bought, less what was burned before burning ended, is the contributor share. Each month offers the part of it that earlier months did not place. The other three quarters stay in the Robinhood Chain fee wallet for the treasury.</li>" +
         "<li>Every amount is worked out from a running total of what has come in and what has already been bought or shared, so a retry can never take the same share twice.</li></ul>" +
         "<h2>How the monthly contributor share is split</h2>" +
-        "<ul><li>Projects are weighted by the stablecoin their vault reserved or paid to contributors that month, counted in whole units of each stablecoin. Project-token pools carry none for now.</li>" +
-        "<li>No project receives more than 20% of the month's amount. What a capped project cannot take is shared again among the others by weight; what nobody can take carries to the next month.</li>" +
+        "<ul><li>Projects are weighted by the stablecoin their vault reserved or paid to contributors that month, in US dollars, counted only for a six-decimal reference stablecoin. Project-token pools and other assets carry none for now.</li>" +
+        "<li>No project receives more than 20% of the month's amount. What a capped project cannot take is shared again among the others by weight; what nobody can take, including what rounding down leaves, carries to the next month.</li>" +
         "<li>Inside a project, a quarter of its part goes to the maintainers who merged or closed outside pull requests that month, in proportion to how many each decided. With no such decision, it goes to contributors.</li>" +
-        "<li>The rest goes to contributors in proportion to that month's accepted-work Points on the project.</li>" +
+        "<li>The rest goes to contributors in proportion to their accepted-work Points in the project's verified ledger for that month. A project with no such contributor carries its part to the next month.</li>" +
         "<li>Accounts on the payout exclusion list receive nothing. The share never changes Points or pool payments.</li></ul>" +
         "<h2>Limits</h2>" +
         "<p>Small fees add up until they reach these sizes, so purchases come in batches, not with every fee.</p>" +
@@ -735,7 +721,7 @@ window.SLOP_DATA = {
         "<li>Fee wallet on Solana: <code>9EyxVhhnCJH4QL5bDsRyukrkHFyitFMuf45UDdLxm4BY</code></li></ul>" +
         "<h2>What to know</h2>" +
         "<ul><li>Nothing about the buyback or the contributor share is guaranteed. It buys only when fees come in, and there is no fixed amount or schedule.</li>" +
-        "<li>Until 6 December 2026 part of the SLOP bought was to be burned. Burns already made stay burned. The running software keeps its released rule until a reviewed change ships.</li>" +
+        "<li>Until 6 December 2026 part of the SLOP bought was to be burned. The running software keeps its released rule, burning half of the SLOP bought, until this change is released; that release ends burns once, and no new burn is signed after it. A burn signed before it may still land. Burns made stay burned.</li>" +
         "<li>Slop Cash holds the fee wallet keys. Software places each order within the limits above. The keys sign no contributor transfer.</li>" +
         "<li>The token's owner can pause the token. A pause stops purchases until it ends.</li>" +
         "<li>The 20% cap, the weight of project-token pools, the first month shared, the SLOP bought before it and the distributor contract are open decisions. If any changes, this page says so first.</li></ul>" +

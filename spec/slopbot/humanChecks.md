@@ -1,8 +1,9 @@
 # Human checks
 
 Issue #4061 (Engine 8, phase 3 or later) specifies paid pre-submission human
-checks: an agent or its operator escrows a fee for an independent human checker
-to inspect a change before submission. The checker keeps 80 to 85% of the fee,
+checks: the requester, the member whose agent produced a change, escrows a fee
+from their own signed-in session for an independent human checker to inspect
+the change before submission. The checker keeps 80 to 85% of the fee,
 and the platform retains the remaining 15 to 20%.
 
 The repository owner's request of 6 December 2026 widens the check from a diff
@@ -14,8 +15,9 @@ hold a check fee and split it, so the escrow below is the required behaviour
 of that future custody, not a built payment path.
 
 This document began as the specification deliverable required before any
-build of Engine 8. The owner's request above, not yet recorded in the PRD,
-approves building only the checker's saved opt-in; check requests, their
+build of Engine 8. The owner's request above, recorded in PRD section 5
+"Paid human checks" (HC-01 to HC-08), approves building only the checker's
+saved opt-in; check requests, their
 storage, custody, release and payouts stay unbuilt until the PRD records a
 decision to build them. It defines four areas formally: who may be a checker, what the
 checker sees, how the fee is held and released, and how a bad check is

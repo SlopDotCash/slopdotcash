@@ -2,8 +2,8 @@
 
 PRD section 6 BUY-01 through BUY-07 and section 11 govern purchases and
 burns. The repository owner's request of 6 December 2026 ends new burns and
-keeps the burn share for contributors; PRD section 6 (BUY-05 and its burn
-parameters) does not record that request yet. The pinned implementation is
+keeps the burn share for contributors; PRD section 6 records it (BUY-05 and
+"SLOP contributor distribution"). The pinned implementation is
 the Robinhood Chain run of `workers/fee-converter/buyback.ts` (`arrivedCredit`
 and the buyback leg; its burn leg is history that still replays) and
 migration `0121_fee_buyback.sql`. There is one pool for the whole

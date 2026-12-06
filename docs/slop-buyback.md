@@ -5,12 +5,19 @@ The original policy used half of fee income to buy SLOP on Robinhood Chain
 and burned half of what it bought. The 5 December 2026 owner decision
 (#4066) allocates all verified fee income to SLOP, burns a quarter of all
 acquired SLOP and keeps three quarters for the treasury. The 6 December 2026
-owner decision replaces that burn: the quarter is the contributor share,
-distributed each closed UTC month by project weight and Points
+owner decision replaces that burn: the quarter, less every burn committed,
+is the contributor share, computed for each closed UTC month by project
+weight and Points
 ([PRD section 6, "SLOP contributor distribution"](slop-product-requirements.md#slop-contributor-distribution)),
-and nothing is burned. The three quarters stay treasury-held SLOP. The
-distribution computes and publishes monthly filings only; no SLOP moves until
-a distributor contract and a new signer power are approved.
+and no new burn is signed. The three quarters stay treasury-held SLOP. The
+distribution computes monthly filings only; storing and publishing them is a
+later reviewed change, and no SLOP moves until a distributor contract and a
+new signer power are approved. The deployed production Worker, released from
+`main`, keeps its released behaviour (the 10 November rule, including its
+burn of half of the acquired SLOP) until this change is promoted to `main`.
+On that release the release workflow sends the one-time `endBurns`
+transition; from then the Worker decides and signs no new burn. A burn signed
+before that may still land and settles from its finalized receipt.
 [The buyback pool specification](../spec/fees/buybackPool.md) and the buyback
 distribution specification (`spec/fees/buybackDistribution.md`) define the
 current rule. Sections below that describe halves record the original design
@@ -90,11 +97,11 @@ success; prospective quotes and fork fills do not replace those checks.
 The #4066 share applies to cumulative income from the activation instant, so
 it also reaches income received before 5 December 2026 once its release
 ships; whether it should is an open owner decision (PRD section 9). Under
-the 6 December 2026 decision, a quarter of each distributed month's acquired
-SLOP is that month's contributor share and the rest is treasury-held. The
+the 6 December 2026 decision, a quarter of all acquired SLOP, less every burn
+committed, is the contributor share and the rest is treasury-held. The
 5 December rule recorded a burn of a quarter; the 10 November rule burns
-half, and the deployed production Worker keeps that rule until a reviewed
-release ships.
+half, and the deployed production Worker keeps that rule until this change is
+promoted to `main`, whose release sends `endBurns` once.
 
 Every fee reaches a network fee wallet the same way: a vault's `claimFees`
 (EVM) or `claim_fees` (Solana) for ordinary and bounty vaults, or the fee leg
@@ -180,12 +187,14 @@ has already committed:
   instant, so under #4066 income received before 5 December 2026 also counts
   in full; whether it should is an open owner decision (PRD section 9).
 - Purchase of one asset: `arrivals + fees − purchased`.
-- Contributor share of a month, from the first distributed month:
-  `floor(acquired in the month × 25%)` plus the previous month's carry. The
-  rounding remainder is treasury-held. Treasury-held: everything acquired
-  less the contributor shares and the burns already finalized. How SLOP
-  acquired before the first distributed month is treated is an open owner
-  decision (PRD section 9); until it is made it joins no month.
+- Contributor share: `floor(floor(acquired / 2) / 2) − burns committed`,
+  cumulative over everything acquired. A month's amount, from the first
+  distributed month, is that share at the month's close less everything
+  earlier filings placed, so what a month carries is offered again the next
+  month and nothing is placed twice. Treasury-held: everything acquired less
+  the quarter. Because the share is cumulative, the first filed month offers
+  every unburned quarter acquired before it; whether that stands is an open
+  owner decision (PRD section 9), and no month is filed before it is made.
 
 A retry, a restart or a repeated run therefore cannot take a share twice.
 Shares are read as shares of what the buyback acquired, not of the balance on
@@ -245,12 +254,14 @@ amount)` for exactly one purchase, the checked KyberSwap swap into SLOP with
    the fee wallet as receiver, and `transfer(0x…dEaD, amount)` on SLOP.
 
 The Worker does not cancel orders, sweep funds, or send SLOP anywhere but the
-burn address. Under the owner decision of 6 December 2026 it sends no burn
-either, and it sends no SLOP to contributors: a distribution transfer needs a
-new owner-approved signer power. Until a reviewed release implements that
-decision, the deployed Worker keeps its release's burn (on production, half
-of the acquired SLOP under the 10 November rule); pausing it sooner is an
-open owner decision.
+burn address. Under the owner decision of 6 December 2026 it sends no new
+burn either, and it sends no SLOP to contributors: a distribution transfer
+needs a new owner-approved signer power. For a burn journaled earlier it signs
+only the same-nonce fee replacement, with unchanged content. Until this change
+is promoted to `main`, the deployed production Worker keeps its released burn
+(half of the acquired SLOP under the 10 November rule); its release sends
+`endBurns` once, after which no new burn is decided or signed. Pausing burning
+sooner is an open owner decision.
 
 ## State models
 
@@ -359,7 +370,7 @@ Still open:
 3. The contributor distribution's per-project cap (20% today), the weight of
    token pools, the first distributed month, the SLOP acquired before it, the
    treatment of income received before 5 December 2026, whether to pause the
-   deployed burn before the reviewed release, the distributor contract and
+   deployed burn before the release that ends burns, the distributor contract and
    the key that funds it or posts its claim roots (PRD section 9).
 
 ## Accepted risks

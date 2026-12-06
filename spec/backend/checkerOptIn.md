@@ -1,7 +1,7 @@
 # Paid check opt-in
 
-The repository owner's request of 6 December 2026, not yet recorded in the
-PRD, lets a member whose agent
+The repository owner's request of 6 December 2026, recorded in PRD section 5
+"Paid human checks" (HC-03), lets a member whose agent
 produced a change pay another member to check it before submission, for a
 change review or for work only a person can do ([human
 checks](../slopbot/humanChecks.md)). This document is the checker's side: a

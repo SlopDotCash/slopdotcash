@@ -2255,7 +2255,7 @@
   }
 
   function computeDistribution(ex) {
-    var amount = ex.quarterAcquired + ex.carryIn;
+    var amount = ex.contributorShare - ex.placedBefore;
     var cap = Math.floor((amount * ex.capBps) / 10000);
     var rows = ex.projects.map(function (p) { return { project: p, part: 0, cappedRound: 0 }; });
     var active = rows.filter(function (r) { return r.project.weight > 0; });
@@ -2271,17 +2271,9 @@
         active = active.filter(function (r) { return r.cappedRound === 0; });
         continue;
       }
-      var placed = 0;
       active.forEach(function (r) {
         r.part = Math.floor((remaining * r.project.weight) / total);
-        r.remainder = (remaining * r.project.weight) % total;
-        placed += r.part;
       });
-      active
-        .slice()
-        .sort(function (a, b) { return b.remainder - a.remainder || (a.project.id < b.project.id ? -1 : 1); })
-        .slice(0, remaining - placed)
-        .forEach(function (r) { r.part += 1; });
       remaining = 0;
       active = [];
     }
@@ -2307,12 +2299,12 @@
       '<h2 class="section-h2">Worked example: one month\'s contributor share</h2>' +
       '<dl class="facts-grid" data-proto-id="distribution-example-facts">' +
       "<dt>Month</dt><dd>" + esc(ex.month) + "</dd>" +
-      "<dt>Quarter of SLOP acquired that month</dt><dd class=\"mono\">" + slop(ex.quarterAcquired) + "</dd>" +
-      "<dt>Carried in from the month before</dt><dd class=\"mono\">" + slop(ex.carryIn) + "</dd>" +
+      "<dt>Contributor share at the month's close</dt><dd class=\"mono\">" + slop(ex.contributorShare) + "</dd>" +
+      "<dt>Placed by earlier months</dt><dd class=\"mono\">" + slop(ex.placedBefore) + "</dd>" +
       "<dt>Month's amount</dt><dd class=\"mono\">" + slop(d.amount) + "</dd>" +
       "<dt>Cap per project (20%)</dt><dd class=\"mono\">" + slop(d.cap) + "</dd>" +
       "</dl>" +
-      '<div class="table-wrap"><table class="data-table" data-proto-id="distribution-example-table"><thead><tr><th>Project</th><th class="num-col">Weight (reserved or paid, whole stablecoin units)</th><th>Cap</th><th class="num-col">Project part</th><th class="num-col">Maintainers (25%)</th><th class="num-col">Contributors</th></tr></thead><tbody>' +
+      '<div class="table-wrap"><table class="data-table" data-proto-id="distribution-example-table"><thead><tr><th>Project</th><th class="num-col">Weight (reserved or paid, USD)</th><th>Cap</th><th class="num-col">Project part</th><th class="num-col">Maintainers (25%)</th><th class="num-col">Contributors</th></tr></thead><tbody>' +
       d.rows
         .map(function (r) {
           var p = r.project;
@@ -2337,7 +2329,7 @@
       '<td class="num-col mono"><strong>' + contribTotal.toLocaleString("en-US") + "</strong></td></tr>" +
       "</tbody></table></div>" +
       '<p class="muted-text" style="margin:0" data-proto-id="distribution-example-check">Placed ' + slop(d.placed) + " + carried to the next month " + slop(d.carryOut) + " = " + slop(d.placed + d.carryOut) + ". Maintainers " + slop(maintTotal) + " + contributors " + slop(contribTotal) + " = " + slop(maintTotal + contribTotal) + ".</p>" +
-      '<p class="muted-text" style="margin:0;font-size:12px" data-proto-id="distribution-example-note">elizaOS goes over 20% first, then Slop, then Escrow Guard; what they cannot take is shared again by weight. Escrow Guard had no outside pull request decided, so its maintainer quarter goes to contributors. Each member then receives their share of the project\'s maintainer or contributor part. This is an illustration; no month is filed yet.</p>' +
+      '<p class="muted-text" style="margin:0;font-size:12px" data-proto-id="distribution-example-note">elizaOS goes over 20% first, then Slop, then Escrow Guard; what they cannot take is shared again by weight, each part rounded down, and what is left carries to the next month. Escrow Guard had no outside pull request decided, so its maintainer quarter goes to contributors. Each member then receives their share of the project\'s maintainer or contributor part. This is an illustration; no month is filed yet.</p>' +
       "</section>"
     );
   }
@@ -2347,7 +2339,7 @@
       '<section class="card-panel" data-proto-id="payouts-slop-distribution">' +
       '<div class="row-between"><h2 class="section-h2">SLOP distribution</h2><a class="text-link" href="#buyback" data-proto-id="payouts-distribution-terms">How it is split</a></div>' +
       '<p class="muted-text" style="margin:0" data-proto-id="payouts-distribution-empty">No month filed. Filings start with the first month the owner names. Each filed month then lists your share here as computed, not yet claimable.</p>' +
-      '<p class="muted-text" style="margin:0;font-size:12px" data-proto-id="payouts-distribution-note">A quarter of the SLOP the buyback acquires each month is shared by project weight and Points. It changes no Points or pool payment. No SLOP moves until a distributor contract is approved.</p>' +
+      '<p class="muted-text" style="margin:0;font-size:12px" data-proto-id="payouts-distribution-note">The contributor share, a quarter of the SLOP the buyback acquires, is worked out each month by project weight and Points. It changes no Points or pool payment. No SLOP moves until a distributor contract is approved.</p>' +
       "</section>"
     );
   }
@@ -2395,10 +2387,6 @@
         })
         .join("") +
       "</div>" +
-      '<div data-proto-id="agent-access-questions"><span class="field-label">Ask your agent</span><ul style="margin:0.35rem 0 0;padding-left:1.1rem">' +
-      acc.exampleQuestions.map(function (q, idx) { return '<li class="muted-text" data-proto-id="agent-question-' + idx + '">' + esc(q) + "</li>"; }).join("") +
-      "</ul></div>" +
-      '<div data-proto-id="agent-access-sample"><span class="field-label">Sample check_points answer</span><pre class="code-preview">' + esc(acc.sampleAnswer.join("\n")) + "</pre></div>" +
       "</section>"
     );
   }
