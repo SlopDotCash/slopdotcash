@@ -751,7 +751,10 @@ included, can change a vault's rules once it exists; a fix ships as a new
 factory for new prizes. A vault reads two keys live from its factory, both
 held by Slop: the identity authority, which only binds wallets, and the split
 signer, which only attests splits and batches of picks. The factory's
-registrar can replace either after 7 days' notice and can freeze the factory.
+registrar can replace either, or hand its own role to a successor, after 7
+days' notice, and can freeze the factory. The registrar decides who signs
+splits and can void splits and bindings while frozen, so it is the root of
+trust for split pots and must be a multisig.
 The vault keeps `ProjectEscrow`'s binding, payment and fee functions under the
 same names (`bindDestination`, `cancelBinding`, `payableBinding`, `pay`,
 `withdrawUnused`, `claimFees`) and the same 2% fee, `EscrowMath.payoutFee`,
@@ -766,7 +769,10 @@ charged once on each award and once on each withdrawal. Its EIP-712 domain is
   keeps its token) and proposes a new identity authority or split signer,
   each in its own slot, which anyone can make effective 7 days later; the
   registrar can withdraw a pending proposal. A replacement key differs from
-  every current and pending key.
+  every current and pending key. The registrar moves in two steps:
+  `proposeRegistrar(next)` by the current registrar, which may withdraw it
+  with `cancelRegistrarTransfer()`, then `acceptRegistrar()` by the successor
+  once 7 days have passed.
 - **Freeze.** `freeze()` (registrar) stops `bindDestination`, `proposeSplit`,
   `commitSplitChunk`, `commitPicks` and `pay` in every vault at once
   (`Frozen`). Deposits, objections, binding cancellations, withdrawals,
@@ -774,19 +780,28 @@ charged once on each award and once on each withdrawal. Its EIP-712 domain is
   `voidSplit()` a pending split none of whose chunks is committed
   (`SplitVoided`), so a split a stolen signer proposed can be replaced by a
   new round after the signer is rotated; voiding does not use the sponsor's
-  objection and does not open the lock. `unfreeze()` is refused while either
-  rotation is pending. Every vault's payout deadline and backstop keep
+  objection and does not open the lock. While frozen the registrar may also
+  `voidBinding(actorId)` in a vault (`BindingVoided`): the actor's latest
+  binding, active or waiting, and the binding in force before it stop being
+  payable, the actor's awards stay committed and unpaid, and the actor binds
+  again once unfrozen, through a replacement that waits 3 days. This is how a
+  binding a stolen identity key wrote is undone; the attester compares every
+  `DestinationBound` event with its own log to find one. `unfreeze()` is
+  refused while either key rotation is pending; void every bad split and
+  binding in every vault before unfreezing, because a reviewed split or an
+  active binding is usable in the unfreeze block. Every vault's payout deadline and backstop keep
   running while frozen, so a long freeze lets a sponsor withdraw a split pot
   at its backstop and reclaim awards unpaid for a year.
 - `createPrize(prizeId, token, windowStart, windowEnd, payoutDeadline, rule,
   statedAmount)` makes the caller the vault's owner (the sponsor). The token
-  must be allowed, the window must end after it starts, the stated amount
+  must be allowed, the window must end after it starts and after now, the stated amount
   must be positive, and the payout deadline must fall 14 to 90 days after the
   window ends. Prize ids belong to their owner: `vaults(owner, prizeId)`
   finds a vault, another account using the same id gets its own vault, and
   an owner uses an id once. The rule is `Split` (divided among accepted work
   by an attested split) or `SponsorPicks` (winners named by the sponsor and
-  co-signed by the split signer).
+  co-signed by the split signer). A vault can only be created this way: its
+  constructor refuses any caller but the factory's own deployer.
 - Anyone deposits an ERC-20 amount until the window ends, with an exact
   balance check, so fee-on-transfer tokens are refused. A depositor gets no
   refund right. Tokens sent without `deposit` are not credited and cannot be
@@ -820,10 +835,17 @@ charged once on each award and once on each withdrawal. Its EIP-712 domain is
   exact binding. An actor's first binding activates at once; a binding that
   replaces an existing one activates 3 days later (`REBIND_DELAY`), and until
   then the binding in force before it (`priorBindings`) stays payable. The
-  owner can cancel a replacement that has not activated at any time, without
-  a limit: a sponsor can keep an actor on its existing binding, which still
-  pays, but if that wallet cannot receive (issuer-frozen) the award waits for
-  the 365-day reclaim. Anyone
+  owner can cancel a replacement that has not activated at any time. While
+  the binding before it is live the cancel is free: the sponsor keeps the
+  actor on that binding, which still pays, but if that wallet cannot receive
+  (issuer-frozen) the award waits for the 365-day reclaim. When no live
+  binding is behind it (the earlier one was cancelled or voided) the cancel
+  counts toward the same limit as an active cancel, 3 between payments
+  (`MAX_CANCELS_BETWEEN_PAYMENTS`, lifted while an identity authority rotation
+  is pending), so a sponsor cannot hold an award unpayable forever. With a
+  binding delay of 0 a first binding and an award are both payable at once,
+  so a stolen identity key can take an unbound winner's award before anyone
+  can freeze; only replacements wait 3 days. Anyone
   pays a committed award to its actor's payable binding once the binding
   delay has passed. An award still unpaid 365 days after its commit
   (`UNCLAIMED_AFTER`) can be returned to free funds by the owner
@@ -841,17 +863,20 @@ Robinhood Chain (chain id 4663), allowing only USDG
 It reads `PRIZE_REGISTRAR`, `PRIZE_IDENTITY_AUTHORITY`, `PRIZE_SPLIT_SIGNER`,
 `PRIZE_FEE_RECIPIENT` and the optional `PRIZE_BINDING_DELAY` (seconds, default 0, at most 14 days),
 refuses the escrow factory's fee recipient
-`0x8f77C37D8650776bFe73c9b12B15209eE15D9b86` and missing or shared keys, and
-reads every value back after deploying. It moves no tokens.
+`0x8f77C37D8650776bFe73c9b12B15209eE15D9b86`, missing or shared keys and a
+registrar address with no code (it must be a Safe already deployed on the
+chain), and reads every value back after deploying, including that no
+registrar transfer is pending. It moves no tokens.
 
 `test/PrizeVault.t.sol`, `test/PrizeBinding.t.sol`, `test/PrizeSplit.t.sol`,
-`test/PrizePicks.t.sol`, `test/PrizeLock.t.sol` and `test/PrizeFreeze.t.sol`
-cover each path and its refusals; `test/PrizeInvariant.t.sol` runs random
+`test/PrizePicks.t.sol`, `test/PrizeLock.t.sol`, `test/PrizeFreeze.t.sol` and
+`test/PrizeFinalFixes.t.sol` cover each path and its refusals; `test/PrizeInvariant.t.sol` runs random
 sponsor, depositor, authority, signer, registrar and passer-by sequences
-(freezes, replacements, chunked commits, rotations of both keys) and checks
-that the vault holds exactly what it owes, never pays while frozen, never
-pays a replacement early and never releases a split pot uncommitted before
-its backstop. `test/PrizeFactoryDeploy.t.sol` covers the deployment script
+(freezes, replacements, chunked commits, rotations of both keys, binding
+voids, registrar transfers) and checks that the vault holds exactly what it
+owes, never pays while frozen, never pays a replacement early or a voided
+binding, never releases a split pot uncommitted before its backstop, and that
+only the current registrar acts. `test/PrizeFactoryDeploy.t.sol` covers the deployment script
 and, with `BASE_RPC_URL` and `ROBINHOOD_RPC_URL` set, runs a whole prize on a
 fork of each chain with the real stablecoin (create, deposit, split, bind,
 pay, withdraw the rest, claim fees); without them those two tests are

@@ -1,16 +1,21 @@
 # EVM prize vaults
 
-This specification owns the on-chain state of `PrizeFactory` and
-`PrizeVault` in `packages/contracts/evm/src/PrizeVault.sol`: sponsor-funded
+This specification owns the on-chain state of `PrizeFactory`,
+`PrizeVault` and `PrizeVaultDeployer` in
+`packages/contracts/evm/src/PrizeVault.sol`: sponsor-funded
 prize pots over chosen repositories and a fixed window, locked by rule until
 the window closes and the awards are committed (operator decision,
-6 December 2026). Neither contract has a proxy, an initializer or an upgrade
-path, so the rules below are the vault's rules for its whole life. A vault
+6 December 2026). None of the three contracts has a proxy, an initializer or
+an upgrade path, so the rules below are the vault's rules for its whole life,
+and a vault is created only through its factory's deployer. A vault
 reads two keys live from its factory, both held by Slop: the identity
 authority, which only binds wallets, and the split signer, which only
 attests splits and batches of picks. The factory's registrar can replace
-either after seven days' notice and can freeze bindings, splits, picks and
-payments in every vault at once (security review, 7 December 2026). One
+either, or hand its own role to a successor, after seven days' notice, can
+freeze bindings, splits, picks and payments in every vault at once, and can
+void splits and bindings while frozen (security reviews, 6 December 2026). It
+decides who signs splits, so it is the root of trust for split pots and must
+be a multisig. One
 state holds the factory and the first prize vault it creates; other vaults
 appear only as the owner-scoped prize IDs they take. Addresses are
 strings, the empty string is the zero address, and `"oldFees"` stands for
@@ -29,7 +34,9 @@ service stay in [settlement](../settlement/).
 `script/DeployPrizeFactory.s.sol` takes the only allowed token from the
 chain: USDC on Base (8453), USDG on Robinhood Chain (4663), and refuses every
 other chain. The registrar, identity authority, split signer and fee
-recipient are nonzero and pairwise distinct, the fee recipient is never the escrow factory's, and
+recipient are nonzero and pairwise distinct, the registrar is a contract (the
+script refuses an address with no code, so it must be a Safe), the fee
+recipient is never the escrow factory's, and
 the binding delay is from zero through 14 days. The fee recipient and the
 binding delay are immutable and copied into every vault. The registrar may
 later allow or disallow tokens for new prizes; an existing prize keeps its
@@ -46,7 +53,8 @@ type Chunk = { index: int, entries: List[Entry], committed: bool }
 type SplitState = { round: int, chunks: List[Chunk], total: int, proposedAt: int, objected: bool, committed: bool,
   voided: bool }
 type PrizeKey = { owner: str, id: int }
-type Prize = { now: int, deployed: bool, registrar: str, identity: str, pendingIdentity: str, identityEffectiveAt: int,
+type Prize = { now: int, deployed: bool, registrar: str, pendingRegistrar: str, registrarEffectiveAt: int,
+  identity: str, pendingIdentity: str, identityEffectiveAt: int,
   splitSigner: str, pendingSplitSigner: str, splitSignerEffectiveAt: int, frozen: bool,
   feeRecipient: str, bindingDelay: int, allowedTokens: Set[str], prizeIds: List[PrizeKey], prizeId: int,
   created: bool, owner: str, token: str, windowStart: int, windowEnd: int, payoutDeadline: int, rule: AwardRule,
@@ -70,7 +78,8 @@ pure val maxCancels = 3
 pure val never = 9007199254740991
 pure val noSplit: SplitState = { round: 0, chunks: List(), total: 0, proposedAt: 0, objected: false, committed: false,
   voided: false }
-pure val initial: Prize = { now: 1, deployed: false, registrar: "", identity: "", pendingIdentity: "",
+pure val initial: Prize = { now: 1, deployed: false, registrar: "", pendingRegistrar: "", registrarEffectiveAt: 0,
+  identity: "", pendingIdentity: "",
   identityEffectiveAt: 0, splitSigner: "", pendingSplitSigner: "", splitSignerEffectiveAt: 0, frozen: false,
   feeRecipient: "", bindingDelay: 0, allowedTokens: Set(), prizeIds: List(), prizeId: 0,
   created: false, owner: "", token: "", windowStart: 0, windowEnd: 0, payoutDeadline: 0, rule: Split,
@@ -92,7 +101,8 @@ pure def alwaysFeeRecipientNew(p: Prize): bool = p.deployed implies
   (p.feeRecipient != "" and p.feeRecipient != oldFeeRecipient and p.bindingDelay >= 0
     and p.bindingDelay <= maxFactoryBindingDelay and not(p.allowedTokens.contains("")))
 pure def alwaysUndeployedEmpty(p: Prize): bool = not(p.deployed) implies
-  (not(p.created) and p.registrar == "" and p.identity == "" and p.feeRecipient == "" and p.pendingIdentity == ""
+  (not(p.created) and p.registrar == "" and p.pendingRegistrar == "" and p.identity == "" and p.feeRecipient == ""
+    and p.pendingIdentity == ""
     and p.splitSigner == "" and p.pendingSplitSigner == "" and not(p.frozen) and p.prizeIds.length() == 0)
 pure def canTick(p: Prize, timestamp: int): bool = timestamp > p.now
 pure def tick(p: Prize, timestamp: int): Prize = { ...p, now: timestamp }
@@ -112,7 +122,7 @@ pure def setAllowedToken(p: Prize, token: str, allowed: bool, by: str): Prize =
 pure def sometimesTokenDisallowed(p: Prize): bool = p.created and not(p.allowedTokens.contains(p.token))
 ```
 
-### No call changes a deployed factory's fee recipient, delay or registrar, or a vault's owner, token, window or rule
+### No call changes a deployed factory's fee recipient or delay, or a vault's owner, token, window or rule
 
 There is no upgrade, initializer or setter for these values: the vault reads
 the fee recipient and binding delay from the factory once, in its
@@ -122,20 +132,22 @@ existing prize keeps its token.
 
 ```quint
 pure def stepTermsFixed(before: Prize, after: Prize): bool =
-  (before.deployed implies (after.feeRecipient == before.feeRecipient and after.bindingDelay == before.bindingDelay
-    and after.registrar == before.registrar))
+  (before.deployed implies (after.feeRecipient == before.feeRecipient and after.bindingDelay == before.bindingDelay))
   and (before.created implies (after.owner == before.owner and after.token == before.token
     and after.windowStart == before.windowStart and after.windowEnd == before.windowEnd
     and after.payoutDeadline == before.payoutDeadline and after.rule == before.rule and after.stated == before.stated
     and after.prizeId == before.prizeId))
 ```
 
-### The registrar replaces the identity authority or the split signer only after seven days, and the four keys stay distinct
+### The registrar replaces the identity authority, the split signer or itself only after seven days, and the four keys stay distinct
 
 `proposeIdentityAuthority` and `proposeSplitSigner` each name one
 replacement that is none of the current or pending keys, the registrar or
 the fee recipient; anyone executes it once seven days have passed, and only
-the registrar withdraws it. Each key has its own pending slot. A pending
+the registrar withdraws it. `proposeRegistrar` names a successor registrar
+under the same rule; the current registrar may withdraw it, and only the
+successor accepts it, once seven days have passed, so the role never moves
+to an address that cannot act. Each key has its own pending slot. A pending
 identity rotation lifts the owner's cancel cap, so a compromised authority
 cannot pin a bad binding while it waits.
 
@@ -143,6 +155,7 @@ cannot pin a bad binding while it waits.
 pure def freshKey(p: Prize, successor: str): bool =
   successor != "" and successor != p.identity and successor != p.splitSigner and successor != p.registrar
     and successor != p.feeRecipient and successor != p.pendingIdentity and successor != p.pendingSplitSigner
+    and successor != p.pendingRegistrar
 pure def canProposeIdentityAuthority(p: Prize, successor: str, by: str): bool =
   p.deployed and by == p.registrar and freshKey(p, successor) and p.pendingIdentity == ""
 pure def proposeIdentityAuthority(p: Prize, successor: str, by: str): Prize =
@@ -163,6 +176,17 @@ pure def canExecuteSplitSignerRotation(p: Prize): bool =
   p.pendingSplitSigner != "" and p.now >= p.splitSignerEffectiveAt
 pure def executeSplitSignerRotation(p: Prize): Prize =
   { ...p, splitSigner: p.pendingSplitSigner, pendingSplitSigner: "", splitSignerEffectiveAt: 0 }
+pure def canProposeRegistrar(p: Prize, successor: str, by: str): bool =
+  p.deployed and by == p.registrar and freshKey(p, successor) and p.pendingRegistrar == ""
+pure def proposeRegistrar(p: Prize, successor: str, by: str): Prize =
+  { ...p, pendingRegistrar: successor, registrarEffectiveAt: p.now + rotationDelay }
+pure def canCancelRegistrarTransfer(p: Prize, by: str): bool =
+  p.deployed and by == p.registrar and p.pendingRegistrar != ""
+pure def cancelRegistrarTransfer(p: Prize, by: str): Prize = { ...p, pendingRegistrar: "", registrarEffectiveAt: 0 }
+pure def canAcceptRegistrar(p: Prize, by: str): bool =
+  p.pendingRegistrar != "" and by == p.pendingRegistrar and p.now >= p.registrarEffectiveAt
+pure def acceptRegistrar(p: Prize, by: str): Prize =
+  { ...p, registrar: p.pendingRegistrar, pendingRegistrar: "", registrarEffectiveAt: 0 }
 pure def alwaysKeysSeparate(p: Prize): bool = p.deployed implies
   (p.registrar != "" and p.identity != "" and p.splitSigner != "" and p.registrar != p.identity
     and p.registrar != p.splitSigner and p.registrar != p.feeRecipient and p.identity != p.splitSigner
@@ -170,7 +194,11 @@ pure def alwaysKeysSeparate(p: Prize): bool = p.deployed implies
     and p.pendingIdentity != p.registrar and p.pendingIdentity != p.feeRecipient and p.pendingIdentity != p.splitSigner
     and p.pendingSplitSigner != p.registrar and p.pendingSplitSigner != p.feeRecipient
     and p.pendingSplitSigner != p.identity
-    and (p.pendingIdentity == "" or p.pendingIdentity != p.pendingSplitSigner))
+    and (p.pendingIdentity == "" or p.pendingIdentity != p.pendingSplitSigner)
+    and p.pendingRegistrar != p.registrar and p.pendingRegistrar != p.identity and p.pendingRegistrar != p.splitSigner
+    and p.pendingRegistrar != p.feeRecipient
+    and (p.pendingRegistrar == "" or (p.pendingRegistrar != p.pendingIdentity
+      and p.pendingRegistrar != p.pendingSplitSigner)))
 pure def stepIdentityChangesOnlyAfterNotice(before: Prize, after: Prize): bool =
   after.identity != before.identity implies
     (not(before.deployed) or (before.pendingIdentity == after.identity and before.now >= before.identityEffectiveAt))
@@ -178,10 +206,15 @@ pure def stepSplitSignerChangesOnlyAfterNotice(before: Prize, after: Prize): boo
   after.splitSigner != before.splitSigner implies
     (not(before.deployed)
       or (before.pendingSplitSigner == after.splitSigner and before.now >= before.splitSignerEffectiveAt))
+pure def stepRegistrarChangesOnlyAfterNotice(before: Prize, after: Prize): bool =
+  after.registrar != before.registrar implies
+    (not(before.deployed) or (before.pendingRegistrar == after.registrar and before.now >= before.registrarEffectiveAt))
 pure def alwaysRotationNoticed(p: Prize): bool = (p.pendingIdentity != "" implies p.identityEffectiveAt > 0)
   and (p.pendingSplitSigner != "" implies p.splitSignerEffectiveAt > 0)
+  and (p.pendingRegistrar != "" implies p.registrarEffectiveAt > 0)
 pure def sometimesIdentityRotated(p: Prize): bool = p.deployed and p.identity == "nextAttester"
 pure def sometimesSplitSignerRotated(p: Prize): bool = p.deployed and p.splitSigner == "nextAttester"
+pure def sometimesRegistrarTransferred(p: Prize): bool = p.deployed and p.registrar == "nextAttester"
 ```
 
 ### The registrar freezes bindings, splits, picks and payments in every vault at once, and lifts the freeze only with no rotation pending
@@ -189,13 +222,16 @@ pure def sometimesSplitSignerRotated(p: Prize): bool = p.deployed and p.splitSig
 `freeze` stops `bindDestination`, `proposeSplit`, `commitSplitChunk`,
 `commitPicks` and `pay`; while frozen the registrar may void a pending split
 none of whose chunks is committed, so a split a stolen signer proposed can be
-replaced by a new round once the signer is rotated and the factory unfrozen
-(rule below); deposits, objections, binding cancellations,
+replaced by a new round once the signer is rotated and the factory unfrozen,
+and may void an actor's bindings, so a binding a stolen identity key wrote
+never pays (rules below); deposits, objections, binding cancellations,
 withdrawals, reclaims and fee claims still work. Every vault's payout
 deadline and backstop keep running while frozen, so a long freeze lets a
 sponsor withdraw a split pot at its backstop and reclaim awards unpaid for a
 year. `unfreeze` is refused while either key's rotation is pending, so a
-freeze is lifted only once the keys it was set for are settled.
+freeze is lifted only once the keys it was set for are settled. A split past
+its review and an active binding are usable in the block that unfreezes, so
+every bad one is voided in every vault before unfreezing.
 
 ```quint
 pure def canFreeze(p: Prize, by: str): bool = p.deployed and by == p.registrar and not(p.frozen)
@@ -210,9 +246,9 @@ pure def sometimesFrozen(p: Prize): bool = p.frozen and p.created
 
 ## Story: Create and fund a prize pot
 
-### The caller becomes the owner of a prize over an allowed token whose payout deadline falls 14 to 90 days after the window
+### The caller becomes the owner of a prize over an allowed token whose window ends in the future and whose payout deadline falls 14 to 90 days after it
 
-A prize ID belongs to the owner who created it: the factory keys vaults by
+A window that has already ended could never be funded, so it is refused. A prize ID belongs to the owner who created it: the factory keys vaults by
 owner and ID, so another account using the same ID creates its own vault
 and never blocks or takes the sponsor's, and the same owner cannot reuse an
 ID.
@@ -222,7 +258,7 @@ pure def idTaken(p: Prize, prizeId: int, by: str): bool = p.prizeIds.some(k => k
 pure def canCreatePrize(p: Prize, prizeId: int, token: str, windowStart: int, windowEnd: int, payoutDeadline: int,
   rule: AwardRule, stated: int, by: str): bool =
   p.deployed and not(p.created) and by != "" and prizeId > 0 and not(idTaken(p, prizeId, by))
-    and p.allowedTokens.contains(token) and windowEnd > windowStart and stated > 0
+    and p.allowedTokens.contains(token) and windowEnd > windowStart and windowEnd > p.now and stated > 0
     and payoutDeadline >= windowEnd + minPayoutPeriod and payoutDeadline <= windowEnd + maxPayoutPeriod
 pure def createPrize(p: Prize, prizeId: int, token: str, windowStart: int, windowEnd: int, payoutDeadline: int,
   rule: AwardRule, stated: int, by: str): Prize =
@@ -451,10 +487,14 @@ An actor's first binding activates at once. A binding that replaces an
 existing one activates three days later, and until then the binding in
 force before it stays payable, so a stolen identity key cannot redirect a
 committed award at once. The owner cancels a replacement that has not
-activated at any time, without using the cancel cap; the binding in force
-stays. The sponsor can therefore keep an actor on its existing binding as
-long as it likes: nothing is redirected, but if that wallet cannot receive
-(an issuer-frozen address) the award waits for the 365-day reclaim. A
+activated at any time. While a live binding is in force behind it, the
+cancel is free and that binding stays payable: the sponsor can keep an
+actor on its existing binding as long as it likes, nothing is redirected,
+but if that wallet cannot receive (an issuer-frozen address) the award waits
+for the 365-day reclaim. When nothing live is behind it (the earlier binding
+was cancelled or voided), the cancel counts toward the same cap as an
+active cancel, so a sponsor cannot keep an award unpayable by cancelling
+every new binding (final review, 6 December 2026). A
 cancelled replacement never activates (`never` stands for the contract's
 largest timestamp). An active binding is cancelled only by
 the owner, only after the payout deadline, only for the latest unpaid
@@ -483,17 +523,19 @@ pure def bindDestination(p: Prize, actor: int, walletSigned: bool, by: str): Pri
       prior: if (p.now < old.activatesAt) old.prior else if (old.cancelled) 0 else old.version }
   { ...p, bindings: withBinding(p.bindings, updated) }
 pure def pendingReplacement(p: Prize, b: Binding): bool = b.version > 0 and not(b.cancelled) and p.now < b.activatesAt
+pure def freeCancel(p: Prize, b: Binding): bool = pendingReplacement(p, b) and b.prior > 0
 pure def canCancelBinding(p: Prize, actor: int, by: str): bool =
   val b = bindingFor(p.bindings, actor)
   val committed = lastCommittedAt(p.awards, actor)
   p.created and by == p.owner and b.version > 0 and not(b.cancelled) and b.version != b.paidVersion
-    and (pendingReplacement(p, b) or (p.now >= p.payoutDeadline
-      and (p.now < b.activatesAt + p.bindingDelay or (committed != 0 and p.now < committed + p.bindingDelay))
+    and (freeCancel(p, b) or ((pendingReplacement(p, b) or (p.now >= p.payoutDeadline
+      and (p.now < b.activatesAt + p.bindingDelay or (committed != 0 and p.now < committed + p.bindingDelay))))
       and (p.pendingIdentity != "" or b.cancels < maxCancels)))
 pure def cancelBinding(p: Prize, actor: int, by: str): Prize =
   val b = bindingFor(p.bindings, actor)
-  { ...p, bindings: withBinding(p.bindings, if (pendingReplacement(p, b)) { ...b, cancelled: true, activatesAt: never }
-    else { ...b, cancelled: true, cancels: if (p.pendingIdentity != "") b.cancels else b.cancels + 1 }) }
+  val cancels = if (freeCancel(p, b) or p.pendingIdentity != "") b.cancels else b.cancels + 1
+  { ...p, bindings: withBinding(p.bindings, if (pendingReplacement(p, b))
+    { ...b, cancelled: true, activatesAt: never, cancels: cancels } else { ...b, cancelled: true, cancels: cancels }) }
 pure def stepNoCancelWhileLocked(before: Prize, via: str, after: Prize): bool =
   via == "cancelBinding" implies
     (before.now >= before.payoutDeadline or after.bindings.some(b => b.activatesAt == never
@@ -506,7 +548,41 @@ pure def alwaysBindingsWellFormed(p: Prize): bool = p.bindings.every(b =>
     and b.paidVersion >= 0 and b.paidVersion <= b.version and b.cancels >= 0 and b.cancels <= maxCancels
     and b.prior >= 0 and b.prior < b.version and (b.version == 1 implies b.prior == 0)
     and b.activatesAt > 0 and (b.activatesAt <= p.now + rebindDelay or (b.cancelled and b.activatesAt == never)))
+pure def stepUncoveredCancelCounts(before: Prize, via: str, after: Prize): bool =
+  via == "cancelBinding" implies after.bindings.every(b =>
+    (b.cancelled and not(bindingFor(before.bindings, b.actor).cancelled) and before.pendingIdentity == ""
+      and not(freeCancel(before, bindingFor(before.bindings, b.actor))))
+      implies b.cancels == bindingFor(before.bindings, b.actor).cancels + 1)
 pure def sometimesPendingCancelled(p: Prize): bool = p.bindings.some(b => b.activatesAt == never and b.prior > 0)
+pure def sometimesUncoveredPendingCancelCounted(p: Prize): bool =
+  p.bindings.some(b => b.activatesAt == never and b.prior == 0 and b.cancels > 1)
+```
+
+### While the factory is frozen, the registrar voids an actor's bindings so none of them pays
+
+`voidBinding` is the registrar's, only while the factory is frozen, for an
+actor with a binding that could still pay: the latest binding, active or
+waiting, is cancelled and the binding in force before it is cleared, so
+nothing is payable to the actor. The actor's awards stay committed and
+unpaid. Once unfrozen the identity authority binds the actor again; that
+binding is a replacement and waits three days, and the sponsor's cancel of it
+counts toward the cap. This undoes a binding a stolen identity key planted
+before the freeze, or a replacement it queued that would otherwise activate
+during the freeze (final review, 6 December 2026).
+
+```quint
+pure def canVoidBinding(p: Prize, actor: int, by: str): bool =
+  val b = bindingFor(p.bindings, actor)
+  p.created and p.frozen and by == p.registrar and b.version > 0 and not(b.cancelled and b.prior == 0)
+pure def voidBinding(p: Prize, actor: int, by: str): Prize =
+  val b = bindingFor(p.bindings, actor)
+  { ...p, bindings: withBinding(p.bindings, { ...b, cancelled: true, activatesAt: p.now, prior: 0 }) }
+pure def stepVoidedBindingPaysNothing(before: Prize, via: str, after: Prize): bool =
+  via == "voidBinding" implies (before.frozen and after.awards == before.awards
+    and after.bindings.every(b => b == bindingFor(before.bindings, b.actor) or payableVersion(after, b) == 0))
+pure def sometimesBindingVoided(p: Prize): bool =
+  p.frozen and p.bindings.some(b => b.cancelled and b.version > 1 and b.prior == 0 and b.activatesAt <= p.now
+    and b.cancels == 0)
 ```
 
 ### Anyone pays a matured award to its actor's payable binding
@@ -741,6 +817,26 @@ pure val eval_witness_sometimesSplitSignerRotated = (
   ("proposeSplitSigner", "nextAttester", "registrar"),
   ("tick", 1210600, "other"),
   ("executeSplitSignerRotation", "other"))
+pure val eval_witness_sometimesRegistrarTransferred = (
+  ("deployFactory", 8453, "registrar", "attester", "signer", "fees", 0, "other"),
+  ("proposeRegistrar", "nextAttester", "registrar"),
+  ("tick", 1210600, "other"),
+  ("acceptRegistrar", "nextAttester"))
+pure val eval_witness_sometimesBindingVoided = (
+  ("deployFactory", 8453, "registrar", "attester", "signer", "fees", 0, "other"),
+  ("createPrize", 1, "usdc", 1, 1000, 1210600, Split, 100, "sponsor"),
+  ("bindDestination", 1, true, "attester"),
+  ("bindDestination", 1, true, "attester"),
+  ("freeze", "registrar"),
+  ("voidBinding", 1, "registrar"))
+pure val eval_witness_sometimesUncoveredPendingCancelCounted = (
+  ("deployFactory", 8453, "registrar", "attester", "signer", "fees", 86400, "other"),
+  ("createPrize", 1, "usdc", 1, 1000, 1210600, Split, 100, "sponsor"),
+  ("tick", 1210600, "other"),
+  ("bindDestination", 1, true, "attester"),
+  ("cancelBinding", 1, "sponsor"),
+  ("bindDestination", 1, true, "attester"),
+  ("cancelBinding", 1, "sponsor"))
 pure val eval_witness_sometimesFrozen = (
   ("deployFactory", 8453, "registrar", "attester", "signer", "fees", 0, "other"),
   ("createPrize", 1, "usdc", 1, 1000, 1210600, Split, 100, "sponsor"),
