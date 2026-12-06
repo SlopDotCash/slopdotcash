@@ -1,5 +1,6 @@
 // spec/settlement/octoberImport.md, "Planning computes the packet and writes nothing"; spec/settlement/octoberImport.md, "An apply run writes only under the reviewed digest, current main and the production lock"
 import { createHash } from "node:crypto";
+import { isAddress } from "@repo/platform/chain/solanaWire";
 import { allocate } from "../kernels/allocate.ts";
 import { ordinaryFeeBase } from "../kernels/fees.ts";
 import {
@@ -20,14 +21,14 @@ const approvedRails = {
     chain: "solana",
     network: "solana-mainnet",
     assetAddress: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-    vaultPattern: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/u,
+    validVault: (value: string) => isAddress(value),
     fundedVault: undefined,
   },
   slopdotcash: {
     chain: "base",
     network: "base-mainnet",
     assetAddress: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
-    vaultPattern: /^0x[0-9a-f]{40}$/iu,
+    validVault: (value: string) => /^0x[0-9a-f]{40}$/iu.test(value),
     fundedVault: "0x6c1297c3b96a00347cb501f572cb5811c2a8ed36",
   },
 } as const;
@@ -77,7 +78,7 @@ function exactInstant(value: unknown): value is string {
   return typeof value === "string" && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
 }
 
-function registryTerms(projectId: OctoberImportProject, manifestText: string) {
+export function registryTerms(projectId: OctoberImportProject, manifestText: string) {
   const rail = approvedRails[projectId];
   const manifest = record(JSON.parse(manifestText) as unknown);
   const reward = record(manifest.reward);
@@ -92,7 +93,7 @@ function registryTerms(projectId: OctoberImportProject, manifestText: string) {
     reward.feeBasisPoints !== 200 || escrow.chain !== rail.chain ||
     escrow.feeMode !== "deduct-from-gross" || escrow.feeBasisPoints !== 200 ||
     deployment?.network !== rail.network || deployment.asset !== rail.assetAddress ||
-    typeof deployment.vault !== "string" || !rail.vaultPattern.test(deployment.vault) ||
+    typeof deployment.vault !== "string" || !rail.validVault(deployment.vault) ||
     (rail.fundedVault !== undefined && deployment.vault.toLowerCase() !== rail.fundedVault) ||
     (projectId === "slopdotcash" && escrow.effectiveCycle !== octoberPeriod) ||
     (asset !== undefined &&
@@ -114,7 +115,7 @@ function registryTerms(projectId: OctoberImportProject, manifestText: string) {
       throw new Error("Slop requires active receipts and the verified Base asset.");
     }
   }
-  return { rail, from: reward.rewardStartAt > octoberStart ? reward.rewardStartAt : octoberStart, vault: deployment.vault };
+  return { rail, from: reward.rewardStartAt > octoberStart ? reward.rewardStartAt : octoberStart, vault: deployment.vault, grossBase: approvedPool.toString() };
 }
 
 function compareActors(left: OctoberReviewedIdentity, right: OctoberReviewedIdentity): number {
