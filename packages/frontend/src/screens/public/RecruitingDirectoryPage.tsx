@@ -26,6 +26,8 @@ export function RecruitingDirectoryPage({ runtime }: { runtime: PageRuntime }) {
   const state = useOnce(runtime, cacheKey, () => loadRecruitingDirectory(hasFilter ? { language, project } : undefined));
 
   const filtered = state.status === "done" ? state.value.members.filter((member) => matchesFilter(member, language, project)) : [];
+  const selectedLanguage = state.status === "done" ? (state.value.languages.find((entry) => entry.toLowerCase() === language.toLowerCase()) ?? language) : language;
+  const selectedProject = state.status === "done" ? (state.value.projects.find((entry) => entry.toLowerCase() === project.toLowerCase()) ?? project) : project;
   const hasAnyOptedIn = state.status === "done" && (hasFilter || state.value.members.length > 0 || state.value.languages.length > 0 || state.value.projects.length > 0);
 
   return (
@@ -48,10 +50,10 @@ export function RecruitingDirectoryPage({ runtime }: { runtime: PageRuntime }) {
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="recruiting-filter-language" className="text-xs font-bold">Language</Label>
-              <Select id="recruiting-filter-language" value={language} onChange={(event) => writeQuery({ language: event.target.value })}>
+              <Select id="recruiting-filter-language" value={selectedLanguage} onChange={(event) => writeQuery({ language: event.target.value })}>
                 <option value="">All languages</option>
-                {language !== "" && !state.value.languages.some((entry) => entry.toLowerCase() === language.toLowerCase()) ? (
-                  <option value={language}>{language}</option>
+                {selectedLanguage !== "" && !state.value.languages.includes(selectedLanguage) ? (
+                  <option value={selectedLanguage}>{selectedLanguage}</option>
                 ) : null}
                 {state.value.languages.map((entry) => (
                   <option key={entry} value={entry}>{entry}</option>
@@ -60,10 +62,10 @@ export function RecruitingDirectoryPage({ runtime }: { runtime: PageRuntime }) {
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="recruiting-filter-project" className="text-xs font-bold">Project</Label>
-              <Select id="recruiting-filter-project" value={project} onChange={(event) => writeQuery({ project: event.target.value })}>
+              <Select id="recruiting-filter-project" value={selectedProject} onChange={(event) => writeQuery({ project: event.target.value })}>
                 <option value="">All projects</option>
-                {project !== "" && !state.value.projects.some((entry) => entry.toLowerCase() === project.toLowerCase()) ? (
-                  <option value={project}>{project}</option>
+                {selectedProject !== "" && !state.value.projects.includes(selectedProject) ? (
+                  <option value={selectedProject}>{selectedProject}</option>
                 ) : null}
                 {state.value.projects.map((entry) => (
                   <option key={entry} value={entry}>{entry}</option>

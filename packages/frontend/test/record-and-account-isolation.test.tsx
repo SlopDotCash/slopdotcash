@@ -535,7 +535,7 @@ describe("Recruiting opt-in, directory filtering, and Inbox presentation", () =>
       return Promise.resolve(jsonResponse(404, { error: "not_found" }));
     };
 
-    history.replaceState(null, "", "/recruiting?language=Go&project=slop");
+    history.replaceState(null, "", "/recruiting?language=go&project=SLOP");
     const runtime = makeRuntime(unknownRoute, fetcher);
     const host = document.body.appendChild(document.createElement("div"));
     const root = createRoot(host);
@@ -543,10 +543,12 @@ describe("Recruiting opt-in, directory filtering, and Inbox presentation", () =>
 
     await act(() => Promise.resolve(root.render(<RecruitingDirectoryPage runtime={runtime} />)));
     await flush();
-    expect(requestedUrls).toContain("/api/v1/recruiting/directory?language=Go&project=slop");
+    expect(requestedUrls).toContain("/api/v1/recruiting/directory?language=go&project=SLOP");
     expect(host.textContent).toContain("No opted-in contributors match the selected filters.");
-    expect(host.querySelector("#recruiting-filter-language")).not.toBeNull();
-    expect(host.querySelector("#recruiting-filter-project")).not.toBeNull();
+    const langSelect = host.querySelector<HTMLSelectElement>("#recruiting-filter-language");
+    const projSelect = host.querySelector<HTMLSelectElement>("#recruiting-filter-project");
+    expect(langSelect?.value).toBe("Go");
+    expect(projSelect?.value).toBe("slop");
 
     history.replaceState(null, "", "/recruiting");
     const noticeHost = document.body.appendChild(document.createElement("div"));
