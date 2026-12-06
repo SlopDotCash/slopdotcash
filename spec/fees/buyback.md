@@ -45,7 +45,6 @@ even while the buyback is off, and earlier income never counts.
 
 ```quint
 import money as M from "../settlement/money"
-import half as H from "../settlement/half"
 import runtime as R from "./runtime"
 type IncomeKind = ConversionOutput | UsdcClaim | DirectFee | KeptSubmissionFee | RobinhoodFee
 type IncomeKey = { kind: IncomeKind, network: R::Network, id: int }
@@ -154,7 +153,7 @@ pure def lastDecision(b: Buyback): BridgeDecision =
 pure def canDecide(b: Buyback, quote: BridgeQuote, by: R::Sender): bool =
   by == R::Worker and R::runs(b.runtime) and b.runtime.buybackMode != R::Off and b.orderPhase == NoOrder and quote.amount >= 0
     and quote.amount <= 1000000000 and quote.costBps >= 0 and quote.nativeFee >= 0
-    and M::compareAmounts(M::addAmounts(b.committed, M::smallAmount(quote.amount)), H::half(b.income).quotient) <= 0
+    and M::compareAmounts(M::addAmounts(b.committed, M::smallAmount(quote.amount)), b.income) <= 0
     and (decisionOf(b, quote).state != Quoted or b.runtime.buybackMode == R::DryRun)
 pure def decide(b: Buyback, quote: BridgeQuote, by: R::Sender): Buyback =
   val d = decisionOf(b, quote)
@@ -173,8 +172,9 @@ pure def sometimesBridgeSkipped(b: Buyback): bool = b.decisions.some(d => d.stat
 ### An EVM order first approves exactly its amount to the pinned bridge
 
 Stablecoin inputs use integer micro-units; cumulative income and committed
-share use full-width Amount limbs. The available share is half the
-cumulative income rounded down, less every commitment. The source wallet,
+share use full-width Amount limbs. Under the owner decision of 5 December
+2026, 100% of verified fee income buys SLOP: the available share is the
+cumulative income less every commitment. The source wallet,
 receiver, order authority and refund beneficiary are the same reviewed
 fee-wallet identity. Refuse an external call, affiliate fee or unknown
 reserved taker, an order below 25 USDC, above the source wallet's balance
@@ -205,7 +205,7 @@ pure def orderTermsValid(b: Buyback, request: BridgeOrder): bool =
   request.solana == (b.source == R::Solana) and request.orderId > 0 and not(b.orders.includes(request.orderId))
     and request.amount >= minimumBridge and request.amount <= 1000000000 and request.takeAmount > 0
     and request.takeAmount <= request.amount and request.balance >= 0 and request.amount <= request.balance
-    and M::compareAmounts(M::addAmounts(b.committed, M::smallAmount(request.amount)), H::half(b.income).quotient) <= 0
+    and M::compareAmounts(M::addAmounts(b.committed, M::smallAmount(request.amount)), b.income) <= 0
     and request.costBps >= 0 and request.costBps <= maximumBridgeCostBps
     and request.receiver == "fees" and request.authority == "fees" and request.beneficiary == "fees"
     and not(request.externalCall) and request.affiliateFee == 0 and request.reservedTaker == ""
@@ -333,7 +333,7 @@ the earlier one closed, failed or was refunded.
 ```quint
 pure def openSend(s: Send): bool = s.phase == Submitted or s.phase == Unknown
 pure def alwaysShareBounded(b: Buyback): bool = M::validAmount(b.income) and M::validAmount(b.committed)
-  and M::compareAmounts(b.committed, H::half(b.income).quotient) <= 0
+  and M::compareAmounts(b.committed, b.income) <= 0
 pure def alwaysWindowLimits(b: Buyback): bool = spentInWindow(b.bridgeSpends, b.clock) <= 5000000000
   and nativeToday(b.bridgeNative, b.clock) <= 100000000
 pure def alwaysJournalPastAndPositive(b: Buyback): bool = b.clock >= buybackStart

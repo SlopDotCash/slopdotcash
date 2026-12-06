@@ -12,7 +12,7 @@ import { internet } from "@repo/platform/testing/internet"
 import { type QuotesFake, asFetch, kyberNative, parsedJson, quotesFake } from "@repo/platform/testing/quotes"
 import { fromAmount } from "@repo/settlement/kernels/amounts"
 import type { Event, Pool } from "../gen/fees__buybackPool.ts"
-import { creditOf, usdg as usdgAsset } from "../gen/fees__buybackPool.effect.vibe"
+import { creditOf, treasuryHeld, usdg as usdgAsset } from "../gen/fees__buybackPool.effect.vibe"
 import type { Sender, WorkerConfig } from "../gen/fees__runtime.ts"
 import type { BookedDirectFee } from "../src/buyback/income.vibe"
 import type { PoolInstance } from "../src/buybackPool/codec.vibe"
@@ -56,7 +56,7 @@ const transferTopic = keccak256(toHex("Transfer(address,address,uint256)")).slic
 const tokenAbi = parseAbi(["function mint(address to, uint256 amount)"])
 const robinhoodLimits: NativeLimits = { perTransaction: 200_000_000_000_000n, perDay: 2_000_000_000_000_000n, additionalFeeReserve: 0n }
 const limits: BuybackLimits = {
-  startAt: start, shareBps: 5_000n, minBridgeMicro: 25_000_000n, maxBridgeCostBps: 1_000n, maxBridgeNativeFee: [], minBuyMicro: 25_000_000n,
+  startAt: start, shareBps: 10_000n, minBridgeMicro: 25_000_000n, maxBridgeCostBps: 1_000n, maxBridgeNativeFee: [], minBuyMicro: 25_000_000n,
   minBurnMicro: 5_000_000n, maxSlippageBps: 100, maxPriceImpactBps: 300, runCapMicro: 1_000_000_000n, dailyCapMicro: 5_000_000_000n, unfilledAlertSeconds: 3_600n, solanaBridgeNative: undefined,
 }
 const dryRun = { source: 1, converterMode: "Live", buybackMode: "DryRun", networks: ["Robinhood"], keys: ["Robinhood"], nativeLimits: ["Robinhood"], evmWallet: 1, solanaWallet: 2 } satisfies WorkerConfig
@@ -296,7 +296,7 @@ function purchaseQuotes(quotes: QuotesFake) {
 }
 
 layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect(`Robinhood Chain buys SLOP from the pooled arrivals and fee share within its caps and its finalized USDG balance, credits only the finalized swap output, burns exactly half of everything acquired once, returns a failed purchase's input, journals a refused purchase signature as a failed preparation, and holds a burn while SLOP is paused (spec/fees/buybackPool.md, "The pool combines proven arrivals and the Robinhood fee share"; spec/fees/buybackPool.md, "Each purchase evaluation records why it waits, in the pinned order"; spec/fees/buybackPool.md, "A purchase never spends more than the Robinhood fee wallet's finalized USDG balance"; spec/fees/buybackPool.md, "Acquired SLOP is credited only from the finalized swap receipt"; spec/fees/buybackPool.md, "Half of all acquired SLOP is burned, and a failed burn retries the same share"; spec/fees/buybackPool.md, "One run cap, one rolling cap and one burn share bound the whole pool"; spec/fees/buybackBinding.md, "Every buyback send is a row of its network's fee journal and shares its lease, nonce floor and native reservation"; spec/fees/buybackBinding.md, "A pool arrival credit is exactly a retained OrderArrived outcome of the named source leg")`, () => effect {
+  it.effect(`Robinhood Chain buys SLOP from the pooled arrivals and full fee income within its caps and its finalized USDG balance, credits only the finalized swap output, burns exactly a quarter of everything acquired once while leaving three quarters held by the treasury as SLOP, returns a failed purchase's input, journals a refused purchase signature as a failed preparation, and holds a burn while SLOP is paused (spec/fees/buybackPool.md, "The pool combines proven arrivals and the Robinhood fee share"; spec/fees/buybackPool.md, "Each purchase evaluation records why it waits, in the pinned order"; spec/fees/buybackPool.md, "A purchase never spends more than the Robinhood fee wallet's finalized USDG balance"; spec/fees/buybackPool.md, "Acquired SLOP is credited only from the finalized swap receipt"; spec/fees/buybackPool.md, "A quarter of all acquired SLOP is burned, the treasury holds the rest as SLOP, and a failed burn retries the same share"; spec/fees/buybackPool.md, "One run cap, one rolling cap and one burn share bound the whole pool"; spec/fees/buybackBinding.md, "Every buyback send is a row of its network's fee journal and shares its lease, nonce floor and native reservation"; spec/fees/buybackBinding.md, "A pool arrival credit is exactly a retained OrderArrived outcome of the named source leg")`, () => effect {
     const { db, robinhood } = try Fixture
     const world = try opened(generation)
     try step(world, { type: "setReleaseVariable", variable: true }, "Owner")
@@ -346,7 +346,8 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const sends = try Effect.provide(rows(SendCheck, sql`SELECT kind, state, mode, reason, amount_in FROM fee_conversions WHERE network = 'robinhood' AND substr(run_id, 1, ${world.instance.scope.length}) = ${world.instance.scope} ORDER BY rowid`), d1(db))
     const approvalTx = (try Effect.provide(rows(TxCheck, sql`SELECT tx_id FROM fee_conversions WHERE network = 'robinhood' AND kind = 'approval' AND substr(run_id, 1, ${world.instance.scope.length}) = ${world.instance.scope} ORDER BY rowid LIMIT 1`), d1(db)))[0]?.tx_id ?? ""
     const approval = (try promise(() => robinhood.rpc("eth_getTransactionByHash", [approvalTx]))) as { readonly input: Hex }
-    const half = 272_500_000_000_000_000_000n
+    const burnedQuarter = 148_750_000_000_000_000_000n
+    const treasuryRemainder = 446_250_000_000_000_000_000n
 
     try same({
       forged,
@@ -356,41 +357,41 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       exact: decodedApproval(approval.input),
       purchasing: [recorded(purchasing), purchasing.state.purchase.phase, purchasing.state.purchase.amount, purchasing.state.runSpent, creditOf(purchasing.state, usdgAsset).credit],
       burning: [recorded(burning), whole(burning.state.purchased), whole(burning.state.burnQuantity), burning.state.burn.phase],
-      burned: [recorded(burned), whole(burned.state.burned), burned.state.burn.phase],
+      burned: [recorded(burned), whole(burned.state.burned), whole(treasuryHeld(burned.state)), burned.state.burn.phase],
       afterBurn: [afterBurn.wallet.toString(), afterBurn.dead.toString()],
       reapproving: [recorded(reapproving), creditOf(reapproving.state, usdgAsset).credit],
       failing: [recorded(failing), creditOf(failing.state, usdgAsset).credit],
       failed: [recorded(failed), failed.state.purchase.phase, creditOf(failed.state, usdgAsset).credit, failed.state.purchaseSpends.map((spend) => [spend.amount, spend.released])],
       paused: paused.map((run) => [recorded(run), run.state.decisions.filter((decision) => decision.leg === "BurnLeg").map((decision) => [decision.state, decision.reason])]),
       resumed: [recorded(resumed), whole(resumed.state.burnQuantity)],
-      settled: [recorded(settled), whole(settled.state.burned), whole(settled.state.burnCommitted), settled.state.burn.phase],
+      settled: [recorded(settled), whole(settled.state.burned), whole(settled.state.burnCommitted), whole(treasuryHeld(settled.state)), settled.state.burn.phase],
       reloadedEqual: JSON.stringify(reloaded) === JSON.stringify(settled.state),
       sends: sends.map((row) => [row.kind, row.state, row.mode, row.reason?.startsWith("prepare: ") === true ? "prepare: " : row.reason, row.amount_in]),
     }, {
       forged: "PoolRefused",
-      loaded: { credit: 545_000_000, arrivals: 1, rhIncome: "100000000", rhCommitted: "50000000" },
+      loaded: { credit: 595_000_000, arrivals: 1, rhIncome: "100000000", rhCommitted: "100000000" },
       dry: [["beginRun", "decidePurchase"], ["beginRun", "decidePurchase"]],
-      approving: [["beginRun", "approvePurchase"], 545_000_000],
-      exact: { spender: router, amount: 545_000_000n },
-      purchasing: [["beginRun", "settleApproval", "purchase"], "Submitted", 545_000_000, 545_000_000, 0],
-      burning: [["beginRun", "settlePurchase", "burn"], (545_000_000n * usdgUnits).toString(), half.toString(), "Submitted"],
-      burned: [["beginRun", "settleBurn"], half.toString(), "Finalized"],
-      afterBurn: [half.toString(), half.toString()],
+      approving: [["beginRun", "approvePurchase"], 595_000_000],
+      exact: { spender: router, amount: 595_000_000n },
+      purchasing: [["beginRun", "settleApproval", "purchase"], "Submitted", 595_000_000, 595_000_000, 0],
+      burning: [["beginRun", "settlePurchase", "burn"], (595_000_000n * usdgUnits).toString(), burnedQuarter.toString(), "Submitted"],
+      burned: [["beginRun", "settleBurn"], burnedQuarter.toString(), treasuryRemainder.toString(), "Finalized"],
+      afterBurn: [treasuryRemainder.toString(), burnedQuarter.toString()],
       reapproving: [["beginRun", "approvePurchase"], 300_000_000],
       failing: [["beginRun", "settleApproval", "purchase"], 0],
-      failed: [["beginRun", "settlePurchase", "failPreparation"], "Failed", 300_000_000, [[545_000_000, false], [300_000_000, true]]],
+      failed: [["beginRun", "settlePurchase", "failPreparation"], "Failed", 300_000_000, [[595_000_000, false], [300_000_000, true]]],
       paused: [
         [["beginRun", "decideBurn"], [["Pending", "TokenPaused"]]],
         [["beginRun", "decideBurn"], [["Pending", "TokenPaused"]]],
       ],
       resumed: [["beginRun", "failPreparation", "burn"], (25n * 10n ** 18n).toString()],
-      settled: [["beginRun", "settleBurn", "failPreparation"], (half + 25n * 10n ** 18n).toString(), (half + 25n * 10n ** 18n).toString(), "Finalized"],
+      settled: [["beginRun", "settleBurn", "failPreparation"], (burnedQuarter + 25n * 10n ** 18n).toString(), (burnedQuarter + 25n * 10n ** 18n).toString(), (treasuryRemainder + 75n * 10n ** 18n).toString(), "Finalized"],
       reloadedEqual: true,
       sends: [
-        ["buyback", "quoted", "dry_run", null, "545000000"],
-        ["approval", "finalized", "live", null, "545000000"],
-        ["buyback", "finalized", "live", null, "545000000"],
-        ["burn", "finalized", "live", null, half.toString()],
+        ["buyback", "quoted", "dry_run", null, "595000000"],
+        ["approval", "finalized", "live", null, "595000000"],
+        ["buyback", "finalized", "live", null, "595000000"],
+        ["burn", "finalized", "live", null, burnedQuarter.toString()],
         ["approval", "finalized", "live", null, "300000000"],
         ["buyback", "failed", "live", "swap transaction reverted", "300000000"],
         ["buyback", "failed", "live", "prepare: ", "300000000"],
@@ -419,7 +420,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       slopIncome: fromAmount(state.localSlopIncome),
     }, {
       fees: [["KeptSubmissionFee", "robinhood-mainnet:801", 3_000_000n, 1]],
-      reserved: [{ asset: 1, amount: 1_500_000 }],
+      reserved: [{ asset: 1, amount: 3_000_000 }],
       slopFees: [],
       usdgIncome: 3_000_000n,
       slopIncome: 0n,
@@ -504,23 +505,23 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       signed: signed.map((row) => [row.kind, row.token.toLowerCase(), row.state, row.amount_in, row.quote_value_micro]),
     }, {
       assets: [robinhoodUsdg, other, unvalued],
-      credits: [0, 220_000_000, 100_000_000],
+      credits: [0, 440_000_000, 200_000_000],
       waiting: ["beginRun", "decidePurchase", "decidePurchase"],
-      waitingCalls: { valued: ["20000000"], routed: [], unvalued: [] },
+      waitingCalls: { valued: ["40000000"], routed: [], unvalued: [] },
       quoting: ["beginRun", "decidePurchase", "decidePurchase"],
-      quotingCalls: { valued: ["20000000", "220000000"], routed: ["220000000"], unvalued: [] },
+      quotingCalls: { valued: ["40000000", "440000000"], routed: ["440000000"], unvalued: [] },
       decisions: [
-        [other, "pending", "below the minimum purchase value", "20000000", 10_000_000],
-        [unvalued, "no_route", true, "100000000", 0],
-        [other, "quoted", null, "220000000", 110_000_000],
-        [unvalued, "no_route", true, "100000000", 0],
+        [other, "pending", "below the minimum purchase value", "40000000", 20_000_000],
+        [unvalued, "no_route", true, "200000000", 0],
+        [other, "quoted", null, "440000000", 220_000_000],
+        [unvalued, "no_route", true, "200000000", 0],
       ],
       approving: ["beginRun", "approvePurchase", "decidePurchase"],
-      purchasing: [["beginRun", "settleApproval", "purchase"], 2, "Submitted", 220_000_000, 110_000_000, 0],
-      reloaded: [2, "Submitted", 220_000_000, 110_000_000, 0, [110_000_000]],
+      purchasing: [["beginRun", "settleApproval", "purchase"], 2, "Submitted", 440_000_000, 220_000_000, 0],
+      reloaded: [2, "Submitted", 440_000_000, 220_000_000, 0, [220_000_000]],
       signed: [
-        ["approval", other, "finalized", "220000000", 110_000_000],
-        ["buyback", other, "submitted", "220000000", 110_000_000],
+        ["approval", other, "finalized", "440000000", 220_000_000],
+        ["buyback", other, "submitted", "440000000", 220_000_000],
       ],
     })
   })

@@ -8531,7 +8531,7 @@
     },
     {
       "path": "spec/fees/buyback.md",
-      "sha256": "6b115bb9ab55287a088308ec964959efe1aab2dba3b17c1d7260cfad32a27cdf",
+      "sha256": "c3fdfdbfb42d738e6120272f10398f94961163ca648613c06b20b5a56491b89d",
       "module": "fees__buyback",
       "stories": [
         {
@@ -8540,7 +8540,7 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time",
-          "line": 171
+          "line": 170
         },
         {
           "heading": "Story: Continue without counting income, shares or orders twice",
@@ -8584,7 +8584,7 @@
         },
         {
           "heading": "Story: Commit each share of fee income once / The Worker configuration is a published component",
-          "line": 95,
+          "line": 94,
           "definitions": [
             "canPublishWorker",
             "publishWorker",
@@ -8598,7 +8598,7 @@
         },
         {
           "heading": "Story: Commit each share of fee income once / Each evaluation that signs nothing records one outcome, once",
-          "line": 110,
+          "line": 109,
           "definitions": [
             "BridgeRoute",
             "BridgeQuote",
@@ -8619,7 +8619,7 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time / An EVM order first approves exactly its amount to the pinned bridge",
-          "line": 173,
+          "line": 172,
           "definitions": [
             "BridgeOrder",
             "unreleased",
@@ -8732,7 +8732,6 @@
       ],
       "imports": [
         "settlement__money",
-        "settlement__half",
         "fees__runtime"
       ],
       "references": [
@@ -8750,7 +8749,7 @@
         },
         {
           "target": "./conversion.md",
-          "line": 130
+          "line": 129
         }
       ]
     },
@@ -8827,7 +8826,7 @@
     },
     {
       "path": "spec/fees/buybackPool.md",
-      "sha256": "dd3ff8e5f130a49fba3110cb1177748c5d0976f7fd4017127292922b426a09f1",
+      "sha256": "b096c6b0ebb0110b418e08874605dcd6df383d3ad164d9a26536e20072c9520e",
       "module": "fees__buybackPool",
       "stories": [
         {
@@ -8839,12 +8838,12 @@
           "line": 125
         },
         {
-          "heading": "Story: Burn half of everything acquired, once",
+          "heading": "Story: Burn a quarter of everything acquired, once",
           "line": 258
         },
         {
           "heading": "Story: Keep the pool's totals within their shares",
-          "line": 313
+          "line": 319
         }
       ],
       "rules": [
@@ -8949,12 +8948,14 @@
           ]
         },
         {
-          "heading": "Story: Burn half of everything acquired, once / Half of all acquired SLOP is burned, and a failed burn retries the same share",
+          "heading": "Story: Burn a quarter of everything acquired, once / A quarter of all acquired SLOP is burned, the treasury holds the rest as SLOP, and a failed burn retries the same share",
           "line": 260,
           "definitions": [
             "BurnRequest",
             "canReceiveSlopFee",
             "receiveSlopFee",
+            "quarter",
+            "treasuryHeld",
             "burnDue",
             "burnDecision",
             "canDecideBurn",
@@ -8970,7 +8971,7 @@
         },
         {
           "heading": "Story: Keep the pool's totals within their shares / One run cap, one rolling cap and one burn share bound the whole pool",
-          "line": 315,
+          "line": 321,
           "definitions": [
             "alwaysPoolBounded",
             "alwaysBurnBounded",
@@ -8982,7 +8983,7 @@
         },
         {
           "heading": "Story: Keep the pool's totals within their shares / Simulation samples exercise matching, refused and failed evidence",
-          "line": 345,
+          "line": 356,
           "definitions": [
             "nowValues",
             "arrivalValues",
@@ -14098,7 +14099,7 @@
     },
     {
       "path": "spec/frontend/recordPages.md",
-      "sha256": "da7788939e98ba4547600c0296ddf8c4bdef2eef654e64d654f7bb85b948b0b0",
+      "sha256": "ac669d44a5fdf3fd787ab3bb0f9b030da5d8f0d7c69ff9999a5ca399d8100401",
       "module": "frontend__recordPages",
       "stories": [
         {
@@ -14110,8 +14111,12 @@
           "line": 77
         },
         {
-          "heading": "Story: See what members earned each month",
+          "heading": "Story: Read how every archived month ended, or what it still awaits",
           "line": 188
+        },
+        {
+          "heading": "Story: See what members earned each month",
+          "line": 244
         }
       ],
       "rules": [
@@ -14184,8 +14189,22 @@
           ]
         },
         {
+          "heading": "Story: Read how every archived month ended, or what it still awaits / An archived pool that was never approved awaits the owner's close-out unless it committed nothing",
+          "line": 194,
+          "definitions": [
+            "ArchivedCap",
+            "ArchivedPool",
+            "ArchivedState",
+            "archivedState",
+            "lawAnEndedReviewNeverWaits",
+            "lawOnlyAnUnapprovedUnpaidPoolAwaitsTheOwner",
+            "lawNothingOwedOnlyWhenTheCapIsKnownZero",
+            "archivedValues"
+          ]
+        },
+        {
           "heading": "Story: See what members earned each month / A month's totals are the sums of its published receipts, per asset, and its people paid count each recipient once",
-          "line": 199,
+          "line": 255,
           "definitions": [
             "BoardRecipient",
             "BoardReceipt",
@@ -14199,7 +14218,7 @@
         },
         {
           "heading": "Story: See what members earned each month / A member's row shows their name only when they chose to be named, and every other row is unnamed and still counted",
-          "line": 216,
+          "line": 272,
           "definitions": [
             "BoardMember",
             "memberLogin",
@@ -14213,7 +14232,7 @@
         },
         {
           "heading": "Story: See what members earned each month / Each month lists every member and every project with what they were paid",
-          "line": 238,
+          "line": 294,
           "definitions": [
             "BoardProject",
             "BoardMonth",
@@ -14248,6 +14267,10 @@
         {
           "target": "../backend/projects.md",
           "line": 176
+        },
+        {
+          "target": "../settlement/monthly.md",
+          "line": 200
         }
       ]
     },
@@ -14979,7 +15002,7 @@
     },
     {
       "path": "spec/frontend/views.md",
-      "sha256": "ba25292c01eecf6b85b28fad3f921d9742686a3134a26f6b9cf874b8d31c8d50",
+      "sha256": "ebd68b98509fafff124defb5e65f97d610bc1e3c7279e2aa3d423a5d408f296e",
       "module": "frontend__views",
       "stories": [
         {
@@ -14988,11 +15011,11 @@
         },
         {
           "heading": "Story: Read a contributor's profile",
-          "line": 245
+          "line": 298
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores",
-          "line": 320
+          "line": 373
         }
       ],
       "rules": [
@@ -15074,8 +15097,24 @@
           ]
         },
         {
-          "heading": "Story: Read a project's rewards and activity at a glance / Cycle archive filters keep only selections that a published cycle supports",
+          "heading": "Story: Read a project's rewards and activity at a glance / A cycle page publishes the month's pay day, and reads late only when a published record shows the month unsettled after it",
           "line": 203,
+          "definitions": [
+            "PaymentStage",
+            "PaymentSettlement",
+            "PaymentInput",
+            "payDayApplies",
+            "paymentStage",
+            "lawSettledReadsPaid",
+            "lawLateOnlyFromThePayDayWhenARecordShowsItOpen",
+            "lawUnknownSettlementIsNeverLate",
+            "lawDueBecomesLateWhenThePayDayPassesOnAnOpenRecord",
+            "paymentValues"
+          ]
+        },
+        {
+          "heading": "Story: Read a project's rewards and activity at a glance / Cycle archive filters keep only selections that a published cycle supports",
+          "line": 256,
           "definitions": [
             "CycleRecord",
             "ArchiveFilter",
@@ -15092,7 +15131,7 @@
         },
         {
           "heading": "Story: Read a contributor's profile / A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login",
-          "line": 256,
+          "line": 309,
           "definitions": [
             "ProfileSource",
             "MemberRecord",
@@ -15119,7 +15158,7 @@
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores / Who-builds counts come only from the committed 2026-09-17 snapshot pinned by its digest",
-          "line": 325,
+          "line": 378,
           "definitions": [
             "whoBuildsDate",
             "whoBuildsSha256",
@@ -15130,7 +15169,7 @@
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores / Model outcome statistics aggregate self-reported identities against accepted outcomes and never change a score",
-          "line": 345,
+          "line": 398,
           "definitions": [
             "ModelDeclaration",
             "declarationCounts",
@@ -15141,7 +15180,7 @@
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores / Merge rate tables count opened, merged and closed pull requests per model and per client for a chosen month and hide rows below the sample minimum",
-          "line": 374,
+          "line": 427,
           "definitions": [
             "PullOutcome",
             "minOutcomeSample",
@@ -15191,7 +15230,7 @@
         },
         {
           "target": "../points/modelAttribution.md",
-          "line": 357
+          "line": 410
         }
       ]
     },
@@ -17012,30 +17051,30 @@
     },
     {
       "path": "spec/operations/notifications.md",
-      "sha256": "182c6bfc040b350151b4a9c7cd44aa251161165a333184523d26b244f4518f70",
+      "sha256": "97ccdb8273f96c5982c701725caeabfce8420a365d4a5ac2ae5c18026a8cb069",
       "module": "operations__notifications",
       "stories": [
         {
           "heading": "Story: Save each notice once with its source change",
-          "line": 35
+          "line": 38
         },
         {
           "heading": "Story: Follow the account's email enrollment and closure",
-          "line": 128
+          "line": 131
         },
         {
           "heading": "Story: Deliver each attempt once and never resend an uncertain one",
-          "line": 196
+          "line": 199
         },
         {
           "heading": "Story: Read, acknowledge and escalate private case notices",
-          "line": 469
+          "line": 472
         }
       ],
       "rules": [
         {
           "heading": "Story: Save each notice once with its source change / A replay of the same source change and recipient adds nothing",
-          "line": 37,
+          "line": 40,
           "definitions": [
             "Kind",
             "Channel",
@@ -17074,7 +17113,7 @@
         },
         {
           "heading": "Story: Follow the account's email enrollment and closure / A committed enrollment change suppresses waiting mail that lost its consent",
-          "line": 130,
+          "line": 133,
           "definitions": [
             "waiting",
             "boundConsent",
@@ -17090,7 +17129,7 @@
         },
         {
           "heading": "Story: Follow the account's email enrollment and closure / Account closure suppresses every waiting notice of the account in the same write",
-          "line": 168,
+          "line": 171,
           "definitions": [
             "canCloseAccount",
             "closeAccount",
@@ -17104,7 +17143,7 @@
         },
         {
           "heading": "Story: Deliver each attempt once and never resend an uncertain one / A claimed attempt has one owner; a stale claim becomes ambiguous",
-          "line": 198,
+          "line": 201,
           "definitions": [
             "claimMs",
             "maxAttempts",
@@ -17124,7 +17163,7 @@
         },
         {
           "heading": "Story: Deliver each attempt once and never resend an uncertain one / Preparation rechecks authority, consent and destination before any provider call",
-          "line": 235,
+          "line": 238,
           "definitions": [
             "AccessCheck",
             "ProviderResult",
@@ -17150,7 +17189,7 @@
         },
         {
           "heading": "Story: Deliver each attempt once and never resend an uncertain one / Each notice kind names the role its recipient must still hold when the attempt is prepared",
-          "line": 290,
+          "line": 293,
           "definitions": [
             "AppealSource",
             "NoticeAudience",
@@ -17168,7 +17207,7 @@
         },
         {
           "heading": "Story: Deliver each attempt once and never resend an uncertain one / Only independent provider evidence for the exact attempt and destination settles a send",
-          "line": 385,
+          "line": 388,
           "definitions": [
             "Finding",
             "ProviderEvidence",
@@ -17185,7 +17224,7 @@
         },
         {
           "heading": "Story: Deliver each attempt once and never resend an uncertain one / The Inbox shows one delivery word and never the address, digest, provider reference or attempt count",
-          "line": 425,
+          "line": 428,
           "definitions": [
             "EmailWord",
             "InboxItem",
@@ -17197,7 +17236,7 @@
         },
         {
           "heading": "Story: Read, acknowledge and escalate private case notices / Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment",
-          "line": 471,
+          "line": 474,
           "definitions": [
             "canRead",
             "read",
@@ -17208,7 +17247,7 @@
         },
         {
           "heading": "Story: Read, acknowledge and escalate private case notices / A failed or overdue case notice escalates once to a backup with current access",
-          "line": 490,
+          "line": 493,
           "definitions": [
             "failedDelivery",
             "overdue",
@@ -17223,7 +17262,7 @@
         },
         {
           "heading": "Story: Read, acknowledge and escalate private case notices / Simulation samples exercise replays, consent changes and conflicting evidence",
-          "line": 544,
+          "line": 547,
           "definitions": [
             "keyValues",
             "kindValues",
@@ -17260,24 +17299,28 @@
       ],
       "references": [
         {
+          "target": "../settlement/reservedAwardsFeed.md",
+          "line": 12
+        },
+        {
           "target": "../backend/email.md",
-          "line": 30
+          "line": 33
         },
         {
           "target": "../backend/accounts.md",
-          "line": 31
+          "line": 34
         },
         {
           "target": "./payoutAudience.md",
-          "line": 298
+          "line": 301
         },
         {
           "target": "./moderation.md",
-          "line": 314
+          "line": 317
         },
         {
           "target": "./moderation.md",
-          "line": 444
+          "line": 447
         }
       ]
     },
@@ -17373,7 +17416,7 @@
     },
     {
       "path": "spec/operations/paymentRun.md",
-      "sha256": "a9e79f39cf6dc727b9e75c588868b59144b4766a60e4da677a3b43fbabd86499",
+      "sha256": "aa1b1f1245b8b8917dfe7f4cd8f54d59e13f19c42ceeb075d59cd1b305ac7b86",
       "module": "operations__paymentRun",
       "stories": [
         {
@@ -17430,8 +17473,12 @@
           "line": 6
         },
         {
+          "target": "../settlement/reservedAwardsFeed.md",
+          "line": 21
+        },
+        {
           "target": "./paymentJobs.md",
-          "line": 33
+          "line": 37
         }
       ]
     },
@@ -28774,7 +28821,7 @@
     },
     {
       "path": "spec/settlement/half.md",
-      "sha256": "295d7fe379d149205880a3f738a5c8628ba17fadb0f90fb791bdd943256ed521",
+      "sha256": "2b731208a03b6c620ec432667259310630aa340d9765c1a18bc557abf31c2111",
       "module": "settlement__half",
       "stories": [
         {
@@ -28792,6 +28839,7 @@
             "half",
             "lawHalfValid",
             "lawHalfOrder",
+            "lawHalfAtMost",
             "largerValues",
             "amountValues"
           ]
@@ -29993,7 +30041,7 @@
     },
     {
       "path": "spec/settlement/monthly.md",
-      "sha256": "0b5eae30053a849a6e662b10d8cd777e8fe922527022da10a8fafd5afef85ed6",
+      "sha256": "e7e664c98dffbe1abacebd3405928d8a967291a3b9cc6de957daa8a4f14c28ff",
       "module": "settlement__monthly",
       "stories": [
         {
@@ -30013,8 +30061,12 @@
           "line": 572
         },
         {
-          "heading": "Story: Amounts, recipients and history stay exact",
+          "heading": "Story: Know when a month is due to be paid",
           "line": 658
+        },
+        {
+          "heading": "Story: Amounts, recipients and history stay exact",
+          "line": 693
         }
       ],
       "rules": [
@@ -30238,8 +30290,18 @@
           ]
         },
         {
+          "heading": "Story: Know when a month is due to be paid / A month's pay day is one fixed day of the following UTC month, after its cutoff and on a day every month has",
+          "line": 663,
+          "definitions": [
+            "payDayOfMonth",
+            "shortestMonthDays",
+            "payDayAt",
+            "lawPayDayFollowsTheCutoffOnADayEveryMonthHas"
+          ]
+        },
+        {
           "heading": "Story: Amounts, recipients and history stay exact / The allocation is conserved within the month's pool",
-          "line": 660,
+          "line": 695,
           "definitions": [
             "alwaysAllocationConserved",
             "proposedPhase",
@@ -30250,21 +30312,21 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Every cut keeps its reason bounds, its change and exactly one Inbox notice",
-          "line": 700,
+          "line": 735,
           "definitions": [
             "alwaysCutsRecorded"
           ]
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / The public cut list is exactly each contributor's latest change when that change is a cut",
-          "line": 715,
+          "line": 750,
           "definitions": [
             "alwaysPublicCutsCurrent"
           ]
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / A month with a cut freezes no earlier than 24 hours after the latest cut, unless its pledge freezes it at the cutoff",
-          "line": 725,
+          "line": 760,
           "definitions": [
             "alwaysAutomaticHonoursCutNotice",
             "alwaysFreezeAfterCutNotice",
@@ -30273,7 +30335,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Obligations follow the frozen shares exactly, excluding only banned accounts",
-          "line": 744,
+          "line": 779,
           "definitions": [
             "alwaysObligationsMatchShares",
             "alwaysEveryPayableShareAccounted",
@@ -30284,7 +30346,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Frozen amounts, recorded triggers and obligation progress never move backwards",
-          "line": 759,
+          "line": 794,
           "definitions": [
             "frozenPhase",
             "stepFrozenStable",
@@ -30299,7 +30361,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Proposals, changes, cuts, freezes, exclusions and payments are reachable",
-          "line": 796,
+          "line": 831,
           "definitions": [
             "sometimesWalletlessReserve",
             "sometimesCompleted",
@@ -30427,8 +30489,12 @@
           "line": 582
         },
         {
+          "target": "./monthlyCommitment.md",
+          "line": 671
+        },
+        {
           "target": "./octoberImport.md",
-          "line": 662
+          "line": 697
         }
       ]
     },
@@ -33545,18 +33611,22 @@
     },
     {
       "path": "spec/settlement/reservedAwardsFeed.md",
-      "sha256": "03b093c68fdc8f2d75ad95c488b7ff9e4c7abe5513cb49bac03efa052f387a6f",
+      "sha256": "f59ab6f554639f3c79d2ef80f76f7af0f7da136bf8a1be41ce7b4362bcec549c",
       "module": "settlement__reservedAwardsFeed",
       "stories": [
         {
           "heading": "Story: Remind contributors whose funded award is still reserved",
-          "line": 18
+          "line": 19
+        },
+        {
+          "heading": "Story: Tell each contributor once that an award waits on them",
+          "line": 117
         }
       ],
       "rules": [
         {
           "heading": "Story: Remind contributors whose funded award is still reserved / The feed opens only for the exact configured bearer secret and is otherwise not found",
-          "line": 24,
+          "line": 25,
           "definitions": [
             "FeedAnswer",
             "minimumTokenLength",
@@ -33570,7 +33640,7 @@
         },
         {
           "heading": "Story: Remind contributors whose funded award is still reserved / Each row names one account, project and network and what it still needs, and never an amount, address, award or month",
-          "line": 57,
+          "line": 58,
           "definitions": [
             "Need",
             "ReservedAward",
@@ -33590,17 +33660,51 @@
             "teamValues",
             "closedValues"
           ]
+        },
+        {
+          "heading": "Story: Tell each contributor once that an award waits on them / An award still waiting seven days after it was reserved gets one Inbox reminder, emailed only where activity consent holds",
+          "line": 124,
+          "definitions": [
+            "WaitingAward",
+            "reminderAfterDays",
+            "remindersPerRun",
+            "reminderDue",
+            "lawRemindedAwardNeverRemindedAgain",
+            "lawNoReminderInTheFirstWeek",
+            "lawStaffClosedAndBoundAwardsNeverReminded",
+            "waitingValues"
+          ]
+        },
+        {
+          "heading": "Story: Tell each contributor once that an award waits on them / The feed counts the listed awards whose contributor has not been reached and shows when each row was last reminded",
+          "line": 171,
+          "definitions": [
+            "untold",
+            "unnotifiedCount",
+            "lawReminderReachesASignedInContributor",
+            "lawNeverSignedInStaysUntold",
+            "lawOnlyARecentOrNeverSignedInAwardStaysUntold",
+            "waitingAwardsValues"
+          ]
         }
       ],
       "imports": [],
       "references": [
         {
           "target": "./paymentDispatch.md",
-          "line": 13
+          "line": 14
         },
         {
           "target": "./monthly.md",
-          "line": 14
+          "line": 15
+        },
+        {
+          "target": "../operations/paymentRun.md",
+          "line": 127
+        },
+        {
+          "target": "../operations/notifications.md",
+          "line": 144
         }
       ]
     },

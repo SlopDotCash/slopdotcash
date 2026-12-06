@@ -730,6 +730,43 @@ describe("Read a contributor's profile over the published", () => {
   });
 });
 
+// spec/frontend/views.md, "Story: Read a project's rewards and activity at a glance"
+describe("Know when a month is due to be paid", () => {
+  // spec/frontend/views.md, "A cycle page publishes the month's pay day, and reads late only when a published record shows the month unsettled after it"
+  it("a cycle page names the pay day, late only on record", async () => {
+    const { primary } = await publishPoints();
+    const november = `/cycles/${primary.projectId}/2026-11`;
+    const index = (cycles: ReadonlyArray<typeof paidCycle>) => site.serve("/data/cycles/index.json", 200, { schemaVersion: "1", generatedAt: "2026-12-01T00:00:00.000Z", cycles });
+    const record = (settledAt: string | null) => ({
+      ...paidCycle,
+      projectId: primary.projectId,
+      cycleId: "2026-11",
+      state: settledAt === null ? ("review" as const) : ("paid" as const),
+      generatedAt: "2026-12-01T00:00:00.000Z",
+      contributionWindow: { from: "2026-11-01T00:00:00.000Z", to: "2026-12-01T00:00:00.000Z" },
+      reviewEndsAt: null,
+      approvedAt: null,
+      settledAt,
+      contributors: [],
+    });
+    const stage = async (now: string, words: string, absent: ReadonlyArray<string>) => {
+      await site.clock(now);
+      await site.open(november);
+      await shown(heading(`Project ${primary.projectId} · ${formatMonth("2026-11")}`)).toMatchObject({ visible: true });
+      await shown({ text: words, exact: true }).toMatchObject({ visible: true });
+      for (const text of absent) await shown({ text, exact: false }).toMatchObject({ count: 0 });
+    };
+
+    await index([record(null)]);
+    await stage("2026-12-08T12:00:00.000Z", "Pay day Dec 10, 2026", ["still owed"]);
+    await stage("2026-12-10T00:00:00.000Z", "Late, pay day was Dec 10, 2026, still owed", []);
+
+    await index([record("2026-12-09T00:00:00.000Z")]);
+    await stage("2026-12-11T00:00:00.000Z", "Paid Dec 9, 2026", ["still owed", "Pay day"]);
+    await accessible();
+  });
+});
+
 const configuredPool = pool("j4-pool-set", 1440, "500000000", "$500");
 const promisedPool = pool("j4-pool-promise", 1441, "250000000", "$250", { reward: { honorSystem: true } });
 

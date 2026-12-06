@@ -185,6 +185,62 @@ pure def authorityLabel(row: RegistryRow): str =
 pure def authorityNoteShown(rows: List[RegistryRow]): bool = rows.some(row => authorityExplained(row))
 ```
 
+## Story: Read how every archived month ended, or what it still awaits
+
+> As a contributor or sponsor, I want every archived month on `/record` to
+> say how it ended, or that it awaits the owner's close-out, so no month
+> looks settled or abandoned when nobody has decided it.
+
+### An archived pool that was never approved awaits the owner's close-out unless it committed nothing
+
+The table's months after August 2026 are the cycle files of the archived
+repository revision (`apps/operations/src/release/record/agg.ts`
+`ARCHIVE_REF`); July 2026, the trial month, is its proposal
+(`SOURCES.proposal`), and its row keeps the trial context ("Trial · " before
+its state). Months allocated in D1 ([monthly allocations](../settlement/monthly.md))
+are read on their cycle pages, not here. Each pool's state comes from its
+files in this order: a recorded paid settlement, a wind-up, recorded
+transfers, an execution plan, an approval (an allocation file or an
+approval time), a review window still open. A pool with none of these was
+never approved, and whether it is paid or closed is the owner's decision,
+which no record holds yet: it reads "Proposal never approved, awaiting the
+owner's close-out" unless its cap is known to be zero, which reads "Closed,
+no funds committed, nothing owed" because its proposal owed nobody
+anything. A cap missing from the file is unknown, never zero. A month whose
+pools share one state shows it once.
+
+```quint
+type ArchivedCap = CapUnknown | CapZero | CapAbove
+type ArchivedPool = { settled: bool, woundUp: bool, transfersRecorded: bool, scheduled: bool, approved: bool,
+  cap: ArchivedCap, reviewOpen: bool }
+type ArchivedState = ArchivedPaid | ArchivedWoundUp | ArchivedTransfersRecorded | ArchivedScheduled | ArchivedApproved
+  | ArchivedInReview | AwaitingOwnerCloseOut | ClosedNothingOwed
+pure def archivedState(archived: ArchivedPool): ArchivedState =
+  if (archived.settled) ArchivedPaid
+  else if (archived.woundUp) ArchivedWoundUp
+  else if (archived.transfersRecorded) ArchivedTransfersRecorded
+  else if (archived.scheduled) ArchivedScheduled
+  else if (archived.approved) ArchivedApproved
+  else if (archived.reviewOpen) ArchivedInReview
+  else if (archived.cap == CapZero) ClosedNothingOwed
+  else AwaitingOwnerCloseOut
+pure def lawAnEndedReviewNeverWaits(archived: ArchivedPool): bool =
+  not(archived.reviewOpen) implies archivedState(archived) != ArchivedInReview
+pure def lawOnlyAnUnapprovedUnpaidPoolAwaitsTheOwner(archived: ArchivedPool): bool =
+  archivedState(archived) == AwaitingOwnerCloseOut implies
+    not(archived.settled or archived.woundUp or archived.transfersRecorded or archived.scheduled or archived.approved or archived.reviewOpen)
+pure def lawNothingOwedOnlyWhenTheCapIsKnownZero(archived: ArchivedPool): bool =
+  archivedState(archived) == ClosedNothingOwed implies archived.cap == CapZero
+pure val archivedValues = Set(
+  { settled: false, woundUp: false, transfersRecorded: false, scheduled: false, approved: false, cap: CapAbove, reviewOpen: false },
+  { settled: false, woundUp: false, transfersRecorded: false, scheduled: false, approved: false, cap: CapZero, reviewOpen: false },
+  { settled: false, woundUp: false, transfersRecorded: false, scheduled: false, approved: false, cap: CapUnknown, reviewOpen: false },
+  { settled: false, woundUp: false, transfersRecorded: false, scheduled: false, approved: false, cap: CapAbove, reviewOpen: true },
+  { settled: false, woundUp: false, transfersRecorded: false, scheduled: false, approved: true, cap: CapZero, reviewOpen: false },
+  { settled: true, woundUp: false, transfersRecorded: true, scheduled: true, approved: true, cap: CapAbove, reviewOpen: false }
+)
+```
+
 ## Story: See what members earned each month
 
 > As a visitor, I want one page, `/earnings-board`, that shows for each month

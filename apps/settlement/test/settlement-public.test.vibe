@@ -2,6 +2,7 @@ import { assert, layer } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import type { D1Database, ExecutionContext, Fetcher } from "@repo/platform/bindings"
 import { EdgeCache, noEdgeCache } from "@repo/platform/cache"
+import { noticePorts } from "@repo/operations/live"
 import { DeploymentTier, type Tier, deploymentTier } from "@repo/platform/config"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { D1, type Statement, d1, sql } from "@repo/platform/d1"
@@ -15,7 +16,7 @@ import { Request as WebRequest, Response as WebResponse } from "miniflare"
 import { contributorAllocation, recipientAllocation } from "../src/client/contributorAllocation.vibe"
 import { reservedAwardsRoute } from "../src/client/operator.vibe"
 import { DisclosuresRefused } from "../src/directTransfers/disclosures.vibe"
-import { ReservedAwardFeedRoutes, type ReservedAwardFeedVars, reservedAwardFeedAccess } from "../src/operator/reservedAwards.vibe"
+import { ReservedAwardFeedRoutes, type ReservedAwardFeedVars, remindReservedAwards, reservedAwardFeedAccess } from "../src/operator/reservedAwards.vibe"
 import { disclosures } from "../src/programs/disclosures.vibe"
 import { PoolMonthFundingLive } from "../src/public/monthFunding.vibe"
 import { publicRoutes } from "../src/public/routes.vibe"
@@ -358,6 +359,11 @@ function feedObligation(id: string, actor: string, project: string, network: "ba
   return obligation(id, project, network, feedVault, network === "base-mainnet" ? usdc : sepoliaUsdc, actor, gross, fee, state, state === "paid" ? `transaction-${id}` : null)
 }
 
+function recentFeedObligation(id: string, actor: string, gross: string, fee: string, reservedAt: string): Statement {
+  return sql`INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction)
+    VALUES (${id}, 'feed', ${actor}, 'base-mainnet', 'base', ${`0x${"f".repeat(40)}`}, ${usdc}, 6, ${gross}, ${fee}, ${digest(id.slice(-1))}, 'reserved', ${reservedAt}, NULL)`
+}
+
 function solanaFeedObligation(id: string, gross: string, fee: string, seed: string): Statement {
   return sql`INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction)
     VALUES (${id}, 'solana-feed', '109', 'solana-mainnet', 'solana', ${"V".repeat(44)}, 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 6, ${gross}, ${fee}, ${digest(seed)}, 'reserved', '2026-11-02T00:00:00.000Z', NULL)`
@@ -616,7 +622,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     try same([empty.status, empty.body], [200, { projectId: "nobody", deposits: [], total: 0, servedAt: "2026-11-17T12:00:00.000Z" }])
   })
 
-  it.effect('Remind contributors whose funded award is still reserved: an authenticated operator reads only actionable reserved awards and every other caller sees the ordinary unknown API path (spec/settlement/reservedAwardsFeed.md, "Story: Remind contributors whose funded award is still reserved"; spec/settlement/reservedAwardsFeed.md, "The feed opens only for the exact configured bearer secret and is otherwise not found"; spec/settlement/reservedAwardsFeed.md, "Each row names one account, project and network and what it still needs, and never an amount, address, award or month"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging")', () => effect {
+  it.effect('Remind contributors whose funded award is still reserved: an authenticated operator reads only actionable reserved awards and every other caller sees the ordinary unknown API path; each award waiting a week is reminded once, by email only with consent, and the feed counts every award whose contributor has not been reached, the reserved notice alone and a reminder to an account that never signed in included, until that account signs in (spec/settlement/reservedAwardsFeed.md, "Story: Remind contributors whose funded award is still reserved"; spec/settlement/reservedAwardsFeed.md, "Story: Tell each contributor once that an award waits on them"; spec/settlement/reservedAwardsFeed.md, "An award still waiting seven days after it was reserved gets one Inbox reminder, emailed only where activity consent holds"; spec/settlement/reservedAwardsFeed.md, "The feed counts the listed awards whose contributor has not been reached and shows when each row was last reminded"; spec/settlement/reservedAwardsFeed.md, "The feed opens only for the exact configured bearer secret and is otherwise not found"; spec/settlement/reservedAwardsFeed.md, "Each row names one account, project and network and what it still needs, and never an amount, address, award or month"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging")', () => effect {
     const site = try Public
     const path = "/api/v1/operator/reserved-awards"
     const bearer = `Bearer ${feedToken}`
@@ -637,8 +643,8 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     const empty = try operatorAsk(site.imports, path, { token: feedToken, authorization: bearer })
     try same(empty, {
       status: 200,
-      body: { schema: "slop-reserved-awards-v1", generatedAt: "2026-11-17T12:00:00.000Z", awards: [] },
-      text: '{"schema":"slop-reserved-awards-v1","generatedAt":"2026-11-17T12:00:00.000Z","awards":[]}',
+      body: { schema: "slop-reserved-awards-v1", generatedAt: "2026-11-17T12:00:00.000Z", unnotified: 0, awards: [] },
+      text: '{"schema":"slop-reserved-awards-v1","generatedAt":"2026-11-17T12:00:00.000Z","unnotified":0,"awards":[]}',
       headers: empty.headers,
     })
     provide d1(site.imports) {
@@ -676,18 +682,27 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
         ...feedWallet("109", "a", true),
         sql`INSERT INTO payment_binding_authorizations (claim_id, github_user_id, network, vault, chain_id, expected_version, expires_at, signature, created_at)
           VALUES ('feed-claim-e', '104', 'base-mainnet', ${`0x${"f".repeat(40)}`}, '8453', '0', '2026-11-18T00:00:00.000Z', 'binding-signature', '2026-11-17T00:00:00.000Z')`,
+        recentFeedObligation("feed-obligation-l", "103", "777777782", "1234572", "2026-11-16T12:00:00.000Z"),
+        recentFeedObligation("feed-obligation-m", "102", "777777783", "1234573", "2026-11-15T00:00:00.000Z"),
+        sql`INSERT INTO notifications (event_key, recipient_github_id, kind, subject, detail, action_path, source_at, created_at)
+          VALUES ('payment-reserved:feed-obligation-l', '103', 'award_reserved', 'feed', NULL, '/earnings', '2026-11-16T12:00:00.000Z', '2026-11-16T12:00:00.000Z')`,
+        sql`INSERT INTO notification_email_destinations (github_id, email, destination_version, verified_at)
+          VALUES ('101', 'alice@example.test', ${"d".repeat(64)}, '2026-11-16T00:00:00.000Z')`,
+        sql`INSERT INTO notification_email_preferences (github_id, enabled, security_enabled, destination_version, updated_at)
+          VALUES ('101', 1, 1, ${"d".repeat(64)}, '2026-11-16T00:00:00.000Z')`,
       ])
     }
     const options = { token: feedToken, authorization: bearer, administrators: "107", moderators: "107" } as const
     const production = try operatorAsk(site.imports, path, options)
-    const expectedAwards = [
-      { githubId: 101, login: "alice", projectId: "feed", projectName: "Feed", network: "base-mainnet", needs: "wallet" },
-      { githubId: 102, login: "login-102", projectId: "feed", projectName: "Feed", network: "base-mainnet", needs: "wallet" },
-      { githubId: 103, login: "login-103", projectId: "feed", projectName: "Feed", network: "base-mainnet", needs: "authorize" },
+    const expectedAwards = (remindedAt: string | null, quietSignedIn = false) => [
+      { githubId: 101, login: "alice", projectId: "feed", projectName: "Feed", network: "base-mainnet", needs: "wallet", remindedAt, signedIn: true },
+      { githubId: 102, login: "login-102", projectId: "feed", projectName: "Feed", network: "base-mainnet", needs: "wallet", remindedAt, signedIn: quietSignedIn },
+      { githubId: 103, login: "login-103", projectId: "feed", projectName: "Feed", network: "base-mainnet", needs: "authorize", remindedAt, signedIn: false },
     ]
-    const listed = (production.body as { schema: string; generatedAt: string; awards: ReadonlyArray<{ githubId: number; needs: string }> })
-    try same({ ...listed, awards: listed.awards.filter((award) => award.githubId !== 109) }, { schema: "slop-reserved-awards-v1", generatedAt: "2026-11-17T12:00:00.000Z", awards: expectedAwards })
-    try same(listed.awards.filter((award) => award.githubId === 109).map((award) => award.needs), ["wallet"])
+    type Listing = { schema: string; generatedAt: string; unnotified: number; awards: ReadonlyArray<{ githubId: number; needs: string; remindedAt: string | null; signedIn: boolean }> }
+    const listed = production.body as Listing
+    try same({ ...listed, awards: listed.awards.filter((award) => award.githubId !== 109) }, { schema: "slop-reserved-awards-v1", generatedAt: "2026-11-17T12:00:00.000Z", unnotified: 8, awards: expectedAwards(null) })
+    try same(listed.awards.filter((award) => award.githubId === 109).map((award) => [award.needs, award.remindedAt, award.signedIn]), [["wallet", null, false]])
     const protectedValues = [
       "777777771", "1234561", `0x${"c".repeat(40)}`, `0x${"f".repeat(40)}`,
       "feed-obligation-a", "feed-claim-c", "feed-challenge-d", "binding-signature",
@@ -701,6 +716,40 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     try same([head.status, head.body], [200, null])
     const post = try operatorAsk(site.imports, path, { ...options, method: "POST" })
     try same([post.status, post.body, post.headers.find(([name]) => name === "allow")?.[1] ?? null], [405, { error: "method_not_allowed" }, "GET, HEAD"])
+    const reminders = Layer.mergeAll(d1(site.imports), rolesFrom({ ADMIN_GITHUB_IDS: "107", PROJECT_MODERATOR_GITHUB_IDS: "107" }), deploymentTier("production"), settableClock(now).layer, noticePorts)
+    const waitingFor = (key: string, recipient: string, detail: string) => ({ event_key: `award-unclaimed:${key}`, recipient_github_id: recipient, kind: "award_reserved", subject: key.startsWith("feed-obligation-j") || key.startsWith("feed-obligation-k") ? "solana-feed" : "feed", detail, action_path: "/earnings", created_at: "2026-11-17T12:00:00.000Z" })
+    const baseWallet = "Your award is waiting for a Base payout wallet. Claim it on your payouts page."
+    const solanaWallet = "Your award is waiting for a Solana payout wallet. Claim it on your payouts page."
+    provide reminders {
+      try same([try remindReservedAwards(), try remindReservedAwards()], [{ due: 6 }, { due: 0 }])
+      const db = try D1
+      try same({
+        notices: try db.all(sql`SELECT event_key, recipient_github_id, kind, subject, detail, action_path, created_at FROM notifications WHERE event_key LIKE 'award-unclaimed:%' ORDER BY event_key`),
+        mailed: try db.all(sql`SELECT event_key, recipient_github_id, state FROM activity_notification_outbox WHERE event_key LIKE 'award-unclaimed:%' ORDER BY event_key`),
+      }, {
+        notices: [
+          waitingFor("feed-obligation-a", "101", baseWallet),
+          waitingFor("feed-obligation-b", "101", baseWallet),
+          waitingFor("feed-obligation-c", "102", baseWallet),
+          waitingFor("feed-obligation-d", "103", "Your award is waiting for you to authorize payouts to your Base wallet. Claim it on your payouts page."),
+          waitingFor("feed-obligation-j", "109", solanaWallet),
+          waitingFor("feed-obligation-k", "109", solanaWallet),
+        ],
+        mailed: [
+          { event_key: "award-unclaimed:feed-obligation-a", recipient_github_id: "101", state: "queued" },
+          { event_key: "award-unclaimed:feed-obligation-b", recipient_github_id: "101", state: "queued" },
+        ],
+      })
+    }
+    const reminded = "2026-11-17T12:00:00.000Z"
+    const after = (try operatorAsk(site.imports, path, options)).body as Listing
+    try same({ ...after, awards: after.awards.filter((award) => award.githubId !== 109) }, { schema: "slop-reserved-awards-v1", generatedAt: reminded, unnotified: 6, awards: expectedAwards(reminded) })
+    provide d1(site.imports) {
+      try (try D1).run(sql`INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome)
+        VALUES ('feed-actor-102', '102', 'login-102', '2026-11-17T12:00:00.000Z', 0, 5)`)
+    }
+    const signedIn = (try operatorAsk(site.imports, path, options)).body as Listing
+    try same({ ...signedIn, awards: signedIn.awards.filter((award) => award.githubId !== 109) }, { schema: "slop-reserved-awards-v1", generatedAt: reminded, unnotified: 5, awards: expectedAwards(reminded, true) })
   })
 
   it.effect('A disclosure import is idempotent, and a contradicting disclosure or a README wallet observation it cannot write fails the whole import and writes nothing (spec/settlement/directTransfers.md, "An identical import is a no-op and a contradicting one fails the whole import")', () => effect {
