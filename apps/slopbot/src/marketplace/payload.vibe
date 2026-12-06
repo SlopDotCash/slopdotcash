@@ -1,0 +1,121 @@
+// spec/slopbot/marketplace.md, "An older or tied purchase webhook cannot revive a cancelled plan"
+import { millisOf } from "@repo/platform/clock"
+import type { PurchaseAction, PurchaseEvent } from "../../gen/slopbot__marketplace.effect.vibe"
+import type { MarketplacePlan } from "../../gen/slopbot__repositoryScope.effect.vibe"
+import { accountKindOf, planTierFromPrice } from "./manifest.ts"
+
+schema PurchaseAccountPart {
+  readonly id: number
+  readonly login: string
+  readonly type: "User" | "Organization"
+}
+
+schema PurchasePlanPart {
+  readonly id: number
+  readonly name: string
+  readonly monthly_price_in_cents: number
+  readonly yearly_price_in_cents: number
+}
+
+schema MarketplacePurchasePart {
+  readonly account?: PurchaseAccountPart
+  readonly billing_cycle?: "monthly" | "yearly" | null
+  readonly unit_count?: number | null
+  readonly on_free_trial?: boolean | null
+  readonly next_billing_date?: string | null
+  readonly plan?: PurchasePlanPart
+}
+
+schema MarketplaceWebhookBody {
+  readonly action?: string
+  readonly effective_date?: string | null
+  readonly marketplace_purchase?: MarketplacePurchasePart
+}
+
+export interface MarketplaceAccount {
+  readonly id: number
+  readonly login: string
+  readonly type: "User" | "Organization"
+}
+
+export interface PurchaseMetadata {
+  readonly actionName: string
+  readonly planId: number | null
+  readonly planName: string | null
+  readonly billingCycle: "monthly" | "yearly" | null
+  readonly unitCount: number
+  readonly onFreeTrial: boolean
+  readonly nextBillingDate: string | null
+}
+
+export interface ParsedPurchase {
+  readonly account: MarketplaceAccount | undefined
+  readonly event: PurchaseEvent
+  readonly metadata: PurchaseMetadata
+}
+
+const purchaseActions: Readonly<Record<string, PurchaseAction>> = {
+  purchased: "Purchased",
+  changed: "Changed",
+  pending_change: "PendingChange",
+  pending_change_cancelled: "PendingChangeCancelled",
+  cancelled: "Cancelled",
+}
+
+function decodedPart<A>(schema: Schema.Decoder<A>, value: unknown): A | undefined {
+  return Option.getOrUndefined(Schema.decodeUnknownOption(schema)(value))
+}
+
+function validAccount(part: typeof PurchaseAccountPart.Type | undefined): MarketplaceAccount | undefined {
+  if (part === undefined) return undefined
+  if (!Number.isSafeInteger(part.id) || part.id <= 0 || part.login === "") return undefined
+  return { id: part.id, login: part.login, type: part.type }
+}
+
+function parsedSeconds(value: string | null | undefined) {
+  if (value === null || value === undefined || value === "") return { validTime: false, effectiveAt: 0 }
+  const millis = millisOf(value)
+  if (!Number.isFinite(millis) || millis < 0) return { validTime: false, effectiveAt: 0 }
+  return { validTime: true, effectiveAt: Math.floor(millis / 1000) }
+}
+
+function planOf(plan: typeof PurchasePlanPart.Type | undefined, accountType: string): MarketplacePlan {
+  if (plan === undefined) return "NoPlan"
+  return planTierFromPrice(plan.monthly_price_in_cents, plan.yearly_price_in_cents, accountType)
+}
+
+export function parsePurchase(deliveryNumber: number, payload: Readonly<Record<string, unknown>>): ParsedPurchase {
+  const body = decodedPart(MarketplaceWebhookBody, payload)
+  const actionName = body?.action ?? ""
+  const action: PurchaseAction = purchaseActions[actionName] ?? "OtherPurchaseAction"
+  const purchase = body?.marketplace_purchase
+  const account = validAccount(purchase?.account)
+  const accountType = account === undefined ? "UserAccount" : accountKindOf(account.type)
+  const rawPlan = account === undefined ? "NoPlan" : planOf(purchase?.plan, account.type)
+  const { validTime, effectiveAt } = parsedSeconds(body?.effective_date)
+  const plan: MarketplacePlan = action === "Purchased" || action === "Changed" ? rawPlan : "NoPlan"
+  const pendingPlan: MarketplacePlan = action === "PendingChange" ? rawPlan : "NoPlan"
+  const unitCount = purchase?.unit_count !== undefined && purchase.unit_count !== null && Number.isSafeInteger(purchase.unit_count) && purchase.unit_count >= 0 ? purchase.unit_count : 1
+  return {
+    account,
+    event: {
+      delivery: deliveryNumber,
+      kind: action,
+      plan,
+      pendingPlan,
+      accountType,
+      effectiveAt,
+      hasAccount: account !== undefined,
+      validTime,
+    },
+    metadata: {
+      actionName: actionName === "" ? "unknown" : actionName,
+      planId: purchase?.plan !== undefined && Number.isSafeInteger(purchase.plan.id) && purchase.plan.id > 0 ? purchase.plan.id : null,
+      planName: purchase?.plan?.name ?? null,
+      billingCycle: purchase?.billing_cycle ?? null,
+      unitCount,
+      onFreeTrial: purchase?.on_free_trial === true,
+      nextBillingDate: purchase?.next_billing_date ?? null,
+    },
+  }
+}

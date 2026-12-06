@@ -1,4 +1,4 @@
-// spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required"; spec/contributor/traceServer.md, "A pull request's merge or close reaches the runs that opened it from GitHub, never from the agent"; spec/slopbot/eventLog.md, "A verified delivery for a public repository is recorded once, whatever its registration, and a failed record never changes the webhook's answer"; spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope"; spec/slopbot/webhookDelivery.md, "An opened pull request carrying the participation footer waits 60 seconds for its receipt while the evidence switch is on"; spec/slopbot/webhookDelivery.md, "An accepted reopen pins exact source before sending"; spec/slopbot/readyLabel.md, "A push, a review decision or a finished review queues a check, and the pull request's own events are GitHub's"; spec/slopbot/closureActivation.md, "The missing-evidence closure has its own reviewed switch, which needs no model qualification"; spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"
+// spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required"; spec/contributor/traceServer.md, "A pull request's merge or close reaches the runs that opened it from GitHub, never from the agent"; spec/slopbot/eventLog.md, "A verified delivery for a public repository is recorded once, whatever its registration, and a failed record never changes the webhook's answer"; spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope"; spec/slopbot/webhookDelivery.md, "An opened pull request carrying the participation footer waits 60 seconds for its receipt while the evidence switch is on"; spec/slopbot/webhookDelivery.md, "An accepted reopen pins exact source before sending"; spec/slopbot/readyLabel.md, "A push, a review decision or a finished review queues a check, and the pull request's own events are GitHub's"; spec/slopbot/closureActivation.md, "The missing-evidence closure has its own reviewed switch, which needs no model qualification"; spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"; spec/slopbot/marketplace.md, "An older or tied purchase webhook cannot revive a cancelled plan"; spec/slopbot/marketplace.md, "A gate-only repository uses bounded submission fee settings and requires an active plan, active installation and no pool registration"
 import { idList, secret } from "@repo/platform/config"
 import { sha256Hex } from "@repo/platform/crypto"
 import { verifyWebhook } from "@repo/platform/github/webhook"
@@ -13,6 +13,7 @@ import type { Change } from "../installation/store.vibe"
 import { feeCheckWanted } from "../fee/dispatch.vibe"
 import { eventRecord, recordEvent } from "../events/log.vibe"
 import { send } from "../jobs/job.vibe"
+import { handleMarketplacePurchase, maybeQueueGateOnlyReview } from "../marketplace/webhook.vibe"
 import { readyLabelWanted } from "../ready/store.vibe"
 import { type RepositoryRef, observe, unregistered } from "../scope/facts.vibe"
 import { type Parsed, parse, pullRequestOutcomeOf } from "./payload.vibe"
@@ -215,6 +216,10 @@ export effect function webhook() {
   const eventName = http.headers["x-github-event"] ?? ""
   const deliveryId = http.headers["x-github-delivery"] ?? ""
   const decoded = try decodedPayload(read, deliveryId, http.headers["content-type"])
+  if (eventName === "marketplace_purchase" && decoded.payload !== undefined) {
+    const reply = try handleMarketplacePurchase(deliveryId, decoded.payload)
+    return textAnswer(reply.status, reply.text)
+  }
   const logged = decoded.payload === undefined ? undefined : eventRecord(eventName, deliveryId, decoded.payload, verified)
   if (logged !== undefined) recordEvent(logged) catch effect (error) => {
     try Effect.logError("slopbot event log write failed", { delivery: deliveryId, failure: error._tag })
@@ -230,5 +235,11 @@ export effect function webhook() {
   const claimed = try durable(context, claimable, { type: "claim", requestId })
   if (settled(claimed)) return replied(claimed)
   if (request(claimed, requestId).phase === "InstallPending") return replied(try finishedInstallation(context, claimed, parsed))
-  return replied(try releasing(context, claimed, parsed, queueDelay(settings, eventName, decoded.payload ?? {}, parsed)))
+  const delaySeconds = queueDelay(settings, eventName, decoded.payload ?? {}, parsed)
+  const result = try releasing(context, claimed, parsed, delaySeconds)
+  const answer = request(result, requestId)
+  if ((answer.result === "NotRegistered" || answer.result === "Ignored") && !parsed.body.selfSender && parsed.job !== undefined && parsed.job.kind === "review") {
+    if (try maybeQueueGateOnlyReview(parsed.job, parsed.body.publicRepo, delaySeconds)) return textAnswer(202, "queued")
+  }
+  return replied(result)
 }
