@@ -145,7 +145,7 @@ jobs:
       github.event.action == 'synchronize' &&
       (github.event.pull_request.base.ref == github.event.repository.default_branch || github.event.pull_request.base.ref == 'staging' || github.event.pull_request.base.ref == 'main')
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     concurrency:
       group: slop-release-label-${{ github.event.pull_request.number }}
       cancel-in-progress: false
@@ -173,22 +173,92 @@ jobs:
             exit 1
           fi
 
-          labels="$(
-            gh api --paginate \
-              --header "Accept: application/vnd.github+json" \
-              --header "X-GitHub-Api-Version: 2022-11-28" \
-              "repos/${REPOSITORY}/issues/${PR_NUMBER}/labels" \
-              --jq '.[].name'
-          )"
-          if ! grep --fixed-strings --line-regexp --quiet -- "$target_label" <<<"$labels"; then
+          if [[ -n "${GITHUB_EVENT_PATH:-}" && -f "$GITHUB_EVENT_PATH" ]] &&
+             jq -e '(.pull_request.labels | type == "array") and (.pull_request.labels | length < 100)' "$GITHUB_EVENT_PATH" >/dev/null 2>&1; then
+            if ! jq -e --arg target "$target_label" 'any(.pull_request.labels[]; .name == $target)' "$GITHUB_EVENT_PATH" >/dev/null 2>&1; then
+              echo "Release approval is already absent for PR #${PR_NUMBER}."
+              exit 0
+            fi
+          fi
+
+          headers="$(mktemp)"
+          body="$(mktemp)"
+          trap 'rm -f "$headers" "$body"' EXIT
+
+          api_call() {
+            local method="$1"
+            local url="$2"
+            local wait_budget=480
+            local transient_failures=0
+            while :; do
+              : > "$headers"
+              : > "$body"
+              local code=""
+              if ! code="$(curl --silent --show-error --max-time 30 \
+                -X "$method" \
+                -D "$headers" -o "$body" -w '%{http_code}' \
+                -H "Authorization: Bearer $GH_TOKEN" \
+                -H "Accept: application/vnd.github+json" \
+                -H "X-GitHub-Api-Version: 2022-11-28" \
+                "$url")"; then
+                code="000"
+              fi
+              if [[ "$code" == 2* || "$code" == 404 ]]; then
+                printf '%s\n' "$code"
+                return 0
+              fi
+              local remaining
+              remaining="$(awk 'tolower($0) ~ /^x-ratelimit-remaining:/ { sub(/^[^:]+:[[:space:]]*/, ""); gsub(/\r$/, ""); print; exit }' "$headers")"
+              local is_rate_limit=false
+              if [[ "$code" == 429 ]]; then
+                is_rate_limit=true
+              elif [[ "$code" == 403 ]] && { [[ "$remaining" == 0 ]] || grep -qi 'rate limit' "$body"; }; then
+                is_rate_limit=true
+              fi
+              if [[ "$is_rate_limit" == true ]]; then
+                local retry_after reset retry_wait
+                retry_after="$(awk 'tolower($0) ~ /^retry-after:/ { sub(/^[^:]+:[[:space:]]*/, ""); gsub(/\r$/, ""); print; exit }' "$headers")"
+                reset="$(awk 'tolower($0) ~ /^x-ratelimit-reset:/ { sub(/^[^:]+:[[:space:]]*/, ""); gsub(/\r$/, ""); print; exit }' "$headers")"
+                if [[ "$retry_after" =~ ^[0-9]+$ ]]; then
+                  retry_wait="$retry_after"
+                elif [[ "$reset" =~ ^[0-9]+$ ]]; then
+                  retry_wait=$((reset - $(date +%s) + 5))
+                else
+                  retry_wait=60
+                fi
+                if (( retry_wait < 10 )); then retry_wait=10; fi
+                if (( retry_wait > 300 )); then retry_wait=300; fi
+                if (( retry_wait > wait_budget )); then
+                  echo "::error::GitHub API rate limit wait (${retry_wait}s) exceeded remaining budget (${wait_budget}s)." >&2
+                  cat "$body" >&2
+                  return 1
+                fi
+                wait_budget=$((wait_budget - retry_wait))
+                echo "::warning::GitHub API rate limit hit (HTTP $code); waiting ${retry_wait}s before retrying." >&2
+                sleep "$retry_wait"
+                continue
+              fi
+              if [[ "$code" == 000 || "$code" == 5* ]]; then
+                transient_failures=$((transient_failures + 1))
+                if (( transient_failures > 5 )); then
+                  echo "::error::GitHub API failed after $transient_failures transient attempts (HTTP $code)." >&2
+                  cat "$body" >&2
+                  return 1
+                fi
+                local retry_wait=$((10 * transient_failures))
+                echo "::warning::Transient GitHub API error (HTTP $code); retrying in ${retry_wait}s (attempt $transient_failures/5)." >&2
+                sleep "$retry_wait"
+                continue
+              fi
+              echo "::error::GitHub API request failed with HTTP $code." >&2
+              cat "$body" >&2
+              return 1
+            done
+          }
+
+          delete_code="$(api_call DELETE "${GITHUB_API_URL:-https://api.github.com}/repos/${REPOSITORY}/issues/${PR_NUMBER}/labels/${target_label}")"
+          if [[ "$delete_code" == 404 ]]; then
             echo "Release approval is already absent for PR #${PR_NUMBER}."
             exit 0
           fi
-
-          gh api \
-            --method DELETE \
-            --header "Accept: application/vnd.github+json" \
-            --header "X-GitHub-Api-Version: 2022-11-28" \
-            "repos/${REPOSITORY}/issues/${PR_NUMBER}/labels/${target_label}" \
-            >/dev/null
           echo "Removed ${target_label} from PR #${PR_NUMBER} after its head changed."
