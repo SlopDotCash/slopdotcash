@@ -1,4 +1,4 @@
-// spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/settlement/allocation.md, "The largest remainders receive the remaining units exactly once"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/frontend/projections.md, "A contributor's projected amount leaves out the month's published maintainer share"
+// spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/settlement/allocation.md, "The largest remainders receive the remaining units exactly once"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/frontend/projections.md, "A contributor's projected amount leaves out the month's published maintainer share"; spec/settlement/money.md, "The ordinary payout fee rate is one named number of basis points that every fee reads"
 import { githubUserIdFromNodeId } from "@repo/backend/nodeId";
 import { eventThirds, type GitHubActor, type LeaderboardSnapshot, type ModelAttribution, penaltyDeductions, pointsOf, type RepositoryRegistry, registryOf, type RunReceipt, type ScoreEvent, type ScoreOpportunity, scoreCaps, type WorkItem } from "@repo/points/client";
 import { allocate } from "@repo/settlement/kernels/allocate";
@@ -7,6 +7,7 @@ import { parsePeriod, periodEndSeconds, periodStartSeconds } from "@repo/settlem
 import { ordinaryFeeBase } from "@repo/settlement/kernels/fees";
 import { monthShareOf, type ShareEntry } from "../../gen/backend__projects.ts";
 import { contributorPool, rankAt } from "../../gen/frontend__projections.ts";
+import { unvaultedPoolFeeBasisPoints } from "../../gen/settlement__money.ts";
 
 export type ScoreCategory = "merged-pull-request" | "trace-doubling" | "resolved-issue" | "material-test-change" | "evidence" | "substantive-review" | "evaluated-contribution";
 export type ExclusionRelationship = "owner" | "funded-employee" | "related-party";
@@ -477,7 +478,7 @@ function rewardOf(project: ProjectTerms, cycleId: string, funding: FundingBasis 
       chain: escrow?.chain ?? terms.chain,
       capMinor,
       projectedPrincipalMinor: projected.reduce((total, amount) => total + recipient(amount), 0n),
-      platformFeeMinor: escrow === undefined ? (funded * BigInt(terms.escrow === undefined ? terms.feeBasisPoints : 100)) / 10_000n : projected.reduce((total, amount) => total + ordinaryFeeBase(amount), 0n),
+      platformFeeMinor: escrow === undefined ? (funded * BigInt(terms.escrow === undefined ? terms.feeBasisPoints : unvaultedPoolFeeBasisPoints)) / 10_000n : projected.reduce((total, amount) => total + ordinaryFeeBase(amount), 0n),
       status: "simulation",
     },
   };

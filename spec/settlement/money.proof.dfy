@@ -733,8 +733,8 @@ lemma lawOrdinaryAmountsValid_ensures(a: seq<int>)
   ensures (lawOrdinaryAmountsValid(a) == true)
 {
   if validAmount(a) {
-    lawDivisionValid_ensures(a, [50]);
-    lawAdditionValid_ensures(divideAmounts(a, [50]).quotient, [1]);
+    lawDivisionValid_ensures(a, [ordinaryFeeDivisor]);
+    lawAdditionValid_ensures(divideAmounts(a, [ordinaryFeeDivisor]).quotient, [1]);
     lawSubtractionValid_ensures(a, ordinaryFeeAmount(a));
   }
 }
@@ -1868,11 +1868,11 @@ lemma lawFullOrdinaryConservation_ensures(a: seq<int>)
   ensures (lawFullOrdinaryConservation(a) == true)
 {
   if validAmount(a) {
-    var b := [50];
+    var b := [ordinaryFeeDivisor];
     var h := (n: int, d: int) => 1000*n+d;
     var result := divideAmounts(a,b);
     assert validAmount(b);
-    AmountValueCons(50,[]);
+    AmountValueCons(ordinaryFeeDivisor,[]);
     AmountValueCons(1,[]);
     PaddedValueZero(zero);
     AmountValueOrder(b,zero);
@@ -1899,7 +1899,7 @@ lemma lawFullOrdinaryConservation_ensures(a: seq<int>)
       assert fee == result.quotient;
       assert charged == q;
     }
-    assert amount == 50*q+rem && charged <= amount;
+    assert amount == ordinaryFeeDivisor*q+rem && charged <= amount;
     AmountValueOrder(a,fee);
     assert compareAmounts(a,fee) >= 0;
     lawSubtractionReconstructs_ensures(a,fee);
