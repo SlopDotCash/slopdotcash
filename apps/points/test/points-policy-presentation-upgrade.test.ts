@@ -40,7 +40,7 @@ describe("points evidence trustedArtifacts presentation upgrade", () => {
     expect(artifact !== undefined ? artifactCanBeEvidenceFile(artifact) : undefined).toBe(true);
   });
 
-  it("recognizes a reference-style image whose definition sits outside the evidence row", () => {
+  it("recognizes a reference-style image whose definition sits outside the evidence row (spec/points/scoringPolicy.md, \"A scored source records its provenance and keeps the 10-Point minimum\")", () => {
     const body = [
       "<!-- evidence-row:domain-artifacts -->",
       "OCR review screenshot:",
@@ -54,7 +54,7 @@ describe("points evidence trustedArtifacts presentation upgrade", () => {
     expect(artifact !== undefined ? artifactCanBeEvidenceFile(artifact) : undefined).toBe(false);
   });
 
-  it("keeps reference-style links as links and ignores undefined references", () => {
+  it("keeps reference-style links as links and ignores undefined references (spec/points/scoringPolicy.md, \"A scored source records its provenance and keeps the 10-Point minimum\")", () => {
     const linked = trustedArtifacts(`[Notes][notes]\n\n[notes]: ${assetUrl}`, ["SlopDotCash/slopdotcash"]);
     expect(linked.map((artifact) => artifact.presentation)).toEqual(["link"]);
     expect(trustedArtifacts("![OCR screenshot][missing]", ["SlopDotCash/slopdotcash"])).toEqual([]);

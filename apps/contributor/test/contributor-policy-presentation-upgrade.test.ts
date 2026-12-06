@@ -53,7 +53,7 @@ describe("trustedArtifacts presentation upgrade", () => {
     ]);
   });
 
-  it("classifies reference-style embedded images in domain-artifacts by media presentation", () => {
+  it("classifies reference-style embedded images in domain-artifacts by media presentation (spec/contributor/artifactTransport.md, \"Story: Fetch evidence without leaking the credential or accepting partial documents\")", () => {
     const body = [
       "<!-- evidence-row:domain-artifacts -->",
       "OCR review screenshot:",
@@ -77,7 +77,7 @@ describe("trustedArtifacts presentation upgrade", () => {
     ]);
   });
 
-  it("ignores reference-style images without a definition", () => {
+  it("ignores reference-style images without a definition (spec/contributor/artifactTransport.md, \"Story: Fetch evidence without leaking the credential or accepting partial documents\")", () => {
     expect(trustedArtifacts("![OCR screenshot][missing]", [])).toEqual([]);
   });
 });

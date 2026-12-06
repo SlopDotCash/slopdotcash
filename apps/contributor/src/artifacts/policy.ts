@@ -138,11 +138,21 @@ function referenceUsages(text: string): ReadonlyArray<{ readonly label: string; 
   };
   for (const match of text.matchAll(/(!?)\[[^\]]*\]\[([^\]]+)\]/g)) push(match[2] ?? "", match[1] === "!" ? "image" : "link");
   for (const match of text.matchAll(/(!?)\[([^\]]+)\]\[\]/g)) push(match[2] ?? "", match[1] === "!" ? "image" : "link");
-  for (const match of text.matchAll(/(!?)\[([^\]]+)\](?![\[(:])/g)) push(match[2] ?? "", match[1] === "!" ? "image" : "link");
+  for (const match of text.matchAll(/(!?)\[([^\]]+)\](?![[(:])/g)) push(match[2] ?? "", match[1] === "!" ? "image" : "link");
   return usages;
 }
 
-function withReferencedDefinitions(body: string, rowText: string): string {
+export function markdownReferenceUrls(text: string): ReadonlyArray<{ readonly url: string; readonly presentation: Presentation }> {
+  const definitions = referenceDefinitions(text);
+  const urls: Array<{ readonly url: string; readonly presentation: Presentation }> = [];
+  for (const usage of referenceUsages(text)) {
+    const url = definitions.get(usage.label);
+    if (url !== undefined) urls.push({ url, presentation: usage.presentation });
+  }
+  return urls;
+}
+
+export function withReferencedDefinitions(body: string, rowText: string): string {
   const definitions = referenceDefinitions(body);
   if (definitions.size === 0) return rowText;
   const present = referenceDefinitions(rowText);
@@ -177,11 +187,7 @@ function urlReferences(text: string): ReadonlyArray<UrlReference> {
   for (const match of text.matchAll(/(!?)\[[^\]]*\]\(\s*<?(https:\/\/[^)\s>]+)>?(?:\s+["'][^)]*["'])?\s*\)/gi)) {
     add(match[2] ?? "", match[1] === "!" ? "image" : "link");
   }
-  const definitions = referenceDefinitions(text);
-  for (const usage of referenceUsages(text)) {
-    const url = definitions.get(usage.label);
-    if (url !== undefined) add(url, usage.presentation);
-  }
+  for (const reference of markdownReferenceUrls(text)) add(reference.url, reference.presentation);
   for (const match of text.matchAll(/<(img|video|source)\b[^>]*\bsrc\s*=\s*["'](https:\/\/[^"']+)["'][^>]*>/gi)) {
     add(match[2] ?? "", (match[1] ?? "").toLowerCase() === "img" ? "image" : "video");
   }
