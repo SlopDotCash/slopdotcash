@@ -2,6 +2,19 @@
   "version": 1,
   "entries": [
     {
+      "service": "agentskills",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "AGENTSKILLS_BASE_URL",
+      "docsUrl": "https://agentskills.io",
+      "files": [
+        "packages/platform/src/testing/emulate/skillRegistry.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "de7fc69c61ca52d44923ebe5887578ea68660f20644bdd8c7998de5c4c41ecf4",
+      "notes": "Stateful local HTTP skill-registry emulator covering Agent Skills registry publish and lookup endpoints."
+    },
+    {
       "service": "archive",
       "kind": "http",
       "provider": "vibestack-custom",
@@ -44,6 +57,19 @@
       "status": "unverified",
       "contractHash": "3ef0dd3e76e0878c705846e1c6715c7bbafadd112520d6478962efeb15c07d7a",
       "notes": "Stateful Bluesky public AppView feed and ATProto PDS/OAuth PAR/DPoP/token/createRecord emulator."
+    },
+    {
+      "service": "clawhub",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "CLAWHUB_BASE_URL",
+      "docsUrl": "https://clawhub.ai",
+      "files": [
+        "packages/platform/src/testing/emulate/skillRegistry.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "de7fc69c61ca52d44923ebe5887578ea68660f20644bdd8c7998de5c4c41ecf4",
+      "notes": "Stateful local HTTP skill-registry emulator covering ClawHub publish and lookup endpoints."
     },
     {
       "service": "cloudflare",
@@ -212,6 +238,19 @@
       "status": "unverified",
       "contractHash": "7b35e0e7e02bd2c18559c6e7d847b2c26bd1096f6657eba434f6b8d4bbb4ab2b",
       "notes": "Loopback EVM JSON-RPC emulator and Anvil fault proxy for Robinhood Chain mainnet and testnet."
+    },
+    {
+      "service": "skills",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "SKILLS_SH_BASE_URL",
+      "docsUrl": "https://skills.sh",
+      "files": [
+        "packages/platform/src/testing/emulate/skillRegistry.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "de7fc69c61ca52d44923ebe5887578ea68660f20644bdd8c7998de5c4c41ecf4",
+      "notes": "Stateful local HTTP skill-registry emulator covering skills.sh publish and lookup endpoints."
     },
     {
       "service": "slopbot",

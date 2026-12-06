@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
+import { createSkillRegistryEmulator } from "@repo/platform/testing/emulate/skillRegistry";
 import { commands, defineCommand, runCli, type CliIo } from "../src/index.ts";
 
 const templateRoot = path.resolve(import.meta.dirname, "../../..");
@@ -47,7 +48,7 @@ describe("project CLI", () => {
     };
     expect(helpPayload.ok).toBe(true);
     expect(helpPayload.command).toBe("help");
-    expect(helpPayload.data.commands.map((cmd) => cmd.name)).toEqual(["status", "deploy", "verify-live", "test-fingerprint", "emulate", "qa"]);
+    expect(helpPayload.data.commands.map((cmd) => cmd.name)).toEqual(["status", "deploy", "verify-live", "publish-skill", "test-fingerprint", "emulate", "qa"]);
 
     const single = createRecorder();
     expect(await runCli({ argv: ["status", "--help", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: single.io })).toBe(0);
@@ -552,6 +553,223 @@ describe("project CLI", () => {
       expect(JSON.parse(fs.readFileSync(argsLog, "utf8")) as string[]).toContain("pr-42");
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  test("publish-skill validates, packages, dry-runs, and publishes global skills to registries offline", async () => {
+    const validated = createRecorder();
+    expect(
+      await runCli({
+        argv: ["publish-skill", "validate", "--skill", "all", "--json"],
+        commands,
+        rootDir: templateRoot,
+        cwd: templateRoot,
+        io: validated.io,
+      }),
+    ).toBe(0);
+    const validatedPayload = parseJson(validated.out()) as {
+      readonly ok: boolean;
+      readonly command: string;
+      readonly data: {
+        readonly action: string;
+        readonly commit: string;
+        readonly skills: readonly {
+          readonly name: string;
+          readonly digest: string;
+          readonly canonicalUrl: string;
+          readonly revisionStatus: string;
+        }[];
+      };
+    };
+    expect(validatedPayload.ok).toBe(true);
+    expect(validatedPayload.command).toBe("publish-skill");
+    expect(validatedPayload.data.action).toBe("validate");
+    expect(validatedPayload.data.commit).toMatch(/^[0-9a-f]{40}$/u);
+    expect(validatedPayload.data.skills.map((skill) => skill.name)).toEqual(["slop", "slop-contributor", "slop-maintainer"]);
+    expect(validatedPayload.data.skills.every((skill) => skill.digest.startsWith("sha256:"))).toBe(true);
+
+    const dryRun = createRecorder();
+    expect(
+      await runCli({
+        argv: ["publish-skill", "publish", "--skill", "slop-contributor", "--registry", "clawhub", "--dry-run", "--json"],
+        commands,
+        rootDir: templateRoot,
+        cwd: templateRoot,
+        io: dryRun.io,
+      }),
+    ).toBe(0);
+    const dryRunPayload = parseJson(dryRun.out()) as {
+      readonly ok: boolean;
+      readonly data: {
+        readonly dryRun: boolean;
+        readonly registry: string;
+        readonly endpoint: string;
+        readonly tokenEnv: string;
+        readonly receipts: readonly {
+          readonly name: string;
+          readonly published: boolean;
+          readonly installCommand: string;
+        }[];
+      };
+    };
+    expect(dryRunPayload.ok).toBe(true);
+    expect(dryRunPayload.data.dryRun).toBe(true);
+    expect(dryRunPayload.data.registry).toBe("clawhub");
+    expect(dryRunPayload.data.endpoint).toBe("https://clawhub.ai/api/v1/skills");
+    expect(dryRunPayload.data.tokenEnv).toBe("CLAWHUB_TOKEN");
+    expect(dryRunPayload.data.receipts).toHaveLength(1);
+    expect(dryRunPayload.data.receipts[0]?.name).toBe("slop-contributor");
+    expect(dryRunPayload.data.receipts[0]?.published).toBe(false);
+    expect(dryRunPayload.data.receipts[0]?.installCommand).toBe("clawhub install slop-contributor");
+
+    const insecure = createRecorder();
+    expect(
+      await runCli({
+        argv: ["publish-skill", "publish", "--registry", "http://example.org/v1/skills", "--dry-run", "--json"],
+        commands,
+        rootDir: templateRoot,
+        cwd: templateRoot,
+        io: insecure.io,
+      }),
+    ).toBe(2);
+
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-skill-pkg-"));
+    const registry = await createSkillRegistryEmulator();
+    registry.allowToken("test-registry-secret");
+    const registryOrigin = registry.origin;
+    const prevBase = process.env.CLAWHUB_BASE_URL;
+    const prevToken = process.env.SLOP_TEST_REGISTRY_TOKEN;
+
+    try {
+      const packaged = createRecorder();
+      expect(
+        await runCli({
+          argv: ["publish-skill", "package", "--skill", "slop-contributor", "--out", outDir, "--json"],
+          commands,
+          rootDir: templateRoot,
+          cwd: templateRoot,
+          io: packaged.io,
+        }),
+      ).toBe(0);
+      const packagedPayload = parseJson(packaged.out()) as {
+        readonly ok: boolean;
+        readonly data: { readonly files: readonly string[] };
+      };
+      expect(packagedPayload.ok).toBe(true);
+      expect(packagedPayload.data.files).toEqual([
+        "index.json",
+        "slop-contributor.skill.json",
+        "slop-contributor/PROVENANCE.json",
+        "slop-contributor/SKILL.md",
+      ]);
+
+      delete process.env.SLOP_TEST_REGISTRY_TOKEN;
+      process.env.CLAWHUB_BASE_URL = registryOrigin;
+      const missingToken = createRecorder();
+      expect(
+        await runCli({
+          argv: ["publish-skill", "publish", "--registry", "clawhub", "--token-env", "SLOP_TEST_REGISTRY_TOKEN", "--json"],
+          commands,
+          rootDir: templateRoot,
+          cwd: templateRoot,
+          io: missingToken.io,
+        }),
+      ).toBe(1);
+      expect(missingToken.out()).toContain("SLOP_TEST_REGISTRY_TOKEN");
+
+      process.env.SLOP_TEST_REGISTRY_TOKEN = "test-registry-secret";
+      const published = createRecorder();
+      expect(
+        await runCli({
+          argv: ["publish-skill", "publish", "--registry", "clawhub", "--token-env", "SLOP_TEST_REGISTRY_TOKEN", "--json"],
+          commands,
+          rootDir: templateRoot,
+          cwd: templateRoot,
+          io: published.io,
+        }),
+      ).toBe(0);
+      expect(published.out()).not.toContain("test-registry-secret");
+      const publishedPayload = parseJson(published.out()) as {
+        readonly ok: boolean;
+        readonly data: {
+          readonly receipts: readonly { readonly name: string; readonly published: boolean; readonly httpStatus: number }[];
+        };
+      };
+      expect(publishedPayload.ok).toBe(true);
+      expect(publishedPayload.data.receipts[0]?.published).toBe(true);
+      expect(publishedPayload.data.receipts[0]?.httpStatus).toBe(201);
+      expect(registry.requests.list({ method: "POST", path: "/api/v1/skills" })[0]?.headers.authorization).toBe(
+        "Bearer test-registry-secret",
+      );
+      const fetched = await fetch(`${registryOrigin}/api/v1/skills/slop-contributor`);
+      expect(fetched.status).toBe(200);
+      const stored = (await fetched.json()) as { readonly name: string; readonly canonicalUrl: string };
+      expect(stored.name).toBe("slop-contributor");
+      expect(stored.canonicalUrl).toBe("https://slop.cash/contribute/SKILL.md");
+
+      registry.setRejectStatus(500);
+      const serverFailed = createRecorder();
+      expect(
+        await runCli({
+          argv: ["publish-skill", "publish", "--registry", "clawhub", "--token-env", "SLOP_TEST_REGISTRY_TOKEN", "--json"],
+          commands,
+          rootDir: templateRoot,
+          cwd: templateRoot,
+          io: serverFailed.io,
+        }),
+      ).toBe(1);
+
+      const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-skill-repo-"));
+      try {
+        execFileSync("git", ["-c", "init.defaultBranch=main", "init", "-q"], { cwd: scratch });
+        execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: scratch });
+        execFileSync("git", ["config", "user.name", "Test"], { cwd: scratch });
+        fs.mkdirSync(path.join(scratch, "skills", "slop-contributor"), { recursive: true });
+        fs.writeFileSync(
+          path.join(scratch, "skills", "slop-contributor", "SKILL.md"),
+          '---\nname: slop-contributor\ndescription: "Valid contributor skill"\n---\n\n# Slop\n',
+        );
+        execFileSync("git", ["add", "-A"], { cwd: scratch });
+        execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: scratch });
+        fs.writeFileSync(
+          path.join(scratch, "skills", "slop-contributor", "SKILL.md"),
+          '---\nname: slop-contributor\ndescription: "Modified working-tree skill"\n---\n\n# Slop\n',
+        );
+        registry.setRejectStatus(null);
+        const refusedWorkingTree = createRecorder();
+        expect(
+          await runCli({
+            argv: ["publish-skill", "publish", "--registry", `${registryOrigin}/api/v1/skills`, "--token-env", "SLOP_TEST_REGISTRY_TOKEN", "--json"],
+            commands,
+            rootDir: scratch,
+            cwd: scratch,
+            io: refusedWorkingTree.io,
+          }),
+        ).toBe(1);
+        expect(refusedWorkingTree.out()).toContain("working-tree");
+
+        fs.writeFileSync(path.join(scratch, "skills", "slop-contributor", "extra.txt"), "stray\n");
+        const refusedExtra = createRecorder();
+        expect(
+          await runCli({
+            argv: ["publish-skill", "validate", "--json"],
+            commands,
+            rootDir: scratch,
+            cwd: scratch,
+            io: refusedExtra.io,
+          }),
+        ).toBe(1);
+        expect(refusedExtra.out()).toContain("must contain only SKILL.md");
+      } finally {
+        fs.rmSync(scratch, { recursive: true, force: true });
+      }
+    } finally {
+      if (prevBase === undefined) delete process.env.CLAWHUB_BASE_URL;
+      else process.env.CLAWHUB_BASE_URL = prevBase;
+      if (prevToken === undefined) delete process.env.SLOP_TEST_REGISTRY_TOKEN;
+      else process.env.SLOP_TEST_REGISTRY_TOKEN = prevToken;
+      await registry.stop();
+      fs.rmSync(outDir, { recursive: true, force: true });
     }
   });
 });

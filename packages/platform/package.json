@@ -137,6 +137,7 @@
     "./testing/quotes": "./src/testing/quotes.ts",
     "./testing/chains": "./src/testing/chains.ts",
     "./testing/emulate": "./src/testing/emulate/index.ts",
+    "./testing/emulate/skillRegistry": "./src/testing/emulate/skillRegistry.ts",
     "./testing/qa": "./src/testing/qa/index.ts",
     "./digest": "./src/digest.ts"
   },

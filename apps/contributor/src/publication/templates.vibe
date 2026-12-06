@@ -1,8 +1,9 @@
-// spec/contributor/publication.md, "The server renders only template files whose bytes match the index digest"; spec/contributor/publication.md, "The template index binds templateSha256 to the template, renderer and accepted-revision digests"
+// spec/contributor/publication.md, "The server renders only template files whose bytes match the index digest"; spec/contributor/publication.md, "The template index binds templateSha256 to the template, renderer and accepted-revision digests"; spec/contributor/publication.md, "The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state"
 import type { Fetcher } from "@repo/platform/bindings"
 import { boundedBytes } from "@repo/platform/browser"
 import { outboundVia } from "@repo/platform/http"
 import { forward } from "@repo/platform/worker"
+import { globalRoles, roleName } from "../../gen/contributor__publication.effect.vibe"
 import { type TemplateIndex, decodeTemplateIndex, maxTemplateFileBytes, templateFilePath } from "../render/templateIndex.ts"
 
 export service SiteAssets {
@@ -15,17 +16,51 @@ export function siteAssets(fetcher: Fetcher) {
 
 export error TemplateUnavailable { path: string; reason: string }
 
-const decoder = new TextDecoder("utf-8", { fatal: true })
+export schema GlobalAgentSkillEntry {
+  readonly name: string
+  readonly type: "skill-md"
+  readonly description: string
+  readonly url: string
+  readonly digest: string
+}
 
-effect function assetBytes(origin: string, path: string) {
+export schema GlobalAgentSkillsDocument {
+  readonly $schema: string
+  readonly skills: ReadonlyArray<GlobalAgentSkillEntry>
+}
+
+const decoder = new TextDecoder("utf-8", { fatal: true })
+const decodeGlobalSkills = Schema.decodeUnknownEffect(GlobalAgentSkillsDocument)
+const expectedGlobalNames = globalRoles.map((role) => roleName(role))
+
+effect function siteAssetBytes(origin: string, urlPath: string, label: string) {
   const { fetcher } = try SiteAssets
-  const url = `${origin}/skill-templates/${path}`
+  const url = `${origin}/${urlPath}`
   provide outboundVia(fetcher) {
     const client = try HttpClient.HttpClient
-    const response = client.get(url) catch effect () => { throw new TemplateUnavailable({ path, reason: "unreachable" }) }
-    if (response.status < 200 || response.status > 299) throw new TemplateUnavailable({ path, reason: `status ${response.status}` })
-    return boundedBytes(response, maxTemplateFileBytes, path) catch effect (failure) => { throw new TemplateUnavailable({ path, reason: failure._tag }) }
+    const response = client.get(url) catch effect () => { throw new TemplateUnavailable({ path: label, reason: "unreachable" }) }
+    if (response.status < 200 || response.status > 299) throw new TemplateUnavailable({ path: label, reason: `status ${response.status}` })
+    return boundedBytes(response, maxTemplateFileBytes, label) catch effect (failure) => { throw new TemplateUnavailable({ path: label, reason: failure._tag }) }
   }
+}
+
+effect function assetBytes(origin: string, path: string) {
+  return try siteAssetBytes(origin, `skill-templates/${path}`, path)
+}
+
+export effect function globalAgentSkillsIndex(origin: string) {
+  const path = ".well-known/agent-skills/index.json"
+  const bytes = try siteAssetBytes(origin, path, path)
+  const text = try Effect.try({ try: () => decoder.decode(bytes), catch: () => new TemplateUnavailable({ path, reason: "notUtf8" }) })
+  const parsed = try Effect.try({ try: (): unknown => JSON.parse(text), catch: () => new TemplateUnavailable({ path, reason: "notJson" }) })
+  const decoded = decodeGlobalSkills(parsed) catch effect () => { throw new TemplateUnavailable({ path, reason: "invalidShape" }) }
+  if (
+    decoded.skills.length < expectedGlobalNames.length
+    || expectedGlobalNames.some((expected, index) => decoded.skills[index]?.name !== expected)
+  ) {
+    throw new TemplateUnavailable({ path, reason: "missingGlobalSkills" })
+  }
+  return { $schema: decoded.$schema, skills: decoded.skills.slice(0, expectedGlobalNames.length) }
 }
 
 export effect function templateIndex(origin: string) {
@@ -34,6 +69,16 @@ export effect function templateIndex(origin: string) {
   const decoded = decodeTemplateIndex(text)
   if (decoded.kind !== "decoded") throw new TemplateUnavailable({ path: "index.json", reason: decoded.kind })
   return decoded.index
+}
+
+export effect function contributorTemplateBytes(origin: string, index: TemplateIndex) {
+  const fetched = new Map<string, Uint8Array>()
+  const paths = index.contributor.files.map((file) => templateFilePath(index.contributor, file))
+  for concurrent(8) (const path of paths) {
+    const bytes = assetBytes(origin, path) catch () => undefined
+    if (bytes !== undefined) fetched.set(path, bytes)
+  }
+  return fetched
 }
 
 export effect function templateBytes(origin: string, index: TemplateIndex) {
