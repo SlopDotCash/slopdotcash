@@ -278,7 +278,7 @@ interface QuotaScenario {
   readonly manifest: string
   readonly reset: number
   readonly commit?: string
-  readonly refusal?: "grant" | "revocation" | "repository" | "reset"
+  readonly refusal?: "lookup" | "mint" | "read" | "grant" | "revocation" | "repository" | "reset"
 }
 
 function rateHeaders(remaining: number, used: number, reset: number) {
@@ -292,15 +292,22 @@ function quotaHost(scenario: QuotaScenario, calls: string[], mints: unknown[]): 
     calls.push(`${request.method} ${url.pathname}`)
     if (url.host === "slop.cash") return Response.json({ project: quotaProject, manifestSha256: scenario.manifest })
     const auth = request.headers.get("authorization") ?? ""
-    if (url.pathname === "/repos/sample/example/installation") return /^Bearer ey/u.test(auth) ? Response.json({ id: 78, app_id: 5257625 }) : new Response(null, { status: 401 })
+    if (url.pathname === "/repos/sample/example/installation") {
+      if (scenario.refusal === "lookup") return Response.json({ message: "private provider response" }, { status: 404 })
+      return /^Bearer ey/u.test(auth) ? Response.json({ id: 78, app_id: 5257625 }) : new Response(null, { status: 401 })
+    }
     if (url.pathname === "/app/installations/78/access_tokens") {
       mints.push(await request.json())
+      if (scenario.refusal === "mint") return Response.json({ message: "private provider response" }, { status: 422 })
       const permissions = scenario.refusal === "grant" ? { metadata: "read", contents: "write" } : wanted
       return Response.json({ token: quotaToken, permissions, expires_at: new Date(scenario.reset * 1000).toISOString() }, { status: 201 })
     }
     if (auth !== `Bearer ${quotaToken}`) return new Response(null, { status: 401 })
     if (url.pathname === "/installation/token") return new Response(null, { status: scenario.refusal === "revocation" ? 503 : 204 })
-    if (url.pathname === "/rate_limit") return Response.json({ resources: { core: { limit: 5000, remaining: 4999, used: 1, reset: scenario.reset } } })
+    if (url.pathname === "/rate_limit") {
+      if (scenario.refusal === "read") return Response.json({ message: "private provider response" }, { status: 403 })
+      return Response.json({ resources: { core: { limit: 5000, remaining: 4999, used: 1, reset: scenario.reset } } })
+    }
     if (url.pathname === "/installation/repositories") return Response.json({ total_count: 1, repositories: [scenario.refusal === "repository" ? { ...quotaRepository, id: 13 } : quotaRepository] })
     if (scenario.commit !== undefined && url.pathname === `/repos/sample/example/commits/${scenario.commit}`) {
       return Response.json({ sha: scenario.commit, files: [{ filename: "never-export.patch" }] }, { headers: rateHeaders(4997, 3, scenario.reset) })
@@ -889,6 +896,10 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
     const secondRepository = try witnessed(run, { refusal: "repository" })
     const driftedReset = try witnessed(run, { refusal: "reset" })
     const unrevoked = try witnessed(run, { refusal: "revocation" })
+    const badKey = try witnessed({ ...run, SLOPBOT_APP_PRIVATE_KEY: "private invalid key" })
+    const failedLookup = try witnessed(run, { refusal: "lookup" })
+    const failedMint = try witnessed(run, { refusal: "mint" })
+    const failedRead = try witnessed(run, { refusal: "read" })
     const receipt = parsedJson(metadata.text)
     const commitReceipt = parsedJson(commit.text)
     const pick = (value: unknown, keys: ReadonlyArray<string>) => typeof value === "object" && value !== null ? Object.fromEntries(Object.entries(value).filter(([key]) => keys.includes(key))) : value
@@ -910,6 +921,10 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
       secondRepository: revokedWithout(secondRepository),
       driftedReset: revokedWithout(driftedReset),
       unrevoked: revokedWithout(unrevoked),
+      badKey: revokedWithout(badKey),
+      failedLookup: revokedWithout(failedLookup),
+      failedMint: revokedWithout(failedMint),
+      failedRead: revokedWithout(failedRead),
       private: [quotaToken, "PRIVATE KEY", "never-export", "Bearer"].filter((secret) => metadata.text.includes(secret) || commit.text.includes(secret)),
     }, {
       metadata: {
@@ -958,7 +973,11 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
       staleManifest: { outcome: refused, calls: ["GET /api/v1/projects/example"], written: false },
       secondRepository: { outcome: refused, last: "DELETE /installation/token", written: false },
       driftedReset: { outcome: refused, last: "DELETE /installation/token", written: false },
-      unrevoked: { outcome: refused, last: "DELETE /installation/token", written: false },
+      unrevoked: { outcome: `${refused} during token revocation (HTTP 503)`, last: "DELETE /installation/token", written: false },
+      badKey: { outcome: `${refused} during App authentication`, last: "GET /api/v1/projects/example", written: false },
+      failedLookup: { outcome: `${refused} during App installation lookup (HTTP 404)`, last: "GET /repos/sample/example/installation", written: false },
+      failedMint: { outcome: `${refused} during App token mint (HTTP 422)`, last: "POST /app/installations/78/access_tokens", written: false },
+      failedRead: { outcome: `${refused} during quota reading (HTTP 403)`, last: "DELETE /installation/token", written: false },
       private: [],
     }))
   }))

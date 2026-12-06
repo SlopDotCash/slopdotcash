@@ -137,6 +137,11 @@ commit mode, and states that nothing was written to production. A cancelled run
 writes nothing, and a grant it held stays unknown until expiry. Each phase
 fixes what the run may hold, so the steps occur only in this order.
 
+When a provider step fails, the refusal identifies that step and its numeric
+HTTP status when available. It keeps request paths, identifiers, credentials
+and provider error text private. A failure during quota reading still goes
+through token revocation before returning the refusal.
+
 ```quint
 pure def canCleanup(w: QuotaWitness, confirmed: bool): bool = w.phase == Cleaning
 pure def cleanup(w: QuotaWitness, confirmed: bool): QuotaWitness =

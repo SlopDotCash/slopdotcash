@@ -1,9 +1,10 @@
 // spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed"; spec/points/reviewedHistory.md, "A duplicate retirement zeroes only an October pool whose every claim an earlier accepted source already covers"; spec/points/assessmentAudit.md, "A read-only assessment audit reports a conclusion only at a complete, current journal cut"; spec/points/reviewedHistory.md, "A reviewed source's submitted commits and accepted squash bind one live source"; spec/points/corrections.md, "The atomic import rechecks current protection, bans and the captured predecessor"
 import { isoAt } from "@repo/platform/clock"
+import { KeyInvalid } from "@repo/platform/crypto"
 import { D1, type Statement, rows, sql } from "@repo/platform/d1"
 import { gitBytes, publicGitArguments, withPublicGitObjects } from "@repo/platform/git"
 import { lossyText, parsedJson, sha256Of, utf8Text } from "@repo/platform/git/bytes"
-import { GitHub, type GitHubFailure } from "@repo/platform/github"
+import { GitHub, type GitHubFailure, githubFailureStatus } from "@repo/platform/github"
 import { GitHubApp } from "@repo/platform/github/app"
 import type { Journal } from "../../kernels/records/canonical.ts"
 import { batchDigest } from "../../kernels/records/ids.vibe"
@@ -806,11 +807,30 @@ export effect function enforcementGeneration() {
   return generation ?? 0
 }
 
-export effect function verifyOwnerAuthority(packet: HistoricalPacket, manifest: unknown) {
+export type OwnerAuthorityStep = "reviewer lookup" | "steward policy" | "App authentication" | "App installation lookup" |
+  "App token mint" | "repository identity" | "reviewer permission identity"
+
+type RecordAuthorityStep = (step: OwnerAuthorityStep, status?: number) => void
+
+effect function authorityRead<A, R>(call: A!GitHubFailure!R, step: OwnerAuthorityStep, record: RecordAuthorityStep, mintPath?: string) {
+  record(step)
+  const requested = Effect.catchDefect(call, (defect) => {
+    if (defect instanceof KeyInvalid) record("App authentication")
+    return Effect.die(defect)
+  })
+  return requested catch effect (failure) => {
+    record(failure.path === mintPath ? "App token mint" : step, githubFailureStatus(failure))
+    throw failure
+  }
+}
+
+export effect function verifyOwnerAuthority(packet: Pick<HistoricalPacket, "reviewerGithubId">, manifest: unknown, record: RecordAuthorityStep = () => {}) {
   const github = try GitHub
+  record("reviewer lookup")
   try require(githubIdPattern.test(packet.reviewerGithubId), "Invalid owner identity")
-  const user = try github.json(`/user/${packet.reviewerGithubId}`, GitHubUser)
+  const user = try authorityRead(github.json(`/user/${packet.reviewerGithubId}`, GitHubUser), "reviewer lookup", record)
   try require(String(user.id) === packet.reviewerGithubId, "Current owner identity differs")
+  record("steward policy")
   try require(isOwnerPolicy(manifest), ownerUnavailable)
   const policy = manifest as OwnerPolicy
   const steward = policy.steward.github
@@ -818,14 +838,16 @@ export effect function verifyOwnerAuthority(packet: HistoricalPacket, manifest: 
   const path = (URL.parse(policy.repositories[0]?.githubUrl ?? "")?.pathname ?? "").replace(/^\/|\/$/gu, "")
   const [owner = "", name = ""] = path.split("/")
   const app = try GitHubApp
-  const installation = try app.installationFor(owner, name)
+  const installation = try authorityRead(app.installationFor(owner, name), "App installation lookup", record)
+  const mintPath = `/app/installations/${installation}/access_tokens`
   provide app.asInstallation(installation, { repositories: [name], permissions: { metadata: "read" } }) {
     const installed = try GitHub
-    const facts = try installed.json(`/repos/${owner}/${name}`, RepositoryFacts)
+    const facts = try authorityRead(installed.json(`/repos/${owner}/${name}`, RepositoryFacts), "repository identity", record, mintPath)
     try require(String(facts.id) === policy.authority.repositoryId && facts.node_id === policy.authority.repositoryNodeId && String(facts.owner.id) === steward.actorId &&
       facts.owner.node_id === steward.nodeId && facts.owner.type === steward.type && facts.owner.login.toLowerCase() === steward.login.toLowerCase() &&
       facts.full_name.toLowerCase() === path.toLowerCase() && !facts.private, ownerUnavailable)
-    const access = try installed.json(`/repos/${owner}/${name}/collaborators/${encodeURIComponent(user.login)}/permission`, PermissionAnswer)
+    const access = try authorityRead(installed.json(`/repos/${owner}/${name}/collaborators/${encodeURIComponent(user.login)}/permission`, PermissionAnswer),
+      "reviewer permission identity", record, mintPath)
     try require(String(access.user.id) === packet.reviewerGithubId && (access.permission === "admin" || access.permission === "write") &&
       (steward.actorId === packet.reviewerGithubId || access.permission === "admin"), ownerUnavailable)
   }
