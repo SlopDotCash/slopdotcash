@@ -82,6 +82,10 @@ packet previews; an apply run is admitted only when the packet applies. A
 preview writes the import statements but never imports them: only an apply
 run whose packet applies reaches the protected import.
 
+Owner authority refusals identify the check that stopped and the numeric HTTP
+status when a provider returned one. The runner keeps request paths, identities,
+credentials and provider error text private.
+
 Applying, unlike a preview, also needs the packet's replay qualification:
 the trusted receipt of the canonical main `replay-assessments` run at the
 same source commit (job `publish`, a receipt of at most 16 KiB in an

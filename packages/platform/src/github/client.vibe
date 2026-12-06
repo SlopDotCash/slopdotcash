@@ -2,7 +2,7 @@
 import { boundedBytes } from "../browser.vibe"
 import { type GitHubFailure, GitHubMalformed, GitHubUnavailable, NotFound, classify, isRefusal, rateLimited, refused, refusalMessage, secondaryLimitMessage } from "./errors.vibe"
 
-export { GitHubMalformed, GitHubRefused, GitHubUnavailable, NotFound, RateLimited, rateLimitHints, remainingOf, secondaryLimitMessage } from "./errors.vibe"
+export { GitHubMalformed, GitHubRefused, GitHubUnavailable, NotFound, RateLimited, githubFailureStatus, rateLimitHints, remainingOf, secondaryLimitMessage } from "./errors.vibe"
 export type { GitHubFailure, RateLimitHints } from "./errors.vibe"
 
 export const githubApi = "https://api.github.com"
