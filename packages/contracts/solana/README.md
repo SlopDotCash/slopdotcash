@@ -420,68 +420,33 @@ closes.
 
 ## Local build and end-to-end tests
 
-Validator workflows require a local Docker or Podman engine and the reviewed
-Agave 2.1.21 image. From the repository root, prepare its exact digest:
+From `packages/contracts/solana`, run `pnpm build` with Anchor 0.32.3 and
+Agave 4.3.0 on PATH. The build uses `cargo-build-sbf` 4.3.0, platform tools
+v1.57, `--arch v3`, and the workspace lockfile. It also generates the escrow
+IDL. Run `pnpm test:e2e` with the native `solana-test-validator` 4.3.0 and
+`solana-keygen` on PATH. The script starts an isolated loopback validator
+and checks that its RPC belongs to the validator it started. It records
+readiness and confirmed shutdown in the fresh `.local/validator-receipt.*`
+file for that run.
 
-```sh
-validator_image="$(node --input-type=module -e 'import { SOLANA_TEST_IMAGE } from "./scripts/local-solana-validator.mjs"; console.log(SOLANA_TEST_IMAGE)')"
-docker pull --platform linux/amd64 "$validator_image"
-```
+The validator loads the escrow as an upgradeable program, with a fixture
+payer as upgrade authority. The three tests in
+`integration/production-delay.e2e.mjs` cover one-time Config initialization
+by that authority, immediate payouts and rotation at zero delay with the
+deployed delay bounds enforced, and migration of a funded 332-byte Project
+to 340 bytes with its vault balance and existing fields preserved. The CI
+runtime job uses the committed escrow IDL and verifies the exact sBPFv3
+artifact from its build job before and after the test.
 
-For Podman, use `podman pull` and set `SLOP_SOLANA_CONTAINER_RUNTIME=podman`
-when running the workflow. Keep the connection local. The shared launcher
-checks the actual image/binary and publishes only its RPC and WebSocket ports
-on `127.0.0.1`; it does not fall back to a host validator or pull an image.
-On macOS, the selected temporary directory and declared fixture files must
-already be shared with the engine's VM. The launcher mounts those inputs read
-only and does not change VM sharing. Native Solana CLI and Anchor tools are
-still needed for program preparation and client commands. Per-instance
-receipts distinguish ready, stopped and unconfirmed cleanup; retain a failed
-receipt before retrying. See [the lifecycle model](../../../reference/slop-main/formal/models/contracts/solana_container_lifecycle.qnt).
+The wider escrow lifecycle, executor, keeper, owner-plan, pledge, native-asset
+and Token-2022 suites require the legacy off-chain payment adapters. The CI
+runtime job skips those suites. The submission-deposit program has its own
+legacy validator harness described in [Submission deposits](#submission-deposits).
 
-Run `npm run build` here to build the actual SBF binary and its IDL.
-Run `npm run test:e2e` to load that binary into an isolated local validator and
-execute the SPL payment, durable executor, and unsigned owner-plan workflows.
-The validator loads the program with `--upgradeable-program`, with the local
-payer as upgrade authority, so ProgramData exists. The first suite proves that
-`initialize_config` rejects a signer that is not the upgrade authority, creates
-the Config through the unsigned `config-plan.mjs` transaction, and proves that
-a second call fails. Every later suite creates or checks the Config first
-(`integration/deployment.mjs`) and uses its fixture identity authority and fee
-recipient. The suites also cover a permissionless deposit by a third party
-that the owner then withdraws, 18-decimal and 0-decimal mints through deposit,
-commit, pay and withdraw, the 2% withdrawal fee rounded up per withdrawal,
-`initialize` rejected when the identity authority or fee recipient differs from
-the Config, unsafe Token-2022 mint authorities rejected at `initialize`, and
-`readVaultTotals` against the on-chain counters. The Token-2022 suite loads synthetic
-metadata-only mint bytes into the isolated validator and covers deposit, reservation,
-payment, withdrawal and fee claims, including wrong-program and duplicate-payment
-rejection. It uses local test funds only.
-These use real token accounts, transactions, finalized receipts and balance
-checks. They cover the canonical lifecycle, delayed wallet registration, wallet
-rotation that freezes payment to the earlier wallet, project-scoped bindings,
-immediate binding and owner veto with its cap, reserve protection, split withdrawals,
-frozen destination rollback, duplicate payment and forged award rejection, wrong
-destination, unauthorized binding, a third-party payment mixed with unrelated
-token transfers, and a foreign project that mentions this project's account.
-Fixture keys and tokens have no mainnet value. CI runs these end-to-end
-workflows; a successful build alone is not payment evidence.
-If a test stage fails, the runner reads the known failed signatures while its
-local validator is still alive. `.local/failure-evidence/` retains bounded
-status and receipt metadata, health, slots and heights; CI uploads only those
-JSON reports. It excludes keys, transaction bytes, account data and raw logs.
-The original test exit status remains unchanged. An absent receipt or a later
-successful run does not establish the cause of an earlier failure.
-`cargo check --locked` verifies the host program build but does not prove SBF or
-validator execution. Use Anchor 0.32.1 and the platform tools pinned in the scripts.
-The end-to-end suite waits the award commitment delay out in seconds, so `test-e2e.sh`
-builds with the `short-delay-for-tests` Cargo feature, which lowers the on-chain
-delay floor from one hour to one second. `deploy-testnet.sh` never sets it;
-a reviewed deployment digest must come from a build without it. Before that,
-`test-e2e.sh` builds the deployable program without the feature, loads it into
-the validator and runs `integration/production-delay.e2e.mjs`, which proves that
-`initialize` rejects 3,599 seconds and accepts 3,600 seconds. `cargo test` checks
-the same bounds on the host build.
+If a test stage fails, the runner reads known failed signatures while the
+local validator is alive. `.local/failure-evidence/` retains bounded status
+and receipt metadata, health, slots and heights. The runner preserves the
+original test exit status.
 
 ## Public test deployment
 
@@ -653,11 +618,10 @@ blockhash come separately from `SLOP_SOLANA_RPC_URL`, `SLOP_SOLANA_GENESIS`, and
 reads keys or sends a transaction. Its output omits the RPC URL. The checked-in
 IDL is generated from the program; regenerate it after instruction layout changes.
 
-`bootstrap-linux.sh` installs the pinned Linux x86_64 GitHub Actions toolchain.
-It checks the Agave archive's recorded SHA-256 before extraction and accepts only
-HTTPS downloads and redirects. The digest pins the bytes observed from the
-upstream release; it does not prove an independent build or producer signature.
-It is not a mainnet deployment path. The separate Node SDK package is used only
+`bootstrap-linux.sh` retains the Linux x86_64 setup for the legacy Agave 2.1.21
+harness. The escrow sBPFv3 CI job installs Agave 4.3.0 directly in
+`contracts.yml`. Both paths verify the Agave archive SHA-256 before extraction.
+The separate Node SDK package is used only
 for local integration and unsigned operator tools. Its upstream dependency audit
 has unresolved advisories; lifecycle scripts are disabled and the bigint code
 uses its JavaScript implementation. The hosted verifier and signer use the root
@@ -820,7 +784,10 @@ the ones whose mint, amount or kept wallet it does not accept.
 
 `scripts/test-submission-deposits.sh`
 (`bash packages/contracts/solana/scripts/test-submission-deposits.sh` from the
-repository root) builds the program, requires the committed
+repository root) runs the legacy submission-deposit harness, with Agave 2.1.21
+in its default container. The sBPFv3 CI workflow builds and checks the
+submission-deposit ELF separately. Its runtime job exercises escrow only.
+The legacy harness builds the program, requires the committed
 `idl/slop_submission_deposits.json` to equal the built IDL, runs the host unit
 tests, and then runs three suites on two isolated local validators, because the
 delay is fixed once per deployment:
