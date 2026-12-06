@@ -35,6 +35,7 @@ interface Finding {
 
 interface PrGate {
   readonly base: string;
+  readonly unreadableBase?: string;
   readonly roots: readonly string[];
   readonly added: readonly Finding[];
   readonly totals: { readonly base: Totals; readonly head: Totals };
@@ -117,7 +118,7 @@ function snapshot(tree: string, roots: readonly string[], rename: (file: string)
       const found = staticTestFindings(dir, code, specs);
       for (const printed of found.uncited) add("uncited", printed, (file) => file);
       for (const printed of found.generatedOnly) add("generatedOnly", printed, (file) => file);
-      for (const printed of found.dangling) add("dangling", printed, (file, rest) => file + rest);
+      for (const printed of found.dangling) add("dangling", printed, (file, rest) => file + rest.replace(/^(\s+)([^,]+)/, (_, gap: string, spec: string) => gap + rename(prefix + spec)));
       for (const printed of found.driverImports) add("driverImport", printed, (file, rest) => file + rest);
     }
     const lock = readReviewLock(dir);
@@ -131,6 +132,14 @@ function snapshot(tree: string, roots: readonly string[], rename: (file: string)
     ledger += todo.length + pendingSpecs(dir, specs, lock).length + pendingContracts(dir, readSrc(dir), lock).length;
   }
   return { entries, ledger };
+}
+
+function linkInstalls(head: string, tree: string): void {
+  for (const dir of [".", ...workspaceGlobs(head).flatMap((glob) => fs.globSync(glob, { cwd: head }))]) {
+    const installed = path.join(head, dir, "node_modules");
+    const link = path.join(tree, dir, "node_modules");
+    if (fs.existsSync(installed) && fs.existsSync(path.dirname(link)) && !fs.existsSync(link)) fs.symlinkSync(installed, link);
+  }
 }
 
 function renamesSince(rootDir: string, base: string): Map<string, string> {
@@ -172,7 +181,7 @@ function addedOver(was: readonly Entry[], now: readonly Entry[]): Finding[] {
 }
 
 function describe(gate: PrGate): string[] {
-  const lines: string[] = [];
+  const lines: string[] = gate.unreadableBase === undefined ? [] : [`cannot read the base ${gate.base.slice(0, 7)}, so every problem in the head counts as added: ${gate.unreadableBase}`];
   for (const kind of KINDS) {
     const found = gate.added.filter((item) => item.kind === kind);
     if (!found.length) continue;
@@ -199,10 +208,12 @@ export const prGateCommand = defineCommand({
     } catch (error: unknown) {
       return { ok: false, exitCode: 2, message: `cannot resolve the base: ${error instanceof Error ? error.message : String(error)}` };
     }
-    const tree = path.join(ctx.rootDir, ".cache", "pr-gate", base);
-    const archive = `${tree}.tar`;
-    fs.rmSync(tree, { recursive: true, force: true });
-    fs.mkdirSync(tree, { recursive: true });
+    const scratch = path.join(ctx.rootDir, ".cache", "pr-gate");
+    fs.mkdirSync(scratch, { recursive: true });
+    const work = fs.mkdtempSync(path.join(scratch, `${base.slice(0, 12)}-`));
+    const tree = path.join(work, "tree");
+    const archive = path.join(work, "base.tar");
+    fs.mkdirSync(tree);
     try {
       try {
         git(ctx.rootDir, ["archive", "--format=tar", "-o", archive, base]);
@@ -210,12 +221,25 @@ export const prGateCommand = defineCommand({
       } catch (error: unknown) {
         return { ok: false, exitCode: 2, message: `cannot archive ${base}: ${error instanceof Error ? error.message : String(error)}` };
       }
+      linkInstalls(ctx.rootDir, tree);
       const renames = renamesSince(ctx.rootDir, base);
       const roots = specRoots(ctx.rootDir);
-      const was = snapshot(tree, specRoots(tree), (file) => renames.get(file) ?? file);
-      const now = snapshot(ctx.rootDir, roots, (file) => file);
+      let now: Snapshot;
+      try {
+        now = snapshot(ctx.rootDir, roots, (file) => file);
+      } catch (error: unknown) {
+        return { ok: false, exitCode: 2, message: `cannot read the head: ${error instanceof Error ? error.message : String(error)}` };
+      }
+      let was: Snapshot = { entries: [], ledger: 0 };
+      let unreadableBase: string | undefined;
+      try {
+        was = snapshot(tree, specRoots(tree), (file) => renames.get(file) ?? file);
+      } catch (error: unknown) {
+        unreadableBase = error instanceof Error ? error.message : String(error);
+      }
       const gate: PrGate = {
         base,
+        ...unreadableBase === undefined ? {} : { unreadableBase },
         roots,
         added: addedOver(was.entries, now.entries),
         totals: { base: totals(was.entries, was.ledger), head: totals(now.entries, now.ledger) },
@@ -225,8 +249,7 @@ export const prGateCommand = defineCommand({
       if (!ctx.json) ctx.io.writeErr(`${lines.join("\n")}\n`);
       return { ok: false, exitCode: 1, message: `${String(gate.added.length)} problems this change adds over ${base.slice(0, 7)}`, data: gate };
     } finally {
-      fs.rmSync(tree, { recursive: true, force: true });
-      fs.rmSync(archive, { force: true });
+      fs.rmSync(work, { recursive: true, force: true });
     }
   },
 });

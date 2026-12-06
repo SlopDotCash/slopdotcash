@@ -265,7 +265,7 @@ describe("project CLI", () => {
     }
   });
 
-  test("pr-gate fails on uncited tests, broken citations and unformalized stories a change adds over its base, and follows renames", async () => {
+  test("pr-gate fails on uncited tests, broken citations and unformalized stories a change adds over its base, follows renames of tests and specs, and judges the head alone over an unreadable base", async () => {
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-pr-gate-"));
     const git = (...args: string[]) => execFileSync("git", args, { cwd: scratch, stdio: "ignore" });
     const write = (file: string, text: string) => {
@@ -275,7 +275,8 @@ describe("project CLI", () => {
     const gate = async (base: string) => {
       const recorder = createRecorder();
       const code = await runCli({ argv: ["pr-gate", "--base", base, "--json"], commands, rootDir: scratch, cwd: scratch, io: recorder.io });
-      return { code, added: (parseJson(recorder.out()) as { readonly data: { readonly added: readonly unknown[] } }).data.added };
+      const { data, error } = parseJson(recorder.out()) as { readonly error?: string; readonly data?: { readonly added: readonly { readonly kind: string }[]; readonly unreadableBase?: string } };
+      return { code, added: data?.added, unreadableBase: data?.unreadableBase, error: data ? undefined : error };
     };
     const spec = "# Probe\n\n## Story: Count\n\nA count starts at one.\n\n### A count is positive\n\n```quint\npure def positive(n: int): bool = n > 0\n```\n";
     const cited = 'import { expect, it } from "vitest";\nimport { count } from "../src/count.ts";\n\nit(\'counts (spec/index.md, "Story: Count")\', () => {\n  expect(count).toBe(1);\n});\n';
@@ -304,6 +305,23 @@ describe("project CLI", () => {
       git("commit", "-q", "-m", "rename");
       expect(await gate("HEAD~1")).toEqual({ code: 0, added: [] });
       expect(await gate("HEAD")).toEqual({ code: 0, added: [] });
+      write("spec/tally.md", "# Tally\n\n### A tally is whole\n\n```quint\npure def whole(n: int): bool = n >= 0\n```\n");
+      fs.appendFileSync(path.join(scratch, "test/counting.test.ts"), '// spec/tally.md, "No such heading"\n');
+      git("add", "-A");
+      git("commit", "-q", "-m", "tally");
+      git("mv", "spec/tally.md", "spec/tallies.md");
+      write("test/counting.test.ts", fs.readFileSync(path.join(scratch, "test/counting.test.ts"), "utf8").replace("spec/tally.md", "spec/tallies.md"));
+      git("commit", "-q", "-am", "rename the spec");
+      expect(await gate("HEAD~1")).toEqual({ code: 0, added: [] });
+      write("spec/machine.md", spec);
+      git("add", "-A");
+      git("commit", "-q", "-m", "break");
+      const brokenHead = await gate("HEAD~1");
+      expect([brokenHead.code, brokenHead.error?.startsWith("cannot read the head: spec/machine.md: ")]).toEqual([2, true]);
+      git("rm", "-q", "spec/machine.md");
+      git("commit", "-q", "-m", "repair");
+      const brokenBase = await gate("HEAD~1");
+      expect([brokenBase.code, brokenBase.unreadableBase?.startsWith("spec/machine.md: "), brokenBase.added?.map((item) => item.kind)]).toEqual([1, true, ["uncited", "dangling", "dangling", "unformalized"]]);
       expect(fs.existsSync(path.join(scratch, ".cache", "pr-gate"))).toBe(true);
       expect(fs.readdirSync(path.join(scratch, ".cache", "pr-gate"))).toEqual([]);
     } finally {
