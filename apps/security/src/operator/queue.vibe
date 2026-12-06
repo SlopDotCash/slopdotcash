@@ -169,8 +169,6 @@ export effect function readSecurityQueue() {
   return [...projects.values()].sort((left, right) => (left.projectId < right.projectId ? -1 : left.projectId > right.projectId ? 1 : 0))
 }
 
-// Every verified report ever received, and the projects they reached: totals the operator's
-// social agent may quote (operator decision, 6 December 2026). Never a decided or open count.
 effect function receivedTotals() {
   const row = try first(TotalsRow, sql`SELECT COUNT(*) AS received, COUNT(DISTINCT project_id) AS projects
     FROM security_cases WHERE submission_state = 'verified'`)

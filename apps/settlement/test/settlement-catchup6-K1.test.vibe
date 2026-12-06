@@ -4,12 +4,14 @@ import { RegistryLive, RegistryManifestsLive, RestrictionsLive } from "@repo/bac
 import type { D1Database, SqlValue } from "@repo/platform/bindings"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { d1, decoded, sql } from "@repo/platform/d1"
-import { gitText, systemGit } from "@repo/platform/git"
+import { gitAt, gitText, systemGit } from "@repo/platform/git"
 import { outbound } from "@repo/platform/http"
 import { type Command, program } from "@repo/platform/program"
 import { rolesFrom } from "@repo/platform/roles"
 import { noticePorts } from "@repo/operations/live"
 import { contributorAudience } from "@repo/points/live"
+import { type HistoricalReplayReceipt } from "@repo/points/corrections"
+import { type Journal, type RevisionBody, journalText, keyText } from "@repo/points/testing"
 import { database, migrate, startWorker } from "@repo/platform/testing"
 import { settableClock } from "@repo/platform/testing/clock"
 import { type GitHubFake, githubFake } from "@repo/platform/testing/github"
@@ -22,7 +24,7 @@ import { guardQueries, holdsAll } from "../src/closeout/run.vibe"
 import { loadMonth, monthlyFacts } from "../src/monthly/store.vibe"
 import { asiNovemberCloseout } from "../src/programs/asiCloseout.vibe"
 import { octoberRewards } from "../src/programs/octoberRewards.vibe"
-import { closeoutFetch } from "./support/web.ts"
+import { closeoutFetch, octoberReviewRoutes } from "./support/web.ts"
 
 service Journey {
   readonly db: D1Database
@@ -48,6 +50,8 @@ interface World {
   readonly runnerTemp: string
   readonly hub: GitHubFake
   readonly requests: string[]
+  readonly routes?: ReadonlyMap<string, () => Response>
+  readonly gitWrapper?: string
   published: Uint8Array<ArrayBuffer>
 }
 
@@ -58,6 +62,8 @@ const clock = settableClock(Date.parse("2026-11-20T12:00:00.000Z"))
 const owner = { id: 7100, login: "fixture-owner", nodeId: "U_fixture_owner" }
 const asiRepository: Repository = { id: "fixture-owner/asi", nodeId: "R_fixture_asi", githubId: 1000 }
 const elizaRepository: Repository = { id: "fixture-other/eliza", nodeId: "R_fixture_eliza", githubId: 2000 }
+const slopRepository: Repository = { id: "SlopDotCash/slopdotcash", nodeId: "R_kgDOTqq9PQ", githubId: 3000 }
+const slopReviewer = { id: 18633264, login: "SlopDotCash", nodeId: "U_fixture_slop_owner" }
 const usdg = "0x5fc5360d0400a0fd4f2af552add042d716f1d168"
 const vault = `0x${"5".repeat(40)}`
 const served = new Set(["robinhood-mainnet"])
@@ -187,7 +193,7 @@ effect function retain(db: D1Database, login: string, actor: number, points: num
   try seed(db, "INSERT OR IGNORE INTO points_revisions (id, source_key, previous, recorded_at, payload) VALUES (?, ?, ?, ?, ?)", id, body.award.key, null, body.recordedAt, JSON.stringify({ id, ...body }))
 }
 
-effect function worldOf(db: D1Database) {
+effect function worldOf(db: D1Database, seedAsiPoints = true) {
   const fs = try FileSystem.FileSystem
   const files = try Path.Path
   const root = try fs.makeTempDirectoryScoped({ prefix: "asi-closeout-" })
@@ -207,9 +213,11 @@ effect function worldOf(db: D1Database) {
   const manifestSha256 = try sha256Hex(asiManifest)
   try seed(db, "INSERT OR IGNORE INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('asi', 1, ?, ?, 'Activated automatically', ?)", asiManifest, manifestSha256, generatedAt)
   try seed(db, "INSERT OR IGNORE INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('asi', 'active', 1, ?, ?, ?, ?)", asiManifest, manifestSha256, generatedAt, generatedAt)
-  try retain(db, "fixture-recipient-1", 7101, 1, "2026-11-18T23:59:59.999Z")
-  try retain(db, "fixture-recipient-2", 7102, 2, "2026-11-10T12:00:00.000Z")
-  try retain(db, "fixture-recipient-3", 7103, 3, cutoff)
+  if (seedAsiPoints) {
+    try retain(db, "fixture-recipient-1", 7101, 1, "2026-11-18T23:59:59.999Z")
+    try retain(db, "fixture-recipient-2", 7102, 2, "2026-11-10T12:00:00.000Z")
+    try retain(db, "fixture-recipient-3", 7103, 3, cutoff)
+  }
   const hub = try Effect.try(() => githubFake({ now: () => clock.now() }))
   try Effect.try(() => hub.world.addUser({ id: owner.id, login: owner.login, nodeId: owner.nodeId }))
   try Effect.try(() => hub.world.addUser({ id: 7200, login: "fixture-producer" }))
@@ -217,6 +225,114 @@ effect function worldOf(db: D1Database) {
   try Effect.try(() => hub.world.addInstallation({ id: 77, account: owner.login, repositories: "all", permissions: { metadata: "read" } }))
   try Effect.try(() => hub.world.setPermission(asiRepository.id, owner.login, "admin"))
   return { db, checkout, head, registryPath, runnerTemp: root, hub, requests: [], published: new Uint8Array() } satisfies World
+}
+
+effect function octoberAward(sourceId: string, number: number, occurredAt: string, actor: number, login: string, amount: number) {
+  const actorId = btoa(`04:User${actor}`)
+  const category = "merged-pull-request"
+  const projectId = "slopdotcash"
+  const body = {
+    previous: null, recordedAt: generatedAt, sourceDigest: "a".repeat(64), sourceRule: "slop-score-v2",
+    award: {
+      key: try sha256Hex(keyText({ projectId, actorId, category, sourceId })), actor: { id: actorId, login }, projectId, category, amount,
+      occurredAt, sourceId, sourceUrl: `https://github.com/${slopRepository.id}/pull/${number}`, workUnitId: sourceId, provisional: false,
+    },
+  } satisfies RevisionBody
+  return { id: try pointRevisionId(body), ...body }
+}
+
+effect function slopOctoberWorld(db: D1Database) {
+  const world = try worldOf(db, false)
+  const fs = try FileSystem.FileSystem
+  const files = try Path.Path
+  const base = manifestOf("slopdotcash", slopRepository)
+  const asset = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+  const manifest = {
+    ...base,
+    steward: { github: { type: "User", actorId: String(slopReviewer.id), login: slopReviewer.login, nodeId: slopReviewer.nodeId } },
+    reward: { ...base.reward, currency: "USDC", chain: "base", feeBasisPoints: 200, rewardStartAt: "2026-10-11T00:00:00.000Z",
+      cycleCaps: [{ cycleId: "2026-10", monthlyCapMinor: "0" }] },
+    rewardAsset: { address: asset, symbol: "USDC", network: "base", decimals: 6, chainId: "8453" },
+    escrow: { ...base.escrow, chain: "base", effectiveCycle: "2026-10", deployments: [{ network: "base-mainnet", asset, vault: "0x6c1297c3b96a00347cb501f572cb5811c2a8ed36" }] },
+  }
+  const manifestText = JSON.stringify(manifest)
+  const manifestSha256 = try sha256Hex(manifestText)
+  const revisions = [{ projectId: manifest.id, revision: 1, manifestSha256, manifest }]
+  try fs.writeFileString(world.registryPath, JSON.stringify({ schemaVersion: 1, syncedAt: generatedAt, projects: [manifest], revisions }))
+  try seed(db, "INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('slopdotcash', 1, ?, ?, 'Activated automatically', ?)", manifestText, manifestSha256, generatedAt)
+  try seed(db, "INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('slopdotcash', 'active', 1, ?, ?, ?, ?)", manifestText, manifestSha256, generatedAt, generatedAt)
+
+  const liveNumber = 1234
+  const headSha = "c".repeat(40)
+  const mergedAt = "2026-10-16T00:00:00.000Z"
+  const liveId = try Effect.try(() => {
+    const hub = world.hub.world
+    hub.addUser(slopReviewer)
+    hub.addRepo({ id: slopRepository.githubId, nodeId: slopRepository.nodeId, owner: slopReviewer.login, name: "slopdotcash" })
+    hub.addInstallation({ id: 79, account: slopReviewer.login, repositories: "all", permissions: { metadata: "read", pull_requests: "read" } })
+    hub.setPermission(slopRepository.id, slopReviewer.login, "admin")
+    const acceptedSha = hub.addCommit(slopRepository.id, { message: "fixture acceptance", author: slopReviewer.login, date: mergedAt })
+    hub.addPull({ repo: slopRepository.id, number: liveNumber, author: slopReviewer.login, headSha, mergeCommit: acceptedSha, mergedAt })
+    return hub.pull(slopRepository.id, liveNumber).nodeId
+  })
+  const archivedSource = { id: "PR_fixture_archive", number: 1792, headSha: "d".repeat(40), acceptedSha: "e".repeat(40), mergedAt: "2026-10-30T03:01:43.000Z" }
+  const active = try octoberAward(liveId, liveNumber, mergedAt, 7101, "fixture-original", 30)
+  const archived = try octoberAward(archivedSource.id, archivedSource.number, archivedSource.mergedAt, 7102, "fixture-walletless", 10)
+  const journal = { schemaVersion: "1", ruleVersion: "slop-points-v1", generatedAt, coverage: [], revisions: [active, archived] } satisfies Journal
+  const digest = try sha256Hex(journalText(journal))
+  for (const [sequence, revision] of journal.revisions.entries())
+    try seed(db, "INSERT INTO points_staging (batch_id, sequence, payload) VALUES (?, ?, ?)", digest, sequence, JSON.stringify(revision))
+  try seed(db, "INSERT INTO points_batches (digest, generated_at, coverage, revision_count) VALUES (?, ?, '[]', ?)", digest, generatedAt, journal.revisions.length)
+
+  const sourceFrom = "2026-09-27T00:00:00.000Z"
+  const sourceThrough = "2026-11-01T00:00:00.000Z"
+  const sourceDigest = try sha256Hex(JSON.stringify({
+    repository: slopRepository.id, repositoryNodeId: slopRepository.nodeId, from: sourceFrom, through: sourceThrough,
+    sources: [{ id: liveId, number: liveNumber, headSha, mergedAt }],
+  }))
+  const legacy = JSON.stringify({
+    schemaVersion: "slop-value-record:v1", projectId: "slopdotcash", repository: slopRepository.id,
+    repositoryNodeId: slopRepository.nodeId, repositoryDatabaseId: slopRepository.githubId, pullRequestNodeId: liveId,
+    pullRequestNumber: liveNumber, headSha, sourceDigest, supersedes: null, assessment: { status: "assessed", reviews: [] },
+  })
+  const legacyDigest = try sha256Hex(legacy)
+  try seed(db, "INSERT INTO slopbot_value_journal (record_digest, assessment_key, repository_node_id, pull_request_node_id, head_sha, source_digest, supersedes, record_json, recorded_at) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)",
+    legacyDigest, try sha256Hex(`legacy ${legacy}`), slopRepository.nodeId, liveId, headSha, sourceDigest, legacy, generatedAt)
+  const joint = JSON.stringify({
+    schemaVersion: "slop-work-unit-record:v1", projectId: "slopdotcash", sourceDigest,
+    sources: [{ repository: slopRepository.id, repositoryNodeId: slopRepository.nodeId, repositoryDatabaseId: slopRepository.githubId,
+      pullRequestNodeId: liveId, pullRequestNumber: liveNumber }],
+    claims: [], supersedes: [], legacyPredecessors: [legacyDigest], revisionReason: "Migrate the original assessed source",
+  })
+  const jointDigest = try sha256Hex(joint)
+  try seed(db, "INSERT INTO slopbot_work_unit_journal (record_digest, assessment_key, project_id, source_digest, record_json, recorded_at) VALUES (?, ?, 'slopdotcash', ?, ?, ?)",
+    jointDigest, try sha256Hex(`joint ${joint}`), sourceDigest, joint, generatedAt)
+  const heads = { jointThrough: 1, legacyThrough: 1, jointScopedCount: 1, legacyRepoCount: 1, d1PointsDigest: digest, d1PointsCount: 2,
+    enforcementGeneration: 0, registryRevision: 1, registryManifestSha256: manifestSha256 }
+  const assessmentJournalSha256 = try sha256Hex(JSON.stringify({
+    schemaVersion: "1", kind: "slop-october-assessment-cut",
+    scope: { projectId: "slopdotcash", repositoryNodeId: slopRepository.nodeId, revision: 1, manifestSha256, expectedPointsDigest: digest },
+    heads, joint: [[1, jointDigest]], legacy: [[1, legacyDigest]],
+  }))
+  const valueCoverage = [{ sourceId: liveId, recordDigest: jointDigest }]
+  const valueEvents = [{ sourceId: liveId, awardKey: active.award.key }]
+  const snapshotSha256 = try sha256Hex(JSON.stringify({ coverage: valueCoverage, ledger: valueEvents }))
+  const reference = { runId: 41, attempt: 2, artifactId: 77, qualificationSha256: "f".repeat(64) }
+  const privateReviewManifest = JSON.stringify({ schemaVersion: "1", compression: "br", rawSha256: "a".repeat(64), rawBytes: 1,
+    compressedSha256: "b".repeat(64), compressedBytes: 1, chunks: [{ sha256: "b".repeat(64), bytes: 1 }] })
+  const receipt = {
+    schemaVersion: "1", projectId: "slopdotcash", mode: "assessment-replay", status: "requires-value-replay",
+    sourceCommit: world.head, sourceDigest, sourceCount: 1, sourceRepositoryNodeId: slopRepository.nodeId, sourceFrom, sourceThrough,
+    expectedPointsDigest: digest, baselineRevisionCount: 2, registryRevision: 1, registryManifestSha256: manifestSha256,
+    enforcementGeneration: 0, jointThrough: 1, legacyThrough: 1, jointRecords: 1, legacyRecords: 1, receiptDigest: "a".repeat(64),
+    replay: { snapshotSha256, valueCoverageCount: valueCoverage.length, closedUnmergedCoverageCount: 0, valueEventCount: valueEvents.length,
+      qualificationSha256: reference.qualificationSha256, privateReviewManifest, archivedOrdinary: { evidenceSha256: "b".repeat(64),
+        sources: [{ ...archivedSource, winners: [{ key: archived.award.key, revisionId: archived.id }] }] } },
+  } satisfies HistoricalReplayReceipt
+  const routes = try Effect.try(() => octoberReviewRoutes(journal, slopRepository.id, slopRepository.githubId, world.head, receipt))
+  const gitWrapper = files.join(world.runnerTemp, "fixture-git")
+  try fs.writeFileString(gitWrapper, '#!/bin/sh\nexec git -C "${0%/*}/checkout" "$@"\n', { mode: 0o700 })
+  return { world: { ...world, routes, gitWrapper }, digest, reference, assessmentJournalSha256 }
 }
 
 function recording(out: string[], errors: string[]): Console.Console {
@@ -239,7 +355,7 @@ effect function closeoutCommand(world: World, args: ReadonlyArray<string>) {
 }
 
 effect function captureCommand(world: World, args: ReadonlyArray<string>) {
-  provide systemGit, audiences {
+  provide (world.gitWrapper === undefined ? systemGit : gitAt(world.gitWrapper)), audiences {
     try octoberRewards(args, { database: () => d1(world.db), checkout: world.checkout })
   }
 }
@@ -282,7 +398,67 @@ effect function same(actual: unknown, expected: unknown) {
 }
 
 layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect(`Eliza's first review reports the refused owner check and delivers no private file (spec/settlement/octoberImport.md, "Planning computes the packet and writes nothing")`, () => scoped(effect {
+  it.effect(`Slop's first review binds its trusted archive and keeps the walletless contributor in the private inputs (spec/settlement/octoberImport.md, "Planning computes the packet and writes nothing")`, () => scoped(effect {
+    const path = try Config.withDefault(Config.String("PATH"), "")
+    provide Layer.fresh(Started), NodeServices.layer, Layer.provide(systemGit, ConfigProvider.layer(ConfigProvider.fromUnknown({ PATH: path }))) {
+      const { db } = try Journey
+      const { world, digest, reference, assessmentJournalSha256 } = try slopOctoberWorld(db)
+      const fs = try FileSystem.FileSystem
+      const files = try Path.Path
+      const output = files.join(world.runnerTemp, "slop-first-review.json")
+      const args = ["october-rewards", world.registryPath, "capture", digest, output]
+      const env = {
+        GITHUB_ACTIONS: "true", GITHUB_ACTOR_ID: String(slopReviewer.id), GITHUB_TRIGGERING_ACTOR: "lalalune",
+        GITHUB_REPOSITORY_ID: String(slopRepository.githubId), GITHUB_RUN_ID: "900", GITHUB_WORKFLOW_SHA: world.head,
+        GITHUB_WORKFLOW_REF: "SlopDotCash/slopdotcash/.github/workflows/october-rewards.yml@refs/heads/main",
+        OCTOBER_APPLY: "false", OCTOBER_PROJECT: "slopdotcash", OCTOBER_GITHUB_READ_TOKEN: "october-token",
+      }
+      const refused = try run(world, { ...env, OCTOBER_FIRST_REVIEW_REPLAY: JSON.stringify({ ...reference, qualificationSha256: "7".repeat(64) }) }, args)
+      try same({ ...refused, written: try fs.exists(output) }, {
+        status: 1, printed: undefined, stage: "OctoberStopped: October import refused during first-review Slop replay and protected assessment cut.", written: false,
+      })
+      const captured = try run(world, { ...env, OCTOBER_FIRST_REVIEW_REPLAY: JSON.stringify(reference) }, args)
+      try same(captured, { status: 0, printed: undefined, stage: "" })
+      const input = try fs.readFileString(output)
+      const parsed = try Effect.try(() => JSON.parse(input) as Readonly<Record<string, unknown>>)
+      const recipients = [
+        { githubUserId: "7101", githubNodeId: btoa("04:User7101"), acceptedWorkPoints: 30, observedLogin: "fixture-original", eligible: true },
+        { githubUserId: "7102", githubNodeId: btoa("04:User7102"), acceptedWorkPoints: 10, observedLogin: "fixture-walletless", eligible: true },
+      ]
+      try same({ id: parsed.id, source: parsed.sourceCommit, batch: parsed.pointsBatch, grossBase: parsed.grossBase, slopCut: parsed.slopCut, recipients: parsed.recipients }, {
+        id: "slopdotcash", source: world.head, batch: digest, grossBase: "1000000000",
+        slopCut: { pointsRevisionCount: 2, jointThrough: 1, legacyThrough: 1, archiveReplay: reference }, recipients,
+      })
+      const evidence = parsed.evidence as { readonly census: string; readonly assessmentJournal: string }
+      try same(evidence.assessmentJournal, assessmentJournalSha256)
+      try same(evidence.census === evidence.assessmentJournal, false)
+      try same((try fs.stat(output)).mode & 0o777, 0o600)
+
+      const packet = JSON.stringify({
+        schemaVersion: "1", kind: "reconciled-october-accepted-work", period: parsed.period, through: parsed.through,
+        approvedTermsSha256: parsed.approvedTermsSha256, producerGithubId: "7200", reviewerGithubId: parsed.capturedForGithubId,
+        reviewedAt: parsed.capturedAt, enforcementGeneration: parsed.enforcementGeneration, slopCut: parsed.slopCut,
+        evidence: { ...evidence, pointsBatch: digest, attribution: "a".repeat(64), duplicateCredit: "b".repeat(64),
+          protectedHistory: "c".repeat(64), eligibility: "d".repeat(64) },
+        projects: [{ id: parsed.id, revision: parsed.revision, manifestSha256: parsed.manifestSha256, from: parsed.from, reconciliation: "complete",
+          identities: recipients.map(({ githubUserId, githubNodeId, observedLogin }) => ({ githubUserId, githubNodeId, login: observedLogin })),
+          weights: recipients.map(({ githubUserId, acceptedWorkPoints, eligible }) => ({ githubUserId, acceptedWorkPoints, eligible })) }],
+      })
+      const packetDigest = try sha256Hex(packet)
+      const preview = try run(world, { ...env, OCTOBER_REWARDS_REVIEWED_PACKET: packet, REVIEWED_PACKET_SHA256: packetDigest },
+        ["october-rewards", world.registryPath])
+      try same(preview, { status: 0, printed: { schemaVersion: "1", project: "slopdotcash", projects: 1, period: "2026-10",
+        mode: "preview", reviewedPacketSha256: packetDigest, pointsBatch: digest, recipients: 2, grossBase: "1000000000" }, stage: "" })
+
+      const privateRows = try promise(() => db.prepare(`SELECT
+        (SELECT COUNT(*) FROM monthly_reward_bases WHERE project_id = 'slopdotcash') AS bases,
+        (SELECT COUNT(*) FROM monthly_reward_base_rows WHERE project_id = 'slopdotcash') AS rows,
+        (SELECT COUNT(*) FROM monthly_payment_obligations WHERE project_id = 'slopdotcash') AS obligations`).all())
+      try same(privateRows.results, [{ bases: 0, rows: 0, obligations: 0 }])
+    }
+  }))
+
+  it.effect(`Eliza's first review uses the workflow credential, reports a refused owner check and delivers no private file (spec/settlement/octoberImport.md, "Planning computes the packet and writes nothing")`, () => scoped(effect {
     const { db } = try Journey
     const path = try Config.withDefault(Config.String("PATH"), "")
     provide NodeServices.layer, Layer.provide(systemGit, ConfigProvider.layer(ConfigProvider.fromUnknown({ PATH: path }))) {
@@ -309,6 +485,7 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
         GITHUB_ACTOR_ID: String(reviewer.id),
         GITHUB_TRIGGERING_ACTOR: "lalalune",
         GITHUB_WORKFLOW_REF: "SlopDotCash/slopdotcash/.github/workflows/october-rewards.yml@refs/heads/main",
+        GITHUB_TOKEN: try Effect.try(() => world.hub.tokens.user(reviewer.login)),
         OCTOBER_APPLY: "false",
       }, ["october-rewards", world.registryPath, "capture", "b".repeat(64), output])
       try same({ result, written: try fs.exists(output), requests: world.requests }, {
@@ -316,6 +493,8 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
         written: false,
         requests: [`api.github.com/user/${reviewer.id}`, `api.github.com${repositoryPath}/installation`, "api.github.com/app/installations/78/access_tokens", `api.github.com${repositoryPath}`, `api.github.com${permissionPath}`],
       })
+      const [lookup, , , repository, collaborator] = world.hub.requests
+      try same([lookup?.credential, repository?.credential, collaborator?.credential], [`user:${reviewer.login}`, "installation:78", "installation:78"])
     }
   }))
 

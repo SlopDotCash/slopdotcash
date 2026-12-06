@@ -34,11 +34,13 @@ A preview run computes the packet and its digest for the owner. The owner
 reviews exactly that digest. Only an apply run and the normal monthly
 workflow write proposals.
 
-The Eliza owner can request the first review through the protected October
-workflow. It reads the exact current registry, matching public and private
-Points checkpoint, absence of prior financial history or proposal, and each
-candidate's eligibility. Its final private checks use one database snapshot.
-It verifies current owner authority and main before
+The Eliza and Slop owner can request the first review through the protected
+October workflow. It reads the exact current registry, matching public and
+private Points checkpoint, absence of prior financial history or proposal,
+and each candidate's eligibility. For Slop it authenticates a successful
+protected replay from the same main commit and binds the winning source
+census and both private assessment journals. Its final private checks use
+one database snapshot. It verifies current owner authority and main before
 delivering those inputs in an owner-encrypted attachment. The attachment is
 unsigned and requires separate review of the complete source evidence before
 the existing reviewed-packet preview or apply can run.

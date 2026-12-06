@@ -1,11 +1,11 @@
-// spec/settlement/octoberImport.md, "An apply run writes only under the reviewed digest, current main and the production lock"; spec/settlement/octoberImport.md, "A proposal already written is never added to or replaced"
+// spec/settlement/octoberImport.md, "Planning computes the packet and writes nothing"; spec/settlement/octoberImport.md, "An apply run writes only under the reviewed digest, current main and the production lock"; spec/settlement/octoberImport.md, "A proposal already written is never added to or replaced"
 import { RegistryLive, RestrictionsLive } from "@repo/backend/ports"
 import { isoNow } from "@repo/platform/clock"
 import { type D1, type Statement, first, sql } from "@repo/platform/d1"
 import { gitText } from "@repo/platform/git"
 import { github } from "@repo/platform/github"
 import { githubApp } from "@repo/platform/github/app"
-import { readTrustedSlopOctoberReplay } from "@repo/points/corrections"
+import { type HistoricalReplayReceipt, readTrustedSlopOctoberReplay } from "@repo/points/corrections"
 import { type SlopOctoberArchiveScope, type SlopOctoberAssessmentCounts, checkedSnapshot, currentPointsBatch, publishedOctoberWeights, repositoryRegistry, slopOctoberCensus, slopOctoberEvidence } from "@repo/points/live"
 import { Registry, Restrictions } from "@repo/ports/backend"
 import { EnforcementRowsLive } from "@repo/security/live"
@@ -15,7 +15,7 @@ import { type MonthlyManifest, manifestOf } from "../monthly/store.vibe"
 import { bindOctoberArchive } from "../october/archiveEvidence.ts"
 import { executeOctober, octoberFirstReviewCurrent, octoberStatements } from "../october/import.vibe"
 import { checkOctoberEvidence, compileOctoberProposal, registryTerms } from "../october/plan.ts"
-import { decodeOctoberReviewedPacket, octoberPeriod, octoberThrough, octoberApprovedTermsDigest } from "../october/review.ts"
+import { type OctoberSlopCut, decodeOctoberArchiveReplay, decodeOctoberReviewedPacket, octoberPeriod, octoberThrough, octoberApprovedTermsDigest } from "../october/review.ts"
 
 export error OctoberStopped { message: string }
 
@@ -71,6 +71,23 @@ effect function eligibleAccounts(manifest: MonthlyManifest, actors: Iterable<str
   return { eligible, guards }
 }
 
+type SlopEvidenceScope = Omit<Parameters<typeof bindOctoberArchive>[0], "reference" | "cut">
+
+effect function observeSlopEvidence(scope: SlopEvidenceScope, weights: {
+  readonly revisionCount: number
+  readonly winningMergedPulls: Parameters<typeof slopOctoberEvidence>[5]
+}, cut: OctoberSlopCut, donor: HistoricalReplayReceipt | undefined) {
+  const reference = cut.archiveReplay
+  const authorizeArchive = reference === undefined || donor === undefined ? undefined :
+    (sources: SlopOctoberArchiveScope, assessment: SlopOctoberAssessmentCounts) =>
+      bindOctoberArchive({ ...scope, cut, reference }, donor, sources, assessment)
+  const observed = try slopOctoberEvidence(scope.registryRevision, scope.manifestSha256, scope.pointsBatch,
+    scope.enforcementGeneration, weights.revisionCount, weights.winningMergedPulls, cut, authorizeArchive)
+  const approveArchive = authorizeArchive === undefined ? undefined :
+    (sources: SlopOctoberArchiveScope) => authorizeArchive(sources, observed.assessment)
+  return { ...observed, approveArchive }
+}
+
 export effect function octoberRewards<E>(args: ReadonlyArray<string>, seams: OctoberSeams<E>) {
   let stage = "trusted invocation"
   effect function firstReviewOwner(manifest: string, reviewerGithubId: string) {
@@ -87,6 +104,7 @@ export effect function octoberRewards<E>(args: ReadonlyArray<string>, seams: Oct
     const apply = try environment("OCTOBER_APPLY")
     const projectId = try Config.withDefault(Config.String("OCTOBER_PROJECT"), "eliza")
     const digest = try environment("REVIEWED_PACKET_SHA256")
+    const encodedReplay = try environment("OCTOBER_FIRST_REVIEW_REPLAY")
     if (
       registryPath === undefined || rest.length !== 0 ||
       (projectId !== "eliza" && projectId !== "slopdotcash") ||
@@ -96,22 +114,26 @@ export effect function octoberRewards<E>(args: ReadonlyArray<string>, seams: Oct
       (try environment("GITHUB_REF")) !== "refs/heads/main" ||
       !/^[a-f0-9]{40}$/u.test(source) ||
       (capture
-        ? projectId !== "eliza" || apply !== "false" || digest !== "" || output === undefined || !/^[a-f0-9]{64}$/u.test(expectedPoints ?? "") ||
+        ? (projectId === "slopdotcash") !== (encodedReplay !== "") || encodedReplay.length > 512 ||
+          apply !== "false" || digest !== "" || output === undefined || !/^[a-f0-9]{64}$/u.test(expectedPoints ?? "") ||
           (try environment("GITHUB_ACTOR_ID")) !== "18633264" || (try environment("GITHUB_TRIGGERING_ACTOR")) !== "lalalune" ||
           (try environment("GITHUB_WORKFLOW_REF")).toLowerCase() !== "slopdotcash/slopdotcash/.github/workflows/october-rewards.yml@refs/heads/main"
-        : operation !== undefined || !/^[a-f0-9]{64}$/u.test(digest) || (apply !== "false" && apply !== "true"))
+        : encodedReplay !== "" || operation !== undefined || !/^[a-f0-9]{64}$/u.test(digest) || (apply !== "false" && apply !== "true"))
     ) throw new OctoberStopped({ message: "The October importer requires a protected exact-main dispatch." })
+    const firstReviewReplay = encodedReplay === "" ? undefined :
+      try Effect.try(() => decodeOctoberArchiveReplay(JSON.parse(encodedReplay)))
     try currentMain(seams.checkout, source)
 
     stage = capture ? "first review and production registry" : "reviewed packet and production registry"
     const reviewed = capture ? undefined : (try reviewedPacket(projectId, digest))
+    const githubToken = Option.getOrUndefined(try Config.option(Config.Redacted("GITHUB_TOKEN")))
     const appId = try Config.String("SLOPBOT_APP_ID")
     const privateKey = try Config.Redacted("SLOPBOT_APP_PRIVATE_KEY")
     const accountId = try Config.String("CLOUDFLARE_ACCOUNT_ID")
     const token = try Config.Redacted("CLOUDFLARE_API_TOKEN")
     const registry = Layer.mergeAll(Layer.provideMerge(RestrictionsLive, EnforcementRowsLive), RegistryLive)
     const privateDatabase = Layer.mergeAll(configuredEnforcementPorts, seams.database(accountId, token))
-    const ownerAuthority = Layer.mergeAll(github({ userAgent }), githubApp({ appId, privateKey, userAgent }))
+    const ownerAuthority = Layer.mergeAll(github({ token: githubToken, userAgent }), githubApp({ appId, privateKey, userAgent }))
     provide Layer.merge(Layer.provideMerge(registry, privateDatabase), ownerAuthority) {
       const enforcementGeneration = try generation()
       const view = try (try Registry).project(projectId)
@@ -132,9 +154,10 @@ export effect function octoberRewards<E>(args: ReadonlyArray<string>, seams: Oct
       if (capture) try firstReviewOwner(row.manifest, reviewerGithubId)
       else try verifyCurrentOwner(row.manifest, reviewerGithubId)
       const now = try isoNow()
+      const sourceScope = { sourceCommit: source, registryRevision: row.revision, manifestSha256: row.manifest_sha256, enforcementGeneration }
       if (reviewed === undefined) {
         stage = "current public Points and private first-review eligibility"
-        if (closure.restricted || projectId !== "eliza" || output === undefined || expectedPoints === undefined ||
+        if (closure.restricted || output === undefined || expectedPoints === undefined ||
           manifest.terms?.receiptPolicy?.state !== "active")
           throw new OctoberStopped({ message: "The project is unavailable for a first review." })
         const terms = try Effect.try(() => registryTerms(projectId, row.manifest))
@@ -144,9 +167,22 @@ export effect function octoberRewards<E>(args: ReadonlyArray<string>, seams: Oct
           throw new OctoberStopped({ message: "The public and private Points checkpoints must match the expected batch." })
         const { eligible, guards } = try eligibleAccounts(manifest, weights.weights.keys())
         const scope = { id: projectId, period: octoberPeriod, revision: row.revision, manifestSha256: row.manifest_sha256, pointsBatch: expectedPoints, enforcementGeneration } as const
+        const slopReview = try effect {
+          if (firstReviewReplay === undefined) return undefined
+          stage = "first-review Slop replay and protected assessment cut"
+          const donor = try readTrustedSlopOctoberReplay(firstReviewReplay, source)
+          const slopCut = { pointsRevisionCount: donor.baselineRevisionCount, jointThrough: donor.jointThrough,
+            legacyThrough: donor.legacyThrough, archiveReplay: firstReviewReplay }
+          const slop = try observeSlopEvidence({ ...sourceScope, pointsBatch: expectedPoints }, weights, slopCut, donor)
+          const live = try publishedOctoberWeights(projectId, terms.from, repositories)
+          if (live.digest !== expectedPoints || live.revisionCount !== slopCut.pointsRevisionCount)
+            throw new OctoberStopped({ message: "The public Slop October Points checkpoint changed before first review." })
+          return { slopCut, evidence: { census: slop.censusSha256, assessmentJournal: slop.assessmentJournalSha256 }, guards: slop.guards }
+        }
         stage = "first-review history and exact production state"
         try firstReviewOwner(row.manifest, reviewerGithubId)
-        if (!(try octoberFirstReviewCurrent(scope, row.manifest, guards))) throw new OctoberStopped({ message: "The October first review fails a live guard." })
+        if (!(try octoberFirstReviewCurrent(scope, row.manifest, [...guards, ...(slopReview?.guards ?? [])])))
+          throw new OctoberStopped({ message: "The October first review fails a live guard." })
         try currentMain(seams.checkout, source)
         const recipients = [...weights.weights].sort(([left], [right]) => left.localeCompare(right, "en"))
           .map(([githubUserId, weight]) => ({ githubUserId, ...weight, observedLogin: weights.logins.get(weight.githubNodeId) ?? null, eligible: eligible.has(githubUserId) }))
@@ -156,6 +192,7 @@ export effect function octoberRewards<E>(args: ReadonlyArray<string>, seams: Oct
           schemaVersion: "1", kind: "unsigned-october-first-review", ...scope, sourceCommit: source, capturedAt: now,
           approvedTermsSha256: octoberApprovedTermsDigest, from: terms.from, through: octoberThrough, grossBase: terms.grossBase,
           pointsRevisionCount: weights.revisionCount, manifest: row.manifest, capturedForGithubId: reviewerGithubId, recipients,
+          ...(slopReview === undefined ? {} : { slopCut: slopReview.slopCut, evidence: slopReview.evidence }),
         }))
         if (bytes.length > 2 * 1024 * 1024) throw new OctoberStopped({ message: "The October first review exceeds its private output bound." })
         try (try FileSystem.FileSystem).writeFile(output, bytes, { flag: "wx", mode: 0o600 })
@@ -184,12 +221,8 @@ export effect function octoberRewards<E>(args: ReadonlyArray<string>, seams: Oct
         if (projectId === "slopdotcash") stage = "complete Slop paying-source census and protected assessment cut"
         const reference = cut?.archiveReplay
         const donor = reference === undefined ? undefined : try readTrustedSlopOctoberReplay(reference, source)
-        const authorizeArchive = donor === undefined || reference === undefined || cut === undefined ? undefined :
-          (scope: SlopOctoberArchiveScope, assessment: SlopOctoberAssessmentCounts) => bindOctoberArchive({ sourceCommit: source,
-            reference, pointsBatch: compiled.proposal.pointsBatch, registryRevision: row.revision,
-            manifestSha256: row.manifest_sha256, enforcementGeneration, cut }, donor, scope, assessment)
-        const slop = cut === undefined ? undefined : try slopOctoberEvidence(row.revision, row.manifest_sha256, compiled.proposal.pointsBatch,
-          enforcementGeneration, weights.revisionCount, weights.winningMergedPulls, cut, authorizeArchive)
+        const slop = cut === undefined ? undefined :
+          try observeSlopEvidence({ ...sourceScope, pointsBatch: compiled.proposal.pointsBatch }, weights, cut, donor)
         const evidence = {
           publicPointsBatch: weights.digest,
           privatePointsBatch: batch?.digest ?? "",
@@ -202,14 +235,12 @@ export effect function octoberRewards<E>(args: ReadonlyArray<string>, seams: Oct
 
         stage = "atomic proposal protection and readback"
         const proposal = octoberStatements(compiled.proposal, row.manifest, now, [...eligibility, ...(slop?.guards ?? [])])
-        const approveArchive = slop === undefined || authorizeArchive === undefined ? undefined :
-          (scope: SlopOctoberArchiveScope) => authorizeArchive(scope, slop.assessment)
         const beforeWrite = () => effect {
           try verifyCurrentOwner(row.manifest, packet.reviewerGithubId)
           if (cut !== undefined) {
             const live = try publishedOctoberWeights(projectId, compiled.project.from, repositories)
             if (live.digest !== compiled.proposal.pointsBatch || live.revisionCount !== cut.pointsRevisionCount ||
-              (try slopOctoberCensus(live.winningMergedPulls, approveArchive)) !== compiled.reviewedEvidence.census) {
+              (try slopOctoberCensus(live.winningMergedPulls, slop?.approveArchive)) !== compiled.reviewedEvidence.census) {
               throw new OctoberStopped({ message: "The public Slop October Points checkpoint or source census changed before import." })
             }
           }
