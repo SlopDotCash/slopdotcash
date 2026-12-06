@@ -1,0 +1,26 @@
+// spec/contributor/agentKey.md, "An account holds at most one agent key in use, and creating one revokes the previous"
+import { type AnyRoute, route } from "@repo/platform/route"
+
+export const AGENT_KEY_API = "/api/v1/agent-key"
+export const AGENT_KEY_PREFIX = "slop_ag_"
+export const AGENT_KEY_PATTERN = /^slop_ag_[A-Za-z0-9_-]{43}$/u
+
+export schema AgentKeyInfo {
+  createdAt: string
+  lastUsedAt: string | null
+}
+
+export schema AgentKeyStatus {
+  key: AgentKeyInfo | null
+}
+
+export schema AgentKeyCreated {
+  key: AgentKeyInfo | null
+  secret: string
+}
+
+export const readAgentKey = route({ method: "GET", path: AGENT_KEY_API, access: "session", limitKib: 1, request: undefined, answer: AgentKeyStatus, rejected: "not_found", cache: "no-store" })
+export const createAgentKey = route({ method: "POST", path: AGENT_KEY_API, access: "sessionWrite", limitKib: 1, request: undefined, answer: AgentKeyCreated, rejected: "not_found", cache: "no-store", status: 201 })
+export const deleteAgentKey = route({ method: "DELETE", path: AGENT_KEY_API, access: "sessionWrite", limitKib: 1, request: undefined, answer: AgentKeyStatus, rejected: "not_found", cache: "no-store" })
+
+export const agentKeyApi: ReadonlyArray<AnyRoute> = [readAgentKey, createAgentKey, deleteAgentKey]

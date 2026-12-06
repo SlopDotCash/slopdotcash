@@ -1,4 +1,4 @@
-// spec/contributor/mcpServer.md, "Only POST JSON requests reach the MCP server and every response is uncached"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor"
+// spec/contributor/mcpServer.md, "Only POST JSON requests reach the MCP server and every response is uncached"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor"; spec/contributor/mcpServer.md, "check_points answers only the caller's own accepted-work Points, this month provisional and one closed month final"; spec/contributor/agentKey.md, "An agent key that fails never falls back to the session cookie, and the refusal says where to get one"
 import { Schema } from "effect";
 import type { PaymentsAccount } from "@repo/ports/settlement";
 import type { McpTool } from "../../gen/contributor__mcpServer.ts";
@@ -24,7 +24,12 @@ export const mcpServerInfo = {
 } as const;
 
 export const mcpInstructions =
-  "Use find_funded_work to list cleared, funded Slop projects; use get_project_skill to fetch a project's rendered SKILL.md and install guide; use check_earnings with a contributor session cookie or Bearer token to inspect your awards and claim status.";
+  "Use find_funded_work to list cleared, funded Slop projects; use get_project_skill to fetch a project's rendered SKILL.md and install guide; use check_earnings to inspect your awards and claim status and check_points to read your accepted-work Points this month, for a closed month and in total. The last two need a personal agent key (Settings, Agent access) sent as a Bearer token, or a contributor session.";
+
+/** @throws {never} */
+export function authenticationRequired(origin: string): string {
+  return `Authentication required: send a personal agent key as Authorization: Bearer <key>. Create one under Settings, Agent access at ${origin}/account#agent-access.`;
+}
 
 const JsonRpcIdSchema = Schema.Union([Schema.String, Schema.Finite]);
 export type JsonRpcId = typeof JsonRpcIdSchema.Type;
@@ -52,6 +57,12 @@ export const EmptyToolArgs = Schema.Record(Schema.String, Schema.Never);
 
 const SkillRole = Schema.Literals(["contributor", "reviewer"]);
 const SkillClient = Schema.Literals(["codex", "claude-code", "cursor", "hermes", "manual"]);
+
+const periodPattern = /^[0-9]{4}-(0[1-9]|1[0-2])$/u;
+
+export const CheckPointsArgs = Schema.Struct({
+  period: Schema.optionalKey(Schema.String.check(Schema.isPattern(periodPattern))),
+});
 
 export const GetProjectSkillArgs = Schema.Struct({
   projectId: Schema.String.check(Schema.isPattern(projectSlugPattern)),
@@ -130,10 +141,33 @@ export const mcpTools: ReadonlyArray<McpToolDefinition> = [
     name: "check_earnings",
     title: "Check earnings",
     description:
-      "Return the signed-in contributor's awards, wallets, balances, and whether each award is claimed, reserved, or paid. Requires a contributor session cookie or Bearer token.",
+      "Return the signed-in contributor's awards, wallets, balances, and whether each award is claimed, reserved, or paid. Requires a personal agent key or contributor session.",
     inputSchema: {
       type: "object",
       properties: {},
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  {
+    name: "check_points",
+    title: "Check Points",
+    description:
+      "Return your own accepted-work Points for the current UTC month (provisional) and one closed month (final), each by project, with your lifetime total and when the journal was generated. Requires a personal agent key or contributor session.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        period: {
+          type: "string",
+          pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$",
+          description: "A closed UTC month as YYYY-MM. Defaults to the latest closed month.",
+        },
+      },
       additionalProperties: false,
     },
     annotations: {
@@ -162,6 +196,8 @@ export function parseToolName(name: string): McpTool {
       return "GetProjectSkill";
     case "check_earnings":
       return "CheckEarnings";
+    case "check_points":
+      return "CheckPoints";
     default:
       return "UnknownTool";
   }

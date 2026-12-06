@@ -1,4 +1,4 @@
-// spec/points/rewardWeights.md, "One month's weights follow the journal until settlement freezes them"; spec/points/periods.md, "Story: Place every Points record in its UTC month"; spec/operations/notifications.md, "Each notice kind names the role its recipient must still hold when the attempt is prepared"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/assessmentAudit.md, "A closed review and a removed accepted merge bind only from exact public evidence"
+// spec/points/rewardWeights.md, "One month's weights follow the journal until settlement freezes them"; spec/contributor/mcpServer.md, "check_points answers only the caller's own accepted-work Points, this month provisional and one closed month final"; spec/points/periods.md, "Story: Place every Points record in its UTC month"; spec/operations/notifications.md, "Each notice kind names the role its recipient must still hold when the attempt is prepared"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/assessmentAudit.md, "A closed review and a removed accepted merge bind only from exact public evidence"
 import type { Statement } from "@repo/platform/d1"
 import type { ReadFailure } from "./backend.vibe"
 
@@ -21,6 +21,29 @@ export interface ProjectMonth {
 
 export service ClosedMonth {
   ledger(month: ProjectMonth): (ClosedMonthLedger | undefined)!ReadFailure
+}
+
+export schema ProjectPoints {
+  readonly projectId: string
+  readonly points: number
+}
+
+export schema MonthPoints {
+  readonly period: string
+  readonly status: "provisional" | "final"
+  readonly total: number
+  readonly projects: ReadonlyArray<ProjectPoints>
+}
+
+export schema MemberPoints {
+  readonly observedAt: string | null
+  readonly currentMonth: MonthPoints
+  readonly closedMonth: MonthPoints
+  readonly lifetimeTotal: number
+}
+
+export service MemberPointsRead {
+  of(githubId: string, closedPeriod: string): MemberPoints!ReadFailure
 }
 
 export service ContributorAudience {

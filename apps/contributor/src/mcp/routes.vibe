@@ -1,10 +1,12 @@
-// spec/contributor/mcpServer.md, "Only POST JSON requests reach the MCP server and every response is uncached"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor"; spec/contributor/mcpServer.md, "Project skill and discovery reads through MCP obey the exact publication gate"
+// spec/contributor/mcpServer.md, "Only POST JSON requests reach the MCP server and every response is uncached"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor"; spec/contributor/mcpServer.md, "Project skill and discovery reads through MCP obey the exact publication gate"; spec/contributor/mcpServer.md, "check_points answers only the caller's own accepted-work Points, this month provisional and one closed month final"; spec/contributor/agentKey.md, "A key is accepted only on an MCP read tool, only while in use, and only for an open, unrestricted account"; spec/contributor/agentKey.md, "An agent key that fails never falls back to the session cookie, and the refusal says where to get one"
 import { DeploymentTier, deploymentOrigins, localDevelopmentOrigin } from "@repo/platform/config"
 import { Bearers, Caller, answered, json, requestBytes } from "@repo/platform/http"
+import { MemberPointsRead } from "@repo/ports/points"
 import { ContributorEarnings } from "@repo/ports/settlement"
-import { type McpAuthHeader, type McpCachePolicy, type McpCallerAuth, type McpHttpMethod, type McpMediaType, mcpCachePolicy, mcpTransport, mcpTransportStatus, resolveCallerAuth, toolDecision } from "../../gen/contributor__mcpServer.effect.vibe"
+import { type McpAuthHeader, type McpCachePolicy, type McpCallerAuth, type McpHttpMethod, type McpMediaType, closedMonthFor, mcpCachePolicy, mcpTransport, mcpTransportStatus, resolveCallerAuth, toolDecision, toolRequiresAuth } from "../../gen/contributor__mcpServer.effect.vibe"
+import { agentKeyCaller, isAgentKey } from "../agentKey/routes.vibe"
 import { discoveryData, projectSkillRead } from "../publication/routes.vibe"
-import { EmptyToolArgs, GetProjectSkillArgs, InitializeParams, type JsonRpcId, JsonRpcRequest, ToolsCallParams, formatEarningsReport, isProjectSlug, jsonRpcErrors, mcpBodyLimitBytes, mcpInstructions, mcpPath, mcpServerInfo, mcpTools, negotiateProtocolVersion, parseToolName } from "./protocol.ts"
+import { CheckPointsArgs, EmptyToolArgs, GetProjectSkillArgs, InitializeParams, type JsonRpcId, JsonRpcRequest, ToolsCallParams, authenticationRequired, formatEarningsReport, isProjectSlug, jsonRpcErrors, mcpBodyLimitBytes, mcpInstructions, mcpPath, mcpServerInfo, mcpTools, negotiateProtocolVersion, parseToolName } from "./protocol.ts"
 
 const bearerPattern = /^bearer (\S+)$/iu
 const bearerChallenge = 'Bearer realm="slop.cash"'
@@ -17,7 +19,7 @@ const mcpBaseHeaders = {
 } as const
 
 type ResolvedCaller =
-  | { readonly auth: "AuthBearer" | "AuthSession"; readonly githubId: string; readonly login: string }
+  | { readonly auth: "AuthBearer" | "AuthAgentKey" | "AuthSession"; readonly githubId: string; readonly login: string }
   | { readonly auth: "AuthNone" | "AuthInvalidBearer" }
 
 function cacheHeaderOf(policy: McpCachePolicy): string {
@@ -56,6 +58,13 @@ effect function resolveMcpCaller(request: HttpServerRequest.HttpServerRequest) {
     if (token === undefined) {
       const auth = resolveCallerAuth("InvalidBearer", "NoCookieSession")
       return { auth: auth === "AuthInvalidBearer" ? "AuthInvalidBearer" : "AuthNone" } satisfies ResolvedCaller
+    }
+    if (isAgentKey(token)) {
+      const owner = try agentKeyCaller(token, "McpReadTool")
+      const header: McpAuthHeader = owner === undefined ? "InvalidBearer" : "ValidAgentKey"
+      const resolved = resolveCallerAuth(header, "NoCookieSession")
+      if (resolved === "AuthAgentKey" && owner !== undefined) return { auth: "AuthAgentKey", githubId: owner.githubId, login: owner.login } satisfies ResolvedCaller
+      return { auth: "AuthInvalidBearer" } satisfies ResolvedCaller
     }
     const bearers = try Effect.serviceOption(Bearers)
     if (Option.isNone(bearers)) return { auth: "AuthInvalidBearer" } satisfies ResolvedCaller
@@ -142,12 +151,40 @@ effect function runCheckEarnings(id: JsonRpcId | null, args: unknown, githubId: 
   }, policy)
 }
 
+function cycleOf(period: number) {
+  return `${String(Math.floor(period / 12)).padStart(4, "0")}-${String(period % 12 + 1).padStart(2, "0")}`
+}
+
+function periodOfCycle(cycle: string) {
+  return Number(cycle.slice(0, 4)) * 12 + Number(cycle.slice(5, 7)) - 1
+}
+
+effect function runCheckPoints(id: JsonRpcId | null, args: unknown, githubId: string, policy: McpCachePolicy) {
+  const decoded = Schema.decodeUnknownEffect(CheckPointsArgs)(args, { onExcessProperty: "error" }) catch () => undefined
+  if (decoded === undefined) return rpcError(id, jsonRpcErrors.invalidParams, "check_points takes only an optional period as YYYY-MM", 200, policy)
+  const nowPeriod = periodOfCycle(new Date(try Clock.currentTimeMillis).toISOString().slice(0, 7))
+  const chosen = closedMonthFor(decoded.period !== undefined, decoded.period === undefined ? -1 : periodOfCycle(decoded.period), nowPeriod)
+  if (chosen.tag === "ClosedMonthRefused") return rpcError(id, jsonRpcErrors.invalidParams, "period must be a closed month before the current UTC month", 200, policy)
+  const points = (try MemberPointsRead).of(githubId, cycleOf(chosen.period)) catch effect () => {
+    try Effect.logError("mcp_check_points_unavailable")
+    return undefined
+  }
+  if (points === undefined) {
+    return rpcResult(id, { isError: true, content: [{ type: "text", text: "Points data is temporarily unavailable. Try again." }] }, policy)
+  }
+  const report = { githubUserId: githubId, ...points }
+  return rpcResult(id, {
+    content: [{ type: "text", text: JSON.stringify(report, null, 2) }],
+    structuredContent: report,
+  }, policy)
+}
+
 effect function handleToolsCall(id: JsonRpcId | null, params: unknown, request: HttpServerRequest.HttpServerRequest, origin: string) {
   const parsed = Schema.decodeUnknownEffect(ToolsCallParams)(params, { onExcessProperty: "error" }) catch () => undefined
   if (parsed === undefined) return rpcError(id, jsonRpcErrors.invalidParams, "Invalid tools/call params", 200, "McpNoStore")
   const tool = parseToolName(parsed.name)
   const args = parsed.arguments ?? {}
-  const caller: ResolvedCaller = tool === "CheckEarnings" ? try resolveMcpCaller(request) : { auth: "AuthNone" }
+  const caller: ResolvedCaller = toolRequiresAuth(tool) ? try resolveMcpCaller(request) : { auth: "AuthNone" }
   const auth: McpCallerAuth = caller.auth
   const decision = toolDecision(tool, auth)
   const policy = mcpCachePolicy(decision)
@@ -156,7 +193,7 @@ effect function handleToolsCall(id: JsonRpcId | null, params: unknown, request: 
       return rpcError(id, jsonRpcErrors.invalidParams, `Unknown tool: ${parsed.name}`, 200, policy)
     case "RefuseUnauthenticated": {
       const challenge = caller.auth === "AuthInvalidBearer" ? invalidTokenChallenge : bearerChallenge
-      return rpcError(id, jsonRpcErrors.unauthenticated, "Authentication required: provide a contributor session cookie or Bearer token to check earnings", 401, policy, { "www-authenticate": challenge })
+      return rpcError(id, jsonRpcErrors.unauthenticated, authenticationRequired(origin), 401, policy, { "www-authenticate": challenge })
     }
     case "AllowPublic": {
       if (tool === "FindFundedWork") return try runFindFundedWork(id, args, origin, policy)
@@ -164,10 +201,11 @@ effect function handleToolsCall(id: JsonRpcId | null, params: unknown, request: 
       return rpcError(id, jsonRpcErrors.invalidParams, `Unknown tool: ${parsed.name}`, 200, policy)
     }
     case "AllowAuthenticated": {
-      if (caller.auth === "AuthBearer" || caller.auth === "AuthSession") {
+      if (caller.auth === "AuthBearer" || caller.auth === "AuthAgentKey" || caller.auth === "AuthSession") {
+        if (tool === "CheckPoints") return try runCheckPoints(id, args, caller.githubId, policy)
         return try runCheckEarnings(id, args, caller.githubId, policy)
       }
-      return rpcError(id, jsonRpcErrors.unauthenticated, "Authentication required", 401, "McpPrivateNoStore", { "www-authenticate": bearerChallenge })
+      return rpcError(id, jsonRpcErrors.unauthenticated, authenticationRequired(origin), 401, "McpPrivateNoStore", { "www-authenticate": bearerChallenge })
     }
     default: {
       const _exhaustive: never = decision

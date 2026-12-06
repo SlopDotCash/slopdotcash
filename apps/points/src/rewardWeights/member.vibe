@@ -1,0 +1,69 @@
+// spec/contributor/mcpServer.md, "check_points answers only the caller's own accepted-work Points, this month provisional and one closed month final"; spec/points/rewardWeights.md, "A month's net weight is its accepted-work credit less its applied debits"
+import { isoNow } from "@repo/platform/clock"
+import { D1, first, rows, sql } from "@repo/platform/d1"
+import { MemberPointsRead, type MonthPoints } from "@repo/ports/points"
+import type { Revision as Row } from "../kernels/records/canonical.ts"
+import { instantOf } from "../kernels/records/instants.ts"
+import { periodOf } from "../../gen/points__periods.effect.vibe"
+import { entryFor, netWeight } from "../../gen/points__rewardWeights.effect.vibe"
+import { PayloadRow, currentPointsBatch, revisionOf } from "./live.vibe"
+import { periodOfCycle, projectionOf } from "./weights.vibe"
+
+schema MemberActorRow { readonly actor_id: string }
+
+function cycleOf(period: number) {
+  return `${String(Math.floor(period / 12)).padStart(4, "0")}-${String(period % 12 + 1).padStart(2, "0")}`
+}
+
+function legacyNodeId(githubId: string) {
+  return btoa(`04:User${githubId}`)
+}
+
+function monthOf(period: number, status: MonthPoints["status"], byProject: ReadonlyMap<string, ReadonlyMap<number, number>>): MonthPoints {
+  const projects = [...byProject]
+    .map(([projectId, months]) => ({ projectId, points: months.get(period) ?? 0 }))
+    .filter((project) => project.points > 0)
+    .sort((left, right) => right.points - left.points || left.projectId.localeCompare(right.projectId))
+  return { period: cycleOf(period), status, total: projects.reduce((sum, project) => sum + project.points, 0), projects }
+}
+
+export effect function memberPoints(githubId: string, closedPeriod: string) {
+  const today = instantOf(try isoNow()) ?? 0
+  const current = periodOf(today)
+  const closed = periodOfCycle(closedPeriod) ?? current - 1
+  const batch = try currentPointsBatch()
+  const member = try first(MemberActorRow, sql`SELECT actor_id FROM points_members WHERE github_id = ${githubId}`)
+  const actors = [...new Set([member?.actor_id ?? "", legacyNodeId(githubId)].filter((id) => id !== ""))]
+  const stored = try rows(PayloadRow, sql`SELECT r.payload FROM points_revisions r WHERE json_extract(r.payload, '$.award.actor.id') IN (SELECT value FROM json_each(${JSON.stringify(actors)})) AND NOT EXISTS (SELECT 1 FROM points_revisions s WHERE s.previous = r.id) ORDER BY r.source_key`)
+  const byProjectRows = new Map<string, Row[]>()
+  for (const row of stored) {
+    const revision = try revisionOf(row.payload)
+    byProjectRows.set(revision.award.projectId, [...byProjectRows.get(revision.award.projectId) ?? [], revision])
+  }
+  const actor = Number(githubId)
+  const byProject = new Map<string, Map<number, number>>()
+  for (const [projectId, revisions] of byProjectRows) {
+    const { ledger } = try projectionOf(projectId, revisions, today)
+    const months = new Map<number, number>()
+    for (const revision of ledger.revisions) {
+      const period = periodOf(revision.occurredAt)
+      if (revision.occurredAt >= 0 && !months.has(period)) months.set(period, netWeight(entryFor(ledger, projectId, period, actor)))
+    }
+    byProject.set(projectId, months)
+  }
+  let lifetimeTotal = 0
+  for (const months of byProject.values()) for (const points of months.values()) lifetimeTotal += points
+  return {
+    observedAt: batch?.generated_at ?? null,
+    currentMonth: monthOf(current, "provisional", byProject),
+    closedMonth: monthOf(closed, "final", byProject),
+    lifetimeTotal,
+  }
+}
+
+export const MemberPointsLive = Layer.effect(MemberPointsRead, effect {
+  const db = try D1
+  return {
+    of: (githubId, closedPeriod) => provideService(memberPoints(githubId, closedPeriod), D1, db),
+  } satisfies MemberPointsRead.Shape
+})
