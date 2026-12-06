@@ -215,7 +215,9 @@ award times `securityFeeOnTopBasisPoints`, so the fee rounds up in Slop's
 favour as the ordinary fee does, and no award can avoid it by being small.
 The researcher's principal is the whole award and the fee is paid to the
 network fee wallet. Reserved gross minus the fee is exactly the award, so a
-payment of principal and fee spends exactly what was reserved.
+payment of principal and fee spends exactly what was reserved. A recorded
+gross and fee form a `sponsoredSplit` when the fee is the fee on top of what
+is left after it, and that is a positive award.
 
 ```quint
 pure def securityFeeOnTop(scalarAward: int): int =
@@ -239,6 +241,11 @@ pure def lawFullSecurityFeeOnTopRoundsUp(a: Amount): bool =
 pure def lawFullSponsoredConservation(a: Amount): bool = validAmount(a) implies
   validAmount(securityFeeOnTopAmount(a)) and validAmount(sponsoredReservedAmount(a))
     and equalAmounts(subtractAmounts(sponsoredReservedAmount(a), securityFeeOnTopAmount(a)), a)
+pure def sponsoredSplit(gross: Amount, fee: Amount): bool =
+  validAmount(gross) and validAmount(fee) and compareAmounts(gross, fee) > 0
+    and equalAmounts(fee, securityFeeOnTopAmount(subtractAmounts(gross, fee)))
+pure def lawSponsoredSplitHolds(a: Amount): bool = (validAmount(a) and positiveAmount(a)) implies
+  sponsoredSplit(sponsoredReservedAmount(a), securityFeeOnTopAmount(a))
 ```
 
 ### Contract amounts stay inside the unsigned integer range of their network

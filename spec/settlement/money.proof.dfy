@@ -2188,3 +2188,40 @@ lemma lawFullSponsoredConservation_ensures(a: seq<int>)
     AmountValueOrder(subtractAmounts(reserved, fee), a);
   }
 }
+
+lemma CeilingUnique(owed: int, f: int, g: int)
+  requires owed <= f * 10000 && f * 10000 < owed + 10000
+  requires owed <= g * 10000 && g * 10000 < owed + 10000
+  ensures f == g
+{
+  if f < g {
+    assert f * 10000 + 10000 <= g * 10000;
+  } else if g < f {
+    assert g * 10000 + 10000 <= f * 10000;
+  }
+}
+
+lemma lawSponsoredSplitHolds_ensures(a: seq<int>)
+  ensures (lawSponsoredSplitHolds(a) == true)
+{
+  if validAmount(a) && positiveAmount(a) {
+    var h := (n: int, d: int) => 1000*n+d;
+    lawFullSponsoredConservation_ensures(a);
+    SecurityFeeOnTopValue(a);
+    var fee := securityFeeOnTopAmount(a);
+    var reserved := sponsoredReservedAmount(a);
+    assert zero == [0];
+    PaddedValueZero(zero);
+    AmountValueOrder(a, zero);
+    AmountValueAdd(a, fee);
+    AmountValueOrder(reserved, fee);
+    var rest := subtractAmounts(reserved, fee);
+    lawSubtractionValid_ensures(reserved, fee);
+    AmountValueOrder(rest, a);
+    SecurityFeeOnTopValue(rest);
+    var again := securityFeeOnTopAmount(rest);
+    var owed := Std.Collections.Seq.FoldLeft(h, 0, reverseAmount(a)) * 1500;
+    CeilingUnique(owed, Std.Collections.Seq.FoldLeft(h, 0, reverseAmount(fee)), Std.Collections.Seq.FoldLeft(h, 0, reverseAmount(again)));
+    AmountValueOrder(fee, again);
+  }
+}
