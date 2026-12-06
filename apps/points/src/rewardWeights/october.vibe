@@ -10,5 +10,5 @@ export effect function publishedOctoberWeights(projectId: string, from: string, 
   const journal = try publishedCheckpoint()
   const registry = registryOf(repositories)
   const weights = try Effect.try(() => octoberAcceptedWork(journal, projectId, from, (url) => reviewIdentity(registry, url)))
-  return { digest: try batchDigest(journal), revisionCount: journal.revisions.length, ...weights }
+  return { digest: try batchDigest(journal), revisionCount: journal.revisions.length, logins: new Map(journal.revisions.map(({ award }) => [award.actor.id, award.actor.login])), ...weights }
 }

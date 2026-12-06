@@ -9,9 +9,18 @@ on:
         options:
           - eliza
           - slopdotcash
+      first_review:
+        description: "Capture unsigned Eliza inputs for the owner"
+        type: boolean
+        default: false
+      expected_points_digest:
+        description: "Canonical public and private Points digest for a first review"
+        type: string
+      age_recipient:
+        description: "Owner's public age X25519 recipient for a first review"
+        type: string
       reviewed_packet_sha256:
-        description: "Owner-reviewed SHA-256 of the private October packet"
-        required: true
+        description: "Owner-reviewed SHA-256 required to validate or import the private October packet"
         type: string
       apply:
         description: "Import the selected reviewed proposal after private validation"
@@ -25,7 +34,12 @@ jobs:
     permissions:
       contents: read
       actions: read
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (!inputs.first_review ||
+        (github.repository == 'SlopDotCash/slopdotcash' && github.actor_id == '18633264' &&
+         github.triggering_actor == 'lalalune' && inputs.project == 'eliza' &&
+         !inputs.apply && inputs.reviewed_packet_sha256 == ''))
     environment: slop-production
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -44,7 +58,55 @@ jobs:
       - run: pnpm all build --filter=@repo/operations --filter=@repo/settlement
       - name: Snapshot the production registry
         run: node apps/operations/dist/programs/main.js release registry production "$RUNNER_TEMP/october-rewards"
+      - name: Install the pinned age release for the first review
+        if: inputs.first_review
+        env:
+          AGE_RECIPIENT: ${{ inputs.age_recipient }}
+        run: |
+          set -euo pipefail
+          [[ "$AGE_RECIPIENT" =~ ^age1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}$ ]]
+          archive="$RUNNER_TEMP/age-v1.3.1-linux-amd64.tar.gz"
+          curl --fail --location --proto '=https' --retry 3 -o "$archive" "https://github.com/FiloSottile/age/releases/download/v1.3.1/age-v1.3.1-linux-amd64.tar.gz"
+          printf '%s  %s\n' 'bdc69c09cbdd6cf8b1f333d372a1f58247b3a33146406333e30c0f26e8f51377' "$archive" | sha256sum --check --strict --status
+          tar -xzf "$archive" -C "$RUNNER_TEMP" age/age
+          "$RUNNER_TEMP/age/age" --encrypt --recipient "$AGE_RECIPIENT" </dev/null >/dev/null
+      - name: Capture and encrypt the unsigned Eliza inputs
+        if: inputs.first_review
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SLOPBOT_APP_ID: ${{ secrets.SLOPBOT_APP_ID }}
+          SLOPBOT_APP_PRIVATE_KEY: ${{ secrets.SLOPBOT_APP_PRIVATE_KEY }}
+          EXPECTED_POINTS_DIGEST: ${{ inputs.expected_points_digest }}
+          AGE_RECIPIENT: ${{ inputs.age_recipient }}
+          OCTOBER_APPLY: "false"
+          OCTOBER_PROJECT: eliza
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$EXPECTED_POINTS_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          scratch="$(mktemp -d "$RUNNER_TEMP/eliza-october-first-review.XXXXXXXX")"
+          trap 'rm -f -- "$scratch/review.json"; rmdir -- "$scratch"' EXIT
+          node apps/settlement/dist/programs/main.js october-rewards "$RUNNER_TEMP/october-rewards/registry/snapshot.json" \
+            capture "$EXPECTED_POINTS_DIGEST" "$scratch/review.json"
+          unset CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID SLOPBOT_APP_ID SLOPBOT_APP_PRIVATE_KEY
+          encrypted="$RUNNER_TEMP/eliza-october-first-review.json.age"
+          "$RUNNER_TEMP/age/age" --encrypt --recipient "$AGE_RECIPIENT" --output "$encrypted" "$scratch/review.json"
+          test -s "$encrypted"
+          [[ "$(stat --format=%s "$encrypted")" -le 2105344 ]]
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git ls-remote origin refs/heads/main | cut -f 1)" == "$GITHUB_SHA" ]]
+      - name: Keep only the owner's encrypted first review
+        if: inputs.first_review
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: eliza-october-first-review-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/eliza-october-first-review.json.age
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
       - name: Validate and optionally import the private October proposal
+        if: '!inputs.first_review'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
