@@ -11,7 +11,7 @@ import type { RegistryObservation } from "../gen/slopbot__repositoryScope.ts"
 import { Rejected as RequestRejected, apiStart } from "../gen/slopbot__valueRequests.effect.vibe"
 import { consumeValueRequest } from "../src/value/inference/consumer.vibe"
 import { leaseSources } from "../src/value/requests/leases.vibe"
-import { type Gathered, type Run, abandonUnfinished, claimRequest, dueRequests, pickDue, recordOutcome, resumeParked, startRun } from "../src/value/requests/store.vibe"
+import { type Gathered, type Run, abandonUnfinished, claimRequest, dueRequests, pickDue, recordOutcome, resumeParked, startRequest, startRun } from "../src/value/requests/store.vibe"
 import { Retention } from "../src/value/workUnits/types.vibe"
 import { fileOf, patchOf, scripted as scriptInference, seeded as seededInference, services as inferenceServices } from "./support/inferenceWorker.vibe"
 import { rewriteNext } from "./support/proofsWorker.vibe"
@@ -296,30 +296,59 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     clock.set(t0 + 20_010_000)
     const fifth = try claimed(try startRun(), "vr-week1")
     try recordOutcome(fifth.claim, { ...publishable, evidenceComplete: false }, [])
-    try same(try processing("vr-week"), [
-      { delivery_id: "vr-week1", state: "waiting", outcome: "source-incomplete", retry_at: at(20_010 + 604_800), attempts: 5, incomplete_since: at(20_000) },
-    ])
-    clock.set(t0 + 624_810_000)
-    const settled = try claimed(try startRun(), "vr-week1")
+    const ended = try claimRequest(try startRun(), "vr-week1")
+    try batch(requested("vr-week2", 7, at(20_020)))
+    clock.set(t0 + 20_030_000)
+    const settled = try claimed(try startRun(), "vr-week2")
     try recordOutcome(settled.claim, { ...publishable, pull: "PullMissing" }, [])
+    try same({ ended, rows: try processing("vr-week") }, { ended: undefined, rows: [
+      { delivery_id: "vr-week1", state: "completed", outcome: "attempts-exhausted", retry_at: null, attempts: 5, incomplete_since: at(20_000) },
+      { delivery_id: "vr-week2", state: "completed", outcome: "missing", retry_at: null, attempts: 5, incomplete_since: null },
+    ] })
   })
-  it.effect(`A blocked delivery waits from the pull request's highest attempt count, so a sibling that already waits a week keeps its week and a fresh delivery for the same pull request waits a week too (spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop")`, () => effect {
+  it.effect(`A blocked delivery counts from the pull request's highest attempt count, so a fresh delivery for a pull request blocked four times ends both, an eighth retry in a row ends too, and stored rows that are not a state are skipped (spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request")`, () => effect {
     try batch([
       sql`INSERT OR IGNORE INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (501, 101, 'ada', 'User', ${seededAt}, 1)`,
       ...requested("vr-sib-owner", 9, at(30_000)),
       ...requested("vr-sib-1", 9, at(20_000)),
-      sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since) VALUES ('vr-sib-1', '', '', 'waiting', 'source-incomplete', ${at(20_000)}, ${at(20_000)}, 5, ${at(20_000)})`,
+      sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since) VALUES ('vr-sib-1', '', '', 'waiting', 'source-incomplete', ${at(20_000)}, ${at(20_000)}, 4, ${at(20_000)})`,
+      ...requested("vr-try-1", 10, at(20_000)),
+      sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, retries) VALUES ('vr-try-1', '', '', 'waiting', 'retry', ${at(20_000)}, ${at(20_000)}, 7)`,
+      ...requested("vr-bad-1", 11, at(20_000)),
+      sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since, retries) VALUES ('vr-bad-1', '', '', 'waiting', 'source-incomplete', ${at(20_000)}, ${at(20_000)}, 1, ${at(20_000)}, 1)`,
     ])
     clock.set(t0 + 30_010_000)
     const owner = try claimed(try startRun(), "vr-sib-owner")
-    try recordOutcome(owner.claim, { ...publishable, evidenceComplete: false }, [])
-    try same(try processing("vr-sib"), [
-      { delivery_id: "vr-sib-1", state: "waiting", outcome: "source-incomplete", retry_at: at(30_010 + 604_800), attempts: 6, incomplete_since: at(20_000) },
-      { delivery_id: "vr-sib-owner", state: "waiting", outcome: "source-incomplete", retry_at: at(30_010 + 604_800), attempts: 6, incomplete_since: at(30_010) },
+    const blocked = try recordOutcome(owner.claim, { ...publishable, evidenceComplete: false }, [], "group:group-too-large")
+    const retried = try claimed(try startRun(), "vr-try-1")
+    const transient = try recordOutcome(retried.claim, { ...publishable, threw: true }, [], "threw:GitHubUnavailable")
+    const skipped = try logged(startRequest(try startRun(), "vr-bad-1"))
+    const reasons = try (try D1).all(sql`SELECT delivery_id, reason, retries FROM slopbot_value_processing WHERE delivery_id IN ('vr-sib-owner', 'vr-try-1') ORDER BY delivery_id`)
+    try same({ blocked, transient, skipped: skipped.value.kind, logged: skipped.lines.some((line) => line.includes("value_request_unreadable")), reasons, rows: [...try processing("vr-sib"), ...try processing("vr-try")] }, {
+      blocked: "AttemptsExhausted",
+      transient: "AttemptsExhausted",
+      skipped: "unreadable",
+      logged: true,
+      reasons: [
+        { delivery_id: "vr-sib-owner", reason: "group:group-too-large", retries: 0 },
+        { delivery_id: "vr-try-1", reason: "threw:GitHubUnavailable", retries: 0 },
+      ],
+      rows: [
+        { delivery_id: "vr-sib-1", state: "completed", outcome: "attempts-exhausted", retry_at: null, attempts: 5, incomplete_since: at(20_000) },
+        { delivery_id: "vr-sib-owner", state: "completed", outcome: "attempts-exhausted", retry_at: null, attempts: 5, incomplete_since: at(30_010) },
+        { delivery_id: "vr-try-1", state: "completed", outcome: "attempts-exhausted", retry_at: null, attempts: 0, incomplete_since: at(30_010) },
+      ],
+    })
+    try batch([
+      sql`UPDATE slopbot_value_processing SET retries = 0 WHERE delivery_id = 'vr-bad-1'`,
+      ...requested("vr-sib-2", 9, at(30_020)),
+      ...requested("vr-try-2", 10, at(30_020)),
     ])
-    clock.set(t0 + 634_810_000)
-    const settled = try claimed(try startRun(), "vr-sib-owner")
-    try recordOutcome(settled.claim, { ...publishable, pull: "PullMissing" }, [])
+    clock.set(t0 + 30_030_000)
+    for (const id of ["vr-sib-2", "vr-try-2", "vr-bad-1"]) {
+      const settled = try claimed(try startRun(), id)
+      try recordOutcome(settled.claim, { ...publishable, pull: "PullMissing" }, [])
+    }
   })
 
   it.effect('A current maintainer sees an incomplete assessment until it completes, a denial clears it and uncertain authority is retryable (spec/slopbot/assessmentInbox.md, "Story: Show one unresolved assessment and its retry status"; spec/slopbot/assessmentInbox.md, "Only a matching accepted final outcome at or after the gap resolves it"; spec/slopbot/assessmentInbox.md, "A read captures its actor, project scope and exact registry binding"; spec/slopbot/assessmentInbox.md, "Denial clears the item and uncertain authority is retryable"; spec/slopbot/assessmentInbox.md, "A departed page or changed actor cannot display a late queue response"; spec/slopbot/assessmentInbox.md, "A storage read failure is a server error and never an empty queue"; spec/slopbot/assessmentInbox.md, "A continuation cursor visits each remaining pull request exactly once")', () => effect {
