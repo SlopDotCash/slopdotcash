@@ -156,15 +156,11 @@ export async function tests(
     const specDir = loadConfig(checking).spec.dir;
     const computeStatic = (): { said: Reported<"tests">[]; citations: Citation[] } => {
       const staticSaid: Reported<"tests">[] = [];
-      const dirCitations = codeFiles.flatMap((file) => cachedFileCitations(dir + file, path.join(root, file), specDir));
-      const dangling = missingCitations(specs, dirCitations);
-      if (dangling.length) staticSaid.push([false, "tests", `${dangling.length} citations name no story or rule of the spec`, indent(dangling.join("\n"))]);
-      const driverFiles = codeFiles.filter((file) => file.startsWith("test/drivers/"));
-      const oracle = driverImportsCached(root, driverFiles).map((problem) => dir + problem);
-      if (oracle.length) staticSaid.push([false, "tests", "a driver imports gen/ as types only: it reaches the application, and the spec is the oracle the traces stage compares it with", indent(oracle.join("\n"))]);
-      const testFiles = codeFiles.filter((file) => isTestFile(file));
-      staticSaid.push(...testRules(checking, dir, specs, testFiles, dirCitations, specDir));
-      return { said: staticSaid, citations: dirCitations };
+      const found = staticTestFindings(checking, dir, specs, codeFiles);
+      if (found.dangling.length) staticSaid.push([false, "tests", `${found.dangling.length} citations name no story or rule of the spec`, indent(found.dangling.join("\n"))]);
+      if (found.driverImports.length) staticSaid.push([false, "tests", "a driver imports gen/ as types only: it reaches the application, and the spec is the oracle the traces stage compares it with", indent(found.driverImports.join("\n"))]);
+      staticSaid.push(...testRules(checking, dir, specs, codeFiles.filter((file) => isTestFile(file)), found, specDir));
+      return { said: staticSaid, citations: found.citations };
     };
     const staticKey = staticAnalysisKey(checking, dir, root, specs, codeFiles, scripts);
     const staticResult = fresh
@@ -525,25 +521,44 @@ function driverImportsCached(root: string, driverFiles: readonly string[]): stri
   return driverFiles.flatMap((file) => results.get(file) ?? []);
 }
 
-/**
- * The rules a package's tests are held to (AGENTS.md, "Tests"): each reaches past generated code, which the spec
- * proves, and cites what it serves. Beside them, notes: test files to consolidate, and specs of this package that
- * its src/ may shell but that no test or driver checks.
- */
-function testRules(checking: string, dir: string, specs: Spec[], testFiles: readonly string[], dirCitations: readonly Citation[], specDir: string): Reported<"tests">[] {
+export interface StaticTestFindings {
+  citations: Citation[];
+  dangling: string[];
+  driverImports: string[];
+  generatedOnly: string[];
+  uncited: string[];
+  long: { file: string; lines: number }[];
+}
+
+/** What the tests stage finds in a package's code without running it, each entry as the stage prints it. */
+export function staticTestFindings(checking: string, dir: string, specs: Spec[], codeFiles = packageCode(path.join(checking, dir))): StaticTestFindings {
   const root = path.join(checking, dir);
+  const specDir = loadConfig(checking).spec.dir;
+  const citations = codeFiles.flatMap((file) => cachedFileCitations(dir + file, path.join(root, file), specDir));
+  const driverImports = driverImportsCached(root, codeFiles.filter((file) => file.startsWith("test/drivers/"))).map((problem) => dir + problem);
   const generatedOnly: string[] = [];
   const uncited: string[] = [];
-  const said: Reported<"tests">[] = [];
-  for (const file of testFiles) {
+  const long: { file: string; lines: number }[] = [];
+  for (const file of codeFiles.filter((f) => isTestFile(f))) {
     const { result: read, lines } = readTestsCached(path.join(root, file), file, specDir);
     if (read?.generated) generatedOnly.push(`${dir}${file}: imports nothing but gen/ and test libraries`);
     for (const t of read?.tests ?? []) {
       if (t.generatedOnly && !read!.generated) generatedOnly.push(`${dir}${file}:${t.line}`);
       if (!t.cited) uncited.push(`${dir}${file}:${t.line}`);
     }
-    if (lines >= 15_000) said.push([true, "tests", `note: ${dir}${file} has ${lines} lines; at 15,000, consolidate and simplify it`]);
+    if (lines >= 15_000) long.push({ file: dir + file, lines });
   }
+  return { citations, dangling: missingCitations(specs, citations), driverImports, generatedOnly, uncited, long };
+}
+
+/**
+ * The rules a package's tests are held to (AGENTS.md, "Tests"): each reaches past generated code, which the spec
+ * proves, and cites what it serves. Beside them, notes: test files to consolidate, and specs of this package that
+ * its src/ may shell but that no test or driver checks.
+ */
+function testRules(checking: string, dir: string, specs: Spec[], testFiles: readonly string[], { citations: dirCitations, generatedOnly, uncited, long }: StaticTestFindings, specDir: string): Reported<"tests">[] {
+  const root = path.join(checking, dir);
+  const said: Reported<"tests">[] = long.map(({ file, lines }) => [true, "tests", `note: ${file} has ${lines} lines; at 15,000, consolidate and simplify it`]);
   if (generatedOnly.length) said.push([false, "tests", `${generatedOnly.length} tests touch only generated code, which the spec proves: route each through src/, or propose deleting it`, indent(generatedOnly.join("\n"))]);
   if (uncited.length) said.push([false, "tests", `${uncited.length} tests cite no story or rule: cite the one each serves, fold it into the journey that does, or propose deleting it`, indent(uncited.join("\n"))]);
   // One file per package and runner is the norm: a browser test is another runner, a .vibe test another language.

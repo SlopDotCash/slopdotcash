@@ -140,6 +140,9 @@
     "./vite": "./vibestack/vite.ts",
     "./package.json": "./package.json",
     "./util": "./vibestack/util.ts",
+    "./review": "./vibestack/review.ts",
+    "./parse": "./vibestack/parse.ts",
+    "./testing/check": "./vibestack/testing/check.ts",
     "./design/tokens": "./vibestack/design/tokens.ts"
   },
   "publishConfig": {
@@ -161,6 +164,9 @@
       "./vite": "./dist/vite.js",
       "./package.json": "./package.json",
       "./util": "./dist/util.js",
+      "./review": "./dist/review.js",
+      "./parse": "./dist/parse.js",
+      "./testing/check": "./dist/testing/check.js",
       "./design/tokens": "./dist/design/tokens.js"
     }
   },
