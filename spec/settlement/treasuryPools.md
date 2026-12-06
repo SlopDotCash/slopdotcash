@@ -2,11 +2,13 @@
 
 Owner direction of 4 December 2026 approved funding sponsored pools from the
 treasury under rules holders will accept; holders vote on 15 December 2026.
-The seven rules below are a proposal: the owner has not decided their
-thresholds, and each threshold is one named constant here so that a decision
-changes one value. The terms page `/sponsored-pools`
-(`packages/frontend/src/screens/public/terms/sponsored-pools.tsx`) publishes
-them, reading every amount, month count and share from these constants.
+On 6 December 2026 the owner approved publishing the seven proposed rules,
+including the 500 USD follow-on minimum and the 1:1 monthly outside match,
+ahead of that vote. The programme starts only after the holder vote passes
+and a reviewed registry update records its first month and funded pools.
+The terms page `/sponsored-pools`
+(`packages/frontend/src/screens/public/terms/sponsored-pools.tsx`) reads
+each proposed amount, month count and share from the named constants here.
 
 The seventh rule keeps the programme apart from fee income: it draws only on
 the treasury reserve, and fee income goes to the buyback under its own rule

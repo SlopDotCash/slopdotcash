@@ -8,7 +8,7 @@ const usd = (micro: number) => `${formatBaseUnits({ value: BigInt(micro), decima
 
 export const sponsoredPools: TermsPage = {
   title: "Sponsored pools",
-  stamp: "Terms set 18 November 2026. Status updated 2 December 2026.",
+  stamp: "Terms set 18 November 2026. Proposal updated 6 December 2026.",
   status: (
     <>
       <p>
