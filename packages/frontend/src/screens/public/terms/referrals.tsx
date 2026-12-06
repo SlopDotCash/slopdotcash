@@ -4,7 +4,7 @@ import type { TermsPage } from "./terms.ts";
 
 export const referrals: TermsPage = {
   title: "Project referral program",
-  stamp: "Terms set 11 November 2026. Status updated 17 November 2026.",
+  stamp: "Terms set 11 November 2026. Status updated 5 December 2026.",
   status: (
     <>
       <p>
@@ -18,13 +18,17 @@ export const referrals: TermsPage = {
       </p>
       <p>
         The 2,000,000 SLOP moved from the Slop Cash treasury to the referral
-        contract the same day. Referrals can be named today, and since 12
-        November 2026 Slop Cash keeps the monthly record of accruals, starting
-        with November 2026. Referrals are tallied monthly, and the first tally
-        comes after November closes. No referred project has paid its
-        contributors yet, so nothing has accrued. Slop Cash turns on monthly
-        posting once there is a month to distribute, not before: a live posting
-        key with nothing to post only adds risk (see the risks below).
+        contract the same day. Referrals can be named today, and Slop Cash
+        keeps the{" "}
+        <a href="/api/v1/referrals/accruals">monthly record of accruals</a>,
+        starting with November 2026. No
+        referred project has paid its contributors yet, so nothing has accrued.
+      </p>
+      <p>
+        <strong>Payments start in January 2027.</strong> On 4 December 2026 the
+        owner decided to turn on monthly posting in January 2027. From the
+        first posted month, referrers can claim what they have accrued. Until
+        then each month is recorded but not posted, and nothing can be claimed.
       </p>
     </>
   ),

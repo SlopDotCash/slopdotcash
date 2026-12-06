@@ -3,9 +3,10 @@
 PRD section 9 (operator decision, 17 November 2026): when a month is paid
 from a project vault, an award stays reserved while its contributor has no
 confirmed payout wallet on the vault's network or has not authorized the
-payout, and nothing else tells that contributor. One operator service reads
-this private feed to remind them. The feed names accounts only and changes
-no payment state. Sources at development `8660a6121`:
+payout. The scheduled payments run reminds each such contributor once per
+award (issue #4070), and this private feed shows the operator who is still
+waiting and who has not been reached. The feed names accounts only and changes no payment
+state; the reminder writes only notices. Sources at development `8660a6121`:
 `backend/payments/reserved-awards-feed.ts` (`bearerTokenAuthorized`,
 `readReservedAwards`, `handleReservedAwardsFeed`), its route in
 `functions/api/v1/[[path]].ts`, `backend/payments/reserved-awards-feed.test.ts`
@@ -33,7 +34,7 @@ the secret, without a token or with any other token, the request falls
 through to the API's ordinary not-found answer, so the route cannot be told
 apart from a path that does not exist. With the right token a method other
 than `GET` or `HEAD` answers 405 `method_not_allowed`; a read answers
-`{ schema: "slop-reserved-awards-v1", generatedAt, awards }` with
+`{ schema: "slop-reserved-awards-v1", generatedAt, unnotified, awards }` with
 `Cache-Control: no-store`, and a failed read answers the API's ordinary
 error.
 
@@ -74,9 +75,10 @@ in production, testnet networks are left out; staging keeps testnets. Each
 row also carries the account's login (its Points member login, else the
 newest monthly award login for that project, else its newest wallet claim
 login, else none) and the project's name (none when the project record is
-unavailable). A row's account id that is not a positive safe integer fails
-the read. The answer carries no amount, wallet address, award id or month,
-and the read writes nothing.
+unavailable). A row's account id that is not a positive safe integer, or a
+listed award whose reservation time is not a time, fails the read. The
+answer carries no amount, wallet address, award id or month, and the read
+writes nothing.
 
 ```quint
 type Need = NeedsWallet | NeedsAuthorize
@@ -110,4 +112,96 @@ pure val awardsValues = Set(List(), List(awaiting), List({ ...awaiting, confirme
   List({ ...awaiting, confirmed: true }, { ...awaiting, confirmed: true, bound: true }, { ...awaiting, actor: 2, testnet: true }))
 pure val teamValues = Set(List(), List(2))
 pure val closedValues = Set(List(), List(1))
+```
+
+## Story: Tell each contributor once that an award waits on them
+
+> As a contributor owed an award that cannot be paid yet, I want to be told
+> once that it waits on my own wallet or authorization, so that I can claim
+> it; and as the operator, I want to count the awards whose contributor has
+> not been reached, so that nobody is owed money without knowing.
+
+### An award still waiting seven days after it was reserved gets one Inbox reminder, emailed only where activity consent holds
+
+Each scheduled payments run, as its last step, which fails alone like the
+others ([scheduled payments runs](../operations/paymentRun.md)), reads the
+reserved awards this feed lists, one per award rather than one per account
+and project. Each that was reserved at least `reminderAfterDays` (seven)
+whole days before the run and has no reminder yet gets one `AwardReserved`
+notice to its contributor, keyed `award-unclaimed:<award id>`, about its
+project, linking to the payouts page. Its detail says only what is still
+missing, a payout wallet on the award's chain or the payout authorization,
+and asks the contributor to claim the award on the payouts page; it names no
+amount, address or month. It is saved only while the award is still
+reserved, so an award paid between the read and the write gets none. The
+notice key and its recipient make a replay, an overlapping run or every
+later run add nothing, so each award is reminded at most once however often
+the run goes; an award that is paid, bound, or whose account is staff or
+closed is never reminded. One run writes at most `remindersPerRun` (50)
+reminders, in the feed's order, and leaves the rest to the next runs. Both
+numbers are proposals that wait on the owner.
+The Inbox keeps the notice whether or not its contributor has signed in;
+email follows the [notice rules](../operations/notifications.md): it is
+queued only when the contributor has activity email consent for a verified
+address at that moment, so a contributor who never signed in gets no mail.
+The notice the ledger writes when an award is reserved stays as it is; the
+reminder is that award's second and last notice. A write that fails is
+logged and reported as the step's failure, and never stops another step.
+
+```quint
+type WaitingAward = { award: ReservedAward, ageDays: int, reminded: bool, signedIn: bool }
+pure val reminderAfterDays = 7
+pure val remindersPerRun = 50
+pure def reminderDue(waiting: WaitingAward, team: List[int], closed: List[int], staging: bool): bool =
+  listedAward(waiting.award, team, closed, staging) and waiting.ageDays >= reminderAfterDays and not(waiting.reminded)
+pure def lawRemindedAwardNeverRemindedAgain(waiting: WaitingAward, team: List[int], closed: List[int], staging: bool): bool =
+  waiting.reminded implies not(reminderDue(waiting, team, closed, staging))
+pure def lawNoReminderInTheFirstWeek(waiting: WaitingAward, team: List[int], closed: List[int], staging: bool): bool =
+  waiting.ageDays < reminderAfterDays implies not(reminderDue(waiting, team, closed, staging))
+pure def lawStaffClosedAndBoundAwardsNeverReminded(waiting: WaitingAward, team: List[int], closed: List[int], staging: bool): bool =
+  (team.includes(waiting.award.actor) or closed.includes(waiting.award.actor) or (waiting.award.confirmed and waiting.award.bound))
+    implies not(reminderDue(waiting, team, closed, staging))
+pure val waitingValues = Set({ award: awaiting, ageDays: 8, reminded: false, signedIn: true },
+  { award: awaiting, ageDays: 6, reminded: false, signedIn: true }, { award: awaiting, ageDays: 90, reminded: true, signedIn: false },
+  { award: awaiting, ageDays: 30, reminded: false, signedIn: false },
+  { award: { ...awaiting, confirmed: true, bound: true }, ageDays: 30, reminded: false, signedIn: true },
+  { award: { ...awaiting, actor: 2, network: "base-sepolia", testnet: true }, ageDays: 7, reminded: false, signedIn: true })
+```
+
+### The feed counts the listed awards whose contributor has not been reached and shows when each row was last reminded
+
+The feed's `unnotified` is the number of listed reserved awards whose
+contributor has not been reached: the award has no reminder yet, or its
+account has never signed in. An account that never signed in has no Points
+membership, so it cannot read its Inbox, and it cannot have the verified
+address and consent that email needs, so its reminder reaches no one. The
+notice the ledger writes when an award is reserved (`payment-reserved:<award
+id>`) does not count: contributors who have it are the ones who still do not
+know. Once the runs have reminded every due award, only an award reserved
+less than seven days ago, or one whose account never signed in, is counted;
+`unnotified` reaches 0 only when every listed award's contributor has signed
+in and been reminded. A contributor who signs in later is counted as reached
+from then on, since the reminder waits in the Inbox. Reaching an account that
+never signed in, through GitHub, waits on the owner's decision, and no step
+here does it. Each row also carries `remindedAt`, when the newest reminder of
+the row's awards was saved (none when none was), and `signedIn`, whether the
+account has a Points membership. None of them names an amount, address,
+award or month.
+
+```quint
+pure def untold(waiting: WaitingAward, team: List[int], closed: List[int], staging: bool): bool =
+  listedAward(waiting.award, team, closed, staging) and not(waiting.reminded and waiting.signedIn)
+pure def unnotifiedCount(waitingAwards: List[WaitingAward], team: List[int], closed: List[int], staging: bool): int =
+  waitingAwards.select(w => untold(w, team, closed, staging)).length()
+pure def lawReminderReachesASignedInContributor(waiting: WaitingAward, team: List[int], closed: List[int], staging: bool): bool =
+  (reminderDue(waiting, team, closed, staging) and waiting.signedIn)
+    implies not(untold({ ...waiting, reminded: true }, team, closed, staging))
+pure def lawNeverSignedInStaysUntold(waiting: WaitingAward, team: List[int], closed: List[int], staging: bool): bool =
+  (listedAward(waiting.award, team, closed, staging) and not(waiting.signedIn)) implies untold(waiting, team, closed, staging)
+pure def lawOnlyARecentOrNeverSignedInAwardStaysUntold(waiting: WaitingAward, team: List[int], closed: List[int], staging: bool): bool =
+  val after = if (reminderDue(waiting, team, closed, staging)) { ...waiting, reminded: true } else waiting
+  untold(after, team, closed, staging) implies (waiting.ageDays < reminderAfterDays or not(waiting.signedIn))
+pure val waitingAwardsValues = Set(List(), List({ award: awaiting, ageDays: 8, reminded: false, signedIn: true }),
+  List({ award: awaiting, ageDays: 8, reminded: true, signedIn: true }, { award: { ...awaiting, actor: 2 }, ageDays: 1, reminded: false, signedIn: true }),
+  List({ award: awaiting, ageDays: 40, reminded: true, signedIn: false }, { award: { ...awaiting, actor: 2 }, ageDays: 9, reminded: true, signedIn: true }))
 ```

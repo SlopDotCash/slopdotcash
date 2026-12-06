@@ -41,7 +41,7 @@ type Outcome = "accepted" | "refused";
 
 const repository = "slop-test/deposit";
 const network = "robinhood-mainnet";
-const mf = startWorker({ d1: { SLOP_DB: "deposit-conformance" }, r2: ["PRIVATE_TRACES"] });
+const mf = startWorker({ d1: { SLOP_DB: "deposit-conformance" }, r2: ["SECURITY_REPORTS"] });
 const failed = (await migrate(mf, "SLOP_DB", migrationsDir)).find((applied) => applied.error !== undefined);
 if (failed !== undefined) throw new Error(`migration ${failed.file} failed: ${failed.error}`);
 const db = await database(mf, "SLOP_DB");
@@ -122,7 +122,7 @@ const ports = Layer.mergeAll(
 
 const pending: Array<Promise<unknown>> = [];
 const execution: ExecutionContext = { waitUntil: (work) => { pending.push(work); } };
-const services = Layer.mergeAll(d1(db), webCrypto, reportBucket(await storage(mf, "PRIVATE_TRACES")), clock.layer, receiptNotices, ports, Layer.provide(privateRoute({ apiKey: undefined }), Layer.merge(outbound, webCrypto)), Layer.succeed(Execution, { context: execution }));
+const services = Layer.mergeAll(d1(db), webCrypto, reportBucket(await storage(mf, "SECURITY_REPORTS")), clock.layer, receiptNotices, ports, Layer.provide(privateRoute({ apiKey: undefined }), Layer.merge(outbound, webCrypto)), Layer.succeed(Execution, { context: execution }));
 const runtime = ManagedRuntime.make(Layer.provideMerge(ReportDepositsLive, services));
 type Services = ManagedRuntime.ManagedRuntime.Services<typeof runtime>;
 
