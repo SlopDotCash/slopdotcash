@@ -32,6 +32,7 @@ the work unit, once per unit.
 - [Points disputes](./disputes.md)
 - [Source census](./census.md)
 - [Rolling 35-day ledger](./window.md)
+- [Seasons](./seasons.md)
 - [GitHub ingestion reads and transport](./ingestion.md)
 - [Local Git object reads](./localGitObjects.md)
 - [Kept node answers](./keptNodeAnswers.md)

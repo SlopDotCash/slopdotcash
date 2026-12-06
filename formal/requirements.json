@@ -2391,6 +2391,14 @@
           "rules": [
             "Story: Fund sponsored pools from the treasury under seven rules"
           ]
+        },
+        {
+          "spec": "spec/points/seasons.md",
+          "rules": [
+            "Story: A project owner opts in to seasons",
+            "Story: Rank a season by accepted-work Points",
+            "Story: Compare models and clients over a season"
+          ]
         }
       ],
       "status": "source-preserved-domain-mapped",
