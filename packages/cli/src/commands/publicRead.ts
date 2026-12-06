@@ -1,11 +1,53 @@
 const readConcurrency = 4;
+const encoder = new TextEncoder();
+
+function declaredByteLength(response: Response): number | undefined {
+  if (response.headers.get("content-encoding") !== null) return undefined;
+  const raw = response.headers.get("content-length")?.trim();
+  if (raw === undefined || !/^\d+$/u.test(raw)) return undefined;
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) ? parsed : undefined;
+}
 
 export async function readText(origin: string, pathname: string, maxBytes: number): Promise<string> {
   const response = await fetch(new URL(pathname, origin), { headers: { accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
   if (!response.ok) throw new Error(`${pathname} answered ${String(response.status)}`);
-  const text = await response.text();
-  if (text.length > maxBytes) throw new Error(`${pathname} is larger than ${String(maxBytes)} bytes`);
-  return text;
+  const tooLarge = () => new Error(`${pathname} is larger than ${String(maxBytes)} bytes`);
+  const declared = declaredByteLength(response);
+  if (declared !== undefined && declared > maxBytes) {
+    await response.body?.cancel().catch(() => undefined);
+    throw tooLarge();
+  }
+  const body = response.body;
+  if (body === null) {
+    const text = await response.text();
+    if (encoder.encode(text).byteLength > maxBytes) throw tooLarge();
+    return text;
+  }
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw tooLarge();
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const joined = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    joined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder("utf-8").decode(joined);
 }
 
 export async function readJson(origin: string, pathname: string, maxBytes = 16 * 1024 * 1024): Promise<unknown> {
