@@ -265,7 +265,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
     }))
   })
 
-  it.effect('A revert of a revert restores recorded credit that an earlier snapshot zeroed while its month is open (spec/points/reverts.md, "A merge that an effective revert reverts is reverted, and a revert of a revert restores it"; spec/points/journal.md, "A recorded award follows the latest complete snapshot score")', () => effect {
+  it.effect(`A revert of a revert restores recorded credit that an earlier snapshot zeroed while its month is open (spec/points/reverts.md, "A merge that an effective revert reverts is reverted, and a revert of a revert restores it"; spec/points/journal.md, "A recorded award follows the latest complete snapshot's score")`, () => effect {
     const history = try promise(() => historyText())
     const file = try promise(() => snapshotFile())
     const repositories = repositoriesOf(registry, {})
