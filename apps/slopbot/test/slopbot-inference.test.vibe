@@ -406,4 +406,49 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
       paused: true,
     })
   })
+
+  it.effect('A request claimed three times without an outcome ends as exhausted attempts even when its installation\'s allowance is spent (spec/slopbot/valueRequests.md, "A request claimed three times without an outcome ends as exhausted attempts"; spec/slopbot/valueRequests.md, "A run claims for an installation only within its remaining GitHub allowance")', () => effect {
+    const { world, db } = try Journey
+    const now = try Clock.currentTimeMillis
+    const reset = Math.floor(now / 1000) + 1800
+    const left = (core: number) => orDie(Effect.try(() => world.github.alterNext("GET /rate_limit", () => reply(200, { resources: { core: { limit: 5000, remaining: core, reset }, graphql: { limit: 5000, remaining: 5000, reset } } }))))
+    const mine = (jobs: ReadonlyArray<ValueJob>, id: string) => jobs.filter((job) => job.deliveryId === id)
+    const expire = (id: string) => promise(() => db.prepare(`UPDATE slopbot_value_processing SET lease_until = '2000-01-01T00:00:00.000Z' WHERE delivery_id = '${id}'`).run())
+    const claimThrice = (id: string) => effect {
+      let claims = 0
+      for (let round = 0; round < 8 && claims < 3; round += 1) {
+        try left(5000)
+        const sent = mine(try dispatchedValueJobs(), id)
+        if (sent.length > 0) {
+          claims += sent.length
+          try expire(id)
+        }
+      }
+      return claims
+    }
+    const states = () => effect {
+      return try (try D1).all(sql`SELECT delivery_id AS id, state, outcome, incomplete_since IS NOT NULL AS gap FROM slopbot_value_processing WHERE delivery_id LIKE 'spent-%' ORDER BY delivery_id`)
+    }
+    try batch([sql`DELETE FROM slopbot_installation_allowance WHERE installation_id = 501`, ...requested("spent-197", 197, "2026-11-12T02:00:00.000Z")])
+    const controlClaims = try claimThrice("spent-197")
+    try left(5000)
+    const controlRun = mine(try dispatchedValueJobs(), "spent-197")
+    try same({ controlClaims, controlRun: controlRun.map((job) => job.deliveryId), states: try states() }, {
+      controlClaims: 3,
+      controlRun: [],
+      states: [{ id: "spent-197", state: "completed", outcome: "attempts-exhausted", gap: 1 }],
+    })
+    try batch(requested("spent-198", 198, "2026-11-12T02:01:00.000Z"))
+    const symptomClaims = try claimThrice("spent-198")
+    try left(0)
+    const spentRun = mine(try dispatchedValueJobs(), "spent-198")
+    try same({ symptomClaims, spentRun: spentRun.map((job) => job.deliveryId), states: try states() }, {
+      symptomClaims: 3,
+      spentRun: [],
+      states: [
+        { id: "spent-197", state: "completed", outcome: "attempts-exhausted", gap: 1 },
+        { id: "spent-198", state: "completed", outcome: "attempts-exhausted", gap: 1 },
+      ],
+    })
+  })
 })
