@@ -1529,6 +1529,14 @@
             "Story: Recover or refresh with exact finalized evidence",
             "Story: Keep each vault's first read of the month"
           ]
+        },
+        {
+          "spec": "spec/contracts/evmPrize.md",
+          "rules": [
+            "Story: Create and fund a prize pot",
+            "Story: Award the pot only after the window closes",
+            "Story: Pay awards and release what is left"
+          ]
         }
       ],
       "status": "source-preserved-domain-mapped",
@@ -1626,6 +1634,12 @@
           "spec": "spec/settlement/paymentInvestigation.md",
           "rules": [
             "Story: Index a finalized payout only to an authorized wallet"
+          ]
+        },
+        {
+          "spec": "spec/contracts/evmPrize.md",
+          "rules": [
+            "Story: Deploy a prize factory that nobody can upgrade"
           ]
         }
       ],
