@@ -11,8 +11,11 @@ and financial machines own receipt verification, journals and money.
 
 Advancing means the current external check completed successfully. The chain
 and deployment are verified before work. Current authority and forbidden
-signer role checks precede gas reconciliation. Payment scanning completes before
-monthly and award state are examined. The shell supplies exact observed facts.
+signer role checks precede gas reconciliation. Each payment scan invocation ends
+before monthly and award state are examined. A scheduled Solana scan may yield
+before starting another signature. Its verified prefix is already durable and
+the next invocation resumes at the first pending signature. The shell supplies
+exact observed facts.
 A successful preflight uses the current endpoint and exact network identity
 from the [RPC selection model](./keeperRpc.md), plus the reviewed deployment
 check. Each run starts with the durable object, journal and selected endpoint

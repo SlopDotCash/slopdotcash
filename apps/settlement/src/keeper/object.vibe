@@ -9,7 +9,7 @@ import { type KeeperConfig, journalRegistry, keeperConfig, keeperMode, modelConf
 import { CAUSE_LABELS, type KeeperResult, STAGE_LABELS, failedInvocation, unavailableWorkSummary } from "./diagnostics.vibe"
 import { type KeeperCore, type Started, conclusionOf, configuredStart, keeperCore } from "./lifecycle.vibe"
 import { KeeperRefused } from "./registry.vibe"
-import { type KeeperRun, keeperTick } from "./run.vibe"
+import { type KeeperRun, ScheduledSolanaScanDeadline, keeperTick } from "./run.vibe"
 import { operatorKey } from "./signer.vibe"
 import { operatorSolanaSeed } from "./solana.vibe"
 import { IDENTITY_KEY, openKeeperStore, recordOf } from "./store.vibe"
@@ -61,6 +61,7 @@ const SOLANA_READS = new Set([
 
 const NANOS_PER_MILLISECOND = 1_000_000n
 const SOLANA_READ_SPACING = 360n * NANOS_PER_MILLISECOND
+const SOLANA_SCAN_WINDOW = 480_000n * NANOS_PER_MILLISECOND
 
 effect function solanaReadSchedule(rpcUrl: Redacted.Redacted<string>) {
   const selected = Redacted.value(rpcUrl)
@@ -87,9 +88,12 @@ effect function solanaReadSchedule(rpcUrl: Redacted.Redacted<string>) {
 export effect function runObject(object: KeeperObject, runId: number) {
   const { config, core, mode } = object
   if (config?.family !== "solana") return try keeperTick(core, runId, config, mode)
+  const deadline = (try Clock.monotonicTimeNanos) + SOLANA_SCAN_WINDOW
   const schedule = try solanaReadSchedule(config.rpcUrl)
-  provide JsonRpcSchedule = schedule {
-    return try keeperTick(core, runId, config, mode)
+  provide ScheduledSolanaScanDeadline = deadline {
+    provide JsonRpcSchedule = schedule {
+      return try keeperTick(core, runId, config, mode)
+    }
   }
 }
 

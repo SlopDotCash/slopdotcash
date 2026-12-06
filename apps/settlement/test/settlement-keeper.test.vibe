@@ -47,7 +47,7 @@ module node {
 import { urlPath } from node
 import { journalRegistry, keeperConfig, modelConfiguration } from "../src/keeper/config.vibe"
 import { configuredStart, keeperCore } from "../src/keeper/lifecycle.vibe"
-import { type KeeperRun, keeperTick } from "../src/keeper/run.vibe"
+import { type KeeperRun, ScheduledSolanaScanDeadline, keeperTick } from "../src/keeper/run.vibe"
 import { operatorKey } from "../src/keeper/signer.vibe"
 import { SolanaAttempt, operatorSolanaSeed } from "../src/keeper/solana.vibe"
 import { IDENTITY_KEY, inTransaction, keep, openKeeperStore, recordOf } from "../src/keeper/store.vibe"
@@ -1273,8 +1273,23 @@ effect function scanSharedSolanaReservationReceipt() {
   const sent = chain.broadcastBytes.length
   const transaction = (call: RpcCall) => call.method === "getTransaction" && call.params[0] === signature
   try solanaRun(10)
-  let processed = try solanaRun(10)
-  if (!chain.asked.some(transaction)) processed = try solanaRun(10)
+  const expired = effect {
+    provide ScheduledSolanaScanDeadline = 0n {
+      return try solanaRun(10)
+    }
+  }
+  let stopped = try expired
+  if (!stopped.results.some((result) => result.operation === "payment-scan")) stopped = try expired
+  try same({
+    deferred: stopped.results.filter((result) => result.operation === "payment-scan"),
+    readPending: chain.asked.some(transaction),
+    broadcasts: chain.broadcastBytes.length - sent,
+  }, {
+    deferred: [{ projectId: solanaProject, vault: solanaVault, operation: "payment-scan", state: "deferred" }],
+    readPending: false,
+    broadcasts: 0,
+  })
+  const processed = try solanaRun(10)
   const expectedAccounts = awards.flatMap(({ id }) => [awardAddress(solanaProgram, solanaProjectPda, id), solanaProjectPda, solanaVault])
   const tracked = new Set<string>(expectedAccounts)
   const proofReads = chain.asked.slice(chain.asked.findIndex(transaction))
