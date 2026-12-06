@@ -1,4 +1,4 @@
-// spec/slopbot/assessmentInbox.md, "Story: Show one unresolved assessment and its retry status"; spec/slopbot/assessmentInbox.md, "Story: Keep a private assessment read bound to the current authority"
+// spec/slopbot/assessmentInbox.md, "Story: Show one unresolved assessment and its retry status"; spec/slopbot/assessmentInbox.md, "Story: Keep a private assessment read bound to the current authority"; spec/slopbot/assessmentInbox.md, "A storage read failure is a server error and never an empty queue"
 import { Effect, Layer, ManagedRuntime } from "effect";
 import { webCrypto } from "@repo/platform/crypto";
 import { D1, type Statement, d1, sql } from "@repo/platform/d1";
@@ -8,7 +8,7 @@ import type { Driver, Options } from "../../gen/slopbot__assessmentInbox.conform
 import type { AccessCheck, Event, QueueRead, RegistryBinding } from "../../gen/slopbot__assessmentInbox.ts";
 import type { Delivery } from "../../gen/slopbot__valueRequests.ts";
 import { outcomeNames, stateNames } from "../../src/value/requests/rows.vibe";
-import { completeItem, idleQueue, pullDeliveries, readItem } from "../../src/value/inbox/store.vibe";
+import { completeItem, idleQueue, pullDeliveries, readItem, storageFailed } from "../../src/value/inbox/store.vibe";
 
 const mf = startWorker({ d1: { SLOPBOT_DB: "assessment-inbox-conformance" } });
 const failed = (await migrate(mf, "SLOPBOT_DB", migrationsDir)).find((applied) => applied.error !== undefined);
@@ -92,6 +92,12 @@ function dispatch(key: string, event: Event, by: number) {
       const deliveries = yield* pullDeliveries(request.key);
       return yield* readItem(current, request, by, deliveries);
     }), key, space);
+  }
+  if (event.type === "failStorage") {
+    spaces += 1;
+    const space = spaces;
+    const request = { ...event.request, binding: bindingIn(space, event.request.binding), key: { ...event.request.key, repository: forward(space)(event.request.key.repository) } };
+    return settled(storageFailed(current, request, by), key, space);
   }
   const space = spaceOf.get(key) ?? spaces + 1;
   return settled(Effect.gen(function* () {

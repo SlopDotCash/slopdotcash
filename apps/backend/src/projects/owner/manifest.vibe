@@ -200,8 +200,8 @@ function prizePledgeChange(previous: Json, next: Json, nowIso: string, by: numbe
   const following = prizeTermsOf(next)
   const before = objectOf(previous.reward) ?? {}
   const after = objectOf(next.reward) ?? {}
-  const others = (manifest: Json) => canonical([manifest.funding, manifest.escrow, manifest.rewardAsset])
-  if (prior === undefined || following === undefined || others(previous) !== others(next) || canonical(withPledge(before, following.pledge)) !== canonical(after)) return refusal(putProjectsById.financialChangeRestricted, "Only the founder's pledge of an external prize changes through owner self-service")
+  const others = (manifest: Json) => canonical([manifest.funding, manifest.escrow, manifest.rewardAsset, manifest.securityBounty])
+  if (prior === undefined || following === undefined || following.pledge === prior.pledge || others(previous) !== others(next) || canonical(withPledge(before, following.pledge)) !== canonical(after)) return refusal(putProjectsById.financialChangeRestricted, "Only the founder's pledge of an external prize changes through owner self-service")
   if (!ownerPledgeChange(by, Date.parse(nowIso), prior, following)) return refusal(putProjectsById.financialChangeRestricted, by === prior.founder ? "The founder's pledge cannot be lowered once the event has started" : "Only the founder changes the founder's pledge")
   return next
 }

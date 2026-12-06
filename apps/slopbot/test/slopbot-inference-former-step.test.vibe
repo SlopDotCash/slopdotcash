@@ -75,7 +75,7 @@ const recognized = () => {
 }
 
 layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
-  it.effect('A result Surplus Claude Sonnet 5.5 served before the first step became GPT-6.1 Sol is published without another call and then read as current (spec/slopbot/valueInference.md, "A retained inference survives stale publication without another charge"; spec/slopbot/valueHistory.md, "Incomplete, stale and unresolved decisions remain distinct")', () => effect {
+  it.effect('A result Surplus Claude Sonnet 5.5 served before the first step became GPT-6.1 Sol is published without another call and then read as current (spec/slopbot/valueInference.md, "A retained inference survives stale publication without another charge"; spec/slopbot/valueHistory.md, "Incomplete, stale and unresolved decisions remain distinct"; spec/slopbot/valueHistory.md, "A record from a retired producer stays readable and is reused without a new call")', () => effect {
     const { world, db } = try Journey
     try batch(requested("former-step-a", 3, "2026-11-10T00:20:00.000Z"))
     try Effect.try(() => world.providers.reply((call) => sol(call) && aboutThree(call), { text: unresolvedVerdict(3), model: "gpt-6.1-sol" }, { input: 100, output: 60, costMicro: 1300 }))

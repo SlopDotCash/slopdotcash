@@ -172,7 +172,9 @@ record remains in the journal and the current read can return Stale.
 ```quint
 type Observation = { sourceDigest: int, rubric: int, membersDigest: int, claimsDigest: int,
   observedSources: Set[int], verifiedLegacySources: Set[int], legacy: Set[int],
-  completeEvidence: bool, exactProducer: bool, validAssessment: bool, everyUnitAssessed: bool }
+  completeEvidence: bool, producer: int, admittedProducers: Set[int], validAssessment: bool, everyUnitAssessed: bool }
+pure def admittedProducer(observation: Observation): bool =
+  observation.producer > 0 and observation.admittedProducers.contains(observation.producer)
 pure def exactIds(left: Set[int], right: Set[int]): bool = left.subseteq(right) and right.subseteq(left)
 pure def decision(h: History, observation: Observation): Verdict =
   val record = rowOf(h, h.selected)
@@ -182,7 +184,7 @@ pure def decision(h: History, observation: Observation): Verdict =
   else if (not(exactIds(observation.verifiedLegacySources, observation.observedSources))) Invalid
   else if (not(exactIds(record.legacy, observation.legacy))) Stale
   else if (not(exactIds(record.sources, observation.observedSources)) or record.membersDigest != observation.membersDigest
-    or record.claimsDigest != observation.claimsDigest or not(observation.exactProducer)
+    or record.claimsDigest != observation.claimsDigest or not(admittedProducer(observation))
     or not(observation.validAssessment)) Invalid
   else if (observation.everyUnitAssessed) Assessed else Unresolved
 pure def canConsume(h: History, observation: Observation): bool = h.phase == HistoryReady
@@ -212,6 +214,26 @@ pure def sometimesStale(h: History): bool = h.outcome == Stale
 pure def sometimesInvalid(h: History): bool = h.outcome == Invalid
 ```
 
+### A record from a retired producer stays readable and is reused without a new call
+
+A producer route can be retired after it assessed a record, as the earlier
+Surplus models were. The reader takes the producer the record itself names,
+or none when its producer fields are malformed, and judges it against every
+producer ever admitted to write value records: each API route identity,
+retired ones included, and the self-reported subscription channel. That list
+only grows, so retiring or adding a route never changes the decision on an
+admitted record. A complete assessed or unresolved record from a retired
+route is reused like any other, so reading it starts no provider call,
+charge or receipt. A producer that was never admitted refuses the read.
+
+```quint
+pure def lawRetiredProducerReadsAsCurrent(h: History, observation: Observation, added: int): bool =
+  admittedProducer(observation) implies
+    decision(h, { ...observation, admittedProducers: observation.admittedProducers.union(Set(added)) }) == decision(h, observation)
+pure def lawUnadmittedProducerIsNeverReused(h: History, observation: Observation): bool =
+  not(admittedProducer(observation)) implies (decision(h, observation) != Assessed and decision(h, observation) != Unresolved)
+```
+
 ### Simulation includes pinned pages, sibling roots and alternate evidence
 
 ```quint
@@ -227,8 +249,9 @@ pure val pageValues = Set(noPage, { through: 1, total: 1, rows: 1, nextAfter: 0 
   { through: 6, total: 3, rows: 2, nextAfter: 0 })
 pure val sourceObservation: Observation = { sourceDigest: 1, rubric: 1, membersDigest: 1, claimsDigest: 1,
   observedSources: Set(1), verifiedLegacySources: Set(1), legacy: Set(), completeEvidence: true,
-  exactProducer: true, validAssessment: true, everyUnitAssessed: true }
+  producer: 1, admittedProducers: Set(1, 2), validAssessment: true, everyUnitAssessed: true }
 pure val observationValues = Set(sourceObservation, { ...sourceObservation, completeEvidence: false },
+  { ...sourceObservation, producer: 2 }, { ...sourceObservation, producer: 0 }, { ...sourceObservation, producer: 3 },
   { ...sourceObservation, everyUnitAssessed: false }, { ...sourceObservation, legacy: Set(8) },
   { ...sourceObservation, sourceDigest: 3, membersDigest: 3, claimsDigest: 3, observedSources: Set(1, 2),
     verifiedLegacySources: Set(1, 2), legacy: Set(8) })

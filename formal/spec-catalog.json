@@ -2858,7 +2858,7 @@
     },
     {
       "path": "spec/backend/projects.md",
-      "sha256": "44293888639e9a77a4d326ee6b98c2fe43d781a59eedc8cbf24eeecca82d3557",
+      "sha256": "63c7a19880a743fed976b74e758319f35623d574dc88332acf7acd09e06efba7",
       "module": "backend__projects",
       "stories": [
         {
@@ -2871,7 +2871,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval",
-          "line": 813
+          "line": 821
         }
       ],
       "rules": [
@@ -2953,7 +2953,7 @@
             "maxPledgeBasisPoints",
             "pledgeWithinLimits",
             "prizeOpens",
-            "lawPrizeOpensBeforeItsStartWithItsFoundersPledge",
+            "lawAnOpenedPrizeAcceptsItsOwnTermsAtCreation",
             "prize1",
             "prizeValues",
             "nowValues"
@@ -3059,16 +3059,17 @@
           "definitions": [
             "prizeRevisionAccepted",
             "ownerPledgeChange",
-            "lawPledgeNeverLoweredOnceStarted",
+            "lawPledgeNeverFallsBelowAStartedPrizesPledgeOverRevisions",
             "lawRaisingAPledgeIsAccepted",
-            "lawOnlyTheFounderChangesThePledge",
+            "lawTheFounderMayAlwaysRaiseTheirPledge",
             "priorPrizeValues",
-            "nextPrizeValues"
+            "nextPrizeValues",
+            "laterPrizeValues"
           ]
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Appending a repository pauses the project and its work counts from next month",
-          "line": 588,
+          "line": 596,
           "definitions": [
             "appendable",
             "facts2",
@@ -3083,7 +3084,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Automatic-closure consent changes only by an owner revision or an administrator exception",
-          "line": 625,
+          "line": 633,
           "definitions": [
             "lawConsentOnlySaveRecordsConsentChange",
             "stepConsentChangesOnlyByOwnerOrAdministratorRevision"
@@ -3091,7 +3092,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A current maintainer removes a project and a lost reply can be retried",
-          "line": 649,
+          "line": 657,
           "definitions": [
             "Removal",
             "canRemove",
@@ -3105,7 +3106,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A finalized owner vault registration appends one revision for the current maintainer",
-          "line": 691,
+          "line": 699,
           "definitions": [
             "VaultPurpose",
             "VaultRegistration",
@@ -3122,7 +3123,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A current repository administrator moves the integration branch with a committed declaration",
-          "line": 748,
+          "line": 756,
           "definitions": [
             "BranchChange",
             "canMoveBranch",
@@ -3137,7 +3138,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Administrators hold, delist, change the steward or place a project",
-          "line": 815,
+          "line": 823,
           "definitions": [
             "Exception",
             "exceptionAppendsValid",
@@ -3156,7 +3157,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / A restriction retires the listing and reinstatement restores only a paused Community listing",
-          "line": 939,
+          "line": 947,
           "definitions": [
             "retirableForRestriction",
             "withRestrictionRetirement",
@@ -3169,7 +3170,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Funding is a fact of the current revision and the clock only advances",
-          "line": 968,
+          "line": 976,
           "definitions": [
             "canAdvanceMonth",
             "advanceMonth",
@@ -3180,7 +3181,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Reachable registry outcomes",
-          "line": 994,
+          "line": 1002,
           "definitions": [
             "listed",
             "sometimesCreatedPaused",
@@ -3295,15 +3296,15 @@
         },
         {
           "target": "./projectComposition.md",
-          "line": 659
+          "line": 667
         },
         {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 713
+          "line": 721
         },
         {
           "target": "./projectComposition.md",
-          "line": 758
+          "line": 766
         }
       ]
     },
@@ -13733,7 +13734,7 @@
     },
     {
       "path": "spec/frontend/projections.md",
-      "sha256": "2dcf018301f08425d4064042b083e84a02971c1cbef88be6d484919ea5340bea",
+      "sha256": "826edd58af7691ca8c068da43ec637fd1b8ddc44757dd17585098d50c4ba9746",
       "module": "frontend__projections",
       "stories": [
         {
@@ -13750,19 +13751,19 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it",
-          "line": 297
+          "line": 324
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness",
-          "line": 492
+          "line": 519
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded",
-          "line": 555
+          "line": 582
         },
         {
           "heading": "Story: See my contributor allocation on Payouts",
-          "line": 667
+          "line": 694
         }
       ],
       "rules": [
@@ -13883,21 +13884,30 @@
             "prizeParts",
             "countsForPrize",
             "earnsFromPrize",
+            "prizeShownIn",
             "prizePoints",
+            "prizePointsShownIn",
             "pledgedPoolParts",
             "lawLateWorkLeavesThePrizeStanding",
+            "lawWorkDoesNotCountBeforeItsRepository",
             "lawFounderHasNoPrizeStanding",
+            "lawEveryMonthOfAnEventShowsOneStanding",
             "lawPledgedPoolNeverExceedsThePrize",
             "limitsValues",
             "contributorValues",
             "lateValues",
+            "earlyValues",
             "prizeEntriesValues",
+            "monthFromValues",
+            "monthToValues",
+            "otherFromValues",
+            "otherToValues",
             "pledgeValues"
           ]
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Pool funding is Funded, Withdrawn or points only",
-          "line": 299,
+          "line": 326,
           "definitions": [
             "PoolRead",
             "PoolDisplay",
@@ -13918,7 +13928,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / An owner's honor-system promise shows this month's amount as promised, never as vault-backed",
-          "line": 373,
+          "line": 400,
           "definitions": [
             "PromiseWarning",
             "PromiseFacts",
@@ -13934,7 +13944,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted",
-          "line": 419,
+          "line": 446,
           "definitions": [
             "FundingTag",
             "listedAmount",
@@ -13950,7 +13960,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Slop's pages refuse a withdrawal below the promised amount",
-          "line": 459,
+          "line": 486,
           "definitions": [
             "withdrawalAllowedOnSlopPages",
             "lawWithdrawalKeepsPromise",
@@ -13963,7 +13973,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The cycle page lists public cuts with distinct loading, error, empty and list states",
-          "line": 494,
+          "line": 521,
           "definitions": [
             "CutListView",
             "noCutsText",
@@ -13975,7 +13985,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The merge line stays hidden until a repository is read, and a failed read shows its date",
-          "line": 520,
+          "line": 547,
           "definitions": [
             "MergeRow",
             "MergeLine",
@@ -13992,7 +14002,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / The public page offers only a deposit, after the no-refund disclosure",
-          "line": 561,
+          "line": 588,
           "definitions": [
             "SavedFunding",
             "PublicFunding",
@@ -14009,7 +14019,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / Free funds show how many whole months of the current amount they cover",
-          "line": 594,
+          "line": 621,
           "definitions": [
             "FreeRead",
             "Coverage",
@@ -14026,7 +14036,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / \"Funded by\" lists finalized deposits, naming a depositor only by a single public account",
-          "line": 631,
+          "line": 658,
           "definitions": [
             "FundersView",
             "noFundersText",
@@ -14038,7 +14048,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / Payouts shows only the signed-in account's allocation row, and a failed read is unavailable, never absent",
-          "line": 673,
+          "line": 700,
           "definitions": [
             "AllocationRecipient",
             "AllocationFile",
@@ -14061,7 +14071,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / The row is Sent with a transfer, Unclaimed after the final batch, Scheduled with a timely wallet, and otherwise Awaiting wallet until the deadline and Unclaimed from it",
-          "line": 732,
+          "line": 759,
           "definitions": [
             "timelyAllocationWallet",
             "allocationDisplay",
@@ -14114,51 +14124,51 @@
         },
         {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 322
+          "line": 349
         },
         {
           "target": "./vaultLocks.md",
-          "line": 328
+          "line": 355
         },
         {
           "target": "./presentation.md",
-          "line": 379
+          "line": 406
         },
         {
           "target": "./poolListing.md",
-          "line": 389
+          "line": 416
         },
         {
           "target": "./vaultLocks.md",
-          "line": 468
+          "line": 495
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 496
-        },
-        {
-          "target": "./requests.md",
-          "line": 499
-        },
-        {
-          "target": "../backend/mergeActivity.md",
           "line": 523
         },
         {
-          "target": "../settlement/vaultDeposits.md",
-          "line": 633
+          "target": "./requests.md",
+          "line": 526
+        },
+        {
+          "target": "../backend/mergeActivity.md",
+          "line": 550
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 641
+          "line": 660
+        },
+        {
+          "target": "../settlement/vaultDeposits.md",
+          "line": 668
         },
         {
           "target": "../settlement/contributorAllocation.md",
-          "line": 685
+          "line": 712
         },
         {
           "target": "../ui/status.md",
-          "line": 742
+          "line": 769
         }
       ]
     },
@@ -35690,7 +35700,7 @@
     },
     {
       "path": "spec/slopbot/assessmentInbox.md",
-      "sha256": "5699795635597e96214cebd90d6c84a9c69b3bf37bd9b9a9507cac22aee13e0e",
+      "sha256": "08347a8d6e421b19d205ba03ceef0d7f9f28a6f1a7696632dd769d562289ad8a",
       "module": "slopbot__assessmentInbox",
       "stories": [
         {
@@ -35781,8 +35791,37 @@
           ]
         },
         {
-          "heading": "Story: Keep a private assessment read bound to the current authority / Simulation exercises coincident and conflicting observations",
+          "heading": "Story: Keep a private assessment read bound to the current authority / A storage read failure is a server error and never an empty queue",
           "line": 208,
+          "definitions": [
+            "canFailStorage",
+            "failStorage",
+            "stepStorageFailureIsServerError",
+            "shownReady",
+            "lawStorageFailureNeverShowsAQueue",
+            "sometimesStorageUnavailable"
+          ]
+        },
+        {
+          "heading": "Story: Keep a private assessment read bound to the current authority / A continuation cursor visits each remaining pull request exactly once",
+          "line": 232,
+          "definitions": [
+            "PageKey",
+            "Continuation",
+            "beyond",
+            "cursorAt",
+            "remainingAfter",
+            "nextOf",
+            "onPage",
+            "pageOf",
+            "lawContinuationVisitsEachRemainingOnce",
+            "lawPageHoldsOnlyRemainingKeys",
+            "lawShortRemainderEndsTheContinuation"
+          ]
+        },
+        {
+          "heading": "Story: Keep a private assessment read bound to the current authority / Simulation exercises coincident and conflicting observations",
+          "line": 271,
           "definitions": [
             "sampleBinding",
             "sampleKey",
@@ -35806,8 +35845,16 @@
             "browserValues",
             "byValues",
             "requestIdValues",
+            "pageKeyA",
+            "pageKeyB",
+            "pageKeyC",
+            "pageKeyD",
+            "listedValues",
+            "cursorValues",
+            "perPageValues",
             "weight_read",
-            "weight_complete"
+            "weight_complete",
+            "weight_failStorage"
           ]
         }
       ],
@@ -39759,7 +39806,7 @@
     },
     {
       "path": "spec/slopbot/valueHistory.md",
-      "sha256": "5503041e9ca5724795e05d6c0d96b4828ec94683811d0ce3c45296653ec4886d",
+      "sha256": "03df92e526db00deba19ac3511cd8d2b660b242b549026cc270625a3aa141b17",
       "module": "slopbot__valueHistory",
       "stories": [
         {
@@ -39829,6 +39876,7 @@
           "line": 157,
           "definitions": [
             "Observation",
+            "admittedProducer",
             "exactIds",
             "decision",
             "canConsume",
@@ -39848,8 +39896,16 @@
           ]
         },
         {
+          "heading": "Story: Reuse the exact current assessment before spending again / A record from a retired producer stays readable and is reused without a new call",
+          "line": 217,
+          "definitions": [
+            "lawRetiredProducerReadsAsCurrent",
+            "lawUnadmittedProducerIsNeverReused"
+          ]
+        },
+        {
           "heading": "Story: Reuse the exact current assessment before spending again / Simulation includes pinned pages, sibling roots and alternate evidence",
-          "line": 215,
+          "line": 237,
           "definitions": [
             "rootRecord",
             "siblingRecord",
@@ -40166,7 +40222,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "c342e988046a0e4825af6352047ad0838fb27eff3ff1c844e860d6ba3edb6239",
+      "sha256": "4eb07c7f95d362996a72a2856adf14018c7dc73619c8021de8d50307fce3d9ea",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -40179,11 +40235,11 @@
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 500
+          "line": 506
         },
         {
           "heading": "Story: Show the operator what holds the queue",
-          "line": 701
+          "line": 707
         }
       ],
       "rules": [
@@ -40308,12 +40364,13 @@
             "lawBackoffIsBounded",
             "lawRetryBackoffIsBounded",
             "lawFirstRetryWaitsOneHour",
+            "lawFinishAtOrAfterExpiryRefused",
             "lawOtherOutcomesClearRetries"
           ]
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A retry or incomplete source keeps one fixed reason code",
-          "line": 429,
+          "line": 435,
           "definitions": [
             "reasonOf",
             "lawReasonOnlyWhileRetryingOrIncomplete",
@@ -40322,7 +40379,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A parked request resumes when its repository is active again, checked in rotation",
-          "line": 462,
+          "line": 468,
           "definitions": [
             "targetOf",
             "parked",
@@ -40339,7 +40396,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 502,
+          "line": 508,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -40373,7 +40430,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 583,
+          "line": 589,
           "definitions": [
             "keyA",
             "keyValues",
@@ -40408,7 +40465,7 @@
         },
         {
           "heading": "Story: Show the operator what holds the queue / The queue counts open only for the operator secret and name no pull request",
-          "line": 707,
+          "line": 713,
           "definitions": [
             "QueueAnswer",
             "valueQueueSchema",
