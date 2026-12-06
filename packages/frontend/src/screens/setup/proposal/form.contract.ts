@@ -1,4 +1,4 @@
-// spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/referralCodes.md, "A current reservation resolves through current open membership"
+// spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/referralCodes.md, "A current reservation resolves through current open membership"; spec/backend/projects.md, "An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts"
 import { emptyProposal, type Proposal } from "../../../flows/projects/proposal.ts";
 import { privateBountyCriteria, privateBountyTesting } from "../../../flows/security/program.vibe";
 import { vectors } from "../../../kernels/vectors.ts";
@@ -181,5 +181,58 @@ export const thePromiseStartsOffAndIsPublishedOnlyOnAChosenMonthlyPool = vectors
     const wizard = change.fundingMode === undefined ? restored : withField(restored, "fundingMode", change.fundingMode, facts);
     const reward = draftManifest({ proposal: wizard.proposal, actor: undefined, valid: true, now }).manifest.reward as { honorSystem?: unknown };
     return [wizard.proposal.honorSystem, reward.honorSystem] as const;
+  },
+);
+
+const externalPrizeProposal: Proposal = {
+  ...filled,
+  fundingMode: "external-prize",
+  prizeName: "Partner Hackathon 2027",
+  prizeOrganizer: "Partner Foundation",
+  prizeAmountDisplay: "$50,000",
+  prizeRulesUrl: "https://example.org/hackathon-rules",
+  prizeRulesSha256: "a".repeat(64),
+  prizeStartAt: "2026-12-01T00:00",
+  prizeDeadlineAt: "2026-12-15T00:00",
+  prizeFounderPledge: "25",
+};
+
+export const externalPrizeProposalValidatesWindowRulesAndPledge = vectors<Proposal, Readonly<Record<string, string>>>(
+  [
+    [externalPrizeProposal, {}],
+    [{ ...externalPrizeProposal, prizeStartAt: "2026-11-17T12:00" }, { prizeStartAt: "Event start must be in the future." }],
+    [{ ...externalPrizeProposal, prizeDeadlineAt: "2026-12-01T00:00" }, { prizeDeadlineAt: "Deadline must be after the event start." }],
+    [{ ...externalPrizeProposal, prizeRulesSha256: "not-hex" }, { prizeRulesSha256: "Enter a 64-character SHA-256." }],
+    [{ ...externalPrizeProposal, prizeFounderPledge: "0" }, { prizeFounderPledge: "Enter a percentage from 0.01 to 100." }],
+  ],
+  (proposal) => ({ ...proposalErrors(proposal, Date.parse(now)) }),
+);
+
+export const externalPrizeDraftManifestRecordsTermsAndFounderPledge = vectors<Proposal, unknown>(
+  [
+    [
+      externalPrizeProposal,
+      {
+        kind: "external-prize-share",
+        rewardStartAt: "2026-12-01T00:00:00.000Z",
+        deadlineAt: "2026-12-15T00:00:00.000Z",
+        founderPledge: { githubId: "99", basisPoints: 2500 },
+        organizer: "Partner Foundation",
+        rulesSha256: "a".repeat(64),
+      },
+    ],
+  ],
+  (proposal) => {
+    const { manifest } = draftManifest({ proposal, actor: { githubId: "99", githubLogin: "founder" }, valid: true, now });
+    const reward = manifest.reward as { kind?: unknown; rewardStartAt?: unknown; externalOpportunity?: { deadlineAt?: unknown; founderPledge?: unknown } };
+    const terms = manifest.terms as { externalPrize?: { organizer?: unknown; rulesSha256?: unknown } };
+    return {
+      kind: reward.kind,
+      rewardStartAt: reward.rewardStartAt,
+      deadlineAt: reward.externalOpportunity?.deadlineAt,
+      founderPledge: reward.externalOpportunity?.founderPledge,
+      organizer: terms.externalPrize?.organizer,
+      rulesSha256: terms.externalPrize?.rulesSha256,
+    };
   },
 );

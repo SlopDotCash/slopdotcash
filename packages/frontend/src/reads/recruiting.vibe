@@ -1,0 +1,31 @@
+// spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
+import { fetchBounded } from "../platform/bounded.vibe"
+import { Unreadable } from "./resource.vibe"
+
+export const recruitingDirectoryPath = "/api/v1/recruiting/directory"
+const limitBytes = 2 * 1024 * 1024
+
+const RecruitingMemberSchema = Schema.Struct({
+  githubId: Schema.String,
+  login: Schema.String,
+  languages: Schema.Array(Schema.String),
+  projects: Schema.Array(Schema.String),
+  note: Schema.String,
+  optedInAt: Schema.String,
+})
+
+const RecruitingDirectorySchema = Schema.Struct({
+  members: Schema.Array(RecruitingMemberSchema),
+  languages: Schema.Array(Schema.String),
+  projects: Schema.Array(Schema.String),
+})
+
+export type RecruitingMember = Schema.Schema.Type<typeof RecruitingMemberSchema>
+export type RecruitingDirectory = Schema.Schema.Type<typeof RecruitingDirectorySchema>
+
+export effect function loadRecruitingDirectory() {
+  const body = try fetchBounded(recruitingDirectoryPath, limitBytes, "The recruiting directory")
+  return Schema.decodeUnknownEffect(RecruitingDirectorySchema)(body) catch effect () => {
+    throw new Unreadable({ message: "The recruiting directory is not in the expected shape." })
+  }
+}

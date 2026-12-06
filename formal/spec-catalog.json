@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "7397b5112fb8c537d9ebf1e31bd0cb9a91220b1bccd65f4668aa5f65f8a2d2ff",
+      "sha256": "8960b7f4f6b23d8afc5177d09860c1daabbc6bf05e52d9f066e5425d234e893a",
       "module": "app",
       "stories": [
         {
@@ -63,7 +63,7 @@
           ]
         },
         {
-          "heading": "Story: Open a page by its address / The record, receipts, earnings board, deposit and terms addresses are unknown to the shell",
+          "heading": "Story: Open a page by its address / The record, receipts, earnings board, deposit, seasons, proving ground, sponsor programmes, recruiting and terms addresses are unknown to the shell",
           "line": 172,
           "definitions": [
             "frontendAddresses",
@@ -73,7 +73,7 @@
         },
         {
           "heading": "Story: Open a page by its address / Every kind of page can be reached",
-          "line": 187,
+          "line": 190,
           "definitions": [
             "sometimesHome",
             "sometimesHowItWorks",
@@ -14978,7 +14978,7 @@
     },
     {
       "path": "spec/frontend/routes.md",
-      "sha256": "f7b9b405ea90e3b11f38aa4c0d8aae843f483c598a700330f0e659c32ed7eb20",
+      "sha256": "3e662c87c7042a8f8fce143a6cbdf9093d9c44e926ee23fe064b4660acb38e7d",
       "module": "frontend__routes",
       "stories": [
         {
@@ -15045,15 +15045,15 @@
         },
         {
           "target": "./feePages.md",
-          "line": 84
+          "line": 87
         },
         {
           "target": "../app/index.md",
-          "line": 98
+          "line": 101
         },
         {
           "target": "./navigation.md",
-          "line": 99
+          "line": 102
         }
       ]
     },
@@ -23536,26 +23536,30 @@
     },
     {
       "path": "spec/points/seasons.md",
-      "sha256": "2c6f97f9a0379f5454a5ef9ac89b42b6f4c8e6166dc5b055d133daae021d9d0b",
+      "sha256": "d42c2f39b809a97630bd7b05fe1b1d254765e986755d41ef69287fef799c5803",
       "module": "points__seasons",
       "stories": [
         {
           "heading": "Story: A project owner opts in to seasons",
-          "line": 41
+          "line": 43
         },
         {
           "heading": "Story: Rank a season by accepted-work Points",
-          "line": 64
+          "line": 66
         },
         {
           "heading": "Story: Compare models and clients over a season",
-          "line": 191
+          "line": 193
+        },
+        {
+          "heading": "Story: Split a shared season pool with a per-project cap",
+          "line": 271
         }
       ],
       "rules": [
         {
           "heading": "Story: A project owner opts in to seasons / A project takes part in seasons only when its saved setting is exactly yes",
-          "line": 46,
+          "line": 48,
           "definitions": [
             "SavedSeasons",
             "seasonsOptedIn",
@@ -23569,7 +23573,7 @@
         },
         {
           "heading": "Story: Rank a season by accepted-work Points / A season is a span of whole UTC months with a theme and the projects that opted in",
-          "line": 70,
+          "line": 72,
           "definitions": [
             "SeasonProject",
             "Season",
@@ -23584,7 +23588,7 @@
         },
         {
           "heading": "Story: Rank a season by accepted-work Points / A project counts in a season month only while its latest revision since the named one opts in",
-          "line": 93,
+          "line": 95,
           "definitions": [
             "Admission",
             "noAdmission",
@@ -23602,7 +23606,7 @@
         },
         {
           "heading": "Story: Rank a season by accepted-work Points / A member's season Points are the counted accepted-work credit, less the recorded debits, of each counted project and month",
-          "line": 132,
+          "line": 134,
           "definitions": [
             "Bucket",
             "appliedDebit",
@@ -23620,7 +23624,7 @@
         },
         {
           "heading": "Story: Rank a season by accepted-work Points / The season table ranks members by Points alone, and equal Points share a rank",
-          "line": 171,
+          "line": 173,
           "definitions": [
             "seasonRank",
             "listed",
@@ -23633,7 +23637,7 @@
         },
         {
           "heading": "Story: Compare models and clients over a season / The model and client table counts the season's pull requests of counted projects with the merge-rate rules and credits merged Points to the declared models and clients",
-          "line": 197,
+          "line": 199,
           "definitions": [
             "PullState",
             "SeasonPull",
@@ -23652,7 +23656,7 @@
         },
         {
           "heading": "Story: Compare models and clients over a season / The model and client table says whether the snapshot covers the whole season",
-          "line": 241,
+          "line": 243,
           "definitions": [
             "Coverage",
             "outcomeCoverage",
@@ -23663,6 +23667,40 @@
             "presentValues",
             "lawMissingOutcomesAreUnavailable",
             "lawLateWindowIsPartial"
+          ]
+        },
+        {
+          "heading": "Story: Split a shared season pool with a per-project cap / Each project's share is capped in basis points and excess redistributes to uncapped projects by Points",
+          "line": 277,
+          "definitions": [
+            "defaultSeasonCapBasisPoints",
+            "ProjectPoints",
+            "ProjectShare",
+            "CapState",
+            "validCapBasisPoints",
+            "validProjectPoints",
+            "projectCap",
+            "openEntries",
+            "sumProjectPoints",
+            "capHits",
+            "capStep",
+            "settleCaps",
+            "openFloor",
+            "openRemainder",
+            "openFloorTotal",
+            "openRemainderRank",
+            "settledShareOf",
+            "cappedSeasonSharesFromCap",
+            "cappedSeasonShares",
+            "shareTotal",
+            "lawCapNeverExceedsPool",
+            "lawNoProjectExceedsCap",
+            "lawZeroPointsGetsZeroShare",
+            "lawCappedSharesNeverExceedPool",
+            "lawCapRedistributesExcess",
+            "poolValues",
+            "capBpsValues",
+            "entriesValues"
           ]
         }
       ],
@@ -23676,23 +23714,23 @@
         },
         {
           "target": "../backend/projects.md",
-          "line": 16
+          "line": 18
         },
         {
           "target": "../settlement/treasuryPools.md",
-          "line": 27
+          "line": 29
         },
         {
           "target": "./journal.md",
-          "line": 137
+          "line": 139
         },
         {
           "target": "./penalties.md",
-          "line": 144
+          "line": 146
         },
         {
           "target": "../frontend/views.md",
-          "line": 200
+          "line": 202
         }
       ]
     },

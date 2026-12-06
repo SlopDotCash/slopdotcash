@@ -9,6 +9,14 @@ export const ListedRepository = Schema.Struct({
   countsFrom: Schema.optional(Schema.String),
 });
 
+export const ManagedExternalOpportunity = Schema.Struct({
+  name: Schema.String,
+  advertisedAmountDisplay: Schema.String,
+  url: Schema.String,
+  deadlineAt: Schema.optional(Schema.String),
+  founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String, basisPoints: Schema.Number })),
+});
+
 export const ManagedReward = Schema.Struct({
   kind: Schema.String,
   chain: Schema.optional(Schema.NullOr(Schema.String)),
@@ -20,6 +28,7 @@ export const ManagedReward = Schema.Struct({
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
   maintainerShare: Schema.optional(Schema.Number),
+  externalOpportunity: Schema.optional(ManagedExternalOpportunity),
 });
 
 export const ManagedAsset = Schema.Struct({
@@ -57,6 +66,19 @@ export const ManagedManifest = Schema.Struct({
   contribution: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   repositories: Schema.Array(ListedRepository),
   reward: ManagedReward,
+  terms: Schema.optional(
+    Schema.Struct({
+      externalPrize: Schema.optional(
+        Schema.NullOr(
+          Schema.Struct({
+            organizer: Schema.String,
+            rulesUrl: Schema.String,
+            rulesSha256: Schema.NullOr(Schema.String),
+          }),
+        ),
+      ),
+    }),
+  ),
   rewardAsset: Schema.optional(ManagedAsset),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Unknown) })),
   securityBounty: Schema.optional(Schema.Struct({ rewardMode: Schema.optional(Schema.String) })),

@@ -5,9 +5,11 @@ smallest first version: each project that opts in keeps its own monthly
 pool, paid exactly as [reward weights](./rewardWeights.md) and monthly
 settlement already pay it, and a season table ranks the members of the
 opted-in projects by accepted-work Points over the season's months. There is
-no shared pool, no per-project cap, no prize and no money of the season's
-own; the table is display only and never changes a score, a monthly
-standing, a reward weight, a share or a payment. Season 0's dates are an
+no shared pool, no prize and no money of the season's own yet; the table is
+display only and never changes a score, a monthly standing, a reward weight, a
+share or a payment. The per-project cap split rule below defines how a future
+shared pool splits across opted-in projects without any project exceeding its
+configured share cap. Season 0's dates are an
 open owner decision, so no season is defined until a reviewed change adds
 one. Consent to license task records is not part of a season: paid trace
 licensing ended on 30 November 2026 and nothing grants a licence again.
@@ -264,4 +266,138 @@ pure def lawMissingOutcomesAreUnavailable(seasonStart: int, seasonEnd: int, wind
   outcomeCoverage(false, seasonStart, seasonEnd, windowFrom, windowTo) == CoverageUnavailable
 pure def lawLateWindowIsPartial(seasonStart: int, seasonEnd: int, windowFrom: int, windowTo: int): bool =
   windowFrom > seasonStart implies outcomeCoverage(true, seasonStart, seasonEnd, windowFrom, windowTo) == CoveragePartial
+```
+
+## Story: Split a shared season pool with a per-project cap
+
+> As a season organizer, I want a shared season pool split across opted-in
+> projects by their accepted-work Points without any project taking more than
+> a set share, so that one large project never sweeps the whole pool.
+
+### Each project's share is capped in basis points and excess redistributes to uncapped projects by Points
+
+A cap is 1 to 10,000 basis points of the pool (`defaultSeasonCapBasisPoints` is
+1,000, 10% of the pool being split). The per-project ceiling is the whole-unit
+quotient `pool * capBps / 10000`. Each input project carries a unique positive
+rank (`projectId` sorted in code-unit order) and nonnegative Points. Projects
+with zero Points receive zero. Repeated passes clamp every remaining project
+whose proportional share reaches the ceiling to that ceiling and carry the
+leftover pool to the uncapped projects, up to one pass per project. Once no
+uncapped project reaches the ceiling, the remaining pool splits among the
+uncapped projects by largest remainder, breaking equal remainders toward the
+lower project rank. When fewer positive-Points projects exist than can absorb
+the pool under the cap, each receives the ceiling and the remainder stays
+unallocated so no project ever exceeds its cap.
+
+```quint
+pure val defaultSeasonCapBasisPoints = 1000
+type ProjectPoints = { project: int, points: int }
+type ProjectShare = { project: int, share: int, capped: bool }
+type CapState = { capped: List[int], remainingPool: int }
+
+pure def validCapBasisPoints(capBps: int): bool = capBps >= 1 and capBps <= 10000
+
+pure def validProjectPoints(entries: List[ProjectPoints]): bool =
+  entries.every(e => e.project > 0 and e.points >= 0 and entries.select(other => other.project == e.project).length() == 1)
+
+pure def projectCap(pool: int, capBps: int): int =
+  if (pool <= 0 or capBps <= 0) 0
+  else if (capBps >= 10000) pool
+  else pool * capBps / 10000
+
+pure def openEntries(entries: List[ProjectPoints], capped: List[int]): List[ProjectPoints] =
+  entries.select(e => e.points > 0 and not(capped.includes(e.project)))
+
+pure def sumProjectPoints(entries: List[ProjectPoints]): int =
+  entries.foldl(0, (acc, e) => acc + e.points)
+
+pure def capHits(pass: CapState, entries: List[ProjectPoints], cap: int): List[ProjectPoints] =
+  val open = openEntries(entries, pass.capped)
+  val openPoints = sumProjectPoints(open)
+  if (cap <= 0 or openPoints <= 0 or pass.remainingPool <= 0) List()
+  else open.select(e => e.points * pass.remainingPool >= cap * openPoints)
+
+pure def capStep(pass: CapState, entries: List[ProjectPoints], cap: int): CapState =
+  val hits = capHits(pass, entries, cap)
+  if (hits.length() == 0) pass
+  else {
+    capped: pass.capped.concat(hits.listMap(e => e.project)),
+    remainingPool: pass.remainingPool - hits.length() * cap
+  }
+
+pure def settleCaps(pool: int, cap: int, entries: List[ProjectPoints]): CapState =
+  entries.foldl({ capped: List(), remainingPool: pool }, (pass, unused) => capStep(pass, entries, cap))
+
+pure def openFloor(remainingPool: int, openPoints: int, entry: ProjectPoints): int =
+  if (openPoints > 0 and remainingPool > 0) remainingPool * entry.points / openPoints else 0
+
+pure def openRemainder(remainingPool: int, openPoints: int, entry: ProjectPoints): int =
+  if (openPoints > 0 and remainingPool > 0) remainingPool * entry.points % openPoints else 0
+
+pure def openFloorTotal(remainingPool: int, openPoints: int, open: List[ProjectPoints]): int =
+  open.foldl(0, (acc, e) => acc + openFloor(remainingPool, openPoints, e))
+
+pure def openRemainderRank(remainingPool: int, openPoints: int, entry: ProjectPoints, open: List[ProjectPoints]): int =
+  open.select(other =>
+    openRemainder(remainingPool, openPoints, other) > openRemainder(remainingPool, openPoints, entry) or
+    (openRemainder(remainingPool, openPoints, other) == openRemainder(remainingPool, openPoints, entry) and other.project < entry.project)
+  ).length()
+
+pure def settledShareOf(entry: ProjectPoints, cap: int, capPass: CapState, open: List[ProjectPoints], openPoints: int, leftover: int): ProjectShare =
+  if (entry.points <= 0) { project: entry.project, share: 0, capped: false }
+  else if (capPass.capped.includes(entry.project)) { project: entry.project, share: cap, capped: true }
+  else {
+    project: entry.project,
+    share: openFloor(capPass.remainingPool, openPoints, entry) +
+      (if (openRemainderRank(capPass.remainingPool, openPoints, entry, open) < leftover) 1 else 0),
+    capped: false
+  }
+
+pure def cappedSeasonSharesFromCap(pool: int, cap: int, entries: List[ProjectPoints]): List[ProjectShare] =
+  val capPass = settleCaps(pool, cap, entries)
+  val open = openEntries(entries, capPass.capped)
+  val openPoints = sumProjectPoints(open)
+  val leftover = capPass.remainingPool - openFloorTotal(capPass.remainingPool, openPoints, open)
+  entries.listMap(e => settledShareOf(e, cap, capPass, open, openPoints, leftover))
+
+pure def cappedSeasonShares(pool: int, capBps: int, entries: List[ProjectPoints]): List[ProjectShare] =
+  val cap = projectCap(pool, capBps)
+  if (pool <= 0 or not(validCapBasisPoints(capBps)) or not(validProjectPoints(entries)) or cap <= 0)
+    entries.listMap(e => { project: e.project, share: 0, capped: false })
+  else cappedSeasonSharesFromCap(pool, cap, entries)
+
+pure def shareTotal(shares: List[ProjectShare]): int =
+  shares.foldl(0, (acc, row) => acc + row.share)
+
+pure def lawCapNeverExceedsPool(pool: int, capBps: int): bool =
+  (pool >= 0 and validCapBasisPoints(capBps)) implies
+    (projectCap(pool, capBps) >= 0 and projectCap(pool, capBps) <= pool)
+
+pure def lawNoProjectExceedsCap(pool: int, capBps: int, entries: List[ProjectPoints]): bool =
+  (pool >= 0 and validCapBasisPoints(capBps) and validProjectPoints(entries)) implies
+    cappedSeasonShares(pool, capBps, entries).every(row => row.share >= 0 and row.share <= projectCap(pool, capBps))
+
+pure def lawZeroPointsGetsZeroShare(pool: int, capBps: int, entries: List[ProjectPoints]): bool =
+  (pool >= 0 and validCapBasisPoints(capBps) and validProjectPoints(entries)) implies
+    cappedSeasonShares(pool, capBps, entries).every(row =>
+      entries.some(e => e.project == row.project and (e.points == 0 implies row.share == 0)))
+
+pure def lawCappedSharesNeverExceedPool(pool: int, capBps: int, entries: List[ProjectPoints]): bool =
+  (pool >= 0 and validCapBasisPoints(capBps) and validProjectPoints(entries)) implies
+    shareTotal(cappedSeasonShares(pool, capBps, entries)) <= pool
+
+pure def lawCapRedistributesExcess(pool: int): bool =
+  pool == 1000 implies
+    cappedSeasonShares(pool, 4000, List({ project: 1, points: 70 }, { project: 2, points: 25 }, { project: 3, points: 5 })) ==
+    List({ project: 1, share: 400, capped: true }, { project: 2, share: 400, capped: true }, { project: 3, share: 200, capped: false })
+
+pure val poolValues = Set(0, 5, 100, 1000)
+pure val capBpsValues = Set(1000, 4000, 10000)
+pure val entriesValues = Set(
+  List(),
+  List({ project: 1, points: 100 }),
+  List({ project: 1, points: 70 }, { project: 2, points: 25 }, { project: 3, points: 5 }),
+  List({ project: 1, points: 90 }, { project: 2, points: 10 }, { project: 3, points: 0 }),
+  List({ project: 1, points: 30 }, { project: 2, points: 30 }, { project: 3, points: 30 }, { project: 4, points: 30 })
+)
 ```

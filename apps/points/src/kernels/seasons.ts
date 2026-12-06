@@ -1,23 +1,29 @@
-// spec/points/seasons.md, "A project takes part in seasons only when its saved setting is exactly yes"; spec/points/seasons.md, "A season is a span of whole UTC months with a theme and the projects that opted in"; spec/points/seasons.md, "A project counts in a season month only while its latest revision since the named one opts in"; spec/points/seasons.md, "A member's season Points are the counted accepted-work credit, less the recorded debits, of each counted project and month"; spec/points/seasons.md, "The season table ranks members by Points alone, and equal Points share a rank"; spec/points/seasons.md, "The model and client table counts the season's pull requests of counted projects with the merge-rate rules and credits merged Points to the declared models and clients"; spec/points/seasons.md, "The model and client table says whether the snapshot covers the whole season"
+// spec/points/seasons.md, "A project takes part in seasons only when its saved setting is exactly yes"; spec/points/seasons.md, "A season is a span of whole UTC months with a theme and the projects that opted in"; spec/points/seasons.md, "A project counts in a season month only while its latest revision since the named one opts in"; spec/points/seasons.md, "A member's season Points are the counted accepted-work credit, less the recorded debits, of each counted project and month"; spec/points/seasons.md, "The season table ranks members by Points alone, and equal Points share a rank"; spec/points/seasons.md, "The model and client table counts the season's pull requests of counted projects with the merge-rate rules and credits merged Points to the declared models and clients"; spec/points/seasons.md, "The model and client table says whether the snapshot covers the whole season"; spec/points/seasons.md, "Each project's share is capped in basis points and excess redistributes to uncapped projects by Points"
 import { Schema } from "effect";
 import { type PullOutcome, decidedPulls, mergeRateBps } from "../../gen/frontend__views.ts";
 import {
   type Admission,
   type Bucket,
   type Coverage,
+  type ProjectPoints,
   type PullState,
   type SavedSeasons,
   type Season,
   type SeasonPull,
+  cappedSeasonShares as specCappedSeasonShares,
   counted,
+  defaultSeasonCapBasisPoints,
   listed,
   outcomeCoverage,
+  projectCap,
   seasonPoints,
   seasonRank,
   seasonsOptedIn,
+  shareTotal,
   toolPoints,
   toolShown,
   toolTally,
+  validCapBasisPoints,
   wellFormedSeasons,
 } from "../../gen/points__seasons.ts";
 import { countedAwards, latestRevisions, reviewIdentityOf } from "./acceptedWork.ts";
@@ -326,5 +332,69 @@ export function seasonTable(input: { readonly season: Season; readonly admission
       models: toolRows(season, admissions, pullsBy("models")),
       clients: toolRows(season, admissions, pullsBy("clients")),
     },
+  };
+}
+
+export { defaultSeasonCapBasisPoints };
+
+export interface SeasonProjectPoints {
+  readonly projectId: string;
+  readonly points: number;
+}
+
+export interface SeasonProjectShare {
+  readonly projectId: string;
+  readonly points: number;
+  readonly share: number;
+  readonly capped: boolean;
+}
+
+export interface CappedSeasonAllocation {
+  readonly pool: number;
+  readonly capBasisPoints: number;
+  readonly projectCap: number;
+  readonly allocated: number;
+  readonly unallocated: number;
+  readonly shares: ReadonlyArray<SeasonProjectShare>;
+}
+
+/** @throws {RangeError} */
+export function cappedSeasonShares(input: {
+  readonly pool: number;
+  readonly capBasisPoints?: number;
+  readonly projects: ReadonlyArray<SeasonProjectPoints>;
+}): CappedSeasonAllocation {
+  const { pool, projects } = input;
+  const capBasisPoints = input.capBasisPoints ?? defaultSeasonCapBasisPoints;
+  if (!Number.isSafeInteger(pool) || pool < 0) throw new RangeError("season pool must be a nonnegative safe integer");
+  if (!Number.isSafeInteger(capBasisPoints) || !validCapBasisPoints(capBasisPoints)) throw new RangeError("capBasisPoints must be an integer from 1 to 10000");
+  const seen = new Set<string>();
+  for (const entry of projects) {
+    if (!projectId.test(entry.projectId)) throw new RangeError(`season pool names ${entry.projectId}, which is not a project id`);
+    if (seen.has(entry.projectId)) throw new RangeError(`season pool names ${entry.projectId} more than once`);
+    if (!Number.isSafeInteger(entry.points) || entry.points < 0) throw new RangeError(`season pool points for ${entry.projectId} must be a nonnegative safe integer`);
+    seen.add(entry.projectId);
+  }
+  const orderedIds = [...seen].sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+  const rankById = new Map(orderedIds.map((id, index) => [id, index + 1]));
+  const pointsByRank = new Map<number, SeasonProjectPoints>();
+  const ranked: ProjectPoints[] = projects.map((entry) => {
+    const rank = rankById.get(entry.projectId) ?? 0;
+    pointsByRank.set(rank, entry);
+    return { project: rank, points: entry.points };
+  });
+  const rawShares = specCappedSeasonShares(pool, capBasisPoints, ranked);
+  const cap = projectCap(pool, capBasisPoints);
+  const allocated = shareTotal(rawShares);
+  return {
+    pool,
+    capBasisPoints,
+    projectCap: cap,
+    allocated,
+    unallocated: pool - allocated,
+    shares: rawShares.map((row) => {
+      const original = pointsByRank.get(row.project);
+      return { projectId: original?.projectId ?? "", points: original?.points ?? 0, share: row.share, capped: row.capped };
+    }),
   };
 }

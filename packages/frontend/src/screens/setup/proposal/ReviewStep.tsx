@@ -17,7 +17,7 @@ import { draftRegistry } from "../fields/skills.vibe";
 import { rewardSymbol } from "../fields/rewardAsset.ts";
 import { slopbotInstallUrl } from "../fields/slopbot.ts";
 import { Chip } from "../../admin/parts.tsx";
-import { chainOf, honorSystemOf, listingChoicesOf, rewardKindOf } from "./form.ts";
+import { chainOf, honorSystemOf, listingChoicesOf, parsePledgeBasisPoints, parseUtcInstant, pledgePercentText, rewardKindOf } from "./form.ts";
 import { useRun } from "./run.ts";
 
 export type ListingPreviewProps = {
@@ -123,6 +123,22 @@ export function ListingPreview({ proposal: p, pool, bounty, licenseKnown, referr
             <Fact term="Monthly funding">
               <MonthlyFunding proposal={p} pool={pool} />
             </Fact>
+          ) : p.fundingMode === "external-prize" ? (
+            <>
+              <Fact term="External prize">
+                {p.prizeName.trim() || "External prize"} {p.prizeAmountDisplay.trim() ? `(${p.prizeAmountDisplay.trim()})` : null}
+                <Chip tone="Caution">External prize · not paid by Slop</Chip>
+              </Fact>
+              {p.prizeOrganizer.trim() ? <Fact term="Organizer">{p.prizeOrganizer.trim()}</Fact> : null}
+              {parsePledgeBasisPoints(p.prizeFounderPledge) !== undefined ? (
+                <Fact term="Founder's pledge">{pledgePercentText(parsePledgeBasisPoints(p.prizeFounderPledge))}%</Fact>
+              ) : null}
+              {parseUtcInstant(p.prizeStartAt) && parseUtcInstant(p.prizeDeadlineAt) ? (
+                <Fact term="Event window">
+                  {parseUtcInstant(p.prizeStartAt)} → {parseUtcInstant(p.prizeDeadlineAt)}
+                </Fact>
+              ) : null}
+            </>
           ) : p.fundingMode === "bounty" ? (
             <Fact term="Private bounty">None</Fact>
           ) : null}

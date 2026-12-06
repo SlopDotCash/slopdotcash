@@ -1,6 +1,6 @@
-// spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/settlement/money.md, "The ordinary payout fee rate is one named number of basis points that every fee reads"
+// spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/settlement/money.md, "The ordinary payout fee rate is one named number of basis points that every fee reads"; spec/backend/projects.md, "An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts"
 import { Checkbox, Label, Status } from "@repo/ui";
-import { ListChecks, type LucideIcon, Shield, Wallet } from "lucide-react";
+import { ListChecks, type LucideIcon, Shield, Trophy, Wallet } from "lucide-react";
 import { honorSystemEditable } from "../../../../gen/frontend__presentation.ts";
 import { payoutFeeBasisPoints } from "../../../../gen/settlement__money.ts";
 import { type FundingChoice, monthlyPoolValue } from "../../../flows/projects/proposal.ts";
@@ -21,6 +21,8 @@ export type FundingFieldsProps = {
   bounty?: boolean;
   /** Offers the private bounty choice. */
   onBounty?: () => void;
+  externalPrize?: boolean;
+  onExternalPrize?: () => void;
   networkError?: string;
   /** The owner's honor-system promise of a monthly pool. */
   promise?: { checked: boolean; onChange: (checked: boolean) => void };
@@ -32,9 +34,9 @@ function positiveAmount(choice: FundingChoice, symbol: string): boolean {
 }
 
 /** The one optional reward choice: points only, a monthly amount in one asset on one network, or a private bounty. */
-export function FundingFields({ choice, onChange, error, networkFixed, compact = false, bounty = false, onBounty, networkError, promise }: FundingFieldsProps) {
+export function FundingFields({ choice, onChange, error, networkFixed, compact = false, bounty = false, onBounty, externalPrize = false, onExternalPrize, networkError, promise }: FundingFieldsProps) {
   const symbol = rewardSymbol(choice);
-  const mode = bounty ? "bounty" : choice.mode;
+  const mode = bounty ? "bounty" : externalPrize ? "external-prize" : choice.mode;
   const label = (Glyph: LucideIcon, text: string, shown = compact) => (
     <span className="inline-flex items-center gap-2">
       {shown ? <Glyph aria-hidden className="size-5" /> : null}
@@ -45,6 +47,7 @@ export function FundingFields({ choice, onChange, error, networkFixed, compact =
     ["none", label(ListChecks, "Points only")],
     ["monthly", label(Wallet, "Monthly rewards")],
     ...(onBounty ? [["bounty", label(Shield, "Private bounty", true)] as const] : []),
+    ...(onExternalPrize ? [["external-prize", label(Trophy, "External prize", true)] as const] : []),
   ] as const;
   return (
     <div className="flex flex-col gap-6">
@@ -53,9 +56,9 @@ export function FundingFields({ choice, onChange, error, networkFixed, compact =
         name="fundingMode"
         value={mode}
         options={modes}
-        onChange={(value) => (value === "bounty" ? onBounty?.() : onChange("mode", value))}
+        onChange={(value) => (value === "bounty" ? onBounty?.() : value === "external-prize" ? onExternalPrize?.() : onChange("mode", value))}
       />
-      {mode === "none" ? null : (
+      {mode === "none" || mode === "external-prize" ? null : (
         <>
           <RewardAssetFields choice={choice} onChange={onChange} error={error} networkFixed={networkFixed} networkError={networkError} compact={compact} />
           <TextField
