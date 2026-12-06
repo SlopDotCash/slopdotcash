@@ -223,12 +223,16 @@ effect function minted(exchange: Exchange, jwt: Redacted.Redacted<string>, repos
   return { outcome, installationId, token: Redacted.make(token), expiresAt }
 }
 
-effect function graphFacts(answer: Answer, repository: Registered) {
+effect function graphFacts(answer: Answer, repository: Registered, record: RecordProviderFailure) {
   const body = try json(answer, "/graphql")
+  const errors = body?.errors
+  if (Array.isArray(errors) && errors.some((problem: unknown) => objectOf(problem)?.type === "RATE_LIMITED")) {
+    record("quota reading", answer.status, { operation: "graphql", classification: "rate-limited" })
+    return undefined
+  }
   const data = objectOf(body?.data)
   const node = objectOf(data?.repository)
   const limits = objectOf(data?.rateLimit)
-  const errors = body?.errors
   const cost = limits?.cost
   const limit = limits?.limit
   const remaining = limits?.remaining
@@ -267,7 +271,7 @@ effect function reading(exchange: Exchange, token: Redacted.Redacted<string>, re
   const [owner, name] = repository.path.split("/")
   const graph = try observe("graphql", effect {
     const answer = try exchanged(exchange, { method: "POST", url: `${githubApi}/graphql`, accept: githubJson, bearer: token, json: { query, variables: { owner, name } } }, defaultLimitBytes)
-    return try graphFacts(answer, repository)
+    return try graphFacts(answer, repository, record)
   })
   const checkedAt = try Clock.currentTimeMillis
   const commitBody = commitAnswer === undefined || commitPath === undefined ? undefined : try observe("reviewed-commit", json(commitAnswer, commitPath))

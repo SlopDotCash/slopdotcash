@@ -278,7 +278,7 @@ interface QuotaScenario {
   readonly manifest: string
   readonly reset: number
   readonly commit?: string
-  readonly refusal?: "lookup" | "mint" | "expiry" | "read" | "metadata" | "metadata-limited" | "grant" | "revocation" | "repository" | "reset"
+  readonly refusal?: "lookup" | "mint" | "expiry" | "read" | "metadata" | "metadata-limited" | "graphql" | "graphql-limited" | "grant" | "revocation" | "repository" | "reset"
   readonly revokeStatus?: 202 | 503
 }
 
@@ -323,7 +323,12 @@ function quotaHost(scenario: QuotaScenario, calls: string[], mints: unknown[]): 
       return Response.json(quotaRepository, { headers: rateHeaders(committed ? 4996 : 4997, committed ? 4 : 3, scenario.reset + (scenario.refusal === "reset" ? 30 : 0)) })
     }
     if (url.pathname === "/graphql") {
-      return Response.json({ data: { repository: { id: "repo-12", isPrivate: false, nameWithOwner: "sample/example" }, rateLimit: { cost: 1, limit: 5000, remaining: 4999, resetAt: new Date(scenario.reset * 1000).toISOString() } } })
+      const data = { repository: { id: "repo-12", isPrivate: false, nameWithOwner: "sample/example" }, rateLimit: { cost: 1, limit: 5000, remaining: 4999, resetAt: new Date(scenario.reset * 1000).toISOString() } }
+      if (scenario.refusal === "graphql" || scenario.refusal === "graphql-limited") {
+        const type = scenario.refusal === "graphql-limited" ? "RATE_LIMITED" : "FORBIDDEN"
+        return Response.json({ data, errors: [{ type, message: "private provider response", path: ["private-provider-path"] }] })
+      }
+      return Response.json({ data })
     }
     return new Response(null, { status: 404 })
   }
@@ -910,6 +915,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
     const failedReadAndCleanup = try witnessed(run, { refusal: "read", revokeStatus: 503 })
     const metadataRefused = try witnessed(run, { refusal: "metadata" })
     const metadataLimited = try witnessed(run, { refusal: "metadata-limited" })
+    const graphqlRefused = try witnessed(run, { refusal: "graphql" })
+    const graphqlLimited = try witnessed(run, { refusal: "graphql-limited" })
     const pendingRevocation = try witnessed(run, { revokeStatus: 202 })
     const receipt = parsedJson(metadata.text)
     const commitReceipt = parsedJson(commit.text)
@@ -919,7 +926,9 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
     const readQuota = (found: { readonly calls: ReadonlyArray<string> }) => found.calls.includes("GET /rate_limit")
     const outcomeWithCalls = (found: { readonly outcome: string; readonly calls: ReadonlyArray<string>; readonly written: boolean }) => ({ outcome: found.outcome, calls: found.calls, written: found.written })
     const revokedWithout = (found: { readonly outcome: string; readonly calls: ReadonlyArray<string>; readonly written: boolean }) => ({ outcome: found.outcome, last: ending(found), written: found.written })
-    const metadataReadAndRevoke = ["GET /api/v1/projects/example", "GET /repos/sample/example/installation", "POST /app/installations/78/access_tokens", "GET /rate_limit", "GET /installation/repositories", "GET /repos/sample/example", "DELETE /installation/token"]
+    const metadataReads = ["GET /api/v1/projects/example", "GET /repos/sample/example/installation", "POST /app/installations/78/access_tokens", "GET /rate_limit", "GET /installation/repositories", "GET /repos/sample/example"]
+    const metadataReadAndRevoke = [...metadataReads, "DELETE /installation/token"]
+    const graphqlReadAndRevoke = [...metadataReads, "POST /graphql", "DELETE /installation/token"]
 
     try Effect.try(() => assert.deepStrictEqual({
       metadata: { outcome: metadata.outcome, last: ending(metadata), calls: metadata.calls.length, mints: metadata.mints, mode: metadata.mode, endsWithNewline: metadata.text.endsWith("}\n"), receipt: pick(receipt, shown) },
@@ -941,6 +950,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
       failedReadAndCleanup: revokedWithout(failedReadAndCleanup),
       metadataRefused: outcomeWithCalls(metadataRefused),
       metadataLimited: outcomeWithCalls(metadataLimited),
+      graphqlRefused: outcomeWithCalls(graphqlRefused),
+      graphqlLimited: outcomeWithCalls(graphqlLimited),
       pendingRevocation: revokedWithout(pendingRevocation),
       private: [quotaToken, "PRIVATE KEY", "never-export", "Bearer"].filter((secret) => metadata.text.includes(secret) || commit.text.includes(secret)),
     }, {
@@ -999,6 +1010,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
       failedReadAndCleanup: { outcome: `${refused} during quota reading [rate_limit, refused] (HTTP 403) and token revocation (HTTP 503)`, last: "DELETE /installation/token", written: false },
       metadataRefused: { outcome: `${refused} during quota reading [repository-metadata, refused] (HTTP 403)`, calls: metadataReadAndRevoke, written: false },
       metadataLimited: { outcome: `${refused} during quota reading [repository-metadata, rate-limited] (HTTP 403)`, calls: metadataReadAndRevoke, written: false },
+      graphqlRefused: { outcome: `${refused} during quota reading`, calls: graphqlReadAndRevoke, written: false },
+      graphqlLimited: { outcome: `${refused} during quota reading [graphql, rate-limited] (HTTP 200)`, calls: graphqlReadAndRevoke, written: false },
       pendingRevocation: { outcome: `${refused} during token revocation (HTTP 202)`, last: "DELETE /installation/token", written: false },
       private: [],
     }))
