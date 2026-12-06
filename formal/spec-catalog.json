@@ -28852,7 +28852,7 @@
     },
     {
       "path": "spec/settlement/index.md",
-      "sha256": "8e051146d11c0f45956ea4189542d22d89eacbf01357b45f77c0cfd487583c61",
+      "sha256": "b8cd5df78799cf7f8cbce89bcfad4f917f82e66d5708dc30bf6c957dbe86ea89",
       "module": "settlement",
       "stories": [],
       "rules": [],
@@ -28983,88 +28983,92 @@
           "line": 35
         },
         {
-          "target": "./composition.md",
+          "target": "./treasuryPools.md",
           "line": 36
         },
         {
-          "target": "./directBounty.md",
+          "target": "./composition.md",
           "line": 37
         },
         {
-          "target": "./privateAward.md",
+          "target": "./directBounty.md",
           "line": 38
         },
         {
-          "target": "./recovery.md",
+          "target": "./privateAward.md",
           "line": 39
         },
         {
-          "target": "./reserveRelease.md",
+          "target": "./recovery.md",
           "line": 40
         },
         {
-          "target": "./signer.md",
+          "target": "./reserveRelease.md",
           "line": 41
         },
         {
-          "target": "./attesterActivation.md",
+          "target": "./signer.md",
           "line": 42
         },
         {
-          "target": "./feeReplacement.md",
+          "target": "./attesterActivation.md",
           "line": 43
         },
         {
-          "target": "./keeperRpc.md",
+          "target": "./feeReplacement.md",
           "line": 44
         },
         {
-          "target": "./keeperScan.md",
+          "target": "./keeperRpc.md",
           "line": 45
         },
         {
-          "target": "./keeperLifecycle.md",
+          "target": "./keeperScan.md",
           "line": 46
         },
         {
-          "target": "./keeperDiagnostics.md",
+          "target": "./keeperLifecycle.md",
           "line": 47
         },
         {
-          "target": "./contributorAllocation.md",
+          "target": "./keeperDiagnostics.md",
           "line": 48
         },
         {
-          "target": "./referrals.md",
+          "target": "./contributorAllocation.md",
           "line": 49
         },
         {
-          "target": "./referralAccrual.md",
+          "target": "./referrals.md",
           "line": 50
         },
         {
-          "target": "./referralHolds.md",
+          "target": "./referralAccrual.md",
           "line": 51
         },
         {
-          "target": "./referralFiles.md",
+          "target": "./referralHolds.md",
           "line": 52
         },
         {
-          "target": "./referralPublication.md",
+          "target": "./referralFiles.md",
           "line": 53
         },
         {
-          "target": "./referralDistributor.md",
+          "target": "./referralPublication.md",
           "line": 54
         },
         {
-          "target": "./referralWatch.md",
+          "target": "./referralDistributor.md",
           "line": 55
         },
         {
-          "target": "../fees/",
+          "target": "./referralWatch.md",
           "line": 56
+        },
+        {
+          "target": "../fees/",
+          "line": 57
         }
       ]
     },
@@ -34095,6 +34099,119 @@
       ]
     },
     {
+      "path": "spec/settlement/treasuryPools.md",
+      "sha256": "4a7e7f03297da159f5a6fbcb8896a874519d7d9f6ad40ed9c1d44756f985f375",
+      "module": "settlement__treasuryPools",
+      "stories": [
+        {
+          "heading": "Story: Fund sponsored pools from the treasury under seven rules",
+          "line": 43
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Fund sponsored pools from the treasury under seven rules / The treasury puts at most 10,000 USD into one month of the programme, for at most six months and 60,000 USD in all",
+          "line": 49,
+          "definitions": [
+            "monthlyBudgetMicro",
+            "programmeMonths",
+            "programmeBudgetMicro",
+            "programmeMonth",
+            "inProgramme",
+            "budgetKept",
+            "monthValues",
+            "firstMonthValues"
+          ]
+        },
+        {
+          "heading": "Story: Fund sponsored pools from the treasury under seven rules / Every sponsored pool names one match basis: an outside match, the project's consent to task licensing, or a standing share for the treasury",
+          "line": 72,
+          "definitions": [
+            "MatchBasis",
+            "SponsoredPool",
+            "matchKept"
+          ]
+        },
+        {
+          "heading": "Story: Fund sponsored pools from the treasury under seven rules / The treasury funds a pool only in a month of its rotation, and stops once two months in a row pass without outside money",
+          "line": 87,
+          "definitions": [
+            "followOnMonths",
+            "followOnMinimumMicro",
+            "Deposit",
+            "fundsMonth",
+            "fromTreasury",
+            "fromInsider",
+            "outsideMoney",
+            "inRotation",
+            "followOnLapsed",
+            "treasuryAllowed",
+            "sponsoredSample",
+            "poolValues",
+            "depositSample",
+            "depositsValues"
+          ]
+        },
+        {
+          "heading": "Story: Fund sponsored pools from the treasury under seven rules / The team's own projects are labelled and take at most a quarter of the whole budget",
+          "line": 127,
+          "definitions": [
+            "teamBudgetMicro",
+            "teamShareKept"
+          ]
+        },
+        {
+          "heading": "Story: Fund sponsored pools from the treasury under seven rules / One report a month shows every pool, what the treasury paid, what outsiders paid and what was awarded and claimed",
+          "line": 138,
+          "definitions": [
+            "Award",
+            "Registry",
+            "Check",
+            "PoolLine",
+            "Verdict",
+            "Report",
+            "depositMicro",
+            "registered",
+            "teamProject",
+            "treasuryPaid",
+            "checked",
+            "poolLine",
+            "monthlyReport",
+            "lawALapsedPoolWithTreasuryMoneyBreaksRotation",
+            "rValues",
+            "awardsValues"
+          ]
+        },
+        {
+          "heading": "Story: Fund sponsored pools from the treasury under seven rules / After its sixth month the programme passes only with 2 USD from outsiders for each treasury dollar and 85% of its awards claimed",
+          "line": 226,
+          "definitions": [
+            "outsidePerTreasuryDollar",
+            "claimedPercent",
+            "sixMonthVerdict",
+            "lawNoVerdictBeforeTheSixthMonth"
+          ]
+        }
+      ],
+      "imports": [
+        "settlement__calendar"
+      ],
+      "references": [
+        {
+          "target": "../fees/buybackPool.md",
+          "line": 15
+        },
+        {
+          "target": "./contributorAllocation.md",
+          "line": 23
+        },
+        {
+          "target": "./vaultDeposits.md",
+          "line": 29
+        }
+      ]
+    },
+    {
       "path": "spec/settlement/unsafeDestinations.md",
       "sha256": "e9cda2396bf4af6a8c6b657f181e89d90785f93dd491249d7db08e33e7a9269c",
       "module": "settlement__unsafeDestinations",
@@ -34281,7 +34398,7 @@
     },
     {
       "path": "spec/settlement/vaultDeposits.md",
-      "sha256": "a45583eca5219f86302f690e8f359f1c7d2c221f144e0db3c997062f735afccd",
+      "sha256": "1dfaa2c32665f880055e01dd4bebc641d61b01267a782265a4b8ebc2a8dd1e62",
       "module": "settlement__vaultDeposits",
       "stories": [
         {
@@ -34376,6 +34493,15 @@
             "regValues",
             "otherValues",
             "totalValues"
+          ]
+        },
+        {
+          "heading": "Story: List who funded a project / A funders read that names a listed deposit continues the list after it",
+          "line": 192,
+          "definitions": [
+            "FundersWalk",
+            "validFundersCursor",
+            "fundersAfter"
           ]
         }
       ],

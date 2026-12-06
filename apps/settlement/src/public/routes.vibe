@@ -1,4 +1,4 @@
-// spec/settlement/publicRecords.md, "Public vault payments are paged at most 100 per page under a frozen upper bound"; spec/settlement/publicRecords.md, "Disclosed direct transfers are paged and never counted as vault payments"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging"; spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"; spec/settlement/publicRecords.md, "A member is named on the earnings board only while their own saved choice is yes and their account is open and public"
+// spec/settlement/publicRecords.md, "Public vault payments are paged at most 100 per page under a frozen upper bound"; spec/settlement/publicRecords.md, "Disclosed direct transfers are paged and never counted as vault payments"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging"; spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"; spec/settlement/publicRecords.md, "A member is named on the earnings board only while their own saved choice is yes and their account is open and public"; spec/settlement/vaultDeposits.md, "A funders read that names a listed deposit continues the list after it"
 import { EdgeCache, cacheKey } from "@repo/platform/cache"
 import { isoNow } from "@repo/platform/clock"
 import { Caller, Refused, handle, handleRaw, json, methodNotAllowed, sameOriginWrite } from "@repo/platform/http"
@@ -9,8 +9,8 @@ import { projectDeposits, projectTotals as totalsRoute, projectVault, staleAfter
 import { NETWORKS, isNetworkKey } from "../kernels/networks.ts"
 import { projectVaultSnapshots } from "../vault/totals.vibe"
 import { paymentsAccount } from "./account.vibe"
+import { depositCursorOf, projectVaultDeposits } from "./deposits.vibe"
 import { earningsBoardChoice, earningsBoardLogins, saveEarningsBoardChoice } from "./earningsBoard.vibe"
-import { projectVaultDeposits } from "./deposits.vibe"
 import { poolFunding, projectTotals } from "./funding.vibe"
 import { type Scope, cursorOf, directTransferList, directTransferPage, includeTestnets, receivedTotals, vaultPaymentPage } from "./records.vibe"
 
@@ -160,8 +160,10 @@ export const publicRoutes = Layer.mergeAll(
   otherMethods(projectVault),
   handleRaw(projectDeposits, (input) => effect {
     const id = try projectOf(input.params)
+    const before = depositCursorOf(input.query)
+    if (before === undefined) throw new Refused(refusals.cursor)
     return try edgeCached(effect {
-      const read = try served(projectVaultDeposits(id))
+      const read = try served(projectVaultDeposits(id, before))
       return try encoded(projectDeposits, { projectId: id, ...read, servedAt: try isoNow() })
     }, vaultEdgeSeconds)
   }),

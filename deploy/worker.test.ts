@@ -2,6 +2,7 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Test from "@alchemy.run/test/Vitest";
 import * as Alchemy from "alchemy";
@@ -355,7 +356,19 @@ const { test, beforeAll, afterAll, deploy, destroy } = Test.make({
   stage: testStage,
 });
 
-const deployed = beforeAll(deploy(SlopWorkerdStack));
+const deployed = beforeAll(
+  deploy(SlopWorkerdStack).pipe(
+    Effect.tap((outputs) =>
+      Effect.promise(async () => {
+        const probeUrl = outputs?.securityReportsProbeUrl;
+        if (!probeUrl) {
+          throw new Error("Missing local workerd URL for database migrations");
+        }
+        await migrateTestDatabase(probeUrl);
+      }),
+    ),
+  ),
+);
 afterAll(destroy(SlopWorkerdStack));
 
 test(
@@ -370,13 +383,20 @@ test(
       throw new Error("Missing local workerd URLs from deployed stack");
     }
 
+    const globalSkillsIndex: unknown = JSON.parse(
+      fs.readFileSync(path.join(appDistDir, ".well-known/agent-skills/index.json"), "utf8"),
+    );
     const siteReceipt = yield* Effect.promise(() =>
       verifyDeploymentEndpoints(
         siteUrl,
         [
           { path: "/", expectedStatus: 200, bodyIncludes: ["slop.cash"] },
           { path: "/SKILL.md", expectedStatus: 200, bodyIncludes: ["slop"] },
-          { path: "/.well-known/agent-skills/index.json", expectedStatus: 200 },
+          {
+            path: "/.well-known/agent-skills/index.json",
+            expectedStatus: 200,
+            expectJson: (parsed) => isDeepStrictEqual(parsed, globalSkillsIndex),
+          },
           {
             path: "/api/v1/pool-funding",
             method: "POST",
@@ -433,6 +453,21 @@ async function runSql(
   }
 }
 
+async function migrateTestDatabase(probeUrl: string): Promise<void> {
+  const migrationsDir = path.join(rootDir, "migrations");
+  const migrationFiles = fs
+    .readdirSync(migrationsDir)
+    .filter((name) => name.endsWith(".sql"))
+    .sort();
+  const allStatements = migrationFiles.flatMap((file) =>
+    splitSqlStatements(fs.readFileSync(path.join(migrationsDir, file), "utf8")),
+  );
+  const batchSize = 40;
+  for (let i = 0; i < allStatements.length; i += batchSize) {
+    await runSql(probeUrl, allStatements.slice(i, i + batchSize));
+  }
+}
+
 async function listBucketKeys(probeUrl: string): Promise<readonly string[]> {
   const response = await fetch(`${probeUrl}/list`);
   if (!response.ok) {
@@ -454,21 +489,6 @@ test(
     }
 
     yield* Effect.promise(async () => {
-      const migrationsDir = path.join(rootDir, "migrations");
-      const migrationFiles = fs
-        .readdirSync(migrationsDir)
-        .filter((name) => name.endsWith(".sql"))
-        .sort();
-      const allStatements: string[] = [];
-      for (const file of migrationFiles) {
-        const sqlText = fs.readFileSync(path.join(migrationsDir, file), "utf8");
-        allStatements.push(...splitSqlStatements(sqlText));
-      }
-      const batchSize = 40;
-      for (let i = 0; i < allStatements.length; i += batchSize) {
-        await runSql(securityReportsProbeUrl, allStatements.slice(i, i + batchSize));
-      }
-
       const seededAt = "2026-01-01T00:00:00.000Z";
       const projectId = "bucket-isolation-fixture";
       const repository = "member-701/vault";
