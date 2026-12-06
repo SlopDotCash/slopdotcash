@@ -58,6 +58,8 @@ contract PrizeVault {
     );
     bytes32 private constant SPLIT_TYPEHASH =
         keccak256("PrizeSplit(bytes32 root,uint128 total,uint32 count,uint32 round)");
+    bytes32 private constant PICKS_TYPEHASH =
+        keccak256("PrizePicks(bytes32 root,uint128 total,uint32 count,uint32 batch)");
     bytes32 private constant MAX_S = 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0;
     bytes32 private constant DOMAIN_TYPEHASH =
         keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
@@ -89,6 +91,7 @@ contract PrizeVault {
     event BindingCancelled(uint64 indexed actorId, uint64 version);
     event SplitProposed(uint32 round, bytes32 root, uint128 total, uint32 count);
     event SplitObjectionRecorded(uint32 round);
+    event PicksCommitted(uint32 batch, bytes32 root, uint128 total, uint32 count);
     event SplitCommitted(uint32 round, bytes32 root, uint128 total);
     event UnusedWithdrawn(address indexed destination, uint128 gross, uint128 net, uint128 fee);
     event AwardReclaimed(bytes32 indexed id, uint128 gross);
@@ -132,6 +135,7 @@ contract PrizeVault {
     mapping(uint64 => uint64) public lastCommittedAt;
     mapping(uint64 => uint8) public cancelCount;
     SplitState private _split;
+    uint32 private _picksBatches;
     bool public objectionUsed;
     bool private entered;
 
@@ -358,11 +362,58 @@ contract PrizeVault {
         );
     }
 
+    /// @notice The digest the identity authority signs to attest a batch of sponsor picks.
+    function picksDigest(bytes32 root, uint128 total, uint32 count, uint32 batch) public view returns (bytes32) {
+        return keccak256(
+            abi.encodePacked(
+                "\x19\x01", domainSeparator(), keccak256(abi.encode(PICKS_TYPEHASH, root, total, count, batch))
+            )
+        );
+    }
+
+    /// @notice Number of sponsor-pick batches committed so far.
+    function picksBatches() external view returns (uint32) {
+        return _picksBatches;
+    }
+
+    /// @notice The owner commits one attested batch of sponsor picks, once the window has ended and before the
+    /// payout deadline. Batches are numbered consecutively and each commit is all or nothing.
+    function commitPicks(PrizeAward[] calldata entries, uint32 batch, bytes calldata attestation) external {
+        if (msg.sender != owner) revert Unauthorized();
+        if (rule != AwardRule.SponsorPicks) revert InvalidInput();
+        if (block.timestamp < windowEnd) revert TooEarly();
+        if (block.timestamp >= payoutDeadline) revert WindowClosed();
+        if (entries.length == 0 || entries.length > MAX_SPLIT_ENTRIES) revert InvalidInput();
+        if (batch != _picksBatches + 1) revert InvalidInput();
+        uint128 total;
+        for (uint256 i; i < entries.length; ++i) {
+            total += entries[i].gross;
+        }
+        bytes32 root = awardRoot(entries);
+        uint32 count = uint32(entries.length);
+        if (!signedBy(picksDigest(root, total, count, batch), factory.identityAuthority(), attestation)) {
+            revert InvalidAttestation();
+        }
+        _picksBatches = batch;
+        for (uint256 i; i < entries.length; ++i) {
+            _commit(entries[i].sourceDigest, entries[i].actorId, entries[i].gross);
+        }
+        emit PicksCommitted(batch, root, total, count);
+    }
+
     /// @notice The current split proposal.
     function split()
         external
         view
-        returns (bytes32 root, uint128 total, uint32 count, uint32 round, uint64 proposedAt, bool objected, bool committed)
+        returns (
+            bytes32 root,
+            uint128 total,
+            uint32 count,
+            uint32 round,
+            uint64 proposedAt,
+            bool objected,
+            bool committed
+        )
     {
         SplitState storage s = _split;
         return (s.root, s.total, s.count, s.round, s.proposedAt, s.objected, s.committed);
