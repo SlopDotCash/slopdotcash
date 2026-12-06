@@ -257,7 +257,7 @@ function readyOf(event: string, deliveryId: string, shape: Shape, appUserId: str
 function feeOf(event: string, deliveryId: string, shape: Shape): SubmissionFeeJob | undefined {
   const number = shape.pull === undefined ? undefined : part(Numbered, shape.pull)?.number
   const { installation, repository } = shape
-  if (event !== "pull_request" || !feeActions.has(shape.action ?? "") || installation === undefined || repository === undefined || repository.private !== false || number === undefined) return undefined
+  if (event !== "pull_request" || !feeActions.has(shape.action ?? "") || installation === undefined || repository === undefined || number === undefined) return undefined
   return feeJob({ deliveryId: `${deliveryId}:fee`, installationId: installation, repositoryId: repository.id, owner: repository.owner.login, repo: repository.name, number })
 }
 

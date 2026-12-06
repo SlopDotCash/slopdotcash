@@ -7,6 +7,7 @@ import { SubmissionFeeItemsLive } from "./fee/items.vibe"
 import { summaryRoutes } from "./feeds/summary.vibe"
 import { importRoutes } from "./import/routes.vibe"
 import { dlqReplayForwarder, dlqRoutes } from "./jobs/dlq.vibe"
+import { marketplaceRoutes } from "./marketplace/routes.vibe"
 import { ReportingReadinessLive } from "./readiness/port.vibe"
 import { repositoryAccessReader as baseRepositoryAccessReader } from "./value/inbox/access.vibe"
 import { assessmentRoutes } from "./value/inbox/routes.vibe"
@@ -26,6 +27,6 @@ export function repositoryAccessReader(fetcher: Fetcher | undefined) {
 export const slopbot = area({
   name: "slopbot",
   api,
-  routes: Layer.mergeAll(assessmentRoutes, summaryRoutes, importRoutes, valueQueueRoutes, dlqRoutes),
+  routes: Layer.mergeAll(assessmentRoutes, summaryRoutes, importRoutes, valueQueueRoutes, dlqRoutes, marketplaceRoutes),
   provides: Layer.mergeAll(ReportingReadinessLive, SlopbotAudienceLive, SubmissionFeeItemsLive),
 })
