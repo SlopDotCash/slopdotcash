@@ -847,18 +847,23 @@ jobs:
 
       - name: Build the public Points data
         env:
+          RETAIN_POINTS: ${{ github.ref == 'refs/heads/main' && inputs.use_published_data == true && (inputs.data_from_run || '') == '' }}
           FRESH_LEADERBOARD_SHA256: ${{ steps.live_ledger.outputs.fresh_digest || steps.restored_ledger.outputs.fresh_digest }}
           POINTS_PROTECTION_URL: ${{ github.ref == 'refs/heads/main' && 'https://slop.cash/api/v1/operator/protected-point-months' || '' }}
           POINTS_PROTECTION_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.POINTS_PROTECTION_TOKEN || '' }}
         run: |
           set -euo pipefail
           cp "$BUNDLE/github/leaderboard.json" "$BUNDLE/site/data/leaderboard.json"
-          fresh=()
-          if [ -n "$FRESH_LEADERBOARD_SHA256" ]; then
-            fresh=(--fresh-snapshot "$FRESH_LEADERBOARD_SHA256")
+          if [ "$RETAIN_POINTS" = true ]; then
+            node apps/points/dist/programs/main.js journal retain "$RUNNER_TEMP/repository-registry.json" "$BUNDLE/site/data"
+          else
+            fresh=()
+            if [ -n "$FRESH_LEADERBOARD_SHA256" ]; then
+              fresh=(--fresh-snapshot "$FRESH_LEADERBOARD_SHA256")
+            fi
+            node apps/points/dist/programs/main.js journal build "$RUNNER_TEMP/repository-registry.json" "$BUNDLE/site/data" "$BUNDLE/registry/snapshot.json" \
+              --online --bootstrap --environment "$SLOP_RELEASE_ENVIRONMENT" "${fresh[@]}"
           fi
-          node apps/points/dist/programs/main.js journal build "$RUNNER_TEMP/repository-registry.json" "$BUNDLE/site/data" "$BUNDLE/registry/snapshot.json" \
-            --online --bootstrap --environment "$SLOP_RELEASE_ENVIRONMENT" "${fresh[@]}"
           if [ "${{ inputs.use_published_data == true }}" = true ]; then
             node apps/points/dist/programs/main.js profiles publish "$RUNNER_TEMP/published-profiles.json" "$BUNDLE/site/data/profiles.json" --current
           fi
@@ -1435,6 +1440,7 @@ jobs:
         if: steps.release-input.outputs.superseded != 'true' && (inputs.rotate_robinhood_rpc_from || '') == '' && (inputs.rotate_solana_rpc_from || '') == ''
         id: publish
         env:
+          RETAIN_POINTS: ${{ inputs.use_published_data == true && (inputs.data_from_run || '') == '' }}
           SLOP_GITHUB_ENVIRONMENT: ${{ vars.SLOP_GITHUB_ENVIRONMENT }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -1453,6 +1459,9 @@ jobs:
           SLOP_VETTING_RETENTION_RELEASE: ${{ vars.SLOP_VETTING_RETENTION_RELEASE }}
         run: |
           set -euo pipefail
+          if [ "$RETAIN_POINTS" = true ]; then
+            node "$BUNDLE/apps/points/dist/programs/main.js" journal verify-retained "$BUNDLE/site/data"
+          fi
           log="$RUNNER_TEMP/slop-production-publish.log"
           node "$BUNDLE/apps/operations/dist/programs/main.js" release publish production "$BUNDLE" "$RUNNER_TEMP/slop-receipts" . 2>&1 | tee "$log"
           deployment="$(sed -n 's/^\[Slop\] published and verified [0-9a-f]\{40\} as deployment \(.*\)$/\1/p' "$log" | tail -n 1)"
@@ -1470,11 +1479,16 @@ jobs:
         if: steps.publish.outputs.deployment != ''
         id: data
         env:
+          RETAIN_POINTS: ${{ inputs.use_published_data == true && (inputs.data_from_run || '') == '' }}
           PUBLIC_DATA_TOKEN: ${{ secrets.PUBLIC_DATA_TOKEN }}
         run: |
           set -euo pipefail
+          retain=()
+          if [ "$RETAIN_POINTS" = true ]; then
+            retain=(--retain-points)
+          fi
           log="$RUNNER_TEMP/slop-data-publish.log"
-          node "$BUNDLE/apps/points/dist/programs/main.js" data publish "$BUNDLE/site/data" https://slop.cash 2>&1 | tee "$log"
+          node "$BUNDLE/apps/points/dist/programs/main.js" data publish "$BUNDLE/site/data" https://slop.cash "${retain[@]}" 2>&1 | tee "$log"
           outcome="$(sed -n 's/^\[points\] live data generation: \(own\|newer\)$/\1/p' "$log" | tail -n 1)"
           echo "outcome=$outcome" >> "$GITHUB_OUTPUT"
 

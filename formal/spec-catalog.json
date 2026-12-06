@@ -22710,7 +22710,7 @@
     },
     {
       "path": "spec/points/recovery.md",
-      "sha256": "bfe74e48cfd68db6796a6deed9e83cbb97c8438d5dbab7ef6c86cb09635bef83",
+      "sha256": "59ec3e04f3c5c50a3ff907c9d72d210a66ed8889a4095d2c38156c4d9a62365b",
       "module": "points__recovery",
       "stories": [
         {
@@ -22776,8 +22776,19 @@
           ]
         },
         {
-          "heading": "Story: Resume generation from the complete published journal / Coverage-only recovery and all refusal reasons can occur",
+          "heading": "Story: Resume generation from the complete published journal / A retained production release without a journal import carries only committed Points",
           "line": 124,
+          "definitions": [
+            "coveragePrefix",
+            "retainedCopiesAgree",
+            "retainedGenerationTime",
+            "retainedCandidateMatches",
+            "lawRetainableCheckpointCanBePublished"
+          ]
+        },
+        {
+          "heading": "Story: Resume generation from the complete published journal / Coverage-only recovery and all refusal reasons can occur",
+          "line": 157,
           "definitions": [
             "firstCoverage",
             "refreshedCoverage",
@@ -22863,7 +22874,7 @@
     },
     {
       "path": "spec/points/retainedFreshness.md",
-      "sha256": "e317788b538321e0e962ab44137f9538984c6880ebdfcf020b005a0b77c69a19",
+      "sha256": "39160075cda8a3df087cd0d8d5080b6914a694ba7df592cdcff6be79e1558cdb",
       "module": "points__retainedFreshness",
       "stories": [
         {
@@ -22947,8 +22958,16 @@
           ]
         },
         {
-          "heading": "Story: Collected data goes live without a code release / A data-only main run publishes a trusted collection's data without deploying code",
+          "heading": "Story: Collected data goes live without a code release / A retained data publisher commits only against the generation it checked",
           "line": 225,
+          "definitions": [
+            "dataPointerMatches",
+            "lawPinnedGenerationRefusesMovement"
+          ]
+        },
+        {
+          "heading": "Story: Collected data goes live without a code release / A data-only main run publishes a trusted collection's data without deploying code",
+          "line": 241,
           "definitions": [
             "dataOnlyAllowed",
             "deploysCode",
@@ -22962,7 +22981,7 @@
         },
         {
           "heading": "Story: Collected data goes live without a code release / A retained leaderboard is listed in the current registry's order, with repositories active since added empty",
-          "line": 267,
+          "line": 283,
           "definitions": [
             "onlyTargets",
             "adaptedRepositories",
