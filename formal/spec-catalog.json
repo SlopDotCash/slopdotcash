@@ -14723,7 +14723,7 @@
     },
     {
       "path": "spec/frontend/vaultLocks.md",
-      "sha256": "fda84a8cd0174e5f3a45b40881f518982d9910785c899fc9da3ccacd98d50481",
+      "sha256": "beda28f4e790db2febcef37b9f3a3aa5cdb3365e47c6485b918d0f1953a8bb15",
       "module": "frontend__vaultLocks",
       "stories": [
         {
@@ -29649,7 +29649,7 @@
     },
     {
       "path": "spec/settlement/monthPledges.md",
-      "sha256": "b9ddf7e1d83c9342d1d763e4389f8b1a81045f136271e70c0f5a45d6a18406d4",
+      "sha256": "da6329c4677abdeb15bd9105bb24977a575320ac340c039632e2306f563ad271",
       "module": "settlement__monthPledges",
       "stories": [
         {
@@ -29658,11 +29658,11 @@
         },
         {
           "heading": "Story: A pledge is the owner's consent to reserve its month",
-          "line": 148
+          "line": 158
         },
         {
           "heading": "Story: The owner locks months and anyone releases a lapsed lock",
-          "line": 193
+          "line": 203
         }
       ],
       "rules": [
@@ -29692,6 +29692,9 @@
             "storePledges",
             "storePledgeRead",
             "storedTotalAfter",
+            "newestPledgeBlock",
+            "pledgeBlock",
+            "totalAfterRead",
             "lawUnreadChangesNothing",
             "lawUnsupportedKeepsRowsAndClearsTotal",
             "storedPledgesValues",
@@ -29700,7 +29703,7 @@
         },
         {
           "heading": "Story: Keep each vault's month pledges with its finalized read / A refresh reads the previous UTC month, the next eleven after the current one, and every month still stored open",
-          "line": 110,
+          "line": 120,
           "definitions": [
             "pledgeReadWindow",
             "storedOpenPeriods",
@@ -29709,7 +29712,7 @@
         },
         {
           "heading": "Story: Keep each vault's month pledges with its finalized read / Pool funding serves a vault's open total, or none without pledge support, with its pledges above zero from the previous UTC month on and every one still open",
-          "line": 127,
+          "line": 137,
           "definitions": [
             "servedPledge",
             "servedPledges"
@@ -29717,7 +29720,7 @@
         },
         {
           "heading": "Story: A pledge is the owner's consent to reserve its month / Only a stored pledge above zero in the vault that pays the month counts, and never for a retired project",
-          "line": 150,
+          "line": 160,
           "definitions": [
             "pledgedIn",
             "pledgeConsents"
@@ -29725,14 +29728,14 @@
         },
         {
           "heading": "Story: A pledge is the owner's consent to reserve its month / Publication, a newer attempt and on-chain admission need a pledge in the run's own vault or the automatic default on",
-          "line": 165,
+          "line": 175,
           "definitions": [
             "runConsent"
           ]
         },
         {
           "heading": "Story: A pledge is the owner's consent to reserve its month / Another month's open pledge is held back from this month's funding",
-          "line": 179,
+          "line": 189,
           "definitions": [
             "ownOpenPledge",
             "otherOpenPledges"
@@ -29740,7 +29743,7 @@
         },
         {
           "heading": "Story: The owner locks months and anyone releases a lapsed lock / A lock covers 1, 3, 6 or 12 months from the current UTC month at one positive amount",
-          "line": 195,
+          "line": 205,
           "definitions": [
             "lockMonthCounts",
             "validLockRequest",
@@ -29749,7 +29752,7 @@
         },
         {
           "heading": "Story: The owner locks months and anyone releases a lapsed lock / A lock plan refuses a vault that is not ordinary or not migrated and a month it would lower, and plans the months not open or below the amount",
-          "line": 211,
+          "line": 221,
           "definitions": [
             "LockRefusal",
             "readRefusal",
@@ -29764,7 +29767,7 @@
         },
         {
           "heading": "Story: The owner locks months and anyone releases a lapsed lock / A release needs an open pledge, and closing a pledge account needs a closed one",
-          "line": 246,
+          "line": 256,
           "definitions": [
             "canPlanRelease",
             "canPlanClosePledge"
@@ -29772,7 +29775,7 @@
         },
         {
           "heading": "Story: The owner locks months and anyone releases a lapsed lock / A withdrawal review refuses to take funds the open pledges hold",
-          "line": 263,
+          "line": 273,
           "definitions": [
             "withdrawTakesPledgedFunds"
           ]
@@ -29809,11 +29812,11 @@
         },
         {
           "target": "./publicRecords.md",
-          "line": 136
+          "line": 146
         },
         {
           "target": "../contracts/ledger.md",
-          "line": 250
+          "line": 260
         }
       ]
     },
@@ -34096,7 +34099,7 @@
     },
     {
       "path": "spec/settlement/vaultSnapshots.md",
-      "sha256": "04d93fa585c1d2f9ec88ddedaaeb2cbc21f78830020384394120f43157c5cea1",
+      "sha256": "ef5cffeeb8195f666cec65c7a06aaa04b9ea2f5d60084c33dea581dbfadf83e7",
       "module": "settlement__vaultSnapshots",
       "stories": [
         {
