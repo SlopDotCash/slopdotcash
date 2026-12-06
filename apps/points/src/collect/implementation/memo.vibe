@@ -56,7 +56,7 @@ type Row = Readonly<Record<string, unknown>>
 
 export const implementationMemoFormat = "slop-accepted-implementation-memo-v3"
 export const implementationMemoFile = "accepted-implementation-memo.json"
-export const implementationMemoRulesDigest = "6359a3e4799f3c0e4d84816c27fa385e4a0b2d3cc295a0fd2cc64c53b046f144"
+export const implementationMemoRulesDigest = "5f3ad421cce6da856c7a2c02ed389a88c48655647936c5d789f486ab766caf45"
 export const implementationMemoRulesSources: ReadonlyArray<RulesSource> = [
   { path: "apps/points/src/collect/implementation/native.vibe" },
   { path: "apps/points/src/collect/implementation/previous.vibe" },

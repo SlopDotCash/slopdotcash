@@ -28,7 +28,7 @@ import type { Source } from "../../../gen/slopbot__valueInference.effect.vibe"
 import { Rejected as RequestRejected, apiStart, installationShare, runRequests, runSeconds } from "../../../gen/slopbot__valueRequests.effect.vibe"
 import { type ValueJob, send } from "../../jobs/job.vibe"
 import { jointValueCall, singleRouteAllowed, singleValueCall, validateWorkUnitAssessment, valueRubricVersion } from "./assessment.vibe"
-import { type Registered, ValueRefused, assertListed, groupReadsFor, listedSources, loadValuePolicy, localAuthority, admittedProducers, producerName, publishValueAssessment, registeredProject, registeredSource, singleDecision } from "./publish.vibe"
+import { type Registered, ValueRefused, assertListed, groupReadsFor, listedSources, loadValuePolicy, localAuthority, mergedAssessmentLocked, admittedProducers, producerName, publishValueAssessment, registeredProject, registeredSource, singleDecision } from "./publish.vibe"
 import { type InferenceChecks, type InferenceOutcome, producerIdentity, publishRetained, runValueInference } from "./run.vibe"
 import { InferenceConfig, budgetConfigured, subscriptionCutoff } from "./settings.vibe"
 
@@ -118,10 +118,31 @@ function admissionOf<T>(outcome: InferenceOutcome<T>): Pick<Gathered, "admission
   }
 }
 
+const revertRef = String.raw`(?:#(\d+)|([\w.-]+)\/([\w.-]+)#(\d+)|https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+))`
+const revertsBodyPattern = new RegExp(String.raw`\breverts:?\s+${revertRef}`, "giu")
+
+export function isConfirmedRevertPull(evidence: { readonly repository: string; readonly pull: { readonly merged_at: string | null; readonly title: string; readonly body: string | null; readonly html_url: string } }): boolean {
+  if (evidence.pull.merged_at === null) return false
+  if (!evidence.pull.title.trim().toLowerCase().startsWith("revert")) return false
+  const body = evidence.pull.body ?? ""
+  const urlPath = URL.parse(evidence.pull.html_url)?.pathname.split("/") ?? []
+  const names = new Set([evidence.repository.toLowerCase(), `${urlPath[1] ?? ""}/${urlPath[2] ?? ""}`.toLowerCase()])
+  for (const match of body.matchAll(revertsBodyPattern)) {
+    if (match[1] !== undefined) return true
+    const owner = match[4] !== undefined ? match[2] : match[5]
+    const name = match[4] !== undefined ? match[3] : match[6]
+    if (names.has(`${owner ?? ""}/${name ?? ""}`.toLowerCase())) return true
+  }
+  return false
+}
+
 effect function single(job: ValueRequest, claim: Claim, registered: Registered, repository: RegisteredRepository, source: WorkUnitSource, multiSource: boolean, base: Gathered) {
   const { evidence, policy } = source
   const decision = try singleDecision(evidence, policy, repository)
   if (decision.status === "assessed" || decision.status === "unresolved") return { ...base, alreadyCurrent: true } satisfies Gathered
+  if (decision.status === "stale" && evidence.pull.merged_at !== null && (try mergedAssessmentLocked(evidence, policy, repository))) {
+    return { ...base, alreadyCurrent: true } satisfies Gathered
+  }
   const sourceDigest = try sourceDigestOf(evidence, policy)
   const call = try singleValueCall(evidence, policy)
   const outcome = try runValueInference(
@@ -303,6 +324,7 @@ effect function gather(request: ValueRequest, claim: Claim) {
     const occurred: Gathered = { ...start, occurredAt: seconds(pull.merged_at ?? pull.closed_at) }
     if (occurred.occurredAt <= 0 || occurred.occurredAt < occurred.valueStart) return { gathered: occurred, sources: [] } satisfies Gathering
     const evidence = try collectEvidence({ repository: repository.id, number: job.number, policy: repository, negotiatedDiff: true })
+    if (isConfirmedRevertPull(evidence)) return { gathered: { ...occurred, alreadyCurrent: true }, sources: [] } satisfies Gathering
     if (evidence.limitations.length > 0 && !noChangePromotionDeferralOnly(evidence) && !nativeMergeDeferralOnly(evidence)) {
       try logSourceIncomplete(job, "evidence", evidence.limitations)
       return { gathered: { ...occurred, evidenceComplete: false }, sources: [], detail: "evidence" } satisfies Gathering

@@ -1,0 +1,310 @@
+// spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths"; spec/points/journal.md, "A recorded award follows the latest complete snapshot's score"
+import { assert, layer } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { webCrypto } from "@repo/platform/crypto"
+import { gitAt, gitBytes } from "@repo/platform/git"
+import { isExcludedLineWeightPath, survivingCommitLines } from "../src/kernels/scoring/lines.ts"
+import { readAcceptedLineRange } from "../src/collect/implementation/acceptedLines.vibe"
+import { currentAcceptance, implementationDigestCandidates } from "../src/collect/implementation/sources.vibe"
+import { books } from "../src/score/book.vibe"
+import { type Actor, type Commit, type ImplementationHistory, type MergedPull, actorIndex, actorsOf } from "../src/score/facts.vibe"
+import { mergedCredit } from "../src/score/merges.vibe"
+
+const repo = "SlopDotCash/slop"
+const decFrom = Date.parse("2026-12-01T00:00:00.000Z")
+const decTo = Date.parse("2026-12-20T00:00:00.000Z")
+
+function actor(login: string, kind = "User"): Actor {
+  return { id: `U_${login}`, login, avatarUrl: `https://avatars.githubusercontent.com/${login}`, url: `https://github.com/${login}`, kind }
+}
+
+const rolling: ImplementationHistory = {
+  mode: "rolling",
+  valueInput: true,
+  acceptedImplementationDigests: new Map(),
+  previousImplementationDigests: new Set(),
+  previousAcceptedOrdinaryOwners: new Map(),
+  unresolvedImplementationSources: new Set(),
+}
+
+function decPull(number: number, author: Actor, commits: ReadonlyArray<Commit>, extra: Partial<MergedPull> = {}): MergedPull {
+  return {
+    id: `PR_dec_${number}`,
+    number,
+    repository: repo,
+    project: "slop",
+    url: `https://github.com/${repo}/pull/${number}`,
+    title: `Feature ${number}`,
+    body: "Implements feature.",
+    mergedAt: "2026-12-05T10:00:00.000Z",
+    author,
+    headRefOid: `${number}`.padEnd(40, "a"),
+    commits,
+    reviews: [],
+    assessment: {
+      tier: "medium",
+      source: "PaidApiReceipt",
+      digest: `${number}`.padEnd(64, "b"),
+      rubric: "slop-value-2026-10-09",
+      model: "gpt-6.1-sol",
+      head: `${number}`.padEnd(40, "a"),
+      recordedAt: "2026-12-05T11:00:00.000Z",
+      rationale: "Verified workflow.",
+    },
+    ratification: null,
+    reviewValues: [],
+    externalPrize: false,
+    traceUpload: false,
+    automatedReviews: [],
+    ...extra,
+  }
+}
+
+effect function fixtureGit(directory: string, args: ReadonlyArray<string>) {
+  const raw = try gitBytes({
+    args: ["-C", directory, ...args],
+    env: {
+      GIT_AUTHOR_NAME: "Test",
+      GIT_AUTHOR_EMAIL: "test@example.com",
+      GIT_COMMITTER_NAME: "Test",
+      GIT_COMMITTER_EMAIL: "test@example.com",
+    },
+    limit: 1024 * 1024,
+    seconds: 30,
+  }, "fixture git failed")
+  return new TextDecoder().decode(raw).trim()
+}
+
+effect function runCredit(
+  pulls: ReadonlyArray<MergedPull>,
+  windowFrom: number,
+  windowTo: number,
+  valueActors?: ReadonlyMap<string, Actor>,
+  extraActors: ReadonlyArray<Actor> = [],
+) {
+  provide books {
+    return try mergedCredit(
+      { pulls, closed: [], contexts: [], decisions: [], attributionHolds: new Set(), windowFrom, windowTo, implementation: rolling, ...(valueActors === undefined ? {} : { valueActors }) },
+      actorIndex([...actorsOf(pulls), ...extraActors]),
+    )
+  }
+}
+
+const runtime = Layer.mergeAll(webCrypto, NodeServices.layer, gitAt("git"))
+
+layer(runtime, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
+  it.effect('Lockfile, generated, vendored, minified and snapshot paths are excluded from line-weight attribution while normal code paths remain counted (spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths")', () => effect {
+    const excluded = [
+      "pnpm-lock.yaml",
+      "apps/web/package-lock.json",
+      "yarn.lock",
+      "bun.lock",
+      "bun.lockb",
+      "Cargo.lock",
+      "go.sum",
+      "poetry.lock",
+      "composer.lock",
+      "Gemfile.lock",
+      "gen/points__authorship.ts",
+      "apps/slopbot/gen/index.ts",
+      "dist/bundle.js",
+      "vendor/lib/foo.go",
+      "public/app.min.js",
+      "public/site.min.css",
+      "test/__snapshots__/a.snap",
+    ]
+    const included = [
+      "src/index.ts",
+      "apps/points/src/score/merges.vibe",
+      "src/generator.ts",
+      "docs/distribution.md",
+      "packages/vendorTools/index.ts",
+    ]
+    try Effect.try(() => assert.deepStrictEqual({
+      excluded: excluded.map(isExcludedLineWeightPath),
+      included: included.map(isExcludedLineWeightPath),
+      churnCanceled: survivingCommitLines([{ additions: 5000, deletions: 0 }, { additions: 0, deletions: 5000 }]),
+      singleCommitRefactor: survivingCommitLines([{ additions: 100, deletions: 100 }]),
+    }, {
+      excluded: excluded.map(() => true),
+      included: included.map(() => false),
+      churnCanceled: 0,
+      singleCommitRefactor: 200,
+    }))
+  })
+
+  it.effect('Lockfile/generated commits and merge-commit add+delete churn cannot hijack line-weighted shares from 2026-12 onward, while 2026-11 frozen months stay unchanged (spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths")', () => effect {
+    const alice = actor("alice")
+    const bob = actor("bob")
+    const lockfileHijack = decPull(1, alice, [
+      {
+        oid: "1".repeat(40),
+        parentCount: 1,
+        author: alice,
+        retained: null,
+        additions: 50,
+        deletions: 0,
+        attributions: [{ limited: false, files: [{ filename: "src/auth.ts", previousFilename: null, additions: 50, deletions: 0 }] }],
+        resolutions: [],
+      },
+      {
+        oid: "2".repeat(40),
+        parentCount: 1,
+        author: bob,
+        retained: null,
+        additions: 5000,
+        deletions: 0,
+        attributions: [{ limited: false, files: [{ filename: "pnpm-lock.yaml", previousFilename: null, additions: 4000, deletions: 0 }, { filename: "gen/model.ts", previousFilename: null, additions: 1000, deletions: 0 }] }],
+        resolutions: [],
+      },
+    ])
+    const churnHijack = decPull(2, alice, [
+      { oid: "3".repeat(40), parentCount: 1, author: alice, retained: null, additions: 50, deletions: 0, attributions: [], resolutions: [] },
+      { oid: "4".repeat(40), parentCount: 1, author: bob, retained: null, additions: 5000, deletions: 0, attributions: [], resolutions: [] },
+      { oid: "5".repeat(40), parentCount: 1, author: bob, retained: null, additions: 0, deletions: 5000, attributions: [], resolutions: [] },
+      { oid: "6".repeat(40), parentCount: 2, author: bob, retained: null, additions: 0, deletions: 0, attributions: [], resolutions: [] },
+    ])
+    const novPull = decPull(3, alice, lockfileHijack.commits ?? [], {
+      mergedAt: "2026-11-20T10:00:00.000Z",
+      assessment: { ...lockfileHijack.assessment!, head: "3".padEnd(40, "a"), recordedAt: "2026-11-20T11:00:00.000Z" },
+    })
+    const decMerges = try runCredit([lockfileHijack, churnHijack], decFrom, decTo)
+    const novMerges = try runCredit([novPull], Date.parse("2026-11-01T00:00:00.000Z"), Date.parse("2026-12-01T00:00:00.000Z"))
+    const sharesOf = (events: ReadonlyArray<{ readonly source: { readonly id: string }; readonly actor: { readonly login: string }; readonly scoreThirds?: number }>, id: string) =>
+      events.filter((event) => event.source.id === id).map((event) => [event.actor.login, event.scoreThirds])
+    try Effect.try(() => assert.deepStrictEqual({
+      lockfile: sharesOf(decMerges.events, lockfileHijack.id),
+      churn: sharesOf(decMerges.events, churnHijack.id),
+      novemberUnchanged: sharesOf(novMerges.events, novPull.id),
+    }, {
+      lockfile: [["alice", 9]],
+      churn: [["alice", 9]],
+      novemberUnchanged: [["alice", 0.1], ["bob", 8.9]],
+    }))
+  })
+
+  it.effect('Verified Co-authored-by trailers split commit line weight and co-authors can double their own share with a qualifying v4 trace (spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths"; spec/points/journal.md, "A qualifying trace doubles its author\'s own accepted-work share once")', () => effect {
+    const alice = actor("alice")
+    const bob = actor("bob")
+    const commitWithCoAuthor = {
+      oid: "7".repeat(40),
+      parentCount: 1,
+      author: alice,
+      retained: null,
+      additions: 40,
+      deletions: 0,
+      attributions: [],
+      resolutions: [],
+      message: "Implement feature\n\nCo-authored-by: Bob <42+bob@users.noreply.github.com>",
+    } as Commit
+    const pull = decPull(4, alice, [commitWithCoAuthor], {
+      traceQualification: { runId: "run-alice", finalizedAt: "2026-12-05T09:00:00.000Z" },
+    }) as MergedPull & { traceQualificationsByActor?: ReadonlyMap<string, { readonly runId: string; readonly finalizedAt: string }> }
+    pull.traceQualificationsByActor = new Map([
+      [alice.id, { runId: "run-alice", finalizedAt: "2026-12-05T09:00:00.000Z" }],
+      [bob.id, { runId: "run-bob", finalizedAt: "2026-12-05T09:30:00.000Z" }],
+    ])
+    const merges = try runCredit([pull], decFrom, decTo, new Map([[alice.id, alice], [bob.id, bob]]), [bob])
+    const mergedShares = merges.events.filter((event) => event.category === "merged-pull-request").map((event) => [event.actor.login, event.scoreThirds]).sort()
+    const doubledShares = merges.events.filter((event) => event.category === "trace-doubling").map((event) => [event.actor.login, event.scoreThirds, event.traceRunId]).sort()
+    try Effect.try(() => assert.deepStrictEqual({ mergedShares, doubledShares }, {
+      mergedShares: [["alice", 4.5], ["bob", 4.5]],
+      doubledShares: [["alice", 4.5, "run-alice"], ["bob", 4.5, "run-bob"]],
+    }))
+  })
+
+  it.effect('readAcceptedLineRange excludes lockfiles and whitespace-only formatting commits from line weights (spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths")', () => scoped(effect {
+    const fs = try FileSystem.FileSystem
+    const dir = try fs.makeTempDirectoryScoped({ prefix: "slop-line-filter-" })
+    try fixtureGit(dir, ["init", "--quiet"])
+    try fs.writeFileString(`${dir}/src.ts`, "export const a = 1\n")
+    try fs.writeFileString(`${dir}/pnpm-lock.yaml`, "lockfileVersion: 9\n")
+    try fixtureGit(dir, ["add", "."])
+    try fixtureGit(dir, ["commit", "-m", "base"])
+    const base = try fixtureGit(dir, ["rev-parse", "HEAD"])
+    try fs.writeFileString(`${dir}/src.ts`, "export const a = 1\nexport const b = 2\nexport const c = 3\n")
+    try fixtureGit(dir, ["add", "src.ts"])
+    try fixtureGit(dir, ["commit", "-m", "real code"])
+    const c1 = try fixtureGit(dir, ["rev-parse", "HEAD"])
+    try fs.writeFileString(`${dir}/src.ts`, "export const a = 1\n  export const b = 2\n    export const c = 3\n")
+    try fs.writeFileString(`${dir}/pnpm-lock.yaml`, "lockfileVersion: 9\n" + "pkg: 1\n".repeat(100))
+    try fixtureGit(dir, ["add", "."])
+    try fixtureGit(dir, ["commit", "-m", "format and lockfile"])
+    const c2 = try fixtureGit(dir, ["rev-parse", "HEAD"])
+    const baseTree = try fixtureGit(dir, ["rev-parse", `${base}^{tree}`])
+    const t1 = try fixtureGit(dir, ["rev-parse", `${c1}^{tree}`])
+    const t2 = try fixtureGit(dir, ["rev-parse", `${c2}^{tree}`])
+    const proof = try readAcceptedLineRange(dir, {
+      baseTree,
+      acceptedBaseTree: baseTree,
+      acceptedTree: t2,
+      submitted: [{ commit: c1, tree: t1 }, { commit: c2, tree: t2 }],
+    }, () => Effect.succeed(true))
+    try Effect.try(() => assert.deepStrictEqual({
+      c1: proof?.byCommit.get(c1),
+      c2: proof?.byCommit.get(c2),
+    }, {
+      c1: { additions: 2, deletions: 0 },
+      c2: { additions: 0, deletions: 0 },
+    }))
+  }))
+
+  it.effect('implementationDigestCandidates pairs single-commit PRs with multi-commit PRs sharing the same shape (spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census")', () => effect {
+    const base = "1".repeat(40)
+    const head1 = "2".repeat(40)
+    const merge1 = "3".repeat(40)
+    const head2 = "4".repeat(40)
+    const merge2 = "5".repeat(40)
+    const tree0 = "6".repeat(40)
+    const tree1 = "7".repeat(40)
+    const multiOutcome = {
+      id: "PR_multi",
+      number: 1,
+      url: "https://github.com/a/b/pull/1",
+      title: "Multi",
+      body: "",
+      author: actor("alice"),
+      createdAt: "2026-12-01T00:00:00.000Z",
+      updatedAt: "2026-12-02T00:00:00.000Z",
+      mergedAt: "2026-12-02T00:00:00.000Z",
+      baseRefName: "develop",
+      headRefOid: head1,
+      additions: 10,
+      deletions: 2,
+      commits: [
+        { oid: "a".repeat(40), parentCount: 1, author: actor("alice"), additions: 5, deletions: 1 },
+        { oid: head1, parentCount: 1, author: actor("alice"), additions: 5, deletions: 1 },
+      ],
+      reviews: [],
+      comments: [],
+    }
+    const singleOutcome = {
+      ...multiOutcome,
+      id: "PR_single",
+      number: 2,
+      url: "https://github.com/a/b/pull/2",
+      headRefOid: head2,
+      commits: [{ oid: head2, parentCount: 1, author: actor("bob"), additions: 10, deletions: 2 }],
+    }
+    const multiAcc = try currentAcceptance({
+      id: "PR_multi",
+      headRefOid: head1,
+      changedFiles: 1,
+      additions: 10,
+      deletions: 2,
+      mergeCommit: { oid: merge1, additions: 10, deletions: 2, tree: { oid: tree1 }, parents: { totalCount: 1, nodes: [{ oid: base, tree: { oid: tree0 } }] } },
+      commits: { totalCount: 2, pageInfo: { hasNextPage: true }, nodes: [{ commit: { oid: head1, parents: { totalCount: 1 } } }] },
+    }, multiOutcome, "multi")
+    const singleAcc = try currentAcceptance({
+      id: "PR_single",
+      headRefOid: head2,
+      changedFiles: 1,
+      additions: 10,
+      deletions: 2,
+      mergeCommit: { oid: merge2, additions: 10, deletions: 2, tree: { oid: tree1 }, parents: { totalCount: 1, nodes: [{ oid: base, tree: { oid: tree0 } }] } },
+      commits: { totalCount: 1, pageInfo: { hasNextPage: false }, nodes: [{ commit: { oid: head2, parents: { totalCount: 1 } } }] },
+    }, singleOutcome, "single")
+    const candidates = implementationDigestCandidates([multiAcc, singleAcc])
+    try Effect.try(() => assert.deepStrictEqual(candidates.map((source) => source.id), ["PR_single"]))
+  })
+})

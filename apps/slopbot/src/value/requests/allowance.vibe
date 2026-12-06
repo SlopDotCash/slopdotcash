@@ -71,9 +71,12 @@ export effect function observeAllowance(installationId: number) {
 }
 
 export effect function allowancesOf(installationIds: ReadonlyArray<number>) {
-  const allowed = new Map<number, number>()
-  for (const installationId of installationIds) {
+  const observed = try Effect.forEach(installationIds, (installationId) => effect {
     const claims = observeAllowance(installationId) catch effect () => undefined
+    return [installationId, claims] as const
+  }, { concurrency: 4 })
+  const allowed = new Map<number, number>()
+  for (const [installationId, claims] of observed) {
     if (claims !== undefined) allowed.set(installationId, claims)
   }
   return allowed

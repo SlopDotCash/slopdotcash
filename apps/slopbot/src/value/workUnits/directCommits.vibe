@@ -1,0 +1,229 @@
+// spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"
+import { sha256Of } from "@repo/platform/git/bytes"
+import { isCreditEligibleCommitAuthor } from "@repo/points/client"
+import { commitChanges } from "../evidence/collect.vibe"
+import type { Actor, CommitChanges, RegisteredRepository } from "../evidence/types.vibe"
+import { valueAdditionCount, valueDeletionCount } from "../proofs/changes.vibe"
+import { jsonDigest } from "../proofs/jsonDigest.ts"
+import {
+  type ValueAssessment,
+  citationRule,
+  framedUntrustedEvidence,
+  sizeBandOf,
+  valueAssessmentSchema,
+  valueSystemPrompt,
+} from "../inference/assessment.vibe"
+import type { Output, Prompt } from "../../route/route.vibe"
+import { answer, isOid } from "./source.vibe"
+import type { Policy } from "./types.vibe"
+
+export const directCommitWorkUnitVersion = "slop-direct-commit-work-unit:v1"
+export const directPushCommitLimit = 64
+
+export interface DirectPushCommit {
+  readonly sha: string
+  readonly parentShas: ReadonlyArray<string>
+  readonly message: string
+  readonly htmlUrl: string
+  readonly author: Actor | null
+  readonly committedAt: string
+}
+
+export interface DirectPushEvent {
+  readonly repository: string
+  readonly repositoryNodeId: string
+  readonly repositoryDatabaseId: number
+  readonly ref: string
+  readonly beforeSha: string
+  readonly afterSha: string
+  readonly commits: ReadonlyArray<DirectPushCommit>
+  readonly knownPrCommitShas?: ReadonlySet<string>
+}
+
+export interface DirectCommitClaim {
+  readonly id: string
+  readonly repositoryNodeId: string
+  readonly commitSha: string
+  readonly path: string
+  readonly actorNodeIds: ReadonlyArray<string>
+  readonly additions: number
+  readonly deletions: number
+}
+
+export interface DirectCommitWorkUnit {
+  readonly schemaVersion: typeof directCommitWorkUnitVersion
+  readonly projectId: string
+  readonly repository: string
+  readonly repositoryNodeId: string
+  readonly repositoryDatabaseId: number
+  readonly integrationBranch: string
+  readonly baseSha: string
+  readonly headSha: string
+  readonly commits: ReadonlyArray<CommitChanges>
+  readonly claims: ReadonlyArray<DirectCommitClaim>
+  readonly actorNodeIds: ReadonlyArray<string>
+  readonly evidenceUrls: ReadonlyArray<string>
+  readonly sourceDigest: string
+  readonly limitations: ReadonlyArray<string>
+}
+
+export interface DirectCommitValueCall {
+  readonly prompt: Prompt
+  readonly output: Output<ValueAssessment> & { readonly name: string; readonly effort: "medium" | "high"; readonly sizeBand: (verdict: ValueAssessment) => number }
+}
+
+schema AssociatedPull { readonly number: number; readonly merged_at: string | null; readonly merge_commit_sha: string | null }
+
+const coAuthorPattern = /^co-authored-by:\s*[^<\r\n]*<([^>\r\n]+)>/gimu
+const githubNoreply = /^(?:\d+\+)?([a-z0-9-]+)@users\.noreply\.github\.com$/iu
+
+export function isMergeCommit(commit: Pick<DirectPushCommit, "parentShas">): boolean {
+  return commit.parentShas.length > 1
+}
+
+export function filterDirectCommits(
+  commits: ReadonlyArray<DirectPushCommit>,
+  knownPrCommitShas: ReadonlySet<string> = new Set(),
+): ReadonlyArray<DirectPushCommit> {
+  const seen = new Set<string>()
+  const kept: DirectPushCommit[] = []
+  for (const commit of commits) {
+    const sha = commit.sha.toLowerCase()
+    if (!isOid(sha) || seen.has(sha) || knownPrCommitShas.has(sha) || knownPrCommitShas.has(commit.sha) || isMergeCommit(commit)) continue
+    seen.add(sha)
+    kept.push(commit)
+  }
+  return kept
+}
+
+function directCommitActors(commit: DirectPushCommit, knownByLogin: ReadonlyMap<string, string>): ReadonlyArray<string> {
+  const actors = new Set<string>()
+  if (commit.author !== null && isCreditEligibleCommitAuthor({ id: commit.author.node_id, kind: commit.author.type })) {
+    actors.add(commit.author.node_id)
+  }
+  for (const match of commit.message.matchAll(coAuthorPattern)) {
+    const email = (match[1] ?? "").trim()
+    const login = githubNoreply.exec(email)?.[1]?.toLowerCase()
+    const nodeId = login === undefined ? undefined : knownByLogin.get(login)
+    if (nodeId !== undefined) actors.add(nodeId)
+  }
+  return [...actors].sort()
+}
+
+effect function belongsToMergedPull(repository: string, sha: string) {
+  const pulls = try answer(`/repos/${repository}/commits/${sha}/pulls?per_page=100`, Schema.Array(AssociatedPull))
+  if (pulls === undefined) return "unreadable" as const
+  return pulls.some((pull) => pull.merged_at !== null || pull.merge_commit_sha === sha) ? "pr-associated" as const : "direct" as const
+}
+
+export effect function collectDirectPushWorkUnits(push: DirectPushEvent, registered: RegisteredRepository, policy: Policy) {
+  const branchRef = `refs/heads/${registered.integrationBranch}`
+  if (registered.integrationBranch === "" || push.ref !== branchRef) return undefined
+  const candidates = filterDirectCommits(push.commits, push.knownPrCommitShas)
+  if (candidates.length === 0) return undefined
+  if (candidates.length > directPushCommitLimit) return undefined
+  const knownByLogin = new Map<string, string>()
+  for (const commit of candidates) {
+    if (commit.author !== null && isCreditEligibleCommitAuthor({ id: commit.author.node_id, kind: commit.author.type })) {
+      knownByLogin.set(commit.author.login.toLowerCase(), commit.author.node_id)
+    }
+  }
+  const checked = try Effect.forEach(candidates, (commit) => effect {
+    const association = try belongsToMergedPull(push.repository, commit.sha)
+    if (association !== "direct") return { commit, association, changes: undefined } as const
+    const changes = try commitChanges(push.repository, commit.sha, `Direct commit ${commit.sha}`)
+    return { commit, association, changes } as const
+  }, { concurrency: 4 })
+  const directCommits: CommitChanges[] = []
+  const claims: DirectCommitClaim[] = []
+  const actorIds = new Set<string>()
+  const urls = new Set<string>()
+  const limitations: string[] = []
+  for (const entry of checked) {
+    if (entry.association === "pr-associated") continue
+    if (entry.association === "unreadable") {
+      limitations.push(`Unable to verify PR association for direct commit ${entry.commit.sha}`)
+      continue
+    }
+    const changes = entry.changes
+    if (changes === undefined || changes.commit === null) {
+      limitations.push(`Direct commit ${entry.commit.sha} changes unavailable`)
+      continue
+    }
+    limitations.push(...changes.limitations)
+    directCommits.push(changes.commit)
+    urls.add(changes.commit.html_url)
+    const actors = directCommitActors(entry.commit, knownByLogin)
+    for (const id of actors) actorIds.add(id)
+    for (const file of changes.commit.files) {
+      if (file.blob_url !== null) urls.add(file.blob_url)
+      claims.push({
+        id: sha256Of(JSON.stringify([push.repositoryNodeId, changes.commit.sha, file.filename])),
+        repositoryNodeId: push.repositoryNodeId,
+        commitSha: changes.commit.sha,
+        path: file.filename,
+        actorNodeIds: actors,
+        additions: valueAdditionCount(file),
+        deletions: valueDeletionCount(file),
+      })
+    }
+  }
+  if (directCommits.length === 0 && limitations.length === 0) return undefined
+  const sortedClaims = [...claims].sort((left, right) => left.id.localeCompare(right.id))
+  const sortedActors = [...actorIds].sort()
+  const sortedUrls = [...urls].sort()
+  const sourceDigest = try orDie(Effect.try(() => jsonDigest({
+    schemaVersion: directCommitWorkUnitVersion,
+    policy: { sha: policy.sha, text: policy.text },
+    repositoryNodeId: push.repositoryNodeId,
+    baseSha: push.beforeSha,
+    headSha: push.afterSha,
+    commits: directCommits,
+    claims: sortedClaims,
+  })))
+  return {
+    schemaVersion: directCommitWorkUnitVersion,
+    projectId: registered.projectId,
+    repository: push.repository,
+    repositoryNodeId: push.repositoryNodeId,
+    repositoryDatabaseId: push.repositoryDatabaseId,
+    integrationBranch: registered.integrationBranch,
+    baseSha: push.beforeSha,
+    headSha: push.afterSha,
+    commits: directCommits,
+    claims: sortedClaims,
+    actorNodeIds: sortedActors,
+    evidenceUrls: sortedUrls,
+    sourceDigest,
+    limitations,
+  } satisfies DirectCommitWorkUnit
+}
+
+export effect function directCommitValueCall(unit: DirectCommitWorkUnit, policy: Policy) {
+  const payload = try orDie(Effect.try(() => JSON.stringify(unit)))
+  const totalLines = unit.claims.reduce((sum, claim) => sum + claim.additions + claim.deletions, 0)
+  const effort: "medium" | "high" = unit.commits.length <= 3 && unit.claims.length <= 8 && totalLines <= 400 ? "medium" : "high"
+  const rules = [
+    "Rules for this direct commit work unit:",
+    "- These commits were pushed directly to the integration branch without an associated pull request.",
+    "- Assess the retained commit group as one logical outcome; do not inflate value by commit count.",
+    "- Leave reviews empty; if status is unresolved, set tier to null.",
+  ].join("\n")
+  const item = `${rules}\n\n${citationRule(unit.evidenceUrls).trim()}\n\n${framedUntrustedEvidence(payload)}`
+  return {
+    prompt: { system: valueSystemPrompt, policy: `Project policy at ${policy.sha}:\n${policy.text}`, item },
+    output: {
+      name: "slop_direct_commit_value_assessment",
+      effort,
+      schema: valueAssessmentSchema,
+      validate: (value: unknown) => {
+        if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined
+        const record = value as ValueAssessment
+        if ((record.status !== "assessed" && record.status !== "unresolved") || !Array.isArray(record.evidenceUrls) || !Array.isArray(record.reviews)) return undefined
+        if (!record.evidenceUrls.every((url) => unit.evidenceUrls.includes(url))) return undefined
+        return record
+      },
+      sizeBand: (verdict: ValueAssessment) => sizeBandOf(verdict),
+    },
+  } satisfies DirectCommitValueCall
+}

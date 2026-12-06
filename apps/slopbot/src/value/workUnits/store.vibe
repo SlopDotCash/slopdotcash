@@ -253,8 +253,12 @@ export effect function appendWorkUnitRecord(prepared: PreparedRecord, facts: Gro
   return stored
 }
 
-export function sourceKindOf(evidence: { readonly indirectAcceptance?: unknown; readonly noChangePromotion?: unknown }, multiSource: boolean): SourceKind {
-  return { multiSource, indirect: evidence.indirectAcceptance !== undefined, noChangePromotion: evidence.noChangePromotion !== undefined }
+export function sourceKindOf(evidence: { readonly indirectAcceptance?: unknown; readonly noChangePromotion?: unknown; readonly nativeMergeAcceptance?: unknown }, multiSource: boolean): SourceKind {
+  return {
+    multiSource,
+    indirect: evidence.indirectAcceptance !== undefined || evidence.nativeMergeAcceptance !== undefined,
+    noChangePromotion: evidence.noChangePromotion !== undefined,
+  }
 }
 
 export effect function appendSingleRecord(recordJson: string, binding: PublicationBinding | null, kind: SourceKind) {

@@ -22,7 +22,56 @@ import { answer, isOid } from "./source.vibe"
 
 const rangeFileLimit = 256
 const blobProofLimit = 16
+const rebaseCommitLimit = 64
 const statuses = ["added", "modified", "removed"]
+
+schema RebaseCommitHeader { readonly sha: string; readonly parents: ReadonlyArray<Head> }
+schema RebaseCompareFile { readonly filename: string; readonly status: string; readonly additions: number; readonly deletions: number; readonly patch?: string; readonly sha?: string | null }
+schema RebaseCompare { readonly status: string; readonly files?: ReadonlyArray<RebaseCompareFile> }
+
+function normalizedHunkLines(patch: string): string {
+  return patch
+    .split("\n")
+    .filter((line) => (line.startsWith("+") && !line.startsWith("+++")) || (line.startsWith("-") && !line.startsWith("---")))
+    .join("\n")
+}
+
+effect function collectRebasedCommitRange(source: MergedSource) {
+  const { repository, pull, files, mergeCommitEvidence: merge } = source
+  if (merge.parents.length !== 1 || !isOid(pull.head.sha) || !isOid(merge.sha) ||
+    pull.commits < 2 || pull.commits > rebaseCommitLimit || files.length === 0 || files.length > rangeFileLimit ||
+    !files.every((file) => statuses.includes(file.status) && file.previous_filename === undefined && hasCompleteValuePatch(file) && isSafePath(file.filename))) {
+    return undefined
+  }
+  let cursor = merge.parents[0]?.sha ?? ""
+  for (let step = 1; step < pull.commits; step += 1) {
+    if (!isOid(cursor)) return undefined
+    const parentCommit = try answer(`/repos/${repository}/commits/${cursor}`, RebaseCommitHeader)
+    if (parentCommit === undefined || parentCommit.sha !== cursor || parentCommit.parents.length !== 1) return undefined
+    cursor = parentCommit.parents[0]?.sha ?? ""
+  }
+  if (!isOid(cursor)) return undefined
+  const compared = try answer(`/repos/${repository}/compare/${cursor}...${merge.sha}`, RebaseCompare)
+  const comparedFiles = compared?.files
+  if (comparedFiles === undefined || comparedFiles.length !== files.length) return undefined
+  const byPath = new Map<string, RebaseCompareFile>()
+  for (const file of comparedFiles) {
+    if (byPath.has(file.filename)) return undefined
+    byPath.set(file.filename, file)
+  }
+  const mergeChanged = new Set(merge.files.map((file) => file.filename))
+  const proven: RangeFile[] = []
+  for (const submitted of byFilename(files)) {
+    const accepted = byPath.get(submitted.filename)
+    const submittedPatch = valuePatch(submitted)
+    if (accepted === undefined || accepted.status !== submitted.status || accepted.patch === undefined || submittedPatch === undefined) return undefined
+    if (normalizedHunkLines(accepted.patch) !== normalizedHunkLines(submittedPatch)) return undefined
+    const blobSha = submitted.status === "removed" ? null : (typeof accepted.sha === "string" && isOid(accepted.sha) ? accepted.sha : null)
+    if (submitted.status !== "removed" && blobSha === null) return undefined
+    proven.push({ path: submitted.filename, blobSha, alreadyPresent: !mergeChanged.has(submitted.filename) })
+  }
+  return { headSha: pull.head.sha, mergeSha: merge.sha, parentSha: cursor, files: proven } satisfies AcceptedRange
+}
 
 function provable(file: FileChange) {
   return statuses.includes(file.status) && file.previous_filename === undefined && (hasCompleteValuePatch(file) || hasVerifiedFullComparison(file))
@@ -109,25 +158,26 @@ effect function blobRange(source: MergedSource, changed: ReadonlyMap<string, Fil
 export effect function collectAcceptedRange(source: MergedSource) {
   const { pull, files, mergeCommitEvidence: merge } = source
   const headSha = pull.head.sha
-  if (!rangeShapeAdmits(headSha, files, merge)) return undefined
+  if (!rangeShapeAdmits(headSha, files, merge)) return try collectRebasedCommitRange(source)
   const changed = new Map(merge.files.map((file) => [file.filename, file]))
   const comparison = submittedComparisonBase(headSha, files)
-  if (!comparison.valid) return undefined
+  if (!comparison.valid) return try collectRebasedCommitRange(source)
   let overlappingDependency = false
   let statusChanged = false
   let fullComparison = files.some((file) => file.fullComparison !== undefined)
   for (const accepted of merge.files) {
     const submitted = files.find((file) => file.filename === accepted.filename)
-    if (submitted === undefined || !provable(accepted)) return undefined
+    if (submitted === undefined || !provable(accepted)) return try collectRebasedCommitRange(source)
     if (accepted.fullComparison !== undefined && (accepted.fullComparison.baseSha !== merge.parents[0]?.sha || accepted.fullComparison.headSha !== merge.sha)) return undefined
     statusChanged ||= accepted.status !== submitted.status
     fullComparison ||= accepted.fullComparison !== undefined
     overlappingDependency ||= valueAdditionCount(accepted) !== valueAdditionCount(submitted) ||
       valueDeletionCount(accepted) !== valueDeletionCount(submitted) || valuePatch(accepted) !== valuePatch(submitted)
   }
-  if (statusChanged || fullComparison || overlappingDependency || files.length > blobProofLimit || files.some((file) => file.status === "removed"))
-    return try treeRange(source, changed, comparison.base)
-  return try blobRange(source, changed)
+  const direct = statusChanged || fullComparison || overlappingDependency || files.length > blobProofLimit || files.some((file) => file.status === "removed")
+    ? try treeRange(source, changed, comparison.base)
+    : try blobRange(source, changed)
+  return direct ?? try collectRebasedCommitRange(source)
 }
 
 function promotionParents(source: PromotionSource) {
