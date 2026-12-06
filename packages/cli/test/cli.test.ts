@@ -494,11 +494,16 @@ describe("project CLI", () => {
       ).toBe(0);
       const deployParsed = parseJson(verifyDeploy.out()) as {
         readonly ok: boolean;
-        readonly data: { readonly receipt: { readonly ok: boolean; readonly probes: readonly unknown[] } };
+        readonly data: { readonly receipt: { readonly ok: boolean; readonly probes: readonly { readonly url: string }[] } };
       };
       expect(deployParsed.ok).toBe(true);
       expect(deployParsed.data.receipt.ok).toBe(true);
-      expect(deployParsed.data.receipt.probes).toHaveLength(4);
+      expect(deployParsed.data.receipt.probes.map((probe) => probe.url)).toEqual([
+        `${baseUrl}/`,
+        `${baseUrl}/SKILL.md`,
+        `${baseUrl}/.well-known/agent-skills/index.json`,
+        `${baseUrl}/api/v1/project-session`,
+      ]);
 
       const verifyDeployTrailingSlash = createRecorder();
       expect(
@@ -513,12 +518,12 @@ describe("project CLI", () => {
       const deployNormalized = parseJson(verifyDeployTrailingSlash.out()) as {
         readonly data: {
           readonly url: string;
-          readonly receipt: { readonly baseUrl: string; readonly probes: readonly unknown[] };
+          readonly receipt: { readonly baseUrl: string; readonly probes: readonly { readonly url: string }[] };
         };
       };
       expect(deployNormalized.data.url).toBe(baseUrl);
       expect(deployNormalized.data.receipt.baseUrl).toBe(baseUrl);
-      expect(deployNormalized.data.receipt.probes).toHaveLength(2);
+      expect(deployNormalized.data.receipt.probes.map((probe) => probe.url)).toEqual(deployParsed.data.receipt.probes.map((probe) => probe.url));
 
       const verifyLive = createRecorder();
       expect(
