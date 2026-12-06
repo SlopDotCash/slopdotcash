@@ -139,6 +139,7 @@ const issueReferenceFields = `
   nodes {
     ... on CrossReferencedEvent {
       id
+      isCrossRepository
       source { __typename ... on PullRequest { id state } }
     }
   }
@@ -508,7 +509,7 @@ export schema OutcomeCommitEdge { readonly commit: OutcomeCommitNode }
 export schema OutcomeCommitConnection { readonly totalCount: number; readonly pageInfo: PageInfoNode; readonly nodes: ReadonlyArray<OutcomeCommitEdge> }
 export schema ClosingPullRequestNode { readonly id: string; readonly number: number; readonly url: string; readonly mergedAt: string | null; readonly body: string; readonly createdAt: string; readonly updatedAt: string; readonly author: ActorNode | null }
 export schema ClosingPullRequestConnection { readonly totalCount: number; readonly pageInfo: PageInfoNode; readonly nodes: ReadonlyArray<ClosingPullRequestNode> }
-export schema IssueReferenceNode { readonly id: string; readonly source: { readonly __typename: string; readonly id?: string; readonly state?: string } }
+export schema IssueReferenceNode { readonly id: string; readonly isCrossRepository?: boolean; readonly source: { readonly __typename: string; readonly id?: string; readonly state?: string } }
 export schema IssueReferenceConnection { readonly totalCount: number; readonly pageInfo: PageInfoNode; readonly nodes: ReadonlyArray<IssueReferenceNode> }
 
 export interface PageInfo {

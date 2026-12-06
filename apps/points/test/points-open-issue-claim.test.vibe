@@ -55,12 +55,17 @@ function layers(world: Seeded, collections: Array<Collection>, assembled: Array<
   )
 }
 
-it.live('An open issue is claimed by an open pull request that references it, never by a closed or merged one (spec/points/census.md, "A maintainer claim counts only from a trusted association or a claim label, and a claim comment lapses after seven days")', () => effect {
+it.live('An open issue is claimed by an open pull request in its repository that references it, never by a closed, merged or cross-repository one (spec/points/census.md, "A maintainer claim counts only from a trusted association or a claim label, and a claim comment lapses after seven days")', () => effect {
   const world = try Effect.try(() => seeded())
   const fake = world.fake.world
+  const elsewhere = "grace/elsewhere"
+  const elsewhereRepo = try Effect.try(() => fake.addRepo({ id: 7002, owner: "grace", name: "elsewhere" }))
+  const elsewhereBase = elsewhereRepo.branches.get(elsewhereRepo.defaultBranch) ?? ""
+  const elsewhereCommit = try Effect.try(() => fake.addCommit(elsewhere, { branch: "external", parents: [elsewhereBase], author: "grace", files: { "src/external.ts": "external\n" } }))
   const abandonedIssue = try Effect.try(() => fake.addIssue({ repo: repository, author: "linus", title: "Referenced only by a closed pull request", labels: ["mission-ready"], createdAt: "2026-11-10T00:00:00Z" }))
   const mentionedIssue = try Effect.try(() => fake.addIssue({ repo: repository, author: "linus", title: "Mentioned by a merged pull request", labels: ["mission-ready"], createdAt: "2026-09-01T00:00:00Z" }))
   const workedIssue = try Effect.try(() => fake.addIssue({ repo: repository, author: "linus", title: "Referenced by an open pull request", labels: ["mission-ready"], createdAt: "2026-11-10T00:00:00Z" }))
+  const externalIssue = try Effect.try(() => fake.addIssue({ repo: repository, author: "linus", title: "Referenced by an open pull request in another repository", labels: ["mission-ready"], createdAt: "2026-11-10T00:00:00Z" }))
   const abandoned = try Effect.try(() => fake.addPull({
     repo: repository, author: "grace", title: "Abandoned attempt", state: "closed",
     createdAt: "2026-11-11T00:00:00Z", updatedAt: "2026-11-11T02:00:00Z", closedAt: "2026-11-11T02:00:00Z", headRef: "abandoned",
@@ -77,10 +82,17 @@ it.live('An open issue is claimed by an open pull request that references it, ne
   }))
   try Effect.try(() => fake.addTimelineEvent(repository, abandonedIssue, { event: "cross-referenced", actor: "grace", createdAt: "2026-11-11T00:00:00Z", source: { repo: repository, number: abandoned } }))
   try Effect.try(() => fake.addTimelineEvent(repository, mentionedIssue, { event: "cross-referenced", actor: "grace", createdAt: "2026-09-02T00:00:00Z", source: { repo: repository, number: mentioning } }))
+  const external = try Effect.try(() => fake.addPull({
+    repo: elsewhere, author: "grace", title: "External mention", state: "open",
+    createdAt: "2026-11-12T00:00:00Z", headRef: "external",
+    commits: [elsewhereCommit], headSha: elsewhereCommit, files: [{ path: "src/external.ts", additions: 1, deletions: 0, status: "added" }],
+  }))
   try Effect.try(() => fake.addTimelineEvent(repository, workedIssue, { event: "cross-referenced", actor: "grace", createdAt: "2026-11-12T00:00:00Z", source: { repo: repository, number: working } }))
+  try Effect.try(() => fake.addTimelineEvent(repository, externalIssue, { event: "cross-referenced", actor: "grace", createdAt: "2026-11-12T00:00:00Z", source: { repo: elsewhere, number: external } }))
   const abandonedIssueId = try Effect.try(() => fake.item(repository, abandonedIssue).nodeId)
   const mentionedIssueId = try Effect.try(() => fake.item(repository, mentionedIssue).nodeId)
   const workedIssueId = try Effect.try(() => fake.item(repository, workedIssue).nodeId)
+  const externalIssueId = try Effect.try(() => fake.item(repository, externalIssue).nodeId)
   provide Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world)) {
     const fs = try FileSystem.FileSystem
     try scoped(effect {
@@ -109,6 +121,10 @@ it.live('An open issue is claimed by an open pull request that references it, ne
           worked: { status: "claimed", source: "pull-request", actors: ["grace"] },
         },
       })
+      try same(
+        { census: claimedIn(externalIssueId), queue: claimOf(externalIssueId) },
+        { census: false, queue: { status: "unclaimed", source: "none", actors: [] } },
+      )
     })
   }
 })
