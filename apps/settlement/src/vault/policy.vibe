@@ -1,4 +1,4 @@
-// spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"; spec/settlement/evmScan.md, "A reviewed deployment record fixes the chain, page size and origin"; spec/settlement/money.md, "The ordinary payout fee rate is one named number of basis points that every fee reads"
+// spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"; spec/settlement/evmScan.md, "A reviewed deployment record fixes the chain, page size and origin"; spec/settlement/money.md, "Each fee rate is named once"
 import { base58Decode } from "@repo/platform/chain/solana"
 import { parseBaseUnits, parseNativeCostLimit } from "../kernels/amounts.ts"
 import { payoutFeeBasisPoints, withdrawalFeeBasisPoints } from "../../gen/settlement__money.ts"

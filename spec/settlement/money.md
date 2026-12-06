@@ -150,30 +150,43 @@ pure def lawSubtractionAtMost(a: Amount, b: Amount): bool =
     compareAmounts(subtractAmounts(a, b), a) <= 0
 ```
 
-### The ordinary payout fee rate is one named number of basis points that every fee reads
+### Each fee rate is named once
 
-Slop's fee on an ordinary award from a project pool is
-`payoutFeeBasisPoints`, 200 basis points of the gross, and the owner's
-withdrawal of unused free funds pays `withdrawalFeeBasisPoints`, the same
-rate. A monthly pool without a vault records `unvaultedPoolFeeBasisPoints`,
-100, and an external-prize share `externalPrizeFeeBasisPoints`, 1,000. The
-ordinary fee divides the gross by `ordinaryFeeDivisor`, 10,000 basis points
-over the payout rate, rounded up, so it is the smallest whole base unit at or
-above the gross times the rate. These names are the one source of each rate:
-the settlement kernels, the backend's registry checks, the frontend's
-proposal and projections and the published receipt record read them and cite
-this rule. A committed award keeps the fee stored with it.
+Slop's fee on a new ordinary award from a project pool is named by
+`ordinaryFeeDivisor`, 50: the ordinary fee divides the gross by it, rounded
+up, so it is the smallest whole base unit at or above the gross times
+`payoutFeeBasisPoints`, 10,000 basis points over the divisor, 200. A rate
+whose divisor does not divide 10,000 exactly breaks
+`lawOrdinaryFeeIsThePayoutRate`. The owner's withdrawal of unused free funds
+is charged `withdrawalFeeBasisPoints`, a rate of its own, also 200. A
+withdrawal computes the ordinary fee, so
+`lawWithdrawalsChargeTheWithdrawalRate` holds only while the two rates are
+equal: a change to one rate cannot decide the other. A monthly pool without a
+vault records `unvaultedPoolFeeBasisPoints`, 100, and an external-prize share
+`externalPrizeFeeBasisPoints`, 1,000. The settlement kernels, the backend's
+registry checks and the frontend's proposal, projections and fee previews
+read these names and cite this rule. `historicalFeeDivisor`, 50, and its rate
+`historicalFeeBasisPoints`, 200, are the terms that every award, withdrawal
+and published payment recorded so far was charged and that the deployed
+escrow contracts compute. The legacy floor fee, the October 2026 import and
+the published receipt record read them, never the payout rate, so a change to
+the payout rate does not restate them.
 
 ```quint
 pure val basisPointsScale = 10000
-pure val payoutFeeBasisPoints = 200
-pure val withdrawalFeeBasisPoints = payoutFeeBasisPoints
+pure val ordinaryFeeDivisor = 50
+pure val payoutFeeBasisPoints = basisPointsScale / ordinaryFeeDivisor
+pure val withdrawalFeeBasisPoints = 200
 pure val unvaultedPoolFeeBasisPoints = 100
 pure val externalPrizeFeeBasisPoints = 1000
-pure val ordinaryFeeDivisor = basisPointsScale / payoutFeeBasisPoints
+pure val historicalFeeDivisor = 50
+pure val historicalFeeBasisPoints = basisPointsScale / historicalFeeDivisor
 pure def lawOrdinaryFeeIsThePayoutRate(scalarGross: int): bool = scalarGross > 0 implies
   (ordinaryFee(scalarGross) - 1) * basisPointsScale < scalarGross * payoutFeeBasisPoints
     and scalarGross * payoutFeeBasisPoints <= ordinaryFee(scalarGross) * basisPointsScale
+pure def lawWithdrawalsChargeTheWithdrawalRate(scalarGross: int): bool = scalarGross > 0 implies
+  (ordinaryFee(scalarGross) - 1) * basisPointsScale < scalarGross * withdrawalFeeBasisPoints
+    and scalarGross * withdrawalFeeBasisPoints <= ordinaryFee(scalarGross) * basisPointsScale
 ```
 
 ### Ordinary fees round upward and private splits require exact division
@@ -332,6 +345,9 @@ snapshot when its fee was either the rounded-up fee or the floor fee
 (development `src/lib/verified-money.ts` `ordinaryFeeMatches`,
 `freezeMonthlyAmounts(rows, legacyFloorFee)`,
 `backend/payments/monthly-attestation.ts` and `contracts/evm/adapter.ts`).
+The floor fee divides by `historicalFeeDivisor`, which a change to the payout
+rate does not move, and `lawLegacyFloorOneBelow` compares it with the current
+ordinary fee, so it holds only while the payout rate is the historical rate.
 `ordinaryFeeEvidenceMatches` states that acceptance for a caller that knows
 the award's fee terms. [Payment evidence](./payment.md) does not use it yet:
 it still requires the configured rounded-up fee, so legacy floor-fee
@@ -340,12 +356,12 @@ the award's fee terms and accepts the floor fee is an owner decision still
 pending.
 
 ```quint
-pure def legacyFloorFeeAmount(gross: Amount): Amount = divideAmounts(gross, List(ordinaryFeeDivisor)).quotient
+pure def legacyFloorFeeAmount(gross: Amount): Amount = divideAmounts(gross, List(historicalFeeDivisor)).quotient
 pure def ordinaryFeeEvidenceMatches(gross: Amount, fee: Amount, legacyTerms: bool): bool =
   validAmount(gross) and validAmount(fee) and
     (equalAmounts(fee, ordinaryFeeAmount(gross)) or (legacyTerms and equalAmounts(fee, legacyFloorFeeAmount(gross))))
 pure def lawLegacyFloorOneBelow(a: Amount): bool = validAmount(a) implies
-  equalAmounts(ordinaryFeeAmount(a), if (positiveAmount(divideAmounts(a, List(ordinaryFeeDivisor)).remainder))
+  equalAmounts(ordinaryFeeAmount(a), if (positiveAmount(divideAmounts(a, List(historicalFeeDivisor)).remainder))
     addAmounts(legacyFloorFeeAmount(a), List(1)) else legacyFloorFeeAmount(a))
 ```
 

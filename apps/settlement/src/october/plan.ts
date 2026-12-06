@@ -1,7 +1,7 @@
-// spec/settlement/octoberImport.md, "Planning computes the packet and writes nothing"; spec/settlement/octoberImport.md, "An apply run writes only under the reviewed digest, current main and the production lock"; spec/settlement/money.md, "The ordinary payout fee rate is one named number of basis points that every fee reads"
+// spec/settlement/octoberImport.md, "Planning computes the packet and writes nothing"; spec/settlement/octoberImport.md, "An apply run writes only under the reviewed digest, current main and the production lock"; spec/settlement/money.md, "Each fee rate is named once"
 import { createHash } from "node:crypto";
 import { allocate } from "../kernels/allocate.ts";
-import { payoutFeeBasisPoints } from "../../gen/settlement__money.ts";
+import { historicalFeeBasisPoints } from "../../gen/settlement__money.ts";
 import { ordinaryFeeBase } from "../kernels/fees.ts";
 import {
   assertOctoberReviewedWeights,
@@ -90,8 +90,8 @@ function registryTerms(projectId: OctoberImportProject, manifestText: string) {
   if (
     manifest.id !== projectId || manifest.status !== "active" ||
     reward.kind !== "monthly-pool" || reward.chain !== rail.chain || reward.currency !== approvedAsset ||
-    reward.feeBasisPoints !== payoutFeeBasisPoints || escrow.chain !== rail.chain ||
-    escrow.feeMode !== "deduct-from-gross" || escrow.feeBasisPoints !== payoutFeeBasisPoints ||
+    reward.feeBasisPoints !== historicalFeeBasisPoints || escrow.chain !== rail.chain ||
+    escrow.feeMode !== "deduct-from-gross" || escrow.feeBasisPoints !== historicalFeeBasisPoints ||
     deployment?.network !== rail.network || deployment.asset !== rail.assetAddress ||
     typeof deployment.vault !== "string" || !rail.vaultPattern.test(deployment.vault) ||
     (rail.fundedVault !== undefined && deployment.vault.toLowerCase() !== rail.fundedVault) ||

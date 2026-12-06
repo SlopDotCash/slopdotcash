@@ -1,4 +1,4 @@
-// spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"; spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"; spec/settlement/money.md, "The ordinary payout fee rate is one named number of basis points that every fee reads"
+// spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"; spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"; spec/settlement/money.md, "Each fee rate is named once"
 import { sha256Hex } from "@repo/platform/crypto"
 import { type Account, type Address, SYSTEM_PROGRAM, SolanaRpc, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, address, addressOf } from "@repo/platform/chain/solana"
 import { decodeConfig, decodeProject, decodeVault } from "../chain/solana/accounts.ts"
