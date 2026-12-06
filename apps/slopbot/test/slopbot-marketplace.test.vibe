@@ -1,18 +1,22 @@
 // spec/slopbot/marketplace.md, "Story: Track GitHub Marketplace plans and purchase webhooks in GitHub's order"; spec/slopbot/marketplace.md, "Story: Gate outside pull requests for unregistered Marketplace repositories without a pool or Points"; spec/slopbot/repositoryScope.md, "Story: A gate-only Marketplace installation enforces the submission deposit without a pool or Points"; spec/slopbot/submissionFeeGate.md, "Story: Ask an outside contributor's deposit before the review, and never close for it"
 import { assert, layer } from "@effect/vitest"
 import { FetchHttpClient } from "effect/http"
+import { Request as WebRequest } from "miniflare"
 import type { D1Database } from "@repo/platform/bindings"
 import { webCrypto } from "@repo/platform/crypto"
 import { d1 } from "@repo/platform/d1"
 import { github } from "@repo/platform/github"
 import { GitHubApp } from "@repo/platform/github/app"
+import { Caller, type Actor, Unauthenticated } from "@repo/platform/http"
 import { database, migrate, startWorker } from "@repo/platform/testing"
 import { Area, type AreaShape, areaLayer } from "@repo/platform/testing/area"
 import { settableClock } from "@repo/platform/testing/clock"
 import { githubFake, signature256 } from "@repo/platform/testing/github"
 import { migrationsDir } from "@repo/platform/testing/paths"
+import { providerFake } from "@repo/platform/testing/providers"
 import { asFetch } from "@repo/platform/testing/quotes"
-import { type ProjectView, Registry, RegistryManifests, Restrictions, SubmissionFeeRates, SubmissionFeeSetting } from "@repo/ports/backend"
+import { RunEvidenceLive } from "@repo/contributor/live"
+import { IntakePause, type ProjectView, Registry, RegistryManifests, Restrictions, SubmissionFeeRates, SubmissionFeeSetting } from "@repo/ports/backend"
 import { Enforcement } from "@repo/ports/security"
 import { dispatchFeeChecks } from "../src/fee/dispatch.vibe"
 import { gateMarketplaceFee, handleGateOnlyReview } from "../src/fee/gate.vibe"
@@ -23,8 +27,13 @@ import { webhookSettings } from "../src/ingress/webhook.vibe"
 import { JobQueue } from "../src/jobs/job.vibe"
 import { maxRetries } from "../src/jobs/retry.vibe"
 import { appManifestFor, offeredPlansFor, paidTierUnlocked } from "../src/marketplace/manifest.ts"
+import { marketplaceRoutes } from "../src/marketplace/routes.vibe"
 import { activeMarketplaceInstalls, disableGateOnlyRepository, enrollGateOnlyRepository, gateOnlyProjectId, observeGateOnly } from "../src/marketplace/store.vibe"
 import { handleMarketplacePurchase } from "../src/marketplace/webhook.vibe"
+import { type ReviewHooks, reviewItem } from "../src/review/run.vibe"
+import { routeProviders } from "../src/route/route.vibe"
+import { Participation } from "../src/routing/facts.vibe"
+import { type AccessAnswer, RepositoryAccessReader } from "../src/value/inbox/access.vibe"
 import { journeyBuild } from "./support/journey.vibe"
 
 const secret = "marketplace-webhook-secret"
@@ -48,6 +57,7 @@ const marketplaceIngressArea = areaLayer({
   vars: {
     SLOPBOT_WEBHOOK_SECRET: secret,
     SLOPBOT_APP_USER_ID: appUserId,
+    SUBMISSION_FEE_MODE: "live",
     TEST_REGISTRY: JSON.stringify({ projects: [widgets], unavailable: [] }),
   },
   queues: {
@@ -115,6 +125,11 @@ function pullPayload(installationId: number, path: string, repositoryId: number,
 
 effect function same(actual: unknown, expected: unknown) {
   try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function webRequest(url: string, init: { readonly method: string; readonly headers?: Readonly<Record<string, string>>; readonly body?: string }) {
+  const req = try orDie(Effect.try(() => new WebRequest(url, init)))
+  return req as unknown as globalThis.Request
 }
 
 effect function eventually<A>(probe: A!!, done: (value: A) => boolean) {
@@ -225,6 +240,20 @@ layer(marketplaceIngressArea, { excludeTestServices: true, timeout: "180 seconds
       { delivery: "pr-gate-org-private", kind: "review", number: 3 },
       { delivery: "pr-gate-public", kind: "review", number: 1 },
     ])
+
+    try area.sql(`INSERT INTO submission_fee_items (repository_id, pull_number, project_id, item, stable_minor, asked_at, paid_at, paid_network, paid_deposit_id)
+      VALUES (${privateGateRepoId}, 3, '${gateOnlyProjectId(privateGateRepoId)}', '${`0x${"b".repeat(64)}`}', '3000000', '2026-12-06T12:00:00.000Z', '2026-12-06T12:05:00.000Z', 'base-mainnet', 12)`)
+    try area.sql(`INSERT INTO slopbot_fee_gates (repository_id, pull_number, installation_id, owner, repo, state, reason, comment_id, updated_at, next_check_at)
+      VALUES (${privateGateRepoId}, 3, ${orgInstallId}, 'acme-org', 'private-gate', 'paid', 'fee-paid', 55, '2026-12-06T12:05:00.000Z', NULL)`)
+    const closedPrivatePayload = {
+      ...pullPayload(orgInstallId, "acme-org/private-gate", privateGateRepoId, 3, true),
+      action: "closed",
+    }
+    const closedPrivateReply = try delivered(area, "pull_request", closedPrivatePayload, "pr-gate-private-close")
+    try same(closedPrivateReply, [202, "ignored"])
+    const queuedPrivateFee = try eventually(area.sql("SELECT delivery, kind, number FROM ingress_jobs WHERE queue = 'slopbot-jobs' AND delivery = 'pr-gate-private-close:fee'"), (rows) => rows.length >= 1)
+    try same(queuedPrivateFee, [{ delivery: "pr-gate-private-close:fee", kind: "submission_fee", number: 3 }])
+
     const valueRows = try area.sql("SELECT count(*) AS n FROM slopbot_value_requests WHERE repository_id IN (9901, 9902)")
     try same(valueRows, [{ n: 0 }])
   })
@@ -312,7 +341,7 @@ const GateOnlyWorld = Layer.effect(GateWorld, effect {
     seeded.world.addUser({ id: 302, login: "dave" })
     seeded.world.addRepo({ id: gateOnlyRepoId, owner: "ada", name: "gate-only-app" })
     seeded.world.addRepo({ id: poolRepoId, owner: "ada", name: "widgets" })
-    seeded.world.addInstallation({ id: userInstallId, account: "ada", repositories: "all", permissions: { metadata: "read", issues: "write", pull_requests: "write" } })
+    seeded.world.addInstallation({ id: userInstallId, account: "ada", repositories: "all", permissions: { contents: "read", metadata: "read", issues: "write", pull_requests: "write" } })
     seeded.world.addPull({ repo: "ada/gate-only-app", number: 1, author: "carol", title: "Outside PR", body: "Fix bug", createdAt: "2026-12-06T12:00:00.000Z", headSha })
     seeded.world.addPull({ repo: "ada/gate-only-app", number: 2, author: "dave", title: "Standing PR", body: "Second fix", createdAt: "2026-12-06T12:05:00.000Z", headSha })
     seeded.world.addPull({ repo: "ada/gate-only-app", number: 3, author: "carol", title: "Cancel release PR", body: "Third fix", createdAt: "2026-12-06T12:10:00.000Z", headSha })
@@ -464,15 +493,66 @@ layer(GateOnlyWorld, { excludeTestServices: true, timeout: "180 seconds" })((it)
     try same(disabledRow, { enabled: 0 })
   })
 
-  it.effect('Gate-only review handler, cron fee dispatcher, and fee refresh work end-to-end without triggering AI review or Points (spec/slopbot/marketplace.md, "Story: Gate outside pull requests for unregistered Marketplace repositories without a pool or Points"; spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row")', () => effect {
+  it.effect('Gate-only review handler, advisory review screen, cron fee dispatcher, fee refresh, and Marketplace HTTP routes work end-to-end without closing PRs or scoring Points (spec/slopbot/marketplace.md, "Story: Gate outside pull requests for unregistered Marketplace repositories without a pool or Points"; spec/slopbot/repositoryScope.md, "Gate-only mode applies only to an active Marketplace installation of an unregistered repository, with no pool or Points"; spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row")', () => effect {
     const { world, services } = try GateWorld
     const dispatched: Array<{ readonly number?: number }> = []
-    const fullServices = Layer.mergeAll(services, Layer.succeed(JobQueue, { send: (job) => Effect.sync(() => { dispatched.push(job as { readonly number?: number }) }) }))
+    const providers = try Effect.try(() => {
+      const fake = providerFake()
+      fake.reply(
+        (call) => call.messages.some((message) => message.content.includes("Gate advisory screen PR")),
+        {
+          text: JSON.stringify({
+            category: "out_of_scope",
+            confidence: 0.95,
+            rule_refs: [{ source: "README.md", quote: "Keep pull requests focused." }],
+            evidence: ["export const gateReviewed = true"],
+            summary: "Advisory screen finding for maintainer review.",
+            limitations: [],
+            objective_defect: null,
+          }),
+        },
+        { input: 100, output: 40 },
+      )
+      fake.reply(
+        (call) => call.messages.some((message) => message.content.includes("Gate ungrounded PR")),
+        {
+          text: JSON.stringify({
+            category: "out_of_scope",
+            confidence: 0.95,
+            rule_refs: [{ source: "README.md", quote: "Fabricated rule not in README" }],
+            evidence: ["hallucinated line"],
+            summary: "Ungrounded advisory claim.",
+            limitations: [],
+            objective_defect: null,
+          }),
+        },
+        { input: 100, output: 40 },
+      )
+      return fake
+    })
+    const providerLayer = Layer.provide(
+      routeProviders({ SURPLUS_API_KEY: "surplus-gate-test" }),
+      Layer.merge(Layer.provide(Layer.fresh(FetchHttpClient.layer), Layer.succeed(FetchHttpClient.Fetch, asFetch(providers.handler))), webCrypto),
+    )
+    const fullServices = Layer.mergeAll(
+      services,
+      Layer.provide(RunEvidenceLive, services),
+      providerLayer,
+      Layer.succeed(IntakePause, { paused: () => Effect.succeed(false) }),
+      Layer.succeed(Participation, { member: () => Effect.succeed(false) }),
+      Layer.succeed(JobQueue, { send: (job) => Effect.sync(() => { dispatched.push(job as { readonly number?: number }) }) }),
+    )
     const inFull = <A, E>(atMillis: number, program: A!E!Layer.Success<typeof fullServices>) => effect {
       world.clock.set(atMillis)
       provide fullServices {
         return try program
       }
+    }
+    const noHooks: ReviewHooks<never, never> = {
+      eligibility: () => Effect.succeed(false),
+      quality: () => Effect.succeed([]),
+      closedItem: () => Effect.void,
+      onSkip: () => Effect.void,
     }
 
     try inFull(t0 + 9_000_000, handleMarketplacePurchase("mp-e2e-reactivate", purchasePayload("purchased", userAcct, freePlan, "2026-12-06T12:30:00+00:00")))
@@ -484,9 +564,46 @@ layer(GateOnlyWorld, { excludeTestServices: true, timeout: "180 seconds" })((it)
       repo: "gate-only-app",
       amountMinor: "2000000",
     }))
-    try Effect.try(() => {
+    const gatePr6Sha = try Effect.try(() => {
       world.fake.world.addPull({ repo: "ada/gate-only-app", number: 4, author: "carol", title: "Gate review PR", body: "E2E test", createdAt: "2026-12-06T13:00:00.000Z", headSha })
       world.fake.world.addPull({ repo: "ada/gate-only-app", number: 5, author: "carol", title: "Gate disable PR", body: "Disable test", createdAt: "2026-12-06T13:05:00.000Z", headSha })
+      const baseSha = world.fake.world.addCommit("ada/gate-only-app", {
+        message: "seed readme",
+        files: { "README.md": "Keep pull requests focused.\n" },
+      })
+      const prHead = world.fake.world.addCommit("ada/gate-only-app", {
+        branch: "carol-gate-screen",
+        parents: [baseSha],
+        message: "add gate screen change",
+        files: { "src/change.ts": "export const gateReviewed = true\n" },
+      })
+      world.fake.world.addPull({
+        repo: "ada/gate-only-app",
+        number: 6,
+        author: "carol",
+        title: "Gate advisory screen PR",
+        body: "Outside PR expecting deposit then advisory screen",
+        createdAt: "2026-12-06T13:10:00.000Z",
+        headRef: "carol-gate-screen",
+        headSha: prHead,
+      })
+      const pr7Head = world.fake.world.addCommit("ada/gate-only-app", {
+        branch: "carol-gate-ungrounded",
+        parents: [baseSha],
+        message: "add ungrounded test change",
+        files: { "src/ungrounded.ts": "export const ungroundedTest = true\n" },
+      })
+      world.fake.world.addPull({
+        repo: "ada/gate-only-app",
+        number: 7,
+        author: "carol",
+        title: "Gate ungrounded PR",
+        body: "Outside PR testing ungrounded finding downgrade",
+        createdAt: "2026-12-06T13:15:00.000Z",
+        headRef: "carol-gate-ungrounded",
+        headSha: pr7Head,
+      })
+      return prHead
     })
 
     const gated4 = try inFull(t0 + 11_000_000, handleGateOnlyReview({
@@ -516,6 +633,34 @@ layer(GateOnlyWorld, { excludeTestServices: true, timeout: "180 seconds" })((it)
     }))
     const pr4Labels = try pullLabels(4)
 
+    const reviewSettings = { appUserId: String(world.fake.app.bot.id), verifierKey: "" }
+    const pr6Job = {
+      kind: "review" as const,
+      deliveryId: "rev-gate-6",
+      installationId: userInstallId,
+      repositoryId: gateOnlyRepoId,
+      owner: "ada",
+      repo: "gate-only-app",
+      itemKind: "pull_request" as const,
+      number: 6,
+    }
+    const pr6BeforePay = try inFull(t0 + 11_520_000, reviewItem(pr6Job, reviewSettings, noHooks))
+    const callsBeforePay = providers.calls.length
+    try Effect.promise(() => world.db.prepare("UPDATE submission_fee_items SET paid_at = ?, paid_network = 'base-mainnet', paid_deposit_id = 106 WHERE repository_id = ? AND pull_number = 6").bind("2026-12-06T13:12:00.000Z", gateOnlyRepoId).run())
+    const pr6AfterPay = try inFull(t0 + 11_540_000, reviewItem({ ...pr6Job, deliveryId: "rev-gate-6-paid" }, reviewSettings, noHooks))
+    const pr6Repeat = try inFull(t0 + 11_550_000, reviewItem({ ...pr6Job, deliveryId: "rev-gate-6-repeat" }, reviewSettings, noHooks))
+    const pr6State = try Effect.try(() => world.fake.world.pull("ada/gate-only-app", 6).state)
+    const pr6ReviewComments = try Effect.try(() => world.fake.world.pull("ada/gate-only-app", 6).comments.filter((comment) => comment.body.includes("<!-- slopbot:review -->")))
+    const pr6Penalties = try firstRow("SELECT count(*) AS n FROM slopbot_penalties WHERE repository_id = ?", [gateOnlyRepoId])
+    const pr6Closes = try firstRow("SELECT count(*) AS n FROM slopbot_close_attempts WHERE repository_id = ?", [gateOnlyRepoId])
+    const pr6Values = try firstRow("SELECT count(*) AS n FROM slopbot_value_requests WHERE repository_id = ?", [gateOnlyRepoId])
+
+    const pr7Job = { ...pr6Job, deliveryId: "rev-gate-7", number: 7 }
+    try inFull(t0 + 11_560_000, reviewItem(pr7Job, reviewSettings, noHooks))
+    try Effect.promise(() => world.db.prepare("UPDATE submission_fee_items SET paid_at = ?, paid_network = 'base-mainnet', paid_deposit_id = 107 WHERE repository_id = ? AND pull_number = 7").bind("2026-12-06T13:16:00.000Z", gateOnlyRepoId).run())
+    const pr7AfterPay = try inFull(t0 + 11_570_000, reviewItem({ ...pr7Job, deliveryId: "rev-gate-7-paid" }, reviewSettings, noHooks))
+    const pr7ReviewComment = try Effect.try(() => world.fake.world.pull("ada/gate-only-app", 7).comments.find((comment) => comment.body.includes("<!-- slopbot:review -->"))?.body ?? "")
+
     const gated5 = try inFull(t0 + 11_600_000, handleGateOnlyReview({
       kind: "review",
       deliveryId: "rev-gate-5",
@@ -526,6 +671,14 @@ layer(GateOnlyWorld, { excludeTestServices: true, timeout: "180 seconds" })((it)
       itemKind: "pull_request",
       number: 5,
     }, String(world.fake.app.bot.id)))
+
+    world.bannedAccount = true
+    dispatched.length = 0
+    try inFull(t0 + 11_650_000, dispatchFeeChecks())
+    const dispatchedWhenBanned = dispatched.map((job) => job.number)
+    world.bannedAccount = false
+
+    try Effect.promise(() => world.db.prepare("UPDATE slopbot_fee_gates SET next_check_at = NULL WHERE repository_id = ? AND pull_number = 5").bind(gateOnlyRepoId).run())
     try inFull(t0 + 11_700_000, disableGateOnlyRepository(gateOnlyRepoId))
     dispatched.length = 0
     try inFull(t0 + 11_800_000, dispatchFeeChecks())
@@ -547,19 +700,178 @@ layer(GateOnlyWorld, { excludeTestServices: true, timeout: "180 seconds" })((it)
       pr4DispatchedWhileActive: dispatchedWhileActive.includes(4),
       refreshedPaid,
       pr4Labels,
+      pr6BeforePay,
+      callsBeforePay,
+      pr6AfterPay,
+      pr6Repeat,
+      pr6State,
+      pr6HasAdvisoryComment: pr6ReviewComments.length === 1 && pr6ReviewComments[0]?.body.includes("gate-only mode is advisory and never closes pull requests") === true && pr6ReviewComments[0]?.body.includes(gatePr6Sha) === true,
+      pr6Penalties,
+      pr6Closes,
+      pr6Values,
+      pr7AfterPay,
+      pr7StrippedHallucinatedQuote: !pr7ReviewComment.includes("Fabricated rule not in README") && pr7ReviewComment.includes("ungrounded or uncertain finding; maintainer decides"),
       gated5,
+      pr5DispatchedWhenBanned: dispatchedWhenBanned.includes(5),
       pr5DispatchedAfterDisable: dispatchedAfterDisable.includes(5),
       refreshedReleased,
       pr5Labels,
     }, {
-      gated4: "fee-needed",
+      gated4: { kind: "settled", result: "fee-needed" },
       pr4DispatchedWhileActive: false,
-      refreshedPaid: { outcome: "submission fee paid", review: false },
+      refreshedPaid: { outcome: "submission fee paid", review: true },
       pr4Labels: [feePaidLabel],
-      gated5: "fee-needed",
+      pr6BeforePay: { kind: "settled", result: "fee-needed" },
+      callsBeforePay: 0,
+      pr6AfterPay: { kind: "settled", result: "gate-only advisory review published (out_of_scope)" },
+      pr6Repeat: { kind: "settled", result: "already reviewed at this revision and policy" },
+      pr6State: "open",
+      pr6HasAdvisoryComment: true,
+      pr6Penalties: { n: 0 },
+      pr6Closes: { n: 0 },
+      pr6Values: { n: 0 },
+      pr7AfterPay: { kind: "settled", result: "gate-only uncertain advisory review published (out_of_scope)" },
+      pr7StrippedHallucinatedQuote: true,
+      gated5: { kind: "settled", result: "fee-needed" },
+      pr5DispatchedWhenBanned: true,
       pr5DispatchedAfterDisable: true,
       refreshedReleased: { outcome: "submission fee released: setting off", review: false },
       pr5Labels: [],
     })
+
+    let currentActor: Actor | undefined = { actorId: `actor-${userAccountId}`, githubId: String(userAccountId), login: "ada" }
+    let accessPermission: "admin" | "write" | "read" | "none" = "admin"
+    let accessPrivate = false
+    const routeServices = Layer.mergeAll(
+      services,
+      Layer.succeed(Caller, {
+        current: () => currentActor === undefined ? Effect.fail(new Unauthenticated()) : Effect.succeed(currentActor),
+      }),
+      Layer.succeed(RepositoryAccessReader, {
+        read: (target) => Effect.sync((): AccessAnswer => ({
+          installation: "installed",
+          installationId: userInstallId,
+          permission: accessPermission,
+          roleName: null,
+          repository: {
+            id: target.repositoryId,
+            node_id: `R_${target.repositoryId}`,
+            full_name: target.repositoryId === poolRepoId ? "ada/widgets" : target.path,
+            private: accessPrivate,
+            owner: { id: userAccountId, node_id: `U_${userAccountId}`, login: "ada", type: "User" },
+          },
+        })),
+      }),
+    )
+    const web = HttpRouter.toWebHandler(
+      Layer.provideMerge(marketplaceRoutes as Layer.Layer<never, never, HttpRouter.HttpRouter>, routeServices),
+      { disableLogger: true },
+    )
+    try ensuring(
+      effect {
+        const listingReq = try webRequest("https://slop.cash/api/v1/slopbot/marketplace", { method: "GET" })
+        const listingRes = try Effect.promise(() => web.handler(listingReq))
+        const listingBody = (try Effect.promise(() => listingRes.json())) as {
+          readonly schema: string
+          readonly activeInstalls: number
+          readonly paidPlanInstallThreshold: number
+          readonly paidTierUnlocked: boolean
+          readonly appManifest: { readonly default_events: ReadonlyArray<string> }
+        }
+        const enroll = (body: unknown, origin: string = "https://slop.cash") => effect {
+          const req = try webRequest("https://slop.cash/api/v1/slopbot/marketplace/repositories", {
+            method: "PUT",
+            headers: { "content-type": "application/json", origin },
+            body: JSON.stringify(body),
+          })
+          return try Effect.promise(() => web.handler(req))
+        }
+        const crossOriginPut = try enroll({ repository: "ada/gate-only-app", repositoryId: gateOnlyRepoId, amountMinor: "2000000" }, "https://evil.example")
+        const crossOriginDeleteReq = try webRequest(`https://slop.cash/api/v1/slopbot/marketplace/repositories?repository=ada/gate-only-app&repositoryId=${gateOnlyRepoId}`, {
+          method: "DELETE",
+          headers: { "content-type": "application/json", origin: "https://evil.example" },
+        })
+        const crossOriginDelete = try Effect.promise(() => web.handler(crossOriginDeleteReq))
+        currentActor = undefined
+        const signedOutDenied = try enroll({ repository: "ada/gate-only-app", repositoryId: gateOnlyRepoId, amountMinor: "2000000" })
+        currentActor = { actorId: `actor-${userAccountId}`, githubId: String(userAccountId), login: "ada" }
+        accessPermission = "read"
+        const readOnlyDenied = try enroll({ repository: "ada/gate-only-app", repositoryId: gateOnlyRepoId, amountMinor: "2000000" })
+        accessPermission = "admin"
+        const poolConflict = try enroll({ repository: "ada/widgets", repositoryId: poolRepoId, amountMinor: "2000000" })
+        const renamedPoolConflict = try enroll({ repository: "ada/widgets-old", repositoryId: poolRepoId, amountMinor: "2000000" })
+        accessPrivate = true
+        const freePrivateDenied = try enroll({ repository: "ada/gate-only-app", repositoryId: gateOnlyRepoId, amountMinor: "2000000" })
+        accessPrivate = false
+        const badAmount = try enroll({ repository: "ada/gate-only-app", repositoryId: gateOnlyRepoId, amountMinor: "100" })
+        const enrolledRes = try enroll({ repository: "ada/gate-only-app", repositoryId: gateOnlyRepoId, amountMinor: "2500000", standingDeposits: true })
+        const enrolledBody = (try Effect.promise(() => enrolledRes.json())) as { readonly enabled: boolean; readonly scope: string; readonly requiresDeposit: boolean; readonly amountMinor: string | null; readonly poolParticipation: boolean; readonly pointsPayout: boolean }
+        const readReq = try webRequest(`https://slop.cash/api/v1/slopbot/marketplace/repositories?repository=ada/gate-only-app&repositoryId=${gateOnlyRepoId}`, { method: "GET" })
+        const readRes = try Effect.promise(() => web.handler(readReq))
+        const readBody = (try Effect.promise(() => readRes.json())) as { readonly enabled: boolean; readonly amountMinor: string | null; readonly scope: string }
+        const deleteReq = try webRequest(`https://slop.cash/api/v1/slopbot/marketplace/repositories?repository=ada/gate-only-app&repositoryId=${gateOnlyRepoId}`, {
+          method: "DELETE",
+          headers: { "content-type": "application/json", origin: "https://slop.cash" },
+        })
+        const deleteRes = try Effect.promise(() => web.handler(deleteReq))
+        const deleteBody = (try Effect.promise(() => deleteRes.json())) as { readonly enabled: boolean; readonly scope: string; readonly requiresDeposit: boolean }
+        try same({
+          listingStatus: listingRes.status,
+          listingSchema: listingBody.schema,
+          listingThreshold: listingBody.paidPlanInstallThreshold,
+          listingPaidUnlocked: listingBody.paidTierUnlocked,
+          listingHasPurchaseEvent: listingBody.appManifest.default_events.includes("marketplace_purchase"),
+          crossOriginPut: crossOriginPut.status,
+          crossOriginDelete: crossOriginDelete.status,
+          signedOutDenied: signedOutDenied.status,
+          readOnlyDenied: readOnlyDenied.status,
+          poolConflict: poolConflict.status,
+          renamedPoolConflict: renamedPoolConflict.status,
+          freePrivateDenied: freePrivateDenied.status,
+          badAmount: badAmount.status,
+          enrolledStatus: enrolledRes.status,
+          enrolledBody: {
+            enabled: enrolledBody.enabled,
+            scope: enrolledBody.scope,
+            requiresDeposit: enrolledBody.requiresDeposit,
+            amountMinor: enrolledBody.amountMinor,
+            poolParticipation: enrolledBody.poolParticipation,
+            pointsPayout: enrolledBody.pointsPayout,
+          },
+          readStatus: readRes.status,
+          readBody: { enabled: readBody.enabled, amountMinor: readBody.amountMinor, scope: readBody.scope },
+          deleteStatus: deleteRes.status,
+          deleteBody: { enabled: deleteBody.enabled, scope: deleteBody.scope, requiresDeposit: deleteBody.requiresDeposit },
+        }, {
+          listingStatus: 200,
+          listingSchema: "slopbot-marketplace-v1",
+          listingThreshold: 100,
+          listingPaidUnlocked: false,
+          listingHasPurchaseEvent: true,
+          crossOriginPut: 403,
+          crossOriginDelete: 403,
+          signedOutDenied: 401,
+          readOnlyDenied: 403,
+          poolConflict: 409,
+          renamedPoolConflict: 409,
+          freePrivateDenied: 403,
+          badAmount: 400,
+          enrolledStatus: 200,
+          enrolledBody: {
+            enabled: true,
+            scope: "ScopeGateOnly",
+            requiresDeposit: true,
+            amountMinor: "2500000",
+            poolParticipation: false,
+            pointsPayout: false,
+          },
+          readStatus: 200,
+          readBody: { enabled: true, amountMinor: "2500000", scope: "ScopeGateOnly" },
+          deleteStatus: 200,
+          deleteBody: { enabled: false, scope: "ScopeUnregistered", requiresDeposit: false },
+        })
+      },
+      Effect.promise(() => web.dispose()),
+    )
   })
 })

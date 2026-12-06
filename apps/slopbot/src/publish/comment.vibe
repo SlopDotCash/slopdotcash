@@ -1,4 +1,4 @@
-// spec/slopbot/review.md, "Each item carries one Slopbot review comment, found again only through the App's own actor, and echoed text is neutralized"; spec/slopbot/review.md, "A closure needs a second, agreeing review, and limited coverage stays advisory"
+// spec/slopbot/review.md, "Each item carries one Slopbot review comment, found again only through the App's own actor, and echoed text is neutralized"; spec/slopbot/review.md, "A closure needs a second, agreeing review, and limited coverage stays advisory"; spec/slopbot/marketplace.md, "A gate-only repository uses bounded submission fee settings and requires an active plan, active installation and no pool registration"
 import { first, sql, D1 } from "@repo/platform/d1"
 import { GitHub } from "@repo/platform/github"
 import { holdSeconds } from "../../gen/slopbot__maintainerHold.effect.vibe"
@@ -233,9 +233,9 @@ effect function edited(target: CommentTarget, commentId: number, body: string) {
   return true
 }
 
-export effect function upsertComment(target: CommentTarget, composed: Composed, claim: ReviewClaim, scope: WriteScope) {
+effect function upsertWithGuard<E, R>(target: CommentTarget, composed: Composed, guard: () => void!E!R) {
   if (!publishableEcho(echoedOf(composed))) throw new CommentRefused({ itemNodeId: target.itemNodeId, lookup: "RawEcho" })
-  try guarded(target, claim, scope)
+  try guard()
   let kept: number | undefined = try keptComment(target.itemNodeId)
   for (let attempt = 0; attempt < 2; attempt++) {
     if (kept === undefined) {
@@ -243,15 +243,26 @@ export effect function upsertComment(target: CommentTarget, composed: Composed, 
       if (kept === undefined) break
       try keepComment(target, kept)
     }
-    try guarded(target, claim, scope)
+    try guard()
     if (try edited(target, kept, composed.body)) return kept
     kept = undefined
     if (attempt === 1) throw new CommentChanged({ itemNodeId: target.itemNodeId })
   }
-  try guarded(target, claim, scope)
+  try guard()
   const created = try (try GitHub).send("POST", `/repositories/${target.ref.repositoryId}/issues/${target.number}/comments`, { body: composed.body }, CommentWritten)
   const id = created.value?.id ?? 0
   if (created.status !== 201 || !Number.isSafeInteger(id) || id <= 0) throw new CommentUnconfirmed({ itemNodeId: target.itemNodeId, status: created.status })
   try keepComment(target, id)
   return id
+}
+
+export effect function upsertComment(target: CommentTarget, composed: Composed, claim: ReviewClaim, scope: WriteScope) {
+  return try upsertWithGuard(target, composed, () => guarded(target, claim, scope))
+}
+
+export effect function upsertGateOnlyComment<E, R>(target: CommentTarget, composed: Composed, claim: ReviewClaim, requireGateOnly: () => void!E!R) {
+  return try upsertWithGuard(target, composed, () => effect {
+    try assertReviewClaim(claim)
+    try requireGateOnly()
+  })
 }
