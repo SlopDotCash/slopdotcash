@@ -244,6 +244,7 @@ export function HowItWorksPage() {
             </Answer>
             <Answer question="When are payouts sent?">
               <Milestones label="Monthly payout timeline" milestones={payoutTimeline} />
+              <p>Each project sends its own payments from its vault; slop.cash holds no payment key. A month that is not funded or not sent by its pay day stays owed until it is, and nothing is forfeited.</p>
             </Answer>
             <Answer question="Can maintainers be paid?">
               <p>
