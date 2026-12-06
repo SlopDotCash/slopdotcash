@@ -27,6 +27,20 @@ export const closureConsentChangesOnlyByTheOwnersExplicitChoice = vectors<readon
   },
 );
 
+export const closureScopeDefaultsToSlopOnlyAndResetsWhenClosureTurnsOff = vectors<readonly [Partial<Record<UpdateField, string>>, Record<string, unknown>], readonly [unknown, string | undefined]>(
+  [
+    [[{}, manifest], [undefined, undefined]],
+    [[{ closureScope: "all_prs" }, manifest], ["all_prs", "All pull requests"]],
+    [[{ automaticClosure: "false", closureScope: "all_prs" }, { ...manifest, slopbot: { automaticClosure: true, closureScope: "all_prs" } }], [undefined, "slop.cash PRs only"]],
+  ],
+  ([fields, base]) => {
+    const review = edited(fields, base);
+    const slopbot = review?.next.slopbot as { closureScope?: unknown } | undefined;
+    const row = review?.rows.find((entry) => entry.field === "closureScope");
+    return [slopbot?.closureScope, row?.proposed] as const;
+  },
+);
+
 export const evaluationRunsShowOnlyTheSavedYesAndChangeByTheOwnersChoice = vectors<readonly [Partial<Record<UpdateField, string>>, boolean | undefined], readonly [string, unknown]>(
   [
     [[{ headline: "A faster engine for building open things." }, undefined], ["false", "absent"]],

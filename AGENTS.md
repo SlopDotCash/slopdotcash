@@ -74,6 +74,26 @@ Factory Droid a hook also guards what the tools own, new Markdown, deleted
 tests and recorded traces, unless the clone ran
 `vibestack worktrees hook uninstall`. Their messages say what to do.
 
+## Pull request spec alignment
+
+- Every pull request must align with its owning specification under `spec/`
+  ([spec/index.md](spec/index.md) and its linked domain specs). Any behavioral
+  change must match or update the owning spec stories, rules, prose and Quint
+  model together, and cite the owning spec heading(s) in the pull request and
+  its tests.
+- Pure domain logic belongs in `spec/` as `pure def`. Hand-written `src/` is
+  limited to effects (`.vibe`), UI (`.tsx`), and proved `//@` helpers that
+  Quint cannot express.
+- Pull requests must never hand-edit tool-owned files (`gen/`, `.spec-cache/`,
+  `.studio/`, `spec/lock.json`, `lemmascript.json`), weaken, delete or rename
+  formal rules (`always`, `step`, `sometimes`, `leadsTo`, `law`) or tests, or
+  add stray Markdown documents outside `spec/`, `docs/`, `skills/` or
+  `prototype/`.
+- Every pull request must pass `pnpm cli pr-gate` (no uncited tests,
+  generated-only tests, dangling citations, drivers importing `gen/` at
+  runtime, or unformalized stories/rules). Pull requests that contradict the
+  owning spec or violate these rules are out of scope.
+
 ## The stack
 
 The default scaffold uses Node 26 and pnpm, the spec and the code `gen/`
@@ -86,8 +106,9 @@ detects other package managers, task runners, deploy tools, and older Tailwind
 or Alchemy, and fails on them unless a `typescript` or `specs-only` project
 brings its own.
 
-An owner that declares a different language or runtime in `vibestack.json`
-uses that target's toolchain. TypeScript owners use the generated Effect
+An owner that declares a different language or runtime in an optional
+`vibestack.json` (absent in this repository, which uses the default root
+configuration) uses that target's toolchain. TypeScript owners use the generated Effect
 adapter or plain store. Rust owners use Cargo, single-pass strict Clippy (with
 `cargo fmt --check`), and nextest or Cargo tests. Python owners use uv,
 Pyright (`basedpyright`/`ty`/`mypy`), Ruff lint/format, and pytest. Solidity
@@ -151,7 +172,7 @@ Skills load when their work comes up: `prove` for a `proof` stage `✗`,
 for parallel work, and [`benchmark-checklist`](.agents/skills/benchmark-checklist/SKILL.md)
 before measuring performance. The commands and Studio are in vibestack's
 [README.md](vibestack/README.md#commands); the tools, tests and CI in
-[CONTRIBUTING.md](CONTRIBUTING.md). Polyglot projects can configure Studio's
-`dev`, `build`, and `check` commands under `vibestack.json#studio`.
+[CONTRIBUTING.md](CONTRIBUTING.md). Polyglot projects can configure Studio's `dev`, `build`, and `check` commands
+in an optional `vibestack.json` under `studio`.
 `vibestack device --capacitor|--tauri|--uniffi` runs device tooling locally
 ([README.md, Commands](vibestack/README.md#commands)).

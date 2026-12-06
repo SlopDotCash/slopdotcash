@@ -1,5 +1,5 @@
-// spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/backend/closureConsent.md, "A saved edit records an explicit No only after an explicit Yes"; spec/backend/projects.md, "Automatic-closure consent changes only by an owner revision or an administrator exception"
-import { type FundingChoice, type SavedConsent, newProjectConsent, savedEdit } from "../../gen/backend__closureConsent.effect.vibe"
+// spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/backend/closureConsent.md, "Automatic closure covers slop.cash pull requests by default unless the maintainer opts into closing all pull requests"; spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/backend/closureConsent.md, "A saved edit records an explicit No only after an explicit Yes"; spec/backend/projects.md, "Automatic-closure consent changes only by an owner revision or an administrator exception"
+import { type ClosureScope, type FundingChoice, type SavedConsent, newProjectClosureScope, newProjectConsent, savedClosureScope, savedEdit } from "../../gen/backend__closureConsent.effect.vibe"
 import { newProjectEvaluationRuns } from "../../gen/backend__evaluationOptIn.effect.vibe"
 
 type Json = { readonly [key: string]: unknown }
@@ -11,6 +11,10 @@ function objectOf(value: unknown): Json | undefined {
 export function savedConsentOf(manifest: Json): SavedConsent {
   const saved = objectOf(manifest.slopbot)?.automaticClosure
   return saved === true ? "Enabled" : saved === false ? "Disabled" : "Absent"
+}
+
+export function savedClosureScopeOf(manifest: Json): ClosureScope {
+  return objectOf(manifest.slopbot)?.closureScope === "all_prs" ? "AllPullRequests" : "SlopOnly"
 }
 
 export function fundingChoiceOf(manifest: Json): FundingChoice {
@@ -33,18 +37,31 @@ export function withConsent(manifest: Json, saved: SavedConsent): Json {
   return withSaved(manifest, "automaticClosure", saved)
 }
 
+export function withClosureScope(manifest: Json, scope: ClosureScope): Json {
+  const slopbot = objectOf(manifest.slopbot) ?? {}
+  const others = Object.fromEntries(Object.entries(slopbot).filter(([key]) => key !== "closureScope"))
+  const { slopbot: _dropped, ...rest } = manifest
+  if (scope === "SlopOnly") return Object.keys(others).length === 0 ? rest : { ...rest, slopbot: others }
+  return { ...rest, slopbot: { ...others, closureScope: "all_prs" } }
+}
+
 export function newProjectManifest(manifest: Json): Json {
-  return withSaved(withConsent(manifest, newProjectConsent(fundingChoiceOf(manifest), checkedIn(manifest))), "evaluationRuns", newProjectEvaluationRuns)
+  const funding = fundingChoiceOf(manifest)
+  const checked = checkedIn(manifest)
+  const scope = newProjectClosureScope(funding, checked, savedClosureScopeOf(manifest))
+  return withSaved(withClosureScope(withConsent(manifest, newProjectConsent(funding, checked)), scope), "evaluationRuns", newProjectEvaluationRuns)
 }
 
 export interface ConsentChange {
   readonly checked: boolean
   readonly saved: SavedConsent
+  readonly scope: ClosureScope
   readonly manifest: Json
 }
 
 export function editedConsent(previous: Json, submitted: Json): ConsentChange {
   const checked = checkedIn(submitted)
   const saved = savedEdit(savedConsentOf(previous), checked)
-  return { checked, saved, manifest: withConsent(submitted, saved) }
+  const scope = savedClosureScope(saved, savedClosureScopeOf(submitted))
+  return { checked, saved, scope, manifest: withClosureScope(withConsent(submitted, saved), scope) }
 }

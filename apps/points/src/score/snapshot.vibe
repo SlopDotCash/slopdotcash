@@ -87,6 +87,7 @@ export function leadersOf(ledger: ReadonlyArray<LedgerEvent>, penaltyThirds: Rea
 
 function githubWork(event: ScoreEvent) {
   if (event.source.kind === "external") return undefined
+  if (event.source.kind === "commit") return `${event.repository}\u0000commit\u0000${event.source.id}`
   return `${event.repository}\u0000${event.source.number}\u0000${(URL.parse(event.source.url)?.hash ?? "").toLowerCase()}`
 }
 
@@ -223,10 +224,22 @@ effect function scoreWith(facts: ScoringFacts, reviewCutoff: number) {
   if (windowFrom >= windowTo) throw new FactsRefused({ reason: "the window must start before it ends", sourceId: "window" })
   const { merged, closed } = try admitted(facts, windowFrom, windowTo)
   const valueActors: ReadonlyArray<Actor> = [...(facts.valueActors?.values() ?? [])]
-  const actors = actorIndex([...actorsOf([...merged, ...closed, ...facts.contexts]), ...valueActors])
+  const directActors: ReadonlyArray<Actor> = (facts.directCommits ?? []).flatMap((unit) => unit.actors ?? [])
+  const actors = actorIndex([...actorsOf([...merged, ...closed, ...facts.contexts]), ...valueActors, ...directActors])
   const bans = new Map<string, number>()
   for (const [actor, at] of facts.bans) bans.set(actor, try millisAt(at, actor))
-  const merges = try mergedCredit({ pulls: merged, closed, contexts: facts.contexts, decisions: facts.joint, ...(facts.valueActors === undefined ? {} : { valueActors: facts.valueActors }), attributionHolds: facts.attributionHolds, windowFrom, windowTo, implementation: implementationHistory(facts) }, actors)
+  const merges = try mergedCredit({
+    pulls: merged,
+    closed,
+    contexts: facts.contexts,
+    decisions: facts.joint,
+    ...(facts.directCommits === undefined ? {} : { directCommits: facts.directCommits }),
+    ...(facts.valueActors === undefined ? {} : { valueActors: facts.valueActors }),
+    attributionHolds: facts.attributionHolds,
+    windowFrom,
+    windowTo,
+    implementation: implementationHistory(facts),
+  }, actors)
   const ledger = ledgerOf(bans, facts.projects)
   const creditedIds = new Set<string>()
   const implementationAllocations = new Map(merges.implementationAllocations)

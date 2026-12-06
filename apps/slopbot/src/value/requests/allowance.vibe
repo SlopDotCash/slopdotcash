@@ -1,6 +1,6 @@
 // spec/slopbot/valueRequests.md, "A run claims for an installation only within its remaining GitHub allowance"
-import { isoAt, nowSeconds } from "@repo/platform/clock"
-import { D1, rows, sql } from "@repo/platform/d1"
+import { isoAt, millisOf, nowSeconds } from "@repo/platform/clock"
+import { D1, first, rows, sql } from "@repo/platform/d1"
 import { GitHub, RateLimited } from "@repo/platform/github"
 import { GitHubApp } from "@repo/platform/github/app"
 import { claimsAllowed, pauseUntil } from "../../../gen/slopbot__valueRequests.effect.vibe"
@@ -9,6 +9,7 @@ schema Resource { limit: number; remaining: number; reset: number }
 schema Resources { core: Resource; graphql: Resource }
 schema RateLimit { resources: Resources }
 schema PausedRow { installation_id: number }
+schema PausedUntilRow { paused_until: string | null }
 
 const sampleDays = 14
 const unhintedPauseSeconds = 600
@@ -21,6 +22,16 @@ export effect function pausedInstallations() {
   const now = try isoAt((try nowSeconds()) * 1000)
   const paused = try rows(PausedRow, sql`SELECT installation_id FROM slopbot_installation_allowance WHERE paused_until > ${now} ORDER BY installation_id`)
   return paused.map((row) => row.installation_id)
+}
+
+export effect function pausedRemainingSeconds(installationId: number) {
+  const now = try nowSeconds()
+  const nowIso = try isoAt(now * 1000)
+  const row = try first(PausedUntilRow, sql`SELECT paused_until FROM slopbot_installation_allowance WHERE installation_id = ${installationId} AND paused_until > ${nowIso}`)
+  if (row === undefined || row.paused_until === null) return 0
+  const untilMs = millisOf(row.paused_until)
+  if (!Number.isFinite(untilMs)) return 0
+  return Math.max(0, Math.ceil(untilMs / 1000) - now)
 }
 
 export effect function pauseInstallation(installationId: number, resetAt: number) {
@@ -71,9 +82,12 @@ export effect function observeAllowance(installationId: number) {
 }
 
 export effect function allowancesOf(installationIds: ReadonlyArray<number>) {
-  const allowed = new Map<number, number>()
-  for (const installationId of installationIds) {
+  const observed = try Effect.forEach(installationIds, (installationId) => effect {
     const claims = observeAllowance(installationId) catch effect () => undefined
+    return [installationId, claims] as const
+  }, { concurrency: 4 })
+  const allowed = new Map<number, number>()
+  for (const [installationId, claims] of observed) {
     if (claims !== undefined) allowed.set(installationId, claims)
   }
   return allowed

@@ -4,7 +4,7 @@ import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 import { isChain } from "@repo/settlement/kernels/networks";
 import { Result, Schema } from "effect";
 import { reportDepositOn } from "@repo/security/client";
-import { checkedOnLoad, consents, type SavedConsent, savedEdit } from "../../../../gen/backend__closureConsent.ts";
+import { checkedOnLoad, consents, type SavedConsent, savedClosureScope, savedEdit } from "../../../../gen/backend__closureConsent.ts";
 import { maxCap, minCap } from "../../../../gen/backend__intakeCap.ts";
 import { wantedLabelName } from "../../../../gen/backend__mergeActivity.ts";
 import { ownerPledgeChange } from "../../../../gen/backend__projects.ts";
@@ -23,11 +23,11 @@ import { initialReadyDraft, nextReadyLabel, type ReadyField, readyErrors, readyF
 
 export type Json = Readonly<Record<string, unknown>>;
 
-export type UpdateField = "image" | "automaticClosure" | "evaluationRuns" | ReadyField | "submissionFee" | "submissionFeeAmount" | "standingDeposits" | "wantedIssues" | "seasons" | "reportDeposit" | "intakeCap" | "catchingUp" | "headline" | "goal" | "website" | "x" | "criteria" | SkillRuleField | "fundingMode" | "network" | "assetKind" | "tokenAddress" | "tokenSymbol" | "monthlyAmount" | "honorSystem" | "maintainerShare" | "founderPledge" | "repositories";
+export type UpdateField = "image" | "automaticClosure" | "closureScope" | "evaluationRuns" | ReadyField | "submissionFee" | "submissionFeeAmount" | "standingDeposits" | "wantedIssues" | "seasons" | "reportDeposit" | "intakeCap" | "catchingUp" | "headline" | "goal" | "website" | "x" | "criteria" | SkillRuleField | "fundingMode" | "network" | "assetKind" | "tokenAddress" | "tokenSymbol" | "monthlyAmount" | "honorSystem" | "maintainerShare" | "founderPledge" | "repositories";
 
 export type UpdateDraft = Readonly<Record<UpdateField, string>>;
 
-export const updateFields: ReadonlyArray<UpdateField> = ["image", "automaticClosure", "evaluationRuns", ...readyFields, "submissionFee", "submissionFeeAmount", "standingDeposits", "wantedIssues", "seasons", "reportDeposit", "intakeCap", "catchingUp", "headline", "goal", "website", "x", "criteria", ...skillRuleFields, "fundingMode", "network", "assetKind", "tokenAddress", "tokenSymbol", "monthlyAmount", "honorSystem", "maintainerShare", "founderPledge", "repositories"];
+export const updateFields: ReadonlyArray<UpdateField> = ["image", "automaticClosure", "closureScope", "evaluationRuns", ...readyFields, "submissionFee", "submissionFeeAmount", "standingDeposits", "wantedIssues", "seasons", "reportDeposit", "intakeCap", "catchingUp", "headline", "goal", "website", "x", "criteria", ...skillRuleFields, "fundingMode", "network", "assetKind", "tokenAddress", "tokenSymbol", "monthlyAmount", "honorSystem", "maintainerShare", "founderPledge", "repositories"];
 
 export interface Edit {
   readonly fields: Partial<UpdateDraft> | null;
@@ -40,7 +40,7 @@ export interface Managed {
   readonly manifest: ManagedManifest;
 }
 
-export type ChangeField = "vault" | "slopbot" | "evaluationRuns" | "readyLabel" | "intakeCap" | "catchUp" | "submissionFee" | "standingDeposits" | "wantedIssues" | "seasons" | "reportDeposit" | "image" | "integrationBranch" | "repositories" | "headline" | "description" | "website" | "x" | "approvedScope" | SkillRuleField | "monthly" | "honorSystem" | "maintainerShare" | "founderPledge";
+export type ChangeField = "vault" | "slopbot" | "closureScope" | "evaluationRuns" | "readyLabel" | "intakeCap" | "catchUp" | "submissionFee" | "standingDeposits" | "wantedIssues" | "seasons" | "reportDeposit" | "image" | "integrationBranch" | "repositories" | "headline" | "description" | "website" | "x" | "approvedScope" | SkillRuleField | "monthly" | "honorSystem" | "maintainerShare" | "founderPledge";
 
 export interface ExternalPrizeEdit {
   readonly name: string;
@@ -162,7 +162,8 @@ export function editPayload(edit: Edit): string | null {
 /** @throws {never} */
 export function withField(edit: Edit, field: UpdateField, value: string, revision: number): Edit {
   const promise = field === "fundingMode" && value !== "monthly" ? { honorSystem: "false" } : {};
-  return { fields: { ...(edit.fields ?? {}), [field]: value, ...promise }, baseRevision: edit.fields === null ? revision : edit.baseRevision };
+  const scope = field === "automaticClosure" && value !== "true" ? { closureScope: "slop_only" } : {};
+  return { fields: { ...(edit.fields ?? {}), [field]: value, ...promise, ...scope }, baseRevision: edit.fields === null ? revision : edit.baseRevision };
 }
 
 /** @throws {never} */
@@ -386,6 +387,7 @@ export function initialDraft(manifest: ManagedManifest, now: Date = new Date()):
     ...rules,
     image: manifest.image ?? "",
     automaticClosure: String(checkedOnLoad(priorConsent(manifest.slopbot))),
+    closureScope: manifest.slopbot?.automaticClosure === true && manifest.slopbot?.closureScope === "all_prs" ? "all_prs" : "slop_only",
     evaluationRuns: String(checkedOnLoad(priorEvaluation(manifest.slopbot))),
     ...initialReadyDraft(savedReadySettings(manifest)),
     submissionFee: String(fee?.enabled === true),
@@ -578,6 +580,7 @@ function fundingFields({ managed: { raw, manifest }, value, funding: { choice, a
 
 function slopbotOf(raw: Json, manifest: ManagedManifest, value: UpdateDraft, entries: Entries, now: Date): Json {
   const saved = savedEdit(priorConsent(raw.slopbot), value.automaticClosure === "true");
+  const scope = savedClosureScope(saved, value.closureScope === "all_prs" ? "AllPullRequests" : "SlopOnly");
   const evaluation = savedEdit(priorEvaluation(raw.slopbot), value.evaluationRuns === "true");
   const readyLabel = nextReadyLabel(value, savedReadySettings(manifest));
   const runningCatchUp = catchUpEnd(manifest, now);
@@ -590,6 +593,7 @@ function slopbotOf(raw: Json, manifest: ManagedManifest, value: UpdateDraft, ent
   const rawSlopbot = recordOf(raw.slopbot);
   const slopbot = {
     ...(saved === "Absent" ? {} : { automaticClosure: consents(saved) }),
+    ...(scope === "AllPullRequests" ? { closureScope: "all_prs" } : {}),
     ...(evaluation === "Absent" ? {} : { evaluationRuns: consents(evaluation) }),
     ...(readyLabel ? { readyLabel } : {}),
     ...(entries.cap > 0 ? { intakeCap: entries.cap } : {}),
@@ -632,6 +636,7 @@ const settingFields: Readonly<Partial<Record<ChangeField, SettingField>>> = {
   monthly: "MonthlyField",
   maintainerShare: "MaintainerShareField",
   slopbot: "SlopbotField",
+  closureScope: "SlopbotField",
   evaluationRuns: "SlopbotField",
   readyLabel: "SlopbotField",
   intakeCap: "SlopbotField",
@@ -688,6 +693,7 @@ function rowsOf({ managed: { raw, manifest }, funding: { choice, amount }, bount
   const enabled = (vault: unknown) => (vault ? "Enabled" : "Not enabled");
   const promised = (reward: unknown) => (recordOf(reward).honorSystem === true ? "On" : "Off");
   const allowed = (slopbot: unknown) => (recordOf(slopbot).automaticClosure === true ? "Allowed" : "Not allowed");
+  const scopeSummary = (slopbot: unknown) => (recordOf(slopbot).automaticClosure === true && recordOf(slopbot).closureScope === "all_prs" ? "All pull requests" : "slop.cash PRs only");
   const evaluated = (slopbot: unknown) => (recordOf(slopbot).evaluationRuns === true ? "Accepted" : "Not accepted");
   const wanted = (slopbot: unknown) => (recordOf(slopbot).wantedIssues === true ? `On: ${wantedLabelName}` : "Off");
   const seasons = (slopbot: unknown) => (recordOf(slopbot).seasons === true ? "Taking part" : "Not taking part");
@@ -728,6 +734,7 @@ function rowsOf({ managed: { raw, manifest }, funding: { choice, amount }, bount
   const rows: ReadonlyArray<ChangeRow> = [
     { field: "vault", label: "Vault setup", current: enabled(raw.escrow), proposed: enabled(next.escrow) },
     { field: "slopbot", label: "Auto-close", current: allowed(raw.slopbot), proposed: allowed(next.slopbot) },
+    { field: "closureScope", label: "Auto-close scope", current: scopeSummary(raw.slopbot), proposed: scopeSummary(next.slopbot) },
     { field: "evaluationRuns", label: "Evaluation runs", current: evaluated(raw.slopbot), proposed: evaluated(next.slopbot) },
     { field: "readyLabel", label: "Slopbot ready label", current: readySummary(raw), proposed: readySummary(next) },
     { field: "intakeCap", label: "Pause new contributors", current: capSummary(raw.slopbot), proposed: capSummary(next.slopbot) },

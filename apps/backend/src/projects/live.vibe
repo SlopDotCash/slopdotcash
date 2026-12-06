@@ -1,7 +1,7 @@
 // spec/backend/projectRegistry.md, "A restriction binds every claim of its project and closes any project sharing them"; spec/operations/notifications.md, "Each notice kind names the role its recipient must still hold when the attempt is prepared"; spec/backend/projects.md, "A project is one row of immutable revisions and separate application records"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID"; spec/operations/payoutAudience.md, "A payout exception reaches a user steward, or the lister of an Organization steward when one is recorded"; spec/backend/projects.md, "A finalized owner vault registration appends one revision for the current maintainer"; spec/slopbot/reportingReadiness.md, "A paused project without the App installed is a recorded state, never a refresh failure"
 import { D1, type Statement, first, list, rows, sql } from "@repo/platform/d1"
 import { Roles } from "@repo/platform/roles"
-import { type Json, type Network, ProjectAudience, type ProjectListing, type ProjectView, type RegistryManifest, RegistryManifests, type RegistryPin, Registry, Restrictions, type VaultRegistered, type VaultRegistration, VaultRegistrationRefused } from "@repo/ports/backend"
+import { type Json, type Network, ProjectAudience, type ProjectContribution, type ProjectListing, type ProjectView, type RegistryManifest, RegistryManifests, type RegistryPin, Registry, Restrictions, type VaultRegistered, type VaultRegistration, VaultRegistrationRefused } from "@repo/ports/backend"
 import { Notices } from "@repo/ports/operations"
 import { EnforcementRows } from "@repo/ports/security"
 import { SlopbotAccess, currentPath } from "../authority/live.vibe"
@@ -57,6 +57,27 @@ function listingOf(facts: ListingFacts | undefined): ProjectListing {
   return { fromApplication: facts.from_application === 1, ...applicant, ...firstActor }
 }
 
+function contributionOf(manifest: Manifest): ProjectContribution | undefined {
+  const source = manifest.contribution
+  if (source === undefined) return undefined
+  const fields: Array<readonly [keyof ProjectContribution, string]> = []
+  const keys: ReadonlyArray<keyof ProjectContribution> = [
+    "approvedScope",
+    "contributionGuide",
+    "supportedTasks",
+    "requiredTests",
+    "reviewExpectations",
+    "securityContact",
+    "closurePolicy",
+    "maintainerNotes",
+  ]
+  for (const key of keys) {
+    const text = source[key]?.trim()
+    if (text !== undefined && text.length > 0) fields.push([key, text])
+  }
+  return fields.length === 0 ? undefined : Object.fromEntries(fields) as ProjectContribution
+}
+
 effect function projectView(projectId: string) {
   const row = try first(ProjectRow, sql`SELECT id, status, revision, manifest, manifest_sha256, created_at, updated_at, source_application_id, referrer_github_id, referrer_github_login FROM projects WHERE id = ${projectId}`)
   if (row === undefined) return undefined
@@ -66,6 +87,7 @@ effect function projectView(projectId: string) {
   const listing = tierOf(manifest.listingTier)
   const retirement = retirementOf(revisions)
   const facts = try first(ListingFacts, sql`SELECT json_extract(p.manifest, '$.steward.github.type') AS steward_type, p.source_application_id IS NOT NULL AS from_application, a.applicant_github_id, r.actor_github_id AS first_actor_github_id, CASE WHEN json_type(p.manifest, '$.securityBounty.intake.repository') = 'text' THEN json_extract(p.manifest, '$.securityBounty.intake.repository') END AS intake_repository FROM projects p LEFT JOIN project_applications a ON a.id = p.source_application_id LEFT JOIN project_revisions r ON r.project_id = p.id AND r.revision = 1 WHERE p.id = ${projectId}`)
+  const contribution = contributionOf(manifest)
   return {
     projectId,
     revision: row.revision,
@@ -81,6 +103,8 @@ effect function projectView(projectId: string) {
     network: networkOf(manifest),
     asset: assetAddressOf(manifest),
     closureConsent: manifest.slopbot?.automaticClosure === true,
+    closureScope: manifest.slopbot?.automaticClosure === true && manifest.slopbot?.closureScope === "all_prs" ? "all_prs" : "slop_only",
+    ...(contribution === undefined ? {} : { contribution }),
     ...facts === undefined || facts.intake_repository === null ? {} : { securityIntakeRepository: facts.intake_repository },
   } satisfies ProjectView
 }

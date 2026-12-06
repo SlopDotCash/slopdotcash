@@ -2,7 +2,7 @@
 import { millisOf } from "@repo/platform/clock"
 import type { PointsJournal } from "../../kernels/records/records.schema.ts"
 import { recoverPublished } from "../../recovery/published.vibe"
-import type { AcceptanceMarkers, AcceptedTextAttribution, ImplementationHistory } from "../../score/facts.vibe"
+import { type AcceptanceMarkers, type AcceptedTextAttribution, type ImplementationHistory, traceDoublingFromMs } from "../../score/facts.vibe"
 import { type AcceptedImplementationPredecessor, previousPositiveImplementationSources } from "../../score/history.vibe"
 import type { MergedRepository } from "../merged/collection.vibe"
 import type { MergedOutcome } from "../merged/wire.vibe"
@@ -223,7 +223,8 @@ export effect function implementationFacts(input: ImplementationInput) {
       for concurrent(4) (const outcome of repository.outcomes) {
         if ((outcome.commits?.length ?? 0) < 2) continue
         const source = acceptances.get(outcome.id)?.lineSource
-        const proof = source === undefined ? undefined : (try readLines(name, source))
+        const datedSource = source === undefined ? undefined : { ...source, filterNoise: millisOf(outcome.mergedAt) >= traceDoublingFromMs }
+        const proof = datedSource === undefined ? undefined : (try readLines(name, datedSource))
         if (source === undefined || proof === undefined || proof.head !== source.headSha ||
           proof.digest === emptyChangeDigest || !/^[0-9a-f]{64}$/u.test(proof.digest) ||
           proof.byCommit.size !== source.submittedOids.length || source.submittedOids.some((oid) => !proof.byCommit.has(oid))) {

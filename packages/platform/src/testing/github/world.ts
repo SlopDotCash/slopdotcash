@@ -1,5 +1,6 @@
 // spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"
 import { type KeyObject, createHash, createPrivateKey, createPublicKey, generateKeyPairSync } from "node:crypto";
+import { changedFilesFromTrees } from "./diff.ts";
 
 export type Permission = "admin" | "maintain" | "write" | "triage" | "read";
 export type Access = "read" | "write" | "admin";
@@ -30,6 +31,7 @@ export interface Commit {
   readonly date: string;
   readonly parents: ReadonlyArray<string>;
   readonly files: ReadonlyMap<string, Uint8Array>;
+  readonly symlinks: ReadonlyMap<string, string>;
 }
 
 export interface Label { readonly id: number; readonly nodeId: string; readonly name: string; readonly color: string; readonly description: string | null }
@@ -97,18 +99,22 @@ export interface Issue extends ItemFields { readonly kind: "issue" }
 
 export interface Pull extends ItemFields {
   readonly kind: "pull";
-  readonly draft: boolean;
+  draft: boolean;
   mergedAt: string | null;
   mergeCommit: string | null;
   mergedBy: Account | null;
-  readonly headRef: string;
-  readonly headSha: string;
-  readonly baseRef: string;
-  readonly baseSha: string;
-  readonly files: ReadonlyArray<ChangedFile>;
-  readonly additions: number;
-  readonly deletions: number;
-  readonly commits: ReadonlyArray<string>;
+  headRef: string;
+  headSha: string;
+  headRepo?: Repository | null;
+  headOwner?: Account;
+  baseRef: string;
+  baseSha: string;
+  files: ReadonlyArray<ChangedFile>;
+  additions: number;
+  deletions: number;
+  commits: ReadonlyArray<string>;
+  mergeable: boolean | null;
+  mergeableState?: string | null;
   readonly reviews: Review[];
   readonly reviewComments: Comment[];
   readonly requestedReviewers: ReadonlyArray<Account>;
@@ -160,6 +166,29 @@ export interface WorkflowRun {
   readonly createdAt: string;
 }
 
+export interface CheckRun {
+  readonly id: number;
+  readonly nodeId: string;
+  readonly name: string;
+  readonly headSha: string;
+  readonly status: string;
+  readonly conclusion: string | null;
+  readonly startedAt: string;
+  readonly completedAt: string | null;
+  readonly detailsUrl: string | null;
+}
+
+export interface CommitStatus {
+  readonly id: number;
+  readonly nodeId: string;
+  readonly sha: string;
+  readonly state: "error" | "failure" | "pending" | "success";
+  readonly context: string;
+  readonly description: string | null;
+  readonly targetUrl: string | null;
+  readonly createdAt: string;
+}
+
 export interface Repository {
   readonly id: number;
   readonly nodeId: string;
@@ -182,6 +211,8 @@ export interface Repository {
   readonly advisories: Advisory[];
   readonly deployments: Deployment[];
   readonly runs: Map<number, WorkflowRun>;
+  readonly checkRuns: CheckRun[];
+  readonly commitStatuses: CommitStatus[];
 }
 
 export interface App {
@@ -221,17 +252,23 @@ export function blobSha(content: Uint8Array): string {
   return createHash("sha1").update(`blob ${content.length}\0`).update(content).digest("hex");
 }
 
-function treeSha(files: ReadonlyMap<string, Uint8Array>, prefix = ""): string {
+/** @throws {never} */
+export function treeSha(files: ReadonlyMap<string, Uint8Array>, symlinks: ReadonlyMap<string, string> = new Map(), prefix = ""): string {
   const entries = new Map<string, { mode: string; sha: string }>();
-  for (const path of files.keys()) {
+  const allPaths = new Set<string>([...files.keys(), ...symlinks.keys()]);
+  for (const path of allPaths) {
     if (!path.startsWith(prefix)) continue;
     const rest = path.slice(prefix.length);
     const slash = rest.indexOf("/");
     const name = slash === -1 ? rest : rest.slice(0, slash);
     if (entries.has(name)) continue;
-    entries.set(name, slash === -1
-      ? { mode: "100644", sha: blobSha(files.get(path) ?? new Uint8Array()) }
-      : { mode: "40000", sha: treeSha(files, `${prefix}${name}/`) });
+    if (slash !== -1) {
+      entries.set(name, { mode: "40000", sha: treeSha(files, symlinks, `${prefix}${name}/`) });
+    } else if (symlinks.has(path)) {
+      entries.set(name, { mode: "120000", sha: blobSha(encoder.encode(symlinks.get(path) ?? "")) });
+    } else {
+      entries.set(name, { mode: "100644", sha: blobSha(files.get(path) ?? new Uint8Array()) });
+    }
   }
   const sorted = [...entries].sort(([a, x], [b, y]) => {
     const left = x.mode === "40000" ? `${a}/` : a, right = y.mode === "40000" ? `${b}/` : b;
@@ -243,7 +280,72 @@ function treeSha(files: ReadonlyMap<string, Uint8Array>, prefix = ""): string {
 
 /** @throws {never} */
 export function treeOf(commit: Commit, prefix = ""): string {
-  return treeSha(commit.files, prefix);
+  return treeSha(commit.files, commit.symlinks, prefix);
+}
+
+function ancestorDistances(lookup: (sha: string) => Commit | undefined, start: string): Map<string, number> {
+  const distances = new Map<string, number>();
+  const queue: Array<readonly [string, number]> = [[start, 0]];
+  while (queue.length > 0) {
+    const next = queue.shift();
+    if (next === undefined) break;
+    const [sha, depth] = next;
+    if (distances.has(sha)) continue;
+    distances.set(sha, depth);
+    const commit = lookup(sha);
+    if (commit === undefined) continue;
+    for (const parent of commit.parents) {
+      if (!distances.has(parent)) queue.push([parent, depth + 1]);
+    }
+  }
+  return distances;
+}
+
+/** @throws {never} */
+export function findMergeBase(
+  lookup: ReadonlyMap<string, Commit> | ((sha: string) => Commit | undefined),
+  shaA: string,
+  shaB: string,
+): Commit | undefined {
+  const get = typeof lookup === "function" ? lookup : (sha: string) => lookup.get(sha);
+  if (get(shaA) === undefined || get(shaB) === undefined) return undefined;
+  const distA = ancestorDistances(get, shaA);
+  const distB = ancestorDistances(get, shaB);
+  let bestSha: string | undefined;
+  let bestScore = Number.POSITIVE_INFINITY;
+  for (const [sha, dA] of distA) {
+    const dB = distB.get(sha);
+    if (dB === undefined) continue;
+    const score = dA + dB;
+    if (score < bestScore) {
+      bestScore = score;
+      bestSha = sha;
+    }
+  }
+  return bestSha === undefined ? undefined : get(bestSha);
+}
+
+function commitTreeBytes(commit: Commit): ReadonlyMap<string, Uint8Array> {
+  if (commit.symlinks.size === 0) return commit.files;
+  const combined = new Map<string, Uint8Array>(commit.files);
+  for (const [path, target] of commit.symlinks) {
+    combined.set(path, encoder.encode(target));
+  }
+  return combined;
+}
+
+function derivedPullFiles(
+  repo: Repository,
+  headRepo: Repository | null | undefined,
+  baseSha: string,
+  headSha: string,
+): ReadonlyArray<ChangedFile> | undefined {
+  const lookup = (sha: string) => repo.commits.get(sha) ?? (headRepo ? headRepo.commits.get(sha) : undefined);
+  const baseCommit = lookup(baseSha);
+  const headCommit = lookup(headSha);
+  if (baseCommit === undefined || headCommit === undefined) return undefined;
+  const compareBase = findMergeBase(lookup, baseSha, headSha) ?? baseCommit;
+  return changedFilesFromTrees(commitTreeBytes(compareBase), commitTreeBytes(headCommit));
 }
 
 /** @throws {never} */
@@ -271,6 +373,7 @@ export interface RepoInput {
   readonly createdAt?: string;
   readonly license?: { readonly spdx: string; readonly path?: string; readonly text?: string };
   readonly files?: Readonly<Record<string, string | Uint8Array>>;
+  readonly symlinks?: Readonly<Record<string, string>>;
 }
 export interface CommitInput {
   readonly branch?: string;
@@ -279,6 +382,7 @@ export interface CommitInput {
   readonly author?: string;
   readonly date?: string;
   readonly files?: Readonly<Record<string, string | Uint8Array | null>>;
+  readonly symlinks?: Readonly<Record<string, string | null>>;
 }
 export interface PullInput {
   readonly repo: string;
@@ -301,8 +405,12 @@ export interface PullInput {
   readonly requestedReviewers?: ReadonlyArray<string>;
   readonly headRef?: string;
   readonly headSha?: string;
+  readonly headRepo?: string | null;
+  readonly headOwner?: string;
   readonly baseRef?: string;
   readonly commits?: ReadonlyArray<string>;
+  readonly mergeable?: boolean | null;
+  readonly mergeableState?: string | null;
 }
 export interface IssueInput {
   readonly repo: string;
@@ -358,6 +466,51 @@ export interface WorkflowRunInput {
   readonly status?: string;
   readonly conclusion?: string;
   readonly createdAt?: string;
+}
+
+export interface CheckRunInput {
+  readonly name: string;
+  readonly headSha: string;
+  readonly status?: string;
+  readonly conclusion?: string | null;
+  readonly startedAt?: string;
+  readonly completedAt?: string | null;
+  readonly detailsUrl?: string | null;
+}
+
+export interface CommitStatusInput {
+  readonly sha: string;
+  readonly state: "error" | "failure" | "pending" | "success";
+  readonly context: string;
+  readonly description?: string | null;
+  readonly targetUrl?: string | null;
+  readonly createdAt?: string;
+}
+
+export interface PushCommitInput extends CommitInput {
+  readonly changedFiles?: ReadonlyArray<ChangedFile>;
+  readonly additions?: number;
+  readonly deletions?: number;
+}
+
+export interface ForcePushInput {
+  readonly sha?: string;
+  readonly commit?: CommitInput;
+  readonly commits?: ReadonlyArray<string>;
+  readonly files?: ReadonlyArray<ChangedFile>;
+  readonly additions?: number;
+  readonly deletions?: number;
+  readonly actor?: string;
+  readonly createdAt?: string;
+}
+
+export interface MergePullInput {
+  readonly by?: string;
+  readonly method?: "merge" | "squash" | "rebase";
+  readonly mergeCommit?: string;
+  readonly mergedAt?: string;
+  readonly commitTitle?: string;
+  readonly commitMessage?: string;
 }
 
 export interface AdvisoryInput {
@@ -564,13 +717,22 @@ export class GitHubWorld {
       advisories: [],
       deployments: [],
       runs: new Map(),
+      checkRuns: [],
+      commitStatuses: [],
     };
     if (owner.kind !== "Organization") repo.permissions.set(owner.id, "admin");
     this.#repos.set(repo.id, repo);
     this.#node("Repository", repo.nodeId, repo);
     const files: Record<string, string | Uint8Array> = { ...input.files ?? { "README.md": `# ${input.name}\n` } };
     if (input.license !== undefined) files[input.license.path ?? "LICENSE"] = input.license.text ?? `${input.license.spdx} license\n`;
-    this.addCommit(`${owner.login}/${repo.name}`, { message: "Initial commit", author: owner.kind === "Organization" ? undefined : owner.login, date: createdAt, files, parents: [] });
+    this.addCommit(`${owner.login}/${repo.name}`, {
+      message: "Initial commit",
+      author: owner.kind === "Organization" ? undefined : owner.login,
+      date: createdAt,
+      files,
+      ...(input.symlinks === undefined ? {} : { symlinks: input.symlinks }),
+      parents: [],
+    });
     return repo;
   }
 
@@ -610,25 +772,38 @@ export class GitHubWorld {
     const head = repo.branches.get(branch);
     const parents = input.parents ?? (head === undefined ? [] : [head]);
     for (const parent of parents) if (!repo.commits.has(parent)) throw new Error(`no commit ${parent} in ${fullName}`);
-    const files = new Map(parents[0] === undefined ? [] : repo.commits.get(parents[0])?.files ?? []);
+    const parentCommit = parents[0] === undefined ? undefined : repo.commits.get(parents[0]);
+    const files = new Map(parentCommit?.files ?? []);
+    const symlinks = new Map(parentCommit?.symlinks ?? []);
     for (const [path, content] of Object.entries(input.files ?? {})) {
+      symlinks.delete(path);
       if (content === null) files.delete(path);
       else files.set(path, bytesOf(content));
+    }
+    for (const [path, target] of Object.entries(input.symlinks ?? {})) {
+      files.delete(path);
+      if (target === null) symlinks.delete(path);
+      else symlinks.set(path, target);
     }
     const author = input.author === undefined ? undefined : this.account(input.author);
     const date = this.#at(input.date);
     const message = input.message ?? `Commit ${this.#next()}`;
     const authorName = author?.login ?? "GitHub";
     const authorEmail = author === undefined ? "noreply@github.com" : `${author.id}+${author.login}@users.noreply.github.com`;
-    const tree = treeSha(files);
+    const tree = treeSha(files, symlinks);
     const stamp = `${authorName} <${authorEmail}> ${epochSeconds(date)} +0000`;
     const text = [`tree ${tree}`, ...parents.map((parent) => `parent ${parent}`), `author ${stamp}`, `committer ${stamp}`, "", message].join("\n");
     const sha = createHash("sha1").update(`commit ${Buffer.byteLength(text)}\0${text}`).digest("hex");
-    const commit: Commit = { sha, nodeId: `C_kwDO${sha.slice(0, 16)}`, tree, message, author, authorName, authorEmail, date, parents, files };
+    const commit: Commit = { sha, nodeId: `C_kwDO${sha.slice(0, 16)}`, tree, message, author, authorName, authorEmail, date, parents, files, symlinks };
     repo.commits.set(sha, this.#node("Commit", commit.nodeId, commit));
     repo.branches.set(branch, sha);
     repo.updatedAt = date;
     return sha;
+  }
+
+  /** @throws {Error} */
+  addSymlink(fullName: string, path: string, target: string, options: Omit<CommitInput, "symlinks"> = {}): string {
+    return this.addCommit(fullName, { ...options, symlinks: { [path]: target } });
   }
 
   /** @throws {Error} */
@@ -700,10 +875,18 @@ export class GitHubWorld {
     const repo = this.repo(input.repo);
     const fields = this.#fields(repo, input, "PR");
     const merged = input.mergedAt !== undefined;
-    const files = input.files ?? [];
     const baseRef = input.baseRef ?? repo.defaultBranch;
     const baseSha = repo.branches.get(baseRef) ?? "";
     const headSha = input.headSha ?? createHash("sha1").update(`${repo.id}#${fields.number}:head`).digest("hex");
+    const headRepo = input.headRepo === undefined ? undefined : input.headRepo === null ? null : this.repo(input.headRepo);
+    const headOwner = input.headOwner !== undefined
+      ? this.account(input.headOwner)
+      : headRepo === null
+        ? fields.author
+        : headRepo?.owner;
+    const files: ReadonlyArray<ChangedFile> = input.files !== undefined
+      ? input.files
+      : derivedPullFiles(repo, headRepo, baseSha, headSha) ?? [];
     const pull: Pull = {
       kind: "pull",
       ...fields,
@@ -721,12 +904,16 @@ export class GitHubWorld {
       mergedBy: merged ? this.account(input.mergedBy ?? repo.owner.login) : null,
       headRef: input.headRef ?? `${fields.author.login}-patch-${fields.number}`,
       headSha,
+      ...(headRepo === undefined ? {} : { headRepo }),
+      ...(headOwner === undefined ? {} : { headOwner }),
       baseRef,
       baseSha,
       files,
       additions: input.additions ?? files.reduce((sum, file) => sum + file.additions, 0),
       deletions: input.deletions ?? files.reduce((sum, file) => sum + file.deletions, 0),
       commits: input.commits ?? [headSha],
+      mergeable: input.mergeable ?? null,
+      ...(input.mergeableState === undefined ? {} : { mergeableState: input.mergeableState }),
       reviews: [],
       reviewComments: [],
       requestedReviewers: (input.requestedReviewers ?? []).map((login) => this.account(login)),
@@ -923,12 +1110,245 @@ export class GitHubWorld {
     item.repository.updatedAt = at;
   }
 
-  /** @throws {never} */
-  record(item: Item, event: string, actor: Account | undefined, details: Readonly<Record<string, unknown>> = {}): void {
+  /** @throws {Error} */
+  pushCommit(fullName: string, number: number, input: PushCommitInput = {}): string {
+    const pull = this.pull(fullName, number);
+    const repo = pull.repository;
+    const targetRepo = pull.headRepo ?? repo;
+    const targetFullName = `${targetRepo.owner.login}/${targetRepo.name}`;
+    const existingParent = targetRepo.commits.has(pull.headSha)
+      ? [pull.headSha]
+      : targetRepo.commits.has(pull.baseSha)
+        ? [pull.baseSha]
+        : undefined;
+    const sha = this.addCommit(targetFullName, {
+      ...input,
+      branch: input.branch ?? pull.headRef,
+      ...(input.parents === undefined && existingParent !== undefined ? { parents: existingParent } : {}),
+      author: input.author ?? pull.author.login,
+    });
+    if (targetRepo !== repo) {
+      const created = targetRepo.commits.get(sha);
+      if (created !== undefined) repo.commits.set(sha, created);
+    }
+    pull.headSha = sha;
+    pull.commits = [...pull.commits, sha];
+    if (input.changedFiles !== undefined) {
+      pull.files = input.changedFiles;
+      pull.additions = input.additions ?? input.changedFiles.reduce((sum, file) => sum + file.additions, 0);
+      pull.deletions = input.deletions ?? input.changedFiles.reduce((sum, file) => sum + file.deletions, 0);
+    } else {
+      const derived = derivedPullFiles(repo, targetRepo, pull.baseSha, sha);
+      if (derived !== undefined) {
+        pull.files = derived;
+        pull.additions = input.additions ?? derived.reduce((sum, file) => sum + file.additions, 0);
+        pull.deletions = input.deletions ?? derived.reduce((sum, file) => sum + file.deletions, 0);
+      } else {
+        if (input.additions !== undefined) pull.additions = input.additions;
+        if (input.deletions !== undefined) pull.deletions = input.deletions;
+      }
+    }
+    this.touch(pull, this.#at(input.date));
+    return sha;
+  }
+
+  /** @throws {Error} */
+  forcePush(fullName: string, number: number, input: string | ForcePushInput): string {
+    const pull = this.pull(fullName, number);
+    const repo = pull.repository;
+    const targetRepo = pull.headRepo ?? repo;
+    const targetFullName = `${targetRepo.owner.login}/${targetRepo.name}`;
+    const options: ForcePushInput = typeof input === "string" ? { sha: input } : input;
+    const before = pull.headSha;
+    let nextSha: string;
+    if (options.sha !== undefined) {
+      nextSha = options.sha;
+    } else if (options.commit !== undefined) {
+      const parent = targetRepo.commits.has(pull.baseSha) ? [pull.baseSha] : undefined;
+      nextSha = this.addCommit(targetFullName, {
+        ...options.commit,
+        branch: options.commit.branch ?? pull.headRef,
+        ...(options.commit.parents === undefined && parent !== undefined ? { parents: parent } : {}),
+        author: options.commit.author ?? pull.author.login,
+      });
+      if (targetRepo !== repo) {
+        const created = targetRepo.commits.get(nextSha);
+        if (created !== undefined) repo.commits.set(nextSha, created);
+      }
+    } else {
+      throw new Error(`forcePush on ${fullName}#${number} requires sha or commit`);
+    }
+    if (targetRepo.commits.has(nextSha)) targetRepo.branches.set(pull.headRef, nextSha);
+    pull.headSha = nextSha;
+    pull.commits = options.commits ?? [nextSha];
+    if (options.files !== undefined) {
+      pull.files = options.files;
+      pull.additions = options.additions ?? options.files.reduce((sum, file) => sum + file.additions, 0);
+      pull.deletions = options.deletions ?? options.files.reduce((sum, file) => sum + file.deletions, 0);
+    } else {
+      const derived = derivedPullFiles(repo, targetRepo, pull.baseSha, nextSha);
+      if (derived !== undefined) {
+        pull.files = derived;
+        pull.additions = options.additions ?? derived.reduce((sum, file) => sum + file.additions, 0);
+        pull.deletions = options.deletions ?? derived.reduce((sum, file) => sum + file.deletions, 0);
+      } else {
+        if (options.additions !== undefined) pull.additions = options.additions;
+        if (options.deletions !== undefined) pull.deletions = options.deletions;
+      }
+    }
+    const actor = options.actor === undefined ? pull.author : this.account(options.actor);
+    this.record(pull, "head_ref_force_pushed", actor, { before_commit: before, after_commit: nextSha }, options.createdAt);
+    return nextSha;
+  }
+
+  /** @throws {Error} */
+  setDraft(fullName: string, number: number, draft: boolean, options: { readonly actor?: string; readonly createdAt?: string } = {}): void {
+    const pull = this.pull(fullName, number);
+    if (pull.draft === draft) return;
+    pull.draft = draft;
+    const actor = options.actor === undefined ? pull.author : this.account(options.actor);
+    this.record(pull, draft ? "convert_to_draft" : "ready_for_review", actor, {}, options.createdAt);
+  }
+
+  /** @throws {Error} */
+  setMergeable(fullName: string, number: number, mergeable: boolean | null, mergeableState?: string | null): void {
+    const pull = this.pull(fullName, number);
+    pull.mergeable = mergeable;
+    if (mergeableState !== undefined) pull.mergeableState = mergeableState;
+  }
+
+  /** @throws {Error} */
+  mergePull(fullName: string, number: number, options: MergePullInput = {}): string {
+    const pull = this.pull(fullName, number);
+    const repo = pull.repository;
+    const at = this.#at(options.mergedAt);
+    const merger = this.account(options.by ?? repo.owner.login);
+    const method = options.method ?? "merge";
+    let mergeSha = options.mergeCommit;
+    if (mergeSha === undefined) {
+      const baseTip = repo.branches.get(pull.baseRef) ?? (repo.commits.has(pull.baseSha) ? pull.baseSha : undefined);
+      const headCommit = repo.commits.get(pull.headSha) ?? (pull.headRepo ? pull.headRepo.commits.get(pull.headSha) : undefined);
+      if (baseTip !== undefined && headCommit !== undefined) {
+        if (method === "rebase") {
+          const chain = pull.commits
+            .map((sha) => repo.commits.get(sha) ?? (pull.headRepo ? pull.headRepo.commits.get(sha) : undefined))
+            .filter((entry): entry is Commit => entry !== undefined);
+          const replay = chain.length > 0 ? chain : [headCommit];
+          let currentTip = baseTip;
+          for (const commit of replay) {
+            const parentFiles = commit.parents[0] === undefined
+              ? undefined
+              : (repo.commits.get(commit.parents[0]) ?? (pull.headRepo ? pull.headRepo.commits.get(commit.parents[0]) : undefined))?.files;
+            const patchFiles: Record<string, string | Uint8Array | null> = {};
+            const patchSymlinks: Record<string, string | null> = {};
+            if (parentFiles !== undefined) {
+              for (const path of parentFiles.keys()) {
+                if (!commit.files.has(path)) patchFiles[path] = null;
+              }
+              for (const [path, bytes] of commit.files) {
+                const prev = parentFiles.get(path);
+                if (prev === undefined || blobSha(prev) !== blobSha(bytes)) patchFiles[path] = bytes;
+              }
+            } else {
+              const tipFiles = repo.commits.get(currentTip)?.files ?? new Map<string, Uint8Array>();
+              for (const path of tipFiles.keys()) {
+                if (!commit.files.has(path)) patchFiles[path] = null;
+              }
+              for (const [path, bytes] of commit.files) patchFiles[path] = bytes;
+            }
+            for (const [path, target] of commit.symlinks) patchSymlinks[path] = target;
+            currentTip = this.addCommit(fullName, {
+              branch: pull.baseRef,
+              parents: [currentTip],
+              message: commit.message,
+              author: commit.author?.login ?? pull.author.login,
+              date: at,
+              files: patchFiles,
+              ...(Object.keys(patchSymlinks).length === 0 ? {} : { symlinks: patchSymlinks }),
+            });
+          }
+          mergeSha = currentTip;
+        } else {
+          const baseFiles = repo.commits.get(baseTip)?.files ?? new Map<string, Uint8Array>();
+          const patchFiles: Record<string, string | Uint8Array | null> = {};
+          for (const path of baseFiles.keys()) {
+            if (!headCommit.files.has(path)) patchFiles[path] = null;
+          }
+          for (const [path, bytes] of headCommit.files) patchFiles[path] = bytes;
+          const patchSymlinks: Record<string, string | null> = {};
+          for (const [path, target] of headCommit.symlinks) patchSymlinks[path] = target;
+          const parents = method === "merge" && repo.commits.has(pull.headSha) ? [baseTip, pull.headSha] : [baseTip];
+          const title = options.commitTitle ?? (method === "squash" ? `${pull.title} (#${pull.number})` : `Merge pull request #${pull.number} from ${pull.headRef}`);
+          const message = options.commitMessage === undefined || options.commitMessage === "" ? title : `${title}\n\n${options.commitMessage}`;
+          mergeSha = this.addCommit(fullName, {
+            branch: pull.baseRef,
+            parents,
+            message,
+            author: method === "merge" ? merger.login : pull.author.login,
+            date: at,
+            files: patchFiles,
+            ...(Object.keys(patchSymlinks).length === 0 ? {} : { symlinks: patchSymlinks }),
+          });
+        }
+      } else {
+        mergeSha = createHash("sha1").update(`${repo.id}#${pull.number}:merge:${method}:${at}`).digest("hex");
+      }
+    }
+    pull.state = "closed";
+    pull.mergedAt = at;
+    pull.closedAt = at;
+    pull.mergeCommit = mergeSha;
+    pull.mergedBy = merger;
+    this.record(pull, "merged", merger, { commit_id: mergeSha }, at);
+    this.record(pull, "closed", merger, { commit_id: mergeSha }, at);
+    return mergeSha;
+  }
+
+  /** @throws {Error} */
+  addCheckRun(fullName: string, input: CheckRunInput): CheckRun {
+    const repo = this.repo(fullName);
     const id = this.#next();
-    const createdAt = new Date(this.now()).toISOString();
-    item.timeline.push(this.#node("TimelineEvent", `E_kwDO${id.toString(36)}`, { id, nodeId: `E_kwDO${id.toString(36)}`, event, actor, createdAt, details }));
-    this.touch(item, createdAt);
+    const startedAt = this.#at(input.startedAt);
+    const status = input.status ?? "completed";
+    const run: CheckRun = {
+      id,
+      nodeId: `CR_kwDO${id.toString(36)}`,
+      name: input.name,
+      headSha: input.headSha,
+      status,
+      conclusion: input.conclusion === undefined ? (status === "completed" ? "success" : null) : input.conclusion,
+      startedAt,
+      completedAt: input.completedAt === undefined ? (status === "completed" ? startedAt : null) : input.completedAt,
+      detailsUrl: input.detailsUrl ?? null,
+    };
+    repo.checkRuns.push(run);
+    return run;
+  }
+
+  /** @throws {Error} */
+  addCommitStatus(fullName: string, input: CommitStatusInput): CommitStatus {
+    const repo = this.repo(fullName);
+    const id = this.#next();
+    const status: CommitStatus = {
+      id,
+      nodeId: `CS_kwDO${id.toString(36)}`,
+      sha: input.sha,
+      state: input.state,
+      context: input.context,
+      description: input.description ?? null,
+      targetUrl: input.targetUrl ?? null,
+      createdAt: this.#at(input.createdAt),
+    };
+    repo.commitStatuses.push(status);
+    return status;
+  }
+
+  /** @throws {never} */
+  record(item: Item, event: string, actor: Account | undefined, details: Readonly<Record<string, unknown>> = {}, createdAt?: string): void {
+    const id = this.#next();
+    const at = this.#at(createdAt);
+    item.timeline.push(this.#node("TimelineEvent", `E_kwDO${id.toString(36)}`, { id, nodeId: `E_kwDO${id.toString(36)}`, event, actor, createdAt: at, details }));
+    this.touch(item, at);
   }
 
   /** @throws {never} */

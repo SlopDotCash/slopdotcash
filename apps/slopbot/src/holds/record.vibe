@@ -37,22 +37,25 @@ export effect function recordHold(request: HoldRequest) {
 
 export effect function dispatchMaintainerHolds() {
   const { jobs } = try dueJobs("slopbot_maintainer_holds")
-  let dispatched = 0
-  for (const { job } of jobs) {
-    if (job.kind !== "maintainer_hold") continue
-    const stored = try storedHold(job)
-    if (stored === undefined) continue
-    const loaded = Effect.map(loadHold(stored.scope), (hold) => hold.hold) catch effect (error) => {
-      if (error._tag === "HoldClockBehind") return undefined
-      throw error
-    }
-    if (loaded === undefined || !canDispatchHold(loaded)) continue
-    try send(job)
-    const marked = Effect.as(commitHold(stored.scope, () => [{ type: "dispatchHold" }]), true) catch effect (error) => {
-      if (error._tag === "Rejected") return false
-      throw error
-    }
-    if (marked) dispatched++
-  }
-  return dispatched
+  const dispatched = try Effect.forEach(
+    jobs,
+    ({ job }) => effect {
+      if (job.kind !== "maintainer_hold") return 0
+      const stored = try storedHold(job)
+      if (stored === undefined) return 0
+      const loaded = Effect.map(loadHold(stored.scope), (hold) => hold.hold) catch effect (error) => {
+        if (error._tag === "HoldClockBehind") return undefined
+        throw error
+      }
+      if (loaded === undefined || !canDispatchHold(loaded)) return 0
+      try send(job)
+      const marked = Effect.as(commitHold(stored.scope, () => [{ type: "dispatchHold" }]), true) catch effect (error) => {
+        if (error._tag === "Rejected") return false
+        throw error
+      }
+      return marked ? 1 : 0
+    },
+    { concurrency: 4 },
+  )
+  return dispatched.reduce<number>((sum, count) => sum + count, 0)
 }

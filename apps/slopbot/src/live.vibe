@@ -1,24 +1,31 @@
 // spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"; spec/slopbot/historicalImport.md, "The import needs an administrator, a deployed producer and registered accepted work before the API start"
+import type { Fetcher } from "@repo/platform/bindings"
 import { area } from "@repo/platform/worker"
 import { SlopbotAudienceLive } from "./audience/port.vibe"
 import { api } from "./client/index.vibe"
 import { SubmissionFeeItemsLive } from "./fee/items.vibe"
 import { summaryRoutes } from "./feeds/summary.vibe"
 import { importRoutes } from "./import/routes.vibe"
+import { dlqReplayForwarder, dlqRoutes } from "./jobs/dlq.vibe"
 import { ReportingReadinessLive } from "./readiness/port.vibe"
+import { repositoryAccessReader as baseRepositoryAccessReader } from "./value/inbox/access.vibe"
 import { assessmentRoutes } from "./value/inbox/routes.vibe"
 import { valueQueueRoutes } from "./value/requests/operator.vibe"
 
 export { SlopbotAudienceLive } from "./audience/port.vibe"
 export { SubmissionFeeItemsLive } from "./fee/items.vibe"
 export { historicalValueImport, type HistoricalValueBinding } from "./import/routes.vibe"
+export { dlqReplayForwarder, listDeadLetters, recordDeadLetter, replayDeadLetter } from "./jobs/dlq.vibe"
 export { ReportingReadinessLive } from "./readiness/port.vibe"
-export { repositoryAccessReader } from "./value/inbox/access.vibe"
 export { readValueQueue, valueQueueAccess } from "./value/requests/operator.vibe"
+
+export function repositoryAccessReader(fetcher: Fetcher | undefined) {
+  return Layer.mergeAll(baseRepositoryAccessReader(fetcher), dlqReplayForwarder(fetcher))
+}
 
 export const slopbot = area({
   name: "slopbot",
   api,
-  routes: Layer.mergeAll(assessmentRoutes, summaryRoutes, importRoutes, valueQueueRoutes),
+  routes: Layer.mergeAll(assessmentRoutes, summaryRoutes, importRoutes, valueQueueRoutes, dlqRoutes),
   provides: Layer.mergeAll(ReportingReadinessLive, SlopbotAudienceLive, SubmissionFeeItemsLive),
 })

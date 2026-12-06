@@ -1,7 +1,7 @@
 // spec/slopbot/review.md, "Each call is recorded free, and only a Surplus spending denial blocks the route"; spec/slopbot/budgetBlocks.md, "Story: Block a review on a Surplus spending denial and resume it once"; spec/slopbot/spendAlerts.md, "Story: Email each crossed monthly milestone once"; spec/slopbot/spendAlerts.md, "A failed call notice is sent only after its route settled, and a served or repeated failure is suppressed"
 import { assert, layer } from "@effect/vitest"
 import { Response } from "miniflare"
-import { isoAt, millisOf } from "@repo/platform/clock"
+import { isoAt } from "@repo/platform/clock"
 import type { Handler } from "@repo/platform/testing"
 import { Area, type AreaShape, areaLayer } from "@repo/platform/testing/area"
 import { internet } from "@repo/platform/testing/internet"
@@ -35,8 +35,8 @@ const orbio = (call: ProviderCall) => call.route === "orbio"
 const sonnet = (call: ProviderCall) => call.route === "surplus-anthropic" && call.model === "gpt-6.1-sol"
 const terra = (call: ProviderCall) => call.route === "surplus-anthropic" && call.model === "gpt-6.1-terra"
 
-function jobOf(number: number) {
-  return { kind: "review", deliveryId: `delivery-${number}`, installationId: 9100, repositoryId: 7001, owner: "ada", repo: "widgets", itemKind: "pull_request", number } as const
+function jobOf(number: number, qualityCommentId?: number) {
+  return { kind: "review", ...(qualityCommentId === undefined ? {} : { qualityCommentId }), deliveryId: `delivery-${number}`, installationId: 9100, repositoryId: 7001, owner: "ada", repo: "widgets", itemKind: "pull_request", number } as const
 }
 
 function call(routeStep: number, gateway: string, requestedModel: string, outcome: string, failure: string | null, servedModel: string | null, providerCostMicroUsd: number | null, providerRequestId: string | null) {
@@ -60,8 +60,8 @@ effect function eventually<A>(probe: A!!, done: (value: A) => boolean) {
   return try probe
 }
 
-effect function reviewOf(area: AreaShape, reviewKey: string, number: number, allowedSteps = 3, at: number | null = null) {
-  const answer = try area.post("/test/spend/review", { reviewKey, claimToken: `claim-${reviewKey}`, kind: "triage", allowedSteps, at, job: jobOf(number) })
+effect function reviewOf(area: AreaShape, reviewKey: string, number: number, allowedSteps = 3, at: number | null = null, qualityCommentId?: number) {
+  const answer = try area.post("/test/spend/review", { reviewKey, claimToken: `claim-${reviewKey}`, kind: "triage", allowedSteps, at, job: jobOf(number, qualityCommentId) })
   return [answer.status, answer.body] as const
 }
 
@@ -87,6 +87,7 @@ layer(Spend, { excludeTestServices: true, timeout: "480 seconds" })((it) => {
     const area = try Area
     const sent = notices.length
     const before = providers.calls.length
+    const past = (try Clock.currentTimeMillis) - 125_000
     const backstop = (costMicro: number) => {
       providers.reply(sonnet, { failure: "unavailable" })
       providers.reply(terra, { failure: "unavailable" })
@@ -94,25 +95,22 @@ layer(Spend, { excludeTestServices: true, timeout: "480 seconds" })((it) => {
     }
     backstop(300_000_000)
     backstop(300_000_000)
-    const paid = [try reviewOf(area, "spend-1", 1), try reviewOf(area, "spend-2", 2)]
+    const paid = [try reviewOf(area, "spend-1", 1, 3, past), try reviewOf(area, "spend-2", 2, 3, past)]
     const crossed = [try cron(area), try cron(area)]
     const afterCrossing = sentSince(sent)
     backstop(500_000_000)
-    const third = try reviewOf(area, "spend-3", 3)
+    const third = try reviewOf(area, "spend-3", 3, 3, past)
     notifyStatuses.push(500)
     const ambiguous = [try cron(area), try cron(area)]
     const afterAmbiguity = sentSince(sent + afterCrossing.length)
     providers.reply(sonnet, { failure: "unavailable" })
     providers.reply(terra, { text: verdict })
-    const fallback = try reviewOf(area, "spend-4", 4)
+    const fallback = try reviewOf(area, "spend-4", 4, 3, past)
     providers.reply(sonnet, { failure: "unavailable" })
-    const unserved = try reviewOf(area, "spend-5", 5, 1)
+    const unserved = try reviewOf(area, "spend-5", 5, 1, past)
     const [failedCall] = try area.sql("SELECT id, created_at FROM slopbot_costs WHERE review_key = 'spend-5' AND outcome = 'failed'")
     const occurredAt = String(failedCall?.created_at ?? "")
     const month = occurredAt.slice(0, 7)
-    const settleAt = millisOf(occurredAt) + 121_000
-    const waitMs = Math.max(0, settleAt - (try Clock.currentTimeMillis))
-    try Effect.sleep(`${waitMs} millis`)
     const noticed = [try cron(area), try cron(area)]
     const failureNotices = sentSince(sent + afterCrossing.length + afterAmbiguity.length)
     const alerts = try area.sql("SELECT a.month, a.threshold_micro_usd AS threshold, a.recorded_micro_usd AS recorded, a.estimated_calls AS estimated, r.outcome FROM slopbot_spend_alerts a LEFT JOIN slopbot_spend_alert_receipts r ON r.month = a.month AND r.threshold_micro_usd = a.threshold_micro_usd ORDER BY a.threshold_micro_usd")
@@ -273,18 +271,20 @@ layer(Spend, { excludeTestServices: true, timeout: "480 seconds" })((it) => {
     providers.reply(sonnet, { failure: "unavailable" })
     const stopped = try reviewOf(area, "route-d", 14, 1)
 
-    const resetsAt = try isoAt((try Clock.currentTimeMillis) + 3000)
+    const resetsAt = try isoAt((try Clock.currentTimeMillis) + 700)
     providers.reply(sonnet, { failure: "spendDenied", resetsAt })
     providers.reply(orbio, { failure: "unavailable" })
-    const denied = try reviewOf(area, "route-e", 15)
+    const denied = try reviewOf(area, "route-e", 15, 3, null, 777)
+    const [storedBlock] = try area.sql("SELECT job_json FROM slopbot_budget_blocks WHERE review_key = 'route-e'")
+    const storedJob = try Effect.try(() => JSON.parse(String(storedBlock?.job_json ?? "{}")) as { readonly qualityCommentId?: number })
     const blockedReview = try area.sql("SELECT status, skip_reason, lease_expires_at FROM slopbot_reviews WHERE review_key = 'route-e'")
     const early = try cron(area)
-    try Effect.sleep("500 millis")
+    try Effect.sleep("100 millis")
     const notYet = try area.sql("SELECT delivery_id, number FROM spend_resumed")
-    try Effect.sleep("3000 millis")
+    try Effect.sleep("700 millis")
     const due = [try cron(area), try cron(area)]
     const resumed = try eventually(area.sql("SELECT delivery_id, number FROM spend_resumed"), (rows) => rows.length >= 1)
-    try Effect.sleep("500 millis")
+    try Effect.sleep("150 millis")
     const resumedOnce = try area.sql("SELECT delivery_id, number FROM spend_resumed")
     const dispatches = try area.sql("SELECT count(*) AS n FROM slopbot_budget_dispatches d JOIN slopbot_budget_blocks b ON b.id = d.block_id WHERE b.review_key = 'route-e'")
 
@@ -295,6 +295,7 @@ layer(Spend, { excludeTestServices: true, timeout: "480 seconds" })((it) => {
       unknownCosts,
       stopped,
       denied,
+      preservedQualityCommentId: storedJob.qualityCommentId,
       blockedReview,
       early,
       notYet,
@@ -342,6 +343,7 @@ layer(Spend, { excludeTestServices: true, timeout: "480 seconds" })((it) => {
         ],
         blockedUntil: resetsAt,
       }],
+      preservedQualityCommentId: 777,
       blockedReview: [{ status: "failed", skip_reason: "blocked: provider budget exhausted", lease_expires_at: null }],
       early: true,
       notYet: [],

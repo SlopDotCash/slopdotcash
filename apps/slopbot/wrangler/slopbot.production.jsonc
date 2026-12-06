@@ -27,7 +27,8 @@
   "queues": {
     "producers": [{ "binding": "SLOPBOT_QUEUE", "queue": "slopbot-jobs" }],
     "consumers": [
-      { "queue": "slopbot-jobs", "max_batch_size": 1, "max_retries": 5, "dead_letter_queue": "slopbot-jobs-dlq" }
+      { "queue": "slopbot-jobs", "max_batch_size": 1, "max_retries": 5, "dead_letter_queue": "slopbot-jobs-dlq" },
+      { "queue": "slopbot-jobs-dlq", "max_batch_size": 1, "max_retries": 0 }
     ]
   },
   "vars": {
@@ -53,6 +54,8 @@
     "SURPLUS_API_KEY"
   ],
   "optionalSecrets": [
+    "GITHUB_API_BASE_URL",
+    "OPERATOR_FEED_TOKEN",
     "ORBIO_BASE_URL",
     "SLOPBOT_QUALITY_VERIFIER_KEY",
     "SURPLUS_BASE_URL"

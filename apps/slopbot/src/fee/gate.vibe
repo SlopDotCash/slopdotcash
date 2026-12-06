@@ -10,14 +10,16 @@ import { defaultMinor } from "../../gen/backend__submissionFeeTerms.effect.vibe"
 import { type Visibility } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import { type Event, type FeeExemption, type FeeFacts, type FeeGate, type FeeMode, applies, apply, askInFlight, askStands, feeStep, settingAmount, settingOn } from "../../gen/slopbot__submissionFeeGate.effect.vibe"
 import { absentOn404 } from "../context/load.vibe"
-import { gateOnlyProjectId, observeGateOnly } from "../marketplace/store.vibe"
+import type { ReviewJob } from "../jobs/job.vibe"
+import { gateOnlyProjectId, gateOnlyRepository, observeGateOnly } from "../marketplace/store.vibe"
 import { addLabels, removeLabel } from "../publish/labels.vibe"
 import { type ScopedItem, requireScope } from "../publish/scope.vibe"
+import { exemptionOf } from "../routing/facts.vibe"
 import { type FeeReleaseWhy, feeCoveredComment, feeMarker, feeNeededComment, feeReleasedComment, feeWays } from "./comments.ts"
 import { askItem, itemByPull, releaseItem } from "./items.vibe"
 import { type StandingAuthor, coverByStandingDeposit, coverFinished, hasStandingCover, recordStandingCoverGate, standingCoverReason, standingDepositCoveredLabel } from "./standing.vibe"
 import { standingDepositCovers, standingDepositOpenCap, standingMergedCacheMs } from "./standingRules.ts"
-import { type GateRow, type PullRef, SubmissionFeeMode, askLeaseMillis, claimAsk, feeNeededLabel, gateModel, gateRow, handBackLease, keepGate, markAsked, recordOnly, secondsOf } from "./store.vibe"
+import { type GateRow, type PullRef, SubmissionFeeMode, askLeaseMillis, claimAsk, feeNeededLabel, feeNeededReason, gateModel, gateRow, handBackLease, keepGate, markAsked, recordOnly, secondsOf } from "./store.vibe"
 
 export error SubmissionFeeGateError { reason: string }
 export error FeeCommentFailed { status: number; write: string }
@@ -274,9 +276,32 @@ export interface GateOnlyFeeAsk {
   readonly openedAt?: string | null
 }
 
+schema GateOnlyOwnerRead {
+  readonly id: number
+  readonly login: string
+  readonly type: string
+}
+
 schema GateOnlyRepoRead {
   readonly id: number
   readonly private: boolean
+  readonly owner?: GateOnlyOwnerRead
+}
+
+schema GateOnlyPullAuthor {
+  readonly id: number
+  readonly login: string
+  readonly type: string
+}
+
+schema GateOnlyPullRead {
+  readonly node_id?: string
+  readonly number: number
+  readonly state: string
+  readonly draft?: boolean
+  readonly merged?: boolean
+  readonly created_at?: string
+  readonly user: GateOnlyPullAuthor
 }
 
 schema GateOnlyLabelRead {
@@ -307,11 +332,11 @@ const gateOnlyLabelsSchema = Schema.Array(GateOnlyLabelRead)
 const gateOnlyLoginPattern = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/u
 const gateOnlyDayMs = 24 * 60 * 60 * 1000
 
-effect function readGateOnlyRepository(pull: PullRef) {
+export effect function readGateOnlyRepository(pull: PullRef) {
   const github = try GitHub
   const read = try absentOn404(github.json(`/repositories/${pull.repositoryId}`, GateOnlyRepoRead))
-  if (read === undefined || read.id !== pull.repositoryId) return { readable: false, visibility: "VisibilityUnknown" as Visibility }
-  return { readable: true, visibility: (read.private ? "PrivateRepo" : "PublicRepo") as Visibility }
+  if (read === undefined || read.id !== pull.repositoryId) return { readable: false, visibility: "VisibilityUnknown" as Visibility, owner: undefined }
+  return { readable: true, visibility: (read.private ? "PrivateRepo" : "PublicRepo") as Visibility, owner: read.owner }
 }
 
 effect function requireGateOnlyScope(pull: PullRef) {
@@ -321,14 +346,14 @@ effect function requireGateOnlyScope(pull: PullRef) {
   return observed
 }
 
-effect function addGateOnlyLabels(pull: PullRef, labels: ReadonlyArray<string>) {
+export effect function addGateOnlyLabels(pull: PullRef, labels: ReadonlyArray<string>) {
   try requireGateOnlyScope(pull)
   const sent = try (try GitHub).send("POST", `/repositories/${pull.repositoryId}/issues/${pull.number}/labels`, { labels }, gateOnlyLabelsSchema)
   const missing = labels.find((label) => !(sent.value ?? []).some((entry) => entry.name === label))
   if (sent.status !== 200 || sent.value === undefined || missing !== undefined) throw new FeeCommentFailed({ status: sent.status, write: "gate-only label" })
 }
 
-effect function removeGateOnlyLabel(pull: PullRef, label: string) {
+export effect function removeGateOnlyLabel(pull: PullRef, label: string) {
   const github = try GitHub
   const removed: number = Effect.map(github.send("DELETE", `/repositories/${pull.repositoryId}/issues/${pull.number}/labels/${encodeURIComponent(label)}`, undefined, gateOnlyLabelsSchema), (sent) => sent.status) catch effect (error) => {
     if (error._tag === "NotFound") return 404
@@ -405,7 +430,7 @@ effect function coverGateOnlyByStandingDeposit(
   return try hasStandingCover(pull)
 }
 
-effect function releaseGateOnlyFee(target: FeeTarget, gate: GateRow, model: FeeGate, why: FeeReleaseWhy, at: string, event: (commentId: number) => Event) {
+export effect function releaseGateOnlyFee(target: FeeTarget, gate: GateRow, model: FeeGate, why: FeeReleaseWhy, at: string, event: (commentId: number) => Event) {
   try removeGateOnlyLabel(target.pull, feeNeededLabel)
   const commentId = try writeFeeComment(target, gate.comment_id, feeReleasedComment(why))
   try stepped(model, event(commentId))
@@ -503,4 +528,28 @@ export effect function gateMarketplaceFee(ask: GateOnlyFeeAsk) {
   }
   if (step === "FeeClaims") return try firstGateOnlyAsk(target, model, facts, gate, nowMillis)
   return step === "FeeWaits"
+}
+
+export effect function handleGateOnlyReview(job: ReviewJob, appUserId: string) {
+  if (job.itemKind !== "pull_request") return undefined
+  const enrolled = try gateOnlyRepository(job.repositoryId)
+  if (enrolled === undefined) return undefined
+  const pullRef: PullRef = { installationId: job.installationId, repositoryId: job.repositoryId, owner: job.owner, repo: job.repo, number: job.number }
+  const { readable, visibility, owner } = try readGateOnlyRepository(pullRef)
+  const observed = try observeGateOnly({ owner: job.owner, repo: job.repo, repositoryId: job.repositoryId }, job.installationId, visibility, readable)
+  const existing = try gateRow(pullRef)
+  if (observed.scope !== "ScopeGateOnly" && existing === undefined) return undefined
+  const pull = try absentOn404((try GitHub).json(`/repositories/${job.repositoryId}/pulls/${job.number}`, GateOnlyPullRead))
+  if (pull === undefined) return "item or repository not readable"
+  if (pull.state !== "open" || pull.merged === true || pull.draft === true || pull.user.type === "Bot" || String(pull.user.id) === appUserId) return "gate-only: pull request not eligible"
+  const exemption: FeeExemption = owner === undefined ? "ExemptionUnknown" : try exemptionOf(job.repositoryId, owner, { id: pull.user.id, login: pull.user.login })
+  const appUser = Number(appUserId)
+  const waits = try gateMarketplaceFee({
+    target: { pull: pullRef, itemNodeId: pull.node_id ?? "", appUser: Number.isSafeInteger(appUser) && appUser > 0 ? appUser : 0 },
+    exemption,
+    mayAsk: true,
+    author: { id: pull.user.id, login: pull.user.login },
+    openedAt: pull.created_at ?? null,
+  })
+  return waits ? feeNeededReason : "gate-only: submission fee satisfied"
 }
