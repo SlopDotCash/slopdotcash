@@ -6,6 +6,7 @@ if [[ ! -f .local/payer.json ]]; then
   solana-keygen new --no-bip39-passphrase --silent --outfile .local/payer.json >/dev/null
 fi
 rpc_port=${SLOP_TEST_RPC_PORT:-18899}
+gossip_port=$((rpc_port + 32))
 faucet_port=$((rpc_port + 41))
 dynamic_ports="$((rpc_port + 2))-$((rpc_port + 31))"
 export ANCHOR_PROVIDER_URL="http://127.0.0.1:$rpc_port"
@@ -63,19 +64,19 @@ start_validator() {
   read -ra program_accounts <<<"$genesis_arguments"
   read -ra pledge_accounts <<<"$pledge_arguments"
   solana-test-validator --reset --quiet --bind-address 127.0.0.1 \
-    --ledger "$PWD/.local/ledger" --rpc-port "$rpc_port" --faucet-port "$faucet_port" \
+    --ledger .local/ledger --rpc-port "$rpc_port" --gossip-port "$gossip_port" --faucet-port "$faucet_port" \
     --dynamic-port-range "$dynamic_ports" "${program_accounts[@]}" "${pledge_accounts[@]}" >.local/validator.log 2>&1 &
   validator_pid=$!
   for ((attempt=0; attempt<120; attempt++)); do
     if ! kill -0 "$validator_pid" 2>/dev/null; then
-      cat .local/validator.log >&2
+      cat .local/validator.log .local/ledger/validator.log >&2 || true
       return 1
     fi
     if rpc_healthy; then break; fi
     sleep 1
   done
   if ! rpc_healthy; then
-    cat .local/validator.log >&2
+    cat .local/validator.log .local/ledger/validator.log >&2 || true
     return 1
   fi
   local expected actual
@@ -83,7 +84,7 @@ start_validator() {
   actual=$(node -e 'fetch(process.argv[1], { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getIdentity" }), signal: AbortSignal.timeout(2000) }).then((r) => r.json()).then((b) => process.stdout.write(b.result?.identity ?? ""), () => process.exit(1))' "$ANCHOR_PROVIDER_URL" || true)
   if [[ -z "$expected" || "$actual" != "$expected" ]]; then
     printf '%s\n' "The validator at $ANCHOR_PROVIDER_URL is not the one this run started." >&2
-    cat .local/validator.log >&2
+    cat .local/validator.log .local/ledger/validator.log >&2 || true
     return 1
   fi
   node scripts/airdrop-local.mjs
