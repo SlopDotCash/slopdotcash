@@ -3,9 +3,18 @@
 Owner decision, 10 November 2026 ([PRD section 6](slop-product-requirements.md#slop-buyback-and-burn)).
 The original policy used half of fee income to buy SLOP on Robinhood Chain
 and burned half of what it bought. The 5 December 2026 owner decision
-allocates all verified fee income to SLOP, burns a quarter of all acquired
-SLOP and keeps three quarters for the treasury.
-[The buyback pool specification](../spec/fees/buybackPool.md#story-burn-a-quarter-of-everything-acquired-once) defines the current rule.
+(#4066) allocates all verified fee income to SLOP, burns a quarter of all
+acquired SLOP and keeps three quarters for the treasury. The 6 December 2026
+owner decision replaces that burn: the quarter is the contributor share,
+distributed each closed UTC month by project weight and Points
+([PRD section 6, "SLOP contributor distribution"](slop-product-requirements.md#slop-contributor-distribution)),
+and nothing is burned. The three quarters stay treasury-held SLOP. The
+distribution computes and publishes monthly filings only; no SLOP moves until
+a distributor contract and a new signer power are approved.
+[The buyback pool specification](../spec/fees/buybackPool.md) and the buyback
+distribution specification (`spec/fees/buybackDistribution.md`) define the
+current rule. Sections below that describe halves record the original design
+and its evidence.
 This document records the original research, the contract review, the design,
 the state models and the local evidence. The operating instructions are in the
 [fee-converter guide at revision 264744380](https://github.com/SlopDotCash/slopdotcash/blob/264744380dd5ca98fbeffb394b98711be07f4e9b/workers/fee-converter/README.md#slop-buyback),
@@ -73,15 +82,25 @@ success; prospective quotes and fork fills do not replace those checks.
 
 ## What the decision means in numbers
 
-| Fee                                      | Fee rate | Buyback share  |
-| ---------------------------------------- | -------- | -------------- |
-| Ordinary award or unused-fund withdrawal | 2%       | 1% of gross    |
-| Private security bounty (75/25 split)    | 25%      | 12.5% of gross |
+| Fee                                      | Fee rate | Buyback share (#4066) | Under the 10 November rule |
+| ---------------------------------------- | -------- | --------------------- | -------------------------- |
+| Ordinary award or unused-fund withdrawal | 2%       | 2% of gross           | 1% of gross                |
+| Private security bounty (75/25 split)    | 25%      | 25% of gross          | 12.5% of gross             |
+
+The #4066 share applies to cumulative income from the activation instant, so
+it also reaches income received before 5 December 2026 once its release
+ships; whether it should is an open owner decision (PRD section 9). Under
+the 6 December 2026 decision, a quarter of each distributed month's acquired
+SLOP is that month's contributor share and the rest is treasury-held. The
+5 December rule recorded a burn of a quarter; the 10 November rule burns
+half, and the deployed production Worker keeps that rule until a reviewed
+release ships.
 
 Every fee reaches a network fee wallet the same way: a vault's `claimFees`
 (EVM) or `claim_fees` (Solana) for ordinary and bounty vaults, or the fee leg
 of a direct award. The contracts already take the right amount, so the buyback
-is one rule on what the fee wallet receives: half of it.
+is one rule on what the fee wallet receives: all of it under #4066, half of it
+under the 10 November rule.
 
 ## Facts established before the design
 
@@ -134,32 +153,46 @@ burned by the deposit contract are outside the buyback totals. See
 
 ## Flow
 
+The flow since the owner decisions of 5 and 6 December 2026:
+
 ```text
 Base / Ethereum / Solana                        Robinhood Chain (4663)
 ------------------------                        ----------------------
 vault fees -> fee wallet                        vault fees -> fee wallet
-other tokens -> USDC (existing)                 (retained half stays unconverted)
-half of USDC fee income
+other tokens -> USDC (existing)
+all USDC fee income
   -> exact approval (EVM)
   -> deBridge DLN order  ---- taker fills ---->  USDG arrives, credited once
-                                                 arrival in full + half of fees
+                                                 arrival in full + all fees
                                                    -> exact approval -> swap -> SLOP
-                                                 half of acquired SLOP -> 0x…dEaD
-                                                 other half stays in the fee wallet
+                                                 a quarter of acquired SLOP: the
+                                                   monthly contributor share, held
+                                                   in the fee wallet until a
+                                                   distributor is approved (no burn)
+                                                 three quarters: treasury-held SLOP
 ```
 
 Every amount is a share of a cumulative verified total, less what the journal
 has already committed:
 
-- Bridge: `floor(income × 50%) − bridged`, where bridged counts every signed
-  order not proven failed or refunded.
-- Purchase of one asset: `arrivals + floor(fees × 50%) − purchased`.
-- Burn: `floor(acquired × 50%) − burned`.
+- Bridge: `income − bridged`, where bridged counts every signed order not
+  proven failed or refunded. Income is cumulative from the activation
+  instant, so under #4066 income received before 5 December 2026 also counts
+  in full; whether it should is an open owner decision (PRD section 9).
+- Purchase of one asset: `arrivals + fees − purchased`.
+- Contributor share of a month, from the first distributed month:
+  `floor(acquired in the month × 25%)` plus the previous month's carry. The
+  rounding remainder is treasury-held. Treasury-held: everything acquired
+  less the contributor shares and the burns already finalized. How SLOP
+  acquired before the first distributed month is treated is an open owner
+  decision (PRD section 9); until it is made it joins no month.
 
-A retry, a restart or a repeated run therefore cannot take a share twice, and
-the retained SLOP is never halved again. "Half of the SLOP in the fee wallet"
-is read as half of what the buyback acquired, not half of the balance on each
-run: the second reading would burn the retained half again every time.
+A retry, a restart or a repeated run therefore cannot take a share twice.
+Shares are read as shares of what the buyback acquired, not of the balance on
+each run: the second reading would take the retained SLOP again every time.
+The original design used `floor(income × 50%)`, `floor(fees × 50%)` and a burn
+of `floor(acquired × 50%) − burned`; the models and evidence below were
+recorded under that rule.
 
 A source network waits for an order's proven arrival or refund before opening
 another order, including when new fees arrive after its deposit finalizes.
@@ -212,7 +245,12 @@ amount)` for exactly one purchase, the checked KyberSwap swap into SLOP with
    the fee wallet as receiver, and `transfer(0x…dEaD, amount)` on SLOP.
 
 The Worker does not cancel orders, sweep funds, or send SLOP anywhere but the
-burn address.
+burn address. Under the owner decision of 6 December 2026 it sends no burn
+either, and it sends no SLOP to contributors: a distribution transfer needs a
+new owner-approved signer power. Until a reviewed release implements that
+decision, the deployed Worker keeps its release's burn (on production, half
+of the acquired SLOP under the 10 November rule); pausing it sooner is an
+open owner decision.
 
 ## State models
 
@@ -222,8 +260,8 @@ finite graph.
 
 | Model                     | What it covers                                                                                                                                                                   | Distinct states |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| `buyback_accounting`      | Source-network money: income, the half share, one open order through arrival or refund, lost responses, failure, deposit, arrival credit, refund, owner sweeps.                                            | 2,096           |
-| `buyback_slop_accounting` | Robinhood money: arrivals in full, fees at half, purchases, the burn of half of everything acquired, failures, owner sweeps.                                                     | 126,533         |
+| `buyback_accounting`      | Source-network money: income, the then half share, one open order through arrival or refund, lost responses, failure, deposit, arrival credit, refund, owner sweeps.                                            | 2,096           |
+| `buyback_slop_accounting` | Original Robinhood money: arrivals in full, fees at half, purchases, the burn of half of everything acquired, failures, owner sweeps.                                                     | 126,533         |
 | `buyback_bridge_order`    | One order from proposal to outcome: bad proposals, exact-byte checks, changing total cost, approval and replacement, uncertain sends, fill, owner cancellation, refund, leases, one outcome per deposit. | 7,524           |
 | `buyback_market`          | The Robinhood run: mode combinations, key loading, the fee claim, approval and swap, a moving price, a paused token, reverted sends.                                             | 1,408           |
 
@@ -263,7 +301,7 @@ and use harness gas budgets and slippage, as each file's header explains.
   order is refused and retried on a later scan.
 - **Third-party claims.** Anyone may call `claimFees`. A USDC fee that another
   caller claims reaches the wallet without a journal row and is not counted as
-  income. The buyback then takes less than half, never more.
+  income. The buyback then takes less than its share, never more.
 
 ## Owner decisions
 
@@ -274,19 +312,33 @@ section 6 table). The code holds no fallback for any of these values.
    USDC and the 1.5% bridge cost limit.
 2. The Solana order ceiling of 0.05 SOL per order and 0.1 SOL per day, which is
    separate from and larger than the fee-conversion budget.
-3. The burn takes half of the SLOP the buyback acquired, once. The retained
-   half is never burned again.
+3. The burn took half of the SLOP the buyback acquired, once. The retained
+   half was never burned again. Replaced on 5 December 2026 (a quarter
+   burned) and on 6 December 2026 (no burn; the quarter is the monthly
+   contributor share).
 
 Owner decisions, 16–17 November 2026: start new buyback checks with at least
 25 USD of available buyback funds, lower the bridge minimum to 25 USDC, and
 allow at most 10% total bridge cost. This replaces the original 500 USDC and
-1.5% values. Available funds retain the existing 50% fee allocation, prior
+1.5% values. Available funds retain the fee allocation then in force, prior
 commitments, wallet-balance and value-cap checks. The cost cap includes
 spread, fixed fees, rent and network fees; all costs must be priced before a
 send. Purchase slippage, native ceilings, the 25 USDG purchase minimum and
-the 5 USDG minimum burn value retain their existing limits. Reconcile old
-orders, refunds, arrivals and owed burns independently of the new-order
-threshold.
+the 5 USDG minimum burn value retained their existing limits. Reconcile old
+orders, refunds and arrivals independently of the new-order threshold.
+
+On 5 December 2026 the owner set the buyback share to all verified fee
+income and the burn to a quarter of all acquired SLOP, with three quarters
+held for the treasury
+([#4066](https://github.com/SlopDotCash/slopdotcash/issues/4066)). On
+6 December 2026 the owner replaced that burn with a monthly distribution of
+the quarter to contributors: projects weighted by the stablecoin their vault
+reserved or paid that month, at most 20% of the month's amount to one
+project, a quarter of each project's part to its maintainers and the rest by
+that month's accepted-work Points. The fee wallet signs no burn and no
+distribution transfer; funding a distributor and posting claim roots need a
+deployed contract and a new owner-approved signer power. PRD section 9 lists
+the open decisions.
 
 On 6 December 2026, the owner approved lowering the purchase minimum from
 25 USDG to 22.5 USDG. A 25 USDC order can arrive as 22.5 USDG at the 10%
@@ -304,6 +356,11 @@ Still open:
 
 2. Whether the Worker should later be allowed to cancel unfilled orders. It is
    not, today.
+3. The contributor distribution's per-project cap (20% today), the weight of
+   token pools, the first distributed month, the SLOP acquired before it, the
+   treatment of income received before 5 December 2026, whether to pause the
+   deployed burn before the reviewed release, the distributor contract and
+   the key that funds it or posts its claim roots (PRD section 9).
 
 ## Accepted risks
 

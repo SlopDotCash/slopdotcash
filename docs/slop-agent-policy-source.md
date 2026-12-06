@@ -67,18 +67,31 @@ alias only.
     sweeps to separate owner-controlled software wallets, with sweep keys held
     in their local `.env`, not by the Worker (PRD sections 6 and 11,
     24 October 2026). Owner decision of 10 November 2026 (PRD section 6,
-    "SLOP buyback and burn"): half of all fee income funds a programmatic
-    buyback of SLOP (`0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae` on Robinhood
-    Chain). For that share only, the same keys may also sign: an exact
-    approval and one deBridge DLN order that sends USDC from Base, Ethereum
-    or Solana to the Robinhood Chain fee wallet as USDG; on Robinhood Chain,
-    fee claims on reviewed vaults, an exact approval and a checked swap of the
-    buyback share into SLOP with output to the same wallet; and a transfer of
-    half of the acquired SLOP to the burn address
-    `0x000000000000000000000000000000000000dEaD`. Every order names that fee
-    wallet as receiver, order authority and refund beneficiary, checked before
-    signing. The other half of each fee keeps its earlier handling; on
-    Robinhood Chain it stays unconverted. `BUYBACK_MODE` is live in the
+    "SLOP buyback and burn"): fee income funds a programmatic buyback of SLOP
+    (`0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae` on Robinhood Chain). Owner
+    decision of 5 December 2026 (#4066): all verified fee income funds it,
+    replacing the half share of 10 November; a quarter of acquired SLOP was
+    to be burned and three quarters are held for the treasury. Owner decision
+    of 6 December 2026: that quarter is not burned; it is the monthly
+    contributor share (PRD section 6, "SLOP contributor distribution"), which
+    is computed and published but moves no SLOP. For the buyback only, the
+    same keys may also sign: an exact approval and one deBridge DLN order that
+    sends USDC from Base, Ethereum or Solana to the Robinhood Chain fee wallet
+    as USDG; and on Robinhood Chain, fee claims on reviewed vaults and an
+    exact approval and a checked swap into SLOP with output to the same
+    wallet. Under the 6 December decision they sign no burn and no
+    distribution transfer: funding a distributor or posting its claim roots
+    needs a deployed contract and a new owner-approved signer power, and no
+    existing key has it. Transitional: until a reviewed release implements the
+    5 and 6 December decisions, the deployed Worker signs only what its
+    release signs, which on production is the 10 November rule including its
+    transfer of half of the acquired SLOP to the burn address
+    `0x000000000000000000000000000000000000dEaD`. A burn it finalizes stays
+    burned and is journaled. Pausing that burn sooner needs a reviewed
+    configuration change and is an open owner decision (PRD section 9). Every order
+    names that fee wallet as receiver, order authority and refund beneficiary,
+    checked before signing. A fee the buyback cannot count keeps its earlier
+    handling; on Robinhood Chain it stays unconverted. `BUYBACK_MODE` is live in the
     production configuration from 12 November 2026 (operator decision; PRD
     section 6) and off on staging. Changing the mode, the start instant or any
     limit needs its own reviewed change and the readiness checks in
@@ -553,9 +566,18 @@ the network fee wallet at payout. No contract converts it. A scheduled backend
 job converts fees already in the fee wallet to USDC (PRD section 6) inside
 that wallet (TOK-07, MVP-07c). Robinhood Chain retains the received asset and
 shows "not converted"; USDG stays USDG and project tokens stay unchanged.
-When the SLOP buyback is active (owner decision, 10 November 2026), its half
-of each fee is bridged or swapped into SLOP as PRD section 6 describes; the
-retained half is handled exactly as before.
+When the SLOP buyback is active (owner decisions of 10 November and
+5 December 2026), all verified fee income is bridged or swapped into SLOP as
+PRD section 6 describes. A quarter of the SLOP acquired is the monthly
+contributor share (owner decision, 6 December 2026): projects weigh by the
+stablecoin their vault reserved or paid that month, no project takes more
+than 20% of the month's amount, a quarter of each project's part goes to its
+maintainers by outside pull requests decided and the rest by that month's
+accepted-work Points. It never changes Points or pool payments, and it is
+filed only until a distributor is approved. The other three quarters, and
+each month's rounding remainder, are treasury-held SLOP. Nothing is burned
+under that decision; the deployed Worker keeps its release's burn until a
+reviewed release ships (PRD section 6 signer table).
 Other networks without a verified USDC route keep the fee token pending.
 Conversion never blocks or touches a contributor payment. The approved keeper and
 fee-converter EVM replacement changes only fee fields, with the same nonce and

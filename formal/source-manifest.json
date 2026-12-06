@@ -9,8 +9,8 @@
     "resolvedBranch": "main",
     "commit": "1ab0580604d66f57f662a6b47fab89b2a11e7da3",
     "path": "docs/slop-product-requirements.md",
-    "sha256": "4aea0fa5310352edbc085de52c4fd21f8b36d505a8f57c15aa23a81de51848e9",
-    "matchingMainCommit": "1ab0580604d66f57f662a6b47fab89b2a11e7da3"
+    "sha256": "f68e4383dcd37ae32a5af9062d5688203c78ab0b33eb24fa1e8107c7f740e14a",
+    "matchingMainCommit": null
   },
   "legacyModels": {
     "repository": "SlopDotCash/slopdotcash",
@@ -44,6 +44,26 @@
       "date": "2026-12-04",
       "source": "Operator decision (commit 0d474415a361209f9df7c5c1c2eb96e17d5c112a)",
       "decision": "Reverted and later-fixed merges (spec/points/reverts.md): a merged pull request loses its merge credit when a later merged pull request of the same repository reverts it before its month freezes; a revert of a revert restores the original; a revert earns no merge credit; a revert after freeze flags rather than rewrites; a later fix only flags without changing Points."
+    },
+    {
+      "date": "2026-12-05",
+      "source": "Owner decision (issue #4066)",
+      "decision": "All verified fee income buys SLOP, replacing the half share of 10 November 2026; a quarter of all acquired SLOP is burned and three quarters are held for the treasury as SLOP. PRD section 6, \"SLOP buyback and burn\"."
+    },
+    {
+      "date": "2026-12-06",
+      "source": "Owner request (agent access)",
+      "decision": "Members find funded work, install project instructions and read their own earnings, claims and Points from inside agent tools. POST /mcp serves find_funded_work and get_project_skill (public) and check_earnings and check_points (signed in, own account, read only). A personal read-only agent key (slop_ag_ prefix, shown once, one per account, rotated and revoked in Settings under Agent access, stored as a hash, valid only on /mcp, never writes) is the one exception to the PRD rule against new terminal authentication. PRD section 4, \"Agent access\"."
+    },
+    {
+      "date": "2026-12-06",
+      "source": "Owner request (paid human checks)",
+      "decision": "A member whose agent produced a change may pay an opted-in member to check it before submission: change review, manual QA, device test, accessibility check or usability walkthrough; hands-on kinds need an evidence digest; only signed-in people claim and deliver. Fee 1.00 to 500.00 in a network stablecoin, checker share 80 to 85% fixed at opening, fee held before claim, 72-hour dispute window decided by a moderator. Specified and not activated: custody, phase (#4061) and the exact share are open owner decisions. PRD section 5, \"Paid human checks\"."
+    },
+    {
+      "date": "2026-12-06",
+      "source": "Owner request (SLOP contributor distribution)",
+      "decision": "The quarter of acquired SLOP that the 5 December 2026 decision burned is instead the monthly contributor share: projects weighted by the stablecoin their vault reserved or paid that month, at most 20% of the month's amount per project (owner-adjustable), excess shared again and the rest carried, a quarter of each project's part to maintainers by outside pull requests decided (to contributors when none) and the rest by that month's accepted-work Points, excluded accounts nothing, no effect on Points or pool payments. Filings only: under the decision the fee wallet signs no burn and no distribution transfer until a distributor contract and a new signer power are approved; the deployed Worker keeps its release's burn until a reviewed release implements the decision. The cap value, token-pool weight, first month, treatment of SLOP acquired before it and of income received before 5 December 2026, and any earlier pause of the deployed burn remain owner decisions (PRD section 9). PRD section 6, \"SLOP contributor distribution\"."
     }
   ],
   "initialRequirements": {
