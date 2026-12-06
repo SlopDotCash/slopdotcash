@@ -211,7 +211,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
 
 
 layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect(`A scoped assessment appended after review atomically blocks the first Slop October proposal (spec/settlement/octoberImport.md, "An apply run writes only under the reviewed digest, current main and the production lock")`, () => effect {
+  it.effect(`A new scoped assessment blocks Slop October capture and proposal import (spec/settlement/octoberImport.md, "Planning computes the packet and writes nothing"; spec/settlement/octoberImport.md, "An apply run writes only under the reviewed digest, current main and the production lock")`, () => effect {
     const { db } = try OctoberTest
     provide d1(db) {
       const database = try D1
@@ -222,15 +222,23 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       const pull = "PR_fixture"
       const head = "4".repeat(40)
       const source = "5".repeat(64)
-      const body = JSON.stringify({ repositoryNodeId: repository, pullRequestNodeId: pull, headSha: head, sourceDigest: source })
-      const append = sql`INSERT INTO slopbot_value_journal (record_digest, assessment_key, repository_node_id, pull_request_node_id, head_sha, source_digest, record_json, recorded_at)
-        VALUES (${"6".repeat(64)}, ${"7".repeat(64)}, ${repository}, ${pull}, ${head}, ${source}, ${body}, ${later})`
+      function append(repositoryNodeId: string, digest: string, key: string) {
+        const body = JSON.stringify({ repositoryNodeId, pullRequestNodeId: pull, headSha: head, sourceDigest: source })
+        return sql`INSERT INTO slopbot_value_journal (record_digest, assessment_key, repository_node_id, pull_request_node_id, head_sha, source_digest, record_json, recorded_at)
+          VALUES (${digest}, ${key}, ${repositoryNodeId}, ${pull}, ${head}, ${source}, ${body}, ${later})`
+      }
+      try database.run(append("R_fixture_other", "8".repeat(64), "9".repeat(64)))
+      const currentReview = try octoberFirstReviewCurrent(slop, slopManifest, guard)
       const preview = try executeOctober(plan, false, () => effect {})
-      const result = executeOctober(plan, true, () => effect { try database.run(append) }) catch () => "refused"
+      const result = executeOctober(plan, true, () => effect {
+        try database.run(append(repository, "6".repeat(64), "7".repeat(64)))
+      }) catch () => "refused"
+      const staleReview = try octoberFirstReviewCurrent(slop, slopManifest, guard)
       const headers = try first(Count, sql`SELECT count(*) AS n FROM monthly_reward_bases WHERE project_id = ${slopId}`)
       const rows = try first(Count, sql`SELECT count(*) AS n FROM monthly_reward_base_rows WHERE project_id = ${slopId}`)
       const assessment = try first(Count, sql`SELECT count(*) AS n FROM slopbot_value_journal WHERE repository_node_id = ${repository}`)
-      try Effect.sync(() => assert.deepEqual([preview, result, headers?.n, rows?.n, assessment?.n], ["preview", "refused", 0, 0, 1]))
+      try Effect.sync(() => assert.deepEqual([currentReview, preview, result, staleReview, headers?.n, rows?.n, assessment?.n],
+        [true, "preview", "refused", false, 0, 0, 1]))
     }
   })
 })
