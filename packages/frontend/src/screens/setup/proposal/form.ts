@@ -304,10 +304,24 @@ export function pledgePercentText(basisPoints: number | undefined): string {
   return fraction === "" ? String(whole) : `${whole}.${fraction}`;
 }
 
+const calendarDayPattern = /^(\d{4})-(\d{2})-(\d{2})(?:T|$)/u;
+const daysInMonth = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
+
+function validCalendarDay(value: string): boolean {
+  const match = calendarDayPattern.exec(value);
+  if (match === null) return true;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1) return false;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  return day <= (daysInMonth[month - 1] ?? 31) + (month === 2 && leap ? 1 : 0);
+}
+
 /** @throws {never} */
 export function parseUtcInstant(value: string): string | undefined {
   const trimmed = value.trim();
-  if (trimmed === "") return undefined;
+  if (trimmed === "" || !validCalendarDay(trimmed)) return undefined;
   const candidate = localMinutePattern.test(trimmed) ? `${trimmed}:00.000Z` : localSecondPattern.test(trimmed) ? `${trimmed}.000Z` : trimmed;
   const ms = Date.parse(candidate);
   return Number.isFinite(ms) ? new Date(ms).toISOString() : undefined;
