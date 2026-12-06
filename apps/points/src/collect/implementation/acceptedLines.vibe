@@ -1,6 +1,7 @@
 // spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths"
 import { gitBytes, publicGitArguments } from "@repo/platform/git"
 import { gitObjectId, sha256Of, utf8Text } from "@repo/platform/git/bytes"
+import { isExcludedLineWeightPath } from "../../kernels/scoring/lines.ts"
 import { type LineEdge, type LineHunk, type TextLineWeights, acceptedTextLineWeights, lineHunks } from "./lineage.vibe"
 import type { ImplementationEvidenceUnavailable } from "./native.vibe"
 
@@ -179,6 +180,18 @@ effect function netCounts(directory: string, edge: TreeChange, path: string) {
   return Number.isSafeInteger(additions) && Number.isSafeInteger(deletions) ? { additions, deletions } : undefined
 }
 
+effect function nonWhitespaceCounts(directory: string, edge: TreeChange, path: string) {
+  if (unchangedText(edge.paths.get(path))) return zero
+  const raw = utf8Text(try gitRead(directory, ["diff", ...diffOptions, "-w", "--numstat", "-z", edge.before, edge.after, "--", path], diffLimit))
+  if (raw === undefined) return undefined
+  if (raw === "") return zero
+  const matched = /^([0-9]+)\t([0-9]+)\t([^\0]+)\0$/u.exec(raw)
+  if (matched?.[3] !== path) return undefined
+  const additions = Number(matched[1])
+  const deletions = Number(matched[2])
+  return Number.isSafeInteger(additions) && Number.isSafeInteger(deletions) ? { additions, deletions } : undefined
+}
+
 function sum(left: TextLineWeights, right: TextLineWeights): TextLineWeights {
   return { additions: left.additions + right.additions, deletions: left.deletions + right.deletions }
 }
@@ -198,8 +211,32 @@ effect function pathWeights(directory: string, path: string, accepted: TreeChang
   const length = [...lines.values()].reduce(sum, zero)
   const expected = net.reduce((counts, hunk) => sum(counts, { additions: hunk.afterCount, deletions: hunk.beforeCount }), zero)
   const counts = try netCounts(directory, accepted, path)
-  return counts !== undefined && length.additions === expected.additions && length.deletions === expected.deletions &&
-    length.additions === counts.additions && length.deletions === counts.deletions ? lines : undefined
+  if (counts === undefined || length.additions !== expected.additions || length.deletions !== expected.deletions ||
+    length.additions !== counts.additions || length.deletions !== counts.deletions) return undefined
+  const acceptedNonWs = try nonWhitespaceCounts(directory, accepted, path)
+  if (acceptedNonWs === undefined) return lines
+  if (acceptedNonWs.additions === 0 && acceptedNonWs.deletions === 0) return new Map<string, TextLineWeights>()
+  const edgeNonWs = new Map<string, TextLineWeights>()
+  const filtered = new Map<string, TextLineWeights>()
+  let totalFiltered = 0
+  for (const [index, edge] of changes.entries()) {
+    const entry = range.submitted[index]
+    if (entry === undefined) continue
+    const raw = lines.get(entry.commit)
+    const nonWs = try nonWhitespaceCounts(directory, edge, path)
+    if (nonWs !== undefined) edgeNonWs.set(entry.commit, nonWs)
+    if (raw === undefined) continue
+    const capped = nonWs === undefined ? raw : { additions: Math.min(raw.additions, nonWs.additions), deletions: Math.min(raw.deletions, nonWs.deletions) }
+    filtered.set(entry.commit, capped)
+    totalFiltered += capped.additions + capped.deletions
+  }
+  if (totalFiltered > 0) return filtered
+  const recovered = new Map<string, TextLineWeights>()
+  for (const [commit, nonWs] of edgeNonWs) {
+    if (nonWs.additions === 0 && nonWs.deletions === 0) continue
+    recovered.set(commit, { additions: Math.min(nonWs.additions, acceptedNonWs.additions), deletions: Math.min(nonWs.deletions, acceptedNonWs.deletions) })
+  }
+  return recovered
 }
 
 effect function verifiedLineRange<R>(directory: string, range: AcceptedLineRange, fetchBlobs: FetchBlobs<R>) {
@@ -215,7 +252,7 @@ effect function verifiedLineRange<R>(directory: string, range: AcceptedLineRange
   const renamed = zeroRenames(paths)
   if (renamed === undefined) return undefined
   const moved = renamedPaths(renamed)
-  const counted = new Set([...paths.keys()].filter((path) => !moved.has(path)))
+  const counted = new Set([...paths.keys()].filter((path) => !moved.has(path) && !isExcludedLineWeightPath(path)))
   const accepted: TreeChange = { before: range.acceptedBaseTree, after: range.acceptedTree, paths, renames: renamed }
   const changes = try edgeChanges(directory, range, counted)
   if (changes === undefined || !eachRenameObserved(accepted, changes)) return undefined

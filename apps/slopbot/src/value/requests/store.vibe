@@ -515,17 +515,19 @@ export effect function resumeParked(limit = parkedChecksPerRun) {
     ) parked LEFT JOIN slopbot_value_parked_checks c
       ON c.repository_id = parked.repository_id AND c.owner = parked.owner AND c.repo = parked.repo
     ORDER BY c.checked_at IS NOT NULL, c.checked_at, parked.repository_id, parked.owner, parked.repo LIMIT ${limit}`)
-  let resumed = 0
-  const failed: number[] = []
-  for (const row of targets) {
+  const results = try Effect.forEach(targets, (row) => effect {
     const target: Target = { repositoryId: row.repository_id, owner: row.owner, repo: row.repo }
     const outcome = try exit(checkedTarget(target))
-    if (Exit.isSuccess(outcome)) resumed += outcome.value
-    else {
-      failed.push(row.repository_id)
-      try Effect.logError("slopbot parked check failed", { repository: row.repository_id }, outcome.cause)
-      try deferParked(target)
-    }
+    if (Exit.isSuccess(outcome)) return { resumed: outcome.value, failedId: undefined } as const
+    try Effect.logError("slopbot parked check failed", { repository: row.repository_id }, outcome.cause)
+    try deferParked(target)
+    return { resumed: 0, failedId: row.repository_id } as const
+  }, { concurrency: 4 })
+  let resumed = 0
+  const failed: number[] = []
+  for (const entry of results) {
+    resumed += entry.resumed
+    if (entry.failedId !== undefined) failed.push(entry.failedId)
   }
   if (failed.length > 0) throw new ParkedChecksFailed({ repositories: failed })
   return resumed

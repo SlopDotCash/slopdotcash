@@ -272,6 +272,21 @@ function creditEligible(author: { readonly node_id: string; readonly type: strin
   return author !== null && isCreditEligibleCommitAuthor({ id: author.node_id, kind: author.type })
 }
 
+const coAuthorPattern = /^co-authored-by:\s*[^<\r\n]*<([^>\r\n]+)>/gimu
+const githubNoreply = /^(?:\d+\+)?([a-z0-9-]+)@users\.noreply\.github\.com$/iu
+
+function commitActorIds(commit: Commit, knownByLogin: ReadonlyMap<string, string>) {
+  const ids = new Set<string>()
+  if (commit.author !== null) ids.add(commit.author.node_id)
+  for (const match of commit.commit.message.matchAll(coAuthorPattern)) {
+    const email = (match[1] ?? "").trim()
+    const login = githubNoreply.exec(email)?.[1]?.toLowerCase()
+    const nodeId = login === undefined ? undefined : knownByLogin.get(login)
+    if (nodeId !== undefined) ids.add(nodeId)
+  }
+  return [...ids]
+}
+
 function samePullState(after: Pull | undefined, pull: Pull) {
   return after !== undefined && after.updated_at === pull.updated_at && after.head.sha === pull.head.sha && after.base.sha === pull.base.sha &&
     after.state === pull.state && after.closed_at === pull.closed_at && after.merged_at === pull.merged_at &&
@@ -422,8 +437,16 @@ export effect function collectEvidence(collection: Collection) {
       ...reviewComments.map((entry) => entry.html_url),
     ]),
   ].filter((url): url is string => typeof url === "string")
-  const commitAttribution: CommitAttribution[] = []
-  for (const commit of commits.filter((entry) => entry.parents.length <= 1)) {
+  const knownActorsByLogin = new Map<string, string>()
+  const noteActor = (actor: { readonly node_id: string; readonly login: string; readonly type: string } | null) => {
+    if (actor !== null && creditEligible(actor)) knownActorsByLogin.set(actor.login.toLowerCase(), actor.node_id)
+  }
+  noteActor(pull.user)
+  for (const commit of commits) noteActor(commit.author)
+  for (const review of reviews) noteActor(review.user)
+  for (const comment of comments) noteActor(comment.user)
+  const ordinaryCommits = commits.filter((entry) => entry.parents.length <= 1)
+  const commitAttribution: CommitAttribution[] = try Effect.forEach(ordinaryCommits, (commit) => effect {
     const parent = commit.parents[0]?.sha
     const ordinary = useNegotiatedDiff && parent !== undefined ? { ordinaryParent: parent } : undefined
     const changes = try commitChanges(repository, commit.sha, `Commit ${commit.sha}`, recovered, ordinary)
@@ -431,14 +454,14 @@ export effect function collectEvidence(collection: Collection) {
       ? { ...changes.commit, files: try withBinaries(recoverBinary, changes.commit.files, files, parent, commit.sha) }
       : changes.commit
     const complete = changed !== null && changes.limitations.length === 0
-    commitAttribution.push({
+    return {
       sha: commit.sha,
-      actorNodeIds: commit.author === null ? [] : [commit.author.node_id],
+      actorNodeIds: commitActorIds(commit, knownActorsByLogin),
       changedPaths: complete ? changedPaths(changed.files) : null,
       ...(complete ? { files: changed.files } : {}),
       limitations: changes.limitations,
-    })
-  }
+    } satisfies CommitAttribution
+  }, { concurrency: 4 })
   const indirect = try acceptance.indirect(
     { repository, repositoryNodeId: identity.node_id, repositoryPolicy: policy, pull, commits, comments },
     (sha) => commitChanges(repository, sha, "Indirect integration commit", recovered),
@@ -459,7 +482,7 @@ export effect function collectEvidence(collection: Collection) {
     }
   }
   const implementationActors = new Set<string>()
-  if (pull.user.type !== "Bot") implementationActors.add(pull.user.node_id)
+  if (creditEligible(pull.user)) implementationActors.add(pull.user.node_id)
   let historicalBranchPolicy: BranchPolicy | undefined
   const noChangePromotion: NoChangePromotion | undefined = acceptance.promotion({ repository, pull, mergeCommitEvidence }) catch () => undefined
   if (noChangePromotion !== undefined) limitations.push(noChangePromotionContext)
@@ -477,11 +500,14 @@ export effect function collectEvidence(collection: Collection) {
     if (historicalBranchPolicy === undefined && historicalAcceptance === undefined) limitations.push("Historical integration branch authority is unavailable or ambiguous")
   }
   if (pull.base.ref === policy?.integrationBranch || matchesHistoricalIntegrationBranch(historicalBranchPolicy, pull.base)) {
+    const attributedBySha = new Map(commitAttribution.map((entry) => [entry.sha, entry.actorNodeIds] as const))
     for (const commit of commits) {
-      if (
-        commit.parents.length <= 1 && (indirect.acceptance === undefined || indirect.acceptance.acceptedCommitShas.includes(commit.sha)) &&
-        commit.author !== null && creditEligible(commit.author)
-      ) implementationActors.add(commit.author.node_id)
+      if (commit.parents.length <= 1 && (indirect.acceptance === undefined || indirect.acceptance.acceptedCommitShas.includes(commit.sha))) {
+        if (commit.author !== null && creditEligible(commit.author)) implementationActors.add(commit.author.node_id)
+        for (const id of attributedBySha.get(commit.sha) ?? []) {
+          if (id !== commit.author?.node_id) implementationActors.add(id)
+        }
+      }
     }
   }
   for (const attribution of commitAttribution) limitations.push(...attribution.limitations)
@@ -489,7 +515,7 @@ export effect function collectEvidence(collection: Collection) {
   const outcomeAt = pull.merged_at ?? indirect.acceptance?.observedOnBranchAt ?? pull.closed_at
   const eligibleReviewIds = reviews
     .filter((review) =>
-      review.user !== null && review.user.type !== "Bot" && !implementationActors.has(review.user.node_id) &&
+      creditEligible(review.user) && !implementationActors.has(review.user?.node_id ?? "") &&
       (noChangePromotion === undefined || !commits.some((commit) => commit.author?.node_id === review.user?.node_id)) &&
       review.submitted_at !== null && review.state !== "PENDING" &&
       (outcomeAt === null || millisOf(review.submitted_at) < millisOf(outcomeAt)))

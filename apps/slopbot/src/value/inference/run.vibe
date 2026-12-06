@@ -34,6 +34,7 @@ export interface InferenceRequest {
 export interface ValueOutput<T> extends Output<T> {
   readonly sourceDigest: string
   readonly name: string
+  readonly effort?: "medium" | "high"
 }
 
 export type InferenceOutcome<T> =
@@ -239,7 +240,7 @@ effect function routeAttempt<T, E, R>(session: InferenceSession, id: number, pro
     }
     if (!(try checkCurrent(session, checks))) return { answer, checkFailed: true } satisfies Routed<T>
     try sendInference(session, { type: "call", attemptId: id })
-    const routed = try runStructuredRoute([provider], prompt, "high", output, control)
+    const routed = try runStructuredRoute([provider], prompt, output.effort ?? "high", output, control)
     const [first] = routed.calls
     if (first === undefined) throw new InferenceRefused({ reason: "Provider step made no call" })
     const call: CallRecord = { ...first, routeStep: valueRoute.indexOf(provider) + 1 }

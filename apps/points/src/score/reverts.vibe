@@ -15,6 +15,7 @@ interface Timed {
 const reference = String.raw`(?:#(\d+)|([\w.-]+)\/([\w.-]+)#(\d+)|https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+))`
 const revertsReference = new RegExp(String.raw`\breverts:?\s+${reference}`, "giu")
 const closingList = new RegExp(String.raw`\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+${reference}(?!\w)(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*)${reference}(?!\w))*`, "giu")
+const shaHint = /\b[0-9a-f]{7,40}\b/giu
 
 function namesOf(pull: MergedPull) {
   const path = URL.parse(pull.url)?.pathname.split("/") ?? []
@@ -38,15 +39,69 @@ function closingNumbers(body: string, names: ReadonlySet<string>) {
   return [...body.matchAll(closingList)].flatMap((match) => numbersAfter(new RegExp(reference, "giu"), match[0], names))
 }
 
-function revertPull({ pull, at }: Timed): RevertPull {
+function changedPathsOf(pull: MergedPull): ReadonlySet<string> | undefined {
+  const commits = pull.commits
+  if (commits === null || commits.length === 0) return undefined
+  const paths = new Set<string>()
+  for (const commit of commits) {
+    if (commit.parentCount > 1) {
+      if (commit.resolutions.length === 0) continue
+      for (const resolution of commit.resolutions) {
+        for (const file of resolution) {
+          paths.add(file.filename)
+          if (file.previousFilename !== null) paths.add(file.previousFilename)
+        }
+      }
+      continue
+    }
+    if (commit.attributions.length !== 1 || commit.attributions[0]?.limited === true) return undefined
+    for (const file of commit.attributions[0]?.files ?? []) {
+      paths.add(file.filename)
+      if (file.previousFilename !== null) paths.add(file.previousFilename)
+    }
+  }
+  return paths
+}
+
+function bodyMentionsTargetCommit(body: string, target: MergedPull): boolean {
+  const shas = new Set<string>([
+    target.headRefOid.toLowerCase(),
+    ...(target.commits ?? []).map((commit) => commit.oid.toLowerCase()),
+  ].filter((sha) => /^[0-9a-f]{40}$/u.test(sha)))
+  if (shas.size === 0) return false
+  for (const match of body.matchAll(shaHint)) {
+    const token = match[0].toLowerCase()
+    for (const sha of shas) if (sha.startsWith(token)) return true
+  }
+  return false
+}
+
+export function revertEvidenceMatches(revert: MergedPull, target: MergedPull): boolean {
+  if (bodyMentionsTargetCommit(revert.body ?? "", target)) return true
+  const revertPaths = changedPathsOf(revert)
+  const targetPaths = changedPathsOf(target)
+  if (revertPaths === undefined || targetPaths === undefined || targetPaths.size === 0) return true
+  for (const path of revertPaths) if (targetPaths.has(path)) return true
+  return false
+}
+
+function revertPull({ pull, at }: Timed, byNumber: ReadonlyMap<number, Timed>): { readonly record: RevertPull; readonly declaredRevert: boolean } {
   const names = namesOf(pull)
   const body = pull.body ?? ""
+  const revertTitle = pull.title.trim().toLowerCase().startsWith("revert")
+  const rawRevertsNumber = numbersAfter(revertsReference, body, names)[0] ?? 0
+  const declaredRevert = revertTitle && rawRevertsNumber > 0
+  const target = rawRevertsNumber > 0 ? byNumber.get(rawRevertsNumber) : undefined
+  const evidenceVerified = target === undefined || revertEvidenceMatches(pull, target.pull)
   return {
-    number: pull.number,
-    mergedAt: at,
-    revertTitle: pull.title.trim().toLowerCase().startsWith("revert"),
-    revertsNumber: numbersAfter(revertsReference, body, names)[0] ?? 0,
-    fixesNumbers: closingNumbers(body, names),
+    declaredRevert,
+    record: {
+      number: pull.number,
+      mergedAt: at,
+      revertTitle,
+      revertsNumber: evidenceVerified ? rawRevertsNumber : 0,
+      fixesNumbers: closingNumbers(body, names),
+    },
   }
 }
 
@@ -57,11 +112,13 @@ export function revertsOf(timed: ReadonlyArray<Timed>): Reverts {
   for (const entry of timed) byRepository.set(entry.pull.repository, [...(byRepository.get(entry.pull.repository) ?? []), entry])
   for (const entries of byRepository.values()) {
     const latestFirst = [...entries].sort((left, right) => right.at - left.at || right.pull.number - left.pull.number)
-    const records = latestFirst.map(revertPull)
+    const byNumber = new Map<number, Timed>(latestFirst.map((entry) => [entry.pull.number, entry] as const))
+    const parsed = latestFirst.map((entry) => revertPull(entry, byNumber))
+    const records = parsed.map((entry) => entry.record)
     const reverted = revertedNumbers(records)
     for (const [index, record] of records.entries()) {
       const id = latestFirst[index]?.pull.id ?? ""
-      if (isRevert(record)) marks.set(id, { kind: "revert" })
+      if (isRevert(record) || parsed[index]?.declaredRevert === true) marks.set(id, { kind: "revert" })
       else if (reverted.includes(record.number)) {
         const by = records.find((candidate) => !reverted.includes(candidate.number) && reverts(candidate, record))
         if (by !== undefined) marks.set(id, { kind: "reverted", by: by.number })

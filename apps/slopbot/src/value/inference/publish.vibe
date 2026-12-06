@@ -324,6 +324,25 @@ export effect function singleDecision(evidence: Evidence, policy: Policy, reposi
   return { status: assessment.status, latestDigest: head } satisfies SingleDecision
 }
 
+export effect function mergedAssessmentLocked(evidence: Evidence, policy: Policy, repository: RegisteredRepository) {
+  if (evidence.pull.merged_at === null) return false
+  const head = try verifiedLegacyHead(legacySourceOf(evidence, repository))
+  if (head === undefined) return false
+  const stored = try recordByDigest(head)
+  if (stored === undefined) return false
+  const parsed = Effect.try(() => JSON.parse(stored.record_json) as unknown) catch () => undefined
+  const latest = Schema.decodeUnknownEffect(LatestRecord)(parsed) catch () => undefined
+  const fields = Schema.decodeUnknownEffect(LatestFields)(parsed) catch () => undefined
+  if (latest === undefined || fields === undefined) return false
+  if (!evidenceMatchesRepository(evidence, repository) || evidence.pull.state !== "closed" ||
+    latest.headSha !== evidence.pull.head.sha || latest.mergeSha !== evidence.pull.merge_commit_sha ||
+    latest.occurredAt !== evidence.pull.merged_at || latest.policySha !== policy.sha ||
+    policy.sha !== evidence.pull.base.sha || latest.rubricVersion !== valueRubricVersion) return false
+  if (!shaPattern.test(latest.producerRevision) || !Number.isFinite(millisOf(latest.assessedAt)) || !producerRecognized(latest.model)) return false
+  const assessment = fields.assessment as { readonly status?: unknown } | null
+  return assessment !== null && typeof assessment === "object" && assessment.status === "assessed"
+}
+
 export const subscriptionProducer = "subscription"
 
 export const admittedProducers: ReadonlyArray<string> = [
@@ -385,7 +404,7 @@ export effect function publishValueAssessment(publication: SinglePublication) {
   }, sourceKindOf(evidence, publication.multiSource))
 }
 
-const subscriptionChannels: Readonly<Record<string, string>> = { "chatgpt-subscription": "openai", "claude-subscription": "anthropic", "codex-subscription": "openai" }
+const subscriptionChannels: Readonly<Record<string, string>> = { "chatgpt-subscription": "openai", "claude-subscription": "anthropic" }
 
 export interface SubscriptionProvenance {
   readonly channel: string
