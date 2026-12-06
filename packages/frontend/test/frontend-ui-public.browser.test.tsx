@@ -200,10 +200,18 @@ describe("Open every product route at its existing address", () => {
       ["/cycles", "Payment cycles"],
       ["/points", "Contributors"],
       ["/login", "Log in"],
+      ["/sloperator", "Sloperator for macOS"],
     ];
     for (const [path, title] of pages) {
       await opened(path, title);
       await accessible();
+      if (path === "/sloperator") {
+        await shown(named("link", "Download for macOS")).toMatchObject({
+          visible: true,
+          href: "https://github.com/SlopDotCash/sloperator/releases/latest/download/Sloperator.dmg",
+        });
+        await shown(named("link", "Sloperator")).toMatchObject({ visible: true, href: "/sloperator" });
+      }
     }
     expect((await site.open("/")).status).toBe(200);
     await shown(contributorHeading).toMatchObject({ visible: true });
