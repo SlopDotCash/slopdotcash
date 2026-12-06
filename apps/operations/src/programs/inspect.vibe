@@ -37,7 +37,15 @@ effect function slopbotAppQuota(rest: ReadonlyArray<string>) {
   if (rest.length > 0 || temp === "") throw new InspectRefused({ message: quotaRefused })
   const witness = try startWitness()
   const refused = () => Effect.fail(new InspectRefused({ message: quotaRefused }))
-  try Effect.catchDefect(Effect.catch(recordQuotaWitness(witness, temp), refused), refused)
+  try Effect.catchDefect(Effect.catch(recordQuotaWitness(witness, temp), (failure) => {
+    if (failure._tag !== "QuotaWitnessRefused") return refused()
+    const steps = [failure.failure, failure.cleanupFailure].flatMap((diagnostic) => {
+      if (diagnostic === undefined) return []
+      const { step, status } = diagnostic
+      return [status === undefined ? step : `${step} (HTTP ${status})`]
+    })
+    return steps.length === 0 ? refused() : Effect.fail(new InspectRefused({ message: `${quotaRefused} during ${steps.join(" and ")}` }))
+  }), refused)
 }
 
 export effect function inspect(args: ReadonlyArray<string>) {

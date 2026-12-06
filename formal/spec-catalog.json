@@ -18620,7 +18620,7 @@
     },
     {
       "path": "spec/operations/slopbotQuotaWitness.md",
-      "sha256": "868436498fddf3c82d4a05a43fa6cb6028d0e584f9477b9739b1ceb9ec485841",
+      "sha256": "1408e0a66701add93824f2ef6c0529fe775fc6062d1591eac63b3892558b0816",
       "module": "operations__slopbotQuotaWitness",
       "stories": [
         {
@@ -18664,7 +18664,7 @@
         },
         {
           "heading": "Story: Witness the installation quota with a temporary metadata-only grant / A quota reading is valid only when its windows agree on one public repository and the named commit",
-          "line": 86,
+          "line": 87,
           "definitions": [
             "QuotaReading",
             "coherent",
@@ -18681,7 +18681,7 @@
         },
         {
           "heading": "Story: Witness the installation quota with a temporary metadata-only grant / Every minted grant is revoked, and only a verified reading with a 204 revocation writes the receipt",
-          "line": 128,
+          "line": 129,
           "definitions": [
             "canCleanup",
             "cleanup",
@@ -22701,7 +22701,7 @@
     },
     {
       "path": "spec/points/reviewedHistory.md",
-      "sha256": "ea5f888701cc7f02a3827ee251796a676dd27600171ac753f48b00a8ba9fa504",
+      "sha256": "81560ee61168f1405531889d6da4c603bbf3c75c1c2e7f332feef19a6b954b7f",
       "module": "points__reviewedHistory",
       "stories": [
         {
@@ -22759,7 +22759,7 @@
         },
         {
           "heading": "Story: Apply a reviewed historical packet only as the owner reviewed it / An owner recipient correction redistributes an unchanged October pool by the reviewed weights",
-          "line": 137,
+          "line": 141,
           "definitions": [
             "RecipientCorrection",
             "positiveWeights",
@@ -22774,7 +22774,7 @@
         },
         {
           "heading": "Story: Apply a reviewed historical packet only as the owner reviewed it / A duplicate retirement zeroes only an October pool whose every claim an earlier accepted source already covers",
-          "line": 218,
+          "line": 222,
           "definitions": [
             "AcceptedPromotion",
             "promotionKeepsContent",
@@ -22864,7 +22864,7 @@
         },
         {
           "heading": "Story: Apply a reviewed historical packet only as the owner reviewed it / A historical replay scores only the pinned project's one repository",
-          "line": 573,
+          "line": 577,
           "definitions": [
             "HistoricalScope",
             "HistoricalInput",
@@ -22897,15 +22897,15 @@
         },
         {
           "target": "./allocation.md",
-          "line": 145
+          "line": 149
         },
         {
           "target": "./journal.md",
-          "line": 147
+          "line": 151
         },
         {
           "target": "./authorship.md",
-          "line": 585
+          "line": 589
         }
       ]
     },

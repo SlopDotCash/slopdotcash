@@ -2,11 +2,25 @@
 import { boundedBytes } from "@repo/platform/browser"
 import { isoAt } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
-import { type Answer, type Exchange, defaultLimitBytes, exchanged, githubApi, githubJson, manualRedirects, parsed } from "@repo/platform/github"
+import { type Answer, type Exchange, defaultLimitBytes, exchanged, githubApi, githubFailureStatus, githubJson, manualRedirects, parsed } from "@repo/platform/github"
 import { GitHubApp, githubApp } from "@repo/platform/github/app"
 import { type Event, type MintOutcome, type QuotaReading, type QuotaWitness, initial, machineOver } from "../../gen/operations__slopbotQuotaWitness.effect.vibe"
 
-export error QuotaWitnessRefused { phase: string }
+type QuotaProviderStep = "App authentication" | "App installation lookup" | "App token mint" | "quota reading" | "token revocation"
+
+interface QuotaProviderDiagnostic {
+  readonly step: QuotaProviderStep
+  readonly status?: number
+}
+
+interface QuotaDiagnostics {
+  failure?: QuotaProviderDiagnostic
+  cleanupFailure?: QuotaProviderDiagnostic
+}
+
+type RecordProviderFailure = (step: QuotaProviderStep, status?: number) => void
+
+export error QuotaWitnessRefused { phase: string; failure?: QuotaProviderDiagnostic; cleanupFailure?: QuotaProviderDiagnostic }
 
 export interface Witness {
   state(): QuotaWitness!!
@@ -158,28 +172,39 @@ effect function registered(project: string, manifestSha256: string) {
   return { path, repositoryId, nodeId } satisfies Registered
 }
 
-effect function looked(exchange: Exchange, jwt: Redacted.Redacted<string>, path: string) {
-  return try json(try exchanged(exchange, { method: "GET", url: `${githubApi}${path}`, accept: githubJson, bearer: jwt, followRenamed: false }, defaultLimitBytes), path)
-}
-
-effect function minted(exchange: Exchange, jwt: Redacted.Redacted<string>, repository: Registered, wanted: Readonly<Record<string, string>>): Minted!! {
+effect function minted(exchange: Exchange, jwt: Redacted.Redacted<string>, repository: Registered, wanted: Readonly<Record<string, string>>, record: RecordProviderFailure): Minted!! {
   const lookup = `/repos/${repository.path}/installation`
-  const installation = looked(exchange, jwt, lookup) catch () => undefined
+  const lookupAnswer = exchanged(exchange, { method: "GET", url: `${githubApi}${lookup}`, accept: githubJson, bearer: jwt, followRenamed: false }, defaultLimitBytes) catch (error) => {
+    record("App installation lookup", githubFailureStatus(error))
+    return undefined
+  }
+  if (lookupAnswer === undefined) return { outcome: "MintRefused", installationId: 0 }
+  const installation = json(lookupAnswer, lookup) catch () => undefined
   const installationId = installation?.id
-  if (!count(installationId) || installationId === 0 || String(installation?.app_id) !== productionAppId) return { outcome: "MintRefused", installationId: 0 }
+  if (!count(installationId) || installationId === 0 || String(installation?.app_id) !== productionAppId) {
+    record("App installation lookup", lookupAnswer.status)
+    return { outcome: "MintRefused", installationId: 0 }
+  }
   const path = `/app/installations/${installationId}/access_tokens`
   const call = exchanged(exchange, { method: "POST", url: `${githubApi}${path}`, accept: githubJson, bearer: jwt, json: { repository_ids: [repository.repositoryId], permissions: wanted } }, defaultLimitBytes)
-  const answer = call catch (error) => error._tag === "GitHubMalformed" || (error._tag === "GitHubUnavailable" && (error.status === undefined || error.status < 300)) ? "lost" : "refused"
+  const answer = call catch (error) => {
+    record("App token mint", githubFailureStatus(error))
+    return error._tag === "GitHubMalformed" || (error._tag === "GitHubUnavailable" && (error.status === undefined || error.status < 300)) ? "lost" : "refused"
+  }
   if (answer === "lost" || answer === "refused") return { outcome: answer === "lost" ? "MintLost" : "MintRefused", installationId }
   const issued = json(answer, path) catch () => undefined
   const token = issued?.token
   const expiresAt = issued?.expires_at
-  if (typeof token !== "string" || token === "" || typeof expiresAt !== "string") return { outcome: "MintLost", installationId }
-  const lasting = Date.parse(expiresAt) > (try Clock.currentTimeMillis) + minimumLifetimeMillis
-  const outcome: MintOutcome = !lasting ? "MintWrongGrant"
-    : samePermissions(issued?.permissions, metadataOnly) ? "MintMetadata"
-    : samePermissions(issued?.permissions, metadataContents) ? "MintMetadataContents"
-    : "MintWrongGrant"
+  if (typeof token !== "string" || token === "") {
+    record("App token mint", answer.status)
+    return { outcome: "MintLost", installationId }
+  }
+  if (typeof expiresAt !== "string" || !(Date.parse(expiresAt) > (try Clock.currentTimeMillis) + minimumLifetimeMillis)
+      || !samePermissions(issued?.permissions, wanted)) {
+    record("App token mint", answer.status)
+    return { outcome: "MintWrongGrant", installationId, token: Redacted.make(token) }
+  }
+  const outcome: MintOutcome = Object.hasOwn(wanted, "contents") ? "MintMetadataContents" : "MintMetadata"
   return { outcome, installationId, token: Redacted.make(token), expiresAt }
 }
 
@@ -244,18 +269,22 @@ effect function reading(exchange: Exchange, token: Redacted.Redacted<string>, re
   return { reading: quota, exactCommit, checkedAt, pageCount: listed.length, totalCount, core, probe, commitWindow, graph } satisfies Observed
 }
 
-effect function revoked(exchange: Exchange, token: Redacted.Redacted<string>) {
-  const answer = exchanged(exchange, { method: "DELETE", url: `${githubApi}/installation/token`, accept: githubJson, bearer: token, statusOnly: true }, 0) catch () => undefined
+effect function revoked(exchange: Exchange, token: Redacted.Redacted<string>, record: RecordProviderFailure) {
+  const answer = exchanged(exchange, { method: "DELETE", url: `${githubApi}/installation/token`, accept: githubJson, bearer: token, statusOnly: true }, 0) catch (error) => {
+    record("token revocation", githubFailureStatus(error))
+    return undefined
+  }
+  if (answer !== undefined && answer.status !== 204) record("token revocation", answer.status)
   return answer?.status === 204
 }
 
-effect function cleaned(witness: Witness, exchange: Exchange, token: Redacted.Redacted<string> | undefined) {
-  const confirmed = token === undefined ? false : try revoked(exchange, token)
+effect function cleaned(witness: Witness, exchange: Exchange, token: Redacted.Redacted<string> | undefined, record: RecordProviderFailure) {
+  const confirmed = token === undefined ? false : try revoked(exchange, token, record)
   return try witness.send({ type: "cleanup", confirmed })
 }
 
-function refusal(state: QuotaWitness) {
-  return new QuotaWitnessRefused({ phase: state.phase })
+function refusal(state: QuotaWitness, diagnostics: QuotaDiagnostics = {}) {
+  return new QuotaWitnessRefused({ phase: state.phase, ...diagnostics })
 }
 
 export effect function witnessQuota(witness: Witness) {
@@ -282,16 +311,27 @@ export effect function witnessQuota(witness: Witness) {
   provide githubApp({ appId, privateKey, userAgent, timeoutMs: requestMillis }) {
     const app = try GitHubApp
     const exchange: Exchange = { client: manualRedirects(try HttpClient.HttpClient), authority: githubApi, userAgent, timeoutMs: requestMillis }
-    const mint = try minted(exchange, Redacted.make(try app.appJwt()), repository, commit === undefined ? metadataOnly : metadataContents)
+    const diagnostics: QuotaDiagnostics = {}
+    const record: RecordProviderFailure = (step, status) => {
+      const diagnostic = status !== undefined && Number.isInteger(status) && status >= 100 && status <= 599 ? { step, status } : { step }
+      if (step === "token revocation") diagnostics.cleanupFailure = diagnostic
+      else diagnostics.failure ??= diagnostic
+    }
+    const jwt = try Effect.catchDefect(app.appJwt(), () => Effect.fail(refusal(begun, { failure: { step: "App authentication" } })))
+    const mint = try minted(exchange, Redacted.make(jwt), repository, commit === undefined ? metadataOnly : metadataContents, record)
     const issued = try witness.send({ type: "issue", answer: mint.outcome })
-    if (issued.phase === "Cleaning") throw refusal(try cleaned(witness, exchange, mint.token))
-    if (issued.phase !== "Reading" || mint.token === undefined || mint.expiresAt === undefined) throw refusal(issued)
+    if (issued.phase === "Cleaning") throw refusal(try cleaned(witness, exchange, mint.token, record), diagnostics)
+    if (issued.phase !== "Reading" || mint.token === undefined || mint.expiresAt === undefined) throw refusal(issued, diagnostics)
     const failed: Observed = { reading: unread, exactCommit: false, checkedAt: 0, pageCount: 0, totalCount: 0 }
-    const observed = reading(exchange, mint.token, repository, commit) catch () => failed
-    try witness.send({ type: "observe", q: observed.reading, exactCommit: observed.exactCommit })
-    const settled = try cleaned(witness, exchange, mint.token)
+    const observed = reading(exchange, mint.token, repository, commit) catch (error) => {
+      record("quota reading", githubFailureStatus(error))
+      return failed
+    }
+    const readingState = try witness.send({ type: "observe", q: observed.reading, exactCommit: observed.exactCommit })
+    if (!readingState.verified) record("quota reading")
+    const settled = try cleaned(witness, exchange, mint.token, record)
     const { core, probe, graph, commitWindow } = observed
-    if (settled.phase !== "Writing" || core === undefined || probe === undefined || graph === undefined) throw refusal(settled)
+    if (settled.phase !== "Writing" || core === undefined || probe === undefined || graph === undefined) throw refusal(settled, diagnostics)
     const exactCommitGet = commit !== undefined && commitWindow !== undefined && settled.commitVerified
       ? { exactCommitGet: { repository: repository.path, commit, installationId: mint.installationId, method: "GET", http: 200, remaining: commitWindow.remaining, sameInstallationToken: true } }
       : {}

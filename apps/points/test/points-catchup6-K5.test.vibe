@@ -6,8 +6,10 @@ import { D1, d1, sql } from "@repo/platform/d1"
 import { sha256Of } from "@repo/platform/git/bytes"
 import { systemGit } from "@repo/platform/git"
 import { github } from "@repo/platform/github"
+import { githubApp } from "@repo/platform/github/app"
 import { outbound } from "@repo/platform/http"
 import { database, migrate, startWorker } from "@repo/platform/testing"
+import { GitHubWorld } from "@repo/platform/testing/github"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import type { Journal, Revision } from "../src/kernels/records/canonical.ts"
 import { batchDigest, pointKey, pointRevisionId } from "../src/kernels/records/ids.vibe"
@@ -17,6 +19,7 @@ import { classifyHistoricalAssessmentScope } from "../src/corrections/reviewed/a
 import { type AuditPhase, auditedScope, capturedCut, historicalReplayRequiresCollection, sealedCut } from "../src/corrections/reviewed/audit/run.vibe"
 import { historicalClosedContextBindings, historicalEmptyLegacyClosureBindings, historicalEvidence } from "../src/corrections/reviewed/replay/bindings.vibe"
 import { phased } from "../src/corrections/reviewed/replay/services.vibe"
+import { type OwnerAuthorityStep, verifyOwnerAuthority } from "../src/corrections/reviewed/verify.vibe"
 import { reviewed } from "../src/programs/reviewed.vibe"
 import { jsonReply } from "./support/catchup3-e2/replies.ts"
 
@@ -257,6 +260,56 @@ effect function recordable(heads: HistoricalAssessmentJournalHeads) {
 }
 
 layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
+  it.effect('A reviewed packet reports which owner check refused it (spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed")', () => effect {
+    const pem = try Effect.try(() => new GitHubWorld(() => 0).addApp({ id: "42", slug: "fixture-app", botId: 1 }).privateKeyPem)
+    const owner = { id: 7, node_id: "owner-node", type: "Organization", login: "fixture" }
+    const policy = {
+      repositories: [{ githubUrl: "https://github.com/fixture/repo" }],
+      authority: { repositoryId: "42", repositoryNodeId: "R_audit" },
+      steward: { github: { type: owner.type, actorId: String(owner.id), nodeId: owner.node_id, login: owner.login } },
+    }
+    const testAuthority = (key: string, failing: string, status: number) => effect {
+      const steps: Array<{ readonly step: OwnerAuthorityStep; readonly status?: number }> = []
+      const record = (step: OwnerAuthorityStep, status?: number) => {
+        steps.push(status === undefined ? { step } : { step, status })
+      }
+      const network = HttpClient.make((request) => {
+        const path = new URL(request.url).pathname
+        if (path === failing && status >= 400) return succeed(answered(request, status, { message: "private provider details" }))
+        switch (path) {
+          case "/user/9": return succeed(answered(request, 200, { id: 9, node_id: "reviewer-node", login: "reviewer" }))
+          case "/repos/fixture/repo/installation": return succeed(answered(request, 200, { id: 5 }))
+          case "/app/installations/5/access_tokens": return succeed(answered(request, 201, { token: "private-fixture-token", expires_at: "2099-01-01T00:00:00Z" }))
+          case "/repos/fixture/repo": return succeed(answered(request, 200, { id: 42, node_id: "R_audit", private: false, full_name: "fixture/repo", owner }))
+          case "/repos/fixture/repo/collaborators/reviewer/permission":
+            return succeed(answered(request, 200, { permission: path === failing ? "write" : "admin", user: { id: 9 } }))
+          default: return succeed(answered(request, 404, {}))
+        }
+      })
+      provide Layer.provideMerge(Layer.mergeAll(github({ token: Redacted.make("fixture"), userAgent: "fixture" }),
+        githubApp({ appId: "42", privateKey: Redacted.make(key) })), Layer.succeed(HttpClient.HttpClient, network)) {
+        const outcome = try exit(verifyOwnerAuthority({ reviewerGithubId: "9" }, policy, record))
+        return { allowed: Exit.isSuccess(outcome), last: steps.at(-1) }
+      }
+    }
+    const allowed = try testAuthority(pem, "", 0)
+    const reviewer = try testAuthority(pem, "/user/9", 403)
+    const authentication = try testAuthority("private invalid key", "", 0)
+    const installation = try testAuthority(pem, "/repos/fixture/repo/installation", 404)
+    const mint = try testAuthority(pem, "/app/installations/5/access_tokens", 422)
+    const repository = try testAuthority(pem, "/repos/fixture/repo", 500)
+    const access = try testAuthority(pem, "/repos/fixture/repo/collaborators/reviewer/permission", 200)
+    try same({ allowed, reviewer, authentication, installation, mint, repository, access }, {
+      allowed: { allowed: true, last: { step: "reviewer permission identity" } },
+      reviewer: { allowed: false, last: { step: "reviewer lookup", status: 403 } },
+      authentication: { allowed: false, last: { step: "App authentication" } },
+      installation: { allowed: false, last: { step: "App installation lookup", status: 404 } },
+      mint: { allowed: false, last: { step: "App token mint", status: 422 } },
+      repository: { allowed: false, last: { step: "repository identity", status: 500 } },
+      access: { allowed: false, last: { step: "reviewer permission identity" } },
+    })
+  })
+
   it.effect('An assessment audit concludes only at a complete, current journal cut (spec/points/assessmentAudit.md, "Story: Audit the assessments of a historical scope before owner review"; spec/points/assessmentAudit.md, "A read-only assessment audit reports a conclusion only at a complete, current journal cut"; spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed")', () => effect {
     const world = try World
     provide d1(world.db) {
