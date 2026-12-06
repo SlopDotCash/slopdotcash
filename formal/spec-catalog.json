@@ -6517,7 +6517,7 @@
     },
     {
       "path": "spec/contributor/mcpServer.md",
-      "sha256": "364b07a0956d4f8a17d2c9ee8633e921debb7b468efcab685d392fd44b3f438d",
+      "sha256": "a472184e76e37c04377cf3f49038f2a23405e2486b507d44b414f14fdff5a193",
       "module": "contributor__mcpServer",
       "stories": [
         {
@@ -6536,13 +6536,14 @@
             "McpCachePolicy",
             "mcpTransport",
             "mcpTransportStatus",
+            "lawDisallowedOriginIsForbidden",
             "lawNonPostIsMethodNotAllowed",
             "lawNonJsonPostIsUnsupportedMediaType"
           ]
         },
         {
           "heading": "Story: Serve funded work, project skills, and authenticated earnings over MCP / Public tools read only public data and check_earnings requires an authenticated contributor",
-          "line": 47,
+          "line": 59,
           "definitions": [
             "McpTool",
             "McpAuthHeader",
@@ -6558,7 +6559,6 @@
             "lawCheckEarningsRequiresAuthentication",
             "lawUnauthenticatedCheckEarningsRefused",
             "lawInvalidBearerNeverFallsBackToCookie",
-            "lawCrossOriginCookieRefused",
             "lawPublicToolsNeverNeedAuth",
             "lawUnknownToolAlwaysRefused",
             "lawAuthenticatedResponsesArePrivateNoStore"
@@ -6566,7 +6566,7 @@
         },
         {
           "heading": "Story: Serve funded work, project skills, and authenticated earnings over MCP / Project skill and discovery reads through MCP obey the exact publication gate",
-          "line": 100,
+          "line": 107,
           "definitions": [
             "mcpSkillServed",
             "lawMcpSkillMatchesPublicationGate",
@@ -6585,7 +6585,7 @@
         },
         {
           "target": "./publication.md",
-          "line": 103
+          "line": 110
         }
       ]
     },

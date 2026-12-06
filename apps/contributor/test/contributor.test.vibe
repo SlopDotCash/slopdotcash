@@ -2134,6 +2134,9 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     try planFunding({ answer: "Facts", funded: ["mcp-project"], unfunded: [] })
 
     const getRefused = try call("/mcp", { method: "GET" })
+    const foreignOrigin = "https://other.example"
+    const getFromForeignOrigin = try call("/mcp", { method: "GET", headers: { origin: foreignOrigin } })
+    const getWithUntrustedHost = try call(`${foreignOrigin}/mcp`, { method: "GET", headers: { origin: foreignOrigin } })
     const deleteRefused = try call("/mcp", { method: "DELETE" })
     const badMedia = try call("/mcp", { method: "POST", headers: { "content-type": "text/plain" }, body: "{}" })
     const badJson = try call("/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: "{not-json" })
@@ -2150,6 +2153,10 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
 
     const liveDiscovery = try call("/.well-known/slop/projects.json")
     const foundWork = try call("/mcp", { json: { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "find_funded_work", arguments: {} } } })
+    const foreignOriginWork = try call("/mcp", {
+      headers: { origin: foreignOrigin },
+      json: { jsonrpc: "2.0", id: 50, method: "tools/call", params: { name: "find_funded_work", arguments: {} } },
+    })
     const foundWorkWithMeta = try call("/mcp", { json: { jsonrpc: "2.0", id: 51, method: "tools/call", params: { name: "find_funded_work", arguments: {}, _meta: { progressToken: "pt-work" } } } })
     const foundWorkExtra = try call("/mcp", { json: { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "find_funded_work", arguments: { extra: true } } } })
     const foundWorkExtraWithMeta = try call("/mcp", { json: { jsonrpc: "2.0", id: 52, method: "tools/call", params: { name: "find_funded_work", arguments: { extra: true }, _meta: { progressToken: "pt-extra" } } } })
@@ -2235,7 +2242,11 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     })
     const earningsCrossOriginCookie = try call("/mcp", {
       json: { jsonrpc: "2.0", id: 13, method: "tools/call", params: { name: "check_earnings", arguments: {} } },
-      headers: { origin: "https://evil.example", cookie },
+      headers: { origin: foreignOrigin, cookie },
+    })
+    const earningsCrossOriginBearer = try call("/mcp", {
+      json: { jsonrpc: "2.0", id: 18, method: "tools/call", params: { name: "check_earnings", arguments: {} } },
+      headers: { origin: foreignOrigin, authorization: `Bearer ${bearer}` },
     })
     const askedBeforeAuth = (try planEarnings({ answer: "Accounts", accounts: [authorAccount] })).asked
 
@@ -2243,9 +2254,10 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       json: { jsonrpc: "2.0", id: 14, method: "tools/call", params: { name: "check_earnings", arguments: { githubUserId: other.githubId } } },
       headers: { authorization: `Bearer ${bearer}` },
     })
-    const earningsByCookie = try call("/mcp", {
+    const localMcpOrigin = "http://127.0.0.1:8787"
+    const earningsByCookie = try call(`${localMcpOrigin}/mcp`, {
       json: { jsonrpc: "2.0", id: 15, method: "tools/call", params: { name: "check_earnings", arguments: {} } },
-      headers: { cookie },
+      headers: { origin: localMcpOrigin, cookie },
     })
     const earningsByBearer = try call("/mcp", {
       json: { jsonrpc: "2.0", id: 16, method: "tools/call", params: { name: "check_earnings", arguments: {} } },
@@ -2284,6 +2296,8 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
         [badJson.status, rpc(badJson).error?.code],
         [batchRefused.status, rpc(batchRefused).error?.code],
       ],
+      foreignOrigins: [getFromForeignOrigin, getWithUntrustedHost, foreignOriginWork, earningsCrossOriginCookie, earningsCrossOriginBearer]
+        .map((answer) => [answer.status, answer.headers["cache-control"], fields(answer).error]),
       handshake: [
         initialized.status,
         initialized.headers["cache-control"],
@@ -2323,7 +2337,6 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       unauthEarnings: [
         [earningsUnauth.status, earningsUnauth.headers["cache-control"], earningsUnauth.headers["www-authenticate"], rpc(earningsUnauth).error?.code],
         [earningsBadBearerWithCookie.status, earningsBadBearerWithCookie.headers["cache-control"], earningsBadBearerWithCookie.headers["www-authenticate"], rpc(earningsBadBearerWithCookie).error?.code],
-        [earningsCrossOriginCookie.status, earningsCrossOriginCookie.headers["cache-control"], rpc(earningsCrossOriginCookie).error?.code],
         askedBeforeAuth,
         rpc(earningsIdorRefused).error?.code,
       ],
@@ -2347,6 +2360,13 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
         [415, "no-store", "unsupported_media_type"],
         [400, -32700],
         [400, -32600],
+      ],
+      foreignOrigins: [
+        [403, "no-store", "origin_forbidden"],
+        [403, "no-store", "origin_forbidden"],
+        [403, "no-store", "origin_forbidden"],
+        [403, "no-store", "origin_forbidden"],
+        [403, "no-store", "origin_forbidden"],
       ],
       handshake: [
         200,
@@ -2387,7 +2407,6 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       unauthEarnings: [
         [401, "private, no-store", 'Bearer realm="slop.cash"', -32001],
         [401, "private, no-store", 'Bearer realm="slop.cash", error="invalid_token"', -32001],
-        [401, "private, no-store", -32001],
         [],
         -32602,
       ],

@@ -1,7 +1,8 @@
 // spec/contributor/mcpServer.md, "Only POST JSON requests reach the MCP server and every response is uncached"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor"; spec/contributor/mcpServer.md, "Project skill and discovery reads through MCP obey the exact publication gate"
-import { Bearers, Caller, answered, answerableMethods, json, requestBytes } from "@repo/platform/http"
+import { DeploymentTier, deploymentOrigins, localDevelopmentOrigin } from "@repo/platform/config"
+import { Bearers, Caller, answered, json, requestBytes } from "@repo/platform/http"
 import { ContributorEarnings } from "@repo/ports/settlement"
-import { type McpAuthHeader, type McpCachePolicy, type McpCallerAuth, type McpCookieSession, type McpHttpMethod, type McpMediaType, mcpCachePolicy, mcpTransport, mcpTransportStatus, resolveCallerAuth, toolDecision } from "../../gen/contributor__mcpServer.effect.vibe"
+import { type McpAuthHeader, type McpCachePolicy, type McpCallerAuth, type McpHttpMethod, type McpMediaType, mcpCachePolicy, mcpTransport, mcpTransportStatus, resolveCallerAuth, toolDecision } from "../../gen/contributor__mcpServer.effect.vibe"
 import { discoveryData, projectSkillRead } from "../publication/routes.vibe"
 import { EmptyToolArgs, GetProjectSkillArgs, InitializeParams, type JsonRpcId, JsonRpcRequest, ToolsCallParams, formatEarningsReport, isProjectSlug, jsonRpcErrors, mcpBodyLimitBytes, mcpInstructions, mcpPath, mcpServerInfo, mcpTools, negotiateProtocolVersion, parseToolName } from "./protocol.ts"
 
@@ -17,7 +18,7 @@ const mcpBaseHeaders = {
 
 type ResolvedCaller =
   | { readonly auth: "AuthBearer" | "AuthSession"; readonly githubId: string; readonly login: string }
-  | { readonly auth: "AuthNone" | "AuthInvalidBearer" | "AuthCrossOriginRefused" }
+  | { readonly auth: "AuthNone" | "AuthInvalidBearer" }
 
 function cacheHeaderOf(policy: McpCachePolicy): string {
   return policy === "McpPrivateNoStore" ? "private, no-store" : "no-store"
@@ -68,16 +69,9 @@ effect function resolveMcpCaller(request: HttpServerRequest.HttpServerRequest) {
     if (resolved === "AuthBearer") return { auth: "AuthBearer", githubId: verified.githubId, login: verified.login } satisfies ResolvedCaller
     return { auth: "AuthInvalidBearer" } satisfies ResolvedCaller
   }
-  const requestOrigin = new URL(request.originalUrl).origin
-  const headerOrigin = request.headers.origin
-  if (headerOrigin !== undefined && headerOrigin !== requestOrigin) {
-    const cookie: McpCookieSession = "CrossOriginSession"
-    const resolved = resolveCallerAuth("NoAuthHeader", cookie)
-    return { auth: resolved === "AuthCrossOriginRefused" ? "AuthCrossOriginRefused" : "AuthNone" } satisfies ResolvedCaller
-  }
   const actor = (try Caller).current({ walletSignIn: true }) catch () => undefined
   if (actor === undefined) return { auth: "AuthNone" } satisfies ResolvedCaller
-  const resolved = resolveCallerAuth("NoAuthHeader", "ValidSameOriginSession")
+  const resolved = resolveCallerAuth("NoAuthHeader", "ValidCookieSession")
   if (resolved === "AuthSession") return { auth: "AuthSession", githubId: actor.githubId, login: actor.login } satisfies ResolvedCaller
   return { auth: "AuthNone" } satisfies ResolvedCaller
 }
@@ -148,7 +142,7 @@ effect function runCheckEarnings(id: JsonRpcId | null, args: unknown, githubId: 
   }, policy)
 }
 
-effect function handleToolsCall(id: JsonRpcId | null, params: unknown, request: HttpServerRequest.HttpServerRequest) {
+effect function handleToolsCall(id: JsonRpcId | null, params: unknown, request: HttpServerRequest.HttpServerRequest, origin: string) {
   const parsed = Schema.decodeUnknownEffect(ToolsCallParams)(params, { onExcessProperty: "error" }) catch () => undefined
   if (parsed === undefined) return rpcError(id, jsonRpcErrors.invalidParams, "Invalid tools/call params", 200, "McpNoStore")
   const tool = parseToolName(parsed.name)
@@ -157,16 +151,12 @@ effect function handleToolsCall(id: JsonRpcId | null, params: unknown, request: 
   const auth: McpCallerAuth = caller.auth
   const decision = toolDecision(tool, auth)
   const policy = mcpCachePolicy(decision)
-  const origin = new URL(request.originalUrl).origin
   switch (decision) {
     case "RefuseInvalidTool":
       return rpcError(id, jsonRpcErrors.invalidParams, `Unknown tool: ${parsed.name}`, 200, policy)
     case "RefuseUnauthenticated": {
       const challenge = caller.auth === "AuthInvalidBearer" ? invalidTokenChallenge : bearerChallenge
-      const message = caller.auth === "AuthCrossOriginRefused"
-        ? "Cross-origin session authentication is not allowed for check_earnings"
-        : "Authentication required: provide a contributor session cookie or Bearer token to check earnings"
-      return rpcError(id, jsonRpcErrors.unauthenticated, message, 401, policy, { "www-authenticate": challenge })
+      return rpcError(id, jsonRpcErrors.unauthenticated, "Authentication required: provide a contributor session cookie or Bearer token to check earnings", 401, policy, { "www-authenticate": challenge })
     }
     case "AllowPublic": {
       if (tool === "FindFundedWork") return try runFindFundedWork(id, args, origin, policy)
@@ -186,14 +176,24 @@ effect function handleToolsCall(id: JsonRpcId | null, params: unknown, request: 
   }
 }
 
-effect function handlePostMcp() {
+effect function handleMcp() {
   const request = try HttpServerRequest.HttpServerRequest
-  const transport = mcpTransport(methodOf(request.method), mediaOf(request))
-  if (transport !== "McpProceed") {
-    const status = mcpTransportStatus(transport)
-    return transport === "McpMethodNotAllowed"
-      ? json({ error: "method_not_allowed" }, status, mcpHeaders("McpNoStore", { allow: "POST" }))
-      : json({ error: "unsupported_media_type", message: "Content-Type must be application/json" }, status, mcpHeaders("McpNoStore"))
+  const origin = new URL(request.originalUrl).origin
+  const headerOrigin = request.headers.origin
+  const { tier } = try DeploymentTier
+  const trusted = tier === "local" ? localDevelopmentOrigin(origin) : deploymentOrigins(tier).browserOrigins.has(origin)
+  const originAllowed = headerOrigin === undefined || (headerOrigin === origin && trusted)
+  const transport = mcpTransport(methodOf(request.method), mediaOf(request), originAllowed)
+  const status = mcpTransportStatus(transport)
+  switch (transport) {
+    case "McpOriginForbidden":
+      return json({ error: "origin_forbidden" }, status, mcpHeaders("McpNoStore"))
+    case "McpMethodNotAllowed":
+      return json({ error: "method_not_allowed" }, status, mcpHeaders("McpNoStore", { allow: "POST" }))
+    case "McpUnsupportedMediaType":
+      return json({ error: "unsupported_media_type", message: "Content-Type must be application/json" }, status, mcpHeaders("McpNoStore"))
+    case "McpProceed":
+      break
   }
   const raw = try requestBytes(mcpBodyLimitBytes)
   const decoded: unknown = Effect.try(() => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw)) as unknown) catch () => undefined
@@ -230,20 +230,10 @@ effect function handlePostMcp() {
     case "tools/list":
       return rpcResult(id, { tools: mcpTools }, "McpNoStore")
     case "tools/call":
-      return try handleToolsCall(id, envelope.params, request)
+      return try handleToolsCall(id, envelope.params, request, origin)
     default:
       return rpcError(id, jsonRpcErrors.methodNotFound, `Method not found: ${envelope.method}`, 200, "McpNoStore")
   }
 }
 
-effect function handleOtherMethod() {
-  const decision = mcpTransport("McpOtherMethod", "McpOtherMedia")
-  return json({ error: "method_not_allowed" }, mcpTransportStatus(decision), mcpHeaders("McpNoStore", { allow: "POST" }))
-}
-
-const disallowedMcpMethods = answerableMethods.filter((method) => method !== "POST")
-
-export const mcpRoutes = HttpRouter.addAll([
-  HttpRouter.route("POST", mcpPath, answered(handlePostMcp())),
-  ...disallowedMcpMethods.map((method) => HttpRouter.route(method, mcpPath, answered(handleOtherMethod()))),
-])
+export const mcpRoutes = HttpRouter.addAll([HttpRouter.route("*", mcpPath, answered(handleMcp()))])

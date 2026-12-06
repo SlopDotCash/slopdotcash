@@ -18,30 +18,42 @@ authorization, cache policy and skill-gating laws; it keeps no state.
 
 ### Only POST JSON requests reach the MCP server and every response is uncached
 
-`POST /mcp` with an `application/json` body proceeds to JSON-RPC dispatch.
-Every other HTTP method on `/mcp` answers `405 Method Not Allowed` with
-`Allow: POST`. A `POST` without `application/json` answers `415 Unsupported
-Media Type`. Every response from `/mcp` is uncached (`no-store` for public
-responses, `private, no-store` for authenticated responses and auth refusals).
+A request with an `Origin` header must match the endpoint's origin and a
+trusted browser origin for the deployment. Local development accepts its
+loopback origins. An untrusted origin gets `403 Forbidden` before dispatch
+or authentication. A missing `Origin` is allowed for non-browser clients.
+After this check, `POST /mcp` with an
+`application/json` body proceeds to JSON-RPC dispatch. Every other method
+gets `405 Method Not Allowed` with `Allow: POST`. A `POST` without
+`application/json` gets `415 Unsupported Media Type`. Every response is
+uncached (`no-store` for public responses and transport refusals,
+`private, no-store` for authenticated responses and authentication refusals).
 
 ```quint
 type McpHttpMethod = McpPost | McpOtherMethod
 type McpMediaType = McpJson | McpOtherMedia
-type McpTransportDecision = McpProceed | McpMethodNotAllowed | McpUnsupportedMediaType
+type McpTransportDecision = McpProceed | McpOriginForbidden | McpMethodNotAllowed | McpUnsupportedMediaType
 type McpCachePolicy = McpNoStore | McpPrivateNoStore
-pure def mcpTransport(method: McpHttpMethod, media: McpMediaType): McpTransportDecision =
-  if (method != McpPost) McpMethodNotAllowed
+pure def mcpTransport(method: McpHttpMethod, media: McpMediaType, originAllowed: bool): McpTransportDecision =
+  if (not(originAllowed)) McpOriginForbidden
+  else if (method != McpPost) McpMethodNotAllowed
   else if (media != McpJson) McpUnsupportedMediaType
   else McpProceed
 pure def mcpTransportStatus(decision: McpTransportDecision): int =
-  if (decision == McpProceed) 200 else if (decision == McpMethodNotAllowed) 405 else 415
+  if (decision == McpProceed) 200
+  else if (decision == McpOriginForbidden) 403
+  else if (decision == McpMethodNotAllowed) 405
+  else 415
+pure def lawDisallowedOriginIsForbidden(method: McpHttpMethod, media: McpMediaType): bool =
+  mcpTransport(method, media, false) == McpOriginForbidden
+  and mcpTransportStatus(mcpTransport(method, media, false)) == 403
 pure def lawNonPostIsMethodNotAllowed(media: McpMediaType): bool =
-  mcpTransport(McpOtherMethod, media) == McpMethodNotAllowed
-  and mcpTransportStatus(mcpTransport(McpOtherMethod, media)) == 405
+  mcpTransport(McpOtherMethod, media, true) == McpMethodNotAllowed
+  and mcpTransportStatus(mcpTransport(McpOtherMethod, media, true)) == 405
 pure def lawNonJsonPostIsUnsupportedMediaType(method: McpHttpMethod): bool =
   method == McpPost implies
-    (mcpTransport(method, McpOtherMedia) == McpUnsupportedMediaType
-    and mcpTransportStatus(mcpTransport(method, McpOtherMedia)) == 415)
+    (mcpTransport(method, McpOtherMedia, true) == McpUnsupportedMediaType
+    and mcpTransportStatus(mcpTransport(method, McpOtherMedia, true)) == 415)
 ```
 
 ### Public tools read only public data and check_earnings requires an authenticated contributor
@@ -51,24 +63,23 @@ The server exposes three tools: `find_funded_work` (public),
 identity comes strictly from HTTP credentials and never from tool arguments:
 when an `Authorization` header is present, only a valid contributor Bearer
 token authenticates the caller and an invalid or non-Bearer header never falls
-back to a session cookie; when no `Authorization` header is present, only a
-same-origin (or non-browser, absent `Origin`) contributor session cookie
-authenticates the caller. An unauthenticated `check_earnings` call is refused
-with HTTP 401 and `private, no-store` without reading private earnings data.
+back to a session cookie. Once the transport admits the request, a valid
+contributor session cookie authenticates the caller when no `Authorization`
+header is present. An unauthenticated `check_earnings` call is refused with
+HTTP 401 and `private, no-store` without reading private earnings data.
 
 ```quint
 type McpTool = FindFundedWork | GetProjectSkill | CheckEarnings | UnknownTool
 type McpAuthHeader = NoAuthHeader | ValidBearer | InvalidBearer
-type McpCookieSession = NoCookieSession | ValidSameOriginSession | CrossOriginSession
-type McpCallerAuth = AuthNone | AuthBearer | AuthSession | AuthInvalidBearer | AuthCrossOriginRefused
+type McpCookieSession = NoCookieSession | ValidCookieSession
+type McpCallerAuth = AuthNone | AuthBearer | AuthSession | AuthInvalidBearer
 type McpToolDecision = AllowPublic | AllowAuthenticated | RefuseUnauthenticated | RefuseInvalidTool
 pure def toolRequiresAuth(tool: McpTool): bool = tool == CheckEarnings
 pure def toolKnown(tool: McpTool): bool = tool != UnknownTool
 pure def resolveCallerAuth(authHeader: McpAuthHeader, cookie: McpCookieSession): McpCallerAuth =
   if (authHeader == ValidBearer) AuthBearer
   else if (authHeader == InvalidBearer) AuthInvalidBearer
-  else if (cookie == ValidSameOriginSession) AuthSession
-  else if (cookie == CrossOriginSession) AuthCrossOriginRefused
+  else if (cookie == ValidCookieSession) AuthSession
   else AuthNone
 pure def isAuthenticated(auth: McpCallerAuth): bool = auth == AuthBearer or auth == AuthSession
 pure def toolDecision(tool: McpTool, auth: McpCallerAuth): McpToolDecision =
@@ -85,10 +96,6 @@ pure def lawUnauthenticatedCheckEarningsRefused(auth: McpCallerAuth): bool =
 pure def lawInvalidBearerNeverFallsBackToCookie(cookie: McpCookieSession): bool =
   val resolved = resolveCallerAuth(InvalidBearer, cookie)
   resolved == AuthInvalidBearer and not(isAuthenticated(resolved))
-pure def lawCrossOriginCookieRefused(cookie: McpCookieSession): bool =
-  cookie == CrossOriginSession implies
-    (resolveCallerAuth(NoAuthHeader, cookie) == AuthCrossOriginRefused
-    and not(isAuthenticated(resolveCallerAuth(NoAuthHeader, cookie))))
 pure def lawPublicToolsNeverNeedAuth(tool: McpTool, auth: McpCallerAuth): bool =
   (tool == FindFundedWork or tool == GetProjectSkill) implies toolDecision(tool, auth) == AllowPublic
 pure def lawUnknownToolAlwaysRefused(auth: McpCallerAuth): bool =
