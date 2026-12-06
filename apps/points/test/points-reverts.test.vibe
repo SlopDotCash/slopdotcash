@@ -73,6 +73,11 @@ const pulls = [
   pull(other, 41, 18, "ivan", "Revert \"Docs\"", "Reverts SlopDotCash/slop#12"),
   pull(slop, 50, 19, "judy", "Add sprocket", "Adds the sprocket."),
   pull(slop, 51, 20, "kyle", "Revert \"Add sprocket\"", "Reverts: #50\n\nIt broke the build."),
+  pull(slop, 60, 19, "liam", "Add cog", "Adds the cog."),
+  pull(slop, 61, 20, "mia", "Add cog guard", "Adds the guard."),
+  pull(slop, 62, 21, "noah", "Fix cog pair", "Fixes #60, #61 and the docs"),
+  pull(slop, 63, 22, "olivia", "Fix cog note", "Fixes #60abc"),
+  pull(slop, 64, 23, "peter", "Fix cog label", "Fixes SlopDotCash/slop#61abc"),
 ]
 
 effect function credit() {
@@ -206,10 +211,10 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
       reverts: [...merges.reverts].map(([id, mark]) => `${id} ${mark.kind === "reverted" ? `reverted by #${mark.by}` : "revert"}`).sort(),
       laterFixedBy: [...merges.laterFixedBy].map(([id, numbers]) => `${id} ${numbers.join(",")}`),
     }, {
-      credited: ["PR_o41", "PR_s12", "PR_s13", "PR_s20", "PR_s30"],
+      credited: ["PR_o41", "PR_s12", "PR_s13", "PR_s20", "PR_s30", "PR_s60", "PR_s61", "PR_s62", "PR_s63", "PR_s64"],
       held: ["PR_s10 reverted", "PR_s11 revert", "PR_s21 revert", "PR_s22 revert", "PR_s50 reverted", "PR_s51 revert"],
       reverts: ["PR_s10 reverted by #11", "PR_s11 revert", "PR_s21 revert", "PR_s22 revert", "PR_s50 reverted by #51", "PR_s51 revert"],
-      laterFixedBy: ["PR_s20 30"],
+      laterFixedBy: ["PR_s61 62", "PR_s60 62", "PR_s20 30"],
     }))
   })
 
