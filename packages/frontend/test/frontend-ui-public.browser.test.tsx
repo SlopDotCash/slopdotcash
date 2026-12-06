@@ -1365,18 +1365,27 @@ describe("Publish the burn ledger", () => {
     await site.sql(
       `WITH RECURSIVE old_send(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM old_send WHERE n < 102)
        INSERT INTO fee_conversions(kind,id,run_id,network,mode,fee_wallet,token,target_token,amount_in,route,min_amount_out,quote,tx_id,raw_tx,expires_at,amount_out,state,created_at,updated_at,submitted_at,finalized_at)
-       SELECT 'burn','older-burn-' || n,'ledger-run-1','robinhood','live',?,?,?,'1',NULL,NULL,'{}',printf('0x%064x',n),'SIGNED-LEDGER-SECRET',1,'1','finalized',?,?,?,? FROM old_send`,
+       SELECT 'burn','older-burn-' || n,'ledger-run-1','robinhood','live',?,?,?,'1000000000000000000',NULL,NULL,'{}',printf('0x%064x',n),'SIGNED-LEDGER-SECRET',1,'1000000000000000000','finalized',?,?,?,? FROM old_send`,
       `0x${"a".repeat(40)}`, slopToken, slopToken, old, old, old, old,
     );
     await opened("/buyback", "SLOP buyback");
     const older = named("link", "Older transactions", { within: ledger });
     await shown(older).toMatchObject({ visible: true });
+    await shown({ text: "2,602 SLOP", exact: true, within: ledger }).toMatchObject({ visible: true });
     const earliest = named("link", "0x00000000…00000001", { within: ledger });
     await shown(earliest).toMatchObject({ count: 0 });
+    const lateTx = `0x${"a7".repeat(32)}`;
+    await journaled("burn", "ledger-burn-late", slopToken, "7000000000000000000", "7000000000000000000", lateTx);
     await site.click(older);
     await shown(earliest).toMatchObject({ visible: true, href: `https://robinhoodchain.blockscout.com/tx/0x${"1".padStart(64, "0")}` });
+    await shown(named("link", `${lateTx.slice(0, 10)}…${lateTx.slice(-8)}`, { within: ledger })).toMatchObject({ count: 0 });
+    await shown({ text: "2,602 SLOP", exact: true, within: ledger }).toMatchObject({ visible: true });
+    await shown({ text: "2,609 SLOP", exact: true, within: ledger }).toMatchObject({ count: 0 });
     await shown(older).toMatchObject({ count: 0 });
     await shown(named("link", "Newest transactions", { within: ledger })).toMatchObject({ visible: true, href: "/buyback" });
+    await opened("/buyback", "SLOP buyback");
+    await shown({ text: "2,609 SLOP", exact: true, within: ledger }).toMatchObject({ visible: true });
+    await shown(named("link", `${lateTx.slice(0, 10)}…${lateTx.slice(-8)}`, { within: ledger })).toMatchObject({ visible: true });
     await accessible();
   }, journeyMs);
 });

@@ -26,7 +26,8 @@ import { precomputeSimulations, prepareSimulationReceipts } from "./formal.ts";
 import { exec, run as tool, toolCpuSeconds } from "./run.ts";
 import { admits, descendsFrom, estimateFor, learnedAfter, limitedLevels, PRIOR_BYTES, taskKey, treeRss, withPreload, workingSet } from "./memory.ts";
 import { pendingSpecs, showPending, writeLedger } from "./review.ts";
-import { fileCitations, filesUnder, missingCitations, packageScripts, testInputs, testReceipt, watchStamp, writeWhole } from "./util.ts";
+import { fileCitations, filesUnder, indent, missingCitations, packageScripts, testInputs, testReceipt, watchStamp, writeWhole } from "./util.ts";
+import { staticTestFindings } from "./testing/check.ts";
 import { profile } from "./testing/profile.ts";
 import { generateTests } from "./testing/generate.ts";
 import { depsInstaller, installChromium } from "./chromium.ts";
@@ -3944,13 +3945,21 @@ for (let i = 0; i < actions; i++) console.log("00:00.00" + i + " click");
   test("a test that cites no story or rule is caught through aliases and namespaces; a citation on it, on the describe around it or in the file's header covers it", async () => {
     const reaching = 'import { assert, describe, it, it as scenario } from "@effect/vitest"\nimport * as suite from "@effect/vitest"\nimport { OrderBookMemory } from "../src/app.vibe"\n';
     const tests = "\n" + citing("spec/index.md", "Story: Cancel") + 'describe("cancelling", () => {\n  it("is covered by the describe", () => { assert.ok(OrderBookMemory) })\n})\n' + citing("spec/index.md", "Story: Check out") + 'it("is covered by its own", () => { assert.ok(OrderBookMemory) })\nit("cites nothing", () => { assert.ok(OrderBookMemory) })\nscenario("cites nothing through an alias", () => { assert.ok(OrderBookMemory) })\nsuite.it("cites nothing through a namespace", () => { assert.ok(OrderBookMemory) })\nsuite["it"]("cites nothing through element access", () => { assert.ok(OrderBookMemory) })\n';
+    const unknownRule = citing("spec/index.md", "No such rule");
+    const dangled = reaching + tests.replace('describe("cancelling", () => {\n', `$&  ${unknownRule}`);
+    const uncitedRoot = await copyOfProject("test/more.test.vibe", () => dangled);
     const [uncited, headed] = await Promise.all([
-      run(await copyOfProject("test/more.test.vibe", () => reaching + tests)),
+      run(uncitedRoot),
       run(await copyOfProject("test/more.test.vibe", () => citing("spec/index.md", "Story: Change my mind") + reaching + tests)),
     ]);
     assert.deepEqual(uncited.failed, ["tests"], uncited.text);
-    const missing = (reaching + tests).split("\n").flatMap((line, i) => line.includes("cites nothing") ? [`      test/more.test.vibe:${i + 1}`] : []);
-    assert.equal(uncited.said("tests", /^4 tests cite no story or rule/)?.detail, missing.join("\n"), uncited.text);
+    const lines = dangled.split("\n");
+    const missing = lines.flatMap((line, i) => line.includes("cites nothing") ? [`test/more.test.vibe:${i + 1}`] : []);
+    const dangling = `test/more.test.vibe:${lines.indexOf(`  ${unknownRule.trimEnd()}`) + 1}  ${unknownRule.slice(3, -1)}`;
+    assert.equal(uncited.said("tests", /^4 tests cite no story or rule/)?.detail, indent(missing.join("\n")), uncited.text);
+    assert.equal(uncited.said("tests", /^1 citations name no story or rule of the spec/)?.detail, indent(dangling), uncited.text);
+    const found = staticTestFindings(uncitedRoot, "", readSpecs(uncitedRoot));
+    assert.deepEqual([found.uncited, found.dangling], [missing, [dangling]]);
     assert.deepEqual(headed.failed, [], headed.text);
   });
 

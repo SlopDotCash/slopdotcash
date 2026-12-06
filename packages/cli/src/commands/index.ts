@@ -1,6 +1,7 @@
 import { defineCommand, type RegisteredCommand } from "../runner.ts";
 import { deployCommand } from "./deploy.ts";
 import { deviceCommand } from "./device.ts";
+import { prGateCommand } from "./prGate.ts";
 import { publishSkillCommand } from "./publishSkill.ts";
 import { seasonTableCommand } from "./seasonTable.ts";
 import { statusCommand } from "./status.ts";
@@ -127,6 +128,7 @@ export const commands: readonly RegisteredCommand[] = [
   verifyLiveCommand,
   publishSkillCommand,
   testFingerprintCommand,
+  prGateCommand,
   treasuryReportCommand,
   seasonTableCommand,
   emulateCommand,

@@ -50,7 +50,7 @@ describe("project CLI", () => {
     };
     expect(helpPayload.ok).toBe(true);
     expect(helpPayload.command).toBe("help");
-    expect(helpPayload.data.commands.map((cmd) => cmd.name)).toEqual(["status", "deploy", "device", "verify-live", "publish-skill", "test-fingerprint", "treasury-report", "season-table", "emulate", "qa"]);
+    expect(helpPayload.data.commands.map((cmd) => cmd.name)).toEqual(["status", "deploy", "device", "verify-live", "publish-skill", "test-fingerprint", "pr-gate", "treasury-report", "season-table", "emulate", "qa"]);
 
     const single = createRecorder();
     expect(await runCli({ argv: ["status", "--help", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: single.io })).toBe(0);
@@ -266,6 +266,70 @@ describe("project CLI", () => {
     }
   });
 
+  test("pr-gate fails on uncited tests, broken citations and unformalized stories a change adds over its base, follows renames of tests and specs, and judges the head alone over an unreadable base", async () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-pr-gate-"));
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: scratch, stdio: "ignore" });
+    const write = (file: string, text: string) => {
+      fs.mkdirSync(path.dirname(path.join(scratch, file)), { recursive: true });
+      fs.writeFileSync(path.join(scratch, file), text);
+    };
+    const gate = async (base: string) => {
+      const recorder = createRecorder();
+      const code = await runCli({ argv: ["pr-gate", "--base", base, "--json"], commands, rootDir: scratch, cwd: scratch, io: recorder.io });
+      const { data, error } = parseJson(recorder.out()) as { readonly error?: string; readonly data?: { readonly added: readonly { readonly kind: string }[]; readonly unreadableBase?: string } };
+      return { code, added: data?.added, unreadableBase: data?.unreadableBase, error: data ? undefined : error };
+    };
+    const spec = "# Probe\n\n## Story: Count\n\nA count starts at one.\n\n### A count is positive\n\n```quint\npure def positive(n: int): bool = n > 0\n```\n";
+    const cited = 'import { expect, it } from "vitest";\nimport { count } from "../src/count.ts";\n\nit(\'counts (spec/index.md, "Story: Count")\', () => {\n  expect(count).toBe(1);\n});\n';
+    try {
+      git("-c", "init.defaultBranch=main", "init", "-q");
+      git("config", "user.email", "test@example.com");
+      git("config", "user.name", "Test");
+      write("package.json", JSON.stringify({ name: "probe", private: true, type: "module" }));
+      write("spec/index.md", spec);
+      write("src/count.ts", "export const count = 1;\n");
+      write("test/count.test.ts", cited);
+      git("add", "-A");
+      git("commit", "-q", "-m", "base");
+      write("spec/index.md", `${spec}\n## Story: Undo\n\nA count can be undone.\n`);
+      write("test/count.test.ts", `${cited}\nit("undoes", () => {\n  expect(count).toBe(1);\n});\n// spec/index.md, "A count is negative"\n`);
+      git("commit", "-q", "-am", "change");
+      expect(await gate("HEAD~1")).toEqual({
+        code: 1,
+        added: [
+          { kind: "uncited", file: "test/count.test.ts", key: "test/count.test.ts", base: 0, head: 1, at: ["test/count.test.ts:8"], remedy: `cite the story or rule in the it or describe title, e.g. 'Check out (spec/index.md, "Story: Check out")'; fold the test into the journey that cites it; or propose deleting it` },
+          { kind: "dangling", file: "test/count.test.ts", key: 'test/count.test.ts  spec/index.md, "A count is negative"', base: 0, head: 1, at: ['test/count.test.ts:11  spec/index.md, "A count is negative"'], remedy: "point the citation at the current heading" },
+          { kind: "unformalized", file: "spec/index.md", key: "spec/index.md  ## Story: Undo  story has no rules", base: 0, head: 1, at: ["spec/index.md:13  Story: Undo"], remedy: "write one ### rule for each thing the story requires, or add a quint block that says what the prose says" },
+        ],
+      });
+      git("mv", "test/count.test.ts", "test/counting.test.ts");
+      git("commit", "-q", "-m", "rename");
+      expect(await gate("HEAD~1")).toEqual({ code: 0, added: [] });
+      expect(await gate("HEAD")).toEqual({ code: 0, added: [] });
+      write("spec/tally.md", "# Tally\n\n### A tally is whole\n\n```quint\npure def whole(n: int): bool = n >= 0\n```\n");
+      fs.appendFileSync(path.join(scratch, "test/counting.test.ts"), '// spec/tally.md, "No such heading"\n');
+      git("add", "-A");
+      git("commit", "-q", "-m", "tally");
+      git("mv", "spec/tally.md", "spec/tallies.md");
+      write("test/counting.test.ts", fs.readFileSync(path.join(scratch, "test/counting.test.ts"), "utf8").replace("spec/tally.md", "spec/tallies.md"));
+      git("commit", "-q", "-am", "rename the spec");
+      expect(await gate("HEAD~1")).toEqual({ code: 0, added: [] });
+      write("spec/machine.md", spec);
+      git("add", "-A");
+      git("commit", "-q", "-m", "break");
+      const brokenHead = await gate("HEAD~1");
+      expect([brokenHead.code, brokenHead.error?.startsWith("cannot read the head: spec/machine.md: ")]).toEqual([2, true]);
+      git("rm", "-q", "spec/machine.md");
+      git("commit", "-q", "-m", "repair");
+      const brokenBase = await gate("HEAD~1");
+      expect([brokenBase.code, brokenBase.unreadableBase?.startsWith("spec/machine.md: "), brokenBase.added?.map((item) => item.kind)]).toEqual([1, true, ["uncited", "dangling", "dangling", "unformalized"]]);
+      expect(fs.existsSync(path.join(scratch, ".cache", "pr-gate"))).toBe(true);
+      expect(fs.readdirSync(path.join(scratch, ".cache", "pr-gate"))).toEqual([]);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
   test("executes directly on Node 26 via src/main.ts", () => {
     const stdout = execFileSync(process.execPath, [mainPath, "status", "--json"], {
       cwd: templateRoot,
@@ -319,6 +383,18 @@ describe("project CLI", () => {
       [["deploy", "--dry-run", "--url=", "--json"], "--url must not be empty."],
       [["deploy", "--verify", "--url=", "--json"], "--url must not be empty."],
       [["deploy", "--verify", "--url", "   ", "--json"], "--url must not be empty."],
+      [
+        ["deploy", "--verify", "--url", "http://user:pass@example.invalid", "--json"],
+        'Invalid --url "http://user:pass@example.invalid".',
+      ],
+      [
+        ["deploy", "--verify", "--url", "https://example.invalid/en", "--json"],
+        'Invalid --url "https://example.invalid/en".',
+      ],
+      [
+        ["deploy", "--verify", "--url", "https://example.invalid?x=1", "--json"],
+        'Invalid --url "https://example.invalid?x=1".',
+      ],
     ] as const) {
       const recorder = createRecorder();
       expect(
@@ -423,6 +499,26 @@ describe("project CLI", () => {
       expect(deployParsed.ok).toBe(true);
       expect(deployParsed.data.receipt.ok).toBe(true);
       expect(deployParsed.data.receipt.probes).toHaveLength(4);
+
+      const verifyDeployTrailingSlash = createRecorder();
+      expect(
+        await runCli({
+          argv: ["deploy", "--verify", "--url", `${baseUrl}/`, "--json"],
+          commands,
+          rootDir: templateRoot,
+          cwd: templateRoot,
+          io: verifyDeployTrailingSlash.io,
+        }),
+      ).toBe(0);
+      const deployNormalized = parseJson(verifyDeployTrailingSlash.out()) as {
+        readonly data: {
+          readonly url: string;
+          readonly receipt: { readonly baseUrl: string; readonly probes: readonly unknown[] };
+        };
+      };
+      expect(deployNormalized.data.url).toBe(baseUrl);
+      expect(deployNormalized.data.receipt.baseUrl).toBe(baseUrl);
+      expect(deployNormalized.data.receipt.probes).toHaveLength(2);
 
       const verifyLive = createRecorder();
       expect(
@@ -791,6 +887,16 @@ describe("project CLI", () => {
       const published = await tableFor("--seasons", path.join(templateRoot, "apps/app/public/seasons.json"));
       expect(published.code).toBe(1);
       expect(published.payload.error).toBe("season season-0 is not in the seasons file");
+
+      for (const [argv, error] of [
+        [["--season", ""], "Pass --season <id>."],
+        [["--season", "season-0", "--seasons", ""], "--seasons must not be empty."],
+        [["--season", "season-0", "--leaderboard", ""], "--leaderboard must not be empty."],
+      ] as const) {
+        const usage = createRecorder();
+        const code = await runCli({ argv: ["season-table", ...argv, "--url", baseUrl, "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: usage.io });
+        expect([code, parseJson(usage.out())]).toEqual([2, { ok: false, command: "season-table", error }]);
+      }
     } finally {
       fs.rmSync(scratch, { recursive: true, force: true });
       await new Promise<void>((resolve) => {
@@ -883,6 +989,38 @@ describe("project CLI", () => {
       const named = createRecorder();
       expect(await runCli({ argv: ["deploy", "--stage", "pr-42", "--dry-run", "--json"], commands, rootDir: tmpRoot, cwd: tmpRoot, io: named.io })).toBe(0);
       expect(JSON.parse(fs.readFileSync(argsLog, "utf8")) as string[]).toContain("pr-42");
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  test("emulate refuses an empty --manifest instead of reading a directory as the manifest", async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-empty-manifest-"));
+    try {
+      fs.mkdirSync(path.join(tmpRoot, "emulators"));
+      fs.writeFileSync(path.join(tmpRoot, "emulators", "manifest.json"), '{"version":1,"entries":[]}\n');
+
+      for (const argv of [
+        ["emulate", "status", "--manifest", ""],
+        ["emulate", "audit", "--manifest", "   "],
+        ["emulate", "status", "--manifest="],
+      ]) {
+        const recorder = createRecorder();
+        expect(await runCli({ argv: [...argv, "--json"], commands, rootDir: tmpRoot, cwd: tmpRoot, io: recorder.io })).toBe(2);
+        expect(parseJson(recorder.out())).toEqual({ ok: false, command: "emulate", error: "--manifest must not be empty." });
+      }
+      const human = createRecorder();
+      expect(await runCli({ argv: ["emulate", "status", "--manifest", ""], commands, rootDir: tmpRoot, cwd: tmpRoot, io: human.io })).toBe(2);
+      expect(human.err()).toBe("error: --manifest must not be empty.\n");
+      expect(human.out()).toBe("");
+
+      const named = createRecorder();
+      expect(
+        await runCli({ argv: ["emulate", "status", "--manifest", "emulators/manifest.json", "--json"], commands, rootDir: tmpRoot, cwd: tmpRoot, io: named.io }),
+      ).toBe(0);
+      const status = parseJson(named.out()) as { ok: boolean; data: { manifestPath: string; exists: boolean } };
+      expect(status.ok).toBe(true);
+      expect(status.data).toMatchObject({ manifestPath: "emulators/manifest.json", exists: true });
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }

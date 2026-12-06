@@ -143,11 +143,6 @@ export schema BurnLedgerLine {
   readonly outcome: "arrived" | "refunded" | null
 }
 
-export schema BurnLedgerPage {
-  readonly lines: ReadonlyArray<BurnLedgerLine>
-  readonly next: string | null
-}
-
 export schema FinalizedFeeWalletBalance {
   readonly amount: string
   readonly block: string
@@ -203,6 +198,6 @@ export const otherFeeConversionMethods = otherMethods.map((method) => route({ me
 
 export const burnLedger = route({ method: "GET", path: burnLedgerPath, access: "public", limitKib: 1, request: undefined, answer: BurnLedger, rejected: "not_found", cache: { browserSeconds: 60, edgeSeconds: 60 } })
 
-export const burnLedgerHistory = route({ method: "GET", path: burnLedgerHistoryPath, access: "public", limitKib: 1, request: undefined, answer: BurnLedgerPage, rejected: "invalid_cursor", cache: { browserSeconds: 60, edgeSeconds: 60 } })
+export const burnLedgerHistory = route({ method: "GET", path: burnLedgerHistoryPath, access: "public", limitKib: 1, request: undefined, answer: BurnLedger, rejected: "invalid_cursor", cache: { browserSeconds: 60, edgeSeconds: 60 } })
 
 export const reportApi: ReadonlyArray<AnyRoute> = [feeConversions, ...otherFeeConversionMethods, burnLedger, burnLedgerHistory]

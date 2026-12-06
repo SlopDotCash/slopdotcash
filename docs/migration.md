@@ -256,6 +256,19 @@ the proposal and settles through its existing vault under the
 The commands in the [carried runbook](./october-payout-proposal-import.md)
 refer to the legacy checkout.
 
+#### Eliza October allocation first review
+
+After the corrected Points are published, dispatch the native October workflow
+with `first_review=true`, `project=eliza`, the exact published
+`expected_points_digest`, and the owner's public `age_recipient`. Leave
+`apply` false and `reviewed_packet_sha256` empty.
+
+The owner-encrypted attachment records the checked Points and registry,
+candidate eligibility, and the absence of protected October history. Review
+the complete source census, assessment history, accepted-work attribution,
+and duplicate credit before preparing the separate reviewed funding packet.
+Use the normal preview and import with that packet's exact SHA-256.
+
 #### Eliza owner review delivery
 
 Generate an X25519 identity in a private local directory with

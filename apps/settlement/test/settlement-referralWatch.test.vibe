@@ -16,6 +16,7 @@ import { area, pages } from "@repo/platform/worker"
 import { referralApi } from "../src/client/referrals.vibe"
 import { referralRoots } from "../src/programs/referralRoots.vibe"
 import { type FileAccrual, type FileInput, assembleFile } from "../src/referrals/fileBytes.ts"
+import { gasLimitWithMargin } from "../src/referrals/gas.ts"
 import { referralRoutes } from "../src/referrals/routes.vibe"
 import { type WatchSetup, type WatchVars, watchFiles, watchReferralRoots, watchSetup } from "../src/referrals/watch.vibe"
 import { failureCode, postedTopic } from "../src/referrals/watchChecks.ts"
@@ -285,7 +286,9 @@ const FilesStarted = Layer.effect(Files, effect {
 })
 
 effect function transact(chain: Anvil, from: `0x${string}`, to: string, data: `0x${string}`) {
-  const receipt = try promise(() => chain.transact({ from, to: to as `0x${string}`, data }))
+  const estimate = try promise(() => chain.rpc("eth_estimateGas", [{ from, to, data }]))
+  const gas = gasLimitWithMargin(try orDie(Effect.try(() => BigInt(String(estimate)))))
+  const receipt = try promise(() => chain.transact({ from, to: to as `0x${string}`, data, gas }))
   if (receipt.status !== "success") return try die(new Error(`${data.slice(0, 10)} reverted in ${receipt.transactionHash}`))
   return receipt
 }

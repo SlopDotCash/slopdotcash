@@ -9,9 +9,8 @@ export const burnLedgerLimitBytes = 262_144
 const unreadable = "The burn ledger could not be read"
 
 export effect function loadBurnLedger(cursor?: string) {
-  const read = try call(burnLedger, {}, { limitBytes: burnLedgerLimitBytes })
-  const page = cursor === undefined ? read : try call(burnLedgerHistory, { query: { cursor } }, { limitBytes: burnLedgerLimitBytes })
-  const view = try Effect.try({ try: () => ledgerView({ ...read, lines: page.lines, next: page.next }), catch: () => new Unreadable({ message: unreadable }) })
+  const read = cursor === undefined ? try call(burnLedger, {}, { limitBytes: burnLedgerLimitBytes }) : try call(burnLedgerHistory, { query: { cursor } }, { limitBytes: burnLedgerLimitBytes })
+  const view = try Effect.try({ try: () => ledgerView(read), catch: () => new Unreadable({ message: unreadable }) })
   if (view === undefined) throw new Unreadable({ message: unreadable })
   return view
 }

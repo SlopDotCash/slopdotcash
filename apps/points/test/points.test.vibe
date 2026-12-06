@@ -32,6 +32,7 @@ import type { RegistryProject } from "../src/census/projects.vibe"
 import { pointsRule } from "../src/client/journal.vibe"
 import { DataPublishRefused, publishData } from "../src/programs/data.vibe"
 import { LiveDataRoutes, liveDataResponse, publicDataStore } from "../src/publication/liveData.vibe"
+import { dataGenerationTag } from "../src/publication/liveDataFormat.vibe"
 import { leaderboardMethodology } from "../src/client/snapshot/methodology.vibe"
 import { encodeParts, maxFileBytes, maxPartBytes } from "../src/client/snapshot/parts.vibe"
 import { type LeaderboardSnapshot, paymentReviewBasisOmittedReason, paymentReviewPolicy, paymentReviewPolicyAt, type RepositoryRegistry, ruleVersion, schemaVersion, type ScoreEvent, scoreWindowDays, verificationWindowDays } from "../src/client/snapshot/schema.vibe"
@@ -6860,7 +6861,7 @@ import { seededGithub, slopbotFake } from fakes
       files.push({ path: `/data/${name}`, size: bytes.length, sha256 })
     }
     const body = JSON.stringify({ format: "slop-data-generation-v1", leaderboardGeneratedAt: generatedAt, profilesGeneratedAt: generatedAt, files })
-    return () => handler(webRequest(`${origin}/api/v1/operator/data-generations`, { method: "POST", body, headers: { authorization, "content-type": "application/json" } }))
+    return (tag?: string) => handler(webRequest(`${origin}/api/v1/operator/data-generations`, { method: "POST", body, headers: { authorization, "content-type": "application/json", ...(tag === undefined ? {} : { [dataGenerationTag]: tag }) } }))
   }
 
   it.effect(`Publish a collection's data without a code release (spec/points/retainedFreshness.md, "Story: Collected data goes live without a code release"; spec/points/retainedFreshness.md, "The site serves each data file from the live generation, and otherwise from its own release"; spec/points/retainedFreshness.md, "A generation goes live only from the operator key, complete, and not older than the live data")`, () => scoped(effect {
@@ -6912,6 +6913,20 @@ import { seededGithub, slopbotFake } from fakes
       const concurrent = try staged(open, try written(`${root}/concurrent`, latest, "concurrent"), latest)
       const racedRun = try published(open, binding, try written(`${root}/raced`, "2026-11-29T11:00:00.000Z", "raced"), secret, concurrent)
       const raced = try served(binding, "/data/points/0.json")
+      // spec/points/retainedFreshness.md, "A retained data publisher commits only against the generation it checked"
+      const liveTag = () => open(webRequest(`${origin}/api/v1/operator/data-generations`, { headers: { authorization: `Bearer ${secret}` } })).then((response) => response.headers.get(dataGenerationTag) ?? "")
+      const previousTag = try promise(liveTag)
+      const retained = try staged(open, try written(`${root}/retained`, latest, "retained"), latest)
+      const intervened = try staged(open, try written(`${root}/intervened`, latest, "intervened"), latest)
+      const intervening = try promise(() => intervened())
+      const currentTag = try promise(liveTag)
+      const refusedByTag = try promise(() => retained(previousTag))
+      const intact = try served(binding, "/data/points/0.json")
+      const acceptedWithTag = try promise(() => retained(currentTag))
+      try Effect.try(() => assert.deepStrictEqual(
+        [previousTag.length > 0, previousTag !== currentTag, intervening.status, refusedByTag.status, intact, acceptedWithTag.status],
+        [true, true, 200, 409, '200 application/json; charset=utf-8 {"marker":"intervened"}', 200],
+      ))
       try Effect.try(() => assert.deepStrictEqual({ before, wrongKey, noSecret, firstRun, bigSize, live, atDeployment, unchanged, weaklyUnchanged, changedTag, unlisted, head, refusedMethod, keptPart, olderRun, afterOlder, incomplete, newerRun, newer, damaged, racedRun, raced }, {
         before: "release",
         wrongKey: "Storing /data/leaderboard.json answered HTTP 404",

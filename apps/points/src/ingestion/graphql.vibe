@@ -42,6 +42,7 @@ export interface RateLimitSnapshot {
 
 export interface ExecuteOptions {
   readonly commitStatistics?: boolean
+  readonly freshNodeAnswers?: boolean
 }
 
 export interface DiscussionVariables {

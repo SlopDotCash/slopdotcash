@@ -24,8 +24,32 @@ function requireSql(query: Statement) {
   return sql`INSERT INTO monthly_reward_bases (project_id) SELECT NULL WHERE COALESCE((${query}), 0) <> 1`
 }
 
+type OctoberScope = Pick<Proposal, "id" | "period" | "revision" | "manifestSha256" | "pointsBatch" | "enforcementGeneration">
+
+function octoberFreshness(scope: OctoberScope, manifest: string, eligibility: ReadonlyArray<Statement>) {
+  const { id, period, revision, manifestSha256, pointsBatch, enforcementGeneration } = scope
+  return [
+    exists(sql`SELECT 1 FROM projects WHERE id = ${id} AND status = 'active' AND revision = ${revision} AND manifest_sha256 = ${manifestSha256} AND manifest = ${manifest}`),
+    sql`(SELECT digest FROM points_batches ORDER BY revision_count DESC, generated_at DESC, digest DESC LIMIT 1) = ${pointsBatch}`,
+    sql`(SELECT COALESCE(MAX(rowid), 0) FROM project_enforcements) = ${enforcementGeneration}`,
+    sql`NOT ${protectedScope(sql`${id}`, sql`${period}`)}`,
+    sql`NOT ${exists(sql`SELECT 1 FROM monthly_reward_base_rows WHERE project_id = ${id} AND period = ${period}`)}`,
+    ...eligibility,
+  ]
+}
+
+// spec/settlement/octoberImport.md, "Planning computes the packet and writes nothing"
+export effect function octoberFirstReviewCurrent(scope: OctoberScope, manifest: string, eligibility: ReadonlyArray<Statement>) {
+  const queries = guardQueries([
+    sql`NOT ${exists(sql`SELECT 1 FROM monthly_reward_bases WHERE project_id = ${scope.id} AND period = ${scope.period}`)}`,
+    ...octoberFreshness(scope, manifest, eligibility),
+  ])
+  const results = try (try D1).batch(queries)
+  return results.length === queries.length && results.every(({ rows }) => rows.length === 1 && rows[0]?.ok === 1)
+}
+
 export function octoberStatements(proposal: Proposal, manifest: string, capturedAt: string, eligibility: ReadonlyArray<Statement>) {
-  const { id, period, revision, manifestSha256, sourceSnapshotSha256, grossBase, pointsBatch, enforcementGeneration, awards } = proposal
+  const { id, period, manifestSha256, sourceSnapshotSha256, grossBase, awards } = proposal
   const scope = sql`project_id = ${id} AND period = ${period}`
   const hasBase = exists(sql`SELECT 1 FROM monthly_reward_bases WHERE ${scope}`)
   const exactHeader = exists(sql`SELECT 1 FROM monthly_reward_bases WHERE ${scope} AND period = ${octoberPeriodText} AND manifest = ${manifest} AND manifest_sha256 = ${manifestSha256} AND source_snapshot_sha256 = ${sourceSnapshotSha256} AND cap_base = ${grossBase} AND recipient_count = ${awards.length} AND early_close_at IS NULL AND reviewed_october = 1`)
@@ -37,15 +61,7 @@ export function octoberStatements(proposal: Proposal, manifest: string, captured
     )
   )`
   const readback = [exactHeader, exactCount, exactRows]
-  const fresh = [
-    sql`${period} = ${octoberPeriodText}`,
-    exists(sql`SELECT 1 FROM projects WHERE id = ${id} AND status = 'active' AND revision = ${revision} AND manifest_sha256 = ${manifestSha256} AND manifest = ${manifest}`),
-    sql`(SELECT digest FROM points_batches ORDER BY revision_count DESC, generated_at DESC, digest DESC LIMIT 1) = ${pointsBatch}`,
-    sql`(SELECT COALESCE(MAX(rowid), 0) FROM project_enforcements) = ${enforcementGeneration}`,
-    sql`NOT ${protectedScope(sql`${id}`, sql`${period}`)}`,
-    sql`NOT ${exists(sql`SELECT 1 FROM monthly_reward_base_rows WHERE ${scope}`)}`,
-    ...eligibility,
-  ]
+  const fresh = [sql`${period} = ${octoberPeriodText}`, ...octoberFreshness(proposal, manifest, eligibility)]
   const preflight = [...fresh.map((condition) => sql`${hasBase} OR ${condition}`), ...readback.map((condition) => sql`NOT ${hasBase} OR ${condition}`)]
   const writes = [
     ...guardQueries(preflight).map(requireSql),

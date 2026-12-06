@@ -24,9 +24,13 @@ function defaultOriginsForStage(stage: string): { readonly siteUrl?: string; rea
 }
 
 export function normalizeOrigin(raw: string): string | undefined {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed.includes("?") || trimmed.includes("#") || trimmed.includes("@")) return undefined;
   try {
-    const parsed = new URL(raw);
+    const parsed = new URL(trimmed);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
+    if (parsed.username !== "" || parsed.password !== "") return undefined;
+    if (parsed.pathname !== "/" || parsed.search !== "" || parsed.hash !== "") return undefined;
     return parsed.origin;
   } catch {
     return undefined;
@@ -95,6 +99,7 @@ export const verifyLiveCommand = defineCommand({
   },
   run: async ({ flags }, ctx) => {
     for (const [name, value] of [
+      ["--url", flags.url],
       ["--stage", flags.stage],
       ["--identity-url", flags["identity-url"]],
       ["--manifest", flags.manifest],

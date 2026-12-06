@@ -3,7 +3,9 @@ import { servedMismatches } from "@repo/operations/served"
 import { sha256Hex } from "@repo/platform/crypto"
 import { retainedCurrent } from "../../gen/points__retainedFreshness.effect.vibe"
 import { profileIndexOf } from "../profiles/shape.vibe"
-import { DataGeneration, dataFormat, generationTime, isDataPath, maxDataFileBytes, maxManifestBytes } from "../publication/liveDataFormat.vibe"
+import { DataGeneration, absentDataGeneration, dataFormat, dataGenerationTag, generationTime, isDataPath, maxDataFileBytes, maxManifestBytes } from "../publication/liveDataFormat.vibe"
+import { readProjection } from "../publication/projections.vibe"
+import { verifyRetainedProduction } from "../recovery/published.vibe"
 import { attempt, readSnapshotFile } from "../snapshot/files.vibe"
 
 export error DataPublishRefused { message: string }
@@ -15,7 +17,7 @@ interface DataFile {
   readonly bytes: Uint8Array
 }
 
-const usage = "data publish <public data directory> https://slop.cash"
+const usage = "data publish <public data directory> https://slop.cash [--retain-points]"
 const origins = new Set(["https://slop.cash"])
 const attempts = 3
 const retryMillis = 5_000
@@ -71,7 +73,7 @@ effect function exchange(request: HttpClientRequest.HttpClientRequest, what: str
     const answer = effect {
       const response = try HttpClient.execute(request)
       const text = try response.text
-      return { status: response.status, text: text.slice(0, limitBytes) }
+      return { status: response.status, text: text.slice(0, limitBytes), generationTag: response.headers[dataGenerationTag] }
     } catch () => undefined
     if (answer !== undefined && answer.status < 500) return answer
     if (attempt >= attempts) throw refused(`${what} failed${answer === undefined ? "" : ` with HTTP ${answer.status}`}`)
@@ -117,16 +119,30 @@ effect function servedLive(origin: string, token: Redacted.Redacted<string>, own
   return identity(live) === identity(own) ? "own" : "newer"
 }
 
-export effect function publishData(directory: string, origin: string) {
+// spec/points/retainedFreshness.md, "A retained data publisher commits only against the generation it checked"
+effect function checkRetainedData(directory: string, origin: string, token: Redacted.Redacted<string>) {
+  const request = HttpClientRequest.bearerToken(HttpClientRequest.get(`${origin}${generationsRoute}`, { headers: { "cache-control": "no-cache" } }), token)
+  const live = try exchange(request, "Pinning the live data generation", maxManifestBytes)
+  const tag = live.generationTag
+  if (tag === undefined || tag === "" || (live.status !== 200 && !(live.status === 404 && tag === absentDataGeneration))) {
+    throw refused("Could not pin the live data generation for retained Points")
+  }
+  try verifyRetainedProduction(try readProjection(directory), (millis) => sleep(Duration.millis(millis)))
+  return tag
+}
+
+export effect function publishData(directory: string, origin: string, retainPoints = false) {
   if (!origins.has(origin)) throw refused("Only the production data origin is supported")
   const token = try Config.Redacted("PUBLIC_DATA_TOKEN")
+  const expectedTag = retainPoints ? try checkRetainedData(directory, origin, token) : undefined
   const generation = try generationOf(directory)
   for (const file of generation.files) {
     const request = HttpClientRequest.bearerToken(HttpClientRequest.bodyUint8Array(HttpClientRequest.put(`${origin}/api/v1/operator/data-files/${file.sha256}`), file.bytes, "application/octet-stream"), token)
     const answer = try exchange(request, `Storing ${file.path}`)
     if (answer.status !== 200 && answer.status !== 201) throw refused(`Storing ${file.path} answered HTTP ${answer.status}: ${answer.text}`)
   }
-  const finish = HttpClientRequest.bearerToken(HttpClientRequest.bodyText(HttpClientRequest.post(`${origin}/api/v1/operator/data-generations`), JSON.stringify(generation.manifest), "application/json"), token)
+  const post = HttpClientRequest.post(`${origin}${generationsRoute}`, expectedTag === undefined ? undefined : { headers: { [dataGenerationTag]: expectedTag } })
+  const finish = HttpClientRequest.bearerToken(HttpClientRequest.bodyText(post, JSON.stringify(generation.manifest), "application/json"), token)
   const answer = try exchange(finish, "Finishing the data generation")
   const older = answer.status === 409 && answer.text.includes("older_than_live")
   if (answer.status !== 200 && !older) throw refused(`The data generation was not published (HTTP ${answer.status}): ${answer.text}`)
@@ -137,7 +153,7 @@ export effect function publishData(directory: string, origin: string) {
 }
 
 export effect function data(args: ReadonlyArray<string>) {
-  const [command, directory, origin, ...extra] = args
-  if (command !== "publish" || directory === undefined || origin === undefined || extra.length > 0) throw refused(`Usage: ${usage}`)
-  try Console.log(`[points] live data generation: ${try publishData(directory, origin)}`)
+  const [command, directory, origin, flag, ...extra] = args
+  if (command !== "publish" || directory === undefined || origin === undefined || (flag !== undefined && flag !== "--retain-points") || extra.length > 0) throw refused(`Usage: ${usage}`)
+  try Console.log(`[points] live data generation: ${try publishData(directory, origin, flag === "--retain-points")}`)
 }

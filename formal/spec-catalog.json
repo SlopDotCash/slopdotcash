@@ -21558,7 +21558,7 @@
     },
     {
       "path": "spec/points/keptNodeAnswers.md",
-      "sha256": "27e3b9a26828caaea468fb4c808582bd2acbd65769402c9fa593dfb901f2faa5",
+      "sha256": "d9e1c8ba6a2ffef989fec2e2af2d39785512053d644947b6b006caad0018087d",
       "module": "points__keptNodeAnswers",
       "stories": [
         {
@@ -21591,7 +21591,7 @@
         },
         {
           "heading": "Story: Read only the pull requests and issues that changed / A verifying collection reads every node live, counts each reusable answer that differs from GitHub's, and uses only the live answer",
-          "line": 75,
+          "line": 79,
           "definitions": [
             "verifyEveryMs",
             "Folder",
@@ -22710,7 +22710,7 @@
     },
     {
       "path": "spec/points/recovery.md",
-      "sha256": "bfe74e48cfd68db6796a6deed9e83cbb97c8438d5dbab7ef6c86cb09635bef83",
+      "sha256": "59ec3e04f3c5c50a3ff907c9d72d210a66ed8889a4095d2c38156c4d9a62365b",
       "module": "points__recovery",
       "stories": [
         {
@@ -22776,8 +22776,19 @@
           ]
         },
         {
-          "heading": "Story: Resume generation from the complete published journal / Coverage-only recovery and all refusal reasons can occur",
+          "heading": "Story: Resume generation from the complete published journal / A retained production release without a journal import carries only committed Points",
           "line": 124,
+          "definitions": [
+            "coveragePrefix",
+            "retainedCopiesAgree",
+            "retainedGenerationTime",
+            "retainedCandidateMatches",
+            "lawRetainableCheckpointCanBePublished"
+          ]
+        },
+        {
+          "heading": "Story: Resume generation from the complete published journal / Coverage-only recovery and all refusal reasons can occur",
+          "line": 157,
           "definitions": [
             "firstCoverage",
             "refreshedCoverage",
@@ -22863,7 +22874,7 @@
     },
     {
       "path": "spec/points/retainedFreshness.md",
-      "sha256": "e317788b538321e0e962ab44137f9538984c6880ebdfcf020b005a0b77c69a19",
+      "sha256": "39160075cda8a3df087cd0d8d5080b6914a694ba7df592cdcff6be79e1558cdb",
       "module": "points__retainedFreshness",
       "stories": [
         {
@@ -22947,8 +22958,16 @@
           ]
         },
         {
-          "heading": "Story: Collected data goes live without a code release / A data-only main run publishes a trusted collection's data without deploying code",
+          "heading": "Story: Collected data goes live without a code release / A retained data publisher commits only against the generation it checked",
           "line": 225,
+          "definitions": [
+            "dataPointerMatches",
+            "lawPinnedGenerationRefusesMovement"
+          ]
+        },
+        {
+          "heading": "Story: Collected data goes live without a code release / A data-only main run publishes a trusted collection's data without deploying code",
+          "line": 241,
           "definitions": [
             "dataOnlyAllowed",
             "deploysCode",
@@ -22962,7 +22981,7 @@
         },
         {
           "heading": "Story: Collected data goes live without a code release / A retained leaderboard is listed in the current registry's order, with repositories active since added empty",
-          "line": 267,
+          "line": 283,
           "definitions": [
             "onlyTargets",
             "adaptedRepositories",
@@ -32519,7 +32538,7 @@
     },
     {
       "path": "spec/settlement/octoberImport.md",
-      "sha256": "d5eaedb7f2e0e460acfec2e8aca66b66ad47a3d2777b5e58c1dcb3f3eb210fa3",
+      "sha256": "bbd067b31fedb6cf769005f88bd7750192daba37a5d4deaf30abdc279598d8d5",
       "module": "settlement__octoberImport",
       "stories": [
         {
@@ -32553,7 +32572,7 @@
         },
         {
           "heading": "Story: Write each reviewed October proposal once / An apply run writes only under the reviewed digest, current main and the production lock",
-          "line": 67,
+          "line": 76,
           "definitions": [
             "entryFor",
             "eligibleNow",
@@ -32571,7 +32590,7 @@
         },
         {
           "heading": "Story: Write each reviewed October proposal once / A proposal already written is never added to or replaced",
-          "line": 110,
+          "line": 119,
           "definitions": [
             "canMonthlyPropose",
             "monthlyPropose",
@@ -32586,7 +32605,7 @@
         },
         {
           "heading": "Story: Write each reviewed October proposal once / Imports, kept workflow proposals, withheld recipients and replays are reachable",
-          "line": 141,
+          "line": 150,
           "definitions": [
             "sometimesImported",
             "sometimesWorkflowProposalKept",
@@ -32615,7 +32634,7 @@
         },
         {
           "target": "./payoutExclusions.md",
-          "line": 73
+          "line": 82
         }
       ]
     },

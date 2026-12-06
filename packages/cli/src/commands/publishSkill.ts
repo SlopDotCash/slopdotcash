@@ -190,14 +190,18 @@ type FrontmatterResult =
   | { readonly ok: false; readonly message: string };
 
 function parseFrontmatter(content: string): FrontmatterResult {
-  if (!content.startsWith("---\n")) return { ok: false, message: "No YAML frontmatter found." };
-  const closeIndex = content.indexOf("\n---", 4);
+  let openLength = 0;
+  if (content.startsWith("---\r\n")) openLength = 5;
+  else if (content.startsWith("---\n")) openLength = 4;
+  if (openLength === 0) return { ok: false, message: "No YAML frontmatter found." };
+  const closeIndex = content.indexOf("\n---", openLength);
   if (closeIndex < 0) return { ok: false, message: "Invalid frontmatter format." };
   const afterClose = content.slice(closeIndex + 4);
   if (afterClose.length > 0 && !afterClose.startsWith("\n") && !afterClose.startsWith("\r\n")) {
     return { ok: false, message: "Invalid frontmatter closing delimiter." };
   }
-  const block = content.slice(4, closeIndex);
+  const blockEnd = closeIndex > openLength && content.charCodeAt(closeIndex - 1) === 13 ? closeIndex - 1 : closeIndex;
+  const block = content.slice(openLength, blockEnd);
   const top = new Map<string, string>();
   const metadata = new Map<string, string>();
   let inMetadata = false;
@@ -398,6 +402,9 @@ function resolveRegistry(
     } catch {
       return { ok: false, message: `Invalid ${preset.baseUrlEnv} URL "${rawBase}".` };
     }
+    if (parsedBase.username !== "" || parsedBase.password !== "") {
+      return { ok: false, message: `Refusing registry URL with embedded credentials in ${preset.baseUrlEnv}.` };
+    }
     if (parsedBase.protocol === "http:" && !LOOPBACK_HOSTS.has(parsedBase.hostname.toLowerCase())) {
       return { ok: false, message: `Refusing insecure HTTP URL in ${preset.baseUrlEnv}: "${rawBase}".` };
     }
@@ -423,6 +430,9 @@ function resolveRegistry(
       ok: false,
       message: `Unknown registry "${selected}". Use one of: ${Object.keys(REGISTRY_PRESETS).join(", ")}, or pass an HTTPS registry URL.`,
     };
+  }
+  if (parsed.username !== "" || parsed.password !== "") {
+    return { ok: false, message: "Refusing registry URL with embedded credentials. Pass the token via --token-env instead." };
   }
   if (parsed.protocol === "http:" && !LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())) {
     return { ok: false, message: `Refusing insecure HTTP registry URL "${selected}". Use HTTPS (HTTP is allowed only for loopback).` };
@@ -495,6 +505,8 @@ async function submitSkill(
   const payload = payloadFor(skill);
   const response = await fetch(registry.endpoint, {
     method: "POST",
+    redirect: "manual",
+    signal: AbortSignal.timeout(30_000),
     headers: {
       "content-type": "application/json; charset=utf-8",
       accept: "application/json",
@@ -607,6 +619,10 @@ export const publishSkillCommand = defineCommand({
         data: { action: "validate", commit, skills: summaries },
         lines: summaries.map((skill) => `valid ${skill.name} ${skill.digest} (${skill.revisionStatus})`),
       };
+    }
+
+    if (flags.out !== undefined && flags.out.trim() === "") {
+      return { ok: false, message: "--out must not be empty.", exitCode: 2 };
     }
 
     if (rawAction === "package") {
