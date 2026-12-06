@@ -283,7 +283,7 @@ effect function create(actor: Actor) {
   if (submitted === undefined) throw refusal(putProjectsById.invalidManifestProjectManifestIsInvalid)
   const staged = newProjectManifest(try withBountyAmount(try withMonthlyAmount(try withVerifiedAsset(submitted, undefined), request.monthlyAmount), undefined, request.bountyAmount))
   const decoded = try decodedManifest(staged, { escrow: newProjectEscrow(staged.escrow), securityBounty: staged.securityBounty })
-  const refused = try newProjectRefusal(staged, { githubId: actor.githubId, githubLogin: actor.login }, false)
+  const refused = try newProjectRefusal(staged, { githubId: actor.githubId, githubLogin: actor.login }, false, try isoNow())
   if (refused !== undefined) throw refused
   const manifest = staged.securityBounty === undefined ? staged : try publishedProgram({ projectId: decoded.id, actor, previous: undefined, next: staged, status: undefined, canManageContacts: false })
   const referrer = try resolveReferrer(request.referrer, manifest, actor)
@@ -469,7 +469,7 @@ effect function revise(projectId: string, actor: Actor, request: Revision, store
   const ownerManifest = withConsent({ ...prepared, repositories: listedRepositories }, savedConsentOf(current.manifest))
   const ownerChanges = classified(current.manifest, ownerManifest)
   const consentChanged = savedConsentOf(current.manifest) !== consent.saved
-  const prospective = ownerChanges.financial.length > 0 ? prospectiveFinancialChange(current.manifest, ownerManifest, now, state.project) : ownerManifest
+  const prospective = ownerChanges.financial.length > 0 ? prospectiveFinancialChange(current.manifest, ownerManifest, now, state.project, by) : ownerManifest
   if (prospective instanceof Refused) throw prospective
   const clearance = clearanceOf(state.security)
   const scanRequired = changes.executable.length > 0 && clearance !== "ClearanceRetained"
@@ -606,7 +606,7 @@ effect function publishStored(application: StoredApplication, actor: Actor) {
     return answer(try revise(application.project_id, actor, { manifest, expectedRevision: application.expected_revision, ...(reason === undefined ? {} : { reason }) }, { applicationId: application.id }))
   }
   try decodedManifest(manifest, {})
-  const refused = try newProjectRefusal(manifest, { githubId: actor.githubId, githubLogin: actor.login }, true)
+  const refused = try newProjectRefusal(manifest, { githubId: actor.githubId, githubLogin: actor.login }, true, try isoNow())
   if (refused !== undefined) throw refused
   try registryFits(manifest, false)
   const checked = try authorized(manifest, accessActor(actor))
