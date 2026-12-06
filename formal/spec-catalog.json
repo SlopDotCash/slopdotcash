@@ -9366,31 +9366,149 @@
       ]
     },
     {
+      "path": "spec/fees/buybackDistribution.md",
+      "sha256": "e6f2db3d2f58a639ef19b8a385f40f1dde96dc748076c65099d182c91b79b1ea",
+      "module": "fees__buybackDistribution",
+      "stories": [
+        {
+          "heading": "Story: Share the month's contributor SLOP across projects and their members",
+          "line": 35
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Share the month's contributor SLOP across projects and their members / The month's amount is split across projects by weight, and no project receives more than the cap",
+          "line": 41,
+          "definitions": [
+            "ProjectMonth",
+            "capBasisPoints",
+            "capOf",
+            "projectWeight",
+            "distinctWeights",
+            "validMonth",
+            "totalWeight",
+            "uncappedOf",
+            "restAfterCaps",
+            "fillRound",
+            "cappedProjects",
+            "Part",
+            "projectParts",
+            "partIn",
+            "partOf"
+          ]
+        },
+        {
+          "heading": "Story: Share the month's contributor SLOP across projects and their members / Inside a project, maintainers take a quarter when a decision counted, and contributors share the rest by accepted work",
+          "line": 106,
+          "definitions": [
+            "Role",
+            "Entry",
+            "maintainerBasisPoints",
+            "eligible",
+            "maintainerPart",
+            "entriesOf",
+            "projectEntries"
+          ]
+        },
+        {
+          "heading": "Story: Share the month's contributor SLOP across projects and their members / The month's distribution places every unit once or carries it to the next month",
+          "line": 145,
+          "definitions": [
+            "ProjectShare",
+            "Distribution",
+            "entriesTotal",
+            "distribute",
+            "outstanding"
+          ]
+        },
+        {
+          "heading": "Story: Share the month's contributor SLOP across projects and their members / Laws of the month's distribution",
+          "line": 175,
+          "definitions": [
+            "maintainedIn",
+            "reversed",
+            "sameEntries",
+            "raised",
+            "lawDistributionConserves",
+            "lawNoProjectAboveCap",
+            "lawMaintainersWithinAQuarter",
+            "lawZeroWeightReceivesNothing",
+            "lawExcludedReceivesNothing",
+            "lawRaisingWeightNeverLowersPart",
+            "lawOrderIndependent",
+            "lawAmountsWhole",
+            "lawPlacedWithinShare"
+          ]
+        },
+        {
+          "heading": "Story: Share the month's contributor SLOP across projects and their members / Simulation samples",
+          "line": 230,
+          "definitions": [
+            "sampleOwner",
+            "funded",
+            "periodValues",
+            "totalValues",
+            "extraValues",
+            "shareValues",
+            "placedBeforeValues",
+            "projectsValues"
+          ]
+        }
+      ],
+      "imports": [
+        "settlement__money",
+        "settlement__allocation",
+        "settlement__payoutExclusions"
+      ],
+      "references": [
+        {
+          "target": "../settlement/monthly.md",
+          "line": 18
+        },
+        {
+          "target": "../settlement/payoutExclusions.md",
+          "line": 19
+        },
+        {
+          "target": "../settlement/money.md",
+          "line": 22
+        },
+        {
+          "target": "../settlement/publicRecords.md",
+          "line": 26
+        },
+        {
+          "target": "../settlement/allocation.md",
+          "line": 116
+        }
+      ]
+    },
+    {
       "path": "spec/fees/buybackPool.md",
-      "sha256": "0eb1cddf533df3c216f8c15b201ec9283246fbe823fbe8d33bafa344c3e1eaae",
+      "sha256": "77ee2e6df09241996e493d79ea18e0c1e6ce9a67a455af90f69fcd7808e4acdc",
       "module": "fees__buybackPool",
       "stories": [
         {
           "heading": "Story: Credit each proven arrival and each Robinhood share once",
-          "line": 25
+          "line": 28
         },
         {
           "heading": "Story: Buy SLOP only within one set of caps and only from receipts",
-          "line": 125
+          "line": 128
         },
         {
-          "heading": "Story: Burn a quarter of everything acquired, once",
-          "line": 277
+          "heading": "Story: Keep a quarter of everything acquired for contributors",
+          "line": 280
         },
         {
           "heading": "Story: Keep the pool's totals within their shares",
-          "line": 338
+          "line": 368
         }
       ],
       "rules": [
         {
           "heading": "Story: Credit each proven arrival and each Robinhood share once / The pool combines proven arrivals and the Robinhood fee share",
-          "line": 27,
+          "line": 30,
           "definitions": [
             "ArrivalCredit",
             "RobinhoodFee",
@@ -9427,7 +9545,7 @@
         },
         {
           "heading": "Story: Credit each proven arrival and each Robinhood share once / The Worker configuration is a published component",
-          "line": 111,
+          "line": 114,
           "definitions": [
             "canPublishWorker",
             "publishWorker",
@@ -9441,7 +9559,7 @@
         },
         {
           "heading": "Story: Buy SLOP only within one set of caps and only from receipts / Each purchase evaluation records why it waits, in the pinned order",
-          "line": 127,
+          "line": 130,
           "definitions": [
             "RouteResult",
             "PurchaseQuote",
@@ -9468,7 +9586,7 @@
         },
         {
           "heading": "Story: Buy SLOP only within one set of caps and only from receipts / An order at the bridge minimum clears the purchase minimum after the largest allowed bridge cost",
-          "line": 218,
+          "line": 221,
           "definitions": [
             "lawMinimumBridgeOrderClearsPurchaseMinimum",
             "takeAmountValues"
@@ -9476,7 +9594,7 @@
         },
         {
           "heading": "Story: Buy SLOP only within one set of caps and only from receipts / A purchase never spends more than the Robinhood fee wallet's finalized USDG balance",
-          "line": 237,
+          "line": 240,
           "definitions": [
             "withinUsdgBalance",
             "sometimesPurchaseBelowCredit"
@@ -9484,7 +9602,7 @@
         },
         {
           "heading": "Story: Buy SLOP only within one set of caps and only from receipts / Acquired SLOP is credited only from the finalized swap receipt",
-          "line": 252,
+          "line": 255,
           "definitions": [
             "SwapReceipt",
             "SendReceipt",
@@ -9497,8 +9615,8 @@
           ]
         },
         {
-          "heading": "Story: Burn a quarter of everything acquired, once / A quarter of all acquired SLOP is burned, the treasury holds the rest as SLOP, and a failed burn retries the same share",
-          "line": 279,
+          "heading": "Story: Keep a quarter of everything acquired for contributors / A quarter of all acquired SLOP is the contributor share, the treasury holds the rest, and no burn is decided or signed after the release that ends burns",
+          "line": 282,
           "definitions": [
             "BurnRequest",
             "canReceiveSlopFee",
@@ -9506,6 +9624,7 @@
             "quarter",
             "treasuryHeld",
             "burnDue",
+            "contributorShare",
             "burnDecision",
             "canDecideBurn",
             "decideBurn",
@@ -9515,12 +9634,17 @@
             "settleBurn",
             "sometimesBurned",
             "sometimesBurnRetried",
-            "sometimesBurnPending"
+            "sometimesBurnPending",
+            "canEndBurns",
+            "endBurns",
+            "stepBurnsStayEnded",
+            "sometimesContributorShareKept",
+            "sometimesBurnSettledAfterEnd"
           ]
         },
         {
-          "heading": "Story: Keep the pool's totals within their shares / One run cap, one rolling cap and one burn share bound the whole pool",
-          "line": 340,
+          "heading": "Story: Keep the pool's totals within their shares / One run cap, one rolling cap and one contributor share bound the whole pool",
+          "line": 370,
           "definitions": [
             "alwaysPoolBounded",
             "alwaysBurnBounded",
@@ -9532,7 +9656,7 @@
         },
         {
           "heading": "Story: Keep the pool's totals within their shares / Simulation samples exercise matching, refused and failed evidence",
-          "line": 375,
+          "line": 406,
           "definitions": [
             "nowValues",
             "arrivalValues",
@@ -9558,6 +9682,8 @@
             "weight_settleBurn",
             "eval_witness_sometimesOtherAssetPurchased",
             "eval_witness_sometimesBurnPending",
+            "eval_witness_sometimesContributorShareKept",
+            "eval_witness_sometimesBurnSettledAfterEnd",
             "eval_witness_sometimesBurnRetried"
           ]
         }
@@ -9571,19 +9697,19 @@
       "references": [
         {
           "target": "./buyback.md",
-          "line": 7
+          "line": 10
         },
         {
           "target": "./conversion.md",
-          "line": 22
+          "line": 25
         },
         {
           "target": "./buybackBinding.md",
-          "line": 23
+          "line": 26
         },
         {
           "target": "./buyback.md",
-          "line": 223
+          "line": 226
         }
       ]
     },
@@ -10498,7 +10624,7 @@
     },
     {
       "path": "spec/fees/feeReport.md",
-      "sha256": "3cad37957b41b41d72898d509db703f88102205b89f7b82669083ab35a98410a",
+      "sha256": "1dee2882bd622cf4f4407848b5e8d19355217c0d2c553ad3e5f1e77a4dae8f47",
       "module": "fees__feeReport",
       "stories": [
         {
@@ -10613,7 +10739,7 @@
         },
         {
           "heading": "Story: Publish the burn ledger / SLOP in the fee wallet names its verified finalized Robinhood block",
-          "line": 257,
+          "line": 262,
           "definitions": [
             "maxFeeWalletBlockAgeMs",
             "freshFeeWalletBlock"
@@ -10640,12 +10766,16 @@
         {
           "target": "./runtime.md",
           "line": 11
+        },
+        {
+          "target": "./buybackPool.md",
+          "line": 231
         }
       ]
     },
     {
       "path": "spec/fees/index.md",
-      "sha256": "43573bba88c5ee223857b0e960c01e0b515ccf61ff968f4280680beb786a8448",
+      "sha256": "3c290a30b612840b693bc1f1566238a189d2ca53f783f9373c67cdd757beea83",
       "module": "fees",
       "stories": [],
       "rules": [],
@@ -10680,44 +10810,48 @@
           "line": 11
         },
         {
-          "target": "./buybackRpc.md",
+          "target": "./buybackDistribution.md",
           "line": 12
         },
         {
-          "target": "./composition.md",
+          "target": "./buybackRpc.md",
           "line": 13
         },
         {
-          "target": "./buybackBinding.md",
+          "target": "./composition.md",
           "line": 14
         },
         {
-          "target": "./feeReport.md",
+          "target": "./buybackBinding.md",
           "line": 15
         },
         {
-          "target": "./submissionFeeDeposits.md",
+          "target": "./feeReport.md",
           "line": 16
         },
         {
-          "target": "./submissionFeeReportDeposits.md",
+          "target": "./submissionFeeDeposits.md",
           "line": 17
         },
         {
-          "target": "./submissionFeeSends.md",
+          "target": "./submissionFeeReportDeposits.md",
           "line": 18
         },
         {
-          "target": "./submissionFeeRate.md",
+          "target": "./submissionFeeSends.md",
           "line": 19
         },
         {
-          "target": "./submissionFeeStandingDeposits.md",
+          "target": "./submissionFeeRate.md",
           "line": 20
         },
         {
-          "target": "../settlement/",
+          "target": "./submissionFeeStandingDeposits.md",
           "line": 21
+        },
+        {
+          "target": "../settlement/",
+          "line": 22
         }
       ]
     },
@@ -35191,7 +35325,7 @@
     },
     {
       "path": "spec/settlement/signer.md",
-      "sha256": "fb4ca0f84d1e85f2362f9805112d3fb46bf6cd1e3acf145bfa08bd5b3655ac5c",
+      "sha256": "013bf86cd667518b3dd9c993590a69000383ae597e1ab654105330ec9dc15eaa",
       "module": "settlement__signer",
       "stories": [
         {
@@ -35304,13 +35438,14 @@
             "moneyMovement",
             "lawServiceKeysNeverMoveFunds",
             "lawOnlyAttesterSignsRoots",
+            "lawNoServiceKeyBurns",
             "signerValues",
             "operationValues"
           ]
         },
         {
           "heading": "Story: Restrict every service operation / Every attester EVM transaction stays under its deployment gas ceiling, a 10 gwei fee cap and its frozen native-cost cap",
-          "line": 249,
+          "line": 254,
           "definitions": [
             "AttesterTransaction",
             "attesterFeeCap",
@@ -35322,7 +35457,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / A cancellation is one 21,000-gas transaction whose fee rises by at least one eighth and stays under 10 gwei",
-          "line": 281,
+          "line": 286,
           "definitions": [
             "CancellationFees",
             "cancellationGas",
@@ -35338,7 +35473,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / One binding consent spends at most one nonce per vault and actor",
-          "line": 316,
+          "line": 321,
           "definitions": [
             "ConsentBudget",
             "consentHistoryBound",
@@ -35353,7 +35488,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Each attester run tries at most ten bindings, least recently checked first, then by first reserved obligation, actor and claim",
-          "line": 348,
+          "line": 353,
           "definitions": [
             "BindingCandidate",
             "CandidateOrder",
@@ -35365,7 +35500,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester",
-          "line": 377,
+          "line": 382,
           "definitions": [
             "Stack",
             "ServiceNetwork",
@@ -35390,7 +35525,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 429,
+          "line": 434,
           "definitions": [
             "actorValues",
             "attemptValues",
@@ -35422,6 +35557,10 @@
         {
           "target": "./executorJournal.md",
           "line": 177
+        },
+        {
+          "target": "../fees/buybackPool.md",
+          "line": 221
         }
       ]
     },

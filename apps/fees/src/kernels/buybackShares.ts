@@ -1,5 +1,5 @@
 //@ backend dafny
-// spec/fees/buybackPool.md, "A quarter of all acquired SLOP is burned, the treasury holds the rest as SLOP, and a failed burn retries the same share"; spec/fees/buyback.md, "An EVM order first approves exactly its amount to the pinned bridge"
+// spec/fees/buybackPool.md, "A quarter of all acquired SLOP is the contributor share, the treasury holds the rest, and no burn is decided or signed after the release that ends burns"; spec/fees/buyback.md, "An EVM order first approves exactly its amount to the pinned bridge"
 
 //@ pure
 export function shareOf(income: bigint, shareBps: bigint): bigint {
