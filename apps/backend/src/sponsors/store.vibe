@@ -282,26 +282,24 @@ export interface NewDeposit {
 export effect function applyDeposit(row: ProgrammeRow, input: NewDeposit, nowMs: number) {
   const at = try isoAt(nowMs)
   const nextDeposited = addMinor(row.deposited_minor, input.amountMinor)
-  const updated = try first(
-    ProgrammeRow,
+  const receiptId = `rcpt-${try randomId()}`
+  const db = try D1
+  const results = try db.batch([
     sql`UPDATE sponsor_programmes
       SET deposited_minor = ${nextDeposited}, updated_at = ${at}
       WHERE id = ${row.id}
         AND deposited_minor = ${row.deposited_minor}
         AND spent_minor = ${row.spent_minor}
         AND reallocated_minor = ${row.reallocated_minor}
-        AND refunded_minor = ${row.refunded_minor}
-      RETURNING ${programmeColumns}`,
-  )
-  if (updated === undefined) return undefined
-  const receiptId = `rcpt-${try randomId()}`
-  const receipt = try first(
-    ReceiptRow,
+        AND refunded_minor = ${row.refunded_minor}`,
     sql`INSERT INTO sponsor_programme_receipts (id, programme_id, kind, month, amount_minor, target_project_id, tx_hash, note, recorded_at)
-      VALUES (${receiptId}, ${row.id}, 'deposit', ${input.month}, ${input.amountMinor.toString()}, NULL, ${input.txHash}, ${input.note}, ${at})
-      RETURNING ${receiptColumns}`,
-  )
-  return receipt === undefined ? undefined : { programme: summaryOfRow(updated), receipt: receiptOfRow(receipt) }
+      SELECT ${receiptId}, ${row.id}, 'deposit', ${input.month}, ${input.amountMinor.toString()}, NULL, ${input.txHash}, ${input.note}, ${at}
+      WHERE changes() = 1`,
+  ])
+  if (results[0]?.changes !== 1 || results[1]?.changes !== 1) return undefined
+  const updated = try first(ProgrammeRow, sql`SELECT ${programmeColumns} FROM sponsor_programmes WHERE id = ${row.id}`)
+  const receipt = try first(ReceiptRow, sql`SELECT ${receiptColumns} FROM sponsor_programme_receipts WHERE id = ${receiptId}`)
+  return updated === undefined || receipt === undefined ? undefined : { programme: summaryOfRow(updated), receipt: receiptOfRow(receipt) }
 }
 
 export interface NewPayout {
@@ -317,8 +315,9 @@ export effect function applyMonthlyPayout(row: ProgrammeRow, pendingAmountMinor:
   if (input.amountMinor <= 0n || input.amountMinor > unreserved) return undefined
   const at = try isoAt(nowMs)
   const nextSpent = addMinor(row.spent_minor, input.amountMinor)
-  const updated = try first(
-    ProgrammeRow,
+  const receiptId = `rcpt-${try randomId()}`
+  const db = try D1
+  const results = try db.batch([
     sql`UPDATE sponsor_programmes
       SET spent_minor = ${nextSpent}, updated_at = ${at}
       WHERE id = ${row.id}
@@ -326,17 +325,18 @@ export effect function applyMonthlyPayout(row: ProgrammeRow, pendingAmountMinor:
         AND spent_minor = ${row.spent_minor}
         AND reallocated_minor = ${row.reallocated_minor}
         AND refunded_minor = ${row.refunded_minor}
-      RETURNING ${programmeColumns}`,
-  )
-  if (updated === undefined) return undefined
-  const receiptId = `rcpt-${try randomId()}`
-  const receipt = try first(
-    ReceiptRow,
+        AND COALESCE(
+          (SELECT amount_minor FROM sponsor_balance_intents WHERE programme_id = ${row.id} AND status = 'pending' LIMIT 1),
+          '0'
+        ) = ${pendingAmountMinor.toString()}`,
     sql`INSERT INTO sponsor_programme_receipts (id, programme_id, kind, month, amount_minor, target_project_id, tx_hash, note, recorded_at)
-      VALUES (${receiptId}, ${row.id}, 'monthly_payout', ${input.month}, ${input.amountMinor.toString()}, NULL, ${input.txHash}, ${input.note}, ${at})
-      RETURNING ${receiptColumns}`,
-  )
-  return receipt === undefined ? undefined : { programme: summaryOfRow(updated), receipt: receiptOfRow(receipt) }
+      SELECT ${receiptId}, ${row.id}, 'monthly_payout', ${input.month}, ${input.amountMinor.toString()}, NULL, ${input.txHash}, ${input.note}, ${at}
+      WHERE changes() = 1`,
+  ])
+  if (results[0]?.changes !== 1 || results[1]?.changes !== 1) return undefined
+  const updated = try first(ProgrammeRow, sql`SELECT ${programmeColumns} FROM sponsor_programmes WHERE id = ${row.id}`)
+  const receipt = try first(ReceiptRow, sql`SELECT ${receiptColumns} FROM sponsor_programme_receipts WHERE id = ${receiptId}`)
+  return updated === undefined || receipt === undefined ? undefined : { programme: summaryOfRow(updated), receipt: receiptOfRow(receipt) }
 }
 
 export interface NewIntent {
@@ -348,18 +348,29 @@ export interface NewIntent {
   readonly createdBy: string
 }
 
-export effect function insertIntent(input: NewIntent, nowMs: number) {
+export effect function insertIntent(row: ProgrammeRow, input: NewIntent, nowMs: number) {
   const at = try isoAt(nowMs)
   const intentId = `int-${try randomId()}`
   const receiptId = `rcpt-${try randomId()}`
   const receiptKind: SponsorReceiptKind = input.kind === "reallocate" ? "reallocation_intent" : "refund_intent"
   const db = try D1
-  try db.batch([
+  const results = try db.batch([
     sql`INSERT INTO sponsor_balance_intents (id, programme_id, kind, amount_minor, target_project_id, status, note, created_by, created_at, resolved_at)
-      VALUES (${intentId}, ${input.programmeId}, ${input.kind}, ${input.amountMinor.toString()}, ${input.targetProjectId}, 'pending', ${input.note}, ${input.createdBy}, ${at}, NULL)`,
+      SELECT ${intentId}, ${input.programmeId}, ${input.kind}, ${input.amountMinor.toString()}, ${input.targetProjectId}, 'pending', ${input.note}, ${input.createdBy}, ${at}, NULL
+      WHERE EXISTS (
+        SELECT 1 FROM sponsor_programmes
+        WHERE id = ${row.id}
+          AND out_of_rotation = 1
+          AND deposited_minor = ${row.deposited_minor}
+          AND spent_minor = ${row.spent_minor}
+          AND reallocated_minor = ${row.reallocated_minor}
+          AND refunded_minor = ${row.refunded_minor}
+      )`,
     sql`INSERT INTO sponsor_programme_receipts (id, programme_id, kind, month, amount_minor, target_project_id, tx_hash, note, recorded_at)
-      VALUES (${receiptId}, ${input.programmeId}, ${receiptKind}, NULL, ${input.amountMinor.toString()}, ${input.targetProjectId}, NULL, ${input.note}, ${at})`,
+      SELECT ${receiptId}, ${input.programmeId}, ${receiptKind}, NULL, ${input.amountMinor.toString()}, ${input.targetProjectId}, NULL, ${input.note}, ${at}
+      WHERE changes() = 1`,
   ])
+  if (results[0]?.changes !== 1 || results[1]?.changes !== 1) return undefined
   const updated = try first(ProgrammeRow, sql`SELECT ${programmeColumns} FROM sponsor_programmes WHERE id = ${input.programmeId}`)
   const intent = try first(IntentRow, sql`SELECT ${intentColumns} FROM sponsor_balance_intents WHERE id = ${intentId}`)
   const receipt = try first(ReceiptRow, sql`SELECT ${receiptColumns} FROM sponsor_programme_receipts WHERE id = ${receiptId}`)
@@ -388,8 +399,8 @@ export effect function executePendingIntent(row: ProgrammeRow, intent: IntentRow
   const receiptKind: SponsorReceiptKind = intent.kind === "reallocate" ? "reallocation_executed" : "refund_executed"
   const nextReallocated = intent.kind === "reallocate" ? addMinor(row.reallocated_minor, amount) : row.reallocated_minor
   const nextRefunded = intent.kind === "refund" ? addMinor(row.refunded_minor, amount) : row.refunded_minor
-  const updated = try first(
-    ProgrammeRow,
+  const db = try D1
+  const results = try db.batch([
     sql`UPDATE sponsor_programmes
       SET reallocated_minor = ${nextReallocated}, refunded_minor = ${nextRefunded}, updated_at = ${at}
       WHERE id = ${row.id}
@@ -400,19 +411,19 @@ export effect function executePendingIntent(row: ProgrammeRow, intent: IntentRow
         AND EXISTS (
           SELECT 1 FROM sponsor_balance_intents
           WHERE id = ${intent.id} AND programme_id = ${row.id} AND status = 'pending'
-        )
-      RETURNING ${programmeColumns}`,
-  )
-  if (updated === undefined) return undefined
-  const db = try D1
-  try db.batch([
-    sql`UPDATE sponsor_balance_intents SET status = 'executed', resolved_at = ${at} WHERE id = ${intent.id} AND programme_id = ${row.id} AND status = 'pending'`,
+        )`,
+    sql`UPDATE sponsor_balance_intents
+      SET status = 'executed', resolved_at = ${at}
+      WHERE id = ${intent.id} AND programme_id = ${row.id} AND status = 'pending' AND changes() = 1`,
     sql`INSERT INTO sponsor_programme_receipts (id, programme_id, kind, month, amount_minor, target_project_id, tx_hash, note, recorded_at)
-      VALUES (${receiptId}, ${row.id}, ${receiptKind}, NULL, ${intent.amount_minor}, ${intent.target_project_id}, NULL, ${intent.note}, ${at})`,
+      SELECT ${receiptId}, ${row.id}, ${receiptKind}, NULL, ${intent.amount_minor}, ${intent.target_project_id}, NULL, ${intent.note}, ${at}
+      WHERE changes() = 1`,
   ])
+  if (results[0]?.changes !== 1 || results[1]?.changes !== 1 || results[2]?.changes !== 1) return undefined
+  const updated = try first(ProgrammeRow, sql`SELECT ${programmeColumns} FROM sponsor_programmes WHERE id = ${row.id}`)
   const resolved = try first(IntentRow, sql`SELECT ${intentColumns} FROM sponsor_balance_intents WHERE id = ${intent.id}`)
   const receipt = try first(ReceiptRow, sql`SELECT ${receiptColumns} FROM sponsor_programme_receipts WHERE id = ${receiptId}`)
-  return resolved === undefined || receipt === undefined
+  return updated === undefined || resolved === undefined || receipt === undefined
     ? undefined
     : { programme: summaryOfRow(updated), intent: intentOfRow(resolved), receipt: receiptOfRow(receipt) }
 }

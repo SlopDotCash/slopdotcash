@@ -19,10 +19,14 @@ function SponsorControlsPanel({
   runtime,
   detail,
   onUpdated,
+  statusNotice,
+  onNotice,
 }: {
   runtime: PageRuntime;
   detail: SponsorProgrammeDetail;
   onUpdated: () => void;
+  statusNotice: string;
+  onNotice: (message: string) => void;
 }) {
   const { programme, intents } = detail;
   const projectsRead = useOnce(runtime, "sponsor-eligible-projects", () => loadEligibleSponsorProjects());
@@ -51,6 +55,7 @@ function SponsorControlsPanel({
   const submitDeposit = (event: FormEvent) => {
     event.preventDefault();
     setDepositError("");
+    onNotice("");
     const amountMinor = parseStableDisplayToMinor(depositAmount);
     if (amountMinor === undefined) {
       setDepositError(`Enter a positive ${programme.asset} amount.`);
@@ -67,7 +72,7 @@ function SponsorControlsPanel({
         setDepositAmount("");
         setDepositTxHash("");
         setDepositNote("");
-        depositAction.setNotice("Deposit recorded.");
+        onNotice("Deposit recorded.");
         onUpdated();
       },
     );
@@ -76,6 +81,7 @@ function SponsorControlsPanel({
   const submitIntent = (event: FormEvent) => {
     event.preventDefault();
     setIntentError("");
+    onNotice("");
     const amountMinor = parseStableDisplayToMinor(intentAmount);
     if (amountMinor === undefined) {
       setIntentError(`Enter a positive ${programme.asset} amount.`);
@@ -95,7 +101,7 @@ function SponsorControlsPanel({
       }),
       () => {
         setIntentNote("");
-        intentAction.setNotice(intentKind === "reallocate" ? "Reallocation intent recorded." : "Refund intent recorded.");
+        onNotice(intentKind === "reallocate" ? "Reallocation intent recorded." : "Refund intent recorded.");
         onUpdated();
       },
     );
@@ -126,7 +132,6 @@ function SponsorControlsPanel({
         </Field>
         {depositError ? <Alert variant="destructive">{depositError}</Alert> : null}
         {depositAction.error ? <Alert variant="destructive">{depositAction.error}</Alert> : null}
-        {depositAction.notice ? <p role="status" className="text-sm text-foreground">{depositAction.notice}</p> : null}
         <div>
           <Button type="submit" size="sm" loading={depositAction.busy}>Record deposit</Button>
         </div>
@@ -150,12 +155,13 @@ function SponsorControlsPanel({
                 type="button"
                 size="sm"
                 loading={intentAction.busy}
-                onClick={() =>
+                onClick={() => {
+                  onNotice("");
                   intentAction.act(submitExecuteSponsorIntent(programme.id, pendingIntent.id), () => {
-                    intentAction.setNotice("Intent executed.");
+                    onNotice("Intent executed.");
                     onUpdated();
-                  })
-                }
+                  });
+                }}
               >
                 Execute intent
               </Button>
@@ -164,12 +170,13 @@ function SponsorControlsPanel({
                 variant="outline"
                 size="sm"
                 loading={intentAction.busy}
-                onClick={() =>
+                onClick={() => {
+                  onNotice("");
                   intentAction.act(submitCancelSponsorIntent(programme.id, pendingIntent.id), () => {
-                    intentAction.setNotice("Pending intent cancelled.");
+                    onNotice("Pending intent cancelled.");
                     onUpdated();
-                  })
-                }
+                  });
+                }}
               >
                 Cancel intent
               </Button>
@@ -231,7 +238,7 @@ function SponsorControlsPanel({
 
         {intentError ? <Alert variant="destructive">{intentError}</Alert> : null}
         {intentAction.error ? <Alert variant="destructive">{intentAction.error}</Alert> : null}
-        {intentAction.notice ? <p role="status" className="text-sm text-foreground">{intentAction.notice}</p> : null}
+        {statusNotice ? <p role="status" className="text-sm text-foreground">{statusNotice}</p> : null}
       </div>
     </section>
   );
@@ -241,10 +248,14 @@ export function SponsorProgrammeControls({
   runtime,
   detail,
   onUpdated,
+  statusNotice,
+  onNotice,
 }: {
   runtime: PageRuntime;
   detail: SponsorProgrammeDetail;
   onUpdated: () => void;
+  statusNotice: string;
+  onNotice: (message: string) => void;
 }) {
   const shown = useSession(runtime);
   const isSponsor = shown?.view.status === "signedIn" && shown.view.session.githubId === detail.programme.sponsorGithubId;
@@ -256,6 +267,8 @@ export function SponsorProgrammeControls({
       runtime={runtime}
       detail={detail}
       onUpdated={onUpdated}
+      statusNotice={statusNotice}
+      onNotice={onNotice}
     />
   );
 }

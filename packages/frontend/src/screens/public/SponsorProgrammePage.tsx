@@ -33,10 +33,14 @@ function ProgrammeDetailView({
   runtime,
   detail,
   onUpdated,
+  statusNotice,
+  onNotice,
 }: {
   runtime: PageRuntime;
   detail: SponsorProgrammeDetail;
   onUpdated: () => void;
+  statusNotice: string;
+  onNotice: (message: string) => void;
 }) {
   const { programme, receipts, intents } = detail;
   const rulesHref = safeHttps(programme.rulesUrl);
@@ -90,7 +94,7 @@ function ProgrammeDetailView({
           <code className="break-all font-mono text-xs text-muted-foreground">{programme.termsSha256}</code>
         </dd>
       </dl>
-      <SponsorProgrammeControls runtime={runtime} detail={detail} onUpdated={onUpdated} />
+      <SponsorProgrammeControls runtime={runtime} detail={detail} onUpdated={onUpdated} statusNotice={statusNotice} onNotice={onNotice} />
       <section aria-labelledby="programme-receipts-title" className="flex flex-col gap-3">
         <h3 id="programme-receipts-title" className="text-lg font-semibold text-foreground">Receipts</h3>
         {receipts.length === 0 ? (
@@ -158,6 +162,7 @@ function ProgrammeDetailView({
 function ProgrammeDetail({ runtime, id }: { runtime: PageRuntime; id: string }) {
   const key = `sponsor-programme:${id}`;
   const state = useOnce(runtime, key, () => loadSponsorProgramme(id));
+  const [statusNotice, setStatusNotice] = useState("");
   return (
     <PageShell width="lg" gap="6">
       <PageHeader title="Sponsor programme" icon={<HandCoins aria-hidden />} />
@@ -173,7 +178,13 @@ function ProgrammeDetail({ runtime, id }: { runtime: PageRuntime; id: string }) 
           <p className="text-sm"><a href="/sponsor-programmes" className={link}>All sponsor programmes</a></p>
         </section>
       ) : (
-        <ProgrammeDetailView runtime={runtime} detail={state.value.detail} onUpdated={() => retryOnce(runtime, key)} />
+        <ProgrammeDetailView
+          runtime={runtime}
+          detail={state.value.detail}
+          onUpdated={() => retryOnce(runtime, key)}
+          statusNotice={statusNotice}
+          onNotice={setStatusNotice}
+        />
       )}
     </PageShell>
   );
@@ -254,6 +265,6 @@ function ProgrammeList({ runtime }: { runtime: PageRuntime }) {
 }
 
 export function SponsorProgrammePage({ runtime, programmeId }: { runtime: PageRuntime; programmeId?: string }) {
-  if (programmeId !== undefined && programmeId !== "") return <ProgrammeDetail runtime={runtime} id={programmeId} />;
+  if (programmeId !== undefined && programmeId !== "") return <ProgrammeDetail key={programmeId} runtime={runtime} id={programmeId} />;
   return <ProgrammeList runtime={runtime} />;
 }

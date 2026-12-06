@@ -643,6 +643,7 @@ describe("SponsorProgrammePage setup, signable terms, and sponsor-only controls"
     await act(() => Promise.resolve(depositButton?.click()));
     await flush();
     expect(depositBody?.amountMinor).toBe("5000000000");
+    expect(detailHost.textContent).toContain("Deposit recorded.");
 
     const selects = detailHost.querySelectorAll("select");
     const targetSelect = selects[1];
@@ -660,6 +661,7 @@ describe("SponsorProgrammePage setup, signable terms, and sponsor-only controls"
     await act(() => Promise.resolve(executeButton?.click()));
     await flush();
     expect(executedIntent).toBe(true);
+    expect(detailHost.textContent).toContain("Intent executed.");
     expect(detailHost.textContent).toContain("reallocation_executed");
   });
 });
