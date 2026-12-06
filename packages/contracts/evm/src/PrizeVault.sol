@@ -332,9 +332,11 @@ contract PrizeVault {
         emit DestinationBound(actorId, destination, version, claimDigest, activatesAt);
     }
 
-    /// @notice The owner cancels a replacement binding that has not activated yet at any time; the binding in
-    /// force before it stays payable. An active binding is cancelled only after the payout deadline, during its
-    /// review window or an award's commit window, so the owner cannot block awards while the prize is open.
+    /// @notice The owner cancels a replacement binding that has not activated yet at any time. While the binding in
+    /// force before it is live, that binding stays payable and the cancel is free; otherwise the cancel counts toward
+    /// MAX_CANCELS_BETWEEN_PAYMENTS like any other. An active binding is cancelled only after the payout deadline,
+    /// during its review window or an award's commit window, so the owner cannot block awards while the prize is open.
+    /// No cancel counts while an identity authority rotation is pending.
     function cancelBinding(uint64 actorId, uint64 expectedVersion) external {
         if (msg.sender != owner) revert Unauthorized();
         Binding storage binding = bindings[actorId];
@@ -343,6 +345,8 @@ contract PrizeVault {
                 || binding.version == paidVersion[actorId]
         ) revert InvalidBinding();
         if (block.timestamp < binding.activatesAt) {
+            Binding storage prior = priorBindings[actorId];
+            if (prior.version == 0 || prior.cancelled) _countCancel(actorId);
             binding.cancelled = true;
             binding.activatesAt = type(uint64).max;
             emit BindingCancelled(actorId, expectedVersion);
@@ -353,12 +357,15 @@ contract PrizeVault {
         bool walletReviewWindow = block.timestamp < uint256(binding.activatesAt) + bindingDelay;
         bool commitWindow = committedAt != 0 && block.timestamp < committedAt + bindingDelay;
         if (!walletReviewWindow && !commitWindow) revert InvalidBinding();
-        if (factory.pendingIdentityAuthority() == address(0)) {
-            if (cancelCount[actorId] >= MAX_CANCELS_BETWEEN_PAYMENTS) revert CancelLimit();
-            cancelCount[actorId] += 1;
-        }
+        _countCancel(actorId);
         binding.cancelled = true;
         emit BindingCancelled(actorId, expectedVersion);
+    }
+
+    function _countCancel(uint64 actorId) private {
+        if (factory.pendingIdentityAuthority() != address(0)) return;
+        if (cancelCount[actorId] >= MAX_CANCELS_BETWEEN_PAYMENTS) revert CancelLimit();
+        cancelCount[actorId] += 1;
     }
 
     /// @notice The binding a payment to this actor would use now: the latest binding once active and
