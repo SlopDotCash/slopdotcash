@@ -77,6 +77,24 @@ describe("trustedArtifacts presentation upgrade", () => {
     ]);
   });
 
+  it("resolves a reference to the body definition when the row redefines the label (spec/contributor/artifactTransport.md, \"Story: Fetch evidence without leaking the credential or accepting partial documents\")", () => {
+    const body = [
+      `[shot]: ${imageUrl}`,
+      "<!-- evidence-row:domain-artifacts -->",
+      "![OCR screenshot][shot]",
+      `[shot]: ${videoUrl}`,
+    ].join("\n");
+
+    const planned = planArtifacts({
+      body,
+      rows: [{ id: "domain-artifacts", label: "Domain artifacts" }],
+      uploadsOnly: false,
+      repositories: ["SlopDotCash/slopdotcash"],
+    });
+
+    expect(planned.references.filter((reference) => reference.presentation === "image").map((reference) => reference.url)).toEqual([imageUrl]);
+  });
+
   it("ignores reference-style images without a definition (spec/contributor/artifactTransport.md, \"Story: Fetch evidence without leaking the credential or accepting partial documents\")", () => {
     expect(trustedArtifacts("![OCR screenshot][missing]", [])).toEqual([]);
   });
