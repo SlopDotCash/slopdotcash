@@ -335,7 +335,6 @@ test("the deployable build permits immediate payment and rotation and rejects in
   );
 });
 
-
 test("the exact deployable program migrates a funded 332-byte Project without changing its vault", async () => {
   const connection = provider.connection;
   const vault = vaultAddress(prePledgeProject);
@@ -345,25 +344,30 @@ test("the exact deployable program migrates a funded 332-byte Project without ch
   );
   assert.ok(before && held);
   assert.equal(before.data.length, 332);
-  const block = await connection.getLatestBlockhash("finalized");
-  const plan = await migratePlan(
-    {
-      ...expectedDeployment,
-      programId: program.programId.toBase58(),
-      payer: payer.publicKey.toBase58(),
-    },
-    {
+  const input = {
+    ...expectedDeployment,
+    programId: program.programId.toBase58(),
+    payer: payer.publicKey.toBase58(),
+  };
+  const makePlan = async () =>
+    migratePlan(input, {
       rpcUrl: connection.rpcEndpoint,
       expectedGenesis: await connection.getGenesisHash(),
-      recentBlockhash: block.blockhash,
-    },
+      recentBlockhash: (await connection.getLatestBlockhash("finalized")).blockhash,
+    });
+  const plan = await makePlan();
+  assert.deepEqual(plan.transactions.map(({ project }) => project), [
+    prePledgeProject.toBase58(),
+  ]);
+  const transaction = Transaction.from(
+    Buffer.from(plan.transactions[0].transactionBase64, "base64"),
   );
-  assert.deepEqual(plan.transactions.map(({ project }) => project), [prePledgeProject.toBase58()]);
-  const transaction = Transaction.from(Buffer.from(plan.transactions[0].transactionBase64, "base64"));
   const signature = await sendAndConfirmTransaction(connection, transaction, [payer], {
     commitment: "finalized",
   });
-  const receipt = await connection.getTransaction(signature, { commitment: "finalized" });
+  const receipt = await connection.getTransaction(signature, {
+    commitment: "finalized",
+  });
   assert.ok(receipt?.meta && receipt.meta.err === null);
   const [after, stillHeld] = await connection.getMultipleAccountsInfo(
     [prePledgeProject, vault],
@@ -371,19 +375,8 @@ test("the exact deployable program migrates a funded 332-byte Project without ch
   );
   assert.ok(after && stillHeld);
   assert.deepEqual(after.data, Buffer.concat([before.data, Buffer.alloc(8)]));
-  assert.equal(after.lamports, await connection.getMinimumBalanceForRentExemption(340));
+  const minimumRent = await connection.getMinimumBalanceForRentExemption(340);
+  assert.equal(after.lamports, Math.max(before.lamports, minimumRent));
   assert.deepEqual(stillHeld, held);
-  const remaining = await migratePlan(
-    {
-      ...expectedDeployment,
-      programId: program.programId.toBase58(),
-      payer: payer.publicKey.toBase58(),
-    },
-    {
-      rpcUrl: connection.rpcEndpoint,
-      expectedGenesis: await connection.getGenesisHash(),
-      recentBlockhash: (await connection.getLatestBlockhash("finalized")).blockhash,
-    },
-  );
-  assert.deepEqual(remaining.transactions, []);
+  assert.deepEqual((await makePlan()).transactions, []);
 });
