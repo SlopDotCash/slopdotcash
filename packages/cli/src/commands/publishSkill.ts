@@ -190,14 +190,18 @@ type FrontmatterResult =
   | { readonly ok: false; readonly message: string };
 
 function parseFrontmatter(content: string): FrontmatterResult {
-  if (!content.startsWith("---\n")) return { ok: false, message: "No YAML frontmatter found." };
-  const closeIndex = content.indexOf("\n---", 4);
+  let openLength = 0;
+  if (content.startsWith("---\r\n")) openLength = 5;
+  else if (content.startsWith("---\n")) openLength = 4;
+  if (openLength === 0) return { ok: false, message: "No YAML frontmatter found." };
+  const closeIndex = content.indexOf("\n---", openLength);
   if (closeIndex < 0) return { ok: false, message: "Invalid frontmatter format." };
   const afterClose = content.slice(closeIndex + 4);
   if (afterClose.length > 0 && !afterClose.startsWith("\n") && !afterClose.startsWith("\r\n")) {
     return { ok: false, message: "Invalid frontmatter closing delimiter." };
   }
-  const block = content.slice(4, closeIndex);
+  const blockEnd = closeIndex > openLength && content.charCodeAt(closeIndex - 1) === 13 ? closeIndex - 1 : closeIndex;
+  const block = content.slice(openLength, blockEnd);
   const top = new Map<string, string>();
   const metadata = new Map<string, string>();
   let inMetadata = false;
