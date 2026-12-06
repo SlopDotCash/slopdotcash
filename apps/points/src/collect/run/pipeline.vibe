@@ -133,6 +133,15 @@ function unavailableById(sources: ReadonlyArray<UnavailableSource>) {
   return [...merged.values()].sort((left, right) => left.nodeId.localeCompare(right.nodeId))
 }
 
+function referencedPullRequestMissing(records: OpenRecords): boolean {
+  for (const issue of records.issues.values()) {
+    for (const pullRequestId of issue.referencedPullRequestIds ?? []) {
+      if (!records.pullRequests.has(pullRequestId)) return true
+    }
+  }
+  return false
+}
+
 export effect function openCollection(repository: MergedRepository, reservedCost: number, bounds: WindowBounds, ids: Identities, views: ReadonlyMap<string, ProjectView>) {
   const view = views.get(repository.target.projectId)
   if (view === undefined) throw new NotCollected({ projectId: repository.target.projectId })
@@ -145,7 +154,14 @@ export effect function openCollection(repository: MergedRepository, reservedCost
     hydrate: openHydration(repository.target, repository.preflight.id, records),
     options: { reservedCost },
   })
-  return { census, records } satisfies OpenCollection
+  if (!referencedPullRequestMissing(records)) return { census, records } satisfies OpenCollection
+  const retryRecords: OpenRecords = { issues: new Map(), pullRequests: records.pullRequests }
+  const issues = try censusPass(
+    { lowerDay: bounds.lowerDay, publishedLower: 0, referenceTime: bounds.toMs, repositoryId: repository.preflight.id, identities: ids, projectId: repository.target.projectId, view },
+    openSource({ owner: repository.target.owner, name: repository.target.name }, "IssueItem", openHydration(repository.target, repository.preflight.id, retryRecords), { reservedCost }),
+  )
+  if (referencedPullRequestMissing(retryRecords)) throw new OpenSetChanged({ message: "Open issues changed between the issue and pull request passes; rerun for a coherent snapshot" })
+  return { census: { ...census, issues }, records: retryRecords } satisfies OpenCollection
 }
 
 export interface OpenContext {

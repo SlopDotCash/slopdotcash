@@ -21,6 +21,7 @@ const missing = { status: "missing", history: [], latestDigest: null, implementa
 interface QueuedIssue {
   readonly id: string
   readonly claim: { readonly status: string; readonly source: string; readonly actors: ReadonlyArray<{ readonly login: string }> }
+  readonly selection: { readonly status: string }
 }
 
 function layers(world: Seeded, collections: Array<Collection>, assembled: Array<unknown>) {
@@ -127,4 +128,61 @@ it.live('An open issue is claimed by an open pull request in its repository that
       )
     })
   }
+})
+
+it.live('An issue whose referencing pull request closes after the issue pass returns to candidate (spec/points/census.md, "Only a complete census is ready for publication"; spec/points/census.md, "A maintainer claim counts only from a trusted association or a claim label, and a claim comment lapses after seven days")', () => effect {
+  const run = (closeBetweenPasses: boolean, expected: { readonly claimed: boolean; readonly pulls: number; readonly selection: string; readonly claim: { readonly status: string; readonly source: string; readonly actors: ReadonlyArray<string> } }) => effect {
+    const world = try Effect.try(() => seeded())
+    const fake = world.fake.world
+    const workedIssue = try Effect.try(() => fake.addIssue({ repo: repository, author: "linus", title: "Referenced by a pull request that may close", labels: ["mission-ready"], createdAt: "2026-11-10T00:00:00Z" }))
+    const working = try Effect.try(() => fake.addPull({
+      repo: repository, author: "grace", title: "Work in progress", state: "open",
+      createdAt: "2026-11-12T00:00:00Z", headRef: "working",
+      commits: [world.commits.grace], headSha: world.commits.grace, files: [{ path: "src/b.ts", additions: 1, deletions: 0, status: "modified" }],
+    }))
+    try Effect.try(() => fake.addTimelineEvent(repository, workedIssue, { event: "cross-referenced", actor: "grace", createdAt: "2026-11-12T00:00:00Z", source: { repo: repository, number: working } }))
+    const workedIssueId = try Effect.try(() => fake.item(repository, workedIssue).nodeId)
+    const workingId = try Effect.try(() => fake.pull(repository, working).nodeId)
+    if (closeBetweenPasses) {
+      const closeAfterIssueDetails: () => void = () => {
+        world.fake.alterNext(/^POST \/graphql$/u, async (response) => {
+          const text = await response.clone().text()
+          if (text.includes(workedIssueId) && text.includes(workingId) && text.includes("timelineItems")) {
+            const pull = fake.pull(repository, working)
+            pull.state = "closed"
+            pull.closedAt = "2026-11-16T01:00:00Z"
+            pull.updatedAt = "2026-11-16T01:00:00Z"
+          } else {
+            closeAfterIssueDetails()
+          }
+          return response
+        })
+      }
+      closeAfterIssueDetails()
+    }
+    provide Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world)) {
+      const fs = try FileSystem.FileSystem
+      try scoped(effect {
+        const directory = try fs.makeTempDirectoryScoped()
+        try fs.makeDirectory(`${directory}/data`, { recursive: true })
+        try fs.writeFileString(`${directory}/data/accepted-review-history.json`, acceptedReviewHistoryJson)
+        try fs.writeFileString(`${directory}/registry.json`, JSON.stringify(repositoryRegistry(world)))
+        const collections: Array<Collection> = []
+        const assembled: Array<unknown> = []
+        try Effect.provide(collectSnapshot({ registryPath: `${directory}/registry.json`, cutoffMs: start, dataRoot: directory, output: `${directory}/leaderboard.json` }), layers(world, collections, assembled))
+        const census = collections.at(-1)?.work.collections.flatMap((collected) => collected.open.census.issues.entries) ?? []
+        const pulls = collections.at(-1)?.work.collections.flatMap((collected) => collected.open.census.pullRequests.entries).length ?? -1
+        const queued = (assembled.at(-1) as { readonly workQueue: { readonly issues: ReadonlyArray<QueuedIssue> } }).workQueue.issues
+        const found = queued.find((item) => item.id === workedIssueId)
+        try same({
+          claimed: census.find((entry) => entry.reference.nodeId === workedIssueId)?.item.claimed,
+          pulls,
+          selection: found?.selection.status,
+          claim: found === undefined ? undefined : { status: found.claim.status, source: found.claim.source, actors: found.claim.actors.map((actor) => actor.login) },
+        }, expected)
+      })
+    }
+  }
+  try run(false, { claimed: true, pulls: 1, selection: "excluded", claim: { status: "claimed", source: "pull-request", actors: ["grace"] } })
+  try run(true, { claimed: false, pulls: 0, selection: "candidate", claim: { status: "unclaimed", source: "none", actors: [] } })
 })
