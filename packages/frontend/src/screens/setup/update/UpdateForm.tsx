@@ -1,5 +1,5 @@
-// spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/projects.md, "Automatic-closure consent changes only by an owner revision or an administrator exception"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/backend/readyLabelSettings.md, "Ready-label settings are bounded, off when absent or disabled, and only add protected paths"; spec/frontend/readyLabelForm.md, "The control starts off with the defaults when nothing is saved, saves only bounded settings while on, and keeps the owner's numbers when turned off"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"; spec/points/seasons.md, "A project takes part in seasons only when its saved setting is exactly yes"
-import { Button, Checkbox, Disclosure, Label } from "@repo/ui";
+// spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/projects.md, "Automatic-closure consent changes only by an owner revision or an administrator exception"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/backend/readyLabelSettings.md, "Ready-label settings are bounded, off when absent or disabled, and only add protected paths"; spec/frontend/readyLabelForm.md, "The control starts off with the defaults when nothing is saved, saves only bounded settings while on, and keeps the owner's numbers when turned off"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"; spec/points/seasons.md, "A project takes part in seasons only when its saved setting is exactly yes"; spec/backend/projects.md, "An external prize keeps its event window and founder, and its pledge only rises once the event starts"
+import { Button, Checkbox, Disclosure, ExternalLink, Label } from "@repo/ui";
 import { X } from "lucide-react";
 import { useNow } from "../../../app/hooks.ts";
 import { formatDate } from "../../projects/summary.ts";
@@ -181,6 +181,64 @@ export function UpdateForm({ review, manifest, shown, open, onOpen, onChange, on
                 value={value.maintainerShare}
                 error={shown("maintainerShare")}
                 onChange={(entry) => onChange("maintainerShare", entry)}
+              />
+            ) : null}
+          </div>
+        </Disclosure>
+      ) : null}
+      {review.externalPrize !== undefined ? (
+        <Disclosure {...group("rewards", "External prize")}>
+          <div className="flex flex-col gap-4 pt-2 text-foreground">
+            <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[minmax(10rem,auto)_minmax(0,1fr)]">
+              <dt className="text-muted-foreground">Prize</dt>
+              <dd>{review.externalPrize.name} · {review.externalPrize.advertisedAmountDisplay}</dd>
+              {review.externalPrize.organizer ? (
+                <>
+                  <dt className="text-muted-foreground">Organizer</dt>
+                  <dd>{review.externalPrize.organizer}</dd>
+                </>
+              ) : null}
+              {review.externalPrize.rulesUrl ? (
+                <>
+                  <dt className="text-muted-foreground">Rules</dt>
+                  <dd className="flex flex-col gap-1">
+                    <ExternalLink href={review.externalPrize.rulesUrl}>{review.externalPrize.rulesUrl}</ExternalLink>
+                    {review.externalPrize.rulesSha256 ? <code className="break-all font-mono text-xs text-muted-foreground">{review.externalPrize.rulesSha256}</code> : null}
+                  </dd>
+                </>
+              ) : null}
+              {review.externalPrize.rewardStartAt ? (
+                <>
+                  <dt className="text-muted-foreground">Event start (UTC)</dt>
+                  <dd className="font-mono text-xs">{review.externalPrize.rewardStartAt}</dd>
+                </>
+              ) : null}
+              {review.externalPrize.deadlineAt ? (
+                <>
+                  <dt className="text-muted-foreground">Deadline (UTC)</dt>
+                  <dd className="font-mono text-xs">{review.externalPrize.deadlineAt}</dd>
+                </>
+              ) : null}
+              {review.externalPrize.priorBasisPoints !== undefined && !review.externalPrize.canEditPledge ? (
+                <>
+                  <dt className="text-muted-foreground">Founder's pledge</dt>
+                  <dd>{review.externalPrize.priorBasisPoints / 100}% (only the founder can change the pledge)</dd>
+                </>
+              ) : null}
+            </dl>
+            {review.externalPrize.priorBasisPoints !== undefined && review.externalPrize.canEditPledge ? (
+              <TextField
+                label="Founder's pledge (%)"
+                name="founderPledge"
+                inputMode="decimal"
+                hint={
+                  review.externalPrize.started
+                    ? "Event has started: the pledge applies at once and can only be raised."
+                    : "Applies at once. Once the event starts, the pledge can only be raised."
+                }
+                value={value.founderPledge}
+                error={shown("founderPledge")}
+                onChange={(entry) => onChange("founderPledge", entry)}
               />
             ) : null}
           </div>

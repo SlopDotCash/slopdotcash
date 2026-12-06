@@ -1,4 +1,4 @@
-// spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/evaluationOptIn.md, "The settings control shows only the saved Yes and saves the owner's choice"; spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/projects.md, "An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment"; spec/backend/projects.md, "Automatic-closure consent changes only by an owner revision or an administrator exception"; spec/frontend/readyLabelForm.md, "The control starts off with the defaults when nothing is saved, saves only bounded settings while on, and keeps the owner's numbers when turned off"; spec/backend/readyLabelSettings.md, "Ready-label settings are bounded, off when absent or disabled, and only add protected paths"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/closureConsent.md, "A saved edit records an explicit No only after an explicit Yes"; spec/frontend/projectDrafts.md, "Each saved setup draft has a strictly greater revision than the record it replaces"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"; spec/backend/submissionFeeSettings.md, "Submission fee settings are exact, bounded and off unless enabled with a valid amount"
+// spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/evaluationOptIn.md, "The settings control shows only the saved Yes and saves the owner's choice"; spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/projects.md, "An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment"; spec/backend/projects.md, "Automatic-closure consent changes only by an owner revision or an administrator exception"; spec/frontend/readyLabelForm.md, "The control starts off with the defaults when nothing is saved, saves only bounded settings while on, and keeps the owner's numbers when turned off"; spec/backend/readyLabelSettings.md, "Ready-label settings are bounded, off when absent or disabled, and only add protected paths"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/closureConsent.md, "A saved edit records an explicit No only after an explicit Yes"; spec/frontend/projectDrafts.md, "Each saved setup draft has a strictly greater revision than the record it replaces"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"; spec/backend/submissionFeeSettings.md, "Submission fee settings are exact, bounded and off unless enabled with a valid amount"; spec/backend/projects.md, "An external prize keeps its event window and founder, and its pledge only rises once the event starts"
 import { classified, type RevisionChanges } from "@repo/backend/revisionChanges";
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 import { isChain } from "@repo/settlement/kernels/networks";
@@ -7,6 +7,7 @@ import { reportDepositOn } from "@repo/security/client";
 import { checkedOnLoad, consents, type SavedConsent, savedEdit } from "../../../../gen/backend__closureConsent.ts";
 import { maxCap, minCap } from "../../../../gen/backend__intakeCap.ts";
 import { wantedLabelName } from "../../../../gen/backend__mergeActivity.ts";
+import { ownerPledgeChange } from "../../../../gen/backend__projects.ts";
 import { branchChangeAllowed, branchConflictText, changeEffect, entryNumber, entryOrPublished, honorSystemKept, intakeCapEntryValid, type SettingEffect, type SettingEntry, type SettingField, shareEntryValid } from "../../../../gen/frontend__presentation.ts";
 import { maxShareBasisPoints } from "../../../../gen/settlement__maintainerShare.ts";
 import { defaultMinor, maxMinor, minMinor, type RepositoryLookup, stableDecimals, submissionFeeSettingOf } from "@repo/backend/client";
@@ -16,16 +17,17 @@ import { type AssetKind, assetSymbol, formatRewardCapDisplay } from "../../../ke
 import { contributionLabels, type SkillRuleField, skillRuleFields } from "../fields/contribution.ts";
 import { type LinkInput, normalizeWebsiteInput, normalizeXInput, withOwnerLinks, xInputValue } from "../../../kernels/projectLinks.ts";
 import { rewardNetwork, tokenProblem } from "../fields/rewardAsset.ts";
+import { parsePledgeBasisPoints, pledgePercentText } from "../proposal/form.ts";
 import { type ManagedAsset, ManagedManifest, PendingRepository } from "./manifest.schema.ts";
 import { initialReadyDraft, nextReadyLabel, type ReadyField, readyErrors, readyFields, readySummary, savedReadySettings } from "./readyLabel.ts";
 
 export type Json = Readonly<Record<string, unknown>>;
 
-export type UpdateField = "image" | "automaticClosure" | "evaluationRuns" | ReadyField | "submissionFee" | "submissionFeeAmount" | "standingDeposits" | "wantedIssues" | "seasons" | "reportDeposit" | "intakeCap" | "catchingUp" | "headline" | "goal" | "website" | "x" | "criteria" | SkillRuleField | "fundingMode" | "network" | "assetKind" | "tokenAddress" | "tokenSymbol" | "monthlyAmount" | "honorSystem" | "maintainerShare" | "repositories";
+export type UpdateField = "image" | "automaticClosure" | "evaluationRuns" | ReadyField | "submissionFee" | "submissionFeeAmount" | "standingDeposits" | "wantedIssues" | "seasons" | "reportDeposit" | "intakeCap" | "catchingUp" | "headline" | "goal" | "website" | "x" | "criteria" | SkillRuleField | "fundingMode" | "network" | "assetKind" | "tokenAddress" | "tokenSymbol" | "monthlyAmount" | "honorSystem" | "maintainerShare" | "founderPledge" | "repositories";
 
 export type UpdateDraft = Readonly<Record<UpdateField, string>>;
 
-export const updateFields: ReadonlyArray<UpdateField> = ["image", "automaticClosure", "evaluationRuns", ...readyFields, "submissionFee", "submissionFeeAmount", "standingDeposits", "wantedIssues", "seasons", "reportDeposit", "intakeCap", "catchingUp", "headline", "goal", "website", "x", "criteria", ...skillRuleFields, "fundingMode", "network", "assetKind", "tokenAddress", "tokenSymbol", "monthlyAmount", "honorSystem", "maintainerShare", "repositories"];
+export const updateFields: ReadonlyArray<UpdateField> = ["image", "automaticClosure", "evaluationRuns", ...readyFields, "submissionFee", "submissionFeeAmount", "standingDeposits", "wantedIssues", "seasons", "reportDeposit", "intakeCap", "catchingUp", "headline", "goal", "website", "x", "criteria", ...skillRuleFields, "fundingMode", "network", "assetKind", "tokenAddress", "tokenSymbol", "monthlyAmount", "honorSystem", "maintainerShare", "founderPledge", "repositories"];
 
 export interface Edit {
   readonly fields: Partial<UpdateDraft> | null;
@@ -38,7 +40,21 @@ export interface Managed {
   readonly manifest: ManagedManifest;
 }
 
-export type ChangeField = "vault" | "slopbot" | "evaluationRuns" | "readyLabel" | "intakeCap" | "catchUp" | "submissionFee" | "standingDeposits" | "wantedIssues" | "seasons" | "reportDeposit" | "image" | "integrationBranch" | "repositories" | "headline" | "description" | "website" | "x" | "approvedScope" | SkillRuleField | "monthly" | "honorSystem" | "maintainerShare";
+export type ChangeField = "vault" | "slopbot" | "evaluationRuns" | "readyLabel" | "intakeCap" | "catchUp" | "submissionFee" | "standingDeposits" | "wantedIssues" | "seasons" | "reportDeposit" | "image" | "integrationBranch" | "repositories" | "headline" | "description" | "website" | "x" | "approvedScope" | SkillRuleField | "monthly" | "honorSystem" | "maintainerShare" | "founderPledge";
+
+export interface ExternalPrizeEdit {
+  readonly name: string;
+  readonly advertisedAmountDisplay: string;
+  readonly organizer: string | undefined;
+  readonly rulesUrl: string | undefined;
+  readonly rulesSha256: string | null | undefined;
+  readonly rewardStartAt: string | undefined;
+  readonly deadlineAt: string | undefined;
+  readonly founderGithubId: string | undefined;
+  readonly priorBasisPoints: number | undefined;
+  readonly started: boolean;
+  readonly canEditPledge: boolean;
+}
 
 export interface BranchRequest {
   readonly integrationBranch: IntegrationBranchChoice;
@@ -65,6 +81,7 @@ export interface UpdateReview {
   readonly rows: ReadonlyArray<ChangeRow>;
   readonly bountyOnly: boolean;
   readonly monthly: boolean;
+  readonly externalPrize: ExternalPrizeEdit | undefined;
   readonly assetFixed: boolean;
   readonly offerVault: boolean;
   readonly stale: boolean;
@@ -383,6 +400,7 @@ export function initialDraft(manifest: ManagedManifest, now: Date = new Date()):
     monthlyAmount: capMinor === "0" ? "" : (baseUnits(capMinor, asset?.decimals ?? 6, false) ?? ""),
     honorSystem: String(manifest.reward.honorSystem === true),
     maintainerShare: manifest.reward.maintainerShare === undefined ? "" : String(manifest.reward.maintainerShare / 100),
+    founderPledge: pledgePercentText(manifest.reward.externalOpportunity?.founderPledge?.basisPoints),
     repositories: "",
   };
 }
@@ -426,7 +444,57 @@ function fundingOf(manifest: ManagedManifest, value: UpdateDraft, touched: boole
   return { choice, amount: monthlyPoolValue(value.monthlyAmount, token), fixed, touched };
 }
 
-function errorsOf(value: UpdateDraft, added: ReadonlyArray<PendingRepository>, funding: Funding, bountyOnly: boolean, monthly: boolean, entries: Entries): Readonly<Record<string, string>> {
+interface PrizePledgeEvaluation {
+  readonly info: ExternalPrizeEdit | undefined;
+  readonly nextBasisPoints: number | undefined;
+  readonly error: string | undefined;
+}
+
+function externalPrizeOf(manifest: ManagedManifest, value: UpdateDraft, now: Date, actorId: string | undefined): PrizePledgeEvaluation {
+  if (manifest.reward.kind !== "external-prize-share") return { info: undefined, nextBasisPoints: undefined, error: undefined };
+  const opportunity = manifest.reward.externalOpportunity;
+  if (opportunity === undefined) return { info: undefined, nextBasisPoints: undefined, error: undefined };
+  const terms = manifest.terms?.externalPrize ?? undefined;
+  const pledge = opportunity.founderPledge;
+  const startMs = manifest.reward.rewardStartAt === undefined ? Number.NaN : Date.parse(manifest.reward.rewardStartAt);
+  const deadlineMs = opportunity.deadlineAt === undefined ? Number.NaN : Date.parse(opportunity.deadlineAt);
+  const started = Number.isFinite(startMs) && now.getTime() >= startMs;
+  const canEditPledge = pledge !== undefined && (actorId === undefined || actorId === pledge.githubId);
+  const info: ExternalPrizeEdit = {
+    name: opportunity.name,
+    advertisedAmountDisplay: opportunity.advertisedAmountDisplay,
+    organizer: terms?.organizer,
+    rulesUrl: terms?.rulesUrl ?? opportunity.url,
+    rulesSha256: terms?.rulesSha256,
+    rewardStartAt: manifest.reward.rewardStartAt,
+    deadlineAt: opportunity.deadlineAt,
+    founderGithubId: pledge?.githubId,
+    priorBasisPoints: pledge?.basisPoints,
+    started,
+    canEditPledge,
+  };
+  if (pledge === undefined) return { info, nextBasisPoints: undefined, error: undefined };
+  const parsedBps = parsePledgeBasisPoints(value.founderPledge);
+  if (parsedBps === undefined) return { info, nextBasisPoints: undefined, error: "Enter a percentage from 0.01 to 100." };
+  if (parsedBps === pledge.basisPoints) return { info, nextBasisPoints: pledge.basisPoints, error: undefined };
+  if (!canEditPledge) return { info, nextBasisPoints: undefined, error: "Only the founder changes the founder's pledge." };
+  const founderId = Number(pledge.githubId);
+  const priorTerms = {
+    organizer: Boolean(terms?.organizer),
+    rulesRecorded: Boolean(terms?.rulesSha256),
+    startsAt: Number.isFinite(startMs) ? startMs : 0,
+    deadline: Number.isFinite(deadlineMs) ? deadlineMs : 1,
+    founder: founderId,
+    pledge: pledge.basisPoints,
+  };
+  const nextTerms = { ...priorTerms, pledge: parsedBps };
+  if (!ownerPledgeChange(founderId, now.getTime(), priorTerms, nextTerms)) {
+    return { info, nextBasisPoints: undefined, error: "The founder's pledge cannot be lowered once the event has started." };
+  }
+  return { info, nextBasisPoints: parsedBps, error: undefined };
+}
+
+function errorsOf(value: UpdateDraft, added: ReadonlyArray<PendingRepository>, funding: Funding, bountyOnly: boolean, monthly: boolean, entries: Entries, prize: PrizePledgeEvaluation): Readonly<Record<string, string>> {
   const { choice, amount, fixed } = funding;
   const token = !bountyOnly && choice.mode === "monthly" && !fixed && choice.assetKind === "token" ? tokenProblem({ network: choice.network, assetKind: "token", tokenAddress: choice.tokenAddress, tokenSymbol: choice.tokenSymbol }) : undefined;
   const found: ReadonlyArray<readonly [string, string | undefined]> = [
@@ -442,6 +510,7 @@ function errorsOf(value: UpdateDraft, added: ReadonlyArray<PendingRepository>, f
     ["monthlyAmount", !bountyOnly && choice.mode === "monthly" && !amount.valid ? amount.error : undefined],
     ...(token ? [[token.field, token.message] as const] : []),
     ["maintainerShare", !bountyOnly && monthly && choice.mode === "monthly" ? entries.shareError : undefined],
+    ["founderPledge", prize.error],
     ...added.map((entry, index) => [`addedRepository${index}`, lengthError(entry.entry.description, 12, 500)] as const),
   ];
   return Object.fromEntries(found.filter((entry): entry is readonly [string, string] => entry[1] !== undefined));
@@ -451,7 +520,7 @@ function errorsOf(value: UpdateDraft, added: ReadonlyArray<PendingRepository>, f
 export function groupOf(field: string): FormGroup {
   if (field === "headline" || field === "goal" || field === "website" || field === "x") return "listing";
   if (field.startsWith("addedRepository") || field === "integrationBranch") return "repositories";
-  if (field === "monthlyAmount" || field === "tokenAddress" || field === "tokenSymbol" || field === "maintainerShare") return "rewards";
+  if (field === "monthlyAmount" || field === "tokenAddress" || field === "tokenSymbol" || field === "maintainerShare" || field === "founderPledge") return "rewards";
   return skillRuleFields.some((rule) => rule === field) ? "moreRules" : "rules";
 }
 
@@ -464,11 +533,27 @@ interface Proposed {
   readonly countsFrom: string;
   readonly now: string;
   readonly entries: Entries;
+  readonly prize: PrizePledgeEvaluation;
   readonly branch: IntegrationBranchChoice | undefined;
   readonly primary: StoredRepository | undefined;
 }
 
-function fundingFields({ managed: { raw, manifest }, value, funding: { choice, amount, fixed, touched }, bountyOnly, now, entries }: Proposed): Json {
+function fundingFields({ managed: { raw, manifest }, value, funding: { choice, amount, fixed, touched }, bountyOnly, now, entries, prize }: Proposed): Json {
+  if (manifest.reward.kind === "external-prize-share") {
+    if (prize.nextBasisPoints === undefined || prize.info?.priorBasisPoints === undefined || prize.nextBasisPoints === prize.info.priorBasisPoints) return {};
+    const reward = recordOf(raw.reward);
+    const opportunity = recordOf(reward.externalOpportunity);
+    const founderPledge = recordOf(opportunity.founderPledge);
+    return {
+      reward: {
+        ...reward,
+        externalOpportunity: {
+          ...opportunity,
+          founderPledge: { ...founderPledge, basisPoints: prize.nextBasisPoints },
+        },
+      },
+    };
+  }
   if (bountyOnly || manifest.reward.kind !== "monthly-pool") return {};
   const monthlyCapMinor = choice.mode === "monthly" && amount.valid ? amount.minor : "0";
   const cap = { monthlyCapMinor, monthlyCapDisplay: capDisplay(monthlyCapMinor, manifest.rewardAsset) };
@@ -552,6 +637,7 @@ const settingFields: Readonly<Partial<Record<ChangeField, SettingField>>> = {
   description: "DescriptionField",
   website: "HeadlineField",
   x: "HeadlineField",
+  founderPledge: "HeadlineField",
   integrationBranch: "IntegrationBranchField",
   contributionGuide: "ContributionGuideField",
 };
@@ -620,6 +706,16 @@ function rowsOf({ managed: { raw, manifest }, funding: { choice, amount }, bount
           { field: "maintainerShare", label: "Maintainer share", current: shareLabel(recordOf(raw.reward).maintainerShare), proposed: shareLabel(recordOf(next.reward).maintainerShare) },
         ]
       : [];
+  const prizeRows: ReadonlyArray<ChangeRow> =
+    manifest.reward.kind === "external-prize-share" && manifest.reward.externalOpportunity?.founderPledge !== undefined
+      ? (() => {
+          const priorBps = manifest.reward.externalOpportunity.founderPledge.basisPoints;
+          const nextOpp = recordOf(recordOf(next.reward).externalOpportunity);
+          const nextBps = recordOf(nextOpp.founderPledge).basisPoints;
+          const nextLabel = typeof nextBps === "number" ? `${pledgePercentText(nextBps)}%` : `${pledgePercentText(priorBps)}%`;
+          return [{ field: "founderPledge", label: "Founder's pledge", current: `${pledgePercentText(priorBps)}%`, proposed: nextLabel }];
+        })()
+      : [];
   const rows: ReadonlyArray<ChangeRow> = [
     { field: "vault", label: "Vault setup", current: enabled(raw.escrow), proposed: enabled(next.escrow) },
     { field: "slopbot", label: "Auto-close", current: allowed(raw.slopbot), proposed: allowed(next.slopbot) },
@@ -642,6 +738,7 @@ function rowsOf({ managed: { raw, manifest }, funding: { choice, amount }, bount
     { field: "approvedScope", label: "Acceptance criteria", current: text(contribution.approvedScope), proposed: text(proposedContribution.approvedScope) },
     ...skillRuleFields.map((field) => ({ field, label: contributionLabels[field].label, current: text(contribution[field]), proposed: text(proposedContribution[field]) })),
     ...monthlyRows,
+    ...prizeRows,
   ];
   return rows.filter((row) => row.current !== row.proposed).map((row) => (row.field === "image" ? row : { ...row, current: row.current || "Not set", proposed: row.proposed || "Not set" }));
 }
@@ -652,7 +749,7 @@ function touchedAsset(manifest: ManagedManifest, fields: Partial<UpdateDraft> | 
 }
 
 /** Everything the update form shows and publishes, from the current revision, the saved edit and the clock. @throws {never} */
-export function reviewOf(managed: Managed, edit: Edit, now: Date, branch?: IntegrationBranchChoice): UpdateReview {
+export function reviewOf(managed: Managed, edit: Edit, now: Date, branch?: IntegrationBranchChoice, actorId?: string): UpdateReview {
   const { manifest } = managed;
   const initial = initialDraft(manifest, now);
   const value: UpdateDraft = { ...initial, ...(edit.fields ?? {}) };
@@ -663,8 +760,9 @@ export function reviewOf(managed: Managed, edit: Edit, now: Date, branch?: Integ
   const monthly = manifest.reward.kind === "monthly-pool";
   const countsFrom = nextUtcMonthStart(now);
   const entries = entriesOf(manifest, value);
+  const prize = externalPrizeOf(manifest, value, now, actorId);
   const primary = primaryRepository(manifest);
-  const proposed: Proposed = { managed, value, added, funding, bountyOnly, countsFrom, now: now.toISOString(), entries, branch, primary };
+  const proposed: Proposed = { managed, value, added, funding, bountyOnly, countsFrom, now: now.toISOString(), entries, prize, branch, primary };
   const next = nextManifest(proposed);
   const changes = classified(managed.raw, next);
   const others: SettingField[] = [
@@ -677,19 +775,20 @@ export function reviewOf(managed: Managed, edit: Edit, now: Date, branch?: Integ
     value,
     added,
     choice: funding.choice,
-    errors: { ...errorsOf(value, added, funding, bountyOnly, monthly, entries), ...(branchError === undefined ? {} : { integrationBranch: branchError }) },
+    errors: { ...errorsOf(value, added, funding, bountyOnly, monthly, entries, prize), ...(branchError === undefined ? {} : { integrationBranch: branchError }) },
     next,
     changes,
     changed: branch !== undefined || changes.presentation.length + changes.executable.length + changes.financial.length > 0,
     rows: rowsOf(proposed, next),
     bountyOnly,
     monthly,
+    externalPrize: prize.info,
     assetFixed: funding.fixed,
     offerVault: monthly && !bountyOnly && funding.choice.mode === "monthly" && !manifest.escrow && !touched,
     stale: staleEdit(edit, managed.revision),
     countsFrom,
     nextCycle: countsFrom.slice(0, 7),
-    monthlyAmount: !bountyOnly && funding.choice.mode === "monthly" && changes.financial.length > 0 ? value.monthlyAmount.trim() : null,
+    monthlyAmount: !bountyOnly && monthly && funding.choice.mode === "monthly" && changes.financial.length > 0 ? value.monthlyAmount.trim() : null,
     primary,
     branchRequest: branch === undefined ? undefined : { integrationBranch: branch, ...(changes.executable.includes("contribution") ? { contribution: next.contribution } : {}) },
   };

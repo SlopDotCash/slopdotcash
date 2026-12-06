@@ -110,7 +110,7 @@ function Editor({ runtime, base, actorId, onAccessLost, onReload, loadError, sto
     );
   const { manifest } = managed;
   if (removal.status === "removed") return <ProjectRemoved name={manifest.name} />;
-  const review = reviewOf(managed, edit, new Date(nowMs), branch.change);
+  const review = reviewOf(managed, edit, new Date(nowMs), branch.change, actorId);
   const valid = Object.keys(review.errors).length === 0;
   const publishing = submission.status === "publishing";
   const shown = (field: string) => (attempted ? review.errors[field] : undefined);

@@ -1,9 +1,13 @@
-// spec/app/index.md, "Story: Open a page by its address"; spec/fees/feeReport.md, "Story: Publish the burn ledger"; spec/frontend/recordPages.md, "Story: See what members earned each month"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
+// spec/app/index.md, "Story: Open a page by its address"; spec/fees/feeReport.md, "Story: Publish the burn ledger"; spec/frontend/recordPages.md, "Story: See what members earned each month"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/points/seasons.md, "Story: Rank a season by accepted-work Points"
 import { StandingDepositPage } from "../screens/fee/StandingDepositPage.tsx";
 import { BurnLedger } from "../screens/public/BurnLedger.tsx";
 import { EarningsBoardPage } from "../screens/public/EarningsBoardPage.tsx";
+import { ProvingGroundPage } from "../screens/public/ProvingGroundPage.tsx";
 import { ReceiptsPage } from "../screens/public/ReceiptsPage.tsx";
 import { RecordTermsPage } from "../screens/public/RecordTermsPage.tsx";
+import { RecruitingDirectoryPage } from "../screens/public/RecruitingDirectoryPage.tsx";
+import { SeasonsPage } from "../screens/public/SeasonsPage.tsx";
+import { SponsorProgrammePage } from "../screens/public/SponsorProgrammePage.tsx";
 import { type ExtraRoute } from "./extraRouteHead.ts";
 import { RecordRoute } from "./publicPages.tsx";
 import type { PageRuntime } from "./runtime.vibe";
@@ -20,6 +24,14 @@ export function ExtraRoutePage({ route, runtime, burnLedgerCursor }: { route: Ex
       return <ReceiptsPage runtime={runtime} />;
     case "EarningsBoard":
       return <EarningsBoardPage runtime={runtime} />;
+    case "Seasons":
+      return <SeasonsPage runtime={runtime} />;
+    case "ProvingGround":
+      return <ProvingGroundPage runtime={runtime} />;
+    case "SponsorProgrammes":
+      return <SponsorProgrammePage runtime={runtime} programmeId={route.programmeId} />;
+    case "Recruiting":
+      return <RecruitingDirectoryPage runtime={runtime} />;
     case "Terms":
       return <RecordTermsPage name={route.name} live={route.name === "buyback" ? <BurnLedger runtime={runtime} cursor={burnLedgerCursor} /> : undefined} />;
     default: {
