@@ -189,7 +189,17 @@ effect function subjectOf() {
     const observed = try observe({ owner: job.owner, repo: job.repo, repositoryId: job.repositoryId })
     const projectId = observed.projectId ?? ""
     const project = try (try Registry).project(projectId)
-    const target: ReviewTarget = { projectId, installationId: job.installationId, repositoryId: job.repositoryId, itemKind: job.itemKind, number: job.number, securityOnly: false, consent: project?.closureConsent === true ? "Enabled" : "Absent" }
+    const target: ReviewTarget = {
+      projectId,
+      installationId: job.installationId,
+      repositoryId: job.repositoryId,
+      itemKind: job.itemKind,
+      number: job.number,
+      securityOnly: false,
+      consent: project?.closureConsent === true ? "Enabled" : "Absent",
+      closureScope: project?.closureConsent === true && project?.closureScope === "all_prs" ? "all_prs" : "slop_only",
+      ...(project?.contribution === undefined ? {} : { contribution: project.contribution }),
+    }
     const context = try loadContext(target, observed)
     if (context === undefined) return json({ subject: null, defects: [] })
     const { trust } = try ClosureActivation

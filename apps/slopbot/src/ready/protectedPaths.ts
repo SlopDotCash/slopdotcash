@@ -22,7 +22,7 @@ const rootDirectories: ReadonlyMap<string, string> = new Map([
 const anyDirectories: ReadonlyMap<string, string> = new Map([
   ...["contracts", "contract", "payments", "payment", "escrow", "billing", "wallet", "wallets"].map((name) => [name, payments] as const),
   ...["skills", ".agents", ".claude", ".cursor", ".windsurf"].map((name) => [name, policy] as const),
-  ...["gen"].map((name) => [name, vibestack] as const),
+  ...["gen", ".spec-cache", ".studio"].map((name) => [name, vibestack] as const),
 ]);
 
 const fileNames: ReadonlyMap<string, string> = new Map([

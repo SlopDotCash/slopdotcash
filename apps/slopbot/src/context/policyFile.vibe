@@ -1,6 +1,6 @@
 // spec/slopbot/closure.md, "A repository file is valid only with version 1, a known audience, known keys and category modes, and a daily close cap from 0 to 200"; spec/slopbot/closure.md, "The effective policy keeps file opt-outs, category restrictions and the saved project consent"
 import type { SavedConsent } from "../../gen/backend__closureConsent.effect.vibe"
-import { type CategoryOverride, type FileClosureScope, type FileValue, type PolicyFile, type RepositoryFile, effectiveClosure, fileClosureOf, fileClosureScopeOf, fileDailyCloseCap, fileIssuesOf, filePullRequestsOf, fileReadLimitBytes, fileReviewExemptOf, policyFileOf, unknownSource } from "../../gen/slopbot__closure.effect.vibe"
+import { type CategoryOverride, type FileClosureScope, type FileValue, type PolicyFile, type RepositoryFile, closesAllPullRequests, effectiveClosure, fileClosureOf, fileClosureScopeOf, fileDailyCloseCap, fileIssuesOf, filePullRequestsOf, fileReadLimitBytes, fileReviewExemptOf, policyFileOf, unknownSource } from "../../gen/slopbot__closure.effect.vibe"
 
 export const configPath = ".github/slopbot.json"
 export const configLimitBytes = fileReadLimitBytes
@@ -145,6 +145,18 @@ export effect function parsePolicyFile(found: FileText | undefined) {
   } satisfies PolicyFileRead
 }
 
-export function projectConfig(read: PolicyFileRead, consent: SavedConsent): RepositoryConfig {
-  return { ...read.config, closure: effectiveClosure({ ...unknownSource, consent, file: read.file, fileClosure: read.fileClosure }) }
+export function projectConfig(read: PolicyFileRead, consent: SavedConsent, closureScope: ClosureScopeName = "slop_only"): RepositoryConfig {
+  const source = {
+    ...unknownSource,
+    consent,
+    closureScope: consent === "Enabled" && closureScope === "all_prs" ? "AllPullRequests" as const : "SlopOnly" as const,
+    file: read.file,
+    fileClosure: read.fileClosure,
+    fileClosureScope: read.fileClosureScope,
+  }
+  return {
+    ...read.config,
+    closure: effectiveClosure(source),
+    closureScope: closesAllPullRequests(source) ? "all_prs" : "slop_only",
+  }
 }

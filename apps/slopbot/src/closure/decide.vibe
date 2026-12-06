@@ -133,7 +133,12 @@ effect function handedGate(session: Session, triage: Verdict) {
 effect function freshGate(session: Session, triage: Verdict, confirm: Verdict | undefined) {
   const observed = try observe(session.ref)
   const project = observed.projectId === session.target.projectId ? try (try Registry).project(session.target.projectId) : undefined
-  const liveTarget = { ...session.target, consent: project?.closureConsent === true ? "Enabled" as const : "Absent" as const }
+  const liveTarget = {
+    ...session.target,
+    consent: project?.closureConsent === true ? "Enabled" as const : "Absent" as const,
+    closureScope: project?.closureConsent === true && project?.closureScope === "all_prs" ? "all_prs" as const : "slop_only" as const,
+    ...(project?.contribution === undefined ? {} : { contribution: project.contribution }),
+  }
   const fresh = try loadContext(liveTarget, observed)
   if (fresh === undefined || !(try sameReviewEvidence(liveTarget, fresh, session.context, session.related))) return undefined
   const exemption = liveTarget.itemKind === "pull_request" && !liveTarget.securityOnly ? try exemptionOf(liveTarget.repositoryId, fresh.repository.owner, fresh.issue.user) : "ExemptionUnknown" satisfies Exemption
@@ -171,8 +176,9 @@ function groundingReason(assessed: Assessed, context: ReviewContext) {
   if (!grounding.evidenceFound) return "no verbatim evidence from the item"
   if (grounding.policy !== "PolicyComplete") return "repository guidance missing or incomplete"
   if (verdict.rule_refs.length === 0) return "no cited rule"
+  const policyFiles = [...context.policy, ...context.vibestack.specFiles]
   const missing = verdict.rule_refs.find((ref) => {
-    const file = context.policy.find((each) => each.path === ref.source)
+    const file = policyFiles.find((each) => each.path === ref.source)
     return file === undefined || ref.quote.trim().length < 8 || !file.text.includes(ref.quote)
   })
   return `cited rule not found verbatim in ${missing?.source ?? verdict.rule_refs[0]?.source ?? "the guidance"}`
@@ -296,13 +302,24 @@ effect function maybeRecordQualityShadow(finding: Finding, record: ClosureRecord
   if (triage.verdict.category !== "low_quality" || initiallyUncertain(triage.assessed)) return confirm
   const { source } = gate.observation
   const identity = identityFor(session.target, session.context)
-  if (source.scope !== "Active" || !effectiveClosure(source) || effectiveMode(source, "LowQuality") !== "ModeClose" || !authorEligibleToClose({ ...gate.observation, seq: 1 }, identity)) return confirm
+  if (
+    identity.kind !== "PullRequest"
+    || source.scope !== "Active"
+    || source.item !== "ItemOpen"
+    || source.draft
+    || source.coverage !== "CoverageComplete"
+    || source.assignment !== "Unassigned"
+    || source.authorRole !== "NonMaintainer"
+    || !effectiveClosure(source)
+    || effectiveMode(source, "LowQuality") !== "ModeClose"
+    || !authorEligibleToClose({ ...gate.observation, seq: 1 }, identity)
+  ) return confirm
   const nowMillis = try Clock.currentTimeMillis
   if (citedReceipt(triage.verdict, gate.receipts, nowMillis) === undefined) return confirm
   let second = confirm
   if (second === undefined) {
     const modelled = try confirmFinding(finding)
-    if (modelled.kind === "settled") return second
+    if (modelled.kind === "settled") return modelled.result
     second = modelled.assessed
   }
   if (!confirms(triage.assessed, second.assessed)) return second
@@ -343,7 +360,9 @@ effect function deciding<E, R>(found: Finding, hooks: ClosureHooks<E, R>) {
     if (typeof late === "string") return late === changedBeforeAction ? try abandoned(session, triage.verdict, late) : settled(late)
     confirm = late
   }
-  confirm = try maybeRecordQualityShadow(finding, record, gate, confirm)
+  const shadowed = try maybeRecordQualityShadow(finding, record, gate, confirm)
+  if (typeof shadowed === "string") return settled(shadowed)
+  confirm = shadowed
   if (!canDecide(try closureState(record))) return try abandoned(session, triage.verdict, changedBeforeAction)
   const closure = try sendClosure(record, { type: "decide" })
   const judged: Judged = { session, verdict: triage.verdict, category: triage.verdict.category, triage, confirm, closure }

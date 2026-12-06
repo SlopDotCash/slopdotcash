@@ -774,6 +774,7 @@ function validateSlopbot(value: unknown): void {
     exactKeys(slopbot, [...consent,...history,...settings], field);
   if (slopbot.automaticClosure !== undefined && typeof slopbot.automaticClosure !== "boolean") fail(`${field}.automaticClosure must be a boolean`);
   if (slopbot.closureScope !== undefined && slopbot.closureScope !== "slop_only" && slopbot.closureScope !== "all_prs") fail(`${field}.closureScope must be "slop_only" or "all_prs"`);
+  if (slopbot.closureScope === "all_prs" && slopbot.automaticClosure !== true) fail(`${field}.closureScope "all_prs" requires automaticClosure to be true`);
   const readyLabel = slopbot.readyLabel === undefined ? undefined : readyLabelProblem(slopbot.readyLabel, `${field}.readyLabel`);
   if (readyLabel !== undefined) fail(readyLabel);
   const { intakeCap } = slopbot;

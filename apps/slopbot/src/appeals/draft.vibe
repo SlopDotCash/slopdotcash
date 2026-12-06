@@ -98,7 +98,7 @@ function grounded(target: ReviewTarget, context: ReviewContext, verdict: Verdict
     contentDigest: context.contentDigest,
     evidenceFound: evidenceFound([...verdict.evidence], modelItemText({ itemText: context.itemText, related })),
     policy: context.guidance,
-    ruleFound: rulesFound(verdict.rule_refs.map((ref) => ({ source: ref.source, quote: ref.quote })), context.policy.map((file) => ({ path: file.path, text: file.text }))),
+    ruleFound: rulesFound(verdict.rule_refs.map((ref) => ({ source: ref.source, quote: ref.quote })), [...context.policy, ...context.vibestack.specFiles].map((file) => ({ path: file.path, text: file.text }))),
   }
   const reviewed: ClosureVerdict = {
     callId,
@@ -122,6 +122,8 @@ effect function appealTarget(session: AppealSession) {
     number: job.number,
     securityOnly: session.scope === "SecurityOnly",
     consent: project?.closureConsent === true ? "Enabled" : "Absent",
+    closureScope: project?.closureConsent === true && project?.closureScope === "all_prs" ? "all_prs" : "slop_only",
+    ...(project?.contribution === undefined ? {} : { contribution: project.contribution }),
   } satisfies ReviewTarget
 }
 
@@ -132,7 +134,8 @@ function draftStep(drafted: Drafted): Step {
 }
 
 effect function deterministicCategory(target: ReviewTarget, context: ReviewContext) {
-  const filtered = evidenceVerdictOf(target, context) ?? prefilter(context)
+  const closeAll = context.config.closureScope === "all_prs"
+  const filtered = evidenceVerdictOf(target, context, closeAll) ?? prefilter(context)
   if (filtered !== undefined) return filtered.category
   return (try relatedOpenItem(target, context)) === undefined ? undefined : "duplicate" satisfies CategoryName
 }
@@ -144,7 +147,8 @@ export effect function draftResolution(session: AppealSession, appealKey: string
   const target = try appealTarget(session)
   const context = try loadContext(target, session.observed)
   if (context === undefined) throw new AppealFailed({ reason: "the appealed item is not readable" })
-  if (evidenceDrafted(appeal)) return { kind: "evidence", evidenceMissing: evidenceVerdictOf(target, context) !== undefined } satisfies Drafted
+  const closeAll = context.config.closureScope === "all_prs"
+  if (evidenceDrafted(appeal)) return { kind: "evidence", evidenceMissing: evidenceVerdictOf(target, context, closeAll) !== undefined } satisfies Drafted
   const deterministic = try deterministicCategory(target, context)
   if (deterministic !== undefined)
     return (deterministic === finding ? { kind: "judged", uphold: false, confidence: 1 } : { kind: "judged", uphold: true, confidence: upholdConfidence(deterministic, 1, finding) }) satisfies Drafted

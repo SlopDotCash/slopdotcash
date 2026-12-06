@@ -40,5 +40,7 @@ export effect function closureEligibility(target: ReviewTarget, context: ReviewC
   if (target.securityOnly) return false
   const identity = identityFor(target, context)
   const exemption = try exemptionOf(target.repositoryId, context.repository.owner, context.issue.user)
-  return exemption === "NotExempt" && participationAuthority(try participationOf(target, context, identity, exemption), identity)
+  if (exemption !== "NotExempt") return false
+  if (identity.kind === "PullRequest" && context.config.closureScope === "all_prs") return true
+  return participationAuthority(try participationOf(target, context, identity, exemption), identity)
 }

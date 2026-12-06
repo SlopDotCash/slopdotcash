@@ -36,6 +36,8 @@ export const theBuiltInSetCoversEachNamedCategory = exactly<string, string | nul
   ["spec/slopbot/review.md", "a Vibestack specification, proof or generated file"],
   ["spec/lock.json", "a Vibestack specification, proof or generated file"],
   ["apps/slopbot/gen/slopbot__review.ts", "a Vibestack specification, proof or generated file"],
+  [".spec-cache/index.json", "a Vibestack specification, proof or generated file"],
+  [".studio/notes.json", "a Vibestack specification, proof or generated file"],
   ["SPEC.md", "a Vibestack specification, proof or generated file"],
   ["vibestack/spec.ts", "a Vibestack specification, proof or generated file"],
   ["vibestack.json", "a Vibestack specification, proof or generated file"],

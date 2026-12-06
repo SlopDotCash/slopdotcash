@@ -7,9 +7,10 @@ import { Registry } from "@repo/ports/backend"
 import type { Binding, DisputerRole, JournalRead, ProjectView, RegistryScope, SourceRead } from "../../gen/slopbot__valueDisputes.effect.vibe"
 import { appealText } from "../appeals/draft.vibe"
 import { type AppealSession, maintainerRole, writeScopeOf } from "../appeals/session.vibe"
-import { type ReviewTarget, absentOn404, immutablePullComparison, loadContext, loadPolicy, reviewedItemText } from "../context/load.vibe"
+import { type ReviewTarget, absentOn404, immutablePullComparison, loadContext, loadPolicy, registryPolicyCandidate, reviewedItemText } from "../context/load.vibe"
+import { loadVibestackContext } from "../context/vibestack.vibe"
 import { scopeAllows } from "../publish/scope.vibe"
-import { escapeBoundaryTags, promptNonce } from "../review/prompt.vibe"
+import { escapeAttr, escapeBoundaryTags, promptNonce, vibestackAdvisory } from "../review/prompt.vibe"
 import { recordCalls } from "../route/calls.vibe"
 import { runRoute } from "../route/route.vibe"
 import { observe } from "../scope/facts.vibe"
@@ -247,12 +248,15 @@ effect function draftTarget(session: AppealSession) {
     number: job.number,
     securityOnly: session.scope === "SecurityOnly",
     consent: project?.closureConsent === true ? "Enabled" : "Absent",
+    closureScope: project?.closureConsent === true && project?.closureScope === "all_prs" ? "all_prs" : "slop_only",
+    ...(project?.contribution === undefined ? {} : { contribution: project.contribution }),
   } satisfies ReviewTarget
 }
 
 export effect function draftValueDispute(session: AppealSession, key: ValueKey, retained: Retained, binding: Binding) {
   const { job } = session
-  const context = try loadContext(try draftTarget(session), session.observed)
+  const target = try draftTarget(session)
+  const context = try loadContext(target, session.observed)
   if (context === undefined) throw new ValueDisputeFailed({ reason: "The disputed source is unavailable" })
   const immutable = context.pull !== undefined && context.pull.merged
     ? try immutablePullComparison(job.repositoryId, context.pull, job.number)
@@ -260,17 +264,24 @@ export effect function draftValueDispute(session: AppealSession, key: ValueKey, 
   const itemText = immutable === undefined ? context.itemText : reviewedItemText(context.issue, context.pull, immutable)
   const limitations = immutable === undefined ? context.limitations : immutable.limitations
   const effectiveBaseSha = immutable === undefined ? context.baseSha : immutable.baseSha
-  const [statement, policy] = try.all [
+  const changedFiles = immutable === undefined ? context.changedFiles : immutable.files
+  const [statement, policy, vibestack] = try.all [
     appealText(session, key.actor),
     loadPolicy(job.repositoryId, binding.policySha),
+    loadVibestackContext(job.repositoryId, binding.policySha, changedFiles),
   ]
   const policyComplete = policy.files.length > 0 && policy.files.every((file) => !file.truncated)
   const headChanged = context.revision !== binding.headSha
   const baseChanged = effectiveBaseSha !== binding.policySha
   const nonce = promptNonce(key.key, try randomId())
-  const policyFiles = policy.files
-    .map((file) => `<file name="${escapeBoundaryTags(file.path)}">\n${escapeBoundaryTags(file.text)}\n</file>`)
+  const registryPolicy = registryPolicyCandidate(target.contribution)
+  const allPolicyFiles = registryPolicy === undefined ? policy.files : [...policy.files, registryPolicy]
+  const policyFiles = allPolicyFiles
+    .map((file) => `<file name="${escapeAttr(file.path)}">\n${escapeBoundaryTags(file.text)}\n</file>`)
     .join("\n")
+  const specFiles = vibestack.detected && vibestack.specFiles.length > 0
+    ? vibestack.specFiles.map((file) => `<file name="${escapeAttr(file.path)}">\n${escapeBoundaryTags(file.text)}\n</file>`).join("\n")
+    : ""
   const payload = JSON.stringify({
     assessment: retained.record,
     source: itemText,
@@ -279,10 +290,17 @@ export effect function draftValueDispute(session: AppealSession, key: ValueKey, 
     baseChanged,
     dispute: statement,
   })
+  const itemParts = [
+    ...(specFiles.length > 0 ? [`<vibestack-spec boundary="${nonce}">\n${specFiles}\n</vibestack-spec>`] : []),
+    `<dispute-item boundary="${nonce}">\n${escapeBoundaryTags(payload)}\n</dispute-item>`,
+    ...(vibestack.detected && vibestack.findings.length > 0
+      ? [`<vibestack-findings boundary="${nonce}">${escapeBoundaryTags(JSON.stringify(vibestack.findings))}</vibestack-findings>`]
+      : []),
+  ]
   const prompt = {
-    system: triageSystem,
-    policy: `<policy sha="${binding.policySha}">\n${policyFiles || "(no published guidance)"}\n</policy>`,
-    item: `<dispute-item boundary="${nonce}">\n${escapeBoundaryTags(payload)}\n</dispute-item>`,
+    system: triageSystem + (vibestack.detected ? vibestackAdvisory : ""),
+    policy: `<policy sha="${escapeAttr(binding.policySha)}">\n${policyFiles || "(no published guidance)"}\n</policy>`,
+    item: itemParts.join("\n"),
   }
   const scope = writeScopeOf(session)
   const outcome = try runRoute(prompt, "high", valueDraftOutput, () => effect { return scopeAllows(try observe(session.ref), session.projectId, scope) })

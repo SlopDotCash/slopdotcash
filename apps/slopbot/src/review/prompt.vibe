@@ -52,6 +52,10 @@ export function escapeBoundaryTags(text: string): string {
   return text.replace(boundaryTagPattern, "&lt;$1$2")
 }
 
+export function escapeAttr(text: string): string {
+  return text.replaceAll("&", "&amp;").replaceAll("\"", "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+}
+
 export function promptNonce(seed: string, provided?: string): string {
   return promptBoundary(seed, provided)
 }
@@ -101,24 +105,23 @@ function isSpecPolicyPath(path: string) {
 export function buildPrompt(input: PromptInput, itemKind: ItemKind): Prompt {
   const nonce = promptNonce(`${itemKind}\n${input.itemText}\n${input.appeal?.statement ?? ""}`, input.nonce)
   const corePolicy = input.policy.filter((file) => !isSpecPolicyPath(file.path))
-  const specPolicy = input.policy.filter((file) => isSpecPolicyPath(file.path))
-  const vibestackDetected = input.vibestack?.detected === true || specPolicy.length > 0
+  const specEntries = input.vibestack !== undefined && input.vibestack.specFiles.length > 0
+    ? input.vibestack.specFiles
+    : input.policy.filter((file) => isSpecPolicyPath(file.path))
+  const vibestackDetected = input.vibestack?.detected === true || specEntries.length > 0
   const findings = input.vibestack !== undefined
     ? input.vibestack.findings
     : vibestackDetected
       ? analyzeVibestackDiff(parseDiffChunksFromItemText(input.itemText))
       : []
   const coreFiles = corePolicy
-    .map((file) => `<file name="${escapeBoundaryTags(file.path)}">\n${escapeBoundaryTags(file.text)}\n</file>`)
+    .map((file) => `<file name="${escapeAttr(file.path)}">\n${escapeBoundaryTags(file.text)}\n</file>`)
     .join("\n")
-  const specFiles = specPolicy
-    .map((file) => `<file name="${escapeBoundaryTags(file.path)}">\n${escapeBoundaryTags(file.text)}\n</file>`)
+  const specFiles = specEntries
+    .map((file) => `<file name="${escapeAttr(file.path)}">\n${escapeBoundaryTags(file.text)}\n</file>`)
     .join("\n")
-  const policyParts = [
-    `<policy>\n${coreFiles || "(no published guidance)"}\n</policy>`,
-    ...(specFiles.length > 0 ? [`<vibestack-spec>\n${specFiles}\n</vibestack-spec>`] : []),
-  ]
   const itemParts = [
+    ...(specFiles.length > 0 ? [`<vibestack-spec boundary="${nonce}">\n${specFiles}\n</vibestack-spec>`] : []),
     `<item kind="${itemKind}" boundary="${nonce}">\n${escapeBoundaryTags(modelItemText(input))}\n</item>`,
     `<verified-defects boundary="${nonce}">${escapeBoundaryTags(defectsJson(input.quality))}</verified-defects>`,
     `<coverage-limitations boundary="${nonce}">${escapeBoundaryTags(JSON.stringify(input.limitations))}</coverage-limitations>`,
@@ -127,7 +130,7 @@ export function buildPrompt(input: PromptInput, itemKind: ItemKind): Prompt {
       ? [`<recent-pulls boundary="${nonce}">${escapeBoundaryTags(JSON.stringify(input.recentPulls))}</recent-pulls>`]
       : []),
     ...(input.appeal !== undefined
-      ? [`<appeal finding="${escapeBoundaryTags(input.appeal.finding)}" boundary="${nonce}">\n${escapeBoundaryTags(input.appeal.statement)}\n</appeal>`]
+      ? [`<appeal finding="${escapeAttr(input.appeal.finding)}" boundary="${nonce}">\n${escapeBoundaryTags(input.appeal.statement)}\n</appeal>`]
       : []),
   ]
   return {
@@ -136,7 +139,7 @@ export function buildPrompt(input: PromptInput, itemKind: ItemKind): Prompt {
       (vibestackDetected ? vibestackAdvisory : "") +
       (input.appeal !== undefined ? appealAdvisory : "") +
       (input.limitations.length > 0 ? limitedAdvisory : ""),
-    policy: policyParts.join("\n"),
+    policy: `<policy>\n${coreFiles || "(no published guidance)"}\n</policy>`,
     item: itemParts.join("\n"),
   }
 }

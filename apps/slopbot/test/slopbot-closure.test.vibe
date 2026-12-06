@@ -191,7 +191,7 @@ const Closure = Layer.unwrap(effect {
 })
 
 function about(token: string) {
-  return (call: ProviderCall) => call.route === "orbio" && call.messages.some((message) => message.content.includes(token))
+  return (call: ProviderCall) => call.route === "orbio" && call.messages.some((message) => message.content.includes(`Title: ${token}`))
 }
 
 function jobOf(target: { readonly id: number; readonly path: string }, number: number, itemKind: "issue" | "pull_request" = "pull_request") {
@@ -276,7 +276,7 @@ layer(Closure, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       sec: try decided(area, paused, items.sec),
       old: try decided(area, retired, items.old),
     }
-    const calls = providers.calls.slice(start).map((call) => authors.find((login) => call.messages.some((message) => message.content.includes(`${login.toUpperCase()}-TOKEN`))) ?? "other")
+    const calls = providers.calls.slice(start).map((call) => authors.find((login) => call.messages.some((message) => message.content.includes(`Title: ${login.toUpperCase()}-TOKEN`))) ?? "other")
     const writes = {
       mia: try written(fake, repo.path, items.mia),
       copy: try written(fake, repo.path, items.copy),
