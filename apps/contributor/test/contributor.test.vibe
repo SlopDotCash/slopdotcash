@@ -2150,7 +2150,10 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
 
     const liveDiscovery = try call("/.well-known/slop/projects.json")
     const foundWork = try call("/mcp", { json: { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "find_funded_work", arguments: {} } } })
+    const foundWorkWithMeta = try call("/mcp", { json: { jsonrpc: "2.0", id: 51, method: "tools/call", params: { name: "find_funded_work", arguments: {}, _meta: { progressToken: "pt-work" } } } })
     const foundWorkExtra = try call("/mcp", { json: { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "find_funded_work", arguments: { extra: true } } } })
+    const foundWorkExtraWithMeta = try call("/mcp", { json: { jsonrpc: "2.0", id: 52, method: "tools/call", params: { name: "find_funded_work", arguments: { extra: true }, _meta: { progressToken: "pt-extra" } } } })
+    const foundWorkUnknownParam = try call("/mcp", { json: { jsonrpc: "2.0", id: 53, method: "tools/call", params: { name: "find_funded_work", arguments: {}, extraParam: true } } })
 
     const liveSkill = try call("/projects/mcp-project/SKILL.md")
     const liveCodexGuide = try call("/projects/mcp-project/codex.md")
@@ -2248,6 +2251,10 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       json: { jsonrpc: "2.0", id: 16, method: "tools/call", params: { name: "check_earnings", arguments: {} } },
       headers: { authorization: `Bearer ${bearer}` },
     })
+    const earningsWithMeta = try call("/mcp", {
+      json: { jsonrpc: "2.0", id: 17, method: "tools/call", params: { name: "check_earnings", arguments: {}, _meta: { progressToken: 17 } } },
+      headers: { authorization: `Bearer ${bearer}` },
+    })
     const askedAfterAuth = (try planEarnings({ answer: "Accounts", accounts: [] })).asked
     try planFunding({ answer: "Facts", funded: [], unfunded: [] })
 
@@ -2293,7 +2300,11 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
         foundWork.status,
         foundWork.headers["cache-control"],
         rpc(foundWork).result?.structuredContent,
+        foundWorkWithMeta.status,
+        rpc(foundWorkWithMeta).result?.structuredContent,
         rpc(foundWorkExtra).error?.code,
+        rpc(foundWorkExtraWithMeta).error?.code,
+        rpc(foundWorkUnknownParam).error?.code,
       ],
       skill: [
         gotSkill.status,
@@ -2325,6 +2336,8 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
         earningsByBearer.headers["cache-control"],
         bearerEarnings.githubUserId,
         bearerEarnings.awards?.map(({ id, state, claimed, claimStatus }) => ({ id, state, claimed, claimStatus })),
+        earningsWithMeta.status,
+        (rpc(earningsWithMeta).result?.structuredContent as { readonly githubUserId?: string } | undefined)?.githubUserId,
         askedAfterAuth,
       ],
     }, {
@@ -2351,6 +2364,10 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
         200,
         "no-store",
         liveDiscovery.body,
+        200,
+        liveDiscovery.body,
+        -32602,
+        -32602,
         -32602,
       ],
       skill: [
@@ -2391,7 +2408,9 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
           { id: "pay_unclaimed_2", state: "reserved", claimed: false, claimStatus: "unclaimed" },
           { id: null, state: "awaiting-reservation", claimed: true, claimStatus: "awaiting-reservation" },
         ],
-        [author.githubId, author.githubId],
+        200,
+        author.githubId,
+        [author.githubId, author.githubId, author.githubId],
       ],
     })
   })

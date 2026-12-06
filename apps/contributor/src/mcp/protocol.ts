@@ -45,6 +45,7 @@ export const InitializeParams = Schema.Struct({
 export const ToolsCallParams = Schema.Struct({
   name: Schema.String,
   arguments: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+  _meta: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
 });
 
 export const EmptyToolArgs = Schema.Record(Schema.String, Schema.Never);
