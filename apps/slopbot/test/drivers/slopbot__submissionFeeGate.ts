@@ -360,7 +360,9 @@ async function dispatched(key: string, event: Event): Promise<"accepted" | "refu
       return verdict((await refreshed(state, event.facts, event.pull)) === "submission fee ask in progress");
     case "refreshPaid": {
       if (event.commentId <= 0 || !present || !paid || !reachable(event.pull) || inFlight) return "refused";
+      const send = event.sendRecorded ? await resolverSend(state, ++state.appealSeq) : undefined;
       const outcome = await refreshed(state, event.facts, event.pull);
+      if (send !== undefined) await state.db.prepare("UPDATE submission_fee_sends SET state = 'failed', reason = 'conformance', updated_at = ? WHERE id = ?").bind(iso(state.now), send).run();
       return verdict(outcome === "submission fee paid" || outcome.startsWith("submission fee: "));
     }
     case "reopenKept": {

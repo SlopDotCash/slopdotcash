@@ -246,9 +246,9 @@ close whose webhook was lost is still seen. When an appeal of Slopbot's
 close is opened or upheld, or the pull request is merged, after `kept_due` was written and before any
 resolver send is recorded, Slopbot clears `kept_due` back to undecided and
 schedules an immediate recheck (#3193, #3368); the recheck decides refund
-due for a merged pull request. A kept fee whose pull request is not merged
-is looked at again a day later, so a merge whose webhook was lost is still
-seen. The outcome is written only on
+due for a merged pull request. A kept fee whose pull request is not merged,
+or whose merge came after a resolver send was recorded, is looked at again
+a day later, so a merge whose webhook was lost is still seen. The outcome is written only on
 a paid row whose outcome is still empty, except that a merged pull request
 turns a kept fee due into refund due before any resolver send is recorded. A paid item checked while an ask is
 in flight looks again after the lease. Only a paid fee, or an ask the fee
@@ -308,13 +308,13 @@ pure def settlementFor(paidAt: int, pull: PullFacts, now: int): FeeDecision =
   else if (paidAt <= 0) { settlement: NoSettlement, nextCheckAt: now + recheckSeconds }
   else if (now >= refundAt) { settlement: RefundDue, nextCheckAt: 0 }
   else { settlement: NoSettlement, nextCheckAt: if (refundAt < now + recheckSeconds) refundAt else now + recheckSeconds }
-pure def canRefreshPaid(g: FeeGate, facts: FeeFacts, pull: PullFacts, commentId: int): bool =
+pure def canRefreshPaid(g: FeeGate, facts: FeeFacts, pull: PullFacts, commentId: int, sendRecorded: bool): bool =
   checkable(g, facts, pull) and g.feeItem.paid and not(askInFlight(g)) and commentId > 0
-pure def refreshPaid(g: FeeGate, facts: FeeFacts, pull: PullFacts, commentId: int): FeeGate =
+pure def refreshPaid(g: FeeGate, facts: FeeFacts, pull: PullFacts, commentId: int, sendRecorded: bool): FeeGate =
   val first = g.gate != Paid
   val swap = first and pull.contributorScope
   val decided = if (g.feeItem.settlement == NoSettlement) settlementFor(g.feeItem.paidAt, pull, g.now)
-    else if (g.feeItem.settlement == KeptDue and pull.merged) { settlement: RefundDue, nextCheckAt: 0 }
+    else if (g.feeItem.settlement == KeptDue and pull.merged and not(sendRecorded)) { settlement: RefundDue, nextCheckAt: 0 }
     else { settlement: g.feeItem.settlement, nextCheckAt: if (g.feeItem.settlement == KeptDue) g.now + recheckSeconds else 0 }
   { ...g, gate: Paid, commentId: commentId, updatedAt: g.now, nextCheckAt: decided.nextCheckAt,
     labelNeeded: if (swap) false else g.labelNeeded, labelPaid: if (swap) true else g.labelPaid,
@@ -555,7 +555,7 @@ pure val eval_witness_sometimesAskedAgain = (
   ("claimAsk", liveFacts),
   ("confirmAsk", 41),
   ("observePaid", 1793491200),
-  ("refreshPaid", liveFacts, openPull, 41),
+  ("refreshPaid", liveFacts, openPull, 41, false),
   "observeWithdrawn",
   ("askAgain", liveFacts, openPull, 41)
 )
@@ -564,9 +564,9 @@ pure val eval_witness_sometimesRefunded = (
   ("confirmAsk", 41),
   ("observePaid", 1793491200),
   ("elapse", 1209600),
-  ("refreshPaid", liveFacts, { ...openPull, open: false, closedAt: 1793491300 }, 41),
+  ("refreshPaid", liveFacts, { ...openPull, open: false, closedAt: 1793491300 }, 41, false),
   ("reopenKept", { ...openPull, open: false, closedAt: 1793491300, appealOpen: true }, false),
-  ("refreshPaid", liveFacts, { ...openPull, open: false, merged: true, closedAt: 1793491300 }, 41),
+  ("refreshPaid", liveFacts, { ...openPull, open: false, merged: true, closedAt: 1793491300 }, 41, false),
   ("observeSettled", Refunded)
 )
 ```

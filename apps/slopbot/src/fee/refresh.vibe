@@ -116,7 +116,12 @@ effect function paid(checked: Checked) {
   let reason: string = item.outcome ?? "fee-paid"
   let nextCheckAt: string | null = null
   let outcome = item.outcome
-  if (outcome === "kept_due" && pull.merged && (try reopenKeptOnMerge(feePullOf(target.pull), at))) outcome = null
+  let sendRecorded = false
+  if (outcome === "kept_due" && pull.merged) {
+    const reopened = try reopenKeptOnMerge(feePullOf(target.pull), at)
+    sendRecorded = !reopened
+    if (reopened) outcome = null
+  }
   if (outcome === "kept_due") nextCheckAt = try isoAt(checked.nowMillis + recheckSeconds * 1000)
   if (outcome === null) {
     pull = try linkedPull(checked)
@@ -131,7 +136,7 @@ effect function paid(checked: Checked) {
       commentId = try writeFeeComment(target, commentId, feePaidComment({ ...paidFacts, outcome: note }))
     }
   }
-  try stepped(model, { type: "refreshPaid", facts, pull, commentId: commentId ?? 0 })
+  try stepped(model, { type: "refreshPaid", facts, pull, commentId: commentId ?? 0, sendRecorded })
   try keepGate(target.pull, { state: "paid", reason, commentId, nextCheckAt }, at)
   return done(gate.state === "paid" ? `submission fee: ${reason}` : "submission fee paid", review)
 }
