@@ -6,6 +6,7 @@ import { operatorApi } from "./operator.vibe"
 import { ownerApi } from "./owner.vibe"
 import { publicApi } from "./public.vibe"
 import { referralApi } from "./referrals.vibe"
+import { reviewFundApi } from "../reviewFund/client.vibe"
 import { reserveReleaseApi } from "./reserveRelease.vibe"
 import { vaultApi } from "./vault.vibe"
 import { vaultSetupApi } from "./vaultSetup.vibe"
@@ -16,7 +17,8 @@ export * from "./monthly.vibe"
 export * from "./owner.vibe"
 export * from "./public.vibe"
 export * from "./vault.vibe"
+export * from "../reviewFund/client.vibe"
 export { ReleaseAnswer, ReleaseReady, ReleaseStatus, monthlyReserveRelease } from "./reserveRelease.vibe"
 export { projectVaultRead, projectVaultSetup, projectVaultSolanaFunding } from "./vaultSetup.vibe"
 
-export const api: ReadonlyArray<AnyRoute> = [...referralApi, ...ownerApi, ...monthlyCommitmentApi, ...operatorApi, ...publicApi, ...vaultApi, ...monthlyApi, ...vaultSetupApi, ...reserveReleaseApi]
+export const api: ReadonlyArray<AnyRoute> = [...referralApi, ...ownerApi, ...monthlyCommitmentApi, ...operatorApi, ...publicApi, ...vaultApi, ...monthlyApi, ...vaultSetupApi, ...reserveReleaseApi, ...reviewFundApi]

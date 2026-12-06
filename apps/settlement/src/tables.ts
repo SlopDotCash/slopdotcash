@@ -5,8 +5,9 @@ import { writes as monthly } from "./monthly/tables.ts";
 import { writes as payments } from "./payments/tables.ts";
 import { writes as publicRecords } from "./public/tables.ts";
 import { writes as referrals } from "./referrals/tables.ts";
+import { writes as reviewFund } from "./reviewFund/tables.ts";
 import { writes as scan } from "./scan/tables.ts";
 import { writes as securityScope } from "./securityScope/tables.ts";
 import { writes as vault } from "./vault/tables.ts";
 
-export const writes = [...vault, ...scan, ...payments, ...monthly, ...direct, ...directTransfers, ...securityScope, ...referrals, ...deposits, ...publicRecords] as const;
+export const writes = [...vault, ...scan, ...payments, ...monthly, ...direct, ...directTransfers, ...securityScope, ...referrals, ...reviewFund, ...deposits, ...publicRecords] as const;

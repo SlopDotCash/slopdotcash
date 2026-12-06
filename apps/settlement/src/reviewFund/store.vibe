@@ -1,0 +1,629 @@
+// spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/settlement/reviewFund.md, "Every qualifying outside pull request decision earns the same fixed flat fee regardless of verdict"; spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts"; spec/settlement/reviewFund.md, "Term changes start with the next UTC month, and a month settles once from a complete read"
+import { isoNow, nowSeconds } from "@repo/platform/clock"
+import { sha256Hex } from "@repo/platform/crypto"
+import { ConstraintViolation, D1, type Statement, first, rows, sql } from "@repo/platform/d1"
+import type { DecisionRecord } from "../../gen/settlement__maintainerShare.ts"
+import type { Exclusion } from "../../gen/settlement__payoutExclusions.ts"
+import { type Event, type FundTerms, type ReceiptStatus, type ReviewFundMonth, activeTerms, clock, initial, machineOver, operator, validTerms, workflow } from "../../gen/settlement__reviewFund.effect.vibe"
+import { fromAmount, parseBaseUnits } from "../kernels/amounts.ts"
+import { type Period, formatPeriod, parsePeriod, periodContaining, shiftPeriod } from "../kernels/calendar.ts"
+import { ordinaryFeeBase } from "../kernels/fees.ts"
+import { NETWORKS, isChain, isNetworkKey, maxBaseUnitsForChain } from "../kernels/networks.ts"
+import { type CountedRepository, type MaintainerDecision, MaintainerDecisions } from "../monthly/maintainerDecisions.vibe"
+import { signedIn } from "../sender.auth.vibe"
+import { type ProjectReviewFunds, type ReviewFundDecisionReceipt, type ReviewFundGivingReport, type ReviewFundMetadata, type ReviewFundMonthSummary, type ReviewFundPayoutRailState, type ReviewFundPayoutView, ReviewFundReceiptStatus, type ReviewFundReceiptView, type ReviewFundSummary, type ReviewFundTermsView } from "./client.vibe"
+
+module limbs {
+  import { toAmount as convert } from "../kernels/amounts.ts"
+  /** @throws {never} */
+  export function amountOf(value: bigint): number[] { return convert(value < 0n ? 0n : value) }
+}
+import { amountOf } from limbs
+
+const slugPattern = /^[a-z0-9][a-z0-9-]{0,63}$/u
+const actorPattern = /^[1-9][0-9]{0,19}$/u
+
+export error ReviewFundRefused { code: string; message: string }
+
+function refuse(code: string, message: string) {
+  return new ReviewFundRefused({ code, message })
+}
+
+export interface CreateReviewFundInput {
+  readonly fundId: string
+  readonly projectId: string
+  readonly sponsorName: string
+  readonly network: string
+  readonly vault: string
+  readonly assetAddress: string
+  readonly assetDecimals: number
+  readonly feePerDecisionBase: string
+  readonly maintainerCapBase: string
+  readonly monthlyBudgetBase: string
+  readonly effectiveFromPeriod: string
+  readonly actorId: string
+}
+
+export interface UpdateReviewFundTermsInput {
+  readonly fundId: string
+  readonly feePerDecisionBase: string
+  readonly maintainerCapBase: string
+  readonly monthlyBudgetBase: string
+  readonly effectiveFromPeriod: string
+  readonly actorId: string
+}
+
+export interface SettleReviewFundInput {
+  readonly fundId: string
+  readonly period: Period
+  readonly repositories: ReadonlyArray<CountedRepository>
+  readonly exclusions: ReadonlyArray<Exclusion>
+}
+
+export type SettleReviewFundResult =
+  | {
+      readonly kind: "Settled"
+      readonly fundId: string
+      readonly period: string
+      readonly totalPaidBase: string
+      readonly countedDecisions: number
+      readonly paidDecisions: number
+      readonly cappedDecisions: number
+      readonly budgetStoppedDecisions: number
+      readonly excludedDecisions: number
+      readonly reportSha256: string
+      readonly payouts: ReadonlyArray<ReviewFundPayoutView>
+    }
+  | { readonly kind: "AlreadySettled"; readonly fundId: string; readonly period: string; readonly reportSha256: string }
+  | { readonly kind: "NotEffectiveYet"; readonly fundId: string; readonly period: string }
+  | { readonly kind: "Unread"; readonly fundId: string; readonly period: string; readonly reason: string }
+
+export interface ReviewFundPayoutEntry extends ReviewFundPayoutView {
+  readonly fundId: string
+  readonly projectId: string
+  readonly period: string
+  readonly network: string
+  readonly chain: string
+  readonly vault: string
+  readonly assetAddress: string
+  readonly assetDecimals: number
+}
+
+schema FundRow {
+  readonly id: string
+  readonly project_id: string
+  readonly sponsor_name: string
+  readonly network: string
+  readonly chain: string
+  readonly vault: string
+  readonly asset_address: string
+  readonly asset_decimals: number
+  readonly created_at: string
+}
+
+schema TermsRow {
+  readonly sequence: number
+  readonly fee_per_decision_base: string
+  readonly maintainer_cap_base: string
+  readonly monthly_budget_base: string
+  readonly effective_from_period: string
+  readonly created_at: string
+}
+
+schema MonthRow {
+  readonly period: string
+  readonly terms_sequence: number
+  readonly fee_per_decision_base: string
+  readonly maintainer_cap_base: string
+  readonly monthly_budget_base: string
+  readonly total_paid_base: string
+  readonly counted_decisions: number
+  readonly paid_decisions: number
+  readonly capped_decisions: number
+  readonly budget_stopped_decisions: number
+  readonly excluded_decisions: number
+  readonly decisions_sha256: string
+  readonly report_sha256: string
+  readonly settled_at: string
+}
+
+schema ReceiptRow {
+  readonly sequence: number
+  readonly repository: string
+  readonly pull_number: number
+  readonly outcome: "merged" | "closed"
+  readonly decided_at: string
+  readonly author_login: string
+  readonly decider_github_id: string
+  readonly decider_login: string
+  readonly status: ReviewFundReceiptStatus
+  readonly amount_base: string
+  readonly receipt_sha256: string
+}
+
+schema PayoutRailRow {
+  readonly github_user_id: string
+  readonly github_login: string
+  readonly decisions: number
+  readonly paid_decisions: number
+  readonly gross_base: string
+  readonly fee_base: string
+  readonly net_base: string
+  readonly source_digest: string
+  readonly obligation_state: string | null
+  readonly paid_transaction: string | null
+}
+
+schema LatestPeriodRow {
+  readonly period: string | null
+}
+
+export effect function fundMonth(start: ReviewFundMonth = initial) {
+  const held = try Ref.make<ReviewFundMonth>(start)
+  return try machineOver(() => Ref.get(held), (next) => Ref.set(held, next))
+}
+
+function metadataOf(row: FundRow): ReviewFundMetadata {
+  return {
+    fundId: row.id,
+    projectId: row.project_id,
+    sponsorName: row.sponsor_name,
+    network: row.network,
+    chain: row.chain,
+    vault: row.vault,
+    assetAddress: row.asset_address,
+    assetDecimals: row.asset_decimals,
+    createdAt: row.created_at,
+  }
+}
+
+function termsViewOf(row: TermsRow): ReviewFundTermsView {
+  return {
+    sequence: row.sequence,
+    feePerDecisionBase: row.fee_per_decision_base,
+    maintainerCapBase: row.maintainer_cap_base,
+    monthlyBudgetBase: row.monthly_budget_base,
+    effectiveFromPeriod: row.effective_from_period,
+    createdAt: row.created_at,
+  }
+}
+
+function monthSummaryOf(row: MonthRow): ReviewFundMonthSummary {
+  return {
+    period: row.period,
+    feePerDecisionBase: row.fee_per_decision_base,
+    maintainerCapBase: row.maintainer_cap_base,
+    monthlyBudgetBase: row.monthly_budget_base,
+    totalPaidBase: row.total_paid_base,
+    countedDecisions: row.counted_decisions,
+    paidDecisions: row.paid_decisions,
+    cappedDecisions: row.capped_decisions,
+    budgetStoppedDecisions: row.budget_stopped_decisions,
+    excludedDecisions: row.excluded_decisions,
+    decisionsSha256: row.decisions_sha256,
+    reportSha256: row.report_sha256,
+    settledAt: row.settled_at,
+  }
+}
+
+function receiptViewOf(row: ReceiptRow): ReviewFundReceiptView {
+  return {
+    sequence: row.sequence,
+    repository: row.repository,
+    pullNumber: row.pull_number,
+    outcome: row.outcome,
+    decidedAt: row.decided_at,
+    authorLogin: row.author_login,
+    deciderGithubId: row.decider_github_id,
+    deciderLogin: row.decider_login,
+    status: row.status,
+    amountBase: row.amount_base,
+    receiptSha256: row.receipt_sha256,
+  }
+}
+
+function railStateOf(state: string | null): ReviewFundPayoutRailState {
+  if (state === "paid") return "paid"
+  if (state === "reserved") return "reserved"
+  return "pending-reservation"
+}
+
+function payoutViewOf(row: PayoutRailRow): ReviewFundPayoutView {
+  return {
+    githubUserId: row.github_user_id,
+    githubLogin: row.github_login,
+    decisions: row.decisions,
+    paidDecisions: row.paid_decisions,
+    grossBase: row.gross_base,
+    feeBase: row.fee_base,
+    netBase: row.net_base,
+    sourceDigest: row.source_digest,
+    state: railStateOf(row.obligation_state),
+    paidTransaction: row.paid_transaction,
+  }
+}
+
+function storedStatus(status: ReceiptStatus): ReviewFundReceiptStatus {
+  return match (status) {
+    when "Paid": "paid";
+    when "StoppedAtMaintainerCap": "stopped_at_maintainer_cap";
+    when "StoppedAtFundBudget": "stopped_at_fund_budget";
+    when "Excluded": "excluded";
+  }
+}
+
+effect function parsedTerms(chain: string, feeText: string, capText: string, budgetText: string) {
+  if (!isChain(chain)) throw refuse("invalid_chain", "Unsupported settlement chain")
+  const maximum = maxBaseUnitsForChain(chain)
+  const fee = parseBaseUnits(feeText, maximum)
+  const cap = parseBaseUnits(capText, maximum)
+  const budget = parseBaseUnits(budgetText, maximum)
+  if (fee === undefined || cap === undefined || budget === undefined) throw refuse("invalid_amount", "Review fund amounts must be valid base units within network range")
+  const terms: FundTerms = { feePerDecision: amountOf(fee), maintainerCap: amountOf(cap), monthlyBudget: amountOf(budget) }
+  if (!validTerms(terms)) throw refuse("invalid_terms", "Maintainer cap and monthly budget must each cover at least one decision fee")
+  return { fee, cap, budget, terms }
+}
+
+export effect function createReviewFund(input: CreateReviewFundInput) {
+  if (!slugPattern.test(input.fundId)) throw refuse("invalid_fund_id", "Review fund id must be lowercase letters, digits and hyphens")
+  if (!slugPattern.test(input.projectId)) throw refuse("invalid_project_id", "Project id is invalid")
+  const sponsorName = input.sponsorName.trim()
+  if (sponsorName.length === 0 || sponsorName.length > 120) throw refuse("invalid_sponsor", "Sponsor name must be 1 to 120 characters")
+  if (!isNetworkKey(input.network)) throw refuse("invalid_network", "Unsupported settlement network")
+  const chain = NETWORKS[input.network].chain
+  const vault = input.vault.trim()
+  const assetAddress = input.assetAddress.trim()
+  if (vault.length === 0 || vault.length > 128) throw refuse("invalid_vault", "Vault address is required")
+  if (assetAddress.length === 0 || assetAddress.length > 128) throw refuse("invalid_asset", "Asset address is required")
+  if (!Number.isInteger(input.assetDecimals) || input.assetDecimals < 0 || input.assetDecimals > 36) throw refuse("invalid_decimals", "Asset decimals must be an integer from 0 to 36")
+  if (!actorPattern.test(input.actorId)) throw refuse("invalid_actor", "Operator actor id is invalid")
+  const effective = parsePeriod(input.effectiveFromPeriod)
+  if (effective === undefined) throw refuse("invalid_period", "Effective period must be YYYY-MM")
+  const checked = try parsedTerms(chain, input.feePerDecisionBase, input.maintainerCapBase, input.monthlyBudgetBase)
+  const priorPeriod = try orDie(Effect.try(() => shiftPeriod(effective, -1)))
+  const machine = try fundMonth({ ...initial, period: priorPeriod })
+  machine.send({ type: "setTerms", terms: checked.terms }, signedIn(operator)) catch effect () => {
+    throw refuse("invalid_terms", "Review fund terms were rejected by the model")
+  }
+  const now = try isoNow()
+  const effectiveText = formatPeriod(effective)
+  const db = try D1
+  db.batch([
+    sql`INSERT INTO review_funds (id, project_id, sponsor_name, network, chain, vault, asset_address, asset_decimals, created_by, created_at) VALUES (${input.fundId}, ${input.projectId}, ${sponsorName}, ${input.network}, ${chain}, ${vault}, ${assetAddress}, ${input.assetDecimals}, ${input.actorId}, ${now})`,
+    sql`INSERT INTO review_fund_terms (fund_id, sequence, fee_per_decision_base, maintainer_cap_base, monthly_budget_base, effective_from_period, actor_id, created_at) VALUES (${input.fundId}, 1, ${checked.fee.toString()}, ${checked.cap.toString()}, ${checked.budget.toString()}, ${effectiveText}, ${input.actorId}, ${now})`,
+  ]) catch effect (error) => {
+    if (error instanceof ConstraintViolation) throw refuse("fund_already_exists", "Review fund id already exists")
+    throw error
+  }
+  return {
+    fund: {
+      fundId: input.fundId,
+      projectId: input.projectId,
+      sponsorName,
+      network: input.network,
+      chain,
+      vault,
+      assetAddress,
+      assetDecimals: input.assetDecimals,
+      createdAt: now,
+    } satisfies ReviewFundMetadata,
+    terms: {
+      sequence: 1,
+      feePerDecisionBase: checked.fee.toString(),
+      maintainerCapBase: checked.cap.toString(),
+      monthlyBudgetBase: checked.budget.toString(),
+      effectiveFromPeriod: effectiveText,
+      createdAt: now,
+    } satisfies ReviewFundTermsView,
+  }
+}
+
+export effect function updateReviewFundTerms(input: UpdateReviewFundTermsInput) {
+  if (!slugPattern.test(input.fundId)) throw refuse("invalid_fund_id", "Review fund id is invalid")
+  if (!actorPattern.test(input.actorId)) throw refuse("invalid_actor", "Operator actor id is invalid")
+  const effective = parsePeriod(input.effectiveFromPeriod)
+  if (effective === undefined) throw refuse("invalid_period", "Effective period must be YYYY-MM")
+  const fund = try first(FundRow, sql`SELECT id, project_id, sponsor_name, network, chain, vault, asset_address, asset_decimals, created_at FROM review_funds WHERE id = ${input.fundId}`)
+  if (fund === undefined) throw refuse("fund_not_found", "Review fund not found")
+  const nowSec = try nowSeconds()
+  const currentPeriod = try orDie(Effect.try(() => periodContaining(nowSec)))
+  const earliestAllowed = try orDie(Effect.try(() => shiftPeriod(currentPeriod, 1)))
+  if (effective < earliestAllowed) throw refuse("retroactive_terms", "Term changes take effect no earlier than the next UTC month")
+  const latestSettled = try first(LatestPeriodRow, sql`SELECT max(period) AS period FROM review_fund_months WHERE fund_id = ${input.fundId}`)
+  const effectiveText = formatPeriod(effective)
+  if (latestSettled?.period !== null && latestSettled?.period !== undefined && effectiveText <= latestSettled.period) {
+    throw refuse("retroactive_terms", "Term changes cannot alter a settled month")
+  }
+  const latestTerms = try first(TermsRow, sql`SELECT sequence, fee_per_decision_base, maintainer_cap_base, monthly_budget_base, effective_from_period, created_at FROM review_fund_terms WHERE fund_id = ${input.fundId} ORDER BY sequence DESC LIMIT 1`)
+  if (latestTerms === undefined) throw refuse("fund_not_found", "Review fund has no initial terms")
+  const checked = try parsedTerms(fund.chain, input.feePerDecisionBase, input.maintainerCapBase, input.monthlyBudgetBase)
+  const machine = try fundMonth({ ...initial, period: currentPeriod })
+  machine.send({ type: "setTerms", terms: checked.terms }, signedIn(operator)) catch effect () => {
+    throw refuse("invalid_terms", "Review fund terms were rejected by the model")
+  }
+  const sequence = latestTerms.sequence + 1
+  const now = try isoNow()
+  const db = try D1
+  db.batch([
+    sql`INSERT INTO review_fund_terms (fund_id, sequence, fee_per_decision_base, maintainer_cap_base, monthly_budget_base, effective_from_period, actor_id, created_at) VALUES (${input.fundId}, ${sequence}, ${checked.fee.toString()}, ${checked.cap.toString()}, ${checked.budget.toString()}, ${effectiveText}, ${input.actorId}, ${now})`,
+  ]) catch effect (error) => {
+    if (error instanceof ConstraintViolation) throw refuse("terms_conflict", "Review fund terms changed concurrently")
+    throw error
+  }
+  return {
+    sequence,
+    feePerDecisionBase: checked.fee.toString(),
+    maintainerCapBase: checked.cap.toString(),
+    monthlyBudgetBase: checked.budget.toString(),
+    effectiveFromPeriod: effectiveText,
+    createdAt: now,
+  } satisfies ReviewFundTermsView
+}
+
+interface PairedDecision {
+  readonly file: MaintainerDecision
+  readonly decision: DecisionRecord["decisions"][number]
+}
+
+function newestLogin(ordered: ReadonlyArray<PairedDecision>, actor: number): string {
+  let login = ""
+  let at = ""
+  for (const entry of ordered) {
+    if (entry.file.githubUserId === String(actor) && entry.file.decidedAt >= at) {
+      login = entry.file.login
+      at = entry.file.decidedAt
+    }
+  }
+  return login
+}
+
+export effect function settleReviewFundMonth(input: SettleReviewFundInput) {
+  const periodText = formatPeriod(input.period)
+  const fund = try first(FundRow, sql`SELECT id, project_id, sponsor_name, network, chain, vault, asset_address, asset_decimals, created_at FROM review_funds WHERE id = ${input.fundId}`)
+  if (fund === undefined) throw refuse("fund_not_found", "Review fund not found")
+  const existing = try first(MonthRow, sql`SELECT period, terms_sequence, fee_per_decision_base, maintainer_cap_base, monthly_budget_base, total_paid_base, counted_decisions, paid_decisions, capped_decisions, budget_stopped_decisions, excluded_decisions, decisions_sha256, report_sha256, settled_at FROM review_fund_months WHERE fund_id = ${input.fundId} AND period = ${periodText}`)
+  if (existing !== undefined) {
+    return { kind: "AlreadySettled", fundId: input.fundId, period: periodText, reportSha256: existing.report_sha256 } satisfies SettleReviewFundResult
+  }
+  const termsRow = try first(TermsRow, sql`SELECT sequence, fee_per_decision_base, maintainer_cap_base, monthly_budget_base, effective_from_period, created_at FROM review_fund_terms WHERE fund_id = ${input.fundId} AND effective_from_period <= ${periodText} ORDER BY effective_from_period DESC, sequence DESC LIMIT 1`)
+  if (termsRow === undefined) {
+    return { kind: "NotEffectiveYet", fundId: input.fundId, period: periodText } satisfies SettleReviewFundResult
+  }
+  const checked = try parsedTerms(fund.chain, termsRow.fee_per_decision_base, termsRow.maintainer_cap_base, termsRow.monthly_budget_base)
+  if (input.repositories.length === 0) throw refuse("no_repositories", "At least one counted repository is required")
+  const machine = try fundMonth({ ...initial, period: input.period, setting: checked.terms, monthTerms: checked.terms, nextTerms: checked.terms })
+
+  effect function sent(event: Event, by: string) {
+    return machine.send(event, signedIn(by)) catch effect () => {
+      throw refuse("invalid_transition", `Review fund rejected ${event.type}`)
+    }
+  }
+
+  try sent({ type: "closeMonth", repositories: input.repositories.map((_, index) => index + 1), exclusions: [...input.exclusions] }, clock)
+  let ordered: PairedDecision[] = []
+  let decisionsJson = JSON.stringify({ schemaVersion: "1", projectId: fund.project_id, period: periodText, repositories: input.repositories.map((entry) => entry.id), decisions: [] })
+  let decisionsSha256 = try sha256Hex(decisionsJson)
+  if (activeTerms(checked.terms)) {
+    const read = (try MaintainerDecisions).read({ projectId: fund.project_id, period: input.period, repositories: input.repositories }) catch effect (error) => {
+      try sent({ type: "readFails" }, workflow)
+      return error.reason
+    }
+    if (typeof read === "string") return { kind: "Unread", fundId: input.fundId, period: periodText, reason: read } satisfies SettleReviewFundResult
+    ordered = read.file.decisions
+      .map((file, index) => ({ file, decision: read.decisions[index]! }))
+      .sort((left, right) =>
+        (left.file.decidedAt < right.file.decidedAt ? -1 : left.file.decidedAt > right.file.decidedAt ? 1 : 0)
+        || (left.file.repository < right.file.repository ? -1 : left.file.repository > right.file.repository ? 1 : 0)
+        || (left.file.number - right.file.number))
+    decisionsJson = JSON.stringify({ ...read.file, decisions: ordered.map((entry) => entry.file) })
+    decisionsSha256 = try sha256Hex(decisionsJson)
+    const deciders: number[] = []
+    for (const entry of ordered) if (!deciders.includes(entry.decision.decider)) deciders.push(entry.decision.decider)
+    const record: DecisionRecord = {
+      period: input.period,
+      repositories: read.file.repositories.map((_, index) => index + 1),
+      deciders,
+      decisions: ordered.map((entry) => entry.decision),
+      digest: decisionsSha256,
+    }
+    try sent({ type: "readCompletes", record }, workflow)
+  }
+  const settled = try sent({ type: "settleMonth" }, workflow)
+  const metadataByPull = new Map<string, MaintainerDecision>()
+  for (const entry of ordered) metadataByPull.set(`${entry.decision.repository}:${entry.decision.pull}`, entry.file)
+
+  const receiptRows: Array<ReviewFundReceiptView> = []
+  let paidDecisions = 0
+  let cappedDecisions = 0
+  let budgetStoppedDecisions = 0
+  let excludedDecisions = 0
+  for (const [index, receipt] of settled.receipts.entries()) {
+    const file = metadataByPull.get(`${receipt.repository}:${receipt.pull}`)
+    if (file === undefined) throw refuse("receipt_mismatch", "Settled decision receipt has no matching decision metadata")
+    const sequence = index + 1
+    const status = storedStatus(receipt.status)
+    const amountBase = fromAmount(receipt.amount).toString()
+    if (status === "paid") paidDecisions += 1
+    else if (status === "stopped_at_maintainer_cap") cappedDecisions += 1
+    else if (status === "stopped_at_fund_budget") budgetStoppedDecisions += 1
+    else excludedDecisions += 1
+    const receiptSha256 = try sha256Hex(JSON.stringify({
+      schemaVersion: "1",
+      fundId: input.fundId,
+      projectId: fund.project_id,
+      sponsorName: fund.sponsor_name,
+      period: periodText,
+      sequence,
+      repository: file.repository,
+      pullNumber: file.number,
+      outcome: file.outcome,
+      decidedAt: file.decidedAt,
+      authorLogin: file.author,
+      deciderGithubId: file.githubUserId,
+      deciderLogin: file.login,
+      status,
+      amountBase,
+      network: fund.network,
+      assetAddress: fund.asset_address,
+      assetDecimals: fund.asset_decimals,
+    }))
+    receiptRows.push({
+      sequence,
+      repository: file.repository,
+      pullNumber: file.number,
+      outcome: file.outcome,
+      decidedAt: file.decidedAt,
+      authorLogin: file.author,
+      deciderGithubId: file.githubUserId,
+      deciderLogin: file.login,
+      status,
+      amountBase,
+      receiptSha256,
+    })
+  }
+
+  const totalPaidBase = fromAmount(settled.totalPaid).toString()
+  const reportSha256 = try sha256Hex(JSON.stringify({
+    schemaVersion: "1",
+    fundId: input.fundId,
+    projectId: fund.project_id,
+    period: periodText,
+    termsSequence: termsRow.sequence,
+    feePerDecisionBase: termsRow.fee_per_decision_base,
+    maintainerCapBase: termsRow.maintainer_cap_base,
+    monthlyBudgetBase: termsRow.monthly_budget_base,
+    totalPaidBase,
+    decisionsSha256,
+    receipts: receiptRows.map((entry) => entry.receiptSha256),
+  }))
+
+  const payouts: ReviewFundPayoutView[] = []
+  for (const payout of [...settled.payouts].sort((left, right) => left.actor - right.actor)) {
+    const gross = fromAmount(payout.amount)
+    const fee = ordinaryFeeBase(gross)
+    const net = gross - fee
+    const githubUserId = String(payout.actor)
+    const githubLogin = newestLogin(ordered, payout.actor)
+    const sourceDigest = try sha256Hex(`slop-review-fund-payout-v1\n${input.fundId}\n${periodText}\n${githubUserId}\n${gross.toString()}\n${reportSha256}`)
+    payouts.push({
+      githubUserId,
+      githubLogin,
+      decisions: payout.decisions,
+      paidDecisions: payout.paidDecisions,
+      grossBase: gross.toString(),
+      feeBase: fee.toString(),
+      netBase: net.toString(),
+      sourceDigest,
+      state: "pending-reservation",
+      paidTransaction: null,
+    })
+  }
+
+  const now = try isoNow()
+  const writes: Statement[] = [
+    sql`INSERT INTO review_fund_months (fund_id, period, project_id, terms_sequence, fee_per_decision_base, maintainer_cap_base, monthly_budget_base, total_paid_base, counted_decisions, paid_decisions, capped_decisions, budget_stopped_decisions, excluded_decisions, decisions_json, decisions_sha256, report_sha256, settled_at) VALUES (${input.fundId}, ${periodText}, ${fund.project_id}, ${termsRow.sequence}, ${termsRow.fee_per_decision_base}, ${termsRow.maintainer_cap_base}, ${termsRow.monthly_budget_base}, ${totalPaidBase}, ${receiptRows.length}, ${paidDecisions}, ${cappedDecisions}, ${budgetStoppedDecisions}, ${excludedDecisions}, ${decisionsJson}, ${decisionsSha256}, ${reportSha256}, ${now})`,
+  ]
+  for (const receipt of receiptRows) {
+    writes.push(sql`INSERT INTO review_fund_receipts (fund_id, period, sequence, repository, pull_number, outcome, decided_at, author_login, decider_github_id, decider_login, status, amount_base, receipt_sha256) VALUES (${input.fundId}, ${periodText}, ${receipt.sequence}, ${receipt.repository}, ${receipt.pullNumber}, ${receipt.outcome}, ${receipt.decidedAt}, ${receipt.authorLogin}, ${receipt.deciderGithubId}, ${receipt.deciderLogin}, ${receipt.status}, ${receipt.amountBase}, ${receipt.receiptSha256})`)
+  }
+  for (const payout of payouts) {
+    writes.push(sql`INSERT INTO review_fund_payouts (fund_id, period, github_user_id, github_login, decisions, paid_decisions, gross_base, fee_base, net_base, network, vault, source_digest) VALUES (${input.fundId}, ${periodText}, ${payout.githubUserId}, ${payout.githubLogin}, ${payout.decisions}, ${payout.paidDecisions}, ${payout.grossBase}, ${payout.feeBase}, ${payout.netBase}, ${fund.network}, ${fund.vault}, ${payout.sourceDigest})`)
+  }
+  try (try D1).batch(writes)
+
+  return {
+    kind: "Settled",
+    fundId: input.fundId,
+    period: periodText,
+    totalPaidBase,
+    countedDecisions: receiptRows.length,
+    paidDecisions,
+    cappedDecisions,
+    budgetStoppedDecisions,
+    excludedDecisions,
+    reportSha256,
+    payouts,
+  } satisfies SettleReviewFundResult
+}
+
+export effect function listProjectReviewFunds(projectId: string) {
+  const funds = try rows(FundRow, sql`SELECT id, project_id, sponsor_name, network, chain, vault, asset_address, asset_decimals, created_at FROM review_funds WHERE project_id = ${projectId} ORDER BY created_at ASC, id ASC`)
+  const summaries: ReviewFundSummary[] = []
+  for (const fund of funds) {
+    const latestTerms = try first(TermsRow, sql`SELECT sequence, fee_per_decision_base, maintainer_cap_base, monthly_budget_base, effective_from_period, created_at FROM review_fund_terms WHERE fund_id = ${fund.id} ORDER BY sequence DESC LIMIT 1`)
+    const months = try rows(MonthRow, sql`SELECT period, terms_sequence, fee_per_decision_base, maintainer_cap_base, monthly_budget_base, total_paid_base, counted_decisions, paid_decisions, capped_decisions, budget_stopped_decisions, excluded_decisions, decisions_sha256, report_sha256, settled_at FROM review_fund_months WHERE fund_id = ${fund.id} ORDER BY period DESC`)
+    summaries.push({
+      fund: metadataOf(fund),
+      currentTerms: latestTerms === undefined ? null : termsViewOf(latestTerms),
+      months: months.map(monthSummaryOf),
+    })
+  }
+  return { schemaVersion: "1", projectId, funds: summaries } satisfies ProjectReviewFunds
+}
+
+export effect function givingReport(projectId: string, fundId: string, periodText: string, after: number, limit: number) {
+  const fund = try first(FundRow, sql`SELECT id, project_id, sponsor_name, network, chain, vault, asset_address, asset_decimals, created_at FROM review_funds WHERE id = ${fundId} AND project_id = ${projectId}`)
+  if (fund === undefined) return undefined
+  const month = try first(MonthRow, sql`SELECT period, terms_sequence, fee_per_decision_base, maintainer_cap_base, monthly_budget_base, total_paid_base, counted_decisions, paid_decisions, capped_decisions, budget_stopped_decisions, excluded_decisions, decisions_sha256, report_sha256, settled_at FROM review_fund_months WHERE fund_id = ${fundId} AND period = ${periodText}`)
+  if (month === undefined) return undefined
+  const fetched = try rows(ReceiptRow, sql`SELECT sequence, repository, pull_number, outcome, decided_at, author_login, decider_github_id, decider_login, status, amount_base, receipt_sha256 FROM review_fund_receipts WHERE fund_id = ${fundId} AND period = ${periodText} AND sequence > ${after} ORDER BY sequence ASC LIMIT ${limit + 1}`)
+  const hasMore = fetched.length > limit
+  const page = hasMore ? fetched.slice(0, limit) : fetched
+  const nextAfter = hasMore ? (page.at(-1)?.sequence ?? null) : null
+  const payoutRows = try rows(PayoutRailRow, sql`SELECT p.github_user_id, p.github_login, p.decisions, p.paid_decisions, p.gross_base, p.fee_base, p.net_base, p.source_digest, o.state AS obligation_state, o.paid_transaction FROM review_fund_payouts p LEFT JOIN payment_obligations o ON o.network = p.network AND o.vault = p.vault AND o.source_digest = p.source_digest WHERE p.fund_id = ${fundId} AND p.period = ${periodText} ORDER BY CAST(p.github_user_id AS INTEGER) ASC`)
+  return {
+    schemaVersion: "1",
+    fund: metadataOf(fund),
+    period: month.period,
+    feePerDecisionBase: month.fee_per_decision_base,
+    maintainerCapBase: month.maintainer_cap_base,
+    monthlyBudgetBase: month.monthly_budget_base,
+    totalPaidBase: month.total_paid_base,
+    counts: {
+      counted: month.counted_decisions,
+      paid: month.paid_decisions,
+      stoppedAtMaintainerCap: month.capped_decisions,
+      stoppedAtFundBudget: month.budget_stopped_decisions,
+      excluded: month.excluded_decisions,
+    },
+    decisionsSha256: month.decisions_sha256,
+    reportSha256: month.report_sha256,
+    settledAt: month.settled_at,
+    receipts: page.map(receiptViewOf),
+    nextAfter,
+    payouts: payoutRows.map(payoutViewOf),
+  } satisfies ReviewFundGivingReport
+}
+
+export effect function decisionReceipt(projectId: string, fundId: string, periodText: string, sequence: number) {
+  const fund = try first(FundRow, sql`SELECT id, project_id, sponsor_name, network, chain, vault, asset_address, asset_decimals, created_at FROM review_funds WHERE id = ${fundId} AND project_id = ${projectId}`)
+  if (fund === undefined) return undefined
+  const month = try first(MonthRow, sql`SELECT period, terms_sequence, fee_per_decision_base, maintainer_cap_base, monthly_budget_base, total_paid_base, counted_decisions, paid_decisions, capped_decisions, budget_stopped_decisions, excluded_decisions, decisions_sha256, report_sha256, settled_at FROM review_fund_months WHERE fund_id = ${fundId} AND period = ${periodText}`)
+  if (month === undefined) return undefined
+  const receipt = try first(ReceiptRow, sql`SELECT sequence, repository, pull_number, outcome, decided_at, author_login, decider_github_id, decider_login, status, amount_base, receipt_sha256 FROM review_fund_receipts WHERE fund_id = ${fundId} AND period = ${periodText} AND sequence = ${sequence}`)
+  if (receipt === undefined) return undefined
+  return {
+    schemaVersion: "1",
+    fund: metadataOf(fund),
+    period: month.period,
+    reportSha256: month.report_sha256,
+    receipt: receiptViewOf(receipt),
+  } satisfies ReviewFundDecisionReceipt
+}
+
+export effect function payoutPlan(fundId: string, periodText: string) {
+  const fund = try first(FundRow, sql`SELECT id, project_id, sponsor_name, network, chain, vault, asset_address, asset_decimals, created_at FROM review_funds WHERE id = ${fundId}`)
+  if (fund === undefined) return undefined
+  const payoutRows = try rows(PayoutRailRow, sql`SELECT p.github_user_id, p.github_login, p.decisions, p.paid_decisions, p.gross_base, p.fee_base, p.net_base, p.source_digest, o.state AS obligation_state, o.paid_transaction FROM review_fund_payouts p LEFT JOIN payment_obligations o ON o.network = p.network AND o.vault = p.vault AND o.source_digest = p.source_digest WHERE p.fund_id = ${fundId} AND p.period = ${periodText} ORDER BY CAST(p.github_user_id AS INTEGER) ASC`)
+  return payoutRows.map((row) => ({
+    ...payoutViewOf(row),
+    fundId: fund.id,
+    projectId: fund.project_id,
+    period: periodText,
+    network: fund.network,
+    chain: fund.chain,
+    vault: fund.vault,
+    assetAddress: fund.asset_address,
+    assetDecimals: fund.asset_decimals,
+  } satisfies ReviewFundPayoutEntry))
+}

@@ -1,0 +1,344 @@
+import { assert, layer } from "@effect/vitest"
+import { Request as WebRequest } from "miniflare"
+import type { D1Database, ExecutionContext } from "@repo/platform/bindings"
+import { webCrypto } from "@repo/platform/crypto"
+import { d1 } from "@repo/platform/d1"
+import { github } from "@repo/platform/github"
+import { githubApp } from "@repo/platform/github/app"
+import { Caller, Unauthenticated } from "@repo/platform/http"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { githubFake, reply } from "@repo/platform/testing/github"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { worker } from "@repo/platform/worker"
+import { parsePeriod } from "../src/kernels/calendar.ts"
+import { ordinaryFeeBase } from "../src/kernels/fees.ts"
+import { maintainerDecisions } from "../src/monthly/maintainerDecisions.vibe"
+import { reviewFundRoutes } from "../src/reviewFund/routes.vibe"
+import { createReviewFund, decisionReceipt, givingReport, listProjectReviewFunds, payoutPlan, settleReviewFundMonth, updateReviewFundTerms } from "../src/reviewFund/store.vibe"
+
+interface Env {
+  readonly SLOP_DB: D1Database
+}
+
+service Journey {
+  readonly env: Env
+}
+
+const context: ExecutionContext = { waitUntil: () => undefined }
+const vault = `0x${"5".repeat(40)}`
+const usdc = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+
+const Started = Layer.effect(Journey, effect {
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "review-fund" } })), (started) => promise(() => started.dispose()))
+  const applied = try promise(() => migrate(mf, "SLOP_DB", migrationsDir))
+  const failed = applied.filter((file) => file.error !== undefined)
+  if (failed.length > 0) return try die(new Error(`migration ${failed[0]?.file} failed: ${failed[0]?.error}`))
+  return { env: { SLOP_DB: try promise(() => database(mf, "SLOP_DB")) } }
+})
+
+interface Person {
+  readonly __typename: string
+  readonly login: string
+  readonly id?: string
+  readonly databaseId?: number
+}
+
+interface PullShape {
+  readonly mergedBy?: Person
+  readonly closer?: Person
+  readonly author?: string
+  readonly association?: string
+}
+
+function person(id: number, login: string): Person {
+  return { __typename: "User", login, id: btoa(`04:User${id}`), databaseId: id }
+}
+
+function pull(number: number, at: string, shape: PullShape) {
+  return {
+    number,
+    updatedAt: at,
+    closedAt: at,
+    mergedAt: shape.mergedBy === undefined ? null : at,
+    authorAssociation: shape.association ?? "CONTRIBUTOR",
+    author: { __typename: "User", login: shape.author ?? "outsider" },
+    mergedBy: shape.mergedBy ?? null,
+    isCrossRepository: false,
+    headRepository: { id: "R_head" },
+    headRepositoryOwner: null,
+    timelineItems: { nodes: shape.closer === undefined ? [] : [{ createdAt: at, actor: shape.closer }] },
+    refDeletions: { totalCount: 0, nodes: [] },
+  }
+}
+
+function page(id: string, nodes: ReadonlyArray<unknown>) {
+  return { data: { repository: { id, pullRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } }
+}
+
+const roles: Record<string, string> = {}
+
+function restAnswer(url: URL) {
+  if (/^\/repos\/[^/]+\/[^/]+\/installation$/u.test(url.pathname)) return reply(200, { id: 77 })
+  if (url.pathname === "/app/installations/77/access_tokens") return reply(201, { token: "ghs_slopbot_review_fund_0001", expires_at: "2099-01-01T00:00:00Z" })
+  const permission = /^\/repos\/([^/]+\/[^/]+)\/collaborators\/([^/]+)\/permission$/u.exec(url.pathname)
+  if (permission === null) return reply(404, { message: "Not Found" })
+  const [, , login = ""] = permission
+  const role = roles[login]
+  return role === undefined ? reply(404, { message: "Not Found" }) : reply(200, { permission: role === "triage" ? "read" : role, role_name: role, user: { login } })
+}
+
+type GraphAnswer = (variables: Readonly<Record<string, unknown>>) => unknown
+
+function readerLayer(appKey: string, answer: GraphAnswer) {
+  const http = Layer.succeed(HttpClient.HttpClient, HttpClient.make((request) => effect {
+    const url = new URL(request.url)
+    if (url.pathname !== "/graphql") return HttpClientResponse.fromWeb(request, restAnswer(url))
+    const sent = request.body
+    const text = sent._tag === "Uint8Array" ? new TextDecoder().decode(sent.body) : "{}"
+    const parsed = try orDie(Effect.try(() => JSON.parse(text) as { readonly variables?: Readonly<Record<string, unknown>> }))
+    return HttpClientResponse.fromWeb(request, reply(200, answer(parsed.variables ?? {})))
+  }))
+  const gh = github({ token: Redacted.make("review_fund_token"), userAgent: "slop-review-fund-test" })
+  const app = githubApp({ appId: "1001", privateKey: Redacted.make(appKey), userAgent: "slop-review-fund-test" })
+  return Layer.provide(maintainerDecisions, Layer.provideMerge(Layer.merge(gh, app), http))
+}
+
+const fixtureCaller = Layer.succeed(Caller, {
+  current: () => effect { throw new Unauthenticated() },
+})
+
+const site = worker({
+  services: (env: Env) => Layer.mergeAll(d1(env.SLOP_DB), fixtureCaller),
+  routes: reviewFundRoutes,
+})
+
+effect function ask(env: Env, path: string, method = "GET", headers: Readonly<Record<string, string>> = {}) {
+  const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test${path}`, { method, headers })))
+  const response = try promise(() => site.fetch(request as unknown as globalThis.Request, env, context))
+  const text = try promise(() => response.text())
+  return { status: response.status, body: try orDie(Effect.try(() => JSON.parse(text) as unknown)) }
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect(`Sponsor-funded review fund pays identical flat fees for merge and reject, excludes own PRs and bots, stops cleanly at maintainer cap and fund budget, serves public giving-report receipts over HTTP, rejects abuse and retroactive changes, and reflects settlement payout rail status (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/settlement/reviewFund.md, "Every qualifying outside pull request decision earns the same fixed flat fee regardless of verdict"; spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts"; spec/settlement/reviewFund.md, "Term changes start with the next UTC month, and a month settles once from a complete read")`, () => effect {
+    const { env } = try Journey
+    const clock = settableClock(Date.parse("2026-12-15T12:00:00.000Z"))
+    const appKey = (try Effect.try(() => githubFake())).app.privateKeyPem
+    const alice = person(101, "alice")
+    const bob = person(102, "bob")
+    const carol = person(103, "carol")
+    const excluded = person(104, "dana")
+    const bot: Person = { __typename: "Bot", login: "dependabot[bot]" }
+    roles.alice = "maintain"
+    roles.bob = "write"
+    roles.carol = "triage"
+    roles.dana = "maintain"
+
+    let allowRead = false
+    const answer: GraphAnswer = () => {
+      if (!allowRead) return { errors: [{ type: "FORBIDDEN", message: "GitHub temporarily unavailable" }] }
+      return page("R_demo", [
+        pull(1, "2027-01-05T10:00:00.000Z", { mergedBy: alice, author: "ext1" }),
+        pull(2, "2027-01-06T10:00:00.000Z", { closer: alice, author: "ext2" }),
+        pull(3, "2027-01-07T10:00:00.000Z", { closer: alice, author: "ext3" }),
+        pull(4, "2027-01-08T10:00:00.000Z", { mergedBy: alice, author: "alice" }),
+        pull(5, "2027-01-09T10:00:00.000Z", { mergedBy: bot, author: "ext4" }),
+        pull(6, "2027-01-10T10:00:00.000Z", { closer: bob, author: "ext5" }),
+        pull(7, "2027-01-11T10:00:00.000Z", { mergedBy: carol, author: "ext6" }),
+        pull(8, "2027-01-12T10:00:00.000Z", { mergedBy: excluded, author: "ext7" }),
+      ])
+    }
+
+    const baseServices = Layer.mergeAll(d1(env.SLOP_DB), clock.layer, readerLayer(appKey, answer))
+    const period202701 = parsePeriod("2027-01")!
+    const period202612 = parsePeriod("2026-12")!
+
+    provide baseServices {
+      const badTerms = createReviewFund({
+        fundId: "bad-fund",
+        projectId: "demo",
+        sponsorName: "Acme Foundation",
+        network: "base-sepolia",
+        vault,
+        assetAddress: usdc,
+        assetDecimals: 6,
+        feePerDecisionBase: "25000000",
+        maintainerCapBase: "10000000",
+        monthlyBudgetBase: "75000000",
+        effectiveFromPeriod: "2027-01",
+        actorId: "9001",
+      }) catch (error) => (error._tag === "ReviewFundRefused" ? error.code : error._tag)
+      try same(badTerms, "invalid_terms")
+
+      const created = try createReviewFund({
+        fundId: "pilot-fund",
+        projectId: "demo",
+        sponsorName: "Acme Foundation",
+        network: "base-sepolia",
+        vault,
+        assetAddress: usdc,
+        assetDecimals: 6,
+        feePerDecisionBase: "25000000",
+        maintainerCapBase: "50000000",
+        monthlyBudgetBase: "75000000",
+        effectiveFromPeriod: "2027-01",
+        actorId: "9001",
+      })
+      try same(created.fund.sponsorName, "Acme Foundation")
+      try same(created.terms.sequence, 1)
+
+      const early = try settleReviewFundMonth({
+        fundId: "pilot-fund",
+        period: period202612,
+        repositories: [{ id: "acme/demo", nodeId: "R_demo" }],
+        exclusions: [],
+      })
+      try same(early.kind, "NotEffectiveYet")
+
+      clock.set(Date.parse("2027-02-01T12:00:00.000Z"))
+
+      const unread = try settleReviewFundMonth({
+        fundId: "pilot-fund",
+        period: period202701,
+        repositories: [{ id: "acme/demo", nodeId: "R_demo" }],
+        exclusions: [{ actor: 104, relationship: "ProjectOwner", fromPeriod: 202612, untilPeriod: 0 }],
+      })
+      try same(unread.kind, "Unread")
+
+      allowRead = true
+      const settled = try settleReviewFundMonth({
+        fundId: "pilot-fund",
+        period: period202701,
+        repositories: [{ id: "acme/demo", nodeId: "R_demo" }],
+        exclusions: [{ actor: 104, relationship: "ProjectOwner", fromPeriod: 202612, untilPeriod: 0 }],
+      })
+      if (settled.kind !== "Settled") return try die(new Error(`expected Settled, got ${settled.kind}`))
+      try same({
+        totalPaidBase: settled.totalPaidBase,
+        countedDecisions: settled.countedDecisions,
+        paidDecisions: settled.paidDecisions,
+        cappedDecisions: settled.cappedDecisions,
+        budgetStoppedDecisions: settled.budgetStoppedDecisions,
+        excludedDecisions: settled.excludedDecisions,
+      }, {
+        totalPaidBase: "75000000",
+        countedDecisions: 6,
+        paidDecisions: 3,
+        cappedDecisions: 1,
+        budgetStoppedDecisions: 1,
+        excludedDecisions: 1,
+      })
+
+      const aliceGross = 50000000n
+      const bobGross = 25000000n
+      const aliceFee = ordinaryFeeBase(aliceGross)
+      const bobFee = ordinaryFeeBase(bobGross)
+      try same(settled.payouts.map((entry) => ({
+        githubUserId: entry.githubUserId,
+        githubLogin: entry.githubLogin,
+        decisions: entry.decisions,
+        paidDecisions: entry.paidDecisions,
+        grossBase: entry.grossBase,
+        feeBase: entry.feeBase,
+        netBase: entry.netBase,
+        state: entry.state,
+      })), [
+        { githubUserId: "101", githubLogin: "alice", decisions: 3, paidDecisions: 2, grossBase: aliceGross.toString(), feeBase: aliceFee.toString(), netBase: (aliceGross - aliceFee).toString(), state: "pending-reservation" },
+        { githubUserId: "102", githubLogin: "bob", decisions: 1, paidDecisions: 1, grossBase: bobGross.toString(), feeBase: bobFee.toString(), netBase: (bobGross - bobFee).toString(), state: "pending-reservation" },
+      ])
+
+      const repeat = try settleReviewFundMonth({
+        fundId: "pilot-fund",
+        period: period202701,
+        repositories: [{ id: "acme/demo", nodeId: "R_demo" }],
+        exclusions: [],
+      })
+      try same(repeat, { kind: "AlreadySettled", fundId: "pilot-fund", period: "2027-01", reportSha256: settled.reportSha256 })
+
+      const retroactive = updateReviewFundTerms({
+        fundId: "pilot-fund",
+        feePerDecisionBase: "30000000",
+        maintainerCapBase: "60000000",
+        monthlyBudgetBase: "90000000",
+        effectiveFromPeriod: "2027-02",
+        actorId: "9001",
+      }) catch (error) => (error._tag === "ReviewFundRefused" ? error.code : error._tag)
+      try same(retroactive, "retroactive_terms")
+
+      const nextTerms = try updateReviewFundTerms({
+        fundId: "pilot-fund",
+        feePerDecisionBase: "30000000",
+        maintainerCapBase: "60000000",
+        monthlyBudgetBase: "90000000",
+        effectiveFromPeriod: "2027-03",
+        actorId: "9001",
+      })
+      try same(nextTerms.sequence, 2)
+
+      const alicePayout = settled.payouts[0]!
+      try promise(() => env.SLOP_DB.prepare("INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction) VALUES (?, 'demo', '101', 'base-sepolia', 'base', ?, ?, 6, ?, ?, ?, 'paid', '2027-02-02T00:00:00.000Z', '0xpaidtx01')")
+        .bind("rf-obl-101", vault, usdc, alicePayout.grossBase, alicePayout.feeBase, alicePayout.sourceDigest).run())
+
+      const plan = try payoutPlan("pilot-fund", "2027-01")
+      try same(plan?.map((entry) => ({ githubUserId: entry.githubUserId, state: entry.state, paidTransaction: entry.paidTransaction })), [
+        { githubUserId: "101", state: "paid", paidTransaction: "0xpaidtx01" },
+        { githubUserId: "102", state: "pending-reservation", paidTransaction: null },
+      ])
+
+      const listed = try listProjectReviewFunds("demo")
+      try same(listed.funds.length, 1)
+      try same(listed.funds[0]?.currentTerms?.sequence, 2)
+      try same(listed.funds[0]?.months.map((m) => [m.period, m.totalPaidBase]), [["2027-01", "75000000"]])
+
+      const directReport = try givingReport("demo", "pilot-fund", "2027-01", 0, 100)
+      try same(directReport?.receipts.map((entry) => ({
+        sequence: entry.sequence,
+        pullNumber: entry.pullNumber,
+        outcome: entry.outcome,
+        deciderLogin: entry.deciderLogin,
+        status: entry.status,
+        amountBase: entry.amountBase,
+      })), [
+        { sequence: 1, pullNumber: 1, outcome: "merged", deciderLogin: "alice", status: "paid", amountBase: "25000000" },
+        { sequence: 2, pullNumber: 2, outcome: "closed", deciderLogin: "alice", status: "paid", amountBase: "25000000" },
+        { sequence: 3, pullNumber: 3, outcome: "closed", deciderLogin: "alice", status: "stopped_at_maintainer_cap", amountBase: "0" },
+        { sequence: 4, pullNumber: 6, outcome: "closed", deciderLogin: "bob", status: "paid", amountBase: "25000000" },
+        { sequence: 5, pullNumber: 7, outcome: "merged", deciderLogin: "carol", status: "stopped_at_fund_budget", amountBase: "0" },
+        { sequence: 6, pullNumber: 8, outcome: "merged", deciderLogin: "dana", status: "excluded", amountBase: "0" },
+      ])
+
+      const single = try decisionReceipt("demo", "pilot-fund", "2027-01", 2)
+      try same(single?.receipt.outcome, "closed")
+      try same(single?.receipt.amountBase, "25000000")
+    }
+
+    const updateAborted = Effect.tryPromise(() => env.SLOP_DB.prepare("UPDATE review_fund_receipts SET amount_base = '999' WHERE sequence = 1").run()) catch () => "aborted"
+    try same(updateAborted, "aborted")
+    const deleteAborted = Effect.tryPromise(() => env.SLOP_DB.prepare("DELETE FROM review_fund_payouts WHERE github_user_id = '101'").run()) catch () => "aborted"
+    try same(deleteAborted, "aborted")
+
+    const httpList = try ask(env, "/api/v1/payments/projects/demo/review-funds")
+    try same(httpList.status, 200)
+    const httpReport = try ask(env, "/api/v1/payments/projects/demo/review-funds/pilot-fund/months/2027-01?after=1&limit=2")
+    try same(httpReport.status, 200)
+    const reportBody = httpReport.body as { readonly receipts: ReadonlyArray<{ readonly sequence: number }>; readonly nextAfter: number | null; readonly payouts: ReadonlyArray<{ readonly state: string }> }
+    try same(reportBody.receipts.map((entry) => entry.sequence), [2, 3])
+    try same(reportBody.nextAfter, 3)
+    try same(reportBody.payouts[0]?.state, "paid")
+
+    const httpReceipt = try ask(env, "/api/v1/payments/projects/demo/review-funds/pilot-fund/months/2027-01/receipts/1")
+    try same(httpReceipt.status, 200)
+
+    const crossProject = try ask(env, "/api/v1/payments/projects/other-project/review-funds/pilot-fund/months/2027-01")
+    try same(crossProject.status, 404)
+    const badCursor = try ask(env, "/api/v1/payments/projects/demo/review-funds/pilot-fund/months/2027-01?limit=101")
+    try same(badCursor.status, 400)
+    const badMethod = try ask(env, "/api/v1/payments/projects/demo/review-funds", "POST", { origin: "https://evil.example" })
+    try same(badMethod.status, 403)
+  })
+})
