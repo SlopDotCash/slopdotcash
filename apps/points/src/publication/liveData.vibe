@@ -5,9 +5,9 @@ import * as Hex from "effect/encoding/Hex"
 import { operatorBearerAuthorized, sha256Hex } from "@repo/platform/crypto"
 import { answered, json, requestBytes } from "@repo/platform/http"
 import { bucket } from "@repo/platform/r2"
-import { dataSource, goesLive, notFuture } from "../../gen/points__retainedFreshness.effect.vibe"
+import { dataPointerMatches, dataSource, goesLive, notFuture } from "../../gen/points__retainedFreshness.effect.vibe"
 import { dataResponse } from "./liveDataResponse.ts"
-import { DataGeneration, type DataFile, addressOf, dataFileKey, dataFormat, dataPointerKey, generationTime, isDataPath, maxDataFileBytes, maxManifestBytes } from "./liveDataFormat.vibe"
+import { DataGeneration, type DataFile, absentDataGeneration, addressOf, dataFileKey, dataFormat, dataGenerationTag, dataPointerKey, generationTime, isDataPath, maxDataFileBytes, maxManifestBytes } from "./liveDataFormat.vibe"
 
 export interface PublicDataVars {
   readonly PUBLIC_DATA?: R2Bucket
@@ -151,8 +151,9 @@ effect function liveManifest() {
   const access = try authorized()
   if (access === undefined) return notFound()
   const current = try pointer(access.binding)
-  if (current === undefined) return json({ error: "no_live_generation" }, 404)
-  return json(current.manifest, 200)
+  const headers = { "cache-control": "no-store", [dataGenerationTag]: current?.etag ?? absentDataGeneration }
+  if (current === undefined) return json({ error: "no_live_generation" }, 404, headers)
+  return json(current.manifest, 200, headers)
 }
 
 effect function finishGeneration() {
@@ -161,6 +162,10 @@ effect function finishGeneration() {
   const manifest = try decodedGeneration(try requestBytes(maxManifestBytes))
   if (manifest === undefined) return json({ error: "invalid_manifest" }, 400)
   const current = try pointer(access.binding)
+  // spec/points/retainedFreshness.md, "A retained data publisher commits only against the generation it checked"
+  if (!dataPointerMatches(access.request.headers[dataGenerationTag] ?? "", current?.etag ?? absentDataGeneration)) {
+    return json({ error: "live_generation_changed" }, 409)
+  }
   const live = current?.manifest
   const times = { leaderboard: generationTime(manifest.leaderboardGeneratedAt), profiles: generationTime(manifest.profilesGeneratedAt) }
   const nowMs = try Clock.currentTimeMillis

@@ -222,6 +222,22 @@ pure val readValues = Set(
   { address: DeploymentAddress, path: "/data/profiles.json", storedPart: false })
 ```
 
+### A retained data publisher commits only against the generation it checked
+
+Before checking its retained Points against the live checkpoint, a publisher
+without a journal import reads the authenticated live pointer tag. Finishing
+this generation requires the same tag, including at the conditional write.
+A competing data publication can move the pointer and cause the retained
+publisher to refuse. Publishers that import their candidate journal follow
+the existing freshness and conditional-write rules.
+
+```quint
+pure def dataPointerMatches(expectedTag: str, liveTag: str): bool =
+  expectedTag == "" or expectedTag == liveTag
+pure def lawPinnedGenerationRefusesMovement(expectedTag: str, liveTag: str): bool =
+  (expectedTag != "" and expectedTag != liveTag) implies not(dataPointerMatches(expectedTag, liveTag))
+```
+
 ### A data-only main run publishes a trusted collection's data without deploying code
 
 Only a manual dispatch on `main` with `data_only`, `use_published_data` and

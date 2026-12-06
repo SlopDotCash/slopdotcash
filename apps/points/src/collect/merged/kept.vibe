@@ -149,7 +149,7 @@ export effect function keptNodeAnswers(options: KeptNodeOptions) {
     for (const id of ids) paths.push(try fileOf(document, rest, id))
     if (options.verifying) return try verified(document, variables, ids, paths, try inner.execute(document, variables, executeOptions))
     const storedAnswers: Array<Stored | undefined> = []
-    for (const path of paths) storedAnswers.push(try read(path))
+    for (const path of paths) storedAnswers.push(executeOptions.freshNodeAnswers ? undefined : (try read(path)))
     const updates = try currentUpdates(ids.filter((_, index) => storedAnswers[index] !== undefined))
     const at = try Clock.currentTimeMillis
     const nodes: unknown[] = new Array(ids.length)

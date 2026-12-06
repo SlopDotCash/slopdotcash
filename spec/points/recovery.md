@@ -121,6 +121,39 @@ pure def lawRecoveryKeepsCompleteRevisions(evidence: RecoveryEvidence): bool =
   else recoveredHistory(evidence).revisions == evidence.pages.history.revisions
 ```
 
+### A retained production release without a journal import carries only committed Points
+
+A retained production release without a collection donor takes every award
+revision and coverage row from the verified D1 checkpoint in its existing
+order. The served Pages history must be an exact prefix of that checkpoint
+in both lists, so the release can bring Pages up to a committed change.
+The projection uses the later of the two generation times. The deploy checks
+the candidate against both live copies again before Pages publication and
+before activating its data generation. It refuses if any row differs or if
+its generation time has fallen behind. The data publisher pins the live
+generation before the second comparison so a concurrent data-only release
+cannot be replaced by the retained bundle.
+
+```quint
+pure def coveragePrefix(prefix: List[SourceCoverage], full: List[SourceCoverage]): bool =
+  val checked = prefix.foldl({ offset: 0, exact: true }, (acc, row) =>
+    { offset: acc.offset + 1, exact: acc.exact and row == full.nthOr(acc.offset, row) })
+  prefix.length() <= full.length() and checked.exact
+pure def retainedCopiesAgree(evidence: RecoveryEvidence): bool =
+  evidence.requested == Production and bothPresent(evidence) and originMatches(evidence) and verifiedCopies(evidence)
+    and P::exactPrefix(evidence.pages.history.revisions, evidence.checkpoint.history.revisions)
+    and coveragePrefix(evidence.pages.history.coverage, evidence.checkpoint.history.coverage)
+pure def retainedGenerationTime(evidence: RecoveryEvidence): int =
+  if (evidence.checkpoint.history.generatedAt > evidence.pages.history.generatedAt)
+    evidence.checkpoint.history.generatedAt else evidence.pages.history.generatedAt
+pure def retainedCandidateMatches(evidence: RecoveryEvidence, candidate: PublicHistory): bool =
+  retainedCopiesAgree(evidence) and candidate.origin == Production and candidate.generatedAt >= retainedGenerationTime(evidence)
+    and candidate.revisions == evidence.checkpoint.history.revisions and candidate.coverage == evidence.checkpoint.history.coverage
+pure def lawRetainableCheckpointCanBePublished(evidence: RecoveryEvidence): bool =
+  retainedCopiesAgree(evidence) implies
+    retainedCandidateMatches(evidence, { ...evidence.checkpoint.history, generatedAt: retainedGenerationTime(evidence) })
+```
+
 ### Coverage-only recovery and all refusal reasons can occur
 
 The witnesses exercise refreshes in either copy, divergent public branches,

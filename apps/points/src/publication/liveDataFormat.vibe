@@ -3,6 +3,9 @@ import type { Address, GenerationTime } from "../../gen/points__retainedFreshnes
 
 export const dataFormat = "slop-data-generation-v1"
 export const dataPointerKey = "current.json"
+// spec/points/retainedFreshness.md, "A retained data publisher commits only against the generation it checked"
+export const dataGenerationTag = "x-slop-data-generation"
+export const absentDataGeneration = "absent"
 export const maxDataFileBytes = 32 * 1024 * 1024
 export const maxManifestBytes = 1024 * 1024
 

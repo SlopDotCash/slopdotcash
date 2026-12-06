@@ -47,6 +47,7 @@ export type HistoricalCollectionPhase =
   | "historical collection checkpoint"
   | "historical merged and closed source collection"
   | "historical native implementation attribution"
+  | "historical artifact evidence verification"
   | "historical assessed value collection"
   | "historical assessment context hydration"
   | "historical collector snapshot"
@@ -143,8 +144,9 @@ export effect function collectHistorical(request: HistoricalRequest, setPhase: (
     request: { ...request.implementation, journal: () => effect { return baseline } },
     historical: true,
   })
-  setPhase("historical assessed value collection")
+  setPhase("historical artifact evidence verification")
   const { work, evidence } = try verifiedEvidence(collected, { bounds, ids, views }, registry.targets.map((repository) => repository.id), request.evidenceToken)
+  setPhase("historical assessed value collection")
   const { value, held } = try valueInputs(work, firstAttempt, { valuePolicyFromMs, closedContexts: valueContexts(request.closedContexts ?? new Map()) })
   setPhase("historical assessment context hydration")
   const contexts = try valueContextPullRequests(value.jointValueDecisions, censusSourceIds(work))
