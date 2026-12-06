@@ -1,0 +1,71 @@
+// spec/settlement/vaultDeposits.md, "A record row is a positive amount of one finalized deposit event"; spec/settlement/solanaVaultDeposits.md, "A run reads newest first below the interval it resumes and above the covered position"
+import { assert, describe, it } from "@effect/vitest"
+import { RowMismatch } from "@repo/platform/d1"
+import { type DepositKey, type VaultDepositRecord, wellFormed } from "../src/deposits/store.vibe"
+import { listed } from "../src/public/deposits.vibe"
+
+const citation = 'spec/settlement/vaultDeposits.md, "A record row is a positive amount of one finalized deposit event"'
+const validSignature = "5".repeat(88)
+const validDepositor = "7EcDhSYGxXyscszYEp35KHN8vvw3svAuLKTzXwCFLtV"
+
+function key(): DepositKey {
+  return { projectId: "eliza", network: "solana-mainnet", chain: "solana", vault: `0x${"2".repeat(40)}` }
+}
+
+function record(transactionId: string, depositor: string): VaultDepositRecord {
+  return { transactionId, eventIndex: 0, depositor, amount: 1_000_000n, blockNumber: 1n, blockTime: 1_700_000_000 }
+}
+
+function storedRow(transactionId: string) {
+  return {
+    network: "solana-mainnet",
+    chain: "solana",
+    vault: `0x${"2".repeat(40)}`,
+    transaction_id: transactionId,
+    event_index: 0,
+    depositor: validDepositor,
+    amount: "1000000",
+    block_time: "2026-11-18T00:00:00.000Z",
+    asset_address: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    asset_decimals: 6,
+  }
+}
+
+describe("Vault deposit Solana byte-length validation", () => {
+  it.effect(`rejects non-64-byte Solana transaction signatures in wellFormed (${citation})`, () => effect {
+    for (const badSignature of ["2".repeat(80), "z".repeat(88), "z".repeat(90), "1".repeat(65)]) {
+      assert.isFalse(try wellFormed(key(), record(badSignature, validDepositor)))
+    }
+  })
+
+  it.effect(`rejects non-32-byte Solana depositor addresses in wellFormed (${citation})`, () => effect {
+    for (const badDepositor of ["2".repeat(32), "1".repeat(33), "z".repeat(44)]) {
+      assert.isFalse(try wellFormed(key(), record(validSignature, badDepositor)))
+    }
+  })
+
+  it.effect(`accepts exact 64-byte Solana signatures and exact 32-byte depositors in wellFormed (${citation})`, () => effect {
+    for (const [signature, depositor] of [
+      [validSignature, validDepositor],
+      ["1".repeat(64), "1".repeat(32)],
+    ] as const) {
+      assert.isTrue(try wellFormed(key(), record(signature, depositor)))
+    }
+  })
+
+  it.effect(`rejects non-64-byte Solana transaction signatures in listed (${citation})`, () => effect {
+    for (const badSignature of ["2".repeat(80), "z".repeat(88), "z".repeat(90), "1".repeat(65)]) {
+      const outcome = try exit(listed("eliza", storedRow(badSignature), []))
+      assert.isTrue(Exit.isFailure(outcome))
+      const error = Exit.isFailure(outcome) ? Cause.squash(outcome.cause) : undefined
+      assert.instanceOf(error, RowMismatch)
+    }
+  })
+
+  it.effect(`accepts exact 64-byte Solana signatures in listed (${citation})`, () => effect {
+    for (const signature of [validSignature, "1".repeat(64)]) {
+      const deposit = try listed("eliza", storedRow(signature), [])
+      assert.strictEqual(deposit.transactionId, signature)
+    }
+  })
+})
