@@ -290,22 +290,49 @@ effect function slopOctoberWorld(db: D1Database) {
     repository: slopRepository.id, repositoryNodeId: slopRepository.nodeId, from: sourceFrom, through: sourceThrough,
     sources: [{ id: liveId, number: liveNumber, headSha, mergedAt }],
   }))
+  const legacy = JSON.stringify({
+    schemaVersion: "slop-value-record:v1", projectId: "slopdotcash", repository: slopRepository.id,
+    repositoryNodeId: slopRepository.nodeId, repositoryDatabaseId: slopRepository.githubId, pullRequestNodeId: liveId,
+    pullRequestNumber: liveNumber, headSha, sourceDigest, supersedes: null, assessment: { status: "assessed", reviews: [] },
+  })
+  const legacyDigest = try sha256Hex(legacy)
+  try seed(db, "INSERT INTO slopbot_value_journal (record_digest, assessment_key, repository_node_id, pull_request_node_id, head_sha, source_digest, supersedes, record_json, recorded_at) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)",
+    legacyDigest, try sha256Hex(`legacy ${legacy}`), slopRepository.nodeId, liveId, headSha, sourceDigest, legacy, generatedAt)
+  const joint = JSON.stringify({
+    schemaVersion: "slop-work-unit-record:v1", projectId: "slopdotcash", sourceDigest,
+    sources: [{ repository: slopRepository.id, repositoryNodeId: slopRepository.nodeId, repositoryDatabaseId: slopRepository.githubId,
+      pullRequestNodeId: liveId, pullRequestNumber: liveNumber }],
+    claims: [], supersedes: [], legacyPredecessors: [legacyDigest], revisionReason: "Migrate the original assessed source",
+  })
+  const jointDigest = try sha256Hex(joint)
+  try seed(db, "INSERT INTO slopbot_work_unit_journal (record_digest, assessment_key, project_id, source_digest, record_json, recorded_at) VALUES (?, ?, 'slopdotcash', ?, ?, ?)",
+    jointDigest, try sha256Hex(`joint ${joint}`), sourceDigest, joint, generatedAt)
+  const heads = { jointThrough: 1, legacyThrough: 1, jointScopedCount: 1, legacyRepoCount: 1, d1PointsDigest: digest, d1PointsCount: 2,
+    enforcementGeneration: 0, registryRevision: 1, registryManifestSha256: manifestSha256 }
+  const assessmentJournalSha256 = try sha256Hex(JSON.stringify({
+    schemaVersion: "1", kind: "slop-october-assessment-cut",
+    scope: { projectId: "slopdotcash", repositoryNodeId: slopRepository.nodeId, revision: 1, manifestSha256, expectedPointsDigest: digest },
+    heads, joint: [[1, jointDigest]], legacy: [[1, legacyDigest]],
+  }))
+  const valueCoverage = [{ sourceId: liveId, recordDigest: jointDigest }]
+  const valueEvents = [{ sourceId: liveId, awardKey: active.award.key }]
+  const snapshotSha256 = try sha256Hex(JSON.stringify({ coverage: valueCoverage, ledger: valueEvents }))
   const reference = { runId: 41, attempt: 2, artifactId: 77, qualificationSha256: "f".repeat(64) }
   const privateReviewManifest = JSON.stringify({ schemaVersion: "1", compression: "br", rawSha256: "a".repeat(64), rawBytes: 1,
     compressedSha256: "b".repeat(64), compressedBytes: 1, chunks: [{ sha256: "b".repeat(64), bytes: 1 }] })
   const receipt = {
-    schemaVersion: "1", projectId: "slopdotcash", mode: "assessment-replay", status: "no-scoped-active-assessments",
+    schemaVersion: "1", projectId: "slopdotcash", mode: "assessment-replay", status: "requires-value-replay",
     sourceCommit: world.head, sourceDigest, sourceCount: 1, sourceRepositoryNodeId: slopRepository.nodeId, sourceFrom, sourceThrough,
     expectedPointsDigest: digest, baselineRevisionCount: 2, registryRevision: 1, registryManifestSha256: manifestSha256,
-    enforcementGeneration: 0, jointThrough: 0, legacyThrough: 0, jointRecords: 0, legacyRecords: 0, receiptDigest: "a".repeat(64),
-    replay: { snapshotSha256: null, valueCoverageCount: 0, closedUnmergedCoverageCount: 0, valueEventCount: 0,
+    enforcementGeneration: 0, jointThrough: 1, legacyThrough: 1, jointRecords: 1, legacyRecords: 1, receiptDigest: "a".repeat(64),
+    replay: { snapshotSha256, valueCoverageCount: valueCoverage.length, closedUnmergedCoverageCount: 0, valueEventCount: valueEvents.length,
       qualificationSha256: reference.qualificationSha256, privateReviewManifest, archivedOrdinary: { evidenceSha256: "b".repeat(64),
         sources: [{ ...archivedSource, winners: [{ key: archived.award.key, revisionId: archived.id }] }] } },
   } satisfies HistoricalReplayReceipt
   const routes = try Effect.try(() => octoberReviewRoutes(journal, slopRepository.id, slopRepository.githubId, world.head, receipt))
   const gitWrapper = files.join(world.runnerTemp, "fixture-git")
   try fs.writeFileString(gitWrapper, '#!/bin/sh\nexec git -C "${0%/*}/checkout" "$@"\n', { mode: 0o700 })
-  return { world: { ...world, routes, gitWrapper }, digest, reference }
+  return { world: { ...world, routes, gitWrapper }, digest, reference, assessmentJournalSha256 }
 }
 
 function recording(out: string[], errors: string[]): Console.Console {
@@ -375,7 +402,7 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
     const path = try Config.withDefault(Config.String("PATH"), "")
     provide Layer.fresh(Started), NodeServices.layer, Layer.provide(systemGit, ConfigProvider.layer(ConfigProvider.fromUnknown({ PATH: path }))) {
       const { db } = try Journey
-      const { world, digest, reference } = try slopOctoberWorld(db)
+      const { world, digest, reference, assessmentJournalSha256 } = try slopOctoberWorld(db)
       const fs = try FileSystem.FileSystem
       const files = try Path.Path
       const output = files.join(world.runnerTemp, "slop-first-review.json")
@@ -400,9 +427,10 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
       ]
       try same({ id: parsed.id, source: parsed.sourceCommit, batch: parsed.pointsBatch, grossBase: parsed.grossBase, slopCut: parsed.slopCut, recipients: parsed.recipients }, {
         id: "slopdotcash", source: world.head, batch: digest, grossBase: "1000000000",
-        slopCut: { pointsRevisionCount: 2, jointThrough: 0, legacyThrough: 0, archiveReplay: reference }, recipients,
+        slopCut: { pointsRevisionCount: 2, jointThrough: 1, legacyThrough: 1, archiveReplay: reference }, recipients,
       })
       const evidence = parsed.evidence as { readonly census: string; readonly assessmentJournal: string }
+      try same(evidence.assessmentJournal, assessmentJournalSha256)
       try same(evidence.census === evidence.assessmentJournal, false)
       try same((try fs.stat(output)).mode & 0o777, 0o600)
 
