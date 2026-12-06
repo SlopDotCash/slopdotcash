@@ -29,6 +29,10 @@ pnpm --ignore-workspace import
 pnpm --ignore-workspace install --frozen-lockfile --ignore-scripts
 export ANCHOR_WALLET="$PWD/.local/payer.json"
 validator_pid=""
+validator_receipt=""
+write_validator_receipt() {
+  printf '{"state":"%s"}\n' "$1" >"$validator_receipt"
+}
 rpc_healthy() {
   node -e 'fetch(process.argv[1], { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getHealth" }), signal: AbortSignal.timeout(2000) }).then((r) => r.json()).then((b) => process.exit(b.result === "ok" ? 0 : 1), () => process.exit(1))' "$ANCHOR_PROVIDER_URL"
 }
@@ -39,6 +43,10 @@ stop_validator() {
   wait "$validator_pid" 2>/dev/null || status=$?
   validator_pid=""
   if [[ "$status" != 0 && "$status" != 143 ]]; then return "$status"; fi
+  if ! write_validator_receipt stopped || [[ "$(<"$validator_receipt")" != '{"state":"stopped"}' ]]; then
+    printf '%s\n' "The owned validator did not confirm cleanup: $validator_receipt" >&2
+    return 1
+  fi
 }
 cleanup() {
   local status=$?
@@ -63,6 +71,9 @@ start_validator() {
   pledge_arguments=$(node integration/pledge-preload.mjs)
   read -ra program_accounts <<<"$genesis_arguments"
   read -ra pledge_accounts <<<"$pledge_arguments"
+  validator_receipt=$(mktemp "$PWD/.local/validator-receipt.XXXXXX")
+  write_validator_receipt starting
+  printf '%s\n' "Local validator receipt: $validator_receipt"
   solana-test-validator --reset --quiet --bind-address 127.0.0.1 \
     --ledger .local/ledger --rpc-port "$rpc_port" --gossip-port "$gossip_port" --faucet-port "$faucet_port" \
     --dynamic-port-range "$dynamic_ports" "${program_accounts[@]}" "${pledge_accounts[@]}" >.local/validator.log 2>&1 &
@@ -87,6 +98,7 @@ start_validator() {
     cat .local/validator.log .local/ledger/validator.log >&2 || true
     return 1
   fi
+  write_validator_receipt ready
   node scripts/airdrop-local.mjs
 }
 # CI qualifies the exact retained production artifact. Local runs without one
