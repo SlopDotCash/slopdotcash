@@ -148,21 +148,46 @@ export effect function recordBudgetDispatch(reviewKey: string) {
   })
 }
 
+effect function claimBudgetDispatch(reviewKey: string) {
+  return try update(budget(reviewKey), (current) => effect {
+    try apply(current.state, { type: "sendResume" })
+    try apply(current.state, { type: "recordDispatch" })
+    const job = try parseJob(current.block?.job ?? "")
+    const blockId = current.block?.id ?? 0
+    const at = try isoAt(current.state.now)
+    return {
+      value: job,
+      writes: [sql`INSERT INTO slopbot_budget_dispatches (block_id, queued_at) SELECT ${blockId}, ${at} WHERE NOT EXISTS (SELECT 1 FROM slopbot_budget_dispatches WHERE block_id = ${blockId})`],
+    } satisfies Decision<typeof job>
+  })
+}
+
 effect function resumeOne(reviewKey: string) {
-  try sendBudgetResume(reviewKey)
-  try recordBudgetDispatch(reviewKey)
+  const job = try claimBudgetDispatch(reviewKey)
+  try send(job)
   return 1
 }
 
 export effect function resumeBudgetBlocks() {
+  const due = try dueBudgetBlocks()
+  const results = try Effect.forEach(
+    due,
+    (reviewKey) => effect {
+      return resumeOne(reviewKey) catch effect (error) => {
+        if (error._tag === "Rejected" || error._tag === "Conflict" || error._tag === "ConstraintViolation") return { sent: 0, failure: undefined as unknown }
+        try Effect.logError("slopbot budget resume failed", { reviewKey, failure: error._tag })
+        return { sent: 0, failure: error as unknown }
+      }
+    },
+    { concurrency: 4 },
+  )
   let sent = 0
   let failure: unknown = undefined
-  for (const reviewKey of try dueBudgetBlocks()) {
-    sent += resumeOne(reviewKey) catch effect (error) => {
-      if (error._tag === "Rejected") return 0
-      try Effect.logError("slopbot budget resume failed", { reviewKey, failure: error._tag })
-      failure = error
-      return 0
+  for (const result of results) {
+    if (typeof result === "number") sent += result
+    else {
+      sent += result.sent
+      if (result.failure !== undefined) failure = result.failure
     }
   }
   if (failure !== undefined) throw failure as never

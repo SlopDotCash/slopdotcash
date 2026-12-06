@@ -198,6 +198,12 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     ])
     const mintedOn501 = requestsSince(slopbot.github, beforeAnswers).filter((line) => line === "POST /app/installations/501/access_tokens 201").length
     try orDie(Effect.try(() => slopbot.github.failNext("GET /repos/ada/alpha/installation", { status: 502 })))
+    const transientRecovered = try call(accessUrl(internal, maintainer))
+    try orDie(Effect.try(() => {
+      slopbot.github.failNext("GET /repos/ada/alpha/installation", { status: 502 })
+      slopbot.github.failNext("GET /repos/ada/alpha/installation", { status: 502 })
+      slopbot.github.failNext("GET /repos/ada/alpha/installation", { status: 502 })
+    }))
     const outage = try call(accessUrl(internal, maintainer))
     try orDie(Effect.try(() => slopbot.github.world.renameRepo("ada/charlie", "ada/charlie-next")))
     const renamed = try call(accessUrl(internal, { repository: "ada/charlie", repositoryId: "7003", login: "ada", githubId: "101" }))
@@ -209,6 +215,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       refused: refused.map((answer) => [answer.status, answer.body, answer.headers["cache-control"]]),
       silent,
       answers: answers.map((answer) => [answer.status, answer.body, answer.headers["cache-control"]]),
+      transientRecovered: [transientRecovered.status, transientRecovered.body],
       outage: [outage.status, outage.body],
       renamed: [renamed.status, renamed.body],
       renamedReadiness,
@@ -237,6 +244,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
         [503, { error: "unavailable" }, "no-store"],
         [503, { error: "unavailable" }, "no-store"],
       ],
+      transientRecovered: [200, { installation: "installed", installationId: 501, permission: "write", roleName: "maintain" }],
       outage: [503, { error: "unavailable" }],
       renamed: [503, { error: "unavailable" }],
       renamedReadiness: { repository_id: null, enabled: null, failure: "unavailable" },

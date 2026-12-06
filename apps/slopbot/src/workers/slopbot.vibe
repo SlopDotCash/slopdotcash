@@ -27,6 +27,7 @@ import { historicalPublication } from "../import/publication.vibe"
 import { importSettings, publisherMethods } from "../import/publisher.vibe"
 import { ingressRoutes } from "../ingress/routes.vibe"
 import { type WebhookVars, WebhookSettings, webhookSettings } from "../ingress/webhook.vibe"
+import { dlqRoutes, handleDeadLetter } from "../jobs/dlq.vibe"
 import { type Job, jobQueue } from "../jobs/job.vibe"
 import { settle } from "../jobs/retry.vibe"
 import { refreshReportingReadiness } from "../readiness/reporting.vibe"
@@ -38,6 +39,7 @@ import { spendNotify } from "../spend/notify.vibe"
 import { dispatchValueRequests } from "../value/inference/consumer.vibe"
 import { publicationChecks } from "../value/inference/publish.vibe"
 import { type ValueSettingsVars, inferenceConfig } from "../value/inference/settings.vibe"
+import { valueQueueAccess } from "../value/requests/operator.vibe"
 import { resumeParked } from "../value/requests/store.vibe"
 import { collectRetainedMergeReferences } from "../value/retained/reference.vibe"
 import { retention } from "../value/retained/repair.vibe"
@@ -55,6 +57,7 @@ export interface Env extends PublisherEnv, WebhookVars, ActivationVars, Provider
   readonly SLOPBOT_QUEUE: Queue<Job>
   readonly SLOP_NOTIFY: Fetcher
   readonly SUBMISSION_FEE_MODE?: string
+  readonly OPERATOR_FEED_TOKEN?: string
 }
 
 const slopbotCron = "*/5 * * * *"
@@ -66,7 +69,7 @@ const jobSettings = Layer.effect(JobSettings, effect {
 })
 
 function services(env: Env) {
-  const base = Layer.mergeAll(appServices(env), rolesFrom(env), webhookSettings(env), closureActivation(env), inferenceConfig(env), jobQueue(env.SLOPBOT_QUEUE), submissionFeeMode(env.SUBMISSION_FEE_MODE))
+  const base = Layer.mergeAll(appServices(env), rolesFrom(env), webhookSettings(env), closureActivation(env), inferenceConfig(env), jobQueue(env.SLOPBOT_QUEUE), submissionFeeMode(env.SUBMISSION_FEE_MODE), valueQueueAccess(env.OPERATOR_FEED_TOKEN))
   const providers = Layer.provide(routeProviders(env), Layer.merge(outbound, webCrypto))
   const notices = Layer.provideMerge(Layer.merge(noticePorts, contributorAudience), base)
   const enforcement = Layer.provideMerge(EnforcementRowsLive, notices)
@@ -105,7 +108,7 @@ const notFound = HttpRouter.add("*", "*", HttpServerResponse.text("not found", {
 
 export default worker({
   services,
-  routes: Layer.mergeAll(ingressRoutes, feedRoutes, eventLogRoutes, repositoryAccessRoutes, pointsDisputeQueueRoutes, notFound),
+  routes: Layer.mergeAll(ingressRoutes, feedRoutes, eventLogRoutes, repositoryAccessRoutes, pointsDisputeQueueRoutes, dlqRoutes, notFound),
   scheduled,
-  queue: (message) => settle(message, dispatchJob),
+  queue: (message, queueName) => queueName.endsWith("-dlq") ? handleDeadLetter(message, queueName) : settle(message, dispatchJob),
 })

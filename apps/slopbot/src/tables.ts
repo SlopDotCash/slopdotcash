@@ -7,6 +7,7 @@ import { feeWrites } from "./fee/tables.ts";
 import { holdWrites } from "./holds/tables.ts";
 import { ingressWrites } from "./ingress/tables.ts";
 import { installationWrites } from "./installation/tables.ts";
+import { dlqWrites } from "./jobs/tables.ts";
 import { leaseWrites } from "./lease/tables.ts";
 import { marketplaceWrites } from "./marketplace/tables.ts";
 import { publishWrites } from "./publish/tables.ts";
@@ -24,6 +25,7 @@ export const writes = [
   ...ingressWrites,
   ...eventLogWrites,
   ...installationWrites,
+  ...dlqWrites,
   ...marketplaceWrites,
   ...leaseWrites,
   ...routeWrites,
