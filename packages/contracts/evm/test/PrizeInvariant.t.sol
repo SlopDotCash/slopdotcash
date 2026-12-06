@@ -426,6 +426,7 @@ contract PrizeInvariantTest {
     function test_handlerReachesEveryPath() public {
         handler.deposit(0, 20_000e6 - 1);
         handler.deposit(1, 20_000e6 - 1);
+        require(handler.deposits() == 2, "deposited");
         handler.bind(0, 0);
         handler.bind(1, 0);
         handler.rotate(1);
@@ -458,6 +459,10 @@ contract PrizeInvariantTest {
         handler.warp(13);
         handler.withdraw(0, 1);
         require(handler.withdrawals() == 1, "withdrew");
+        handler.bind(0, 2);
+        require(handler.binds() == 4, "bound after the deadline");
+        handler.cancelBinding(0, 2);
+        require(handler.cancels() == 1, "cancelled in the wallet review window");
         handler.warp(12);
         handler.reclaim(1, 1);
         handler.reclaim(0, 1);
