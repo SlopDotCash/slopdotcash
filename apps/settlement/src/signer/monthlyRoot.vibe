@@ -404,6 +404,8 @@ export interface PublicationReport {
 function outcomeOf(error: { readonly _tag: string }) {
   if (error._tag === "PublicationSkipped") return "skipped"
   if (error instanceof PlanRefused && Object.hasOwn(refusedFacts, error.code)) return `refused: ${error.code}`
+  if (error instanceof PlanRefused) return `failed: PlanRefused: ${error.code}`
+  if (error instanceof MonthlyRefused || error instanceof DeploymentRefused || error instanceof SignerUnavailable) return `failed: ${error._tag}: ${error.reason}`
   return `failed: ${error._tag}`
 }
 
