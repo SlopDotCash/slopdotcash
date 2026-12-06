@@ -139,6 +139,34 @@ pure def lawBotsAndAgentsExcluded(actor: int, kind: ActorKind): bool =
     sourceRecipient(Seen({ actor: actor, kind: kind, linked: false })) == 0)
 ```
 
+### A branch its merger rewrote keeps the pull request author's credit
+
+A maintainer who squashes or rewrites someone else's branch and force-pushes
+it before merging becomes the author of the rewritten commits, although the
+work is the pull request author's. When the account that merged a pull
+request also force-pushed its head, is not its author, and the author wrote
+none of the commits left on it, every commit that account authored there is
+credited as the pull request author's. A merger who did not force-push, a
+commit by anyone else, and a pull request whose author still has a commit on
+it keep the ordinary rule. The collector reads the merger and the force-push
+actors with the pull request; a record collected before they were read keeps
+the ordinary rule (operator decision, 6 December 2026).
+
+```quint
+pure def rewrittenBy(author: str, merger: str, mergerForcePushed: bool, authorWrote: bool): str =
+  if (author != "" and merger != "" and merger != author and mergerForcePushed and not(authorWrote)) merger else ""
+pure def creditedCommitAuthor(commitAuthor: str, author: str, rewriter: str): str =
+  if (rewriter != "" and commitAuthor == rewriter) author else commitAuthor
+pure def lawRewriteReturnsCreditToAuthor(author: str, merger: str): bool =
+  (author != "" and merger != "" and merger != author) implies
+    creditedCommitAuthor(merger, author, rewrittenBy(author, merger, true, false)) == author
+pure def lawNoForcePushKeepsRule(commitAuthor: str, author: str, merger: str): bool =
+  creditedCommitAuthor(commitAuthor, author, rewrittenBy(author, merger, false, false)) == commitAuthor
+pure def lawAuthorCommitKeepsRule(author: str, merger: str): bool = rewrittenBy(author, merger, true, true) == ""
+pure def lawOtherCommitsKeepRule(commitAuthor: str, author: str, merger: str): bool =
+  commitAuthor != merger implies creditedCommitAuthor(commitAuthor, author, rewrittenBy(author, merger, true, false)) == commitAuthor
+```
+
 ### Only accepted unique commits contribute line weight, a merge only through its one merge resolution
 
 A commit already credited in an earlier accepted source contributes nothing.

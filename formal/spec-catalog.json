@@ -19903,7 +19903,7 @@
     },
     {
       "path": "spec/points/authorship.md",
-      "sha256": "bfca65cbe27498f023e48f5fd7bdbd82234b0560443a0610360a7ef2fcda007a",
+      "sha256": "d7f94a5b56b182857aca1b830c54d1924549a16bae6fbcfe55d2ebfaefc9d71b",
       "module": "points__authorship",
       "stories": [
         {
@@ -19912,7 +19912,7 @@
         },
         {
           "heading": "Story: Hold fresh implementation credit the census cannot prove",
-          "line": 362
+          "line": 390
         }
       ],
       "rules": [
@@ -19974,8 +19974,20 @@
           ]
         },
         {
-          "heading": "Story: Credit the implementation author without rewarding a carrier PR / Only accepted unique commits contribute line weight, a merge only through its one merge resolution",
+          "heading": "Story: Credit the implementation author without rewarding a carrier PR / A branch its merger rewrote keeps the pull request author's credit",
           "line": 142,
+          "definitions": [
+            "rewrittenBy",
+            "creditedCommitAuthor",
+            "lawRewriteReturnsCreditToAuthor",
+            "lawNoForcePushKeepsRule",
+            "lawAuthorCommitKeepsRule",
+            "lawOtherCommitsKeepRule"
+          ]
+        },
+        {
+          "heading": "Story: Credit the implementation author without rewarding a carrier PR / Only accepted unique commits contribute line weight, a merge only through its one merge resolution",
+          "line": 170,
           "definitions": [
             "creditedElsewhere",
             "canObserveAcceptance",
@@ -19991,7 +20003,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / A late author link repairs a credited fallback by an appended correction",
-          "line": 174,
+          "line": 202,
           "definitions": [
             "canRepair",
             "repair",
@@ -20015,7 +20027,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / A fresh complete re-read resolves a held conflict",
-          "line": 210,
+          "line": 238,
           "definitions": [
             "canReread",
             "reread"
@@ -20023,7 +20035,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / Recipient line weights sum additions plus deletions over claimed commit paths",
-          "line": 224,
+          "line": 252,
           "definitions": [
             "PathClaim",
             "LineTally",
@@ -20048,7 +20060,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / A joint assessment credits a retained copy to its original author, a verified repair to its accepted author, and holds an unverified repair",
-          "line": 282,
+          "line": 310,
           "definitions": [
             "RetainedCopy",
             "CopyCredit",
@@ -20069,7 +20081,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / Simulation samples exercise linked, unlinked, conflicting and ineligible evidence",
-          "line": 336,
+          "line": 364,
           "definitions": [
             "actorValues",
             "kindValues",
@@ -20086,7 +20098,7 @@
         },
         {
           "heading": "Story: Hold fresh implementation credit the census cannot prove / A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census",
-          "line": 369,
+          "line": 397,
           "definitions": [
             "CreditSelection",
             "requiresNativeTextProof",
@@ -20103,7 +20115,7 @@
         },
         {
           "heading": "Story: Hold fresh implementation credit the census cannot prove / Earlier accepted work owns its commits across windows, and a standalone assessment that overlaps it waits for joint review",
-          "line": 443,
+          "line": 471,
           "definitions": [
             "ownsAcceptedOrdinaryCommit",
             "usesEarlierOwners",
@@ -20160,7 +20172,7 @@
         },
         {
           "target": "./allocation.md",
-          "line": 299
+          "line": 327
         }
       ]
     },
