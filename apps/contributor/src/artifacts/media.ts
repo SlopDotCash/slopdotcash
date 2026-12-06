@@ -77,6 +77,8 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   let offset = 8;
   let width = 0;
   let hasIdat = false;
+  let colorType = -1;
+  let hasPalette = false;
   while (offset + 8 <= bytes.length) {
     const length = view.getUint32(offset);
     const type = ascii(bytes, offset + 4, offset + 8);
@@ -90,6 +92,7 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
     if (offset === 8) {
       if (type !== "IHDR" || length !== 13) return null;
       width = view.getUint32(dataStart);
+      colorType = bytes[dataStart + 9] ?? -1;
       const height = view.getUint32(dataStart + 4);
       if (
         !usefulImageDimensions(width, height) ||
@@ -102,7 +105,11 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       }
     } else if (type === "IHDR") {
       return null;
+    } else if (type === "PLTE") {
+      if (length === 0 || length % 3 !== 0) return null;
+      hasPalette = true;
     } else if (type === "IDAT") {
+      if (colorType === 3 && !hasPalette) return null;
       if (length > 0) hasIdat = true;
     } else if (type === "IEND") {
       return length === 0 && hasIdat && chunkEnd === bytes.length ? image : null;
