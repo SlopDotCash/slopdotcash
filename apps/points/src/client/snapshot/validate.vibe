@@ -1100,7 +1100,7 @@ function coverageCountsProblem(snapshot: LeaderboardSnapshot): Problem {
   for (const unit of source.heldWorkUnits ?? []) {
     for (const id of unit.sourceNodeIds) {
       const coverage = snapshot.valueAssessmentCoverage?.find((row) => row.pullRequestId === id)
-      if (coverage !== undefined && (coverage.status !== "unresolved" || coverage.recordDigest !== unit.recordDigest)) return "Held source must retain unresolved joint assessment coverage"
+      if (coverage !== undefined && coverage.status !== "reverted" && coverage.status !== "revert" && (coverage.status !== "unresolved" || coverage.recordDigest !== unit.recordDigest)) return "Held source must retain unresolved joint assessment coverage"
       const retained = (event: ScoreEvent) => event.category === "merged-pull-request" && !event.id.includes(":joint:") && !(event.scoreDecisionSourceId ?? "").startsWith("value:") && (event.scoreDecisionSourceId !== undefined || event.scoreThirds === minValueMergeThirds)
       const kept = (event: ScoreEvent) => retained(event) || (event.category === "trace-doubling" && ledger.some((paired) => `${paired.id}:trace` === event.id && retained(paired)))
       if (ledger.some((event) => event.id.startsWith(`${id}:`) && event.category !== "evaluated-contribution" && !kept(event))) return "Held joint source can retain only its independent merge minimum or human ratification"
