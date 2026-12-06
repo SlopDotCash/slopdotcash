@@ -1,6 +1,6 @@
 //@ backend dafny
-// spec/settlement/money.md, "Each fee rate is named once"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/settlement/money.md, "Full-width ordinary and private fee calculations conserve every base unit"; spec/settlement/money.md, "Contract amounts stay inside the unsigned integer range of their network"
-import { ordinaryFeeDivisor } from "../../gen/settlement__money.ts";
+// spec/settlement/money.md, "Each fee rate is named once"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/settlement/money.md, "A security fee charged on top rounds up and leaves the whole award to the researcher"; spec/settlement/money.md, "Full-width ordinary and private fee calculations conserve every base unit"; spec/settlement/money.md, "Contract amounts stay inside the unsigned integer range of their network"
+import { basisPointsScale, ordinaryFeeDivisor, securityFeeOnTopBasisPoints } from "../../gen/settlement__money.ts";
 
 /** @throws {never} */
 //@ pure
@@ -40,6 +40,31 @@ export function bountyResearcherBase(gross: bigint): bigint {
   //@ requires gross > 0 && gross % 4 === 0
   //@ ensures \result > 0 && \result * 4 === 3 * gross
   return gross - gross / 4n;
+}
+
+/** @throws {never} */
+//@ pure
+export function securityFeeOnTopBase(award: bigint): bigint {
+  //@ ensures \result >= 0
+  //@ ensures award <= 0 ==> \result === 0
+  //@ ensures award > 0 ==> 1 <= \result && \result <= award
+  //@ ensures award > 0 ==> (\result - 1) * basisPointsScale < award * securityFeeOnTopBasisPoints && award * securityFeeOnTopBasisPoints <= \result * basisPointsScale
+  return award > 0n ? (award * BigInt(securityFeeOnTopBasisPoints) + BigInt(basisPointsScale) - 1n) / BigInt(basisPointsScale) : 0n;
+}
+
+/** @throws {never} */
+export function sponsoredReservedBase(award: bigint): bigint {
+  //@ requires award > 0
+  //@ ensures \result > award
+  //@ ensures \result - securityFeeOnTopBase(award) === award
+  return award + securityFeeOnTopBase(award);
+}
+
+/** @throws {never} */
+//@ pure
+export function onTopFeeAccepted(gross: bigint, fee: bigint): boolean {
+  //@ ensures \result <==> 0 < fee && fee < gross && fee === securityFeeOnTopBase(gross - fee)
+  return 0n < fee && fee < gross && fee === securityFeeOnTopBase(gross - fee);
 }
 
 /** @throws {never} */
