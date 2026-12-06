@@ -596,6 +596,38 @@ describe("Link a Tangled account to a member", () => {
   });
 });
 
+// spec/contributor/agentKey.md, "Story: Connect an agent with a personal read key"
+describe("Connect an agent with a personal read key", () => {
+  const access = named("region", "Agent access");
+  const keysOf = (githubId: number) => site.sql("SELECT revoked_at IS NULL AS in_use FROM agent_keys WHERE github_id = ? ORDER BY created_at, rowid", String(githubId));
+
+  // spec/contributor/agentKey.md, "An account holds at most one agent key in use, and creating one revokes the previous"
+  it("a member creates, rotates and revokes the key and sees whether one is in use after a reload", async () => {
+    await signIn(users.mae.login, "/account#agent-access");
+    await shown({ text: "No agent key is in use.", within: access }).toMatchObject({ visible: true });
+    await shown(named("button", "Revoke key", { within: access })).toMatchObject({ visible: true, disabled: true });
+
+    await site.click(named("button", "Create agent key", { within: access }));
+    await shown({ text: "Copy this key now. It is shown only once.", within: access }).toMatchObject({ visible: true });
+    await shown({ text: "It has not been used yet.", exact: false, within: access }).toMatchObject({ visible: true });
+    expect(await keysOf(users.mae.id)).toEqual([{ in_use: 1 }]);
+
+    await site.open("/account#agent-access");
+    await shown({ text: "Copy this key now. It is shown only once.", within: access }).toMatchObject({ count: 0 });
+    await shown({ text: "It has not been used yet.", exact: false, within: access }).toMatchObject({ visible: true });
+    await site.click(named("button", "Rotate agent key", { within: access }));
+    await shown({ text: "New agent key created. The previous key stopped working immediately.", within: access }).toMatchObject({ visible: true });
+    expect(await keysOf(users.mae.id)).toEqual([{ in_use: 0 }, { in_use: 1 }]);
+
+    await site.click(named("button", "Revoke key", { within: access }));
+    await shown({ text: "No agent key is in use.", within: access }).toMatchObject({ visible: true });
+    await shown(named("button", "Create agent key", { within: access })).toMatchObject({ visible: true });
+    await shown(named("button", "Revoke key", { within: access })).toMatchObject({ visible: true, disabled: true });
+    expect(await keysOf(users.mae.id)).toEqual([{ in_use: 0 }, { in_use: 0 }]);
+    await accessible();
+  });
+});
+
 // spec/frontend/referralSettings.md, "Story: Keep the referral claim surface absent while referrals are deferred"
 describe("Keep the referral claim surface absent", () => {
   // spec/frontend/referralSettings.md, "The claim surface renders only for an enabled program whose posting is activated"

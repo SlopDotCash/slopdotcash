@@ -26,10 +26,12 @@ DELETE; `apps/contributor/src/agentKey/routes.vibe`). The key is `slop_ag_`
 and 43 base64url characters, shown once in the creation answer; only its
 SHA-256 is stored (`agent_keys`, migration `0241_agent_keys.sql`). Creating a
 key revokes the one in use and leaves the new one in use; revoking leaves none.
-Creating needs an open account without a participation ban and is refused
-with 403 otherwise; revoking needs an open account with a key in use and is
-refused with 403 for a closed account and 404 when no key is in use. Both
-routes read the account's real standing and key before applying these guards.
+Creating needs an open account without a participation ban, and revoking an
+open account with a key in use. Both routes read the account's closed state,
+ban and key in use and apply these guards to them: a ban refuses creation
+with 403, no key in use refuses revocation with 404, and a closed account,
+whose session already answers as signed out (401), is refused again with 403
+by the guard.
 A revoked key never returns to use. The status answer gives only the creation
 and last-use times of the key in use, never the key; the Agent access section
 of Settings reads it to show whether a key is in use and when it was last

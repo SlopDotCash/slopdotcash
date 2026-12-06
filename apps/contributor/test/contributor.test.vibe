@@ -2597,7 +2597,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
         200,
         { period: lastMonth, status: "closed", total: 12, projects: otherPoints.closedMonth.projects, unverified: [] },
         [401, "private, no-store", 'Bearer realm="slop.cash", error="invalid_token"', -32001, accountHint],
-        403,
+        401,
         [401, "private, no-store", 'Bearer realm="slop.cash", error="invalid_token"', -32001, accountHint],
         403,
         200,
