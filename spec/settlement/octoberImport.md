@@ -34,6 +34,14 @@ A preview run computes the packet and its digest for the owner. The owner
 reviews exactly that digest. Only an apply run and the normal monthly
 workflow write proposals.
 
+The Eliza owner can request the first review through the protected October
+workflow. It reads the exact current registry, matching public and private
+Points checkpoint, absence of prior financial history or proposal, and each
+candidate's eligibility. It verifies current owner authority and main before
+delivering those inputs in an owner-encrypted attachment. The attachment is
+unsigned and requires separate review of the complete source evidence before
+the existing reviewed-packet preview or apply can run.
+
 ```quint
 import allocation as A from "./allocation"
 import money as M from "./money"

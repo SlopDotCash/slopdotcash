@@ -402,6 +402,9 @@ function resolveRegistry(
     } catch {
       return { ok: false, message: `Invalid ${preset.baseUrlEnv} URL "${rawBase}".` };
     }
+    if (parsedBase.username !== "" || parsedBase.password !== "") {
+      return { ok: false, message: `Refusing registry URL with embedded credentials in ${preset.baseUrlEnv}.` };
+    }
     if (parsedBase.protocol === "http:" && !LOOPBACK_HOSTS.has(parsedBase.hostname.toLowerCase())) {
       return { ok: false, message: `Refusing insecure HTTP URL in ${preset.baseUrlEnv}: "${rawBase}".` };
     }
@@ -427,6 +430,9 @@ function resolveRegistry(
       ok: false,
       message: `Unknown registry "${selected}". Use one of: ${Object.keys(REGISTRY_PRESETS).join(", ")}, or pass an HTTPS registry URL.`,
     };
+  }
+  if (parsed.username !== "" || parsed.password !== "") {
+    return { ok: false, message: "Refusing registry URL with embedded credentials. Pass the token via --token-env instead." };
   }
   if (parsed.protocol === "http:" && !LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())) {
     return { ok: false, message: `Refusing insecure HTTP registry URL "${selected}". Use HTTPS (HTTP is allowed only for loopback).` };
@@ -499,6 +505,8 @@ async function submitSkill(
   const payload = payloadFor(skill);
   const response = await fetch(registry.endpoint, {
     method: "POST",
+    redirect: "manual",
+    signal: AbortSignal.timeout(30_000),
     headers: {
       "content-type": "application/json; charset=utf-8",
       accept: "application/json",

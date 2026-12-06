@@ -382,6 +382,18 @@ describe("project CLI", () => {
       [["deploy", "--dry-run", "--url=", "--json"], "--url must not be empty."],
       [["deploy", "--verify", "--url=", "--json"], "--url must not be empty."],
       [["deploy", "--verify", "--url", "   ", "--json"], "--url must not be empty."],
+      [
+        ["deploy", "--verify", "--url", "http://user:pass@example.invalid", "--json"],
+        'Invalid --url "http://user:pass@example.invalid".',
+      ],
+      [
+        ["deploy", "--verify", "--url", "https://example.invalid/en", "--json"],
+        'Invalid --url "https://example.invalid/en".',
+      ],
+      [
+        ["deploy", "--verify", "--url", "https://example.invalid?x=1", "--json"],
+        'Invalid --url "https://example.invalid?x=1".',
+      ],
     ] as const) {
       const recorder = createRecorder();
       expect(
@@ -475,6 +487,26 @@ describe("project CLI", () => {
       expect(deployParsed.ok).toBe(true);
       expect(deployParsed.data.receipt.ok).toBe(true);
       expect(deployParsed.data.receipt.probes).toHaveLength(2);
+
+      const verifyDeployTrailingSlash = createRecorder();
+      expect(
+        await runCli({
+          argv: ["deploy", "--verify", "--url", `${baseUrl}/`, "--json"],
+          commands,
+          rootDir: templateRoot,
+          cwd: templateRoot,
+          io: verifyDeployTrailingSlash.io,
+        }),
+      ).toBe(0);
+      const deployNormalized = parseJson(verifyDeployTrailingSlash.out()) as {
+        readonly data: {
+          readonly url: string;
+          readonly receipt: { readonly baseUrl: string; readonly probes: readonly unknown[] };
+        };
+      };
+      expect(deployNormalized.data.url).toBe(baseUrl);
+      expect(deployNormalized.data.receipt.baseUrl).toBe(baseUrl);
+      expect(deployNormalized.data.receipt.probes).toHaveLength(2);
 
       const verifyLive = createRecorder();
       expect(

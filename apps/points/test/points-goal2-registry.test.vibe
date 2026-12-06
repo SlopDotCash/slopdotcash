@@ -2,7 +2,7 @@ import { assert, layer } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { sha256Hex, utf8, webCrypto } from "@repo/platform/crypto"
 import type { RepositoryRegistry } from "../src/client/snapshot/schema.vibe"
-import { registry } from "../src/programs/registry.vibe"
+import { checkedSnapshot, registry } from "../src/programs/registry.vibe"
 import { readRegistry } from "../src/snapshot/adaptPr.vibe"
 
 const syncedAt = "2026-11-22T00:00:00.000Z"
@@ -92,6 +92,11 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto), { excludeTestServices: true
     const snapshot = try written(files.join(workspace, "snapshot.json"), try snapshotText(projects))
     try registry([snapshot, output])
     assert.deepStrictEqual(try readRegistry(output), expected)
+    const widgetDigest = try sha256Hex(JSON.stringify(widgets))
+    const binding = { projectId: widgets.id, revision: 1, manifestSha256: widgetDigest }
+    assert.equal((try checkedSnapshot(snapshot, binding)).length, projects.length)
+    assert.equal((try Effect.flip(checkedSnapshot(snapshot, { ...binding, revision: 2 })))._tag, "RegistryRefused")
+    assert.equal((try Effect.flip(checkedSnapshot(snapshot, { ...binding, manifestSha256: "f".repeat(64) })))._tag, "RegistryRefused")
 
     const restrictedWidgets = { ...widgets, status: "paused", listingTier: "retired" }
     const withheld = try written(files.join(workspace, "withheld.json"), try snapshotText([archive, gadgets, restrictedWidgets]))

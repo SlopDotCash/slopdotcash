@@ -59,7 +59,7 @@ function boundTo(manifest: Manifest | undefined, definition: Manifest | undefine
   return manifest !== undefined && (JSON.stringify(manifest) === text || JSON.stringify(restricted(manifest)) === text)
 }
 
-export effect function checkedSnapshot(path: string) {
+export effect function checkedSnapshot(path: string, binding?: { readonly projectId: string; readonly revision: number; readonly manifestSha256: string }) {
   const bytes = boundedFile(path, maxRegistryBytes) catch effect () => {
     throw refused(`The registry snapshot is unreadable or larger than ${maxRegistryBytes} bytes`)
   }
@@ -93,6 +93,11 @@ export effect function checkedSnapshot(path: string) {
     if (!boundTo(manifest, raw.projects[index])) throw refused(`project ${project.id} does not match its newest revision`)
   }
   if (latest.size !== snapshot.projects.length) throw refused("project revisions name a project that is not listed")
+  if (binding !== undefined) {
+    const entry = latest.get(binding.projectId)
+    if (entry === undefined || entry.revision !== binding.revision || snapshot.revisions[entry.index]?.manifestSha256 !== binding.manifestSha256)
+      throw refused("The registry snapshot does not match the selected project revision and digest")
+  }
   return snapshot.projects
 }
 

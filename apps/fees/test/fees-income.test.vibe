@@ -20,7 +20,7 @@ import { area, pages } from "@repo/platform/worker"
 import { Socket } from "effect/socket"
 import { bundledPaid, feeOnly, separatePaid } from "../gen/fees__directBountyIncome.ts"
 import type { Transfer } from "../gen/settlement__directBounty.ts"
-import { BurnLedger, BurnLedgerPage, burnLedgerHistoryPath, burnLedgerPath, feeConversionsPath, reportApi } from "../src/client/report.vibe"
+import { BurnLedger, burnLedgerHistoryPath, burnLedgerPath, feeConversionsPath, reportApi } from "../src/client/report.vibe"
 import { type DirectAward, bookedDirectFees, receivedDirectFees, recognized } from "../src/directIncome/store.vibe"
 import { evmReceiptTime } from "../src/directIncome/times.vibe"
 import { FeeOperationsUnavailable, inspectFeeOperations } from "../src/programs/feeOperations.vibe"
@@ -611,7 +611,7 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
     try database.batch([sql`UPDATE fee_conversions SET state = 'finalized', amount_out = '7', finalized_at = ${lateAt}, updated_at = ${lateAt} WHERE id = ${late.id}`])
 
     const pagePath = `${burnLedgerHistoryPath}?cursor=${encodeURIComponent(cursor)}`
-    const secondPage = try Schema.decodeUnknownEffect(BurnLedgerPage)((try ask(pagePath)).body)
+    const secondPage = try Schema.decodeUnknownEffect(BurnLedger)((try ask(pagePath)).body)
     const refreshed = try Schema.decodeUnknownEffect(BurnLedger)((try ask(burnLedgerPath, { rpcUrl: base.url })).body)
     const invalid = try ask(`${burnLedgerHistoryPath}?cursor=bad`)
     const observed = (try promise(() => robinhood.rpc("eth_getBlockByNumber", ["finalized", false]))) as { readonly number: string; readonly hash: string; readonly timestamp: string }
@@ -620,21 +620,29 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
       first: firstPage.lines.length,
       last: secondPage.next,
       total: firstPage.burned,
+      historyTotal: secondPage.burned,
+      historyBought: secondPage.bought,
+      historyLegs: secondPage.legs,
       arrived: firstPage.lines.find((line) => line.id === bridge.id),
       ordered: [...firstPage.lines, ...secondPage.lines].map((row) => row.id),
       balance: firstPage.balance,
       unavailable: refreshed.balance,
       refreshed: refreshed.lines[0]?.id,
+      refreshedTotal: refreshed.burned,
       invalid: invalid.status,
     }, {
       first: 100,
       last: null,
       total: "504",
+      historyTotal: "504",
+      historyBought: firstPage.bought,
+      historyLegs: firstPage.legs,
       arrived: { ...sent(bridge, orderId), amountOut: "450000000", outcome: "arrived" },
       ordered: [burn.id, buyback.id, bridge.id, ...[...older].reverse().map((row) => row.id)],
       balance: { amount: amount.toString(), block: Number(observed.number).toString(), blockHash: observed.hash, blockTime: observedTime },
       unavailable: null,
       refreshed: late.id,
+      refreshedTotal: "511",
       invalid: 400,
     })
   })

@@ -32,6 +32,7 @@ export interface Transaction {
   readonly to?: Address;
   readonly data?: Hex;
   readonly value?: bigint;
+  readonly gas?: bigint;
 }
 
 export interface Receipt {
@@ -216,8 +217,8 @@ export async function anvil(options: AnvilOptions): Promise<Anvil> {
       setNextBaseFee: async (wei) => {
         await call("anvil_setNextBlockBaseFeePerGas", [hex(wei)]);
       },
-      transact: async ({ from, to, data, value }) => {
-        const hash = await call("eth_sendTransaction", [{ from, ...(to === undefined ? {} : { to }), ...(data === undefined ? {} : { data }), ...(value === undefined ? {} : { value: hex(value) }) }]);
+      transact: async ({ from, to, data, value, gas }) => {
+        const hash = await call("eth_sendTransaction", [{ from, ...(to === undefined ? {} : { to }), ...(data === undefined ? {} : { data }), ...(value === undefined ? {} : { value: hex(value) }), ...(gas === undefined ? {} : { gas: hex(gas) }) }]);
         if (typeof hash !== "string" || !isHex(hash)) throw new Error("eth_sendTransaction answered no hash");
         return receipt(hash);
       },
