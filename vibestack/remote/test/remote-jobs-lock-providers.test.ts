@@ -386,4 +386,3 @@ esac`);
     expect(normalizeOrigin("ssh://git@github.com/a/b")).toEqual({ key: "github.com/a/b", https: "https://github.com/a/b" });
   });
 });
-
