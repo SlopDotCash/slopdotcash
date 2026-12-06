@@ -1391,7 +1391,8 @@ import { seededGithub, slopbotFake } from fakes
   it.live('A qualifying trace doubles its author\'s own merged share once per work unit from December 2026 (spec/points/journal.md, "A qualifying trace doubles its author\'s own share of a credited unit once, from December 2026"; spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"; spec/points/window.md, "A hosted feed outage is read again on the configured delays; any other failure stops at once")', () => effect {
     const row = (runId: string, extra: Partial<Qualification> = {}): Qualification => ({
       runId, githubUserId: "101", projectId: "slop", repository, pullRequestNodeId: "PR_801", traceSha256: "a".repeat(64),
-      finalizedAt: "2026-12-02T09:00:00.000Z", termsVersion: "private-trace-v4", doubling: "eligible", ...extra,
+      finalizedAt: "2026-12-02T09:00:00.000Z", termsVersion: "private-trace-v4", doubling: "eligible",
+      endCommit: null, sessionStartedAt: null, sessionEndedAt: null, runCreatedAt: "2026-12-02T08:00:00.000Z", ...extra,
     })
     const cursor = "2026-12-02T09:00:00.000Z|run_a"
     const net = scripted()
@@ -1406,7 +1407,7 @@ import { seededGithub, slopbotFake } from fakes
       projects: [{ id: "slop", skillSourcePath: "SKILL.md" }],
     })
     const ada = { ...actor("ada"), id: "MDQ6VXNlcjEwMQ==" }
-    const merge = { id: "PR_801", mergedAt: "2026-12-02T10:00:00Z", author: ada, repository, project: "slop" }
+    const merge = { id: "PR_801", mergedAt: "2026-12-02T10:00:00Z", author: ada, repository, project: "slop", headSha: "d".repeat(40) }
     const bound = (rows: ReadonlyArray<Qualification>, pull = merge) => traceBinding(pull, new Map([["PR_801", rows]]), registry)?.runId ?? null
     const traced = { runId: "run_alias", finalizedAt: "2026-12-02T09:00:00.000Z" }
     const solo = pull(801, "2026-12-02T10:00:00Z", alice, [commit("t1", alice, 10, 0)], { traceQualification: traced })
@@ -1443,6 +1444,10 @@ import { seededGithub, slopbotFake } from fakes
           otherProject: bound([row("run_x", { projectId: "other" })]),
           noTrace: bound([]),
           unknownAuthorId: bound([row("run_x")], { ...merge, author: actor("ivy") }),
+          boundToHead: bound([row("run_bound", { endCommit: "d".repeat(40), sessionStartedAt: "2026-12-02T08:30:00.000Z", sessionEndedAt: "2026-12-02T09:30:00.000Z" })]),
+          wrongEndCommit: bound([row("run_x", { endCommit: "e".repeat(40), sessionStartedAt: "2026-12-02T08:30:00.000Z", sessionEndedAt: "2026-12-02T09:30:00.000Z" })]),
+          sessionBeforeRun: bound([row("run_x", { endCommit: "d".repeat(40), sessionStartedAt: "2026-12-02T07:59:00.000Z", sessionEndedAt: "2026-12-02T09:30:00.000Z" })]),
+          sessionAfterMerge: bound([row("run_x", { endCommit: "d".repeat(40), sessionStartedAt: "2026-12-02T08:30:00.000Z", sessionEndedAt: "2026-12-02T10:00:01.000Z" })]),
         },
         doubled: scoring.ledger.filter((event) => event.category === "trace-doubling").map((event) => [event.id, event.actor.login, event.scoreThirds, event.workUnitId, event.traceRunId]).sort(),
         standings: scoring.leaders.map((leader) => [leader.actor.login, leader.scoreThirds, leader.pointThirds.mergedPullRequests, leader.acceptedOutcomes.mergedPullRequests]).sort(),
@@ -1460,6 +1465,10 @@ import { seededGithub, slopbotFake } from fakes
           otherProject: null,
           noTrace: null,
           unknownAuthorId: null,
+          boundToHead: "run_bound",
+          wrongEndCommit: null,
+          sessionBeforeRun: null,
+          sessionAfterMerge: null,
         },
         doubled: [
           ["PR_801:merged:trace", "alice", 1, "wu_slopdotcash_slop_pr_801", "run_alias"],

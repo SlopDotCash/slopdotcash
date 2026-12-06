@@ -121,6 +121,7 @@ export interface TracedPull {
   readonly author: Actor | null
   readonly repository: string
   readonly project: string
+  readonly headSha: string
 }
 
 const doublingFeedMissing = "Merged work from December 2026 needs the complete trace qualification feed"
@@ -179,6 +180,14 @@ export function evaluationOf(pull: EvaluationSource, evidence: ReadonlyMap<strin
   return matches.some((row) => evaluationTiming(millisOf(row.markRecordedAt), millisOf(row.openedRecordedAt), created, ended))
 }
 
+function traceBound(row: Qualification, pull: TracedPull, merged: number): boolean {
+  if (row.endCommit === null) return true
+  if (row.endCommit.toLowerCase() !== pull.headSha.toLowerCase()) return false
+  const started = row.sessionStartedAt === null ? Number.NaN : millisOf(row.sessionStartedAt)
+  const ended = row.sessionEndedAt === null ? Number.NaN : millisOf(row.sessionEndedAt)
+  return Number.isSafeInteger(started) && Number.isSafeInteger(ended) && started >= millisOf(row.runCreatedAt) && ended <= merged
+}
+
 export function traceBinding(pull: TracedPull, byPull: ReadonlyMap<string, ReadonlyArray<Qualification>>, registry: Registry): TraceBinding | undefined {
   const merged = millisOf(pull.mergedAt)
   const author = pull.author
@@ -187,7 +196,7 @@ export function traceBinding(pull: TracedPull, byPull: ReadonlyMap<string, Reado
   if (authorId === 0n) return undefined
   const [found] = (byPull.get(pull.id) ?? [])
     .filter((row) => row.githubUserId === String(authorId) && row.projectId === pull.project && findRepository(registry, row.repository)?.id === pull.repository &&
-      row.termsVersion === "private-trace-v4" && row.doubling === "eligible" && millisOf(row.finalizedAt) <= merged)
+      row.termsVersion === "private-trace-v4" && row.doubling === "eligible" && millisOf(row.finalizedAt) <= merged && traceBound(row, pull, merged))
     .sort((left, right) => millisOf(left.finalizedAt) - millisOf(right.finalizedAt) || (left.runId < right.runId ? -1 : left.runId > right.runId ? 1 : 0))
   return found === undefined ? undefined : { runId: found.runId, finalizedAt: found.finalizedAt }
 }
@@ -535,7 +544,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
       const body = pullRequestBodySource(outcome)
       bodies.set(outcome.id, body)
       pullSources.set(outcome.id, bySource)
-      const binding = traceBinding({ id: outcome.id, mergedAt: outcome.mergedAt, author: outcome.author, repository: repository.target.id, project: repository.target.projectId }, qualified, registry)
+      const binding = traceBinding({ id: outcome.id, mergedAt: outcome.mergedAt, author: outcome.author, repository: repository.target.id, project: repository.target.projectId, headSha: outcome.headRefOid }, qualified, registry)
       merged.push({
         id: outcome.id,
         number: outcome.number,
@@ -586,7 +595,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
     const evaluatedRun = endedAt !== null && evaluationOf({ id: record.id, author: record.author, project, createdAt: record.createdAt, endedAt }, evaluationRuns)
     const common = { id: record.id, number: record.number, repository, project, url: record.url, title: record.title, author: record.author, headRefOid: record.headRefOid, commits: evidenceCommits(jointCommits.get(record.id), valueActors), reviews: reviewsOf(record.reviews, untraced), assessment: null, reviewValues: [], externalPrize: prizes.has(project), ...(evaluatedRun ? { evaluationRun: true } : {}) }
     if (record.mergedAt !== null) {
-      const binding = traceBinding({ id: record.id, mergedAt: record.mergedAt, author: record.author, repository, project }, qualified, registry)
+      const binding = traceBinding({ id: record.id, mergedAt: record.mergedAt, author: record.author, repository, project, headSha: record.headRefOid }, qualified, registry)
       contexts.push({ ...common, mergedAt: record.mergedAt, ratification: ratifications.get(record.id) ?? null, traceUpload: false, ...(binding === undefined ? {} : { traceQualification: binding }), automatedReviews: [] })
     }
     else if (pull.closed_at !== null) contexts.push({ ...common, closedAt: pull.closed_at })

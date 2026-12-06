@@ -49,7 +49,12 @@ the exact source they describe. Their verification is an adapter obligation:
   a trace in the [trace qualification feed](../contributor/traceServer.md)
   for the exact merged pull request, its author's immutable GitHub user ID,
   the project and repository, `private-trace-v4`, an eligible status and a
-  finalization at or before the merge, and publishes that qualification
+  finalization at or before the merge; where the qualification records the
+  session's end commit and start and end times, the end commit equals the
+  merged pull request's head commit and the session starts no earlier than
+  the run's creation and ends no later than the merge, while a qualification
+  recorded before those fields were kept binds under the earlier conditions
+  alone. It publishes that qualification
   with the leaderboard snapshot that the snapshot validator checks. A run
   backs at most one doubling. A joint unit is doubled only through a member
   merged inside the snapshot window, which the snapshot publishes as a
