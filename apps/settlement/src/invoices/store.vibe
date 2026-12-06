@@ -5,7 +5,6 @@ import { D1, first, rows, sql } from "@repo/platform/d1"
 import {
   type DepositLink,
   type Event,
-  type InvoiceLedger,
   type InvoiceStatus,
   Schemas,
   apply,
@@ -403,5 +402,3 @@ export effect function operatorInvoiceList(nowIso: string) {
 export effect function decodedUsdInvoiceEvent(raw: unknown) {
   return try decodeEvent(raw) satisfies Event
 }
-
-export type { InvoiceLedger }
