@@ -30,11 +30,32 @@ contract PrizeVault {
         bool cancelled;
     }
 
+    /// @notice One recipient's attested share of a split pot.
+    struct PrizeAward {
+        uint64 actorId;
+        uint128 gross;
+        bytes32 sourceDigest;
+    }
+
+    struct SplitState {
+        bytes32 root;
+        uint128 total;
+        uint32 count;
+        uint32 round;
+        uint64 proposedAt;
+        bool objected;
+        bool committed;
+    }
+
     uint8 public constant MAX_CANCELS_BETWEEN_PAYMENTS = 3;
+    uint32 public constant MAX_SPLIT_ENTRIES = 200;
+    uint64 public constant SPLIT_REVIEW = 72 hours;
 
     bytes32 private constant BINDING_TYPEHASH = keccak256(
         "DestinationBinding(uint64 actorId,address destination,uint64 expectedVersion,bytes32 claimDigest,uint64 expiresAt)"
     );
+    bytes32 private constant SPLIT_TYPEHASH =
+        keccak256("PrizeSplit(bytes32 root,uint128 total,uint32 count,uint32 round)");
     bytes32 private constant MAX_S = 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0;
     bytes32 private constant DOMAIN_TYPEHASH =
         keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
@@ -64,6 +85,9 @@ contract PrizeVault {
         uint64 indexed actorId, address indexed destination, uint64 version, bytes32 claimDigest, uint64 activatesAt
     );
     event BindingCancelled(uint64 indexed actorId, uint64 version);
+    event SplitProposed(uint32 round, bytes32 root, uint128 total, uint32 count);
+    event SplitObjectionRecorded(uint32 round);
+    event SplitCommitted(uint32 round, bytes32 root, uint128 total);
     event FeesClaimed(address indexed feeRecipient, uint128 amount);
     event Paid(
         bytes32 indexed id,
@@ -100,6 +124,8 @@ contract PrizeVault {
     mapping(uint64 => uint64) public paidVersion;
     mapping(uint64 => uint64) public lastCommittedAt;
     mapping(uint64 => uint8) public cancelCount;
+    SplitState private _split;
+    bool public objectionUsed;
     bool private entered;
 
     modifier nonReentrant() {
@@ -291,6 +317,97 @@ contract PrizeVault {
         accruedFees += award.fee;
         sendExact(destination, net);
         emit Paid(id, award.actorId, destination, version, award.gross, net, award.fee);
+    }
+
+    /// @notice Merkle root of an award list. A leaf is keccak256(0x00, actorId, gross, sourceDigest) and a node is
+    /// keccak256(0x01, left, right), packed; an odd last node moves up unchanged.
+    function awardRoot(PrizeAward[] calldata entries) public pure returns (bytes32) {
+        uint256 count = entries.length;
+        if (count == 0) revert InvalidInput();
+        bytes32[] memory level = new bytes32[](count);
+        for (uint256 i; i < count; ++i) {
+            level[i] =
+                keccak256(abi.encodePacked(uint8(0), entries[i].actorId, entries[i].gross, entries[i].sourceDigest));
+        }
+        while (count > 1) {
+            uint256 next = (count + 1) / 2;
+            for (uint256 i; i < next; ++i) {
+                uint256 left = 2 * i;
+                level[i] = left + 1 < count
+                    ? keccak256(abi.encodePacked(uint8(1), level[left], level[left + 1]))
+                    : level[left];
+            }
+            count = next;
+        }
+        return level[0];
+    }
+
+    /// @notice The digest the identity authority signs to attest a split for a round.
+    function splitDigest(bytes32 root, uint128 total, uint32 count, uint32 round) public view returns (bytes32) {
+        return keccak256(
+            abi.encodePacked(
+                "\x19\x01", domainSeparator(), keccak256(abi.encode(SPLIT_TYPEHASH, root, total, count, round))
+            )
+        );
+    }
+
+    /// @notice The current split proposal.
+    function split()
+        external
+        view
+        returns (bytes32 root, uint128 total, uint32 count, uint32 round, uint64 proposedAt, bool objected, bool committed)
+    {
+        SplitState storage s = _split;
+        return (s.root, s.total, s.count, s.round, s.proposedAt, s.objected, s.committed);
+    }
+
+    /// @notice Anyone may submit the identity authority's attested split once the window has ended. A new
+    /// proposal is accepted only when none exists or the previous one was objected.
+    function proposeSplit(bytes32 root, uint128 total, uint32 count, bytes calldata attestation) external {
+        if (rule != AwardRule.Split) revert InvalidInput();
+        if (block.timestamp < windowEnd) revert TooEarly();
+        if (root == bytes32(0) || total == 0 || count == 0 || count > MAX_SPLIT_ENTRIES) revert InvalidInput();
+        SplitState storage s = _split;
+        if (s.round != 0) {
+            if (s.committed) revert InvalidInput();
+            if (!s.objected) revert SplitPending();
+        }
+        if (total > freeBalance) revert InsufficientFreeBalance();
+        uint32 round = s.round + 1;
+        if (!signedBy(splitDigest(root, total, count, round), factory.identityAuthority(), attestation)) {
+            revert InvalidAttestation();
+        }
+        _split = SplitState(root, total, count, round, uint64(block.timestamp), false, false);
+        emit SplitProposed(round, root, total, count);
+    }
+
+    /// @notice The owner may object to one proposal during its review period, once per vault.
+    function objectSplit() external {
+        if (msg.sender != owner) revert Unauthorized();
+        SplitState storage s = _split;
+        if (s.round == 0 || s.objected || s.committed) revert InvalidInput();
+        if (objectionUsed) revert ObjectionUsed();
+        if (block.timestamp >= uint256(s.proposedAt) + SPLIT_REVIEW) revert WindowClosed();
+        objectionUsed = true;
+        s.objected = true;
+        emit SplitObjectionRecorded(s.round);
+    }
+
+    /// @notice Anyone may commit the proposed split once its review period has passed without an objection.
+    function commitSplit(PrizeAward[] calldata entries) external {
+        SplitState storage s = _split;
+        if (s.round == 0 || s.committed) revert InvalidInput();
+        if (s.objected) revert SplitObjected();
+        if (block.timestamp < uint256(s.proposedAt) + SPLIT_REVIEW) revert SplitPending();
+        if (entries.length != s.count || awardRoot(entries) != s.root) revert InvalidInput();
+        s.committed = true;
+        uint256 sum;
+        for (uint256 i; i < entries.length; ++i) {
+            sum += entries[i].gross;
+            _commit(entries[i].sourceDigest, entries[i].actorId, entries[i].gross);
+        }
+        if (sum != s.total) revert InvalidInput();
+        emit SplitCommitted(s.round, s.root, s.total);
     }
 
     /// @notice Anyone can move accrued fees to the fee recipient. Only this call depends on that address.
