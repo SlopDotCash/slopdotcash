@@ -37994,7 +37994,7 @@
     },
     {
       "path": "spec/slopbot/spendAlerts.md",
-      "sha256": "cb34247e7940a548b78756b6bb0bdc37da8b7658c83832a55ded05ebcfe39745",
+      "sha256": "2637a12eb2d4d4b48449af2690ac16fe1ff9d10893b30876e7226cebe4c5d20d",
       "module": "slopbot__spendAlerts",
       "stories": [
         {
@@ -38082,7 +38082,7 @@
         },
         {
           "heading": "Story: Email each crossed monthly milestone once / Surplus's own balance notification is the low-balance alert",
-          "line": 175,
+          "line": 180,
           "definitions": [
             "sampleCall",
             "cValues",
@@ -39038,7 +39038,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "6e263b4a6741fd768d576109d4b8c557cb9c90272c6880a8cb871d9ed82389aa",
+      "sha256": "518c22dadf7fe06fe7ce49f738a0f335b59939d0f1372cde09de7caf73e74a0d",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -39047,15 +39047,15 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence",
-          "line": 209
+          "line": 260
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 441
+          "line": 492
         },
         {
           "heading": "Story: Show the operator what holds the queue",
-          "line": 642
+          "line": 693
         }
       ],
       "rules": [
@@ -39125,8 +39125,25 @@
           ]
         },
         {
+          "heading": "Story: Claim each due request alone for its pull request / A run claims for an installation only within its remaining GitHub allowance",
+          "line": 209,
+          "definitions": [
+            "allowanceReserve",
+            "claimCost",
+            "installationShare",
+            "pauseFloorSeconds",
+            "pauseCeilSeconds",
+            "claimsWithin",
+            "claimsAllowed",
+            "pauseUntil",
+            "lawReserveIsNeverClaimed",
+            "lawClaimsFitTheAllowance",
+            "lawPauseIsBounded"
+          ]
+        },
+        {
           "heading": "Story: Decide one fixed outcome from current evidence / The outcome follows the consumer's checks in order",
-          "line": 211,
+          "line": 262,
           "definitions": [
             "PullRead",
             "Admission",
@@ -39146,7 +39163,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / Blocked and transient outcomes back off per pull request, final ones stop",
-          "line": 300,
+          "line": 351,
           "definitions": [
             "weekSeconds",
             "daySeconds",
@@ -39168,7 +39185,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A retry or incomplete source keeps one fixed reason code",
-          "line": 370,
+          "line": 421,
           "definitions": [
             "reasonOf",
             "lawReasonOnlyWhileRetryingOrIncomplete",
@@ -39177,7 +39194,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A parked request resumes when its repository is active again, checked in rotation",
-          "line": 403,
+          "line": 454,
           "definitions": [
             "targetOf",
             "parked",
@@ -39194,7 +39211,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 443,
+          "line": 494,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -39228,7 +39245,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 524,
+          "line": 575,
           "definitions": [
             "keyA",
             "keyValues",
@@ -39263,7 +39280,7 @@
         },
         {
           "heading": "Story: Show the operator what holds the queue / The queue counts open only for the operator secret and name no pull request",
-          "line": 648,
+          "line": 699,
           "definitions": [
             "QueueAnswer",
             "valueQueueSchema",
@@ -39298,15 +39315,15 @@
         },
         {
           "target": "./historicalImport.md",
-          "line": 227
+          "line": 278
         },
         {
           "target": "./valueInference.md",
-          "line": 232
+          "line": 283
         },
         {
           "target": "./valueInference.md",
-          "line": 242
+          "line": 293
         }
       ]
     },

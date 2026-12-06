@@ -480,5 +480,6 @@ export effect function publicCuts(projectId: string, periodText: string) {
     if (row === undefined) throw refused(cutRows.paymentsUnavailable)
     cuts.push({ githubUserId: row.github_user_id, login: logins.get(row.github_user_id) ?? "", proposedGrossBase: row.proposed_gross_base, grossBase: row.gross_base, reason: row.reason, cutAt: row.created_at })
   }
-  return { projectId, period: formatPeriod(period), cuts }
+  const cutoffAt = automaticCutoffOf(state)
+  return { projectId, period: formatPeriod(period), cutoffAt: cutoffAt === undefined ? null : try isoAt(cutoffAt * 1000), cuts }
 }

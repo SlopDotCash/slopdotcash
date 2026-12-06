@@ -140,9 +140,14 @@ its call is at least 120 seconds old, so the rest of its route is recorded
 first, and a run takes the lowest such call ID first. At the claim it is
 suppressed, with its reason recorded and no email, when its failure is not
 a spending denial and a later call (higher ID) of the same job succeeded
-(`ServedByFallback`), or when an email for a call with the same requested
-model and the same failure text was accepted in the last 21,600 seconds
-(`RepeatWithin6h`). A suppressed notice is never sent later. One scheduled
+(`ServedByFallback`), or when an email was sent in the last 21,600 seconds
+for a call to the same provider with the same failure kind (a spending
+denial, or any other failure), whether the mail service confirmed that send
+or its answer was ambiguous (`RepeatWithin6h`). Operator decision of
+5 December 2026: one email per provider and failure kind every six hours is
+enough to show an outage; the model and the exact failure text no longer
+start a new email, and an ambiguous send counts as sent because it is never
+resent. A suppressed notice is never sent later. One scheduled
 run claims at most 200 suppressed notices and sends at most one email; the
 shell's loop keeps those bounds. Every notice names the new failed call row
 it was queued for: a trigger on the insert of a failed `slopbot_costs` row
@@ -158,8 +163,8 @@ pure def suppressionOf(s: Spend, call: int, now: int): Suppression =
   val c = costOf(s, call)
   if (c.failure != BudgetExhausted and s.costs.some(o => o.job == c.job and o.id > c.id and o.failure == NotFailed))
     ServedByFallback
-  else if (s.failures.some(m => m.receipt == Accepted and m.recordedAt >= now - repeatSeconds
-    and costOf(s, m.call).model == c.model and costOf(s, m.call).cause == c.cause)) RepeatWithin6h
+  else if (s.failures.some(m => m.receipt != NoReceipt and m.recordedAt >= now - repeatSeconds
+    and costOf(s, m.call).provider == c.provider and costOf(s, m.call).failure == c.failure)) RepeatWithin6h
   else NoSuppression
 pure def alwaysSuppressedNeverSent(s: Spend): bool =
   s.failures.every(n => n.suppressed != NoSuppression implies (n.receipt == NoReceipt and n.claimed))
