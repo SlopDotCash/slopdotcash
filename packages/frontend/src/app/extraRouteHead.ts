@@ -1,4 +1,4 @@
-// spec/app/index.md, "Story: Open a page by its address"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
+// spec/app/index.md, "Story: Open a page by its address"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/frontend/recordPages.md, "Story: See what members earned each month"
 import { SITE_ORIGIN } from "../platform/site.ts";
 
 export const termsPageNames = ["referrals", "buyback", "october-allocation", "sponsored-pools", "privacy", "secure-your-repo"] as const;
@@ -9,6 +9,7 @@ export type ExtraRoute =
   | { readonly kind: "Deposit" }
   | { readonly kind: "Record" }
   | { readonly kind: "Receipts" }
+  | { readonly kind: "EarningsBoard" }
   | { readonly kind: "Terms"; readonly name: TermsPageName };
 
 export interface ExtraHead {
@@ -34,6 +35,8 @@ export function extraRouteOf(pathname: string): ExtraRoute | undefined {
       return { kind: "Record" };
     case "/receipts":
       return { kind: "Receipts" };
+    case "/earnings-board":
+      return { kind: "EarningsBoard" };
     case "/referrals":
       return { kind: "Terms", name: "referrals" };
     case "/buyback":
@@ -59,6 +62,8 @@ export function extraRouteHead(route: ExtraRoute): ExtraHead {
       return { title: "Public record · Slop", canonical: `${SITE_ORIGIN}/record` };
     case "Receipts":
       return { title: "Receipts · Slop", canonical: `${SITE_ORIGIN}/receipts` };
+    case "EarningsBoard":
+      return { title: "Earnings board · Slop", canonical: `${SITE_ORIGIN}/earnings-board` };
     case "Terms":
       return { title: `${termsTitles[route.name]} · Slop`, canonical: `${SITE_ORIGIN}/${route.name}` };
     default: {

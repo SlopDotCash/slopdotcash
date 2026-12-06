@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "32e5b9b5930db81fc73de2b88e99812adc1ca4e6c440cedc15c4fad6e74516c3",
+      "sha256": "7397b5112fb8c537d9ebf1e31bd0cb9a91220b1bccd65f4668aa5f65f8a2d2ff",
       "module": "app",
       "stories": [
         {
@@ -63,7 +63,7 @@
           ]
         },
         {
-          "heading": "Story: Open a page by its address / The record, receipts, deposit and terms addresses are unknown to the shell",
+          "heading": "Story: Open a page by its address / The record, receipts, earnings board, deposit and terms addresses are unknown to the shell",
           "line": 172,
           "definitions": [
             "frontendAddresses",
@@ -3944,7 +3944,7 @@
     },
     {
       "path": "spec/backend/wallets.md",
-      "sha256": "6a3747c2dbcfb41a2b06c3954bec486e26cc019172d88fdf5ce08ead9ee86264",
+      "sha256": "68891489f1e621ae954bba10da47f33d251ac83c649d152de0f6970b7546d553",
       "module": "backend__wallets",
       "stories": [
         {
@@ -3953,7 +3953,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority",
-          "line": 294
+          "line": 314
         }
       ],
       "rules": [
@@ -3994,8 +3994,18 @@
           ]
         },
         {
-          "heading": "Story: Replace a payout wallet without losing the current destination / The trace API's bearer claim registers through the same partition line, and current-claim reads change nothing",
+          "heading": "Story: Replace a payout wallet without losing the current destination / A payout claim can only register an address already consistent with its family's confirmed wallets",
           "line": 90,
+          "definitions": [
+            "claimRegistrationAllows",
+            "lawClaimRegistrationKeepsConfirmed",
+            "confirmedFamilyValues",
+            "confirmedValues"
+          ]
+        },
+        {
+          "heading": "Story: Replace a payout wallet without losing the current destination / The trace API's bearer claim registers through the same partition line, and current-claim reads change nothing",
+          "line": 110,
           "definitions": [
             "canRegisterByBearer",
             "registerByBearer",
@@ -4008,7 +4018,7 @@
         },
         {
           "heading": "Story: Replace a payout wallet without losing the current destination / The server issues an expiring challenge for the exact current registry claim",
-          "line": 130,
+          "line": 150,
           "definitions": [
             "challengeLifetime",
             "challengeFor",
@@ -4024,7 +4034,7 @@
         },
         {
           "heading": "Story: Replace a payout wallet without losing the current destination / A single consumption wins and authorization rechecks the current claim",
-          "line": 171,
+          "line": 191,
           "definitions": [
             "canConsume",
             "consume",
@@ -4041,7 +4051,7 @@
         },
         {
           "heading": "Story: Replace a payout wallet without losing the current destination / Claim and proof history remains bound to one partition",
-          "line": 224,
+          "line": 244,
           "definitions": [
             "alwaysPartitionValid",
             "alwaysPredecessors",
@@ -4061,7 +4071,7 @@
         },
         {
           "heading": "Story: Replace a payout wallet without losing the current destination / Simulation covers matching messages, stale claims, exact expiry and replay",
-          "line": 263,
+          "line": 283,
           "definitions": [
             "byValues",
             "timestampValues",
@@ -4081,7 +4091,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority / An operator claim is digest-idempotent, keeps the claim line and authorizes nothing",
-          "line": 300,
+          "line": 320,
           "definitions": [
             "OperatorClaim",
             "OperatorOutcome",
@@ -4100,7 +4110,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority / The legacy possession verifier issues single-use challenges and keeps one attestation per claim",
-          "line": 366,
+          "line": 386,
           "definitions": [
             "possessionLifetime",
             "attestationFor",
@@ -4124,7 +4134,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority / The effective claim and held deliveries follow the authorized claim",
-          "line": 442,
+          "line": 462,
           "definitions": [
             "AttemptEvidence",
             "effectiveClaim",
@@ -4154,11 +4164,11 @@
         },
         {
           "target": "../settlement/recovery.md",
-          "line": 230
+          "line": 250
         },
         {
           "target": "../settlement/payment.md",
-          "line": 450
+          "line": 470
         }
       ]
     },
@@ -8609,7 +8619,7 @@
     },
     {
       "path": "spec/fees/buyback.md",
-      "sha256": "c3fdfdbfb42d738e6120272f10398f94961163ca648613c06b20b5a56491b89d",
+      "sha256": "4b06fa8114bd4592c1b96e810c8662c96b0c2e72b7354c7026000839eb30f249",
       "module": "fees__buyback",
       "stories": [
         {
@@ -8618,11 +8628,11 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time",
-          "line": 170
+          "line": 175
         },
         {
           "heading": "Story: Continue without counting income, shares or orders twice",
-          "line": 318
+          "line": 325
         }
       ],
       "rules": [
@@ -8683,6 +8693,7 @@
             "minimumBridge",
             "maximumBridgeCostBps",
             "maximumSafeValue",
+            "withinBridgeCost",
             "nativeFeeCeiling",
             "bridgeDecision",
             "decisionOf",
@@ -8697,7 +8708,7 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time / An EVM order first approves exactly its amount to the pinned bridge",
-          "line": 172,
+          "line": 177,
           "definitions": [
             "BridgeOrder",
             "unreleased",
@@ -8717,7 +8728,7 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time / A deposit is in transit only from its finalized order receipt; a failed order releases its share",
-          "line": 238,
+          "line": 244,
           "definitions": [
             "BridgeReceipt",
             "canLoseSend",
@@ -8731,7 +8742,7 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time / An unfilled order stays in transit until fulfillment or refund is proven",
-          "line": 263,
+          "line": 269,
           "definitions": [
             "ArrivalEvidence",
             "RefundEvidence",
@@ -8758,7 +8769,7 @@
         },
         {
           "heading": "Story: Continue without counting income, shares or orders twice / Cumulative accounting stays within its shares and every journal entry is past and positive",
-          "line": 320,
+          "line": 327,
           "definitions": [
             "openSend",
             "alwaysShareBounded",
@@ -8827,7 +8838,7 @@
         },
         {
           "target": "./conversion.md",
-          "line": 129
+          "line": 132
         }
       ]
     },
@@ -8904,7 +8915,7 @@
     },
     {
       "path": "spec/fees/buybackPool.md",
-      "sha256": "b096c6b0ebb0110b418e08874605dcd6df383d3ad164d9a26536e20072c9520e",
+      "sha256": "0eb1cddf533df3c216f8c15b201ec9283246fbe823fbe8d33bafa344c3e1eaae",
       "module": "fees__buybackPool",
       "stories": [
         {
@@ -8917,11 +8928,11 @@
         },
         {
           "heading": "Story: Burn a quarter of everything acquired, once",
-          "line": 258
+          "line": 277
         },
         {
           "heading": "Story: Keep the pool's totals within their shares",
-          "line": 319
+          "line": 338
         }
       ],
       "rules": [
@@ -9004,8 +9015,16 @@
           ]
         },
         {
-          "heading": "Story: Buy SLOP only within one set of caps and only from receipts / A purchase never spends more than the Robinhood fee wallet's finalized USDG balance",
+          "heading": "Story: Buy SLOP only within one set of caps and only from receipts / An order at the bridge minimum clears the purchase minimum after the largest allowed bridge cost",
           "line": 218,
+          "definitions": [
+            "lawMinimumBridgeOrderClearsPurchaseMinimum",
+            "takeAmountValues"
+          ]
+        },
+        {
+          "heading": "Story: Buy SLOP only within one set of caps and only from receipts / A purchase never spends more than the Robinhood fee wallet's finalized USDG balance",
+          "line": 237,
           "definitions": [
             "withinUsdgBalance",
             "sometimesPurchaseBelowCredit"
@@ -9013,7 +9032,7 @@
         },
         {
           "heading": "Story: Buy SLOP only within one set of caps and only from receipts / Acquired SLOP is credited only from the finalized swap receipt",
-          "line": 233,
+          "line": 252,
           "definitions": [
             "SwapReceipt",
             "SendReceipt",
@@ -9027,7 +9046,7 @@
         },
         {
           "heading": "Story: Burn a quarter of everything acquired, once / A quarter of all acquired SLOP is burned, the treasury holds the rest as SLOP, and a failed burn retries the same share",
-          "line": 260,
+          "line": 279,
           "definitions": [
             "BurnRequest",
             "canReceiveSlopFee",
@@ -9049,7 +9068,7 @@
         },
         {
           "heading": "Story: Keep the pool's totals within their shares / One run cap, one rolling cap and one burn share bound the whole pool",
-          "line": 321,
+          "line": 340,
           "definitions": [
             "alwaysPoolBounded",
             "alwaysBurnBounded",
@@ -9061,7 +9080,7 @@
         },
         {
           "heading": "Story: Keep the pool's totals within their shares / Simulation samples exercise matching, refused and failed evidence",
-          "line": 356,
+          "line": 375,
           "definitions": [
             "nowValues",
             "arrivalValues",
@@ -9109,6 +9128,10 @@
         {
           "target": "./buybackBinding.md",
           "line": 23
+        },
+        {
+          "target": "./buyback.md",
+          "line": 223
         }
       ]
     },
@@ -14177,26 +14200,30 @@
     },
     {
       "path": "spec/frontend/recordPages.md",
-      "sha256": "d502996fec86f52c1d19e672f07322676c949cfb9e05664661ec15ee932558a6",
+      "sha256": "eaaef04eb14897a6332d9733347cef28fbfa9bf33b0887702e81d4a092f256a6",
       "module": "frontend__recordPages",
       "stories": [
         {
           "heading": "Story: Read the public record and published payout receipts without mistaking failure for an empty record",
-          "line": 16
+          "line": 17
         },
         {
           "heading": "Story: Find the pools with money this month and learn what an unverified authority asks of its owner",
-          "line": 74
+          "line": 77
         },
         {
           "heading": "Story: Read how every archived month ended, or what it still awaits",
-          "line": 185
+          "line": 188
+        },
+        {
+          "heading": "Story: See what members earned each month",
+          "line": 244
         }
       ],
       "rules": [
         {
           "heading": "Story: Read the public record and published payout receipts without mistaking failure for an empty record / A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers",
-          "line": 22,
+          "line": 23,
           "definitions": [
             "RecordRead",
             "RecordShown",
@@ -14229,7 +14256,7 @@
         },
         {
           "heading": "Story: Find the pools with money this month and learn what an unverified authority asks of its owner / The record lists the open pools Funded this month first, then every other registered project",
-          "line": 82,
+          "line": 85,
           "definitions": [
             "CurrentProject",
             "RegistryRow",
@@ -14253,7 +14280,7 @@
         },
         {
           "heading": "Story: Find the pools with money this month and learn what an unverified authority asks of its owner / An unverified authority links to what it means and the step its owner takes",
-          "line": 158,
+          "line": 161,
           "definitions": [
             "verifiedAuthorityLabel",
             "unverifiedAuthorityLabel",
@@ -14264,7 +14291,7 @@
         },
         {
           "heading": "Story: Read how every archived month ended, or what it still awaits / An archived pool that was never approved awaits the owner's close-out unless it committed nothing",
-          "line": 191,
+          "line": 194,
           "definitions": [
             "ArchivedCap",
             "ArchivedPool",
@@ -14275,6 +14302,45 @@
             "lawNothingOwedOnlyWhenTheCapIsKnownZero",
             "archivedValues"
           ]
+        },
+        {
+          "heading": "Story: See what members earned each month / A month's totals are the sums of its published receipts, per asset, and its people paid count each recipient once",
+          "line": 255,
+          "definitions": [
+            "BoardRecipient",
+            "BoardReceipt",
+            "BoardAmount",
+            "addAmount",
+            "addKey",
+            "receiptTotals",
+            "recipientKeys",
+            "boardMonths"
+          ]
+        },
+        {
+          "heading": "Story: See what members earned each month / A member's row shows their name only when they chose to be named, and every other row is unnamed and still counted",
+          "line": 272,
+          "definitions": [
+            "BoardMember",
+            "memberLogin",
+            "memberAmounts",
+            "boardMember",
+            "lawUnnamedRowsCarryNoName",
+            "keyValues",
+            "namedValues",
+            "publishedValues"
+          ]
+        },
+        {
+          "heading": "Story: See what members earned each month / Each month lists every member and every project with what they were paid",
+          "line": 296,
+          "definitions": [
+            "BoardProject",
+            "BoardMonth",
+            "projectIds",
+            "boardProject",
+            "boardMonth"
+          ]
         }
       ],
       "imports": [
@@ -14284,24 +14350,28 @@
       ],
       "references": [
         {
+          "target": "../settlement/publicRecords.md#story-name-a-paid-member-on-the-earnings-board-only-with-their-consent",
+          "line": 15
+        },
+        {
           "target": "./poolListing.md",
-          "line": 88
+          "line": 91
         },
         {
           "target": "./projections.md",
-          "line": 90
+          "line": 93
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 166
+          "line": 169
         },
         {
           "target": "../backend/projects.md",
-          "line": 173
+          "line": 176
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 197
+          "line": 200
         }
       ]
     },
@@ -15360,7 +15430,7 @@
     },
     {
       "path": "spec/frontend/walletConsent.md",
-      "sha256": "31e9683e89e7220b58f07af7a1ed7649b643be8318af1ab4ec3f11f31a6eaebe",
+      "sha256": "ba2a1620d5fc26276e50234c05fbf11ace6e407739aba7a7f36978cd2405167d",
       "module": "frontend__walletConsent",
       "stories": [
         {
@@ -15369,7 +15439,11 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared",
-          "line": 122
+          "line": 126
+        },
+        {
+          "heading": "Story: Claim a reserved award from one link",
+          "line": 301
         }
       ],
       "rules": [
@@ -15414,7 +15488,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / The prepared and signed bytes must equal the server's message before posting",
-          "line": 124,
+          "line": 128,
           "definitions": [
             "canPrepare",
             "prepare",
@@ -15430,7 +15504,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / Posting names the expected account; a 401 asks to sign in again, and closing discards late replies",
-          "line": 177,
+          "line": 181,
           "definitions": [
             "PostResult",
             "canPost",
@@ -15443,7 +15517,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / Rules",
-          "line": 202,
+          "line": 206,
           "definitions": [
             "signedPhase",
             "alwaysSignatureMatchesPrepared",
@@ -15489,6 +15563,46 @@
             "eval_witness_sometimesSignInAgain",
             "eval_witness_sometimesAccepted"
           ]
+        },
+        {
+          "heading": "Story: Claim a reserved award from one link / Payouts offers Claim on a reserved vault award while its network has no confirmed wallet",
+          "line": 323,
+          "definitions": [
+            "ClaimableWallet",
+            "sameFamily",
+            "claimOffered",
+            "lawConfirmedNetworkOffersNoClaim",
+            "awardChainValues",
+            "reservedInVaultValues",
+            "heldValues",
+            "walletsValues"
+          ]
+        },
+        {
+          "heading": "Story: Claim a reserved award from one link / A claim connects one wallet of the award's family and never replaces a confirmed address",
+          "line": 347,
+          "definitions": [
+            "claimAccepts",
+            "lawClaimKeepsConfirmedAddress",
+            "lawFirstWalletClaims"
+          ]
+        },
+        {
+          "heading": "Story: Claim a reserved award from one link / A claim signs the binding only for the address confirmed on the award's network",
+          "line": 368,
+          "definitions": [
+            "claimReview",
+            "lawClaimReviewsOnlyTheConfirmedAddress",
+            "confirmedOnAwardValues"
+          ]
+        },
+        {
+          "heading": "Story: Claim a reserved award from one link / Each claim attempt starts from the registry, so a retry never registers a network that confirmed the address",
+          "line": 386,
+          "definitions": [
+            "claimRegisters",
+            "lawRetryRegistersNoConfirmedNetwork"
+          ]
         }
       ],
       "imports": [
@@ -15510,7 +15624,11 @@
         },
         {
           "target": "../backend/bindingConsent.md",
-          "line": 139
+          "line": 143
+        },
+        {
+          "target": "../backend/wallets.md",
+          "line": 312
         }
       ]
     },
@@ -32511,12 +32629,16 @@
     },
     {
       "path": "spec/settlement/publicRecords.md",
-      "sha256": "eb8973e5eff54ad8a98827ca73e7d55f4047f5aa1d6d3d5cf5e7acb1de2f34dc",
+      "sha256": "935f9890e11fc7a586f509a5e2522dfaa08c05246f566d1f1dfe5974c5cf5ae1",
       "module": "settlement__publicRecords",
       "stories": [
         {
           "heading": "Story: Publish finalized payments without fabricating a total",
           "line": 14
+        },
+        {
+          "heading": "Story: Name a paid member on the earnings board only with their consent",
+          "line": 139
         }
       ],
       "rules": [
@@ -32576,6 +32698,23 @@
             "lawTestnetRowsOnlyOnStaging",
             "rValues"
           ]
+        },
+        {
+          "heading": "Story: Name a paid member on the earnings board only with their consent / A member is named on the earnings board only while their own saved choice is yes and their account is open and public",
+          "line": 149,
+          "definitions": [
+            "BoardNameChoice",
+            "BoardCandidate",
+            "BoardIdentity",
+            "BoardNames",
+            "boardNameBound",
+            "boardNameShown",
+            "boardNames",
+            "lawNoSavedChoiceNamesNobody",
+            "lawOnlyOpenPublicMembersAreNamed",
+            "mValues",
+            "choicesValues"
+          ]
         }
       ],
       "imports": [
@@ -32589,6 +32728,10 @@
         {
           "target": "../frontend/projections.md",
           "line": 11
+        },
+        {
+          "target": "../frontend/recordPages.md#story-see-what-members-earned-each-month",
+          "line": 142
         }
       ]
     },

@@ -67,6 +67,7 @@ const RecordProjectSchema = Schema.Struct({
 })
 
 const ReceiptRecipientSchema = Schema.Struct({
+  githubUserId: Schema.optional(Schema.String),
   login: Schema.NullOr(Schema.String),
   received: Schema.String,
   transactions: Schema.Array(Schema.Struct({ id: Schema.String, url: Schema.String })),

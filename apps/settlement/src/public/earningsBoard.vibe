@@ -1,0 +1,39 @@
+// spec/settlement/publicRecords.md, "A member is named on the earnings board only while their own saved choice is yes and their account is open and public"
+import { isoNow } from "@repo/platform/clock"
+import { D1, first, rows, sql } from "@repo/platform/d1"
+import { boardNameBound, boardNames } from "../../gen/settlement__publicRecords.effect.vibe"
+
+export error BoardNamesUnbounded
+
+schema NamedRow {
+  readonly github_user_id: string
+  readonly login: string
+  readonly public: number
+  readonly closed: number
+}
+
+schema ChoiceRow { readonly shown: number }
+
+export effect function earningsBoardLogins() {
+  const found = try rows(NamedRow, sql`SELECT n.github_user_id, m.login, m.public, CASE WHEN m.closed_at IS NULL THEN 0 ELSE 1 END AS closed
+    FROM earnings_board_names n JOIN points_members m ON m.github_id = n.github_user_id
+    WHERE n.shown = 1 AND m.public = 1 AND m.closed_at IS NULL ORDER BY m.login LIMIT ${boardNameBound + 1}`)
+  const named = boardNames(
+    found.map((row) => ({ actor: row.github_user_id, shown: true })),
+    found.map((row) => ({ actor: row.github_user_id, login: row.login, publicAccount: row.public === 1, closed: row.closed === 1 })),
+  )
+  if (!named.complete) throw new BoardNamesUnbounded()
+  return { members: named.members }
+}
+
+export effect function earningsBoardChoice(githubUserId: string) {
+  const saved = try first(ChoiceRow, sql`SELECT shown FROM earnings_board_names WHERE github_user_id = ${githubUserId}`)
+  return { shown: saved?.shown === 1 }
+}
+
+export effect function saveEarningsBoardChoice(githubUserId: string, shown: boolean) {
+  const at = try isoNow()
+  try (try D1).run(sql`INSERT INTO earnings_board_names (github_user_id, shown, saved_at) VALUES (${githubUserId}, ${shown ? 1 : 0}, ${at})
+    ON CONFLICT(github_user_id) DO UPDATE SET shown = excluded.shown, saved_at = excluded.saved_at`)
+  return try earningsBoardChoice(githubUserId)
+}

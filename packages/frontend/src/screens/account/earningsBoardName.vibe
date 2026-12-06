@@ -1,0 +1,16 @@
+// spec/settlement/publicRecords.md, "A member is named on the earnings board only while their own saved choice is yes and their account is open and public"
+import { type EarningsBoardName, earningsBoardName, earningsBoardNameChange } from "@repo/settlement/client"
+import { call } from "../../platform/api.vibe"
+
+export type { EarningsBoardName }
+
+const limits = { limitBytes: 4096 }
+
+export effect function watchEarningsBoardName(show: (state: EarningsBoardName | null) => void!!) {
+  const state = call(earningsBoardName, {}, limits) catch effect () => null
+  try show(state)
+}
+
+export effect function changeEarningsBoardName(shown: boolean) {
+  return try call(earningsBoardNameChange, { body: { shown } }, limits)
+}

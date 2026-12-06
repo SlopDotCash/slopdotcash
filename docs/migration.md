@@ -17,6 +17,14 @@ The user's 13 November 2026 decision overrides one sentence of the source PRD.
 New project drafts start with automatic closure unchecked. Missing saved
 consent is false. Existing project consent stays as recorded.
 
+The owner's 4 December 2026 decision (#4069) overrides the PRD's "Payouts
+links to wallet management when needed" (section 3) and "register a wallet if
+needed" (section 4, contributor journey step 7). A member claims a reserved award from Payouts
+without setting up a wallet first: the claim registers and confirms a wallet
+of the award's family in the same dialog and never replaces a confirmed
+address (`spec/frontend/walletConsent.md`, "Story: Claim a reserved award from
+one link").
+
 Current policy includes November's repository-append flow, line-weighted
 implementation Points, the separate contributor allocation, buyback rules,
 referral reactivation conditions, custom referral links, public referred

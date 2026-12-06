@@ -25,6 +25,8 @@ export const meta: ComponentMeta<ConsentReviewProps> = {
     Solana: { payout: { chain: "solana", network: "solana-devnet", vault: "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin" }, family: "solana", claimAddress: "7Np41oeYqPefeNQEHSv1UDhYrehxin3NStELsSKCT4K2" },
     Signing: { busy: true },
     WrongAddress: { problem: "Wrong address. Connect 0x2b7c…00c3." },
+    Claim: { claiming: true, claimAddress: undefined },
+    ClaimWithoutWallet: { claiming: true, claimAddress: undefined, wallets: [], empty: <p>No wallet found</p> },
   },
   play: {
     // spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"
