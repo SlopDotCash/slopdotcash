@@ -41,8 +41,9 @@ effect function slopbotAppQuota(rest: ReadonlyArray<string>) {
     if (failure._tag !== "QuotaWitnessRefused") return refused()
     const steps = [failure.failure, failure.cleanupFailure].flatMap((diagnostic) => {
       if (diagnostic === undefined) return []
-      const { step, status } = diagnostic
-      return [status === undefined ? step : `${step} (HTTP ${status})`]
+      const { step, status, read } = diagnostic
+      const location = read === undefined ? step : `${step} [${read.operation}, ${read.classification}]`
+      return [status === undefined ? location : `${location} (HTTP ${status})`]
     })
     return steps.length === 0 ? refused() : Effect.fail(new InspectRefused({ message: `${quotaRefused} during ${steps.join(" and ")}` }))
   }), refused)
