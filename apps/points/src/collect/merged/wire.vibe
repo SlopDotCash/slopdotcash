@@ -105,6 +105,8 @@ const pullRequestFragment = `
     reviews(first: 100) { ${reviewFields} }
     files(first: 100) { ${fileFields} }
     closedEvents: timelineItems(last: 1, itemTypes: [CLOSED_EVENT]) { nodes { ... on ClosedEvent { actor { ...LeaderboardActor } } } }
+    mergedBy { ...LeaderboardActor }
+    forcePushes: timelineItems(last: 20, itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT]) { nodes { ... on HeadRefForcePushedEvent { actor { ...LeaderboardActor } } } }
     closingIssuesReferences(first: 100) {
       totalCount
       pageInfo { hasNextPage endCursor }
@@ -130,6 +132,8 @@ const mergedPullRequestReviewFragment = `
     author { ...LeaderboardActor }
     comments(first: 100) { ${commentFields} }
     reviews(states: $reviewStates, first: 100) { ${reviewFields} }
+    mergedBy { ...LeaderboardActor }
+    forcePushes: timelineItems(last: 20, itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT]) { nodes { ... on HeadRefForcePushedEvent { actor { ...LeaderboardActor } } } }
   }
 `
 
