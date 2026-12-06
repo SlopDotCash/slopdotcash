@@ -5104,7 +5104,7 @@
     },
     {
       "path": "spec/contracts/ledger.md",
-      "sha256": "99b1478f012d55bf3f8827d8d93c2d5d1d1c7b13ad726453d5a85e82cde27580",
+      "sha256": "3c15a5eae271a65166a5397941408e932ac1bbb8b99f42c8dfd11cee5fefcf43",
       "module": "contracts__ledger",
       "stories": [
         {
@@ -5113,15 +5113,15 @@
         },
         {
           "heading": "Story: Reserve each award until it is paid",
-          "line": 81
+          "line": 83
         },
         {
           "heading": "Story: Bound the owner's binding cancellations",
-          "line": 136
+          "line": 138
         },
         {
           "heading": "Story: Admit one monthly allocation per period inside its window",
-          "line": 156
+          "line": 158
         }
       ],
       "rules": [
@@ -5141,7 +5141,7 @@
         },
         {
           "heading": "Story: Charge the published fee once per award or withdrawal / A sponsored bounty award reserves the whole award plus the fee on top and pays the award in full",
-          "line": 46,
+          "line": 48,
           "definitions": [
             "sponsoredGross",
             "lawSponsoredBountyPaysTheAward",
@@ -5152,7 +5152,7 @@
         },
         {
           "heading": "Story: Charge the published fee once per award or withdrawal / The ordinary fee never exceeds the gross and splitting never lowers it",
-          "line": 69,
+          "line": 71,
           "definitions": [
             "lawFeeWithinGross",
             "lawSplitNeverLowersFee"
@@ -5160,7 +5160,7 @@
         },
         {
           "heading": "Story: Reserve each award until it is paid / An award reserves its principal and fee and is paid at most once",
-          "line": 83,
+          "line": 85,
           "definitions": [
             "Award",
             "Leaf",
@@ -5179,7 +5179,7 @@
         },
         {
           "heading": "Story: Reserve each award until it is paid / Paying one unique unpaid award moves exactly its principal and fee from reserved to paid",
-          "line": 113,
+          "line": 115,
           "definitions": [
             "lawPayMovesOneAward",
             "sourceValues",
@@ -5190,7 +5190,7 @@
         },
         {
           "heading": "Story: Bound the owner's binding cancellations / An owner cancels at most three bindings of an actor between payments unless a rotation is pending",
-          "line": 138,
+          "line": 140,
           "definitions": [
             "maxCancels",
             "cancelAllowed",
@@ -5201,7 +5201,7 @@
         },
         {
           "heading": "Story: Admit one monthly allocation per period inside its window / A period's window opens 72 hours after its month ends and closes 72 hours after the next month ends",
-          "line": 158,
+          "line": 160,
           "definitions": [
             "cutoffDelay",
             "validPeriod",
@@ -5217,7 +5217,7 @@
         },
         {
           "heading": "Story: Admit one monthly allocation per period inside its window / The November 2026 window opens on 4 December 2026 and closes on 4 January 2027",
-          "line": 188,
+          "line": 190,
           "definitions": [
             "lawNovember2026Window"
           ]

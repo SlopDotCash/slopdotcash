@@ -23,7 +23,9 @@ is fixed when the vault is created and keys it, so ordinary, bounty and
 sponsored bounty funds never share a balance. A sponsored bounty vault
 holds the awards of a programme that charges its sponsor the security fee
 on top: its award's fee is `M::securityFeeOnTop` of its principal, which
-the next rule states.
+the next rule states. `awardFee` is the fee of a commit that names a gross,
+which only ordinary and 75/25 bounty vaults take; a sponsored award's fee
+is checked against its principal by `awardFeeMatches`, never by `awardFee`.
 
 ```quint
 import money as M from "../settlement/money"
