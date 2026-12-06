@@ -51,6 +51,7 @@ jobs:
       - name: Check deployable EVM bytecode sizes
         working-directory: packages/contracts/evm
         run: forge build --sizes src
+      - run: pnpm --filter @repo/contracts test
 
   solana-verifiable:
     name: Verifiable Solana program build
