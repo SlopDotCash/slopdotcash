@@ -1,7 +1,7 @@
 // spec/app/index.md, "Story: Open a page by its address"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/frontend/recordPages.md, "Story: See what members earned each month"; spec/points/seasons.md, "Story: Rank a season by accepted-work Points"
 import { SITE_ORIGIN } from "../platform/site.ts";
 
-export const termsPageNames = ["referrals", "buyback", "october-allocation", "sponsored-pools", "privacy", "secure-your-repo", "prize-pots"] as const;
+export const termsPageNames = ["referrals", "buyback", "october-allocation", "sponsored-pools", "privacy", "secure-your-repo", "prize-pots", "sloperator"] as const;
 
 export type TermsPageName = (typeof termsPageNames)[number];
 
@@ -29,6 +29,7 @@ const termsTitles: Readonly<Record<TermsPageName, string>> = {
   privacy: "Privacy policy",
   "secure-your-repo": "Private security reporting for your repo",
   "prize-pots": "Prize pots for open-source work",
+  sloperator: "Sloperator for macOS",
 };
 
 const sponsorProgrammeIdPattern = /^[A-Za-z0-9_-]{1,80}$/u;
@@ -71,6 +72,8 @@ export function extraRouteOf(pathname: string): ExtraRoute | undefined {
       return { kind: "Terms", name: "secure-your-repo" };
     case "/prize-pots":
       return { kind: "Terms", name: "prize-pots" };
+    case "/sloperator":
+      return { kind: "Terms", name: "sloperator" };
     default:
       return undefined;
   }
