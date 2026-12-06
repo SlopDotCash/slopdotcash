@@ -114,7 +114,8 @@ pure def lawDeviceTestNamesEnvironment(request: CheckRequest): bool =
 Delivering a hands-on check needs, beside the verdict and the notes digest,
 the SHA-256 digest and size of the checker's recording or step log, at most
 2 GiB (`maxEvidenceBytes`). A change review keeps today's delivery rule: a
-verdict and a notes digest, with evidence optional.
+verdict and a notes digest, with evidence optional. Before a request opens
+there is no verdict and no evidence.
 
 ```quint
 type Evidence = { digest: str, sizeBytes: int }
@@ -124,7 +125,8 @@ pure def validEvidence(e: Evidence): bool = e.digest != "" and e.sizeBytes > 0 a
 pure def evidenceFits(kind: CO::CheckKind, e: Evidence): bool =
   if (handsOn(kind)) validEvidence(e) else (e == noEvidence or validEvidence(e))
 pure def alwaysDeliveredHandsOnCarriesEvidence(c: HumanCheck): bool =
-  c.verdict != NoVerdict implies evidenceFits(c.request.kind, c.evidence)
+  (c.phase == Empty implies (c.verdict == NoVerdict and c.evidence == noEvidence))
+    and (c.verdict != NoVerdict implies evidenceFits(c.request.kind, c.evidence))
 pure def lawHandsOnWithoutEvidenceRefused(kind: CO::CheckKind, evidence: Evidence): bool =
   (handsOn(kind) and not(validEvidence(evidence))) implies not(evidenceFits(kind, evidence))
 pure def lawChangeReviewKeepsTodaysDelivery(evidence: Evidence): bool =
