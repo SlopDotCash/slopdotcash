@@ -112,7 +112,7 @@ effect function reviewOf(area: AreaShape, login: Author, delivery: string) {
 }
 
 layer(Evaluation, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect('Slopbot labels slopbot:evaluation once on the pull request its author opened on an evaluation run, and never on an ordinary pull request or one whose evaluation mark belongs to another pull request (spec/slopbot/evaluationLabel.md, "Slopbot adds the label once, only to an evaluation pull request it reviews for contributors"; spec/contributor/evaluationRun.md, "An evaluation pull request is the author\'s own opened evidence on an evaluation run")', () => effect {
+  it.effect(`Slopbot labels slopbot:evaluation once on the pull request its author opened on an evaluation run, and never on an ordinary pull request or one whose evaluation mark belongs to another pull request (spec/slopbot/evaluationLabel.md, "Slopbot adds the label once, only to an evaluation pull request it reviews for contributors"; spec/contributor/evaluationRun.md, "An evaluation pull request is the author's own opened evidence on an evaluation run")`, () => effect {
     const area = try Area
     const { fake, net, providers } = try World
     const at = try isoNow()

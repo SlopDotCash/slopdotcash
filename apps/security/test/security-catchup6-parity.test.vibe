@@ -226,7 +226,7 @@ layer(Started, { excludeTestServices: true, timeout: "120 seconds" })("security 
     )
   })
 
-  it.effect('Operator security queue imports GitHub advisories with state sync, sends weekly reminders, and retries analyses (spec/security/cases.md, "Story: Import reports filed straight on GitHub without a maintainer pressing import"; spec/security/cases.md, "The queue job imports GitHub reports of active security programs only, five programs a run"; spec/security/reportNotices.md, "Story: Remind a program\'s reviewers of reports left waiting"; spec/security/reportNotices.md, "Each ISO week a project with reports undecided 7+ days sends its reviewers one Inbox notice")', () => effect {
+  it.effect(`Operator security queue imports GitHub advisories with state sync, sends weekly reminders, and retries analyses (spec/security/cases.md, "Story: Import reports filed straight on GitHub without a maintainer pressing import"; spec/security/cases.md, "The queue job imports GitHub reports of active security programs only, five programs a run"; spec/security/reportNotices.md, "Story: Remind a program's reviewers of reports left waiting"; spec/security/reportNotices.md, "Each ISO week a project with reports undecided 7+ days sends its reviewers one Inbox notice")`, () => effect {
     const parity = try Parity
     const ghsa = try orDie(Effect.try(() => parity.github.world.addAdvisory("slop-test/intake", {
       author: `member-${reporter}`,

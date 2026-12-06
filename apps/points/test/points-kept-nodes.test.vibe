@@ -42,7 +42,7 @@ effect function batch(fake: Fake, options: KeptNodeOptions, ids: ReadonlyArray<s
   }
 }
 
-it.live('A refresh reads only the pull requests that changed, and a verification reads all and counts differences (spec/points/keptNodeAnswers.md, "A kept answer is reused only when GitHub\'s updatedAt is unchanged, no logged event names its item since five minutes before it was read, the log covers that time, it is under six days old, its repository still has the name it was read under, and the event log was read to its end"; spec/points/keptNodeAnswers.md, "A verifying collection reads every node live, counts each reusable answer that differs from GitHub\'s, and uses only the live answer")', () => effect {
+it.live(`A refresh reads only the pull requests that changed, and a verification reads all and counts differences (spec/points/keptNodeAnswers.md, "A kept answer is reused only when GitHub's updatedAt is unchanged, no logged event names its item since five minutes before it was read, the log covers that time, it is under six days old, its repository still has the name it was read under, and the event log was read to its end"; spec/points/keptNodeAnswers.md, "A verifying collection reads every node live, counts each reusable answer that differs from GitHub's, and uses only the live answer")`, () => effect {
   provide NodeServices.layer, webCrypto {
     try scoped(effect {
       const fs = try FileSystem.FileSystem
@@ -77,7 +77,7 @@ it.live('A refresh reads only the pull requests that changed, and a verification
   }
 })
 
-it.live('Issue reference count drift refreshes a kept first page and persistent drift refuses (spec/points/keptNodeAnswers.md, "A kept answer is reused only when GitHub\'s updatedAt is unchanged, no logged event names its item since five minutes before it was read, the log covers that time, it is under six days old, its repository still has the name it was read under, and the event log was read to its end")', () => effect {
+it.live(`Issue reference count drift refreshes a kept first page and persistent drift refuses (spec/points/keptNodeAnswers.md, "A kept answer is reused only when GitHub's updatedAt is unchanged, no logged event names its item since five minutes before it was read, the log covers that time, it is under six days old, its repository still has the name it was read under, and the event log was read to its end")`, () => effect {
   provide NodeServices.layer, webCrypto {
     try scoped(effect {
       const fs = try FileSystem.FileSystem
@@ -132,7 +132,7 @@ it.live('Issue reference count drift refreshes a kept first page and persistent 
   }
 })
 
-it.live('A folder whose first event-log read failed starts its record at the first event it later reads from sequence 1, or now when the log is empty (spec/points/keptNodeAnswers.md, "A kept answer is reused only when GitHub\'s updatedAt is unchanged, no logged event names its item since five minutes before it was read, the log covers that time, it is under six days old, its repository still has the name it was read under, and the event log was read to its end")', () => effect {
+it.live(`A folder whose first event-log read failed starts its record at the first event it later reads from sequence 1, or now when the log is empty (spec/points/keptNodeAnswers.md, "A kept answer is reused only when GitHub's updatedAt is unchanged, no logged event names its item since five minutes before it was read, the log covers that time, it is under six days old, its repository still has the name it was read under, and the event log was read to its end")`, () => effect {
   provide NodeServices.layer, webCrypto {
     try scoped(effect {
       const fs = try FileSystem.FileSystem

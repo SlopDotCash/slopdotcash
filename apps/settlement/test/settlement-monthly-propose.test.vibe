@@ -563,7 +563,7 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
     }
   })
 
-  it.effect('A maintainer decision read with a truncated head branch deletion list is refused (spec/settlement/maintainerShare.md, "Only another person\'s outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")', () => effect {
+  it.effect(`A maintainer decision read with a truncated head branch deletion list is refused (spec/settlement/maintainerShare.md, "Only another person's outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")`, () => effect {
     const { env } = try Journey
     const ben = person(31, "ben")
     const truncated = try registered(env, "truncated", "1000", {}, { authority: { repositoryId: 703, repositoryNodeId: "R_truncated" }, reward: { maintainerShare: 2000 }, repositories: [{ id: "acme/truncated" }] })
@@ -581,7 +581,7 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
     }
   })
 
-  it.effect('A truncated deletion list that already shows the closer deleting the head branch within the window counts for nobody (spec/settlement/maintainerShare.md, "Only another person\'s outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")', () => effect {
+  it.effect(`A truncated deletion list that already shows the closer deleting the head branch within the window counts for nobody (spec/settlement/maintainerShare.md, "Only another person's outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")`, () => effect {
     const { env } = try Journey
     const anna = person(32, "anna")
     const ben = person(31, "ben")
@@ -601,7 +601,7 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
     }
   })
 
-  it.effect('A truncated deletion list whose returned deletions all precede the window still counts the close (spec/settlement/maintainerShare.md, "Only another person\'s outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")', () => effect {
+  it.effect(`A truncated deletion list whose returned deletions all precede the window still counts the close (spec/settlement/maintainerShare.md, "Only another person's outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")`, () => effect {
     const { env } = try Journey
     const ben = person(31, "ben")
     const aged = try registered(env, "aged", "1000", {}, { authority: { repositoryId: 705, repositoryNodeId: "R_aged" }, reward: { maintainerShare: 2000 }, repositories: [{ id: "acme/aged" }] })
@@ -620,7 +620,7 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
     }
   })
 
-  it.effect('A truncated deletion list on the author\'s own close counts for nobody (spec/settlement/maintainerShare.md, "Only another person\'s outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")', () => effect {
+  it.effect(`A truncated deletion list on the author's own close counts for nobody (spec/settlement/maintainerShare.md, "Only another person's outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")`, () => effect {
     const { env } = try Journey
     const anna = person(32, "anna")
     const selfclosed = try registered(env, "selfclosed", "1000", {}, { authority: { repositoryId: 706, repositoryNodeId: "R_selfclosed" }, reward: { maintainerShare: 2000 }, repositories: [{ id: "acme/selfclosed" }] })
@@ -638,7 +638,7 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
     }
   })
 
-  it.effect('A pull request reopened while the maintainer decision read runs earns no maintainer decision (spec/settlement/maintainerShare.md, "Only another person\'s outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")', () => effect {
+  it.effect(`A pull request reopened while the maintainer decision read runs earns no maintainer decision (spec/settlement/maintainerShare.md, "Only another person's outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")`, () => effect {
     const { env } = try Journey
     const ana = person(31, "ana")
     const ben = person(32, "ben")
@@ -666,7 +666,7 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
     }
   })
 
-  it.effect('A pull request missed in one maintainer decision pass and seen again unchanged earns its maintainer decision (spec/settlement/maintainerShare.md, "Only another person\'s outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")', () => effect {
+  it.effect(`A pull request missed in one maintainer decision pass and seen again unchanged earns its maintainer decision (spec/settlement/maintainerShare.md, "Only another person's outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")`, () => effect {
     const { env } = try Journey
     const ana = person(31, "ana")
     const ben = person(32, "ben")

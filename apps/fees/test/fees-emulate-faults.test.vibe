@@ -170,7 +170,7 @@ it.live(
 )
 
 it.live(
-  'EVM and Solana JSON-RPC clients fail over across 503 endpoints, reject wrong chainId and wrong genesisHash, and refuse malformed RPC responses (spec/settlement/evmScan.md, "A run first authenticates the RPC chain, including for an empty page"; spec/settlement/solanaScan.md, "A fresh scan invocation verifies the selected endpoint\'s network")',
+  `EVM and Solana JSON-RPC clients fail over across 503 endpoints, reject wrong chainId and wrong genesisHash, and refuse malformed RPC responses (spec/settlement/evmScan.md, "A run first authenticates the RPC chain, including for an empty page"; spec/settlement/solanaScan.md, "A fresh scan invocation verifies the selected endpoint's network")`,
   () => effect {
     const box = try acquireRelease(
       promise(() => startEmulatedBox()),
