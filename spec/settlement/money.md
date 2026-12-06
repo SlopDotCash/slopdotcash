@@ -160,9 +160,9 @@ rate. A monthly pool without a vault records `unvaultedPoolFeeBasisPoints`,
 ordinary fee divides the gross by `ordinaryFeeDivisor`, 10,000 basis points
 over the payout rate, rounded up, so it is the smallest whole base unit at or
 above the gross times the rate. These names are the one source of each rate:
-the settlement kernels, the backend's registry checks and the frontend's
-proposal and projections read them and cite this rule. A committed award
-keeps the fee stored with it.
+the settlement kernels, the backend's registry checks, the frontend's
+proposal and projections and the published receipt record read them and cite
+this rule. A committed award keeps the fee stored with it.
 
 ```quint
 pure val basisPointsScale = 10000
