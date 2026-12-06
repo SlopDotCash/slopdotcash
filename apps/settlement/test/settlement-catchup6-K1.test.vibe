@@ -6,7 +6,7 @@ import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { d1, decoded, sql } from "@repo/platform/d1"
 import { gitText, systemGit } from "@repo/platform/git"
 import { outbound } from "@repo/platform/http"
-import { program } from "@repo/platform/program"
+import { type Command, program } from "@repo/platform/program"
 import { rolesFrom } from "@repo/platform/roles"
 import { noticePorts } from "@repo/operations/live"
 import { contributorAudience } from "@repo/points/live"
@@ -21,6 +21,7 @@ import { closeoutKey } from "../src/closeout/packet.vibe"
 import { guardQueries, holdsAll } from "../src/closeout/run.vibe"
 import { loadMonth, monthlyFacts } from "../src/monthly/store.vibe"
 import { asiNovemberCloseout } from "../src/programs/asiCloseout.vibe"
+import { octoberRewards } from "../src/programs/octoberRewards.vibe"
 import { closeoutFetch } from "./support/web.ts"
 
 service Journey {
@@ -237,10 +238,20 @@ effect function closeoutCommand(world: World, args: ReadonlyArray<string>) {
   }
 }
 
-effect function run(world: World, values: Readonly<Record<string, string>>) {
+effect function captureCommand(world: World, args: ReadonlyArray<string>) {
+  provide systemGit, audiences {
+    try octoberRewards(args, { database: () => d1(world.db), checkout: world.checkout })
+  }
+}
+
+effect function run(world: World, values: Readonly<Record<string, string>>, args: ReadonlyArray<string> = ["asi-november-closeout", world.registryPath]) {
   const out: string[] = []
   const errors: string[] = []
-  const runner = program({ services: Layer.mergeAll(webCrypto, outbound), commands: { "asi-november-closeout": (args) => closeoutCommand(world, args) } })
+  const commands: Readonly<Record<string, Command<unknown, Experimental.Crypto.Crypto | HttpClient.HttpClient | NodeServices.NodeServices>>> = {
+    "asi-november-closeout": (args) => closeoutCommand(world, args),
+    "october-rewards": (args) => captureCommand(world, args),
+  }
+  const runner = program({ services: Layer.mergeAll(webCrypto, outbound), commands })
   const path = try Config.withDefault(Config.String("PATH"), "")
   const environment = ConfigProvider.layer(ConfigProvider.fromUnknown({
     PATH: path,
@@ -256,7 +267,7 @@ effect function run(world: World, values: Readonly<Record<string, string>>) {
     ...values,
   }))
   provide NodeServices.layer, clock.layer, environment, Console.Console = recording(out, errors), FetchHttpClient.Fetch = closeoutFetch(world) {
-    const status = try runner.run(["asi-november-closeout", world.registryPath])
+    const status = try runner.run(args)
     const [line] = out
     return { status, printed: line === undefined ? undefined : try Effect.try(() => JSON.parse(line) as Readonly<Record<string, unknown>>), stage: errors.join("\n") }
   }
@@ -271,6 +282,43 @@ effect function same(actual: unknown, expected: unknown) {
 }
 
 layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect(`Eliza's first review reports the refused owner check and delivers no private file (spec/settlement/octoberImport.md, "Planning computes the packet and writes nothing")`, () => scoped(effect {
+    const { db } = try Journey
+    const path = try Config.withDefault(Config.String("PATH"), "")
+    provide NodeServices.layer, Layer.provide(systemGit, ConfigProvider.layer(ConfigProvider.fromUnknown({ PATH: path }))) {
+      const world = try worldOf(db)
+      const fs = try FileSystem.FileSystem
+      const files = try Path.Path
+      const reviewer = { id: 18633264, login: "fixture-other", nodeId: "U_fixture_review" }
+      const manifest = { ...manifestOf("eliza", elizaRepository), steward: { github: { type: "User", actorId: String(reviewer.id), login: reviewer.login, nodeId: reviewer.nodeId } } }
+      const text = JSON.stringify(manifest)
+      const manifestSha256 = try sha256Hex(text)
+      const revisions = [{ projectId: manifest.id, revision: 1, manifestSha256, manifest }]
+      try fs.writeFileString(world.registryPath, JSON.stringify({ schemaVersion: 1, syncedAt: generatedAt, projects: [manifest], revisions }))
+      try seed(db, "INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('eliza', 1, ?, ?, 'Activated automatically', ?)", text, manifestSha256, generatedAt)
+      try seed(db, "INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('eliza', 'active', 1, ?, ?, ?, ?)", text, manifestSha256, generatedAt, generatedAt)
+      const repositoryPath = `/repos/${elizaRepository.id}`
+      const permissionPath = `${repositoryPath}/collaborators/${reviewer.login}/permission`
+      try Effect.try(() => world.hub.world.addUser(reviewer))
+      try Effect.try(() => world.hub.world.addRepo({ id: elizaRepository.githubId, nodeId: elizaRepository.nodeId, owner: reviewer.login, name: "eliza" }))
+      try Effect.try(() => world.hub.world.addInstallation({ id: 78, account: reviewer.login, repositories: "all", permissions: { metadata: "read" } }))
+      try Effect.try(() => world.hub.failNext(`GET ${permissionPath}`, { status: 403, message: "private provider refusal from fixture" }))
+      const output = files.join(world.runnerTemp, "owner-review.json")
+      const result = try run(world, {
+        GITHUB_ACTIONS: "true",
+        GITHUB_ACTOR_ID: String(reviewer.id),
+        GITHUB_TRIGGERING_ACTOR: "lalalune",
+        GITHUB_WORKFLOW_REF: "SlopDotCash/slopdotcash/.github/workflows/october-rewards.yml@refs/heads/main",
+        OCTOBER_APPLY: "false",
+      }, ["october-rewards", world.registryPath, "capture", "b".repeat(64), output])
+      try same({ result, written: try fs.exists(output), requests: world.requests }, {
+        result: { status: 1, printed: undefined, stage: "OctoberStopped: October import refused during current project owner authority (collaborator permission, HTTP 403)." },
+        written: false,
+        requests: [`api.github.com/user/${reviewer.id}`, `api.github.com${repositoryPath}/installation`, "api.github.com/app/installations/78/access_tokens", `api.github.com${repositoryPath}`, `api.github.com${permissionPath}`],
+      })
+    }
+  }))
+
   it.effect(`Close ASI's November pool early from one reviewed import with another project's work held (spec/settlement/asiNovemberCloseout.md, "Story: Close ASI's November pool early from one reviewed import"; spec/settlement/asiNovemberCloseout.md, "The closeout is exactly ASI's November 2026 pool up to its cutoff"; spec/settlement/asiNovemberCloseout.md, "Only an apply run under the reviewed packet and preview digests writes the closeout base, once"; spec/settlement/asiNovemberCloseout.md, "The closeout base binds the cutoff-specific source, the Points checkpoint and the registry revision"; spec/settlement/asiNovemberCloseout.md, "A month freezes before its calendar end only from a reviewed closeout base, and a written base never changes"; spec/settlement/monthly.md, "The reviewed ASI closeout proposes its month from the cutoff with its fixed pool and no change")`, () => scoped(effect {
     const { db } = try Journey
     const path = try Config.withDefault(Config.String("PATH"), "")
