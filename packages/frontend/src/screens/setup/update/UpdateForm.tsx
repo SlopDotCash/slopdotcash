@@ -84,7 +84,7 @@ export function UpdateForm({ review, manifest, shown, open, onOpen, onChange, on
         </div>
       </Disclosure>
       <ClosureConsent value={value.automaticClosure} onChange={(entry) => onChange("automaticClosure", entry)} />
-      {review.bountyOnly ? null : <EvaluationRuns value={value.evaluationRuns} onChange={(entry) => onChange("evaluationRuns", entry)} />}
+      <EvaluationRuns value={value.evaluationRuns} onChange={(entry) => onChange("evaluationRuns", entry)} />
       <ContributionSettings
         bountyOnly={review.bountyOnly}
         value={value}

@@ -1,5 +1,6 @@
-// spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/backend/closureConsent.md, "A saved edit records an explicit No only after an explicit Yes"; spec/backend/projects.md, "Automatic-closure consent changes only by an owner revision or an administrator exception"
+// spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/backend/closureConsent.md, "A saved edit records an explicit No only after an explicit Yes"; spec/backend/projects.md, "Automatic-closure consent changes only by an owner revision or an administrator exception"
 import { type FundingChoice, type SavedConsent, newProjectConsent, savedEdit } from "../../gen/backend__closureConsent.effect.vibe"
+import { newProjectEvaluationRuns } from "../../gen/backend__evaluationOptIn.effect.vibe"
 
 type Json = { readonly [key: string]: unknown }
 
@@ -20,16 +21,20 @@ export function checkedIn(manifest: Json): boolean {
   return objectOf(manifest.slopbot)?.automaticClosure === true
 }
 
-export function withConsent(manifest: Json, saved: SavedConsent): Json {
+function withSaved(manifest: Json, setting: "automaticClosure" | "evaluationRuns", saved: SavedConsent): Json {
   const slopbot = objectOf(manifest.slopbot) ?? {}
-  const others = Object.fromEntries(Object.entries(slopbot).filter(([key]) => key !== "automaticClosure"))
+  const others = Object.fromEntries(Object.entries(slopbot).filter(([key]) => key !== setting))
   const { slopbot: _dropped, ...rest } = manifest
   if (saved === "Absent") return Object.keys(others).length === 0 ? rest : { ...rest, slopbot: others }
-  return { ...rest, slopbot: { ...others, automaticClosure: saved === "Enabled" } }
+  return { ...rest, slopbot: { ...others, [setting]: saved === "Enabled" } }
+}
+
+export function withConsent(manifest: Json, saved: SavedConsent): Json {
+  return withSaved(manifest, "automaticClosure", saved)
 }
 
 export function newProjectManifest(manifest: Json): Json {
-  return withConsent(manifest, newProjectConsent(fundingChoiceOf(manifest), checkedIn(manifest)))
+  return withSaved(withConsent(manifest, newProjectConsent(fundingChoiceOf(manifest), checkedIn(manifest))), "evaluationRuns", newProjectEvaluationRuns)
 }
 
 export interface ConsentChange {

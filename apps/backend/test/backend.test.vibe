@@ -468,13 +468,13 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
 })
 
 layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect('An owner opts in to evaluation runs and out again, each a boolean published at once as presentation, and a project starts without the setting (spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => effect {
+  it.effect('An owner opts in to evaluation runs and out again, each a boolean published at once as presentation, and a project created with the setting starts without it (spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => effect {
     const area = try Area
     const world = try World
     const steward = try member(stewardId)
     const tool = try listed("evaluation-tool", "tool", primaryId)
     const id = tool.id
-    const created = try area.request("/api/v1/projects", { json: { manifest: manifest(tool) }, as: steward })
+    const created = try area.request("/api/v1/projects", { json: { manifest: withSlopbot(manifest(tool), { evaluationRuns: true }) }, as: steward })
     const fresh = try stored(id)
     const refused: Array<ReadonlyArray<unknown>> = []
     for (const evaluationRuns of ["true", 1, null, {}]) refused.push(refusedNaming(try revise(steward, id, { manifest: withSlopbot(fresh.manifest, { evaluationRuns }), expectedRevision: 1 }), "evaluationRuns"))

@@ -288,10 +288,14 @@ node <skill-directory>/scripts/run-receipt.mjs opened \
 keep the PR open, report the failure and do not retry in a loop.
 
 Only an operator who names the run an evaluation run makes it one. Before
-branching, run `node <skill-directory>/scripts/run-receipt.mjs evaluation`.
-If it fails, the project has not opted in: open no PR and stop. After the PR
-exists, record it with the plain `opened` command plus `--evaluation`, not with
-`session`. Slopbot labels the PR `slopbot:evaluation` for the maintainer.
+branching, run `node <skill-directory>/scripts/run-receipt.mjs evaluation`
+with the same `--provider`, `--model`, `--client` and `--client-version` you
+will give `opened`. Slop accepts the run only on a project that opted in. If
+it fails, open no PR and stop. After the PR exists, record it with the plain
+`opened` command plus `--evaluation-run <id>`, the id `evaluation` returned,
+not with `session`. If that `opened` fails, close the PR with
+`gh pr close <pr-url>` and report the failure. Slopbot labels the PR
+`slopbot:evaluation` for the maintainer, and it earns no ordinary Points.
 
 ## Session record
 

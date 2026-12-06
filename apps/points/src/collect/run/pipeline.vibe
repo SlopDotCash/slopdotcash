@@ -1,4 +1,4 @@
-// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/collectionMemo.md, "Commit statistics are reused only for the same repository node, commit node and object id"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"
+// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/collectionMemo.md, "Commit statistics are reused only for the same repository node, commit node and object id"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"; spec/points/workUnits.md, "An evaluation pull request earns no accepted-work credit"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { utf8 } from "@repo/platform/crypto"
 import { failureText, refusalDuring } from "@repo/platform/refusal"
@@ -19,6 +19,7 @@ import { type WindowBounds, publishRefresh, startWindow, windowBounds, windowRun
 import { participationBans } from "../feeds/bans.vibe"
 import { type AcceptedReviewHistory, type EvaluatedContribution, type Retained, acceptedReviewHistory, evaluatedContributions } from "../feeds/history.vibe"
 import { type PenaltyFeedRecord, projectPenaltyState } from "../feeds/penalties.vibe"
+import { type EvaluationPull, evaluationExclusions } from "../feeds/evaluationRuns.vibe"
 import { type Qualification, doublingQualifications } from "../feeds/traces.vibe"
 import { type PullRequestEvidence, evidenceVerificationCandidates, verifyPullRequestEvidence } from "../evidence/artifacts.vibe"
 import { type MergedRepository, type MergedWork, type RepositoryCollection, collectMergedWork, confirmReviewCensus, probeUnavailableSources } from "../merged/collection.vibe"
@@ -84,6 +85,7 @@ export interface Collection {
   readonly source: CollectionSource
   readonly implementation?: ImplementationCollected
   readonly traceQualifications?: ReadonlyArray<Qualification>
+  readonly evaluationPulls?: ReadonlyArray<EvaluationPull>
 }
 
 export service SnapshotAssembly {
@@ -335,6 +337,7 @@ effect function generation(request: CollectRequest, bounds: WindowBounds, regist
   if (request.onPhase !== undefined) try request.onPhase("penalties, bans and source metadata")
   const bans = try participationBans()
   const traceQualifications = try doublingQualifications(work.outcomes)
+  const evaluationPulls = try evaluationExclusions(work.outcomes)
   const cutoff = bounds.to
   const penaltyProjects = [...new Set(registry.registered.map((repository) => repository.projectId))]
     .filter((projectId) => historyProjects === undefined || historyProjects.has(projectId))
@@ -366,6 +369,7 @@ effect function generation(request: CollectRequest, bounds: WindowBounds, regist
     source,
     ...(implementation === undefined ? {} : { implementation }),
     ...(traceQualifications === undefined ? {} : { traceQualifications }),
+    ...(evaluationPulls === undefined ? {} : { evaluationPulls }),
   }
   if (request.onPhase !== undefined) try request.onPhase("assembling the snapshot")
   const raw = try (try SnapshotAssembly).assemble(collection)

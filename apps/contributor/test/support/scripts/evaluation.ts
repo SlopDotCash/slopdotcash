@@ -1,4 +1,4 @@
-// spec/contributor/evaluationRun.md, "A run records its evaluation mark once, with the revision that accepted it"; spec/contributor/evaluationRun.md, "The evaluation command stops unless the current public revision saved Yes"; spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"
+// spec/contributor/evaluationRun.md, "A run records its evaluation mark once, with the revision that accepted it"; spec/contributor/evaluationRun.md, "The server accepts the evaluation run before any branch, and a refused PR is closed"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"
 import { createHash } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,29 +13,38 @@ interface Opened {
   readonly serverRunId: string;
 }
 
-interface OpenedOptions {
-  readonly pullRequest: string;
-  readonly pullRequestNodeId: string;
+interface Identity {
   readonly provider: string;
   readonly model: string;
   readonly client: string;
   readonly clientVersion: string;
-  readonly evaluation?: boolean;
+}
+
+interface OpenedOptions extends Identity {
+  readonly pullRequest: string;
+  readonly pullRequestNodeId: string;
+  readonly evaluationRun?: string;
+}
+
+interface Started {
+  readonly projectId: string;
+  readonly evaluationRun: string;
+  readonly serverRunId: string;
 }
 
 type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
+interface Transport {
+  readonly fetchImpl: Fetch;
+  readonly assertionProvider: () => Promise<string>;
+}
+
 interface Receipts {
-  recordPullRequestOpened(options: OpenedOptions, transport: {
-    readonly fetchImpl: Fetch;
-    readonly assertionProvider: () => Promise<string>;
-    readonly now: () => string;
-  }): Promise<Opened>;
-  evaluationAccepted(transport: { readonly fetchImpl: Fetch }): Promise<{ readonly projectId: string; readonly revision: number }>;
+  recordPullRequestOpened(options: OpenedOptions, transport: Transport & { readonly now: () => string }): Promise<Opened>;
+  startEvaluationRun(identity: Identity, transport: Transport & { readonly entropy: Uint8Array }): Promise<Started>;
 }
 
 const traceAuthority = "https://api.slop.cash";
-const projectAuthority = "https://slop.cash/api/v1/projects/slop-test";
 
 /** @throws {never} */
 async function publishRevision(site: Site, revision: number, slopbot: Readonly<Record<string, unknown>>): Promise<void> {
@@ -47,10 +56,6 @@ async function publishRevision(site: Site, revision: number, slopbot: Readonly<R
   else await site.rows("UPDATE projects SET revision = ?, manifest = ?, manifest_sha256 = ?, updated_at = ? WHERE id = ?", revision, text, digest, at, "slop-test");
 }
 
-function detail(project: Readonly<Record<string, unknown>>): Response {
-  return new Response(JSON.stringify({ schemaVersion: "1", project, revision: 3, manifestSha256: "0".repeat(64), updatedAt: "2026-11-13T00:00:00.000Z", skillsPublished: true, vetting: {} }), { status: 200, headers: { "content-type": "application/json" } });
-}
-
 /** @throws {Error} */
 export async function anEvaluationRunNeedsTheProjectsSavedYes(): Promise<void> {
   const assets = mkdtempSync(join(tmpdir(), "slop-evaluation-site-"));
@@ -60,24 +65,9 @@ export async function anEvaluationRunNeedsTheProjectsSavedYes(): Promise<void> {
     const at = new Date().toISOString();
     await site.rows("INSERT INTO private_intake_status (singleton, enabled, verified_at) VALUES (1, 1, ?) ON CONFLICT(singleton) DO UPDATE SET enabled = excluded.enabled, verified_at = excluded.verified_at", at);
     const receipts = (await import(pathToFileURL(committedSkill(checkout)).href)) as Receipts;
-
-    const reads: string[] = [];
-    const answering = (answer: () => Response): Fetch => (input, init = {}) => {
-      const url = input instanceof Request ? input.url : String(input);
-      reads.push(`${init.method ?? "GET"} ${url} redirect=${init.redirect}`);
-      return Promise.resolve().then(answer);
-    };
-    await expect(receipts.evaluationAccepted({ fetchImpl: answering(() => detail({ id: "slop-test", slopbot: {} })) })).rejects.toThrow("project slop-test has not opted in to evaluation runs; open no pull request for this evaluation run");
-    await expect(receipts.evaluationAccepted({ fetchImpl: answering(() => detail({ id: "slop-test", slopbot: { evaluationRuns: false } })) })).rejects.toThrow("has not opted in");
-    await expect(receipts.evaluationAccepted({ fetchImpl: answering(() => detail({ id: "other-project", slopbot: { evaluationRuns: true } })) })).rejects.toThrow("evaluation opt-in read named a different project");
-    await expect(receipts.evaluationAccepted({ fetchImpl: answering(() => { throw new TypeError("redirect refused"); }) })).rejects.toThrow("evaluation opt-in read request failed");
-    await expect(receipts.evaluationAccepted({ fetchImpl: answering(() => new Response("{}", { status: 503 })) })).rejects.toThrow("evaluation opt-in read request returned HTTP 503");
-    expect(await receipts.evaluationAccepted({ fetchImpl: answering(() => detail({ id: "slop-test", slopbot: { evaluationRuns: true } })) })).toEqual({ projectId: "slop-test", revision: 3 });
-    expect(new Set(reads)).toEqual(new Set([`GET ${projectAuthority} redirect=error`]));
-
     const fetchImpl: Fetch = async (input, init = {}) => {
       const url = new URL(input instanceof Request ? input.url : String(input));
-      if (url.origin !== traceAuthority) throw new Error(`the opened command reached ${url.origin}`);
+      if (url.origin !== traceAuthority) throw new Error(`the command reached ${url.origin}`);
       const answer = await site.call(`${url.pathname}${url.search}`, {
         method: init.method ?? "GET",
         headers: Object.fromEntries(new Headers(init.headers)),
@@ -85,35 +75,41 @@ export async function anEvaluationRunNeedsTheProjectsSavedYes(): Promise<void> {
       });
       return new Response(typeof answer.body === "string" ? answer.body : JSON.stringify(answer.body), { status: answer.status, headers: { "content-type": answer.headers["content-type"] ?? "application/json" } });
     };
-    const transport = { fetchImpl, assertionProvider: () => site.assertion(author.login), now: () => at };
-    const base = { provider: "anthropic", model: "claude-opus-4-1", client: "claude-code", clientVersion: "2.0.0" };
-    const ordinary: OpenedOptions = { ...base, pullRequest: "https://github.com/slop-test/widget/pull/7", pullRequestNodeId: "PR_kwDOevaluationOrdinary7" };
-    const evaluated: OpenedOptions = { ...base, pullRequest: "https://github.com/slop-test/widget/pull/8", pullRequestNodeId: "PR_kwDOevaluationMarked8", evaluation: true };
-    const runsOf = (node: string) => site.rows("SELECT id FROM trace_runs WHERE client_run_id = ?", `pr_opened_${node}`);
+    const transport = { fetchImpl, assertionProvider: () => site.assertion(author.login) };
+    const opening = { ...transport, now: () => at };
+    const entropy = (byte: number) => ({ ...transport, entropy: new Uint8Array(12).fill(byte) });
+    const identity: Identity = { provider: "anthropic", model: "claude-opus-4-1", client: "claude-code", clientVersion: "2.0.0" };
+    const ordinary: OpenedOptions = { ...identity, pullRequest: "https://github.com/slop-test/widget/pull/7", pullRequestNodeId: "PR_kwDOevaluationOrdinary7" };
+    const evaluated: OpenedOptions = { ...identity, pullRequest: "https://github.com/slop-test/widget/pull/8", pullRequestNodeId: "PR_kwDOevaluationMarked8" };
+    const marks = () => site.rows("SELECT run_id, github_user_id, project_id, project_revision FROM evaluation_runs");
+    const feed = async () => (await site.call("/api/v1/evaluation-pull-requests")).body;
 
     await publishRevision(site, 1, {});
-    await expect(receipts.recordPullRequestOpened(evaluated, transport)).rejects.toThrow("trace run creation request returned HTTP 409");
-    expect(await runsOf(evaluated.pullRequestNodeId)).toEqual([]);
-
+    await expect(receipts.startEvaluationRun(identity, entropy(1))).rejects.toThrow("trace run creation request returned HTTP 409");
     await publishRevision(site, 2, { evaluationRuns: false });
-    await expect(receipts.recordPullRequestOpened(evaluated, transport)).rejects.toThrow("trace run creation request returned HTTP 409");
-    const plain = await receipts.recordPullRequestOpened(ordinary, transport);
-    expect(await site.rows("SELECT run_id FROM evaluation_runs")).toEqual([]);
+    await expect(receipts.startEvaluationRun(identity, entropy(2))).rejects.toThrow("trace run creation request returned HTTP 409");
+    const plain = await receipts.recordPullRequestOpened(ordinary, opening);
+    expect({ runs: await site.rows("SELECT client_run_id FROM trace_runs"), marks: await marks() }).toEqual({ runs: [{ client_run_id: "pr_opened_PR_kwDOevaluationOrdinary7" }], marks: [] });
+    await expect(receipts.recordPullRequestOpened({ ...evaluated, evaluationRun: "evaluation_not-an-accepted-id" }, opening)).rejects.toThrow("--evaluation-run must be the id evaluation returned");
 
     await publishRevision(site, 3, { evaluationRuns: true });
-    const first = await receipts.recordPullRequestOpened(evaluated, transport);
-    const again = await receipts.recordPullRequestOpened(evaluated, transport);
-    expect(again.serverRunId).toBe(first.serverRunId);
-    expect(await site.rows("SELECT run_id, github_user_id, project_id, project_revision FROM evaluation_runs")).toEqual([
-      { run_id: first.serverRunId, github_user_id: author.githubId, project_id: "slop-test", project_revision: 3 },
-    ]);
+    const started = await receipts.startEvaluationRun(identity, entropy(3));
+    expect(started).toMatchObject({ projectId: "slop-test", evaluationRun: `evaluation_${"03".repeat(12)}` });
+    expect(await marks()).toEqual([{ run_id: started.serverRunId, github_user_id: author.githubId, project_id: "slop-test", project_revision: 3 }]);
 
     await publishRevision(site, 4, { evaluationRuns: false });
-    expect((await receipts.recordPullRequestOpened(evaluated, transport)).serverRunId).toBe(first.serverRunId);
-    expect((await receipts.recordPullRequestOpened(ordinary, transport)).serverRunId).toBe(plain.serverRunId);
+    const opened = await receipts.recordPullRequestOpened({ ...evaluated, evaluationRun: started.evaluationRun }, opening);
+    const again = await receipts.recordPullRequestOpened({ ...evaluated, evaluationRun: started.evaluationRun }, opening);
+    await expect(receipts.recordPullRequestOpened({ ...evaluated, clientVersion: "2.0.1", evaluationRun: started.evaluationRun }, opening)).rejects.toThrow("trace run creation request returned HTTP 409");
+    await expect(receipts.startEvaluationRun(identity, entropy(4))).rejects.toThrow("trace run creation request returned HTTP 409");
+    expect({ opened: opened.serverRunId, again: again.serverRunId, ordinary: (await receipts.recordPullRequestOpened(ordinary, opening)).serverRunId }).toEqual({ opened: started.serverRunId, again: started.serverRunId, ordinary: plain.serverRunId });
+    expect(await feed()).toEqual({
+      evaluations: [{ runId: started.serverRunId, githubUserId: author.githubId, projectId: "slop-test", repository: "slop-test/widget", pullRequestNodeId: evaluated.pullRequestNodeId }],
+      nextCursor: null,
+    });
     await expect(site.rows("UPDATE evaluation_runs SET project_revision = 4")).rejects.toThrow("evaluation runs are append-only");
     await expect(site.rows("DELETE FROM evaluation_runs")).rejects.toThrow("evaluation runs are append-only");
-    expect(await site.rows("SELECT COUNT(*) AS marks FROM evaluation_runs")).toEqual([{ marks: 1 }]);
+    expect(await marks()).toHaveLength(1);
   } finally {
     await site.dispose();
     removeRoot(assets);

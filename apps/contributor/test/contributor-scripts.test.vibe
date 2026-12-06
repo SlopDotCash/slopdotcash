@@ -70,7 +70,7 @@ it.effect('The opened command validates the pull request, exchanges a fresh asse
   try Effect.tryPromise(() => theOpenedCommandRecordsOneEventOnItsOwnRun())
 }, slow)
 
-it.effect('The evaluation command proceeds only on the current public revision\'s saved Yes, and the opened command records an evaluation mark once, with the revision that accepted it, refusing it on a project that has not opted in (spec/contributor/evaluationRun.md, "The evaluation command stops unless the current public revision saved Yes"; spec/contributor/evaluationRun.md, "A run records its evaluation mark once, with the revision that accepted it"; spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes")', () => effect {
+it.effect('The server accepts an evaluation run before any branch only on the current revision\'s saved Yes, the opened command records the pull request on that run even after an opt-out, and the public feed lists it (spec/contributor/evaluationRun.md, "The server accepts the evaluation run before any branch, and a refused PR is closed"; spec/contributor/evaluationRun.md, "A run records its evaluation mark once, with the revision that accepted it"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes")', () => effect {
   try Effect.tryPromise(() => anEvaluationRunNeedsTheProjectsSavedYes())
 }, slow)
 

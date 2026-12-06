@@ -2,21 +2,23 @@
 
 Issue #4064 lets a contributor mark a run as an evaluation run: a lab's paid
 attempt at real project work, judged by the maintainer's merge decision. The
-mark lives on the author's own opened-pull-request server run: the
-[`opened` command](./openedRun.md) creates the `pr_opened_<node ID>` run with
-`evaluation: true` (`POST /api/v1/runs`), and the server records the mark in
-the same write as the run, in `evaluation_runs`, with the project revision it
-read. The server refuses an evaluation run on a project whose current
-revision has not [opted in](../backend/evaluationOptIn.md) and records
-nothing. Before any branch or pull request, the contributor's `evaluation`
-command reads the project's current public revision and stops unless it
-opted in, so Slop's tooling opens no evaluation pull request on a project
-that has not agreed. A pull request is an evaluation pull request when its
-author's own [`pull_request_opened` evidence](./prOpened.md) sits on a run
-marked as evaluation for that project, and [Slopbot](../slopbot/evaluationLabel.md)
-labels it for the maintainer. A mark never grants participation, closure or
-payment, and only the authenticated author can make one for their own pull
-request.
+mark lives on the author's own server run, which the contributor's
+`evaluation` command creates before any branch or pull request exists:
+`POST /api/v1/runs` with `evaluation: true`. The server reads the project's
+current revision and records the mark in the same write as the run, in
+`evaluation_runs`, with that revision; on a project that has not
+[opted in](../backend/evaluationOptIn.md) it refuses and records nothing, and
+the agent opens no pull request. After the pull request exists, the
+[`opened` command](./openedRun.md) with `--evaluation-run` repeats that exact
+creation request, which returns the run already accepted, and records the
+`pull_request_opened` event on it. A refused `opened` leaves the agent to
+close the pull request it opened. A pull request is an evaluation pull
+request when its author's own [`pull_request_opened` evidence](./prOpened.md)
+sits on a run marked as evaluation for that project.
+[Slopbot](../slopbot/evaluationLabel.md) labels it for the maintainer, and
+the [Points scoring](../points/workUnits.md) gives it no accepted-work credit.
+A mark never grants participation, closure or payment, and only the
+authenticated author can make one for their own pull request.
 
 ## Story: Mark a run as an evaluation run only on a project that opted in
 
@@ -26,13 +28,16 @@ request.
 
 ### A run records its evaluation mark once, with the revision that accepted it
 
-Creating a run names its server run, project and whether it is an
+Creating a run names its idempotency key, project and whether it is an
 evaluation run. An evaluation run needs the current revision's saved Yes;
 otherwise the server answers `evaluation_not_accepted` and records nothing.
-An ordinary run needs no opt-in. A retried creation with the same mark
-returns the run already recorded; one that would change the project or the
-mark is refused and changes nothing. Recorded runs are never removed or
-changed, so a later opt-out leaves earlier evaluation runs marked.
+An ordinary run needs no opt-in. A retried creation under the same key with
+the same mark returns the run already recorded, even after an opt-out; one
+that would change the project or the mark is refused and changes nothing.
+The contributor's script keys a creation by its whole request, mark
+included, so a different request is a new run, and a new evaluation run
+needs the current opt-in again. Recorded runs are never removed or changed,
+so a later opt-out leaves earlier evaluation runs marked.
 
 ```quint
 import closureConsent as C from "../backend/closureConsent"
@@ -102,20 +107,49 @@ pure val prNodeValues = Set("PR_a", "PR_b")
 
 ## Story: Open no evaluation pull request on a project that has not opted in
 
-### The evaluation command stops unless the current public revision saved Yes
+### The server accepts the evaluation run before any branch, and a refused PR is closed
 
-The contributor's `run-receipt.mjs evaluation` command runs before branching.
-It reads `https://slop.cash/api/v1/projects/<id>` with redirects refused and
-proceeds only when that answer names this project and its
-`slopbot.evaluationRuns` is `true`. A failed, redirected or mismatched read
-stops as a refusal does: the agent opens no pull request for an evaluation
-run.
+The contributor's `run-receipt.mjs evaluation` command runs before
+branching. It signs in and creates the evaluation run with a new client run
+ID; only the server's acceptance lets the agent branch and open a pull
+request. A refusal, or a failed sign-in or request, stops the run: the
+agent opens no pull request for it. After the pull request exists, `opened
+--evaluation-run` sends the same creation request, which the server answers
+with the accepted run without reading the opt-in again. If that is refused,
+the agent closes the pull request it just opened.
 
 ```quint
-pure def mayOpenEvaluation(read: bool, sameProject: bool, saved: C::SavedConsent): bool =
-  read and sameProject and EO::acceptsEvaluation(saved)
-pure def lawUnreadProjectOpensNoEvaluation(sameProject: bool, saved: C::SavedConsent): bool =
-  not(mayOpenEvaluation(false, sameProject, saved))
-pure def lawOpenedEvaluationMatchesServerAcceptance(saved: C::SavedConsent): bool =
-  mayOpenEvaluation(true, true, saved) iff EO::acceptsEvaluation(saved)
+pure def mayOpenEvaluation(s: EvaluationRuns, serverRun: str, project: int): bool =
+  s.runs.some(r => r.serverRun == serverRun and r.project == project and r.evaluation)
+pure def lawUnacceptedRunOpensNoEvaluation(serverRun: str, project: int): bool =
+  not(mayOpenEvaluation(initial, serverRun, project))
+pure def lawRefusedCreationOpensNothing(s: EvaluationRuns, serverRun: str, project: int, saved: C::SavedConsent, revision: int): bool =
+  (recordedAs(s, serverRun).length() == 0 and not(EO::acceptsEvaluation(saved))) implies
+    not(mayOpenEvaluation(createRun(s, serverRun, project, true, saved, revision), serverRun, project))
+pure def lawAcceptedRunSurvivesOptOut(s: EvaluationRuns, serverRun: str, project: int, revision: int): bool =
+  mayOpenEvaluation(s, serverRun, project) implies
+    mayOpenEvaluation(createRun(s, serverRun, project, true, C::Disabled, revision), serverRun, project)
+```
+
+## Story: List evaluation pull requests for the Points scoring
+
+### The public evaluation feed lists every author-opened pull request on a marked run
+
+`GET /api/v1/evaluation-pull-requests` lists, for every run marked as
+evaluation, each of its own agent `pull_request_opened` events: the run, the
+author's GitHub user ID, the project, the repository and the pull request
+node, in the order the events were recorded, a page at a time. Slopbot's
+label already makes the same fact public. The feed lists closed and banned
+accounts too, since the mark keeps a pull request out of ordinary Points
+whoever holds the account. A run that is not marked lists nothing.
+
+```quint
+type FeedRow = { serverRun: str, author: int, project: int, repository: str, prNode: str }
+pure def listed(s: EvaluationRuns, opened: PO::OpenedRun): List[FeedRow] =
+  if (s.runs.some(r => r.serverRun == opened.serverRun and r.evaluation and r.project == opened.project) and opened.prNode != "")
+    List({ serverRun: opened.serverRun, author: opened.actor, project: opened.project, repository: opened.repository, prNode: opened.prNode })
+  else List()
+pure def lawFeedListsEveryEvaluationPull(s: EvaluationRuns, opened: PO::OpenedRun): bool =
+  evaluationPullRequest(s, opened, opened.actor, opened.project, opened.repository, opened.prNode) implies listed(s, opened).length() == 1
+pure def lawOrdinaryRunsListNothing(opened: PO::OpenedRun): bool = listed(initial, opened) == List()
 ```

@@ -6,8 +6,11 @@ which pull requests are evaluation attempts. Slopbot reads the author's own
 a pull request on a repository it reviews for contributors, and adds the
 `slopbot:evaluation` label once when that evidence exists and the label is
 missing. The label is the maintainer's notice only: it changes no review,
-closure, fee, Points or payment decision, and Slopbot never removes it, since
-an evaluation mark is never withdrawn. A security-only repository gets no
+closure, fee or payment decision, and Slopbot never removes it, since an
+evaluation mark is never withdrawn. The
+[Points scoring](../points/workUnits.md) reads the evaluation mark through
+its public feed, never the label, so a label a maintainer adds or removes
+changes no Points. A security-only repository gets no
 label.
 
 ## Story: Show the maintainer which pull requests are evaluation runs

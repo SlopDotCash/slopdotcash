@@ -1,0 +1,31 @@
+// spec/points/workUnits.md, "An evaluation pull request earns no accepted-work credit"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/points/window.md, "A hosted feed outage is read again on the configured delays; any other failure stops at once"
+import { millisOf } from "@repo/platform/clock"
+import { EvaluationPullRequest, EvaluationPullRequestsAnswer, evaluationPullRequestsRoute } from "@repo/contributor/client"
+import { evaluationExclusionFromMs } from "../../score/facts.vibe"
+import { FeedRefused, decodedFeed, feedJson, feedTimeoutMs } from "./authoritative.vibe"
+
+export const evaluationFeedUrl = `https://slop.cash${evaluationPullRequestsRoute.path}`
+const evaluationFeed = "evaluation pull requests"
+const maximumPages = 10_000
+
+export type EvaluationPull = EvaluationPullRequest
+
+export effect function evaluationPulls(timeoutMs = feedTimeoutMs) {
+  const found: EvaluationPull[] = []
+  let cursor: string | null = null
+  for (let page = 0; page < maximumPages; page += 1) {
+    const url = cursor === null ? evaluationFeedUrl : `${evaluationFeedUrl}?cursor=${encodeURIComponent(cursor)}`
+    const body = try feedJson({ feed: evaluationFeed, url, unavailable: "The evaluation pull request feed is unavailable", oversized: "The evaluation pull request feed exceeds its bound", notFoundIsOutage: true, timeoutMs })
+    const answer = try decodedFeed(EvaluationPullRequestsAnswer, body, evaluationFeed, "The evaluation pull request feed has an invalid shape")
+    found.push(...answer.evaluations)
+    if (answer.nextCursor === null) return found
+    if (answer.nextCursor === cursor) throw new FeedRefused({ feed: evaluationFeed, reason: "The evaluation pull request feed repeats its cursor" })
+    cursor = answer.nextCursor
+  }
+  throw new FeedRefused({ feed: evaluationFeed, reason: "The evaluation pull request feed exceeds its page bound" })
+}
+
+export effect function evaluationExclusions(outcomes: ReadonlyArray<{ readonly mergedAt: string }>) {
+  if (!outcomes.some((outcome) => millisOf(outcome.mergedAt) >= evaluationExclusionFromMs)) return undefined
+  return try evaluationPulls()
+}
