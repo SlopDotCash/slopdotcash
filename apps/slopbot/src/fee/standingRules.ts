@@ -136,8 +136,9 @@ export function coverMarkTimeNeeded(
 ): boolean {
   const windowEnds = Date.parse(cover.window_start) + standingDepositStrikeWindowDays * dayMs;
   const closedAt = Date.parse(pull.closed_at ?? "");
-  return cover.state === "watch" && pull.merged !== true && pull.state !== "open" && isValidDateMs(windowEnds) &&
-    closedAt <= windowEnds && nowMillis > windowEnds && (pull.labels ?? []).some((label) => label.name === keepFeeLabel);
+  const closedInWindow = pull.merged !== true && pull.state !== "open" && isValidDateMs(windowEnds) && closedAt <= windowEnds;
+  const labelled = (pull.labels ?? []).some((label) => label.name === keepFeeLabel);
+  return closedInWindow && labelled && (cover.state === "pending" || (cover.state === "watch" && nowMillis > windowEnds));
 }
 
 /** @throws {never} */
@@ -149,10 +150,15 @@ export function coverReading(
 ): CoverReadingResult {
   if (keepMarkedAt !== null && coverMarkTimeNeeded(cover, pull, nowMillis)) {
     if (keepMarkedAt <= 0) {
-      return { state: cover.state, prOpen: 0, strikeSeenAt: null, nextCheckAt: new Date(nowMillis + dayMs).toISOString(), unreadableTime: null };
+      return { state: cover.state, prOpen: 0, strikeSeenAt: cover.state === "pending" ? cover.strike_seen_at : null, nextCheckAt: new Date(nowMillis + dayMs).toISOString(), unreadableTime: null };
     }
     if (keepMarkedAt * 1000 > Date.parse(cover.window_start) + standingDepositStrikeWindowDays * dayMs) {
       return coverReading(cover, { ...pull, labels: [] }, nowMillis);
+    }
+    const storedStrikeMs = cover.strike_seen_at === null ? Number.NaN : Date.parse(cover.strike_seen_at);
+    if (cover.state === "pending" && isValidDateMs(storedStrikeMs) && keepMarkedAt * 1000 > storedStrikeMs) {
+      const strikeSeenAt = new Date(nowMillis).toISOString();
+      return { state: "pending", prOpen: 0, strikeSeenAt, nextCheckAt: new Date(nowMillis + standingDepositStrikeGraceHours * hourMs).toISOString(), unreadableTime: null };
     }
   }
   const merged = pull.merged === true;
