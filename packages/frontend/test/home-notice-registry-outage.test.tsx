@@ -20,18 +20,20 @@ describe("Home during a registry outage", () => {
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
-    await act(async () => {
-      root?.render(
-        <RegistryGate kind="Home" freshness={{ tag: "RegistryFailed" }} frame={frame} onRetry={() => undefined}>
-          <p>Home sections</p>
-        </RegistryGate>,
-      );
-    });
+    await act(() =>
+      Promise.resolve(
+        root?.render(
+          <RegistryGate kind="Home" freshness={{ tag: "RegistryFailed" }} frame={frame} onRetry={() => undefined}>
+            <p>Home sections</p>
+          </RegistryGate>,
+        ),
+      ),
+    );
     return container;
   };
 
   afterEach(async () => {
-    await act(async () => root?.unmount());
+    await act(() => Promise.resolve(root?.unmount()));
     container?.remove();
     localStorage.clear();
     vi.useRealTimers();
