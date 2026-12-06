@@ -1,11 +1,12 @@
 # Paid check opt-in
 
-The repository owner's request of 6 December 2026 lets a member whose agent
+The repository owner's request of 6 December 2026, not yet recorded in the
+PRD, lets a member whose agent
 produced a change pay another member to check it before submission, for a
 change review or for work only a person can do ([human
 checks](../slopbot/humanChecks.md)). This document is the checker's side: a
-member who wants to take paid checks opts in on account settings and names the
-kinds of check they take. Only the opt-in is kept; check requests, their fees
+member who wants to take paid checks opts in through their own signed-in
+account and names the kinds of check they take. Only the opt-in is kept; check requests, their fees
 and their payouts are not stored or moved by this setting. Every actor
 parameter `by` is the authenticated permanent GitHub account ID supplied by the
 host shell, never taken from request text.
@@ -24,9 +25,11 @@ of the running change, a test on a named real device, browser or operating
 system, an accessibility check with a screen reader or keyboard, or a
 usability walkthrough. Only the member changes their own opt-in, and only from
 their own signed-in browser session (`BrowserSession`); an agent key or a
-bearer token never turns it on or off, because a person, not an agent, takes a
-check. Turning it off clears the kinds and is always allowed. Every change
-counts once.
+bearer token never turns it on or off. The routes admit only the member's
+cookie-authenticated browser session, which is what supplies `BrowserSession`;
+that session does not prove a person is acting in it. Turning it off clears
+the kinds and is always allowed. Every change counts once, in the stored count
+as in the append-only history.
 
 ```quint
 type CheckKind = ChangeReview | ManualQa | DeviceTest | AccessibilityCheck | UsabilityWalkthrough
@@ -48,7 +51,7 @@ pure def alwaysOptedInNamesKinds(o: CheckerOptIn): bool =
     and o.kinds.subseteq(allCheckKinds) and o.changes >= 0
 pure def stepEveryChangeCounted(before: CheckerOptIn, after: CheckerOptIn): bool =
   after.member == before.member and after.changes == before.changes + 1
-pure def lawInitialIsOff(kind: CheckKind): bool = not(initial.optedIn) and initial.kinds.size() == 0
+pure def lawInitialIsOff(kind: CheckKind): bool = not(initial.optedIn) and not(initial.kinds.contains(kind))
 pure def lawAgentNeverChangesOptIn(o: CheckerOptIn, by: int, kinds: Set[CheckKind]): bool =
   not(canOptIn(o, by, AgentKey, kinds)) and not(canOptIn(o, by, BearerToken, kinds))
     and not(canOptOut(o, by, AgentKey)) and not(canOptOut(o, by, BearerToken))
@@ -68,23 +71,18 @@ pure val eval_witness_sometimesOptedOutAfterOptIn = (
 )
 ```
 
-### Only an opted-in member is offered open requests of the kinds they take, and no one learns who opted in
+### A member takes their chosen kinds only while opted in, and reads only their own opt-in
 
 The kinds a member takes are their chosen kinds while they are opted in, and
-none otherwise. A member is offered an open check request, and may claim it,
-only when they take its kind. Opting out stops new claims at once; it never
-reaches a check the member already claimed, whose delivery reads only the
-claim. The opt-in is private: a member reads only their own, no route lists
-who is opted in, and a requester learns the checker only when a check is
-claimed.
+none otherwise; the [human check](../slopbot/humanChecks.md) claim reads them
+from the claimer's own opt-in. Only the member reads their opt-in.
 
 ```quint
 pure def takenKinds(o: CheckerOptIn): Set[CheckKind] = if (o.optedIn) o.kinds else Set()
 pure def takesKind(o: CheckerOptIn, kind: CheckKind): bool = takenKinds(o).contains(kind)
-pure def lawOptedOutTakesNothing(o: CheckerOptIn, kind: CheckKind): bool =
-  not(o.optedIn) implies not(takesKind(o, kind))
-pure def lawOptOutStopsEveryKind(o: CheckerOptIn, by: int, kind: CheckKind): bool =
-  not(takesKind(optOut(o, by, BrowserSession), kind))
+pure def mayReadOptIn(o: CheckerOptIn, by: int): bool = by > 0 and by == o.member
+pure def lawOnlyTheMemberReadsOptIn(o: CheckerOptIn, by: int): bool =
+  by != o.member implies not(mayReadOptIn(o, by))
 pure def lawOptInTakesOnlyChosenKinds(o: CheckerOptIn, by: int, kinds: Set[CheckKind], kind: CheckKind): bool =
   canOptIn(o, by, BrowserSession, kinds) implies
     (takesKind(optIn(o, by, BrowserSession, kinds), kind) iff kinds.contains(kind))

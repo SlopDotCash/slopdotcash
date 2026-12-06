@@ -7,7 +7,7 @@ import { Response } from "miniflare"
 const origin = "http://localhost:8787"
 const story = 'spec/backend/checkerOptIn.md, "Story: Opt in to take paid checks"'
 const ruleSession = 'spec/backend/checkerOptIn.md, "The opt-in starts off and only its member changes it from a signed-in browser session"'
-const rulePrivate = 'spec/backend/checkerOptIn.md, "Only an opted-in member is offered open requests of the kinds they take, and no one learns who opted in"'
+const rulePrivate = 'spec/backend/checkerOptIn.md, "A member takes their chosen kinds only while opted in, and reads only their own opt-in"'
 
 const Backend = areaLayer({
   root: new URL("../../points", import.meta.url).pathname,
@@ -50,7 +50,7 @@ effect function member(githubId: string, login: string) {
 }
 
 layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "240 seconds" })((it) => {
-  it.effect(`checkerOptInOffByDefaultOwnSessionOnly: starts off, saves only listed kinds from the member's own browser session, opts out cleanly, and keeps an append-only history (${story}; ${ruleSession}; ${rulePrivate})`, () => effect {
+  it.effect(`checkerOptInOffByDefaultOwnSessionOnly: starts off, saves only distinct published kinds from the member's own browser session, opts out cleanly, and counts every change once, concurrent ones included, beside an append-only history (${story}; ${ruleSession}; ${rulePrivate})`, () => effect {
     const area = try Area
     const carol = try member("701", "carol-qa")
     const dave = try member("702", "dave-dev")
@@ -82,6 +82,14 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
     const history = try area.sql("SELECT opted_in, kinds_json FROM checker_opt_in_events WHERE github_id = ? ORDER BY id", carol.githubId)
     const saved = try area.sql("SELECT opted_in, kinds_json, changes FROM checker_opt_in WHERE github_id = ?", carol.githubId)
     const rewriteRefused = try Effect.exit(area.sql("UPDATE checker_opt_in_events SET opted_in = 1 WHERE github_id = ?", carol.githubId))
+    const unpublishedKindRefused = try Effect.exit(area.sql("INSERT INTO checker_opt_in_events (github_id, opted_in, kinds_json, at) VALUES (?, 1, ?, ?)", dave.githubId, "[\"CodeGolf\"]", "2026-12-06T00:00:00.000Z"))
+    const repeatedKindRefused = try Effect.exit(area.sql("INSERT INTO checker_opt_in (github_id, opted_in, kinds_json, changes, updated_at) VALUES (?, 1, ?, 1, ?)", dave.githubId, "[\"ManualQa\",\"ManualQa\"]", "2026-12-06T00:00:00.000Z"))
+    const concurrent = try Effect.all([
+      area.request("/api/v1/checks/opt-in", { json: { optedIn: true, kinds: ["ManualQa"] }, headers: { cookie: dave.cookie } }),
+      area.request("/api/v1/checks/opt-in", { json: { optedIn: true, kinds: ["UsabilityWalkthrough"] }, headers: { cookie: dave.cookie } }),
+      area.request("/api/v1/checks/opt-in", { json: { optedIn: false }, headers: { cookie: dave.cookie } }),
+    ], { concurrency: "unbounded" })
+    const daveCounted = try area.sql("SELECT (SELECT changes FROM checker_opt_in WHERE github_id = ?) AS changes, (SELECT count(*) FROM checker_opt_in_events WHERE github_id = ?) AS events", dave.githubId, dave.githubId)
 
     try same({
       initial,
@@ -97,6 +105,9 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       history,
       saved,
       rewriteRefused: rewriteRefused._tag,
+      malformedKindsRefused: [unpublishedKindRefused._tag, repeatedKindRefused._tag],
+      concurrent: concurrent.map((answer) => answer.status),
+      daveCounted,
     }, {
       initial: [200, { optedIn: false, kinds: [], updatedAt: null }],
       signedOutRead: 401,
@@ -114,6 +125,9 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       ],
       saved: [{ opted_in: 0, kinds_json: "[]", changes: 2 }],
       rewriteRefused: "Failure",
+      malformedKindsRefused: ["Failure", "Failure"],
+      concurrent: [200, 200, 200],
+      daveCounted: [{ changes: 3, events: 3 }],
     })
   })
 })

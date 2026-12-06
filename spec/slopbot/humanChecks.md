@@ -13,8 +13,11 @@ take ([paid check opt-in](../backend/checkerOptIn.md)). No contract can yet
 hold a check fee and split it, so the escrow below is the required behaviour
 of that future custody, not a built payment path.
 
-This document is the specification deliverable required before any build of
-Engine 8. It defines four areas formally: who may be a checker, what the
+This document began as the specification deliverable required before any
+build of Engine 8. The owner's request above, not yet recorded in the PRD,
+approves building only the checker's saved opt-in; check requests, their
+storage, custody, release and payouts stay unbuilt until the PRD records a
+decision to build them. It defines four areas formally: who may be a checker, what the
 checker sees, how the fee is held and released, and how a bad check is
 disputed. Every actor parameter `by` is an authenticated permanent account ID
 supplied by the host shell, never taken from request text. Money amounts are
@@ -33,13 +36,14 @@ requester's permanent account ID, a verified human account status, no active
 account restriction, at most two upheld bad-check strikes (`maxAllowedStrikes`),
 and qualification for the target repository's check pool. An operator cannot
 claim their own check, and a restricted, unverified, unqualified or struck-out
-account cannot claim any check. The profile also carries the kinds of check the
-member takes (`takes`), which the host shell reads from their saved opt-in.
+account cannot claim any check. The profile also carries the member's own
+paid check opt-in (`optIn`), which the host shell must load from the saved
+opt-in of the signed-in member, never from request text.
 
 ```quint
 import checkerOptIn as CO from "../backend/checkerOptIn"
 type CheckerProfile = { verifiedHuman: bool, restricted: bool, activeStrikes: int, repositoryQualified: bool,
-  takes: Set[CO::CheckKind] }
+  optIn: CO::CheckerOptIn }
 pure val maxAllowedStrikes = 2
 pure def eligibleChecker(by: int, requester: int, profile: CheckerProfile): bool =
   by > 0 and requester > 0 and by != requester and profile.verifiedHuman and not(profile.restricted)
@@ -57,21 +61,34 @@ pure def lawUnverifiedOrUnqualifiedCheckerRefused(by: int, requester: int, profi
 ### Only a member who takes the request's kind is offered it open, and the requester sees no checker before a claim
 
 An open request is offered only to an eligible member, other than the
-requester, who opted in to take its kind; a member who never opted in, or
-opted out, is offered nothing and cannot claim. Opting out never reaches a
-check already claimed: delivery reads only the claim. The requester is shown
-no checker, and so never learns who is opted in, until a member claims the
-check.
+requester, whose own saved opt-in takes its kind; a member who never opted in,
+or opted out, is offered nothing and cannot claim, whatever else their profile
+says. Opting out never reaches a check already claimed: delivery reads only the
+claim. The requester is shown no checker until a member claims the check, and
+what a claim records is the same whatever the claimer's opt-in holds, so the
+check never tells the requester any member's opt-in.
 
 ```quint
 pure def offeredOpen(c: HumanCheck, by: int, profile: CheckerProfile): bool =
-  c.phase == Open and eligibleChecker(by, c.requester, profile) and profile.takes.contains(c.request.kind)
+  c.phase == Open and eligibleChecker(by, c.requester, profile) and profile.optIn.member == by
+    and CO::takesKind(profile.optIn, c.request.kind)
 pure def shownChecker(c: HumanCheck): int = c.checker
 pure def lawMemberNotTakingKindIsNotOffered(c: HumanCheck, by: int, profile: CheckerProfile): bool =
-  not(profile.takes.contains(c.request.kind)) implies
+  not(CO::takesKind(profile.optIn, c.request.kind)) implies
     (not(offeredOpen(c, by, profile)) and not(canClaimCheck(c, by, profile, CO::BrowserSession)))
 pure def lawOfferedMemberClaimsFromBrowser(c: HumanCheck, by: int, profile: CheckerProfile): bool =
   offeredOpen(c, by, profile) iff canClaimCheck(c, by, profile, CO::BrowserSession)
+pure def lawClaimNeedsTheClaimersOwnOptIn(c: HumanCheck, by: int, profile: CheckerProfile,
+  channel: CO::SignInChannel): bool =
+  canClaimCheck(c, by, profile, channel) implies
+    (profile.optIn.member == by and profile.optIn.optedIn and CO::takesKind(profile.optIn, c.request.kind))
+pure def lawNeverOptedInOrOptedOutNeverClaims(c: HumanCheck, by: int, profile: CheckerProfile,
+  channel: CO::SignInChannel): bool =
+  not(canClaimCheck(c, by, { ...profile, optIn: { ...CO::initial, member: by } }, channel))
+    and not(canClaimCheck(c, by, { ...profile, optIn: CO::optOut(profile.optIn, by, CO::BrowserSession) }, channel))
+pure def lawClaimRecordsNoOptIn(c: HumanCheck, by: int, profile: CheckerProfile, otherProfile: CheckerProfile,
+  channel: CO::SignInChannel): bool =
+  claimCheck(c, by, profile, channel) == claimCheck(c, by, otherProfile, channel)
 pure def alwaysRequesterSeesNoCheckerBeforeClaim(c: HumanCheck): bool =
   (c.phase == Empty or c.phase == Open or c.phase == Cancelled) implies shownChecker(c) == 0
 ```
@@ -112,8 +129,10 @@ pure def lawDeviceTestNamesEnvironment(request: CheckRequest): bool =
 ### A hands-on check is delivered only with a bounded evidence digest beside the verdict and notes
 
 Delivering a hands-on check needs, beside the verdict and the notes digest,
-the SHA-256 digest and size of the checker's recording or step log, at most
-2 GiB (`maxEvidenceBytes`). A change review keeps today's delivery rule: a
+the digest and size of the checker's recording or step log, at most 2 GiB
+(`maxEvidenceBytes`). The model requires a digest; the host shell refuses,
+before the machine sees it, any evidence digest that is not a SHA-256 written
+as 64 lowercase hexadecimal characters, which Quint cannot test. A change review keeps today's delivery rule: a
 verdict and a notes digest, with evidence optional. Before a request opens
 there is no verdict and no evidence.
 
@@ -135,9 +154,12 @@ pure def lawChangeReviewKeepsTodaysDelivery(evidence: Evidence): bool =
 
 ### Only the checker's own signed-in browser session claims or delivers a check
 
-A person, not an agent, does the check. The host shell names how the request
-was signed in; claiming and delivering need the checker's own signed-in browser
-session (`BrowserSession`), never an agent key or a bearer token.
+The check is meant for a person. The host shell names, from the credential it
+admitted, how the sender signed in, and refuses a claim or delivery whose
+channel differs from it; claiming and delivering need the checker's own
+cookie-authenticated browser session (`BrowserSession`), and an agent key or a
+bearer token is refused. A browser session does not prove that a person, not an
+agent driving the browser, is acting in it.
 
 ```quint
 pure def lawAgentNeverClaims(c: HumanCheck, by: int, profile: CheckerProfile): bool =
@@ -248,8 +270,8 @@ pure def canExpireUnclaimed(c: HumanCheck): bool = c.phase == Open and c.now >= 
 pure def expireUnclaimed(c: HumanCheck): HumanCheck =
   { ...c, phase: Refunded, escrowHeld: 0, requesterRefunded: c.escrowHeld }
 pure def canClaimCheck(c: HumanCheck, by: int, profile: CheckerProfile, channel: CO::SignInChannel): bool =
-  c.phase == Open and eligibleChecker(by, c.requester, profile) and profile.takes.contains(c.request.kind)
-    and CO::personChannel(channel)
+  c.phase == Open and eligibleChecker(by, c.requester, profile) and profile.optIn.member == by
+    and CO::takesKind(profile.optIn, c.request.kind) and CO::personChannel(channel)
 pure def claimCheck(c: HumanCheck, by: int, profile: CheckerProfile, channel: CO::SignInChannel): HumanCheck =
   { ...c, phase: Claimed, checker: by, claimedAt: c.now }
 pure def canReclaimAbandoned(c: HumanCheck): bool = c.phase == Claimed and c.now >= c.claimedAt + deliveryWindowSeconds
@@ -356,18 +378,25 @@ pure def sometimesCancelledByRequester(c: HumanCheck): bool = c.phase == Cancell
 pure val validPkg: ReviewPackage = { repositoryId: 101, baseRevision: "abc123", diffDigest: "diff-sha",
   summaryDigest: "brief-sha", sizeBytes: 4096, redacted: true }
 pure val pkgValues = Set(validPkg, { ...validPkg, redacted: false }, { ...validPkg, sizeBytes: maxPackageBytes + 1 })
+pure val checkerOptedIn: CO::CheckerOptIn =
+  CO::optIn({ ...CO::initial, member: 20 }, 20, CO::BrowserSession, CO::allCheckKinds)
 pure val goodProfile: CheckerProfile = { verifiedHuman: true, restricted: false, activeStrikes: 0, repositoryQualified: true,
-  takes: CO::allCheckKinds }
+  optIn: checkerOptedIn }
 pure val profileValues = Set(goodProfile, { ...goodProfile, restricted: true },
   { ...goodProfile, activeStrikes: 3 }, { ...goodProfile, verifiedHuman: false },
-  { ...goodProfile, repositoryQualified: false }, { ...goodProfile, takes: Set() },
-  { ...goodProfile, takes: Set(CO::ChangeReview) })
+  { ...goodProfile, repositoryQualified: false },
+  { ...goodProfile, optIn: CO::optOut(checkerOptedIn, 20, CO::BrowserSession) },
+  { ...goodProfile, optIn: { ...CO::initial, member: 20 } },
+  { ...goodProfile, optIn: { ...checkerOptedIn, member: 30 } },
+  { ...goodProfile, optIn: CO::optIn(checkerOptedIn, 20, CO::BrowserSession, Set(CO::ChangeReview)) })
+pure val otherProfileValues = profileValues
 pure val deviceTestRequest: CheckRequest = { kind: CO::DeviceTest, stepsDigest: "steps-sha",
   environment: "Pixel 8, Android 15, Chrome 131" }
 pure val manualQaRequest: CheckRequest = { kind: CO::ManualQa, stepsDigest: "steps-sha", environment: "" }
 pure val requestValues = Set(changeReviewRequest, manualQaRequest, deviceTestRequest,
   { ...manualQaRequest, stepsDigest: "" }, { ...deviceTestRequest, environment: "" })
-pure val recordingEvidence: Evidence = { digest: "recording-sha", sizeBytes: 52428800 }
+pure val recordingEvidence: Evidence = { digest: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+  sizeBytes: 52428800 }
 pure val evidenceValues = Set(noEvidence, recordingEvidence, { ...recordingEvidence, sizeBytes: maxEvidenceBytes + 1 })
 pure val byValues = Set(10, 20, 30, 0)
 pure val requesterValues = Set(10, 20)

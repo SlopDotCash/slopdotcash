@@ -24,6 +24,7 @@ async function outcome(sent: Effect.Effect<HumanCheck, unknown>): Promise<"accep
         Rejected: () => Effect.succeed("refused" as const),
         NotAnEvent: () => Effect.succeed("refused" as const),
         SignInChannelMismatch: () => Effect.succeed("refused" as const),
+        EvidenceDigestNotSha256: () => Effect.succeed("refused" as const),
       }),
     ),
   );

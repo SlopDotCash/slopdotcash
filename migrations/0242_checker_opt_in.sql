@@ -1,4 +1,4 @@
--- spec/backend/checkerOptIn.md, "The opt-in starts off and only its member changes it from a signed-in browser session"; spec/backend/checkerOptIn.md, "Only an opted-in member is offered open requests of the kinds they take, and no one learns who opted in"
+-- spec/backend/checkerOptIn.md, "The opt-in starts off and only its member changes it from a signed-in browser session"; spec/backend/checkerOptIn.md, "A member takes their chosen kinds only while opted in, and reads only their own opt-in"
 CREATE TABLE checker_opt_in (
   github_id TEXT PRIMARY KEY CHECK (
     length(github_id) BETWEEN 1 AND 20 AND
@@ -33,3 +33,27 @@ BEGIN SELECT RAISE(ABORT, 'checker opt-in history is append-only'); END;
 CREATE TRIGGER checker_opt_in_events_no_delete
 BEFORE DELETE ON checker_opt_in_events
 BEGIN SELECT RAISE(ABORT, 'checker opt-in history is append-only'); END;
+
+CREATE TRIGGER checker_opt_in_kinds_insert
+BEFORE INSERT ON checker_opt_in
+  WHEN EXISTS (
+    SELECT 1 FROM json_each(NEW.kinds_json)
+    WHERE type != 'text' OR value NOT IN ('ChangeReview', 'ManualQa', 'DeviceTest', 'AccessibilityCheck', 'UsabilityWalkthrough')
+  ) OR (SELECT count(*) FROM json_each(NEW.kinds_json)) != (SELECT count(DISTINCT value) FROM json_each(NEW.kinds_json))
+BEGIN SELECT RAISE(ABORT, 'checker opt-in kinds must be distinct published kinds'); END;
+
+CREATE TRIGGER checker_opt_in_kinds_update
+BEFORE UPDATE OF kinds_json ON checker_opt_in
+  WHEN EXISTS (
+    SELECT 1 FROM json_each(NEW.kinds_json)
+    WHERE type != 'text' OR value NOT IN ('ChangeReview', 'ManualQa', 'DeviceTest', 'AccessibilityCheck', 'UsabilityWalkthrough')
+  ) OR (SELECT count(*) FROM json_each(NEW.kinds_json)) != (SELECT count(DISTINCT value) FROM json_each(NEW.kinds_json))
+BEGIN SELECT RAISE(ABORT, 'checker opt-in kinds must be distinct published kinds'); END;
+
+CREATE TRIGGER checker_opt_in_events_kinds_insert
+BEFORE INSERT ON checker_opt_in_events
+  WHEN EXISTS (
+    SELECT 1 FROM json_each(NEW.kinds_json)
+    WHERE type != 'text' OR value NOT IN ('ChangeReview', 'ManualQa', 'DeviceTest', 'AccessibilityCheck', 'UsabilityWalkthrough')
+  ) OR (SELECT count(*) FROM json_each(NEW.kinds_json)) != (SELECT count(DISTINCT value) FROM json_each(NEW.kinds_json))
+BEGIN SELECT RAISE(ABORT, 'checker opt-in kinds must be distinct published kinds'); END;

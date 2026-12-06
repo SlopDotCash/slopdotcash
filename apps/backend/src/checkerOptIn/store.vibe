@@ -1,4 +1,4 @@
-// spec/backend/checkerOptIn.md, "The opt-in starts off and only its member changes it from a signed-in browser session"; spec/backend/checkerOptIn.md, "Only an opted-in member is offered open requests of the kinds they take, and no one learns who opted in"
+// spec/backend/checkerOptIn.md, "The opt-in starts off and only its member changes it from a signed-in browser session"; spec/backend/checkerOptIn.md, "A member takes their chosen kinds only while opted in, and reads only their own opt-in"
 import { isoAt } from "@repo/platform/clock"
 import { D1, first, sql } from "@repo/platform/d1"
 import { type CheckKind, type CheckerOptIn, allCheckKinds } from "../../gen/backend__checkerOptIn.effect.vibe"
@@ -46,11 +46,11 @@ export effect function saveCheckerOptIn(githubId: string, next: CheckerOptIn, no
   const db = try D1
   try db.batch([
     sql`INSERT INTO checker_opt_in (github_id, opted_in, kinds_json, changes, updated_at)
-      VALUES (${githubId}, ${optedIn}, ${kindsJson}, ${next.changes}, ${at})
+      VALUES (${githubId}, ${optedIn}, ${kindsJson}, 1, ${at})
       ON CONFLICT(github_id) DO UPDATE SET
         opted_in = excluded.opted_in,
         kinds_json = excluded.kinds_json,
-        changes = excluded.changes,
+        changes = checker_opt_in.changes + 1,
         updated_at = excluded.updated_at`,
     sql`INSERT INTO checker_opt_in_events (github_id, opted_in, kinds_json, at)
       VALUES (${githubId}, ${optedIn}, ${kindsJson}, ${at})`,
