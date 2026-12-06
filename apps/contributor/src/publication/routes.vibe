@@ -1,10 +1,12 @@
-// spec/contributor/publication.md, "Every artifact response is uncached, cross-origin readable, framed nowhere and has no body on HEAD"; spec/contributor/publication.md, "A restricted project's artifacts answer gone and an unlisted or retired project's answer not found"; spec/contributor/publication.md, "terms.json is served for every listed project, paused included, and carries only public program terms"; spec/contributor/publication.md, "Skill artifacts need published skill fields and current clearance, and an unverified clearance answers retry"; spec/contributor/publication.md, "Discovery lists one row per repository of each installable project with published generated skills"; spec/contributor/publication.md, "Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing"; spec/contributor/publication.md, "The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state"; spec/contributor/publication.md, "The server renders only template files whose bytes match the index digest"; spec/contributor/skillAuthority.md, "A contributor also needs a fresh installable observation of the exact project"
+// spec/contributor/publication.md, "Every artifact response is uncached, cross-origin readable, framed nowhere and has no body on HEAD"; spec/contributor/publication.md, "A restricted project's artifacts answer gone and an unlisted or retired project's answer not found"; spec/contributor/publication.md, "terms.json is served for every listed project, paused included, and carries only public program terms"; spec/contributor/publication.md, "Skill artifacts need published skill fields and current clearance, and an unverified clearance answers retry"; spec/contributor/publication.md, "Discovery lists one row per repository of each installable project with published generated skills"; spec/contributor/publication.md, "Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing"; spec/contributor/publication.md, "The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state"; spec/contributor/publication.md, "The server renders only template files whose bytes match the index digest"; spec/contributor/skillAuthority.md, "A contributor also needs a fresh installable observation of the exact project"; spec/contributor/mcpServer.md, "Project skill and discovery reads through MCP obey the exact publication gate"
 import { RowMismatch } from "@repo/platform/d1"
 import { type RegistryManifest, RegistryManifests } from "@repo/ports/backend"
-import { type Answer, type ArtifactFacts, type HttpMethod, type ArtifactRouteKind, artifactAnswer, canonicalArtifact, discoverable, discoveryRows, handled, inAgentSkillsIndex, respond } from "../../gen/contributor__publication.effect.vibe"
+import { mcpSkillServed } from "../../gen/contributor__mcpServer.effect.vibe"
+import { type Answer, type ArtifactFacts, type HttpMethod, type ArtifactRouteKind, answerStatus, artifactAnswer, canonicalArtifact, discoverable, discoveryRows, handled, inAgentSkillsIndex, respond } from "../../gen/contributor__publication.effect.vibe"
 import { type AgentSkillEntry, type AgentSkillPoolState, type DiscoveryRow, agentSkillsIndexPath, artifactNames, discoveryPath } from "../client/publication.vibe"
 import { getProjectsByIdByArtifact as rows } from "../client/refusals.vibe"
-import { publicSiteOrigin } from "../render/fields.ts"
+import { type Role, publicSiteOrigin } from "../render/fields.ts"
+import type { InstallClient } from "../render/installGuide.ts"
 import { buildProjectPublication } from "../render/publication.ts"
 import { renderProjectSkill } from "../render/render.ts"
 import { sha256Hex, verifyTemplateFiles } from "../render/templateIndex.ts"
@@ -40,6 +42,7 @@ const projectId = /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u
 const plainText = "text/plain; charset=utf-8"
 const jsonType = "application/json; charset=utf-8"
 const encoder = new TextEncoder()
+const decoder = new TextDecoder("utf-8", { fatal: true })
 const decodeFields = Schema.decodeUnknownEffect(DiscoveryFields)
 
 const artifactHeaders = {
@@ -133,25 +136,28 @@ function termsOf(manifest: unknown) {
   }
 }
 
-effect function artifactReply(id: string, path: string, origin: string) {
-  const route: ArtifactRouteKind = path === "terms.json" ? "TermsRoute" : "SkillArtifactRoute"
+type PublishedFiles =
+  | { readonly kind: "published"; readonly files: ReadonlyMap<string, Uint8Array>; readonly facts: ArtifactFacts }
+  | { readonly kind: "refused"; readonly reply: Reply }
+
+effect function publishSkillFiles(id: string, origin: string) {
+  const route: ArtifactRouteKind = "SkillArtifactRoute"
   const project = try (try RegistryManifests).project(id)
-  if (project === undefined) return text("ProjectNotFound", rows.projectNotFound, rows.projectNotFound.text)
+  if (project === undefined) return { kind: "refused", reply: text("ProjectNotFound", rows.projectNotFound, rows.projectNotFound.text) } satisfies PublishedFiles
   const gate = try gateOf(project)
   const opened = artifactAnswer(route, gate.facts)
-  if (opened !== "Served") return try refused(opened, gate.facts, id)
-  if (route === "TermsRoute") return servedJson(termsOf(gate.manifest))
+  if (opened !== "Served") return { kind: "refused", reply: try refused(opened, gate.facts, id) } satisfies PublishedFiles
   const index = templateIndex(origin) catch effect (failure) => {
     try Effect.logError("project artifact template index unavailable", { reason: failure.reason })
     return undefined
   }
   if (index === undefined) {
     const unloaded = { ...gate.facts, templateLoaded: false }
-    return try refused(artifactAnswer(route, unloaded), unloaded, id)
+    return { kind: "refused", reply: try refused(artifactAnswer(route, unloaded), unloaded, id) } satisfies PublishedFiles
   }
   const cleared = { ...gate.facts, clearance: try clearanceOf(project, index.templateSha256) }
   const admitted = artifactAnswer(route, cleared)
-  if (admitted !== "Served") return try refused(admitted, cleared, id)
+  if (admitted !== "Served") return { kind: "refused", reply: try refused(admitted, cleared, id) } satisfies PublishedFiles
   const publication = buildProjectPublication({
     index,
     fetched: try templateBytes(origin, index),
@@ -161,11 +167,89 @@ effect function artifactReply(id: string, path: string, origin: string) {
     generatedAt: project.updatedAt,
   })
   if (publication.kind === "unavailable") try Effect.logError("project artifact publication unavailable", { reason: publication.problem.reason })
-  const bytes = publication.kind === "published" ? publication.files.get(path) : undefined
-  const known = { ...cleared, templateVerified: publication.kind === "published", artifactExists: bytes !== undefined }
+  if (publication.kind !== "published") {
+    const unverified = { ...cleared, templateVerified: false, artifactExists: false }
+    return { kind: "refused", reply: try refused(artifactAnswer(route, unverified), unverified, id) } satisfies PublishedFiles
+  }
+  return { kind: "published", files: publication.files, facts: { ...cleared, templateVerified: true, artifactExists: true } } satisfies PublishedFiles
+}
+
+effect function artifactReply(id: string, path: string, origin: string) {
+  const route: ArtifactRouteKind = path === "terms.json" ? "TermsRoute" : "SkillArtifactRoute"
+  if (route === "TermsRoute") {
+    const project = try (try RegistryManifests).project(id)
+    if (project === undefined) return text("ProjectNotFound", rows.projectNotFound, rows.projectNotFound.text)
+    const gate = try gateOf(project)
+    const opened = artifactAnswer(route, gate.facts)
+    if (opened !== "Served") return try refused(opened, gate.facts, id)
+    return servedJson(termsOf(gate.manifest))
+  }
+  const published = try publishSkillFiles(id, origin)
+  if (published.kind === "refused") return published.reply
+  const bytes = published.files.get(path)
+  const known = { ...published.facts, artifactExists: bytes !== undefined }
   const answer = artifactAnswer(route, known)
   if (answer === "Served") return bytes === undefined ? unavailable : served(path, bytes)
   return try refused(answer, known, id)
+}
+
+type ProjectSkillResult =
+  | {
+      readonly kind: "served"
+      readonly projectId: string
+      readonly role: Role
+      readonly skillUrl: string
+      readonly installClient: InstallClient
+      readonly installGuideUrl: string
+      readonly skillMarkdown: string
+      readonly installGuide: string
+    }
+  | {
+      readonly kind: "refused"
+      readonly answer: Answer
+      readonly status: number
+      readonly message: string
+    }
+
+function decodeUtf8(bytes: Uint8Array): string {
+  try {
+    return decoder.decode(bytes)
+  } catch {
+    return ""
+  }
+}
+
+export effect function projectSkillRead(id: string, role: Role, client: InstallClient, origin: string) {
+  const published = try publishSkillFiles(id, origin)
+  if (published.kind === "refused") {
+    return { kind: "refused", answer: published.reply.answer, status: answerStatus(published.reply.answer), message: decodeUtf8(published.reply.bytes).trim() } satisfies ProjectSkillResult
+  }
+  const prefix = role === "reviewer" ? "review-" : ""
+  const skillPath = `${prefix}skill.md`
+  const guidePath = `${prefix}${client}.md`
+  const skillBytes = published.files.get(skillPath)
+  const guideBytes = published.files.get(guidePath)
+  const known = { ...published.facts, artifactExists: skillBytes !== undefined && guideBytes !== undefined }
+  if (!mcpSkillServed(known) || skillBytes === undefined || guideBytes === undefined) {
+    const answer = artifactAnswer("SkillArtifactRoute", known)
+    const reply = try refused(answer, known, id)
+    return { kind: "refused", answer: reply.answer, status: answerStatus(reply.answer), message: decodeUtf8(reply.bytes).trim() } satisfies ProjectSkillResult
+  }
+  const skillMarkdown = decodeUtf8(skillBytes)
+  const installGuide = decodeUtf8(guideBytes)
+  if (skillMarkdown === "" || installGuide === "") {
+    return { kind: "refused", answer: "RetryLater", status: 503, message: rows.projectArtifactsAreUnavailable.text.trim() } satisfies ProjectSkillResult
+  }
+  return {
+    kind: "served",
+    projectId: id,
+    role,
+    skillUrl: `${publicSiteOrigin}/projects/${id}/${role === "reviewer" ? "review/SKILL.md" : "SKILL.md"}`,
+    installClient: client,
+    installGuideUrl: `${publicSiteOrigin}/projects/${id}/${guidePath}`,
+    skillMarkdown,
+    installGuide,
+  } satisfies ProjectSkillResult
 }
 
 effect function discoveryFieldsOf(projectId: string, manifest: unknown) {
@@ -309,7 +393,7 @@ effect function agentSkillsIndexReply(origin: string) {
   return servedJson({ $schema: base.$schema, skills: [...base.skills, ...ordered.map((item) => item.entry)] })
 }
 
-effect function discoveryReply(origin: string) {
+export effect function discoveryData(origin: string) {
   const projects = try (try RegistryManifests).current()
   const counts = try intakeRead()
   const funding = try fundingRead(projects)
@@ -323,7 +407,7 @@ effect function discoveryReply(origin: string) {
       if (discoverable(facts)) readable.push({ position, project, manifest, facts })
     }
   }
-  if (readable.length === 0) return servedJson({ schemaVersion: "1", projects: [] })
+  if (readable.length === 0) return { schemaVersion: "1" as const, projects: [] as ReadonlyArray<DiscoveryRow> }
   const index = try templateIndex(origin)
   const listed: Array<{ readonly position: number; readonly rows: ReadonlyArray<DiscoveryRow> }> = []
   for concurrent(8) (const { position, project, manifest, facts } of readable) {
@@ -346,7 +430,11 @@ effect function discoveryReply(origin: string) {
       })
     }
   }
-  return servedJson({ schemaVersion: "1", projects: listed.sort((left, right) => left.position - right.position).flatMap((entry) => entry.rows) })
+  return { schemaVersion: "1" as const, projects: listed.sort((left, right) => left.position - right.position).flatMap((entry) => entry.rows) }
+}
+
+effect function discoveryReply(origin: string) {
+  return servedJson(try discoveryData(origin))
 }
 
 effect function replyTo(target: Target, origin: string) {

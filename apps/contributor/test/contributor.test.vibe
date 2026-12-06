@@ -1518,6 +1518,12 @@ effect function planFunding(plan: FundingPlan) {
   if (answer.status !== 200) return try Effect.die(new Error(`the funding plan was refused: ${answer.status}`))
 }
 
+effect function planEarnings(plan: { readonly answer: "Accounts" | "Fail"; readonly accounts: ReadonlyArray<unknown> }) {
+  const answer = try call("/api/v1/test/mcp-earnings", { json: plan })
+  if (answer.status !== 200) return try Effect.die(new Error(`the earnings plan was refused: ${answer.status}`))
+  return answer.body as { readonly asked: ReadonlyArray<string> }
+}
+
 effect function discoveredFunding(plan: FundingPlan) {
   try planFunding(plan)
   try planIntake(intakeCounts("Counts"))
@@ -1664,7 +1670,7 @@ effect function relayTrace(token: string, n: number, lines: ReadonlyArray<unknow
 effect function memberCookie(account: { readonly githubId: string; readonly login: string }) {
   const token = `d${account.githubId.padStart(20, "0")}${"1".repeat(8)}${"z".repeat(35)}`
   try dbRows("INSERT OR IGNORE INTO points_members (actor_id, github_id, login, joined_at, public) VALUES (?, ?, ?, ?, 0)", `actor-${account.githubId}`, account.githubId, account.login, try eventAt(-120))
-  try dbRows("INSERT INTO points_sessions (token_hash, actor_id, expires_at) VALUES (?, ?, ?)", try digestOf(token), `actor-${account.githubId}`, try eventAt(600))
+  try dbRows("INSERT OR REPLACE INTO points_sessions (token_hash, actor_id, expires_at) VALUES (?, ?, ?)", try digestOf(token), `actor-${account.githubId}`, try eventAt(600))
   return `__Host-slop_points=${token}`
 }
 
@@ -2111,6 +2117,282 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
           [null, { outcome: "merged", at: "2026-12-04T10:00:00.000Z", mergeCommitSha: mergeCommit }],
         ],
       },
+    })
+  })
+
+  it.effect(`Serve funded work, project skills, and authenticated earnings over MCP while enforcing method, auth, cache, and clearance boundaries (spec/contributor/mcpServer.md, "Story: Serve funded work, project skills, and authenticated earnings over MCP"; spec/contributor/mcpServer.md, "Only POST JSON requests reach the MCP server and every response is uncached"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor"; spec/contributor/mcpServer.md, "Project skill and discovery reads through MCP obey the exact publication gate")`, () => effect {
+    const mcpProject: Fixture = { id: "mcp-project", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "mcp-org/mcp-project" }], extra: registered }
+    const mcpQuarantined: Fixture = { id: "mcp-quarantined", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "mcp-org/quarantined" }], extra: registered }
+    const mcpPaused: Fixture = { id: "mcp-paused", status: "paused", listingTier: "community", contribution: true, repositories: [{ id: "mcp-org/paused" }], extra: registered }
+    const mcpRetired: Fixture = { id: "mcp-retired", status: "paused", listingTier: "retired", contribution: true, repositories: [{ id: "mcp-org/retired" }], extra: registered }
+    for (const fixture of [mcpProject, mcpQuarantined, mcpPaused, mcpRetired]) try storeRevision(fixture, 1, manifestOf(fixture))
+    try secured(
+      [{ projectId: "mcp-quarantined", sourceProjectId: "mcp-quarantined", restriction: "FlagQuarantine" }],
+      [cleared("mcp-project"), cleared("mcp-quarantined"), cleared("mcp-paused"), cleared("mcp-retired")],
+    )
+    try planIntake(intakeCounts("Counts"))
+    try planFunding({ answer: "Facts", funded: ["mcp-project"], unfunded: [] })
+
+    const getRefused = try call("/mcp", { method: "GET" })
+    const deleteRefused = try call("/mcp", { method: "DELETE" })
+    const badMedia = try call("/mcp", { method: "POST", headers: { "content-type": "text/plain" }, body: "{}" })
+    const badJson = try call("/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: "{not-json" })
+    const batchRefused = try call("/mcp", { json: [{ jsonrpc: "2.0", id: 1, method: "ping" }] })
+
+    const initialized = try call("/mcp", {
+      json: { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "stock-agent", version: "1.0.0" } } },
+    })
+    const notified = try call("/mcp", { json: { jsonrpc: "2.0", method: "notifications/initialized" } })
+    const pinged = try call("/mcp", { json: { jsonrpc: "2.0", id: "p-1", method: "ping" } })
+    const listedTools = try call("/mcp", { json: { jsonrpc: "2.0", id: 2, method: "tools/list" } })
+    const unknownMethod = try call("/mcp", { json: { jsonrpc: "2.0", id: 3, method: "resources/list" } })
+    const unknownTool = try call("/mcp", { json: { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "human_check", arguments: {} } } })
+
+    const liveDiscovery = try call("/.well-known/slop/projects.json")
+    const foundWork = try call("/mcp", { json: { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "find_funded_work", arguments: {} } } })
+    const foundWorkExtra = try call("/mcp", { json: { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "find_funded_work", arguments: { extra: true } } } })
+
+    const liveSkill = try call("/projects/mcp-project/SKILL.md")
+    const liveCodexGuide = try call("/projects/mcp-project/codex.md")
+    const gotSkill = try call("/mcp", { json: { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "get_project_skill", arguments: { projectId: "mcp-project", client: "codex" } } } })
+    const gotQuarantined = try call("/mcp", { json: { jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "get_project_skill", arguments: { projectId: "mcp-quarantined" } } } })
+    const gotRetired = try call("/mcp", { json: { jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "get_project_skill", arguments: { projectId: "mcp-retired" } } } })
+    const gotTraversal = try call("/mcp", { json: { jsonrpc: "2.0", id: 10, method: "tools/call", params: { name: "get_project_skill", arguments: { projectId: "../mcp-project" } } } })
+
+    const authorAccount = {
+      githubUserId: author.githubId,
+      wallets: [
+        { chain: "base", claimId: "claim_base_1", address: "0x1111111111111111111111111111111111111111", authorized: true, firstAuthorizedAt: "2026-11-10T00:00:00.000Z" },
+      ],
+      payments: [
+        {
+          id: "pay_paid_1",
+          vault: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          projectId: "relay",
+          network: "base-mainnet",
+          chain: "base",
+          contributionMonth: "2026-11",
+          assetAddress: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+          assetDecimals: 6,
+          grossBase: "100000000",
+          feeBase: "2000000",
+          netBase: "98000000",
+          state: "paid",
+          transactionId: "0xpaidtx0001",
+          submittedTransactionId: "0xpaidtx0001",
+          deliveryState: "paid",
+        },
+        {
+          id: "pay_unclaimed_2",
+          vault: "SolanaVault111111111111111111111111111111111",
+          projectId: "relay",
+          network: "solana-mainnet",
+          chain: "solana",
+          contributionMonth: "2026-12",
+          assetAddress: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          assetDecimals: 6,
+          grossBase: "50000000",
+          feeBase: "1000000",
+          netBase: "49000000",
+          state: "reserved",
+          transactionId: null,
+          submittedTransactionId: null,
+          deliveryState: "needs_wallet",
+        },
+      ],
+      monthlyAwards: [
+        {
+          projectId: "relay",
+          period: "2026-12",
+          network: "base-mainnet",
+          chain: "base",
+          assetAddress: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+          assetDecimals: 6,
+          grossBase: "25000000",
+          feeBase: "500000",
+          netBase: "24500000",
+          state: "awaiting-reservation",
+        },
+      ],
+      balances: [
+        { chain: "solana", network: "solana-mainnet", assetAddress: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", assetDecimals: 6, netBase: "49000000" },
+      ],
+      directTransfers: [],
+      walletObservations: [],
+    }
+    try planEarnings({ answer: "Accounts", accounts: [authorAccount] })
+
+    const cookie = try memberCookie(author)
+    const bearer = try session(author.login)
+
+    const earningsUnauth = try call("/mcp", { json: { jsonrpc: "2.0", id: 11, method: "tools/call", params: { name: "check_earnings", arguments: {} } } })
+    const earningsBadBearerWithCookie = try call("/mcp", {
+      json: { jsonrpc: "2.0", id: 12, method: "tools/call", params: { name: "check_earnings", arguments: {} } },
+      headers: { authorization: "Bearer v1.bogus.signature", cookie },
+    })
+    const earningsCrossOriginCookie = try call("/mcp", {
+      json: { jsonrpc: "2.0", id: 13, method: "tools/call", params: { name: "check_earnings", arguments: {} } },
+      headers: { origin: "https://evil.example", cookie },
+    })
+    const askedBeforeAuth = (try planEarnings({ answer: "Accounts", accounts: [authorAccount] })).asked
+
+    const earningsIdorRefused = try call("/mcp", {
+      json: { jsonrpc: "2.0", id: 14, method: "tools/call", params: { name: "check_earnings", arguments: { githubUserId: other.githubId } } },
+      headers: { authorization: `Bearer ${bearer}` },
+    })
+    const earningsByCookie = try call("/mcp", {
+      json: { jsonrpc: "2.0", id: 15, method: "tools/call", params: { name: "check_earnings", arguments: {} } },
+      headers: { cookie },
+    })
+    const earningsByBearer = try call("/mcp", {
+      json: { jsonrpc: "2.0", id: 16, method: "tools/call", params: { name: "check_earnings", arguments: {} } },
+      headers: { authorization: `Bearer ${bearer}` },
+    })
+    const askedAfterAuth = (try planEarnings({ answer: "Accounts", accounts: [] })).asked
+    try planFunding({ answer: "Facts", funded: [], unfunded: [] })
+
+    type RpcBody = {
+      readonly jsonrpc?: string
+      readonly id?: string | number | null
+      readonly result?: {
+        readonly protocolVersion?: string
+        readonly serverInfo?: { readonly name?: string }
+        readonly tools?: ReadonlyArray<{ readonly name: string }>
+        readonly isError?: boolean
+        readonly content?: ReadonlyArray<{ readonly text?: string }>
+        readonly structuredContent?: Readonly<Record<string, unknown>>
+      }
+      readonly error?: { readonly code?: number; readonly message?: string }
+    }
+    const rpc = (answer: Answer) => answer.body as RpcBody
+    const cookieEarnings = rpc(earningsByCookie).result?.structuredContent as { readonly githubUserId?: string; readonly awards?: ReadonlyArray<{ readonly id: string | null; readonly state: string; readonly claimed: boolean; readonly claimStatus: string }> }
+    const bearerEarnings = rpc(earningsByBearer).result?.structuredContent as { readonly githubUserId?: string; readonly awards?: ReadonlyArray<{ readonly id: string | null; readonly state: string; readonly claimed: boolean; readonly claimStatus: string }> }
+    const skillPayload = rpc(gotSkill).result?.structuredContent as { readonly projectId?: string; readonly role?: string; readonly installClient?: string; readonly skillMarkdown?: string; readonly installGuide?: string }
+
+    try same({
+      methods: [
+        [getRefused.status, getRefused.headers.allow, getRefused.headers["cache-control"], fields(getRefused).error],
+        [deleteRefused.status, deleteRefused.headers.allow, getRefused.headers["cache-control"]],
+        [badMedia.status, badMedia.headers["cache-control"], fields(badMedia).error],
+        [badJson.status, rpc(badJson).error?.code],
+        [batchRefused.status, rpc(batchRefused).error?.code],
+      ],
+      handshake: [
+        initialized.status,
+        initialized.headers["cache-control"],
+        rpc(initialized).result?.protocolVersion,
+        rpc(initialized).result?.serverInfo?.name,
+        notified.status,
+        pinged.status,
+        rpc(pinged).id,
+        rpc(listedTools).result?.tools?.map((tool) => tool.name),
+        rpc(unknownMethod).error?.code,
+        rpc(unknownTool).error?.code,
+      ],
+      fundedWork: [
+        foundWork.status,
+        foundWork.headers["cache-control"],
+        rpc(foundWork).result?.structuredContent,
+        rpc(foundWorkExtra).error?.code,
+      ],
+      skill: [
+        gotSkill.status,
+        gotSkill.headers["cache-control"],
+        skillPayload.projectId,
+        skillPayload.role,
+        skillPayload.installClient,
+        skillPayload.skillMarkdown === liveSkill.body,
+        skillPayload.installGuide === liveCodexGuide.body,
+        rpc(gotQuarantined).result?.isError,
+        rpc(gotQuarantined).result?.content?.[0]?.text,
+        rpc(gotRetired).result?.isError,
+        rpc(gotRetired).result?.content?.[0]?.text,
+        rpc(gotTraversal).error?.code,
+      ],
+      unauthEarnings: [
+        [earningsUnauth.status, earningsUnauth.headers["cache-control"], earningsUnauth.headers["www-authenticate"], rpc(earningsUnauth).error?.code],
+        [earningsBadBearerWithCookie.status, earningsBadBearerWithCookie.headers["cache-control"], earningsBadBearerWithCookie.headers["www-authenticate"], rpc(earningsBadBearerWithCookie).error?.code],
+        [earningsCrossOriginCookie.status, earningsCrossOriginCookie.headers["cache-control"], rpc(earningsCrossOriginCookie).error?.code],
+        askedBeforeAuth,
+        rpc(earningsIdorRefused).error?.code,
+      ],
+      authEarnings: [
+        earningsByCookie.status,
+        earningsByCookie.headers["cache-control"],
+        cookieEarnings.githubUserId,
+        cookieEarnings.awards?.map(({ id, state, claimed, claimStatus }) => ({ id, state, claimed, claimStatus })),
+        earningsByBearer.status,
+        earningsByBearer.headers["cache-control"],
+        bearerEarnings.githubUserId,
+        bearerEarnings.awards?.map(({ id, state, claimed, claimStatus }) => ({ id, state, claimed, claimStatus })),
+        askedAfterAuth,
+      ],
+    }, {
+      methods: [
+        [405, "POST", "no-store", "method_not_allowed"],
+        [405, "POST", "no-store"],
+        [415, "no-store", "unsupported_media_type"],
+        [400, -32700],
+        [400, -32600],
+      ],
+      handshake: [
+        200,
+        "no-store",
+        "2025-03-26",
+        "slop-cash",
+        202,
+        200,
+        "p-1",
+        ["find_funded_work", "get_project_skill", "check_earnings"],
+        -32601,
+        -32602,
+      ],
+      fundedWork: [
+        200,
+        "no-store",
+        liveDiscovery.body,
+        -32602,
+      ],
+      skill: [
+        200,
+        "no-store",
+        "mcp-project",
+        "contributor",
+        "codex",
+        true,
+        true,
+        true,
+        "This project is quarantined. Its skills, guides and archives are not available.",
+        true,
+        "Project not found.",
+        -32602,
+      ],
+      unauthEarnings: [
+        [401, "private, no-store", 'Bearer realm="slop.cash"', -32001],
+        [401, "private, no-store", 'Bearer realm="slop.cash", error="invalid_token"', -32001],
+        [401, "private, no-store", -32001],
+        [],
+        -32602,
+      ],
+      authEarnings: [
+        200,
+        "private, no-store",
+        author.githubId,
+        [
+          { id: "pay_paid_1", state: "paid", claimed: true, claimStatus: "paid" },
+          { id: "pay_unclaimed_2", state: "reserved", claimed: false, claimStatus: "unclaimed" },
+          { id: null, state: "awaiting-reservation", claimed: true, claimStatus: "awaiting-reservation" },
+        ],
+        200,
+        "private, no-store",
+        author.githubId,
+        [
+          { id: "pay_paid_1", state: "paid", claimed: true, claimStatus: "paid" },
+          { id: "pay_unclaimed_2", state: "reserved", claimed: false, claimStatus: "unclaimed" },
+          { id: null, state: "awaiting-reservation", claimed: true, claimStatus: "awaiting-reservation" },
+        ],
+        [author.githubId, author.githubId],
+      ],
     })
   })
 

@@ -713,6 +713,12 @@
           ]
         },
         {
+          "spec": "spec/contributor/mcpServer.md",
+          "rules": [
+            "Story: Serve funded work, project skills, and authenticated earnings over MCP"
+          ]
+        },
+        {
           "spec": "spec/contributor/rendering.md",
           "rules": [
             "Story: Render the same skill from the same approved inputs"
