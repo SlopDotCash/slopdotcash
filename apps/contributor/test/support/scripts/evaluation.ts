@@ -108,7 +108,7 @@ export async function anEvaluationRunNeedsTheProjectsSavedYes(): Promise<void> {
       "SELECT mark.created_at AS markRecordedAt, event.created_at AS openedRecordedAt FROM evaluation_runs mark JOIN run_progress_events event ON event.run_id = mark.run_id WHERE mark.run_id = ? AND event.kind = 'pull_request_opened'",
       started.serverRunId,
     );
-    expect(times).toMatchObject({ markRecordedAt: expect.any(String), openedRecordedAt: expect.any(String) });
+    expect([typeof times?.["markRecordedAt"], typeof times?.["openedRecordedAt"]]).toEqual(["string", "string"]);
     expect(await feed()).toEqual({
       evaluations: [{ runId: started.serverRunId, githubUserId: author.githubId, projectId: "slop-test", repository: "slop-test/widget", pullRequestNodeId: evaluated.pullRequestNodeId, ...times }],
       nextCursor: null,
