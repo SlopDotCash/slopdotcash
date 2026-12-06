@@ -122,6 +122,8 @@ const PublicRecordSchema = Schema.Struct({
     capUsdc: Schema.Number,
     approvedUsdc: Schema.Number,
     generatedAt: Schema.String,
+    approvedAt: Schema.optional(Schema.NullOr(Schema.String)),
+    reviewEndsAt: Schema.optional(Schema.NullOr(Schema.String)),
   }),
   receipts: Schema.optional(Schema.Struct({
     builtAt: Schema.NullOr(Schema.String),

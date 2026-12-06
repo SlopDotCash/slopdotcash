@@ -33,7 +33,7 @@ import { OwnerCuts } from "./OwnerCuts.tsx";
 import { reminderLeadMs } from "../../../gen/frontend__views.ts";
 import { staleFrom, useBoundaryTime } from "./boundary.ts";
 import { loadLiveCycle } from "./live.vibe";
-import { type CycleFacts, cycleTerminal, lifecycleOf, ownerCutoffMs, reminderShown, shownCutoffMs, stagesOf, terminalMessage } from "./stages.ts";
+import { type CycleFacts, cycleTerminal, lifecycleOf, ownerCutoffMs, payDayMs, reminderShown, shownCutoffMs, stagesOf, terminalMessage } from "./stages.ts";
 
 export type CyclePageProps = PageProps & {
   /** The repository registry the public snapshot is checked against, from the project registry. */
@@ -191,7 +191,7 @@ function CycleBody({ found, record, view, index, snapshotAt, freshness, month }:
   const to = record?.contributionWindow.to ?? view?.cycle.endsAt;
   const reviewEndsMs = record?.state === "review" && record.reviewEndsAt ? Date.parse(record.reviewEndsAt) : undefined;
   const servedCutoffAt = month?.value?.cutoffAt;
-  const nowMs = useBoundaryTime(section, [reviewEndsMs, shownCutoffMs({ period, servedCutoffAt }), index ? staleFrom(index.generatedAt) : undefined, to ? Date.parse(to) - reminderLeadMs : undefined]);
+  const nowMs = useBoundaryTime(section, [reviewEndsMs, shownCutoffMs({ period, servedCutoffAt }), payDayMs(period), index ? staleFrom(index.generatedAt) : undefined, to ? Date.parse(to) - reminderLeadMs : undefined]);
   if (!from || !to) return <CycleUnavailable />;
   const openMonthlyPool = record === undefined && view !== undefined && view.kind === "monthly-pool" && view.cycle.id === formatPeriod(periodContaining(Math.floor(nowMs / 1000)));
   const networkPays = props.networkPays ?? defaultNetworkPays;
