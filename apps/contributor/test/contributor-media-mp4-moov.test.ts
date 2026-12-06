@@ -55,6 +55,13 @@ function moov(track: Uint8Array, padding = 0): Uint8Array {
   return box("moov", padding === 0 ? track : joined([track, box("free", new Uint8Array(padding))]));
 }
 
+function malformedChild(): Uint8Array {
+  const bytes = new Uint8Array(8);
+  new DataView(bytes.buffer).setUint32(0, 4);
+  bytes.set(encoder.encode("free"), 4);
+  return bytes;
+}
+
 const videoTrack = trak("vide", "avc1");
 const audioTrack = trak("soun", "mp4a");
 const mediaData = box("mdat", new Uint8Array(70_000).fill(7));
@@ -69,6 +76,11 @@ const moovOnlyPrefix = joined([ftyp(avcBrands), moov(videoTrack, 70_000), mediaD
 const straddledMoov = joined([ftyp(avcBrands), box("mdat", new Uint8Array(64_000).fill(7)), moov(videoTrack, 70_000)]);
 const smallPayload = joined([ftyp(avcBrands), box("mdat", new Uint8Array(500).fill(7)), box("free", new Uint8Array(70_000)), moov(videoTrack)]);
 const m4vAtEnd = joined([ftyp(["M4V ", "M4V ", "mp42"]), mediaData, moov(videoTrack)]);
+const corruptMoovPrefix = joined([
+  ftyp(avcBrands),
+  box("mdat", new Uint8Array(64_000).fill(7)),
+  box("moov", joined([malformedChild(), new Uint8Array(70_000)])),
+]);
 
 describe("MP4 evidence video recognition from a partial read", () => {
   it("baseline: recognizes a complete faststart MP4 as video", () => {
@@ -124,5 +136,9 @@ describe("MP4 evidence video recognition from a partial read", () => {
 
   it("still refuses a complete audio-only MP4 that claims a video codec brand", () => {
     expect(mediaKind(joined([ftyp(avcBrands), mediaData, moov(audioTrack)]), true)).toBeNull();
+  });
+
+  it("still refuses a partial read whose observed moov child is malformed", () => {
+    expect(mediaKind(corruptMoovPrefix.subarray(0, prefixLimit), false)).toBeNull();
   });
 });
