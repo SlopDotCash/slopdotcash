@@ -498,17 +498,36 @@ layer(GateOnlyWorld, { excludeTestServices: true, timeout: "180 seconds" })((it)
     const dispatched: Array<{ readonly number?: number }> = []
     const providers = try Effect.try(() => {
       const fake = providerFake()
-      fake.reply(() => true, {
-        text: JSON.stringify({
-          category: "out_of_scope",
-          confidence: 0.95,
-          rule_refs: [{ source: "README.md", quote: "Keep pull requests focused." }],
-          evidence: ["export const gateReviewed = true"],
-          summary: "Advisory screen finding for maintainer review.",
-          limitations: [],
-          objective_defect: null,
-        }),
-      }, { input: 100, output: 40 })
+      fake.reply(
+        (call) => call.messages.some((message) => message.content.includes("Gate advisory screen PR")),
+        {
+          text: JSON.stringify({
+            category: "out_of_scope",
+            confidence: 0.95,
+            rule_refs: [{ source: "README.md", quote: "Keep pull requests focused." }],
+            evidence: ["export const gateReviewed = true"],
+            summary: "Advisory screen finding for maintainer review.",
+            limitations: [],
+            objective_defect: null,
+          }),
+        },
+        { input: 100, output: 40 },
+      )
+      fake.reply(
+        (call) => call.messages.some((message) => message.content.includes("Gate ungrounded PR")),
+        {
+          text: JSON.stringify({
+            category: "out_of_scope",
+            confidence: 0.95,
+            rule_refs: [{ source: "README.md", quote: "Fabricated rule not in README" }],
+            evidence: ["hallucinated line"],
+            summary: "Ungrounded advisory claim.",
+            limitations: [],
+            objective_defect: null,
+          }),
+        },
+        { input: 100, output: 40 },
+      )
       return fake
     })
     const providerLayer = Layer.provide(
@@ -568,6 +587,22 @@ layer(GateOnlyWorld, { excludeTestServices: true, timeout: "180 seconds" })((it)
         headRef: "carol-gate-screen",
         headSha: prHead,
       })
+      const pr7Head = world.fake.world.addCommit("ada/gate-only-app", {
+        branch: "carol-gate-ungrounded",
+        parents: [baseSha],
+        message: "add ungrounded test change",
+        files: { "src/ungrounded.ts": "export const ungroundedTest = true\n" },
+      })
+      world.fake.world.addPull({
+        repo: "ada/gate-only-app",
+        number: 7,
+        author: "carol",
+        title: "Gate ungrounded PR",
+        body: "Outside PR testing ungrounded finding downgrade",
+        createdAt: "2026-12-06T13:15:00.000Z",
+        headRef: "carol-gate-ungrounded",
+        headSha: pr7Head,
+      })
       return prHead
     })
 
@@ -620,6 +655,12 @@ layer(GateOnlyWorld, { excludeTestServices: true, timeout: "180 seconds" })((it)
     const pr6Closes = try firstRow("SELECT count(*) AS n FROM slopbot_close_attempts WHERE repository_id = ?", [gateOnlyRepoId])
     const pr6Values = try firstRow("SELECT count(*) AS n FROM slopbot_value_requests WHERE repository_id = ?", [gateOnlyRepoId])
 
+    const pr7Job = { ...pr6Job, deliveryId: "rev-gate-7", number: 7 }
+    try inFull(t0 + 11_560_000, reviewItem(pr7Job, reviewSettings, noHooks))
+    try Effect.promise(() => world.db.prepare("UPDATE submission_fee_items SET paid_at = ?, paid_network = 'base-mainnet', paid_deposit_id = 107 WHERE repository_id = ? AND pull_number = 7").bind("2026-12-06T13:16:00.000Z", gateOnlyRepoId).run())
+    const pr7AfterPay = try inFull(t0 + 11_570_000, reviewItem({ ...pr7Job, deliveryId: "rev-gate-7-paid" }, reviewSettings, noHooks))
+    const pr7ReviewComment = try Effect.try(() => world.fake.world.pull("ada/gate-only-app", 7).comments.find((comment) => comment.body.includes("<!-- slopbot:review -->"))?.body ?? "")
+
     const gated5 = try inFull(t0 + 11_600_000, handleGateOnlyReview({
       kind: "review",
       deliveryId: "rev-gate-5",
@@ -668,6 +709,8 @@ layer(GateOnlyWorld, { excludeTestServices: true, timeout: "180 seconds" })((it)
       pr6Penalties,
       pr6Closes,
       pr6Values,
+      pr7AfterPay,
+      pr7StrippedHallucinatedQuote: !pr7ReviewComment.includes("Fabricated rule not in README") && pr7ReviewComment.includes("ungrounded or uncertain finding; maintainer decides"),
       gated5,
       pr5DispatchedWhenBanned: dispatchedWhenBanned.includes(5),
       pr5DispatchedAfterDisable: dispatchedAfterDisable.includes(5),
@@ -687,6 +730,8 @@ layer(GateOnlyWorld, { excludeTestServices: true, timeout: "180 seconds" })((it)
       pr6Penalties: { n: 0 },
       pr6Closes: { n: 0 },
       pr6Values: { n: 0 },
+      pr7AfterPay: { kind: "settled", result: "gate-only uncertain advisory review published (out_of_scope)" },
+      pr7StrippedHallucinatedQuote: true,
       gated5: { kind: "settled", result: "fee-needed" },
       pr5DispatchedWhenBanned: true,
       pr5DispatchedAfterDisable: true,
@@ -711,7 +756,7 @@ layer(GateOnlyWorld, { excludeTestServices: true, timeout: "180 seconds" })((it)
           repository: {
             id: target.repositoryId,
             node_id: `R_${target.repositoryId}`,
-            full_name: target.path,
+            full_name: target.repositoryId === poolRepoId ? "ada/widgets" : target.path,
             private: accessPrivate,
             owner: { id: userAccountId, node_id: `U_${userAccountId}`, login: "ada", type: "User" },
           },
@@ -754,6 +799,7 @@ layer(GateOnlyWorld, { excludeTestServices: true, timeout: "180 seconds" })((it)
         const readOnlyDenied = try enroll({ repository: "ada/gate-only-app", repositoryId: gateOnlyRepoId, amountMinor: "2000000" })
         accessPermission = "admin"
         const poolConflict = try enroll({ repository: "ada/widgets", repositoryId: poolRepoId, amountMinor: "2000000" })
+        const renamedPoolConflict = try enroll({ repository: "ada/widgets-old", repositoryId: poolRepoId, amountMinor: "2000000" })
         accessPrivate = true
         const freePrivateDenied = try enroll({ repository: "ada/gate-only-app", repositoryId: gateOnlyRepoId, amountMinor: "2000000" })
         accessPrivate = false
@@ -780,6 +826,7 @@ layer(GateOnlyWorld, { excludeTestServices: true, timeout: "180 seconds" })((it)
           signedOutDenied: signedOutDenied.status,
           readOnlyDenied: readOnlyDenied.status,
           poolConflict: poolConflict.status,
+          renamedPoolConflict: renamedPoolConflict.status,
           freePrivateDenied: freePrivateDenied.status,
           badAmount: badAmount.status,
           enrolledStatus: enrolledRes.status,
@@ -806,6 +853,7 @@ layer(GateOnlyWorld, { excludeTestServices: true, timeout: "180 seconds" })((it)
           signedOutDenied: 401,
           readOnlyDenied: 403,
           poolConflict: 409,
+          renamedPoolConflict: 409,
           freePrivateDenied: 403,
           badAmount: 400,
           enrolledStatus: 200,

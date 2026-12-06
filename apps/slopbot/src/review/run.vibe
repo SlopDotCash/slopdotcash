@@ -3,7 +3,7 @@ import { randomId } from "@repo/platform/crypto"
 import { first, sql } from "@repo/platform/d1"
 import { Registry } from "@repo/ports/backend"
 import { securityCategory } from "../../gen/slopbot__categories.effect.vibe"
-import { type AssessedVerdict, type GroundingCheck, type RelatedItemCheck, type ReviewIdentity, type Verdict as ClosureVerdict, assess } from "../../gen/slopbot__closure.effect.vibe"
+import { type AssessedVerdict, type GroundingCheck, type RelatedItemCheck, type ReviewIdentity, type Verdict as ClosureVerdict, assess, initiallyUncertain } from "../../gen/slopbot__closure.effect.vibe"
 import { mayReview, slopbotScope } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import { type CallKind, type Review, type Verdict as ModelVerdict, canAdmitMonthly, canSkipForFee, canSkipForIntake } from "../../gen/slopbot__review.effect.vibe"
 import { monthlyReviewCapReason } from "../../gen/slopbot__reviewCap.effect.vibe"
@@ -568,6 +568,11 @@ effect function publishGateOnlyAdvisory(
     ? { ...assessed.verdict, objective_defect: null, limitations: [...context.limitations, ...assessed.verdict.limitations] }
     : assessed.verdict
   const category = verdict.category
+  const mode = modeOf(context, assessed, category)
+  if (!limited && category !== "none" && mode === "off") {
+    try finishAttempt(attempt, "completed", { verdict, action: "none" })
+    return settled(`gate-only no action (${category})`)
+  }
   const appUser = Number(settings.appUserId)
   const commentTarget: CommentTarget = {
     ref,
@@ -583,18 +588,42 @@ effect function publishGateOnlyAdvisory(
     scope: "contributor",
     defects: [],
   }
+  const uncertain = initiallyUncertain(assessed.assessed)
+  const published: Verdict = limited && mode === "off" && category !== "none"
+    ? { ...verdict, category: "none", rule_refs: [], evidence: [], limitations: context.limitations, summary: incompleteSummary }
+    : !assessed.assessed.grounded && category !== "none"
+      ? { ...verdict, rule_refs: [], evidence: [] }
+      : verdict
   const action = category === "none" || limited ? "comment" : "label"
-  const blockedClose = action === "label" ? "gate-only mode is advisory and never closes pull requests" : null
+  const blockedClose = action === "comment"
+    ? null
+    : uncertain
+      ? "ungrounded or uncertain finding; maintainer decides (gate-only mode never closes pull requests)"
+      : "gate-only mode is advisory and never closes pull requests"
   try upsertGateOnlyComment(
     commentTarget,
-    commentBody({ verdict, action, blockedClose, reviewed, triage: assessed.call, confirm: undefined }),
+    commentBody({ verdict: published, action, blockedClose, reviewed, triage: assessed.call, confirm: undefined }),
     attempt.claim,
     () => Effect.asVoid(requireGateOnlyScope(pullRef)),
   )
-  const detail = limited ? "limited review" : category === "none" ? "no finding" : `advisory finding (${category})`
+  const detail = limited
+    ? "limited review"
+    : category === "none"
+      ? "no finding"
+      : uncertain
+        ? `uncertain advisory finding (${category})`
+        : `advisory finding (${category})`
   try recordAction({ reviewKey, repositoryId: target.repositoryId, itemNodeId: context.issue.node_id, action: "comment", detail })
   try finishAttempt(attempt, "completed", { verdict, action: "comment" })
-  return settled(limited ? "gate-only limited advisory review published" : category === "none" ? "gate-only review published (no finding)" : `gate-only advisory review published (${category})`)
+  return settled(
+    limited
+      ? "gate-only limited advisory review published"
+      : category === "none"
+        ? "gate-only review published (no finding)"
+        : uncertain
+          ? `gate-only uncertain advisory review published (${category})`
+          : `gate-only advisory review published (${category})`,
+  )
 }
 
 effect function executeGateOnlyReview(
