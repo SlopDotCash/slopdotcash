@@ -42,6 +42,7 @@ schema MemberTargetRow {
 }
 
 schema CountRow { readonly n: number }
+schema TokenRow { readonly token: string }
 
 const dayMs = 24 * 60 * 60 * 1000
 const duplicateWindowMs = 30 * dayMs
@@ -129,42 +130,56 @@ export effect function saveOptInState(input: SaveOptIn, nowMs: number) {
 }
 
 export effect function queryDirectory(languageFilter: string | undefined, projectFilter: string | undefined) {
+  const languageClause = languageFilter === undefined
+    ? sql`1 = 1`
+    : sql`EXISTS (SELECT 1 FROM json_each(r.languages_json) WHERE lower(value) = lower(${languageFilter}))`
+  const projectClause = projectFilter === undefined
+    ? sql`1 = 1`
+    : sql`EXISTS (SELECT 1 FROM json_each(r.projects_json) WHERE lower(value) = lower(${projectFilter}))`
   const found = try rows(
     DirectoryRow,
     sql`SELECT r.github_id, m.login, r.languages_json, r.projects_json, r.note, r.opted_in_at, r.updated_at
       FROM recruiting_opt_in r
       JOIN points_members m ON m.github_id = r.github_id
       WHERE r.opted_in = 1 AND m.closed_at IS NULL AND m.public = 1
+        AND ${languageClause}
+        AND ${projectClause}
       ORDER BY coalesce(r.opted_in_at, r.updated_at) DESC, m.login ASC
       LIMIT 200`,
   )
-  const wantedLanguage = languageFilter?.toLowerCase()
-  const wantedProject = projectFilter?.toLowerCase()
-  const allLanguages = new Set<string>()
-  const allProjects = new Set<string>()
+  const languageRows = try rows(
+    TokenRow,
+    sql`SELECT DISTINCT je.value AS token
+      FROM recruiting_opt_in r
+      JOIN points_members m ON m.github_id = r.github_id,
+      json_each(r.languages_json) je
+      WHERE r.opted_in = 1 AND m.closed_at IS NULL AND m.public = 1 AND typeof(je.value) = 'text'`,
+  )
+  const projectRows = try rows(
+    TokenRow,
+    sql`SELECT DISTINCT je.value AS token
+      FROM recruiting_opt_in r
+      JOIN points_members m ON m.github_id = r.github_id,
+      json_each(r.projects_json) je
+      WHERE r.opted_in = 1 AND m.closed_at IS NULL AND m.public = 1 AND typeof(je.value) = 'text'`,
+  )
   const members: RecruitingDirectoryEntry[] = []
   for (const row of found) {
     const languages = try parseStringArray(row.languages_json)
     const projects = try parseStringArray(row.projects_json)
-    for (const language of languages) allLanguages.add(language)
-    for (const project of projects) allProjects.add(project)
-    const languageMatches = wantedLanguage === undefined || languages.some((entry) => entry.toLowerCase() === wantedLanguage)
-    const projectMatches = wantedProject === undefined || projects.some((entry) => entry.toLowerCase() === wantedProject)
-    if (languageMatches && projectMatches) {
-      members.push({
-        githubId: row.github_id,
-        login: row.login,
-        languages,
-        projects,
-        note: row.note,
-        optedInAt: row.opted_in_at ?? row.updated_at,
-      })
-    }
+    members.push({
+      githubId: row.github_id,
+      login: row.login,
+      languages,
+      projects,
+      note: row.note,
+      optedInAt: row.opted_in_at ?? row.updated_at,
+    })
   }
   return {
     members,
-    languages: [...allLanguages].sort((left, right) => left.localeCompare(right)),
-    projects: [...allProjects].sort((left, right) => left.localeCompare(right)),
+    languages: languageRows.map((entry) => entry.token).sort((left, right) => left.localeCompare(right)),
+    projects: projectRows.map((entry) => entry.token).sort((left, right) => left.localeCompare(right)),
   } satisfies RecruitingDirectoryAnswer
 }
 

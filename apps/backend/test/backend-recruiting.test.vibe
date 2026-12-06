@@ -1,5 +1,6 @@
 // spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in on account settings"; spec/backend/recruitingOptIn.md, "Story: Request an employer introduction strictly via Slop Inbox"
 import { assert, layer } from "@effect/vitest"
+import { isoAt } from "@repo/platform/clock"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { type Answer, Area, areaLayer } from "@repo/platform/testing/area"
 import { Response } from "miniflare"
@@ -51,8 +52,9 @@ effect function member(githubId: string, login: string) {
   const area = try Area
   const nodeId = `U_recruiting_${login}`
   const token = `recruiting-session-${login}-`.padEnd(48, "r")
+  const expiresAt = try isoAt((try Clock.currentTimeMillis) + 3600 * 1000)
   try area.sql("INSERT OR IGNORE INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES (?, ?, ?, ?, 1, 5)", nodeId, githubId, login, "2026-11-01T00:00:00.000Z")
-  try area.sql("INSERT OR IGNORE INTO points_sessions (token_hash, actor_id, expires_at) VALUES (?, ?, ?)", try sha256Hex(token), nodeId, "2099-01-01T00:00:00.000Z")
+  try area.sql("INSERT OR IGNORE INTO points_sessions (token_hash, actor_id, expires_at) VALUES (?, ?, ?)", try sha256Hex(token), nodeId, expiresAt)
   return { githubId, nodeId, login, cookie: `__Host-slop_points=${token}` } satisfies Member
 }
 
@@ -124,11 +126,38 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       json: { optedIn: false },
       headers: { cookie: alice.cookie },
     })
+    const aliceEventsAfterDisable = try area.sql("SELECT opted_in FROM recruiting_opt_in_events WHERE github_id = ? ORDER BY id ASC", alice.githubId)
+    const aliceDisabledAgain = try area.request("/api/v1/recruiting/opt-in", {
+      json: { optedIn: false },
+      headers: { cookie: alice.cookie },
+    })
+    const aliceEventsAfterRepeatDisable = try area.sql("SELECT opted_in FROM recruiting_opt_in_events WHERE github_id = ? ORDER BY id ASC", alice.githubId)
     const afterOptOutDir = fields(try area.request("/api/v1/recruiting/directory?language=rust"))
     const introAfterOptOut = shown(try area.request("/api/v1/recruiting/introductions", {
       json: { targetLogin: "alice-dev", company: "Beta", roleTitle: "Engineer", message: "Should be refused after opt-out." },
       headers: { cookie: employerTwo.cookie },
     }))
+
+    const walletToken = "recruiting-wallet-session-token-".padEnd(48, "w")
+    try area.sql("INSERT INTO wallet_sessions (token_hash, actor_id, address, challenge_id, expires_at) VALUES (?, ?, ?, ?, ?)", try sha256Hex(walletToken), employer.nodeId, "0x1111111111111111111111111111111111111111", "recruiting-wallet-challenge-1", "2099-01-01T00:00:00.000Z")
+    const walletCookie = `__Host-slop_points=${walletToken}`
+    const walletGetRefused = (try area.request("/api/v1/recruiting/opt-in", { headers: { cookie: walletCookie } })).status
+    const walletPostRefused = (try area.request("/api/v1/recruiting/opt-in", { json: { optedIn: true }, headers: { cookie: walletCookie } })).status
+    const walletIntroRefused = (try area.request("/api/v1/recruiting/introductions", {
+      json: { targetLogin: "bob-dev", company: "WalletCo", roleTitle: "Engineer", message: "Wallet sessions must not send recruiting intros." },
+      headers: { cookie: walletCookie },
+    })).status
+
+    const bobClosed = try area.request("/api/v1/points/account/close", {
+      json: { login: "bob-dev" },
+      headers: { cookie: bob.cookie },
+    })
+    const bobRowAfterClose = try area.sql("SELECT opted_in, opted_in_at FROM recruiting_opt_in WHERE github_id = ?", bob.githubId)
+    const bobEventsAfterClose = try area.sql("SELECT opted_in FROM recruiting_opt_in_events WHERE github_id = ? ORDER BY id ASC", bob.githubId)
+    const dirAfterBobClose = fields(try area.request("/api/v1/recruiting/directory"))
+    try area.sql("UPDATE points_members SET closed_at = NULL, public = 1 WHERE github_id = ?", bob.githubId)
+    const dirAfterBobReopen = fields(try area.request("/api/v1/recruiting/directory"))
+    const bobProfileAfterReopen = fields(try area.request("/api/v1/recruiting/profiles/bob-dev"))
 
     const allPayloads = JSON.stringify({ initialOwn, allDir, aliceProfile, introSent: introSent.body })
 
@@ -144,6 +173,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       rustDirLogins: (rustDir.members as ReadonlyArray<Body>).map((entry) => entry.login),
       projectDirLogins: (projectDir.members as ReadonlyArray<Body>).map((entry) => entry.login),
       combinedMissCount: (combinedMiss.members as ReadonlyArray<unknown>).length,
+      combinedMissFacets: { languages: combinedMiss.languages, projects: combinedMiss.projects },
       aliceProfileOptedIn: aliceProfile.optedIn,
       selfIntroRefused,
       signedOutIntroRefused: signedOutIntroRefused[0],
@@ -157,8 +187,19 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       securityEmailsQueued: securityOutboxRows.length,
       emailLeakedAnywhere: /secret\.invalid|email_ciphertext/iu.test(allPayloads),
       aliceDisabledStatus: aliceDisabled.status,
+      aliceDisabledAgainStatus: aliceDisabledAgain.status,
+      aliceAuditEvents: aliceEventsAfterDisable.map((row) => row.opted_in),
+      aliceAuditEventsUnchanged: aliceEventsAfterRepeatDisable.length === aliceEventsAfterDisable.length,
       afterOptOutCount: (afterOptOutDir.members as ReadonlyArray<unknown>).length,
       introAfterOptOut,
+      walletRefusals: [walletGetRefused, walletPostRefused, walletIntroRefused],
+      bobClosedStatus: bobClosed.status,
+      bobOptedInAfterClose: bobRowAfterClose[0]?.opted_in,
+      bobOptedInAtAfterClose: bobRowAfterClose[0]?.opted_in_at,
+      bobAuditAfterClose: bobEventsAfterClose.map((row) => row.opted_in),
+      dirCountAfterBobClose: (dirAfterBobClose.members as ReadonlyArray<unknown>).length,
+      dirCountAfterBobReopen: (dirAfterBobReopen.members as ReadonlyArray<unknown>).length,
+      bobProfileOptedInAfterReopen: bobProfileAfterReopen.optedIn,
     }, {
       defaultOptIn: false,
       hasDisclosure: true,
@@ -171,6 +212,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       rustDirLogins: ["alice-dev"],
       projectDirLogins: ["alice-dev"],
       combinedMissCount: 0,
+      combinedMissFacets: { languages: ["Go", "Rust", "TypeScript"], projects: ["other-proj", "slop", "vibestack"] },
       aliceProfileOptedIn: true,
       selfIntroRefused: [400, "self_introduction_refused"],
       signedOutIntroRefused: 401,
@@ -184,8 +226,19 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       securityEmailsQueued: 0,
       emailLeakedAnywhere: false,
       aliceDisabledStatus: 200,
+      aliceDisabledAgainStatus: 200,
+      aliceAuditEvents: [1, 0],
+      aliceAuditEventsUnchanged: true,
       afterOptOutCount: 0,
       introAfterOptOut: [404, "recruiting_not_opted_in"],
+      walletRefusals: [401, 401, 401],
+      bobClosedStatus: 200,
+      bobOptedInAfterClose: 0,
+      bobOptedInAtAfterClose: null,
+      bobAuditAfterClose: [1, 0],
+      dirCountAfterBobClose: 0,
+      dirCountAfterBobReopen: 0,
+      bobProfileOptedInAfterReopen: false,
     })
   })
 })
