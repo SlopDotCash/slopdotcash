@@ -6,7 +6,7 @@ import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { systemGit } from "@repo/platform/git"
 import { github } from "@repo/platform/github"
 import { outboundVia } from "@repo/platform/http"
-import { type ValueCensus, ValueInputs } from "@repo/ports/points"
+import { type ValueCensus, ValueEvidenceRefused, ValueInputs } from "@repo/ports/points"
 import type { HistoricalPin } from "../src/client/snapshot/validate.vibe"
 import { type HistoricalCollectionPhase, type HistoricalRequest, approvedHistoryFrom, assertMergedCensus, collectHistorical } from "../src/collect/run/historical.vibe"
 import { phased } from "../src/corrections/reviewed/replay/services.vibe"
@@ -131,16 +131,26 @@ it.live(`A historical collection reads only the pinned repository after its merg
       }
     }))
     try same(refusedCensus.message, "Reviewed historical Points publication refused during historical merged and closed source collection; private inputs retained in runner")
+    const reviewedRequest = { ...base, mergedScope: { ...base.mergedScope, sources: audited } }
+    const refusedAssessment = try Effect.flip(phased("historical collection checkpoint" as HistoricalCollectionPhase, effect (setPhase) => {
+      provide layers(world, asked) {
+        return try provideService(collectHistorical(reviewedRequest, setPhase), ValueInputs, {
+          load: () => Effect.fail(new ValueEvidenceRefused({ message: "private assessment reader details" })),
+        })
+      }
+    }))
+    try same(refusedAssessment.message, "Reviewed historical Points publication refused during historical assessed value collection; private inputs retained in runner")
     const phases: HistoricalCollectionPhase[] = []
     const { collection, snapshot } = try effect {
       provide layers(world, asked) {
-        return try collectHistorical({ ...base, mergedScope: { ...base.mergedScope, sources: audited } }, (phase) => { phases.push(phase) })
+        return try collectHistorical(reviewedRequest, (phase) => { phases.push(phase) })
       }
     }
     try same(phases, [
       "historical collection checkpoint",
       "historical merged and closed source collection",
       "historical native implementation attribution",
+      "historical artifact evidence verification",
       "historical assessed value collection",
       "historical assessment context hydration",
       "historical collector snapshot",
