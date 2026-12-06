@@ -1319,7 +1319,8 @@ const securityProject: Fixture = { id: "security-project", status: "active", lis
 const pausedPool: Fixture = { id: "paused-pool", status: "paused", listingTier: "community", contribution: true, repositories: [{ id: "example/paused-pool" }], extra: monthlyPool("1000000000") }
 const cappedProject: Fixture = { id: "capped-project", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "example/capped-project" }, { id: "example/capped-docs" }], extra: { slopbot: { intakeCap: 20 } } }
 const loweredPool: Fixture = { id: "lowered-pool", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "example/lowered-pool" }], extra: monthlyPool("0", [{ cycleId: thisMonth, monthlyCapMinor: "1000000000" }]) }
-const monthFixtures = [poolProject, nextPool, zeroPool, securityProject, pausedPool, cappedProject, loweredPool]
+const changedPool: Fixture = { id: "changed-pool", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "example/changed-pool" }], extra: monthlyPool("1000000000", [{ cycleId: thisMonth, monthlyCapMinor: "500000000" }]) }
+const monthFixtures = [poolProject, nextPool, zeroPool, securityProject, pausedPool, cappedProject, loweredPool, changedPool]
 
 const programTerms = { revision: "draft-1", effectiveAt: "2026-11-01T00:00:00.000Z", paymentTransfersIp: false, retroactive: false }
 const registered = {
@@ -1799,9 +1800,9 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       [{ projectId: "gamma", sourceProjectId: "gamma", restriction: "ModeratorBan" }, { projectId: "shared", sourceProjectId: "gamma", restriction: "ModeratorBan" }],
       [cleared("alpha"), cleared("beta"), ...monthFixtures.map((fixture) => cleared(fixture.id))],
     )
-    const open = ["alpha", "alpha", "beta", "capped-project", "capped-project", "lowered-pool", "next-pool", "security-project"]
-    const paused = ["alpha", "alpha", "beta", "lowered-pool", "next-pool", "security-project"]
-    const rotatedOut = ["alpha", "alpha", "beta", "capped-project", "capped-project", "next-pool", "security-project"]
+    const open = ["alpha", "alpha", "beta", "capped-project", "capped-project", "changed-pool", "lowered-pool", "next-pool", "security-project"]
+    const paused = ["alpha", "alpha", "beta", "changed-pool", "lowered-pool", "next-pool", "security-project"]
+    const rotatedOut = ["alpha", "alpha", "beta", "capped-project", "capped-project", "changed-pool", "next-pool", "security-project"]
     const listedAs = (listed: ReadonlyArray<string>, unavailable: number) => ({ status: 200, cache: "no-store", listed, asked: 1, unavailable })
     const lists = {
       belowCap: try discoveredUnder(intakeCounts("Counts", [{ openOutside: 19, hoursAgo: 1 }])),
@@ -1835,7 +1836,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     try same(funded, {
       vaulted: { listed: open, unavailable: 0 },
       unvaulted: { listed: open.filter((id) => id !== "next-pool"), unavailable: 0 },
-      noneVaulted: { listed: ["alpha", "alpha", "beta", "capped-project", "capped-project", "security-project"], unavailable: 0 },
+      noneVaulted: { listed: ["alpha", "alpha", "beta", "capped-project", "capped-project", "changed-pool", "security-project"], unavailable: 0 },
       failed: { listed: open, unavailable: 1 },
     })
 
@@ -1852,7 +1853,8 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
         readonly url: string
         readonly digest: string
         readonly project?: { readonly id: string; readonly repositories: ReadonlyArray<string> }
-        readonly pool?: { readonly state: string; readonly vaultFunded: boolean; readonly securityBountyOpen: boolean; readonly monthlyPool: boolean }
+        readonly description: string
+        readonly pool?: { readonly state: string; readonly vaultFunded: boolean; readonly securityBountyOpen: boolean; readonly monthlyPool: boolean; readonly monthlyCapMinor: string | null; readonly monthlyCapDisplay: string | null }
       }>
     }
     effect function agentSkillsUnder(plan: FundingPlan, intakePlan: IntakePlan = intakeCounts("Counts")) {
@@ -1862,10 +1864,10 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       const body = answer.body as AgentSkillIndexBody
       return { status: answer.status, headers: headersOf(answer), body }
     }
-    const vaultedSkills = try agentSkillsUnder({ answer: "Facts", funded: ["lowered-pool", "next-pool"], unfunded: ["security-project"] })
+    const vaultedSkills = try agentSkillsUnder({ answer: "Facts", funded: ["lowered-pool", "next-pool", "changed-pool"], unfunded: ["security-project"] })
     const loweredSkillResponse = try call("/projects/lowered-pool/SKILL.md")
     const loweredSkillDigest = `sha256:${sha256Hex(encoder.encode(String(loweredSkillResponse.body)))}`
-    const unvaultedSkills = try agentSkillsUnder({ answer: "Facts", funded: ["lowered-pool"], unfunded: ["next-pool", "security-project"] })
+    const unvaultedSkills = try agentSkillsUnder({ answer: "Facts", funded: ["lowered-pool"], unfunded: ["next-pool", "security-project", "changed-pool"] })
     const failedFundingSkills = try agentSkillsUnder({ answer: "Fail", funded: [], unfunded: [] })
     const backlogSkills = try agentSkillsUnder(
       { answer: "Facts", funded: ["lowered-pool", "next-pool"], unfunded: [] },
@@ -1901,6 +1903,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
         { name: "slop-maintainer", url: "https://slop.cash/maintain/SKILL.md", poolState: null, vaultFunded: null, securityBountyOpen: null },
         { name: "contribute-to-lowered-pool", url: "https://slop.cash/projects/lowered-pool/SKILL.md", poolState: "funded", vaultFunded: true, securityBountyOpen: false },
         { name: "contribute-to-next-pool", url: "https://slop.cash/projects/next-pool/SKILL.md", poolState: "funded", vaultFunded: true, securityBountyOpen: false },
+        { name: "contribute-to-changed-pool", url: "https://slop.cash/projects/changed-pool/SKILL.md", poolState: "funded", vaultFunded: true, securityBountyOpen: false },
         { name: "contribute-to-prize-project", url: "https://slop.cash/projects/prize-project/SKILL.md", poolState: "external-prize", vaultFunded: false, securityBountyOpen: false },
         { name: "contribute-to-security-project", url: "https://slop.cash/projects/security-project/SKILL.md", poolState: "security-bounty-only", vaultFunded: false, securityBountyOpen: true },
       ],
@@ -1918,10 +1921,20 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
         { name: "slop-maintainer", url: "https://slop.cash/maintain/SKILL.md", poolState: null, vaultFunded: null, securityBountyOpen: null },
         { name: "contribute-to-lowered-pool", url: "https://slop.cash/projects/lowered-pool/SKILL.md", poolState: "funding-unverified", vaultFunded: false, securityBountyOpen: false },
         { name: "contribute-to-next-pool", url: "https://slop.cash/projects/next-pool/SKILL.md", poolState: "funding-unverified", vaultFunded: false, securityBountyOpen: false },
+        { name: "contribute-to-changed-pool", url: "https://slop.cash/projects/changed-pool/SKILL.md", poolState: "funding-unverified", vaultFunded: false, securityBountyOpen: false },
         { name: "contribute-to-prize-project", url: "https://slop.cash/projects/prize-project/SKILL.md", poolState: "external-prize", vaultFunded: false, securityBountyOpen: false },
         { name: "contribute-to-security-project", url: "https://slop.cash/projects/security-project/SKILL.md", poolState: "security-bounty-only", vaultFunded: false, securityBountyOpen: true },
       ],
-      backlogOut: ["slop", "slop-contributor", "slop-maintainer", "contribute-to-next-pool", "contribute-to-prize-project", "contribute-to-security-project"],
+      backlogOut: ["slop", "slop-contributor", "slop-maintainer", "contribute-to-next-pool", "contribute-to-changed-pool", "contribute-to-prize-project", "contribute-to-security-project"],
+    })
+
+    const capShown = (name: string) => {
+      const entry = vaultedSkills.body.skills.find((skill) => skill.name === name)
+      return { minor: entry?.pool?.monthlyCapMinor ?? null, display: entry?.pool?.monthlyCapDisplay ?? null, fundedAmount: entry?.description.match(/Funded monthly pool \([^)]*\)\./u)?.[0] ?? null }
+    }
+    try same({ unchanged: capShown("contribute-to-next-pool"), changed: capShown("contribute-to-changed-pool") }, {
+      unchanged: { minor: "1000000000", display: "$1,000", fundedAmount: "Funded monthly pool ($1,000 USDC)." },
+      changed: { minor: "500000000", display: "$500", fundedAmount: "Funded monthly pool ($500 USDC)." },
     })
 
     const direct = ["pool-project", "zero-pool", "capped-project"].flatMap((id) => ["skill.md", "skill-manifest.json", `downloads/contribute-to-${id}.skill`, "terms.json"].map((path) => `/projects/${id}/${path}`))

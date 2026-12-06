@@ -71,9 +71,15 @@ export async function theSessionExportReadsEveryClaudeCodeConfigurationRoot(): P
       expect(header).toMatchObject({ format: "slop-session-v1", client: "claude-code", startedAt: at(2), endedAt: at(5) });
       expect(events.map((event) => event.kind)).toEqual(["tool_result", "assistant", "tool_call", "tool_result"]);
     }
-    const relativeRoot = join(home, "relative-config");
-    const ignored = await exportFrom(join(relativeRoot, "claude"), { XDG_CONFIG_HOME: relative(process.cwd(), relativeRoot) });
-    expect(ignored.source, "a relative XDG_CONFIG_HOME").toBe("fallback-needed");
+    const relativeParent = join(process.cwd(), ".cache");
+    mkdirSync(relativeParent, { recursive: true });
+    const relativeRoot = mkdtempSync(join(relativeParent, "slop-rel-xdg-"));
+    try {
+      const ignored = await exportFrom(join(relativeRoot, "claude"), { XDG_CONFIG_HOME: relative(process.cwd(), relativeRoot) });
+      expect(ignored.source, "a relative XDG_CONFIG_HOME").toBe("fallback-needed");
+    } finally {
+      rmSync(relativeRoot, { recursive: true, force: true });
+    }
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

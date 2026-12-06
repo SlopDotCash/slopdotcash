@@ -471,11 +471,27 @@ function ebmlElement(bytes: Uint8Array, offset: number, limit: number): EbmlElem
   return { availableEnd: Math.min(end, limit), end, id: identifier.id, payloadStart, truncated: !size.unknown && end > limit };
 }
 
-function ebmlChildren(bytes: Uint8Array, start: number, end: number): ReadonlyArray<EbmlElement> | null {
+function ebmlFieldLength(first: number | undefined, longest: number): number | null {
+  if (first === undefined || first === 0) return null;
+  let length = 1;
+  while (length <= longest && (first & (0x80 >> (length - 1))) === 0) length += 1;
+  return length > longest ? null : length;
+}
+
+function ebmlHeaderCut(bytes: Uint8Array, offset: number): boolean {
+  const idLength = ebmlFieldLength(bytes[offset], 4);
+  if (idLength === null) return false;
+  if (offset + idLength >= bytes.length) return true;
+  const sizeLength = ebmlFieldLength(bytes[offset + idLength], 8);
+  return sizeLength !== null && offset + idLength + sizeLength > bytes.length;
+}
+
+function ebmlChildren(bytes: Uint8Array, start: number, end: number, complete = true): ReadonlyArray<EbmlElement> | null {
   const elements: EbmlElement[] = [];
   let offset = start;
   while (offset < end) {
     const element = ebmlElement(bytes, offset, end);
+    if (element === null && !complete && ebmlHeaderCut(bytes, offset)) break;
     if (element === null || element.payloadStart > end) return null;
     elements.push(element);
     if (element.truncated || element.end <= offset) break;
@@ -507,25 +523,25 @@ function webmHasVideoTrack(bytes: Uint8Array, tracks: EbmlElement): boolean {
   });
 }
 
-function webmClusterHasPayload(bytes: Uint8Array, cluster: EbmlElement): boolean {
-  return (ebmlChildren(bytes, cluster.payloadStart, cluster.availableEnd) ?? []).some((child) => {
+function webmClusterHasPayload(bytes: Uint8Array, cluster: EbmlElement, complete: boolean): boolean {
+  return (ebmlChildren(bytes, cluster.payloadStart, cluster.availableEnd, complete) ?? []).some((child) => {
     if (child.id === "a3") return child.availableEnd - child.payloadStart >= 256 && ebmlVint(bytes, child.payloadStart) !== null;
     if (child.id !== "a0") return false;
-    const block = ebmlChildren(bytes, child.payloadStart, child.availableEnd)?.find((element) => element.id === "a1");
+    const block = ebmlChildren(bytes, child.payloadStart, child.availableEnd, complete)?.find((element) => element.id === "a1");
     return block !== undefined && block.availableEnd - block.payloadStart >= 256;
   });
 }
 
-function webmMetadata(bytes: Uint8Array): Dimensions | null {
+function webmMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   const header = ebmlElement(bytes, 0, bytes.length);
   if (header?.id !== "1a45dfa3" || header.truncated) return null;
   const docType = ebmlChildren(bytes, header.payloadStart, header.end)?.find((element) => element.id === "4282");
   if (docType === undefined || docType.truncated || ascii(bytes, docType.payloadStart, docType.end) !== "webm") return null;
   const segment = ebmlElement(bytes, header.end, bytes.length);
   if (segment?.id !== "18538067") return null;
-  const children = ebmlChildren(bytes, segment.payloadStart, segment.availableEnd);
+  const children = ebmlChildren(bytes, segment.payloadStart, segment.availableEnd, complete);
   const tracks = children?.find((element) => element.id === "1654ae6b" && !element.truncated);
-  const hasClusterPayload = children?.some((element) => element.id === "1f43b675" && webmClusterHasPayload(bytes, element)) ?? false;
+  const hasClusterPayload = children?.some((element) => element.id === "1f43b675" && webmClusterHasPayload(bytes, element, complete)) ?? false;
   if (tracks === undefined || !hasClusterPayload) return null;
   return webmHasVideoTrack(bytes, tracks) ? video : null;
 }
@@ -537,7 +553,7 @@ export function mediaKind(bytes: Uint8Array, complete: boolean): MediaKind | nul
     jpegMetadata(bytes, complete) ??
     gifMetadata(bytes, complete) ??
     webpMetadata(bytes, complete) ??
-    webmMetadata(bytes) ??
+    webmMetadata(bytes, complete) ??
     isoBmffVideoMetadata(bytes, complete)
   )?.kind ?? null;
 }
