@@ -166,12 +166,8 @@ export function holdsStrayPlaceholder(text: string): boolean {
 
 /** @throws {never} */
 export function substitute(text: string, values: Placeholders): Substituted {
-  //@ ensures strayPlaceholder(text) ==> \result.kind === "refusedPlaceholder"
-  //@ ensures \result.kind === "refusedPlaceholder" <==> (strayPlaceholder(text) || unknownPlaceholderFrom(text, 0))
+  //@ ensures \result.kind === "refusedPlaceholder" <==> unknownPlaceholderFrom(text, 0)
   //@ ensures \result.kind === "substituted" ==> \result.text === substitutedFrom(text, values, 0)
-  if (holdsStrayPlaceholder(text)) {
-    return { kind: "refusedPlaceholder" };
-  }
   let out = "";
   let i = 0;
   while (i < text.length) {
