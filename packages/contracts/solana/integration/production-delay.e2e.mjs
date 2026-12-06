@@ -17,7 +17,7 @@ import {
   sendAndConfirmTransaction,
   Transaction,
 } from "@solana/web3.js";
-import { configPlan } from "../scripts/config-plan.mjs";
+import { configPlan, migratePlan } from "../scripts/config-plan.mjs";
 import {
   configAddress,
   configFees,
@@ -26,6 +26,7 @@ import {
   expectedDeployment,
   initializeConfig,
 } from "./deployment.mjs";
+import { prePledgeProject, vaultAddress } from "./pledge-preload.mjs";
 
 // Runs only against the deployable build (no `short-delay-for-tests` feature).
 const { AnchorProvider, Program, BN } = anchor;
@@ -332,4 +333,57 @@ test("the deployable build permits immediate payment and rotation and rejects in
     (await program.account.project.fetch(project)).identityAuthority.toBase58(),
     next.toBase58(),
   );
+});
+
+
+test("the exact deployable program migrates a funded 332-byte Project without changing its vault", async () => {
+  const connection = provider.connection;
+  const vault = vaultAddress(prePledgeProject);
+  const [before, held] = await connection.getMultipleAccountsInfo(
+    [prePledgeProject, vault],
+    "finalized",
+  );
+  assert.ok(before && held);
+  assert.equal(before.data.length, 332);
+  const block = await connection.getLatestBlockhash("finalized");
+  const plan = await migratePlan(
+    {
+      ...expectedDeployment,
+      programId: program.programId.toBase58(),
+      payer: payer.publicKey.toBase58(),
+    },
+    {
+      rpcUrl: connection.rpcEndpoint,
+      expectedGenesis: await connection.getGenesisHash(),
+      recentBlockhash: block.blockhash,
+    },
+  );
+  assert.deepEqual(plan.transactions.map(({ project }) => project), [prePledgeProject.toBase58()]);
+  const transaction = Transaction.from(Buffer.from(plan.transactions[0].transactionBase64, "base64"));
+  const signature = await sendAndConfirmTransaction(connection, transaction, [payer], {
+    commitment: "finalized",
+  });
+  const receipt = await connection.getTransaction(signature, { commitment: "finalized" });
+  assert.ok(receipt?.meta && receipt.meta.err === null);
+  const [after, stillHeld] = await connection.getMultipleAccountsInfo(
+    [prePledgeProject, vault],
+    "finalized",
+  );
+  assert.ok(after && stillHeld);
+  assert.deepEqual(after.data, Buffer.concat([before.data, Buffer.alloc(8)]));
+  assert.equal(after.lamports, await connection.getMinimumBalanceForRentExemption(340));
+  assert.deepEqual(stillHeld, held);
+  const remaining = await migratePlan(
+    {
+      ...expectedDeployment,
+      programId: program.programId.toBase58(),
+      payer: payer.publicKey.toBase58(),
+    },
+    {
+      rpcUrl: connection.rpcEndpoint,
+      expectedGenesis: await connection.getGenesisHash(),
+      recentBlockhash: (await connection.getLatestBlockhash("finalized")).blockhash,
+    },
+  );
+  assert.deepEqual(remaining.transactions, []);
 });

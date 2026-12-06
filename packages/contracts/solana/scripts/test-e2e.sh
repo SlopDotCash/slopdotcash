@@ -20,20 +20,14 @@ refuse_occupied_port() {
   fi
 }
 refuse_occupied_port
-npm ci --ignore-scripts --legacy-peer-deps
+if [[ "$(solana-test-validator --version)" != "solana-test-validator 4.3.0 "* ]]; then
+  printf '%s\n' 'Solana test validator 4.3.0 is required.' >&2
+  exit 1
+fi
+pnpm --ignore-workspace import
+pnpm --ignore-workspace install --frozen-lockfile --ignore-scripts
 export ANCHOR_WALLET="$PWD/.local/payer.json"
 validator_pid=""
-validator_receipt=""
-# A native solana-test-validator 2.1.21 on PATH runs directly; otherwise the
-# pinned container image of ../../../scripts/local-solana-validator.mjs runs.
-validator=container
-if [[ "$(solana-test-validator --version 2>/dev/null)" == "solana-test-validator 2.1.21 "* ]]; then
-  validator=native
-fi
-printf 'Local validator: %s\n' "$validator"
-receipt_state() {
-  node -e 'try { process.stdout.write(JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).state ?? ""); } catch {}' "$validator_receipt"
-}
 rpc_healthy() {
   node -e 'fetch(process.argv[1], { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getHealth" }), signal: AbortSignal.timeout(2000) }).then((r) => r.json()).then((b) => process.exit(b.result === "ok" ? 0 : 1), () => process.exit(1))' "$ANCHOR_PROVIDER_URL"
 }
@@ -43,11 +37,6 @@ stop_validator() {
   kill -TERM "$validator_pid" 2>/dev/null || true
   wait "$validator_pid" 2>/dev/null || status=$?
   validator_pid=""
-  if [[ "$validator" == native ]]; then printf '{"state":"stopped"}\n' >"$validator_receipt"; fi
-  if [[ "$(receipt_state)" != "stopped" ]]; then
-    printf '%s\n' "The owned validator did not confirm cleanup: $validator_receipt" >&2
-    return 1
-  fi
   if [[ "$status" != 0 && "$status" != 143 ]]; then return "$status"; fi
 }
 cleanup() {
@@ -67,60 +56,43 @@ trap 'exit 129' HUP
 # ProgramData exists and the payer can sign initialize_config, as on mainnet with the owner-controlled upgrade authority retained.
 start_validator() {
   refuse_occupied_port
-  local program_arguments
-  program_arguments=$(node integration/program-genesis.mjs)
-  read -ra program_accounts <<<"$program_arguments"
-  local arguments=("${program_accounts[@]}" "$@")
-  local mounts=()
-  local index path
-  for ((index=0; index<${#arguments[@]}; index++)); do
-    if [[ "${arguments[index]}" == "--account" ]]; then
-      path="${arguments[index+2]}"
-      if [[ "$path" != /* ]]; then path="$PWD/$path"; fi
-      arguments[index+2]="$path"
-      mounts+=(--readonly-mount "$path")
-      index=$((index + 2))
-    fi
-  done
-  # A new receipt per stage cannot reuse the first validator's stopped state.
-  validator_receipt=$(mktemp "$PWD/.local/validator-receipt.XXXXXX")
-  local validator_arguments=(--reset --quiet --ledger "$PWD/.local/ledger" --rpc-port "$rpc_port" --faucet-port "$faucet_port" --dynamic-port-range "$dynamic_ports" "${arguments[@]}")
-  if [[ "$validator" == native ]]; then
-    solana-test-validator "${validator_arguments[@]}" >.local/validator.log 2>&1 &
-  else
-    SLOP_SOLANA_CONTAINER_RECEIPT="$validator_receipt" node ../../../scripts/local-solana-validator.mjs "${mounts[@]}" -- "${validator_arguments[@]}" >.local/validator.log 2>&1 &
-  fi
+  local genesis_arguments pledge_arguments
+  local program_accounts pledge_accounts
+  genesis_arguments=$(node integration/program-genesis.mjs)
+  pledge_arguments=$(node integration/pledge-preload.mjs)
+  read -ra program_accounts <<<"$genesis_arguments"
+  read -ra pledge_accounts <<<"$pledge_arguments"
+  solana-test-validator --reset --quiet --bind-address 127.0.0.1 \
+    --ledger "$PWD/.local/ledger" --rpc-port "$rpc_port" --faucet-port "$faucet_port" \
+    --dynamic-port-range "$dynamic_ports" "${program_accounts[@]}" "${pledge_accounts[@]}" >.local/validator.log 2>&1 &
   validator_pid=$!
-  for attempt in $(seq 1 120); do
+  for ((attempt=0; attempt<120; attempt++)); do
     if ! kill -0 "$validator_pid" 2>/dev/null; then
       cat .local/validator.log >&2
       return 1
     fi
-    if [[ "$validator" == native ]] && rpc_healthy; then printf '{"state":"ready"}\n' >"$validator_receipt"; fi
-    if [[ "$(receipt_state)" == "ready" ]]; then break; fi
+    if rpc_healthy; then break; fi
     sleep 1
   done
-  if [[ "$(receipt_state)" != "ready" ]]; then
+  if ! rpc_healthy; then
     cat .local/validator.log >&2
     return 1
   fi
-  if [[ "$validator" == native ]]; then
-    local expected actual
-    expected=$(solana-keygen pubkey "$PWD/.local/ledger/validator-keypair.json")
-    actual=$(node -e 'fetch(process.argv[1], { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getIdentity" }), signal: AbortSignal.timeout(2000) }).then((r) => r.json()).then((b) => process.stdout.write(b.result?.identity ?? ""), () => process.exit(1))' "$ANCHOR_PROVIDER_URL" || true)
-    if [[ -z "$expected" || "$actual" != "$expected" ]]; then
-      printf '%s\n' "The validator at $ANCHOR_PROVIDER_URL is not the one this run started." >&2
-      cat .local/validator.log >&2
-      return 1
-    fi
+  local expected actual
+  expected=$(solana-keygen pubkey "$PWD/.local/ledger/validator-keypair.json")
+  actual=$(node -e 'fetch(process.argv[1], { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getIdentity" }), signal: AbortSignal.timeout(2000) }).then((r) => r.json()).then((b) => process.stdout.write(b.result?.identity ?? ""), () => process.exit(1))' "$ANCHOR_PROVIDER_URL" || true)
+  if [[ -z "$expected" || "$actual" != "$expected" ]]; then
+    printf '%s\n' "The validator at $ANCHOR_PROVIDER_URL is not the one this run started." >&2
+    cat .local/validator.log >&2
+    return 1
   fi
   node scripts/airdrop-local.mjs
 }
 # CI qualifies the exact retained production artifact. Local runs without one
-# keep building their program as before. IDL extraction does not replace it.
+# keep building their program as before.
 if [[ -n "${SLOP_SOLANA_TEST_ARTIFACT:-}" ]]; then
   mkdir -p target/idl
-  anchor idl build --out target/idl/slop_escrow.json
+  cp idl/slop_escrow.json target/idl/slop_escrow.json
   node scripts/prepare-test-program.mjs "$SLOP_SOLANA_TEST_ARTIFACT"
 else
   bash scripts/build-local.sh

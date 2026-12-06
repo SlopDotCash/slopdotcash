@@ -28,7 +28,7 @@ env:
   CI: "true"
   TURBO_TELEMETRY_DISABLED: "1"
   TURBO_CACHE: "local:rw"
-  SLOP_SOLANA_BUILD_IMAGE: solanafoundation/anchor@sha256:facc4ebd0738ba7ebc1eb4ef000deab6b37e7747960d3f400c73c40c5421b5de
+  SLOP_SOLANA_BUILD_IMAGE: solanafoundation/solana-verifiable-build@sha256:12fd4c0a0790f0fc41ef74b0cdb6bccc167ba6137eb1adb749bac649481c86bd
 
 concurrency:
   group: contracts-${{ github.event.pull_request.number || github.ref }}
@@ -57,18 +57,22 @@ jobs:
     name: Verifiable Solana program build
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    outputs:
+      artifact-id: ${{ steps.artifact.outputs.artifact-id }}
+      build-attempt: ${{ steps.build.outputs.attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - name: Build the deployable Solana program in the pinned image
+      - name: Build deployable sBPFv3 programs in the pinned image
+        id: build
         run: |
           set -euo pipefail
           docker pull --platform linux/amd64 "$SLOP_SOLANA_BUILD_IMAGE"
           mkdir -p "$RUNNER_TEMP/solana-verifiable"
           docker run --rm --platform linux/amd64 "$SLOP_SOLANA_BUILD_IMAGE" \
-            sh -c 'anchor --version; solana --version; cargo --version; rustc --version' \
+            sh -ec 'cargo build-sbf --version; cargo --version; rustc --version' \
             > "$RUNNER_TEMP/solana-verifiable/toolchain.txt"
           docker run --rm --platform linux/amd64 \
             --mount "type=bind,source=$GITHUB_WORKSPACE/packages/contracts/solana,target=/workdir" \
@@ -76,7 +80,7 @@ jobs:
             --env CARGO_TARGET_DIR=/workdir/docker-target \
             "$SLOP_SOLANA_BUILD_IMAGE" \
             cargo build-sbf --manifest-path programs/slop-escrow/Cargo.toml \
-              --tools-version v1.52 -- --locked
+              --arch v3 --tools-version v1.57 -- --locked
           cp packages/contracts/solana/docker-target/deploy/slop_escrow.so \
             "$RUNNER_TEMP/solana-verifiable/slop_escrow.so"
           docker run --rm --platform linux/amd64 \
@@ -85,17 +89,20 @@ jobs:
             --env CARGO_TARGET_DIR=/workdir/docker-target \
             "$SLOP_SOLANA_BUILD_IMAGE" \
             cargo build-sbf --manifest-path programs/slop-submission-deposits/Cargo.toml \
-              --tools-version v1.52 -- --locked
+              --arch v3 --tools-version v1.57 -- --locked
           cp packages/contracts/solana/docker-target/deploy/slop_submission_deposits.so \
             "$RUNNER_TEMP/solana-verifiable/slop_submission_deposits.so"
+          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - name: Bind the program artifacts to their source and build
         run: |
           set -euo pipefail
           output="$RUNNER_TEMP/solana-verifiable"
-          head -c 4 "$output/slop_escrow.so" | od -An -tx1 | tr -d ' \n' | grep -qx '7f454c46' \
-            || { echo "::error::The escrow program build did not produce an ELF artifact"; exit 1; }
-          head -c 4 "$output/slop_submission_deposits.so" | od -An -tx1 | tr -d ' \n' | grep -qx '7f454c46' \
-            || { echo "::error::The submission deposit program build did not produce an ELF artifact"; exit 1; }
+          for program in "$output/slop_escrow.so" "$output/slop_submission_deposits.so"; do
+            readelf --file-header "$program" | grep -Eq '^[[:space:]]*Flags:[[:space:]]+0x3([,[:space:]]|$)' ||
+              { echo "::error::$(basename "$program") is not sBPFv3"; exit 1; }
+          done
+          grep -Fx 'cargo-build-sbf 4.3.0' "$output/toolchain.txt"
+          grep -Fx 'platform-tools v1.57' "$output/toolchain.txt"
           digest="$(sha256sum "$output/slop_escrow.so" | cut -d ' ' -f 1)"
           size="$(stat -c %s "$output/slop_escrow.so")"
           deposits_digest="$(sha256sum "$output/slop_submission_deposits.so" | cut -d ' ' -f 1)"
@@ -109,9 +116,9 @@ jobs:
             --arg workflowRun "$GITHUB_RUN_ID" \
             --arg workflowAttempt "$GITHUB_RUN_ATTEMPT" \
             --rawfile toolchain "$output/toolchain.txt" \
-            '{schemaVersion: 1, sourceCommit: $sourceCommit, solanaSourceTree: $solanaSourceTree, buildImage: $buildImage,
-              platform: "linux/amd64", platformTools: "v1.52",
-              command: "cargo build-sbf --manifest-path programs/slop-escrow/Cargo.toml --tools-version v1.52 -- --locked",
+            '{schemaVersion: 2, sourceCommit: $sourceCommit, solanaSourceTree: $solanaSourceTree, buildImage: $buildImage,
+              platform: "linux/amd64", sbpfArch: "v3", platformTools: "v1.57",
+              command: "cargo build-sbf --manifest-path programs/slop-escrow/Cargo.toml --arch v3 --tools-version v1.57 -- --locked",
               toolchain: ($toolchain | split("\n") | map(select(. != ""))), file: "slop_escrow.so", sha256: $sha256,
               sizeBytes: $sizeBytes, workflowRun: $workflowRun, workflowAttempt: $workflowAttempt}' \
             > "$output/manifest.json"
@@ -119,7 +126,7 @@ jobs:
             --arg sha256 "$deposits_digest" \
             --argjson sizeBytes "$deposits_size" \
             '. + {
-              command: "cargo build-sbf --manifest-path programs/slop-submission-deposits/Cargo.toml --tools-version v1.52 -- --locked",
+              command: "cargo build-sbf --manifest-path programs/slop-submission-deposits/Cargo.toml --arch v3 --tools-version v1.57 -- --locked",
               file: "slop_submission_deposits.so",
               sha256: $sha256,
               sizeBytes: $sizeBytes
@@ -128,9 +135,48 @@ jobs:
           printf '%s  slop_escrow.so\n%s  slop_submission_deposits.so\n' "$digest" "$deposits_digest" > "$output/SHA256SUMS"
           cat "$output/manifest.json"
           cat "$output/slop-submission-deposits.manifest.json"
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      - id: artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: solana-verifiable-${{ github.event.pull_request.head.sha || github.sha }}
           path: ${{ runner.temp }}/solana-verifiable/
           if-no-files-found: error
           retention-days: 30
+
+  solana-runtime:
+    name: Exact sBPFv3 escrow artifact on Agave
+    needs: solana-verifiable
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          artifact-ids: ${{ needs.solana-verifiable.outputs.artifact-id }}
+          path: ${{ runner.temp }}/solana-verifiable
+      - name: Install the reviewed Agave 4.3.0 binaries
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/agave-4.3.0"
+          mkdir -p "$tools"
+          archive="$tools/agave.tar.bz2"
+          curl --proto '=https' --proto-redir '=https' --fail --location --retry 3 -o "$archive" \
+            https://github.com/anza-xyz/agave/releases/download/v4.3.0/solana-release-x86_64-unknown-linux-gnu.tar.bz2
+          printf '%s  %s\n' c97289a8abb1d0efb497d8b5cb285baabd9b7f8ea6647f5d145c5dc8ff3611e8 "$archive" | sha256sum --check --strict
+          tar -xjf "$archive" -C "$tools" --no-same-owner
+          echo "$tools/solana-release/bin" >> "$GITHUB_PATH"
+      - name: Execute the retained escrow bytes on an owned loopback validator
+        env:
+          SLOP_SOLANA_TEST_ARTIFACT: ${{ runner.temp }}/solana-verifiable
+          SLOP_SOLANA_ARTIFACT_ATTEMPT: ${{ needs.solana-verifiable.outputs.build-attempt }}
+        run: |
+          set -euo pipefail
+          bash packages/contracts/solana/scripts/test-e2e.sh
+          cmp "$SLOP_SOLANA_TEST_ARTIFACT/slop_escrow.so" packages/contracts/solana/target/deploy/slop_escrow.so
