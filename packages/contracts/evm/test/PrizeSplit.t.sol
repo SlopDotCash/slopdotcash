@@ -118,6 +118,7 @@ contract PrizeSplitTest is PrizeSplitBase {
     }
 
     function test_proposeSplit_onPicksPot_reverts() public {
+        vm.prank(address(factory.deployer()));
         PrizeVaultHarness picks = new PrizeVaultHarness(
             factory, keccak256("p2"), usdc, sponsor, windowStart, windowEnd, payoutDeadline, AwardRule.SponsorPicks, 1
         );

@@ -162,7 +162,8 @@ contract PrizeVault {
         entered = true;
     }
 
-    /// @dev The factory's deployer creates vaults; the factory supplies the fee recipient and binding delay.
+    /// @dev Only the factory's own deployer creates vaults, so a vault built outside PrizeFactory.createPrize cannot read
+    /// the factory's keys; the factory supplies the fee recipient and binding delay.
     constructor(
         PrizeFactory factory_,
         bytes32 prizeId_,
@@ -174,6 +175,7 @@ contract PrizeVault {
         AwardRule rule_,
         uint128 statedAmount_
     ) {
+        if (msg.sender != address(factory_.deployer())) revert Unauthorized();
         factory = factory_;
         feeRecipient = factory_.feeRecipient();
         bindingDelay = factory_.bindingDelay();
@@ -802,8 +804,8 @@ contract PrizeFactory {
         bytes32 key = keccak256(abi.encode(msg.sender, prizeId));
         if (_vaults[key] != address(0)) revert DuplicatePrize();
         if (
-            prizeId == bytes32(0) || !allowedToken[token] || windowEnd <= windowStart || statedAmount == 0
-                || payoutDeadline < uint256(windowEnd) + MIN_PAYOUT_PERIOD
+            prizeId == bytes32(0) || !allowedToken[token] || windowEnd <= windowStart || windowEnd <= block.timestamp
+                || statedAmount == 0 || payoutDeadline < uint256(windowEnd) + MIN_PAYOUT_PERIOD
                 || payoutDeadline > uint256(windowEnd) + MAX_PAYOUT_PERIOD
         ) revert PrizeVault.InvalidInput();
         vault = deployer.deploy(prizeId, token, msg.sender, windowStart, windowEnd, payoutDeadline, rule, statedAmount);

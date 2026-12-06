@@ -32,6 +32,7 @@ abstract contract PrizeBindingBase is PrizeBase {
 
     function setUp() public virtual override {
         super.setUp();
+        vm.prank(address(factory.deployer()));
         vault = new PrizeVaultHarness(
             factory, PRIZE_ID, usdc, sponsor, windowStart, windowEnd, payoutDeadline, AwardRule.Split, 1000e6
         );

@@ -39,6 +39,7 @@ contract PrizeLockTest is PrizeSplitBase {
     }
 
     function picksVault() internal returns (PrizeVaultHarness picks) {
+        vm.prank(address(factory.deployer()));
         picks = new PrizeVaultHarness(
             factory, keccak256("p"), usdc, sponsor, windowStart, windowEnd, payoutDeadline, AwardRule.SponsorPicks, 1
         );

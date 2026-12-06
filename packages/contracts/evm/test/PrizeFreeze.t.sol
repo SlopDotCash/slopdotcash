@@ -97,6 +97,7 @@ contract PrizeFreezeTest is PrizeSplitBase {
     }
 
     function test_freeze_leavesDepositsObjectionsWithdrawalsReclaimsAndFees() public {
+        vm.prank(address(factory.deployer()));
         PrizeVaultHarness other = new PrizeVaultHarness(
             factory, keccak256("o"), usdc, sponsor, windowStart, windowEnd, payoutDeadline, AwardRule.Split, 1
         );

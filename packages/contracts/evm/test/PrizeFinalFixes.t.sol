@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
-import {PrizeFactory, PrizeVault} from "../src/PrizeVault.sol";
+import {IERC20} from "../src/ProjectEscrow.sol";
+import {AwardRule, PrizeFactory, PrizeVault} from "../src/PrizeVault.sol";
 import {PrizeBindingBase} from "./PrizeBinding.t.sol";
 
 /// @dev Regressions for the final whole-branch review (6 December 2026).
@@ -190,5 +191,56 @@ contract PrizeFinalFixesTest is PrizeBindingBase {
         vm.expectRevert(PrizeVault.Unauthorized.selector);
         factory.acceptRegistrar();
         assert(factory.registrar() == registrar);
+    }
+
+    // Minor: a prize whose window has already ended could never be funded and would use up the owner's ID.
+    function test_createPrize_refusesAWindowThatHasEnded() public {
+        vm.startPrank(sponsor);
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        factory.createPrize(
+            keccak256("late"),
+            address(usdc),
+            uint64(block.timestamp) - 1 days,
+            uint64(block.timestamp),
+            uint64(block.timestamp) + 30 days,
+            AwardRule.Split,
+            1
+        );
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        factory.createPrize(
+            keccak256("late"),
+            address(usdc),
+            uint64(block.timestamp) - 2 days,
+            uint64(block.timestamp) - 1,
+            uint64(block.timestamp) + 30 days,
+            AwardRule.Split,
+            1
+        );
+        factory.createPrize(
+            keccak256("late"),
+            address(usdc),
+            uint64(block.timestamp) - 1 days,
+            uint64(block.timestamp) + 1,
+            uint64(block.timestamp) + 30 days,
+            AwardRule.Split,
+            1
+        );
+        vm.stopPrank();
+    }
+
+    // Minor: a vault deployed directly against the real factory, outside its deployer, is refused.
+    function test_directVaultDeployAgainstTheFactoryRefused() public {
+        vm.expectRevert(PrizeVault.Unauthorized.selector);
+        new PrizeVault(
+            factory,
+            keccak256("direct"),
+            IERC20(address(usdc)),
+            sponsor,
+            windowStart,
+            windowEnd,
+            payoutDeadline,
+            AwardRule.Split,
+            1
+        );
     }
 }
