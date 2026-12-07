@@ -29667,12 +29667,16 @@
     },
     {
       "path": "spec/settlement/keeperScan.md",
-      "sha256": "abb9e02a84d556af4e3083d4df30c1b436fd24d9eb950958043d19c21bbbed49",
+      "sha256": "4d0c37e1de6337f4c599c55dd250bb717c36e6e1addcfc434d1ce139a9641bea",
       "module": "settlement__keeperScan",
       "stories": [
         {
           "heading": "Story: Preserve the operation that failed during a keeper run",
           "line": 8
+        },
+        {
+          "heading": "Story: Carry a prize vault from its signed split to payment",
+          "line": 112
         }
       ],
       "rules": [
@@ -29725,6 +29729,23 @@
             "weight_beginReceipt",
             "weight_verifyReceipt",
             "weight_indexReceipt"
+          ]
+        },
+        {
+          "heading": "Story: Carry a prize vault from its signed split to payment / A prize vault is served only while its reviewed factory maps it and is not frozen",
+          "line": 119,
+          "definitions": [
+            "prizeServed"
+          ]
+        },
+        {
+          "heading": "Story: Carry a prize vault from its signed split to payment / A prize split is proposed only from the next signed round and committed only after its review",
+          "line": 134,
+          "definitions": [
+            "prizeSplitReviewSeconds",
+            "prizeChunksPerRun",
+            "proposesRound",
+            "commitsChunk"
           ]
         }
       ],
