@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { closeSync, constants, fstatSync, openSync, readFileSync } from "node:fs"
-import { join, resolve } from "node:path"
+import { join } from "node:path"
 import { parseArgs } from "node:util"
 import { writeWhole } from "../run.ts"
 import { buildTokenProject, checkTokenProject, loadTokens } from "./project.ts"
@@ -62,12 +62,11 @@ function parseCommand(argv: string[]): ParsedCommand {
   return { command: "apply", file, write: values.write === true }
 }
 
-function readChangesFile(directory: string, file: string): string {
-  const resolved = resolve(directory, file)
+function readChangesFile(file: string): string {
   const flags = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0)
   let fd: number | undefined
   try {
-    fd = openSync(resolved, flags)
+    fd = openSync(file, flags)
     if (!fstatSync(fd).isFile()) {
       throw new CliUsageError(`changes file must be a regular file: ${file}`)
     }
@@ -75,8 +74,11 @@ function readChangesFile(directory: string, file: string): string {
   } catch (error) {
     if (error instanceof CliUsageError) throw error
     const code = error && typeof error === "object" && "code" in error ? String((error as { code?: unknown }).code) : ""
-    if (code === "ENOENT" || code === "ENOTDIR") {
+    if (code === "ENOENT") {
       throw new CliUsageError(`changes file not found: ${file}`)
+    }
+    if (code === "ENOTDIR") {
+      throw new CliUsageError(`invalid changes file path: ${file}`)
     }
     if (code === "EISDIR" || code === "ENXIO" || code === "ENODEV") {
       throw new CliUsageError(`changes file must be a regular file: ${file}`)
@@ -96,7 +98,7 @@ try {
     const issues = checkTokenProject(directory)
     if (issues.length) throw new Error(issues.join("\n"))
   } else {
-    const changes: unknown = JSON.parse(readChangesFile(directory, parsed.file))
+    const changes: unknown = JSON.parse(readChangesFile(parsed.file))
     const { tokens, diff } = applyChanges(loadTokens(directory), changes)
     console.log(diff)
     if (parsed.write) {

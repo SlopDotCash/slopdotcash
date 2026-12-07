@@ -1,11 +1,12 @@
 import { spawnSync } from "node:child_process"
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { expect, onTestFinished, test } from "vitest"
 
 const here = (file: string) => resolve(import.meta.dirname, file)
 const cliPath = here("../cli.ts")
+const specPath = here("../../spec.ts")
 const designDir = [
   here("../../../packages/design-system"),
   here("../../../../../template/packages/design-system"),
@@ -169,4 +170,57 @@ test("preserves valid build, check, apply, trailing-space paths, and -- leading-
   writeFileSync(join(dir, "design.md"), "# stale\n")
   const staleCheckRes = runCli(["check"], dir)
   expect(staleCheckRes.status).toBe(1)
+})
+
+test("rejects trailing-slash and non-canonical changes paths without modifying tokens.json", () => {
+  const dir = makeProject()
+  const beforeTokens = readFileSync(join(dir, "tokens.json"), "utf8")
+  mkdirSync(join(dir, "subdir"))
+
+  for (const args of [
+    ["apply", "changes.json/", "--write"],
+    ["apply", "--write", "changes.json/"],
+    ["apply", "changes.json//", "--write"],
+    ["apply", "changes.json/.", "--write"],
+    ["apply", "changes.json/..", "--write"],
+    ["apply", "missing/../changes.json", "--write"],
+    ["apply", "subdir/", "--write"],
+  ]) {
+    const res = runCli(args, dir)
+    expect(res.status, args.join(" ")).toBe(2)
+    expect(res.stdout, args.join(" ")).toBe("")
+    expect(res.stderr, args.join(" ")).not.toContain("ENOTDIR")
+    expect(res.stderr, args.join(" ")).not.toContain("ENOENT")
+    expect(res.stderr, args.join(" ")).not.toContain(dir)
+  }
+
+  const specRes = spawnSync(process.execPath, [specPath, "tokens", "apply", "changes.json/", "--write"], {
+    cwd: dir,
+    encoding: "utf8",
+    timeout: 15_000,
+  })
+  expect(specRes.status).toBe(2)
+  expect(specRes.stdout).toBe("")
+  expect(specRes.stderr).not.toContain("ENOTDIR")
+  expect(specRes.stderr).not.toContain(dir)
+
+  if (process.platform !== "win32") {
+    symlinkSync("changes.json", join(dir, "link.json"))
+    symlinkSync("subdir", join(dir, "dirlink"))
+    symlinkSync("does-not-exist.json", join(dir, "broken.json"))
+
+    const linkRes = runCli(["apply", "link.json"], dir)
+    expect(linkRes.status).toBe(0)
+    expect(linkRes.stdout).toContain("oklch(0.45 0.2 277)")
+
+    for (const badLink of ["link.json/", "dirlink", "dirlink/", "broken.json"]) {
+      const res = runCli(["apply", badLink, "--write"], dir)
+      expect(res.status, badLink).toBe(2)
+      expect(res.stdout, badLink).toBe("")
+      expect(res.stderr, badLink).not.toContain(dir)
+    }
+  }
+
+  expect(existsSync(join(dir, "generated"))).toBe(false)
+  expect(readFileSync(join(dir, "tokens.json"), "utf8")).toBe(beforeTokens)
 })
