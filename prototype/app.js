@@ -102,7 +102,7 @@
       readStatus: "",
       readText: null,
     },
-    agentKey: { status: "none", suffix: "", revealed: "", confirmRevoke: false, revokedOnce: false },
+    agentKey: { status: "none", secret: "", notice: "" },
     checksOptIn: { enabled: false, kinds: { "change-review": false, "manual-qa": false, "device-test": false, accessibility: false, usability: false } },
     checkForm: { kind: "manual-qa", repo: "", steps: "", expected: "", network: "base", fee: "20.00", shareBps: 8000, error: "" },
     delivery: { verdict: "", notes: "", evidence: "", error: "" },
@@ -2232,8 +2232,7 @@
 
   function formatMicro(micro) {
     var whole = Math.floor(micro / 1000000);
-    var frac = String(micro % 1000000).padStart(6, "0").replace(/0+$/, "");
-    while (frac.length < 2) frac += "0";
+    var frac = String(micro % 1000000).padStart(6, "0");
     return whole.toLocaleString("en-US") + "." + frac;
   }
 
@@ -2245,9 +2244,15 @@
     return (shareBps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 }) + "%";
   }
 
-  function phaseChip(phase) {
-    var tone = { Open: "chip-info", Claimed: "chip-info", Delivered: "chip-warn", Disputed: "chip-destructive", Released: "chip-ok", Refunded: "chip-gold", Cancelled: "" }[phase] || "";
-    return '<span class="chip ' + tone + '">' + esc(phase) + "</span>";
+  function phaseLabel(c, phase) {
+    if (phase === "Released") return c.disputeReason ? "Dispute rejected" : "Accepted";
+    if (phase === "Refunded") return c.disputeReason ? "Dispute upheld" : "Expired unclaimed";
+    return phase;
+  }
+
+  function phaseChip(c) {
+    var tone = { Open: "chip-info", Claimed: "chip-info", Delivered: "chip-warn", Disputed: "chip-destructive", Released: "chip-ok", Refunded: "chip-gold", Cancelled: "" }[c.phase] || "";
+    return '<span class="chip ' + tone + '">' + esc(phaseLabel(c, c.phase)) + "</span>";
   }
 
   function optedInKinds() {
@@ -2304,7 +2309,7 @@
       "<dt>Month's amount</dt><dd class=\"mono\">" + slop(d.amount) + "</dd>" +
       "<dt>Cap per project (20%)</dt><dd class=\"mono\">" + slop(d.cap) + "</dd>" +
       "</dl>" +
-      '<div class="table-wrap"><table class="data-table" data-proto-id="distribution-example-table"><thead><tr><th>Project</th><th class="num-col">Weight (reserved or paid, USD)</th><th>Cap</th><th class="num-col">Project part</th><th class="num-col">Maintainers (25%)</th><th class="num-col">Contributors</th></tr></thead><tbody>' +
+      '<div class="table-wrap"><table class="data-table" data-proto-id="distribution-example-table"><thead><tr><th>Project</th><th class="num-col">Weight (reserved or paid)</th><th>Cap</th><th class="num-col">Project part</th><th class="num-col">Maintainers (25%)</th><th class="num-col">Contributors</th></tr></thead><tbody>' +
       d.rows
         .map(function (r) {
           var p = r.project;
@@ -2339,7 +2344,7 @@
       '<section class="card-panel" data-proto-id="payouts-slop-distribution">' +
       '<div class="row-between"><h2 class="section-h2">SLOP distribution</h2><a class="text-link" href="#buyback" data-proto-id="payouts-distribution-terms">How it is split</a></div>' +
       '<p class="muted-text" style="margin:0" data-proto-id="payouts-distribution-empty">No month filed. Filings start with the first month the owner names. Each filed month then lists your share here as computed, not yet claimable.</p>' +
-      '<p class="muted-text" style="margin:0;font-size:12px" data-proto-id="payouts-distribution-note">The contributor share, a quarter of the SLOP the buyback acquires, is worked out each month by project weight and Points. It changes no Points or pool payment. No SLOP moves until a distributor contract is approved.</p>' +
+      '<p class="muted-text" style="margin:0;font-size:12px" data-proto-id="payouts-distribution-note">The contributor share, a quarter of the SLOP the buyback acquires, less what was burned before burning ended, is worked out each month by project weight and Points. It changes no Points or pool payment. No SLOP moves until a distributor contract is approved.</p>' +
       "</section>"
     );
   }
@@ -2347,45 +2352,39 @@
   function renderAgentAccessCard() {
     var ak = state.agentKey;
     var acc = DATA.agentAccess;
-    var keyHtml;
-    if (ak.revealed) {
-      keyHtml =
-        '<div class="alert alert-warn" role="status" data-proto-id="agent-key-revealed">' +
-        '<div style="display:flex;flex-direction:column;gap:0.5rem;width:100%">' +
-        "<strong>Copy your agent key now. It is shown once; Slop keeps only its hash.</strong>" +
-        '<div class="command-block"><code class="command-text" style="font-size:13px" data-proto-id="agent-key-value">' + esc(ak.revealed) + "</code>" +
-        '<button type="button" class="btn btn-sm" data-action="copy-prompt" data-prompt="' + esc(ak.revealed) + '" data-proto-id="agent-key-copy-btn">' + iconSvg("copy", 15) + "<span>Copy</span></button></div>" +
-        '<div><button type="button" class="btn btn-outline btn-xs" data-action="agent-key-done" data-proto-id="agent-key-done-btn">I saved it</button></div>' +
-        "</div></div>";
-    } else if (ak.status === "active") {
-      keyHtml =
-        '<div class="row-between" data-proto-id="agent-key-active">' +
-        '<div><strong class="mono">' + esc(acc.keyPrefix) + "••••••••" + esc(ak.suffix) + '</strong><div class="muted-text" style="font-size:12px">Created ' + esc(acc.createdAt) + " · last used " + esc(acc.lastUsed) + "</div></div>" +
-        '<div class="row-wrap"><button type="button" class="btn btn-secondary btn-xs" data-action="agent-key-rotate" data-proto-id="agent-key-rotate-btn">Rotate</button>' +
-        '<button type="button" class="btn btn-outline btn-xs" data-action="agent-key-revoke-ask" data-proto-id="agent-key-revoke-btn">Revoke</button></div></div>' +
-        (ak.confirmRevoke
-          ? '<div class="alert alert-destructive" role="alert" data-proto-id="agent-key-revoke-confirm"><span>Revoke this key? Any agent using it stops at once.</span><div class="row-wrap"><button type="button" class="btn btn-destructive btn-xs" data-action="agent-key-revoke-confirm" data-proto-id="agent-key-revoke-confirm-btn">Revoke key</button><button type="button" class="btn btn-outline btn-xs" data-action="agent-key-revoke-cancel" data-proto-id="agent-key-revoke-cancel-btn">Keep key</button></div></div>'
-          : "");
-    } else {
-      keyHtml =
-        '<div class="row-between" data-proto-id="agent-key-none"><span class="muted-text">' + (ak.revokedOnce ? "Key revoked. No agent can use it." : "No agent key.") + "</span>" +
-        '<button type="button" class="btn btn-sm" data-action="agent-key-create" data-proto-id="agent-key-create-btn">' + iconSvg("key", 15) + "<span>Create agent key</span></button></div>";
-    }
+    var endpoint = originUrl() + acc.endpoint;
+    var shownKey = ak.secret || "<key>";
+    var setupLines = [
+      { client: "Claude Code", copy: "Copy Claude Code command", line: "claude mcp add --transport http slop " + endpoint + ' --header "Authorization: Bearer ' + shownKey + '"' },
+      { client: "Other MCP clients", copy: "Copy MCP client configuration", line: JSON.stringify({ mcpServers: { slop: { type: "http", url: endpoint, headers: { Authorization: "Bearer " + shownKey } } } }, null, 2) },
+    ];
+    var statusText = ak.status === "active" ? "A key created " + acc.createdAt + " is in use. It has not been used yet." : "No agent key is in use.";
     return (
       '<section id="agent-access" class="card-panel" data-proto-id="settings-agent-access">' +
       '<h2 class="section-h2">Agent access</h2>' +
-      '<p class="muted-text" style="margin:0">Your agent can find funded work, install a project\'s instructions, and read your own earnings and Points. The key is read only: it works only on <code>' + esc(originUrl() + acc.endpoint) + "</code> and never writes.</p>" +
-      keyHtml +
+      '<p class="muted-text" style="margin:0">' + esc(acc.notice) + "</p>" +
+      '<p style="margin:0" data-proto-id="agent-key-status">' + esc(statusText) + "</p>" +
+      (ak.notice ? '<p role="status" style="margin:0" data-proto-id="agent-key-notice">' + esc(ak.notice) + "</p>" : "") +
+      (ak.secret
+        ? '<div style="display:flex;flex-direction:column;gap:0.5rem" data-proto-id="agent-key-revealed">' +
+          '<span class="field-label">Copy this key now. It is shown only once.</span>' +
+          '<div class="command-block"><code class="command-text" style="font-size:12px;overflow-wrap:anywhere" data-proto-id="agent-key-value">' + esc(ak.secret) + "</code>" +
+          '<button type="button" class="btn btn-outline btn-xs" aria-label="Copy agent key" data-action="copy-prompt" data-prompt="' + esc(ak.secret) + '" data-proto-id="agent-key-copy-btn">Copy</button></div></div>'
+        : "") +
       '<div style="display:flex;flex-direction:column;gap:0.5rem" data-proto-id="agent-access-setup">' +
-      acc.setupLines
+      setupLines
         .map(function (s, idx) {
           return (
             '<div data-proto-id="agent-setup-' + idx + '"><span class="field-label">' + esc(s.client) + "</span>" +
-            '<div class="command-block"><code class="command-text" style="font-size:12px">' + esc(s.line) + "</code>" +
-            '<button type="button" class="btn btn-outline btn-xs" data-action="copy-prompt" data-prompt="' + esc(s.line) + '" data-proto-id="agent-setup-copy-' + idx + '">Copy</button></div></div>'
+            '<div class="command-block"><code class="command-text" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere">' + esc(s.line) + "</code>" +
+            '<button type="button" class="btn btn-outline btn-xs" aria-label="' + esc(s.copy) + '" data-action="copy-prompt" data-prompt="' + esc(s.line) + '" data-proto-id="agent-setup-copy-' + idx + '">Copy</button></div></div>'
           );
         })
         .join("") +
+      "</div>" +
+      '<div class="row-wrap">' +
+      '<button type="button" class="btn btn-sm" data-action="agent-key-create" data-proto-id="agent-key-create-btn">' + (ak.status === "active" ? "Rotate agent key" : "Create agent key") + "</button>" +
+      '<button type="button" class="btn btn-outline btn-sm" data-action="agent-key-revoke" data-proto-id="agent-key-revoke-btn"' + (ak.status === "active" ? "" : " disabled") + ">Revoke key</button>" +
       "</div>" +
       "</section>"
     );
@@ -2408,14 +2407,14 @@
           (optedInKinds().length === 0 ? '<span class="field-error" data-proto-id="paid-checks-no-kind">Choose at least one kind to see open checks.</span>' : "") +
           "</div>"
         : "") +
-      '<p class="muted-text" style="margin:0;font-size:12px">You keep the checker share shown on each request. Only you, signed in, can claim and deliver; agents cannot. Paid checks are not activated yet: no fee is held or paid. <a class="text-link" href="#checks" data-proto-id="paid-checks-open-link">Human checks</a></p>' +
+      '<p class="muted-text" style="margin:0;font-size:12px">Once activated, you keep the checker share shown on each request. Only you, signed in, can claim and deliver; agents cannot. Paid checks are not activated yet: no fee is held or paid. <a class="text-link" href="#checks" data-proto-id="paid-checks-open-link">Human checks</a></p>' +
       "</section>"
     );
   }
 
   // ---------------- VIEW: HUMAN CHECKS (/checks) ----------------
   function renderChecksNotice() {
-    return '<div class="alert alert-warn" role="status" data-proto-id="checks-not-activated"><span>Not activated. Paid checks are specified, but no fee custody exists yet, so no request holds or pays money.</span></div>';
+    return '<div class="alert alert-warn" role="status" data-proto-id="checks-not-activated"><span>Not activated. These pages show the specified flow, but no fee custody exists yet, so no request holds or pays money.</span></div>';
   }
 
   function renderCheckRow(c, me, withClaim) {
@@ -2425,7 +2424,7 @@
     return (
       '<tr data-proto-id="check-row-' + esc(c.id) + '"><td><a class="text-link" href="#checks/' + esc(c.id) + '">' + esc(c.id) + "</a></td><td>" + esc(kind.label) + '</td><td class="mono" style="font-size:12px">' + esc(c.repo) + "</td>" +
       '<td class="num-col mono">' + formatMicro(c.feeMicro) + " " + esc(net.asset) + '</td><td class="num-col mono">' + formatMicro(keeps) + " (" + sharePercent(c.shareBps) + ")</td>" +
-      "<td>" + phaseChip(c.phase) + "</td>" +
+      "<td>" + phaseChip(c) + "</td>" +
       (withClaim
         ? '<td><button type="button" class="btn btn-xs" data-action="claim-check" data-id="' + esc(c.id) + '" data-proto-id="claim-check-' + esc(c.id) + '">Claim</button></td>'
         : "") +
@@ -2525,13 +2524,13 @@
       [8000, 8250, 8500].map(function (bps) { return '<option value="' + bps + '"' + (f.shareBps === bps ? " selected" : "") + ">" + sharePercent(bps) + "</option>"; }).join("") +
       "</select></div>" +
       '<div class="metric-grid" data-proto-id="check-share-preview">' +
-      '<div class="metric-card"><div class="metric-label">You pay</div><div class="metric-value mono">' + (feeInvalid ? "—" : formatMicro(feeMicro) + " " + esc(net.asset)) + "</div></div>" +
+      '<div class="metric-card"><div class="metric-label">Fee</div><div class="metric-value mono">' + (feeInvalid ? "—" : formatMicro(feeMicro) + " " + esc(net.asset)) + "</div></div>" +
       '<div class="metric-card"><div class="metric-label">Checker keeps (' + sharePercent(f.shareBps) + ')</div><div class="metric-value mono" style="color:var(--ok)">' + (feeInvalid ? "—" : formatMicro(keeps) + " " + esc(net.asset)) + "</div></div>" +
       '<div class="metric-card"><div class="metric-label">Slop keeps</div><div class="metric-value mono">' + (feeInvalid ? "—" : formatMicro(feeMicro - keeps) + " " + esc(net.asset)) + "</div></div>" +
       "</div>" +
-      '<p class="muted-text" style="margin:0;font-size:12px" data-proto-id="check-terms">The whole fee is held before anyone can claim. Cancel before a claim, or no claim in 24 hours, refunds it in full. After delivery you have 72 hours to accept or dispute; a moderator decides disputes.</p>' +
+      '<p class="muted-text" style="margin:0;font-size:12px" data-proto-id="check-terms">Once activated, the whole fee is held before anyone can claim. Cancel before a claim, or no claim in 24 hours, refunds it in full. After delivery you have 72 hours to accept or dispute; a moderator decides disputes.</p>' +
       (f.error ? '<div class="alert alert-destructive" role="alert" data-proto-id="check-new-error">' + esc(f.error) + "</div>" : "") +
-      '<div><button type="button" class="btn btn-sm" data-action="submit-check" ' + (feeInvalid ? "disabled" : "") + ' data-proto-id="check-submit-btn">Hold fee and open request</button></div>' +
+      '<div><button type="button" class="btn btn-sm" data-action="submit-check" ' + (feeInvalid ? "disabled" : "") + ' data-proto-id="check-submit-btn">Open request (not activated)</button></div>' +
       "</div></main>"
     );
   }
@@ -2559,7 +2558,7 @@
     var dv = state.delivery;
     var actions = "";
     if (c.phase === "Open" && isRequester) {
-      actions = '<div class="row-wrap"><button type="button" class="btn btn-outline btn-sm" data-action="cancel-check" data-id="' + esc(c.id) + '" data-proto-id="check-cancel-btn">Cancel and refund</button></div>';
+      actions = '<div class="row-wrap"><button type="button" class="btn btn-outline btn-sm" data-action="cancel-check" data-id="' + esc(c.id) + '" data-proto-id="check-cancel-btn">Cancel request</button></div>';
     } else if (c.phase === "Open" && canClaim) {
       actions = '<div class="row-wrap"><button type="button" class="btn btn-sm" data-action="claim-check" data-id="' + esc(c.id) + '" data-proto-id="check-claim-btn">Claim this check</button><span class="muted-text" style="font-size:12px">You then have 24 hours to deliver.</span></div>';
     } else if (c.phase === "Open") {
@@ -2580,8 +2579,8 @@
     } else if (c.phase === "Delivered" && isRequester) {
       actions =
         '<div style="display:flex;flex-direction:column;gap:0.75rem" data-proto-id="check-review-actions">' +
-        '<p class="muted-text" style="margin:0">Releases to the checker automatically when the dispute window ends (' + esc(c.windowEndsAt) + ").</p>" +
-        '<div class="row-wrap"><button type="button" class="btn btn-sm" data-action="accept-check" data-id="' + esc(c.id) + '" data-proto-id="check-accept-btn">Accept and release</button></div>' +
+        '<p class="muted-text" style="margin:0">Accepted automatically when the dispute window ends (' + esc(c.windowEndsAt) + ").</p>" +
+        '<div class="row-wrap"><button type="button" class="btn btn-sm" data-action="accept-check" data-id="' + esc(c.id) + '" data-proto-id="check-accept-btn">Accept</button></div>' +
         '<div class="field"><label class="field-label" for="dispute-reason">Dispute reason</label><textarea id="dispute-reason" class="textarea" rows="2" data-bind="dispute-reason" data-proto-id="dispute-reason-input">' + esc(state.disputeReason) + "</textarea></div>" +
         (state.disputeError ? '<span class="field-error" role="alert" data-proto-id="dispute-error">' + esc(state.disputeError) + "</span>" : "") +
         '<div><button type="button" class="btn btn-outline btn-sm" data-action="dispute-check" data-id="' + esc(c.id) + '" data-proto-id="check-dispute-btn">Dispute</button></div>' +
@@ -2589,26 +2588,32 @@
     } else if (c.phase === "Disputed" && isModerator) {
       actions =
         '<div class="row-wrap" data-proto-id="check-moderator-actions">' +
-        '<button type="button" class="btn btn-destructive btn-sm" data-action="resolve-check" data-uphold="true" data-id="' + esc(c.id) + '" data-proto-id="check-uphold-btn">Uphold: refund and record a strike</button>' +
-        '<button type="button" class="btn btn-secondary btn-sm" data-action="resolve-check" data-uphold="false" data-id="' + esc(c.id) + '" data-proto-id="check-reject-btn">Reject: release to the checker</button>' +
+        '<button type="button" class="btn btn-destructive btn-sm" data-action="resolve-check" data-uphold="true" data-id="' + esc(c.id) + '" data-proto-id="check-uphold-btn">Uphold and record a strike</button>' +
+        '<button type="button" class="btn btn-secondary btn-sm" data-action="resolve-check" data-uphold="false" data-id="' + esc(c.id) + '" data-proto-id="check-reject-btn">Reject the dispute</button>' +
         "</div>";
     } else if (c.phase === "Disputed") {
-      actions = '<p class="muted-text" style="margin:0" data-proto-id="check-dispute-waiting">The fee is held until a moderator decides.</p>';
+      actions = '<p class="muted-text" style="margin:0" data-proto-id="check-dispute-waiting">A moderator decides the dispute.</p>';
     } else if (c.phase === "Released") {
-      actions = '<div class="alert alert-ok" data-proto-id="check-outcome-released"><span>Released: ' + formatMicro(keeps) + " " + esc(net.asset) + " to @" + esc(c.checker) + ", " + formatMicro(c.feeMicro - keeps) + " " + esc(net.asset) + " to Slop. " + esc(c.resolution) + "</span></div>";
+      actions = '<div class="alert alert-ok" data-proto-id="check-outcome-released"><span>' + esc(phaseLabel(c, c.phase)) + ". " + esc(c.resolution) + ".</span></div>";
     } else if (c.phase === "Refunded" || c.phase === "Cancelled") {
-      actions = '<div class="alert alert-info" data-proto-id="check-outcome-refunded"><span>' + esc(c.phase) + ": " + formatMicro(c.feeMicro) + " " + esc(net.asset) + " back to @" + esc(c.requester) + ". " + esc(c.resolution) + "</span></div>";
+      actions = '<div class="alert alert-info" data-proto-id="check-outcome-refunded"><span>' + esc(phaseLabel(c, c.phase)) + ". " + esc(c.resolution) + ".</span></div>";
     }
-    var steps = ["Open", "Claimed", "Delivered", c.phase === "Disputed" ? "Disputed" : c.phase === "Refunded" || c.phase === "Cancelled" ? c.phase : "Released"];
+    var path = c.phase === "Cancelled" || (c.phase === "Refunded" && !c.disputeReason)
+      ? ["Open", c.phase]
+      : c.disputeReason
+      ? ["Open", "Claimed", "Delivered", "Disputed", c.phase === "Disputed" ? "Decided" : c.phase]
+      : ["Open", "Claimed", "Delivered", "Released"];
+    var finished = c.phase === "Released" || c.phase === "Refunded" || c.phase === "Cancelled";
+    var reached = finished ? path.length : path.indexOf(c.phase) + 1;
     return (
       '<main class="shell-md page-main" data-proto-id="view-check-detail">' +
       '<div class="page-header"><h1 class="page-title">' + iconSvg("userCheck", 26) + " " + esc(kind.label) + " · " + esc(c.id) + '</h1><a href="#checks" class="btn btn-outline btn-sm" data-proto-id="check-detail-back">Back to checks</a></div>' +
       renderChecksNotice() +
       '<div class="metric-grid" data-proto-id="check-detail-metrics">' +
-      '<div class="metric-card"><div class="metric-label">Fee held</div><div class="metric-value mono">' + formatMicro(c.feeMicro) + " " + esc(net.asset) + "</div></div>" +
+      '<div class="metric-card"><div class="metric-label">Fee</div><div class="metric-value mono">' + formatMicro(c.feeMicro) + " " + esc(net.asset) + "</div></div>" +
       '<div class="metric-card"><div class="metric-label">Checker keeps (' + sharePercent(c.shareBps) + ')</div><div class="metric-value mono" style="color:var(--ok)">' + formatMicro(keeps) + "</div></div>" +
       '<div class="metric-card"><div class="metric-label">Slop keeps</div><div class="metric-value mono">' + formatMicro(c.feeMicro - keeps) + "</div></div>" +
-      '<div class="metric-card"><div class="metric-label">State</div><div class="metric-value">' + phaseChip(c.phase) + "</div></div>" +
+      '<div class="metric-card"><div class="metric-label">State</div><div class="metric-value">' + phaseChip(c) + "</div></div>" +
       "</div>" +
       '<section class="card-panel" data-proto-id="check-detail-facts">' +
       '<dl class="facts-grid">' +
@@ -2624,8 +2629,15 @@
       (c.evidenceDigest ? "<dt>Evidence</dt><dd class=\"mono\">" + esc(c.evidenceDigest) + "</dd>" : "") +
       (c.disputeReason ? "<dt>Dispute</dt><dd>" + esc(c.disputeReason) + "</dd>" : "") +
       "</dl>" +
-      '<ol class="milestones" data-proto-id="check-detail-timeline">' +
-      steps.map(function (s, idx) { return '<li class="milestone" data-proto-id="check-step-' + idx + '"><strong>' + esc(s) + "</strong></li>"; }).join("") +
+      '<ol class="milestones" style="grid-template-columns:repeat(auto-fit,minmax(7rem,1fr))" data-proto-id="check-detail-timeline">' +
+      path
+        .map(function (s, idx) {
+          var done = idx < reached - (finished ? 0 : 1);
+          var current = !finished && idx === reached - 1;
+          var style = done ? ' style="border-top-color:var(--primary)"' : current ? "" : ' style="--primary:var(--line-strong);color:var(--muted-foreground)"';
+          return '<li class="milestone"' + style + (current ? ' aria-current="step"' : "") + ' data-proto-id="check-step-' + idx + '"><strong>' + esc(phaseLabel(c, s)) + '</strong><span class="muted-text">' + (done ? "Done" : current ? "Now" : "Not yet") + "</span></li>";
+        })
+        .join("") +
       "</ol>" +
       "</section>" +
       '<section class="card-panel" data-proto-id="check-detail-actions">' + actions + "</section>" +
@@ -3076,27 +3088,13 @@
       state.standingDeposit.confirmWithdraw = false;
       showToast("Withdrawal requested — returns in 21 days");
       render();
-    } else if (action === "agent-key-create" || action === "agent-key-rotate") {
-      var rotating = action === "agent-key-rotate";
+    } else if (action === "agent-key-create") {
+      var rotating = state.agentKey.status === "active";
       var fresh = rotating ? DATA.agentAccess.rotatedPlaceholderKey : DATA.agentAccess.placeholderKey;
-      state.agentKey.status = "active";
-      state.agentKey.revealed = fresh;
-      state.agentKey.suffix = fresh.slice(-4);
-      state.agentKey.confirmRevoke = false;
-      showToast(rotating ? "Agent key rotated. The old key stopped working." : "Agent key created");
+      state.agentKey = { status: "active", secret: fresh, notice: rotating ? "New agent key created. The previous key stopped working immediately." : "New agent key created." };
       render();
-    } else if (action === "agent-key-done") {
-      state.agentKey.revealed = "";
-      render();
-    } else if (action === "agent-key-revoke-ask") {
-      state.agentKey.confirmRevoke = true;
-      render();
-    } else if (action === "agent-key-revoke-cancel") {
-      state.agentKey.confirmRevoke = false;
-      render();
-    } else if (action === "agent-key-revoke-confirm") {
-      state.agentKey = { status: "none", suffix: "", revealed: "", confirmRevoke: false, revokedOnce: true };
-      showToast("Agent key revoked");
+    } else if (action === "agent-key-revoke") {
+      state.agentKey = { status: "none", secret: "", notice: "Agent key revoked." };
       render();
     } else if (action === "toggle-checks-optin") {
       state.checksOptIn.enabled = !state.checksOptIn.enabled;
@@ -3124,7 +3122,7 @@
       var newId = "hc-" + (Math.max.apply(null, DATA.humanChecks.map(function (x) { return Number(x.id.slice(3)); })) + 1);
       DATA.humanChecks.unshift({ id: newId, kind: cf.kind, repo: cf.repo.trim(), baseRevision: "c956817", packageDigest: "sha256:3e7a…f019", network: cf.network, feeMicro: feeM, shareBps: cf.shareBps, requester: currentSession().githubLogin, checker: "", phase: "Open", steps: cf.steps.trim(), expected: cf.expected.trim(), openedAt: "Dec 6, 2026 14:30 UTC", verdict: "", notes: "", evidenceDigest: "", windowEndsAt: "", disputeReason: "", resolution: "" });
       state.checkForm = { kind: "manual-qa", repo: "", steps: "", expected: "", network: "base", fee: "20.00", shareBps: 8000, error: "" };
-      showToast("Request opened");
+      showToast("Request opened. Not activated: no fee is held.");
       go("#checks/" + newId);
     } else if (action === "cancel-check" || action === "claim-check" || action === "deliver-check" || action === "accept-check" || action === "dispute-check" || action === "resolve-check") {
       var hcId = el.getAttribute("data-id");
@@ -3133,8 +3131,8 @@
       var who = currentSession().githubLogin;
       if (action === "cancel-check" && hc.phase === "Open" && hc.requester === who) {
         hc.phase = "Cancelled";
-        hc.resolution = "Cancelled by requester before a claim";
-        showToast("Request cancelled. Fee refunded in full.");
+        hc.resolution = "Decided by the requester before a claim";
+        showToast("Request cancelled.");
       } else if (action === "claim-check" && hc.phase === "Open" && hc.requester !== who && state.checksOptIn.enabled && optedInKinds().indexOf(hc.kind) >= 0) {
         hc.phase = "Claimed";
         hc.checker = who;
@@ -3161,8 +3159,8 @@
         showToast("Delivered. The requester has 72 hours to accept or dispute.");
       } else if (action === "accept-check" && hc.phase === "Delivered" && hc.requester === who) {
         hc.phase = "Released";
-        hc.resolution = "Accepted by requester";
-        showToast("Released to the checker");
+        hc.resolution = "Decided by the requester";
+        showToast("Accepted.");
       } else if (action === "dispute-check" && hc.phase === "Delivered" && hc.requester === who) {
         if (!state.disputeReason.trim()) {
           state.disputeError = "Say what was wrong with the check.";
@@ -3173,12 +3171,12 @@
         hc.disputeReason = state.disputeReason.trim();
         state.disputeReason = "";
         state.disputeError = "";
-        showToast("Disputed. The fee is held until a moderator decides.");
+        showToast("Disputed. A moderator decides.");
       } else if (action === "resolve-check" && hc.phase === "Disputed" && currentSession().moderator === true && hc.requester !== who && hc.checker !== who) {
         var uphold = el.getAttribute("data-uphold") === "true";
         hc.phase = uphold ? "Refunded" : "Released";
-        hc.resolution = uphold ? "Dispute upheld by a moderator; one strike recorded against @" + hc.checker : "Dispute rejected by a moderator";
-        showToast(uphold ? "Dispute upheld: fee refunded" : "Dispute rejected: fee released");
+        hc.resolution = uphold ? "Decided by a moderator; one strike recorded against @" + hc.checker : "Decided by a moderator";
+        showToast(uphold ? "Dispute upheld." : "Dispute rejected.");
       }
       render();
     } else if (action === "toggle-vetting-find") {
