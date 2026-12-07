@@ -5773,7 +5773,7 @@
     },
     {
       "path": "spec/contributor/agentKey.md",
-      "sha256": "8cab4d122ad8f9e90f193d5f7066417d1d168ab5b9a758b4e091c458f1ca6948",
+      "sha256": "9509fc0044c2404cafc6287f00c4c2a7913de3c6f57abc34cf327ecd5d95c6ed",
       "module": "contributor__agentKey",
       "stories": [
         {
@@ -5797,13 +5797,14 @@
             "revokeKey",
             "alwaysRevokedKeyNeverInUse",
             "alwaysKeyInUseWasIssued",
+            "alwaysRevokedWereIssued",
             "stepRevokedStaysRevoked",
             "sometimesRotated"
           ]
         },
         {
           "heading": "Story: Connect an agent with a personal read key / A key is accepted only on an MCP read tool, only while in use, and only for an open, unrestricted account",
-          "line": 59,
+          "line": 60,
           "definitions": [
             "agentKeyAccepted",
             "canPresent",
@@ -5825,7 +5826,7 @@
         },
         {
           "heading": "Story: Connect an agent with a personal read key / An agent key that fails never falls back to the session cookie, and the refusal says where to get one",
-          "line": 109,
+          "line": 110,
           "definitions": [
             "presentedHeader",
             "lawRefusedKeyNeverFallsBackToCookie",
@@ -5834,7 +5835,7 @@
         },
         {
           "heading": "Story: Connect an agent with a personal read key / Simulation samples",
-          "line": 129,
+          "line": 130,
           "definitions": [
             "presentedValues",
             "routeValues",
@@ -9573,18 +9574,18 @@
     },
     {
       "path": "spec/fees/buybackDistribution.md",
-      "sha256": "37720c4cee4ed2f2b60e21231cd365eb2d90f80c746ad2cfa4e7c22abf9ea300",
+      "sha256": "4568f60c3075bb6712824be7a6ab23bf1dcf4022e362ff37b6f3648eeddc5ebc",
       "module": "fees__buybackDistribution",
       "stories": [
         {
           "heading": "Story: Share the month's contributor SLOP across projects and their members",
-          "line": 34
+          "line": 35
         }
       ],
       "rules": [
         {
           "heading": "Story: Share the month's contributor SLOP across projects and their members / The month's amount is split across projects by weight, and no project receives more than the cap",
-          "line": 40,
+          "line": 41,
           "definitions": [
             "ProjectMonth",
             "capBasisPoints",
@@ -9605,7 +9606,7 @@
         },
         {
           "heading": "Story: Share the month's contributor SLOP across projects and their members / Inside a project, maintainers take a quarter when a decision counted, and contributors share the rest by accepted work",
-          "line": 105,
+          "line": 106,
           "definitions": [
             "Role",
             "Entry",
@@ -9618,18 +9619,19 @@
         },
         {
           "heading": "Story: Share the month's contributor SLOP across projects and their members / The month's distribution places every unit once or carries it to the next month",
-          "line": 144,
+          "line": 145,
           "definitions": [
             "ProjectShare",
             "Distribution",
             "entriesTotal",
+            "placedIn",
             "distribute",
             "outstanding"
           ]
         },
         {
           "heading": "Story: Share the month's contributor SLOP across projects and their members / Laws of the month's distribution",
-          "line": 174,
+          "line": 176,
           "definitions": [
             "maintainedIn",
             "reversed",
@@ -9648,7 +9650,7 @@
         },
         {
           "heading": "Story: Share the month's contributor SLOP across projects and their members / Simulation samples",
-          "line": 229,
+          "line": 231,
           "definitions": [
             "sampleOwner",
             "funded",
@@ -9669,29 +9671,29 @@
       "references": [
         {
           "target": "../settlement/monthly.md",
-          "line": 17
-        },
-        {
-          "target": "../settlement/payoutExclusions.md",
           "line": 18
         },
         {
+          "target": "../settlement/payoutExclusions.md",
+          "line": 19
+        },
+        {
           "target": "../settlement/money.md",
-          "line": 21
+          "line": 22
         },
         {
           "target": "../settlement/publicRecords.md",
-          "line": 25
+          "line": 26
         },
         {
           "target": "../settlement/allocation.md",
-          "line": 115
+          "line": 116
         }
       ]
     },
     {
       "path": "spec/fees/buybackPool.md",
-      "sha256": "b8bfee19734885cbfed9feee256b905209af3963e648114dc2389b91f3b9f27b",
+      "sha256": "bab35c8a0ec5147815ad9ec5f8020b907d7f9da5e3d780e96b259b7d369e6894",
       "module": "fees__buybackPool",
       "stories": [
         {
@@ -9708,7 +9710,7 @@
         },
         {
           "heading": "Story: Keep the pool's totals within their shares",
-          "line": 368
+          "line": 427
         }
       ],
       "rules": [
@@ -9830,6 +9832,7 @@
             "quarter",
             "treasuryHeld",
             "burnDue",
+            "unburnedQuarter",
             "contributorShare",
             "burnDecision",
             "canDecideBurn",
@@ -9849,8 +9852,21 @@
           ]
         },
         {
+          "heading": "Story: Keep a quarter of everything acquired for contributors / Burns committed beyond the quarter reduce the contributor share to zero",
+          "line": 371,
+          "definitions": [
+            "lawContributorShareSaturates",
+            "excessOver",
+            "excessBurned",
+            "lawExcessBurnedChargesShare",
+            "totalValues",
+            "committedValues",
+            "stepBurnsWithinQuarter"
+          ]
+        },
+        {
           "heading": "Story: Keep the pool's totals within their shares / One run cap, one rolling cap and one contributor share bound the whole pool",
-          "line": 370,
+          "line": 429,
           "definitions": [
             "alwaysPoolBounded",
             "alwaysBurnBounded",
@@ -9862,7 +9878,7 @@
         },
         {
           "heading": "Story: Keep the pool's totals within their shares / Simulation samples exercise matching, refused and failed evidence",
-          "line": 406,
+          "line": 470,
           "definitions": [
             "nowValues",
             "arrivalValues",
