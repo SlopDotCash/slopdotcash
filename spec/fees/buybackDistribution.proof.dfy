@@ -3133,3 +3133,63 @@ lemma OrderCarry(period: int, total: seq<int>, projects: seq<ProjectMonth>, othe
   assert d.carry == settlement__money_subtractAmounts(total, ea);
   assert r.carry == settlement__money_subtractAmounts(total, eb);
 }
+
+lemma RaisedValid(total: seq<int>, projects: seq<ProjectMonth>, extra: seq<int>)
+  requires validMonth(total, projects) && |projects| > 0 && settlement__money_validAmount(extra)
+  ensures validMonth(total, raised(projects, projects[0].project, extra))
+{
+  var name := projects[0].project;
+  var other := raised(projects, name, extra);
+  ValidMonthFilter(total, projects);
+  ValidMonthFilter(total, other);
+  forall q | q in other
+    ensures q.project != "" && settlement__money_validAmount(q.reserved) && distinctWeights(q.contributors) && distinctWeights(q.maintainers)
+    ensures |ProofLib.Filter((o: ProjectMonth) => (o.project == q.project), other)| == 1
+  {
+    var i :| 0 <= i < |other| && other[i] == q;
+    var p := projects[i];
+    assert p in projects;
+    settlement__money_lawAdditionValid_ensures(p.reserved, extra);
+    assert q.project == p.project;
+    ProofLib.FilterLengthPointwise((o: ProjectMonth) => (o.project == q.project), (o: ProjectMonth) => (o.project == q.project), projects, other);
+  }
+}
+
+lemma RaisingWeightEasyCases(period: int, total: seq<int>, projects: seq<ProjectMonth>, extra: seq<int>)
+  requires settlement__money_validAmount(extra)
+  requires |projects| == 0 || !validMonth(total, projects) || !settlement__money_positiveAmount(projectWeight(projects[0]))
+    || projects[0].project in cappedProjects(total, raised(projects, projects[0].project, extra))
+  ensures lawRaisingWeightNeverLowersPart(period, total, projects, extra)
+{
+  ZeroNotPositive();
+  settlement__money_lawEqualReflexive_ensures(settlement__money_zero);
+  if |projects| > 0 {
+    var name := projects[0].project;
+    var other := raised(projects, name, extra);
+    var before := partOf(total, projects, name);
+    var after := partOf(total, other, name);
+    assert other[0].project == name;
+    if !settlement__money_validAmount(total) {
+      PartZero(total, projects, projects[0]);
+      PartZero(total, other, other[0]);
+    } else if !validMonth(total, projects) || !settlement__money_positiveAmount(projectWeight(projects[0])) {
+      PartZero(total, projects, projects[0]);
+      PartInValid(total, other, name);
+      settlement__money_lawZeroOrder_ensures(after);
+    } else {
+      var p := projects[0];
+      RaisedValid(total, projects, extra);
+      assert other[0] == p.(reserved := settlement__money_addAmounts(p.reserved, extra));
+      settlement__money_lawPositiveAddition_ensures(p.reserved, extra);
+      assert settlement__money_positiveAmount(projectWeight(other[0]));
+      PartInIndex(total, other, 0);
+      assert after == capOf(total);
+      CapValid(total);
+      PartInAt(total, projects, 0);
+      PartInValid(total, projects, name);
+      settlement__money_lawNumericOrderTotal_ensures(before, after);
+    }
+  } else {
+    assert raised(projects, "", extra) == [];
+  }
+}
