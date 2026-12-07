@@ -308,17 +308,17 @@ export interface SingleDecision {
   readonly latestDigest: string | null
 }
 
-schema LatestRecord {
-  headSha: string
-  mergeSha: string | null
-  occurredAt: string
-  policySha: string
-  sourceDigest: string
-  rubricVersion: string
-  producerRevision: string
-  assessedAt: string
-  model: { provider: string; requested: string; reported: string }
-}
+const LatestRecord = Schema.Struct({
+  headSha: Schema.String,
+  mergeSha: Schema.NullOr(Schema.String),
+  occurredAt: Schema.String,
+  policySha: Schema.String,
+  sourceDigest: Schema.String,
+  rubricVersion: Schema.String,
+  producerRevision: Schema.String,
+  assessedAt: Schema.String,
+  model: Schema.Unknown,
+})
 
 const LatestFields = Schema.Struct({ contextPaths: Schema.optionalKey(Schema.Unknown), assessment: Schema.Unknown })
 
@@ -341,7 +341,7 @@ export effect function singleDecision(evidence: Evidence, policy: Policy, reposi
     || latest.occurredAt !== (evidence.pull.merged_at ?? evidence.pull.closed_at) || latest.policySha !== policy.sha || policy.sha !== evidence.pull.base.sha
     || latest.sourceDigest !== sourceDigest || latest.rubricVersion !== valueRubricVersion)
     return { status: "stale", latestDigest: head } satisfies SingleDecision
-  if (!shaPattern.test(latest.producerRevision) || !Number.isFinite(millisOf(latest.assessedAt)) || !producerRecognized(latest.model)) throw new ValueRefused({ reason: "Current value record has invalid producer identity" })
+  if (!shaPattern.test(latest.producerRevision) || !Number.isFinite(millisOf(latest.assessedAt)) || !producerAdmitted(latest.model)) throw new ValueRefused({ reason: "Current value record has invalid producer identity" })
   const assessment = validateEvidenceAssessment(fields.assessment, evidence)
   if (assessment === undefined) throw new ValueRefused({ reason: "Current value assessment does not validate against source" })
   return { status: assessment.status, latestDigest: head } satisfies SingleDecision
@@ -361,7 +361,7 @@ export effect function mergedAssessmentLocked(evidence: Evidence, policy: Policy
     latest.headSha !== evidence.pull.head.sha || latest.mergeSha !== evidence.pull.merge_commit_sha ||
     latest.occurredAt !== evidence.pull.merged_at || latest.policySha !== policy.sha ||
     policy.sha !== evidence.pull.base.sha || latest.rubricVersion !== valueRubricVersion) return false
-  if (!shaPattern.test(latest.producerRevision) || !Number.isFinite(millisOf(latest.assessedAt)) || !producerRecognized(latest.model)) return false
+  if (!shaPattern.test(latest.producerRevision) || !Number.isFinite(millisOf(latest.assessedAt)) || !producerAdmitted(latest.model)) return false
   const assessment = fields.assessment as { readonly status?: unknown } | null
   return assessment !== null && typeof assessment === "object" && assessment.status === "assessed"
 }
@@ -379,6 +379,22 @@ export function producerName(model: ProducerIdentity) {
 
 export function producerRecognized(model: ProducerIdentity) {
   return admittedProducers.includes(producerName(model))
+}
+
+export function producerIdentityName(model: unknown) {
+  if (isSubscriptionProvenance(model)) return subscriptionProducer
+  if (model === null || typeof model !== "object" || Array.isArray(model)) return ""
+  const fields: Readonly<Record<string, unknown>> = { ...model }
+  const provider = fields["provider"]
+  const requested = fields["requested"]
+  const reported = fields["reported"]
+  return typeof provider === "string" && typeof requested === "string" && typeof reported === "string"
+    ? producerName({ provider, requested, reported })
+    : ""
+}
+
+export function producerAdmitted(model: unknown) {
+  return admittedProducers.includes(producerIdentityName(model))
 }
 
 export type PublicationJobPath = Pick<ValueRequest, "installationId" | "repositoryId" | "owner" | "repo" | "number">
