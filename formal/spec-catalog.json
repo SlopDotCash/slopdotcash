@@ -23563,7 +23563,7 @@
     },
     {
       "path": "spec/points/reviewedHistory.md",
-      "sha256": "81560ee61168f1405531889d6da4c603bbf3c75c1c2e7f332feef19a6b954b7f",
+      "sha256": "c2d9b66a9ac7031168085469d8c3ffc995b3a5bf1d69b500a3491ded89c464b8",
       "module": "points__reviewedHistory",
       "stories": [
         {
@@ -23597,6 +23597,7 @@
           "heading": "Story: Apply a reviewed historical packet only as the owner reviewed it / A reviewed packet applies only to the baseline it was reviewed on and only as reviewed",
           "line": 67,
           "definitions": [
+            "ownerAuthorityRetryWaitAllowed",
             "PacketRun",
             "packetPreviews",
             "packetApplies",
@@ -23621,7 +23622,7 @@
         },
         {
           "heading": "Story: Apply a reviewed historical packet only as the owner reviewed it / An owner recipient correction redistributes an unchanged October pool by the reviewed weights",
-          "line": 141,
+          "line": 152,
           "definitions": [
             "RecipientCorrection",
             "positiveWeights",
@@ -23636,7 +23637,7 @@
         },
         {
           "heading": "Story: Apply a reviewed historical packet only as the owner reviewed it / A duplicate retirement zeroes only an October pool whose every claim an earlier accepted source already covers",
-          "line": 222,
+          "line": 233,
           "definitions": [
             "AcceptedPromotion",
             "promotionKeepsContent",
@@ -23726,7 +23727,7 @@
         },
         {
           "heading": "Story: Apply a reviewed historical packet only as the owner reviewed it / A historical replay scores only the pinned project's one repository",
-          "line": 577,
+          "line": 588,
           "definitions": [
             "HistoricalScope",
             "HistoricalInput",
@@ -23759,15 +23760,15 @@
         },
         {
           "target": "./allocation.md",
-          "line": 149
+          "line": 160
         },
         {
           "target": "./journal.md",
-          "line": 151
+          "line": 162
         },
         {
           "target": "./authorship.md",
-          "line": 589
+          "line": 600
         }
       ]
     },

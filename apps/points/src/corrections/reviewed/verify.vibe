@@ -17,7 +17,7 @@ import { freezes, periodOf } from "../../../gen/points__periods.effect.vibe"
 import { instantOf } from "../../kernels/records/instants.ts"
 import { numstatFiles, readPullRequestGitFiles } from "../../collect/merged/files.vibe"
 import type { CorrectionFile, CorrectionSource } from "../apply/manifest.vibe"
-import type { AcceptanceOrder } from "../../../gen/points__reviewedHistory.ts"
+import { type AcceptanceOrder, ownerAuthorityRetryWaitAllowed } from "../../../gen/points__reviewedHistory.effect.vibe"
 import { type AuditedSource, type HistoricalPacket, type IdenticalAcceptedChange, type PacketRetirement, type PacketSquash, type ReviewedRefused, type SourceAudit, digestPattern, digestText, githubIdPattern, historicalFrom, historicalThrough, matchesCarriedAcceptance, pullUrl, refusal, require, shaPattern, usesSlopRepositoryCensus } from "./packet.vibe"
 import { mergedRepositorySources } from "./mergedRepository.vibe"
 import { type HistoricalAssessmentJournalHeads, historicalAssessmentRecordingConditions, historicalPointsBaselineCondition } from "./audit/catalog.vibe"
@@ -827,7 +827,6 @@ interface OwnerAuthorityRetry<E, R> {
   readonly verifyMain: () => void!E!R
 }
 
-const maxOwnerAuthorityWaitMs = 60_000
 const maxDateMillis = 8_640_000_000_000_000
 
 function ownerAuthorityDelay(failure: GitHubFailure) {
@@ -863,7 +862,7 @@ effect function installedAuthorityRead<A, R, E, S>(call: A!GitHubFailure!R, step
   const read = authorityRead(call, step, record, mintPath)
   return read catch effect (failure) => {
     const delay = ownerAuthorityDelay(failure)
-    if (retry === undefined || failure.path === mintPath || delay === undefined || delay > maxOwnerAuthorityWaitMs) throw failure
+    if (retry === undefined || failure.path === mintPath || delay === undefined || !ownerAuthorityRetryWaitAllowed(delay)) throw failure
     try retry.wait(delay)
     try retry.verifyMain()
     return try read

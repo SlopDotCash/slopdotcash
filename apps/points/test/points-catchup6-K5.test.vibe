@@ -6,7 +6,6 @@ import { D1, d1, sql } from "@repo/platform/d1"
 import { lossyText, parsedJson, sha256Of } from "@repo/platform/git/bytes"
 import { systemGit } from "@repo/platform/git"
 import { github } from "@repo/platform/github"
-import { githubApp } from "@repo/platform/github/app"
 import { outbound } from "@repo/platform/http"
 import { database, migrate, startWorker } from "@repo/platform/testing"
 import { GitHubWorld } from "@repo/platform/testing/github"
@@ -18,7 +17,7 @@ import { type HistoricalAssessmentCatalog, type HistoricalAssessmentJournalHeads
 import { classifyHistoricalAssessmentScope } from "../src/corrections/reviewed/audit/reconcile.vibe"
 import { type AuditPhase, auditedScope, capturedCut, historicalReplayRequiresCollection, sealedCut } from "../src/corrections/reviewed/audit/run.vibe"
 import { historicalClosedContextBindings, historicalEmptyLegacyClosureBindings, historicalEvidence } from "../src/corrections/reviewed/replay/bindings.vibe"
-import { phased } from "../src/corrections/reviewed/replay/services.vibe"
+import { phased, reviewedOwnerApp } from "../src/corrections/reviewed/replay/services.vibe"
 import { type OwnerAuthorityFailure, type OwnerAuthorityStep, verifyOwnerAuthority } from "../src/corrections/reviewed/verify.vibe"
 import { reviewed } from "../src/programs/reviewed.vibe"
 import { jsonReply } from "./support/catchup3-e2/replies.ts"
@@ -304,7 +303,7 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
         }
       })
       provide Layer.provideMerge(Layer.mergeAll(github({ token: Redacted.make("fixture"), userAgent: "fixture" }),
-        githubApp({ appId: "42", privateKey: Redacted.make(key) })), Layer.succeed(HttpClient.HttpClient, network)) {
+        reviewedOwnerApp("42", Redacted.make(key))), Layer.succeed(HttpClient.HttpClient, network)) {
         const retryControl = retry === undefined ? undefined : {
           wait: (millis: number) => Effect.sync(() => { calls.push(`wait ${millis}`) }),
           verifyMain: () => effect {

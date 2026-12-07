@@ -82,9 +82,18 @@ packet previews; an apply run is admitted only when the packet applies. A
 preview writes the import statements but never imports them: only an apply
 run whose packet applies reaches the protected import.
 
-Owner authority refusals identify the check that stopped and the numeric HTTP
-status when a provider returned one. The runner keeps request paths, identities,
+Owner authority refusals identify the check that stopped, the provider failure
+class and the numeric HTTP status when available. When the safe retry time is
+known, the refusal reports it in UTC. The runner keeps request paths, identities,
 credentials and provider error text private.
+
+The runner retries an installation-authenticated repository identity or
+reviewer permission GET at most once after a classified rate limit with a
+positive wait of at most 60 seconds. It respects the provider's reset and
+Retry-After hints, and waits one minute for an unhinted secondary limit.
+An ordinary authorization refusal or a primary limit without a reset
+refuses the check. The runner verifies that its checkout is still the exact
+current main after any wait and immediately before applying the import.
 
 Applying, unlike a preview, also needs the packet's replay qualification:
 the trusted receipt of the canonical main `replay-assessments` run at the
@@ -103,6 +112,8 @@ captured heads (development `pointsSql` recording conditions,
 `publishHistorical`); an assessment appended elsewhere changes nothing.
 
 ```quint
+pure def ownerAuthorityRetryWaitAllowed(delayMillis: int): bool =
+  delayMillis > 0 and delayMillis <= 60000
 type PacketRun = { baselineMatches: bool, reviewedAt: int, baselineAt: int, now: int, valueKeysExact: bool,
   deltaInScope: bool, occurrencesKept: bool, candidateMatches: bool, qualifiedReplay: bool, assessmentCurrent: bool,
   baselineCurrent: bool, preview: bool }
