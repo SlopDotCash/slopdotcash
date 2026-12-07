@@ -282,8 +282,10 @@ pure val allProjectsCountValues = Set(0, 1, 3)
 
 Each section orders its projects by the amount the listing shows this month
 ([projections](./projections.md), `listedAmount`): a monthly pool's
-configured amount, whatever its tag. A stablecoin pool, or a pool with no
-recorded asset, sorts by its monthly amount, largest first. Equal entries
+configured amount, whatever its tag. An unfunded card in the All projects
+view shows no amount (`shownAmount`), so it sorts as points only. A
+stablecoin pool, or a pool with no recorded asset, sorts by its monthly
+amount, largest first. Equal entries
 keep Featured first, then registry order (`index`) (development
 `src/lib/home-projects.ts` `homeProjectOrder` over `listingPoolReward` at
 `8660a6121`).
