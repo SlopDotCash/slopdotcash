@@ -29,6 +29,15 @@ export const meta: ComponentMeta<LinkReportsViewProps> = {
       await expect(await within(verify).findByRole("alert")).toBeVisible();
       await expect(within(verify).getByRole("button", { name: "Link report" })).toBeVisible();
     },
+    // spec/frontend/routes.md, "A fragment destination opens its section and stays aligned until it settles or the reader takes over"
+    FragmentReopen: async () => {
+      await userEvent.click(screen.getByRole("button", { name: "Link report" }));
+      await userEvent.click(screen.getByRole("button", { name: "Link report" }));
+      await expect(screen.queryByRole("region", { name: "Verify a GitHub report" })).toBeNull();
+      window.location.hash = "security-link";
+      await expect(await screen.findByRole("region", { name: "Verify a GitHub report" })).toBeVisible();
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    },
     // spec/security/cases.md, "A case is received once, from a Slop receipt, a verified GitHub receipt or a confirmed legacy claim"
     Manual: async () => {
       onRecord.mockClear();
