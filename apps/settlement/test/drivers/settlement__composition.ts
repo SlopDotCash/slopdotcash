@@ -558,7 +558,43 @@ export const driver: Driver & AsyncDisposable = {
   },
 };
 
-export const options: Options = {
+// spec/settlement/money.md, "Every amount contains only integer limbs from zero through 999": trailing zero
+// limbs are permitted and equality compares value. The spec's full-width multiply and divide (the sponsored
+// 15% fee on top) leave trailing zero limbs, and the application stores exact base units, so both sides are
+// compared in the shortest limb form of the same value.
+function shortest(amount: Amount): Amount {
+  let length = amount.length;
+  while (length > 1 && amount[length - 1] === 0) length -= 1;
+  return length === amount.length ? amount : amount.slice(0, length);
+}
+
+function shortestAmounts(state: Settlement): Settlement {
+  const { payment, vault } = state;
+  return {
+    ...state,
+    payment: {
+      ...payment,
+      gross: shortest(payment.gross),
+      principal: shortest(payment.principal),
+      fee: shortest(payment.fee),
+      observedPrincipal: shortest(payment.observedPrincipal),
+      observedFee: shortest(payment.observedFee),
+    },
+    vault: {
+      ...vault,
+      reservations: vault.reservations.map((reservation) => ({ ...reservation, amount: shortest(reservation.amount) })),
+      settled: vault.settled.map((record) => ({ ...record, amount: shortest(record.amount) })),
+      free: shortest(vault.free),
+      reserved: shortest(vault.reserved),
+      paid: shortest(vault.paid),
+      refunded: shortest(vault.refunded),
+      deposited: shortest(vault.deposited),
+    },
+  };
+}
+
+export const options: Options<Settlement> = {
+  view: shortestAmounts,
   keys: ["composition"],
   walks: 8,
   steps: 14,
