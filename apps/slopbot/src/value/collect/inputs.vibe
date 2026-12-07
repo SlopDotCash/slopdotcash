@@ -361,7 +361,7 @@ function attributionFence(outcome: CensusOutcome, headRefOid: string, mergedAt: 
 }
 
 function memoResult(answer: AttributionAnswer): AttributionMemoResult | null {
-  if (answer.kind === "hold") return answer.limitations.includes(retainedDeferred) ? null : { kind: "hold", limitations: answer.limitations }
+  if (answer.kind === "hold") return answer.limitations.includes(retainedDeferred) || answer.limitations.includes(attributionSourceChanged) ? null : { kind: "hold", limitations: answer.limitations }
   return answer.kind === "none" ? { kind: "none" } : { kind: "authors", authors: answer.rows }
 }
 

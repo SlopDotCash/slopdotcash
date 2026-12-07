@@ -15,6 +15,7 @@ import { type CensusOutcome, type ValueCensus, ValueInputs } from "@repo/ports/p
 import { historyOrigin, valueHistoryPath } from "@repo/ports/slopbot"
 import type { RegisteredRepository } from "../src/value/evidence/types.vibe"
 import { attributionRecorder, recordingGitHub, revalidateAttributionEntries } from "../src/value/collect/attributionMemo.vibe"
+import { attributionSourceChanged } from "../src/value/collect/discussion.vibe"
 import { type ValueInputsOptions, collectValueInputs } from "../src/value/collect/inputs.vibe"
 import { valueJournalCopy } from "../src/value/collect/journalCopy.vibe"
 import { referenceTimelineRequest } from "../src/value/evidence/references.vibe"
@@ -226,6 +227,8 @@ describe('Reach the same collection with fewer reads (spec/points/collectionMemo
 
       const first = try attributed(reads, try memoFrom("", `${directory}/first.json`), cutoffAt, census)
       try same({ stats: first.stats, recorded: first.recorded, credits: credited(first.result) }, { stats: stats(0, 1, 0, 0, 0), recorded: [outcome.id], credits: [] })
+      const changed = try attributed(reads, try memoFrom("", `${directory}/changed.json`), cutoffAt, { value: [], attribution: [{ ...outcome, updatedAt: "2026-11-01T00:00:00Z" }] })
+      try same({ held: heldSources(changed.result), recorded: changed.recorded }, { held: [[outcome.id, attributionSourceChanged]], recorded: [] })
 
       const before = requested(world, discoveryRead)
       const second = try attributed(reads, try memoFrom(`${directory}/first.json`, `${directory}/second.json`), cutoffAt, census)
