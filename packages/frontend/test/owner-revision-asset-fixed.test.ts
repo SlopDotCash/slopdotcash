@@ -2,8 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { isAssetFixed } from "../src/screens/setup/update/revision.ts";
 
-const citation =
-  'spec/settlement/prizeSigner.md, "A prize vault is never a project\'s monthly vault"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"';
+const citation = `spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"`;
 
 function manifestWith(deployments: ReadonlyArray<unknown>) {
   return {
