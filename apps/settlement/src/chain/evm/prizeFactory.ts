@@ -34,11 +34,23 @@ export const prizeVaultAbi = parseAbi([
   "function statedAmount() view returns (uint128)",
   "function identityAuthority() view returns (address)",
   "function splitSigner() view returns (address)",
+  "function withdrawableNow() view returns (bool)",
+  "function deposit(uint128 amount) payable",
+  "struct PrizeAward { uint64 actorId; uint128 gross; bytes32 sourceDigest; }",
+  "function commitPicks(PrizeAward[] entries, uint32 batch, bytes attestation)",
+  "function objectSplit()",
+  "function withdrawUnused(uint128 gross)",
 ]);
+
+export interface PrizeAwardEntry {
+  readonly actorId: bigint;
+  readonly gross: bigint;
+  readonly sourceDigest: Hex;
+}
 
 export type PrizeFactoryGetter = "deployer" | "registrar" | "feeRecipient" | "bindingDelay" | "identityAuthority" | "splitSigner" | "frozen";
 
-export type PrizeVaultGetter = "factory" | "prizeId" | "token" | "owner" | "feeRecipient" | "bindingDelay" | "windowStart" | "windowEnd" | "payoutDeadline" | "rule" | "statedAmount" | "identityAuthority" | "splitSigner";
+export type PrizeVaultGetter = "factory" | "prizeId" | "token" | "owner" | "feeRecipient" | "bindingDelay" | "windowStart" | "windowEnd" | "payoutDeadline" | "rule" | "statedAmount" | "identityAuthority" | "splitSigner" | "withdrawableNow";
 
 /** @throws {never} */
 export function prizeFactoryGetter(name: PrizeFactoryGetter): Hex {
@@ -58,6 +70,26 @@ export function prizeVaultsCall(owner: EvmAddress, prizeId: Bytes32): Hex {
 /** @throws {never} */
 export function createPrizeCalldata(prize: { readonly prizeId: Bytes32; readonly token: EvmAddress; readonly windowStart: bigint; readonly windowEnd: bigint; readonly payoutDeadline: bigint; readonly rule: 0 | 1; readonly statedAmount: bigint }): Hex {
   return encodeFunctionData({ abi: prizeFactoryAbi, functionName: "createPrize", args: [prize.prizeId, prize.token, prize.windowStart, prize.windowEnd, prize.payoutDeadline, prize.rule, prize.statedAmount] });
+}
+
+/** @throws {RangeError} */
+export function depositCalldata(amount: bigint): Hex {
+  return encodeFunctionData({ abi: prizeVaultAbi, functionName: "deposit", args: [amount] });
+}
+
+/** @throws {RangeError} */
+export function commitPicksCalldata(batch: number, entries: ReadonlyArray<PrizeAwardEntry>, attestation: Hex): Hex {
+  return encodeFunctionData({ abi: prizeVaultAbi, functionName: "commitPicks", args: [entries.map(({ actorId, gross, sourceDigest }) => ({ actorId, gross, sourceDigest })), batch, attestation] });
+}
+
+/** @throws {never} */
+export function objectSplitCalldata(): Hex {
+  return encodeFunctionData({ abi: prizeVaultAbi, functionName: "objectSplit" });
+}
+
+/** @throws {RangeError} */
+export function withdrawUnusedCalldata(gross: bigint): Hex {
+  return encodeFunctionData({ abi: prizeVaultAbi, functionName: "withdrawUnused", args: [gross] });
 }
 
 /** @throws {never} */

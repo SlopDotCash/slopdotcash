@@ -11,7 +11,7 @@ effect function load(path: string, search: string, hash: string) {
   }
 }
 
-const bare = { projectId: "", cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "" }
+const bare = { projectId: "", cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "", prizeId: "" }
 
 it.effect('Open a page by its address (spec/app/index.md, "Story: Open a page by its address")', () => effect {
   // spec/app/index.md, "Each address names exactly one route kind, and an address that names none is unknown"
@@ -28,12 +28,19 @@ it.effect('Open a page by its address (spec/app/index.md, "Story: Open a page by
   const deposit = try load("/fee/report/sc_abcdefgh", "", "")
   const reportWithoutCase = try load("/fee/report", "", "")
   const feeWithoutNumber = try load("/fee/octocat/slop", "", "")
+  const prizes = try load("/prizes/", "", "")
+  const prizeNew = try load("/prizes/new", "", "")
+  const prize = try load("/prizes/pz_1", "", "")
+  const prizeTerms = try load("/prize-pots", "", "")
+  const prizeTooDeep = try load("/prizes/pz_1/x", "", "")
   try Effect.try(() => assert.deepStrictEqual(
-    [profile.route, fromX.route.kind, undecodable.route.kind, wallet.route.kind, securitySettings.route, otherSection.route.kind, fee.route, deposit.route, reportWithoutCase.route.kind, feeWithoutNumber.route.kind],
+    [profile.route, fromX.route.kind, undecodable.route.kind, wallet.route.kind, securitySettings.route, otherSection.route.kind, fee.route, deposit.route, reportWithoutCase.route.kind, feeWithoutNumber.route.kind,
+      prizes.route.kind, prizeNew.route.kind, prize.route, prizeTerms.route.kind, prizeTooDeep.route.kind],
     [{ ...bare, kind: "Profile", login: "a/b c" }, "Account", "Unknown", "Account",
       { ...bare, kind: "SecurityProgram", projectId: "slop" }, "ManageProject",
       { ...bare, kind: "Fee", owner: "octocat", repo: "slop", number: "7" },
-      { ...bare, kind: "FeeReport", caseId: "sc_abcdefgh" }, "Unknown", "Unknown"],
+      { ...bare, kind: "FeeReport", caseId: "sc_abcdefgh" }, "Unknown", "Unknown",
+      "Prizes", "PrizeNew", { ...bare, kind: "Prize", prizeId: "pz_1" }, "Unknown", "Unknown"],
   ))
 })
 

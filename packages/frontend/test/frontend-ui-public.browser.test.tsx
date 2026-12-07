@@ -196,6 +196,9 @@ describe("Open every product route at its existing address", () => {
       ["/cycles", "Payment cycles"],
       ["/points", "Contributors"],
       ["/login", "Log in"],
+      ["/prizes", "Prize pots"],
+      ["/prizes/new", "Start a prize pot"],
+      ["/prizes/pz_1", "Prize pot"],
     ];
     for (const [path, title] of pages) {
       await opened(path, title);

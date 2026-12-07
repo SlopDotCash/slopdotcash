@@ -10,6 +10,7 @@ import { PayoutsPage } from "../screens/payouts/index.ts";
 import { PointsPage } from "../screens/points/index.ts";
 import { ProfilePage } from "../screens/profiles/index.ts";
 import { ProjectPage } from "../screens/projects/index.ts";
+import { NewPrizePage, PrizePage, PrizesPage } from "../screens/prizes/index.ts";
 import { RequestedReposPage } from "../screens/requested/index.ts";
 import { HowItWorksPage } from "../screens/public/index.ts";
 import { casePayments, SecurityCasesWithPayments } from "../screens/security/payments/index.ts";
@@ -41,4 +42,7 @@ export const pages: Readonly<Record<PageKind, RegisteredPage>> = {
   Fee: SubmissionFeePage,
   FeeReport: ReportDepositPage,
   Requested: RequestedReposPage,
+  Prizes: PrizesPage,
+  Prize: PrizePage,
+  PrizeNew: NewPrizePage,
 };

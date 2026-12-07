@@ -46,6 +46,7 @@ const filled = (pattern: string, segments: Readonly<Record<string, string>>) =>
 /** The head of `route`, or undefined while a project route waits for the registry that names its project. */
 export function documentHead(route: Route, boot: RegistryBoot | undefined): DocumentHead | undefined {
   const record = route.kind === "Profile" ? { name: route.login, segments: { login: route.login } }
+    : route.kind === "Prize" ? { name: "Prize pot", segments: { prize: route.prizeId } }
     : !recordKind(route.kind) ? undefined : boot === undefined ? null : projectRecord(route, projectOf(route, boot));
   if (record === null) return undefined;
   const head = routeHead(route, record !== undefined, record?.name ?? "");
