@@ -48,7 +48,6 @@ const linesScope = { ...pausedScope, excludedFindings: [routineLine] };
 
 export const programs: Readonly<Record<string, Readonly<Record<string, unknown>> | undefined>> = {
   "intake-fixture": bounty({ eligibility: "in-scope-security", fundingPolicy: "after-approval" }),
-  "intake-sponsored-ontop": bounty({ eligibility: "in-scope-security", fundingPolicy: "after-approval", split: { researcherBasisPoints: 10000, slopBasisPoints: 1500 } }),
   "intake-full": bounty({ amount: { ...usdc, grossMinor: "500001" }, capacity: { awards: 1, closesAt: null, exhaustionRule: "close" }, split: { researcherBasisPoints: 10000, slopBasisPoints: 0 }, fundingPolicy: "after-approval" }),
   "intake-unpaid": bounty({ status: "paused" }),
   "intake-scoped": bounty({ status: "paused", scope: pausedScope }),
