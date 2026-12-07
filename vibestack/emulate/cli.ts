@@ -156,6 +156,55 @@ function getAllFlags(parsed: ParsedFlags, name: string): readonly string[] {
   return parsed.values.get(name) ?? [];
 }
 
+function getNonEmptyFlag(parsed: ParsedFlags, name: string): string | undefined {
+  const values = getAllFlags(parsed, name);
+  for (const value of values) {
+    if (value.trim() === "") {
+      throw new CliUsageError(`--${name} must not be empty`);
+    }
+  }
+  return values.length > 0 ? values[values.length - 1] : undefined;
+}
+
+function assertNoPositionals(parsed: ParsedFlags, subcommand: string): void {
+  if (parsed.positionals.length > 0) {
+    throw new CliUsageError(`unexpected positional argument for ${subcommand}: ${parsed.positionals[0]}`);
+  }
+}
+
+function resolveOptionalServiceArg(parsed: ParsedFlags, subcommand: string): string | undefined {
+  const serviceFlag = getNonEmptyFlag(parsed, "service");
+  if (parsed.positionals.length > 1) {
+    throw new CliUsageError(`unexpected positional argument for ${subcommand}: ${parsed.positionals[1]}`);
+  }
+  if (serviceFlag !== undefined && parsed.positionals.length > 0) {
+    throw new CliUsageError(`cannot specify both --service and positional service argument for ${subcommand}`);
+  }
+  const positional = parsed.positionals[0];
+  if (positional !== undefined && positional.trim() === "") {
+    throw new CliUsageError(`service argument for ${subcommand} must not be empty`);
+  }
+  return (serviceFlag ?? positional)?.trim();
+}
+
+function assertRegularFileIfExists(resolvedRoot: string, rawPath: string, flagName: string): string {
+  const abs = path.resolve(resolvedRoot, rawPath);
+  const stat = fs.statSync(abs, { throwIfNoEntry: false });
+  if (stat && !stat.isFile()) {
+    throw new CliUsageError(`${flagName} path is not a file: ${rawPath}`);
+  }
+  return abs;
+}
+
+function parsePositiveIntTimeout(timeoutRaw: string): number {
+  const trimmed = timeoutRaw.trim();
+  const parsedTimeout = /^\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN;
+  if (!Number.isSafeInteger(parsedTimeout) || parsedTimeout <= 0) {
+    throw new CliUsageError(`--timeout must be a positive integer (got ${timeoutRaw})`);
+  }
+  return parsedTimeout;
+}
+
 function parseHeaderFlags(rawHeaders: readonly string[]): Record<string, string> {
   const out: Record<string, string> = {};
   for (const raw of rawHeaders) {
@@ -204,8 +253,8 @@ function resolveEmulatorTarget(
   if (explicitPath) {
     return { origin, requestPath: explicitPath.startsWith("/") ? explicitPath : `/${explicitPath}` };
   }
-  if (parsedEmu.pathname && parsedEmu.pathname !== "/") {
-    return { origin, requestPath: `${parsedEmu.pathname}${parsedEmu.search}` };
+  if ((parsedEmu.pathname && parsedEmu.pathname !== "/") || parsedEmu.search) {
+    return { origin, requestPath: `${parsedEmu.pathname || "/"}${parsedEmu.search}` };
   }
   try {
     const parsedCapture = new URL(captureUrl);
@@ -253,17 +302,24 @@ async function runVerifySubcommand(
   out: (line: string) => void,
   fetchImpl?: typeof fetch,
 ): Promise<number> {
-  const service = getFlag(parsed, "service");
-  const captureFlag = getFlag(parsed, "capture");
-  const emulatorUrl = getFlag(parsed, "emulator-url");
+  assertNoPositionals(parsed, "verify");
+  const service = getNonEmptyFlag(parsed, "service")?.trim();
+  const captureFlag = getNonEmptyFlag(parsed, "capture");
+  const emulatorUrl = getNonEmptyFlag(parsed, "emulator-url")?.trim();
+  const explicitPath = getNonEmptyFlag(parsed, "path");
+  const explicitMethod = getNonEmptyFlag(parsed, "method")?.trim();
   if (!service) throw new Error("verify requires --service <name>");
   if (!captureFlag) throw new Error("verify requires --capture <file|dir>");
   if (!emulatorUrl) throw new Error("verify requires --emulator-url <url>");
+  assertRegularFileIfExists(resolvedRoot, manifestPath, "--manifest");
 
   const captureAbs = path.resolve(resolvedRoot, captureFlag);
   const captureStat = fs.statSync(captureAbs, { throwIfNoEntry: false });
   if (!captureStat) {
     throw new Error(`Capture path not found: ${captureFlag}`);
+  }
+  if (!captureStat.isFile() && !captureStat.isDirectory()) {
+    throw new CliUsageError(`--capture path must be a file or directory: ${captureFlag}`);
   }
   const isDir = captureStat.isDirectory();
   const captureFiles = isDir ? collectCaptureFiles(captureAbs) : [captureAbs];
@@ -271,8 +327,6 @@ async function runVerifySubcommand(
     throw new Error(`No capture JSON files found in directory: ${captureFlag}`);
   }
 
-  const explicitPath = getFlag(parsed, "path");
-  const explicitMethod = getFlag(parsed, "method");
   const headers = parseHeaderFlags(getAllFlags(parsed, "header"));
   const body = parseBodyFlag(getFlag(parsed, "body"));
   const ignoreKeys = getAllFlags(parsed, "ignore-key");
@@ -473,10 +527,13 @@ export async function runEmulateCommand(
   }
 
   const json = parsed.booleans.has("json");
-  const manifestPath = getFlag(parsed, "manifest") ?? DEFAULT_MANIFEST_PATH;
 
   try {
+    const manifestPath = getNonEmptyFlag(parsed, "manifest") ?? DEFAULT_MANIFEST_PATH;
+
     if (subcommand === "audit") {
+      assertNoPositionals(parsed, "audit");
+      assertRegularFileIfExists(resolvedRoot, manifestPath, "--manifest");
       const audit = auditExternalServices(resolvedRoot, { manifestPath });
       if (json) {
         out(JSON.stringify(audit, null, 2));
@@ -502,6 +559,8 @@ export async function runEmulateCommand(
     }
 
     if (subcommand === "status") {
+      assertNoPositionals(parsed, "status");
+      assertRegularFileIfExists(resolvedRoot, manifestPath, "--manifest");
       const strictVerified = parsed.booleans.has("strict-verified");
       const manifest = loadManifest(resolvedRoot, manifestPath);
       const status = resolveManifestStatus(resolvedRoot, manifest, manifestPath);
@@ -544,15 +603,18 @@ export async function runEmulateCommand(
     }
 
     if (subcommand === "capture") {
-      const service = getFlag(parsed, "service");
-      const url = getFlag(parsed, "url");
+      assertNoPositionals(parsed, "capture");
+      const service = getNonEmptyFlag(parsed, "service")?.trim();
+      const url = getNonEmptyFlag(parsed, "url")?.trim();
+      const methodFlag = getNonEmptyFlag(parsed, "method")?.trim();
+      const outFlag = getNonEmptyFlag(parsed, "out");
       if (!service) throw new Error("capture requires --service <name>");
       if (!url) throw new Error("capture requires --url <url>");
-      const method = (getFlag(parsed, "method") ?? "GET").toUpperCase();
+      const method = (methodFlag ?? "GET").toUpperCase();
       const headers = parseHeaderFlags(getAllFlags(parsed, "header"));
       const body = parseBodyFlag(getFlag(parsed, "body"));
-      const outRel = getFlag(parsed, "out") ?? defaultCaptureFile(service, method, url);
-      const outAbs = path.resolve(resolvedRoot, outRel);
+      const outRel = outFlag ?? defaultCaptureFile(service, method, url);
+      const outAbs = assertRegularFileIfExists(resolvedRoot, outRel, "--out");
 
       const exchange = await captureExchange({
         method,
@@ -586,17 +648,11 @@ export async function runEmulateCommand(
     }
 
     if (subcommand === "start" || subcommand === "stop") {
-      const service = getFlag(parsed, "service") ?? parsed.positionals[0];
+      const service = resolveOptionalServiceArg(parsed, subcommand);
       const timeoutRaw = getFlag(parsed, "timeout");
-      let timeoutMs: number | undefined;
-      if (timeoutRaw !== undefined) {
-        const parsedTimeout = Number.parseInt(timeoutRaw, 10);
-        if (!Number.isFinite(parsedTimeout) || parsedTimeout <= 0) {
-          throw new CliUsageError(`--timeout must be a positive integer (got ${timeoutRaw})`);
-        }
-        timeoutMs = parsedTimeout;
-      }
+      const timeoutMs = timeoutRaw !== undefined ? parsePositiveIntTimeout(timeoutRaw) : undefined;
       if (subcommand === "start") {
+        assertRegularFileIfExists(resolvedRoot, manifestPath, "--manifest");
         const started = await startEmulators(resolvedRoot, {
           service,
           manifestPath,
@@ -630,7 +686,7 @@ export async function runEmulateCommand(
     }
 
     if (subcommand === "ps") {
-      const service = getFlag(parsed, "service") ?? parsed.positionals[0];
+      const service = resolveOptionalServiceArg(parsed, "ps");
       const status = await listEmulatorProcesses(resolvedRoot, { service, fetchImpl: io?.fetchImpl });
       if (json) {
         out(
