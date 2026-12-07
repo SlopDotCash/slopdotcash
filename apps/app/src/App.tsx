@@ -19,7 +19,6 @@ export interface AppProps {
   account?: ReactNode;
   /** Renders what it is given with the registry the pages booted, once it has loaded. */
   registry?: (render: (boot: RegistryBoot) => ReactNode) => ReactNode;
-  /** Renders what it is given with the prize pot the page read, or null when there is none, once the read has settled. */
   prize?: (id: string, render: (pot: PrizeRecord | null) => ReactNode) => ReactNode;
 }
 

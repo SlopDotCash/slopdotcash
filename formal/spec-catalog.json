@@ -7083,7 +7083,7 @@
     },
     {
       "path": "spec/contributor/publication.md",
-      "sha256": "d4fd447f013e055409575e5110da5468350e1e08a626c0db40cf2fa3b415dcd1",
+      "sha256": "347a309b7033c4e43e0825daafa09a24892e9b7b29173f9a76638683559751ba",
       "module": "contributor__publication",
       "stories": [
         {

@@ -48,7 +48,7 @@ const pot = (fields: Partial<PrizePot> = {}): PrizePot => ({
   id: "pz_1", title: "Fix the parser", description: "Prize for parser work in the window.", sponsor: { login: "octo" },
   repositories: [], network: "base-mainnet", token: usdc, rule: "picks", statedAmount: "100000000", windowStart: 1_800_000_000, windowEnd: 1_800_600_000,
   payoutDeadline: 1_801_800_000, prizeId, status: "registered", vault, owner: sponsor, ...fields,
-} as PrizePot)
+})
 
 interface Wallet {
   readonly seen: Array<{ readonly method: string; readonly params: ReadonlyArray<unknown> }>
@@ -59,22 +59,23 @@ function walletOn(address: string, chain: number, options: { readonly switches?:
   const wallet: Wallet = { seen: [], chain }
   let sent = 0
   const provider = {
-    request: async ({ method, params = [] }: { method: string; params?: ReadonlyArray<unknown> }) => {
-      wallet.seen.push({ method, params })
-      if (method === "eth_requestAccounts" || method === "eth_accounts") return [address]
-      if (method === "eth_chainId") return `0x${wallet.chain.toString(16)}`
-      if (method === "wallet_switchEthereumChain") {
-        if (options.switches === false) throw Object.assign(new Error("Unrecognized chain ID."), { code: 4902 })
-        wallet.chain = Number((params[0] as { chainId: string }).chainId)
-        return null
-      }
-      if (method === "eth_call") return `0x${(options.allowance ?? 0n).toString(16).padStart(64, "0")}`
-      if (method === "eth_estimateGas") return "0x5208"
-      if (method === "wallet_getCapabilities") return options.atomic === true ? { [`0x${base.toString(16)}`]: { atomic: { status: "supported" } } } : {}
-      if (method === "wallet_sendCalls") return { id: "batch-1" }
-      if (method === "eth_sendTransaction") { sent += 1; return hash(sent) }
-      throw new Error(`unexpected ${method}`)
-    },
+    request: ({ method, params = [] }: { method: string; params?: ReadonlyArray<unknown> }) => new Promise<unknown>((resolve) => resolve(answer(method, params))),
+  }
+  function answer(method: string, params: ReadonlyArray<unknown>): unknown {
+    wallet.seen.push({ method, params })
+    if (method === "eth_requestAccounts" || method === "eth_accounts") return [address]
+    if (method === "eth_chainId") return `0x${wallet.chain.toString(16)}`
+    if (method === "wallet_switchEthereumChain") {
+      if (options.switches === false) throw Object.assign(new Error("Unrecognized chain ID."), { code: 4902 })
+      wallet.chain = Number((params[0] as { chainId: string }).chainId)
+      return null
+    }
+    if (method === "eth_call") return `0x${(options.allowance ?? 0n).toString(16).padStart(64, "0")}`
+    if (method === "eth_estimateGas") return "0x5208"
+    if (method === "wallet_getCapabilities") return options.atomic === true ? { [`0x${base.toString(16)}`]: { atomic: { status: "supported" } } } : {}
+    if (method === "wallet_sendCalls") return { id: "batch-1" }
+    if (method === "eth_sendTransaction") { sent += 1; return hash(sent) }
+    throw new Error(`unexpected ${method}`)
   }
   const announcement: Announcement = { uuid: "00000000-0000-4000-8000-000000000001", name: "Test wallet", rdns: "test.wallet", icon: "", provider }
   const source: WalletSource = {
