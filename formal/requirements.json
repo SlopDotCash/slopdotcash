@@ -1543,6 +1543,15 @@
           "rules": [
             "Story: Sign a ready prize award list once"
           ]
+        },
+        {
+          "spec": "spec/settlement/prizePots.md",
+          "rules": [
+            "Story: Create a prize pot",
+            "Story: Register the vault of a prize pot",
+            "Story: List funded prize pots",
+            "Story: Sponsor picks name their source"
+          ]
         }
       ],
       "status": "source-preserved-domain-mapped",

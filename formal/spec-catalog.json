@@ -29084,7 +29084,7 @@
     },
     {
       "path": "spec/settlement/index.md",
-      "sha256": "003f203257de79ddf950df1b134c41f62d18d758de238594f565818db512f82d",
+      "sha256": "2eeee5a5d925987649a90f9ec1faa5301c2f98f8e207d5ec88ce1b4ade6c3441",
       "module": "settlement",
       "stories": [],
       "rules": [],
@@ -29243,64 +29243,68 @@
           "line": 42
         },
         {
-          "target": "./attesterActivation.md",
+          "target": "./prizePots.md",
           "line": 43
         },
         {
-          "target": "./feeReplacement.md",
+          "target": "./attesterActivation.md",
           "line": 44
         },
         {
-          "target": "./keeperRpc.md",
+          "target": "./feeReplacement.md",
           "line": 45
         },
         {
-          "target": "./keeperScan.md",
+          "target": "./keeperRpc.md",
           "line": 46
         },
         {
-          "target": "./keeperLifecycle.md",
+          "target": "./keeperScan.md",
           "line": 47
         },
         {
-          "target": "./keeperDiagnostics.md",
+          "target": "./keeperLifecycle.md",
           "line": 48
         },
         {
-          "target": "./contributorAllocation.md",
+          "target": "./keeperDiagnostics.md",
           "line": 49
         },
         {
-          "target": "./referrals.md",
+          "target": "./contributorAllocation.md",
           "line": 50
         },
         {
-          "target": "./referralAccrual.md",
+          "target": "./referrals.md",
           "line": 51
         },
         {
-          "target": "./referralHolds.md",
+          "target": "./referralAccrual.md",
           "line": 52
         },
         {
-          "target": "./referralFiles.md",
+          "target": "./referralHolds.md",
           "line": 53
         },
         {
-          "target": "./referralPublication.md",
+          "target": "./referralFiles.md",
           "line": 54
         },
         {
-          "target": "./referralDistributor.md",
+          "target": "./referralPublication.md",
           "line": 55
         },
         {
-          "target": "./referralWatch.md",
+          "target": "./referralDistributor.md",
           "line": 56
         },
         {
-          "target": "../fees/",
+          "target": "./referralWatch.md",
           "line": 57
+        },
+        {
+          "target": "../fees/",
+          "line": 58
         }
       ]
     },
@@ -32733,6 +32737,88 @@
         {
           "target": "../operations/notifications.md",
           "line": 11
+        }
+      ]
+    },
+    {
+      "path": "spec/settlement/prizePots.md",
+      "sha256": "276aa42b78c142a7b0ba2302fa45a63384ac6f953cbd4b2ef855a37e62355b71",
+      "module": "settlement__prizePots",
+      "stories": [
+        {
+          "heading": "Story: Create a prize pot",
+          "line": 14
+        },
+        {
+          "heading": "Story: Register the vault of a prize pot",
+          "line": 57
+        },
+        {
+          "heading": "Story: List funded prize pots",
+          "line": 82
+        },
+        {
+          "heading": "Story: Sponsor picks name their source",
+          "line": 98
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Create a prize pot / A draft outside any bound is refused with one fixed code",
+          "line": 20,
+          "definitions": [
+            "minAmount",
+            "maxAmount",
+            "minPayoutDays",
+            "maxPayoutDays",
+            "amountOk",
+            "payoutDaysOk",
+            "windowOk"
+          ]
+        },
+        {
+          "heading": "Story: Create a prize pot / A pot's repositories are all listed projects when it is created",
+          "line": 44,
+          "definitions": []
+        },
+        {
+          "heading": "Story: Create a prize pot / A pot's identifier is derived from its record",
+          "line": 51,
+          "definitions": []
+        },
+        {
+          "heading": "Story: Register the vault of a prize pot / A record moves from draft to sent to registered, and only while prizes are open",
+          "line": 62,
+          "definitions": [
+            "PotStatus",
+            "nextStatus",
+            "prizesOpen"
+          ]
+        },
+        {
+          "heading": "Story: List funded prize pots / A pot is funded when it holds its stated amount",
+          "line": 87,
+          "definitions": [
+            "funded"
+          ]
+        },
+        {
+          "heading": "Story: Sponsor picks name their source / A pick's source digest binds the vault, the batch and the winner",
+          "line": 103,
+          "definitions": [
+            "pickBatchOk"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": [
+        {
+          "target": "../contracts/evmPrize.md",
+          "line": 4
+        },
+        {
+          "target": "./prizeSigner.md",
+          "line": 8
         }
       ]
     },
