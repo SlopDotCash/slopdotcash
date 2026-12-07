@@ -95,6 +95,7 @@ export service EmailPreferences {
   refresh(): EmailPanel!!HttpClient.HttpClient
   toggle(field: ConsentField): EmailPanel!!HttpClient.HttpClient
   editAddress(): (Enrollment | undefined)!!
+  cancelEdit(): EmailPanel!!
   requestVerification(enrollment: Enrollment): EmailPanel!!(HttpClient.HttpClient | Experimental.Crypto.Crypto)
 }
 
@@ -315,6 +316,10 @@ export const emailLayer = Layer.effect(EmailPreferences, effect {
       requestKey = undefined
       try update((shownPanel) => ({ ...shownPanel, editing: true, problem: undefined }))
       return enrollmentOf(panel.state.value)
+    },
+    effect cancelEdit() {
+      try update((shownPanel) => ({ ...shownPanel, editing: false }))
+      return try SubscriptionRef.get(shown)
     },
     requestVerification,
   }
