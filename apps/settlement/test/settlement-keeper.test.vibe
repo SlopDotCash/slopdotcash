@@ -509,79 +509,81 @@ layer(Layer.mergeAll(Layer.provideMerge(Started, Layer.merge(webCrypto, NodeServ
   })
 
   it.effect('The keeper CLI can settle one exact funded award while leaving other executable awards alone (spec/settlement/keeperScan.md, "A deployment progresses through preflight, authority, gas, scanning and local state checks"; spec/settlement/keeperScan.md, "Returning to scanning requires successful receipt verification and indexing"; spec/settlement/keeperDiagnostics.md, "A failed EVM receipt read emits only an allowed method and status")', () => effect {
-    const { escrow, program, vault, registry, operator } = try Bench
-    const { id: selected, receipt } = try awardReservation(190n, 0xa190n, 7_000n)
-    const other = try award(191n, 0xa191n, 8_000n)
-    try bind(190n, escrow.roles.recipient)
-    try bind(191n, escrow.roles.donor)
-    try finalize()
-    const config = try writtenConfig("exact-award.json", try operatorConfig(escrow.chain.url))
-    const before = try operatorNonce()
-    const legacyIdentity = JSON.stringify([registry, "base-mainnet", `0x${operator.address.slice(2).toUpperCase()}`])
-    try journal(openKeeperStore())
-    try journal(inTransaction((tx) => keep(tx, IDENTITY_KEY, legacyIdentity)))
-    const providerText = "private fixture text excluded from operator diagnostics"
-    const chain = try Effect.try(() => forward(escrow.chain.url))
-    const proxy = try acquireRelease(promise(() => serve(async (request) => {
-      const call: unknown = await request.clone().json()
-      if (typeof call === "object" && call !== null && "method" in call && call.method === "eth_getTransactionReceipt" &&
-        "params" in call && Array.isArray(call.params) && call.params[0] === receipt.transactionHash) return new Response(providerText, { status: 429 })
-      return chain(request)
-    })), (server) => promise(() => server.close()))
-    const refusedConfig = try writtenConfig("receipt-unavailable.json", try operatorConfig(proxy.url))
-    const refused = try scoped(effect {
-      const handle = try spawnKeeper(program, refusedConfig, [])
-      const [stdout, stderr, code] = try.all [
-        Stream.mkString(Stream.decodeText(handle.stdout)), Stream.mkString(Stream.decodeText(handle.stderr)), handle.exitCode,
-      ]
-      const result = try Effect.try(() => JSON.parse(stdout) as KeeperRun)
-      const diagnosticOffset = stderr.indexOf("operator_keeper_payment_evidence_rpc_unavailable")
-      const diagnostic = diagnosticOffset < 0 ? "" : stderr.slice(diagnosticOffset)
-      return {
-        code: Number(code), mode: result.mode,
-        results: result.results.map(({ operation, state, failureStage }) => [operation, state, failureStage]),
-        reported: diagnostic.includes("eth_getTransactionReceipt") && diagnostic.includes("429"),
-        exposed: stderr.includes(providerText) || stderr.includes(receipt.transactionHash) || stderr.includes(proxy.url),
-      }
-    })
-    try same(refused, { code: 1, mode: "dry-run", results: [["deployment", "unavailable", "payment-evidence"]], reported: true, exposed: false })
-    try same(try operatorNonce(), before)
-    const run = (id: string, execute: boolean, reservation?: string) => scoped(effect {
-      const args = ["--award-id", id, ...reservation === undefined ? [] : ["--reservation", reservation], ...execute ? ["--execute"] : []]
-      const handle = try spawnKeeper(program, config, args)
-      const [stdout, code] = try.all [Stream.mkString(Stream.decodeText(handle.stdout)), handle.exitCode]
-      const result = try Effect.try(() => JSON.parse(stdout) as KeeperRun)
-      return { code: Number(code), results: result.results.map(({ operation, state }) => [operation, state]) }
-    })
-    const dry = try run(selected, false)
-    const commitment = decodeEscrowLogs(vault, try promise(() => escrow.logs(vault, receipt.blockNumber, receipt.blockNumber)))
-      .find((log) => log.kind === "event" && log.event.name === "AwardCommitted" && log.event.id === selected)
-    if (commitment === undefined) return try die(new Error("test award reservation has no event"))
-    const index = commitment.at.index
-    try journal(inTransaction((tx) => tx.run(sql`DELETE FROM awards WHERE id = ${selected}`)))
-    const absent = try run(selected, true)
-    const badReference = try run(selected, true, `${receipt.transactionHash}:${index + 1}`)
-    const withoutSend = try operatorNonce()
-    const submitted = try run(selected, true, `${receipt.transactionHash}:${index}`)
-    try settled()
-    const verified = try run(selected, true)
-    const after = try operatorNonce()
-    const stillReady = try run(other, false)
-    try run(other, true)
-    try settled()
-    const keptIdentity = try journal(recordOf(IDENTITY_KEY))
-    try same({ dry, absent, badReference, readSends: withoutSend - before, submitted, verified, sends: after - before, stillReady, keptIdentity }, {
-      dry: { code: 0, results: [[`award:${selected}`, "ready"]] },
-      absent: { code: 1, results: [[`award:${selected}`, "unavailable"]] },
-      badReference: { code: 1, results: [["deployment", "unavailable"]] },
-      readSends: 0n,
-      submitted: { code: 0, results: [[`award:${selected}`, "submitted"]] },
-      verified: { code: 0, results: [[`award:${selected}`, "paid"]] },
-      sends: 1n,
-      stillReady: { code: 0, results: [[`award:${other}`, "ready"]] },
-      keptIdentity: legacyIdentity,
-    })
-  })
+    provide Layer.fresh(Started) {
+      const { escrow, program, vault, registry, operator } = try Bench
+      const { id: selected, receipt } = try awardReservation(190n, 0xa190n, 7_000n)
+      const other = try award(191n, 0xa191n, 8_000n)
+      try bind(190n, escrow.roles.recipient)
+      try bind(191n, escrow.roles.donor)
+      try finalize()
+      const config = try writtenConfig("exact-award.json", try operatorConfig(escrow.chain.url))
+      const before = try operatorNonce()
+      const legacyIdentity = JSON.stringify([registry, "base-mainnet", `0x${operator.address.slice(2).toUpperCase()}`])
+      try journal(openKeeperStore())
+      try journal(inTransaction((tx) => keep(tx, IDENTITY_KEY, legacyIdentity)))
+      const providerText = "private fixture text excluded from operator diagnostics"
+      const chain = try Effect.try(() => forward(escrow.chain.url))
+      const proxy = try acquireRelease(promise(() => serve(async (request) => {
+        const call: unknown = await request.clone().json()
+        if (typeof call === "object" && call !== null && "method" in call && call.method === "eth_getTransactionReceipt" &&
+          "params" in call && Array.isArray(call.params) && call.params[0] === receipt.transactionHash) return new Response(providerText, { status: 429 })
+        return chain(request)
+      })), (server) => promise(() => server.close()))
+      const refusedConfig = try writtenConfig("receipt-unavailable.json", try operatorConfig(proxy.url))
+      const refused = try scoped(effect {
+        const handle = try spawnKeeper(program, refusedConfig, [])
+        const [stdout, stderr, code] = try.all [
+          Stream.mkString(Stream.decodeText(handle.stdout)), Stream.mkString(Stream.decodeText(handle.stderr)), handle.exitCode,
+        ]
+        const result = try Effect.try(() => JSON.parse(stdout) as KeeperRun)
+        const diagnosticOffset = stderr.indexOf("operator_keeper_payment_evidence_rpc_unavailable")
+        const diagnostic = diagnosticOffset < 0 ? "" : stderr.slice(diagnosticOffset)
+        return {
+          code: Number(code), mode: result.mode,
+          results: result.results.map(({ operation, state, failureStage }) => [operation, state, failureStage]),
+          reported: diagnostic.includes("eth_getTransactionReceipt") && diagnostic.includes("429"),
+          exposed: stderr.includes(providerText) || stderr.includes(receipt.transactionHash) || stderr.includes(proxy.url),
+        }
+      })
+      try same(refused, { code: 1, mode: "dry-run", results: [["deployment", "unavailable", "payment-evidence"]], reported: true, exposed: false })
+      try same(try operatorNonce(), before)
+      const run = (id: string, execute: boolean, reservation?: string) => scoped(effect {
+        const args = ["--award-id", id, ...reservation === undefined ? [] : ["--reservation", reservation], ...execute ? ["--execute"] : []]
+        const handle = try spawnKeeper(program, config, args)
+        const [stdout, code] = try.all [Stream.mkString(Stream.decodeText(handle.stdout)), handle.exitCode]
+        const result = try Effect.try(() => JSON.parse(stdout) as KeeperRun)
+        return { code: Number(code), results: result.results.map(({ operation, state }) => [operation, state]) }
+      })
+      const dry = try run(selected, false)
+      const commitment = decodeEscrowLogs(vault, try promise(() => escrow.logs(vault, receipt.blockNumber, receipt.blockNumber)))
+        .find((log) => log.kind === "event" && log.event.name === "AwardCommitted" && log.event.id === selected)
+      if (commitment === undefined) return try die(new Error("test award reservation has no event"))
+      const index = commitment.at.index
+      try journal(inTransaction((tx) => tx.run(sql`DELETE FROM awards WHERE id = ${selected}`)))
+      const absent = try run(selected, true)
+      const badReference = try run(selected, true, `${receipt.transactionHash}:${index + 1}`)
+      const withoutSend = try operatorNonce()
+      const submitted = try run(selected, true, `${receipt.transactionHash}:${index}`)
+      try settled()
+      const verified = try run(selected, true)
+      const after = try operatorNonce()
+      const stillReady = try run(other, false)
+      try run(other, true)
+      try settled()
+      const keptIdentity = try journal(recordOf(IDENTITY_KEY))
+      try same({ dry, absent, badReference, readSends: withoutSend - before, submitted, verified, sends: after - before, stillReady, keptIdentity }, {
+        dry: { code: 0, results: [[`award:${selected}`, "ready"]] },
+        absent: { code: 1, results: [[`award:${selected}`, "unavailable"]] },
+        badReference: { code: 1, results: [["deployment", "unavailable"]] },
+        readSends: 0n,
+        submitted: { code: 0, results: [[`award:${selected}`, "submitted"]] },
+        verified: { code: 0, results: [[`award:${selected}`, "paid"]] },
+        sends: 1n,
+        stillReady: { code: 0, results: [[`award:${other}`, "ready"]] },
+        keptIdentity: legacyIdentity,
+      })
+    }
+  }, 300_000)
 
   it.effect('A keeper CLI killed after the journal commit and before the broadcast answers sends the same bytes once on the next run (spec/settlement/keeperLifecycle.md, "Native fee liability and nonce become durable with the exact signed bytes"; spec/settlement/keeperLifecycle.md, "Restart abandons only ephemeral work and unresolved callers from that instance")', () => effect {
     const { escrow, program: main } = try Bench
