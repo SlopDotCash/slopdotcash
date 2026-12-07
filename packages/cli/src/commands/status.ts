@@ -63,6 +63,84 @@ function parseYamlListScalar(raw: string): string | undefined {
   return trimmed.replace(/\s+#.*$/u, "").trim();
 }
 
+function parseYamlFlowSequence(lines: readonly string[], startIndex: number, firstLineTail: string): readonly string[] | undefined {
+  const patterns: string[] = [];
+  let token = "";
+  let quote: '"' | "'" | undefined;
+  let braceDepth = 0;
+
+  const flushToken = (): boolean => {
+    const trimmed = token.trim();
+    token = "";
+    if (trimmed.length === 0) return true;
+    const parsed = parseYamlListScalar(trimmed);
+    if (parsed === undefined) return false;
+    if (parsed.length > 0) patterns.push(parsed);
+    return true;
+  };
+
+  for (let lineIdx = startIndex; lineIdx < lines.length; lineIdx += 1) {
+    const segment = lineIdx === startIndex ? firstLineTail : (lines[lineIdx] ?? "");
+    for (let i = 0; i < segment.length; i += 1) {
+      const ch = segment[i] ?? "";
+      if (quote === '"') {
+        token += ch;
+        if (ch === "\\" && i + 1 < segment.length) {
+          i += 1;
+          token += segment[i] ?? "";
+        } else if (ch === '"') {
+          quote = undefined;
+        }
+        continue;
+      }
+      if (quote === "'") {
+        token += ch;
+        if (ch === "'") {
+          if (segment[i + 1] === "'") {
+            i += 1;
+            token += "'";
+          } else {
+            quote = undefined;
+          }
+        }
+        continue;
+      }
+      if ((ch === '"' || ch === "'") && token.trim().length === 0) {
+        quote = ch;
+        token += ch;
+        continue;
+      }
+      if (ch === "#" && (token.length === 0 || /\s$/u.test(token))) {
+        break;
+      }
+      if (ch === "{") {
+        braceDepth += 1;
+        token += ch;
+        continue;
+      }
+      if (ch === "}" && braceDepth > 0) {
+        braceDepth -= 1;
+        token += ch;
+        continue;
+      }
+      if (ch === "," && braceDepth === 0) {
+        if (!flushToken()) return undefined;
+        continue;
+      }
+      if (ch === "]" && braceDepth === 0) {
+        const trailing = segment.slice(i + 1).trim();
+        if (trailing.length > 0 && !trailing.startsWith("#")) return undefined;
+        if (!flushToken()) return undefined;
+        return patterns;
+      }
+      token += ch;
+    }
+    if (quote !== undefined) return undefined;
+    if (token.trim().length > 0) token += " ";
+  }
+  return undefined;
+}
+
 function readPnpmWorkspacePatterns(rootDir: string): readonly string[] | undefined {
   const filePath = path.join(rootDir, "pnpm-workspace.yaml");
   if (!fs.existsSync(filePath)) return undefined;
@@ -72,21 +150,28 @@ function readPnpmWorkspacePatterns(rootDir: string): readonly string[] | undefin
   } catch {
     return undefined;
   }
-  const lines = raw.split(/\r?\n/u);
-  if (lines.some((line) => /^packages:\s*\[\s*\]\s*(?:#.*)?$/u.test(line))) return [];
-  const start = lines.findIndex((line) => /^packages:\s*(?:#.*)?$/u.test(line));
+  const stripped = raw.startsWith("\uFEFF") ? raw.slice(1) : raw;
+  const lines = stripped.split(/\r?\n/u);
+  const flowIndex = lines.findIndex((line) => /^packages\s*:\s*\[/u.test(line));
+  if (flowIndex >= 0) {
+    const firstLine = lines[flowIndex] ?? "";
+    const openBracket = firstLine.indexOf("[");
+    return parseYamlFlowSequence(lines, flowIndex, firstLine.slice(openBracket + 1));
+  }
+  const start = lines.findIndex((line) => /^packages\s*:\s*(?:#.*)?$/u.test(line));
   if (start < 0) return undefined;
   const patterns: string[] = [];
+  let sawSequenceItem = false;
   for (const line of lines.slice(start + 1)) {
     const trimmed = line.trim();
     if (trimmed === "" || trimmed.startsWith("#")) continue;
-    if (!/^\s/u.test(line)) break;
-    const item = /^\s*-\s*(.+)$/u.exec(line);
-    if (!item?.[1]) break;
-    const parsed = parseYamlListScalar(item[1]);
+    const item = /^\s*-(?:\s+(.*))?$/u.exec(line);
+    if (!item) break;
+    sawSequenceItem = true;
+    const parsed = item[1] !== undefined ? parseYamlListScalar(item[1]) : undefined;
     if (parsed !== undefined && parsed.length > 0) patterns.push(parsed);
   }
-  return patterns;
+  return sawSequenceItem ? patterns : undefined;
 }
 
 function readManifestWorkspaces(rootManifest: Record<string, unknown> | undefined): readonly string[] | undefined {
