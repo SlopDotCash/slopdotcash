@@ -22,12 +22,12 @@ export type ContributorStandingsProps = {
 const linkClass = "text-primary underline underline-offset-4 hover:decoration-2";
 
 /** @throws {URIError} */
-function leaderboardRow(row: StandingRow, compact: boolean): LeaderboardRow {
+function leaderboardRow(row: StandingRow): LeaderboardRow {
   const login = encodeURIComponent(row.actor.login);
   return {
     rank: row.rank,
     actor: { login: row.actor.login, href: `/contributors/${login}`, avatarUrl: `https://avatars.githubusercontent.com/${login}?size=80` },
-    points: `${row.points.toLocaleString("en-US")}${compact ? " pts" : ""}`,
+    points: row.points.toLocaleString("en-US"),
   };
 }
 
@@ -42,7 +42,7 @@ function Rows({ history, period, query, page, onPage, compact, top, nowMs }: Req
           Counts work through <time dateTime={history.collectedThrough}>{formatDateTime(history.collectedThrough)}</time>
         </p>
       ) : null}
-      <Leaderboard label="Contributor standings table" rows={pageRows(rows, pages, size).map((row) => leaderboardRow(row, compact))} />
+      <Leaderboard label="Contributor standings table" rows={pageRows(rows, pages, size).map(leaderboardRow)} />
       {rows.length === 0 ? <p className="text-muted-foreground">No results</p> : null}
       {top === undefined ? <Pagination state={pages} onSend={send} label="Contributor standings pages" /> : null}
     </>
