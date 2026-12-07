@@ -16,6 +16,7 @@ export const prizeFactoryAbi = parseAbi([
   "function vaults(address owner, bytes32 prizeId) view returns (address)",
   "function createPrize(bytes32 prizeId, address token, uint64 windowStart, uint64 windowEnd, uint64 payoutDeadline, uint8 rule, uint128 statedAmount) returns (address)",
   "function freeze()",
+  "function unfreeze()",
 ]);
 
 export const prizeVaultAbi = parseAbi([
@@ -37,8 +38,6 @@ export const prizeVaultAbi = parseAbi([
 export type PrizeFactoryGetter = "deployer" | "registrar" | "feeRecipient" | "bindingDelay" | "identityAuthority" | "splitSigner" | "frozen";
 
 export type PrizeVaultGetter = "factory" | "prizeId" | "token" | "owner" | "feeRecipient" | "bindingDelay" | "windowStart" | "windowEnd" | "payoutDeadline" | "rule" | "statedAmount" | "identityAuthority" | "splitSigner";
-
-export const PRIZE_VAULT_IMMUTABLES = ["factory", "prizeId", "token", "owner", "feeRecipient", "bindingDelay", "windowStart", "windowEnd", "payoutDeadline", "rule", "statedAmount"] as const satisfies ReadonlyArray<PrizeVaultGetter>;
 
 /** @throws {never} */
 export function prizeFactoryGetter(name: PrizeFactoryGetter): Hex {
@@ -66,18 +65,17 @@ export function freezeCalldata(): Hex {
 }
 
 /** @throws {never} */
-export function maskedCode(code: string, immutableWords: ReadonlyArray<string>): string {
-  let masked = code.toLowerCase();
-  for (const word of new Set(immutableWords.map((value) => value.toLowerCase().replace(/^0x/u, "")))) {
-    if (!/^[0-9a-f]{64}$/u.test(word) || /^0+$/u.test(word)) continue;
-    const zeros = "0".repeat(64);
-    let from = 2;
-    for (let at = masked.indexOf(word, from); at !== -1; at = masked.indexOf(word, from)) {
-      if (at % 2 === 0) {
-        masked = masked.slice(0, at) + zeros + masked.slice(at + 64);
-        from = at + 64;
-      } else from = at + 1;
-    }
+export function unfreezeCalldata(): Hex {
+  return encodeFunctionData({ abi: prizeFactoryAbi, functionName: "unfreeze" });
+}
+
+/** @throws {never} */
+export function maskedCode(code: string, regions: ReadonlyArray<{ readonly start: number; readonly length: number }>): string | undefined {
+  const hex = code.toLowerCase();
+  let masked = hex;
+  for (const { start, length } of regions) {
+    if (!Number.isInteger(start) || !Number.isInteger(length) || start < 0 || length <= 0 || 2 + (start + length) * 2 > hex.length) return undefined;
+    masked = `${masked.slice(0, 2 + start * 2)}${"0".repeat(length * 2)}${masked.slice(2 + (start + length) * 2)}`;
   }
   return masked;
 }

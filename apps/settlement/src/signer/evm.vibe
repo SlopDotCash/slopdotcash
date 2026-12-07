@@ -177,6 +177,7 @@ export effect function reviewedDeployment(network: string, vault: string, intent
     evmUpgrade: try reviewedUpgrade(pin),
     maxNativeCostWei: pin.maxNativeCostWei,
     bindingConsentNonceLimit: pin.bindingConsentNonceLimit === 1 ? 1 : undefined,
+    ...(pin.kind === "prize" && pin.prizeId !== undefined ? { kind: "prize" as const, prizeId: pin.prizeId, ...(pin.splitSigner === undefined ? {} : { splitSigner: pin.splitSigner }) } : {}),
   } satisfies EvmDeployment
   return {
     pin,
