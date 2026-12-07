@@ -557,7 +557,11 @@ effect function projectAccount(project: SolanaAddress) {
 }
 
 effect function scanRefusal(deployment: SolanaScanDeployment) {
-  return scanSolanaPayments(deployment) catch (error) => error._tag === "ScanRefused" ? error.message : error._tag
+  return scanSolanaPayments(deployment) catch (error) => {
+    if (error._tag === "ScanRefused") return error.message
+    if (error._tag === "IndexUnavailable") return `${error._tag}: ${error.reason}`
+    return error._tag
+  }
 }
 
 effect function solanaDeployment(project: SolanaAddress, projectId: string) {
