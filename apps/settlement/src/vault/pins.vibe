@@ -88,7 +88,7 @@ export type SignerStackName = Stack | "prize"
 export interface StackSecrets {
   readonly evmSecret: "TEST_SIGNER_PRIVATE_KEY" | "SIGNER_PRIVATE_KEY"
   readonly solanaSecret: "TEST_SOLANA_SIGNER_SEED" | "SOLANA_SIGNER_SEED"
-  readonly journal: "dedicated-test-signer-v1" | "production-signer-v1"
+  readonly journal: "dedicated-test-signer-v1" | "production-signer-v1" | "prize-attester-v1"
   readonly signsAs: Stack
   readonly pinKinds: ReadonlyArray<PinKind>
   readonly monthly: boolean
@@ -97,7 +97,7 @@ export interface StackSecrets {
 export const SIGNER_STACKS = Object.freeze({
   TestStack: Object.freeze({ evmSecret: "TEST_SIGNER_PRIVATE_KEY", solanaSecret: "TEST_SOLANA_SIGNER_SEED", journal: "dedicated-test-signer-v1", signsAs: "TestStack", pinKinds: ["escrow"] as const, monthly: true }),
   ProductionStack: Object.freeze({ evmSecret: "SIGNER_PRIVATE_KEY", solanaSecret: "SOLANA_SIGNER_SEED", journal: "production-signer-v1", signsAs: "ProductionStack", pinKinds: ["escrow"] as const, monthly: true }),
-  prize: Object.freeze({ evmSecret: "SIGNER_PRIVATE_KEY", solanaSecret: "SOLANA_SIGNER_SEED", journal: "production-signer-v1", signsAs: "ProductionStack", pinKinds: ["prize"] as const, monthly: false }),
+  prize: Object.freeze({ evmSecret: "SIGNER_PRIVATE_KEY", solanaSecret: "SOLANA_SIGNER_SEED", journal: "prize-attester-v1", signsAs: "ProductionStack", pinKinds: ["prize"] as const, monthly: false }),
 } as const satisfies Record<SignerStackName, StackSecrets>)
 
 export function pinKindOf(pin: { readonly kind?: PinKind }): PinKind {
