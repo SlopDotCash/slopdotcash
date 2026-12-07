@@ -349,16 +349,23 @@ pure val pledgeValues = Set(0, 1, 5000, 10000)
 ### A public ranking leaves out the owner accounts and ranks everyone else among themselves
 
 The owner accounts are the GitHub logins `shawmakesmagic` and `lalalune`.
-A public ranking (Home's top contributors and a project's monthly
-contributor standings, `packages/frontend/src/screens/points/standings.ts`
-`standingRows`) leaves out every standing whose GitHub actor the read
+A public ranking leaves out every standing whose GitHub actor the read
 records under one of those logins, under any login it records for that
-actor ID, compared lowercased. Standings group by GitHub actor ID, so a
+actor ID. GitHub logins are ASCII and case-insensitive, so the shell
+folds each login to lower case when it makes a `LoginKey` and compares only
+keys; Quint has no case operations, so that fold is the shell's boundary
+and a journey test covers mixed-case logins. Standings group by GitHub actor ID, so a
 renamed login, and every commit identity or wallet that
 [authorship](../points/authorship.md) and wallet claims resolve to that
 actor, leave with it; a wallet is never ranked on its own. The remaining
 contributors keep their Points and are ranked among themselves, with equal
-totals at equal ranks, so an owner never moves anyone's rank.
+totals at equal ranks, so an owner never moves anyone's rank. The public
+rankings are Home's top contributors, a project's monthly contributor
+standings (`packages/frontend/src/screens/points/standings.ts`
+`standingRows`) and each [season table](../points/seasons.md) on
+`/seasons`. The contributor directory at `/points` lists people
+alphabetically with no rank or Points, so it is no ranking and keeps
+everyone.
 
 This is a display decision only. Points accrual, the journal, allocation,
 monthly shares, payouts, frozen months, a cycle's payout record, the profile
@@ -367,9 +374,10 @@ the owners' Points. No [public Slopbot feed](../slopbot/publicFeeds.md)
 ranks contributors, so none changes.
 
 ```quint
-type PublicCandidate = { actor: int, logins: List[str], points: int }
-pure val ownerLogins: Set[str] = Set("lalalune", "shawmakesmagic")
-pure def ownerAccount(logins: List[str]): bool =
+type LoginKey = str
+type PublicCandidate = { actor: int, logins: List[LoginKey], points: int }
+pure val ownerLogins: Set[LoginKey] = Set("lalalune", "shawmakesmagic")
+pure def ownerAccount(logins: List[LoginKey]): bool =
   logins.foldl(false, (found, login) => found or ownerLogins.contains(login))
 pure def publiclyRanked(candidates: List[PublicCandidate]): List[PublicCandidate] =
   candidates.select(c => not(ownerAccount(c.logins)))
