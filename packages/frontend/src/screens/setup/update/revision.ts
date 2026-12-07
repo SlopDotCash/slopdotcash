@@ -353,14 +353,17 @@ function entriesOf(manifest: ManagedManifest, value: UpdateDraft): Entries {
   const shareValid = unchangedShare || shareEntryValid(share);
   const amount = feeAmountOf(value.submissionFeeAmount);
   const feeOn = value.submissionFee === "true";
+  const publishedFee = feeRecord(manifest.slopbot);
+  const feeTyped = value.submissionFeeAmount.trim().replace(/^\$/u, "").trim();
+  const unchangedFee = feeOn && publishedFee?.enabled === true && typeof publishedFee.amountMinor === "string" && feeText(publishedFee.amountMinor) === feeTyped;
   const standingAccepted = value.standingDeposits !== "false";
   return {
     cap: entryOrPublished(capValid, entryNumber(cap), manifest.slopbot?.intakeCap ?? 0),
     capError: capValid ? undefined : `Enter a whole number from ${minCap} to ${maxCap}, or leave it empty.`,
     share: unchangedShare ? publishedShare : entryOrPublished(shareValid, entryNumber(share) * 100, publishedShare),
     shareError: shareValid ? undefined : `Enter a whole number from 0 to ${maxShareBasisPoints / 100}, or leave it empty.`,
-    fee: nextFee(feeRecord(manifest.slopbot), feeOn, amount, standingAccepted),
-    feeError: feeOn && amount.kind === "invalid" ? amount.error : undefined,
+    fee: nextFee(publishedFee, feeOn, amount, standingAccepted),
+    feeError: feeOn && amount.kind === "invalid" && !unchangedFee ? amount.error : undefined,
   };
 }
 
