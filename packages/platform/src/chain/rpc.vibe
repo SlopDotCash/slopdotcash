@@ -21,6 +21,7 @@ export function boundedMessage(error: unknown): string {
 }
 
 const sensitiveParam = /key|token|secret|auth|pass|sig|cred|jwt/iu
+const minPathSegmentLength = 8
 
 function urlSecrets(url: string): ReadonlyArray<string> {
   const parsed = URL.parse(url)
@@ -36,6 +37,9 @@ function urlSecrets(url: string): ReadonlyArray<string> {
     parsed.username,
     parsed.password,
   ]
+  for (const segment of parsed.pathname.split("/")) {
+    if (segment.length >= minPathSegmentLength) parts.push(segment)
+  }
   for (const [name, value] of parsed.searchParams) {
     if (value.length > 1 && sensitiveParam.test(name)) {
       parts.push(value)
