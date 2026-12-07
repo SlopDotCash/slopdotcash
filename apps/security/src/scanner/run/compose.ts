@@ -3,7 +3,7 @@ import { sha256Of } from "@repo/platform/git/bytes";
 import type { PrimaryOutcome, SpecialistOutcome } from "../../../gen/security__admission.ts";
 import { type Execution, type ScanResult, type ScanReview, resultProblems, scanSchema, specialistRequired } from "../../admission/result.ts";
 import { refusalInventory } from "../inspect/inspection.ts";
-import { SCAN_SURFACES, SCAN_THREATS, type RepositoryInspection } from "../inspect/model.ts";
+import { SCAN_SURFACES, SCAN_THREATS, type RepositoryInspection, sanitizeResultText } from "../inspect/model.ts";
 import { SCAN_PROMPT_REVISION, SCAN_REVIEW_AREAS, type ScannerEvidence } from "../providers/review.ts";
 
 export interface QueuedScan {
@@ -64,13 +64,6 @@ export function primaryOutcome(review: ScanReview): PrimaryOutcome {
 export function specialistOutcome(review: ScanReview): SpecialistOutcome {
   if (review.status !== "completed") return "SpecialistDeclined";
   return review.risk === "high" ? "SpecialistBlocking" : "SpecialistClean";
-}
-
-function sanitizeResultText(value: string, max: number, fallback: string): string {
-  const printable = value.replace(/\p{Cc}/gu, " ").trimStart();
-  const truncated = printable.slice(0, max);
-  const clean = (/[\uD800-\uDBFF]$/u.test(truncated) ? truncated.slice(0, -1) : truncated).trimEnd();
-  return clean.length > 0 ? clean : fallback;
 }
 
 /** @throws {never} */
@@ -194,7 +187,7 @@ export function composeScanResult(input: {
     reusedAssessmentId: null,
     primaryReview: scanReview(input.primary),
     specialistReview: input.specialist === null ? null : scanReview(input.specialist),
-    artifacts: inspection.artifacts.slice(0, 500).map((artifact) => ({ ...artifact, origin: sanitizeResultText(artifact.origin, 500, "repository"), path: sanitizeResultText(artifact.path, 500, artifact.sha256) })),
+    artifacts: inspection.artifacts.slice(0, 500),
     findings: inspection.findings.slice(0, 200).map(({ path: _path, ...finding }) => ({ ...finding, summary: sanitizeResultText(finding.summary, 500, finding.category), evidence: sanitizeResultText(finding.evidence, 300, finding.category) })),
     confirmation: null,
   };
