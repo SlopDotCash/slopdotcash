@@ -235,7 +235,7 @@ effect function reviewedDeployment(projectId: string, scope: PolicyScope, chain:
   throw new PolicyInvalid({ message: "A project has one chain and one escrow per network" })
 }
 
-export effect function reviewedPolicy(projectId: string, value: unknown, scope: PolicyScope) {
+export effect function reviewedEntries(projectId: string, value: unknown, scope: PolicyScope) {
   const policy = try exactKeys(value, POLICY_KEYS)
   const chain = textOf(policy.chain)
   const feeBasisPoints = scope === "security-bounty" ? SECURITY_FEE_BASIS_POINTS : PAYOUT_FEE_BASIS_POINTS
@@ -245,8 +245,12 @@ export effect function reviewedPolicy(projectId: string, value: unknown, scope: 
     throw new PolicyInvalid({ message: "Invalid escrow chain or fee policy" })
   const networks = new Set<string>()
   const deployments: ReviewedDeployment[] = []
-  for (const entry of listed) deployments.push(try reviewedDeployment(projectId, scope, chain, entry, networks))
+  for (const entry of listed) deployments.push(try reviewedDeployment(projectId, scope, chain, entry, fieldsOf(entry)?.kind === "prize" ? new Set<string>() : networks))
   return deployments
+}
+
+export effect function reviewedPolicy(projectId: string, value: unknown, scope: PolicyScope) {
+  return (try reviewedEntries(projectId, value, scope)).filter((deployment) => deployment.family !== "evm" || deployment.kind !== "prize")
 }
 
 export function vaultKeyOf(deployment: { readonly network: string; readonly vault: string; readonly family: "evm" | "solana" }): string {

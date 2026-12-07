@@ -12,9 +12,12 @@ import { type Account, anvil, refuseMainnet } from "@repo/platform/testing/chain
 import { frozenCopy } from "@repo/platform/testing/frozen"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import { worker } from "@repo/platform/worker"
+import { encodeFunctionData } from "viem"
 import type { EvmAddress, Hex } from "../src/chain/evm/abi.ts"
 import { evmAddress } from "../src/chain/evm/abi.ts"
+import { prizeListPlan } from "../src/chain/evm/prizeState.ts"
 import { prizeRoutes } from "../src/prizes/publication.vibe"
+import { prizeAttestation } from "../src/signer/prizeChecks.ts"
 import { signReadyLists } from "../src/signer/prizeSigner.vibe"
 import { FEE_RECIPIENT, type PrizeStack, prizeStack, word } from "./support/evm/deploy.ts"
 import { type ListEntry, listEntries, listTotal, publishedAwards } from "./support/evm/prizeOracle.ts"
@@ -141,7 +144,7 @@ effect function tampered(id: string, entries: ReadonlyArray<Entry>) {
   }
 }
 
-effect function signerRun(key?: Hex) {
+effect function signerRun(key?: Hex, reviews?: ReadonlyArray<ReviewedPrizeFactory>) {
   const { prizes, db, journalPath, review, pins } = try Bench
   prizes.chain.setFinalized(try promise(() => prizes.head()))
   const env = {
@@ -151,7 +154,7 @@ effect function signerRun(key?: Hex) {
     SPLIT_SIGNER_PRIVATE_KEY: key ?? prizes.splitSigner.privateKey,
   }
   provide Layer.mergeAll(d1(db), fileJournal(journalPath), outbound) {
-    return try signReadyLists(env, [review])
+    return try signReadyLists(env, reviews ?? [review])
   }
 }
 
@@ -241,15 +244,16 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
   })
 
   it.effect(`A signer key that is not the live split signer refuses every row, and the identity authority's key signs nothing (${signerRule})`, () => effect {
-    const { prizes } = try Bench
+    const { prizes, review } = try Bench
     const { vault } = try pot(1, false)
     const first = try listed(vault, "picks", 1, [entry(801n, 1_000n, 0xe1n, true)])
     const second = try listed(vault, "picks", 2, [entry(802n, 1_000n, 0xe2n, true)])
     const identity = try signerRun(prizes.roles.authority.privateKey)
+    const reviewedIdentity = try signerRun(prizes.roles.donor.privateKey, [{ ...review, identityAuthority: try lower(prizes.roles.donor) }])
     const afterIdentity = [try stateOf(first), try stateOf(second)].map((state) => state?.status)
     try signerRun(prizes.roles.donor.privateKey)
     const afterWrong = [try stateOf(first), try stateOf(second)].map((state) => state?.refusal)
-    try Effect.try(() => assert.deepStrictEqual({ identity: identity.failures.filter((failure) => failure.startsWith(vault)), afterIdentity, afterWrong }, { identity: [`${vault}: signer_is_identity_authority`], afterIdentity: ["ready", "ready"], afterWrong: ["signer_not_split_signer", "signer_not_split_signer"] }))
+    try Effect.try(() => assert.deepStrictEqual({ identity: identity.failures.filter((failure) => failure.startsWith(vault)), reviewedIdentity: reviewedIdentity.failures.filter((failure) => failure.startsWith(vault)), afterIdentity, afterWrong }, { identity: [`${vault}: signer_is_identity_authority`], reviewedIdentity: [`${vault}: signer_is_identity_authority`], afterIdentity: ["ready", "ready"], afterWrong: ["signer_not_split_signer", "signer_not_split_signer"] }))
   })
 
   it.effect(`A list before the window ends is left ready and signed once the window has ended (${timingRule})`, () => effect {
@@ -380,5 +384,52 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     try signerRun()
     const state = try stateOf(id)
     try Effect.try(() => assert.strictEqual(state?.refusal, "too_close_to_backstop"))
+  })
+  it.effect(`A list its writer corrects after a refusal is decided again and signed (spec/settlement/prizeSigner.md, "A refused list its writer corrects is decided again"; ${entryRule})`, () => effect {
+    const { db } = try Bench
+    const { vault } = try pot(0, false)
+    const id = try listed(vault, "split", 1, [entry(2301n, 1_000n, 0x231n, false)], { excluded: ["2301"] })
+    try signerRun()
+    const refused = try stateOf(id)
+    provide d1(db) {
+      try (try D1).run(sql`UPDATE prize_award_lists SET status = 'ready', refusal = NULL, entries = ${JSON.stringify([entry(2302n, 1_000n, 0x232n, false)])}, excluded_actor_ids = '[]' WHERE id = ${id}`)
+    }
+    try signerRun()
+    const corrected = try stateOf(id)
+    try Effect.try(() => assert.deepStrictEqual({ refused: refused?.refusal, corrected: corrected?.status }, { refused: "excluded_actor", corrected: "signed" }))
+  })
+
+  it.effect(`A split signed by a rotated-out split signer is signed again by the new one before it is proposed, and the contract takes the new signature (spec/settlement/prizeSigner.md, "A list signed by a rotated-out split signer is signed again before it reaches the chain"; spec/settlement/prizeSigner.md, "A round or batch is signed at most once")`, () => effect {
+    const { prizes, review } = try Bench
+    const next = prizes.chain.accounts[8]
+    if (next === undefined) return try die(new Error("anvil has no ninth account"))
+    const { vault } = try pot(0, false)
+    const entries = [entry(2401n, 1_000n, 0x241n, false)]
+    const id = try listed(vault, "split", 1, entries)
+    try signerRun()
+    const before = try stateOf(id)
+    const rotation = [{ type: "function", name: "proposeSplitSigner", stateMutability: "nonpayable", inputs: [{ type: "address" }], outputs: [] }, { type: "function", name: "executeSplitSignerRotation", stateMutability: "nonpayable", inputs: [], outputs: [] }] as const
+    try promise(() => prizes.send(prizes.roles.registrar.address, prizes.factory, encodeFunctionData({ abi: rotation, functionName: "proposeSplitSigner", args: [next.address] })))
+    const proposedAt = try promise(() => prizes.now())
+    try promise(() => prizes.warpTo(proposedAt + 7n * DAY + 1n))
+    try promise(() => prizes.send(prizes.roles.donor.address, prizes.factory, encodeFunctionData({ abi: rotation, functionName: "executeSplitSignerRotation" })))
+    const rotated = { ...review, splitSigner: try lower(next) }
+    const run = try signerRun(next.privateKey, [rotated])
+    const after = try stateOf(id)
+    const plan = prizeListPlan(prizes.chainId, vault, "split", 1, publishedAwards({ chunks: [entries] }).flat())
+    const expected = plan === undefined ? undefined : prizeAttestation(plan.digest, next.privateKey)
+    const answer = try published(vault)
+    const proposed = try promise(() => prizes.proposeSplit(vault, publishedAwards(answer.body), (answer.body as { readonly attestation: Hex }).attestation, prizes.roles.donor.address))
+    try Effect.try(() => assert.deepStrictEqual({
+      before: before?.status,
+      failures: run.failures,
+      after: { status: after?.status, attestation: after?.attestation === expected && expected !== undefined, changed: after?.attestation !== before?.attestation },
+      proposed: proposed.status,
+    }, {
+      before: "signed",
+      failures: [],
+      after: { status: "signed", attestation: true, changed: true },
+      proposed: "success",
+    }))
   })
 })

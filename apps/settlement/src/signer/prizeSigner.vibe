@@ -1,4 +1,4 @@
-// spec/settlement/prizeSigner.md, "Story: Sign a ready prize award list once"; spec/settlement/prizeSigner.md, "Only the live split signer signs, and never with the identity authority's key"; spec/settlement/prizeSigner.md, "A frozen factory leaves every list ready"; spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it"; spec/settlement/prizeSigner.md, "Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance"; spec/settlement/prizeSigner.md, "A round or batch is signed at most once"
+// spec/settlement/prizeSigner.md, "Story: Sign a ready prize award list once"; spec/settlement/prizeSigner.md, "Only the live split signer signs, and never with the identity authority's key"; spec/settlement/prizeSigner.md, "A frozen factory leaves every list ready"; spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it"; spec/settlement/prizeSigner.md, "Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance"; spec/settlement/prizeSigner.md, "A round or batch is signed at most once"; spec/settlement/prizeSigner.md, "A list signed by a rotated-out split signer is signed again before it reaches the chain"; spec/settlement/prizeSigner.md, "A refused list its writer corrects is decided again"
 import type { D1Database, DurableObjectState } from "@repo/platform/bindings"
 import { EvmRpc, evmRpc } from "@repo/platform/chain/evm"
 import { isoNow } from "@repo/platform/clock"
@@ -130,7 +130,7 @@ effect function consumedOf(vault: EvmAddress, sources: ReadonlyArray<Bytes32>, b
 }
 
 effect function signOnce(config: SignerConfig, row: ListRow, digest: `0x${string}`) {
-  const key = `prize-signed:${config.network}:${row.vault}:${row.kind}:${row.sequence}`
+  const key = `prize-signed:${config.network}:${row.vault}:${row.kind}:${row.sequence}:${config.signer}`
   return try journaled((entries) => effect {
     const stored = try entries.get(key)
     if (stored !== undefined) {
@@ -151,7 +151,7 @@ effect function signRow(config: SignerConfig, row: ListRow, digest: `0x${string}
     return false
   }
   const at = try isoNow()
-  try (try D1).run(sql`UPDATE prize_award_lists SET status = 'signed', attestation = ${attestation}, signed_at = ${at} WHERE id = ${row.id} AND status = 'ready'`)
+  try (try D1).run(sql`UPDATE prize_award_lists SET status = 'signed', attestation = ${attestation}, signer = ${config.signer}, signed_at = ${at} WHERE id = ${row.id} AND status = 'ready'`)
   try Effect.logInfo("prize_list_signed", { id: row.id, network: config.network, vault: row.vault, kind: row.kind, sequence: row.sequence })
   return true
 }
@@ -164,7 +164,22 @@ effect function decided(config: SignerConfig, row: ListRow, view: PrizeVaultView
   return prizeDecision(list, view, checked.awards, checked.excluded, consumed)
 }
 
-effect function vaultRun(config: SignerConfig, pin: PinnedDeployment, listed: ReadonlyArray<ListRow>, reviews: ReadonlyArray<ReviewedPrizeFactory>) {
+function onChain(row: ListRow, view: PrizeVaultView) {
+  return row.kind === "split" ? (view.split?.round ?? 0) >= row.sequence : (view.picksBatches ?? 0) >= row.sequence
+}
+
+effect function reopened(rows: ReadonlyArray<ListRow>, view: PrizeVaultView) {
+  const ready: ListRow[] = []
+  for (const row of rows) {
+    if (onChain(row, view)) continue
+    try (try D1).run(sql`UPDATE prize_award_lists SET status = 'ready', attestation = NULL, signer = NULL, signed_at = NULL WHERE id = ${row.id} AND status = 'signed'`)
+    try Effect.logInfo("prize_list_reopened", { id: row.id, vault: row.vault, kind: row.kind, sequence: row.sequence })
+    ready.push(row)
+  }
+  return ready
+}
+
+effect function vaultRun(config: SignerConfig, pin: PinnedDeployment, ready: ReadonlyArray<ListRow>, stale: ReadonlyArray<ListRow>, reviews: ReadonlyArray<ReviewedPrizeFactory>) {
   const vault = evmAddress(pin.vault)
   if (vault === undefined) throw new PrizeSignerRefused({ reason: "prize_pin_invalid" })
   provide evmRpc({ urls: Redacted.make([Redacted.value(config.rpcUrl)]), chainId: config.chainId }) {
@@ -172,10 +187,12 @@ effect function vaultRun(config: SignerConfig, pin: PinnedDeployment, listed: Re
     if ((try rpc.chainId()) !== config.chainId) throw new PrizeSignerRefused({ reason: "wrong_chain" })
     const finalized = try rpc.head("finalized")
     const facts = try verifyPrizeDeployment({ network: pin.network, factory: pin.factory, vault, owner: pin.owner, asset: pin.asset, prizeId: pin.prizeId }, finalized.number, reviews)
-    if (config.signer === facts.identityAuthority) throw new PrizeSignerRefused({ reason: "signer_is_identity_authority" })
-    if (facts.frozen) return { signed: 0, refused: 0, waiting: listed.length }
+    const reviewed = reviews.find((review) => review.network === pin.network && review.factory === pin.factory?.toLowerCase())
+    if (config.signer === facts.identityAuthority || config.signer === reviewed?.identityAuthority) throw new PrizeSignerRefused({ reason: "signer_is_identity_authority" })
+    if (facts.frozen) return { signed: 0, refused: 0, waiting: ready.length }
     const latest = try rpc.head("latest")
     const view = try vaultView(config, vault, facts, finalized.number, finalized.timestamp, Math.max(latest.timestamp, finalized.timestamp))
+    const listed = config.signer === facts.splitSigner ? [...try reopened(stale, view), ...ready] : ready
     let signed = 0
     let refused = 0
     let waiting = 0
@@ -208,8 +225,9 @@ export effect function signReadyLists(env: PrizeSignerEnv, reviews: ReadonlyArra
     const pin = config.pins.find((candidate) => candidate.vault.toLowerCase() === vault)
     if (pin === undefined) continue
     const listed = try rows(ListRow, sql`SELECT id, vault, kind, sequence, entries, excluded_actor_ids, total, count FROM prize_award_lists WHERE network = ${config.network} AND vault = ${vault} AND status = 'ready' ORDER BY kind, sequence LIMIT ${rowsPerVault}`)
-    if (listed.length === 0) continue
-    const outcome = vaultRun(config, pin, listed, reviews) catch effect (error) => {
+    const stale = try rows(ListRow, sql`SELECT id, vault, kind, sequence, entries, excluded_actor_ids, total, count FROM prize_award_lists WHERE network = ${config.network} AND vault = ${vault} AND status = 'signed' AND signer <> ${config.signer} ORDER BY sequence DESC LIMIT 1`)
+    if (listed.length === 0 && stale.length === 0) continue
+    const outcome = vaultRun(config, pin, listed, stale, reviews) catch effect (error) => {
       const kind = error instanceof PrizeSignerRefused ? error.reason : error._tag
       try Effect.logError("prize_signer_vault_failed", { vault, kind })
       failures.push(`${vault}: ${kind}`)

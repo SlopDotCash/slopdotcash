@@ -34,7 +34,7 @@ export class PrizeSplitSignerJournal extends DurableObject<PrizeSignerWorkerEnv>
 
 export const prizeSignerEntry = {
   scheduled: async (_controller: ScheduledController, env: PrizeSignerWorkerEnv): Promise<void> => {
-    if (!pinned(env.PAYMENT_DEPLOYMENTS) && !env.PAYMENT_DEPLOYMENTS?.startsWith("pins:")) return;
+    if (!pinned(env.PAYMENT_DEPLOYMENTS)) return;
     const journal = env.JOURNAL.get(env.JOURNAL.idFromName(JOURNAL_NAME));
     await journal.scheduledRun();
   },

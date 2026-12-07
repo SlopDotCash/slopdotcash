@@ -29667,7 +29667,7 @@
     },
     {
       "path": "spec/settlement/keeperScan.md",
-      "sha256": "6fddaba6da21e1dd5418e1ddbc09d104dc54683e83f119fec5e1b01294e46dec",
+      "sha256": "5dc9297328a8d97dd7c53cee56b5db10fa58f8f26dccf2f6b2e03f41dbd6a2af",
       "module": "settlement__keeperScan",
       "stories": [
         {
@@ -29746,6 +29746,14 @@
             "prizeChunksPerRun",
             "proposesRound",
             "commitsChunk"
+          ]
+        },
+        {
+          "heading": "Story: Carry a prize vault from its signed split to payment / Only an expected wait in the split step is waiting; any other fault fails the run",
+          "line": 162,
+          "definitions": [
+            "SplitFault",
+            "splitFaultFails"
           ]
         }
       ],
@@ -32730,18 +32738,18 @@
     },
     {
       "path": "spec/settlement/prizeSigner.md",
-      "sha256": "cf56720fffa94870bef1075209af37439a17a4586a6c7f1d34f1dc6b4b8d61d3",
+      "sha256": "e7ea0e1b3dd4ed8ac7a692c56b67e20691d1e536e7f8d731f792a79f0a30084e",
       "module": "settlement__prizeSigner",
       "stories": [
         {
           "heading": "Story: Sign a ready prize award list once",
-          "line": 16
+          "line": 17
         }
       ],
       "rules": [
         {
           "heading": "Story: Sign a ready prize award list once / Only the live split signer signs, and never with the identity authority's key",
-          "line": 22,
+          "line": 23,
           "definitions": [
             "SignerCheck",
             "signerCheck"
@@ -32749,14 +32757,14 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A frozen factory leaves every list ready",
-          "line": 38,
+          "line": 40,
           "definitions": [
             "mayDecide"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / A list is signed only after the window ends, for the next round or batch, while the contract can still take it",
-          "line": 47,
+          "line": 49,
           "definitions": [
             "Timing",
             "splitReview",
@@ -32768,7 +32776,7 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance",
-          "line": 84,
+          "line": 86,
           "definitions": [
             "EntryCheck",
             "entryCheck"
@@ -32776,17 +32784,38 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A round or batch is signed at most once",
-          "line": 103,
+          "line": 105,
           "definitions": [
             "Journaled",
             "signAgain"
           ]
         },
         {
+          "heading": "Story: Sign a ready prize award list once / A list signed by a rotated-out split signer is signed again before it reaches the chain",
+          "line": 118,
+          "definitions": [
+            "reopens"
+          ]
+        },
+        {
+          "heading": "Story: Sign a ready prize award list once / A refused list its writer corrects is decided again",
+          "line": 133,
+          "definitions": [
+            "rewritable"
+          ]
+        },
+        {
           "heading": "Story: Sign a ready prize award list once / Anyone reads the latest signed list of a prize vault",
-          "line": 115,
+          "line": 144,
           "definitions": [
             "answered"
+          ]
+        },
+        {
+          "heading": "Story: Sign a ready prize award list once / A prize vault is never a project's monthly vault",
+          "line": 155,
+          "definitions": [
+            "escrowReader"
           ]
         }
       ],

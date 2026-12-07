@@ -116,7 +116,7 @@ function manifestOf(pin: { readonly vault: string; readonly asset: string; reado
     authority: { state: "verified" },
     terms: { receiptPolicy: { state: "active" } },
     reward: { kind: "monthly-pool", monthlyCapMinor: "50000000", rewardStartAt: "2026-10-01T00:00:00.000Z" },
-    escrow: { chain: "base", effectiveCycle: "2026-11", feeMode: "deduct-from-gross", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, deployments: [{ network, vault: pin.vault, asset: pin.asset, owner: pin.owner, identityAuthority: pin.identityAuthority, feeRecipient: pin.feeRecipient }] },
+    escrow: { chain: "base", effectiveCycle: "2026-11", feeMode: "deduct-from-gross", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, deployments: [{ network, vault: "0x00000000000000000000000000000000000f12e0", asset: pin.asset, kind: "prize", prizeId: `0x${"9".repeat(64)}` }, { network, vault: pin.vault, asset: pin.asset, owner: pin.owner, identityAuthority: pin.identityAuthority, feeRecipient: pin.feeRecipient }] },
   })
 }
 

@@ -124,11 +124,11 @@ effect function splitPot(seed: bigint) {
   return { vault, prizeId, windowEnd } satisfies Pot
 }
 
-effect function publishSplit(pot: Pot, entries: ReadonlyArray<PrizeAward>, sequence: number) {
+effect function publishSplit(pot: Pot, entries: ReadonlyArray<PrizeAward>, sequence: number, key?: `0x${string}`) {
   const { prizes, published } = try Bench
   const plan = prizeListPlan(prizes.chainId, pot.vault, "split", sequence, entries)
   if (plan === undefined) return try die(new Error("the award list has no split plan"))
-  const attestation = prizeAttestation(plan.digest, prizes.splitSigner.privateKey)
+  const attestation = prizeAttestation(plan.digest, key ?? prizes.splitSigner.privateKey)
   if (attestation === undefined) return try die(new Error("the split signer did not sign"))
   const chunks = plan.chunks.map((chunk) => chunk.map((award) => ({ actorId: award.actorId.toString(), gross: award.gross.toString(), sourceDigest: award.sourceDigest, reason: "merged work" })))
   const body = { kind: "split", sequence, chunks, total: plan.total.toString(), count: plan.count, attestation }
@@ -344,7 +344,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     }))
   })
 
-  it.effect('A split step refusal never stops payments, and only sends count toward the per-run bound (spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor\'s payable binding")', () => effect {
+  it.effect('A split step refusal never stops payments, is reported as a failure, and only sends count toward the per-run bound (spec/settlement/keeperScan.md, "Only an expected wait in the split step is waiting; any other fault fails the run"; spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor\'s payable binding")', () => effect {
     const { prizes } = try Bench
     const pot = try splitPot(0x9601n)
     const entries: PrizeAward[] = []
@@ -360,10 +360,12 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
       split: stateOf(run, "prize-split"),
       last: stateOf(run, `award:${last}`),
       first: stateOf(run, `award:${first}`),
+      failed: hasFailures(run.results),
     }, {
-      split: { state: "waiting", error: "The proposed prize split has no matching signed list" },
+      split: { state: "unavailable", error: "The proposed prize split has no matching signed list" },
       last: { state: "submitted", error: undefined },
       first: { state: "awaiting-wallet", error: undefined },
+      failed: true,
     }))
   })
 
@@ -412,5 +414,36 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
       failed: false,
       refused: true,
     }))
+  })
+  it.effect('A split attested by a key that is not the live split signer fails the run instead of waiting, and a missing signed list waits (spec/settlement/keeperScan.md, "Only an expected wait in the split step is waiting; any other fault fails the run")', () => effect {
+    const { operator } = try Bench
+    const pot = try splitPot(0x9901n)
+    const missing = try keeperRun(pot, { journal: "wrong-signer" })
+    try publishSplit(pot, entriesFrom(0x5901n), 1, operator.privateKey as `0x${string}`)
+    const nonce = try operatorNonce()
+    const run = try keeperRun(pot, { journal: "wrong-signer" })
+    const later = try operatorNonce()
+    try Effect.try(() => assert.deepStrictEqual({
+      missing: { split: stateOf(missing, "prize-split"), failed: hasFailures(missing.results) },
+      wrong: { split: stateOf(run, "prize-split"), failed: hasFailures(run.results) },
+      sent: later !== nonce,
+    }, {
+      missing: { split: { state: "split_waiting", error: undefined }, failed: false },
+      wrong: { split: { state: "unavailable", error: "Published prize attestation is not the split signer's" }, failed: true },
+      sent: false,
+    }))
+  })
+
+  it.effect('A binding not yet in a finalized block is not paid to (spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor\'s payable binding"; spec/settlement/keeperScan.md, "Story: Carry a prize vault from its signed split to payment")', () => effect {
+    const { prizes } = try Bench
+    const pot = try splitPot(0x9a01n)
+    const entries = [{ actorId: 901n, gross: 1_000_000n, sourceDigest: word(0x9a11n) }]
+    try committedByHand(pot, entries, 1)
+    try bind(pot.vault, 901n, prizes.roles.recipient)
+    const id = try Effect.try(() => awardId(prizes.chainId, pot.vault, word(0x9a11n)))
+    const nonce = try operatorNonce()
+    const run = try keeperRun(pot, { journal: "unfinalized" })
+    const later = try operatorNonce()
+    try Effect.try(() => assert.deepStrictEqual({ award: stateOf(run, `award:${id}`), sent: later !== nonce }, { award: { state: "awaiting-wallet", error: undefined }, sent: false }))
   })
 })

@@ -12,6 +12,7 @@ CREATE TABLE prize_award_lists (
  status TEXT NOT NULL CHECK(status IN ('ready', 'signed', 'refused')),
  refusal TEXT,
  attestation TEXT,
+ signer TEXT,
  signed_at TEXT,
  created_at TEXT NOT NULL,
  UNIQUE (network, vault, kind, sequence)

@@ -284,11 +284,13 @@ Do these steps in order, once for Base and once for Robinhood Chain.
 1. Create a Safe on the network to act as the registrar. Record its address,
    every owner address and its threshold in this section before deploying.
    The registrar must be a contract; the factory refuses a plain account.
-2. Generate the identity-authority key and the split-signer key. They must be
-   two different keys, and the identity authority must differ from the escrow
-   identity authority `0x31b87d13f9091bc3b8a5cb6f45c8b3cb99ed6d70`; the
-   release refuses a prize vault whose identity authority is also an escrow
-   identity authority on the same network. Never print a private key. Pipe
+2. Generate the identity-authority key and the split-signer key. Three keys
+   must never be the same: the escrow identity authority
+   `0x31b87d13f9091bc3b8a5cb6f45c8b3cb99ed6d70`, the prize identity authority
+   and the split signer. The release refuses a prize vault whose identity
+   authority or split signer is also an escrow identity authority on the same
+   network, or whose split signer is also its prize identity authority, and
+   the split signer refuses to run with the prize identity authority's key. Never print a private key. Pipe
    each new key straight into `wrangler secret put` by hidden input and print
    only its address, for example
    `cast wallet new --json | jq -r '.[0].private_key' | npx wrangler secret put SIGNER_PRIVATE_KEY --name slop-prizes-base-mainnet-attester`
@@ -310,7 +312,10 @@ Do these steps in order, once for Base and once for Robinhood Chain.
    Sourcify.
 5. Open a pull request that adds the factory to `REVIEWED_PRIZE_FACTORIES` in
    `packages/platform/src/chain/reviewed.ts`, with `vaultImmutableRegions`
-   taken from the forge artifact of `PrizeVault`. Until that entry exists
+   taken from the forge artifact of `PrizeVault`. The same pull request must
+   add a test that compares the entry's `vaultImmutableRegions` with the
+   `deployedBytecode.immutableReferences` of the forge artifact built at the
+   entry's `sourceCommit`, so a wrong offset cannot hide a changed vault. Until that entry exists
    the release plans no prize pin: the prize attesters and split signers
    run with no pins and no schedule, and their secrets stay optional.
 
