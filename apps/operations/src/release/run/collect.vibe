@@ -1,4 +1,4 @@
-// spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"; spec/frontend/registry.md, "A failed live registry read installs the last published registry labelled stale with its sync time, and both failing shows the error"
+// spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/frontend/registry.md, "A failed live registry read installs the last published registry labelled stale with its sync time, and both failing shows the error"
 import { ProjectList, RevisionList } from "@repo/backend/client"
 import { boundedBytes } from "@repo/platform/browser"
 import { randomId, sha256Hex } from "@repo/platform/crypto"
@@ -21,9 +21,21 @@ const origins: Readonly<Record<EnvironmentName, string>> = { production: "https:
 type Manifest = Readonly<Record<string, unknown>>
 type Revision = (typeof RevisionList.Type)["revisions"][number]
 
+const DeploymentFields = Schema.Record(Schema.String, Schema.Unknown)
+
+schema PrizeEntry {
+  readonly id: string
+  readonly deployment?: DeploymentFields
+}
+
+schema PrizeList {
+  readonly pots: ReadonlyArray<PrizeEntry>
+}
+
 export interface Snapshot {
   readonly projects: ReadonlyArray<Manifest>
   readonly revisions: ReadonlyArray<Revision>
+  readonly prizes: ReadonlyArray<{ readonly id: string; readonly deployment: Manifest }>
   readonly withheld: ReadonlyArray<string>
 }
 
@@ -39,7 +51,7 @@ export effect function originFor(environment: EnvironmentName) {
   return parsed.origin
 }
 
-effect function fetched<S extends Schema.ConstraintDecoder<unknown>>(origin: string, path: string, key: string | undefined, schema: S) {
+effect function fetched<S extends Schema.ConstraintDecoder<unknown>>(origin: string, path: string, key: string | undefined, schema: S, excess: "error" | "ignore" = "error") {
   const url = new URL(path, origin)
   if (key !== undefined) url.searchParams.set("snapshot", key)
   const exchange = provideService(effect {
@@ -56,7 +68,7 @@ effect function fetched<S extends Schema.ConstraintDecoder<unknown>>(origin: str
   }, FetchHttpClient.RequestInit, { redirect: "error", cache: "no-store" })
   const bytes = try Effect.timeoutOrElse(exchange, { duration: timeoutMs, orElse: () => Effect.fail(new RegistryRefused({ message: `${path} timed out` })) })
   const value = try Effect.try({ try: () => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown, catch: () => new RegistryRefused({ message: `${path} is not JSON` }) })
-  return Schema.decodeUnknownEffect(schema)(value, { onExcessProperty: "error" }) catch effect () => {
+  return Schema.decodeUnknownEffect(schema)(value, { onExcessProperty: excess }) catch effect () => {
     throw new RegistryRefused({ message: "Project registry response has an unexpected shape" })
   }
 }
@@ -90,6 +102,8 @@ effect function boundRevisions(revisions: ReadonlyArray<Revision>, projects: Rea
 effect function pair(origin: string, key: string | undefined) {
   const registry = try fetched(origin, "/api/v1/projects", key, ProjectList)
   const history = try fetched(origin, "/api/v1/project-revisions", key, RevisionList)
+  const listed = try fetched(origin, "/api/v1/prizes?all=1", undefined, PrizeList, "ignore")
+  const prizes = listed.pots.flatMap((pot) => pot.deployment === undefined ? [] : [{ id: pot.id, deployment: pot.deployment }])
   const withheld: string[] = []
   for (const restriction of registry.restrictions) {
     const project = registry.projects.find((entry) => entry.id === restriction.projectId)
@@ -97,7 +111,7 @@ effect function pair(origin: string, key: string | undefined) {
     if (project.status !== "paused" || project.listingTier !== "retired") withheld.push(String(project.id))
   }
   const projects = registry.projects.map((project) => withheld.includes(String(project.id)) ? restricted(project) : project)
-  return { projects, revisions: history.revisions, withheld } satisfies Snapshot
+  return { projects, revisions: history.revisions, prizes, withheld } satisfies Snapshot
 }
 
 export effect function consistentRegistry(origin: string) {
@@ -115,7 +129,7 @@ export effect function consistentRegistry(origin: string) {
 export function canonicalSnapshot(snapshot: Snapshot, syncedAt: string) {
   const projects = [...snapshot.projects].sort((left, right) => String(left.id).localeCompare(String(right.id)))
   const inactive = projects.find((project) => project.status === "active" && project.contribution === undefined)
-  return inactive === undefined ? canonicalJson({ schemaVersion: 1, syncedAt, projects, revisions: snapshot.revisions }) : undefined
+  return inactive === undefined ? canonicalJson({ schemaVersion: 1, syncedAt, projects, revisions: snapshot.revisions, prizes: [...snapshot.prizes].sort((left, right) => left.id.localeCompare(right.id)) }) : undefined
 }
 
 export effect function githubDigest(bundle: string) {

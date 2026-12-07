@@ -1,4 +1,4 @@
-// spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault"; spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "Story: List funded prize pots"
+// spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault"; spec/settlement/prizePots.md, "Story: Register the vault of a prize pot"; spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "Story: List funded prize pots"
 import { route } from "@repo/platform/route"
 
 export schema PrizeAward {
@@ -77,6 +77,8 @@ export schema PrizeChainView {
   readonly split?: PrizeSplitView
 }
 
+export const PrizeDeploymentFields = Schema.Record(Schema.String, Schema.Unknown)
+
 export schema PrizePot {
   readonly id: string
   readonly title: string
@@ -96,6 +98,7 @@ export schema PrizePot {
   readonly owner?: string
   readonly createCall?: PrizeCreateCall
   readonly chain?: PrizeChainView
+  readonly deployment?: PrizeDeploymentFields
 }
 
 export schema PrizePotList {
@@ -137,4 +140,26 @@ export const prizePot = route({
   cache: "private",
 })
 
-export const prizeApi = [prizeAttestation, createPrizePot, prizePots, prizePot]
+export schema PrizeRegistrationBody {
+  readonly transactionHash?: string
+}
+
+export schema PrizeRegistrationSent {
+  readonly status: "sent"
+}
+
+export const PrizeRegistration = Schema.Union([PrizePot, PrizeRegistrationSent])
+
+export const registerPrizeVault = route({
+  method: "POST",
+  path: "/api/v1/prizes/:id/vault",
+  access: "sessionWrite",
+  limitKib: 1,
+  request: PrizeRegistrationBody,
+  answer: PrizeRegistration,
+  rejected: "invalid_prize_vault",
+  cache: "no-store",
+  invalid: { status: 422, code: "transaction_hash", message: "Send the creation transaction hash." },
+})
+
+export const prizeApi = [prizeAttestation, createPrizePot, prizePots, prizePot, registerPrizeVault]

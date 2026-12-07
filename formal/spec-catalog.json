@@ -32742,7 +32742,7 @@
     },
     {
       "path": "spec/settlement/prizePots.md",
-      "sha256": "f61d6742ba882b7be436f983a3774724a847b2a25dc14a5f51373d329c0a3e37",
+      "sha256": "c65129d4816a339664f08344426ddaea9ec588e1dbb3347f5c7af4fd3a63012a",
       "module": "settlement__prizePots",
       "stories": [
         {
@@ -32751,15 +32751,15 @@
         },
         {
           "heading": "Story: Register the vault of a prize pot",
-          "line": 57
+          "line": 59
         },
         {
           "heading": "Story: List funded prize pots",
-          "line": 85
+          "line": 127
         },
         {
           "heading": "Story: Sponsor picks name their source",
-          "line": 103
+          "line": 145
         }
       ],
       "rules": [
@@ -32783,12 +32783,12 @@
         },
         {
           "heading": "Story: Create a prize pot / A pot's identifier is derived from its record",
-          "line": 51,
+          "line": 53,
           "definitions": []
         },
         {
           "heading": "Story: Register the vault of a prize pot / A record moves from draft to sent to registered, and only while prizes are open",
-          "line": 62,
+          "line": 64,
           "definitions": [
             "PotStatus",
             "nextStatus",
@@ -32796,15 +32796,30 @@
           ]
         },
         {
+          "heading": "Story: Register the vault of a prize pot / Registration reads the creation at a finalized block and clears a mismatch back to draft",
+          "line": 87,
+          "definitions": [
+            "Registration",
+            "afterRegistration"
+          ]
+        },
+        {
+          "heading": "Story: Register the vault of a prize pot / Registered deployments reach the attesters, binding consent and the keeper",
+          "line": 113,
+          "definitions": [
+            "servedPrize"
+          ]
+        },
+        {
           "heading": "Story: List funded prize pots / A pot is funded when it holds its stated amount",
-          "line": 90,
+          "line": 132,
           "definitions": [
             "funded"
           ]
         },
         {
           "heading": "Story: Sponsor picks name their source / A pick's source digest binds the vault, the batch and the winner",
-          "line": 108,
+          "line": 150,
           "definitions": [
             "pickBatchOk"
           ]

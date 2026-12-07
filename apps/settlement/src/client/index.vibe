@@ -19,6 +19,6 @@ export * from "./public.vibe"
 export * from "./vault.vibe"
 export { ReleaseAnswer, ReleaseReady, ReleaseStatus, monthlyReserveRelease } from "./reserveRelease.vibe"
 export { projectVaultRead, projectVaultSetup, projectVaultSolanaFunding } from "./vaultSetup.vibe"
-export { PrizeChainView, PrizeDraftBody, PrizePot, PrizePotList, createPrizePot, prizePot, prizePots } from "../prizes/client.vibe"
+export { PrizeChainView, PrizeDraftBody, PrizePot, PrizePotList, PrizeRegistration, PrizeRegistrationBody, createPrizePot, prizePot, prizePots, registerPrizeVault } from "../prizes/client.vibe"
 
 export const api: ReadonlyArray<AnyRoute> = [...referralApi, ...ownerApi, ...monthlyCommitmentApi, ...operatorApi, ...publicApi, ...vaultApi, ...monthlyApi, ...vaultSetupApi, ...reserveReleaseApi, ...prizeApi]

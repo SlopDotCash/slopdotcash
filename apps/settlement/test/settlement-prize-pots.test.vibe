@@ -40,6 +40,7 @@ const reviewed: ReviewedPrizeFactory = {
 service World {
   readonly factories: { list: ReadonlyArray<ReviewedPrizeFactory> }
   readonly chain: Map<string, PrizeChainView | "fail">
+  readonly reads: { count: number }
   readonly clock: ReturnType<typeof settableClock>
   readonly layer: Layer.Layer<D1 | Experimental.Crypto.Crypto | GitHub | PrizeFactories | PrizeChain>
 }
@@ -67,7 +68,7 @@ function manifestOf(id: string, status: string) {
     status,
     listingTier: "community",
     authority: { repositoryId: 101, repositoryNodeId: "R_101" },
-    repositories: id === "acme" ? [{ id: "acme/widget" }, { id: "acme/gadget", githubId: "102" }] : [{ id: `${id}/thing` }],
+    repositories: id === "acme" ? [{ id: "acme/widget" }, { id: "acme/gadget", githubId: "102" }] : [{ id: `${id}/thing`, aliases: [`${id}/old-thing`] }],
   })
 }
 
@@ -89,7 +90,8 @@ effect function pause(id: string) {
 }
 
 effect function register(id: string, vault: string) {
-  try (try D1).run(sql`UPDATE prize_pots SET status = 'registered', vault = ${vault}, owner = ${"0x00000000000000000000000000000000000000aa"}, registered_at = '2026-12-07T00:00:00.000Z' WHERE id = ${id}`)
+  const deployment = JSON.stringify({ network: "base-mainnet", vault, kind: "prize", projectId: id })
+  try (try D1).run(sql`UPDATE prize_pots SET status = 'registered', vault = ${vault}, owner = ${"0x00000000000000000000000000000000000000aa"}, deployment = ${deployment}, registered_at = '2026-12-07T00:00:00.000Z' WHERE id = ${id}`)
 }
 
 function view(totalDeposited: string): PrizeChainView {
@@ -113,6 +115,7 @@ const Started = Layer.effect(World, effect {
   const db = try promise(() => database(mf, "SLOP_DB"))
   const factories = { list: [reviewed] as ReadonlyArray<ReviewedPrizeFactory> }
   const chain = new Map<string, PrizeChainView | "fail">()
+  const reads = { count: 0 }
   const github = Layer.succeed(GitHub, {
     json: (path) => effect {
       const login = path.replace("/users/", "").toLowerCase()
@@ -131,13 +134,14 @@ const Started = Layer.effect(World, effect {
     Layer.succeed(PrizeFactories, { get factories() { return factories.list } }),
     Layer.succeed(PrizeChain, {
       read: (target) => effect {
+        reads.count += 1
         const found = chain.get(target.vault)
         if (found === undefined || found === "fail") throw new PrizeChainUnavailable({ vault: target.vault })
         return found
       },
     }),
   )
-  return { factories, chain, clock: settableClock(now * 1000), layer: Layer.mergeAll(services, d1(db), webCrypto) }
+  return { factories, chain, reads, clock: settableClock(now * 1000), layer: Layer.mergeAll(services, d1(db), webCrypto) }
 })
 
 layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
@@ -195,6 +199,16 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     }
   })
 
+  it.effect('the same repo named twice through an alias is refused (spec/settlement/prizePots.md, "A pot\'s repositories are all listed projects when it is created")', () => effect {
+    const world = try World
+    provide world.clock.layer, world.layer {
+      try seedProject("dual", "active", ["dual/thing", "dual/old-thing"])
+      const twice = try refusalOf(SPONSOR, draft({ requestKey: "request-key-0250", repositories: ["dual/thing", "dual/old-thing"] }))
+      const count = try (try D1).all(sql`SELECT count(*) AS n FROM prize_pots WHERE request_key = 'request-key-0250'`)
+      try same({ twice: twice.split(" ").slice(0, 2).join(" "), count }, { twice: "422 repositories", count: [{ n: 0 }] })
+    }
+  })
+
   it.effect('create is idempotent per request key (spec/settlement/prizePots.md, "Story: Create a prize pot")', () => effect {
     const world = try World
     provide world.clock.layer, world.layer {
@@ -232,17 +246,27 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       world.chain.set("0x00000000000000000000000000000000000000b2", view("100"))
       world.chain.set("0x00000000000000000000000000000000000000b3", "fail")
       const listed = try prizePotList(false)
+      const readsBefore = world.reads.count
       const all = try prizePotList(true)
+      const allReads = world.reads.count - readsBefore
       try same({
         listed: listed.pots.map((pot) => pot.id),
         all: all.pots.map((pot) => pot.id),
         createCall: listed.pots.map((pot) => pot.createCall),
         funded: listed.pots[0]?.chain?.funded,
+        listedDeployment: listed.pots.map((pot) => pot.deployment),
+        allReads,
+        allChain: all.pots.map((pot) => pot.chain),
+        allDeployments: all.pots.map((pot) => pot.deployment?.vault),
       }, {
         listed: [funded.id],
         all: [failing.id, funded.id, unfunded.id],
         createCall: [undefined],
         funded: true,
+        listedDeployment: [undefined],
+        allReads: 0,
+        allChain: [undefined, undefined, undefined],
+        allDeployments: ["0x00000000000000000000000000000000000000b3", "0x00000000000000000000000000000000000000b1", "0x00000000000000000000000000000000000000b2"],
       })
     }
   })
