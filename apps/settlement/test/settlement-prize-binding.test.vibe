@@ -14,6 +14,7 @@ import { stringToHex } from "viem"
 import { type Bytes32, type EvmAddress, awardId, bindingCall, decodeBinding, evmAddress } from "../src/chain/evm/abi.ts"
 import { bindingTypedData } from "../src/chain/evm/typedData.ts"
 import { createJournal } from "../src/journal/journal.vibe"
+import { attesterPlan } from "../src/programs/deployments.vibe"
 import { evmScopeRun } from "../src/signer/attester.vibe"
 import { paymentWalletMessage } from "../src/signer/binding.vibe"
 import { AttesterConfig, attesterConfig } from "../src/signer/evm.vibe"
@@ -178,6 +179,28 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
       prizeFailures: prize.failures,
       escrowRanMonthly: escrow.failures.some((failure) => failure.includes("monthly")),
     }, { pins: [vault], prizeFailures: [], escrowRanMonthly: true }))
+  })
+
+  it.effect('A registry prize deployment becomes a prize pin for its network only, never sharing the escrow identity authority (spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled")', () => effect {
+    const { prizePin, escrowPin, review } = try Bench
+    const escrowRecord = Object.fromEntries(Object.entries({ ...escrowPin, identityAuthority: "0x00000000000000000000000000000000000e5ca1" }).filter(([, value]) => value !== undefined))
+    const sharing = Object.fromEntries(Object.entries(escrowPin).filter(([, value]) => value !== undefined))
+    const snapshot = (escrow: Readonly<Record<string, unknown>>) => ({ projects: [{ id: project, escrow: { deployments: [escrow] } }], prizes: [{ id: "unpinned" }, { id: "pinned", deployment: prizePin }] })
+    const planned = try attesterPlan(snapshot(escrowRecord), false, [review])
+    const unpinned = try attesterPlan({ projects: [] }, false, [review])
+    const refusal = (value: unknown, reviews: ReadonlyArray<ReviewedPrizeFactory>) => attesterPlan(value, false, reviews).pipe(Effect.match({ onFailure: (error) => error.message, onSuccess: () => "planned" }))
+    const prizesOf = (plan: ReadonlyArray<unknown>) => Object.fromEntries(plan.map((entry) => {
+      const fields = entry as { readonly network: string; readonly prize: ReadonlyArray<{ readonly prizeId?: string }> }
+      return [fields.network, fields.prize.map((pin) => pin.prizeId)]
+    }))
+    const shared = try refusal(snapshot(sharing), [review])
+    const unreviewed = try refusal(snapshot(escrowRecord), [])
+    try Effect.try(() => assert.deepStrictEqual({ planned: prizesOf(planned), unpinned: prizesOf(unpinned), shared, unreviewed }, {
+      planned: { "base-mainnet": [prizePin.prizeId], ethereum: [], "robinhood-mainnet": [], "solana-mainnet": [] },
+      unpinned: { "base-mainnet": [], ethereum: [], "robinhood-mainnet": [], "solana-mainnet": [] },
+      shared: `prize ${String(prizePin.prizeId)} base-mainnet: its identity authority is also an escrow identity authority; the two must be different keys`,
+      unreviewed: `prize ${String(prizePin.prizeId)} base-mainnet: deployment names no reviewed prize factory`,
+    }))
   })
 
   it.effect('A frozen prize factory: no binding is sent and the run ends ok (spec/contracts/evmPrize.md, "The registrar freezes bindings, splits, picks and payments in every vault at once, and lifts the freeze only with no rotation pending")', () => effect {

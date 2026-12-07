@@ -393,9 +393,9 @@ export function publisher(options: PublisherOptions) {
           if (!attester.release) continue
           const overrides = { vars: attester.vars, withoutBindings: [], crons: attester.crons } satisfies Overrides
           tags.push((try publishWorker(attester.reviewed, publication, { ...plainRelease, overrides })).tag)
-          if (attester.enabled) bound.push({ network: attester.network, service: attester.reviewed.file.name })
+          if (attester.enabled && attester.role === "escrow") bound.push({ network: attester.network, service: attester.reviewed.file.name })
         }
-        const networks = ready.attesters.filter((attester) => attester.enabled).map((attester) => attester.network).sort()
+        const networks = ready.attesters.filter((attester) => attester.enabled && attester.role === "escrow").map((attester) => attester.network).sort()
         try Ref.update(published, (current) => ({ ...current, attesters: { networks, bound } }))
         if (tags.length === 0) return target.sourceSha
         return tags.every((tag) => tag === tags[0]) ? tags[0] ?? "" : `mixed:${tags.join(",")}`
