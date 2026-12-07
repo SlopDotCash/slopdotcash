@@ -94,7 +94,6 @@ function vaultGrossFor(gross: bigint, termsJson: unknown): bigint {
 async function programFunds() {
   const view = funds.view;
   if (view === undefined || !funds.finalized || clockMs - funds.observedAt > snapshotMaxAgeMs) return { funds: undefined, guards: [] };
-  // Every run shares one database; a reset starts a new project state, so only this generation's cases hold its funds.
   const current = new Set(cases.values());
   const held = await db.prepare("SELECT r.case_id, r.gross_minor, c.terms FROM security_award_reservations r JOIN security_cases c ON c.id = r.case_id WHERE r.project_id = ? AND NOT EXISTS (SELECT 1 FROM security_settlements s WHERE s.case_id = r.case_id)").bind(project).all();
   const outstanding = held.results.filter((row) => current.has(String(row.case_id))).reduce((total, row) => total + vaultGrossFor(BigInt(String(row.gross_minor)), row.terms), 0n);
@@ -335,7 +334,6 @@ async function send(event: Event, by: unknown): Promise<Outcome> {
     case "decide": {
       const decision = event.decision;
       if (!(decision.finding in findingText)) return "refused";
-      // The spec's duplicateOf names a report outside this machine's two cases, whatever state they are in.
       const original = decision.duplicateOf > 0 ? await ensureEarlier() : undefined;
       return act(event.id, by, "decide", {
         outcome: findingText[decision.finding as keyof typeof findingText], severity: severityText[decision.severity], loss: lossText[decision.loss], inScope: decision.inScope,
