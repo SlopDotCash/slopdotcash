@@ -347,14 +347,16 @@ function Payments({ board, githubId, shares, cycles }: { board: Board; githubId:
   return <ProfilePayments cycles={cycles ? shares : undefined} githubId={githubId} direct={direct} vault={vault} nameOf={(id) => projectName(board.boot, id)} nowMs={board.nowMs} tier={board.tier} />;
 }
 
-function Projects({ boot, standings, actor }: Pick<Board, "boot" | "standings"> & { actor: ProfileActor }) {
+export function Projects({ boot, standings, actor }: Pick<Board, "boot" | "standings"> & { actor: ProfileActor }) {
   const views = (standings?.views ?? []).filter((view) => view.leaders.some((leader) => leader.actor.id === actor.id));
   const first = views[0];
   if (first === undefined) return null;
-  const named = views.map((view) => {
+  const named = views.flatMap((view) => {
     const record = findHistoricalProject(boot, view.project.id);
-    return { id: view.project.id, name: projectName(boot, view.project.id) ?? view.project.id, slug: typeof record?.slug === "string" ? record.slug : view.project.id };
+    if (record === undefined || record.listingTier === "retired") return [];
+    return [{ id: view.project.id, name: typeof record.name === "string" ? record.name : (projectName(boot, view.project.id) ?? view.project.id), slug: typeof record.slug === "string" ? record.slug : view.project.id }];
   });
+  if (named.length === 0) return null;
   return (
     <section aria-label="Projects" className={profileCard}>
       <div className={profileCardHeading}>
