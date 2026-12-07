@@ -106,11 +106,11 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   },
   { name: "bearer-token", regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi },
   { name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
-  {
-    name: "url-userinfo",
-    regex: /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s/@"'`<>]*:[^\s/@"'`<>]+@[^\s"'`<>]+/gi,
-  },
 ];
+
+const URL_USERINFO_RE =
+  /\b((?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/)([^\s/:@"'`<>]*):([^\s/@"'`<>]+)(@[^\s"'`<>]+)/gi;
+const MAX_URL_NESTING_DEPTH = 4;
 
 const RPC_PATH_HOST_RE = /(?:\.g\.alchemy\.com|\.infura\.io)$/i;
 const RPC_PATH_KEY_RE = /^(\/v[23]\/)([A-Za-z0-9_-]{12,})(.*)$/;
@@ -289,27 +289,64 @@ function isRedactedToken(value: string): boolean {
   }
 }
 
+function isRedactedUserinfo(user: string, pass: string): boolean {
+  return isRedactedToken(user) && isRedactedToken(pass);
+}
+
 function redactPatternMatches(text: string): string {
   let out = text;
   for (const pattern of SECRET_VALUE_PATTERNS) {
     pattern.regex.lastIndex = 0;
     out = out.replace(pattern.regex, REDACTED);
   }
+  URL_USERINFO_RE.lastIndex = 0;
+  out = out.replace(URL_USERINFO_RE, (full, _scheme: string, user: string, pass: string) =>
+    isRedactedUserinfo(user, pass) ? full : REDACTED,
+  );
   return out;
 }
 
-function redactParamString(raw: string): string {
+function redactNonSecretParamValue(value: string, depth: number): string {
+  if (!value || value === REDACTED) return value;
+  if (depth < MAX_URL_NESTING_DEPTH) {
+    return redactStringSecretsInner(value, depth + 1);
+  }
+  return redactInlineParamsAndPatterns(value);
+}
+
+function redactParamString(raw: string, depth = 0): string {
   if (!raw) return raw;
-  if (!raw.includes("=")) return redactPatternMatches(raw);
+  if (!raw.includes("=")) return redactNonSecretParamValue(raw, depth);
   const next = new URLSearchParams();
   for (const [k, v] of new URLSearchParams(raw)) {
     if (isSecretParamName(k)) {
       next.append(k, v === "" ? "" : REDACTED);
     } else {
-      next.append(k, redactPatternMatches(v));
+      next.append(k, redactNonSecretParamValue(v, depth));
     }
   }
   return next.toString().replaceAll("%5BREDACTED%5D", REDACTED);
+}
+
+function splitFragmentRoute(frag: string): { readonly route: string; readonly query: string } | null {
+  const qIdx = frag.indexOf("?");
+  const eqIdx = frag.indexOf("=");
+  if (qIdx !== -1 && (eqIdx === -1 || qIdx < eqIdx)) {
+    return { route: frag.slice(0, qIdx), query: frag.slice(qIdx + 1) };
+  }
+  return null;
+}
+
+function redactFragment(frag: string, depth: number): string {
+  if (!frag || frag === REDACTED) return frag;
+  const split = splitFragmentRoute(frag);
+  if (split) {
+    return `${redactNonSecretParamValue(split.route, depth)}?${redactParamString(split.query, depth)}`;
+  }
+  if (frag.includes("=")) {
+    return redactParamString(frag, depth);
+  }
+  return redactNonSecretParamValue(frag, depth);
 }
 
 function isRelativeUrlString(value: string): boolean {
@@ -360,9 +397,10 @@ function redactInlineParamsAndPatterns(text: string): string {
   return redactPatternMatches(scrubbed);
 }
 
-function redactParsedUrl(rawUrl: string): string | undefined {
+function redactParsedUrl(rawUrl: string, depth = 0): string | undefined {
   const isAbsolute = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(rawUrl);
   const isRelative = !isAbsolute && (rawUrl.startsWith("/") || rawUrl.startsWith("?") || rawUrl.startsWith("#"));
+  const isProtocolRelative = !isAbsolute && rawUrl.startsWith("//");
   if (!isAbsolute && !isRelative) return undefined;
   try {
     const parsed = isAbsolute ? new URL(rawUrl) : new URL(rawUrl, RELATIVE_URL_SENTINEL_ORIGIN);
@@ -374,7 +412,7 @@ function redactParsedUrl(rawUrl: string): string | undefined {
         if (isSecretParamName(key)) {
           nextParams.append(key, value === "" ? "" : REDACTED);
         } else {
-          nextParams.append(key, redactPatternMatches(value));
+          nextParams.append(key, redactNonSecretParamValue(value, depth));
         }
       }
       const serialized = nextParams.toString().replaceAll("%5BREDACTED%5D", REDACTED);
@@ -382,10 +420,10 @@ function redactParsedUrl(rawUrl: string): string | undefined {
     }
     if (parsed.hash && parsed.hash.length > 1) {
       const frag = parsed.hash.slice(1);
-      parsed.hash = `#${redactParamString(frag)}`;
+      parsed.hash = `#${redactFragment(frag, depth)}`;
     }
     let pathname = redactPatternMatches(parsed.pathname);
-    if (isAbsolute && RPC_PATH_HOST_RE.test(parsed.hostname)) {
+    if ((isAbsolute || isProtocolRelative) && RPC_PATH_HOST_RE.test(parsed.hostname)) {
       pathname = pathname.replace(RPC_PATH_KEY_RE, `$1${REDACTED}$3`);
     }
     parsed.pathname = pathname;
@@ -396,6 +434,9 @@ function redactParsedUrl(rawUrl: string): string | undefined {
         return stripped.replace(/^\//, "");
       }
       return stripped;
+    }
+    if (isProtocolRelative && full.startsWith("http://")) {
+      return full.slice("http:".length);
     }
     return full;
   } catch {
@@ -410,16 +451,20 @@ export function redactUrl(rawUrl: string): string {
   return redactStringSecrets(rawUrl);
 }
 
-/** Scrub any inline URLs (userinfo/query/fragment secrets), relative secret params, and known token/key patterns in an arbitrary string. */
-export function redactStringSecrets(text: string): string {
+function redactStringSecretsInner(text: string, depth: number): string {
   if (!text || text === REDACTED) return text;
   if (isRelativeUrlString(text)) {
-    const parsed = redactParsedUrl(text);
+    const parsed = redactParsedUrl(text, depth);
     if (parsed !== undefined) return redactInlineParamsAndPatterns(parsed);
   }
   INLINE_ABSOLUTE_URL_RE.lastIndex = 0;
-  const out = text.replace(INLINE_ABSOLUTE_URL_RE, (matchedUrl) => redactParsedUrl(matchedUrl) ?? redactInlineParamsAndPatterns(matchedUrl));
+  const out = text.replace(INLINE_ABSOLUTE_URL_RE, (matchedUrl) => redactParsedUrl(matchedUrl, depth) ?? redactInlineParamsAndPatterns(matchedUrl));
   return redactInlineParamsAndPatterns(out);
+}
+
+/** Scrub any inline URLs (userinfo/query/fragment secrets), relative secret params, and known token/key patterns in an arbitrary string. */
+export function redactStringSecrets(text: string): string {
+  return redactStringSecretsInner(text, 0);
 }
 
 /** Redact sensitive HTTP headers (auth, cookies, API keys, signatures), URL headers (`location`), and inline secret tokens. */
@@ -539,10 +584,46 @@ function matchStringSecretPatterns(text: string): string[] {
     pattern.regex.lastIndex = 0;
     if (pattern.regex.test(text)) reasons.push(pattern.name);
   }
+  URL_USERINFO_RE.lastIndex = 0;
+  for (const m of text.matchAll(URL_USERINFO_RE)) {
+    if (!isRedactedUserinfo(m[2]!, m[3]!)) {
+      reasons.push("url-userinfo");
+      break;
+    }
+  }
   return reasons;
 }
 
-function scanUrlSecrets(rawUrl: string, currentPath: string, out: SecretMatch[]): boolean {
+function scanNestedParamValue(value: string, currentPath: string, out: SecretMatch[], depth: number): void {
+  if (!value || isRedactedToken(value)) return;
+  for (const reason of matchStringSecretPatterns(value)) {
+    out.push({ path: currentPath, reason });
+  }
+  if (depth < MAX_URL_NESTING_DEPTH) {
+    const isAbsoluteOrRel = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(value) || isRelativeUrlString(value);
+    const parsedWhole = isAbsoluteOrRel && scanUrlSecrets(value, currentPath, out, depth + 1);
+    if (!parsedWhole) {
+      INLINE_ABSOLUTE_URL_RE.lastIndex = 0;
+      for (const m of value.matchAll(INLINE_ABSOLUTE_URL_RE)) {
+        scanUrlSecrets(m[0]!, currentPath, out, depth + 1);
+      }
+    }
+  }
+  scanInlineSecretParams(value, currentPath, out);
+}
+
+function scanFragmentParams(raw: string, currentPath: string, out: SecretMatch[], depth: number): void {
+  for (const [fragKey, fragVal] of new URLSearchParams(raw)) {
+    if (isRedactedToken(fragVal)) continue;
+    if (isSecretParamName(fragKey)) {
+      out.push({ path: `${currentPath}#${fragKey}`, reason: `unredacted-secret-fragment:${fragKey}` });
+    } else {
+      scanNestedParamValue(fragVal, `${currentPath}#${fragKey}`, out, depth);
+    }
+  }
+}
+
+function scanUrlSecrets(rawUrl: string, currentPath: string, out: SecretMatch[], depth = 0): boolean {
   const isAbsolute = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(rawUrl);
   const isRelative = !isAbsolute && (rawUrl.startsWith("/") || rawUrl.startsWith("?") || rawUrl.startsWith("#"));
   if (!isAbsolute && !isRelative) return false;
@@ -559,24 +640,23 @@ function scanUrlSecrets(rawUrl: string, currentPath: string, out: SecretMatch[])
       if (isSecretParamName(paramKey)) {
         out.push({ path: `${currentPath}?${paramKey}`, reason: `unredacted-secret-query:${paramKey}` });
       } else {
-        for (const reason of matchStringSecretPatterns(paramVal)) {
-          out.push({ path: `${currentPath}?${paramKey}`, reason });
-        }
+        scanNestedParamValue(paramVal, `${currentPath}?${paramKey}`, out, depth);
       }
     }
     if (parsed.hash && parsed.hash.length > 1) {
       const frag = parsed.hash.slice(1);
-      if (frag.includes("=")) {
-        for (const [fragKey, fragVal] of new URLSearchParams(frag)) {
-          if (isRedactedToken(fragVal)) continue;
-          if (isSecretParamName(fragKey)) {
-            out.push({ path: `${currentPath}#${fragKey}`, reason: `unredacted-secret-fragment:${fragKey}` });
-          } else {
-            for (const reason of matchStringSecretPatterns(fragVal)) {
-              out.push({ path: `${currentPath}#${fragKey}`, reason });
-            }
-          }
+      const split = splitFragmentRoute(frag);
+      if (split) {
+        if (split.route) scanNestedParamValue(split.route, `${currentPath}#`, out, depth);
+        if (split.query.includes("=")) {
+          scanFragmentParams(split.query, currentPath, out, depth);
+        } else if (split.query) {
+          scanNestedParamValue(split.query, `${currentPath}#`, out, depth);
         }
+      } else if (frag.includes("=")) {
+        scanFragmentParams(frag, currentPath, out, depth);
+      } else {
+        scanNestedParamValue(frag, `${currentPath}#`, out, depth);
       }
     }
     return true;
