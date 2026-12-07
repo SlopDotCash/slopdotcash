@@ -52,7 +52,7 @@ export interface TangledEmulator extends RunningEmulator<TangledState> {
 }
 
 export const tangledDefaults = {
-  repoDid: "did:plc:ilzscltxeffh4kiiztapwr2y",
+  repoDid: "did:plc:g4d6talndgqrt5rwhbehx3cs",
   ownerDid: "did:plc:h5qxrmh3wwje3lcsyqeo5zm6",
   captureStamp: "20261212000000",
   otherStamp: "20261101000000",
