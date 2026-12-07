@@ -6,7 +6,7 @@ import { fileJournal } from "@repo/platform/journal"
 import { type Account, anvil, refuseMainnet, serve } from "@repo/platform/testing/chains"
 import { frozenCopy } from "@repo/platform/testing/frozen"
 import { Response } from "miniflare"
-import { type Bytes32, type EvmAddress, awardId, evmAddress } from "../src/chain/evm/abi.ts"
+import { type Bytes32, type EvmAddress, awardCall, awardId, decodeAward, evmAddress } from "../src/chain/evm/abi.ts"
 import { PRIZE_SPLIT_CALL, PRIZE_SPLIT_CHUNKS_CALL, decodePrizeSplit, prizeListPlan } from "../src/chain/evm/prizeState.ts"
 import { type PrizeAward, prizeChunks } from "../src/chain/evm/prizeTypedData.ts"
 import { bindCalldata, bindingTypedData } from "../src/chain/evm/typedData.ts"
@@ -99,15 +99,22 @@ effect function finalize() {
   prizes.chain.setFinalized(try promise(() => prizes.head()))
 }
 
-effect function settle(pot: Pot, journal: string, operations: ReadonlyArray<string>) {
+effect function paidOnChain(pot: Pot, ids: ReadonlyArray<Bytes32>) {
   const { prizes } = try Bench
-  let run = try keeperRun(pot, { journal })
-  for (let round = 0; round < 5 && operations.some((operation) => stateOf(run, operation)?.state === "submitted"); round++) {
+  const flags: Array<boolean | undefined> = []
+  for (const id of ids) flags.push(decodeAward(try promise(() => prizes.call(pot.vault, awardCall(id))))?.paid)
+  return flags
+}
+
+effect function settle(pot: Pot, journal: string, ids: ReadonlyArray<Bytes32>) {
+  const { prizes } = try Bench
+  for (let round = 0; round < 6; round++) {
+    if ((try paidOnChain(pot, ids)).every((paid) => paid === true)) break
     try promise(() => prizes.chain.mine())
     try finalize()
-    run = try keeperRun(pot, { journal })
+    try keeperRun(pot, { journal })
   }
-  return run
+  return try paidOnChain(pot, ids)
 }
 
 effect function warp(seconds: bigint) {
@@ -253,7 +260,8 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     const before = try promise(() => prizes.balanceOf(recipient))
     const paying = try keeperRun(pot, { journal: "full" })
     try finalize()
-    const settled = try settle(pot, "full", [`award:${bound}`, `award:${unbound}`])
+    const settled = try settle(pot, "full", [bound])
+    const waiting = try keeperRun(pot, { journal: "full" })
     const after = try promise(() => prizes.balanceOf(recipient))
     const split = try splitOf(pot.vault)
     try Effect.try(() => assert.deepStrictEqual({
@@ -264,7 +272,8 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
       committing: stateOf(committing, "prize-split"),
       committed: split.committed,
       paying: [stateOf(paying, `award:${bound}`), stateOf(paying, `award:${unbound}`)],
-      settled: [stateOf(settled, `award:${bound}`), stateOf(settled, `award:${unbound}`)],
+      settled,
+      waiting: stateOf(waiting, `award:${unbound}`),
       received: after - before,
     }, {
       dry: { state: "split_ready", error: undefined },
@@ -274,7 +283,8 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
       committing: { state: "split_committing", error: undefined },
       committed: true,
       paying: [{ state: "submitted", error: undefined }, { state: "awaiting-wallet", error: undefined }],
-      settled: [{ state: "paid", error: undefined }, { state: "awaiting-wallet", error: undefined }],
+      settled: [true],
+      waiting: { state: "awaiting-wallet", error: undefined },
       received: 1_000_000n - 20_000n,
     }))
   })
@@ -398,15 +408,15 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     const ids = [try Effect.try(() => awardId(prizes.chainId, pot.vault, word(0x7101n))), try Effect.try(() => awardId(prizes.chainId, pot.vault, word(0x7102n)))]
     const sending = try keeperRun(pot, { journal: "rebind" })
     try finalize()
-    const settled = try settle(pot, "rebind", ids.map((id) => `award:${id}`))
+    const settled = try settle(pot, "rebind", ids)
     const after = try promise(() => prizes.balanceOf(recipient))
     try Effect.try(() => assert.deepStrictEqual({
       sending: ids.map((id) => stateOf(sending, `award:${id}`)),
-      settled: ids.map((id) => stateOf(settled, `award:${id}`)),
+      settled,
       received: after - before,
     }, {
       sending: [{ state: "submitted", error: undefined }, { state: "submitted", error: undefined }],
-      settled: [{ state: "paid", error: undefined }, { state: "paid", error: undefined }],
+      settled: [true, true],
       received: 2n * (1_000_000n - 20_000n),
     }))
   })
