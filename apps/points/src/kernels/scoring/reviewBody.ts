@@ -51,25 +51,54 @@ export function findFrom(text: string, from: number, needle: string): number {
 }
 
 /** @throws {never} */
+export function backtickRunLength(text: string, from: number): number {
+  //@ requires 0 <= from && from <= text.length
+  let end = from;
+  while (end < text.length && text.charCodeAt(end) === 96) {
+    //@ invariant from <= end && end <= text.length
+    end = end + 1;
+  }
+  return end - from;
+}
+
+/** @throws {never} */
 export function withoutHtmlComments(body: string): string {
   let out = "";
   let i = 0;
   while (i < body.length) {
     //@ invariant 0 <= i && i <= body.length
     //@ decreases body.length - i
-    const open = findFrom(body, i, "<!--");
-    if (open < 0) {
-      out = out + body.slice(i);
-      i = body.length;
-    } else {
-      const close = findFrom(body, open + 4, "-->");
-      if (close < 0) {
-        out = out + body.slice(i, open);
-        i = body.length;
-      } else {
-        out = out + body.slice(i, open);
-        i = close + 3;
+    if (body.startsWith("<!--->", i)) {
+      i = i + 6;
+    } else if (body.startsWith("<!-->", i)) {
+      i = i + 5;
+    } else if (body.startsWith("<!--", i)) {
+      const close = findFrom(body, i + 4, "-->");
+      i = close < 0 ? body.length : close + 3;
+    } else if (body.charCodeAt(i) === 96) {
+      const run = backtickRunLength(body, i);
+      let j = i + run;
+      let close = -1;
+      while (j < body.length) {
+        //@ invariant i + run <= j && j <= body.length
+        if (body.charCodeAt(j) === 96) {
+          const closingRun = backtickRunLength(body, j);
+          if (closingRun === run) {
+            close = j;
+            j = body.length;
+          } else {
+            j = j + closingRun;
+          }
+        } else {
+          j = j + 1;
+        }
       }
+      const end = close < 0 ? i + run : close + run;
+      out = out + body.slice(i, end);
+      i = end;
+    } else {
+      out = out + body.slice(i, i + 1);
+      i = i + 1;
     }
   }
   return out;
