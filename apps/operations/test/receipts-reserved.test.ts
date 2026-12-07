@@ -31,4 +31,35 @@ describe("Release receipt reserved amount", () => {
       ["2026-11", "375.84", "102.33"],
     ]);
   });
+
+  it(`treats a checksummed and a lowercase EVM asset address as one held amount (${citation})`, () => {
+    const lower = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
+    const checksummed = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+    const evmPay = (id: string, month: string, asset: string, net: bigint, tx: string, at: string): VaultPayment => ({
+      id, projectId: "feed", network: "base-mainnet", month, asset, decimals: 6, net, tx, indexedAt: at,
+    });
+    const payments = [
+      evmPay("p-oct", "2026-10", checksummed, 107_560_000n, `0x${"a".repeat(64)}`, "2026-11-18T04:10:16.706Z"),
+      evmPay("p-nov", "2026-11", lower, 375_840_000n, `0x${"b".repeat(64)}`, "2026-12-06T01:05:24.099Z"),
+    ];
+    const totals = new Map([
+      [`feed|base-mainnet|${checksummed}`, { paid: 483_400_000n, fees: 9_865_000n, reserved: 102_326_112n }],
+      [`feed|base-mainnet|${lower}`, { paid: 483_400_000n, fees: 9_865_000n, reserved: 102_326_112n }],
+    ]);
+    const items = receiptsFrom({
+      payments,
+      recipients: new Map([
+        ["p-oct", { actor: "111", login: "alice" }],
+        ["p-nov", { actor: "222", login: "bob" }],
+      ]),
+      projects: new Map([["feed", { name: "Feed" }]]),
+      totals,
+      confirmed: new Set(payments.map((p) => `${p.network}:${p.tx}`)),
+      now: new Date("2026-12-07T01:48:02.661Z"),
+    });
+    expect(items.map((r) => [r.month, r.total, r.reserved])).toEqual([
+      ["2026-10", "107.56", null],
+      ["2026-11", "375.84", "102.33"],
+    ]);
+  });
 });
