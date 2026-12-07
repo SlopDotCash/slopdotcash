@@ -13693,22 +13693,22 @@
     },
     {
       "path": "spec/frontend/poolListing.md",
-      "sha256": "a9ca81ac23401d876dc6c83b86126bc58dfabe1efb6bc86b69e3a7e25dd45a95",
+      "sha256": "1aeb67c0d0a5e81a3af4042e58a99ae4e384e90f4fb7c2465e01c93cd7052a61",
       "module": "frontend__poolListing",
       "stories": [
         {
           "heading": "Story: List a monthly pool only in a month its vaults fund",
-          "line": 26
+          "line": 30
         },
         {
           "heading": "Story: Pick a project from the Featured and Community sections",
-          "line": 140
+          "line": 144
         }
       ],
       "rules": [
         {
           "heading": "Story: List a monthly pool only in a month its vaults fund / A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount",
-          "line": 32,
+          "line": 36,
           "definitions": [
             "ListingFacts",
             "fundingUsable",
@@ -13727,7 +13727,7 @@
         },
         {
           "heading": "Story: List a monthly pool only in a month its vaults fund / A project left out of the lists still opens by direct link and says why",
-          "line": 91,
+          "line": 95,
           "definitions": [
             "InstallNotice",
             "pausedInstallText",
@@ -13749,7 +13749,7 @@
         },
         {
           "heading": "Story: Pick a project from the Featured and Community sections / Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page",
-          "line": 142,
+          "line": 146,
           "definitions": [
             "HomeEntry",
             "noProjectsText",
@@ -13757,6 +13757,7 @@
             "homeDescriptionLimit",
             "placed",
             "entryListing",
+            "homeCandidate",
             "onHome",
             "inHomeSection",
             "showsNoProjects",
@@ -13773,8 +13774,40 @@
           ]
         },
         {
+          "heading": "Story: Pick a project from the Featured and Community sections / Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount",
+          "line": 215,
+          "definitions": [
+            "ProjectsView",
+            "HomeCardLabel",
+            "allProjectsQuery",
+            "unfundedAmountText",
+            "unfundedTagText",
+            "fundProjectText",
+            "noFundedProjectsText",
+            "projectsViewOf",
+            "projectsViewQuery",
+            "projectsViewChanges",
+            "inProjectsView",
+            "homeCardLabel",
+            "shownAmount",
+            "emptyProjectsText",
+            "lawFundedViewIsTheHomeListing",
+            "lawAllProjectsKeepsEveryFundedProject",
+            "lawAllProjectsAddsOnlyUnfundedProjects",
+            "lawEveryViewLeavesOutWhatHomeExcludesForMoreThanFunding",
+            "lawFundedCardsAreNeverLabelledUnfunded",
+            "lawUnfundedCardShowsNoAmount",
+            "lawUnfundedCardSortsAsPoints",
+            "lawUnknownProjectsQueryIsFunded",
+            "lawProjectsViewRoundTrips",
+            "lawEmptyAllProjectsSaysNoProjects",
+            "projectsQueryValues",
+            "allProjectsCountValues"
+          ]
+        },
+        {
           "heading": "Story: Pick a project from the Featured and Community sections / Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order",
-          "line": 210,
+          "line": 281,
           "definitions": [
             "HomeGroup",
             "HomeCard",
@@ -13819,31 +13852,31 @@
         },
         {
           "target": "./projections.md",
-          "line": 38
+          "line": 42
         },
         {
           "target": "../backend/intakeCap.md",
-          "line": 93
+          "line": 97
         },
         {
           "target": "../backend/backlogRule.md",
-          "line": 94
+          "line": 98
         },
         {
           "target": "../backend/backlogRule.md",
-          "line": 146
+          "line": 150
         },
         {
           "target": "../ui/pagination.md",
-          "line": 156
+          "line": 160
         },
         {
           "target": "../backend/projects.md",
-          "line": 164
+          "line": 168
         },
         {
           "target": "./projections.md",
-          "line": 213
+          "line": 284
         }
       ]
     },
