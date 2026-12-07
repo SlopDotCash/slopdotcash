@@ -1,7 +1,7 @@
 // spec/security/cases.md, "A case is received once, from a Slop receipt, a verified GitHub receipt or a confirmed legacy claim"; spec/security/forwarding.md, "A separate exact advisory read links one verified receipt to the saved case"; spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"; spec/frontend/reportDetails.md, "An individual mount or close changes only its own submission"; spec/frontend/drafts.md, "Submitted report text is kept only while its submission can still be sent and is erased on sign-out"; spec/security/reportDeposit.md, "A deposit is asked only with a new case, at a rate in force, from a reporter who is not exempt"; spec/frontend/routes.md, "A fragment destination opens its section and stays aligned until it settles or the reader takes over"
 import { Alert, Button, Checkbox, Disclosure, Field, Input, Label, Select, Skeleton } from "@repo/ui";
 import { GitBranch } from "lucide-react";
-import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useState, useSyncExternalStore } from "react";
 import type { SubmissionView } from "@repo/security/client";
 import type { PageRuntime } from "../../../app/runtime.vibe";
 import { useAddress } from "../../../app/useAddress.ts";
@@ -170,6 +170,34 @@ export type LinkReportsViewProps = {
   onImport: (projectId: string) => Promise<ImportNote>;
 };
 
+const securityLinkListeners = new Set<() => void>();
+let securityLinkFollows = 0;
+
+function subscribeSecurityLinkFollows(notify: () => void) {
+  securityLinkListeners.add(notify);
+  if (typeof document === "undefined") {
+    return () => {
+      securityLinkListeners.delete(notify);
+    };
+  }
+  const followed = (event: MouseEvent) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const anchor = (event.target as Element | null)?.closest?.("a") ?? null;
+    if (anchor === null) return;
+    const url = URL.parse(anchor.href, location.href);
+    if (url === null || url.hash !== "#security-link") return;
+    if (url.pathname !== location.pathname || url.search !== location.search) return;
+    if (location.hash !== "#security-link") return;
+    securityLinkFollows += 1;
+    for (const listener of securityLinkListeners) listener();
+  };
+  document.addEventListener("click", followed);
+  return () => {
+    securityLinkListeners.delete(notify);
+    document.removeEventListener("click", followed);
+  };
+}
+
 export function LinkReportsView({ projects, maintained, automatic, fallback, claim, onVerify, onRecord, onImport }: LinkReportsViewProps) {
   const [directUnavailable, setDirectUnavailable] = useState(false);
   const [toggled, setToggled] = useState<boolean | null>(null);
@@ -177,6 +205,12 @@ export function LinkReportsView({ projects, maintained, automatic, fallback, cla
   const hash = new URL(useAddress(), "https://slop.invalid").hash;
   if (hash !== seenHash) {
     setSeenHash(hash);
+    if (hash === "#security-link") setToggled(true);
+  }
+  const follows = useSyncExternalStore(subscribeSecurityLinkFollows, () => securityLinkFollows, () => 0);
+  const [seenFollows, setSeenFollows] = useState(follows);
+  if (follows !== seenFollows) {
+    setSeenFollows(follows);
     if (hash === "#security-link") setToggled(true);
   }
   const linked = fallback || directUnavailable;
