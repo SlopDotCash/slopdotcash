@@ -8,6 +8,8 @@ import { chainOf } from "../wallets/records.vibe"
 
 type Family = "evm" | "solana"
 
+export type VaultKind = "escrow" | "prize"
+
 interface NetworkIdentity {
   readonly chain: string
   readonly family: Family
@@ -35,6 +37,7 @@ export interface PaymentDeployment {
   readonly programId: string | null
   readonly projectPda: string | null
   readonly networkDomain: string | null
+  readonly kind: VaultKind
 }
 
 export error DeploymentsUnavailable { reason: string }
@@ -61,7 +64,7 @@ export service SolanaAttesters {
 }
 
 schema ProjectManifestRow { id: string; manifest: string }
-schema DeploymentEntry { network: string; vault: string; programId?: string | null; projectPda?: string | null; networkDomain?: string | null }
+schema DeploymentEntry { network: string; vault: string; programId?: string | null; projectPda?: string | null; networkDomain?: string | null; kind?: "escrow" | "prize" }
 const Policy = Schema.Struct({ deployments: Schema.Array(Schema.Unknown) })
 const EscrowManifest = Schema.Struct({
   id: Schema.String,
@@ -120,6 +123,7 @@ function recordOf(entry: DeploymentEntry): PaymentDeployment | undefined {
     programId: entry.programId ?? null,
     projectPda: entry.projectPda ?? null,
     networkDomain: entry.networkDomain ?? null,
+    kind: !solana && entry.kind === "prize" ? "prize" : "escrow",
   }
 }
 

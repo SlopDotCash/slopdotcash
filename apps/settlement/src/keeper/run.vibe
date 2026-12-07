@@ -19,11 +19,12 @@ import type { RegisteredDeployment } from "../vault/deployments.vibe"
 import { PaymentRpc } from "../vault/rpc.vibe"
 import { type KeeperScope, type SendContext, reasonOf } from "./attempts.vibe"
 import { reconcileGas, reconcileSolanaGas } from "./budget.vibe"
-import { type EvmKeeperConfig, type KeeperConfig, KeeperConfigInvalid, chainOfId, modeLabel } from "./config.vibe"
+import { type EvmKeeperConfig, type KeeperConfig, KeeperConfigInvalid, type PrizeVaultEntry, chainOfId, modeLabel } from "./config.vibe"
 import { DEPLOYMENT_MISSING, type KeeperResult, PROJECT_MISSING, causeLabel, classifyFailure, hasFailures, stageLabel, logReceiptTransportFailure } from "./diagnostics.vibe"
 import type { KeeperCore } from "./lifecycle.vibe"
 import { type Authorization, evmMonths, serveMonths } from "./monthly.vibe"
 import { type PayOutcome, readPermissionlessPayment, submitPermissionlessPayment } from "./pay.vibe"
+import { servePrizeVault } from "./prize.vibe"
 import { KeeperRefused, publicJson, siteOrigin } from "./registry.vibe"
 import { rpcSession, scanSession } from "./sessions.vibe"
 import { type SolanaContext, type SolanaPayOutcome, type SolanaScope, observedSolanaChain, onKeeperSolana, readSolanaPayment, solanaCause, solanaRoles, solanaUrls, submitSolanaPayment, verifiedSolana } from "./solana.vibe"
@@ -321,6 +322,17 @@ effect function serveReviewed(scope: RunScope, deployment: ReviewedDeployment, l
   return deployment.family === "evm" ? try serveDeployment({ ...scope, config }, deployment, listing, run) : []
 }
 
+effect function servePrize(scope: KeeperScope, entry: PrizeVaultEntry, run: RunState) {
+  const { config } = scope
+  const work = effect {
+    try preflightRpc(config, observedChain(config))
+    provide evmRpc({ urls: Redacted.make([Redacted.value(config.rpcUrl)]), chainId: config.chainId }) {
+      return try servePrizeVault(scope, entry, run)
+    }
+  }
+  return work catch effect (error) => [{ projectId: entry.prizeId, vault: entry.vault, operation: "prize", state: "unavailable", error: reasonOf(error) }] satisfies KeeperResult[]
+}
+
 function listingOf(body: RegistryBody, project: RegistryProject): Listing {
   return { active: project.status === "active", restricted: body.restrictions.some((entry) => entry.projectId === project.id) }
 }
@@ -335,7 +347,7 @@ effect function shareScanDeadline(deadline: bigint | undefined, remaining: numbe
 export effect function runKeeper(scope: RunScope) {
   const { config, mode, award } = scope
   if (award !== undefined && config.projectIds.length !== 1) throw new KeeperRefused({ message: "Select one configured project for an exact award" })
-  const body = try registry(config)
+  const body = config.projectIds.length === 0 ? { schemaVersion: "1", projects: [], restrictions: [] } : try registry(config)
   const results: KeeperResult[] = []
   const selected: RegistryProject[] = []
   for (const id of config.projectIds) {
@@ -360,6 +372,8 @@ export effect function runKeeper(scope: RunScope) {
       results.push(...try serveReviewed(scope, deployment, listingOf(body, project), run, vaultDeadline))
     }
   }
+  if (config.family === "evm" && award === undefined)
+    for (const entry of config.prizeVaults) results.push(...try servePrize({ ...scope, config }, entry, run))
   return { mode: modeLabel(mode), results } satisfies KeeperRun
 }
 

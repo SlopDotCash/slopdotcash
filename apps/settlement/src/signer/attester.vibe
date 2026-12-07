@@ -10,7 +10,7 @@ import { PrivateLedger } from "../securityScope/engine.vibe"
 import { pinsOf } from "../vault/pins.vibe"
 import { syncRegistryVaults } from "../vault/sync.vibe"
 import { bindDestinations } from "./binding.vibe"
-import { AttesterConfig, type AttesterVars, signerStack } from "./evm.vibe"
+import { AttesterConfig, type AttesterVars, SIGNER_STACKS, signerStack, signerStackName } from "./evm.vibe"
 import { type MonthAttesters, attestEvmMonth, publishMonthlyAuthorizations } from "./monthlyRoot.vibe"
 import { ORDINARY_SCOPE, SECURITY_SCOPE, type ScopedPins, type SignerScope, scopedAttesterConfig } from "./privateScope.vibe"
 import { SolanaAttesterConfig, type SolanaAttesterVars, solanaAttesterConfig } from "./solana.vibe"
@@ -29,6 +29,7 @@ export effect function attesterNetwork(env: AttesterEnv) {
   if (!isNetworkKey(network)) throw new ConfigInvalid({ name: "PAYMENT_NETWORK", issue: "must name one registry network" })
   const stack = signerStack(env.SIGNER_STACK)
   if (stack === undefined || NETWORKS[network].testnet !== (stack === "TestStack")) throw new ConfigInvalid({ name: "PAYMENT_NETWORK", issue: "is not a network of this signer stack" })
+  if (signerStackName(env.SIGNER_STACK) === "prize" && NETWORKS[network].family !== "evm") throw new ConfigInvalid({ name: "PAYMENT_NETWORK", issue: "is not a network of this signer stack" })
   return network
 }
 
@@ -100,12 +101,17 @@ effect function bindings(scope: SignerScope) {
   return report
 }
 
+export effect function evmScopeRun(scope: SignerScope, network: NetworkKey, failures: string[]) {
+  const { role } = try AttesterConfig
+  if (SIGNER_STACKS[role].monthly) try isolated(`${scope.kind} monthly`, monthly(scope, network, { EvmV2: attestEvmMonth, SolanaV3: (request) => offFamily(request.network) }), failures)
+  try isolated(`${scope.kind} bindings`, bindings(scope), failures)
+}
+
 effect function scopeRun(env: AttesterEnv, scope: SignerScope, network: NetworkKey, failures: string[]) {
   if (familyOf(network) === "evm") {
     const config = try evmConfig(env, scope)
     provide AttesterConfig = config {
-      try isolated(`${scope.kind} monthly`, monthly(scope, network, { EvmV2: attestEvmMonth, SolanaV3: (request) => offFamily(request.network) }), failures)
-      try isolated(`${scope.kind} bindings`, bindings(scope), failures)
+      try evmScopeRun(scope, network, failures)
     }
     return
   }

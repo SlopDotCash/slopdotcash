@@ -1619,6 +1619,12 @@
             "Story: Award the pot only after the window closes",
             "Story: Pay awards and release what is left"
           ]
+        },
+        {
+          "spec": "spec/settlement/prizeSigner.md",
+          "rules": [
+            "Story: Sign a ready prize award list once"
+          ]
         }
       ],
       "status": "source-preserved-domain-mapped",
