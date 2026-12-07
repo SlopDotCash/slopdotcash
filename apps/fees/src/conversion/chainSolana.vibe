@@ -42,7 +42,7 @@ schema SendRow {
   quote: string | null; raw_tx: string | null; solana_account_proof: string | null
 }
 
-schema ClaimRecord { vault: string; projectId: string; payoutPolicy: "ordinary" | "security-bounty"; deployment: Schema.Unknown }
+schema ClaimRecord { vault: string; projectId: string; payoutPolicy: "ordinary" | "security-bounty"; feeMode?: "deduct-from-gross" | "charged-on-top"; deployment: Schema.Unknown }
 
 const neverReplaced: Replacement = { kind: "wait", reason: "a Solana send is never replaced; only proven expiry retires it" }
 
@@ -161,7 +161,7 @@ effect function claimFact(row: typeof SendRow.Type) {
   const parsed = row.quote === null ? undefined : jsonValue(row.quote)
   const record = Schema.decodeUnknownEffect(ClaimRecord)(parsed) catch () => undefined
   if (record === undefined) return try refuse("Recorded claim names no reviewed vault")
-  return { vault: record.vault, projectId: record.projectId, payoutPolicy: record.payoutPolicy, token: row.token, deployment: record.deployment } satisfies VaultFact
+  return { vault: record.vault, projectId: record.projectId, payoutPolicy: record.payoutPolicy, ...(record.feeMode === undefined ? {} : { feeMode: record.feeMode }), token: row.token, deployment: record.deployment } satisfies VaultFact
 }
 
 effect function claimStatus(send: SolanaSend, expiresAt: number | undefined, fact: VaultFact) {
