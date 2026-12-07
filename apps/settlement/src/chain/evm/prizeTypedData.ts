@@ -83,11 +83,15 @@ export function prizeBindingTypedData(chainId: bigint, vault: EvmAddress, bindin
 
 /** @throws {RangeError} */
 function awardChecked(entry: PrizeAward): PrizeAward {
-  if (entry.actorId === 0n || entry.gross === 0n || /^0x0*$/u.test(entry.sourceDigest)) throw new RangeError("Invalid prize award");
+  if (entry.actorId === 0n || entry.gross === 0n || !BYTES32.test(entry.sourceDigest) || /^0x0*$/u.test(entry.sourceDigest)) throw new RangeError("Invalid prize award");
   checked(entry.actorId, U64_MAX, "Invalid prize award");
   checked(entry.gross, U128_MAX, "Invalid prize award");
   return entry;
 }
+
+const BYTES32 = /^0x[0-9a-fA-F]{64}$/u;
+
+const source = (entry: PrizeAward): string => entry.sourceDigest.toLowerCase();
 
 const leaf = (entry: PrizeAward): Hex => keccak256(encodePacked(["uint8", "uint64", "uint128", "bytes32"], [0, entry.actorId, entry.gross, entry.sourceDigest]));
 
@@ -98,34 +102,46 @@ export function prizeAwardRoot(entries: ReadonlyArray<PrizeAward>): Hex {
   while (level.length > 1) {
     const next: Hex[] = [];
     for (let index = 0; index < level.length; index += 2) {
-      const left = level[index] as Hex;
+      const left = level[index];
       const right = level[index + 1];
+      if (left === undefined) throw new RangeError("Invalid prize award list");
       next.push(right === undefined ? left : keccak256(encodePacked(["uint8", "bytes32", "bytes32"], [1, left, right])));
     }
     level = next;
   }
-  return level[0] as Hex;
+  const [root] = level;
+  if (root === undefined) throw new RangeError("Invalid prize award list");
+  return root;
 }
 
 /** @throws {RangeError} */
 export function prizeChunks(entries: ReadonlyArray<PrizeAward>): PrizeAward[][] {
   if (entries.length === 0 || entries.length > PRIZE_CHUNK_MAX * PRIZE_CHUNKS_MAX) throw new RangeError("Invalid prize award list");
-  const sorted = entries.map(awardChecked).sort((left, right) => (left.sourceDigest.toLowerCase() < right.sourceDigest.toLowerCase() ? -1 : left.sourceDigest.toLowerCase() > right.sourceDigest.toLowerCase() ? 1 : 0));
-  for (let index = 1; index < sorted.length; index++) {
-    if ((sorted[index] as PrizeAward).sourceDigest.toLowerCase() === (sorted[index - 1] as PrizeAward).sourceDigest.toLowerCase()) throw new RangeError("Repeated prize source");
-  }
+  const sorted = entries.map(awardChecked).sort((left, right) => (source(left) < source(right) ? -1 : source(left) > source(right) ? 1 : 0));
   const chunks: PrizeAward[][] = [];
   for (let start = 0; start < sorted.length; start += PRIZE_CHUNK_MAX) chunks.push(sorted.slice(start, start + PRIZE_CHUNK_MAX));
+  prizeChunksChecked(chunks);
   return chunks;
 }
 
 /** @throws {RangeError} */
-export function prizeSplitRoot(chunks: PrizeAward[][]): Hex {
+function prizeChunksChecked(chunks: ReadonlyArray<ReadonlyArray<PrizeAward>>): void {
   if (chunks.length === 0 || chunks.length > PRIZE_CHUNKS_MAX) throw new RangeError("Invalid prize chunk list");
-  const roots = chunks.map((chunk) => {
-    if (chunk.length > PRIZE_CHUNK_MAX) throw new RangeError("Invalid prize chunk list");
-    return prizeAwardRoot(chunk);
-  });
+  let previous = "";
+  for (const chunk of chunks) {
+    if (chunk.length === 0 || chunk.length > PRIZE_CHUNK_MAX) throw new RangeError("Invalid prize chunk list");
+    for (const entry of chunk) {
+      awardChecked(entry);
+      if (source(entry) <= previous) throw new RangeError("Prize sources must strictly increase");
+      previous = source(entry);
+    }
+  }
+}
+
+/** @throws {RangeError} */
+export function prizeSplitRoot(chunks: ReadonlyArray<ReadonlyArray<PrizeAward>>): Hex {
+  prizeChunksChecked(chunks);
+  const roots = chunks.map((chunk) => prizeAwardRoot(chunk));
   return keccak256(encodePacked(roots.map(() => "bytes32" as const), roots));
 }
 
