@@ -17,7 +17,6 @@ export type PrizeRefusal =
   | "signer_not_split_signer"
   | "wrong_kind"
   | "wrong_round"
-  | "split_pending"
   | "split_committed"
   | "too_close_to_backstop"
   | "wrong_batch"
@@ -79,7 +78,7 @@ function splitTiming(row: PrizeListRow, view: PrizeVaultView): PrizeRefusal | "w
   if (row.sequence > split.round + 1) return "wait";
   if (split.round !== 0) {
     if (split.committed || split.committedChunks !== 0) return "split_committed";
-    if (!split.objected && !split.voided) return view.now < split.proposedAt + SPLIT_REVIEW_SECONDS ? "wait" : "split_pending";
+    if (!split.objected && !split.voided) return "wait";
   }
   if (view.now + SPLIT_REVIEW_SECONDS + SPLIT_MARGIN_SECONDS >= view.windowEnd + BACKSTOP_SECONDS) return "too_close_to_backstop";
   return undefined;

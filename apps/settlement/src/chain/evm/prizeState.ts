@@ -13,7 +13,6 @@ const stateAbi = parseAbi([
 
 export interface PrizeSplitState {
   readonly round: number;
-  readonly proposedAt: bigint;
   readonly objected: boolean;
   readonly committed: boolean;
   readonly committedChunks: number;
@@ -40,9 +39,9 @@ export function consumedSourceCall(source: Bytes32): Hex {
 /** @throws {never} */
 export function decodePrizeSplit(split: Hex, chunks: Hex): PrizeSplitState | undefined {
   try {
-    const [, , , round, proposedAt, objected, committed] = decodeFunctionResult({ abi: stateAbi, functionName: "split", data: split });
+    const [, , , round, , objected, committed] = decodeFunctionResult({ abi: stateAbi, functionName: "split", data: split });
     const [, committedChunks, voided] = decodeFunctionResult({ abi: stateAbi, functionName: "splitChunks", data: chunks });
-    return { round, proposedAt, objected, committed, committedChunks, voided };
+    return { round, objected, committed, committedChunks, voided };
   } catch {
     return undefined;
   }
