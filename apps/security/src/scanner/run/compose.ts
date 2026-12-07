@@ -66,11 +66,16 @@ export function specialistOutcome(review: ScanReview): SpecialistOutcome {
   return review.risk === "high" ? "SpecialistBlocking" : "SpecialistClean";
 }
 
+function sanitizeResultText(value: string, max: number, fallback: string): string {
+  const printable = value.replace(/\p{Cc}/gu, " ").trimStart();
+  const truncated = printable.slice(0, max);
+  const clean = (/[\uD800-\uDBFF]$/u.test(truncated) ? truncated.slice(0, -1) : truncated).trimEnd();
+  return clean.length > 0 ? clean : fallback;
+}
+
 /** @throws {never} */
 export function truncateVisibilityGap(gap: string): string {
-  const printable = gap.replace(/\p{Cc}/gu, " ");
-  const truncated = printable.slice(0, 300);
-  return (/[\uD800-\uDBFF]$/u.test(truncated) ? truncated.slice(0, -1) : truncated).trimEnd();
+  return sanitizeResultText(gap, 300, "visibility-gap");
 }
 
 /** @throws {never} */
@@ -91,7 +96,7 @@ export function composeAcquisitionRefusal(input: { readonly queued: QueuedScan; 
     scan: { runId: input.runId, startedAt: input.startedAt, completedAt: input.completedAt, reportSha256: sha256Of(report) },
     coverage: Object.fromEntries(SCAN_SURFACES.map((surface) => [surface, { state: "unsupported", items: 0 }])) as ScanResult["coverage"],
     checks: Object.fromEntries(SCAN_THREATS.map((threat) => [threat, "not-run"])) as ScanResult["checks"],
-    visibilityGaps: [...visibilityGaps],
+    visibilityGaps: visibilityGaps.map(truncateVisibilityGap),
     execution: null,
     reusedAssessmentId: null,
     primaryReview: {
@@ -179,7 +184,7 @@ export function composeScanResult(input: {
       templateSha256: input.queued.templateSha256,
       inputManifestSha256: inspection.inventorySha256,
       sourceInventorySha256: input.sourceInventorySha256,
-      dependencyLocks: inspection.dependencyLocks.slice(0, 200),
+      dependencyLocks: inspection.dependencyLocks.slice(0, 200).map((lock) => ({ ...lock, path: sanitizeResultText(lock.path, 500, lock.sha256) })),
     },
     scan: { runId: input.runId, startedAt: input.startedAt, completedAt: input.completedAt, reportSha256: sha256Of(report) },
     coverage: inspection.coverage,
@@ -189,8 +194,8 @@ export function composeScanResult(input: {
     reusedAssessmentId: null,
     primaryReview: scanReview(input.primary),
     specialistReview: input.specialist === null ? null : scanReview(input.specialist),
-    artifacts: inspection.artifacts.slice(0, 500),
-    findings: inspection.findings.slice(0, 200).map(({ path: _path, ...finding }) => finding),
+    artifacts: inspection.artifacts.slice(0, 500).map((artifact) => ({ ...artifact, origin: sanitizeResultText(artifact.origin, 500, "repository"), path: sanitizeResultText(artifact.path, 500, artifact.sha256) })),
+    findings: inspection.findings.slice(0, 200).map(({ path: _path, ...finding }) => ({ ...finding, summary: sanitizeResultText(finding.summary, 500, finding.category), evidence: sanitizeResultText(finding.evidence, 300, finding.category) })),
     confirmation: null,
   };
   const uncovered = resultProblems(composed).length;
