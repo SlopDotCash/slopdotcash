@@ -467,4 +467,23 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     const later = try operatorNonce()
     try Effect.try(() => assert.deepStrictEqual({ award: stateOf(run, `award:${id}`), sent: later !== nonce }, { award: { state: "awaiting-wallet", error: undefined }, sent: false }))
   })
+
+  it.effect('A pending on-chain split proposal with no matching signed list fails the run instead of waiting (spec/settlement/keeperScan.md, "Only an expected wait in the split step is waiting; any other fault fails the run")', () => effect {
+    const { prizes } = try Bench
+    const pot = try splitPot(0x9b01n)
+    try promise(() => prizes.proposeSigned(pot.vault, entriesFrom(0x5b01n), 1))
+    try warp(72n * HOUR)
+    const nonce = try operatorNonce()
+    const run = try keeperRun(pot, { journal: "no-matching-list" })
+    const later = try operatorNonce()
+    try Effect.try(() => assert.deepStrictEqual({
+      split: stateOf(run, "prize-split"),
+      failed: hasFailures(run.results),
+      sent: later !== nonce,
+    }, {
+      split: { state: "unavailable", error: "The proposed prize split has no matching signed list" },
+      failed: true,
+      sent: false,
+    }))
+  })
 })

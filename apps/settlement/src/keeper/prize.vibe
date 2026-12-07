@@ -149,8 +149,7 @@ effect function commitChunks(context: SendContext, entry: PrizeVaultEntry, state
   const proposedAt = Number(state.proposedAt)
   if (!commitsChunk(now, proposedAt, state.objected, state.voided, 0)) return { ...item, operation: "prize-split", state: "split_review" } satisfies KeeperResult
   const chunks = try chunksOfRound(context, entry, state.round)
-  if (chunks === undefined) return { ...item, operation: "prize-split", state: "split_waiting" } satisfies KeeperResult
-  if (chunks.length !== state.chunks) throw refused("The proposed prize split has no matching signed list")
+  if (chunks === undefined || chunks.length !== state.chunks) throw refused("The proposed prize split has no matching signed list")
   const transactionIds: string[] = []
   let touched = 0
   for (const [index, chunk] of chunks.entries()) {
