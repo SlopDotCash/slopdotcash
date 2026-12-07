@@ -4032,18 +4032,18 @@
     },
     {
       "path": "spec/backend/tangledLink.md",
-      "sha256": "19c78328ca71d6a60c01366c5bd5fa42a6f67aa3683b3d38593547fc7559f086",
+      "sha256": "9e3c13a0c8fe4a6f71ac5c3e2cdd24d14f6fc3d3d8cb5a74bdfa9dd0764fc456",
       "module": "backend__tangledLink",
       "stories": [
         {
           "heading": "Story: Link a Tangled account to a member",
-          "line": 16
+          "line": 18
         }
       ],
       "rules": [
         {
           "heading": "Story: Link a Tangled account to a member / Starting and finishing a link is on only when its setting says on and both secrets are present",
-          "line": 22,
+          "line": 24,
           "definitions": [
             "LinkRoute",
             "linkOn",
@@ -4055,7 +4055,7 @@
         },
         {
           "heading": "Story: Link a Tangled account to a member / The client metadata is served while either sign-in is on and names both callbacks",
-          "line": 44,
+          "line": 46,
           "definitions": [
             "metadataServed",
             "lawTheMetadataIsServedWhileEitherIsOn"
@@ -4063,7 +4063,7 @@
         },
         {
           "heading": "Story: Link a Tangled account to a member / A link asks for identity only and never a wider scope",
-          "line": 58,
+          "line": 60,
           "definitions": [
             "linkScope",
             "linkScopeAsked",
@@ -4072,7 +4072,7 @@
         },
         {
           "heading": "Story: Link a Tangled account to a member / Only a signed-in member starts a link, and only that member's sign-in finishes it",
-          "line": 72,
+          "line": 74,
           "definitions": [
             "LinkDecision",
             "linkDecision",
@@ -4085,7 +4085,7 @@
         },
         {
           "heading": "Story: Link a Tangled account to a member / An account identifier links to at most one member and a member to at most one account",
-          "line": 99,
+          "line": 101,
           "definitions": [
             "didAfterLink",
             "lawOneToOne",
@@ -4096,7 +4096,7 @@
         },
         {
           "heading": "Story: Link a Tangled account to a member / Unlinking stops credit for later merges only",
-          "line": 119,
+          "line": 121,
           "definitions": [
             "holderAfterUnlink",
             "creditAfterUnlink",
@@ -4106,7 +4106,7 @@
         },
         {
           "heading": "Story: Link a Tangled account to a member / The list of links is public and holds no token",
-          "line": 135,
+          "line": 137,
           "definitions": [
             "listedLinkFields",
             "storedLinkFields",
@@ -4121,7 +4121,7 @@
       "references": [
         {
           "target": "./blueskyReply.md",
-          "line": 10
+          "line": 12
         }
       ]
     },
@@ -24444,22 +24444,22 @@
     },
     {
       "path": "spec/points/tangledAwards.md",
-      "sha256": "bc7679d8c65a3658645676c63db65e8dd0c8e91ef55f1aa26ad84b227bef5bd8",
+      "sha256": "459d7058ffa3b353cccf51234b994a79b417a620246f4b34fd5b8b824fbeb581",
       "module": "points__tangledAwards",
       "stories": [
         {
           "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award",
-          "line": 41
+          "line": 51
         }
       ],
       "rules": [
         {
           "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted",
-          "line": 47,
+          "line": 57,
           "definitions": [
             "TicketReason",
             "TicketStatus",
-            "charterOwner",
+            "copyOwner",
             "ticketReason",
             "ticketStatus",
             "needsCapture",
@@ -24471,7 +24471,7 @@
         },
         {
           "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / The project owner is never awarded and a ticket is prepared at most once",
-          "line": 94,
+          "line": 104,
           "definitions": [
             "lawOwnerNeverAwarded",
             "lawOneAwardPerTicket"
@@ -24479,7 +24479,7 @@
         },
         {
           "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / A merge whose month is past its cutoff is held",
-          "line": 111,
+          "line": 121,
           "definitions": [
             "awardCutoffSeconds",
             "monthOpen",
@@ -24490,7 +24490,7 @@
         },
         {
           "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / The contribution time is when the head reached the target branch",
-          "line": 132,
+          "line": 142,
           "definitions": [
             "reachedBranchAt",
             "lawOccurredAtIsMergeTime"
@@ -24498,9 +24498,13 @@
         },
         {
           "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / Every award file is admitted as an evaluation manifest before it is written",
-          "line": 149,
+          "line": 159,
           "definitions": [
             "runStarts",
+            "tangledCopyProjects",
+            "copyKnown",
+            "lawOnlyListedCopies",
+            "projectIdValues",
             "runExit",
             "lawNothingWrittenUnlessAdmitted"
           ]
@@ -24510,7 +24514,7 @@
       "references": [
         {
           "target": "./evaluations.md",
-          "line": 7
+          "line": 5
         }
       ]
     },
