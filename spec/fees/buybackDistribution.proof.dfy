@@ -2352,3 +2352,784 @@ lemma lawPlacedWithinShare_ensures(period: int, share: seq<int>, placedBefore: s
     LeEq(settlement__money_addAmounts(placedBefore, placed), settlement__money_addAmounts(placedBefore, o), share);
   }
 }
+
+// spec/fees/buybackDistribution.md, "Laws of the month's distribution"
+lemma CompareFoldZero(a: seq<int>, b: seq<int>, f: (settlement__money_CompareFold, int) -> settlement__money_CompareFold, acc: settlement__money_CompareFold, xs: seq<int>)
+  requires forall c: settlement__money_CompareFold, x: int :: f(c, x) == settlement__money_CompareFold((c.index + 1), (if (settlement__money_nthOr0_settlement__money(a, c.index, 0) == settlement__money_nthOr0_settlement__money(b, c.index, 0)) then c.comparison else (if (settlement__money_nthOr0_settlement__money(a, c.index, 0) > settlement__money_nthOr0_settlement__money(b, c.index, 0)) then 1 else -1)))
+  ensures Std.Collections.Seq.FoldLeft(f, acc, xs).comparison == 0 <==>
+    (acc.comparison == 0 && forall i :: acc.index <= i < acc.index + |xs| ==> settlement__money_nthOr0_settlement__money(a, i, 0) == settlement__money_nthOr0_settlement__money(b, i, 0))
+  decreases |xs|
+{
+  if |xs| > 0 {
+    CompareFoldZero(a, b, f, f(acc, xs[0]), xs[1..]);
+  }
+}
+
+lemma EqDigits(a: seq<int>, b: seq<int>)
+  ensures settlement__money_equalAmounts(a, b) <==> forall i :: 0 <= i ==> settlement__money_nthOr0_settlement__money(a, i, 0) == settlement__money_nthOr0_settlement__money(b, i, 0)
+{
+  var longest := (if (|a| >= |b|) then a else b);
+  var f := (acc: settlement__money_CompareFold, ignored: int) => settlement__money_CompareFold((acc.index + 1), (if (settlement__money_nthOr0_settlement__money(a, acc.index, 0) == settlement__money_nthOr0_settlement__money(b, acc.index, 0)) then acc.comparison else (if (settlement__money_nthOr0_settlement__money(a, acc.index, 0) > settlement__money_nthOr0_settlement__money(b, acc.index, 0)) then 1 else -1)));
+  assert settlement__money_compareAmounts(a, b) == Std.Collections.Seq.FoldLeft(f, settlement__money_CompareFold(0, 0), longest).comparison;
+  CompareFoldZero(a, b, f, settlement__money_CompareFold(0, 0), longest);
+}
+
+lemma ShiftEq(n: int, r1: seq<int>, r2: seq<int>)
+  requires settlement__money_equalAmounts(r1, r2)
+  ensures settlement__money_equalAmounts([n] + r1, [n] + r2)
+{
+  EqDigits(r1, r2);
+  EqDigits([n] + r1, [n] + r2);
+  forall i | 0 <= i
+    ensures settlement__money_nthOr0_settlement__money([n] + r1, i, 0) == settlement__money_nthOr0_settlement__money([n] + r2, i, 0)
+  {
+    if i > 0 {
+      assert settlement__money_nthOr0_settlement__money([n] + r1, i, 0) == settlement__money_nthOr0_settlement__money(r1, i - 1, 0);
+      assert settlement__money_nthOr0_settlement__money([n] + r2, i, 0) == settlement__money_nthOr0_settlement__money(r2, i - 1, 0);
+    }
+  }
+}
+
+lemma SmallAsProduct(d: seq<int>, k: int)
+  requires settlement__money_validAmount(d) && 0 <= k < 1000
+  ensures settlement__money_validAmount(settlement__money_multiplySmall(d, k))
+  ensures settlement__money_validAmount(settlement__money_multiplyAmounts(d, [k]))
+  ensures settlement__money_equalAmounts(settlement__money_multiplySmall(d, k), settlement__money_multiplyAmounts(d, [k]))
+{
+  var ms := settlement__money_multiplySmall(d, k);
+  settlement__money_lawMultiplySmallValid_ensures(d, k);
+  settlement__money_lawMultiplyValid_ensures(d, [k]);
+  var f := (acc: settlement__money_ProductFold, digit: int) => settlement__money_ProductFold((acc.prefix + [0]), settlement__money_addAmounts(acc.product, (acc.prefix + settlement__money_multiplySmall(d, digit))));
+  assert settlement__money_multiplyAmounts(d, [k]) == Std.Collections.Seq.FoldLeft(f, settlement__money_ProductFold([], settlement__money_zero), [k]).product;
+  var init := settlement__money_ProductFold([], settlement__money_zero);
+  assert [k][1..] == [];
+  assert Std.Collections.Seq.FoldLeft(f, init, [k]) == Std.Collections.Seq.FoldLeft(f, f(init, k), []) == f(init, k);
+  assert [] + ms == ms;
+  assert f(init, k).product == settlement__money_addAmounts(settlement__money_zero, ms);
+  settlement__money_lawAddCommutative_ensures(settlement__money_zero, ms);
+  settlement__money_lawZeroIdentity_ensures(ms);
+  EqSym(settlement__money_addAmounts(ms, settlement__money_zero), ms);
+}
+
+lemma SmallEq(d1: seq<int>, d2: seq<int>, k: int)
+  requires settlement__money_validAmount(d1) && settlement__money_validAmount(d2) && settlement__money_equalAmounts(d1, d2)
+  requires 0 <= k < 1000
+  ensures settlement__money_validAmount(settlement__money_multiplySmall(d1, k)) && settlement__money_validAmount(settlement__money_multiplySmall(d2, k))
+  ensures settlement__money_equalAmounts(settlement__money_multiplySmall(d1, k), settlement__money_multiplySmall(d2, k))
+{
+  SmallAsProduct(d1, k);
+  SmallAsProduct(d2, k);
+  settlement__money_lawMultiplyCongruence_ensures(d1, d2, [k]);
+  EqTrans(settlement__money_multiplySmall(d1, k), settlement__money_multiplyAmounts(d1, [k]), settlement__money_multiplyAmounts(d2, [k]));
+  EqSym(settlement__money_multiplySmall(d2, k), settlement__money_multiplyAmounts(d2, [k]));
+  EqTrans(settlement__money_multiplySmall(d1, k), settlement__money_multiplyAmounts(d2, [k]), settlement__money_multiplySmall(d2, k));
+}
+
+lemma SmallZeroBelow(d: seq<int>, p: seq<int>)
+  requires settlement__money_validAmount(d) && settlement__money_validAmount(p)
+  ensures settlement__money_compareAmounts(settlement__money_multiplySmall(d, 0), p) <= 0
+{
+  SmallAsProduct(d, 0);
+  settlement__money_lawMultiplyZero_ensures(d);
+  assert [0] == settlement__money_zero;
+  EqTrans(settlement__money_multiplySmall(d, 0), settlement__money_multiplyAmounts(d, [0]), settlement__money_zero);
+  settlement__money_lawZeroOrder_ensures(p);
+  EqLe(settlement__money_multiplySmall(d, 0), settlement__money_zero, p);
+}
+
+lemma DigitFoldBound(p: seq<int>, d: seq<int>, f: (int, int) -> int, digit: int, bits: seq<int>)
+  requires settlement__money_validAmount(p) && settlement__money_validAmount(d)
+  requires forall dg, bit :: f(dg, bit) == settlement__money_quotientCandidate(dg, bit, p, d)
+  requires forall i :: 0 <= i < |bits| ==> bits[i] >= 0
+  requires 0 <= digit < 1000
+  requires settlement__money_compareAmounts(settlement__money_multiplySmall(d, digit), p) <= 0
+  ensures var q := Std.Collections.Seq.FoldLeft(f, digit, bits);
+    0 <= q < 1000 && settlement__money_compareAmounts(settlement__money_multiplySmall(d, q), p) <= 0
+  decreases |bits|
+{
+  if |bits| > 0 {
+    DigitFoldBound(p, d, f, f(digit, bits[0]), bits[1..]);
+  }
+}
+
+lemma DigitBound(p: seq<int>, d: seq<int>)
+  requires settlement__money_validAmount(p) && settlement__money_validAmount(d)
+  ensures 0 <= settlement__money_quotientDigit(p, d) < 1000
+  ensures settlement__money_compareAmounts(settlement__money_multiplySmall(d, settlement__money_quotientDigit(p, d)), p) <= 0
+{
+  var f := (digit: int, bit: int) => settlement__money_quotientCandidate(digit, bit, p, d);
+  assert settlement__money_quotientDigit(p, d) == Std.Collections.Seq.FoldLeft(f, 0, settlement__money_quotientBits);
+  SmallZeroBelow(d, p);
+  DigitFoldBound(p, d, f, 0, settlement__money_quotientBits);
+}
+
+lemma CandidateEq(p1: seq<int>, p2: seq<int>, d1: seq<int>, d2: seq<int>, digit: int, bit: int)
+  requires settlement__money_validAmount(p1) && settlement__money_validAmount(p2) && settlement__money_equalAmounts(p1, p2)
+  requires settlement__money_validAmount(d1) && settlement__money_validAmount(d2) && settlement__money_equalAmounts(d1, d2)
+  requires digit >= 0 && bit >= 0
+  ensures settlement__money_quotientCandidate(digit, bit, p1, d1) == settlement__money_quotientCandidate(digit, bit, p2, d2)
+{
+  if digit + bit < 1000 {
+    var k := digit + bit;
+    SmallEq(d1, d2, k);
+    var m1 := settlement__money_multiplySmall(d1, k);
+    var m2 := settlement__money_multiplySmall(d2, k);
+    settlement__money_lawEqualOrder_ensures(m1, m2, p1);
+    settlement__money_lawEqualOrder_ensures(p1, p2, m2);
+  }
+}
+
+lemma DigitFoldEq(p1: seq<int>, p2: seq<int>, d1: seq<int>, d2: seq<int>, f1: (int, int) -> int, f2: (int, int) -> int, digit: int, bits: seq<int>)
+  requires settlement__money_validAmount(p1) && settlement__money_validAmount(p2) && settlement__money_equalAmounts(p1, p2)
+  requires settlement__money_validAmount(d1) && settlement__money_validAmount(d2) && settlement__money_equalAmounts(d1, d2)
+  requires forall dg, bit :: f1(dg, bit) == settlement__money_quotientCandidate(dg, bit, p1, d1)
+  requires forall dg, bit :: f2(dg, bit) == settlement__money_quotientCandidate(dg, bit, p2, d2)
+  requires forall i :: 0 <= i < |bits| ==> bits[i] >= 0
+  requires digit >= 0
+  ensures Std.Collections.Seq.FoldLeft(f1, digit, bits) == Std.Collections.Seq.FoldLeft(f2, digit, bits)
+  decreases |bits|
+{
+  if |bits| > 0 {
+    CandidateEq(p1, p2, d1, d2, digit, bits[0]);
+    DigitFoldEq(p1, p2, d1, d2, f1, f2, f1(digit, bits[0]), bits[1..]);
+  }
+}
+
+lemma DigitEq(p1: seq<int>, p2: seq<int>, d1: seq<int>, d2: seq<int>)
+  requires settlement__money_validAmount(p1) && settlement__money_validAmount(p2) && settlement__money_equalAmounts(p1, p2)
+  requires settlement__money_validAmount(d1) && settlement__money_validAmount(d2) && settlement__money_equalAmounts(d1, d2)
+  ensures settlement__money_quotientDigit(p1, d1) == settlement__money_quotientDigit(p2, d2)
+{
+  var f1 := (digit: int, bit: int) => settlement__money_quotientCandidate(digit, bit, p1, d1);
+  var f2 := (digit: int, bit: int) => settlement__money_quotientCandidate(digit, bit, p2, d2);
+  assert settlement__money_quotientDigit(p1, d1) == Std.Collections.Seq.FoldLeft(f1, 0, settlement__money_quotientBits);
+  assert settlement__money_quotientDigit(p2, d2) == Std.Collections.Seq.FoldLeft(f2, 0, settlement__money_quotientBits);
+  DigitFoldEq(p1, p2, d1, d2, f1, f2, 0, settlement__money_quotientBits);
+}
+
+lemma StepEq(acc1: settlement__money_Division, acc2: settlement__money_Division, n: int, d1: seq<int>, d2: seq<int>)
+  requires acc1.quotient == acc2.quotient
+  requires settlement__money_validAmount(acc1.remainder) && settlement__money_validAmount(acc2.remainder) && settlement__money_equalAmounts(acc1.remainder, acc2.remainder)
+  requires 0 <= n < 1000
+  requires settlement__money_validAmount(d1) && settlement__money_validAmount(d2) && settlement__money_equalAmounts(d1, d2)
+  ensures settlement__money_divisionStep(acc1, n, d1).quotient == settlement__money_divisionStep(acc2, n, d2).quotient
+  ensures settlement__money_validAmount(settlement__money_divisionStep(acc1, n, d1).remainder)
+  ensures settlement__money_validAmount(settlement__money_divisionStep(acc2, n, d2).remainder)
+  ensures settlement__money_equalAmounts(settlement__money_divisionStep(acc1, n, d1).remainder, settlement__money_divisionStep(acc2, n, d2).remainder)
+{
+  var p1 := [n] + acc1.remainder;
+  var p2 := [n] + acc2.remainder;
+  ShiftEq(n, acc1.remainder, acc2.remainder);
+  DigitEq(p1, p2, d1, d2);
+  var q := settlement__money_quotientDigit(p1, d1);
+  DigitBound(p1, d1);
+  SmallEq(d1, d2, q);
+  var m1 := settlement__money_multiplySmall(d1, q);
+  var m2 := settlement__money_multiplySmall(d2, q);
+  settlement__money_lawNumericOrderTotal_ensures(m1, p1);
+  settlement__money_lawSubtractCongruence_ensures(p1, p2, m1);
+  settlement__money_lawEqualOrder_ensures(p1, p2, m1);
+  settlement__money_lawSubtractCongruence_ensures(m1, m2, p2);
+  settlement__money_lawSubtractionValid_ensures(p1, m1);
+  settlement__money_lawSubtractionValid_ensures(p2, m1);
+  settlement__money_lawSubtractionValid_ensures(p2, m2);
+  EqTrans(settlement__money_subtractAmounts(p1, m1), settlement__money_subtractAmounts(p2, m1), settlement__money_subtractAmounts(p2, m2));
+}
+
+lemma StepsEq(f1: (settlement__money_Division, int) -> settlement__money_Division, f2: (settlement__money_Division, int) -> settlement__money_Division, acc1: settlement__money_Division, acc2: settlement__money_Division, digits: seq<int>, d1: seq<int>, d2: seq<int>)
+  requires forall acc, digit :: f1(acc, digit) == settlement__money_divisionStep(acc, digit, d1)
+  requires forall acc, digit :: f2(acc, digit) == settlement__money_divisionStep(acc, digit, d2)
+  requires acc1.quotient == acc2.quotient
+  requires settlement__money_validAmount(acc1.remainder) && settlement__money_validAmount(acc2.remainder) && settlement__money_equalAmounts(acc1.remainder, acc2.remainder)
+  requires forall i :: 0 <= i < |digits| ==> 0 <= digits[i] < 1000
+  requires settlement__money_validAmount(d1) && settlement__money_validAmount(d2) && settlement__money_equalAmounts(d1, d2)
+  ensures Std.Collections.Seq.FoldLeft(f1, acc1, digits).quotient == Std.Collections.Seq.FoldLeft(f2, acc2, digits).quotient
+  decreases |digits|
+{
+  if |digits| > 0 {
+    StepEq(acc1, acc2, digits[0], d1, d2);
+    StepsEq(f1, f2, f1(acc1, digits[0]), f2(acc2, digits[0]), digits[1..], d1, d2);
+  }
+}
+
+lemma RevFold<T>(f: (seq<T>, T) -> seq<T>, init: seq<T>, xs: seq<T>)
+  requires forall a, x :: f(a, x) == [x] + a
+  ensures |Std.Collections.Seq.FoldLeft(f, init, xs)| == |xs| + |init|
+  ensures forall i :: 0 <= i < |xs| ==> Std.Collections.Seq.FoldLeft(f, init, xs)[i] == xs[|xs| - 1 - i]
+  ensures forall i :: 0 <= i < |init| ==> Std.Collections.Seq.FoldLeft(f, init, xs)[|xs| + i] == init[i]
+  decreases |xs|
+{
+  if |xs| > 0 {
+    var init2 := [xs[0]] + init;
+    var r := Std.Collections.Seq.FoldLeft(f, init2, xs[1..]);
+    RevFold(f, init2, xs[1..]);
+    assert Std.Collections.Seq.FoldLeft(f, init, xs) == r;
+    forall i | 0 <= i < |xs|
+      ensures r[i] == xs[|xs| - 1 - i]
+    {
+      if i < |xs| - 1 {
+        assert r[i] == xs[1..][|xs| - 2 - i];
+      } else {
+        assert r[|xs| - 1 + 0] == init2[0];
+      }
+    }
+    forall i | 0 <= i < |init|
+      ensures r[|xs| + i] == init[i]
+    {
+      assert r[|xs| - 1 + (i + 1)] == init2[i + 1];
+    }
+  }
+}
+
+lemma DivisorCongruence(x: seq<int>, d1: seq<int>, d2: seq<int>)
+  requires settlement__money_validAmount(x)
+  requires settlement__money_validAmount(d1) && settlement__money_validAmount(d2) && settlement__money_equalAmounts(d1, d2)
+  ensures settlement__money_divideAmounts(x, d1).quotient == settlement__money_divideAmounts(x, d2).quotient
+{
+  settlement__money_lawEqualOrder_ensures(d1, d2, settlement__money_zero);
+  var rf := (acc: seq<int>, digit: int) => ([digit] + acc);
+  var digits := settlement__money_reverseAmount(x);
+  assert digits == Std.Collections.Seq.FoldLeft(rf, [], x);
+  RevFold(rf, [], x);
+  forall i | 0 <= i < |digits|
+    ensures 0 <= digits[i] < 1000
+  {
+    assert digits[i] in x;
+  }
+  var f1 := (acc: settlement__money_Division, digit: int) => settlement__money_divisionStep(acc, digit, d1);
+  var f2 := (acc: settlement__money_Division, digit: int) => settlement__money_divisionStep(acc, digit, d2);
+  ZeroNotPositive();
+  settlement__money_lawEqualReflexive_ensures(settlement__money_zero);
+  StepsEq(f1, f2, settlement__money_Division([], settlement__money_zero), settlement__money_Division([], settlement__money_zero), digits, d1, d2);
+  assert settlement__money_positiveAmount(d1) ==> settlement__money_divideAmounts(x, d1).quotient == settlement__money_reverseAmount(Std.Collections.Seq.FoldLeft(f1, settlement__money_Division([], settlement__money_zero), digits).quotient);
+  assert settlement__money_positiveAmount(d2) ==> settlement__money_divideAmounts(x, d2).quotient == settlement__money_reverseAmount(Std.Collections.Seq.FoldLeft(f2, settlement__money_Division([], settlement__money_zero), digits).quotient);
+}
+
+lemma ReversedAt(projects: seq<ProjectMonth>)
+  ensures |reversed(projects)| == |projects|
+  ensures forall i :: 0 <= i < |projects| ==> reversed(projects)[i] == projects[|projects| - 1 - i]
+{
+  var rf := (acc: seq<ProjectMonth>, p: ProjectMonth) => ([p] + acc);
+  assert reversed(projects) == Std.Collections.Seq.FoldLeft(rf, [], projects);
+  RevFold(rf, [], projects);
+}
+
+lemma FilterRev<T>(p: T -> bool, xs: seq<T>, ys: seq<T>)
+  requires |ys| == |xs| && forall i :: 0 <= i < |xs| ==> ys[i] == xs[|xs| - 1 - i]
+  ensures var a := ProofLib.Filter(p, xs); var b := ProofLib.Filter(p, ys);
+    |b| == |a| && forall i :: 0 <= i < |a| ==> b[i] == a[|a| - 1 - i]
+  decreases |xs|
+{
+  if |xs| == 0 {
+    ProofLib.FilterNil(p, xs);
+    ProofLib.FilterNil(p, ys);
+  } else {
+    var n := |xs|;
+    var ys1 := ys[..n - 1];
+    assert ys == ys1 + [ys[n - 1]];
+    assert ys[n - 1] == xs[0];
+    forall i | 0 <= i < |xs[1..]|
+      ensures ys1[i] == xs[1..][|xs[1..]| - 1 - i]
+    {
+    }
+    FilterRev(p, xs[1..], ys1);
+    ProofLib.FilterCons(p, xs);
+    ProofLib.FilterAppend(p, ys1, xs[0]);
+    var h := if p(xs[0]) then [xs[0]] else [];
+    var a1 := ProofLib.Filter(p, xs[1..]);
+    var b1 := ProofLib.Filter(p, ys1);
+    var a := h + a1;
+    var b := b1 + h;
+    assert ProofLib.Filter(p, xs) == a;
+    assert ProofLib.Filter(p, ys) == b;
+    forall i | 0 <= i < |a|
+      ensures b[i] == a[|a| - 1 - i]
+    {
+      if i < |b1| {
+        assert b[i] == b1[i] == a1[|a1| - 1 - i];
+        assert a[|h| + (|a1| - 1 - i)] == a1[|a1| - 1 - i];
+      } else {
+        assert b[i] == xs[0];
+        assert a[0] == xs[0];
+      }
+    }
+  }
+}
+
+lemma SumRev<T>(f: (seq<int>, T) -> seq<int>, g: T -> seq<int>, xs: seq<T>, ys: seq<T>)
+  requires forall acc, x :: f(acc, x) == settlement__money_addAmounts(acc, g(x))
+  requires forall x :: x in xs ==> settlement__money_validAmount(g(x))
+  requires |ys| == |xs| && forall i :: 0 <= i < |xs| ==> ys[i] == xs[|xs| - 1 - i]
+  ensures settlement__money_validAmount(Std.Collections.Seq.FoldLeft(f, settlement__money_zero, xs))
+  ensures settlement__money_validAmount(Std.Collections.Seq.FoldLeft(f, settlement__money_zero, ys))
+  ensures settlement__money_equalAmounts(Std.Collections.Seq.FoldLeft(f, settlement__money_zero, ys), Std.Collections.Seq.FoldLeft(f, settlement__money_zero, xs))
+  decreases |xs|
+{
+  ZeroNotPositive();
+  forall x | x in ys
+    ensures x in xs
+  {
+    var i :| 0 <= i < |ys| && ys[i] == x;
+  }
+  FoldAddValid(f, g, settlement__money_zero, xs);
+  FoldAddValid(f, g, settlement__money_zero, ys);
+  if |xs| == 0 {
+    assert ys == [] && xs == [];
+    settlement__money_lawEqualReflexive_ensures(settlement__money_zero);
+  } else {
+    SumRevStep(f, g, xs, ys);
+  }
+}
+
+lemma SumRevStep<T>(f: (seq<int>, T) -> seq<int>, g: T -> seq<int>, xs: seq<T>, ys: seq<T>)
+  requires forall acc, x :: f(acc, x) == settlement__money_addAmounts(acc, g(x))
+  requires forall x :: x in xs ==> settlement__money_validAmount(g(x))
+  requires forall x :: x in ys ==> settlement__money_validAmount(g(x))
+  requires |xs| > 0
+  requires |ys| == |xs| && forall i :: 0 <= i < |xs| ==> ys[i] == xs[|xs| - 1 - i]
+  ensures settlement__money_equalAmounts(Std.Collections.Seq.FoldLeft(f, settlement__money_zero, ys), Std.Collections.Seq.FoldLeft(f, settlement__money_zero, xs))
+  decreases |xs|, 0
+{
+  var n := |xs|;
+  var ys1 := ys[..n - 1];
+  var x0 := [xs[0]];
+  var xs1 := xs[1..];
+  assert ys == ys1 + x0;
+  assert xs == x0 + xs1;
+  forall i | 0 <= i < |xs1|
+    ensures ys1[i] == xs1[|xs1| - 1 - i]
+  {
+  }
+  SumRev(f, g, xs1, ys1);
+  FoldConcatValue(f, g, x0, xs1);
+  FoldConcatValue(f, g, ys1, x0);
+  RotateEq(Std.Collections.Seq.FoldLeft(f, settlement__money_zero, ys), Std.Collections.Seq.FoldLeft(f, settlement__money_zero, ys1),
+    Std.Collections.Seq.FoldLeft(f, settlement__money_zero, xs1), Std.Collections.Seq.FoldLeft(f, settlement__money_zero, x0), Std.Collections.Seq.FoldLeft(f, settlement__money_zero, xs));
+}
+
+lemma RotateEq(sy: seq<int>, sb: seq<int>, sa: seq<int>, s0: seq<int>, sx: seq<int>)
+  requires settlement__money_validAmount(sb) && settlement__money_validAmount(sa) && settlement__money_validAmount(s0)
+  requires settlement__money_equalAmounts(sy, settlement__money_addAmounts(sb, s0))
+  requires settlement__money_equalAmounts(sb, sa)
+  requires settlement__money_equalAmounts(sx, settlement__money_addAmounts(s0, sa))
+  ensures settlement__money_equalAmounts(sy, sx)
+{
+  settlement__money_lawAddCongruence_ensures(sb, sa, s0);
+  settlement__money_lawAddCommutative_ensures(sa, s0);
+  EqTrans(sy, settlement__money_addAmounts(sb, s0), settlement__money_addAmounts(sa, s0));
+  EqSym(sx, settlement__money_addAmounts(s0, sa));
+  EqTrans(sy, settlement__money_addAmounts(s0, sa), sx);
+}
+
+lemma ValidMonthRev(total: seq<int>, projects: seq<ProjectMonth>, other: seq<ProjectMonth>)
+  requires |other| == |projects| && forall i :: 0 <= i < |projects| ==> other[i] == projects[|projects| - 1 - i]
+  ensures validMonth(total, other) == validMonth(total, projects)
+{
+  ValidMonthFilter(total, projects);
+  ValidMonthFilter(total, other);
+  forall p
+    ensures (p in projects <==> p in other)
+    ensures |ProofLib.Filter((o: ProjectMonth) => (o.project == p.project), projects)| == |ProofLib.Filter((o: ProjectMonth) => (o.project == p.project), other)|
+  {
+    if p in projects {
+      var i :| 0 <= i < |projects| && projects[i] == p;
+      assert other[|projects| - 1 - i] == p;
+    }
+    if p in other {
+      var i :| 0 <= i < |other| && other[i] == p;
+    }
+    FilterRev((o: ProjectMonth) => (o.project == p.project), projects, other);
+  }
+}
+
+lemma SameSetSameLength(c: seq<string>, d: seq<string>)
+  requires forall i, j :: 0 <= i < j < |c| ==> c[i] != c[j]
+  requires forall i, j :: 0 <= i < j < |d| ==> d[i] != d[j]
+  requires forall n :: n in c <==> n in d
+  ensures |c| == |d|
+{
+  SeqSetCard(c);
+  SeqSetCard(d);
+  assert (set x | x in c) == (set x | x in d);
+}
+
+lemma RestEq(total: seq<int>, cap: seq<int>, c: seq<string>, d: seq<string>)
+  requires |c| == |d|
+  ensures restAfterCaps(total, cap, c) == restAfterCaps(total, cap, d)
+{
+  var f := (rest: seq<int>, ignored: string) => settlement__money_subtractAmounts(rest, cap);
+  ProofLib.FoldLeftPointwise(f, f, total, c, d);
+}
+
+lemma UncappedRev(total: seq<int>, projects: seq<ProjectMonth>, other: seq<ProjectMonth>, c: seq<string>, d: seq<string>)
+  requires validMonth(total, projects)
+  requires |other| == |projects| && forall i :: 0 <= i < |projects| ==> other[i] == projects[|projects| - 1 - i]
+  requires forall n :: n in c <==> n in d
+  ensures var a := uncappedOf(projects, c); var b := uncappedOf(other, d);
+    |b| == |a| && (forall i :: 0 <= i < |a| ==> b[i] == a[|a| - 1 - i])
+    && settlement__money_validAmount(totalWeight(a)) && settlement__money_validAmount(totalWeight(b))
+    && settlement__money_equalAmounts(totalWeight(b), totalWeight(a))
+{
+  var pc := (p: ProjectMonth) => (settlement__money_positiveAmount(projectWeight(p)) && !((p.project in c)));
+  var pd := (p: ProjectMonth) => (settlement__money_positiveAmount(projectWeight(p)) && !((p.project in d)));
+  UncappedFrom(projects, c);
+  UncappedFrom(other, d);
+  ProofLib.FilterSamePredicate(pd, pc, other);
+  FilterRev(pc, projects, other);
+  var a := uncappedOf(projects, c);
+  forall x | x in a
+    ensures settlement__money_validAmount(projectWeight(x))
+  {
+    WeightValid(total, projects, x);
+  }
+  SumRev((sum: seq<int>, p: ProjectMonth) => settlement__money_addAmounts(sum, projectWeight(p)), (p: ProjectMonth) => projectWeight(p), a, uncappedOf(other, d));
+}
+
+lemma ExceedsSame(rest: seq<int>, w: seq<int>, cap: seq<int>, wa: seq<int>, wb: seq<int>)
+  requires settlement__money_validAmount(cap) && settlement__money_validAmount(wa) && settlement__money_validAmount(wb)
+  requires settlement__money_equalAmounts(wb, wa)
+  ensures settlement__money_compareAmounts(settlement__money_multiplyAmounts(rest, w), settlement__money_multiplyAmounts(cap, wb))
+    == settlement__money_compareAmounts(settlement__money_multiplyAmounts(rest, w), settlement__money_multiplyAmounts(cap, wa))
+{
+  settlement__money_lawMultiplyCongruence_ensures(wb, wa, cap);
+  settlement__money_lawEqualOrder_ensures(settlement__money_multiplyAmounts(cap, wb), settlement__money_multiplyAmounts(cap, wa), settlement__money_multiplyAmounts(rest, w));
+}
+
+lemma FillRoundRev(total: seq<int>, projects: seq<ProjectMonth>, other: seq<ProjectMonth>, c: seq<string>, d: seq<string>)
+  requires validMonth(total, projects)
+  requires |other| == |projects| && forall i :: 0 <= i < |projects| ==> other[i] == projects[|projects| - 1 - i]
+  requires forall i, j :: 0 <= i < j < |c| ==> c[i] != c[j]
+  requires forall i, j :: 0 <= i < j < |d| ==> d[i] != d[j]
+  requires forall n :: n in c <==> n in d
+  ensures forall n :: n in fillRound(total, capOf(total), projects, c) <==> n in fillRound(total, capOf(total), other, d)
+{
+  var cap := capOf(total);
+  CapValid(total);
+  FillRoundShape(total, cap, projects, c);
+  FillRoundShape(total, cap, other, d);
+  SameSetSameLength(c, d);
+  RestEq(total, cap, c, d);
+  UncappedRev(total, projects, other, c, d);
+  var ua := uncappedOf(projects, c);
+  var ub := uncappedOf(other, d);
+  var rest := restAfterCaps(total, cap, c);
+  var wa := totalWeight(ua);
+  var wb := totalWeight(ub);
+  var ea := (p: ProjectMonth) => (settlement__money_compareAmounts(settlement__money_multiplyAmounts(rest, projectWeight(p)), settlement__money_multiplyAmounts(cap, wa)) > 0);
+  var eb := (p: ProjectMonth) => (settlement__money_compareAmounts(settlement__money_multiplyAmounts(rest, projectWeight(p)), settlement__money_multiplyAmounts(cap, wb)) > 0);
+  forall i | 0 <= i < |ub|
+    ensures eb(ub[i]) == ea(ub[i])
+  {
+    ExceedsSame(rest, projectWeight(ub[i]), cap, wa, wb);
+  }
+  ProofLib.FilterSamePredicate(eb, ea, ub);
+  FilterRev(ea, ua, ub);
+  var sa := ProofLib.Filter(ea, ua);
+  var sb := ProofLib.Filter(eb, ub);
+  var na := seq(|sa|, i_map requires 0 <= i_map < |sa| => var p := sa[i_map]; p.project);
+  var nb := seq(|sb|, i_map requires 0 <= i_map < |sb| => var p := sb[i_map]; p.project);
+  assert fillRound(total, cap, projects, c) == c + na;
+  assert fillRound(total, cap, other, d) == d + nb;
+  forall n
+    ensures n in na <==> n in nb
+  {
+    if n in na {
+      var k :| 0 <= k < |na| && na[k] == n;
+      assert nb[|sa| - 1 - k] == n;
+    }
+    if n in nb {
+      var k :| 0 <= k < |nb| && nb[k] == n;
+      assert na[|sa| - 1 - k] == n;
+    }
+  }
+}
+
+lemma RoundsRev(fa: (seq<string>, ProjectMonth) -> seq<string>, fb: (seq<string>, ProjectMonth) -> seq<string>, total: seq<int>, projects: seq<ProjectMonth>, other: seq<ProjectMonth>, c: seq<string>, d: seq<string>, xs: seq<ProjectMonth>, ys: seq<ProjectMonth>)
+  requires validMonth(total, projects) && validMonth(total, other)
+  requires |other| == |projects| && forall i :: 0 <= i < |projects| ==> other[i] == projects[|projects| - 1 - i]
+  requires forall a, x :: fa(a, x) == fillRound(total, capOf(total), projects, a)
+  requires forall a, x :: fb(a, x) == fillRound(total, capOf(total), other, a)
+  requires |xs| == |ys|
+  requires forall i, j :: 0 <= i < j < |c| ==> c[i] != c[j]
+  requires forall i, j :: 0 <= i < j < |d| ==> d[i] != d[j]
+  requires forall n :: n in c ==> exists q :: q in projects && q.project == n && settlement__money_positiveAmount(projectWeight(q))
+  requires forall n :: n in d ==> exists q :: q in other && q.project == n && settlement__money_positiveAmount(projectWeight(q))
+  requires forall n :: n in c <==> n in d
+  ensures forall n :: n in Std.Collections.Seq.FoldLeft(fa, c, xs) <==> n in Std.Collections.Seq.FoldLeft(fb, d, ys)
+  decreases |xs|
+{
+  if |xs| > 0 {
+    FillRoundRev(total, projects, other, c, d);
+    FillRoundFacts(total, capOf(total), projects, c);
+    FillRoundFacts(total, capOf(total), other, d);
+    RoundsRev(fa, fb, total, projects, other, fa(c, xs[0]), fb(d, ys[0]), xs[1..], ys[1..]);
+  }
+}
+
+lemma CappedRev(total: seq<int>, projects: seq<ProjectMonth>, other: seq<ProjectMonth>)
+  requires validMonth(total, projects)
+  requires |other| == |projects| && forall i :: 0 <= i < |projects| ==> other[i] == projects[|projects| - 1 - i]
+  ensures validMonth(total, other)
+  ensures forall n :: n in cappedProjects(total, projects) <==> n in cappedProjects(total, other)
+  ensures |cappedProjects(total, projects)| == |cappedProjects(total, other)|
+{
+  ValidMonthRev(total, projects, other);
+  var cap := capOf(total);
+  var fa := (capped: seq<string>, p: ProjectMonth) => fillRound(total, cap, projects, capped);
+  var fb := (capped: seq<string>, p: ProjectMonth) => fillRound(total, cap, other, capped);
+  assert cappedProjects(total, projects) == Std.Collections.Seq.FoldLeft(fa, [], projects);
+  assert cappedProjects(total, other) == Std.Collections.Seq.FoldLeft(fb, [], other);
+  RoundsRev(fa, fb, total, projects, other, [], [], projects, other);
+  CappedFold(total, projects);
+  CappedFold(total, other);
+  SameSetSameLength(cappedProjects(total, projects), cappedProjects(total, other));
+}
+
+lemma PartInIndex(total: seq<int>, projects: seq<ProjectMonth>, i: int)
+  requires validMonth(total, projects) && 0 <= i < |projects|
+  ensures partIn(projectParts(total, projects), projects[i].project) == projectParts(total, projects)[i].amount
+{
+  var parts := projectParts(total, projects);
+  var name := projects[i].project;
+  ProjectPartsAt(total, projects, i);
+  forall j | 0 <= j < |parts| && parts[j].project == name
+    ensures parts[j].amount == parts[i].amount
+  {
+    ProjectPartsAt(total, projects, j);
+    if j != i {
+      DistinctNamesAt(total, projects, projects[i], i, j);
+    }
+  }
+  PartInConst(parts, name, settlement__money_zero, parts[i].amount);
+}
+
+lemma PartRevAt(total: seq<int>, projects: seq<ProjectMonth>, other: seq<ProjectMonth>, i: int)
+  requires validMonth(total, projects)
+  requires |other| == |projects| && forall k :: 0 <= k < |projects| ==> other[k] == projects[|projects| - 1 - k]
+  requires 0 <= i < |projects|
+  ensures validMonth(total, other)
+  ensures projectParts(total, other)[|projects| - 1 - i].amount == projectParts(total, projects)[i].amount
+{
+  var j := |projects| - 1 - i;
+  CappedRev(total, projects, other);
+  var cap := capOf(total);
+  var ca := cappedProjects(total, projects);
+  var cb := cappedProjects(total, other);
+  RestEq(total, cap, ca, cb);
+  UncappedRev(total, projects, other, ca, cb);
+  var p := projects[i];
+  assert other[j] == p;
+  if settlement__money_positiveAmount(projectWeight(p)) && p.project !in ca {
+    var rest := restAfterCaps(total, cap, ca);
+    var w := projectWeight(p);
+    CapValid(total);
+    RestValid(total, cap, ca);
+    WeightValid(total, projects, p);
+    settlement__money_lawMultiplyValid_ensures(rest, w);
+    DivisorCongruence(settlement__money_multiplyAmounts(rest, w), totalWeight(uncappedOf(other, cb)), totalWeight(uncappedOf(projects, ca)));
+    assert projectParts(total, other)[j].amount == settlement__money_divideAmounts(settlement__money_multiplyAmounts(restAfterCaps(total, cap, cb), w), totalWeight(uncappedOf(other, cb))).quotient;
+  }
+}
+
+lemma PartInRev(total: seq<int>, projects: seq<ProjectMonth>, other: seq<ProjectMonth>, i: int)
+  requires |other| == |projects| && forall k :: 0 <= k < |projects| ==> other[k] == projects[|projects| - 1 - k]
+  requires 0 <= i < |projects|
+  ensures partIn(projectParts(total, other), projects[i].project) == partIn(projectParts(total, projects), projects[i].project)
+{
+  var j := |projects| - 1 - i;
+  assert other[j] == projects[i];
+  ValidMonthRev(total, projects, other);
+  if validMonth(total, projects) {
+    PartRevAt(total, projects, other, i);
+    PartInIndex(total, projects, i);
+    PartInIndex(total, other, j);
+  } else {
+    PartZero(total, projects, projects[i]);
+    PartZero(total, other, projects[i]);
+  }
+}
+
+lemma CatInit(cat: (seq<Entry>, seq<Entry>) -> seq<Entry>, init: seq<Entry>, xs: seq<seq<Entry>>)
+  requires forall a, es :: cat(a, es) == a + es
+  ensures Std.Collections.Seq.FoldLeft(cat, init, xs) == init + Std.Collections.Seq.FoldLeft(cat, [], xs)
+  decreases |xs|
+{
+  if |xs| > 0 {
+    CatInit(cat, init + xs[0], xs[1..]);
+    CatInit(cat, xs[0], xs[1..]);
+    assert cat([], xs[0]) == xs[0];
+  }
+}
+
+lemma FlatHead(cat: (seq<Entry>, seq<Entry>) -> seq<Entry>, per: seq<seq<Entry>>)
+  requires forall a, es :: cat(a, es) == a + es
+  requires |per| > 0
+  ensures Std.Collections.Seq.FoldLeft(cat, [], per) == per[0] + Std.Collections.Seq.FoldLeft(cat, [], per[1..])
+{
+  assert cat([], per[0]) == per[0];
+  CatInit(cat, per[0], per[1..]);
+}
+
+lemma FlatLast(cat: (seq<Entry>, seq<Entry>) -> seq<Entry>, other: seq<seq<Entry>>)
+  requires forall a, es :: cat(a, es) == a + es
+  requires |other| > 0
+  ensures Std.Collections.Seq.FoldLeft(cat, [], other) == Std.Collections.Seq.FoldLeft(cat, [], other[..|other| - 1]) + other[|other| - 1]
+{
+  var o1 := other[..|other| - 1];
+  var last := other[|other| - 1];
+  assert other == o1 + [last];
+  ProofLib.FoldLeftAppend(cat, [], o1, last);
+  var x := Std.Collections.Seq.FoldLeft(cat, [], o1);
+  calc {
+    Std.Collections.Seq.FoldLeft(cat, [], other);
+    { assert other == o1 + [last]; }
+    Std.Collections.Seq.FoldLeft(cat, [], o1 + [last]);
+    cat(x, last);
+    x + last;
+  }
+}
+
+lemma FlatRevMultiset(cat: (seq<Entry>, seq<Entry>) -> seq<Entry>, per: seq<seq<Entry>>, other: seq<seq<Entry>>)
+  requires forall a, es :: cat(a, es) == a + es
+  requires |other| == |per| && forall i :: 0 <= i < |per| ==> other[i] == per[|per| - 1 - i]
+  ensures multiset(Std.Collections.Seq.FoldLeft(cat, [], other)) == multiset(Std.Collections.Seq.FoldLeft(cat, [], per))
+  decreases |per|
+{
+  if |per| > 0 {
+    FlatHead(cat, per);
+    FlatLast(cat, other);
+    var o1 := other[..|other| - 1];
+    var p1 := per[1..];
+    forall i | 0 <= i < |p1|
+      ensures o1[i] == p1[|p1| - 1 - i]
+    {
+    }
+    FlatRevMultiset(cat, p1, o1);
+  } else {
+    assert other == [] && per == [];
+  }
+}
+
+lemma FlatRevSum(cat: (seq<Entry>, seq<Entry>) -> seq<Entry>, per: seq<seq<Entry>>, other: seq<seq<Entry>>)
+  requires forall a, es :: cat(a, es) == a + es
+  requires |other| == |per| && forall i :: 0 <= i < |per| ==> other[i] == per[|per| - 1 - i]
+  requires forall i: int, e: Entry :: 0 <= i < |per| && e in per[i] ==> settlement__money_validAmount(e.amount)
+  ensures settlement__money_equalAmounts(entriesTotal(Std.Collections.Seq.FoldLeft(cat, [], other)), entriesTotal(Std.Collections.Seq.FoldLeft(cat, [], per)))
+  decreases |per|
+{
+  ZeroNotPositive();
+  if |per| == 0 {
+    assert other == [] && per == [];
+    settlement__money_lawEqualReflexive_ensures(settlement__money_zero);
+  } else {
+    FlatHead(cat, per);
+    FlatLast(cat, other);
+    var o1 := other[..|other| - 1];
+    var p1 := per[1..];
+    forall i | 0 <= i < |p1|
+      ensures o1[i] == p1[|p1| - 1 - i]
+    {
+    }
+    forall i: int, e: Entry | 0 <= i < |p1| && e in p1[i]
+      ensures settlement__money_validAmount(e.amount)
+    {
+      assert p1[i] == per[i + 1];
+    }
+    FlatRevSum(cat, p1, o1);
+    var fa := Std.Collections.Seq.FoldLeft(cat, [], p1);
+    var fb := Std.Collections.Seq.FoldLeft(cat, [], o1);
+    forall e | e in fa
+      ensures settlement__money_validAmount(e.amount)
+    {
+      ProofLib.FoldLeftConcatMember(cat, (es: seq<Entry>) => es, [], p1, e);
+    }
+    assert multiset(fb) == multiset(fa) by {
+      FlatRevMultiset(cat, p1, o1);
+    }
+    forall e | e in fb
+      ensures settlement__money_validAmount(e.amount)
+    {
+      assert e in multiset(fb);
+    }
+    var s := (sum: seq<int>, e: Entry) => settlement__money_addAmounts(sum, e.amount);
+    var g := (e: Entry) => e.amount;
+    assert forall es :: entriesTotal(es) == Std.Collections.Seq.FoldLeft(s, settlement__money_zero, es);
+    FoldConcatValue(s, g, per[0], fa);
+    FoldConcatValue(s, g, fb, per[0]);
+    RotateEq(entriesTotal(Std.Collections.Seq.FoldLeft(cat, [], other)), entriesTotal(fb), entriesTotal(fa), entriesTotal(per[0]), entriesTotal(Std.Collections.Seq.FoldLeft(cat, [], per)));
+  }
+}
+
+lemma PerRev(period: int, total: seq<int>, projects: seq<ProjectMonth>, other: seq<ProjectMonth>)
+  requires |other| == |projects| && forall k :: 0 <= k < |projects| ==> other[k] == projects[|projects| - 1 - k]
+  ensures var per := seq(|projects|, i_map requires 0 <= i_map < |projects| => var p := projects[i_map]; projectEntries(period, p, partIn(projectParts(total, projects), p.project)));
+    var perR := seq(|other|, i_map requires 0 <= i_map < |other| => var p := other[i_map]; projectEntries(period, p, partIn(projectParts(total, other), p.project)));
+    |perR| == |per| && forall j :: 0 <= j < |per| ==> perR[j] == per[|per| - 1 - j]
+{
+  forall j | 0 <= j < |projects|
+    ensures partIn(projectParts(total, other), other[j].project) == partIn(projectParts(total, projects), projects[|projects| - 1 - j].project)
+  {
+    PartInRev(total, projects, other, |projects| - 1 - j);
+  }
+}
+
+lemma lawOrderIndependent_ensures(period: int, total: seq<int>, projects: seq<ProjectMonth>)
+  ensures (lawOrderIndependent(period, total, projects) == true)
+{
+  var other := reversed(projects);
+  ReversedAt(projects);
+  var d := distribute(period, total, projects);
+  var r := distribute(period, total, other);
+  var cat := (acc: seq<Entry>, es: seq<Entry>) => (acc + es);
+  var per := seq(|projects|, i_map requires 0 <= i_map < |projects| => var p := projects[i_map]; projectEntries(period, p, partIn(projectParts(total, projects), p.project)));
+  var perR := seq(|other|, i_map requires 0 <= i_map < |other| => var p := other[i_map]; projectEntries(period, p, partIn(projectParts(total, other), p.project)));
+  EntriesAsFold(period, total, projects);
+  EntriesAsFold(period, total, other);
+  assert d.entries == Std.Collections.Seq.FoldLeft(cat, [], per);
+  assert r.entries == Std.Collections.Seq.FoldLeft(cat, [], perR);
+  PerRev(period, total, projects, other);
+  FlatRevMultiset(cat, per, perR);
+  assert |d.entries| == |multiset(d.entries)| == |multiset(r.entries)| == |r.entries|;
+  assert forall e :: e in d.entries <==> e in multiset(d.entries);
+  assert forall e :: e in r.entries <==> e in multiset(r.entries);
+  assert sameEntries(d.entries, r.entries);
+  if settlement__money_validAmount(total) {
+    OrderCarry(period, total, projects, other, cat, per, perR);
+  } else {
+    settlement__money_lawEqualReflexive_ensures(settlement__money_zero);
+  }
+}
+
+lemma OrderCarry(period: int, total: seq<int>, projects: seq<ProjectMonth>, other: seq<ProjectMonth>, cat: (seq<Entry>, seq<Entry>) -> seq<Entry>, per: seq<seq<Entry>>, perR: seq<seq<Entry>>)
+  requires settlement__money_validAmount(total)
+  requires forall a, es :: cat(a, es) == a + es
+  requires distribute(period, total, projects).entries == Std.Collections.Seq.FoldLeft(cat, [], per)
+  requires distribute(period, total, other).entries == Std.Collections.Seq.FoldLeft(cat, [], perR)
+  requires |perR| == |per| && forall j :: 0 <= j < |per| ==> perR[j] == per[|per| - 1 - j]
+  ensures settlement__money_equalAmounts(distribute(period, total, projects).carry, distribute(period, total, other).carry)
+{
+  var d := distribute(period, total, projects);
+  var r := distribute(period, total, other);
+  lawAmountsWhole_ensures(period, total, projects);
+  assert lawAmountsWhole(period, total, projects);
+  forall i: int, e: Entry | 0 <= i < |per| && e in per[i]
+    ensures settlement__money_validAmount(e.amount)
+  {
+    ProofLib.FoldLeftConcatMember(cat, (es: seq<Entry>) => es, [], per, e);
+    assert e in d.entries;
+  }
+  FlatRevSum(cat, per, perR);
+  var ea := entriesTotal(d.entries);
+  var eb := entriesTotal(r.entries);
+  lawAmountsWhole_ensures(period, total, other);
+  assert lawAmountsWhole(period, total, other);
+  EntriesTotalValid(d.entries);
+  EntriesTotalValid(r.entries);
+  lawDistributionConserves_ensures(period, total, projects);
+  assert lawDistributionConserves(period, total, projects);
+  settlement__money_lawNumericOrderTotal_ensures(ea, total);
+  EqSym(eb, ea);
+  settlement__money_lawSubtractCongruence_ensures(ea, eb, total);
+  assert d.carry == settlement__money_subtractAmounts(total, ea);
+  assert r.carry == settlement__money_subtractAmounts(total, eb);
+}
