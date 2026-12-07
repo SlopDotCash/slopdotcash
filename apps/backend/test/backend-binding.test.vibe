@@ -12,6 +12,7 @@ import { BindingChallenge } from "../src/client/bindingConsent.vibe"
 const sessionExpiry = new Date(Math.floor(Date.now() / 1000) * 1000 + 30 * 60_000).toISOString()
 
 const evmVault = "0x5fbdb2315678afecb367f032d93f642f64180aa3"
+const prizeVault = "0xe7f1725e7734ce288f8367e1bb143e90bb3f0512"
 const solanaVault = "Gq2rk4nHSZZFpw9Lx4H9rwzEwLmFJYQAQHX4Lr4n9rCX"
 const programId = "BPFLoaderUpgradeab1e11111111111111111111111"
 const projectPda = "SysvarRent111111111111111111111111111111111"
@@ -22,6 +23,7 @@ const halfOrder = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd036
 
 const evmKey = "ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
 const otherKey = "59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"
+const prizeKey = "5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a"
 const solanaWallet = {
   jwk: JSON.stringify({ kty: "OKP", crv: "Ed25519", d: "nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A", x: "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo" }),
   address: "FVen3X669xLzsi6N2V91DoiyzHzg1uAgqiT8jZ9nS96Z",
@@ -137,7 +139,7 @@ effect function seedRegistry() {
   const manifest = JSON.stringify({
     id: "binding-journey",
     status: "active",
-    escrow: { deployments: [{ network: "base-sepolia", vault: evmVault }, { network: "solana-devnet", vault: solanaVault, programId, projectPda, networkDomain }] },
+    escrow: { deployments: [{ network: "base-sepolia", vault: evmVault }, { network: "base-sepolia", vault: prizeVault, kind: "prize" }, { network: "solana-devnet", vault: solanaVault, programId, projectPda, networkDomain }] },
   })
   try area.sql("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('binding-journey', 1, ?, ?, 'Listed', '2026-11-01T00:00:00.000Z')", manifest, "c".repeat(64))
   try area.sql("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('binding-journey', 'active', 1, ?, ?, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z')", manifest, "c".repeat(64))
@@ -161,14 +163,14 @@ effect function solanaWalletClaim(member: Session) {
   return { claimId, authorized: outcome(authorized) }
 }
 
-effect function consentDigest(answer: Answer) {
+effect function consentDigest(answer: Answer, domain?: { readonly name: string; readonly version: string }) {
   const challenge = try Schema.decodeUnknownEffect(BindingChallenge)(answer.body)
   const typed = challenge.typedData
   const uint = (value: string) => Effect.try(() => BigInt(value))
   return try typedDataDigest({
     types: { EIP712Domain: typed.types.EIP712Domain, DestinationBinding: typed.types.DestinationBinding },
     primaryType: "DestinationBinding",
-    domain: { name: typed.domain.name, version: typed.domain.version, chainId: try uint(typed.domain.chainId), verifyingContract: typed.domain.verifyingContract as Hex },
+    domain: { name: domain?.name ?? typed.domain.name, version: domain?.version ?? typed.domain.version, chainId: try uint(typed.domain.chainId), verifyingContract: typed.domain.verifyingContract as Hex },
     message: { actorId: try uint(typed.message.actorId), destination: typed.message.destination, expectedVersion: try uint(typed.message.expectedVersion), claimDigest: typed.message.claimDigest, expiresAt: try uint(typed.message.expiresAt) },
   })
 }
@@ -237,6 +239,33 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       chain: ["eth_chainId", "eth_call"],
     })
     try same(net.unexpected, [])
+  })
+
+  it.effect('A prize vault challenge uses the SlopPrizeVault domain, and escrow-domain consent is refused for a prize vault (spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"; spec/contracts/evmPrize.md, "The identity authority binds a wallet that co-signed the exact binding, a replacement waits three days, and the sponsor cannot cancel an active binding before the payout deadline")', () => effect {
+    const area = try Area
+    const member = try signIn("305")
+    const wallet = try evmWallet(member, prizeKey)
+    const request = { claimId: wallet.claimId, network: "base-sepolia", vault: prizeVault }
+    const challenged = try pay(member, "bind-challenge", request)
+    const typed = field(challenged, "typedData") as { readonly domain: Record<string, unknown>; readonly message: Record<string, string> }
+    const expiresAt = typed.message.expiresAt ?? ""
+    const consent = { ...request, expectedVersion: String(chainVersion), expiresAt }
+    const escrowSigned = try pay(member, "bind-authorize", { ...consent, signature: try evmSign(prizeKey, try consentDigest(challenged, { name: "SlopProjectEscrow", version: "5" })) })
+    const prizeSigned = try pay(member, "bind-authorize", { ...consent, signature: try evmSign(prizeKey, try consentDigest(challenged)) })
+    const stored = try area.sql("SELECT vault, chain_id, expected_version FROM payment_binding_authorizations WHERE github_user_id = ? ORDER BY rowid", "305")
+    try same({
+      wallet: wallet.authorized,
+      domain: typed.domain,
+      escrowSigned: outcome(escrowSigned),
+      prizeSigned: [prizeSigned.status, prizeSigned.body],
+      stored,
+    }, {
+      wallet: [200, null],
+      domain: { name: "SlopPrizeVault", version: "1", chainId: "84532", verifyingContract: prizeVault },
+      escrowSigned: [403, "wallet_signature_required"],
+      prizeSigned: [200, { authorized: true, expiresAt }],
+      stored: [{ vault: prizeVault, chain_id: "84532", expected_version: "3" }],
+    })
   })
 
   it.effect('Complete a Solana binding with the wallet\'s own signature on the attester\'s half-signed transaction (spec/backend/bindingConsent.md, "Story: Consent to bind the authorized payout wallet to a project vault"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes")', () => effect {

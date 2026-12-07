@@ -105,7 +105,7 @@ effect function rewardTokens(network: EnabledNetwork) {
   const name = network.definition.name
   const escrows = JSON.stringify(network.definition.escrowNetworks)
   const rewards = try rows(AssetRow, sql`SELECT DISTINCT json_extract(manifest, '$.rewardAsset.address') AS asset FROM projects WHERE json_extract(manifest, '$.rewardAsset.network') = ${name} AND json_extract(manifest, '$.rewardAsset.kind') IN ('token', 'native')`)
-  const deployed = try rows(AssetRow, sql`SELECT DISTINCT json_extract(d.value, '$.asset') AS asset FROM projects, json_each('["$.escrow.deployments","$.securityBounty.settlement.deployments"]') AS scope, json_each(projects.manifest, scope.value) AS d WHERE json_extract(d.value, '$.network') IN (SELECT value FROM json_each(${escrows}))`)
+  const deployed = try rows(AssetRow, sql`SELECT DISTINCT json_extract(d.value, '$.asset') AS asset FROM projects, json_each('["$.escrow.deployments","$.securityBounty.settlement.deployments"]') AS scope, json_each(projects.manifest, scope.value) AS d WHERE json_extract(d.value, '$.network') IN (SELECT value FROM json_each(${escrows})) AND json_extract(d.value, '$.kind') IS NOT 'prize'`)
   const bounties = try rows(AssetRow, sql`SELECT DISTINCT json_extract(manifest, '$.securityBounty.amount.asset.address') AS asset FROM projects WHERE json_extract(manifest, '$.securityBounty.amount.asset.network') = ${name}`)
   const direct = try rows(AssetRow, sql`SELECT DISTINCT json_extract(p.intent, '$.asset.address') AS asset FROM security_direct_payments p JOIN security_direct_payment_receipts r ON r.case_id = p.case_id WHERE json_extract(p.intent, '$.chain') = ${name} AND json_extract(p.intent, '$.feeBase') <> '0'`)
   const assets = [...rewards, ...deployed, ...bounties, ...direct].map((row) => row.asset)
@@ -114,7 +114,7 @@ effect function rewardTokens(network: EnabledNetwork) {
 
 effect function projectVaults(network: EnabledNetwork) {
   const escrows = JSON.stringify(network.definition.escrowNetworks)
-  const found = try rows(VaultRow, sql`SELECT projects.id AS project_id, scope.value AS scope, d.value AS deployment FROM projects, json_each('["$.escrow.deployments","$.securityBounty.settlement.deployments"]') AS scope, json_each(projects.manifest, scope.value) AS d WHERE json_extract(d.value, '$.network') IN (SELECT value FROM json_each(${escrows})) AND json_type(d.value, '$.vault') = 'text' ORDER BY projects.id, scope.value`)
+  const found = try rows(VaultRow, sql`SELECT projects.id AS project_id, scope.value AS scope, d.value AS deployment FROM projects, json_each('["$.escrow.deployments","$.securityBounty.settlement.deployments"]') AS scope, json_each(projects.manifest, scope.value) AS d WHERE json_extract(d.value, '$.network') IN (SELECT value FROM json_each(${escrows})) AND json_extract(d.value, '$.kind') IS NOT 'prize' AND json_type(d.value, '$.vault') = 'text' ORDER BY projects.id, scope.value`)
   const vaults: Array<unknown> = []
   for (const row of found) {
     const deployment: unknown = try Effect.try({ try: () => JSON.parse(row.deployment), catch: () => new ConfigInvalid({ name: "reviewed snapshot", issue: "a deployment record is not JSON" }) })

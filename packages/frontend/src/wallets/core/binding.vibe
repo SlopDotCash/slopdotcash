@@ -216,6 +216,7 @@ export const payoutBinding = Layer.effect(PayoutBinding, effect {
       expectedVersion: typed.message.expectedVersion,
       claimDigest: typed.message.claimDigest,
       expiresAt: typed.message.expiresAt,
+      domainName: typed.domain.name,
     }
     const expected = terms === undefined ? undefined : expectedEvmBinding(terms)
     try edit((current) => ({ ...current, expected, expectedVersion: typed.message.expectedVersion, expiresAt: typed.message.expiresAt }))

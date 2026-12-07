@@ -113,6 +113,7 @@
     },
     "./chain/solanaWire": "./src/chain/solanaWire.ts",
     "./chain/reviewed": "./src/chain/reviewed.ts",
+    "./team": "./src/team.ts",
     "./chain/kyberswap": "./src/chain/kyberswap.ts",
     "./git": "./src/git/index.ts",
     "./git/bytes": "./src/git/bytes.ts",

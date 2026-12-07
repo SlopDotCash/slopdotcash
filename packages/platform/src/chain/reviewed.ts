@@ -29,6 +29,21 @@ export interface ReviewedFactory {
   readonly upgrade: ImplementationReview;
 }
 
+export interface ReviewedPrizeFactory {
+  readonly network: string;
+  readonly sourceCommit: string;
+  readonly factory: EvmAddress;
+  readonly factoryCodeSha256: string;
+  readonly deployerCodeSha256: string;
+  readonly vaultCodeSha256: string;
+  readonly vaultImmutableRegions: ReadonlyArray<{ readonly start: number; readonly length: number }>;
+  readonly registrar: EvmAddress;
+  readonly identityAuthority: EvmAddress;
+  readonly splitSigner: EvmAddress;
+  readonly feeRecipient: EvmAddress;
+  readonly bindingDelaySeconds: bigint;
+}
+
 export interface ReviewedSolanaProgram {
   readonly network: ReviewedSolanaNetwork;
   readonly sourceCommit: string;
@@ -71,6 +86,12 @@ export const REVIEWED_FACTORIES: ReadonlyArray<ReviewedFactory> = [
   { network: "ethereum", ...REVIEWED_DEPLOYMENT },
   { network: "robinhood-mainnet", ...REVIEWED_DEPLOYMENT },
 ];
+
+export const REVIEWED_PRIZE_FACTORIES: ReadonlyArray<ReviewedPrizeFactory> = [];
+
+export function reviewedPrizeFactory(network: string): ReviewedPrizeFactory | undefined {
+  return REVIEWED_PRIZE_FACTORIES.find((entry) => entry.network === network);
+}
 
 export const REVIEWED_SOLANA_PROGRAMS: ReadonlyArray<ReviewedSolanaProgram> = [
   {
