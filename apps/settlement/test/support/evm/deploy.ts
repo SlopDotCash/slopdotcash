@@ -179,6 +179,8 @@ const prizeVaultAbi = parseAbi([
   "function pay(bytes32 id, uint64 expectedBindingVersion)",
   "function proposeSplit((uint64 actorId,uint128 gross,bytes32 sourceDigest)[][] chunks, bytes attestation)",
   "function commitSplitChunk(uint256 index, (uint64 actorId,uint128 gross,bytes32 sourceDigest)[] chunk)",
+  "function objectSplit()",
+  "function voidSplit()",
 ]);
 
 export interface PrizeTerms {
@@ -215,6 +217,9 @@ export interface PrizeStack extends AsyncDisposable {
   signTypedData(signer: Address, typedData: unknown): Promise<Hex>;
   freeze(): Promise<Receipt>;
   unfreeze(): Promise<Receipt>;
+  objectSplit(vault: EvmAddress): Promise<Receipt>;
+  voidSplit(vault: EvmAddress): Promise<Receipt>;
+  send(from: Address, to: EvmAddress, data: Hex): Promise<Receipt>;
   codeOf(address: EvmAddress): Promise<string>;
   head(): Promise<bigint>;
   close(): Promise<void>;
@@ -294,6 +299,9 @@ export async function prizeStack(chain: Anvil, bindingDelay = 0n): Promise<Prize
       signTypedData: async (signer, typedData) => hexText(await chain.rpc("eth_signTypedData_v4", [signer, typedData]), "typed-data signature"),
       freeze: () => send(roles.registrar.address, factory, freezeCalldata()),
       unfreeze: () => send(roles.registrar.address, factory, unfreezeCalldata()),
+      objectSplit: (vault) => send(roles.owner.address, vault, encodeFunctionData({ abi: prizeVaultAbi, functionName: "objectSplit" })),
+      voidSplit: (vault) => send(roles.registrar.address, vault, encodeFunctionData({ abi: prizeVaultAbi, functionName: "voidSplit" })),
+      send,
       createPrize: async (owner, terms) => {
         await send(owner.address, factory, createPrizeCalldata({ ...terms, token: dollar }));
         const vault = decodeVault(await call(factory, prizeVaultsCall(lower(owner.address), terms.prizeId)));

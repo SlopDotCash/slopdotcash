@@ -9,10 +9,16 @@ const stateAbi = parseAbi([
   "function picksBatches() view returns (uint32)",
   "function consumedSources(bytes32 sourceDigest) view returns (bool)",
   "function freeBalance() view returns (uint128)",
+  "function splitChunkRoot(uint256 index) view returns (bytes32)",
+  "function reclaimed(bytes32 id) view returns (bool)",
+  "function proposeSplit((uint64 actorId,uint128 gross,bytes32 sourceDigest)[][] chunks, bytes attestation)",
+  "function commitSplitChunk(uint256 index, (uint64 actorId,uint128 gross,bytes32 sourceDigest)[] chunk)",
 ]);
 
 export interface PrizeSplitState {
   readonly round: number;
+  readonly proposedAt: bigint;
+  readonly chunks: number;
   readonly objected: boolean;
   readonly committed: boolean;
   readonly committedChunks: number;
@@ -39,12 +45,54 @@ export function consumedSourceCall(source: Bytes32): Hex {
 /** @throws {never} */
 export function decodePrizeSplit(split: Hex, chunks: Hex): PrizeSplitState | undefined {
   try {
-    const [, , , round, , objected, committed] = decodeFunctionResult({ abi: stateAbi, functionName: "split", data: split });
-    const [, committedChunks, voided] = decodeFunctionResult({ abi: stateAbi, functionName: "splitChunks", data: chunks });
-    return { round, objected, committed, committedChunks, voided };
+    const [, , , round, proposedAt, objected, committed] = decodeFunctionResult({ abi: stateAbi, functionName: "split", data: split });
+    const [count, committedChunks, voided] = decodeFunctionResult({ abi: stateAbi, functionName: "splitChunks", data: chunks });
+    return { round, proposedAt, chunks: count, objected, committed, committedChunks, voided };
   } catch {
     return undefined;
   }
+}
+
+/** @throws {never} */
+export function splitChunkRootCall(index: number): Hex {
+  return encodeFunctionData({ abi: stateAbi, functionName: "splitChunkRoot", args: [BigInt(index)] });
+}
+
+/** @throws {never} */
+export function decodeChunkRoot(data: Hex): Hex | undefined {
+  try {
+    return decodeFunctionResult({ abi: stateAbi, functionName: "splitChunkRoot", data }).toLowerCase() as Hex;
+  } catch {
+    return undefined;
+  }
+}
+
+/** @throws {never} */
+export function reclaimedCall(id: Bytes32): Hex {
+  return encodeFunctionData({ abi: stateAbi, functionName: "reclaimed", args: [id] });
+}
+
+/** @throws {never} */
+export function decodeReclaimed(data: Hex): boolean | undefined {
+  try {
+    return decodeFunctionResult({ abi: stateAbi, functionName: "reclaimed", data });
+  } catch {
+    return undefined;
+  }
+}
+
+const entriesOf = (chunk: ReadonlyArray<PrizeAward>) => chunk.map((entry) => ({ actorId: entry.actorId, gross: entry.gross, sourceDigest: entry.sourceDigest }));
+
+/** @throws {RangeError} */
+export function proposeSplitCalldata(chunks: ReadonlyArray<ReadonlyArray<PrizeAward>>, attestation: Hex): Hex {
+  prizeSplitRoot(chunks);
+  return encodeFunctionData({ abi: stateAbi, functionName: "proposeSplit", args: [chunks.map(entriesOf), attestation] });
+}
+
+/** @throws {RangeError} */
+export function commitSplitChunkCalldata(index: number, chunk: ReadonlyArray<PrizeAward>): Hex {
+  prizeAwardRoot(chunk);
+  return encodeFunctionData({ abi: stateAbi, functionName: "commitSplitChunk", args: [BigInt(index), entriesOf(chunk)] });
 }
 
 /** @throws {never} */
@@ -157,6 +205,30 @@ export function publishedChunks(text: string): ReadonlyArray<ReadonlyArray<Publi
         return reason === undefined ? base : { ...base, reason };
       }),
     );
+  } catch {
+    return undefined;
+  }
+}
+
+/** @throws {never} */
+export function attestedEntries(chunks: ReadonlyArray<ReadonlyArray<{ readonly actorId: unknown; readonly gross: unknown; readonly sourceDigest: unknown }>>): ReadonlyArray<PrizeAward> | undefined {
+  const awards: PrizeAward[] = [];
+  for (const chunk of chunks) {
+    for (const entry of chunk) {
+      const actorId = wholeAmount(entry.actorId, U64_MAX);
+      const gross = wholeAmount(entry.gross, U128_MAX);
+      const source = typeof entry.sourceDigest === "string" ? bytes32(entry.sourceDigest) : undefined;
+      if (actorId === undefined || gross === undefined || source === undefined || /^0x0*$/u.test(source)) return undefined;
+      awards.push({ actorId, gross, sourceDigest: source.toLowerCase() as Hex });
+    }
+  }
+  return awards.length === 0 ? undefined : awards;
+}
+
+/** @throws {never} */
+export function chunkRootOf(chunk: ReadonlyArray<PrizeAward>): Hex | undefined {
+  try {
+    return prizeAwardRoot(chunk).toLowerCase() as Hex;
   } catch {
     return undefined;
   }
