@@ -51,13 +51,14 @@ export effect function originFor(environment: EnvironmentName) {
   return parsed.origin
 }
 
-effect function fetched<S extends Schema.ConstraintDecoder<unknown>>(origin: string, path: string, key: string | undefined, schema: S, excess: "error" | "ignore" = "error") {
+effect function answered(origin: string, path: string, key: string | undefined, absentIsEmpty: boolean) {
   const url = new URL(path, origin)
   if (key !== undefined) url.searchParams.set("snapshot", key)
   const exchange = provideService(effect {
     const response = HttpClient.execute(HttpClientRequest.get(url.toString(), { headers: { accept: "application/json" } })) catch effect () => {
       throw new RegistryRefused({ message: `${path} is unreachable` })
     }
+    if (response.status === 404 && absentIsEmpty) return undefined
     if (response.status === 404 && response.headers[contractHeader] === undefined) {
       throw new RegistryRefused({ message: `${origin} does not serve the project registry API` })
     }
@@ -67,10 +68,18 @@ effect function fetched<S extends Schema.ConstraintDecoder<unknown>>(origin: str
     }
   }, FetchHttpClient.RequestInit, { redirect: "error", cache: "no-store" })
   const bytes = try Effect.timeoutOrElse(exchange, { duration: timeoutMs, orElse: () => Effect.fail(new RegistryRefused({ message: `${path} timed out` })) })
-  const value = try Effect.try({ try: () => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown, catch: () => new RegistryRefused({ message: `${path} is not JSON` }) })
+  if (bytes === undefined) return undefined
+  return try Effect.try({ try: () => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown, catch: () => new RegistryRefused({ message: `${path} is not JSON` }) })
+}
+
+effect function decoded<S extends Schema.ConstraintDecoder<unknown>>(value: unknown, schema: S, excess: "error" | "ignore") {
   return Schema.decodeUnknownEffect(schema)(value, { onExcessProperty: excess }) catch effect () => {
     throw new RegistryRefused({ message: "Project registry response has an unexpected shape" })
   }
+}
+
+effect function fetched<S extends Schema.ConstraintDecoder<unknown>>(origin: string, path: string, key: string | undefined, schema: S) {
+  return try decoded(try answered(origin, path, key, false), schema, "error")
 }
 
 function restricted(project: Manifest): Manifest {
@@ -102,7 +111,8 @@ effect function boundRevisions(revisions: ReadonlyArray<Revision>, projects: Rea
 effect function pair(origin: string, key: string | undefined) {
   const registry = try fetched(origin, "/api/v1/projects", key, ProjectList)
   const history = try fetched(origin, "/api/v1/project-revisions", key, RevisionList)
-  const listed = try fetched(origin, "/api/v1/prizes?all=1", undefined, PrizeList, "ignore")
+  const listedValue = try answered(origin, "/api/v1/prizes?all=1", undefined, true)
+  const listed = listedValue === undefined ? { pots: [] } : try decoded(listedValue, PrizeList, "ignore")
   const prizes = listed.pots.flatMap((pot) => pot.deployment === undefined ? [] : [{ id: pot.id, deployment: pot.deployment }])
   const withheld: string[] = []
   for (const restriction of registry.restrictions) {

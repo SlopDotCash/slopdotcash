@@ -786,7 +786,7 @@ effect function written(path: string, text: string) {
 }
 
 layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer.provide(systemGit, NodeServices.layer)), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect('the registry snapshot carries registered prize deployments (spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper")', () => effect {
+  it.effect('the registry snapshot carries registered prize deployments, and an origin without the prizes route gives none (spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper")', () => effect {
     const origin = "http://127.0.0.1:8789"
     const deployment = { network: "base-mainnet", vault: `0x${"c".repeat(40)}`, kind: "prize", prizeId: `0x${"1".repeat(64)}`, projectId: "p_one" }
     const pot = { id: "p_one", title: "A prize", status: "registered", rule: "split" }
@@ -797,9 +797,24 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
     ]))
     const snapshot = try provideService(consistentRegistry(origin), FetchHttpClient.Fetch, fetchImpl)
     const text = canonicalSnapshot(snapshot, "2026-12-07T00:00:00.000Z") ?? ""
-    try Effect.try(() => assert.deepStrictEqual({ prizes: (JSON.parse(text) as { readonly prizes: unknown }).prizes, seen }, {
+    const before = recordFetch(new Map<string, () => { readonly status?: number; readonly body: unknown }>([
+      [`${origin}/api/v1/projects`, () => ({ body: { schemaVersion: "1", projects: [], restrictions: [] } })],
+      [`${origin}/api/v1/project-revisions`, () => ({ body: { schemaVersion: "1", revisions: [] } })],
+      [`${origin}/api/v1/prizes?all=1`, () => ({ status: 404, body: { error: "not_found" } })],
+    ]))
+    const routeless = try provideService(consistentRegistry(origin), FetchHttpClient.Fetch, before.fetchImpl)
+    const routelessText = canonicalSnapshot(routeless, "2026-12-07T00:00:00.000Z") ?? ""
+    const failing = recordFetch(new Map<string, () => { readonly status?: number; readonly body: unknown }>([
+      [`${origin}/api/v1/projects`, () => ({ body: { schemaVersion: "1", projects: [], restrictions: [] } })],
+      [`${origin}/api/v1/project-revisions`, () => ({ body: { schemaVersion: "1", revisions: [] } })],
+      [`${origin}/api/v1/prizes?all=1`, () => ({ status: 503, body: { error: "unavailable" } })],
+    ]))
+    const refused = provideService(consistentRegistry(origin), FetchHttpClient.Fetch, failing.fetchImpl) catch (error) => String((error as { readonly message?: unknown }).message)
+    try Effect.try(() => assert.deepStrictEqual({ prizes: (JSON.parse(text) as { readonly prizes: unknown }).prizes, seen, routeless: (JSON.parse(routelessText) as { readonly prizes: unknown }).prizes, refused }, {
       prizes: [{ id: "p_one", deployment }],
       seen: [`${origin}/api/v1/projects`, `${origin}/api/v1/project-revisions`, `${origin}/api/v1/prizes?all=1`],
+      routeless: [],
+      refused: "/api/v1/prizes?all=1 returned HTTP 503",
     }))
   })
 

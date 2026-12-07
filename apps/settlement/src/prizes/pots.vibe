@@ -211,7 +211,9 @@ export effect function prizePotRead(id: string, viewer: string | undefined) {
 }
 
 export effect function prizePotList(all: boolean) {
-  const found = try rows(PotRow, sql`SELECT ${potColumns} FROM prize_pots WHERE status = 'registered' ORDER BY window_end ASC, id ASC LIMIT 1000`)
+  const found = try rows(PotRow, all
+    ? sql`SELECT ${potColumns} FROM prize_pots WHERE status = 'registered' ORDER BY window_end ASC, id ASC`
+    : sql`SELECT ${potColumns} FROM prize_pots WHERE status = 'registered' ORDER BY window_end ASC, id ASC LIMIT 1000`)
   const projectIds: string[] = []
   const stored = new Map<string, ReadonlyArray<StoredRepository>>()
   for (const row of found) {
@@ -222,7 +224,7 @@ export effect function prizePotList(all: boolean) {
   const statuses = try statusesOf(projectIds)
   const pots: PrizePot[] = []
   for (const row of found) {
-    if (pots.length >= listLimit) break
+    if (!all && pots.length >= listLimit) break
     const pot = try potOf(row, statuses, undefined, all)
     if (all || pot.chain?.funded === true) pots.push(pot)
   }
@@ -254,7 +256,7 @@ effect function creationAt(row: PotRow, factory: ReviewedPrizeFactory, factories
   const network = NETWORKS[row.network]
   const deployment = {
     network: row.network, chain: network.chain, chainId: String(network.chainId), projectId: row.id, vault: created.vault, asset: facts.token, owner: created.owner,
-    identityAuthority: factory.identityAuthority, feeRecipient: factory.feeRecipient, deploymentTransaction: hash, sourceCommit: factory.sourceCommit,
+    identityAuthority: facts.identityAuthority, feeRecipient: factory.feeRecipient, deploymentTransaction: hash, sourceCommit: factory.sourceCommit,
     codeSha256: factory.vaultCodeSha256, factory: factory.factory, factoryCodeSha256: factory.factoryCodeSha256, registrar: factory.registrar,
     gasCeiling: String(network.gasCeiling), bindingDelaySeconds: String(factory.bindingDelaySeconds), kind: "prize" as const, prizeId: row.prize_id, splitSigner: facts.splitSigner,
   } satisfies typeof PinnedDeployment.Type
@@ -282,7 +284,7 @@ export effect function registerPrizeVaultFor(actor: { readonly githubId: string;
   if (String(row.sponsor_github_id) !== actor.githubId) throw refusal(403, "not_sponsor", "Only the sponsor of this prize pot can register its vault.")
   const factory = factories.find((entry) => entry.network === row.network)
   if (factory === undefined) throw notOpen
-  if (row.status === "registered") return { kind: "registered" as const, pot: try viewOf(row, actor.githubId) }
+  if (row.status === "registered") return { kind: "pot" as const, pot: try viewOf(row, actor.githubId) }
   const given = transactionHash ?? row.creation_tx ?? ""
   if (!transactionPattern.test(given)) throw refusal(422, "transaction_hash", "Send the creation transaction hash.")
   const hash = given.toLowerCase() as `0x${string}`
@@ -297,8 +299,9 @@ export effect function registerPrizeVaultFor(actor: { readonly githubId: string;
   const registeredAt = new Date((try nowSeconds()) * 1000).toISOString()
   try db.run(sql`UPDATE prize_pots SET vault = ${creation.vault}, owner = ${creation.owner}, deployment = ${JSON.stringify(creation.deployment)}, status = 'registered', registered_at = ${registeredAt} WHERE id = ${id} AND status = 'sent' AND creation_tx = ${hash}`)
   const saved = try potById(id)
-  if (saved === undefined || saved.status !== "registered") return try die(new Error("prize vault was not registered"))
-  return { kind: "registered" as const, pot: try viewOf(saved, actor.githubId) }
+  if (saved === undefined) return try die(new Error("prize pot disappeared during registration"))
+  if (saved.status === "sent") return { kind: "sent" as const }
+  return { kind: "pot" as const, pot: try viewOf(saved, actor.githubId) }
 }
 
 export const prizePotRoutes = Layer.mergeAll(
