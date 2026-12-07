@@ -201,6 +201,7 @@ export effect function keeperConfig(text: string | undefined, override: string |
   const facts = NETWORKS[operator.network]
   const gas = try budgetOf(operator.gas)
   const prizeVaults = try prizeVaultsOf(operator.prizeVaults ?? [])
+  if (prizeVaults.some((entry) => entry.network !== operator.network)) throw invalid("A prize vault must be on the keeper's network")
   if (!Number.isSafeInteger(operator.perRun) || operator.perRun < 1 || (operator.projectIds.length === 0 && prizeVaults.length === 0) || new Set(operator.projectIds).size !== operator.projectIds.length)
     throw invalid("Select projects and a positive per-run bound")
   const kind = overrideKind(override)

@@ -373,7 +373,7 @@ export effect function runKeeper(scope: RunScope) {
     }
   }
   if (config.family === "evm" && award === undefined)
-    for (const entry of config.prizeVaults) if (entry.network === config.network) results.push(...try servePrize({ ...scope, config }, entry, run))
+    for (const entry of config.prizeVaults) results.push(...try servePrize({ ...scope, config }, entry, run))
   return { mode: modeLabel(mode), results } satisfies KeeperRun
 }
 

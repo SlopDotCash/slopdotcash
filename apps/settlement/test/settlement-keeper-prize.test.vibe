@@ -8,9 +8,10 @@ import { frozenCopy } from "@repo/platform/testing/frozen"
 import { Response } from "miniflare"
 import { type Bytes32, type EvmAddress, awardId, evmAddress } from "../src/chain/evm/abi.ts"
 import { PRIZE_SPLIT_CALL, PRIZE_SPLIT_CHUNKS_CALL, decodePrizeSplit, prizeListPlan } from "../src/chain/evm/prizeState.ts"
-import type { PrizeAward } from "../src/chain/evm/prizeTypedData.ts"
+import { type PrizeAward, prizeChunks } from "../src/chain/evm/prizeTypedData.ts"
 import { bindCalldata, bindingTypedData } from "../src/chain/evm/typedData.ts"
 import { journalRegistry, keeperConfig, modelConfiguration } from "../src/keeper/config.vibe"
+import { hasFailures } from "../src/keeper/diagnostics.vibe"
 import { configuredStart, keeperCore } from "../src/keeper/lifecycle.vibe"
 import { type KeeperRun, keeperTick } from "../src/keeper/run.vibe"
 import { operatorKey } from "../src/keeper/signer.vibe"
@@ -140,21 +141,29 @@ interface Options {
   readonly owner?: EvmAddress
   readonly prizeId?: Bytes32
   readonly execute?: boolean
+  readonly perRun?: number
+  readonly reviews?: ReadonlyArray<ReviewedPrizeFactory>
+  readonly prizeNetwork?: string
+}
+
+effect function configText(pot: Pot, options: Options) {
+  const { prizes, operator, registry } = try Bench
+  const owner = options.owner ?? (try lower(prizes.roles.owner.address))
+  return try Effect.try(() => JSON.stringify({
+    apiOrigin: registry, network, projectIds: [], signer: options.signer ?? operator.address, rpcUrl: prizes.chain.url, perRun: options.perRun ?? 10, replacementActivated: true,
+    gas: { perTransaction: "5000000000000000", perDay: "9000000000000000", additionalFeeReserve: "0" },
+    prizeVaults: [{ network: options.prizeNetwork ?? network, vault: pot.vault, owner, prizeId: options.prizeId ?? pot.prizeId }],
+  }))
 }
 
 effect function keeperRun(pot: Pot, options: Options) {
-  const { prizes, review, operator, registry, scratch } = try Bench
+  const { review, operator, scratch } = try Bench
   const mode = options.execute === false ? "DryRun" as const : "Execute" as const
-  const owner = options.owner ?? (try lower(prizes.roles.owner.address))
-  const text = try Effect.try(() => JSON.stringify({
-    apiOrigin: registry, network, projectIds: [], signer: options.signer ?? operator.address, rpcUrl: prizes.chain.url, perRun: 10, replacementActivated: true,
-    gas: { perTransaction: "5000000000000000", perDay: "9000000000000000", additionalFeeReserve: "0" },
-    prizeVaults: [{ network, vault: pot.vault, owner, prizeId: options.prizeId ?? pot.prizeId }],
-  }))
+  const text = try configText(pot, options)
   provide Layer.mergeAll(fileJournal(`${scratch}/${options.journal}.sqlite`), outbound, operatorKey(() => operator.privateKey), operatorSolanaSeed(() => undefined)) {
     try openKeeperStore()
     const parsed = try keeperConfig(text, undefined)
-    const config = parsed.family === "evm" ? { ...parsed, prizeReviews: [review] } : parsed
+    const config = parsed.family === "evm" ? { ...parsed, prizeReviews: options.reviews ?? [review] } : parsed
     const core = try keeperCore(try configuredStart(modelConfiguration(mode, config, 0), journalRegistry(try recordOf(IDENTITY_KEY), config)))
     try core.admit(1, "InternalTick")
     const started = try core.begin(1)
@@ -175,9 +184,9 @@ effect function splitOf(vault: EvmAddress) {
   return state
 }
 
-effect function bind(vault: EvmAddress, actor: bigint, wallet: Account) {
+effect function bind(vault: EvmAddress, actor: bigint, wallet: Account, expectedVersion = 0n) {
   const { prizes } = try Bench
-  const input = { actor, destination: try lower(wallet.address), expectedVersion: 0n, claimDigest: word(actor + 0xc1a1n) as Bytes32, expiresAt: 4_102_444_800n }
+  const input = { actor, destination: try lower(wallet.address), expectedVersion, claimDigest: word(actor * 16n + expectedVersion + 0xc1a1n) as Bytes32, expiresAt: 4_102_444_800n }
   const typedData = try Effect.try(() => bindingTypedData({ chainId: prizes.chainId, vault, kind: "prize" }, input))
   const walletSignature = try promise(() => prizes.signTypedData(wallet.address, typedData))
   const data = try Effect.try(() => bindCalldata({ ...input, walletSignature }))
@@ -194,6 +203,15 @@ function entriesFrom(first: bigint): ReadonlyArray<PrizeAward> {
     { actorId: 501n, gross: 1_000_000n, sourceDigest: word(first) },
     { actorId: 502n, gross: 2_000_000n, sourceDigest: word(first + 1n) },
   ]
+}
+
+effect function committedByHand(pot: Pot, entries: ReadonlyArray<PrizeAward>, chunks: number) {
+  const { prizes } = try Bench
+  try promise(() => prizes.proposeSigned(pot.vault, entries, 1))
+  try warp(72n * HOUR)
+  const split = try Effect.try(() => prizeChunks(entries))
+  for (let index = 0; index < chunks; index += 1) try promise(() => prizes.commitSplitChunk(pot.vault, index, split[index] ?? []))
+  try finalize()
 }
 
 effect function proposedBy(pot: Pot, journal: string, first: bigint) {
@@ -323,6 +341,76 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
       keyed: { state: "unavailable", error: "Keeper signer must have no vault role" },
       sent: false,
       round: 0,
+    }))
+  })
+
+  it.effect('A split step refusal never stops payments, and only sends count toward the per-run bound (spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor\'s payable binding")', () => effect {
+    const { prizes } = try Bench
+    const pot = try splitPot(0x9601n)
+    const entries: PrizeAward[] = []
+    for (let index = 0n; index < 51n; index += 1n) entries.push({ actorId: 601n + index, gross: 10_000n, sourceDigest: word(0x6101n + index) })
+    try committedByHand(pot, entries, 1)
+    try publishSplit(pot, entries.map((award, index) => index === 50 ? { ...award, gross: 20_000n } : award), 1)
+    try bind(pot.vault, 650n, prizes.roles.recipient)
+    try finalize()
+    const last = try Effect.try(() => awardId(prizes.chainId, pot.vault, word(0x6101n + 49n)))
+    const first = try Effect.try(() => awardId(prizes.chainId, pot.vault, word(0x6101n)))
+    const run = try keeperRun(pot, { journal: "refused", perRun: 1 })
+    try Effect.try(() => assert.deepStrictEqual({
+      split: stateOf(run, "prize-split"),
+      last: stateOf(run, `award:${last}`),
+      first: stateOf(run, `award:${first}`),
+    }, {
+      split: { state: "waiting", error: "The proposed prize split has no matching signed list" },
+      last: { state: "submitted", error: undefined },
+      first: { state: "awaiting-wallet", error: undefined },
+    }))
+  })
+
+  it.effect('The keeper pays the prize vault\'s payable binding during a replacement wait and after a cancelled replacement (spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor\'s payable binding"; spec/contracts/evmPrize.md, "The identity authority binds a wallet that co-signed the exact binding, a replacement waits three days, and the sponsor cannot cancel an active binding before the payout deadline")', () => effect {
+    const { prizes } = try Bench
+    const replacement = prizes.chain.accounts[8]
+    if (replacement === undefined) return try die(new Error("anvil has no ninth account"))
+    const pot = try splitPot(0x9701n)
+    const entries = [{ actorId: 701n, gross: 1_000_000n, sourceDigest: word(0x7101n) }, { actorId: 702n, gross: 1_000_000n, sourceDigest: word(0x7102n) }]
+    try committedByHand(pot, entries, 1)
+    for (const actor of [701n, 702n]) {
+      try bind(pot.vault, actor, prizes.roles.recipient)
+      try bind(pot.vault, actor, replacement, 1n)
+    }
+    try promise(() => prizes.cancelBinding(pot.vault, 702n, 2n))
+    try finalize()
+    const recipient = try lower(prizes.roles.recipient.address)
+    const before = try promise(() => prizes.balanceOf(recipient))
+    const sending = try keeperRun(pot, { journal: "rebind" })
+    try finalize()
+    const settled = try keeperRun(pot, { journal: "rebind" })
+    const after = try promise(() => prizes.balanceOf(recipient))
+    const ids = [try Effect.try(() => awardId(prizes.chainId, pot.vault, word(0x7101n))), try Effect.try(() => awardId(prizes.chainId, pot.vault, word(0x7102n)))]
+    try Effect.try(() => assert.deepStrictEqual({
+      sending: ids.map((id) => stateOf(sending, `award:${id}`)),
+      settled: ids.map((id) => stateOf(settled, `award:${id}`)),
+      received: after - before,
+    }, {
+      sending: [{ state: "submitted", error: undefined }, { state: "submitted", error: undefined }],
+      settled: [{ state: "paid", error: undefined }, { state: "paid", error: undefined }],
+      received: 2n * (1_000_000n - 20_000n),
+    }))
+  })
+
+  it.effect('A network with no reviewed prize factory is not a failed run, and a prize vault on another network is refused at configuration (spec/settlement/keeperScan.md, "A prize vault is served only while its reviewed factory maps it and is not frozen")', () => effect {
+    const pot = try splitPot(0x9801n)
+    const run = try keeperRun(pot, { journal: "unreviewed", reviews: [] })
+    const text = try configText(pot, { journal: "elsewhere", prizeNetwork: "robinhood-mainnet" })
+    const refused = try exit(keeperConfig(text, undefined))
+    try Effect.try(() => assert.deepStrictEqual({
+      results: run.results.map((result) => ({ operation: result.operation, state: result.state, error: result.error })),
+      failed: hasFailures(run.results),
+      refused: Exit.isFailure(refused),
+    }, {
+      results: [{ operation: "prize", state: "not-reviewed", error: undefined }],
+      failed: false,
+      refused: true,
     }))
   })
 })
