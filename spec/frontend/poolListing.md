@@ -214,9 +214,9 @@ pure val shownCountValues = Set(0, 1)
 
 ### Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount
 
-Above its sections, Home's Projects section offers a switch (a group
-labelled "Choose which projects to list" of two pressed-state buttons,
-"Funded" and "All projects"). The view comes from the `projects` query
+Above its sections, Home's Projects section offers a segmented control
+labelled "Choose which projects to list" with two views, "Funded" and "All
+projects", exactly one of them chosen. The view comes from the `projects` query
 parameter alone: "all" is the All projects view, and an absent or any other
 value is the Funded view, the one Home opens on. Choosing pushes one history
 entry that sets `projects=all` or removes the parameter, keeping every other
