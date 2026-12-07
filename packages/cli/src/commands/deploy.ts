@@ -47,7 +47,7 @@ function sanitizeLogOutput(output: string): string {
   return stripVTControlCharacters(unescaped);
 }
 
-function cleanOriginCandidate(raw: string): string | undefined {
+function trimCandidatePunctuation(raw: string): string {
   let candidate = raw.trim();
   while (candidate.length > 0) {
     if (/[.,;:!?)}]$/u.test(candidate)) {
@@ -60,19 +60,37 @@ function cleanOriginCandidate(raw: string): string | undefined {
     }
     break;
   }
-  const origin = normalizeOrigin(candidate);
-  if (!origin) return undefined;
-  const hostname = new URL(origin).hostname.toLowerCase();
-  if (
-    hostname === "alchemy.run" ||
-    hostname.endsWith(".alchemy.run") ||
-    hostname === "cloudflare.com" ||
-    hostname === "api.cloudflare.com" ||
-    hostname === "dash.cloudflare.com" ||
-    hostname === "developers.cloudflare.com"
-  ) {
-    return undefined;
+  return candidate;
+}
+
+function isExcludedDeployHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return (
+    lower === "alchemy.run" ||
+    lower.endsWith(".alchemy.run") ||
+    lower === "cloudflare.com" ||
+    lower.endsWith(".cloudflare.com")
+  );
+}
+
+function cleanOriginCandidate(raw: string, allowNonRootPath = false): string | undefined {
+  const candidate = trimCandidatePunctuation(raw);
+  if (candidate.length === 0) return undefined;
+  let origin = normalizeOrigin(candidate);
+  if (!origin && allowNonRootPath) {
+    const authority = candidate.replace(/^https?:\/\//iu, "").split(/[/?#]/u, 1)[0] ?? "";
+    if (authority.includes("@")) return undefined;
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
+      if (parsed.username !== "" || parsed.password !== "") return undefined;
+      origin = normalizeOrigin(parsed.origin);
+    } catch {
+      return undefined;
+    }
   }
+  if (!origin) return undefined;
+  if (isExcludedDeployHost(new URL(origin).hostname)) return undefined;
   return origin;
 }
 
@@ -83,20 +101,23 @@ function extractDeployedUrl(output: string): string | undefined {
       /(?:^|[^A-Za-z0-9_$-])["']?url["']?\s*[:=]\s*["']?(https?:\/\/[^\s"'<>`\\]+)["']?(\s*,\s*["']?method["']?\s*:)?/gu,
     ),
   ];
-  for (const match of keyed.toReversed()) {
-    if (match[2] !== undefined) continue;
-    const origin = match[1] ? cleanOriginCandidate(match[1]) : undefined;
-    if (origin) return origin;
-  }
-  for (const match of keyed.toReversed()) {
-    const origin = match[1] ? cleanOriginCandidate(match[1]) : undefined;
-    if (origin) return origin;
-  }
   const matches = sanitized.match(/https?:\/\/[^\s"'<>`\\]+/gu);
-  if (!matches) return undefined;
-  for (const candidate of matches.toReversed()) {
-    const origin = cleanOriginCandidate(candidate);
-    if (origin) return origin;
+  for (const allowNonRootPath of [false, true]) {
+    for (const match of keyed.toReversed()) {
+      if (match[2] !== undefined) continue;
+      const origin = match[1] ? cleanOriginCandidate(match[1], allowNonRootPath) : undefined;
+      if (origin) return origin;
+    }
+    for (const match of keyed.toReversed()) {
+      const origin = match[1] ? cleanOriginCandidate(match[1], allowNonRootPath) : undefined;
+      if (origin) return origin;
+    }
+    if (matches) {
+      for (const candidate of matches.toReversed()) {
+        const origin = cleanOriginCandidate(candidate, allowNonRootPath);
+        if (origin) return origin;
+      }
+    }
   }
   return undefined;
 }

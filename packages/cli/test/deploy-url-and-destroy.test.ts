@@ -45,17 +45,18 @@ function createRecorder(): { readonly io: CliIo; readonly out: () => string; rea
 
 async function startSiteServer(host = "127.0.0.1"): Promise<{ readonly server: Server; readonly baseUrl: string }> {
   const server = createServer((req, res) => {
-    if (req.url === "/" || req.url === "/SKILL.md") {
+    const requestPath = req.url?.replace(/^\/deployment(?=\/|$)/u, "") || "/";
+    if (requestPath === "/" || requestPath === "/SKILL.md") {
       res.writeHead(200, { "content-type": "text/plain", "x-content-type-options": "nosniff" });
       res.end("slop ok");
       return;
     }
-    if (req.url === "/.well-known/agent-skills/index.json") {
+    if (requestPath === "/.well-known/agent-skills/index.json") {
       res.writeHead(200, { "content-type": "application/json", "x-content-type-options": "nosniff" });
       res.end(JSON.stringify({ skills: [] }));
       return;
     }
-    if (req.url === "/api/v1/project-session") {
+    if (requestPath === "/api/v1/project-session") {
       res.writeHead(200, {
         "content-type": "application/json",
         "x-content-type-options": "nosniff",
@@ -227,6 +228,125 @@ describe("deploy URL extraction and destroy flag handling", () => {
       expect(parsed.data?.receipt?.ok).toBe(true);
     } finally {
       await closeServer(site.server);
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  test("verifies the origin when deployment output contains only a URL with a non-root path while keeping --url strict", async () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-deploy-path-url-"));
+    const site = await startSiteServer();
+    const identity = await startIdentityOnlyServer();
+    try {
+      const output = `Deployed worker ${site.baseUrl}/deployment`;
+      writeFakeAlchemy(scratch, `process.stdout.write(${JSON.stringify(`${output}\n`)});`);
+
+      const textRecorder = createRecorder();
+      const textCode = await runCli({
+        argv: ["deploy", "--stage", "dev_path", "--verify"],
+        commands,
+        rootDir: scratch,
+        cwd: scratch,
+        io: textRecorder.io,
+      });
+
+      expect(textCode, textRecorder.err()).toBe(0);
+      expect(textRecorder.out()).toContain(site.baseUrl);
+
+      writeFakeAlchemy(
+        scratch,
+        `process.stdout.write(${JSON.stringify(`Deployed worker (${site.baseUrl}/deployment?stage=dev).\n`)});`,
+      );
+      const wrappedRecorder = createRecorder();
+      const wrappedCode = await runCli({
+        argv: ["deploy", "--stage", "dev_path_wrapped", "--verify", "--json"],
+        commands,
+        rootDir: scratch,
+        cwd: scratch,
+        io: wrappedRecorder.io,
+      });
+
+      expect(wrappedCode).toBe(0);
+      const wrappedParsed = JSON.parse(wrappedRecorder.out()) as DeployPayload;
+      expect(wrappedParsed.ok).toBe(true);
+      expect(wrappedParsed.data?.url).toBe(site.baseUrl);
+      expect(wrappedParsed.data?.receipt?.baseUrl).toBe(site.baseUrl);
+
+      const keyedSubpath = {
+        stage: "dev_keyed_path",
+        url: `${site.baseUrl}/deployment`,
+        identityUrl: `${identity.baseUrl}/v1/oauth/authorize`,
+      };
+      writeFakeAlchemy(scratch, `process.stdout.write(${JSON.stringify(`${JSON.stringify(keyedSubpath)}\n`)});`);
+      const keyedRecorder = createRecorder();
+      const keyedCode = await runCli({
+        argv: ["deploy", "--stage", "dev_keyed_path", "--verify", "--json"],
+        commands,
+        rootDir: scratch,
+        cwd: scratch,
+        io: keyedRecorder.io,
+      });
+
+      expect(keyedCode).toBe(0);
+      const keyedParsed = JSON.parse(keyedRecorder.out()) as DeployPayload;
+      expect(keyedParsed.ok).toBe(true);
+      expect(keyedParsed.data?.url).toBe(site.baseUrl);
+
+      writeFakeAlchemy(
+        scratch,
+        [
+          `process.stdout.write(${JSON.stringify(`url: ${identity.baseUrl}/docs/reference\n`)});`,
+          `process.stdout.write(${JSON.stringify(`Deployed worker ${site.baseUrl}\n`)});`,
+        ].join("\n"),
+      );
+      const bareWinsRecorder = createRecorder();
+      const bareWinsCode = await runCli({
+        argv: ["deploy", "--stage", "dev_bare_over_keyed_subpath", "--verify", "--json"],
+        commands,
+        rootDir: scratch,
+        cwd: scratch,
+        io: bareWinsRecorder.io,
+      });
+
+      expect(bareWinsCode).toBe(0);
+      const bareWinsParsed = JSON.parse(bareWinsRecorder.out()) as DeployPayload;
+      expect(bareWinsParsed.ok).toBe(true);
+      expect(bareWinsParsed.data?.url).toBe(site.baseUrl);
+
+      const sitePort = new URL(site.baseUrl).port;
+      writeFakeAlchemy(
+        scratch,
+        [
+          'process.stdout.write("Docs: https://developers.cloudflare.com/workers/wrangler/\\n");',
+          `process.stdout.write(${JSON.stringify(`Credentialed: http://user:pass@127.0.0.1:${sitePort}/deployment\n`)});`,
+        ].join("\n"),
+      );
+      const ignoredRecorder = createRecorder();
+      const ignoredCode = await runCli({
+        argv: ["deploy", "--stage", "dev_ignored_paths", "--verify", "--json"],
+        commands,
+        rootDir: scratch,
+        cwd: scratch,
+        io: ignoredRecorder.io,
+      });
+      expect(ignoredCode).toBe(1);
+      const ignoredParsed = JSON.parse(ignoredRecorder.out()) as DeployPayload;
+      expect(ignoredParsed.ok).toBe(false);
+      expect(ignoredParsed.error).toContain("no deployed URL was detected");
+
+      const explicitFlagRecorder = createRecorder();
+      const explicitFlagCode = await runCli({
+        argv: ["deploy", "--verify", "--url", `${site.baseUrl}/deployment`, "--json"],
+        commands,
+        rootDir: scratch,
+        cwd: scratch,
+        io: explicitFlagRecorder.io,
+      });
+      expect(explicitFlagCode).toBe(2);
+      const explicitFlagParsed = JSON.parse(explicitFlagRecorder.out()) as DeployPayload;
+      expect(explicitFlagParsed.ok).toBe(false);
+    } finally {
+      await closeServer(site.server);
+      await closeServer(identity.server);
       fs.rmSync(scratch, { recursive: true, force: true });
     }
   });
