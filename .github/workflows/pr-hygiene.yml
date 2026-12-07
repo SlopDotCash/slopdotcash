@@ -31,9 +31,9 @@ jobs:
           set -euo pipefail
           [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Missing pull request head commit."; exit 1; }
           runs=""
-          for status in in_progress queued waiting; do
+          for status in in_progress queued waiting requested pending; do
             err_file="$(mktemp)"
-            if page="$(gh api "repos/$GH_REPO/actions/runs?head_sha=$HEAD_SHA&status=$status&per_page=30" \
+            if page="$(gh api --paginate "repos/$GH_REPO/actions/runs?head_sha=$HEAD_SHA&status=$status&per_page=100" \
               --jq '.workflow_runs[] | select(.event == "pull_request" or .event == "pull_request_target") | .id' 2>"$err_file")"; then
               if [ -n "$page" ]; then
                 runs="${runs}${runs:+$'\n'}${page}"
