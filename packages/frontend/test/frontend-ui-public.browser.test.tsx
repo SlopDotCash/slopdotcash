@@ -658,7 +658,7 @@ async function profileOf(leader: PublishedActor) {
 describe("Read a contributor's profile over the published", () => {
   // spec/frontend/views.md, "A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login"
   it("a contributor's address shows who they are and their", async () => {
-    const { leader } = await publishPoints();
+    const { leader, leaders } = await publishPoints();
     await profileOf(leader);
     await shown(named("link", `GitHub · @${leader.login}`)).toMatchObject({ visible: true, href: `https://github.com/${leader.login}` });
     await shown(contributorProfile).toMatchObject({ visible: true });
@@ -679,6 +679,11 @@ describe("Read a contributor's profile over the published", () => {
     await shown(named("link", `GitHub · @${profileOnly.login}`)).toMatchObject({ visible: true, href: `https://github.com/${profileOnly.login}` });
     for (const [label, query, key] of pullRequestLinks)
       await shown(named("link", `${profileOnly.counts[key]} ${label}`, { within: contributorProfile })).toMatchObject({ visible: true, href: contributorPullSearchUrl(profileOnly.login, query) });
+    const absentCensus = leaders[1];
+    if (absentCensus === undefined) throw new Error("the published Points fixture has no second leader");
+    await profileOf(absentCensus);
+    await shown(named("link", `GitHub · @${absentCensus.login}`)).toMatchObject({ visible: true, href: `https://github.com/${absentCensus.login}` });
+    for (const [label] of pullRequestLinks) await shown(named("link", `0 ${label}`, { within: contributorProfile })).toMatchObject({ count: 0 });
     await shown({ text: "Total", exact: true }).toMatchObject({ count: 0 });
     await shown({ text: "Penalty history" }).toMatchObject({ count: 0 });
     await accessible();
