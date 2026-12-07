@@ -263,3 +263,82 @@ lemma lawNoTrailingFractionZero_ensures(units: int, decimals: int)
     }
   }
 }
+
+// spec/frontend/presentation.md, "A run of rows from one sender with one subject inside a section reads as one bundle"
+lemma InboxBundleKeysAppend(bundles: seq<NoticeBundle>, last: NoticeBundle)
+  ensures bundleKeys(bundles + [last]) == bundleKeys(bundles) + last.eventKeys
+  ensures bundleUnread(bundles + [last]) == bundleUnread(bundles) + last.unread
+{
+  ProofLib.FoldLeftAppend((listed: seq<string>, each: NoticeBundle) => (listed + each.eventKeys), [], bundles, last);
+  ProofLib.FoldLeftAppend((unread: int, each: NoticeBundle) => (unread + each.unread), 0, bundles, last);
+}
+
+lemma InboxBundleFold(rows: seq<InboxRow>)
+  ensures bundleKeys(Std.Collections.Seq.FoldLeft((sofar: BundleRun, row: InboxRow) => joinRun(sofar, row), BundleRun([], noBundle), rows).closed)
+    + Std.Collections.Seq.FoldLeft((sofar: BundleRun, row: InboxRow) => joinRun(sofar, row), BundleRun([], noBundle), rows).open.eventKeys
+    == seq(|rows|, i_map requires 0 <= i_map < |rows| => var row := rows[i_map]; row.key)
+  ensures bundleUnread(Std.Collections.Seq.FoldLeft((sofar: BundleRun, row: InboxRow) => joinRun(sofar, row), BundleRun([], noBundle), rows).closed)
+    + Std.Collections.Seq.FoldLeft((sofar: BundleRun, row: InboxRow) => joinRun(sofar, row), BundleRun([], noBundle), rows).open.unread
+    == rowsUnread(rows)
+  ensures forall each :: each in Std.Collections.Seq.FoldLeft((sofar: BundleRun, row: InboxRow) => joinRun(sofar, row), BundleRun([], noBundle), rows).closed ==> |each.eventKeys| > 0
+  ensures |Std.Collections.Seq.FoldLeft((sofar: BundleRun, row: InboxRow) => joinRun(sofar, row), BundleRun([], noBundle), rows).open.eventKeys| == 0
+    ==> Std.Collections.Seq.FoldLeft((sofar: BundleRun, row: InboxRow) => joinRun(sofar, row), BundleRun([], noBundle), rows).open.unread == 0
+  decreases |rows|
+{
+  if |rows| == 0 {
+    assert bundleKeys([]) == [];
+    assert bundleUnread([]) == 0;
+    assert rowsUnread(rows) == 0;
+  } else {
+    var front := rows[..|rows| - 1];
+    var last := rows[|rows| - 1];
+    assert rows == front + [last];
+    InboxBundleFold(front);
+    var st := Std.Collections.Seq.FoldLeft((sofar: BundleRun, row: InboxRow) => joinRun(sofar, row), BundleRun([], noBundle), front);
+    ProofLib.FoldLeftAppend((sofar: BundleRun, row: InboxRow) => joinRun(sofar, row), BundleRun([], noBundle), front, last);
+    ProofLib.FoldLeftAppend((unread: int, row: InboxRow) => (unread + unreadMark(row)), 0, front, last);
+    InboxBundleKeysAppend(st.closed, st.open);
+    var shown := seq(|rows|, i_map requires 0 <= i_map < |rows| => var row := rows[i_map]; row.key);
+    var shownFront := seq(|front|, i_map requires 0 <= i_map < |front| => var row := front[i_map]; row.key);
+    assert shown == shownFront + [last.key];
+  }
+}
+
+lemma InboxBundleRun(rows: seq<InboxRow>)
+  ensures bundleKeys(bundleRun(rows)) == seq(|rows|, i_map requires 0 <= i_map < |rows| => var row := rows[i_map]; row.key)
+  ensures bundleUnread(bundleRun(rows)) == rowsUnread(rows)
+  ensures forall each :: each in bundleRun(rows) ==> |each.eventKeys| > 0
+{
+  InboxBundleFold(rows);
+  var st := Std.Collections.Seq.FoldLeft((sofar: BundleRun, row: InboxRow) => joinRun(sofar, row), BundleRun([], noBundle), rows);
+  InboxBundleKeysAppend(st.closed, st.open);
+  if |st.open.eventKeys| == 0 {
+    assert st.open.eventKeys == [];
+    assert bundleKeys(st.closed) + st.open.eventKeys == bundleKeys(st.closed);
+  }
+}
+
+lemma lawBundlesKeepEveryRowInOrder_ensures(rows: seq<InboxRow>)
+  ensures (lawBundlesKeepEveryRowInOrder(rows) == true)
+{
+  InboxBundleRun(rows);
+}
+
+lemma lawBundlesKeepEveryUnreadMark_ensures(rows: seq<InboxRow>)
+  ensures (lawBundlesKeepEveryUnreadMark(rows) == true)
+{
+  InboxBundleRun(rows);
+}
+
+lemma lawNoBundleIsEmpty_ensures(rows: seq<InboxRow>)
+  ensures (lawNoBundleIsEmpty(rows) == true)
+{
+  InboxBundleRun(rows);
+}
+
+// spec/frontend/presentation.md, "Rows fall into Today, Yesterday, This week and Earlier sections by the reader's calendar day, keeping the store's order"
+lemma lawSectionBundlesKeepTheSectionRows_ensures(rows: seq<InboxRow>, inboxFilter: InboxFilter, nowMinute: int, day: DaySection)
+  ensures (lawSectionBundlesKeepTheSectionRows(rows, inboxFilter, nowMinute, day) == true)
+{
+  InboxBundleRun(sectionRows(rows, inboxFilter, nowMinute, day));
+}

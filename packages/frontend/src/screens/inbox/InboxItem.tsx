@@ -233,7 +233,7 @@ export function Notices({ page, readAtMs, busy = false, onOpen, onMark, onAcknow
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SegmentedControl
           aria-label="Show notices"
-          className="flex-nowrap overflow-x-auto"
+          className="w-full flex-nowrap md:w-auto [&>*]:flex-auto [&>*]:whitespace-nowrap [&>*]:px-2 md:[&>*]:px-3"
           options={filters.map(({ value, label }) => ({ value, label }))}
           value={filter}
           onValueChange={(next) => {
