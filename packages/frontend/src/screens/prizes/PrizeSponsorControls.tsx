@@ -30,12 +30,13 @@ interface Controls {
 }
 
 interface Row {
+  readonly key: number;
   readonly login: string;
   readonly amount: string;
   readonly reason: string;
 }
 
-const emptyRow: Row = { login: "", amount: "", reason: "" };
+const emptyRow = (key: number): Row => ({ key, login: "", amount: "", reason: "" });
 const heading = "text-xl font-semibold text-foreground";
 
 function RegistrationWait({ section, actor, pot, followMs, reload }: Pick<Controls, "section" | "actor" | "pot" | "followMs" | "reload">) {
@@ -61,7 +62,7 @@ function SignatureWait({ section, pot, batch, followMs, wallet, busy, act, reloa
 
 function PicksForm(props: Controls) {
   const { pot, actor, busy, act, symbol } = props;
-  const [rows, setRows] = useState<ReadonlyArray<Row>>([emptyRow]);
+  const [rows, setRows] = useState<ReadonlyArray<Row>>(() => [emptyRow(0)]);
   const [problem, setProblem] = useState("");
   const [submitted, setSubmitted] = useState<{ readonly batch: number; readonly refused: boolean }>();
   const batch = (pot.chain?.picksBatches ?? 0) + 1;
@@ -83,7 +84,7 @@ function PicksForm(props: Controls) {
       <p className="text-sm text-muted-foreground">Name each GitHub account, the amount and a public reason. Your own accounts and Slop's team accounts cannot receive an award.</p>
       {submitted?.refused ? <Alert variant="destructive">{prizeText.refused}</Alert> : null}
       {rows.map((row, index) => (
-        <fieldset key={index} className="grid min-w-0 gap-3 md:grid-cols-[1fr_1fr_2fr]">
+        <fieldset key={row.key} className="grid min-w-0 gap-3 md:grid-cols-[1fr_1fr_2fr]">
           <legend className="sr-only">Pick {index + 1}</legend>
           <Field label={`GitHub login ${index + 1}`}>
             <Input value={row.login} autoComplete="off" onChange={(event) => edit(index, { login: event.target.value })} />
@@ -98,7 +99,7 @@ function PicksForm(props: Controls) {
       ))}
       {problem ? <Alert variant="destructive">{problem}</Alert> : null}
       <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" disabled={busy || rows.length >= 50} onClick={() => setRows([...rows, emptyRow])}>Add a pick</Button>
+        <Button variant="secondary" disabled={busy || rows.length >= 50} onClick={() => setRows([...rows, emptyRow(Math.max(...rows.map((row) => row.key)) + 1)])}>Add a pick</Button>
         <Button loading={busy} onClick={submit}>Submit picks</Button>
       </div>
     </section>
