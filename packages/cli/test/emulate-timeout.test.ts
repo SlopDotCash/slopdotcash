@@ -180,6 +180,20 @@ describe("emulate --timeout flag and lifecycle subcommands", () => {
         "utf8",
       );
 
+      const slowHealthPort = await allocateFreePort();
+      const slowHealthScript = path.join(scratch, "slow-health-emulator.mjs");
+      fs.writeFileSync(
+        slowHealthScript,
+        [
+          'import http from "node:http";',
+          "const port = Number(process.env.PORT);",
+          "const server = http.createServer((_req, res) => { setTimeout(() => { res.writeHead(200); res.end('ok'); }, 250); });",
+          'server.listen(port, "127.0.0.1");',
+          'process.on("SIGTERM", () => { server.close(() => process.exit(0)); });',
+        ].join("\n"),
+        "utf8",
+      );
+
       fs.writeFileSync(
         path.join(scratch, "emulators", "manifest.json"),
         JSON.stringify(
@@ -210,6 +224,18 @@ describe("emulate --timeout flag and lifecycle subcommands", () => {
                 port: unhealthyPort,
                 healthPath: "/health",
               },
+              {
+                service: "slow-health-api",
+                kind: "http",
+                provider: "vibestack-custom",
+                baseUrlEnv: "SLOW_HEALTH_API_BASE_URL",
+                files: [],
+                status: "unverified",
+                contractHash: "",
+                startCommand: `${JSON.stringify(process.execPath)} ${JSON.stringify(slowHealthScript)}`,
+                port: slowHealthPort,
+                healthPath: "/health",
+              },
             ],
           },
           null,
@@ -217,6 +243,43 @@ describe("emulate --timeout flag and lifecycle subcommands", () => {
         ),
         "utf8",
       );
+
+      const boundaryTimedOut = createRecorder();
+      expect(
+        await runCli({
+          argv: ["emulate", "start", "--service", "ready-api", "--timeout", "1", "--json"],
+          commands,
+          rootDir: scratch,
+          cwd: scratch,
+          io: boundaryTimedOut.io,
+        }),
+      ).toBe(1);
+      const boundaryTimedOutPayload = JSON.parse(boundaryTimedOut.out()) as {
+        readonly ok: boolean;
+        readonly command: string;
+        readonly error: string;
+      };
+      expect(boundaryTimedOutPayload.ok).toBe(false);
+      expect(boundaryTimedOutPayload.command).toBe("emulate");
+      expect(boundaryTimedOutPayload.error).toContain('Timed out after 1ms waiting for emulator "ready-api"');
+
+      const slowProbeTimedOut = createRecorder();
+      expect(
+        await runCli({
+          argv: ["emulate", "start", "--service", "slow-health-api", "--timeout", "120", "--json"],
+          commands,
+          rootDir: scratch,
+          cwd: scratch,
+          io: slowProbeTimedOut.io,
+        }),
+      ).toBe(1);
+      const slowProbePayload = JSON.parse(slowProbeTimedOut.out()) as {
+        readonly ok: boolean;
+        readonly command: string;
+        readonly error: string;
+      };
+      expect(slowProbePayload.ok).toBe(false);
+      expect(slowProbePayload.error).toContain('Timed out after 120ms waiting for emulator "slow-health-api"');
 
       const started = createRecorder();
       expect(
