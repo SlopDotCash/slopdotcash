@@ -23,7 +23,6 @@ export const MIN_AMOUNT = 100_000_000n;
 export const MAX_AMOUNT = 10_000_000_000_000n;
 export const MAX_REPOSITORIES = 20;
 export const MAX_EXCLUDED = 10;
-export const TEAM_LOGINS = ["drew-dot-com", "lalalune"] as const;
 
 const DAY = 86_400;
 const repositoryName = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;

@@ -16,7 +16,6 @@ export interface AppProps {
   content?: (route: Route, frame: (children?: ReactNode, title?: string) => ReactNode) => ReactNode;
   account?: ReactNode;
   registry?: (render: (boot: RegistryBoot) => ReactNode) => ReactNode;
-  /** Renders what it is given with the prize pot the page read, or null when there is none, once the read has settled. */
   prize?: (id: string, render: (pot: PrizeRecord | null) => ReactNode) => ReactNode;
 }
 
