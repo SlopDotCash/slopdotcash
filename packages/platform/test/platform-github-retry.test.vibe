@@ -1,0 +1,197 @@
+import { assert, it } from "@effect/vitest"
+import { Response } from "miniflare"
+import { TestClock } from "effect/testing"
+import { GitHub, github, isReadOnlyGraphQLQuery } from "../src/github/client.vibe"
+
+schema Login { login: string }
+schema Viewer { viewer: { login: string } }
+
+function makeResponse(body: string, status: number, headers: Readonly<Record<string, string>> = {}): globalThis.Response {
+  return new Response(body, { status, headers }) as unknown as globalThis.Response
+}
+
+function jsonResponse(body: unknown, status = 200, headers: Readonly<Record<string, string>> = {}): globalThis.Response {
+  return makeResponse(JSON.stringify(body), status, { "content-type": "application/json", ...headers })
+}
+
+effect function runWithSteppedClock<A, E>(
+  responses: ReadonlyArray<() => globalThis.Response>,
+  program: A!E!GitHub,
+) {
+  const seenAt: number[] = []
+  let index = 0
+  let finished: Exit.Exit<A, E> | undefined = undefined
+  const http = Layer.succeed(HttpClient.HttpClient, HttpClient.make((request) => effect {
+    seenAt.push(try Clock.currentTimeMillis)
+    const next = responses[Math.min(index, responses.length - 1)]
+    index += 1
+    return HttpClientResponse.fromWeb(request, try orDie(Effect.try(() => next())))
+  }))
+  const client = github({
+    token: Redacted.make("ghp_1234567890abcdef1234567890abcdef"),
+    userAgent: "slop-platform-test",
+    retry: { maxRetries: 2, baseDelayMs: 400, maxDelayMs: 2_000, maxRetryAfterSeconds: 5 },
+  })
+  const tracked = effect {
+    const outcome = try exit(Effect.provide(program, Layer.provide(client, http)))
+    finished = outcome
+    return outcome
+  }
+  const fiber = try Effect.forkChild(tracked)
+  for (let step = 0; step < 80; step += 1) {
+    for (let turn = 0; turn < 6; turn += 1) {
+      try Effect.yieldNow
+      try promise(() => Promise.resolve())
+    }
+    if (finished !== undefined) return { outcome: finished, seenAt }
+    try TestClock.adjust("50 millis")
+  }
+  return { outcome: try Fiber.join(fiber), seenAt }
+}
+
+it.effect('Unhinted 429 and secondary 403 rate limits back off exponentially while Retry-After hints are honored (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
+  const unhinted429 = try runWithSteppedClock(
+    [
+      () => makeResponse("rate limited", 429),
+      () => makeResponse("rate limited", 429),
+      () => jsonResponse({ login: "octo" }),
+    ],
+    effect { return (try (try GitHub).json("/users/octo", Login)).login },
+  )
+  const unhintedSecondary = try runWithSteppedClock(
+    [
+      () => jsonResponse({ message: "You have exceeded a secondary rate limit. Please wait a few minutes." }, 403),
+      () => jsonResponse({ message: "You have triggered an abuse detection mechanism." }, 403),
+      () => jsonResponse({ login: "octo" }),
+    ],
+    effect { return (try (try GitHub).json("/users/octo", Login)).login },
+  )
+  const zeroHint = try runWithSteppedClock(
+    [
+      () => makeResponse("rate limited", 429, { "retry-after": "0" }),
+      () => jsonResponse({ login: "octo" }),
+    ],
+    effect { return (try (try GitHub).json("/users/octo", Login)).login },
+  )
+  const twoSecondHint = try runWithSteppedClock(
+    [
+      () => makeResponse("rate limited", 429, { "retry-after": "2" }),
+      () => jsonResponse({ login: "octo" }),
+    ],
+    effect { return (try (try GitHub).json("/users/octo", Login)).login },
+  )
+  const tooLongHint = try runWithSteppedClock(
+    [
+      () => makeResponse("rate limited", 429, { "retry-after": "10" }),
+    ],
+    effect { return (try (try GitHub).json("/users/octo", Login)).login },
+  )
+
+  const gap = (times: ReadonlyArray<number>, first: number, second: number) => (times[second] ?? -1) - (times[first] ?? 0)
+  const valueOf = (exitValue: Exit.Exit<string, { readonly _tag: string }>) =>
+    Exit.isSuccess(exitValue) ? exitValue.value : Option.getOrUndefined(Cause.findErrorOption(exitValue.cause))?._tag
+
+  try Effect.try(() => assert.deepStrictEqual({
+    unhinted429Value: valueOf(unhinted429.outcome),
+    unhinted429Calls: unhinted429.seenAt.length,
+    unhinted429FirstBackoff: gap(unhinted429.seenAt, 0, 1) >= 400 && gap(unhinted429.seenAt, 0, 1) <= 500,
+    unhinted429SecondBackoff: gap(unhinted429.seenAt, 1, 2) >= 800 && gap(unhinted429.seenAt, 1, 2) <= 1_000,
+    unhintedSecondaryValue: valueOf(unhintedSecondary.outcome),
+    unhintedSecondaryCalls: unhintedSecondary.seenAt.length,
+    unhintedSecondaryFirstBackoff: gap(unhintedSecondary.seenAt, 0, 1) >= 400 && gap(unhintedSecondary.seenAt, 0, 1) <= 500,
+    unhintedSecondarySecondBackoff: gap(unhintedSecondary.seenAt, 1, 2) >= 800 && gap(unhintedSecondary.seenAt, 1, 2) <= 1_000,
+    zeroHintValue: valueOf(zeroHint.outcome),
+    zeroHintFast: gap(zeroHint.seenAt, 0, 1) <= 100,
+    twoSecondHintValue: valueOf(twoSecondHint.outcome),
+    twoSecondHintRange: gap(twoSecondHint.seenAt, 0, 1) >= 2_000 && gap(twoSecondHint.seenAt, 0, 1) <= 2_100,
+    tooLongHintValue: valueOf(tooLongHint.outcome),
+    tooLongHintCalls: tooLongHint.seenAt.length,
+  }, {
+    unhinted429Value: "octo",
+    unhinted429Calls: 3,
+    unhinted429FirstBackoff: true,
+    unhinted429SecondBackoff: true,
+    unhintedSecondaryValue: "octo",
+    unhintedSecondaryCalls: 3,
+    unhintedSecondaryFirstBackoff: true,
+    unhintedSecondarySecondBackoff: true,
+    zeroHintValue: "octo",
+    zeroHintFast: true,
+    twoSecondHintValue: "octo",
+    twoSecondHintRange: true,
+    tooLongHintValue: "RateLimited",
+    tooLongHintCalls: 1,
+  }))
+})
+
+it.effect('GraphQL retry guard rejects CR-comment-hidden mutations, unterminated or newline-broken strings, and fragment-only documents (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
+  const crMutation = "# comment\rmutation\n{ addComment(input: {}) { clientMutationId } }"
+  const crQuery = "# mutation in comment\rquery { viewer { login } }"
+
+  const classifications = {
+    crMutation: isReadOnlyGraphQLQuery(crMutation),
+    crMixedMutation: isReadOnlyGraphQLQuery("query Q { viewer { login } }\r# note\rmutation M { addComment(input: {}) { clientMutationId } }"),
+    crMixedSubscription: isReadOnlyGraphQLQuery("query Q { viewer { login } }\r# note\rsubscription S { ping }"),
+    crQuery: isReadOnlyGraphQLQuery(crQuery),
+    unterminatedString: isReadOnlyGraphQLQuery('query { viewer { login } } "unterminated'),
+    unterminatedBlockString: isReadOnlyGraphQLQuery('query { viewer { login } } """unterminated'),
+    newlineBrokenString: isReadOnlyGraphQLQuery('query { viewer { login } } "\nmutation { deleteAll { id } }"'),
+    escapedString: isReadOnlyGraphQLQuery('query { search(query: "say \\"mutation\\"\\\\", type: ISSUE) { issueCount } }'),
+    blockStringWithMutation: isReadOnlyGraphQLQuery('query { search(query: """\nmutation { nope }\n\\""" still string\n""", type: ISSUE) { issueCount } }'),
+    fragmentOnly: isReadOnlyGraphQLQuery("fragment F on User { login }"),
+    fragmentWithDirectiveOnly: isReadOnlyGraphQLQuery('fragment F on User @dir(x: { k: "v" }) { login }'),
+    fragmentThenDanglingQuery: isReadOnlyGraphQLQuery("fragment F on User { login } query"),
+    fragmentBeforeQuery: isReadOnlyGraphQLQuery("fragment F on User { login } query { viewer { ...F } }"),
+    fragmentTypedQuery: isReadOnlyGraphQLQuery("query { viewer { ...F } } fragment F on query { id }"),
+    queryNamedFragment: isReadOnlyGraphQLQuery("query fragment { viewer { login } }"),
+    directiveObjectOnQuery: isReadOnlyGraphQLQuery('query ($a: Int = 1) @dir(x: { k: "v" }) { viewer { login } } fragment F on User { login }'),
+  }
+
+  const crMutationRun = try runWithSteppedClock(
+    [() => makeResponse("service unavailable", 503)],
+    effect { return try (try GitHub).graphql(crMutation, {}, Schema.Unknown) },
+  )
+  const crQueryRun = try runWithSteppedClock(
+    [
+      () => makeResponse("bad gateway", 502),
+      () => jsonResponse({ data: { viewer: { login: "octo" } } }),
+    ],
+    effect { return (try (try GitHub).graphql(crQuery, {}, Viewer)).viewer.login },
+  )
+
+  const mutationTag = Exit.isSuccess(crMutationRun.outcome)
+    ? "ok"
+    : Option.getOrUndefined(Cause.findErrorOption(crMutationRun.outcome.cause))?._tag
+  const queryLogin = Exit.isSuccess(crQueryRun.outcome) ? crQueryRun.outcome.value : "failed"
+
+  try Effect.try(() => assert.deepStrictEqual({
+    classifications,
+    mutationTag,
+    mutationCalls: crMutationRun.seenAt.length,
+    queryLogin,
+    queryCalls: crQueryRun.seenAt.length,
+  }, {
+    classifications: {
+      crMutation: false,
+      crMixedMutation: false,
+      crMixedSubscription: false,
+      crQuery: true,
+      unterminatedString: false,
+      unterminatedBlockString: false,
+      newlineBrokenString: false,
+      escapedString: true,
+      blockStringWithMutation: true,
+      fragmentOnly: false,
+      fragmentWithDirectiveOnly: false,
+      fragmentThenDanglingQuery: false,
+      fragmentBeforeQuery: true,
+      fragmentTypedQuery: true,
+      queryNamedFragment: true,
+      directiveObjectOnQuery: true,
+    },
+    mutationTag: "GitHubUnavailable",
+    mutationCalls: 1,
+    queryLogin: "octo",
+    queryCalls: 2,
+  }))
+})
