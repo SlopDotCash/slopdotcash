@@ -184,8 +184,7 @@ export effect function verifyPrizeDeployment(pin: PrizePin, block: BlockRef, rev
 
 export effect function verifyEvmDeployment(deployment: EvmDeployment, block: BlockRef, eventBlock?: bigint, prizeReviews: ReadonlyArray<ReviewedPrizeFactory> = REVIEWED_PRIZE_FACTORIES) {
   if (deployment.kind === "prize") {
-    try verifyPrizeDeployment({ network: deployment.network, factory: deployment.factory, vault: deployment.vault, owner: deployment.owner, asset: deployment.asset, prizeId: deployment.prizeId }, block, prizeReviews)
-    return
+    return try verifyPrizeDeployment({ network: deployment.network, factory: deployment.factory, vault: deployment.vault, owner: deployment.owner, asset: deployment.asset, prizeId: deployment.prizeId }, block, prizeReviews)
   }
   const reviews = try verifyEvmFactory(deployment, block, eventBlock)
   const vault = try address(deployment.vault)
@@ -213,6 +212,7 @@ export effect function verifyEvmDeployment(deployment: EvmDeployment, block: Blo
   if (projectId === undefined) throw new DeploymentMismatch({ message: "Malformed escrow state" })
   const mapped = try getter(try address(deployment.factory), vaultsCall(vaultKey({ owner, projectId, asset, purpose })), block)
   if (mapped !== word(deployment.vault)) throw new DeploymentMismatch({ message: "Escrow vault was not created by the reviewed factory" })
+  return undefined
 }
 
 export effect function readEvmTotals(deployment: EvmDeployment) {
