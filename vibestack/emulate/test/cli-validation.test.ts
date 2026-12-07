@@ -281,4 +281,22 @@ describe("emulate/cli input and target validation", () => {
     expect(verJson.ok).toBe(true);
     expect(verJson.emulatorUrl).toBe(`${srv.origin}/?api-version=2026`);
   });
+
+  it("uses the final manifest override and rejects blank effective final values", async () => {
+    const root = makeTempDir("emulate-override-");
+    saveManifest(root, { version: 1, entries: [] }, "fixture.json");
+    saveManifest(root, { version: 1, entries: [] }, "spaced.json ");
+
+    const res = await runCliAt(root, ["status", "--manifest=", "--manifest", "fixture.json", "--json"]);
+    expect(res.code, "valid final manifest override").toBe(0);
+
+    const spacedRes = await runCliAt(root, ["status", "--manifest=", "--manifest", "spaced.json ", "--json"]);
+    expect(spacedRes.code, "valid final manifest override with trailing space").toBe(0);
+
+    const blankFinal = await runCliAt(root, ["status", "--manifest", "fixture.json", "--manifest=", "--json"]);
+    expect(blankFinal.code, "blank final manifest override").toBe(2);
+    const parsed = JSON.parse(blankFinal.stdout) as { ok: boolean; error: string };
+    expect(parsed.ok).toBe(false);
+    expect(parsed.error).toMatch(/--manifest must not be empty/);
+  });
 });

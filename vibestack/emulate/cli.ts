@@ -157,13 +157,11 @@ function getAllFlags(parsed: ParsedFlags, name: string): readonly string[] {
 }
 
 function getNonEmptyFlag(parsed: ParsedFlags, name: string): string | undefined {
-  const values = getAllFlags(parsed, name);
-  for (const value of values) {
-    if (value.trim() === "") {
-      throw new CliUsageError(`--${name} must not be empty`);
-    }
+  const value = getFlag(parsed, name);
+  if (value !== undefined && value.trim() === "") {
+    throw new CliUsageError(`--${name} must not be empty`);
   }
-  return values.length > 0 ? values[values.length - 1] : undefined;
+  return value;
 }
 
 function assertNoPositionals(parsed: ParsedFlags, subcommand: string): void {
