@@ -8,7 +8,7 @@ const usd = (micro: number) => `${formatBaseUnits({ value: BigInt(micro), decima
 
 export const sponsoredPools: TermsPage = {
   title: "Sponsored pools",
-  stamp: "Terms set 18 November 2026. Proposal updated 6 December 2026.",
+  stamp: "Terms set 18 November 2026. Terms updated 7 December 2026.",
   status: (
     <>
       <p>
@@ -205,6 +205,28 @@ export const sponsoredPools: TermsPage = {
         </ExternalLink>
         .
       </p>
+
+      <h2>What we ask of a funded project</h2>
+      <p>
+        These are expectations, not conditions of payment. Nothing is taken
+        back from a pool if one is missed, but a project that stops reviewing
+        outside work is unlikely to be sponsored again.
+      </p>
+      <ul>
+        <li>
+          Announce the pool once when it goes live. We draft a post, you edit
+          it and post it from your project's account if you want to. Nobody is
+          paid to post.
+        </li>
+        <li>
+          Label a few issues <code>slop-wanted</code> so contributors know
+          what you want built.
+        </li>
+        <li>
+          Merge or close outside pull requests within about two weeks. You
+          still decide what is accepted.
+        </li>
+      </ul>
 
       <h2>What to know before entering</h2>
       <ul>
