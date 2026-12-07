@@ -2,6 +2,8 @@
 import { millisOf } from "@repo/platform/clock"
 import { type D1, RowMismatch, first, rows, sql } from "@repo/platform/d1"
 import { type AwardAssetTerms, type ProgramDeployment, type ProgramFundsRead, type ProgramTerms, SecurityProgramFunds } from "@repo/ports/security"
+import { securityFeeOnTopBasisPoints } from "../../gen/settlement__money.ts"
+import { sponsoredReservedBase } from "../kernels/fees.ts"
 import { NETWORKS, defaultAsset, isNetworkKey } from "../kernels/networks.ts"
 
 module limbs {
@@ -59,11 +61,17 @@ schema ReservedProgramAsset {
   readonly address: string
 }
 
+schema ReservedSplit {
+  readonly researcherBasisPoints?: number
+  readonly slopBasisPoints?: number
+}
+
 schema ReservedAsset {
   readonly currency: string
   readonly decimals: number
   readonly network: string | null
   readonly asset?: ReservedProgramAsset
+  readonly split?: ReservedSplit
 }
 
 export error ReservationsUnreadable { reason: string }
@@ -99,7 +107,10 @@ export effect function readSecurityProgramFunds(projectId: string, program: Prog
     const terms = Schema.decodeUnknownEffect(Schema.fromJsonString(ReservedAsset))(row.terms) catch effect () => { throw new ReservationsUnreadable({ reason: "Award reservation terms are malformed" }) }
     const gross = baseUnits(row.gross_minor)
     if (gross === undefined) throw new ReservationsUnreadable({ reason: "Award reservation amount is not exact base units" })
-    if (sameAwardAsset(terms, program.amount, deployment.network, snapshot.asset_address)) outstanding = outstanding + gross
+    if (sameAwardAsset(terms, program.amount, deployment.network, snapshot.asset_address)) {
+      const onTop = terms.split?.researcherBasisPoints === 10000 && terms.split?.slopBasisPoints === securityFeeOnTopBasisPoints
+      outstanding = outstanding + (onTop && gross > 0n ? sponsoredReservedBase(gross) : gross)
+    }
   }
   const available = free - outstanding
   return {

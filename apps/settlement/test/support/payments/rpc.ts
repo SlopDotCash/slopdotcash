@@ -6,13 +6,13 @@ import { type Address, type Blockhash, type Signature, SYSTEM_PROGRAM, addressOf
 import { D1, first, rows, sql } from "@repo/platform/d1";
 import { EffectiveWallet, type Network, Registry, Wallets } from "@repo/ports/backend";
 import { noticePorts } from "@repo/operations/live";
-import { type Bytes32, type EvmAddress, type Hex, addressWord, bytes32, escrowGetter, evmAddress, factoryGetter, uintWord } from "../../../src/chain/evm/abi.ts";
+import { type Bytes32, type EvmAddress, type Hex, addressWord, bytes32, escrowGetter, evmAddress, factoryGetter, purposeNumber, uintWord } from "../../../src/chain/evm/abi.ts";
 import { EVENT_TOPICS } from "../../../src/chain/evm/events.ts";
 import { vaultKey, vaultsCall } from "../../../src/chain/evm/factories.ts";
 import { AWARD_SIZE, PROJECT_SIZE, accountDiscriminator } from "../../../src/chain/solana/accounts.ts";
 import { type Digest, type I64, type U64, digestBytes, i64, i64le, u64, u64le } from "../../../src/chain/solana/bytes.ts";
 import { commitAward, payAward } from "../../../src/chain/solana/instructions.ts";
-import { awardAddress, awardId, keyBytes, vaultAddress } from "../../../src/chain/solana/pda.ts";
+import { PURPOSE_BYTE, type Purpose, awardAddress, awardId, keyBytes, vaultAddress } from "../../../src/chain/solana/pda.ts";
 import { compileLegacy } from "../../../src/chain/solana/transactions.ts";
 import type { NetworkKey } from "../../../src/kernels/networks.ts";
 import type { EvmPaymentDeployment, PaymentDeployment, SolanaPaymentDeployment, VaultAsset } from "../../../src/payments/terms.vibe";
@@ -96,6 +96,7 @@ export interface EvmFixtureConfig {
   readonly chain: "base" | "ethereum" | "robinhood";
   readonly chainId: bigint;
   readonly scope: "Ordinary" | "PrivateBounty";
+  readonly feeMode?: "charged-on-top";
   readonly vault: EvmAddress;
   readonly asset: EvmAddress;
   readonly decimals: number;
@@ -137,7 +138,7 @@ export function createEvmFixture(config: EvmFixtureConfig): EvmFixture {
   const factory = config.factory ?? hexAddress(`factory:${config.projectId}`);
   const registrar = config.registrar ?? hexAddress(`registrar:${config.projectId}`);
   const projectIdWord = hexHash(`project:${config.projectId}`);
-  const purpose = config.scope === "PrivateBounty" ? "BountyPurpose" : "OrdinaryPurpose";
+  const purpose = config.scope === "PrivateBounty" ? (config.feeMode === "charged-on-top" ? "SponsoredBountyPurpose" : "BountyPurpose") : "OrdinaryPurpose";
   const vaultLookup = vaultsCall(vaultKey({ owner, projectId: projectIdWord, asset: config.asset, purpose })).toLowerCase();
 
   const rpcUrl = config.rpcUrl ?? RPC_URL;
@@ -148,6 +149,7 @@ export function createEvmFixture(config: EvmFixtureConfig): EvmFixture {
     chain: config.chain,
     chainId: config.chainId,
     scope: config.scope === "PrivateBounty" ? "security-bounty" : "ordinary",
+    ...(config.feeMode === "charged-on-top" ? { feeMode: "charged-on-top" as const } : {}),
     vault: config.vault,
     asset: config.asset,
     owner,
@@ -174,6 +176,7 @@ export function createEvmFixture(config: EvmFixtureConfig): EvmFixture {
     chain: config.chain,
     chainId: config.chainId,
     scope: config.scope,
+    ...(config.feeMode === "charged-on-top" ? { feeMode: "charged-on-top" as const } : {}),
     vault: config.vault,
     owner,
     feeRecipient,
@@ -195,7 +198,7 @@ export function createEvmFixture(config: EvmFixtureConfig): EvmFixture {
     [escrowGetter("feeRecipient").toLowerCase(), addressWord(feeRecipient)],
     [escrowGetter("factory").toLowerCase(), addressWord(factory)],
     [escrowGetter("bindingDelay").toLowerCase(), uintWord(0n)],
-    [escrowGetter("purpose").toLowerCase(), uintWord(purpose === "BountyPurpose" ? 1n : 0n)],
+    [escrowGetter("purpose").toLowerCase(), uintWord(BigInt(purposeNumber(purpose)))],
     [escrowGetter("projectId").toLowerCase(), projectIdWord],
   ]);
 
@@ -325,6 +328,7 @@ export interface SolanaFixtureConfig {
   readonly projectId: string;
   readonly network: string;
   readonly scope: "Ordinary" | "PrivateBounty";
+  readonly feeMode?: "charged-on-top";
   readonly decimals: number;
   readonly rpcUrl?: string;
 }
@@ -352,14 +356,14 @@ export interface SolanaFixture {
   clearTransactions(): void;
 }
 
-function encodeProjectAccount(input: { readonly owner: Address; readonly feeRecipient: Address; readonly mint: Address; readonly purpose: "Ordinary" | "Bounty" }): Uint8Array {
+function encodeProjectAccount(input: { readonly owner: Address; readonly feeRecipient: Address; readonly mint: Address; readonly purpose: Purpose }): Uint8Array {
   const data = new Uint8Array(PROJECT_SIZE);
   data.set(accountDiscriminator("Project"), 0);
   data.set(keyBytes(input.owner), 8);
   data.set(keyBytes(input.feeRecipient), 136);
   data.set(keyBytes(input.mint), 168);
   data.set(keyBytes(SYSTEM_PROGRAM), 257);
-  data[306] = input.purpose === "Bounty" ? 1 : 0;
+  data[306] = PURPOSE_BYTE[input.purpose];
   return data;
 }
 
@@ -388,7 +392,7 @@ export function createSolanaFixture(config: SolanaFixtureConfig): SolanaFixture 
   const mint = SYSTEM_PROGRAM;
   const vault = vaultAddress(program, project);
   const blockhash = solanaAddressFromSeed("solana:blockhash") as unknown as Blockhash;
-  const purpose = config.scope === "PrivateBounty" ? "Bounty" : "Ordinary";
+  const purpose: Purpose = config.scope === "PrivateBounty" ? (config.feeMode === "charged-on-top" ? "SponsoredBounty" : "Bounty") : "Ordinary";
 
   const deployment: SolanaPaymentDeployment = {
     family: "solana",
@@ -396,6 +400,7 @@ export function createSolanaFixture(config: SolanaFixtureConfig): SolanaFixture 
     network: config.network,
     chain: "solana",
     scope: config.scope,
+    ...(config.feeMode === "charged-on-top" ? { feeMode: "charged-on-top" as const } : {}),
     vault,
     owner,
     feeRecipient,
@@ -430,6 +435,16 @@ export function createSolanaFixture(config: SolanaFixtureConfig): SolanaFixture 
 
   function rpcResult(method: string, params: ReadonlyArray<unknown>): unknown {
     if (method === "getGenesisHash") return genesis;
+    if (method === "getSignaturesForAddress") {
+      return [...transactions.entries()].reverse().map(([signature, entry]) => ({
+        signature,
+        slot: entry.slot,
+        err: entry.err,
+        memo: null,
+        blockTime: 1_900_000_000,
+        confirmationStatus: "finalized",
+      }));
+    }
     if (method === "getAccountInfo") {
       const found = accounts.get(textOf(params[0]));
       return {
@@ -489,7 +504,9 @@ export function createSolanaFixture(config: SolanaFixtureConfig): SolanaFixture 
         lamports: 1_000_000,
         data: encodeAwardAccount({ project, source: input.source, obligation, actor, gross, principal, fee, paid: false }),
       });
-      const instruction = commitAward({ program, project, owner, purpose, source: input.source, actor, gross });
+      const instruction = purpose === "SponsoredBounty"
+        ? commitAward({ program, project, owner, purpose: "SponsoredBounty", source: input.source, actor, award: principal })
+        : commitAward({ program, project, owner, purpose, source: input.source, actor, gross });
       return recordTx(input.txSeed, input.slot, [instruction], null);
     },
     addPaid: (input) => {
@@ -509,7 +526,9 @@ export function createSolanaFixture(config: SolanaFixtureConfig): SolanaFixture 
     },
     addReverted: (txSeed, slot) => {
       const source = createHash("sha256").update(`reverted:${txSeed}`).digest("hex") as Digest;
-      const instruction = commitAward({ program, project, owner, purpose, source, actor: checkedU64(1n), gross: checkedU64(1n) });
+      const instruction = purpose === "SponsoredBounty"
+        ? commitAward({ program, project, owner, purpose: "SponsoredBounty", source, actor: checkedU64(1n), award: checkedU64(1n) })
+        : commitAward({ program, project, owner, purpose, source, actor: checkedU64(1n), gross: checkedU64(1n) });
       return recordTx(txSeed, slot, [instruction], { InstructionError: [0, "Custom"] });
     },
     clearTransactions: () => {

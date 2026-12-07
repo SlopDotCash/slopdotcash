@@ -112,6 +112,7 @@ export interface VaultRegistration {
   readonly expectedRevision: number
   readonly actor: { readonly githubId: string; readonly login: string }
   readonly purpose: "ordinary" | "security-bounty"
+  readonly feeMode?: "deduct-from-gross" | "charged-on-top"
   readonly deployment: Json
   readonly evidence: "finalized"
   readonly path: "owner" | "saved"

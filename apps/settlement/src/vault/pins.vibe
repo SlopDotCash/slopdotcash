@@ -51,6 +51,7 @@ export schema PinnedDeployment {
   readonly maxNativeCostWei?: string
   readonly bindingConsentNonceLimit?: number
   readonly payoutPolicy?: "ordinary" | "security-bounty"
+  readonly feeMode?: "deduct-from-gross" | "charged-on-top"
 }
 
 export schema SolanaPin {
@@ -74,6 +75,7 @@ export schema SolanaPin {
   readonly codeSha256: string
   readonly genesisHash: string
   readonly payoutPolicy?: "ordinary" | "security-bounty"
+  readonly feeMode?: "deduct-from-gross" | "charged-on-top"
 }
 
 export interface StackSecrets {

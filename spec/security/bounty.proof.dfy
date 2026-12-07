@@ -1,14 +1,25 @@
+lemma VaultReserveValidPositive(c: security__cases_PrivateCase, a: seq<int>)
+  requires settlement__money_validAmount(a) && settlement__money_positiveAmount(a)
+  ensures settlement__money_validAmount(vaultReserveFor(c, a))
+  ensures settlement__money_positiveAmount(vaultReserveFor(c, a))
+{
+  if c.terms.split.FeeOnTop? {
+    settlement__money_lawFullSponsoredConservation_ensures(a);
+    settlement__money_lawPositiveAddition_ensures(a, settlement__money_securityFeeOnTopAmount(a));
+  }
+}
+
 lemma OpenVaultGrossMeaning(b: Bounty)
-  ensures openVaultGross(b) == Std.Collections.Seq.FoldLeft((total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, caseOf(b, h.caseId).grossChosen) else total), settlement__money_zero, b.holds)
+  ensures openVaultGross(b) == Std.Collections.Seq.FoldLeft((total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, vaultReserveFor(caseOf(b, h.caseId), caseOf(b, h.caseId).grossChosen)) else total), settlement__money_zero, b.holds)
 {
 }
 
 lemma OpenVaultGrossValidFold(b: Bounty, hs: seq<Hold>)
-  requires forall h :: h in hs && h.kind.VaultHold? ==> settlement__money_validAmount(caseOf(b, h.caseId).grossChosen)
-  ensures settlement__money_validAmount(Std.Collections.Seq.FoldLeft((total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, caseOf(b, h.caseId).grossChosen) else total), settlement__money_zero, hs))
+  requires forall h :: h in hs && h.kind.VaultHold? ==> settlement__money_validAmount(vaultReserveFor(caseOf(b, h.caseId), caseOf(b, h.caseId).grossChosen))
+  ensures settlement__money_validAmount(Std.Collections.Seq.FoldLeft((total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, vaultReserveFor(caseOf(b, h.caseId), caseOf(b, h.caseId).grossChosen)) else total), settlement__money_zero, hs))
   decreases |hs|
 {
-  var f := (total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, caseOf(b, h.caseId).grossChosen) else total);
+  var f := (total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, vaultReserveFor(caseOf(b, h.caseId), caseOf(b, h.caseId).grossChosen)) else total);
   if |hs| == 0 {
   } else {
     var init := hs[..|hs| - 1];
@@ -17,30 +28,30 @@ lemma OpenVaultGrossValidFold(b: Bounty, hs: seq<Hold>)
     OpenVaultGrossValidFold(b, init);
     ProofLib.FoldLeftAppend(f, settlement__money_zero, init, last);
     if last.kind.VaultHold? && last.settledReceipt == 0 {
-      settlement__money_lawAdditionValid_ensures(Std.Collections.Seq.FoldLeft(f, settlement__money_zero, init), caseOf(b, last.caseId).grossChosen);
+      settlement__money_lawAdditionValid_ensures(Std.Collections.Seq.FoldLeft(f, settlement__money_zero, init), vaultReserveFor(caseOf(b, last.caseId), caseOf(b, last.caseId).grossChosen));
     }
   }
 }
 
 lemma OpenVaultGrossUnchanged(b: Bounty, nb: Bounty)
   requires b.holds == nb.holds
-  requires forall h :: h in b.holds && h.kind.VaultHold? ==> caseOf(nb, h.caseId).grossChosen == caseOf(b, h.caseId).grossChosen
+  requires forall h :: h in b.holds && h.kind.VaultHold? ==> vaultReserveFor(caseOf(nb, h.caseId), caseOf(nb, h.caseId).grossChosen) == vaultReserveFor(caseOf(b, h.caseId), caseOf(b, h.caseId).grossChosen)
   ensures openVaultGross(nb) == openVaultGross(b)
 {
   OpenVaultGrossMeaning(b);
   OpenVaultGrossMeaning(nb);
-  var f1 := (total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, caseOf(b, h.caseId).grossChosen) else total);
-  var f2 := (total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, caseOf(nb, h.caseId).grossChosen) else total);
+  var f1 := (total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, vaultReserveFor(caseOf(b, h.caseId), caseOf(b, h.caseId).grossChosen)) else total);
+  var f2 := (total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, vaultReserveFor(caseOf(nb, h.caseId), caseOf(nb, h.caseId).grossChosen)) else total);
   ProofLib.FoldLeftPointwise(f1, f2, settlement__money_zero, b.holds, nb.holds);
 }
 
 lemma FoldDropNonVault(b: Bounty, hs: seq<Hold>, id: int)
   requires forall h :: h in hs && h.caseId == id ==> !h.kind.VaultHold?
-  ensures Std.Collections.Seq.FoldLeft((total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, caseOf(b, h.caseId).grossChosen) else total), settlement__money_zero, ProofLib.Filter((h: Hold) => (h.caseId != id), hs))
-       == Std.Collections.Seq.FoldLeft((total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, caseOf(b, h.caseId).grossChosen) else total), settlement__money_zero, hs)
+  ensures Std.Collections.Seq.FoldLeft((total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, vaultReserveFor(caseOf(b, h.caseId), caseOf(b, h.caseId).grossChosen)) else total), settlement__money_zero, ProofLib.Filter((h: Hold) => (h.caseId != id), hs))
+       == Std.Collections.Seq.FoldLeft((total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, vaultReserveFor(caseOf(b, h.caseId), caseOf(b, h.caseId).grossChosen)) else total), settlement__money_zero, hs)
   decreases |hs|
 {
-  var f := (total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, caseOf(b, h.caseId).grossChosen) else total);
+  var f := (total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, vaultReserveFor(caseOf(b, h.caseId), caseOf(b, h.caseId).grossChosen)) else total);
   var p := (h: Hold) => (h.caseId != id);
   if |hs| == 0 {
     ProofLib.FilterNil(p, hs);
@@ -102,12 +113,12 @@ lemma OpenVaultGrossSettleFold(b: Bounty, hs: seq<Hold>, ks: seq<Hold>, idx: int
   requires |ks| == |hs| && 0 <= idx < |hs|
   requires hs[idx].kind.VaultHold? && hs[idx].settledReceipt == 0
   requires ks[idx].settledReceipt != 0 && ks[idx].caseId == hs[idx].caseId
-  requires caseOf(b, hs[idx].caseId).grossChosen == g && settlement__money_validAmount(g)
+  requires vaultReserveFor(caseOf(b, hs[idx].caseId), caseOf(b, hs[idx].caseId).grossChosen) == g && settlement__money_validAmount(g)
   requires forall i :: 0 <= i < |hs| && i != idx ==> ks[i] == hs[i]
-  requires forall h :: h in hs && h.kind.VaultHold? ==> settlement__money_validAmount(caseOf(b, h.caseId).grossChosen)
+  requires forall h :: h in hs && h.kind.VaultHold? ==> settlement__money_validAmount(vaultReserveFor(caseOf(b, h.caseId), caseOf(b, h.caseId).grossChosen))
   ensures settlement__money_equalAmounts(
-    Std.Collections.Seq.FoldLeft((total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, caseOf(b, h.caseId).grossChosen) else total), settlement__money_zero, hs),
-    settlement__money_addAmounts(Std.Collections.Seq.FoldLeft((total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, caseOf(b, h.caseId).grossChosen) else total), settlement__money_zero, ks), g))
+    Std.Collections.Seq.FoldLeft((total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, vaultReserveFor(caseOf(b, h.caseId), caseOf(b, h.caseId).grossChosen)) else total), settlement__money_zero, hs),
+    settlement__money_addAmounts(Std.Collections.Seq.FoldLeft((total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, vaultReserveFor(caseOf(b, h.caseId), caseOf(b, h.caseId).grossChosen)) else total), settlement__money_zero, ks), g))
   decreases |hs|
 {
   hide *;
@@ -115,7 +126,7 @@ lemma OpenVaultGrossSettleFold(b: Bounty, hs: seq<Hold>, ks: seq<Hold>, idx: int
     settlement__money_lawAdditionValid, settlement__money_lawAddCongruence, settlement__money_lawAddAssociative,
     settlement__money_lawAddCommutative, settlement__money_lawEqualReflexive,
     settlement__money_lawEqualSymmetric, settlement__money_lawEqualSubstitution;
-  var f := (total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, caseOf(b, h.caseId).grossChosen) else total);
+  var f := (total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, vaultReserveFor(caseOf(b, h.caseId), caseOf(b, h.caseId).grossChosen)) else total);
   var initH := hs[..|hs| - 1];
   var initK := ks[..|ks| - 1];
   var lastH := hs[|hs| - 1];
@@ -132,9 +143,9 @@ lemma OpenVaultGrossSettleFold(b: Bounty, hs: seq<Hold>, ks: seq<Hold>, idx: int
     if lastH.kind.VaultHold? && lastH.settledReceipt == 0 {
       var H := Std.Collections.Seq.FoldLeft(f, settlement__money_zero, initH);
       var K := Std.Collections.Seq.FoldLeft(f, settlement__money_zero, initK);
-      var v := caseOf(b, lastH.caseId).grossChosen;
+      var v := vaultReserveFor(caseOf(b, lastH.caseId), caseOf(b, lastH.caseId).grossChosen);
       forall h | h in initK
-        ensures h.kind.VaultHold? ==> settlement__money_validAmount(caseOf(b, h.caseId).grossChosen)
+        ensures h.kind.VaultHold? ==> settlement__money_validAmount(vaultReserveFor(caseOf(b, h.caseId), caseOf(b, h.caseId).grossChosen))
       {
         var pos :| 0 <= pos < |initK| && initK[pos] == h;
         assert hs[pos] in hs;
@@ -424,8 +435,9 @@ lemma settleVaultHold_ensures(b: Bounty, id: int, receipt: VaultPayout)
     forall h | h in nb.holds
       ensures |ProofLib.Filter((g: Hold) => (g.caseId == h.caseId), nb.holds)| == 1
       ensures holdMatches(nb, h)
-      ensures (h.kind.VaultHold? || h.kind.DirectHold?) ==> caseOf(nb, h.caseId).terms.split.StandardSplit?
-      ensures h.kind.VaultHold? ==> settlement__money_validAmount(caseOf(nb, h.caseId).grossChosen) && settlement__money_positiveAmount(caseOf(nb, h.caseId).grossChosen)
+      ensures h.kind.VaultHold? ==> !caseOf(nb, h.caseId).terms.split.FullAward?
+      ensures h.kind.DirectHold? ==> caseOf(nb, h.caseId).terms.split.StandardSplit?
+      ensures h.kind.VaultHold? ==> settlement__money_validAmount(vaultReserveFor(caseOf(nb, h.caseId), caseOf(nb, h.caseId).grossChosen)) && settlement__money_positiveAmount(vaultReserveFor(caseOf(nb, h.caseId), caseOf(nb, h.caseId).grossChosen))
     {
       var j :| 0 <= j < |nb.holds| && nb.holds[j] == h;
       assert b.holds[j] in b.holds && b.holds[j].caseId == h.caseId;
@@ -461,12 +473,12 @@ lemma settleVaultHold_ensures(b: Bounty, id: int, receipt: VaultPayout)
         assert h.(settledReceipt := 0) == h0;
       }
     }
-    var g := caseOf(b, id).grossChosen;
+    var g := vaultReserveFor(caseOf(b, id), caseOf(b, id).grossChosen);
     EqualToValidPositiveIsValid(receipt.gross, g);
     OpenVaultGrossMeaning(b);
     OpenVaultGrossMeaning(nb);
-    var f1 := (total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, caseOf(b, h.caseId).grossChosen) else total);
-    var f2 := (total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, caseOf(nb, h.caseId).grossChosen) else total);
+    var f1 := (total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, vaultReserveFor(caseOf(b, h.caseId), caseOf(b, h.caseId).grossChosen)) else total);
+    var f2 := (total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, vaultReserveFor(caseOf(nb, h.caseId), caseOf(nb, h.caseId).grossChosen)) else total);
     ProofLib.FoldLeftPointwise(f2, f1, settlement__money_zero, nb.holds, nb.holds);
     OpenVaultGrossSettleFold(b, b.holds, nb.holds, idx, g);
     OpenVaultGrossValidFold(b, b.holds);
@@ -607,22 +619,27 @@ lemma RecordedHoldReserved(id: int, after: security__cases_PrivateCase, amount: 
   }
   OpenVaultGrossMeaning(b);
   OpenVaultGrossMeaning(nb);
-  var f1 := (total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, caseOf(b, h.caseId).grossChosen) else total);
-  var f2 := (total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, caseOf(nb, h.caseId).grossChosen) else total);
+  var f1 := (total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, vaultReserveFor(caseOf(b, h.caseId), caseOf(b, h.caseId).grossChosen)) else total);
+  var f2 := (total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, vaultReserveFor(caseOf(nb, h.caseId), caseOf(nb, h.caseId).grossChosen)) else total);
   FoldDropNonVault(b, b.holds, id);
   ProofLib.FoldLeftPointwise(f2, f1, settlement__money_zero, kept, kept);
   ProofLib.FoldLeftAppend(f2, settlement__money_zero, kept, nh);
   if after.commitment.VaultReservation? {
+    VaultReserveValidPositive(after, amount);
+    var reservedAmt := vaultReserveFor(after, amount);
     OpenVaultGrossValidFold(b, b.holds);
-    settlement__money_lawAdditionValid_ensures(b.reserved, amount);
-    settlement__money_lawAddCongruence_ensures(b.reserved, openVaultGross(b), amount);
+    settlement__money_lawAdditionValid_ensures(b.reserved, reservedAmt);
+    settlement__money_lawAddCongruence_ensures(b.reserved, openVaultGross(b), reservedAmt);
   }
   forall h | h in nb.holds
     ensures (h.settledReceipt == 0 || h.kind.VaultHold?)
-    ensures h.kind.VaultHold? ==> settlement__money_validAmount(caseOf(nb, h.caseId).grossChosen) && settlement__money_positiveAmount(caseOf(nb, h.caseId).grossChosen)
+    ensures h.kind.VaultHold? ==> settlement__money_validAmount(vaultReserveFor(caseOf(nb, h.caseId), caseOf(nb, h.caseId).grossChosen)) && settlement__money_positiveAmount(vaultReserveFor(caseOf(nb, h.caseId), caseOf(nb, h.caseId).grossChosen))
   {
     if h == nh {
       assert caseOf(nb, id) == after;
+      if h.kind.VaultHold? {
+        VaultReserveValidPositive(after, amount);
+      }
     } else {
       assert h in kept;
     }
@@ -655,8 +672,8 @@ lemma RecordedHoldKeepsRules(id: int, after: security__cases_PrivateCase, amount
   requires rootCauseFree(b, id) && firstQualifying(b, id) && !caseOf(b, id).authority.programRestricted
   requires security__cases_committed(after) || after.relatedReview.ReviewPending?
   requires after.commitment.NoCommitment? ==> after.relatedReview.ReviewPending?
-  requires after.commitment.VaultReservation? ==> b.funds.observedAt > 0
-  requires (after.commitment.VaultReservation? || after.commitment.DirectAward?) ==> after.terms.split.StandardSplit?
+  requires after.commitment.VaultReservation? ==> b.funds.observedAt > 0 && !after.terms.split.FullAward?
+  requires after.commitment.DirectAward? ==> after.terms.split.StandardSplit?
   requires forall h :: h in b.holds && h.caseId == id ==> !h.kind.VaultHold?
   ensures alwaysOneHoldPerRootCause(withHold(id, after, amount, b))
   ensures alwaysFullAwardBindsNoVault(withHold(id, after, amount, b))
@@ -729,7 +746,8 @@ lemma RecordedHoldKeepsRules(id: int, after: security__cases_PrivateCase, amount
   assert alwaysOneHoldPerRootCause(nb);
   forall h | h in nb.holds
     ensures holdMatches(nb, h)
-    ensures (h.kind.VaultHold? || h.kind.DirectHold?) ==> caseOf(nb, h.caseId).terms.split.StandardSplit?
+    ensures h.kind.VaultHold? ==> !caseOf(nb, h.caseId).terms.split.FullAward?
+    ensures h.kind.DirectHold? ==> caseOf(nb, h.caseId).terms.split.StandardSplit?
   {
     if h != nh {
       assert h in b.holds && h.caseId != id;
@@ -772,7 +790,8 @@ lemma DroppedHoldKeepsRules(b: Bounty, id: int, by_: int, checkedEpoch: int)
   }
   forall h | h in nb.holds
     ensures holdMatches(nb, h)
-    ensures (h.kind.VaultHold? || h.kind.DirectHold?) ==> caseOf(nb, h.caseId).terms.split.StandardSplit?
+    ensures h.kind.VaultHold? ==> !caseOf(nb, h.caseId).terms.split.FullAward?
+    ensures h.kind.DirectHold? ==> caseOf(nb, h.caseId).terms.split.StandardSplit?
   {
     assert h in b.holds && h.caseId != id && holdMatches(b, h);
     assert caseOf(nb, h.caseId) == caseOf(b, h.caseId);
@@ -791,8 +810,8 @@ lemma DroppedHoldKeepsRules(b: Bounty, id: int, by_: int, checkedEpoch: int)
   }
   OpenVaultGrossMeaning(b);
   OpenVaultGrossMeaning(nb);
-  var f1 := (total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, caseOf(b, h.caseId).grossChosen) else total);
-  var f2 := (total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, caseOf(nb, h.caseId).grossChosen) else total);
+  var f1 := (total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, vaultReserveFor(caseOf(b, h.caseId), caseOf(b, h.caseId).grossChosen)) else total);
+  var f2 := (total: settlement__money_Amount, h: Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, vaultReserveFor(caseOf(nb, h.caseId), caseOf(nb, h.caseId).grossChosen)) else total);
   FoldDropNonVault(b, b.holds, id);
   ProofLib.FoldLeftPointwise(f2, f1, settlement__money_zero, nb.holds, nb.holds);
   assert alwaysReservedIsOpenVaultHolds(nb);

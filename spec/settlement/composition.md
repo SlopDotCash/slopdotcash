@@ -152,8 +152,8 @@ pure def sometimesHistoricalDestination(s: Settlement): bool = s.payment.phase =
 ### Simulation samples exercise independent actor and wallet identities
 
 ```quint
-pure val amountValues = Set(List(4), List(100))
-pure val grossValues = Set(List(4), List(100))
+pure val amountValues = Set(List(4), List(100), List(115))
+pure val grossValues = Set(List(4), List(100), List(115))
 pure val targetValues = Set(P::initial.target, { ...P::initial.target, actor: 8, obligation: 2 }, { ...P::initial.target, vault: "wrong" })
 pure val assetValues = Set("asset", "wrong")
 pure val receiptValues = Set(1, 2, 4)
@@ -164,7 +164,10 @@ pure val ordinaryReceipt: FinalizedPayment = { scanner: P::receiptSample, amount
 pure val bountyReceipt: FinalizedPayment = { ...ordinaryReceipt,
   scanner: { ...P::receiptSample, target: { ...P::receiptSample.target, scope: D::PrivateBounty } },
   amounts: { ...P::vaultEvidenceSample, gross: List(4), principal: List(3), fee: List(1) } }
-pure val evidenceValues = Set(ordinaryReceipt, bountyReceipt,
+pure val sponsoredReceipt: FinalizedPayment = { ...ordinaryReceipt,
+  scanner: { ...P::receiptSample, target: { ...P::receiptSample.target, scope: D::PrivateBounty } },
+  amounts: { ...P::vaultEvidenceSample, gross: List(115), principal: List(100), fee: List(15) } }
+pure val evidenceValues = Set(ordinaryReceipt, bountyReceipt, sponsoredReceipt,
   { ...ordinaryReceipt, amounts: { ...P::vaultEvidenceSample, principal: List(97) } },
   { ...ordinaryReceipt, scanner: { ...P::receiptSample, finalized: false } })
 pure val weight_updateDelivery = 8

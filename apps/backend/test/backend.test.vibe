@@ -11,9 +11,15 @@ import { type Answer, Area, type Session, areaLayer } from "@repo/platform/testi
 import { type SettableClock, settableClock } from "@repo/platform/testing/clock"
 import { type GitHubFake, type GitHubRequest, githubFake } from "@repo/platform/testing/github"
 import { type Internet, internet } from "@repo/platform/testing/internet"
-import { migrationCount, migrationsDir } from "@repo/platform/testing/paths"
-import { IntakeCounts, IntakePause, ProjectParticipation, type SlopRate, SubmissionFeeRates, SubmissionFeeSetting } from "@repo/ports/backend"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import { Roles } from "@repo/platform/roles"
+import { migrationCount, migrationsDir, readMigrations } from "@repo/platform/testing/paths"
+import { Authority, IntakeCounts, IntakePause, ProjectParticipation, Restrictions, type SlopRate, SubmissionFeeRates, SubmissionFeeSetting, VaultRegistrationRefused } from "@repo/ports/backend"
+import { Notices } from "@repo/ports/operations"
+import { EnforcementRows } from "@repo/ports/security"
 import { Request, Response } from "miniflare"
+import { slopbotAccess } from "../src/authority/live.vibe"
+import { initial as initialEnforcement } from "../gen/security__enforcement.effect.vibe"
 import { Started as StartedFlow } from "../src/client/identity.vibe"
 import { submissionFeeOptions, submissionFeeSettingOf } from "../src/client/submissionFee.vibe"
 import { IntakePauseLive, SubmissionFeeSettingLive } from "../src/projects/feeGateReads.vibe"
@@ -22,6 +28,7 @@ import { refreshMergeActivity } from "../src/projects/mergeActivity/job.vibe"
 import { mergeActivityAnswer } from "../src/projects/mergeActivity/routes.vibe"
 import { transitionProblem } from "../src/projects/owner/definition.ts"
 import { ProjectParticipationLive } from "../src/projects/participation.vibe"
+import { registerOwnerVault } from "../src/projects/vault/register.vibe"
 import { SubmissionFeeRatesLive } from "../src/submissionFee/rates.vibe"
 module fakes {
   /** @throws {never} */
@@ -1528,5 +1535,86 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
       removed: [200, [403, "owner_required"], [403, "owner_required"]],
       stored: [[1, "done", String(stewardId), String(stewardId)], [2, "open", String(stewardId), null], [3, "withdrawn", String(stewardId), String(stewardId)], [4, "open", String(stewardId), null]],
     })
+  })
+
+  it.effect('Vault registration enforces purpose and feeMode agreement between bounty programs and vaults (spec/backend/projects.md, "A finalized owner vault registration appends one revision for the current maintainer")', () => effect {
+    const memory = try acquireRelease(Effect.try(() => openMemoryD1(readMigrations())), (opened) => sync(() => opened.close()))
+    const now = "2026-11-15T00:00:00.000Z"
+    const baseManifest = (id: string, split: { readonly researcherBasisPoints: number; readonly slopBasisPoints: number }) => ({
+      schemaVersion: "1",
+      id,
+      slug: id,
+      name: `Project ${id}`,
+      eyebrow: "Open-source project",
+      headline: "Reproducible security testing project.",
+      description: "Build and maintain reproducible security tooling.",
+      listingTier: "community",
+      status: "paused",
+      steward: { displayName: "owner", kind: "individual", github: { actorId: "41", nodeId: "U_41", login: "owner", type: "User", profileUrl: "https://github.com/owner" }, website: null },
+      authority: { state: "verified", role: "project-steward", repositoryId: "9001", repositoryNodeId: "R_9001", proof: null },
+      repositories: [{ id: "owner/repo", displayName: "owner/repo", githubUrl: "https://github.com/owner/repo", description: "Main repo.", githubId: "9001", nodeId: "R_9001", integrationBranch: "main" }],
+      skill: { id: `contribute-to-${id}`, publishAtRoot: false, sourcePath: "skills/project-contributor-template", publicPath: `/projects/${id}/skill.md` },
+      reviewSkill: { id: `review-${id}-contributions`, sourcePath: "skills/project-reviewer-template" },
+      contribution: { approvedScope: "Security fixes.", contributionGuide: "One PR.", supportedTasks: "Repro tests.", requiredTests: "Run tests.", reviewExpectations: "Clean diff.", securityContact: "sec@example.org", closurePolicy: "Close dups.", maintainerNotes: "" },
+      reward: { kind: "monthly-pool", currency: "USDC", chain: "base", rewardStartAt: now, cycle: "calendar-month-utc", monthlyCapMinor: "1000000000", monthlyCapDisplay: "$1,000", committedMinor: "0", paymentMode: "disabled", feeBasisPoints: 200, unusedFunds: "rollover-without-cap-increase", fundingState: "pledged" },
+      funding: { mode: "direct-noncustodial", disclosure: "Noncustodial.", recordsPath: `funding/${id}`, addresses: [] },
+      modelPolicy: { mode: "open-declared", disclosureRequired: true },
+      links: { repository: "https://github.com/owner/repo", issues: "https://github.com/owner/repo/issues" },
+      terms: { revision: "1", effectiveAt: now, paymentTransfersIp: false, retroactive: false, receiptPolicy: { state: "pending-authority-activation", activatedAt: null, bindings: [] }, copyright: { model: "unknown", claimedLegalHolder: null, notice: null, legalCapacity: null, governanceResolution: null }, repositoryLicense: { state: "verified", spdx: "MIT", url: "https://github.com/owner/repo/blob/main/LICENSE", commitSha: "a".repeat(40), fileSha256: "b".repeat(64) }, inbound: { mode: "unknown", termsUrl: null, commitSha: null, fileSha256: null, version: null, acceptance: null }, assignment: null, externalPrize: null },
+      securityBounty: {
+        status: "open",
+        amount: { grossMinor: "1000000", currency: "USDC", decimals: 6, network: "base" },
+        split,
+      },
+    })
+    const onTopId = "vault-reg-ontop"
+    const standardId = "vault-reg-standard"
+    const onTopText = JSON.stringify(baseManifest(onTopId, { researcherBasisPoints: 10000, slopBasisPoints: 1500 }))
+    const standardText = JSON.stringify(baseManifest(standardId, { researcherBasisPoints: 7500, slopBasisPoints: 2500 }))
+    const onTopSha = try sha256Hex(onTopText)
+    const standardSha = try sha256Hex(standardText)
+    try promise(() => memory.database.batch([
+      memory.database.prepare("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, actor_github_id, actor_github_login, created_at) VALUES (?, 1, ?, ?, 'seed', '41', 'owner', ?)").bind(onTopId, onTopText, onTopSha, now),
+      memory.database.prepare("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'paused', 1, ?, ?, ?, ?)").bind(onTopId, onTopText, onTopSha, now, now),
+      memory.database.prepare("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, actor_github_id, actor_github_login, created_at) VALUES (?, 1, ?, ?, 'seed', '41', 'owner', ?)").bind(standardId, standardText, standardSha, now),
+      memory.database.prepare("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'paused', 1, ?, ?, ?, ?)").bind(standardId, standardText, standardSha, now, now),
+    ]))
+    const slopbotFetcher = {
+      fetch: async () => new Response(JSON.stringify({ installation: "installed", installationId: 77, permission: "admin", roleName: null, repository: { id: 9001, node_id: "R_9001", full_name: "owner/repo", private: false, owner: { id: 41, node_id: "U_41", login: "owner", type: "User" } } }), { headers: { "content-type": "application/json" } }),
+    } as unknown as Fetcher
+    const ports = Layer.mergeAll(
+      d1(memory.database),
+      webCrypto,
+      Layer.succeed(Authority, { repository: (read) => succeed({ ...read, permission: "PermissionVerified" as const, installation: "Installed" as const, repositoryAdmin: true }) }),
+      slopbotAccess(slopbotFetcher),
+      Layer.succeed(Restrictions, { account: () => succeed({ banned: false }), project: () => succeed({ restricted: false }), fence: () => succeed(sql`SELECT 1`), unbanned: () => succeed(sql`1`) }),
+      Layer.succeed(EnforcementRows, {
+        scope: () => succeed({ version: sql`'0'`, reads: [] }),
+        decode: (_id, _found, registry) => succeed({ ...initialEnforcement, revision: registry.revision, creator: 41, steward: 41, administrators: [], repositories: [9001], original: [9001] }),
+        writes: () => succeed([]),
+        generation: () => succeed(sql`0`),
+        restrictions: () => succeed([]),
+        recordedAt: () => succeed(undefined),
+        reinstatement: () => succeed({ pins: [], evidence: [] }),
+      }),
+      Layer.succeed(Notices, { statements: () => succeed([]), fanout: () => succeed([]), payoutRecipient: () => succeed("") }),
+      Layer.succeed(Roles, { has: () => succeed(false), isTeam: () => succeed(false), snapshot: () => succeed([]), ownerSession: () => succeed(undefined) }),
+    )
+    const deployment = { network: "base-mainnet", vault: "0x00000000000000000000000000000000000000b1", deploymentTransaction: `0x${"1".repeat(64)}` }
+    provide ports {
+      const wrongOnTop = registerOwnerVault({ projectId: onTopId, expectedRevision: 1, purpose: "security-bounty", feeMode: "deduct-from-gross", evidence: "finalized", path: "owner", actor: { githubId: "41", login: "owner" }, deployment }) catch (error) => error instanceof VaultRegistrationRefused ? error.code : "other"
+      const wrongStandard = registerOwnerVault({ projectId: standardId, expectedRevision: 1, purpose: "security-bounty", feeMode: "charged-on-top", evidence: "finalized", path: "owner", actor: { githubId: "41", login: "owner" }, deployment }) catch (error) => error instanceof VaultRegistrationRefused ? error.code : "other"
+      const accepted = try registerOwnerVault({ projectId: onTopId, expectedRevision: 1, purpose: "security-bounty", feeMode: "charged-on-top", evidence: "finalized", path: "owner", actor: { githubId: "41", login: "owner" }, deployment })
+      const settlement = (accepted.manifest as { readonly securityBounty?: { readonly settlement?: { readonly feeMode?: unknown; readonly feeBasisPoints?: unknown } } }).securityBounty?.settlement
+      try same({
+        wrongOnTop,
+        wrongStandard,
+        settlement: { feeMode: settlement?.feeMode, feeBasisPoints: settlement?.feeBasisPoints },
+      }, {
+        wrongOnTop: "vault_policy_changed",
+        wrongStandard: "vault_policy_changed",
+        settlement: { feeMode: "charged-on-top", feeBasisPoints: 1500 },
+      })
+    }
   })
 })

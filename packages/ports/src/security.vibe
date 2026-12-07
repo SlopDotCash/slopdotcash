@@ -52,7 +52,7 @@ export service Clearance {
   of(pin: ClearancePin): ClearanceRead!ReadFailure
 }
 
-export schema AwardSplit = "StandardSplit" | "FullAward"
+export schema AwardSplit = "StandardSplit" | "FeeOnTop" | "FullAward"
 
 export interface ApprovedAward {
   readonly caseId: string

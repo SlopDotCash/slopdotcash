@@ -42,7 +42,7 @@ export const FundingProject = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
   reward: FundingReward,
-  escrow: Schema.optional(Schema.Struct({ chain: Schema.optional(Schema.String), deployments: Schema.Array(FundingDeployment) })),
+  escrow: Schema.optional(Schema.Struct({ chain: Schema.optional(Schema.String), feeMode: Schema.optional(Schema.Literals(["deduct-from-gross", "charged-on-top"])), deployments: Schema.Array(FundingDeployment) })),
 });
 
 export type FundingDeployment = typeof FundingDeployment.Type;

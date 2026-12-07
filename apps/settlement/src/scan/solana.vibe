@@ -13,7 +13,7 @@ export type SolanaScanDeployment = Extract<RegisteredDeployment, { family: "sola
 
 const PAGE_SIZE = 1000
 const PER_RUN = 100
-const RESERVED = ["commit", "commit_bounty", "commit_monthly_award"].map((name) => anchorDiscriminator(name))
+const RESERVED = ["commit", "commit_bounty", "commit_sponsored_bounty", "commit_monthly_award"].map((name) => anchorDiscriminator(name))
 const PAID = ["pay", "pay_native"].map((name) => anchorDiscriminator(name))
 
 function tagged(data: Uint8Array, tags: ReadonlyArray<Uint8Array>): boolean {
@@ -26,7 +26,7 @@ function identityOf(text: string): ChainIdentity {
 
 effect function obligationOf(invocation: EscrowInvocation, program: Address) {
   const call = invocation.call
-  if (call !== undefined && (call.name === "commit" || call.name === "commit_bounty" || call.name === "commit_monthly_award")) return call.awardId
+  if (call !== undefined && (call.name === "commit" || call.name === "commit_bounty" || call.name === "commit_sponsored_bounty" || call.name === "commit_monthly_award")) return call.awardId
   if (call === undefined || (call.name !== "pay" && call.name !== "pay_native")) return undefined
   const awardAccount = invocation.accounts[1]
   if (awardAccount === undefined) return undefined
