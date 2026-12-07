@@ -96,8 +96,10 @@ vault must verify against the reviewed factory, and its window start, window
 end, payout deadline, rule, token and stated amount must equal the record's.
 Anything else answers 422 `vault_mismatch` and returns the record to `draft`
 without a stored hash. A registered record stores the vault, its owner and the
-pinned deployment, whose project id is the record id and whose split signer is
-the vault's live one.
+pinned deployment, whose project id is the record id and whose identity
+authority and split signer are the vault's live ones. If the stored hash was
+replaced while the creation was being read, the answer is the record as it now
+stands.
 
 ```quint
 type Registration = Pending | Matched | Mismatched
@@ -112,9 +114,10 @@ pure def afterRegistration(status: PotStatus, read: Registration): PotStatus =
 
 ### Registered deployments reach the attesters, binding consent and the keeper
 
-`GET /api/v1/prizes?all=1` answers every registered record with its pinned
-deployment and reads no chain. The release registry snapshot carries each as
-`{ id, deployment }` for the prize attesters; wallet binding consent serves a
+`GET /api/v1/prizes?all=1` answers every registered record, with no limit on
+their number, with its pinned deployment and reads no chain. The release
+registry snapshot carries each as `{ id, deployment }` for the prize attesters,
+and none from an origin that answers 404 for that read; wallet binding consent serves a
 registered prize vault as a prize deployment; and a keeper given the site
 origin serves every registered pot on its network, each still verified against
 the reviewed factory before use.

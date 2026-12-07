@@ -28,6 +28,8 @@ service Bench {
   readonly factories: { list: ReadonlyArray<ReviewedPrizeFactory> }
   readonly start: number
   readonly clock: ReturnType<typeof settableClock>
+  readonly beforeRead: { run: (() => Promise<unknown>) | undefined }
+  readonly replace: (id: string, hash: string) => Promise<unknown>
   readonly layer: Layer.Layer<D1 | Experimental.Crypto.Crypto | GitHub | PrizeFactories | PrizeChain | PaymentNetworks | HttpClient.HttpClient>
 }
 
@@ -49,14 +51,23 @@ const Started = Layer.effect(Bench, effect {
   if (broken !== undefined) return try die(new Error(`migration ${broken.file} failed: ${broken.error}`))
   const db = try promise(() => database(mf, "SLOP_DB"))
   const factories = { list: [review] as ReadonlyArray<ReviewedPrizeFactory> }
+  const beforeRead: { run: (() => Promise<unknown>) | undefined } = { run: undefined }
   const services = Layer.mergeAll(
     Layer.succeed(GitHub, { json: () => die(new Error("not used")) } as unknown as GitHub.Shape),
     Layer.succeed(PrizeFactories, { get factories() { return factories.list } }),
     Layer.succeed(PrizeChain, { read: (target) => Effect.fail(new PrizeChainUnavailable({ vault: target.vault })) }),
-    Layer.succeed(PaymentNetworks, { served: [], urls: () => Effect.succeed(Redacted.make([chain.url] as ReadonlyArray<string>)) }),
+    Layer.succeed(PaymentNetworks, {
+      served: [],
+      urls: () => promise(async () => {
+        const run = beforeRead.run
+        beforeRead.run = undefined
+        if (run !== undefined) await run()
+        return Redacted.make([chain.url] as ReadonlyArray<string>)
+      }),
+    }),
     FetchHttpClient.layer,
   )
-  return { prizes, review, factories, start, clock: settableClock(start * 1000), layer: Layer.mergeAll(services, d1(db), webCrypto) }
+  return { prizes, review, factories, start, beforeRead, replace: (id: string, hash: string) => db.prepare("UPDATE prize_pots SET creation_tx = ? WHERE id = ?").bind(hash, id).run(), clock: settableClock(start * 1000), layer: Layer.mergeAll(services, d1(db), webCrypto) }
 })
 
 effect function seedProject() {
@@ -116,7 +127,7 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       const before = try registration(SPONSOR, pot.id, sent.transactionHash)
       try finalize()
       const done = try registerPrizeVaultFor(SPONSOR, pot.id, undefined)
-      if (done.kind !== "registered") return try die(new Error("not registered"))
+      if (done.kind !== "pot") return try die(new Error("not registered"))
       const rows = try (try D1).all(sql`SELECT deployment FROM prize_pots WHERE id = ${pot.id}`)
       const deployment = try Schema.decodeUnknownEffect(Schema.fromJsonString(PinnedDeployment))(String(rows[0]?.deployment), { onExcessProperty: "error" })
       const again = try registration(SPONSOR, pot.id, undefined)
@@ -136,7 +147,7 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
         vault: true,
         deployment: {
           network: "base-mainnet", chain: "base", chainId: "8453", projectId: pot.id, vault: "", asset: bench.prizes.dollar, owner: bench.prizes.roles.owner.address.toLowerCase(),
-          identityAuthority: bench.review.identityAuthority, feeRecipient: bench.review.feeRecipient, deploymentTransaction: sent.transactionHash.toLowerCase(), sourceCommit: bench.review.sourceCommit,
+          identityAuthority: bench.prizes.roles.authority.address.toLowerCase(), feeRecipient: bench.review.feeRecipient, deploymentTransaction: sent.transactionHash.toLowerCase(), sourceCommit: bench.review.sourceCommit,
           codeSha256: bench.review.vaultCodeSha256, factory: bench.review.factory, factoryCodeSha256: bench.review.factoryCodeSha256, registrar: bench.review.registrar,
           gasCeiling: deployment.gasCeiling, bindingDelaySeconds: "0", kind: "prize", prizeId: pot.prizeId, splitSigner: bench.review.splitSigner,
         },
@@ -166,6 +177,21 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
         resumed: "200 registered",
         after: [{ status: "registered", hashed: 1, vaulted: 1 }],
       })
+    }
+  })
+
+  it.effect('a creation hash replaced during registration answers the record as it now stands (spec/settlement/prizePots.md, "Registration reads the creation at a finalized block and clears a mismatch back to draft")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      const pot = try draftPot("register-0004")
+      const terms = try termsOf(pot)
+      const sent = try promise(() => bench.prizes.sendCreatePrize(bench.prizes.roles.owner, terms))
+      try finalize()
+      const other = `0x${"e".repeat(64)}`
+      bench.beforeRead.run = () => bench.replace(pot.id, other)
+      const raced = try registration(SPONSOR, pot.id, sent.transactionHash)
+      const row = try (try D1).all(sql`SELECT status, creation_tx, vault FROM prize_pots WHERE id = ${pot.id}`)
+      try same({ raced, row }, { raced: "202 sent", row: [{ status: "sent", creation_tx: other, vault: null }] })
     }
   })
 

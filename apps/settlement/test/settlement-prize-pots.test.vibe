@@ -271,6 +271,21 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     }
   })
 
+  it.effect('every registered pot is listed with all=1, past the public list limit (spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper")', () => effect {
+    const world = try World
+    provide world.clock.layer, world.layer {
+      const db = try D1
+      for (let index = 0; index < 105; index++) {
+        const id = `p_many_${String(index).padStart(3, "0")}`
+        const vault = `0x${(0xd000 + index).toString(16).padStart(40, "0")}`
+        try db.run(sql`INSERT INTO prize_pots (id, request_key, sponsor_github_id, sponsor_login, title, description, repositories, network, token, rule, stated_amount, window_start, window_end, payout_deadline, prize_id, vault, owner, deployment, status, created_at, registered_at)
+          VALUES (${id}, ${`many-request-key-${index}`}, 501, 'sponsor', 'Many pots cup', 'A prize for contributors in the window.', '[]', 'base-mainnet', ${USDC}, 'split', '500000000', ${now}, ${now + DAY}, ${now + 15 * DAY}, ${prizeIdOf(id)}, ${vault}, ${"0x00000000000000000000000000000000000000aa"}, ${JSON.stringify({ network: "base-mainnet", vault, kind: "prize" })}, 'registered', '2026-12-07T00:00:00.000Z', '2026-12-07T00:00:00.000Z')`)
+      }
+      const all = try prizePotList(true)
+      try same(all.pots.filter((pot) => pot.id.startsWith("p_many_")).length, 105)
+    }
+  })
+
   it.effect('a failed chain read still answers the record without chain (spec/settlement/prizePots.md, "Story: List funded prize pots")', () => effect {
     const world = try World
     provide world.clock.layer, world.layer {
