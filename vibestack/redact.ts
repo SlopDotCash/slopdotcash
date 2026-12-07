@@ -110,6 +110,8 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
 
 const URL_USERINFO_RE =
   /\b((?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/)([^\s/:@"'`<>]*):([^\s/@"'`<>]+)(@[^\s"'`<>]+)/gi;
+const PROTOCOL_RELATIVE_USERINFO_RE =
+  /(?:^|(?<=[\s"'`<>([,;=]))\/\/([^\s/?#\\:@"'`<>()]*):([^\s/?#\\"'`<>()]+)(@[^\s/?#\\@"'`<>()]+[^\s"'`<>()]*)/g;
 const MAX_URL_NESTING_DEPTH = 4;
 
 const RPC_PATH_HOST_RE = /(?:\.g\.alchemy\.com|\.infura\.io)$/i;
@@ -119,6 +121,8 @@ const EVM_PRIVATE_KEY_RE = /\b(?:0x)?[0-9a-fA-F]{64}\b/g;
 const SOLANA_KEYPAIR_CONTEXT_RE = /(?:keypair|secret|private)/i;
 
 const INLINE_ABSOLUTE_URL_RE = /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s"'`<>()]+/gi;
+const INLINE_PROTOCOL_RELATIVE_USERINFO_URL_RE =
+  /(?:^|(?<=[\s"'`<>([,;=]))\/\/(?:[^\s/?#\\:@"'`<>()]*:[^\s/?#\\"'`<>()]+@[^\s/?#\\@"'`<>()]+[^\s"'`<>()]*|[^\s/?#\\:@"'`<>()]+@[^\s/?#\\@"'`<>()]+[/?#][^\s"'`<>()]*)/g;
 const INLINE_SECRET_PARAM_RE =
   /([?&#])(key|api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|id[_-]?token|secret|client[_-]?secret|sig|signature|password|passwd|auth|credential|x-amz-signature|x-amz-credential|x-amz-security-token|code)=([^&#\s"'`<>]+)/gi;
 
@@ -303,6 +307,10 @@ function redactPatternMatches(text: string): string {
   out = out.replace(URL_USERINFO_RE, (full, _scheme: string, user: string, pass: string) =>
     isRedactedUserinfo(user, pass) ? full : REDACTED,
   );
+  PROTOCOL_RELATIVE_USERINFO_RE.lastIndex = 0;
+  out = out.replace(PROTOCOL_RELATIVE_USERINFO_RE, (full, user: string, pass: string) =>
+    isRedactedUserinfo(user, pass) ? full : REDACTED,
+  );
   return out;
 }
 
@@ -457,8 +465,12 @@ function redactStringSecretsInner(text: string, depth: number): string {
     const parsed = redactParsedUrl(text, depth);
     if (parsed !== undefined) return redactInlineParamsAndPatterns(parsed);
   }
+  const redactInlineUrl = (matchedUrl: string) =>
+    redactParsedUrl(matchedUrl, depth) ?? redactInlineParamsAndPatterns(matchedUrl);
   INLINE_ABSOLUTE_URL_RE.lastIndex = 0;
-  const out = text.replace(INLINE_ABSOLUTE_URL_RE, (matchedUrl) => redactParsedUrl(matchedUrl, depth) ?? redactInlineParamsAndPatterns(matchedUrl));
+  let out = text.replace(INLINE_ABSOLUTE_URL_RE, redactInlineUrl);
+  INLINE_PROTOCOL_RELATIVE_USERINFO_URL_RE.lastIndex = 0;
+  out = out.replace(INLINE_PROTOCOL_RELATIVE_USERINFO_URL_RE, redactInlineUrl);
   return redactInlineParamsAndPatterns(out);
 }
 
@@ -584,14 +596,36 @@ function matchStringSecretPatterns(text: string): string[] {
     pattern.regex.lastIndex = 0;
     if (pattern.regex.test(text)) reasons.push(pattern.name);
   }
+  let foundUserinfo = false;
   URL_USERINFO_RE.lastIndex = 0;
   for (const m of text.matchAll(URL_USERINFO_RE)) {
     if (!isRedactedUserinfo(m[2]!, m[3]!)) {
       reasons.push("url-userinfo");
+      foundUserinfo = true;
       break;
     }
   }
+  if (!foundUserinfo) {
+    PROTOCOL_RELATIVE_USERINFO_RE.lastIndex = 0;
+    for (const m of text.matchAll(PROTOCOL_RELATIVE_USERINFO_RE)) {
+      if (!isRedactedUserinfo(m[1]!, m[2]!)) {
+        reasons.push("url-userinfo");
+        break;
+      }
+    }
+  }
   return reasons;
+}
+
+function scanInlineUrls(text: string, currentPath: string, out: SecretMatch[], depth = 0): void {
+  INLINE_ABSOLUTE_URL_RE.lastIndex = 0;
+  for (const m of text.matchAll(INLINE_ABSOLUTE_URL_RE)) {
+    scanUrlSecrets(m[0]!, currentPath, out, depth);
+  }
+  INLINE_PROTOCOL_RELATIVE_USERINFO_URL_RE.lastIndex = 0;
+  for (const m of text.matchAll(INLINE_PROTOCOL_RELATIVE_USERINFO_URL_RE)) {
+    scanUrlSecrets(m[0]!, currentPath, out, depth);
+  }
 }
 
 function scanNestedParamValue(value: string, currentPath: string, out: SecretMatch[], depth: number): void {
@@ -603,10 +637,7 @@ function scanNestedParamValue(value: string, currentPath: string, out: SecretMat
     const isAbsoluteOrRel = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(value) || isRelativeUrlString(value);
     const parsedWhole = isAbsoluteOrRel && scanUrlSecrets(value, currentPath, out, depth + 1);
     if (!parsedWhole) {
-      INLINE_ABSOLUTE_URL_RE.lastIndex = 0;
-      for (const m of value.matchAll(INLINE_ABSOLUTE_URL_RE)) {
-        scanUrlSecrets(m[0]!, currentPath, out, depth + 1);
-      }
+      scanInlineUrls(value, currentPath, out, depth + 1);
     }
   }
   scanInlineSecretParams(value, currentPath, out);
@@ -697,10 +728,7 @@ function scanHeaderValue(headerName: string, headerVal: unknown, childPath: stri
   }
   const parsedWhole = isUrlHeaderName(headerName) && scanUrlSecrets(headerVal, childPath, out);
   if (!parsedWhole) {
-    INLINE_ABSOLUTE_URL_RE.lastIndex = 0;
-    for (const m of headerVal.matchAll(INLINE_ABSOLUTE_URL_RE)) {
-      scanUrlSecrets(m[0]!, childPath, out);
-    }
+    scanInlineUrls(headerVal, childPath, out);
   }
   scanInlineSecretParams(headerVal, childPath, out);
   for (const reason of matchStringSecretPatterns(headerVal)) {
@@ -727,10 +755,7 @@ function scanSecretsInner(
     const parsedWhole = (Boolean(currentKey && URL_LIKE_KEY.test(currentKey)) || isRelativeUrlString(value))
       && scanUrlSecrets(value, currentPath, out);
     if (!parsedWhole) {
-      INLINE_ABSOLUTE_URL_RE.lastIndex = 0;
-      for (const m of value.matchAll(INLINE_ABSOLUTE_URL_RE)) {
-        scanUrlSecrets(m[0]!, currentPath, out);
-      }
+      scanInlineUrls(value, currentPath, out);
     }
     scanInlineSecretParams(value, currentPath, out);
     if (patterns.length === 0 && !sawEvmPrivateKey && inheritedSecretKey !== undefined) {

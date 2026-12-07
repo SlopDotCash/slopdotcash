@@ -164,6 +164,87 @@ describe("redact.ts URL userinfo, nested URL params, and SPA hash-route redactio
     expect(findSecrets(safeProtoRel)).toEqual([]);
   });
 
+  it("redacts and flags no-query protocol-relative URL userinfo in free text and non-URL fields without over-matching", () => {
+    const noQuery = "//user:secretPass@cdn.example.com/asset";
+    const passOnly = "//:secretPass@cdn.example.com/asset";
+    const userOnly = "//user@cdn.example.com/asset";
+    const inFreeText = `fetch ${noQuery} now`;
+    const quotedInText = `src="${noQuery}"`;
+    const malformedPort = "see //user:secretPass@cdn.example.com:99999/asset";
+
+    // Whole string, free text, and non-URL payload field must be flagged by findSecrets
+    expect(findSecrets(noQuery).length).toBeGreaterThan(0);
+    expect(findSecrets(passOnly).length).toBeGreaterThan(0);
+    expect(findSecrets(userOnly).length).toBeGreaterThan(0);
+    expect(findSecrets(inFreeText).length).toBeGreaterThan(0);
+    expect(findSecrets({ note: noQuery, detail: inFreeText }).length).toBeGreaterThanOrEqual(2);
+    expect(findSecrets(malformedPort).length).toBeGreaterThan(0);
+    expect(() => assertNoSecrets(inFreeText)).toThrow(SecretLeakError);
+
+    // Partial redaction must still be flagged
+    expect(findSecrets("//%5BREDACTED%5D:realpass@cdn.example.com/asset").length).toBeGreaterThan(0);
+    expect(findSecrets("see //user:%5BREDACTED%5D@cdn.example.com/asset").length).toBeGreaterThan(0);
+    expect(findSecrets("//[REDACTED]:realpass@cdn.example.com/asset").length).toBeGreaterThan(0);
+
+    // redactStringSecrets and redactPayload must scrub credentials while preserving structure
+    const safeWhole = redactStringSecrets(noQuery);
+    expect(safeWhole.startsWith("//")).toBe(true);
+    expect(safeWhole).not.toContain("user");
+    expect(safeWhole).not.toContain("secretPass");
+    expect(safeWhole).toContain("cdn.example.com/asset");
+    expect(redactStringSecrets(safeWhole)).toBe(safeWhole);
+    expect(findSecrets(safeWhole)).toEqual([]);
+    expect(() => assertNoSecrets(safeWhole)).not.toThrow();
+
+    const safePassOnly = redactStringSecrets(passOnly);
+    expect(safePassOnly.startsWith("//")).toBe(true);
+    expect(safePassOnly).not.toContain("secretPass");
+    expect(safePassOnly).toContain("cdn.example.com/asset");
+    expect(findSecrets(safePassOnly)).toEqual([]);
+
+    const safeUserOnly = redactStringSecrets(userOnly);
+    expect(safeUserOnly.startsWith("//")).toBe(true);
+    expect(safeUserOnly).not.toContain("user");
+    expect(safeUserOnly).toContain("cdn.example.com/asset");
+    expect(findSecrets(safeUserOnly)).toEqual([]);
+
+    const safeFreeText = redactStringSecrets(inFreeText);
+    expect(safeFreeText.startsWith("fetch //")).toBe(true);
+    expect(safeFreeText.endsWith(" now")).toBe(true);
+    expect(safeFreeText).not.toContain("user");
+    expect(safeFreeText).not.toContain("secretPass");
+    expect(safeFreeText).toContain("cdn.example.com/asset");
+    expect(findSecrets(safeFreeText)).toEqual([]);
+
+    const safeQuoted = redactStringSecrets(quotedInText);
+    expect(safeQuoted).not.toContain("secretPass");
+    expect(safeQuoted).toContain("cdn.example.com/asset");
+    expect(findSecrets(safeQuoted)).toEqual([]);
+
+    const safeMalformed = redactStringSecrets(malformedPort);
+    expect(safeMalformed).not.toContain("secretPass");
+    expect(findSecrets(safeMalformed)).toEqual([]);
+
+    const safePayload = redactPayload({ note: noQuery, detail: inFreeText, headers: { "x-note": inFreeText } });
+    expect(JSON.stringify(safePayload)).not.toContain("secretPass");
+    expect(findSecrets(safePayload)).toEqual([]);
+    expect(() => assertNoSecrets(safePayload)).not.toThrow();
+
+    // Non-userinfo cases must stay unchanged and produce zero findings
+    for (const benign of [
+      "see //cdn.example.com/a@b/c",
+      "//cdn.example.com/a@b/c",
+      "//cdn.example.com/a:b@c/d",
+      "// contact a@b.com",
+      "x // y@z",
+      "x // y:z@w",
+      "https://cdn.example.com/a//user:pass@b",
+    ]) {
+      expect(redactStringSecrets(benign)).toBe(benign);
+      expect(findSecrets(benign)).toEqual([]);
+    }
+  });
+
   it("allows captureExchange and writeEvidenceBundle to succeed on userinfo, nested-param, and SPA hash URLs", async () => {
     const okFetch: typeof fetch = () =>
       Promise.resolve(
