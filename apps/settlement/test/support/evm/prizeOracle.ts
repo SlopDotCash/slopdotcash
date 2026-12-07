@@ -28,3 +28,34 @@ export function refuses(run: () => unknown): boolean {
     return true;
   }
 }
+
+export interface ListEntry {
+  readonly actorId: string;
+  readonly gross: string;
+  readonly sourceDigest: string;
+  readonly reason?: string;
+}
+
+/** @throws {never} */
+export function listTotal(entries: ReadonlyArray<ListEntry>): string {
+  try {
+    return entries.reduce((sum, item) => sum + BigInt(item.gross), 0n).toString();
+  } catch {
+    return "0";
+  }
+}
+
+/** @throws {never} */
+export function listEntries(count: number, firstActor: number, firstSource: number, reason: string): ReadonlyArray<ListEntry> {
+  return Array.from({ length: count }, (_, index) => ({ actorId: String(firstActor + index), gross: "10", sourceDigest: word(BigInt(firstSource + index)), reason }));
+}
+
+/** @throws {never} */
+export function publishedAwards(body: unknown): ReadonlyArray<ReadonlyArray<PrizeAward>> {
+  try {
+    const chunks = (body as { readonly chunks: ReadonlyArray<ReadonlyArray<{ readonly actorId: string; readonly gross: string; readonly sourceDigest: Hex }>> }).chunks;
+    return chunks.map((chunk) => chunk.map((award) => ({ actorId: BigInt(award.actorId), gross: BigInt(award.gross), sourceDigest: award.sourceDigest })));
+  } catch {
+    return [];
+  }
+}

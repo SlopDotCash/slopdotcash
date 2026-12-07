@@ -10,7 +10,7 @@ import { type Period, parsePeriod } from "../../../src/kernels/calendar.ts";
 import { type VaultCreation, decodeVault, vaultCreationPlan, vaultKey, vaultsCall } from "../../../src/chain/evm/factories.ts";
 import type { MonthlyEntry } from "../../../src/chain/evm/monthlyRoot.ts";
 import { createPrizeCalldata, freezeCalldata, prizeVaultsCall, unfreezeCalldata } from "../../../src/chain/evm/prizeFactory.ts";
-import { type PrizeAward, prizeAwardRoot, prizePicksDigest } from "../../../src/chain/evm/prizeTypedData.ts";
+import { type PrizeAward, prizeAwardRoot, prizeChunks, prizePicksDigest, prizeSplitDigest, prizeSplitRoot } from "../../../src/chain/evm/prizeTypedData.ts";
 import { privateKeyToAccount } from "viem/accounts";
 
 const contracts = new URL("../../../../../packages/contracts/evm", import.meta.url).pathname;
@@ -177,6 +177,7 @@ const prizeSources = ["src/PrizeVault.sol", "integration/TestDollar.sol"];
 const prizeVaultAbi = parseAbi([
   "function commitPicks((uint64 actorId,uint128 gross,bytes32 sourceDigest)[] entries, uint32 batch, bytes attestation)",
   "function pay(bytes32 id, uint64 expectedBindingVersion)",
+  "function proposeSplit((uint64 actorId,uint128 gross,bytes32 sourceDigest)[][] chunks, bytes attestation)",
 ]);
 
 export interface PrizeTerms {
@@ -202,6 +203,10 @@ export interface PrizeStack extends AsyncDisposable {
   call(to: EvmAddress, data: Hex): Promise<Hex>;
   fund(vault: EvmAddress, amount: bigint, from: Address): Promise<Receipt>;
   commitPicks(vault: EvmAddress, entries: ReadonlyArray<PrizeAward>, batch: number): Promise<Receipt>;
+  commitAttestedPicks(vault: EvmAddress, entries: ReadonlyArray<PrizeAward>, batch: number, attestation: Hex): Promise<Receipt>;
+  proposeSplit(vault: EvmAddress, chunks: ReadonlyArray<ReadonlyArray<PrizeAward>>, attestation: Hex, from: Address): Promise<Receipt>;
+  proposeSigned(vault: EvmAddress, entries: ReadonlyArray<PrizeAward>, round: number): Promise<Receipt>;
+  now(): Promise<bigint>;
   pay(vault: EvmAddress, id: Bytes32, version: bigint, from: Address): Promise<Receipt>;
   balanceOf(holder: EvmAddress): Promise<bigint>;
   warpTo(timestamp: bigint): Promise<void>;
@@ -262,6 +267,20 @@ export async function prizeStack(chain: Anvil, bindingDelay = 0n): Promise<Prize
         const digest = prizePicksDigest(BigInt(chain.chainId), vault, { root: prizeAwardRoot(entries), total, count: entries.length, batch });
         const attestation = await privateKeyToAccount(splitSigner.privateKey).sign({ hash: digest });
         return send(roles.owner.address, vault, encodeFunctionData({ abi: prizeVaultAbi, functionName: "commitPicks", args: [entries.map((entry) => ({ ...entry })), batch, attestation] }));
+      },
+      commitAttestedPicks: (vault, entries, batch, attestation) => send(roles.owner.address, vault, encodeFunctionData({ abi: prizeVaultAbi, functionName: "commitPicks", args: [entries.map((entry) => ({ ...entry })), batch, attestation] })),
+      proposeSplit: (vault, chunks, attestation, from) => send(from, vault, encodeFunctionData({ abi: prizeVaultAbi, functionName: "proposeSplit", args: [chunks.map((chunk) => chunk.map((entry) => ({ ...entry }))), attestation] })),
+      proposeSigned: async (vault, entries, round) => {
+        const chunks = prizeChunks(entries);
+        const total = entries.reduce((sum, entry) => sum + entry.gross, 0n);
+        const digest = prizeSplitDigest(BigInt(chain.chainId), vault, { root: prizeSplitRoot(chunks), total, count: entries.length, round });
+        const attestation = await privateKeyToAccount(splitSigner.privateKey).sign({ hash: digest });
+        return send(roles.donor.address, vault, encodeFunctionData({ abi: prizeVaultAbi, functionName: "proposeSplit", args: [chunks.map((chunk) => chunk.map((entry) => ({ ...entry }))), attestation] }));
+      },
+      now: async () => {
+        const block: unknown = await chain.rpc("eth_getBlockByNumber", ["latest", false]);
+        if (!isRecord(block) || typeof block.timestamp !== "string") throw new Error("the chain answered no latest block");
+        return BigInt(block.timestamp);
       },
       pay: (vault, id, version, from) => send(from, vault, encodeFunctionData({ abi: prizeVaultAbi, functionName: "pay", args: [id, version] })),
       balanceOf: async (holder) => BigInt(await call(dollar, encodeFunctionData({ abi: dollarAbi, functionName: "balanceOf", args: [holder] }))),

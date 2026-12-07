@@ -1,0 +1,30 @@
+// spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault"
+import { route } from "@repo/platform/route"
+
+export schema PrizeAward {
+  readonly actorId: string
+  readonly gross: string
+  readonly sourceDigest: string
+}
+
+export schema PrizeAttestation {
+  readonly kind: "split" | "picks"
+  readonly sequence: number
+  readonly chunks: ReadonlyArray<ReadonlyArray<PrizeAward>>
+  readonly total: string
+  readonly count: number
+  readonly attestation: string
+}
+
+export const prizeAttestation = route({
+  method: "GET",
+  path: "/api/v1/prizes/:vault/attestation/:network",
+  access: "public",
+  limitKib: 1,
+  request: undefined,
+  answer: PrizeAttestation,
+  rejected: "prize_attestation_unavailable",
+  cache: "private",
+})
+
+export const prizeApi = [prizeAttestation]
