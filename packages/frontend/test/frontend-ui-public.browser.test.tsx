@@ -553,6 +553,68 @@ describe("Pick a project from the Featured and Community 2", () => {
   });
 });
 
+const summaryPath = "/data/points-summary.json";
+const topContributors = named("region", "Top contributors");
+const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+const summaryContributors = [
+  { actor: { id: "MDQ6VXNlcjE4NjMzMjY0", login: "LalaLune" }, total: 9000 },
+  { actor: { id: "U_shawmakesmagic", login: "shawmakesmagic" }, total: 8000 },
+  { actor: { id: "U_top_ada", login: "top-ada" }, total: 700 },
+  { actor: { id: "U_top_grace", login: "top-grace" }, total: 700 },
+  ...Array.from({ length: 10 }, (_, index) => ({ actor: { id: `U_top_${String(index + 1).padStart(2, "0")}`, login: `top-${String(index + 1).padStart(2, "0")}` }, total: 600 - index * 10 })),
+];
+const standingsSummary = (collectedThrough?: string) => ({
+  schemaVersion: "1",
+  ruleVersion: "slop-points-v1",
+  generatedAt: new Date().toISOString(),
+  indexDigest: "a".repeat(64),
+  totals: { contributors: summaryContributors.length, points: summaryContributors.reduce((sum, entry) => sum + entry.total, 0) },
+  contributors: summaryContributors,
+  ...(collectedThrough === undefined ? {} : { collectedThrough }),
+});
+
+async function homeAfterSummary() {
+  const before = await readsOf((path) => path === summaryPath);
+  expect((await site.open("/")).status).toBe(200);
+  await shown(contributorHeading).toMatchObject({ visible: true });
+  await expect.poll(() => readsOf((path) => path === summaryPath), { timeout: journeyMs }).toBe(before + 1);
+}
+
+// spec/frontend/presentation.md, "Story: See who is contributing now on Home"; spec/frontend/projections.md, "Story: Read public standings without the owners' own accounts"
+describe("See who is contributing now on Home", () => {
+  // spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 24 hours"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"; spec/frontend/presentation.md, "Home keeps distinct contribution and report entry points and generic agent setup"
+  it("Home ranks the top ten without the owners while fresh", async () => {
+    await site.serve(summaryPath, 200, standingsSummary(hoursAgo(5.5)));
+    await homeAfterSummary();
+    await shown(topContributors).toMatchObject({ visible: true });
+    const text = await textOf(topContributors);
+    expect([text.includes("Updated 5 h ago"), text.includes("LalaLune"), /shawmakesmagic/iu.test(text), text.includes("top-10"), text.includes("top-08")]).toEqual([true, false, false, false, true]);
+    await shown(named("link", "top-", { exact: false, within: topContributors })).toMatchObject({ count: 10 });
+    await shown(named("link", "top-ada", { within: topContributors })).toMatchObject({ href: "/contributors/top-ada" });
+    expect([/1\s*top-ada/u.test(text), /1\s*top-grace/u.test(text), /3\s*top-01/u.test(text), text.indexOf("top-grace") < text.indexOf("top-01")]).toEqual([true, true, true, true]);
+    await shown(named("link", "All contributors", { within: topContributors })).toMatchObject({ visible: true, href: "/points" });
+    await shown(named("button", "Next page", { within: topContributors })).toMatchObject({ count: 0 });
+    expect((await site.box(projects))?.top ?? Number.POSITIVE_INFINITY).toBeLessThan((await site.box(topContributors))?.top ?? Number.NEGATIVE_INFINITY);
+    await accessible();
+    await site.view(390, 844, false);
+    await accessible();
+    await site.restore();
+
+    for (const stale of [standingsSummary(hoursAgo(24)), standingsSummary(), standingsSummary("2026-12-06 12:05:00")]) {
+      await site.serve(summaryPath, 200, stale);
+      await homeAfterSummary();
+      await shown(named("region", "Projects")).toMatchObject({ visible: true });
+      await shown(topContributors).toMatchObject({ count: 0 });
+    }
+
+    await site.allow(`^503 GET ${summaryPath}$`, "^console Failed to load resource: the server responded with a status of 503");
+    await site.fail("GET", summaryPath, 503, "Points temporarily unavailable");
+    await homeAfterSummary();
+    await shown(topContributors).toMatchObject({ count: 0 });
+    await shown(named("button", "Retry points")).toMatchObject({ count: 0 });
+  });
+});
+
 // spec/frontend/presentation.md, "Story: Choose the contributor or maintainer journey on Home"; spec/ui/copy.md, "Story: Copy a value and know whether it worked"
 describe("Choose the contributor or maintainer journey on Home", () => {
   // spec/frontend/presentation.md, "Home offers a Contributor / Maintainer switch whose journey sets the heading, the prompt and every agent's skill address together"; spec/frontend/presentation.md, "Agent shortcuts sit beside the generic agent setup and opening one also copies the prompt"; spec/ui/copy.md, "Copying starts from ready and reports the browser's answer"; spec/ui/copy.md, "Success settles back to ready; failure stays until the next attempt"
