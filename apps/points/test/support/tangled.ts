@@ -4,13 +4,14 @@ import type { Fetcher } from "@repo/platform/bindings";
 import { userNodeId } from "./u10/actors.ts";
 
 export const repoDid = "did:plc:g4d6talndgqrt5rwhbehx3cs";
-export const slopRepoDid = "did:plc:t6anhc77cwiriqaiunldmgwi";
+export const slopRepoDid = "did:plc:zanpqzmsxihrkt4m5cjocoxy";
 export const ownerDid = "did:plc:h5qxrmh3wwje3lcsyqeo5zm6";
 export type CopyId = "charter" | "slopdotcash";
 const copyDids: Readonly<Record<CopyId, string>> = { charter: repoDid, slopdotcash: slopRepoDid };
+const copyPaths: Readonly<Record<CopyId, string>> = { charter: "dpiers1.tngl.sh/charter", slopdotcash: "slop.cash/slopdotcash" };
 /** @throws {never} */
 export function pullPage(ticket: number, copy: CopyId = "charter"): string {
-  return `https://tangled.org/dpiers1.tngl.sh/${copy}/pulls/${ticket}`;
+  return `https://tangled.org/${copyPaths[copy]}/pulls/${ticket}`;
 }
 /** @throws {never} */
 export function recordUrl(ticket: number, copy: CopyId = "charter"): string {

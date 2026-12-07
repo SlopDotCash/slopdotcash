@@ -37,7 +37,7 @@ jobs:
             copy: https://tangled.org/dpiers1.tngl.sh/charter
           - project: slopdotcash
             display: Slop
-            copy: https://tangled.org/dpiers1.tngl.sh/slopdotcash
+            copy: https://tangled.org/slop.cash/slopdotcash
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
