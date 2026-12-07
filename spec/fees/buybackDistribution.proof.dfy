@@ -1336,3 +1336,944 @@ lemma lawNoProjectAboveCap_ensures(period: int, total: seq<int>, projects: seq<P
     PartInAt(total, projects, i);
   }
 }
+
+lemma LeTrans(a: seq<int>, b: seq<int>, c: seq<int>)
+  requires settlement__money_validAmount(a) && settlement__money_validAmount(b) && settlement__money_validAmount(c)
+  requires settlement__money_compareAmounts(a, b) <= 0 && settlement__money_compareAmounts(b, c) <= 0
+  ensures settlement__money_compareAmounts(a, c) <= 0
+{
+  settlement__money_lawNumericOrderTransitive_ensures(a, b, c);
+}
+
+lemma AddBothLe(a: seq<int>, b: seq<int>, x: seq<int>, y: seq<int>)
+  requires settlement__money_validAmount(a) && settlement__money_validAmount(b) && settlement__money_validAmount(x) && settlement__money_validAmount(y)
+  requires settlement__money_compareAmounts(a, b) <= 0 && settlement__money_compareAmounts(x, y) <= 0
+  ensures settlement__money_compareAmounts(settlement__money_addAmounts(a, x), settlement__money_addAmounts(b, y)) <= 0
+{
+  settlement__money_lawAddOrder_ensures(a, b, x);
+  settlement__money_lawAddOrder_ensures(x, y, b);
+  settlement__money_lawAddCommutative_ensures(b, x);
+  settlement__money_lawAddCommutative_ensures(b, y);
+  settlement__money_lawAdditionValid_ensures(a, x);
+  settlement__money_lawAdditionValid_ensures(b, x);
+  settlement__money_lawAdditionValid_ensures(b, y);
+  LeTrans(settlement__money_addAmounts(a, x), settlement__money_addAmounts(b, x), settlement__money_addAmounts(b, y));
+}
+
+lemma SumLe<T, U>(f1: (seq<int>, T) -> seq<int>, g1: T -> seq<int>, f2: (seq<int>, U) -> seq<int>, g2: U -> seq<int>, a: seq<int>, b: seq<int>, xs: seq<T>, ys: seq<U>)
+  requires forall acc, x :: f1(acc, x) == settlement__money_addAmounts(acc, g1(x))
+  requires forall acc, y :: f2(acc, y) == settlement__money_addAmounts(acc, g2(y))
+  requires |xs| == |ys|
+  requires forall i :: 0 <= i < |xs| ==> (settlement__money_validAmount(g1(xs[i])) && settlement__money_validAmount(g2(ys[i]))
+    && settlement__money_compareAmounts(g1(xs[i]), g2(ys[i])) <= 0)
+  requires settlement__money_validAmount(a) && settlement__money_validAmount(b) && settlement__money_compareAmounts(a, b) <= 0
+  ensures settlement__money_validAmount(Std.Collections.Seq.FoldLeft(f1, a, xs)) && settlement__money_validAmount(Std.Collections.Seq.FoldLeft(f2, b, ys))
+  ensures settlement__money_compareAmounts(Std.Collections.Seq.FoldLeft(f1, a, xs), Std.Collections.Seq.FoldLeft(f2, b, ys)) <= 0
+  decreases |xs|
+{
+  FoldAddValid(f1, g1, a, xs);
+  FoldAddValid(f2, g2, b, ys);
+  if |xs| > 0 {
+    AddBothLe(a, b, g1(xs[0]), g2(ys[0]));
+    settlement__money_lawAdditionValid_ensures(a, g1(xs[0]));
+    settlement__money_lawAdditionValid_ensures(b, g2(ys[0]));
+    assert forall i :: 0 <= i < |xs[1..]| ==> xs[1..][i] == xs[i + 1] && ys[1..][i] == ys[i + 1];
+    SumLe(f1, g1, f2, g2, f1(a, xs[0]), f2(b, ys[0]), xs[1..], ys[1..]);
+  }
+}
+
+lemma SumEq<T, U>(f1: (seq<int>, T) -> seq<int>, g1: T -> seq<int>, f2: (seq<int>, U) -> seq<int>, g2: U -> seq<int>, a: seq<int>, b: seq<int>, xs: seq<T>, ys: seq<U>)
+  requires forall acc, x :: f1(acc, x) == settlement__money_addAmounts(acc, g1(x))
+  requires forall acc, y :: f2(acc, y) == settlement__money_addAmounts(acc, g2(y))
+  requires |xs| == |ys|
+  requires forall i :: 0 <= i < |xs| ==> (settlement__money_validAmount(g1(xs[i])) && settlement__money_validAmount(g2(ys[i]))
+    && settlement__money_equalAmounts(g1(xs[i]), g2(ys[i])))
+  requires settlement__money_validAmount(a) && settlement__money_validAmount(b) && settlement__money_equalAmounts(a, b)
+  ensures settlement__money_equalAmounts(Std.Collections.Seq.FoldLeft(f1, a, xs), Std.Collections.Seq.FoldLeft(f2, b, ys))
+{
+  forall i | 0 <= i < |xs|
+    ensures settlement__money_compareAmounts(g2(ys[i]), g1(xs[i])) <= 0
+  {
+    settlement__money_lawNumericOrderTotal_ensures(g1(xs[i]), g2(ys[i]));
+  }
+  settlement__money_lawNumericOrderTotal_ensures(a, b);
+  SumLe(f1, g1, f2, g2, a, b, xs, ys);
+  SumLe(f2, g2, f1, g1, b, a, ys, xs);
+  settlement__money_lawNumericOrderTotal_ensures(Std.Collections.Seq.FoldLeft(f1, a, xs), Std.Collections.Seq.FoldLeft(f2, b, ys));
+}
+
+lemma SumScale<T>(f: (seq<int>, T) -> seq<int>, g: T -> seq<int>, fm: (seq<int>, T) -> seq<int>, c: seq<int>, a: seq<int>, xs: seq<T>)
+  requires forall acc, x :: f(acc, x) == settlement__money_addAmounts(acc, g(x))
+  requires forall acc, x :: fm(acc, x) == settlement__money_addAmounts(acc, settlement__money_multiplyAmounts(c, g(x)))
+  requires forall i :: 0 <= i < |xs| ==> settlement__money_validAmount(g(xs[i]))
+  requires settlement__money_validAmount(c) && settlement__money_validAmount(a)
+  ensures settlement__money_validAmount(Std.Collections.Seq.FoldLeft(f, a, xs))
+  ensures settlement__money_equalAmounts(Std.Collections.Seq.FoldLeft(fm, settlement__money_multiplyAmounts(c, a), xs), settlement__money_multiplyAmounts(c, Std.Collections.Seq.FoldLeft(f, a, xs)))
+  decreases |xs|
+{
+  FoldAddValid(f, g, a, xs);
+  settlement__money_lawMultiplyValid_ensures(c, a);
+  if |xs| == 0 {
+    settlement__money_lawEqualReflexive_ensures(settlement__money_multiplyAmounts(c, a));
+  } else {
+    var g0 := g(xs[0]);
+    var r := xs[1..];
+    assert forall i :: 0 <= i < |r| ==> r[i] == xs[i + 1];
+    var a1 := settlement__money_addAmounts(a, g0);
+    settlement__money_lawAdditionValid_ensures(a, g0);
+    SumScale(f, g, fm, c, a1, r);
+    settlement__money_lawMultiplyValid_ensures(c, g0);
+    var ca := settlement__money_multiplyAmounts(c, a);
+    var cg := settlement__money_multiplyAmounts(c, g0);
+    var step := settlement__money_addAmounts(ca, cg);
+    settlement__money_lawAdditionValid_ensures(ca, cg);
+    settlement__money_lawMultiplyAddition_ensures(c, a, g0);
+    EqSym(settlement__money_multiplyAmounts(c, a1), step);
+    settlement__money_lawMultiplyValid_ensures(c, a1);
+    forall i | 0 <= i < |r|
+      ensures settlement__money_validAmount(settlement__money_multiplyAmounts(c, g(r[i])))
+    {
+      settlement__money_lawMultiplyValid_ensures(c, g(r[i]));
+    }
+    FoldCongruent(fm, (x: T) => settlement__money_multiplyAmounts(c, g(x)), step, settlement__money_multiplyAmounts(c, a1), r);
+    EqTrans(Std.Collections.Seq.FoldLeft(fm, step, r), Std.Collections.Seq.FoldLeft(fm, settlement__money_multiplyAmounts(c, a1), r), settlement__money_multiplyAmounts(c, Std.Collections.Seq.FoldLeft(f, a1, r)));
+  }
+}
+
+lemma SumScaleZero<T>(f: (seq<int>, T) -> seq<int>, g: T -> seq<int>, fm: (seq<int>, T) -> seq<int>, c: seq<int>, xs: seq<T>)
+  requires forall acc, x :: f(acc, x) == settlement__money_addAmounts(acc, g(x))
+  requires forall acc, x :: fm(acc, x) == settlement__money_addAmounts(acc, settlement__money_multiplyAmounts(c, g(x)))
+  requires forall i :: 0 <= i < |xs| ==> settlement__money_validAmount(g(xs[i]))
+  requires settlement__money_validAmount(c)
+  ensures settlement__money_validAmount(Std.Collections.Seq.FoldLeft(f, settlement__money_zero, xs))
+  ensures settlement__money_validAmount(Std.Collections.Seq.FoldLeft(fm, settlement__money_zero, xs))
+  ensures settlement__money_equalAmounts(Std.Collections.Seq.FoldLeft(fm, settlement__money_zero, xs), settlement__money_multiplyAmounts(c, Std.Collections.Seq.FoldLeft(f, settlement__money_zero, xs)))
+{
+  var z := settlement__money_zero;
+  ZeroNotPositive();
+  SumScale(f, g, fm, c, z, xs);
+  settlement__money_lawMultiplyZero_ensures(c);
+  settlement__money_lawMultiplyValid_ensures(c, z);
+  forall i | 0 <= i < |xs|
+    ensures settlement__money_validAmount(settlement__money_multiplyAmounts(c, g(xs[i])))
+  {
+    settlement__money_lawMultiplyValid_ensures(c, g(xs[i]));
+  }
+  FoldAddValid(fm, (x: T) => settlement__money_multiplyAmounts(c, g(x)), z, xs);
+  EqSym(settlement__money_multiplyAmounts(c, z), z);
+  FoldCongruent(fm, (x: T) => settlement__money_multiplyAmounts(c, g(x)), z, settlement__money_multiplyAmounts(c, z), xs);
+  EqTrans(Std.Collections.Seq.FoldLeft(fm, z, xs), Std.Collections.Seq.FoldLeft(fm, settlement__money_multiplyAmounts(c, z), xs), settlement__money_multiplyAmounts(c, Std.Collections.Seq.FoldLeft(f, z, xs)));
+}
+
+lemma SumFilter<T>(f: (seq<int>, T) -> seq<int>, g: T -> seq<int>, keep: T -> bool, fk: (seq<int>, T) -> seq<int>, a: seq<int>, xs: seq<T>)
+  requires forall acc, x :: f(acc, x) == settlement__money_addAmounts(acc, g(x))
+  requires forall acc, x :: fk(acc, x) == settlement__money_addAmounts(acc, if keep(x) then g(x) else settlement__money_zero)
+  requires forall i :: 0 <= i < |xs| ==> settlement__money_validAmount(g(xs[i]))
+  requires settlement__money_validAmount(a)
+  ensures settlement__money_equalAmounts(Std.Collections.Seq.FoldLeft(f, a, ProofLib.Filter(keep, xs)), Std.Collections.Seq.FoldLeft(fk, a, xs))
+  decreases |xs|
+{
+  ZeroNotPositive();
+  var gk := (x: T) => if keep(x) then g(x) else settlement__money_zero;
+  if |xs| == 0 {
+    ProofLib.FilterNil(keep, xs);
+    settlement__money_lawEqualReflexive_ensures(a);
+  } else {
+    ProofLib.FilterCons(keep, xs);
+    var r := xs[1..];
+    assert forall i :: 0 <= i < |r| ==> r[i] == xs[i + 1];
+    var fr := ProofLib.Filter(keep, r);
+    settlement__money_lawAdditionValid_ensures(a, g(xs[0]));
+    if keep(xs[0]) {
+      assert ProofLib.Filter(keep, xs) == [xs[0]] + fr;
+      assert ([xs[0]] + fr)[1..] == fr;
+      SumFilter(f, g, keep, fk, settlement__money_addAmounts(a, g(xs[0])), r);
+    } else {
+      assert ProofLib.Filter(keep, xs) == fr;
+      SumFilter(f, g, keep, fk, a, r);
+      var az := settlement__money_addAmounts(a, settlement__money_zero);
+      settlement__money_lawZeroIdentity_ensures(a);
+      settlement__money_lawAdditionValid_ensures(a, settlement__money_zero);
+      EqSym(az, a);
+      forall i | 0 <= i < |r|
+        ensures settlement__money_validAmount(gk(r[i]))
+      {
+      }
+      FoldCongruent(fk, gk, a, az, r);
+      EqTrans(Std.Collections.Seq.FoldLeft(f, a, fr), Std.Collections.Seq.FoldLeft(fk, a, r), Std.Collections.Seq.FoldLeft(fk, az, r));
+    }
+  }
+}
+
+lemma FoldAtLeastStart<T>(f: (seq<int>, T) -> seq<int>, g: T -> seq<int>, a: seq<int>, xs: seq<T>)
+  requires forall acc, x :: f(acc, x) == settlement__money_addAmounts(acc, g(x))
+  requires forall i :: 0 <= i < |xs| ==> settlement__money_validAmount(g(xs[i]))
+  requires settlement__money_validAmount(a)
+  ensures settlement__money_compareAmounts(a, Std.Collections.Seq.FoldLeft(f, a, xs)) <= 0
+  decreases |xs|
+{
+  FoldAddValid(f, g, a, xs);
+  if |xs| == 0 {
+    settlement__money_lawEqualReflexive_ensures(a);
+  } else {
+    settlement__money_lawAddMonotone_ensures(a, g(xs[0]));
+    settlement__money_lawAdditionValid_ensures(a, g(xs[0]));
+    settlement__money_lawNumericOrderTotal_ensures(a, f(a, xs[0]));
+    assert forall i :: 0 <= i < |xs[1..]| ==> xs[1..][i] == xs[i + 1];
+    FoldAtLeastStart(f, g, f(a, xs[0]), xs[1..]);
+    FoldAddValid(f, g, f(a, xs[0]), xs[1..]);
+    LeTrans(a, f(a, xs[0]), Std.Collections.Seq.FoldLeft(f, a, xs));
+  }
+}
+
+lemma ConstSumValid<T>(f: (seq<int>, T) -> seq<int>, k: seq<int>, a: seq<int>, xs: seq<T>)
+  requires forall acc, x :: f(acc, x) == settlement__money_addAmounts(acc, k)
+  requires settlement__money_validAmount(k) && settlement__money_validAmount(a)
+  ensures settlement__money_validAmount(Std.Collections.Seq.FoldLeft(f, a, xs))
+  ensures settlement__money_compareAmounts(a, Std.Collections.Seq.FoldLeft(f, a, xs)) <= 0
+{
+  FoldAddValid(f, (x: T) => k, a, xs);
+  FoldAtLeastStart(f, (x: T) => k, a, xs);
+}
+
+lemma ConstSumLe<T, U>(f1: (seq<int>, T) -> seq<int>, f2: (seq<int>, U) -> seq<int>, k: seq<int>, a: seq<int>, b: seq<int>, xs: seq<T>, ys: seq<U>)
+  requires forall acc, x :: f1(acc, x) == settlement__money_addAmounts(acc, k)
+  requires forall acc, y :: f2(acc, y) == settlement__money_addAmounts(acc, k)
+  requires settlement__money_validAmount(k) && settlement__money_validAmount(a) && settlement__money_validAmount(b)
+  requires settlement__money_compareAmounts(a, b) <= 0 && |xs| <= |ys|
+  ensures settlement__money_compareAmounts(Std.Collections.Seq.FoldLeft(f1, a, xs), Std.Collections.Seq.FoldLeft(f2, b, ys)) <= 0
+  decreases |ys|
+{
+  ConstSumValid(f2, k, b, ys);
+  if |xs| == 0 {
+    assert Std.Collections.Seq.FoldLeft(f1, a, xs) == a;
+    LeTrans(a, b, Std.Collections.Seq.FoldLeft(f2, b, ys));
+  } else {
+    var a1 := settlement__money_addAmounts(a, k);
+    var b1 := settlement__money_addAmounts(b, k);
+    settlement__money_lawEqualReflexive_ensures(k);
+    AddBothLe(a, b, k, k);
+    settlement__money_lawAdditionValid_ensures(a, k);
+    settlement__money_lawAdditionValid_ensures(b, k);
+    assert Std.Collections.Seq.FoldLeft(f1, a, xs) == Std.Collections.Seq.FoldLeft(f1, a1, xs[1..]);
+    assert Std.Collections.Seq.FoldLeft(f2, b, ys) == Std.Collections.Seq.FoldLeft(f2, b1, ys[1..]);
+    ConstSumLe(f1, f2, k, a1, b1, xs[1..], ys[1..]);
+  }
+}
+
+lemma FoldZeros<T>(f: (seq<int>, T) -> seq<int>, g: T -> seq<int>, a: seq<int>, xs: seq<T>)
+  requires forall acc, x :: f(acc, x) == settlement__money_addAmounts(acc, g(x))
+  requires forall i :: 0 <= i < |xs| ==> (settlement__money_validAmount(g(xs[i])) && settlement__money_equalAmounts(g(xs[i]), settlement__money_zero))
+  requires settlement__money_validAmount(a)
+  ensures settlement__money_equalAmounts(Std.Collections.Seq.FoldLeft(f, a, xs), a)
+  decreases |xs|
+{
+  if |xs| == 0 {
+    settlement__money_lawEqualReflexive_ensures(a);
+  } else {
+    var a1 := f(a, xs[0]);
+    AddZeroRight(a, g(xs[0]));
+    settlement__money_lawAdditionValid_ensures(a, g(xs[0]));
+    assert forall i :: 0 <= i < |xs[1..]| ==> xs[1..][i] == xs[i + 1];
+    FoldZeros(f, g, a1, xs[1..]);
+    EqTrans(Std.Collections.Seq.FoldLeft(f, a1, xs[1..]), a1, a);
+  }
+}
+
+lemma Rearrange(a: seq<int>, b: seq<int>, x: seq<int>, y: seq<int>)
+  requires settlement__money_validAmount(a) && settlement__money_validAmount(b) && settlement__money_validAmount(x) && settlement__money_validAmount(y)
+  ensures settlement__money_equalAmounts(settlement__money_addAmounts(settlement__money_addAmounts(a, b), settlement__money_addAmounts(x, y)),
+    settlement__money_addAmounts(settlement__money_addAmounts(a, x), settlement__money_addAmounts(b, y)))
+{
+  var ab := settlement__money_addAmounts(a, b);
+  var xy := settlement__money_addAmounts(x, y);
+  var ax := settlement__money_addAmounts(a, x);
+  var bandy := settlement__money_addAmounts(b, y);
+  var bxy := settlement__money_addAmounts(b, xy);
+  var bx := settlement__money_addAmounts(b, x);
+  var xb := settlement__money_addAmounts(x, b);
+  settlement__money_lawAdditionValid_ensures(a, b);
+  settlement__money_lawAdditionValid_ensures(x, y);
+  settlement__money_lawAdditionValid_ensures(a, x);
+  settlement__money_lawAdditionValid_ensures(b, y);
+  settlement__money_lawAdditionValid_ensures(b, xy);
+  settlement__money_lawAdditionValid_ensures(b, x);
+  settlement__money_lawAdditionValid_ensures(x, bandy);
+  settlement__money_lawAdditionValid_ensures(bx, y);
+  settlement__money_lawAddAssociative_ensures(a, b, xy);
+  settlement__money_lawAddAssociative_ensures(b, x, y);
+  EqSym(settlement__money_addAmounts(bx, y), bxy);
+  settlement__money_lawAddCommutative_ensures(b, x);
+  settlement__money_lawAddAssociative_ensures(x, b, y);
+  EqTrans(bxy, settlement__money_addAmounts(xb, y), settlement__money_addAmounts(x, bandy));
+  settlement__money_lawAddCongruence_ensures(bxy, settlement__money_addAmounts(x, bandy), a);
+  settlement__money_lawAddAssociative_ensures(a, x, bandy);
+  EqSym(settlement__money_addAmounts(ax, bandy), settlement__money_addAmounts(a, settlement__money_addAmounts(x, bandy)));
+  EqTrans(settlement__money_addAmounts(ab, xy), settlement__money_addAmounts(a, bxy), settlement__money_addAmounts(a, settlement__money_addAmounts(x, bandy)));
+  EqTrans(settlement__money_addAmounts(ab, xy), settlement__money_addAmounts(a, settlement__money_addAmounts(x, bandy)), settlement__money_addAmounts(ax, bandy));
+}
+
+lemma SumSplit<T, U>(fp: (seq<int>, T) -> seq<int>, gp: T -> seq<int>, fa: (seq<int>, U) -> seq<int>, ga: U -> seq<int>, fb: (seq<int>, U) -> seq<int>, gb: U -> seq<int>,
+  p: seq<int>, a: seq<int>, b: seq<int>, xs: seq<T>, ys: seq<U>)
+  requires forall acc, x :: fp(acc, x) == settlement__money_addAmounts(acc, gp(x))
+  requires forall acc, y :: fa(acc, y) == settlement__money_addAmounts(acc, ga(y))
+  requires forall acc, y :: fb(acc, y) == settlement__money_addAmounts(acc, gb(y))
+  requires |xs| == |ys|
+  requires forall i :: 0 <= i < |xs| ==> (settlement__money_validAmount(gp(xs[i])) && settlement__money_validAmount(ga(ys[i])) && settlement__money_validAmount(gb(ys[i]))
+    && settlement__money_compareAmounts(gp(xs[i]), settlement__money_addAmounts(ga(ys[i]), gb(ys[i]))) <= 0)
+  requires settlement__money_validAmount(p) && settlement__money_validAmount(a) && settlement__money_validAmount(b)
+  requires settlement__money_compareAmounts(p, settlement__money_addAmounts(a, b)) <= 0
+  ensures settlement__money_compareAmounts(Std.Collections.Seq.FoldLeft(fp, p, xs), settlement__money_addAmounts(Std.Collections.Seq.FoldLeft(fa, a, ys), Std.Collections.Seq.FoldLeft(fb, b, ys))) <= 0
+  decreases |xs|
+{
+  if |xs| > 0 {
+    var x := gp(xs[0]);
+    var ya := ga(ys[0]);
+    var yb := gb(ys[0]);
+    settlement__money_lawAdditionValid_ensures(a, b);
+    settlement__money_lawAdditionValid_ensures(ya, yb);
+    settlement__money_lawAdditionValid_ensures(p, x);
+    settlement__money_lawAdditionValid_ensures(a, ya);
+    settlement__money_lawAdditionValid_ensures(b, yb);
+    AddBothLe(p, settlement__money_addAmounts(a, b), x, settlement__money_addAmounts(ya, yb));
+    Rearrange(a, b, ya, yb);
+    settlement__money_lawAdditionValid_ensures(settlement__money_addAmounts(a, b), settlement__money_addAmounts(ya, yb));
+    LeEq(settlement__money_addAmounts(p, x), settlement__money_addAmounts(settlement__money_addAmounts(a, b), settlement__money_addAmounts(ya, yb)),
+      settlement__money_addAmounts(settlement__money_addAmounts(a, ya), settlement__money_addAmounts(b, yb)));
+    assert forall i :: 0 <= i < |xs[1..]| ==> xs[1..][i] == xs[i + 1] && ys[1..][i] == ys[i + 1];
+    SumSplit(fp, gp, fa, ga, fb, gb, fp(p, xs[0]), fa(a, ys[0]), fb(b, ys[0]), xs[1..], ys[1..]);
+  }
+}
+
+lemma MulLeftMono(r: seq<int>, x: seq<int>, y: seq<int>)
+  requires settlement__money_validAmount(r) && settlement__money_validAmount(x) && settlement__money_validAmount(y)
+  requires settlement__money_compareAmounts(x, y) <= 0
+  ensures settlement__money_compareAmounts(settlement__money_multiplyAmounts(r, x), settlement__money_multiplyAmounts(r, y)) <= 0
+{
+  ZeroNotPositive();
+  settlement__money_lawMultiplyValid_ensures(r, x);
+  settlement__money_lawMultiplyValid_ensures(r, y);
+  settlement__money_lawMultiplyValid_ensures(x, r);
+  settlement__money_lawMultiplyValid_ensures(y, r);
+  if settlement__money_positiveAmount(r) {
+    settlement__money_lawMultiplyCancellation_ensures(x, y, r);
+    settlement__money_lawMultiplyCommutative_ensures(r, x);
+    settlement__money_lawMultiplyCommutative_ensures(r, y);
+    EqLe(settlement__money_multiplyAmounts(r, x), settlement__money_multiplyAmounts(x, r), settlement__money_multiplyAmounts(y, r));
+    EqSym(settlement__money_multiplyAmounts(r, y), settlement__money_multiplyAmounts(y, r));
+    LeEq(settlement__money_multiplyAmounts(r, x), settlement__money_multiplyAmounts(y, r), settlement__money_multiplyAmounts(r, y));
+  } else {
+    NotPositiveIsZero(r);
+    settlement__money_lawMultiplyCongruence_ensures(r, settlement__money_zero, x);
+    settlement__money_lawMultiplyCongruence_ensures(r, settlement__money_zero, y);
+    settlement__money_lawMultiplyZero_ensures(x);
+    settlement__money_lawMultiplyZero_ensures(y);
+    EqTrans(settlement__money_multiplyAmounts(r, x), settlement__money_multiplyAmounts(settlement__money_zero, x), settlement__money_zero);
+    EqTrans(settlement__money_multiplyAmounts(r, y), settlement__money_multiplyAmounts(settlement__money_zero, y), settlement__money_zero);
+    EqSym(settlement__money_multiplyAmounts(r, y), settlement__money_zero);
+    EqTrans(settlement__money_multiplyAmounts(r, x), settlement__money_zero, settlement__money_multiplyAmounts(r, y));
+  }
+}
+
+lemma EntriesFlatten(cat: (seq<Entry>, seq<Entry>) -> seq<Entry>, fs: (seq<int>, seq<Entry>) -> seq<int>, init: seq<Entry>, per: seq<seq<Entry>>)
+  requires forall a, b :: cat(a, b) == a + b
+  requires forall acc, es :: fs(acc, es) == settlement__money_addAmounts(acc, entriesTotal(es))
+  requires forall e :: e in init ==> settlement__money_validAmount(e.amount)
+  requires forall j, e :: 0 <= j < |per| && e in per[j] ==> settlement__money_validAmount(e.amount)
+  ensures settlement__money_validAmount(entriesTotal(Std.Collections.Seq.FoldLeft(cat, init, per)))
+  ensures settlement__money_equalAmounts(entriesTotal(Std.Collections.Seq.FoldLeft(cat, init, per)), Std.Collections.Seq.FoldLeft(fs, entriesTotal(init), per))
+  decreases |per|
+{
+  EntriesTotalValid(init);
+  if |per| == 0 {
+    settlement__money_lawEqualReflexive_ensures(entriesTotal(init));
+  } else {
+    var r := per[1..];
+    assert forall j :: 0 <= j < |r| ==> r[j] == per[j + 1];
+    var next := init + per[0];
+    EntriesFlatten(cat, fs, next, r);
+    var fE := (sum: seq<int>, e: Entry) => settlement__money_addAmounts(sum, e.amount);
+    FoldConcatValue(fE, (e: Entry) => e.amount, init, per[0]);
+    EntriesTotalValid(next);
+    EntriesTotalValid(per[0]);
+    settlement__money_lawAdditionValid_ensures(entriesTotal(init), entriesTotal(per[0]));
+    forall j | 0 <= j < |r|
+      ensures settlement__money_validAmount(entriesTotal(r[j]))
+    {
+      EntriesTotalValid(r[j]);
+    }
+    FoldCongruent(fs, (es: seq<Entry>) => entriesTotal(es), entriesTotal(next), settlement__money_addAmounts(entriesTotal(init), entriesTotal(per[0])), r);
+    EqTrans(entriesTotal(Std.Collections.Seq.FoldLeft(cat, next, r)), Std.Collections.Seq.FoldLeft(fs, entriesTotal(next), r),
+      Std.Collections.Seq.FoldLeft(fs, settlement__money_addAmounts(entriesTotal(init), entriesTotal(per[0])), r));
+  }
+}
+
+lemma RestShape(total: seq<int>, cap: seq<int>, capped: seq<string>)
+  ensures restAfterCaps(total, cap, capped) == Std.Collections.Seq.FoldLeft((rest: seq<int>, ignored: string) => settlement__money_subtractAmounts(rest, cap), total, capped)
+{
+}
+
+lemma TransferCaps(fk: (seq<int>, string) -> seq<int>, fsub: (seq<int>, string) -> seq<int>, cap: seq<int>, k: seq<int>, r: seq<int>, ns: seq<string>)
+  requires forall acc, n :: fk(acc, n) == settlement__money_addAmounts(acc, cap)
+  requires forall acc, n :: fsub(acc, n) == settlement__money_subtractAmounts(acc, cap)
+  requires settlement__money_validAmount(cap) && settlement__money_validAmount(k) && settlement__money_validAmount(r)
+  requires settlement__money_compareAmounts(Std.Collections.Seq.FoldLeft(fk, settlement__money_zero, ns), r) <= 0
+  ensures settlement__money_validAmount(Std.Collections.Seq.FoldLeft(fsub, r, ns)) && settlement__money_validAmount(Std.Collections.Seq.FoldLeft(fk, k, ns))
+  ensures settlement__money_equalAmounts(settlement__money_addAmounts(Std.Collections.Seq.FoldLeft(fk, k, ns), Std.Collections.Seq.FoldLeft(fsub, r, ns)), settlement__money_addAmounts(k, r))
+  decreases |ns|
+{
+  ZeroNotPositive();
+  var g := (n: string) => cap;
+  FoldAddValid(fk, g, k, ns);
+  FoldSubtractValid(fsub, cap, r, ns);
+  if |ns| == 0 {
+    settlement__money_lawEqualReflexive_ensures(settlement__money_addAmounts(k, r));
+  } else {
+    var rest := ns[1..];
+    var z := settlement__money_zero;
+    var zc := settlement__money_addAmounts(z, cap);
+    settlement__money_lawAdditionValid_ensures(z, cap);
+    var sr := Std.Collections.Seq.FoldLeft(fk, z, rest);
+    FoldAddValid(fk, g, z, rest);
+    FoldShift(fk, g, zc, rest);
+    assert Std.Collections.Seq.FoldLeft(fk, z, ns) == Std.Collections.Seq.FoldLeft(fk, zc, rest);
+    settlement__money_lawAddCommutative_ensures(z, cap);
+    settlement__money_lawZeroIdentity_ensures(cap);
+    settlement__money_lawAddCongruence_ensures(zc, cap, sr);
+    settlement__money_lawAdditionValid_ensures(zc, sr);
+    settlement__money_lawAdditionValid_ensures(cap, sr);
+    var s := Std.Collections.Seq.FoldLeft(fk, z, ns);
+    EqTrans(s, settlement__money_addAmounts(zc, sr), settlement__money_addAmounts(cap, sr));
+    EqSym(s, settlement__money_addAmounts(cap, sr));
+    EqLe(settlement__money_addAmounts(cap, sr), s, r);
+    settlement__money_lawAddMonotone_ensures(cap, sr);
+    settlement__money_lawNumericOrderTotal_ensures(cap, settlement__money_addAmounts(cap, sr));
+    LeTrans(cap, settlement__money_addAmounts(cap, sr), r);
+    var r1 := settlement__money_subtractAmounts(r, cap);
+    settlement__money_lawSubtractionValid_ensures(r, cap);
+    settlement__money_lawNumericOrderTotal_ensures(cap, r);
+    settlement__money_lawSubtractionReconstructs_ensures(r, cap);
+    settlement__money_lawAddCommutative_ensures(cap, sr);
+    settlement__money_lawAdditionValid_ensures(r1, cap);
+    EqSym(settlement__money_addAmounts(r1, cap), r);
+    LeEq(settlement__money_addAmounts(sr, cap), r, settlement__money_addAmounts(r1, cap));
+    settlement__money_lawAddOrder_ensures(sr, r1, cap);
+    var k1 := settlement__money_addAmounts(k, cap);
+    settlement__money_lawAdditionValid_ensures(k, cap);
+    TransferCaps(fk, fsub, cap, k1, r1, rest);
+    assert Std.Collections.Seq.FoldLeft(fk, k, ns) == Std.Collections.Seq.FoldLeft(fk, k1, rest);
+    assert Std.Collections.Seq.FoldLeft(fsub, r, ns) == Std.Collections.Seq.FoldLeft(fsub, r1, rest);
+    settlement__money_lawAddAssociative_ensures(k, cap, r1);
+    settlement__money_lawAddCommutative_ensures(cap, r1);
+    settlement__money_lawAdditionValid_ensures(cap, r1);
+    settlement__money_lawAddCongruence_ensures(settlement__money_addAmounts(cap, r1), r, k);
+    settlement__money_lawAdditionValid_ensures(k1, r1);
+    EqTrans(settlement__money_addAmounts(k1, r1), settlement__money_addAmounts(k, settlement__money_addAmounts(cap, r1)), settlement__money_addAmounts(k, r));
+    EqTrans(settlement__money_addAmounts(Std.Collections.Seq.FoldLeft(fk, k1, rest), Std.Collections.Seq.FoldLeft(fsub, r1, rest)), settlement__money_addAmounts(k1, r1), settlement__money_addAmounts(k, r));
+  }
+}
+
+lemma RoundBound(fk: (seq<int>, string) -> seq<int>, total: seq<int>, cap: seq<int>, projects: seq<ProjectMonth>, capped: seq<string>)
+  requires forall acc, n :: fk(acc, n) == settlement__money_addAmounts(acc, cap)
+  requires validMonth(total, projects)
+  requires settlement__money_validAmount(cap) && settlement__money_validAmount(restAfterCaps(total, cap, capped))
+  ensures |fillRound(total, cap, projects, capped)| >= |capped|
+  ensures fillRound(total, cap, projects, capped) == capped + fillRound(total, cap, projects, capped)[|capped|..]
+  ensures settlement__money_compareAmounts(Std.Collections.Seq.FoldLeft(fk, settlement__money_zero, fillRound(total, cap, projects, capped)[|capped|..]), restAfterCaps(total, cap, capped)) <= 0
+{
+  ZeroNotPositive();
+  FillRoundShape(total, cap, projects, capped);
+  UncappedFrom(projects, capped);
+  var local_0 := uncappedOf(projects, capped);
+  var local_1 := restAfterCaps(total, cap, capped);
+  var local_2 := totalWeight(local_0);
+  var exceeds := (p: ProjectMonth) => (settlement__money_compareAmounts(settlement__money_multiplyAmounts(local_1, projectWeight(p)), settlement__money_multiplyAmounts(cap, local_2)) > 0);
+  var e := ProofLib.Filter(exceeds, local_0);
+  var names := seq(|e|, i_map requires 0 <= i_map < |e| => var p := e[i_map]; p.project);
+  var after := fillRound(total, cap, projects, capped);
+  assert after == capped + names;
+  assert after[|capped|..] == names;
+  var z := settlement__money_zero;
+  var fkE := (acc: seq<int>, p: ProjectMonth) => settlement__money_addAmounts(acc, cap);
+  ProofLib.FoldLeftPointwise(fk, fkE, z, names, e);
+  if |e| == 0 {
+    settlement__money_lawZeroOrder_ensures(local_1);
+  } else {
+    forall i | 0 <= i < |e|
+      ensures e[i] in local_0 && exceeds(e[i]) && e[i] in projects
+    {
+      ProofLib.FilterMember(exceeds, local_0, e[i]);
+    }
+    UncappedWeightPositive(total, projects, capped, e[0]);
+    var w := local_2;
+    var r := local_1;
+    settlement__money_lawMultiplyValid_ensures(cap, w);
+    settlement__money_lawMultiplyValid_ensures(w, cap);
+    forall i | 0 <= i < |e|
+      ensures settlement__money_validAmount(projectWeight(e[i]))
+      ensures settlement__money_validAmount(settlement__money_multiplyAmounts(r, projectWeight(e[i])))
+      ensures settlement__money_compareAmounts(settlement__money_multiplyAmounts(cap, w), settlement__money_multiplyAmounts(r, projectWeight(e[i]))) <= 0
+    {
+      WeightValid(total, projects, e[i]);
+      settlement__money_lawMultiplyValid_ensures(r, projectWeight(e[i]));
+      settlement__money_lawNumericOrderTotal_ensures(settlement__money_multiplyAmounts(r, projectWeight(e[i])), settlement__money_multiplyAmounts(cap, w));
+    }
+    var fcW := (acc: seq<int>, p: ProjectMonth) => settlement__money_addAmounts(acc, settlement__money_multiplyAmounts(cap, w));
+    var fRw := (acc: seq<int>, p: ProjectMonth) => settlement__money_addAmounts(acc, settlement__money_multiplyAmounts(r, projectWeight(p)));
+    var fWc := (acc: seq<int>, p: ProjectMonth) => settlement__money_addAmounts(acc, settlement__money_multiplyAmounts(w, cap));
+    var fwE := (sum: seq<int>, p: ProjectMonth) => settlement__money_addAmounts(sum, projectWeight(p));
+    SumLe(fcW, (p: ProjectMonth) => settlement__money_multiplyAmounts(cap, w), fRw, (p: ProjectMonth) => settlement__money_multiplyAmounts(r, projectWeight(p)), z, z, e, e);
+    settlement__money_lawMultiplyCommutative_ensures(w, cap);
+    settlement__money_lawEqualReflexive_ensures(z);
+    SumEq(fWc, (p: ProjectMonth) => settlement__money_multiplyAmounts(w, cap), fcW, (p: ProjectMonth) => settlement__money_multiplyAmounts(cap, w), z, z, e, e);
+    SumScaleZero(fkE, (p: ProjectMonth) => cap, fWc, w, e);
+    SumScaleZero(fwE, (p: ProjectMonth) => projectWeight(p), fRw, r, e);
+    var sk := Std.Collections.Seq.FoldLeft(fkE, z, e);
+    var sw := Std.Collections.Seq.FoldLeft(fwE, z, e);
+    var l1 := Std.Collections.Seq.FoldLeft(fcW, z, e);
+    var l2 := Std.Collections.Seq.FoldLeft(fRw, z, e);
+    var fwk := (acc: seq<int>, p: ProjectMonth) => settlement__money_addAmounts(acc, if exceeds(p) then projectWeight(p) else settlement__money_zero);
+    forall i | 0 <= i < |local_0|
+      ensures settlement__money_validAmount(projectWeight(local_0[i]))
+    {
+      WeightValid(total, projects, local_0[i]);
+    }
+    SumFilter(fwE, (p: ProjectMonth) => projectWeight(p), exceeds, fwk, z, local_0);
+    forall i | 0 <= i < |local_0|
+      ensures settlement__money_compareAmounts(if exceeds(local_0[i]) then projectWeight(local_0[i]) else settlement__money_zero, projectWeight(local_0[i])) <= 0
+    {
+      settlement__money_lawEqualReflexive_ensures(projectWeight(local_0[i]));
+      settlement__money_lawZeroOrder_ensures(projectWeight(local_0[i]));
+    }
+    SumLe(fwk, (p: ProjectMonth) => if exceeds(p) then projectWeight(p) else settlement__money_zero, fwE, (p: ProjectMonth) => projectWeight(p), z, z, local_0, local_0);
+    assert Std.Collections.Seq.FoldLeft(fwE, z, local_0) == w;
+    EqLe(sw, Std.Collections.Seq.FoldLeft(fwk, z, local_0), w);
+    MulLeftMono(r, sw, w);
+    var wsk := settlement__money_multiplyAmounts(w, sk);
+    settlement__money_lawMultiplyValid_ensures(w, sk);
+    settlement__money_lawMultiplyValid_ensures(r, sw);
+    settlement__money_lawMultiplyValid_ensures(r, w);
+    EqSym(Std.Collections.Seq.FoldLeft(fWc, z, e), wsk);
+    EqTrans(wsk, Std.Collections.Seq.FoldLeft(fWc, z, e), l1);
+    EqLe(wsk, l1, l2);
+    LeEq(wsk, l2, settlement__money_multiplyAmounts(r, sw));
+    LeTrans(wsk, settlement__money_multiplyAmounts(r, sw), settlement__money_multiplyAmounts(r, w));
+    settlement__money_lawMultiplyCommutative_ensures(sk, w);
+    settlement__money_lawMultiplyCommutative_ensures(r, w);
+    settlement__money_lawMultiplyValid_ensures(sk, w);
+    EqLe(settlement__money_multiplyAmounts(sk, w), wsk, settlement__money_multiplyAmounts(r, w));
+    settlement__money_lawMultiplyCancellation_ensures(sk, r, w);
+  }
+}
+
+lemma RoundStep(fk: (seq<int>, string) -> seq<int>, total: seq<int>, projects: seq<ProjectMonth>, capped: seq<string>)
+  requires validMonth(total, projects)
+  requires forall acc, n :: fk(acc, n) == settlement__money_addAmounts(acc, capOf(total))
+  requires settlement__money_validAmount(restAfterCaps(total, capOf(total), capped)) && settlement__money_validAmount(Std.Collections.Seq.FoldLeft(fk, settlement__money_zero, capped))
+  requires settlement__money_equalAmounts(settlement__money_addAmounts(Std.Collections.Seq.FoldLeft(fk, settlement__money_zero, capped), restAfterCaps(total, capOf(total), capped)), total)
+  ensures var after := fillRound(total, capOf(total), projects, capped);
+    settlement__money_validAmount(restAfterCaps(total, capOf(total), after)) && settlement__money_validAmount(Std.Collections.Seq.FoldLeft(fk, settlement__money_zero, after))
+    && settlement__money_equalAmounts(settlement__money_addAmounts(Std.Collections.Seq.FoldLeft(fk, settlement__money_zero, after), restAfterCaps(total, capOf(total), after)), total)
+{
+  var cap := capOf(total);
+  CapValid(total);
+  var after := fillRound(total, cap, projects, capped);
+  RoundBound(fk, total, cap, projects, capped);
+  var ns := after[|capped|..];
+  var z := settlement__money_zero;
+  var fsub := (rest: seq<int>, ignored: string) => settlement__money_subtractAmounts(rest, cap);
+  FoldConcat(fk, z, capped, ns);
+  RestShape(total, cap, capped);
+  RestShape(total, cap, after);
+  FoldConcat(fsub, total, capped, ns);
+  var k := Std.Collections.Seq.FoldLeft(fk, z, capped);
+  var r := restAfterCaps(total, cap, capped);
+  assert restAfterCaps(total, cap, after) == Std.Collections.Seq.FoldLeft(fsub, r, ns);
+  assert Std.Collections.Seq.FoldLeft(fk, z, after) == Std.Collections.Seq.FoldLeft(fk, k, ns);
+  TransferCaps(fk, fsub, cap, k, r, ns);
+  EqTrans(settlement__money_addAmounts(Std.Collections.Seq.FoldLeft(fk, k, ns), Std.Collections.Seq.FoldLeft(fsub, r, ns)), settlement__money_addAmounts(k, r), total);
+}
+
+lemma RoundsSum(fr: (seq<string>, ProjectMonth) -> seq<string>, fk: (seq<int>, string) -> seq<int>, total: seq<int>, projects: seq<ProjectMonth>, c: seq<string>, xs: seq<ProjectMonth>)
+  requires validMonth(total, projects)
+  requires forall a, x :: fr(a, x) == fillRound(total, capOf(total), projects, a)
+  requires forall acc, n :: fk(acc, n) == settlement__money_addAmounts(acc, capOf(total))
+  requires settlement__money_validAmount(restAfterCaps(total, capOf(total), c)) && settlement__money_validAmount(Std.Collections.Seq.FoldLeft(fk, settlement__money_zero, c))
+  requires settlement__money_equalAmounts(settlement__money_addAmounts(Std.Collections.Seq.FoldLeft(fk, settlement__money_zero, c), restAfterCaps(total, capOf(total), c)), total)
+  ensures var after := Std.Collections.Seq.FoldLeft(fr, c, xs);
+    settlement__money_validAmount(restAfterCaps(total, capOf(total), after)) && settlement__money_validAmount(Std.Collections.Seq.FoldLeft(fk, settlement__money_zero, after))
+    && settlement__money_equalAmounts(settlement__money_addAmounts(Std.Collections.Seq.FoldLeft(fk, settlement__money_zero, after), restAfterCaps(total, capOf(total), after)), total)
+  decreases |xs|
+{
+  if |xs| > 0 {
+    RoundStep(fk, total, projects, c);
+    RoundsSum(fr, fk, total, projects, fr(c, xs[0]), xs[1..]);
+  }
+}
+
+lemma CappedSum(fk: (seq<int>, string) -> seq<int>, total: seq<int>, projects: seq<ProjectMonth>)
+  requires validMonth(total, projects)
+  requires forall acc, n :: fk(acc, n) == settlement__money_addAmounts(acc, capOf(total))
+  ensures var c := cappedProjects(total, projects);
+    settlement__money_validAmount(restAfterCaps(total, capOf(total), c)) && settlement__money_validAmount(Std.Collections.Seq.FoldLeft(fk, settlement__money_zero, c))
+    && settlement__money_equalAmounts(settlement__money_addAmounts(Std.Collections.Seq.FoldLeft(fk, settlement__money_zero, c), restAfterCaps(total, capOf(total), c)), total)
+{
+  ZeroNotPositive();
+  var local_3 := capOf(total);
+  var fr := (capped: seq<string>, p: ProjectMonth) => fillRound(total, local_3, projects, capped);
+  assert cappedProjects(total, projects) == Std.Collections.Seq.FoldLeft(fr, [], projects);
+  CapValid(total);
+  assert restAfterCaps(total, local_3, []) == total;
+  assert Std.Collections.Seq.FoldLeft(fk, settlement__money_zero, []) == settlement__money_zero;
+  settlement__money_lawAddCommutative_ensures(settlement__money_zero, total);
+  settlement__money_lawZeroIdentity_ensures(total);
+  RoundsSum(fr, fk, total, projects, [], projects);
+}
+
+lemma CountInCapped(total: seq<int>, projects: seq<ProjectMonth>, capped: seq<string>)
+  requires validMonth(total, projects)
+  ensures |ProofLib.Filter((p: ProjectMonth) => p.project in capped, projects)| <= |capped|
+{
+  var inC := (p: ProjectMonth) => p.project in capped;
+  var f := ProofLib.Filter(inC, projects);
+  var key := (p: ProjectMonth) => p.project;
+  assert ProofLib.DistinctBy(projects, key) by {
+    forall i, j | 0 <= i < |projects| && 0 <= j < |projects| && i != j
+      ensures projects[i].project != projects[j].project
+    {
+      DistinctNamesAt(total, projects, projects[i], i, j);
+    }
+  }
+  ProofLib.FilterKeepsDistinctBy(inC, projects, key);
+  var names := seq(|f|, j requires 0 <= j < |f| => f[j].project);
+  SeqSetCard(names);
+  SeqSetCard(capped);
+  var ns := set x | x in names;
+  var cs := set x | x in capped;
+  forall n | n in ns
+    ensures n in cs
+  {
+    var j :| 0 <= j < |names| && names[j] == n;
+    ProofLib.FilterMember(inC, projects, f[j]);
+  }
+  ProofLib.SubsetCard(ns, cs);
+}
+
+lemma PartAtIndex(total: seq<int>, projects: seq<ProjectMonth>, i: int)
+  requires validMonth(total, projects) && 0 <= i < |projects|
+  ensures partIn(projectParts(total, projects), projects[i].project) == projectParts(total, projects)[i].amount
+{
+  ZeroNotPositive();
+  var parts := projectParts(total, projects);
+  var name := projects[i].project;
+  ProjectPartsAt(total, projects, i);
+  forall j | 0 <= j < |parts| && parts[j].project == name
+    ensures parts[j].amount == parts[i].amount
+  {
+    ProjectPartsAt(total, projects, j);
+    if j != i {
+      DistinctNamesAt(total, projects, projects[i], i, j);
+    }
+  }
+  PartInConst(parts, name, settlement__money_zero, parts[i].amount);
+}
+
+lemma QuotientTimesBelow(share: seq<int>, w: seq<int>)
+  requires settlement__money_validAmount(share) && settlement__money_validAmount(w) && settlement__money_positiveAmount(w)
+  ensures settlement__money_validAmount(settlement__money_divideAmounts(share, w).quotient)
+  ensures settlement__money_compareAmounts(settlement__money_multiplyAmounts(w, settlement__money_divideAmounts(share, w).quotient), share) <= 0
+{
+  var q := settlement__money_divideAmounts(share, w).quotient;
+  var r := settlement__money_divideAmounts(share, w).remainder;
+  settlement__money_lawDivisionValid_ensures(share, w);
+  settlement__money_lawDivisionReconstructs_ensures(share, w);
+  var qw := settlement__money_multiplyAmounts(q, w);
+  settlement__money_lawMultiplyValid_ensures(q, w);
+  settlement__money_lawMultiplyValid_ensures(w, q);
+  settlement__money_lawAdditionValid_ensures(qw, r);
+  settlement__money_lawAddMonotone_ensures(qw, r);
+  settlement__money_lawNumericOrderTotal_ensures(qw, settlement__money_addAmounts(qw, r));
+  LeEq(qw, settlement__money_addAmounts(qw, r), share);
+  settlement__money_lawMultiplyCommutative_ensures(w, q);
+  EqLe(settlement__money_multiplyAmounts(w, q), qw, share);
+}
+
+lemma MulZeroBoth(w: seq<int>, r: seq<int>)
+  requires settlement__money_validAmount(w) && settlement__money_validAmount(r)
+  ensures settlement__money_compareAmounts(settlement__money_multiplyAmounts(w, settlement__money_zero), settlement__money_multiplyAmounts(r, settlement__money_zero)) <= 0
+{
+  settlement__money_lawMultiplyZero_ensures(w);
+  settlement__money_lawMultiplyZero_ensures(r);
+  EqSym(settlement__money_multiplyAmounts(r, settlement__money_zero), settlement__money_zero);
+  EqTrans(settlement__money_multiplyAmounts(w, settlement__money_zero), settlement__money_zero, settlement__money_multiplyAmounts(r, settlement__money_zero));
+}
+
+lemma SumBWithinRest(total: seq<int>, projects: seq<ProjectMonth>, capped: seq<string>, cap: seq<int>)
+  requires validMonth(total, projects) && settlement__money_validAmount(cap)
+  ensures var r := restAfterCaps(total, cap, capped);
+    var w := totalWeight(uncappedOf(projects, capped));
+    var fb := (acc: seq<int>, p: ProjectMonth) => settlement__money_addAmounts(acc, if (settlement__money_positiveAmount(projectWeight(p)) && !((p.project in capped))) then settlement__money_divideAmounts(settlement__money_multiplyAmounts(r, projectWeight(p)), w).quotient else settlement__money_zero);
+    settlement__money_validAmount(Std.Collections.Seq.FoldLeft(fb, settlement__money_zero, projects))
+    && settlement__money_compareAmounts(Std.Collections.Seq.FoldLeft(fb, settlement__money_zero, projects), r) <= 0
+{
+  ZeroNotPositive();
+  var z := settlement__money_zero;
+  var r := restAfterCaps(total, cap, capped);
+  var u := uncappedOf(projects, capped);
+  var w := totalWeight(u);
+  var keepU := (p: ProjectMonth) => (settlement__money_positiveAmount(projectWeight(p)) && !((p.project in capped)));
+  var gb := (p: ProjectMonth) => if keepU(p) then settlement__money_divideAmounts(settlement__money_multiplyAmounts(r, projectWeight(p)), w).quotient else z;
+  var fb := (acc: seq<int>, p: ProjectMonth) => settlement__money_addAmounts(acc, if (settlement__money_positiveAmount(projectWeight(p)) && !((p.project in capped))) then settlement__money_divideAmounts(settlement__money_multiplyAmounts(r, projectWeight(p)), w).quotient else settlement__money_zero);
+  RestValid(total, cap, capped);
+  UncappedFrom(projects, capped);
+  TotalWeightValid(total, projects, u);
+  if exists p :: p in projects && keepU(p) {
+    var p0 :| p0 in projects && keepU(p0);
+    ProofLib.FilterMember(keepU, projects, p0);
+    UncappedWeightPositive(total, projects, capped, p0);
+    forall i | 0 <= i < |projects|
+      ensures settlement__money_validAmount(gb(projects[i]))
+      ensures settlement__money_validAmount(projectWeight(projects[i]))
+      ensures settlement__money_compareAmounts(settlement__money_multiplyAmounts(w, gb(projects[i])), settlement__money_multiplyAmounts(r, if keepU(projects[i]) then projectWeight(projects[i]) else z)) <= 0
+    {
+      var p := projects[i];
+      WeightValid(total, projects, p);
+      settlement__money_lawMultiplyValid_ensures(r, projectWeight(p));
+      if keepU(p) {
+        QuotientTimesBelow(settlement__money_multiplyAmounts(r, projectWeight(p)), w);
+      } else {
+        MulZeroBoth(w, r);
+      }
+    }
+    var gw := (p: ProjectMonth) => if keepU(p) then projectWeight(p) else z;
+    var fw := (acc: seq<int>, p: ProjectMonth) => settlement__money_addAmounts(acc, if keepU(p) then projectWeight(p) else settlement__money_zero);
+    var fWb := (acc: seq<int>, p: ProjectMonth) => settlement__money_addAmounts(acc, settlement__money_multiplyAmounts(w, gb(p)));
+    var fRw := (acc: seq<int>, p: ProjectMonth) => settlement__money_addAmounts(acc, settlement__money_multiplyAmounts(r, gw(p)));
+    var fT := (sum: seq<int>, p: ProjectMonth) => settlement__money_addAmounts(sum, projectWeight(p));
+    SumScaleZero(fb, gb, fWb, w, projects);
+    forall i | 0 <= i < |projects|
+      ensures settlement__money_validAmount(gw(projects[i]))
+      ensures settlement__money_validAmount(settlement__money_multiplyAmounts(w, gb(projects[i])))
+      ensures settlement__money_validAmount(settlement__money_multiplyAmounts(r, gw(projects[i])))
+    {
+      settlement__money_lawMultiplyValid_ensures(w, gb(projects[i]));
+      settlement__money_lawMultiplyValid_ensures(r, gw(projects[i]));
+    }
+    SumLe(fWb, (p: ProjectMonth) => settlement__money_multiplyAmounts(w, gb(p)), fRw, (p: ProjectMonth) => settlement__money_multiplyAmounts(r, gw(p)), z, z, projects, projects);
+    SumScaleZero(fw, gw, fRw, r, projects);
+    SumFilter(fT, (p: ProjectMonth) => projectWeight(p), keepU, fw, z, projects);
+    assert Std.Collections.Seq.FoldLeft(fT, z, ProofLib.Filter(keepU, projects)) == w;
+    var sb := Std.Collections.Seq.FoldLeft(fb, z, projects);
+    var sw := Std.Collections.Seq.FoldLeft(fw, z, projects);
+    EqSym(w, sw);
+    settlement__money_lawMultiplyCongruence_ensures(sw, w, r);
+    var wsb := settlement__money_multiplyAmounts(w, sb);
+    settlement__money_lawMultiplyValid_ensures(w, sb);
+    settlement__money_lawMultiplyValid_ensures(r, sw);
+    settlement__money_lawMultiplyValid_ensures(r, w);
+    EqSym(Std.Collections.Seq.FoldLeft(fWb, z, projects), wsb);
+    EqLe(wsb, Std.Collections.Seq.FoldLeft(fWb, z, projects), Std.Collections.Seq.FoldLeft(fRw, z, projects));
+    LeEq(wsb, Std.Collections.Seq.FoldLeft(fRw, z, projects), settlement__money_multiplyAmounts(r, sw));
+    LeEq(wsb, settlement__money_multiplyAmounts(r, sw), settlement__money_multiplyAmounts(r, w));
+    settlement__money_lawMultiplyCommutative_ensures(sb, w);
+    settlement__money_lawMultiplyValid_ensures(sb, w);
+    EqLe(settlement__money_multiplyAmounts(sb, w), wsb, settlement__money_multiplyAmounts(r, w));
+    settlement__money_lawMultiplyCancellation_ensures(sb, r, w);
+  } else {
+    forall i | 0 <= i < |projects|
+      ensures settlement__money_validAmount(gb(projects[i])) && settlement__money_equalAmounts(gb(projects[i]), z)
+    {
+      assert !keepU(projects[i]);
+      settlement__money_lawEqualReflexive_ensures(z);
+    }
+    FoldZeros(fb, gb, z, projects);
+    FoldAddValid(fb, gb, z, projects);
+    settlement__money_lawZeroOrder_ensures(r);
+    EqLe(Std.Collections.Seq.FoldLeft(fb, z, projects), z, r);
+  }
+}
+
+lemma PartSplitAt(total: seq<int>, projects: seq<ProjectMonth>, i: int)
+  requires validMonth(total, projects) && 0 <= i < |projects|
+  ensures var cap := capOf(total);
+    var capped := cappedProjects(total, projects);
+    var r := restAfterCaps(total, cap, capped);
+    var w := totalWeight(uncappedOf(projects, capped));
+    var p := projects[i];
+    var a := if (p.project in capped) then cap else settlement__money_zero;
+    var b := if (settlement__money_positiveAmount(projectWeight(p)) && !((p.project in capped))) then settlement__money_divideAmounts(settlement__money_multiplyAmounts(r, projectWeight(p)), w).quotient else settlement__money_zero;
+    settlement__money_validAmount(a) && settlement__money_validAmount(b) && settlement__money_validAmount(projectParts(total, projects)[i].amount)
+    && settlement__money_compareAmounts(projectParts(total, projects)[i].amount, settlement__money_addAmounts(a, b)) <= 0
+{
+  ZeroNotPositive();
+  var cap := capOf(total);
+  var capped := cappedProjects(total, projects);
+  var r := restAfterCaps(total, cap, capped);
+  var u := uncappedOf(projects, capped);
+  var w := totalWeight(u);
+  var p := projects[i];
+  var a := if (p.project in capped) then cap else settlement__money_zero;
+  var b := if (settlement__money_positiveAmount(projectWeight(p)) && !((p.project in capped))) then settlement__money_divideAmounts(settlement__money_multiplyAmounts(r, projectWeight(p)), w).quotient else settlement__money_zero;
+  var part := projectParts(total, projects)[i].amount;
+  CapValid(total);
+  RestValid(total, cap, capped);
+  UncappedFrom(projects, capped);
+  TotalWeightValid(total, projects, u);
+  WeightValid(total, projects, p);
+  settlement__money_lawMultiplyValid_ensures(r, projectWeight(p));
+  settlement__money_lawDivisionValid_ensures(settlement__money_multiplyAmounts(r, projectWeight(p)), w);
+  PartsValid(total, projects);
+  settlement__money_lawAdditionValid_ensures(a, b);
+  if !settlement__money_positiveAmount(projectWeight(p)) {
+    assert part == settlement__money_zero;
+    settlement__money_lawZeroOrder_ensures(settlement__money_addAmounts(a, b));
+  } else if p.project in capped {
+    assert part == cap && a == cap && b == settlement__money_zero;
+    settlement__money_lawZeroIdentity_ensures(cap);
+    EqSym(settlement__money_addAmounts(cap, settlement__money_zero), cap);
+  } else {
+    assert part == b && a == settlement__money_zero;
+    settlement__money_lawAddCommutative_ensures(settlement__money_zero, b);
+    settlement__money_lawZeroIdentity_ensures(b);
+    EqSym(settlement__money_addAmounts(b, settlement__money_zero), b);
+  }
+}
+
+lemma PartsWithinTotal(total: seq<int>, projects: seq<ProjectMonth>, partsSeq: seq<seq<int>>)
+  requires validMonth(total, projects)
+  requires |partsSeq| == |projects|
+  requires forall i :: 0 <= i < |projects| ==> partsSeq[i] == partIn(projectParts(total, projects), projects[i].project)
+  ensures settlement__money_validAmount(Std.Collections.Seq.FoldLeft((acc: seq<int>, x: seq<int>) => settlement__money_addAmounts(acc, x), settlement__money_zero, partsSeq))
+  ensures settlement__money_compareAmounts(Std.Collections.Seq.FoldLeft((acc: seq<int>, x: seq<int>) => settlement__money_addAmounts(acc, x), settlement__money_zero, partsSeq), total) <= 0
+{
+  ZeroNotPositive();
+  var z := settlement__money_zero;
+  var cap := capOf(total);
+  var capped := cappedProjects(total, projects);
+  var r := restAfterCaps(total, cap, capped);
+  var w := totalWeight(uncappedOf(projects, capped));
+  CapValid(total);
+  RestValid(total, cap, capped);
+  var fp := (acc: seq<int>, x: seq<int>) => settlement__money_addAmounts(acc, x);
+  var inC := (p: ProjectMonth) => p.project in capped;
+  var ga := (p: ProjectMonth) => if (p.project in capped) then cap else settlement__money_zero;
+  var fa := (acc: seq<int>, p: ProjectMonth) => settlement__money_addAmounts(acc, if (p.project in capped) then cap else settlement__money_zero);
+  var gb := (p: ProjectMonth) => if (settlement__money_positiveAmount(projectWeight(p)) && !((p.project in capped))) then settlement__money_divideAmounts(settlement__money_multiplyAmounts(r, projectWeight(p)), w).quotient else settlement__money_zero;
+  var fb := (acc: seq<int>, p: ProjectMonth) => settlement__money_addAmounts(acc, if (settlement__money_positiveAmount(projectWeight(p)) && !((p.project in capped))) then settlement__money_divideAmounts(settlement__money_multiplyAmounts(r, projectWeight(p)), w).quotient else settlement__money_zero);
+  forall i | 0 <= i < |partsSeq|
+    ensures settlement__money_validAmount(partsSeq[i]) && settlement__money_validAmount(ga(projects[i])) && settlement__money_validAmount(gb(projects[i]))
+    ensures settlement__money_compareAmounts(partsSeq[i], settlement__money_addAmounts(ga(projects[i]), gb(projects[i]))) <= 0
+  {
+    PartAtIndex(total, projects, i);
+    PartSplitAt(total, projects, i);
+  }
+  settlement__money_lawAdditionValid_ensures(z, z);
+  settlement__money_lawZeroOrder_ensures(settlement__money_addAmounts(z, z));
+  SumSplit(fp, (x: seq<int>) => x, fa, ga, fb, gb, z, z, z, partsSeq, projects);
+  FoldAddValid(fp, (x: seq<int>) => x, z, partsSeq);
+  var sp := Std.Collections.Seq.FoldLeft(fp, z, partsSeq);
+  var sa := Std.Collections.Seq.FoldLeft(fa, z, projects);
+  var sb := Std.Collections.Seq.FoldLeft(fb, z, projects);
+  FoldAddValid(fa, ga, z, projects);
+  SumBWithinRest(total, projects, capped, cap);
+  var fk := (acc: seq<int>, n: string) => settlement__money_addAmounts(acc, cap);
+  CappedSum(fk, total, projects);
+  var k := Std.Collections.Seq.FoldLeft(fk, z, capped);
+  var fcap := (acc: seq<int>, p: ProjectMonth) => settlement__money_addAmounts(acc, cap);
+  SumFilter(fcap, (p: ProjectMonth) => cap, inC, fa, z, projects);
+  CountInCapped(total, projects, capped);
+  ConstSumLe(fcap, fk, cap, z, z, ProofLib.Filter(inC, projects), capped);
+  ConstSumValid(fcap, cap, z, ProofLib.Filter(inC, projects));
+  EqSym(Std.Collections.Seq.FoldLeft(fcap, z, ProofLib.Filter(inC, projects)), sa);
+  EqLe(sa, Std.Collections.Seq.FoldLeft(fcap, z, ProofLib.Filter(inC, projects)), k);
+  AddBothLe(sa, k, sb, r);
+  settlement__money_lawAdditionValid_ensures(sa, sb);
+  settlement__money_lawAdditionValid_ensures(k, r);
+  LeTrans(sp, settlement__money_addAmounts(sa, sb), settlement__money_addAmounts(k, r));
+  LeEq(sp, settlement__money_addAmounts(k, r), total);
+}
+
+lemma EntriesWithinTotal(period: int, total: seq<int>, projects: seq<ProjectMonth>)
+  requires settlement__money_validAmount(total)
+  ensures settlement__money_validAmount(entriesTotal(distribute(period, total, projects).entries))
+  ensures settlement__money_compareAmounts(entriesTotal(distribute(period, total, projects).entries), total) <= 0
+{
+  ZeroNotPositive();
+  var z := settlement__money_zero;
+  var parts := projectParts(total, projects);
+  var per := seq(|projects|, i_map requires 0 <= i_map < |projects| => var p := projects[i_map]; projectEntries(period, p, partIn(parts, p.project)));
+  var cat := (acc: seq<Entry>, es: seq<Entry>) => (acc + es);
+  EntriesAsFold(period, total, projects);
+  var entries := distribute(period, total, projects).entries;
+  assert entries == Std.Collections.Seq.FoldLeft(cat, [], per);
+  EntriesValid(period, total, projects);
+  EntriesTotalValid(entries);
+  var partsSeq := seq(|projects|, i requires 0 <= i < |projects| => partIn(parts, projects[i].project));
+  forall j: int, e: Entry | 0 <= j < |per| && e in per[j]
+    ensures settlement__money_validAmount(e.amount)
+  {
+    PartValidAny(total, projects, j);
+    ProjectSums(period, projects[j], partsSeq[j], projects[j].project);
+  }
+  var fs := (acc: seq<int>, es: seq<Entry>) => settlement__money_addAmounts(acc, entriesTotal(es));
+  EntriesFlatten(cat, fs, [], per);
+  assert entriesTotal([]) == z;
+  forall i | 0 <= i < |per|
+    ensures settlement__money_validAmount(entriesTotal(per[i])) && settlement__money_validAmount(partsSeq[i])
+    ensures settlement__money_compareAmounts(entriesTotal(per[i]), partsSeq[i]) <= 0
+  {
+    PartValidAny(total, projects, i);
+    ProjectSums(period, projects[i], partsSeq[i], projects[i].project);
+    EntriesTotalValid(per[i]);
+  }
+  var fp := (acc: seq<int>, x: seq<int>) => settlement__money_addAmounts(acc, x);
+  settlement__money_lawEqualReflexive_ensures(z);
+  SumLe(fs, (es: seq<Entry>) => entriesTotal(es), fp, (x: seq<int>) => x, z, z, per, partsSeq);
+  var sp := Std.Collections.Seq.FoldLeft(fp, z, partsSeq);
+  if validMonth(total, projects) {
+    PartsWithinTotal(total, projects, partsSeq);
+  } else {
+    forall i | 0 <= i < |partsSeq|
+      ensures settlement__money_validAmount(partsSeq[i]) && settlement__money_equalAmounts(partsSeq[i], z)
+    {
+      PartZero(total, projects, projects[i]);
+    }
+    FoldZeros(fp, (x: seq<int>) => x, z, partsSeq);
+    settlement__money_lawZeroOrder_ensures(total);
+    EqLe(sp, z, total);
+  }
+  LeTrans(Std.Collections.Seq.FoldLeft(fs, z, per), sp, total);
+  EqLe(entriesTotal(entries), Std.Collections.Seq.FoldLeft(fs, z, per), total);
+}
+
+lemma lawDistributionConserves_ensures(period: int, total: seq<int>, projects: seq<ProjectMonth>)
+  ensures (lawDistributionConserves(period, total, projects) == true)
+{
+  if settlement__money_validAmount(total) {
+    var d := distribute(period, total, projects);
+    EntriesWithinTotal(period, total, projects);
+    var placed := entriesTotal(d.entries);
+    assert d.carry == settlement__money_subtractAmounts(total, placed);
+    settlement__money_lawNumericOrderTotal_ensures(placed, total);
+    settlement__money_lawSubtractionReconstructs_ensures(total, placed);
+    settlement__money_lawAddCommutative_ensures(placed, d.carry);
+  }
+}
+
+lemma lawPlacedWithinShare_ensures(period: int, share: seq<int>, placedBefore: seq<int>, projects: seq<ProjectMonth>)
+  ensures (lawPlacedWithinShare(period, share, placedBefore, projects) == true)
+{
+  if settlement__money_validAmount(share) && settlement__money_validAmount(placedBefore) && settlement__money_compareAmounts(placedBefore, share) <= 0 {
+    var o := outstanding(share, placedBefore);
+    assert o == settlement__money_subtractAmounts(share, placedBefore);
+    settlement__money_lawSubtractionValid_ensures(share, placedBefore);
+    EntriesWithinTotal(period, o, projects);
+    var placed := entriesTotal(distribute(period, o, projects).entries);
+    settlement__money_lawEqualReflexive_ensures(placedBefore);
+    AddBothLe(placedBefore, placedBefore, placed, o);
+    settlement__money_lawNumericOrderTotal_ensures(placedBefore, share);
+    settlement__money_lawSubtractionReconstructs_ensures(share, placedBefore);
+    settlement__money_lawAddCommutative_ensures(placedBefore, o);
+    LeEq(settlement__money_addAmounts(placedBefore, placed), settlement__money_addAmounts(placedBefore, o), share);
+  }
+}
