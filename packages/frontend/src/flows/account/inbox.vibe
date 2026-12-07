@@ -1,4 +1,4 @@
-// spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/frontend/navigation.md, "An identity refresh applies only within the navigation lifetime that requested it"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
+// spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/frontend/presentation.md, "Opening an unread row marks only that notice read and never acknowledges it"; spec/frontend/presentation.md, "A row's age reads as now, minutes or hours for a day and then as its date"; spec/frontend/navigation.md, "An identity refresh applies only within the navigation lifetime that requested it"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
 import { type InboxNotice, type NotificationsPage, acknowledgeCaseNotice, isNotificationEventKey, listNotices, markNoticesRead, maxNotificationMark } from "@repo/operations/client"
 import { ActorChanged, type CallFailure, call } from "../../platform/api.vibe"
 import { type ReadFailure, type Resource, Unreadable, resource } from "../../reads/resource.vibe"
@@ -31,6 +31,7 @@ export interface InboxView {
   readonly actionError: string | undefined
   readonly busy: boolean
   readonly hasNewer: boolean
+  readonly readAtMs: number
 }
 
 const recipientPattern = /^[1-9][0-9]{0,19}$/u
@@ -87,7 +88,7 @@ function signedOutBy(failure: ReadFailure | undefined): boolean {
   return failure?._tag === "Refused" && failure.status === 401
 }
 
-const loadingView: InboxView = { status: "loading", recipient: null, page: undefined, message: undefined, done: undefined, actionError: undefined, busy: false, hasNewer: false }
+const loadingView: InboxView = { status: "loading", recipient: null, page: undefined, message: undefined, done: undefined, actionError: undefined, busy: false, hasNewer: false, readAtMs: 0 }
 
 export service Inbox {
   readonly reads: Resource<NotificationsPage>
@@ -98,6 +99,7 @@ export service Inbox {
   older(): InboxView!!HttpClient.HttpClient
   newer(): InboxView!!HttpClient.HttpClient
   markRead(eventKeys: ReadonlyArray<string>): InboxView!!HttpClient.HttpClient
+  open(eventKeys: ReadonlyArray<string>): InboxView!!HttpClient.HttpClient
   acknowledge(notice: InboxNotice): InboxView!!HttpClient.HttpClient
 }
 
@@ -110,6 +112,7 @@ export const inboxLayer = Layer.effect(Inbox, effect {
   let generation = 0
   let cursor: string | null = null
   let previous: Array<string | null> = []
+  let opened: Array<string> = []
 
   effect function readPage(key: string) {
     const { actor, cursor: at } = partsOf(key)
@@ -180,7 +183,8 @@ export const inboxLayer = Layer.effect(Inbox, effect {
       if (!(try browser.acceptPrivate({ actorId: actorNumber(page.recipientGithubId), epoch: lifetime.epoch }, page.notifications.length, true))) return try failed(inboxMessages.accountChanged)
       const asked = cursor
       if ((try acceptRecipient(page.recipientGithubId)) && asked !== null) return try read(mine)
-      return try update((view) => ({ ...view, status: "ready", page, message: undefined }))
+      const readAtMs = try Clock.currentTimeMillis
+      return try update((view) => ({ ...view, status: "ready", page, message: undefined, readAtMs }))
     }
     if (signedOutBy(reads.failure())) return try signedOut()
     return try revalidated(mine)
@@ -214,7 +218,7 @@ export const inboxLayer = Layer.effect(Inbox, effect {
     return true
   }
 
-  effect function act(write: (actor: string) => void!CallFailure!HttpClient.HttpClient, refused: string, done: string) {
+  effect function act(write: (actor: string) => void!CallFailure!HttpClient.HttpClient, refused: string, done: string | undefined) {
     const before = try SubscriptionRef.get(shown)
     if (before.busy || before.recipient === null || before.status !== "ready") return before
     const expected = before.recipient
@@ -235,7 +239,10 @@ export const inboxLayer = Layer.effect(Inbox, effect {
       const after = try read(mine)
       if (current(mine) && after.status === "ready" && after.recipient === expected) try update((view) => ({ ...view, done }))
     }
-    try Effect.ensuring(work, update((view) => ({ ...view, busy: false })))
+    try Effect.ensuring(work, effect {
+      try update((view) => ({ ...view, busy: false }))
+      if (opened.length > 0 && current(mine)) fork.in(scope) Effect.provideContext(open([]), services)
+    })
     return try SubscriptionRef.get(shown)
   }
 
@@ -246,7 +253,25 @@ export const inboxLayer = Layer.effect(Inbox, effect {
     return try load()
   }
 
+  effect function mark(eventKeys: ReadonlyArray<string>, done: string | undefined) {
+    const keys = [...new Set(eventKeys)]
+    if (keys.length === 0 || keys.length > maxNotificationMark || !keys.every(isNotificationEventKey)) return try SubscriptionRef.get(shown)
+    return try act((actor) => effect {
+      try call(markNoticesRead, { body: { eventKeys: keys } }, { limitBytes: receiptLimitBytes, expectedActor: actor })
+    }, inboxMessages.markFailed, done)
+  }
+
+  effect function open(eventKeys: ReadonlyArray<string>): InboxView!!HttpClient.HttpClient {
+    opened = [...new Set([...opened, ...eventKeys])].slice(0, maxNotificationMark)
+    const before = try SubscriptionRef.get(shown)
+    if (before.busy || opened.length === 0) return before
+    const keys = opened
+    opened = []
+    return try mark(keys, undefined)
+  }
+
   try browser.onAccountChange((actorId) => effect {
+    opened = []
     generation += 1
     try reads.cancel()
     try signedOut()
@@ -271,13 +296,8 @@ export const inboxLayer = Layer.effect(Inbox, effect {
       if (shownNow.busy || previous.length === 0) return shownNow
       return try turn(previous.at(-1) ?? null, previous.slice(0, -1))
     },
-    effect markRead(eventKeys: ReadonlyArray<string>) {
-      const keys = [...new Set(eventKeys)]
-      if (keys.length === 0 || keys.length > maxNotificationMark || !keys.every(isNotificationEventKey)) return try SubscriptionRef.get(shown)
-      return try act((actor) => effect {
-        try call(markNoticesRead, { body: { eventKeys: keys } }, { limitBytes: receiptLimitBytes, expectedActor: actor })
-      }, inboxMessages.markFailed, inboxMessages.marked)
-    },
+    markRead: (eventKeys: ReadonlyArray<string>) => mark(eventKeys, inboxMessages.marked),
+    open,
     effect acknowledge(notice: InboxNotice) {
       if (!awaitsAcknowledgment(notice)) return try SubscriptionRef.get(shown)
       return try act((actor) => effect {

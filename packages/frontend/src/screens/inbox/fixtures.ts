@@ -57,6 +57,8 @@ export const notices = {
 
 export const queueReadAt = Date.parse(at);
 
+export const noticesReadAtMs = Date.parse("2026-11-17T10:00:00.000Z");
+
 export const queue: IncompleteAssessments = {
   recipientGithubId: "7",
   items: [

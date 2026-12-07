@@ -597,34 +597,42 @@ async function seedNotices(user: User, count: number) {
 }
 
 const unreadOf = (user: User) => site.sql("SELECT count(*) AS unread FROM notifications WHERE recipient_github_id = ? AND read_at IS NULL", String(user.id));
-const noticeLink = (subject: string) => named("link", `${subject} settings changed: Open project`);
+const noticeRow = (subject: string) => named("button", subject, { exact: false });
+const noticeLink = (subject: string) => named("link", `${subject}: Settings changed: Open project`);
 
 // spec/operations/notifications.md, "Story: Read, acknowledge and escalate private case notices"
 describe("Read, acknowledge and escalate private case notices", () => {
-  // spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/slopbot/assessmentInbox.md, "A read captures its actor, project scope and exact registry binding"
+  // spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/slopbot/assessmentInbox.md, "A read captures its actor, project scope and exact registry binding"; spec/frontend/presentation.md, "Opening an unread row marks only that notice read and never acknowledges it"; spec/frontend/presentation.md, "Each notice kind belongs to one of three Inbox categories"; spec/frontend/presentation.md, "Rows fall into Today, Yesterday, This week and Earlier sections by the reader's calendar day, keeping the store's order"
   it("the Inbox pages notices, marks one or a whole page", async () => {
     await site.allow(...expectedFailures);
     await seedNotices(users.rae, 101);
     await signIn(users.rae.login, "/inbox");
     await shown(named("heading", "Inbox", { level: 1 })).toMatchObject({ visible: true });
     await shown({ text: "101 unread" }).toMatchObject({ visible: true });
-    await shown(noticeLink("Paging 101")).toMatchObject({ visible: true });
-    await shown(noticeLink("Paging 001")).toMatchObject({ count: 0 });
+    await shown(named("heading", "Earlier", { level: 2 })).toMatchObject({ visible: true });
+    await shown(noticeRow("Paging 101")).toMatchObject({ visible: true });
+    await shown(noticeRow("Paging 001")).toMatchObject({ count: 0 });
     await shown(named("button", "Acknowledge:", { exact: false })).toMatchObject({ count: 0 });
     expect((await site.sent()).filter((sent) => sent.path === "/api/v1/notifications/incomplete-assessments")).toEqual([]);
 
     await site.allow("^console Failed to load resource: the server responded with a status of 503", "^503 GET /api/v1/security-cases$");
     await site.fail("GET", "/api/v1/security-cases", 503, { error: "unavailable" });
     await site.open("/inbox");
-    await shown(noticeLink("Paging 101")).toMatchObject({ visible: true });
+    await shown(noticeRow("Paging 101")).toMatchObject({ visible: true });
     await shown({ text: "Private reports:" }).toMatchObject({ visible: true });
     await shown({ text: "Notices unavailable" }).toMatchObject({ count: 0 });
     await site.unfail("GET", "/api/v1/security-cases");
 
-    await site.click(named("button", "Mark as read: Paging 101 settings changed", { exact: false }));
-    await shown(named("button", "Mark as read: Paging 101 settings changed", { exact: false })).toMatchObject({ count: 0 });
-    await shown(noticeLink("Paging 101")).toMatchObject({ visible: true });
+    await site.click(named("radio", "Unread"));
+    await site.click(noticeRow("Paging 101"));
+    await shown(noticeLink("Paging 101")).toMatchObject({ visible: true, href: `/projects/${vaultKit}` });
     await expect.poll(() => unreadOf(users.rae), { timeout: journeyMs }).toEqual([{ unread: 100 }]);
+    await shown({ text: "100 unread" }).toMatchObject({ visible: true });
+    await shown(noticeLink("Paging 101")).toMatchObject({ visible: true });
+    await shown({ text: "Marked read", exact: true }).toMatchObject({ count: 0 });
+    await site.click(named("radio", "Money"));
+    await shown({ text: "No money notices on this page", exact: true }).toMatchObject({ visible: true });
+    await site.click(named("radio", "All"));
 
     await site.click(named("button", "Mark page read"));
     await shown({ text: "Marked read", exact: true }).toMatchObject({ visible: true });
@@ -632,11 +640,11 @@ describe("Read, acknowledge and escalate private case notices", () => {
     await expect.poll(() => unreadOf(users.rae), { timeout: journeyMs }).toEqual([{ unread: 1 }]);
 
     await site.click(named("button", "Older notifications"));
-    await shown(noticeLink("Paging 001")).toMatchObject({ visible: true });
+    await shown(noticeRow("Paging 001")).toMatchObject({ visible: true });
     await shown(named("img", "Unread")).toMatchObject({ count: 1 });
     await shown(named("button", "Newer notifications")).toMatchObject({ disabled: false });
     await site.click(named("button", "Newer notifications"));
-    await shown(noticeLink("Paging 101")).toMatchObject({ visible: true });
+    await shown(noticeRow("Paging 101")).toMatchObject({ visible: true });
 
     await site.open("/inbox?points");
     await site.open("/account", "other");
@@ -645,7 +653,7 @@ describe("Read, acknowledge and escalate private case notices", () => {
     await site.tab("main");
     await site.refocus();
     await shown(named("button", users.out.login, { exact: false })).toMatchObject({ visible: true });
-    await shown({ text: "Nothing yet", exact: true }).toMatchObject({ visible: true });
+    await shown({ text: "No notices yet", exact: true }).toMatchObject({ visible: true });
     await expect.poll(async () => (await searchOf()).has("points"), { timeout: journeyMs }).toBe(false);
     expect(await site.leaks("Paging 0")).toBe(false);
     expect(await site.leaks(users.rae.login)).toBe(false);
@@ -665,9 +673,11 @@ describe("Read, acknowledge and escalate private case notices", () => {
 
     await site.open("/inbox");
     const received = named("link", "received: Open security cases", { exact: false });
-    await shown(received).toMatchObject({ visible: true, href: `/inbox?submission=${String(saved?.id)}` });
+    await shown(named("heading", "Today", { level: 2 })).toMatchObject({ visible: true });
     await shown(named("button", "Acknowledge:", { exact: false })).toMatchObject({ count: 0 });
-    await site.click(named("button", "Mark as read:", { exact: false }));
+    await site.click(named("radio", "Reviews"));
+    await site.click(noticeRow("received"));
+    await shown(received).toMatchObject({ visible: true, href: `/inbox?submission=${String(saved?.id)}` });
     await expect
       .poll(() => site.sql("SELECT count(*) AS unread FROM notifications WHERE recipient_github_id = ? AND kind = 'security_report_received' AND read_at IS NULL", String(users.rae.id)), { timeout: journeyMs })
       .toEqual([{ unread: 0 }]);
@@ -695,13 +705,12 @@ describe("The author appeals and Slopbot triages first", () => {
     await site.sql("INSERT INTO notifications(event_key,recipient_github_id,kind,subject,action_path,source_at,created_at) VALUES(?,?,'slopbot_appeal_review','Contribution appeal',?,?,?)", `slopbot-${key}`, String(users.root.id), path, at, at);
 
     await signIn(users.root.login, "/inbox");
-    const open = named("link", "Appeal to decide: Open appeal on GitHub");
-    await shown(open).toMatchObject({ visible: true, href: path });
+    const open = named("link", "Slopbot: Appeal to decide: Open appeal on GitHub");
     await shown(named("img", "Unread")).toMatchObject({ count: 1 });
     await shown(named("button", "Acknowledge:", { exact: false })).toMatchObject({ count: 0 });
-    await site.click(named("button", "Mark as read: Appeal to decide", { exact: false }));
+    await site.click(noticeRow("Appeal to decide"));
+    await shown(open).toMatchObject({ visible: true, href: path });
     await shown(named("img", "Unread")).toMatchObject({ count: 0 });
-    await shown(named("button", "Mark as read: Appeal to decide", { exact: false })).toMatchObject({ count: 0 });
 
     await site.sql("UPDATE slopbot_appeals SET resolved_at = ?, resolution = 'denied', resolved_by = 'moderator' WHERE appeal_key = ?", new Date().toISOString(), key);
     await site.open("/inbox");

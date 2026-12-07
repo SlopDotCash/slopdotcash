@@ -1,7 +1,8 @@
-// spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/operations/notifications.md, "The Inbox shows one delivery word and never the address, digest, provider reference or attempt count"; spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"
+// spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/operations/notifications.md, "The Inbox shows one delivery word and never the address, digest, provider reference or attempt count"; spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"; spec/frontend/presentation.md, "A run of rows from one sender with one subject inside a section reads as one bundle"
 import type { EmailDelivery, InboxNotice, NotificationKind } from "@repo/operations/client";
 
 export interface NoticePresentation {
+  readonly sender: string;
   readonly title: string;
   readonly action: string;
 }
@@ -10,57 +11,57 @@ type Notice = Pick<InboxNotice, "eventKey" | "subject" | "actionPath" | "pointsD
 
 const disputeKey = "slopbot-points-dispute:";
 
-function present(title: string, action: string): NoticePresentation {
-  return { title, action };
+function present(sender: string, title: string, action: string): NoticePresentation {
+  return { sender, title, action };
 }
 
-const restricted = (state: string) => (n: Notice) => present(`${n.subject} ${state}`, n.actionPath === "/admin" ? "Open admin" : "Open project");
+const project = (title: string, action = "Open project") => (n: Notice) => present(n.subject, title, action);
+
+const restricted = (state: string) => (n: Notice) => present(n.subject, state, n.actionPath === "/admin" ? "Open admin" : "Open project");
 
 function payoutException(n: Notice): NoticePresentation {
-  if (n.eventKey.startsWith("monthly-underfunded:")) return present(`${n.subject} awards underfunded`, "Open monthly awards");
-  if (n.eventKey.startsWith("monthly-cut:")) return present(`${n.subject} owner cut your monthly amount`, "Open month");
-  return present(`${n.subject} payout held`, "Open project");
+  if (n.eventKey.startsWith("monthly-underfunded:")) return present(n.subject, "Awards underfunded", "Open monthly awards");
+  if (n.eventKey.startsWith("monthly-cut:")) return present(n.subject, "Owner cut your monthly amount", "Open month");
+  return present(n.subject, "Payout held", "Open project");
 }
 
 const appeal = (dispute: string, contribution: string) => (n: Notice) =>
-  n.eventKey.startsWith(disputeKey) ? present(dispute, "Open Points review") : present(contribution, "Open appeal on GitHub");
+  n.eventKey.startsWith(disputeKey) ? present("Slopbot", dispute, "Open Points review") : present("Slopbot", contribution, "Open appeal on GitHub");
 
 function projectRevision(n: Notice): NoticePresentation {
-  if (n.eventKey.startsWith("recruiting-intro:")) return present(`Recruiting introduction from ${n.subject}`, "Manage recruiting settings");
-  if (n.eventKey.startsWith("security-queue:")) return present(`${n.subject} reports are waiting`, "Open Inbox");
-  if (n.eventKey.startsWith("backlog-rule:")) {
-    return present(n.eventKey.includes(":out:") ? `${n.subject} is out of rotation` : `${n.subject}: backlog notice`, "Open settings");
-  }
-  return present(`${n.subject} settings changed`, "Open project");
+  if (n.eventKey.startsWith("recruiting-intro:")) return present(n.subject, "Recruiting introduction", "Manage recruiting settings");
+  if (n.eventKey.startsWith("security-queue:")) return present(n.subject, "Reports are waiting", "Open Inbox");
+  if (n.eventKey.startsWith("backlog-rule:")) return present(n.subject, n.eventKey.includes(":out:") ? "Out of rotation" : "Backlog notice", "Open settings");
+  return present(n.subject, "Settings changed", "Open project");
 }
 
 const presentations: Readonly<Record<NotificationKind, (n: Notice) => NoticePresentation>> = {
-  application_approved: (n) => present(`${n.subject} added`, "Open project"),
-  application_rejected: (n) => present(`${n.subject} not added`, "Add a project"),
-  project_ready: (n) => present(`${n.subject} is open`, "Open project"),
-  project_scan_failed: (n) => present(`${n.subject} scan failed`, "Open project"),
-  project_installation_lost: (n) => present(`${n.subject}: reinstall Slopbot`, "Open project"),
+  application_approved: project("Added to Slop"),
+  application_rejected: project("Not added", "Add a project"),
+  project_ready: project("Open for contributions"),
+  project_scan_failed: project("Scan failed"),
+  project_installation_lost: project("Reinstall Slopbot"),
   project_revision: projectRevision,
-  award_reserved: (n) => present(n.eventKey.startsWith("award-unclaimed:") ? `${n.subject} award waiting for you` : `${n.subject} award reserved`, "Open payouts"),
-  payment_paid: (n) => present(`${n.subject} payment paid`, "Open payouts"),
-  payout_held: (n) => present(`${n.subject} payout held`, "Open payouts"),
-  wallet_changed: (n) => present(`${n.subject} wallet added`, "Review wallets"),
-  project_quarantined: restricted("quarantined"),
-  project_banned: restricted("banned"),
-  reinstatement_requested: (n) => present(`${n.subject} reinstatement in review`, "Open project"),
-  project_reinstated: (n) => present(`${n.subject} reinstated`, "Open project"),
-  reinstatement_denied: (n) => present(`${n.subject} reinstatement denied`, "Open project"),
-  reinstatement_review: (n) => present(`Review ${n.subject} reinstatement`, "Open admin"),
+  award_reserved: (n) => present(n.subject, n.eventKey.startsWith("award-unclaimed:") ? "Award waiting for you" : "Award reserved", "Open payouts"),
+  payment_paid: project("Payment paid", "Open payouts"),
+  payout_held: project("Payout held", "Open payouts"),
+  wallet_changed: (n) => present("Wallets", `${n.subject} wallet added`, "Review wallets"),
+  project_quarantined: restricted("Quarantined"),
+  project_banned: restricted("Banned"),
+  reinstatement_requested: project("Reinstatement in review"),
+  project_reinstated: project("Reinstated"),
+  reinstatement_denied: project("Reinstatement denied"),
+  reinstatement_review: project("Review reinstatement", "Open admin"),
   payout_exception: payoutException,
-  security_case: (n) => present(`Case ${n.subject.slice(-8)} updated`, "Open security cases"),
-  security_report_received: (n) => present(`Report ${n.subject.slice(-8)} received`, "Open security cases"),
+  security_case: (n) => present("Security", `Case ${n.subject.slice(-8)} updated`, "Open security cases"),
+  security_report_received: (n) => present("Security", `Report ${n.subject.slice(-8)} received`, "Open security cases"),
   slopbot_appeal_review: (n) =>
     n.eventKey.startsWith(disputeKey)
-      ? present(n.pointsDisputeReceipt ? "Points dispute filed" : "Points dispute to review", "Open Points review")
-      : present("Appeal to decide", "Open appeal on GitHub"),
+      ? present("Slopbot", n.pointsDisputeReceipt ? "Points dispute filed" : "Points dispute to review", "Open Points review")
+      : present("Slopbot", "Appeal to decide", "Open appeal on GitHub"),
   slopbot_appeal_resolved: appeal("Points dispute resolved", "Appeal resolved"),
-  slopbot_scam_review: (n) => present(`${n.subject} scam closure: review author`, "Open closed item on GitHub"),
-  trace_licensing_available: () => present("Trace licensing has ended; traces are now collected", "Open Collect traces"),
+  slopbot_scam_review: project("Scam closure: review author", "Open closed item on GitHub"),
+  trace_licensing_available: () => present("Collect traces", "Trace licensing ended; traces are now collected", "Open Collect traces"),
 };
 
 const deliveryLabels: Readonly<Record<EmailDelivery, string>> = {

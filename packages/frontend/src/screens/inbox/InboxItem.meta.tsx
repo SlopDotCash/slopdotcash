@@ -1,13 +1,13 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
 import type { ComponentMeta } from "vibestack/stories";
-import { notices } from "./fixtures.ts";
+import { notices, noticesReadAtMs } from "./fixtures.ts";
 import type { InboxItemProps } from "./InboxItem.tsx";
 
-const onMark = fn();
+const onOpen = fn();
 const onAcknowledge = fn();
 
 export const meta: ComponentMeta<InboxItemProps> = {
-  args: { notice: notices.caseNotice, onMark, onAcknowledge },
+  args: { notice: notices.caseNotice, readAtMs: noticesReadAtMs, onOpen, onAcknowledge },
   examples: {
     Read: { notice: notices.payment },
     Appeal: { notice: notices.appeal },
@@ -15,23 +15,29 @@ export const meta: ComponentMeta<InboxItemProps> = {
   },
   decorator: (story) => <ol>{story()}</ol>,
   play: {
-    // spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"
+    // spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/frontend/presentation.md, "Opening an unread row marks only that notice read and never acknowledges it"
     Default: async () => {
       onAcknowledge.mockClear();
-      onMark.mockClear();
+      onOpen.mockClear();
       await userEvent.click(screen.getByRole("button", { name: /^Acknowledge:/u }));
       await expect(onAcknowledge).toHaveBeenCalledWith(notices.caseNotice);
-      await userEvent.click(screen.getByRole("button", { name: /^Mark as read:/u }));
-      await expect(onMark).toHaveBeenCalledWith([notices.caseNotice.eventKey]);
+      await userEvent.click(screen.getByRole("button", { expanded: false }));
+      await expect(onOpen).toHaveBeenCalledWith([notices.caseNotice.eventKey]);
+      await expect(onAcknowledge).toHaveBeenCalledTimes(1);
+      await expect(screen.getByRole("link", { name: /Open security cases$/u })).toBeTruthy();
     },
-    // spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"
+    // spec/frontend/presentation.md, "Opening an unread row marks only that notice read and never acknowledges it"
     Read: async () => {
+      onOpen.mockClear();
       await expect(screen.queryByRole("img", { name: "Unread" })).toBeNull();
-      await expect(screen.queryByRole("button", { name: /^Mark as read:/u })).toBeNull();
+      await userEvent.click(screen.getByRole("button", { expanded: false }));
+      await expect(onOpen).not.toHaveBeenCalled();
+      await expect(screen.getByText("Email: failed")).toBeTruthy();
     },
     // spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"
     Appeal: async () => {
       await expect(screen.queryByRole("button", { name: /^Acknowledge:/u })).toBeNull();
+      await userEvent.click(screen.getByRole("button", { expanded: false }));
       await expect(screen.getByRole("link", { name: /Open appeal on GitHub$/u })).toBeTruthy();
     },
   },

@@ -716,15 +716,17 @@ describe("Recruiting opt-in, directory filtering, and Inbox presentation", () =>
                 createdAt: "2026-12-06T12:00:00.000Z",
                 readAt: null,
               }}
-              onMark={() => undefined}
+              readAtMs={Date.parse("2026-12-06T12:30:00.000Z")}
+              onOpen={() => undefined}
               onAcknowledge={() => undefined}
             />
           </ol>,
         ),
       ),
     );
-    expect(noticeHost.textContent).toContain("Recruiting introduction from @acme-hiring · Acme");
-    expect(noticeHost.textContent).not.toContain("settings changed");
+    expect(noticeHost.querySelector("button")?.textContent).toMatch(/^@acme-hiring · Acme.*Recruiting introduction/u);
+    expect(noticeHost.textContent).not.toMatch(/settings changed/iu);
+    await act(() => Promise.resolve(noticeHost.querySelector("button")?.click()));
     expect(noticeHost.querySelector('a[href="/account#recruiting"]')?.getAttribute("aria-label")).toContain("Manage recruiting settings");
   });
 });

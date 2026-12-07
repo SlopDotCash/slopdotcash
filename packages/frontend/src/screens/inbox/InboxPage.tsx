@@ -1,4 +1,4 @@
-// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/operations/notifications.md, "Story: Read, acknowledge and escalate private case notices"; spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/frontend/composition.md, "Account changes erase drafts and preserve every child invariant"
+// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/operations/notifications.md, "Story: Read, acknowledge and escalate private case notices"; spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/frontend/composition.md, "Account changes erase drafts and preserve every child invariant"; spec/frontend/presentation.md, "Opening an unread row marks only that notice read and never acknowledges it"; spec/ui/pagination.md, "The page stays within the pages that exist"
 import { Alert, Button, DataState, PageHeader, Skeleton } from "@repo/ui";
 import { ChevronLeft, ChevronRight, Inbox as InboxIcon, Settings } from "lucide-react";
 import { Suspense, lazy } from "react";
@@ -14,7 +14,7 @@ import type { PaymentSlot } from "../security/cases/CaseDetail.tsx";
 import { useMounted } from "../security/program/hooks.ts";
 import { InboxEmailLink } from "./EmailLinkAction.tsx";
 import { Notices } from "./InboxItem.tsx";
-import { type InboxRuntime, acknowledgeNotice, inboxRuntime, loadInbox, markNotices, newerNotices, olderNotices, watchInbox } from "./runtime.vibe";
+import { type InboxRuntime, acknowledgeNotice, inboxRuntime, loadInbox, markNotices, newerNotices, olderNotices, openNotices, watchInbox } from "./runtime.vibe";
 
 const SecurityInbox = lazy(() => import("../security/cases/SecurityInbox.tsx").then((module) => ({ default: module.SecurityInbox })));
 const PointsReview = lazy(() => import("./PointsDisputes.tsx").then((module) => ({ default: module.PointsReview })));
@@ -22,7 +22,7 @@ const PointsReview = lazy(() => import("./PointsDisputes.tsx").then((module) => 
 type BodyProps = { runtime: PageRuntime; section: InboxRuntime; view: InboxView | undefined; payment?: PaymentSlot };
 
 function NoticesLoading() {
-  return <DataState status="Loading" skeleton={<Skeleton shape="list" count={4} />} />;
+  return <DataState status="Loading" skeleton={<Skeleton shape="list" count={6} />} />;
 }
 
 function NoticePages({ view, send }: { view: InboxView; send: (work: Parameters<InboxRuntime["runFork"]>[0]) => void }) {
@@ -37,14 +37,21 @@ function NoticePages({ view, send }: { view: InboxView; send: (work: Parameters<
   if (status !== "ready" || page === undefined) return null;
   return (
     <>
-      <Notices page={page} busy={busy} onMark={(keys) => send(markNotices(keys))} onAcknowledge={(notice) => send(acknowledgeNotice(notice))} />
+      <Notices
+        page={page}
+        readAtMs={view.readAtMs}
+        busy={busy}
+        onOpen={(keys) => send(openNotices(keys))}
+        onMark={(keys) => send(markNotices(keys))}
+        onAcknowledge={(notice) => send(acknowledgeNotice(notice))}
+      />
       {view.hasNewer || page.nextCursor !== null ? (
-        <nav aria-label="Notification pages" className="flex gap-2">
-          <Button variant="outline" disabled={busy || !view.hasNewer} aria-label="Newer notifications" title="Newer notifications" onClick={() => send(newerNotices())}>
-            <ChevronLeft aria-hidden className="size-4" /> Newer
+        <nav aria-label="Notification pages" className="flex justify-end gap-2">
+          <Button variant="ghost" size="sm" disabled={busy || !view.hasNewer} aria-label="Newer notifications" title="Newer notifications" onClick={() => send(newerNotices())}>
+            <ChevronLeft aria-hidden /> Newer
           </Button>
-          <Button variant="outline" disabled={busy || page.nextCursor === null} aria-label="Older notifications" title="Older notifications" onClick={() => send(olderNotices())}>
-            Older <ChevronRight aria-hidden className="size-4" />
+          <Button variant="ghost" size="sm" disabled={busy || page.nextCursor === null} aria-label="Older notifications" title="Older notifications" onClick={() => send(olderNotices())}>
+            Older <ChevronRight aria-hidden />
           </Button>
         </nav>
       ) : null}
@@ -73,7 +80,7 @@ function InboxBody({ runtime, section, view, payment }: BodyProps) {
       ) : null}
       <div className="flex flex-col gap-4">
         <NoticePages view={view} send={send} />
-        {view.done ? <p role="status">{view.done}</p> : null}
+        {view.done ? <p role="status" className="text-sm text-muted-foreground">{view.done}</p> : null}
         {view.actionError ? <Alert variant="destructive">{view.actionError}</Alert> : null}
       </div>
       {session === undefined ? null : github ? (
@@ -81,7 +88,7 @@ function InboxBody({ runtime, section, view, payment }: BodyProps) {
           <SecurityInbox runtime={runtime} embedded payment={payment} />
         </Suspense>
       ) : (
-        <p>You signed in with a wallet. Private reports and Points reviews need a GitHub sign-in.</p>
+        <p className="text-sm text-muted-foreground">You signed in with a wallet. Private reports and Points reviews need a GitHub sign-in.</p>
       )}
     </div>
   );
@@ -91,12 +98,7 @@ function HeaderActions({ view }: { view: InboxView | undefined }) {
   if (view?.status !== "ready" || view.page === undefined) return null;
   return (
     <>
-      {view.page.unread > 0 ? (
-        <span className="rounded-full bg-info/10 px-2.5 py-0.5 text-sm font-medium text-info">
-          {view.page.unread}
-          <span className="sr-only"> unread</span>
-        </span>
-      ) : null}
+      {view.page.unread > 0 ? <span className="text-sm font-medium whitespace-nowrap text-info tabular-nums">{view.page.unread} unread</span> : null}
       <Button asChild variant="outline" size="icon">
         <a href="/account#notifications" aria-label="Email preferences" title="Email preferences">
           <Settings aria-hidden className="size-5" />
