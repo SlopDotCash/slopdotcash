@@ -21,7 +21,7 @@ const USAGE_ADAPTERS = Object.freeze({
 });
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder("utf-8", { fatal: true });
+const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 function branchCode(value) {
   const runs = value.match(/`+/gu) ?? [];
