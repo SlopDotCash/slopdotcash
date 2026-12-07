@@ -1,0 +1,114 @@
+# Prize pots
+
+A prize pot is a sum a sponsor locks in a prize vault (see the
+[prize vault contract](../contracts/evmPrize.md)) for work merged on listed
+Slop projects inside a dated window. Slop keeps one record per pot in
+`prize_pots`, written by the sponsor's creation request and completed when the
+vault is registered. A pot is awarded either by a split of merged work or by
+the sponsor's own picks, with the [split signer](./prizeSigner.md) attesting
+each list. Slop never describes a pot as audited, guaranteed or a bounty.
+
+Operator decision, 7 December 2026 (Drew): pots open on a network only once a
+reviewed prize factory is published for it.
+
+## Story: Create a prize pot
+
+> As a sponsor, I want to describe a pot in one request and have Slop refuse
+> it before any money moves, so that the vault I create matches what the page
+> will promise.
+
+### A draft outside any bound is refused with one fixed code
+
+A draft has a title of 4 to 80 characters and a description of 20 to 2,000
+characters, both plain text; 1 to 20 distinct repositories written as
+`owner/name`; a network of `base-mainnet` or `robinhood-mainnet`; a rule of
+`split` or `picks`; a stated amount of 100 to 10,000,000 tokens as a decimal
+string of minor units; a window that starts no earlier than one day before the
+request, ends after it starts and lasts at most 366 days; payout days of 14
+to 90 (the contract's `MIN_PAYOUT_PERIOD` is 14 days); and at most 10 excluded
+logins. The first failing check, in the order title, description,
+repositories, network, rule, amount, window, payout_days, excluded, names the
+refusal.
+
+```quint
+pure val minAmount = 100000000
+pure val maxAmount = 10000000000000
+pure val minPayoutDays = 14
+pure val maxPayoutDays = 90
+pure def amountOk(amount: int): bool = amount >= minAmount and amount <= maxAmount
+pure def payoutDaysOk(days: int): bool = days >= minPayoutDays and days <= maxPayoutDays
+pure def windowOk(now: int, start: int, end: int): bool =
+  start >= now - 86400 and end > start and end <= start + 366 * 86400
+```
+
+### A pot's repositories are all listed projects when it is created
+
+Each repository must belong to an active listed Slop project at creation, and
+the record stores the project, full name and GitHub id of each. The sponsor's
+account, up to 10 further logins the sponsor lists, and the team accounts
+`drew-dot-com` and `lalalune` are excluded from every split and every pick.
+
+### A pot's identifier is derived from its record
+
+The vault's `prizeId` is the keccak256 of the packed strings `slop-prize-v1`
+and the record id, and the rule is encoded 0 for `split` and 1 for `picks`,
+the order of the contract's award rule.
+
+## Story: Register the vault of a prize pot
+
+> As a sponsor, I want the record to follow my creation transaction to its
+> vault, so that the pot's page opens only for a vault Slop has verified.
+
+### A record moves from draft to sent to registered, and only while prizes are open
+
+A record is `draft` until the sponsor sends the creation transaction, `sent`
+once its hash is stored, and `registered` once the vault, its owner and the
+pinned deployment have been read at a finalized block through the reviewed
+factory. The vault address is unique across records. No write route answers
+while no reviewed prize factory exists for the network: it answers 409
+`prizes_not_open`.
+
+```quint
+type PotStatus = Draft | Sent | Registered
+pure def nextStatus(status: PotStatus): PotStatus =
+  match status {
+    | Draft => Sent
+    | Sent => Registered
+    | Registered => Registered
+  }
+pure def prizesOpen(reviewedFactories: int): bool = reviewedFactories > 0
+```
+
+## Story: List funded prize pots
+
+> As a contributor, I want the pots page to show only pots that hold their
+> money, so that I never chase a prize that is not there.
+
+### A pot is funded when it holds its stated amount
+
+A pot is funded when the vault's `totalDeposited` is at least its stated
+amount. `/prizes` lists funded pots only; an unfunded pot opens by its direct
+link and reads "Not funded yet". Wording for the lock is "Locked until <date>:
+nobody, Slop included, can take this money out before then except as awards."
+
+```quint
+pure def funded(totalDeposited: int, statedAmount: int): bool = totalDeposited >= statedAmount
+```
+
+## Story: Sponsor picks name their source
+
+> As a sponsor of a picks pot, I want each pick to be bound to the vault, the
+> batch and the person, so that a signed pick cannot be replayed elsewhere.
+
+### A pick's source digest binds the vault, the batch and the winner
+
+A pick's source digest is the keccak256 of the packed string
+`slop-prize-pick-v1`, the vault address, the batch as a 32-bit integer and the
+winner's GitHub id as a 64-bit integer. A batch is `picksBatches() + 1`, holds
+at most 50 picks, and each pick carries a reason of 20 to 500 characters.
+
+```quint
+pure def pickBatchOk(count: int, reasonLengths: List[int]): bool =
+  count >= 1 and count <= 50 and reasonLengths.length() == count and
+  reasonLengths.foldl(true, (all, n) => all and n >= 20 and n <= 500)
+```
