@@ -291,6 +291,77 @@ lemma lawContributorShareSaturates_ensures(total: seq<int>, committed: seq<int>)
   }
 }
 
+lemma EqualThrough(a: seq<int>, b: seq<int>, c: seq<int>)
+  requires settlement__money_equalAmounts(a, b) && settlement__money_equalAmounts(b, c)
+  ensures settlement__money_equalAmounts(a, c)
+{
+  settlement__money_lawEqualSubstitution_ensures(a, b, c);
+}
+
+lemma ZeroLeftIdentity(a: seq<int>)
+  requires settlement__money_validAmount(a)
+  ensures settlement__money_equalAmounts(settlement__money_addAmounts(settlement__money_zero, a), a)
+{
+  settlement__money_lawAddCommutative_ensures(settlement__money_zero, a);
+  settlement__money_lawZeroIdentity_ensures(a);
+}
+
+lemma lawExcessBurnedChargesShare_ensures(total: seq<int>, committed: seq<int>)
+  ensures (lawExcessBurnedChargesShare(total, committed) == true)
+{
+  if settlement__money_validAmount(total) && settlement__money_validAmount(committed) {
+    var q := quarter(total);
+    var z := settlement__money_zero;
+    QuarterProperties(total);
+    ZeroValidAndHalf();
+    settlement__money_lawEqualReflexive_ensures(z);
+    settlement__money_lawNumericOrderTotal_ensures(committed, q);
+    var share := unburnedQuarter(total, committed);
+    var excess := excessOver(total, committed);
+    var left := settlement__money_addAmounts(share, committed);
+    var right := settlement__money_addAmounts(q, excess);
+    if settlement__money_compareAmounts(committed, q) > 0 {
+      assert share == z && excess == settlement__money_subtractAmounts(committed, q);
+      settlement__money_lawSubtractionValid_ensures(committed, q);
+      ZeroLeftIdentity(committed);
+      settlement__money_lawAddCommutative_ensures(q, excess);
+      settlement__money_lawSubtractionReconstructs_ensures(committed, q);
+      settlement__money_lawEqualSymmetric_ensures(right, committed);
+      EqualThrough(left, committed, right);
+    } else if settlement__money_compareAmounts(committed, q) == 0 {
+      assert share == z && excess == z;
+      ZeroLeftIdentity(committed);
+      settlement__money_lawZeroIdentity_ensures(q);
+      settlement__money_lawEqualSymmetric_ensures(right, q);
+      EqualThrough(left, committed, q);
+      EqualThrough(left, q, right);
+    } else {
+      assert share == settlement__money_subtractAmounts(q, committed) && excess == z;
+      settlement__money_lawSubtractionReconstructs_ensures(q, committed);
+      settlement__money_lawZeroIdentity_ensures(q);
+      settlement__money_lawEqualSymmetric_ensures(right, q);
+      EqualThrough(left, q, right);
+    }
+  }
+}
+
+lemma QuarterGrows(c: seq<int>, a: seq<int>, b: seq<int>)
+  requires settlement__money_validAmount(c) && settlement__money_validAmount(a) && settlement__money_validAmount(b)
+  requires settlement__money_compareAmounts(a, b) <= 0
+  requires settlement__money_compareAmounts(c, quarter(a)) <= 0
+  ensures settlement__money_compareAmounts(c, quarter(b)) <= 0
+{
+  var ha := settlement__half_half(a).quotient;
+  var hb := settlement__half_half(b).quotient;
+  settlement__half_lawHalfValid_ensures(a);
+  settlement__half_lawHalfValid_ensures(b);
+  settlement__half_lawHalfOrder_ensures(a, b);
+  settlement__half_lawHalfOrder_ensures(ha, hb);
+  QuarterProperties(a);
+  QuarterProperties(b);
+  settlement__money_lawNumericOrderTransitive_ensures(c, quarter(a), quarter(b));
+}
+
 lemma ShareBounded(p: Pool)
   requires settlement__money_validAmount(p.purchased) && settlement__money_validAmount(p.localSlopCommitted)
   requires settlement__money_validAmount(p.burnCommitted)
@@ -715,6 +786,9 @@ lemma settlePurchase_ensures(p: Pool, swap: SwapReceipt, by_: fees__runtime_Send
       settlement__money_lawAdditionValid_ensures(after.purchased, p.localSlopCommitted);
       settlement__money_lawAddOrder_ensures(p.purchased, after.purchased, p.localSlopCommitted);
       QuarterProperties(acquired(after));
+      if !p.burnsEnded {
+        QuarterGrows(p.burnCommitted, acquired(p), acquired(after));
+      }
       ShareBounded(after);
       settlement__money_lawEqualReflexive_ensures(p.burned);
       settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
@@ -772,6 +846,9 @@ lemma receiveSlopFee_ensures(p: Pool, fee: SlopFee, by_: fees__runtime_Sender)
     settlement__money_lawAddCommutative_ensures(p.purchased, after.localSlopCommitted);
     settlement__money_lawAddOrder_ensures(p.localSlopCommitted, after.localSlopCommitted, p.purchased);
     QuarterProperties(acquired(after));
+    if !p.burnsEnded {
+      QuarterGrows(p.burnCommitted, acquired(p), acquired(after));
+    }
     ShareBounded(after);
     settlement__money_lawEqualReflexive_ensures(p.purchased);
     settlement__money_lawEqualReflexive_ensures(p.burned);

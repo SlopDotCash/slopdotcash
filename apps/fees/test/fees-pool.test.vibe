@@ -14,7 +14,7 @@ import { type QuotesFake, asFetch, kyberNative, parsedJson, quotesFake } from "@
 import { fromAmount } from "@repo/settlement/kernels/amounts"
 import { nextReplacement } from "@repo/settlement/kernels/feeReplacement"
 import type { Event, Pool } from "../gen/fees__buybackPool.ts"
-import { contributorShare, creditOf, treasuryHeld, usdg as usdgAsset } from "../gen/fees__buybackPool.effect.vibe"
+import { contributorShare, creditOf, excessBurned, treasuryHeld, usdg as usdgAsset } from "../gen/fees__buybackPool.effect.vibe"
 import type { Sender, WorkerConfig } from "../gen/fees__runtime.ts"
 import type { BookedDirectFee } from "../src/buyback/income.vibe"
 import type { PoolInstance } from "../src/buybackPool/codec.vibe"
@@ -768,7 +768,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     })
   })
 
-  it.effect(`A pool replayed from a journal whose burns, made under the deployed rule that burns half of acquired SLOP, exceed the quarter loads with those exact burns, a contributor share of zero and the treasury-held three quarters unchanged (spec/fees/buybackPool.md, "Burns committed beyond the quarter reduce the contributor share to zero"; spec/fees/buybackPool.md, "One run cap, one rolling cap and one contributor share bound the whole pool")`, () => effect {
+  it.effect(`A pool replayed from a journal whose burns, made under the deployed rule that burns half of acquired SLOP, exceed the quarter loads with those exact burns, an excess of 25 SLOP beyond the quarter, a contributor share of zero and a treasury share of three quarters of acquired SLOP that exceeds the 50 SLOP left in the fee wallet (spec/fees/buybackPool.md, "Burns committed beyond the quarter reduce the contributor share to zero"; spec/fees/buybackPool.md, "One run cap, one rolling cap and one contributor share bound the whole pool")`, () => effect {
     const { robinhood } = try Fixture
     const world = try opened(excessBurnGeneration)
     const wallet = walletOf(excessBurnGeneration)
@@ -788,13 +788,15 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const loaded = try Effect.provide(poolOf(world.instance), services(world))
 
     try same({
-      landed: [recorded(landed), whole(landed.state.burned), whole(landed.state.burnCommitted), whole(contributorShare(landed.state)), whole(treasuryHeld(landed.state)), landed.state.burn.phase, landed.state.burnsEnded],
-      loaded: [whole(loaded.state.burnCommitted), whole(contributorShare(loaded.state)), whole(treasuryHeld(loaded.state))],
+      landed: [recorded(landed), whole(landed.state.burned), whole(landed.state.burnCommitted), whole(excessBurned(landed.state)), whole(contributorShare(landed.state)), whole(treasuryHeld(landed.state)), landed.state.burn.phase, landed.state.burnsEnded],
+      loaded: [whole(loaded.state.burnCommitted), whole(excessBurned(loaded.state)), whole(contributorShare(loaded.state)), whole(treasuryHeld(loaded.state))],
       dead: ((try slopOf(robinhood, burnAddress as Address)) - deadBefore).toString(),
+      wallet: (try slopOf(robinhood, wallet)).toString(),
     }, {
-      landed: [["beginRun", "settleBurn"], halfOfFee.toString(), halfOfFee.toString(), "0", (75n * 10n ** 18n).toString(), "Finalized", true],
-      loaded: [halfOfFee.toString(), "0", (75n * 10n ** 18n).toString()],
+      landed: [["beginRun", "settleBurn"], halfOfFee.toString(), halfOfFee.toString(), (25n * 10n ** 18n).toString(), "0", (75n * 10n ** 18n).toString(), "Finalized", true],
+      loaded: [halfOfFee.toString(), (25n * 10n ** 18n).toString(), "0", (75n * 10n ** 18n).toString()],
       dead: halfOfFee.toString(),
+      wallet: halfOfFee.toString(),
     })
   })
 })

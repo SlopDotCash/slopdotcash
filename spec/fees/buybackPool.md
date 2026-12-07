@@ -376,11 +376,32 @@ the Robinhood Chain fee journal, and the pool replays every journaled burn
 with its exact quantity, so a replayed pool can hold committed burns beyond
 the quarter. Burns committed beyond the quarter reduce the contributor share
 to zero: it saturates at zero and is never negative, and it is never more
-than the quarter. How such excess burns are attributed (against the
-treasury-held three quarters, or against later contributor shares) is an
-open owner decision (PRD section 9); the pool decides nothing about it. The
-pool itself never commits a burn beyond the quarter: a burn it commits
-brings its committed burns at most to the quarter of what it has acquired.
+than the quarter. The excess (`excessBurned`) is the burns committed less the
+quarter of acquired SLOP when that difference is positive, and zero
+otherwise; while it is above zero the contributor share is zero, and the
+contributor share plus the burns committed always equals the quarter plus
+the excess.
+
+How such excess burns are finally attributed (against the treasury-held
+three quarters, or against later contributor shares) is an open owner
+decision (PRD section 9). Until the owner decides, the pool provisionally
+charges them against later contributor shares and leaves `treasuryHeld`
+unchanged: a later acquisition raises the contributor share only by the
+part of its quarter that the excess has not already taken. For example, 100
+SLOP acquired and 50 burned under the half rule leave a contributor share of
+0, an excess of 25 and a treasury share of 75; acquiring 200 more raises the
+contributor share to 25, not 75. `treasuryHeld` and `contributorShare` are
+shares of acquired SLOP, not fee-wallet balances: after excess burns, their
+sum with the burned SLOP can exceed the SLOP acquired, and the fee wallet
+can hold less than the treasury share alone (50 SLOP against a treasury
+share of 75 in the example).
+
+The pool itself never commits a burn beyond the quarter: a burn it commits
+brings its committed burns at most to the quarter of what it has acquired,
+and while burns have not ended its committed burns stay at most that
+quarter. An excess therefore exists only in a journal replayed into the
+released pool, which starts with burns ended; the model's own transitions
+never reach it.
 
 ```quint
 pure def lawContributorShareSaturates(total: M::Amount, committed: M::Amount): bool =
@@ -388,6 +409,15 @@ pure def lawContributorShareSaturates(total: M::Amount, committed: M::Amount): b
     (M::validAmount(unburnedQuarter(total, committed)) and M::compareAmounts(unburnedQuarter(total, committed), quarter(total)) <= 0
       and (if (M::compareAmounts(committed, quarter(total)) >= 0) unburnedQuarter(total, committed) == M::zero
         else M::equalAmounts(M::addAmounts(unburnedQuarter(total, committed), committed), quarter(total))))
+pure def excessOver(total: M::Amount, committed: M::Amount): M::Amount =
+  if (M::compareAmounts(committed, quarter(total)) > 0) M::subtractAmounts(committed, quarter(total)) else M::zero
+pure def excessBurned(p: Pool): M::Amount = excessOver(acquired(p), p.burnCommitted)
+pure def lawExcessBurnedChargesShare(total: M::Amount, committed: M::Amount): bool =
+  (M::validAmount(total) and M::validAmount(committed)) implies
+    (M::validAmount(excessOver(total, committed))
+      and (M::positiveAmount(excessOver(total, committed)) implies unburnedQuarter(total, committed) == M::zero)
+      and M::equalAmounts(M::addAmounts(unburnedQuarter(total, committed), committed),
+        M::addAmounts(quarter(total), excessOver(total, committed))))
 pure val totalValues = Set(List(8), List(0, 4), List(999, 999))
 pure val committedValues = Set(List(0), List(1), List(2), List(4), List(0, 2), List(0, 1))
 pure def stepBurnsWithinQuarter(before: Pool, via: str, after: Pool): bool =
@@ -402,9 +432,12 @@ The value caps count the USDG value of every purchase, whatever asset it
 spends, so all assets share them. The pool never commits a burn beyond a
 quarter (25%) of all acquired SLOP, and the contributor share (the quarter
 less every burn committed) is never negative and never more than the
-quarter, even when a replayed journal holds burns beyond the quarter. The
-quarter plus the 75% treasury-held SLOP remainder (`treasuryHeld`) always
-reconstruct total acquired SLOP.
+quarter, even when a replayed journal holds burns beyond the quarter. While
+burns have not ended, the burns committed never exceed the quarter of all
+acquired SLOP, so an excess appears only after the release that ends burns.
+The quarter plus the 75% treasury-held SLOP remainder (`treasuryHeld`) always
+reconstruct total acquired SLOP; both are shares of acquired SLOP, not
+balances.
 
 ```quint
 pure def alwaysPoolBounded(p: Pool): bool = p.credits.every(c => c.credit >= 0) and p.runSpent >= 0 and p.runSpent <= runCap
@@ -419,6 +452,7 @@ pure def alwaysBurnBounded(p: Pool): bool = M::validAmount(p.burned) and M::vali
   and M::validAmount(contributorShare(p)) and M::compareAmounts(contributorShare(p), quarter(acquired(p))) <= 0
   and M::validAmount(treasuryHeld(p))
   and M::equalAmounts(M::addAmounts(quarter(acquired(p)), treasuryHeld(p)), acquired(p))
+  and (not(p.burnsEnded) implies M::compareAmounts(p.burnCommitted, quarter(acquired(p))) <= 0)
   and (if (B::openSend(p.burn)) M::equalAmounts(p.burnCommitted, M::addAmounts(p.burned, p.burnQuantity))
     else p.burnCommitted == p.burned and p.burnQuantity == M::zero)
 pure def alwaysDecisionsSignNothing(p: Pool): bool = p.decisions.every(d => d.at <= p.clock and (d.state == Quoted implies not(d.live)))
