@@ -38,7 +38,7 @@ effect function ask(functionName: "awardRoot" | "splitDigest" | "picksDigest" | 
 }
 
 layer(Layer.provideMerge(Started, Layer.empty), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect("The award root equals the contract's awardRoot for one, two, three and fifty entries", () => effect {
+  it.effect(`The award root equals the contract's awardRoot for one, two, three and fifty entries (spec/settlement/prizeSigner.md, "Story: Sign a ready prize award list once"; spec/contracts/evmPrize.md, "Anyone proposes the split signer's attested split once the window has ended, at least 72 hours before the backstop, and only a split that will commit")`, () => effect {
     for (const count of [1, 2, 3, 50]) {
       const list = prizeEntries(count)
       const onChain = try ask("awardRoot", [list])
@@ -46,7 +46,7 @@ layer(Layer.provideMerge(Started, Layer.empty), { excludeTestServices: true, tim
     }
   })
 
-  it.effect("The split and picks digests equal the contract's splitDigest and picksDigest", () => effect {
+  it.effect(`The split and picks digests equal the contract's splitDigest and picksDigest (spec/settlement/prizeSigner.md, "Story: Sign a ready prize award list once"; spec/contracts/evmPrize.md, "Anyone proposes the split signer's attested split once the window has ended, at least 72 hours before the backstop, and only a split that will commit"; spec/contracts/evmPrize.md, "The sponsor commits attested picks only between the window end and the payout deadline")`, () => effect {
     const { prizes, vault } = try Bench
     const root = word(0xabcn)
     const split = try ask("splitDigest", [root, 12_345n, 7, 2])
@@ -55,14 +55,14 @@ layer(Layer.provideMerge(Started, Layer.empty), { excludeTestServices: true, tim
     assert.strictEqual(picksDigestOf(prizes.chainId, vault, { root, total: 999n, count: 3, batch: 4 }), picks)
   })
 
-  it.effect("The binding digest equals the contract's bindingDigest", () => effect {
+  it.effect(`The binding digest equals the contract's bindingDigest (spec/contracts/evmPrize.md, "The identity authority binds a wallet that co-signed the exact binding, a replacement waits three days, and the sponsor cannot cancel an active binding before the payout deadline")`, () => effect {
     const { prizes, vault } = try Bench
     const binding = { actorId: 42n, destination: "0x00000000000000000000000000000000000000aa" as EvmAddress, expectedVersion: 1n, claimDigest: word(0x77n), expiresAt: 9_999_999_999n }
     const onChain = try ask("bindingDigest", [binding.actorId, binding.destination, binding.expectedVersion, binding.claimDigest, binding.expiresAt])
     assert.strictEqual(bindingDigestOf(prizes.chainId, vault, binding), onChain)
   })
 
-  it.effect("Chunks are sorted, at most 50 each, and refuse 501 entries or a repeated source", () => effect {
+  it.effect(`Chunks are sorted, at most 50 each, and refuse 501 entries or a repeated source (spec/contracts/evmPrize.md, "Anyone proposes the split signer's attested split once the window has ended, at least 72 hours before the backstop, and only a split that will commit"; spec/contracts/evmPrize.md, "An award list commits each source once, from free funds, with the 2% fee taken from its gross")`, () => effect {
     const chunks = chunksOf(prizeEntries(120).reverse())
     assert.deepStrictEqual(chunks.map((chunk) => chunk.length), [50, 50, 20])
     const flat = chunks.flat().map((entry) => entry.sourceDigest)
@@ -74,7 +74,7 @@ layer(Layer.provideMerge(Started, Layer.empty), { excludeTestServices: true, tim
     assert.isTrue(refuses(() => rootOf([])))
   })
 
-  it.effect("An uppercase-hex source sorts with the lowercase ones and a malformed source is refused", () => effect {
+  it.effect(`An uppercase-hex source sorts with the lowercase ones and a malformed source is refused (spec/contracts/evmPrize.md, "Anyone proposes the split signer's attested split once the window has ended, at least 72 hours before the backstop, and only a split that will commit")`, () => effect {
     const low = { actorId: 1n, gross: 5n, sourceDigest: word(0xabn) }
     const upper = { actorId: 2n, gross: 5n, sourceDigest: word(0xacn).replace(/[a-f]/g, (letter) => letter.toUpperCase()) as typeof low.sourceDigest }
     const high = { actorId: 3n, gross: 5n, sourceDigest: word(0xadn) }
@@ -84,7 +84,7 @@ layer(Layer.provideMerge(Started, Layer.empty), { excludeTestServices: true, tim
     assert.isTrue(refuses(() => rootOf([{ ...low, sourceDigest: `0x${"g".repeat(64)}` as typeof low.sourceDigest }])))
   })
 
-  it.effect("A hand-built split with unordered, empty, oversized or too many chunks is refused", () => effect {
+  it.effect(`A hand-built split with unordered, empty, oversized or too many chunks is refused (spec/contracts/evmPrize.md, "Anyone proposes the split signer's attested split once the window has ended, at least 72 hours before the backstop, and only a split that will commit")`, () => effect {
     const list = prizeEntries(120)
     const good = chunksOf(list)
     assert.strictEqual(splitRootOf(good).length, 66)

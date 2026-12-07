@@ -227,7 +227,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     try Effect.try(() => assert.deepStrictEqual({ failures: run.failures, sent: after !== nonce, version: binding.version }, { failures: [], sent: false, version: 0n }))
   })
 
-  it.effect('The prize attester binds a wallet under the live identity authority and an unrelated wallet pays it (spec/contracts/evmPrize.md, "The identity authority binds a wallet that co-signed the exact binding, a replacement waits three days, and the sponsor cannot cancel an active binding before the payout deadline"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor\'s payable binding"; spec/settlement/signer.md, "Only the identity authority in force signs; a rotated-out authority cannot sign or cancel")', () => effect {
+  it.effect(`The prize attester binds a wallet under the live identity authority and an unrelated wallet pays it (spec/contracts/evmPrize.md, "The identity authority binds a wallet that co-signed the exact binding, a replacement waits three days, and the sponsor cannot cancel an active binding before the payout deadline"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding"; spec/settlement/signer.md, "Only the identity authority in force signs; a rotated-out authority cannot sign or cancel")`, () => effect {
     const { prizes, prizePin, vault, source, gross } = try Bench
     const run = try prizeRun([prizePin])
     const binding = try onChainBinding()

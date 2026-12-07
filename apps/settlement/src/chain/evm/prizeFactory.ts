@@ -1,4 +1,4 @@
-// spec/contracts/evmPrize.md, "Story: Create a prize vault"
+// spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"
 import { type ReviewedPrizeFactory, REVIEWED_PRIZE_FACTORIES, reviewedPrizeFactory } from "@repo/platform/chain/reviewed";
 import { encodeFunctionData, parseAbi } from "viem";
 import type { Bytes32, EvmAddress, Hex } from "./abi.ts";

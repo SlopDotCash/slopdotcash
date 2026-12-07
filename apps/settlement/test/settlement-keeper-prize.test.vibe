@@ -99,6 +99,17 @@ effect function finalize() {
   prizes.chain.setFinalized(try promise(() => prizes.head()))
 }
 
+effect function settle(pot: Pot, journal: string, operations: ReadonlyArray<string>) {
+  const { prizes } = try Bench
+  let run = try keeperRun(pot, { journal })
+  for (let round = 0; round < 5 && operations.some((operation) => stateOf(run, operation)?.state === "submitted"); round++) {
+    try promise(() => prizes.chain.mine())
+    try finalize()
+    run = try keeperRun(pot, { journal })
+  }
+  return run
+}
+
 effect function warp(seconds: bigint) {
   const { prizes } = try Bench
   try promise(() => prizes.chain.rpc("evm_increaseTime", [Number(seconds)]))
@@ -222,7 +233,7 @@ effect function proposedBy(pot: Pot, journal: string, first: bigint) {
 }
 
 layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect('The keeper proposes a signed split, waits out the review, commits every chunk and pays bound winners (spec/settlement/keeperScan.md, "Story: Carry a prize vault from its signed split to payment"; spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor\'s payable binding")', () => effect {
+  it.effect(`The keeper proposes a signed split, waits out the review, commits every chunk and pays bound winners (spec/settlement/keeperScan.md, "Story: Carry a prize vault from its signed split to payment"; spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding")`, () => effect {
     const { prizes } = try Bench
     const pot = try splitPot(0x9101n)
     try publishSplit(pot, entriesFrom(0x5101n), 1)
@@ -242,7 +253,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     const before = try promise(() => prizes.balanceOf(recipient))
     const paying = try keeperRun(pot, { journal: "full" })
     try finalize()
-    const settled = try keeperRun(pot, { journal: "full" })
+    const settled = try settle(pot, "full", [`award:${bound}`, `award:${unbound}`])
     const after = try promise(() => prizes.balanceOf(recipient))
     const split = try splitOf(pot.vault)
     try Effect.try(() => assert.deepStrictEqual({
@@ -344,7 +355,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     }))
   })
 
-  it.effect('A split step refusal never stops payments, is reported as a failure, and only sends count toward the per-run bound (spec/settlement/keeperScan.md, "Only an expected wait in the split step is waiting; any other fault fails the run"; spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor\'s payable binding")', () => effect {
+  it.effect(`A split step refusal never stops payments, is reported as a failure, and only sends count toward the per-run bound (spec/settlement/keeperScan.md, "Only an expected wait in the split step is waiting; any other fault fails the run"; spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding")`, () => effect {
     const { prizes } = try Bench
     const pot = try splitPot(0x9601n)
     const entries: PrizeAward[] = []
@@ -369,7 +380,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     }))
   })
 
-  it.effect('The keeper pays the prize vault\'s payable binding during a replacement wait and after a cancelled replacement (spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor\'s payable binding"; spec/contracts/evmPrize.md, "The identity authority binds a wallet that co-signed the exact binding, a replacement waits three days, and the sponsor cannot cancel an active binding before the payout deadline")', () => effect {
+  it.effect(`The keeper pays the prize vault's payable binding during a replacement wait and after a cancelled replacement (spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding"; spec/contracts/evmPrize.md, "The identity authority binds a wallet that co-signed the exact binding, a replacement waits three days, and the sponsor cannot cancel an active binding before the payout deadline")`, () => effect {
     const { prizes } = try Bench
     const replacement = prizes.chain.accounts[8]
     if (replacement === undefined) return try die(new Error("anvil has no ninth account"))
@@ -384,11 +395,11 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     try finalize()
     const recipient = try lower(prizes.roles.recipient.address)
     const before = try promise(() => prizes.balanceOf(recipient))
+    const ids = [try Effect.try(() => awardId(prizes.chainId, pot.vault, word(0x7101n))), try Effect.try(() => awardId(prizes.chainId, pot.vault, word(0x7102n)))]
     const sending = try keeperRun(pot, { journal: "rebind" })
     try finalize()
-    const settled = try keeperRun(pot, { journal: "rebind" })
+    const settled = try settle(pot, "rebind", ids.map((id) => `award:${id}`))
     const after = try promise(() => prizes.balanceOf(recipient))
-    const ids = [try Effect.try(() => awardId(prizes.chainId, pot.vault, word(0x7101n))), try Effect.try(() => awardId(prizes.chainId, pot.vault, word(0x7102n)))]
     try Effect.try(() => assert.deepStrictEqual({
       sending: ids.map((id) => stateOf(sending, `award:${id}`)),
       settled: ids.map((id) => stateOf(settled, `award:${id}`)),
@@ -434,7 +445,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     }))
   })
 
-  it.effect('A binding not yet in a finalized block is not paid to (spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor\'s payable binding"; spec/settlement/keeperScan.md, "Story: Carry a prize vault from its signed split to payment")', () => effect {
+  it.effect(`A binding not yet in a finalized block is not paid to (spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding"; spec/settlement/keeperScan.md, "Story: Carry a prize vault from its signed split to payment")`, () => effect {
     const { prizes } = try Bench
     const pot = try splitPot(0x9a01n)
     const entries = [{ actorId: 901n, gross: 1_000_000n, sourceDigest: word(0x9a11n) }]

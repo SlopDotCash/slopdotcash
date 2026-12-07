@@ -177,13 +177,9 @@ effect function published(vault: EvmAddress) {
   return { status: response.status, body: try orDie(Effect.try(() => JSON.parse(text) as unknown)) }
 }
 
-const story = 'spec/settlement/prizeSigner.md, "Story: Sign a ready prize award list once"'
-const signerRule = 'spec/settlement/prizeSigner.md, "Only the live split signer signs, and never with the identity authority\'s key"'
-const timingRule = 'spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it"'
-const entryRule = 'spec/settlement/prizeSigner.md, "Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance"'
 
 layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect(`A ready split is signed and the contract accepts it in proposeSplit, and a row is never signed twice for the same round (${story}; spec/settlement/prizeSigner.md, "A round or batch is signed at most once"; spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault")`, () => effect {
+  it.effect(`A ready split is signed and the contract accepts it in proposeSplit, and a row is never signed twice for the same round (spec/settlement/prizeSigner.md, "Story: Sign a ready prize award list once"; spec/settlement/prizeSigner.md, "A round or batch is signed at most once"; spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault")`, () => effect {
     const { prizes } = try Bench
     const { vault } = try pot(0, false)
     const entries = [entry(501n, 2_000_000n, 0xb2n, false), entry(502n, 1_000_000n, 0xb1n, false)]
@@ -216,7 +212,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     }))
   })
 
-  it.effect(`A ready picks batch is signed and the owner's commitPicks accepts it (${story})`, () => effect {
+  it.effect(`A ready picks batch is signed and the owner's commitPicks accepts it (spec/settlement/prizeSigner.md, "Story: Sign a ready prize award list once")`, () => effect {
     const { prizes } = try Bench
     const { vault } = try pot(1, false)
     const id = try listed(vault, "picks", 1, [entry(601n, 1_500_000n, 0xc1n, true)])
@@ -243,7 +239,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     try Effect.try(() => assert.deepStrictEqual({ run: { signed: run.signed, refused: run.refused, waiting: run.waiting, failures: run.failures }, identity: identity.failures.filter((failure) => failure.startsWith(vault)), status: state?.status }, { run: { signed: 0, refused: 0, waiting: 1, failures: [] }, identity: [`${vault}: signer_is_identity_authority`], status: "ready" }))
   })
 
-  it.effect(`A signer key that is not the live split signer refuses every row, and the identity authority's key signs nothing (${signerRule})`, () => effect {
+  it.effect(`A signer key that is not the live split signer refuses every row, and the identity authority's key signs nothing (spec/settlement/prizeSigner.md, "Only the live split signer signs, and never with the identity authority's key")`, () => effect {
     const { prizes, review } = try Bench
     const { vault } = try pot(1, false)
     const first = try listed(vault, "picks", 1, [entry(801n, 1_000n, 0xe1n, true)])
@@ -256,7 +252,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     try Effect.try(() => assert.deepStrictEqual({ identity: identity.failures.filter((failure) => failure.startsWith(vault)), reviewedIdentity: reviewedIdentity.failures.filter((failure) => failure.startsWith(vault)), afterIdentity, afterWrong }, { identity: [`${vault}: signer_is_identity_authority`], reviewedIdentity: [`${vault}: signer_is_identity_authority`], afterIdentity: ["ready", "ready"], afterWrong: ["signer_not_split_signer", "signer_not_split_signer"] }))
   })
 
-  it.effect(`A list before the window ends is left ready and signed once the window has ended (${timingRule})`, () => effect {
+  it.effect(`A list before the window ends is left ready and signed once the window has ended (spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it")`, () => effect {
     const { prizes } = try Bench
     const { vault, windowEnd } = try pot(1, true)
     const id = try listed(vault, "picks", 1, [entry(901n, 1_000n, 0xf1n, true)])
@@ -268,7 +264,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     try Effect.try(() => assert.deepStrictEqual({ waiting: early.waiting >= 1, before: before?.status, after: after?.status }, { waiting: true, before: "ready", after: "signed" }))
   })
 
-  it.effect(`Picks batches 1 and 2 ready: 1 is signed, 2 waits, and 2 is signed in a later run after 1 commits; a batch behind the chain is refused wrong_batch (${timingRule})`, () => effect {
+  it.effect(`Picks batches 1 and 2 ready: 1 is signed, 2 waits, and 2 is signed in a later run after 1 commits; a batch behind the chain is refused wrong_batch (spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it")`, () => effect {
     const { prizes } = try Bench
     const { vault } = try pot(1, false)
     const first = try listed(vault, "picks", 1, [entry(1201n, 1_000n, 0x121n, true)])
@@ -289,7 +285,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     try Effect.try(() => assert.deepStrictEqual({ afterFirst, afterCommit: afterCommit?.status, stale: staleState?.refusal }, { afterFirst: ["signed", "ready"], afterCommit: "signed", stale: "wrong_batch" }))
   })
 
-  it.effect(`A split round ahead of the chain or behind a proposal under review waits, as does one behind an uncommitted proposal past its review; a round behind is refused wrong_round and a committed split split_committed (${timingRule})`, () => effect {
+  it.effect(`A split round ahead of the chain or behind a proposal under review waits, as does one behind an uncommitted proposal past its review; a round behind is refused wrong_round and a committed split split_committed (spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it")`, () => effect {
     const { prizes } = try Bench
     const ahead = try pot(0, false)
     const aheadId = try listed(ahead.vault, "split", 2, [entry(1001n, 1_000n, 0x101n, false)])
@@ -311,7 +307,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     try Effect.try(() => assert.deepStrictEqual({ during, after }, { during: ["ready", "ready", "wrong_round"], after: ["ready", "ready", "split_committed"] }))
   })
 
-  it.effect(`A vault that fails verification does not hold up another vault's lists (${story})`, () => effect {
+  it.effect(`A vault that fails verification does not hold up another vault's lists (spec/settlement/prizeSigner.md, "Story: Sign a ready prize award list once")`, () => effect {
     const { pins } = try Bench
     const broken = try pot(1, false)
     const pin = pins[pins.length - 1]
@@ -328,30 +324,30 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     try Effect.try(() => assert.deepStrictEqual({ failed: run.failures.some((failure) => failure.startsWith(broken.vault)), healthy: state?.status, blocked: first?.status }, { failed: true, healthy: "signed", blocked: "ready" }))
   })
 
-  it.effect(`A pick without a reason of 20 to 500 characters is refused reason_missing (${timingRule})`, () => effect {
+  it.effect(`A pick without a reason of 20 to 500 characters is refused reason_missing (spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it")`, () => effect {
     const refused = try refusalOf(1, "picks", 1, [entry(1301n, 1_000n, 0x131n, true), { ...entry(1302n, 1_000n, 0x132n, false), reason: "too short" }])
     try Effect.try(() => assert.strictEqual(refused.state?.refusal, "reason_missing"))
   })
 
-  it.effect(`A picks batch of more than 50 entries is refused too_many (${timingRule})`, () => effect {
+  it.effect(`A picks batch of more than 50 entries is refused too_many (spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it")`, () => effect {
     const entries = listEntries(51, 1400, 0x1400, reason)
     const refused = try refusalOf(1, "picks", 1, entries)
     try Effect.try(() => assert.strictEqual(refused.state?.refusal, "too_many"))
   })
 
-  it.effect(`An entry with a zero amount or a total that differs from the row is refused bad_entries (${entryRule})`, () => effect {
+  it.effect(`An entry with a zero amount or a total that differs from the row is refused bad_entries (spec/settlement/prizeSigner.md, "Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance")`, () => effect {
     const zero = try refusalOf(0, "split", 1, [entry(1501n, 0n, 0x151n, false)], { total: "0" })
     const mismatch = try refusalOf(0, "split", 1, [entry(1502n, 1_000n, 0x152n, false)], { total: "999" })
     try Effect.try(() => assert.deepStrictEqual([zero.state?.refusal, mismatch.state?.refusal], ["bad_entries", "bad_entries"]))
   })
 
-  it.effect(`A team account or an excluded account is refused excluded_actor (${entryRule})`, () => effect {
+  it.effect(`A team account or an excluded account is refused excluded_actor (spec/settlement/prizeSigner.md, "Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance")`, () => effect {
     const team = try refusalOf(0, "split", 1, [entry(202660855n, 1_000n, 0x161n, false)])
     const excluded = try refusalOf(0, "split", 1, [entry(1602n, 1_000n, 0x162n, false)], { excluded: ["1602"] })
     try Effect.try(() => assert.deepStrictEqual([team.state?.refusal, excluded.state?.refusal], ["excluded_actor", "excluded_actor"]))
   })
 
-  it.effect(`A source the vault already used is refused source_used (${entryRule})`, () => effect {
+  it.effect(`A source the vault already used is refused source_used (spec/settlement/prizeSigner.md, "Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance")`, () => effect {
     const { prizes } = try Bench
     const { vault } = try pot(1, false)
     try promise(() => prizes.commitPicks(vault, [{ actorId: 1701n, gross: 1_000n, sourceDigest: word(0x171n) }], 1))
@@ -361,12 +357,12 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     try Effect.try(() => assert.strictEqual(state?.refusal, "source_used"))
   })
 
-  it.effect(`A list above the free balance is refused over_balance (${entryRule})`, () => effect {
+  it.effect(`A list above the free balance is refused over_balance (spec/settlement/prizeSigner.md, "Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance")`, () => effect {
     const refused = try refusalOf(0, "split", 1, [entry(1801n, funded + 1n, 0x181n, false)])
     try Effect.try(() => assert.strictEqual(refused.state?.refusal, "over_balance"))
   })
 
-  it.effect(`A picks batch at or after the payout deadline is refused past_deadline (${timingRule})`, () => effect {
+  it.effect(`A picks batch at or after the payout deadline is refused past_deadline (spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it")`, () => effect {
     const { prizes } = try Bench
     const { vault, windowEnd } = try pot(1, false)
     try promise(() => prizes.warpTo(windowEnd + 30n * DAY))
@@ -376,7 +372,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     try Effect.try(() => assert.strictEqual(state?.refusal, "past_deadline"))
   })
 
-  it.effect(`A split whose review would end within a day of the backstop is refused too_close_to_backstop (${timingRule})`, () => effect {
+  it.effect(`A split whose review would end within a day of the backstop is refused too_close_to_backstop (spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it")`, () => effect {
     const { prizes } = try Bench
     const { vault, windowEnd } = try pot(0, false)
     try promise(() => prizes.warpTo(windowEnd + 90n * DAY - 96n * HOUR))
@@ -385,7 +381,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     const state = try stateOf(id)
     try Effect.try(() => assert.strictEqual(state?.refusal, "too_close_to_backstop"))
   })
-  it.effect(`A list its writer corrects after a refusal is decided again and signed (spec/settlement/prizeSigner.md, "A refused list its writer corrects is decided again"; ${entryRule})`, () => effect {
+  it.effect(`A list its writer corrects after a refusal is decided again and signed (spec/settlement/prizeSigner.md, "A refused list its writer corrects is decided again"; spec/settlement/prizeSigner.md, "Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance")`, () => effect {
     const { db } = try Bench
     const { vault } = try pot(0, false)
     const id = try listed(vault, "split", 1, [entry(2301n, 1_000n, 0x231n, false)], { excluded: ["2301"] })
