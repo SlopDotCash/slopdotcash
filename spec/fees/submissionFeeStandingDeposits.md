@@ -108,14 +108,18 @@ pull request only while its outcome is undecided, coverage has not ended by
 withdrawal or 340-day expiry, the project accepts standing deposits, the author
 has a prior merged pull request on the project, and fewer than the cap of
 covered pull requests are open. An unpaid per-pull-request ask is cleared when
-the standing deposit covers it. Closing a covered pull request within its
-21-day window with the maintainer keep-fee label starts a 48-hour grace period
-(`PendingStrike`); removing the label or reopening during grace returns it to
-`Watch`, while remaining closed and labelled through grace records an
-irreversible `Strike`. The label counts only when it was added at or before
-the end of that window: a label first seen after the window is dated from the
-pull request's label events, one added later is no label, and an unreadable
-addition time decides nothing and is read again a day later. Once any covered pull request strikes, the deposit can
+the standing deposit covers it. The 21-day window starts at the later of the
+pull request's opening and the deposit's payment. Closing a covered pull request
+within its 21-day window with the maintainer keep-fee label starts a 48-hour
+grace period (`PendingStrike`); removing the label or reopening during grace
+returns it to `Watch`, while remaining closed and labelled through grace records
+an irreversible `Strike`. A close before the window starts does not count, and
+neither does a keep-fee label added before it starts: the cover stays in
+`Watch` until the window ends, and the deposit is never struck for that close.
+The label counts only when it was added at or after the start of that window
+and at or before the end of it: a label first seen after the window is dated
+from the pull request's label events, one added later is no label, and an
+unreadable addition time decides nothing and is read again a day later. Once any covered pull request strikes, the deposit can
 only be kept (`KeptDue` then `Kept`). It is refunded (`RefundDue` then
 `Refunded`) only after coverage ended by withdrawal or expiry, the 21-day wait
 passed with every covered pull request past its window, and every covered pull
@@ -127,12 +131,12 @@ type StandingOutcome = NoOutcome | RefundDue | KeptDue | Refunded | Kept
 type CoverKind = Uncovered | Watch | PendingStrike | Clear | Strike
 type Slot = FirstSlot | SecondSlot
 type CoverSlot = { open: bool, covered: bool, closed: bool, merged: bool, labelled: bool, labelledInWindow: bool,
-  closedInWindow: bool, seen: bool, windowOver: bool, graceOver: bool, cover: CoverKind, asked: bool }
+  closedInWindow: bool, seen: bool, windowStarted: bool, windowOver: bool, graceOver: bool, cover: CoverKind, asked: bool }
 type StandingState = { row: StandingRowState, withdrawn: bool, expired: bool, waitOver: bool,
   accepted: bool, mergedBefore: bool, outcome: StandingOutcome, pr0: CoverSlot, pr1: CoverSlot,
   keptSent: int, refundSent: int }
 pure val emptySlot: CoverSlot = { open: false, covered: false, closed: false, merged: false, labelled: false, labelledInWindow: false,
-  closedInWindow: false, seen: false, windowOver: false, graceOver: false, cover: Uncovered, asked: false }
+  closedInWindow: false, seen: false, windowStarted: false, windowOver: false, graceOver: false, cover: Uncovered, asked: false }
 pure val initial: StandingState = { row: NoRow, withdrawn: false, expired: false, waitOver: false,
   accepted: true, mergedBefore: false, outcome: NoOutcome, pr0: emptySlot, pr1: emptySlot,
   keptSent: 0, refundSent: 0 }
@@ -190,7 +194,7 @@ pure def canCoverSlot(s: StandingState, slot: Slot): bool =
   p.open and not(p.covered) and mayCover(s)
 pure def coverSlot(s: StandingState, slot: Slot): StandingState =
   val p = slotOf(s, slot)
-  withSlot(slot, { ...p, covered: true, asked: false, cover: Watch }, s)
+  withSlot(slot, { ...p, covered: true, windowStarted: true, asked: false, cover: Watch }, s)
 pure def canAskSlot(s: StandingState, slot: Slot): bool =
   val p = slotOf(s, slot)
   p.open and not(p.covered) and not(p.asked) and not(mayCover(s))
@@ -204,7 +208,7 @@ pure def mergeSlot(s: StandingState, slot: Slot): StandingState =
 pure def canCloseSlot(s: StandingState, slot: Slot): bool = slotOf(s, slot).open
 pure def closeSlot(s: StandingState, slot: Slot): StandingState =
   val p = slotOf(s, slot)
-  withSlot(slot, { ...p, open: false, closed: true, closedInWindow: not(p.windowOver) }, s)
+  withSlot(slot, { ...p, open: false, closed: true, closedInWindow: p.windowStarted and not(p.windowOver) }, s)
 pure def canReopenSlot(s: StandingState, slot: Slot): bool =
   val p = slotOf(s, slot)
   p.closed and not(p.merged)
@@ -214,7 +218,7 @@ pure def reopenSlot(s: StandingState, slot: Slot): StandingState =
 pure def canLabelSlot(s: StandingState, slot: Slot): bool = not(slotOf(s, slot).labelled)
 pure def labelSlot(s: StandingState, slot: Slot): StandingState =
   val p = slotOf(s, slot)
-  withSlot(slot, { ...p, labelled: true, labelledInWindow: not(p.windowOver) }, s)
+  withSlot(slot, { ...p, labelled: true, labelledInWindow: p.windowStarted and not(p.windowOver) }, s)
 pure def canUnlabelSlot(s: StandingState, slot: Slot): bool = slotOf(s, slot).labelled
 pure def unlabelSlot(s: StandingState, slot: Slot): StandingState =
   val p = slotOf(s, slot)

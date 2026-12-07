@@ -104,7 +104,7 @@ export function standingCoverState(facts: StandingCoverStatusFacts, nowMillis: n
   if (!Number.isFinite(start)) return "watch";
   const windowEnds = start + standingDepositStrikeWindowDays * dayMs;
   const closedAt = Date.parse(facts.closedAt ?? "");
-  const closedInWindow = facts.closed && Number.isFinite(closedAt) && closedAt <= windowEnds;
+  const closedInWindow = facts.closed && Number.isFinite(closedAt) && closedAt >= start && closedAt <= windowEnds;
   if (closedInWindow && facts.keepMarked) {
     const seen = Date.parse(facts.strikeSeenAt ?? "");
     if (Number.isFinite(seen) && nowMillis >= seen + standingDepositStrikeGraceHours * hourMs) return "strike";
@@ -134,9 +134,10 @@ export function coverMarkTimeNeeded(
   pull: StandingPullSnapshot,
   nowMillis: number,
 ): boolean {
-  const windowEnds = Date.parse(cover.window_start) + standingDepositStrikeWindowDays * dayMs;
+  const windowStart = Date.parse(cover.window_start);
+  const windowEnds = windowStart + standingDepositStrikeWindowDays * dayMs;
   const closedAt = Date.parse(pull.closed_at ?? "");
-  const closedInWindow = pull.merged !== true && pull.state !== "open" && isValidDateMs(windowEnds) && closedAt <= windowEnds;
+  const closedInWindow = pull.merged !== true && pull.state !== "open" && isValidDateMs(windowStart) && isValidDateMs(windowEnds) && closedAt >= windowStart && closedAt <= windowEnds;
   const labelled = (pull.labels ?? []).some((label) => label.name === keepFeeLabel);
   return closedInWindow && labelled && (cover.state === "pending" || (cover.state === "watch" && nowMillis > windowEnds));
 }
@@ -155,6 +156,9 @@ export function coverReading(
     if (keepMarkedAt * 1000 > Date.parse(cover.window_start) + standingDepositStrikeWindowDays * dayMs) {
       return coverReading(cover, { ...pull, labels: [] }, nowMillis);
     }
+    if (keepMarkedAt * 1000 < Date.parse(cover.window_start)) {
+      return coverReading(cover, { ...pull, labels: [] }, nowMillis);
+    }
     const storedStrikeMs = cover.strike_seen_at === null ? Number.NaN : Date.parse(cover.strike_seen_at);
     if (cover.state === "pending" && isValidDateMs(storedStrikeMs) && keepMarkedAt * 1000 > storedStrikeMs) {
       const strikeSeenAt = new Date(nowMillis).toISOString();
@@ -169,7 +173,7 @@ export function coverReading(
   const windowEnds = windowStart + standingDepositStrikeWindowDays * dayMs;
   const validWindow = isValidDateMs(windowStart) && isValidDateMs(windowEnds);
   const closedAt = Date.parse(pull.closed_at ?? "");
-  const marked = closed && keepMarked && Number.isFinite(closedAt) && validWindow && closedAt <= windowEnds;
+  const marked = closed && keepMarked && Number.isFinite(closedAt) && validWindow && closedAt >= windowStart && closedAt <= windowEnds;
   const graceMs = standingDepositStrikeGraceHours * hourMs;
   const storedStrikeMs = cover.strike_seen_at === null ? Number.NaN : Date.parse(cover.strike_seen_at);
   const validStoredStrike = isValidDateMs(storedStrikeMs) && isValidDateMs(storedStrikeMs + graceMs);
