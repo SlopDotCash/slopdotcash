@@ -77,12 +77,15 @@ effect function loaded(census: ValueCensus) {
   return read catch (error) => ({ kind: error._tag, message: error.message })
 }
 
-it.live('A changed attribution source fails the run before any retained-copy proof (spec/points/referenceDiscussion.md, "A counted discussion read binds the census source and never replaces the retained-copy proof")', () => effect {
+it.live('A changed attribution source is held for the collection before any retained-copy proof (spec/points/referenceDiscussion.md, "A counted discussion read binds the census source and never replaces the retained-copy proof")', () => effect {
   const world = try seeded()
   const feed: Feed = { status: 200, asked: [] }
   const stale = try outcomeOf(world, { updatedAt: "2026-11-01T00:00:00Z", commits: [{ oid: world.head, author: null, parentCount: 1 }] })
   provide inputsOver(world, feed) {
-    try same(try loaded({ value: [], attribution: [stale] }), { kind: "ValueEvidenceRefused", message: attributionSourceChanged })
+    try same(try loaded({ value: [], attribution: [stale] }), {
+      kind: "loaded",
+      inputs: { valueDecisions: [], jointValueDecisions: [], valueActors: [], retainedCommitCredits: [], attributionHolds: [{ sourceId: stale.id, limitations: [attributionSourceChanged] }], heldWorkUnits: [] },
+    })
   }
   try same({ pull: requested(world, /^GET \/repos\/ada\/widgets\/pulls\/1$/u), commitPages: requested(world, /^GET \/repos\/ada\/widgets\/commits\//u), feed: feed.asked.length }, { pull: 1, commitPages: 0, feed: 0 })
 })

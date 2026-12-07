@@ -25,7 +25,7 @@ import { sourceDigestOf } from "../workUnits/prepare.vibe"
 import type { WorkUnitSource } from "../workUnits/types.vibe"
 import { copyReadsAhead } from "../../../gen/slopbot__historyReadAhead.effect.vibe"
 import { type AttributionObservation, type AttributionRecorder, attributionRecorder, recordingGitHub, recordingGraphql, revalidateAttributionEntries } from "./attributionMemo.vibe"
-import { referenceDiscovery } from "./discussion.vibe"
+import { attributionSourceChanged, referenceDiscovery } from "./discussion.vibe"
 import { type HistoryPages, historyPages } from "./journalCopy.vibe"
 import { type JointDecision, type JointHistory, consumeJointMembers, heldJointDecision, jointActorIds, readWorkUnitHistory, soleCreditActor } from "./joint.vibe"
 import { hydrateValueMergeSource, needsFileRecovery } from "./recovery.vibe"
@@ -368,7 +368,11 @@ function memoResult(answer: AttributionAnswer): AttributionMemoResult | null {
 effect function resolveRetainedAuthors(run: Run, outcome: CensusOutcome, mergedAt: string, eligible: ReadonlySet<string>) {
   const repositoryId = repositoryOf(outcome.url)
   const { identity } = try registered(run, repositoryId)
-  const discovery = try referenceDiscovery({ outcome, mergedAt, repository: repositoryId, repositoryNodeId: identity.node_id, deadlineMs: run.options.discussionDeadlineMs })
+  const discovery = referenceDiscovery({ outcome, mergedAt, repository: repositoryId, repositoryNodeId: identity.node_id, deadlineMs: run.options.discussionDeadlineMs }) catch effect (error) => {
+    if (error instanceof EvidenceRefused && error.reason === attributionSourceChanged) return undefined
+    throw error
+  }
+  if (discovery === undefined) return held([attributionSourceChanged])
   if (discovery.limitations.length > 0) return held(discovery.limitations)
   const candidates = new Map<string, boolean>()
   effect function isOriginal(reference: RelatedPullRequest) {

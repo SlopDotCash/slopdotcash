@@ -9,6 +9,8 @@ import {
   deferRetained,
   followUpOf,
   freshStartAllowed,
+  hourlyDataStale,
+  hourlyStartAllowed,
   initial,
   liveDataStale,
   machineOver,
@@ -56,6 +58,8 @@ export interface Access {
 }
 
 const deployWorkflow = "deploy.yml"
+const dailyWorkflow = "daily-collection.yml"
+const followUpJob = "Publish or resume a main collection"
 const monthlyWorkflow = "monthly-rewards.yml"
 const prepareJob = "Prepare checked browser bundle"
 const collectStep = "Generate live contribution data"
@@ -351,6 +355,39 @@ export effect function startDaily(repository: string) {
   }
 }
 
+effect function followUpAnswering(repository: string) {
+  for (const run of try runsOf(repository, dailyWorkflow, "status=in_progress&per_page=30")) {
+    if (run.event !== "workflow_run" && run.event !== "workflow_dispatch") continue
+    const job = (try jobsOf(repository, run.id)).find((candidate) => candidate.name === followUpJob)
+    if (job !== undefined && job.status !== "completed") return `follow-up ${run.id}`
+  }
+  return undefined
+}
+
+export effect function startHourly(repository: string) {
+  const daily = try dailyMachine()
+  const now = try Clock.currentTimeMillis
+  const failures = try failedOnDay(repository, now, 0)
+  const busy = (try collectionRunning(repository)) ?? (try followUpAnswering(repository))
+  if (busy !== undefined) {
+    try Console.log(`Skipped this hour's collection: ${busy} is running.`)
+  } else if (!hourlyStartAllowed(failures)) {
+    try Console.log(`::warning::Skipped this hour's collection: ${failures} collections failed this UTC day; the next daily collection tries again.`)
+  } else {
+    try daily.send({ type: "dailyTick" })
+    try daily.send({ type: "finishPublished" })
+    try daily.send({ type: "hourlyTick" })
+    const id = try dispatch(repository, { ...fast, ...(try deferral()) })
+    try Console.log(`Dispatched this hour's collection release ${id}.`)
+  }
+  const live = try liveCollectedAt()
+  if (hourlyDataStale(live !== undefined, live === undefined ? 0 : now - live)) {
+    const message = `Live contribution data is ${live === undefined ? "unreadable" : `from ${new Date(live).toISOString()}`}; it should be under 24 hours old.`
+    try Console.log(`::error::${message}`)
+    throw failed(message)
+  }
+}
+
 effect function resumeCollection(repository: string, id: number) {
   const daily = try dailyMachine()
   try daily.send({ type: "dailyTick" })
@@ -409,17 +446,14 @@ effect function publishCollection(repository: string, id: number, started: strin
   throw failed("Three publishing releases in a row were superseded.")
 }
 
-effect function failedOnDayOf(repository: string, id: number, finishedAt: string | undefined) {
-  const now = try Clock.currentTimeMillis
-  const parsed = Date.parse(finishedAt ?? "")
-  const at = Number.isFinite(parsed) ? parsed : now
+effect function failedOnDay(repository: string, at: number, except: number) {
   const dayStart = at - (at % dayMillis)
   const dayEnd = dayStart + dayMillis
   const since = new Date(dayStart - failedLookbackDays * dayMillis).toISOString().slice(0, 10)
   const until = new Date(dayEnd).toISOString().slice(0, 10)
-  let failed = 1
+  let failed = 0
   for (const run of try runsOf(repository, deployWorkflow, `branch=main&status=completed&created=${since}..${until}&per_page=100`)) {
-    if (run.id === id || run.conclusion !== "failure" || !trustedMainRelease(followedOf(run), repository)) continue
+    if (run.id === except || run.conclusion !== "failure" || !trustedMainRelease(followedOf(run), repository)) continue
     const prepare = (try jobsOf(repository, run.id)).filter((job) => job.name === prepareJob)
     const collect = stepNamed(prepare.length === 1 ? prepare[0] : undefined, collectStep)
     const finished = Date.parse(collect?.completed_at ?? "")
@@ -429,7 +463,8 @@ effect function failedOnDayOf(repository: string, id: number, finishedAt: string
 }
 
 effect function startAfresh(repository: string, id: number, finishedAt: string | undefined) {
-  const failed = try failedOnDayOf(repository, id, finishedAt)
+  const parsed = Date.parse(finishedAt ?? "")
+  const failed = 1 + (try failedOnDay(repository, Number.isFinite(parsed) ? parsed : try Clock.currentTimeMillis, id))
   if (!freshStartAllowed(failed)) {
     try Console.log(`::warning::Not started again: ${failed} collections failed that UTC day; the next daily collection tries again.`)
     return

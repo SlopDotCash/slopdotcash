@@ -3,6 +3,7 @@ name: Daily contribution collection
 on:
   schedule:
     - cron: "17 7 * * *"
+    - cron: "27 * * * *"
   workflow_dispatch:
     inputs:
       release_run_id:
@@ -64,7 +65,8 @@ jobs:
           DISPATCH_APP_CLIENT_ID: ${{ steps.dispatch-token.outputs.installation-id && vars.SCAN_DISPATCH_APP_CLIENT_ID || '' }}
           DISPATCH_APP_PRIVATE_KEY: ${{ steps.dispatch-token.outputs.installation-id && secrets.SCAN_DISPATCH_APP_PRIVATE_KEY || '' }}
           DISPATCH_APP_INSTALLATION_ID: ${{ steps.dispatch-token.outputs.installation-id }}
-        run: node apps/operations/dist/programs/main.js release daily start
+          TICK: ${{ github.event_name == 'schedule' && github.event.schedule == '27 * * * *' && 'hourly' || 'start' }}
+        run: node apps/operations/dist/programs/main.js release daily "$TICK"
 
   follow-up:
     name: Publish or resume a main collection

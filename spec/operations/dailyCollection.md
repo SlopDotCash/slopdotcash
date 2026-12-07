@@ -27,12 +27,16 @@ scheduler no longer starts this workflow on time; GitHub's own late schedule
 stays as a second daily refresh, and slop-oncall starts a collection here
 when the site's data is over 30 hours old. Do not restore an on-time start:
 two daily collections at once share one GitHub allowance and slow both.
+Owner request, 6 December 2026: contributors saw Points stand still for days,
+so between daily ticks an hourly tick starts the next collection as soon as
+none runs, and an hourly run fails once the live data is a day old.
 
 ## Story: Keep published contribution data fresh without a person watching it
 
-> As the operator, I want contribution data to refresh every day, a
-> superseded collection to still reach the site and a failed one to resume
-> or start again, without anyone watching the runs.
+> As the operator, I want contribution data to refresh every day, and
+> within hours of the last refresh, a superseded collection to still reach
+> the site and a failed one to resume or start again, without anyone
+> watching the runs.
 
 ### A daily tick starts one fresh collection only when none runs
 
@@ -49,15 +53,15 @@ superseded collection collect nothing and are counted by the next rule.
 ```quint
 type DailyCollection = { tick: int, collecting: bool, collectedAt: int, live: int, peak: int, pendingPublish: bool,
   attempts: int, pendingResume: bool, resumedThisChain: bool, chainResumes: int, dispatches: int, published: int,
-  pendingFresh: bool, failedToday: int, freshToday: int, freshStarts: int }
+  pendingFresh: bool, failedToday: int, freshToday: int, freshStarts: int, hour: int, hourlyStarts: int }
 pure val initial: DailyCollection = { tick: 0, collecting: false, collectedAt: 0, live: 0, peak: 0, pendingPublish: false,
   attempts: 0, pendingResume: false, resumedThisChain: false, chainResumes: 0, dispatches: 0, published: 0,
-  pendingFresh: false, failedToday: 0, freshToday: 0, freshStarts: 0 }
+  pendingFresh: false, failedToday: 0, freshToday: 0, freshStarts: 0, hour: 0, hourlyStarts: 0 }
 pure val startQuietMinutes = 30
 pure val startPollMinutes = 2
 pure def canDailyTick(d: DailyCollection): bool = d.tick >= 0
 pure def dailyTick(d: DailyCollection): DailyCollection =
-  val day = { ...d, tick: d.tick + 1, pendingFresh: false, failedToday: 0, freshToday: 0 }
+  val day = { ...d, tick: d.tick + 1, pendingFresh: false, failedToday: 0, freshToday: 0, hour: 0 }
   if (d.collecting) day
   else { ...day, collecting: true, resumedThisChain: false, chainResumes: 0, dispatches: d.dispatches + 1 }
 pure def canFinishPublished(d: DailyCollection): bool = d.collecting
@@ -72,12 +76,48 @@ pure def alwaysDailyCollectionBounded(d: DailyCollection): bool =
     and (d.pendingResume implies not(d.resumedThisChain))
     and d.freshStarts >= 0 and d.freshStarts <= maxFreshStartsPerDay * d.tick
     and (d.tick > 0 implies d.freshStarts <= maxFreshStartsPerDay * (d.tick - 1) + d.freshToday)
-    and d.dispatches >= 0 and d.dispatches <= 2 * (d.tick + d.freshStarts)
+    and d.dispatches >= 0 and d.dispatches <= 2 * (d.tick + d.hourlyStarts + d.freshStarts)
+    and d.hour >= 0 and d.hour < hoursPerDay and d.hourlyStarts >= 0
     and (d.tick == 0 implies d.dispatches == 0 and not(d.collecting) and not(d.pendingResume) and not(d.resumedThisChain)
-      and not(d.pendingFresh) and d.freshStarts == 0)
-    and (d.tick > 0 implies d.dispatches + (if (d.resumedThisChain) 0 else 1) <= 2 * (d.tick + d.freshStarts))
+      and not(d.pendingFresh) and d.freshStarts == 0 and d.hour == 0 and d.hourlyStarts == 0)
+    and (d.tick > 0 implies d.hourlyStarts <= (hoursPerDay - 1) * (d.tick - 1) + d.hour)
+    and (d.tick > 0 implies d.dispatches + (if (d.resumedThisChain) 0 else 1) <= 2 * (d.tick + d.hourlyStarts + d.freshStarts))
     and d.published >= 0
 pure def sometimesTickSkippedWhileCollecting(d: DailyCollection): bool = d.collecting and d.tick == 2 and d.dispatches == 1
+```
+
+### An hourly tick starts the next collection as soon as none runs, until the day's automatic starts end
+
+Between daily ticks, `hourly` runs at 27 minutes past each hour. It reads
+once, without waiting, whether a collection runs or a follow-up is still
+answering a finished release (publishing, resuming or starting afresh), and
+how many trusted main releases' collection steps failed on the current UTC
+day. It dispatches one fresh collection, with the daily tick's inputs, only
+when nothing runs, no follow-up is answering and at most two collections
+failed that day; otherwise it skips the hour. A third failure ends the day's
+automatic starts, hourly ones included, until the next daily tick. Each
+hourly start begins a new resume chain, so the dispatches never exceed twice
+the days, hourly starts and fresh starts together, and a day has at most 23
+hourly starts.
+
+```quint
+pure val hoursPerDay = 24
+pure def hourlyStartAllowed(failedToday: int): bool = failedToday >= 0 and failedToday <= maxFreshStartsPerDay
+pure def canHourlyTick(d: DailyCollection): bool = d.tick > 0 and d.hour + 1 < hoursPerDay
+pure def hourlyTick(d: DailyCollection): DailyCollection =
+  val hour = { ...d, hour: d.hour + 1 }
+  if (d.collecting or d.pendingPublish or d.pendingResume or d.pendingFresh or not(hourlyStartAllowed(d.failedToday))) hour
+  else { ...hour, collecting: true, resumedThisChain: false, chainResumes: 0, dispatches: d.dispatches + 1,
+    hourlyStarts: d.hourlyStarts + 1 }
+pure def stepHourlyStartOnlyWhenIdle(before: DailyCollection, after: DailyCollection): bool =
+  after.hourlyStarts > before.hourlyStarts implies
+    (not(before.collecting) and not(before.pendingPublish) and not(before.pendingResume) and not(before.pendingFresh)
+      and hourlyStartAllowed(before.failedToday))
+pure def lawThirdFailureStopsHourlyStarts(failedToday: int): bool =
+  failedToday > maxFreshStartsPerDay implies not(hourlyStartAllowed(failedToday))
+pure def sometimesHourlyStartAfterPublish(d: DailyCollection): bool = d.hourlyStarts == 1 and d.collecting and d.published == 1
+pure def sometimesHourStoppedAfterThirdFailure(d: DailyCollection): bool =
+  d.hour > 0 and d.failedToday == 3 and not(d.collecting) and not(d.pendingFresh) and not(d.pendingResume)
 ```
 
 ### A superseded collection is published by a retained-data release at most three times and never replaces newer data
@@ -288,6 +328,22 @@ pure def lawFreshLiveDataPasses(liveAgeMillis: int): bool =
   (liveAgeMillis >= 0 and liveAgeMillis <= staleLiveMillis) implies not(liveDataStale(true, liveAgeMillis))
 ```
 
+### Live data older than 24 hours fails an hourly run
+
+After dispatching or skipping, `hourly` reads the same window end and fails
+the run when it is unreadable or more than 24 hours old, so Points that stop
+updating show as a failed run within the hour after their first day.
+
+```quint
+pure val staleHourlyMillis = 86400000
+pure def hourlyDataStale(liveReadable: bool, liveAgeMillis: int): bool = not(liveReadable) or liveAgeMillis > staleHourlyMillis
+pure def lawUnreadableLiveDataFailsHourly(liveAgeMillis: int): bool = hourlyDataStale(false, liveAgeMillis)
+pure def lawDayOldLiveDataFailsHourly(liveAgeMillis: int): bool =
+  liveAgeMillis > staleHourlyMillis implies hourlyDataStale(true, liveAgeMillis)
+pure def lawRecentLiveDataPassesHourly(liveAgeMillis: int): bool =
+  (liveAgeMillis >= 0 and liveAgeMillis <= staleHourlyMillis) implies not(hourlyDataStale(true, liveAgeMillis))
+```
+
 ### Simulation samples cover trusted and untrusted runs and the stale boundary
 
 These sets bound simulation only.
@@ -306,7 +362,7 @@ pure val releaseValues = Set(
   { collected: false, collectionFailed: true, resumed: true, published: false, checkpointSaved: true },
   { collected: false, collectionFailed: true, resumed: false, published: false, checkpointSaved: false },
   { collected: false, collectionFailed: false, resumed: false, published: false, checkpointSaved: false })
-pure val liveAgeMillisValues = Set(-1, 0, 172800000, 172800001)
+pure val liveAgeMillisValues = Set(-1, 0, 86400000, 86400001, 172800000, 172800001)
 pure val millisToNextMonthValues = Set(1, 172800000, 172800001, 2678400000)
 pure val weekdayValues = Set(0, 1, 6)
 pure val failedTodayValues = Set(0, 1, 2, 3)
