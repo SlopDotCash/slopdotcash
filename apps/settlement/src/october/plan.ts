@@ -84,9 +84,8 @@ export function registryTerms(projectId: OctoberImportProject, manifestText: str
   const manifest = record(JSON.parse(manifestText) as unknown);
   const reward = record(manifest.reward);
   const escrow = record(manifest.escrow);
-  const deployment = Array.isArray(escrow.deployments) && escrow.deployments.length === 1
-    ? record(escrow.deployments[0])
-    : undefined;
+  const escrows = Array.isArray(escrow.deployments) ? escrow.deployments.filter((entry) => record(entry).kind !== "prize") : [];
+  const deployment = escrows.length === 1 ? record(escrows[0]) : undefined;
   const asset = manifest.rewardAsset === undefined ? undefined : record(manifest.rewardAsset);
   if (
     manifest.id !== projectId || manifest.status !== "active" ||

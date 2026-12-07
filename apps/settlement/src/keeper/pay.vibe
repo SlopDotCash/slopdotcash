@@ -46,11 +46,8 @@ export effect function readPermissionlessPayment(context: SendContext, obligatio
     throw new AttemptRefused({ reason: "Finalized funded award is invalid" })
   if (award.paid) return { state: "paid" } satisfies PayOutcome
   if (context.deployment.kind === "prize") {
-    const vaultAddress = evmAddress(context.deployment.vault)
-    if (vaultAddress === undefined) throw new AttemptRefused({ reason: "Reviewed deployment identity is incomplete" })
-    const rpc = try EvmRpc
-    const head = try rpc.head("latest")
-    const payableNow = decodePayableBinding(try rpc.call({ to: vaultAddress, data: payableBindingCall(award.actor), block: head.number }))
+    const head = try (try EvmRpc).head("latest")
+    const payableNow = decodePayableBinding(try vaultCall(context, payableBindingCall(award.actor)))
     if (payableNow === undefined) throw new AttemptRefused({ reason: "Malformed contract state" })
     if (payableNow.version === 0n) return { state: "awaiting-wallet" } satisfies PayOutcome
     try matured(context, widen(head.timestamp), award.committedAt)

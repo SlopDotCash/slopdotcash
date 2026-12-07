@@ -7,7 +7,8 @@ with its own key (`SPLIT_SIGNER_PRIVATE_KEY`) and its own journal
 (`prize-split-signer-v1`). It sends no transaction and answers no HTTP
 request. Later work writes award lists into `prize_award_lists` with status
 `ready`; the signer is the only writer of `signed` and `refused`. A list that
-cannot be signed yet stays `ready` for a later run; a refusal is final. Each
+cannot be signed yet stays `ready` for a later run; a refusal is final for the
+signer, though the list's writer may correct and reopen it. Each
 vault's lists are read on their own, at most 20 a run, so a vault that fails
 verification holds up no other vault. Each list is
 one round of a split pot or one batch of a picks pot, numbered by its
@@ -23,7 +24,8 @@ one round of a split pot or one batch of a picks pot, numbered by its
 
 Each run verifies the vault as a reviewed prize pin at the finalized block
 and reads the factory's split signer and identity authority there. A key that
-is the live identity authority stops the run for that vault and leaves its
+is the live identity authority, or the reviewed factory's identity
+authority, stops the run for that vault and leaves its
 lists `ready`, also while the factory is frozen. A key that is not the live
 split signer refuses every list of the vault with `signer_not_split_signer`.
 
@@ -102,14 +104,41 @@ pure def entryCheck(wellFormed: bool, excluded: bool, used: bool, total: int, ro
 
 ### A round or batch is signed at most once
 
-The signer journals each signature under its network, vault, kind and
-sequence before marking the row `signed`. The same row and digest again reuse
-the journaled attestation; any other list for that round or batch is refused
-with `already_signed`.
+The signer journals each signature under its network, vault, kind, sequence
+and its own address before marking the row `signed` and recording itself as
+the row's signer. The same row and digest again reuse the journaled
+attestation; any other list for that round or batch is refused with
+`already_signed`.
 
 ```quint
 type Journaled = { rowId: str, digest: str }
 pure def signAgain(stored: Journaled, rowId: str, digest: str): bool = stored.rowId == rowId and stored.digest == digest
+```
+
+### A list signed by a rotated-out split signer is signed again before it reaches the chain
+
+When the registrar rotates the split signer between a signature and its
+proposal, the new signer finds the vault's latest `signed` row recorded under
+another signer. If its round or batch has not reached the chain, the row goes
+back to `ready` with its attestation cleared and is decided again in the same
+run, so the new key signs it; a row already on chain is left as it is. The
+journal key carries the signer, so the new key is never held by the old
+key's entry. Only the live split signer reopens a row.
+
+```quint
+pure def reopens(rowSigner: str, liveSigner: str, key: str, sequence: int, onChain: int): bool =
+  key == liveSigner and rowSigner != liveSigner and sequence > onChain
+```
+
+### A refused list its writer corrects is decided again
+
+A refusal is final for the signer, but the writer of a list refused for any
+reason other than `already_signed` may put the same row (the same network,
+vault, kind and sequence) back to `ready` with corrected entries. The signer
+then decides it again like any ready list and signs it if it is valid.
+
+```quint
+pure def rewritable(refusal: str): bool = refusal != "already_signed"
 ```
 
 ### Anyone reads the latest signed list of a prize vault
@@ -121,4 +150,21 @@ is none.
 
 ```quint
 pure def answered(signedLists: int): bool = signedLists > 0
+```
+
+### A prize vault is never a project's monthly vault
+
+A deployment recorded with `kind: "prize"` in a project's escrow deployments
+is read only by the binding consent and the prize services. Every escrow
+reader leaves it out: the served monthly deployment, month funding and its
+promises, vault snapshots and totals, keeper escrow discovery, the fee
+converter's vault list, the project's recorded-vault and funded flags, and
+vault registration, which keeps prize entries when it records the escrow
+vault. A prize vault takes no network slot from the project's one escrow per
+network. Plan 3 must write each prize deployment from one prize record that
+feeds both the release (`snapshot.prizes[].deployment`) and the backend's
+binding consent, so the two can never disagree.
+
+```quint
+pure def escrowReader(kind: str): bool = kind != "prize"
 ```

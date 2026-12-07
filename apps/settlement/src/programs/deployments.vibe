@@ -113,10 +113,14 @@ effect function prizeDeployments(snapshot: unknown, network: string, reviews: Re
 
 function sharedAuthority(prize: ReadonlyArray<typeof PinnedDeployment.Type>, escrow: ReadonlyArray<unknown>, reviews: ReadonlyArray<ReviewedPrizeFactory>) {
   const escrowKeys = new Set(escrow.map((pin) => String(fieldsOf(pin)?.identityAuthority ?? "").toLowerCase()))
-  return prize.find((pin) => {
-    const live = reviews.find((review) => review.network === pin.network && review.factory === pin.factory?.toLowerCase())?.identityAuthority
-    return escrowKeys.has(pin.identityAuthority.toLowerCase()) || (live !== undefined && escrowKeys.has(live.toLowerCase()))
-  })
+  for (const pin of prize) {
+    const review = reviews.find((candidate) => candidate.network === pin.network && candidate.factory === pin.factory?.toLowerCase())
+    const identities = [pin.identityAuthority, review?.identityAuthority].flatMap((key) => key === undefined ? [] : [key.toLowerCase()])
+    const signers = [pin.splitSigner, review?.splitSigner].flatMap((key) => key === undefined ? [] : [key.toLowerCase()])
+    if (identities.some((key) => escrowKeys.has(key))) return `prize ${pin.prizeId ?? ""} ${pin.network}: its identity authority is also an escrow identity authority; the two must be different keys`
+    if (signers.some((key) => escrowKeys.has(key) || identities.includes(key))) return `prize ${pin.prizeId ?? ""} ${pin.network}: its split signer is also an identity authority; the escrow identity authority, the prize identity authority and the split signer must be three different keys`
+  }
+  return undefined
 }
 
 export effect function attesterPlan(snapshot: unknown, testnet: boolean, prizeReviews: ReadonlyArray<ReviewedPrizeFactory> = REVIEWED_PRIZE_FACTORIES) {
@@ -129,7 +133,7 @@ export effect function attesterPlan(snapshot: unknown, testnet: boolean, prizeRe
     const security = testnet ? [] : try paymentDeployments(snapshot, { testnet, network, scope: "security-bounty" })
     const prize = testnet ? [] : try prizeDeployments(snapshot, network, prizeReviews)
     const shared = sharedAuthority(prize, [...ordinary, ...security], prizeReviews)
-    if (shared !== undefined) throw refused(`prize ${shared.prizeId ?? ""} ${network}: its identity authority is also an escrow identity authority; the two must be different keys`)
+    if (shared !== undefined) throw refused(shared)
     const signer = served.family === "evm" ? stack.evmSecret : stack.solanaSecret
     plan.push({ network, enabled: testnet || mainnetExecution([...reviewedActivation], served.service), ordinary, security, prize, secrets: ["PAYMENT_RPC_URLS", signer].sort() })
   }

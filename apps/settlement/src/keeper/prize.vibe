@@ -1,4 +1,4 @@
-// spec/settlement/keeperScan.md, "Story: Carry a prize vault from its signed split to payment"; spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/settlement/keeperScan.md, "A prize vault is served only while its reviewed factory maps it and is not frozen"; spec/contracts/evmPrize.md, "Anyone commits each chunk of the proposed split once, after its 72-hour review has passed without an objection"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding"
+// spec/settlement/keeperScan.md, "Story: Carry a prize vault from its signed split to payment"; spec/settlement/keeperScan.md, "Only an expected wait in the split step is waiting; any other fault fails the run"; spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/settlement/keeperScan.md, "A prize vault is served only while its reviewed factory maps it and is not frozen"; spec/contracts/evmPrize.md, "Anyone commits each chunk of the proposed split once, after its 72-hour review has passed without an objection"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding"
 import { EvmRpc, type Hex, recoverDigest } from "@repo/platform/chain/evm"
 import { commitsChunk, prizeServed, prizeSplitReviewSeconds, proposesRound } from "../../gen/settlement__keeperScan.effect.vibe"
 import { type Bytes32, type EvmAddress, awardCall, bytes32, decodeAward } from "../chain/evm/abi.ts"
@@ -149,7 +149,8 @@ effect function commitChunks(context: SendContext, entry: PrizeVaultEntry, state
   const proposedAt = Number(state.proposedAt)
   if (!commitsChunk(now, proposedAt, state.objected, state.voided, 0)) return { ...item, operation: "prize-split", state: "split_review" } satisfies KeeperResult
   const chunks = try chunksOfRound(context, entry, state.round)
-  if (chunks === undefined || chunks.length !== state.chunks) throw refused("The proposed prize split has no matching signed list")
+  if (chunks === undefined) return { ...item, operation: "prize-split", state: "split_waiting" } satisfies KeeperResult
+  if (chunks.length !== state.chunks) throw refused("The proposed prize split has no matching signed list")
   const transactionIds: string[] = []
   let touched = 0
   for (const [index, chunk] of chunks.entries()) {
@@ -271,7 +272,7 @@ export effect function servePrizeVault(scope: KeeperScope, entry: PrizeVaultEntr
   const context = { ...scope, deployment } satisfies SendContext
   const execute = scope.mode === "Execute"
   const split = facts.rule === "split"
-    ? serveSplit(context, entry, facts, execute, item) catch effect (error) => ({ ...item, operation: "prize-split", state: "waiting", error: reasonOf(error) } satisfies KeeperResult)
+    ? serveSplit(context, entry, facts, execute, item) catch effect (error) => ({ ...item, operation: "prize-split", state: "unavailable", error: reasonOf(error) } satisfies KeeperResult)
     : undefined
   const paid = try payAwards(context, entry, facts, execute, item)
   return [...split === undefined ? [] : [split], ...paid]

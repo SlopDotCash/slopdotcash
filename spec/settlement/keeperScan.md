@@ -150,7 +150,8 @@ reported and never stops payment of awards already committed. Award IDs to pay
 come only from that vault's `AwardCommitted` events, read in bounded pages from
 the window start; only sends count toward the per-run bound, so unbound winners
 never hide later ones. A prize award is paid to the vault's payable binding for
-its actor once its commit delay has passed.
+its actor, read at the finalized block like the award itself, once its commit
+delay has passed.
 
 ```quint
 pure val prizeSplitReviewSeconds = 259200
@@ -159,4 +160,27 @@ pure def proposesRound(round: int, signedSequence: int, pending: bool): bool =
   not(pending) and signedSequence == round + 1
 pure def commitsChunk(now: int, proposedAt: int, objected: bool, voided: bool, sentThisRun: int): bool =
   not(objected) and not(voided) and now >= proposedAt + prizeSplitReviewSeconds and sentThisRun < prizeChunksPerRun
+```
+
+### Only an expected wait in the split step is waiting; any other fault fails the run
+
+The split step waits, with a result that does not fail the run, only when no
+signed list for the next round is published yet, when the published list is
+for another round, or while the proposal's review is running. Anything else,
+an attestation that does not recover to the live split signer, a proposal on
+chain that no signed list matches, an unreadable RPC answer or malformed
+state, is reported `unavailable` and fails the run, so a persistent fault
+pages the operator; payments still go on.
+
+```quint
+type SplitFault = NoSignedList | OtherRound | InReview | WrongSigner | NoMatchingList | Unreadable
+pure def splitFaultFails(fault: SplitFault): bool =
+  match fault {
+    | NoSignedList => false
+    | OtherRound => false
+    | InReview => false
+    | WrongSigner => true
+    | NoMatchingList => true
+    | Unreadable => true
+  }
 ```

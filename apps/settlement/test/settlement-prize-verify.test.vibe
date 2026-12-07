@@ -6,7 +6,7 @@ import { outbound } from "@repo/platform/http"
 import { type Account, anvil, refuseMainnet } from "@repo/platform/testing/chains"
 import { type Bytes32, type EvmAddress, evmAddress } from "../src/chain/evm/abi.ts"
 import { reviewedPrizeFactory } from "../src/chain/evm/prizeFactory.ts"
-import { reviewedPolicy } from "../src/vault/policy.vibe"
+import { reviewedEntries } from "../src/vault/policy.vibe"
 import { AttesterConfig, attesterConfig, reviewedDeployment } from "../src/signer/evm.vibe"
 import { type PrizePin, verifyEvmDeployment, verifyPrizeDeployment } from "../src/vault/evmTotals.vibe"
 import { FEE_RECIPIENT, type EscrowStack, type PrizeStack, escrowStack, prizeStack, word } from "./support/evm/deploy.ts"
@@ -181,7 +181,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
       registrar: review.registrar, kind: "prize", prizeId: terms.prizeId, splitSigner: review.splitSigner,
     }
     const policy = { schemaVersion: "1", effectiveCycle: "2026-12", chain: "base", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, feeMode: "deduct-from-gross", deployments: [entry] }
-    const [mapped] = try reviewedPolicy("11111111-2222-4333-8444-555555555555", policy, "ordinary")
+    const [mapped] = try reviewedEntries("11111111-2222-4333-8444-555555555555", policy, "ordinary")
     if (mapped === undefined || mapped.family !== "evm") return try die(new Error("the policy mapper returned no EVM deployment"))
     assert.strictEqual(mapped.kind, "prize")
     assert.strictEqual(mapped.prizeId, terms.prizeId)
