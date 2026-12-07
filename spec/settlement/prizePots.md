@@ -162,3 +162,40 @@ pure def pickBatchOk(count: int, reasonLengths: List[int]): bool =
   count >= 1 and count <= 50 and reasonLengths.length() == count and
   reasonLengths.foldl(true, (ok, n) => ok and n >= 20 and n <= 500)
 ```
+
+### A picks batch is refused with one fixed code
+
+Only the pot's sponsor submits picks (`not_sponsor`). A batch is refused, at
+the first failing check, in this order: the pot is not a registered picks pot
+(`not_picks`); its window has not ended (`window_open`); the payout deadline
+has passed (`past_deadline`); the batch is not a whole number from 1 to
+2^32 - 1 equal to the vault's `picksBatches() + 1`, read fresh from the chain
+(`wrong_batch`); it holds fewer than 1 or more than 50 picks (`too_many`); a
+reason, trimmed, is not 20 to 500 characters of plain text on one line
+(`reason_missing`); a login is not a GitHub account (`unknown_account`); a
+pick names the sponsor, a sponsor-listed account or a team account
+(`excluded_actor`); one account is picked twice (`duplicate`); or an amount is
+not a positive whole number of minor units, or the amounts add up to more than
+the vault's live free balance (`over_balance`). A valid batch becomes one
+`ready` picks list for that sequence, each entry carrying the pick's GitHub
+id, amount, source digest and trimmed reason, with the pot's excluded ids. A
+second submit for a batch that already has a list answers that list as it
+is, unless the signer refused it for a reason other than `already_signed`:
+then the list is written again with the new picks and goes back to `ready`.
+
+```quint
+type PicksCheck = PicksOk | NotPicks | WindowOpen | PastDeadline | WrongBatch | TooMany | ReasonMissing | UnknownAccount | ExcludedActor | Duplicate | OverBalance
+pure def picksCheck(isPicks: bool, now: int, windowEnd: int, payoutDeadline: int, batch: int, batches: int, count: int, reasonsOk: bool, known: bool, excluded: bool, duplicate: bool, total: int, freeBalance: int, amountsPositive: bool): PicksCheck =
+  if (not(isPicks)) NotPicks
+  else if (now < windowEnd) WindowOpen
+  else if (now >= payoutDeadline) PastDeadline
+  else if (batch != batches + 1) WrongBatch
+  else if (count < 1 or count > 50) TooMany
+  else if (not(reasonsOk)) ReasonMissing
+  else if (not(known)) UnknownAccount
+  else if (excluded) ExcludedActor
+  else if (duplicate) Duplicate
+  else if (not(amountsPositive) or total > freeBalance) OverBalance
+  else PicksOk
+pure def picksRewritable(status: str, refusal: str): bool = status == "refused" and refusal != "already_signed"
+```

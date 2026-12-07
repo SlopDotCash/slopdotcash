@@ -32742,7 +32742,7 @@
     },
     {
       "path": "spec/settlement/prizePots.md",
-      "sha256": "b19f9cb47ca79ea4c0176cd106fbbc15f49fe569db986499462c559f91d0d876",
+      "sha256": "2d79c17dd78651a6075d9beae76f43c07ae21452d6d15d3017f5a38957474c41",
       "module": "settlement__prizePots",
       "stories": [
         {
@@ -32822,6 +32822,15 @@
           "line": 153,
           "definitions": [
             "pickBatchOk"
+          ]
+        },
+        {
+          "heading": "Story: Sponsor picks name their source / A picks batch is refused with one fixed code",
+          "line": 166,
+          "definitions": [
+            "PicksCheck",
+            "picksCheck",
+            "picksRewritable"
           ]
         }
       ],

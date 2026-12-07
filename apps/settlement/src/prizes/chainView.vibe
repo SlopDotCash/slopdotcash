@@ -1,4 +1,4 @@
-// spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"; spec/settlement/prizePots.md, "Story: List funded prize pots"
+// spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"; spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "A picks batch is refused with one fixed code"
 import { EvmRpc, evmRpc } from "@repo/platform/chain/evm"
 import { nowSeconds } from "@repo/platform/clock"
 import { type EvmAddress, U128_MAX, decodeUint } from "../chain/evm/abi.ts"
@@ -20,7 +20,7 @@ export interface PrizeChainTarget {
 export error PrizeChainUnavailable { vault: string }
 
 export service PrizeChain {
-  read(target: PrizeChainTarget): PrizeChainView!PrizeChainUnavailable
+  read(target: PrizeChainTarget, options?: { readonly fresh: boolean }): PrizeChainView!PrizeChainUnavailable
 }
 
 const SPLIT_REVIEW_SECONDS = 72 * 3600
@@ -72,9 +72,9 @@ export const PrizeChainLive = Layer.effect(PrizeChain, effect {
   const networks = try PaymentNetworks
   const client = try HttpClient.HttpClient
   return {
-    read: (target) => effect {
+    read: (target, options) => effect {
       const key = prizeChainKey(target.network, target.vault)
-      const hit = try cached(key)
+      const hit = options?.fresh === true ? undefined : try cached(key)
       if (hit !== undefined) return hit
       const urls = try networks.urls(target.network)
       if (urls === undefined) throw new PrizeChainUnavailable({ vault: target.vault })

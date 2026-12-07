@@ -1,4 +1,4 @@
-// spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault"; spec/settlement/prizePots.md, "Story: Register the vault of a prize pot"; spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "Story: List funded prize pots"
+// spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault"; spec/settlement/prizePots.md, "Story: Register the vault of a prize pot"; spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"
 import { route } from "@repo/platform/route"
 
 export schema PrizeAward {
@@ -162,4 +162,33 @@ export const registerPrizeVault = route({
   invalid: { status: 422, code: "transaction_hash", message: "Send the creation transaction hash." },
 })
 
-export const prizeApi = [prizeAttestation, createPrizePot, prizePots, prizePot, registerPrizeVault]
+export schema PrizePick {
+  readonly login: string
+  readonly amount: string
+  readonly reason: string
+}
+
+export schema PrizePicksBody {
+  readonly batch: number
+  readonly picks: ReadonlyArray<PrizePick>
+}
+
+export schema PrizePicksAnswer {
+  readonly listId: string
+  readonly status: "ready" | "signed" | "refused"
+}
+
+export const submitPrizePicks = route({
+  method: "POST",
+  path: "/api/v1/prizes/:id/picks",
+  access: "sessionWrite",
+  limitKib: 48,
+  request: PrizePicksBody,
+  answer: PrizePicksAnswer,
+  rejected: "invalid_picks",
+  cache: "no-store",
+  status: 201,
+  invalid: { status: 422, code: "invalid_picks", message: "These picks are not valid." },
+})
+
+export const prizeApi = [prizeAttestation, createPrizePot, prizePots, prizePot, registerPrizeVault, submitPrizePicks]
