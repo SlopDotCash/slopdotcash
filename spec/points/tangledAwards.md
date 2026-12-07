@@ -1,42 +1,52 @@
 # Charter awards from Tangled merges
 
 Operator decision, 2 December 2026: a pull request that an outside
-contributor gets merged on Charter's Tangled copy
-(`https://tangled.org/dpiers1.tngl.sh/charter`, repository identifier
-`did:plc:ilzscltxeffh4kiiztapwr2y`) is credited in Charter's monthly pool
-through a reviewed [evaluation manifest](./evaluations.md), never through the
-daily collector. A command prepares one award file per credited merge; the
-owner approves it by merging the pull request that adds it, and refuses it by
-closing that pull request. The contributor's Tangled account is linked to
-their member account as [Link a Tangled account to a
+contributor gets merged on a project's Tangled copy is credited in that
+project's monthly pool through a reviewed [evaluation manifest](./evaluations.md),
+never through the daily collector. A command prepares one award file per
+credited merge; the owner approves it by merging the pull request that adds
+it, and refuses it by closing that pull request. The contributor's Tangled
+account is linked to their member account as [Link a Tangled account to a
 member](../backend/tangledLink.md) describes.
 
-The command reads Charter's completed tickets and their patches from
-`api.tangled.org`, the public list of links and Charter's public project
+Operator decision, 7 December 2026: Charter's Tangled copy moved to a new
+repository on knot.slop.cash and Slop's own repository gained a Tangled copy;
+both are credited. The command knows exactly these copies, and no other:
+
+| Project | Repository | Tangled copy | Repository identifier | Default branch |
+| --- | --- | --- | --- | --- |
+| `charter` (Charter) | `drew-dot-com/charter` | `https://tangled.org/dpiers1.tngl.sh/charter` | `did:plc:g4d6talndgqrt5rwhbehx3cs` | `main` |
+| `slopdotcash` (Slop) | `SlopDotCash/slopdotcash` | `https://tangled.org/slop.cash/slopdotcash` | `did:plc:zanpqzmsxihrkt4m5cjocoxy` | `develop` |
+
+The command reads one copy's completed tickets and their patches from
+`api.tangled.org`, the public list of links and that project's public project
 record from `slop.cash`, each author's handle from `plc.directory`, and the
-history of an anonymous `git clone` of the Tangled copy. A read that meets an
+history of an anonymous `git clone` of that Tangled copy. A read that meets an
 outage (a 408, 429 or 5xx answer, no answer, or no complete answer in time)
 is read again after 1, 3 and 9 seconds, or on the delays
 `SLOP_VALUE_FEED_RETRY_DELAYS_MS` names, before the command fails. Everything it reads is data: it runs no code from a patch or a
 page, and it writes nothing but award files.
 
-`tangled prepare <clone> <out> [--skip <ticket numbers>]` prints one line per
-completed ticket, `{ ticket, status, reason? }`, with status `prepared`,
-`held` or `skipped`. A prepared ticket's file is
-`<out>/award-tangled-<ticket>.json`: id `award_tangled_charter_<ticket>`,
-project `charter`, repository `drew-dot-com/charter`, 1 point, reviewer
-`drew-dot-com`, source `external` on platform `web` with the ticket's
-public record
-`https://api.tangled.org/xrpc/org.tangled.track.getTicket?uri=at:%2F%2Fdid:plc:ilzscltxeffh4kiiztapwr2y%2Forg.tangled.track.ticket%2F<ticket>`,
+`tangled prepare <project> <clone> <out> [--skip <ticket numbers>]` names one
+project of the table, and stops with exit status 1 before reading anything
+when the project has no Tangled copy. It prints one line per completed ticket,
+`{ ticket, status, reason? }`, with status `prepared`, `held` or `skipped`. A
+ticket's target branch is the one its record names, or the copy's default
+branch when it names none. A prepared ticket's file is
+`<out>/award-tangled-<ticket>.json`: id `award_tangled_<project>_<ticket>`,
+the project and repository of its copy, 1 point, reviewer `drew-dot-com`,
+source `external` on platform `web` with the ticket's public record
+`https://api.tangled.org/xrpc/org.tangled.track.getTicket?uri=at:%2F%2F<repository identifier>%2Forg.tangled.track.ticket%2F<ticket>`,
 written in exactly the form the Wayback Machine names its capture by: the
 Wayback Machine refuses to capture `tangled.org` pages and does capture this
 record (checked 3 December 2026). The record names no author, so the reason
 names the author's handle and identifier, the merged head commit and the
-pull request page `https://tangled.org/dpiers1.tngl.sh/charter/pulls/<ticket>`.
-Its decision is the placeholder
+pull request page `<Tangled copy>/pulls/<ticket>`. Its decision is the placeholder
 `https://github.com/SlopDotCash/slopdotcash/pull/1` and its review time is
 the preparation time, or its capture time if that is later, until
-`tangled finalize <file> <pull request> <reviewedAt>` names the award's own pull request.
+`tangled finalize <file> <pull request> <reviewedAt>` names the award's own
+pull request. The daily workflow runs the command for each copy in turn and
+files each copy's awards under `evaluations/<project>/`.
 
 ## Story: Credit a merge on Charter's Tangled copy through a reviewed award
 
@@ -65,9 +75,9 @@ A held ticket's reason is the first check it failed: `not-landed`,
 ```quint
 type TicketReason = ReasonOwner | ReasonSkipList | ReasonNotLanded | ReasonUnlinked | ReasonMonthClosed | ReasonCapture | ReasonAdmission | ReasonNone
 type TicketStatus = TicketPrepared | TicketHeld | TicketSkipped
-pure val charterOwner = "did:plc:h5qxrmh3wwje3lcsyqeo5zm6"
+pure val copyOwner = "did:plc:h5qxrmh3wwje3lcsyqeo5zm6"
 pure def ticketReason(author: str, skipped: bool, landed: bool, linked: bool, open: bool, captured: bool, admitted: bool): TicketReason =
-  if (author == charterOwner) ReasonOwner
+  if (author == copyOwner) ReasonOwner
   else if (skipped) ReasonSkipList
   else if (not(landed)) ReasonNotLanded
   else if (not(linked)) ReasonUnlinked
@@ -85,7 +95,7 @@ pure def needsCapture(author: str, skipped: bool, landed: bool, linked: bool, op
 pure def lawCreditOnlyLandedHead(author: str, skipped: bool, linked: bool, open: bool, captured: bool, admitted: bool): bool =
   ticketStatus(author, skipped, false, linked, open, captured, admitted) != TicketPrepared
 pure def lawUnlinkedHeld(author: str, landed: bool, open: bool, captured: bool, admitted: bool): bool =
-  (author != charterOwner and landed) implies ticketStatus(author, false, landed, false, open, captured, admitted) == TicketHeld
+  (author != copyOwner and landed) implies ticketStatus(author, false, landed, false, open, captured, admitted) == TicketHeld
 pure def lawEvidenceBeforeFile(author: str, skipped: bool, landed: bool, linked: bool, open: bool, admitted: bool): bool =
   ticketStatus(author, skipped, landed, linked, open, false, admitted) != TicketPrepared
 pure val authorValues = Set("did:plc:h5qxrmh3wwje3lcsyqeo5zm6", "did:plc:outside")
@@ -93,8 +103,9 @@ pure val authorValues = Set("did:plc:h5qxrmh3wwje3lcsyqeo5zm6", "did:plc:outside
 
 ### The project owner is never awarded and a ticket is prepared at most once
 
-Tickets by Charter's owner are skipped: his work already counts on GitHub
-and he is out of Charter's pool. A ticket in the skip list, which names every
+Tickets by the operator's Tangled account (`copyOwner`, which holds
+Charter's copy) are skipped on both copies: his work already counts on GitHub
+and he is out of both pools. A ticket in the skip list, which names every
 ticket that already has an award branch, an open award pull request opened by
 the workflow from this repository, or an award file on `main`, is skipped. The
 owner refuses an award by closing its pull request and leaving the branch, so
@@ -103,7 +114,7 @@ makes the next run prepare the ticket again.
 
 ```quint
 pure def lawOwnerNeverAwarded(skipped: bool, landed: bool, linked: bool, open: bool, captured: bool, admitted: bool): bool =
-  ticketStatus(charterOwner, skipped, landed, linked, open, captured, admitted) == TicketSkipped
+  ticketStatus(copyOwner, skipped, landed, linked, open, captured, admitted) == TicketSkipped
 pure def lawOneAwardPerTicket(author: str, landed: bool, linked: bool, open: bool, captured: bool, admitted: bool): bool =
   ticketStatus(author, true, landed, linked, open, captured, admitted) == TicketSkipped
 ```
@@ -121,7 +132,7 @@ pure val awardCutoffSeconds = 259200
 pure def monthOpen(nextMonthStart: int, now: int): bool = now <= nextMonthStart + awardCutoffSeconds
 pure def lawClosedMonthHeld(author: str, skipped: bool, landed: bool, linked: bool, captured: bool, admitted: bool): bool =
   ticketStatus(author, skipped, landed, linked, false, captured, admitted) != TicketPrepared
-    and ((author != charterOwner and not(skipped) and landed and linked) implies
+    and ((author != copyOwner and not(skipped) and landed and linked) implies
       ticketReason(author, skipped, landed, linked, false, captured, admitted) == ReasonMonthClosed)
 pure def lawCutoffIsSeventyTwoHoursAfterMonth(nextMonthStart: int): bool =
   monthOpen(nextMonthStart, nextMonthStart + awardCutoffSeconds)
@@ -148,20 +159,26 @@ pure def lawOccurredAtIsMergeTime(holdsHead: bool, parentHoldsHead: bool): bool 
 
 ### Every award file is admitted as an evaluation manifest before it is written
 
-The command first reads Charter's public project record and stops with exit
-status 1, before reading any ticket or asking for any capture, unless Charter
+The command refuses a project that is not in the table of copies with exit
+status 1 before reading anything. It then reads the project's public project record and stops with exit
+status 1, before reading any ticket or asking for any capture, unless the project
 has opted in to external evaluated contributions. Each prepared file is then
 admitted on its own, with the manifest checks of [Evaluation
 manifests](./evaluations.md), against that record, and only an admitted file
 is written; a refused one holds its ticket with reason `admission` and the
 other tickets go on. Finalizing sets the review time to the later of the given time and the
 capture time, admits the rewritten file again and ends with exit status 1,
-rewriting nothing, when it is refused. Once any Charter award file is on
-`main`, Charter's `reward.externalEvaluations.enabled` must stay on, or every
+rewriting nothing, when it is refused. Once any award file of a project is on
+`main`, that project's `reward.externalEvaluations.enabled` must stay on, or every
 production release stops at the evaluation check.
 
 ```quint
 pure def runStarts(optedIn: bool): bool = optedIn
+pure val tangledCopyProjects = Set("charter", "slopdotcash")
+pure def copyKnown(projectId: str): bool = tangledCopyProjects.contains(projectId)
+pure def lawOnlyListedCopies(projectId: str): bool =
+  copyKnown(projectId) iff (projectId == "charter" or projectId == "slopdotcash")
+pure val projectIdValues = Set("charter", "slopdotcash", "eliza", "")
 pure def runExit(optedIn: bool): int = if (runStarts(optedIn)) 0 else 1
 pure def lawNothingWrittenUnlessAdmitted(author: str, skipped: bool, landed: bool, linked: bool, open: bool, captured: bool, optedIn: bool): bool =
   ticketStatus(author, skipped, landed, linked, open, captured, false) != TicketPrepared
