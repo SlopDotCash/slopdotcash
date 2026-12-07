@@ -68,14 +68,14 @@ describe("device host binding, loopback classification, and IPv6 probeAppDir", (
     }
   });
 
-  test("treats ::1, [::1], expanded IPv6 loopback, 127.x, and case-insensitive localhost as loopback and unbrackets Vite bind host", async () => {
+  test("treats ::1, [::1], expanded IPv6 loopback, dotted IPv4-mapped IPv6 loopback, 127.x, and case-insensitive localhost as loopback and unbrackets Vite bind host", async () => {
     const ws = makeWorkspace();
     try {
       const ctx = makeCtx(ws.rootDir);
       const probedUrls: string[] = [];
       const startedHosts: string[] = [];
 
-      for (const rawHost of ["::1", "[::1]", "0:0:0:0:0:0:0:1"]) {
+      for (const rawHost of ["::1", "[::1]", "0:0:0:0:0:0:0:1", "::ffff:127.0.0.1", "[::ffff:127.0.0.1]"]) {
         probedUrls.length = 0;
         startedHosts.length = 0;
         const result = await runDeviceWith(
@@ -179,7 +179,7 @@ describe("device host binding, loopback classification, and IPv6 probeAppDir", (
         reused: true,
       });
 
-      for (const badHost of [":::", "[:::]", "[::1", "::1]"]) {
+      for (const badHost of [":::", "[:::]", "[::1", "::1]", "::ffff:999.0.0.1", "[127.0.0.1]", ".1", "1..2"]) {
         const bad = await runDeviceWith(
           {
             flags: {

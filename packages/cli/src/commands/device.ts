@@ -19,7 +19,7 @@ const TCP_PROBE_MS = 250;
 const HTTP_PROBE_MS = 2000;
 const START_TIMEOUT_MS = 15_000;
 const MAX_OUTPUT_CHARS = 16_384;
-const VALID_HOST = /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*|\[[0-9A-Fa-f:]+\]|[0-9A-Fa-f:]+)$/u;
+const VALID_HOST = /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*|\[[0-9A-Fa-f:.]+\]|[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*)$/u;
 const VALID_IOS_TARGET = /^(?:booted|[0-9A-Fa-f-]{36})$/u;
 const VALID_ANDROID_TARGET = /^[A-Za-z0-9._:-]+$/u;
 
