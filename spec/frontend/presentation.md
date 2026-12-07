@@ -167,8 +167,9 @@ Opening a row shows its full detail, the time in UTC, its email word and its
 link in place, on every screen width. The rows of a page are not grouped into
 threads or by project: the notice store pages by time, 100 notices at a time,
 so a thread or project group would split across pages and hide part of its
-unread notices, and a notice is one source change, not a reply. Date sections
-and kind filters give the same overview without reordering anything.
+unread notices, and a notice is one source change, not a reply. Date sections,
+kind filters and bundles of neighbouring rows from one sender give the same
+overview without reordering anything.
 
 ### Each notice kind belongs to one of three Inbox categories
 
@@ -182,7 +183,7 @@ or one category, and every notice passes exactly one category filter.
 ```quint
 type NoticeCategory = MoneyCategory | ProjectCategory | ReviewCategory
 type InboxFilter = AllNotices | UnreadNotices | MoneyNotices | ProjectNotices | ReviewNotices
-type InboxRow = { key: str, noticeKind: str, unread: bool, atMinute: int }
+type InboxRow = { key: str, noticeKind: str, bundle: str, unread: bool, atMinute: int }
 pure val moneyKinds = Set("award_reserved", "payment_paid", "payout_held", "payout_exception", "wallet_changed",
   "trace_licensing_available")
 pure val reviewKinds = Set("security_case", "security_report_received", "slopbot_appeal_review", "slopbot_appeal_resolved",
@@ -204,10 +205,10 @@ pure def lawCaseNoticesAreReviews(row: InboxRow): bool =
   (row.noticeKind == "security_case" or row.noticeKind == "security_report_received") implies inboxShows(ReviewNotices, row)
 pure val noticeKindValues = Set("payment_paid", "security_case", "slopbot_appeal_resolved", "project_revision", "unnamed_kind")
 pure val rowValues = Set(
-  { key: "payment-paid:a", noticeKind: "payment_paid", unread: true, atMinute: 29000000 },
-  { key: "security-case:b", noticeKind: "security_case", unread: false, atMinute: 28998000 },
-  { key: "project-revision:c", noticeKind: "project_revision", unread: true, atMinute: 28990000 },
-  { key: "slopbot-d", noticeKind: "slopbot_appeal_review", unread: false, atMinute: 28900000 })
+  { key: "payment-paid:a", noticeKind: "payment_paid", bundle: "a|Payment paid", unread: true, atMinute: 29000000 },
+  { key: "security-case:b", noticeKind: "security_case", bundle: "Security|Case b", unread: false, atMinute: 28998000 },
+  { key: "project-revision:c", noticeKind: "project_revision", bundle: "c|Settings changed", unread: true, atMinute: 28990000 },
+  { key: "slopbot-d", noticeKind: "slopbot_appeal_review", bundle: "Slopbot|Appeal to decide", unread: false, atMinute: 28900000 })
 pure val inboxFilterValues = Set(AllNotices, UnreadNotices, MoneyNotices, ProjectNotices, ReviewNotices)
 ```
 
@@ -222,7 +223,7 @@ store returned inside each section; a filter never reorders rows.
 
 ```quint
 type DaySection = NoticedToday | NoticedYesterday | NoticedThisWeek | NoticedEarlier
-type InboxSection = { day: DaySection, keys: List[str] }
+type InboxSection = { day: DaySection, bundles: List[NoticeBundle] }
 pure val minutesPerDay = 1440
 pure val daySections = List(NoticedToday, NoticedYesterday, NoticedThisWeek, NoticedEarlier)
 pure def daysBack(nowMinute: int, atMinute: int): int = nowMinute / minutesPerDay - atMinute / minutesPerDay
@@ -233,25 +234,68 @@ pure def daySection(nowMinute: int, atMinute: int): DaySection =
   else NoticedEarlier
 pure def sectionRank(day: DaySection): int =
   if (day == NoticedToday) 0 else if (day == NoticedYesterday) 1 else if (day == NoticedThisWeek) 2 else 3
-pure def sectionKeys(rows: List[InboxRow], inboxFilter: InboxFilter, nowMinute: int, day: DaySection): List[str] =
-  rows.select(row => inboxShows(inboxFilter, row) and daySection(nowMinute, row.atMinute) == day).listMap(row => row.key)
+pure def sectionRows(rows: List[InboxRow], inboxFilter: InboxFilter, nowMinute: int, day: DaySection): List[InboxRow] =
+  rows.select(row => inboxShows(inboxFilter, row) and daySection(nowMinute, row.atMinute) == day)
 pure def inboxSections(rows: List[InboxRow], inboxFilter: InboxFilter, nowMinute: int): List[InboxSection] =
   daySections.foldl(List(), (shown, day) =>
-    if (sectionKeys(rows, inboxFilter, nowMinute, day).length() == 0) shown
-    else shown.append({ day: day, keys: sectionKeys(rows, inboxFilter, nowMinute, day) }))
+    if (sectionRows(rows, inboxFilter, nowMinute, day).length() == 0) shown
+    else shown.append({ day: day, bundles: bundleRun(sectionRows(rows, inboxFilter, nowMinute, day)) }))
 pure def lawOlderNoticeNeverSitsInANewerSection(nowMinute: int, atMinute: int, earlierMinute: int): bool =
   earlierMinute <= atMinute implies sectionRank(daySection(nowMinute, earlierMinute)) >= sectionRank(daySection(nowMinute, atMinute))
 pure def lawSameUtcDayIsToday(nowMinute: int, atMinute: int): bool =
   (atMinute <= nowMinute and nowMinute / minutesPerDay == atMinute / minutesPerDay) implies daySection(nowMinute, atMinute) == NoticedToday
 pure def lawFutureNoticeIsToday(nowMinute: int, atMinute: int): bool =
   atMinute >= nowMinute implies daySection(nowMinute, atMinute) == NoticedToday
+pure def lawSectionBundlesKeepTheSectionRows(rows: List[InboxRow], inboxFilter: InboxFilter, nowMinute: int, day: DaySection): bool =
+  bundleKeys(bundleRun(sectionRows(rows, inboxFilter, nowMinute, day)))
+    == sectionRows(rows, inboxFilter, nowMinute, day).listMap(row => row.key)
+pure val dayValues = Set(NoticedToday, NoticedYesterday, NoticedThisWeek, NoticedEarlier)
 pure val nowMinuteValues = Set(29000000, 29001439)
 pure val atMinuteValues = Set(29001440, 29000000, 28999000, 28998000, 28995000, 28990000)
 pure val earlierMinuteValues = Set(28999999, 28990000, 28000000)
 pure val rowsValues = Set(List(), List(
-  { key: "payment-paid:a", noticeKind: "payment_paid", unread: true, atMinute: 29000000 },
-  { key: "security-case:b", noticeKind: "security_case", unread: false, atMinute: 28998000 },
-  { key: "project-revision:c", noticeKind: "project_revision", unread: true, atMinute: 28990000 }))
+  { key: "payment-paid:a", noticeKind: "payment_paid", bundle: "a|Payment paid", unread: true, atMinute: 29000000 },
+  { key: "security-case:b", noticeKind: "security_case", bundle: "Security|Case b", unread: false, atMinute: 28998000 },
+  { key: "project-revision:c", noticeKind: "project_revision", bundle: "c|Settings changed", unread: true, atMinute: 28990000 }),
+  List(
+  { key: "payout-exception:d", noticeKind: "payout_exception", bundle: "d|Payout held", unread: true, atMinute: 29000000 },
+  { key: "payout-exception:e", noticeKind: "payout_exception", bundle: "d|Payout held", unread: false, atMinute: 29000000 },
+  { key: "payment-paid:a", noticeKind: "payment_paid", bundle: "a|Payment paid", unread: true, atMinute: 28999000 },
+  { key: "payout-exception:f", noticeKind: "payout_exception", bundle: "d|Payout held", unread: true, atMinute: 28999000 }))
+```
+
+### A run of rows from one sender with one subject inside a section reads as one bundle
+
+A project owner's monthly batch reaches the owner as one notice per
+contributor, with the same sender and subject (the public Points history has
+a median of 20 and up to 86 contributors in one project's month), and a
+moderator's Slopbot queue arrives the same way. Consecutive rows of one
+section that share a sender and subject collapse into one bundle row that
+names how many notices it holds and how many are unread; opening it lists
+them. Bundling joins only neighbours inside one section of one page, so it
+never reorders, hides or crosses a section or page, and it keeps every
+notice and every unread mark.
+
+```quint
+type NoticeBundle = { bundle: str, keys: List[str], unread: int }
+type BundleRun = { closed: List[NoticeBundle], open: NoticeBundle }
+pure val noBundle: NoticeBundle = { bundle: "", keys: List(), unread: 0 }
+pure def unreadMark(row: InboxRow): int = if (row.unread) 1 else 0
+pure def joinRun(run: BundleRun, row: InboxRow): BundleRun =
+  if (run.open.keys.length() > 0 and run.open.bundle == row.bundle)
+    { ...run, open: { ...run.open, keys: run.open.keys.append(row.key), unread: run.open.unread + unreadMark(row) } }
+  else if (run.open.keys.length() > 0)
+    { closed: run.closed.append(run.open), open: { bundle: row.bundle, keys: List(row.key), unread: unreadMark(row) } }
+  else { ...run, open: { bundle: row.bundle, keys: List(row.key), unread: unreadMark(row) } }
+pure def bundleRun(rows: List[InboxRow]): List[NoticeBundle] =
+  val run = rows.foldl({ closed: List(), open: noBundle }, (sofar, row) => joinRun(sofar, row))
+  if (run.open.keys.length() > 0) run.closed.append(run.open) else run.closed
+pure def bundleKeys(bundles: List[NoticeBundle]): List[str] = bundles.foldl(List(), (keys, each) => keys.concat(each.keys))
+pure def bundleUnread(bundles: List[NoticeBundle]): int = bundles.foldl(0, (unread, each) => unread + each.unread)
+pure def rowsUnread(rows: List[InboxRow]): int = rows.foldl(0, (unread, row) => unread + unreadMark(row))
+pure def lawBundlesKeepEveryRowInOrder(rows: List[InboxRow]): bool = bundleKeys(bundleRun(rows)) == rows.listMap(row => row.key)
+pure def lawBundlesKeepEveryUnreadMark(rows: List[InboxRow]): bool = bundleUnread(bundleRun(rows)) == rowsUnread(rows)
+pure def lawNoBundleIsEmpty(rows: List[InboxRow]): bool = bundleRun(rows).every(each => each.keys.length() > 0)
 ```
 
 ### A row's age reads as now, minutes or hours for a day and then as its date
