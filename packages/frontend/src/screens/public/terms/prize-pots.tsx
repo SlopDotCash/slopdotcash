@@ -6,7 +6,7 @@ const contact = "mailto:hello@slop.cash?subject=Prize%20pot";
 
 export const prizePots: TermsPage = {
   title: "Prize pots for open-source work",
-  stamp: "Updated 6 December 2026.",
+  stamp: "Updated 7 December 2026.",
   status: (
     <>
       <p>
@@ -80,16 +80,20 @@ export const prizePots: TermsPage = {
       <p>
         Each pot is its own contract, and it cannot be upgraded. Once funded,
         the money stays in it until the awards are made or the payout deadline
-        passes. You cannot take it back during the window, so contributors can
-        see the prize is real before they start. Slop does not hold the money.
+        passes. For a split pot whose split has not been committed, leftover
+        money stays locked until 90 days after the window ends, even if the
+        payout deadline is sooner. You cannot take it back during the window,
+        so contributors can see the prize is real before they start. Slop does
+        not hold the money.
       </p>
 
       <h2>What it costs</h2>
       <p>
         Setting up a pot is free. Slop keeps 2% of each award paid. Money left
-        over after the payout deadline goes back to you, less 2%. An award a
-        contributor never collects goes back to you, less 2%, a year after it
-        was made.
+        over goes back to you, less 2%, after the payout deadline, or 90 days
+        after the window ends for a split pot whose split has not been
+        committed. An award a contributor never collects goes back to you,
+        less 2%, a year after it was made.
       </p>
 
       <h2>What Slop does not do</h2>
