@@ -53,6 +53,8 @@ export interface EvmDeployment extends DeploymentCommon {
   readonly evmUpgrade: EvmUpgrade | undefined
   readonly maxNativeCostWei: string | undefined
   readonly bindingConsentNonceLimit: 1 | undefined
+  readonly kind?: "escrow" | "prize"
+  readonly prizeId?: string
 }
 
 export interface SolanaDeployment extends DeploymentCommon {

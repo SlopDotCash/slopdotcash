@@ -52,6 +52,9 @@ export schema PinnedDeployment {
   readonly bindingConsentNonceLimit?: number
   readonly payoutPolicy?: "ordinary" | "security-bounty"
   readonly feeMode?: "deduct-from-gross" | "charged-on-top"
+  readonly kind?: "escrow" | "prize"
+  readonly prizeId?: string
+  readonly splitSigner?: string
 }
 
 export schema SolanaPin {

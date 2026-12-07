@@ -1,4 +1,5 @@
 // spec/settlement/escrow.md, "Events apply once, in canonical block and event order"; spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"
+import { readFile } from "node:fs/promises";
 import { type Account, type Anvil, type ForgeOutput, type Receipt, deploy, forgeBuild } from "@repo/platform/testing/chains";
 import { type Address, type Hex, encodeFunctionData, parseAbi, zeroAddress } from "viem";
 import { type Bytes32, type EvmAddress, evmAddress, factoryAbi } from "../../../src/chain/evm/abi.ts";
@@ -8,6 +9,7 @@ import { MAX_FEE_PER_GAS, MIN_PRIORITY_FEE } from "../../../src/kernels/attester
 import { type Period, parsePeriod } from "../../../src/kernels/calendar.ts";
 import { type VaultCreation, decodeVault, vaultCreationPlan, vaultKey, vaultsCall } from "../../../src/chain/evm/factories.ts";
 import type { MonthlyEntry } from "../../../src/chain/evm/monthlyRoot.ts";
+import { createPrizeCalldata, freezeCalldata, prizeVaultsCall } from "../../../src/chain/evm/prizeFactory.ts";
 
 const contracts = new URL("../../../../../packages/contracts/evm", import.meta.url).pathname;
 const sources = ["src/ProjectEscrow.sol", "vendor/openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol", "integration/TestDollar.sol"];
@@ -168,3 +170,87 @@ export async function escrowStack(chain: Anvil): Promise<EscrowStack> {
   }
 }
 
+
+const prizeSources = ["src/PrizeVault.sol", "integration/TestDollar.sol"];
+
+export interface PrizeTerms {
+  readonly prizeId: Bytes32;
+  readonly windowStart: bigint;
+  readonly windowEnd: bigint;
+  readonly payoutDeadline: bigint;
+  readonly rule: 0 | 1;
+  readonly statedAmount: bigint;
+}
+
+export interface PrizeStack extends AsyncDisposable {
+  readonly chain: Anvil;
+  readonly chainId: bigint;
+  readonly roles: Roles;
+  readonly factory: EvmAddress;
+  readonly deployer: EvmAddress;
+  readonly dollar: EvmAddress;
+  readonly splitSigner: Account;
+  readonly deployerCode: string;
+  readonly vaultImmutableRegions: ReadonlyArray<{ readonly start: number; readonly length: number }>;
+  createPrize(owner: Account, terms: PrizeTerms): Promise<EvmAddress>;
+  call(to: EvmAddress, data: Hex): Promise<Hex>;
+  freeze(): Promise<Receipt>;
+  codeOf(address: EvmAddress): Promise<string>;
+  head(): Promise<bigint>;
+  close(): Promise<void>;
+}
+
+export async function prizeStack(chain: Anvil, bindingDelay = 0n): Promise<PrizeStack> {
+  const built: ForgeOutput = await forgeBuild(contracts, prizeSources);
+  try {
+    const roles: Roles = { owner: role(chain, 0), authority: role(chain, 1), recipient: role(chain, 2), donor: role(chain, 3), registrar: role(chain, 4), upgrader: role(chain, 5) };
+    const splitSigner = role(chain, 6);
+    const path = (file: string, name: string) => `${built.out}/${file}/${name}.json`;
+    const deployerAccount = roles.registrar.address;
+    const dollar = lower(await deploy(chain, path("TestDollar.sol", "TestDollar"), [], deployerAccount));
+    const factory = lower(await deploy(chain, path("PrizeVault.sol", "PrizeFactory"), [roles.registrar.address, roles.authority.address, splitSigner.address, FEE_RECIPIENT, bindingDelay, [dollar]], deployerAccount));
+    const call = async (to: EvmAddress, data: Hex) => hexText(await chain.rpc("eth_call", [{ to, data }, "latest"]), "eth_call answer");
+    const send = async (from: Address, to: EvmAddress, data: Hex) => {
+      const receipt = await chain.transact({ from, to, data });
+      if (receipt.status !== "success") throw new Error(`${data.slice(0, 10)} to ${to} reverted in ${receipt.transactionHash}`);
+      return receipt;
+    };
+    const codeOf = async (address: EvmAddress) => hexText(await chain.rpc("eth_getCode", [address, "latest"]), "eth_getCode answer");
+    const deployerWord = await call(factory, encodeFunctionData({ abi: [{ type: "function", name: "deployer", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] }], functionName: "deployer" }));
+    const deployerAddress = lower(`0x${deployerWord.slice(-40)}`);
+    const vaultArtifact: unknown = JSON.parse(await readFile(path("PrizeVault.sol", "PrizeVault"), "utf8"));
+    const references = isRecord(vaultArtifact) && isRecord(vaultArtifact.deployedBytecode) && isRecord(vaultArtifact.deployedBytecode.immutableReferences) ? vaultArtifact.deployedBytecode.immutableReferences : undefined;
+    if (references === undefined) throw new Error("the PrizeVault artifact has no immutable references");
+    const regions = Object.values(references).flatMap((entries) => (Array.isArray(entries) ? entries : [])).map((entry) => {
+      if (!isRecord(entry) || typeof entry.start !== "number" || typeof entry.length !== "number") throw new Error("malformed immutable reference");
+      return { start: entry.start, length: entry.length };
+    });
+    const close = () => built.close();
+    return {
+      chain,
+      chainId: BigInt(chain.chainId),
+      roles,
+      factory,
+      deployer: deployerAddress,
+      dollar,
+      splitSigner,
+      deployerCode: await codeOf(deployerAddress),
+      vaultImmutableRegions: regions,
+      call,
+      codeOf,
+      head: async () => BigInt(hexText(await chain.rpc("eth_blockNumber"), "eth_blockNumber")),
+      freeze: () => send(roles.registrar.address, factory, freezeCalldata()),
+      createPrize: async (owner, terms) => {
+        await send(owner.address, factory, createPrizeCalldata({ ...terms, token: dollar }));
+        const vault = decodeVault(await call(factory, prizeVaultsCall(lower(owner.address), terms.prizeId)));
+        if (vault === null || vault === undefined) throw new Error("the factory recorded no vault for the prize");
+        return vault;
+      },
+      close,
+      [Symbol.asyncDispose]: close,
+    };
+  } catch (error) {
+    await built.close();
+    throw error;
+  }
+}
