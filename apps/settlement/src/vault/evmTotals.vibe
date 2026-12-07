@@ -5,8 +5,30 @@ import { type EvmAddress, IMPLEMENTATION_SLOT, U256_MAX, bytes32, decodeUint, es
 import { type ChainMonthPledge, OPEN_PLEDGED_GROSS_CALL, decodeMonthPledge, decodeOpenPledgedGross, monthPledgeCall } from "../chain/evm/actions.ts"
 import { vaultKey, vaultsCall } from "../chain/evm/factories.ts"
 import { DECIMALS_CALL, PENDING_MONTHLY_CALL, TOKEN_CALL, TOTALS_CALL, conservedTotals, needsPendingMonthly, readTotals, totalsRefusalMessage } from "../chain/evm/totals.ts"
+import { PRIZE_VAULT_IMMUTABLES, REVIEWED_PRIZE_FACTORIES, type ReviewedPrizeFactory, maskedCode, prizeFactoryGetter, prizeVaultGetter, prizeVaultsCall } from "../chain/evm/prizeFactory.ts"
 import { parseBaseUnits } from "../kernels/amounts.ts"
 import type { EvmDeployment, UpgradeReview } from "./policy.vibe"
+
+export interface PrizePin {
+  readonly network: string
+  readonly factory: string | null
+  readonly vault: string
+  readonly owner: string
+  readonly asset: string
+  readonly prizeId?: string
+}
+
+export interface PrizeVaultFacts {
+  readonly windowStart: bigint
+  readonly windowEnd: bigint
+  readonly payoutDeadline: bigint
+  readonly rule: "split" | "picks"
+  readonly token: EvmAddress
+  readonly owner: EvmAddress
+  readonly identityAuthority: EvmAddress
+  readonly splitSigner: EvmAddress
+  readonly frozen: boolean
+}
 
 export error DeploymentMismatch { message: string }
 
@@ -106,7 +128,58 @@ export effect function verifyEvmFactory(deployment: EvmDeployment, block: BlockR
   return reviews
 }
 
+export effect function verifyPrizeFactory(review: ReviewedPrizeFactory, block: BlockRef) {
+  const factory = review.factory
+  if ((try runtimeSha256(factory, block)) !== review.factoryCodeSha256) throw new DeploymentMismatch({ message: "Prize factory code does not match reviewed deployment" })
+  const deployer = try address(`0x${(try getter(factory, prizeFactoryGetter("deployer"), block)).slice(-40)}`)
+  if ((try runtimeSha256(deployer, block)) !== review.deployerCodeSha256) throw new DeploymentMismatch({ message: "Prize deployer code does not match reviewed deployment" })
+  const registrar = try getter(factory, prizeFactoryGetter("registrar"), block)
+  const feeRecipient = try getter(factory, prizeFactoryGetter("feeRecipient"), block)
+  if (registrar !== word(review.registrar) || feeRecipient !== word(review.feeRecipient))
+    throw new DeploymentMismatch({ message: "Prize factory registrar or fee recipient does not match reviewed deployment" })
+  if (!sameUint(try getter(factory, prizeFactoryGetter("bindingDelay"), block), review.bindingDelaySeconds))
+    throw new DeploymentMismatch({ message: "Prize factory delays do not match reviewed deployment" })
+}
+
+export effect function verifyPrizeDeployment(pin: PrizePin, block: BlockRef, reviews: ReadonlyArray<ReviewedPrizeFactory> = REVIEWED_PRIZE_FACTORIES) {
+  const review = reviews.find((entry) => entry.network === pin.network)
+  if (review === undefined || pin.factory === null || pin.factory.toLowerCase() !== review.factory.toLowerCase())
+    throw new DeploymentMismatch({ message: "Prize factory is not a reviewed deployment" })
+  try verifyPrizeFactory(review, block)
+  const factory = review.factory
+  const vault = try address(pin.vault)
+  const owner = try address(pin.owner)
+  const token = try address(pin.asset)
+  const prizeId = bytes32(pin.prizeId ?? "")
+  if (prizeId === undefined) throw new DeploymentMismatch({ message: "Prize pin has no prize ID" })
+  if ((try getter(factory, prizeVaultsCall(owner, prizeId), block)) !== word(vault)) throw new DeploymentMismatch({ message: "Prize vault was not created by the reviewed factory" })
+  for (const [name, expected] of [["factory", factory], ["token", token], ["owner", owner], ["feeRecipient", review.feeRecipient]] as const) {
+    if ((try getter(vault, prizeVaultGetter(name), block)) !== word(expected)) throw new DeploymentMismatch({ message: "Prize vault does not match reviewed deployment" })
+  }
+  if ((try getter(vault, prizeVaultGetter("prizeId"), block)) !== prizeId.toLowerCase() || !sameUint(try getter(vault, prizeVaultGetter("bindingDelay"), block), review.bindingDelaySeconds))
+    throw new DeploymentMismatch({ message: "Prize vault does not match reviewed deployment" })
+  const immutables: string[] = []
+  for (const name of PRIZE_VAULT_IMMUTABLES) immutables.push(try getter(vault, prizeVaultGetter(name), block))
+  const code = try (try EvmRpc).code(vault, block)
+  if (!CODE.test(code)) throw new DeploymentMismatch({ message: "Prize vault runtime code unavailable" })
+  if ((try sha256Hex(hexBytes(maskedCode(code, immutables)))) !== review.vaultCodeSha256) throw new DeploymentMismatch({ message: "Prize vault code does not match reviewed deployment" })
+  const rule = decodeUint(try getter(vault, prizeVaultGetter("rule"), block), 1n)
+  const frozen = decodeUint(try getter(factory, prizeFactoryGetter("frozen"), block), 1n)
+  const windowStart = decodeUint(try getter(vault, prizeVaultGetter("windowStart"), block), U256_MAX)
+  const windowEnd = decodeUint(try getter(vault, prizeVaultGetter("windowEnd"), block), U256_MAX)
+  const payoutDeadline = decodeUint(try getter(vault, prizeVaultGetter("payoutDeadline"), block), U256_MAX)
+  const identityAuthority = try address(`0x${(try getter(vault, prizeVaultGetter("identityAuthority"), block)).slice(-40)}`)
+  const splitSigner = try address(`0x${(try getter(vault, prizeVaultGetter("splitSigner"), block)).slice(-40)}`)
+  if (rule === undefined || frozen === undefined || windowStart === undefined || windowEnd === undefined || payoutDeadline === undefined)
+    throw new DeploymentMismatch({ message: "Malformed prize state" })
+  return { windowStart, windowEnd, payoutDeadline, rule: rule === 0n ? "split" : "picks", token, owner, identityAuthority, splitSigner, frozen: frozen === 1n } satisfies PrizeVaultFacts
+}
+
 export effect function verifyEvmDeployment(deployment: EvmDeployment, block: BlockRef, eventBlock?: bigint) {
+  if (deployment.kind === "prize") {
+    try verifyPrizeDeployment({ network: deployment.network, factory: deployment.factory, vault: deployment.vault, owner: deployment.owner, asset: deployment.asset, prizeId: deployment.prizeId }, block)
+    return
+  }
   const reviews = try verifyEvmFactory(deployment, block, eventBlock)
   const vault = try address(deployment.vault)
   const owner = try address(deployment.owner)

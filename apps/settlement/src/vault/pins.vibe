@@ -51,6 +51,9 @@ export schema PinnedDeployment {
   readonly maxNativeCostWei?: string
   readonly bindingConsentNonceLimit?: number
   readonly payoutPolicy?: "ordinary" | "security-bounty"
+  readonly kind?: "escrow" | "prize"
+  readonly prizeId?: string
+  readonly splitSigner?: string
 }
 
 export schema SolanaPin {
