@@ -154,6 +154,144 @@ pure val clearedProjectsValues = Set(0, 1, 2)
 pure val scrollOffsetValues = Set(0, 1, 1000)
 ```
 
+## Story: Read the Inbox like an email inbox
+
+> As a contributor, maintainer or moderator, I want my Slop notices to read
+> like a calm email inbox, so that I can see at a glance what is new, find a
+> kind of notice and act on one without scanning a wall of identical rows.
+
+The Inbox lists the notices of the [notice store](../operations/notifications.md)
+one compact row each: unread mark, sender (the project, case or account area
+the notice is about), subject, a one-line preview of its detail and its age.
+Opening a row shows its full detail, the time in UTC, its email word and its
+link in place, on every screen width. The rows of a page are not grouped into
+threads or by project: the notice store pages by time, 100 notices at a time,
+so a thread or project group would split across pages and hide part of its
+unread notices, and a notice is one source change, not a reply. Date sections
+and kind filters give the same overview without reordering anything.
+
+### Each notice kind belongs to one of three Inbox categories
+
+Money (awards, payments, payout holds and exceptions, wallets and the trace
+offer), Projects (applications, scans, settings, enforcement and
+reinstatement) and Reviews (security cases and receipts, Slopbot appeals,
+disputes and scam reviews, and reinstatement reviews). A kind the Inbox does
+not name is a project notice. The filter shows every notice, the unread ones
+or one category, and every notice passes exactly one category filter.
+
+```quint
+type NoticeCategory = MoneyCategory | ProjectCategory | ReviewCategory
+type InboxFilter = AllNotices | UnreadNotices | MoneyNotices | ProjectNotices | ReviewNotices
+type InboxRow = { key: str, noticeKind: str, unread: bool, atMinute: int }
+pure val moneyKinds = Set("award_reserved", "payment_paid", "payout_held", "payout_exception", "wallet_changed",
+  "trace_licensing_available")
+pure val reviewKinds = Set("security_case", "security_report_received", "slopbot_appeal_review", "slopbot_appeal_resolved",
+  "slopbot_scam_review", "reinstatement_review")
+pure def noticeCategory(noticeKind: str): NoticeCategory =
+  if (moneyKinds.contains(noticeKind)) MoneyCategory else if (reviewKinds.contains(noticeKind)) ReviewCategory else ProjectCategory
+pure def inboxShows(inboxFilter: InboxFilter, row: InboxRow): bool =
+  if (inboxFilter == AllNotices) true
+  else if (inboxFilter == UnreadNotices) row.unread
+  else if (inboxFilter == MoneyNotices) noticeCategory(row.noticeKind) == MoneyCategory
+  else if (inboxFilter == ReviewNotices) noticeCategory(row.noticeKind) == ReviewCategory
+  else noticeCategory(row.noticeKind) == ProjectCategory
+pure def shownCount(row: InboxRow, inboxFilter: InboxFilter): int = if (inboxShows(inboxFilter, row)) 1 else 0
+pure def lawEveryNoticePassesOneCategoryFilter(row: InboxRow): bool =
+  shownCount(row, MoneyNotices) + shownCount(row, ProjectNotices) + shownCount(row, ReviewNotices) == 1
+pure def lawUnreadFilterShowsOnlyUnread(row: InboxRow): bool = inboxShows(UnreadNotices, row) iff row.unread
+pure def lawAllFilterShowsEveryNotice(row: InboxRow): bool = inboxShows(AllNotices, row)
+pure def lawCaseNoticesAreReviews(row: InboxRow): bool =
+  (row.noticeKind == "security_case" or row.noticeKind == "security_report_received") implies inboxShows(ReviewNotices, row)
+pure val noticeKindValues = Set("payment_paid", "security_case", "slopbot_appeal_resolved", "project_revision", "unnamed_kind")
+pure val rowValues = Set(
+  { key: "payment-paid:a", noticeKind: "payment_paid", unread: true, atMinute: 29000000 },
+  { key: "security-case:b", noticeKind: "security_case", unread: false, atMinute: 28998000 },
+  { key: "project-revision:c", noticeKind: "project_revision", unread: true, atMinute: 28990000 },
+  { key: "slopbot-d", noticeKind: "slopbot_appeal_review", unread: false, atMinute: 28900000 })
+pure val inboxFilterValues = Set(AllNotices, UnreadNotices, MoneyNotices, ProjectNotices, ReviewNotices)
+```
+
+### Rows fall into Today, Yesterday, This week and Earlier sections by UTC day, keeping the store's order
+
+A notice's section counts UTC days between the page's read time and the
+notice's source time, as every other Slop date is UTC: the same day (or a
+source time ahead of the clock) is Today, one day back Yesterday, two to six
+days back This week, and anything older Earlier. Sections appear newest
+first, only when the filter leaves a row in them, and keep the order the
+store returned inside each section; a filter never reorders rows.
+
+```quint
+type DaySection = NoticedToday | NoticedYesterday | NoticedThisWeek | NoticedEarlier
+type InboxSection = { day: DaySection, keys: List[str] }
+pure val minutesPerDay = 1440
+pure val daySections = List(NoticedToday, NoticedYesterday, NoticedThisWeek, NoticedEarlier)
+pure def daysBack(nowMinute: int, atMinute: int): int = nowMinute / minutesPerDay - atMinute / minutesPerDay
+pure def daySection(nowMinute: int, atMinute: int): DaySection =
+  if (daysBack(nowMinute, atMinute) <= 0) NoticedToday
+  else if (daysBack(nowMinute, atMinute) == 1) NoticedYesterday
+  else if (daysBack(nowMinute, atMinute) < 7) NoticedThisWeek
+  else NoticedEarlier
+pure def sectionRank(day: DaySection): int =
+  if (day == NoticedToday) 0 else if (day == NoticedYesterday) 1 else if (day == NoticedThisWeek) 2 else 3
+pure def sectionKeys(rows: List[InboxRow], inboxFilter: InboxFilter, nowMinute: int, day: DaySection): List[str] =
+  rows.select(row => inboxShows(inboxFilter, row) and daySection(nowMinute, row.atMinute) == day).listMap(row => row.key)
+pure def inboxSections(rows: List[InboxRow], inboxFilter: InboxFilter, nowMinute: int): List[InboxSection] =
+  daySections.foldl(List(), (shown, day) =>
+    if (sectionKeys(rows, inboxFilter, nowMinute, day).length() == 0) shown
+    else shown.append({ day: day, keys: sectionKeys(rows, inboxFilter, nowMinute, day) }))
+pure def lawOlderNoticeNeverSitsInANewerSection(nowMinute: int, atMinute: int, earlierMinute: int): bool =
+  earlierMinute <= atMinute implies sectionRank(daySection(nowMinute, earlierMinute)) >= sectionRank(daySection(nowMinute, atMinute))
+pure def lawSameUtcDayIsToday(nowMinute: int, atMinute: int): bool =
+  (atMinute <= nowMinute and nowMinute / minutesPerDay == atMinute / minutesPerDay) implies daySection(nowMinute, atMinute) == NoticedToday
+pure def lawFutureNoticeIsToday(nowMinute: int, atMinute: int): bool =
+  atMinute >= nowMinute implies daySection(nowMinute, atMinute) == NoticedToday
+pure val nowMinuteValues = Set(29000000, 29001439)
+pure val atMinuteValues = Set(29001440, 29000000, 28999000, 28998000, 28995000, 28990000)
+pure val earlierMinuteValues = Set(28999999, 28990000, 28000000)
+pure val rowsValues = Set(List(), List(
+  { key: "payment-paid:a", noticeKind: "payment_paid", unread: true, atMinute: 29000000 },
+  { key: "security-case:b", noticeKind: "security_case", unread: false, atMinute: 28998000 },
+  { key: "project-revision:c", noticeKind: "project_revision", unread: true, atMinute: 28990000 }))
+```
+
+### A row's age reads as now, minutes or hours for a day and then as its date
+
+Under a minute old, or with a source time ahead of the clock, a row reads
+"now"; under an hour, whole minutes; under a day, whole hours; from a day on,
+its UTC date. Ages are whole and never negative, and they are measured from
+the time the page was read, so a row's age changes only when the Inbox reads
+again.
+
+```quint
+type AgeUnit = AgeNow | AgeMinutes | AgeHours | AgeDate
+type NoticeAge = { unit: AgeUnit, count: int }
+pure def noticeAge(nowMinute: int, atMinute: int): NoticeAge =
+  if (nowMinute - atMinute < 1) { unit: AgeNow, count: 0 }
+  else if (nowMinute - atMinute < 60) { unit: AgeMinutes, count: nowMinute - atMinute }
+  else if (nowMinute - atMinute < minutesPerDay) { unit: AgeHours, count: (nowMinute - atMinute) / 60 }
+  else { unit: AgeDate, count: 0 }
+pure def lawAgeIsNeverNegative(nowMinute: int, atMinute: int): bool = noticeAge(nowMinute, atMinute).count >= 0
+pure def lawRecentAgeIsWithinADay(nowMinute: int, atMinute: int): bool =
+  val age = noticeAge(nowMinute, atMinute)
+  (age.unit == AgeMinutes implies age.count >= 1 and age.count < 60) and (age.unit == AgeHours implies age.count >= 1 and age.count < 24)
+```
+
+### Opening an unread row marks only that notice read and never acknowledges it
+
+Opening is the email gesture for reading, so it marks the one notice read
+with the recipient's [read](../operations/notifications.md) write; opening a
+read row writes nothing. Acknowledgment stays its own action, shown on the
+row itself while a case notice awaits it, and "Mark page read" still marks
+the unread notices of the page.
+
+```quint
+pure def readOnOpen(row: InboxRow): List[str] = if (row.unread) List(row.key) else List()
+pure def lawOpeningMarksOnlyThatNotice(row: InboxRow): bool =
+  readOnOpen(row) == List() or readOnOpen(row) == List(row.key)
+pure def lawOpeningAReadRowWritesNothing(row: InboxRow): bool = not(row.unread) implies readOnOpen(row) == List()
+pure def lawOpeningAnUnreadRowReadsIt(row: InboxRow): bool = row.unread implies readOnOpen(row) == List(row.key)
+```
+
 ## Story: Complete project setup with explicit independent readiness
 
 ### Setup presents Project, Rewards and Review with both skill previews
