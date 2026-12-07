@@ -7,9 +7,10 @@ contributors and maintainers of registered projects. PRD section 6 records
 this request ("SLOP contributor distribution", BUY-08 to BUY-14) and lists its
 open owner decisions in section 9. This library computes one
 closed UTC month's distribution. It moves nothing: a filing it produces is
-recorded and published, and transferring it, funding a distributor contract
-or posting a root is a later reviewed change that needs a deployed contract
-and an owner-approved signer power.
+computed only. Storing it once as an append-only record after the month's
+allocations freeze, publishing it and transferring it are later reviewed
+changes; a transfer, funding a distributor contract or posting a root also
+needs a deployed contract and an owner-approved signer power.
 
 The distribution reads Points, payout exclusions and the month's reserved
 stablecoin; it never writes them. It never changes a project's Points, a
@@ -63,8 +64,8 @@ import payoutExclusions as X from "../settlement/payoutExclusions"
 type ProjectMonth = { project: str, reserved: M::Amount, usdMicro: bool, obligationsCreated: bool,
   exclusions: List[X::Exclusion], contributors: List[A::Weight], maintainers: List[A::Weight] }
 pure val capBasisPoints = 2000
-pure def capOf(total: M::Amount): M::Amount =
-  M::divideAmounts(M::multiplyAmounts(total, M::smallAmount(capBasisPoints)), M::smallAmount(M::basisPointsScale)).quotient
+pure def capOf(total: M::Amount): M::Amount = if (M::validAmount(total))
+  M::divideAmounts(M::multiplyAmounts(total, M::smallAmount(capBasisPoints)), M::smallAmount(M::basisPointsScale)).quotient else M::zero
 pure def projectWeight(p: ProjectMonth): M::Amount = if (p.usdMicro and p.obligationsCreated) p.reserved else M::zero
 pure def distinctWeights(weights: List[A::Weight]): bool = weights.every(w => w.actor > 0 and M::validAmount(w.weight)
   and M::positiveAmount(w.weight) and weights.select(o => o.actor == w.actor).length() == 1)
@@ -75,7 +76,7 @@ pure def totalWeight(projects: List[ProjectMonth]): M::Amount = projects.foldl(M
 pure def uncappedOf(projects: List[ProjectMonth], capped: List[str]): List[ProjectMonth] =
   projects.select(p => M::positiveAmount(projectWeight(p)) and not(capped.includes(p.project)))
 pure def restAfterCaps(total: M::Amount, cap: M::Amount, capped: List[str]): M::Amount =
-  M::subtractAmounts(total, M::multiplySmall(cap, capped.length()))
+  capped.foldl(total, (rest, ignored) => M::subtractAmounts(rest, cap))
 pure def fillRound(total: M::Amount, cap: M::Amount, projects: List[ProjectMonth], capped: List[str]): List[str] =
   val uncapped = uncappedOf(projects, capped)
   val rest = restAfterCaps(total, cap, capped)
@@ -157,12 +158,13 @@ from. A placed total above the share is invalid and files nothing.
 type ProjectShare = { project: str, part: M::Amount, placed: M::Amount }
 type Distribution = { period: int, total: M::Amount, projects: List[ProjectShare], entries: List[Entry], carry: M::Amount }
 pure def entriesTotal(entries: List[Entry]): M::Amount = entries.foldl(M::zero, (sum, e) => M::addAmounts(sum, e.amount))
+pure def placedIn(entries: List[Entry], project: str): M::Amount = entriesTotal(entries.select(e => e.project == project))
 pure def distribute(period: int, total: M::Amount, projects: List[ProjectMonth]): Distribution =
   val parts = projectParts(total, projects)
   val perProject = projects.listMap(p => projectEntries(period, p, partIn(parts, p.project)))
   val entries = perProject.foldl(List(), (acc, es) => acc.concat(es))
   val shares = projects.listMap(p => { project: p.project, part: partIn(parts, p.project),
-    placed: entriesTotal(entries.select(e => e.project == p.project)) })
+    placed: placedIn(entries, p.project) })
   { period: period, total: total, projects: shares, entries: entries,
     carry: if (M::validAmount(total)) M::subtractAmounts(total, entriesTotal(entries)) else M::zero }
 pure def outstanding(share: M::Amount, placedBefore: M::Amount): M::Amount =
