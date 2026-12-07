@@ -283,7 +283,7 @@ effect function rewrittenCredit(forcePushed: boolean) {
   }
 }
 
-it.live('A merger who force-pushed their own commit onto another author\'s pull request leaves the merge credit with that author (spec/points/authorship.md, "A branch its merger rewrote keeps the pull request author\'s credit")', () => effect {
+it.live(`A merger who force-pushed their own commit onto another author's pull request leaves the merge credit with that author (spec/points/authorship.md, "A branch its merger rewrote keeps the pull request author's credit")`, () => effect {
   const rewritten = try rewrittenCredit(true)
   const ordinary = try rewrittenCredit(false)
   try same({ rewritten, ordinary }, { rewritten: ["linus"], ordinary: ["grace"] })
