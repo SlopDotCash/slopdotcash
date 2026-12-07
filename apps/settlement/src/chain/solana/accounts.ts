@@ -135,6 +135,7 @@ function purposeAt(data: Uint8Array, at: number): Purpose {
   const value = data[at];
   if (value === 0) return "Ordinary";
   if (value === 1) return "Bounty";
+  if (value === 2) return "SponsoredBounty";
   throw new Refused("invalidPurpose");
 }
 

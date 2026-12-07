@@ -5,7 +5,7 @@ import type { HoldingKind } from "../../gen/fees__conversion.ts"
 import type { EnabledNetwork } from "./config.vibe"
 import { isTokenAddress } from "./networks.vibe"
 
-export schema ReviewedVaultEntry { vault: string; projectId: string; payoutPolicy: "ordinary" | "security-bounty"; asset: string; deployment: Schema.Unknown }
+export schema ReviewedVaultEntry { vault: string; projectId: string; payoutPolicy: "ordinary" | "security-bounty"; feeMode?: "deduct-from-gross" | "charged-on-top"; asset: string; deployment: Schema.Unknown }
 export schema ReviewedNetworkEntry { tokens: ReadonlyArray<string>; vaults: ReadonlyArray<ReviewedVaultEntry> }
 export schema ReviewedSnapshot { base?: ReviewedNetworkEntry; ethereum?: ReviewedNetworkEntry; robinhood?: ReviewedNetworkEntry; solana?: ReviewedNetworkEntry }
 
@@ -15,6 +15,7 @@ export interface VaultFact {
   readonly vault: string
   readonly projectId: string
   readonly payoutPolicy: "ordinary" | "security-bounty"
+  readonly feeMode?: "deduct-from-gross" | "charged-on-top"
   readonly token: string
   readonly deployment: unknown
 }
@@ -42,10 +43,10 @@ export effect function reviewedFacts(snapshot: ReviewedSnapshot, network: Enable
   const keys = new Set<string>()
   const vaults: Array<VaultFact> = []
   for (const vault of entry.vaults) {
-    const key = `${vault.payoutPolicy}\u0000${try Effect.try({ try: () => JSON.stringify(vault.deployment), catch: () => new ConfigInvalid({ name, issue: "a deployment record is not JSON" }) })}`
+    const key = `${vault.payoutPolicy}\u0000${vault.feeMode ?? ""}\u0000${try Effect.try({ try: () => JSON.stringify(vault.deployment), catch: () => new ConfigInvalid({ name, issue: "a deployment record is not JSON" }) })}`
     if (keys.has(key)) continue
     keys.add(key)
-    vaults.push({ vault: vault.vault, projectId: vault.projectId, payoutPolicy: vault.payoutPolicy, token: vault.asset, deployment: vault.deployment })
+    vaults.push({ vault: vault.vault, projectId: vault.projectId, payoutPolicy: vault.payoutPolicy, ...(vault.feeMode === undefined ? {} : { feeMode: vault.feeMode }), token: vault.asset, deployment: vault.deployment })
   }
   return {
     tokens: addresses.map((address) => ({ address, asset: holdingKind(network, address) })),

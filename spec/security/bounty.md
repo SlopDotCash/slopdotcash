@@ -102,27 +102,30 @@ pure def rootCauseFree(b: Bounty, id: int): bool = b.holds.every(h => h.caseId =
 
 A compatible reviewed bounty vault in the case's asset makes the award
 vault-backed: it reserves only when the finalized free balance observed
-within 30 minutes, minus open reservations, covers the gross amount;
-otherwise it stays pending and the owner repeats the action once funded.
-Without a compatible vault, a qualified direct route admits a direct standard
-award. A full award needs neither and binds no vault. A fee-on-top award
-has no rail until the payment rail of the sponsored bounty vault, which
-reserves the award plus the fee on top, is released into this machine: no
-vault setup can create or register that vault yet. Until then the award
-stays pending whatever the funds, and the decision is refused with its own
-reason (409 `payment_rail_unavailable`), never as missing or insufficient
-funds.
+within 30 minutes, minus open reservations, covers the amount the vault must
+hold; otherwise it stays pending and the owner repeats the action once funded.
+A standard 75/25 award holds its gross amount. A fee-on-top award holds the
+accepted award plus `securityFeeOnTopAmount` of it (`sponsoredReservedAmount`),
+and requires a sponsored bounty vault rather than a direct route; when free
+funds cover the award alone without the fee on top, it stays pending until
+funded for award plus fee. Without a compatible vault, a qualified direct
+route admits a direct standard award. A full award needs neither and binds
+no vault.
 
 ```quint
+pure def vaultReserveFor(c: C::PrivateCase, amount: M::Amount): M::Amount =
+  if (c.terms.split == T::FeeOnTop) M::sponsoredReservedAmount(amount) else amount
 pure def fundsFresh(b: Bounty, asset: str): bool = b.funds.finalized and b.funds.asset == asset and asset != ""
   and b.clockMs >= b.funds.observedAt and b.clockMs - b.funds.observedAt <= 1800000
 pure def fundsCover(b: Bounty, amount: M::Amount): bool =
   M::compareAmounts(b.reserved, b.funds.free) <= 0 and M::compareAmounts(M::subtractAmounts(b.funds.free, b.reserved), amount) >= 0
 pure def railFor(b: Bounty, id: int, amount: M::Amount): C::Rail =
   val c = caseOf(b, id)
-  if (c.terms.split == T::FullAward or c.terms.split == T::FeeOnTop) C::NoRail
-  else if (b.funds.asset == c.terms.asset and c.terms.asset != "") (if (fundsFresh(b, c.terms.asset) and fundsCover(b, amount)) C::VaultRail else C::NoRail)
-  else if (b.route.qualified and b.route.asset == c.terms.asset) C::DirectRail else C::NoRail
+  val needed = vaultReserveFor(c, amount)
+  if (c.terms.split == T::FullAward) C::NoRail
+  else if (b.funds.asset == c.terms.asset and c.terms.asset != "") (if (fundsFresh(b, c.terms.asset) and fundsCover(b, needed)) C::VaultRail else C::NoRail)
+  else if (c.terms.split == T::StandardSplit and b.route.qualified and b.route.asset == c.terms.asset) C::DirectRail
+  else C::NoRail
 pure def clearanceFor(b: Bounty, id: int, amount: M::Amount): C::ProjectClearance =
   { caseRevision: caseOf(b, id).revision, firstQualifying: firstQualifying(b, id), rootCauseFree: rootCauseFree(b, id), rail: railFor(b, id, amount) }
 pure def holdFor(b: Bounty, id: int, after: C::PrivateCase): Hold =
@@ -131,35 +134,38 @@ pure def holdFor(b: Bounty, id: int, after: C::PrivateCase): Hold =
       else if (after.commitment == C::FullAwardHeld) FullAwardHold else ProposalHold }
 pure def withHold(id: int, after: C::PrivateCase, amount: M::Amount, b: Bounty): Bounty =
   { ...putCase(id, after, b), holds: b.holds.select(h => h.caseId != id).append(holdFor(b, id, after)),
-    reserved: if (after.commitment == C::VaultReservation) M::addAmounts(b.reserved, amount) else b.reserved }
+    reserved: if (after.commitment == C::VaultReservation) M::addAmounts(b.reserved, vaultReserveFor(after, amount)) else b.reserved }
 pure def sometimesOnTopAwaitsRail(b: Bounty): bool = caseIds.some(id => caseOf(b, id).terms.split == T::FeeOnTop
   and confirmedEligible(caseOf(b, id)) and caseOf(b, id).award == C::Pending and fundsFresh(b, caseOf(b, id).terms.asset)
   and fundsCover(b, caseOf(b, id).terms.offeredGross) and railFor(b, id, caseOf(b, id).terms.offeredGross) == C::NoRail)
+pure def sometimesOnTopVaultHold(b: Bounty): bool = b.holds.some(h => h.kind == VaultHold and caseOf(b, h.caseId).terms.split == T::FeeOnTop)
 ```
 
 ### A finalized vault payout settles its hold and keeps the record
 
-Only finalized payment evidence of the case's chosen gross amount settles a
-vault hold, once. The paid amount leaves the reserved total and the latest
-funds snapshot, which counted it; the hold stays, so the root cause keeps
-its one award.
+Only finalized payment evidence of the case's reserved vault gross amount
+(`vaultReserveFor` of the chosen award: gross for 75/25, award plus fee on top
+for fee-on-top) settles a vault hold, once. The paid amount leaves the reserved
+total and the latest funds snapshot, which counted it; the hold stays, so the
+root cause keeps its one award.
 
 ```quint
 type VaultPayout = { receipt: int, gross: M::Amount, finalized: bool }
 pure def openVaultHold(b: Bounty, id: int): bool = b.holds.some(h => h.caseId == id and h.kind == VaultHold and h.settledReceipt == 0)
 pure def canSettleVaultHold(b: Bounty, id: int, receipt: VaultPayout): bool = known(id) and openVaultHold(b, id)
-  and receipt.finalized and receipt.receipt > 0 and M::equalAmounts(receipt.gross, caseOf(b, id).grossChosen)
+  and receipt.finalized and receipt.receipt > 0 and M::equalAmounts(receipt.gross, vaultReserveFor(caseOf(b, id), caseOf(b, id).grossChosen))
   and M::compareAmounts(b.reserved, receipt.gross) >= 0
 pure def settleVaultHold(b: Bounty, id: int, receipt: VaultPayout): Bounty =
   { ...b, holds: b.holds.listMap(h => if (h.caseId == id and h.kind == VaultHold) { ...h, settledReceipt: receipt.receipt } else h),
     reserved: M::subtractAmounts(b.reserved, receipt.gross),
     funds: { ...b.funds, free: if (M::compareAmounts(b.funds.free, receipt.gross) >= 0) M::subtractAmounts(b.funds.free, receipt.gross) else M::zero } }
 pure def openVaultGross(b: Bounty): M::Amount = b.holds.foldl(M::zero, (total, h) =>
-  if (h.kind == VaultHold and h.settledReceipt == 0) M::addAmounts(total, caseOf(b, h.caseId).grossChosen) else total)
+  if (h.kind == VaultHold and h.settledReceipt == 0) M::addAmounts(total, vaultReserveFor(caseOf(b, h.caseId), caseOf(b, h.caseId).grossChosen)) else total)
 pure def alwaysReservedIsOpenVaultHolds(b: Bounty): bool = M::equalAmounts(b.reserved, openVaultGross(b))
   and M::validAmount(b.reserved)
   and b.holds.every(h => (h.settledReceipt == 0 or h.kind == VaultHold)
-    and (h.kind == VaultHold implies M::validAmount(caseOf(b, h.caseId).grossChosen) and M::positiveAmount(caseOf(b, h.caseId).grossChosen)))
+    and (h.kind == VaultHold implies M::validAmount(vaultReserveFor(caseOf(b, h.caseId), caseOf(b, h.caseId).grossChosen))
+      and M::positiveAmount(vaultReserveFor(caseOf(b, h.caseId), caseOf(b, h.caseId).grossChosen))))
 pure def stepVaultHoldsKept(before: Bounty, after: Bounty): bool = before.holds.every(h => h.kind != VaultHold
   or after.holds.some(g => g.caseId == h.caseId and g.kind == VaultHold and g.rootCause == h.rootCause and (h.settledReceipt == 0 or g == h)))
 pure def sometimesVaultHoldSettled(b: Bounty): bool = b.holds.some(h => h.settledReceipt > 0)
@@ -225,8 +231,9 @@ pure def alwaysCasesKeepAwardRules(b: Bounty): bool = caseIds.every(id => C::alw
 pure def alwaysOneHoldPerRootCause(b: Bounty): bool =
   b.holds.every(h => b.holds.every(g => (g.rootCause == h.rootCause or g.caseId == h.caseId) implies g == h)
     and b.holds.select(g => g.caseId == h.caseId).length() == 1)
-pure def alwaysFullAwardBindsNoVault(b: Bounty): bool = b.holds.every(h => h.kind == VaultHold or h.kind == DirectHold implies
-  caseOf(b, h.caseId).terms.split == T::StandardSplit)
+pure def alwaysFullAwardBindsNoVault(b: Bounty): bool = b.holds.every(h =>
+  (h.kind == VaultHold implies caseOf(b, h.caseId).terms.split != T::FullAward)
+  and (h.kind == DirectHold implies caseOf(b, h.caseId).terms.split == T::StandardSplit))
 pure def stepHoldsNeedClearance(before: Bounty, after: Bounty): bool = after.holds.every(h => before.holds.includes(h)
   or before.holds.includes({ ...h, settledReceipt: 0 }) or (not(caseOf(before, h.caseId).authority.programRestricted) and rootCauseFree(before, h.caseId) and firstQualifying(before, h.caseId)))
 pure def sometimesSecondReportBlocked(b: Bounty): bool = C::committed(caseOf(b, 1)) and caseOf(b, 2).receipt == C::Confirmed
@@ -255,6 +262,7 @@ pure val snapshotValues = Set(C::staff)
 pure val amountValues = Set(List(100), List(101), List(4))
 pure val nowMsValues = Set(2, 1800003)
 pure val fundsValues = Set({ finalized: true, observedAt: 2, asset: "usdc", free: List(500) },
+  { finalized: true, observedAt: 2, asset: "usdc", free: List(105) },
   { finalized: false, observedAt: 2, asset: "usdc", free: List(500) }, { finalized: true, observedAt: 3, asset: "usdc", free: List(50) })
 pure val routeValues = Set({ asset: "usdc", qualified: true, observedAt: 2 }, { asset: "usdc", qualified: false, observedAt: 3 })
 pure val byValues = Set(-1, 1, 2, 4)
@@ -262,7 +270,7 @@ pure val listedValues = Set(true, false)
 pure val confirmedValues = Set(true)
 pure val checkedEpochValues = Set(1)
 pure val receiptValues = Set({ receipt: 1, gross: List(100), finalized: true }, { receipt: 1, gross: List(100), finalized: false },
-  { receipt: 2, gross: List(4), finalized: true })
+  { receipt: 2, gross: List(4), finalized: true }, { receipt: 3, gross: List(115), finalized: true })
 pure val weight_decide = 6
 pure val weight_decideAward = 8
 pure val weight_receive = 5

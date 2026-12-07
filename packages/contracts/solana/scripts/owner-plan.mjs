@@ -117,8 +117,15 @@ export async function ownerPlan(input, runtime) {
     throw new Error("Wrong vault PDA");
   await verifyProgram(connection, program.programId, d);
   const instructions = [];
-  // The project purpose is the last project PDA seed: a private bounty project is separate.
+  // The project purpose is the last project PDA seed: standard and sponsored bounty projects are separate.
   const bounty = d.payoutPolicy === "security-bounty";
+  if (d.feeMode === "charged-on-top" && !bounty)
+    throw new Error("Sponsored fee mode requires a security-bounty deployment");
+  const sponsoredBounty =
+    bounty &&
+    (d.feeMode === "charged-on-top" ||
+      input.operation === "commit-sponsored-bounty");
+  const purposeSeed = sponsoredBounty ? 2 : bounty ? 1 : 0;
   // The fee payer and only signer is selected for the requested operation.
   let signer = owner;
   // Verify all three fixed roles before constructing any signing request.
@@ -143,7 +150,7 @@ export async function ownerPlan(input, runtime) {
         Buffer.from("project"),
         owner.toBuffer(),
         Buffer.from(hash(input.projectDigest)),
-        Buffer.from([bounty ? 1 : 0]),
+        Buffer.from([purposeSeed]),
       ).equals(project)
     )
       throw new Error("Wrong project PDA");
@@ -168,7 +175,11 @@ export async function ownerPlan(input, runtime) {
         new PublicKey(d.feeRecipient),
         delay(d.bindingDelaySeconds),
         delay(d.rotationDelaySeconds),
-        bounty ? { bounty: {} } : { ordinary: {} },
+        sponsoredBounty
+          ? { sponsoredBounty: {} }
+          : bounty
+            ? { bounty: {} }
+            : { ordinary: {} },
       )
         .accountsStrict(
           native
@@ -203,13 +214,18 @@ export async function ownerPlan(input, runtime) {
     const state = await program.account.project.fetch(project, "finalized");
     // The identity authority is not compared: after activation it changes
     // only through the timelocked rotation that the program enforces.
+    const purposeMatches = sponsoredBounty
+      ? Boolean(state.purpose.sponsoredBounty)
+      : bounty
+        ? Boolean(state.purpose.bounty)
+        : Boolean(state.purpose.ordinary);
     if (
       !state.owner.equals(owner) ||
       !state.mint.equals(mint) ||
       !state.feeRecipient.equals(new PublicKey(d.feeRecipient)) ||
       !state.bindingDelay.eq(delay(d.bindingDelaySeconds)) ||
       !state.rotationDelay.eq(delay(d.rotationDelaySeconds)) ||
-      Boolean(state.purpose.bounty) !== bounty ||
+      !purposeMatches ||
       !Buffer.from(state.network).equals(Buffer.from(hash(d.networkDomain)))
     )
       throw new Error("Reviewed project configuration mismatch");
@@ -399,8 +415,15 @@ export async function ownerPlan(input, runtime) {
       );
     } else if (
       input.operation === "commit" ||
-      input.operation === "commit-bounty"
+      input.operation === "commit-bounty" ||
+      input.operation === "commit-sponsored-bounty"
     ) {
+      if (
+        (input.operation === "commit" && bounty) ||
+        (input.operation === "commit-bounty" && (!bounty || sponsoredBounty)) ||
+        (input.operation === "commit-sponsored-bounty" && !sponsoredBounty)
+      )
+        throw new Error("Operation does not match project purpose");
       if (
         !Array.isArray(input.awards) ||
         input.awards.length < 1 ||
@@ -419,14 +442,32 @@ export async function ownerPlan(input, runtime) {
           BigInt(award.grossMicro) % 4n !== 0n
         )
           throw new Error("Bounty split must be exact");
+        let commitAmount;
+        let methodName;
+        if (input.operation === "commit-sponsored-bounty") {
+          commitAmount = amount(award.awardMicro);
+          const principal = BigInt(award.awardMicro);
+          const fee = (principal * 1500n + 9999n) / 10000n;
+          const gross = principal + fee;
+          if (gross > 18446744073709551615n)
+            throw new Error("Sponsored award plus fee exceeds u64");
+          if (
+            award.grossMicro !== undefined &&
+            BigInt(amount(award.grossMicro).toString()) !== gross
+          )
+            throw new Error("Sponsored award gross does not match award plus fee");
+          methodName = "commitSponsoredBounty";
+        } else {
+          commitAmount = amount(award.grossMicro);
+          methodName =
+            input.operation === "commit-bounty" ? "commitBounty" : "commit";
+        }
         instructions.push(
-          await program.methods[
-            input.operation === "commit-bounty" ? "commitBounty" : "commit"
-          ](
+          await program.methods[methodName](
             awardId,
             source,
             amount(award.githubUserId),
-            amount(award.grossMicro),
+            commitAmount,
           )
             .accountsStrict({
               owner,

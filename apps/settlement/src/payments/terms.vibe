@@ -15,6 +15,7 @@ interface DeploymentCommon {
   readonly owner: string
   readonly feeRecipient: string
   readonly scope: Scope
+  readonly feeMode?: "charged-on-top"
   readonly rpc: Redacted.Redacted<ReadonlyArray<string>>
 }
 

@@ -120,11 +120,18 @@ pure def decide(s: PrivateAward, id: int, by: int, checkedEpoch: int, version: i
   withBounty(B::decide(s.bounty, id, by, checkedEpoch, version, decision), s)
 pure def awardTarget(s: PrivateAward, id: int): D::Target = { ...s.settlement.payment.target, actor: caseOf(s, id).reporter,
   obligation: id, vault: s.settlement.vault.id, asset: caseOf(s, id).terms.asset }
+pure def vaultPurposeOf(c: C::PrivateCase): P::Purpose =
+  if (c.terms.split == T::FeeOnTop) P::PrivateSponsored else P::PrivateStandard
+pure def vaultRailOf(c: C::PrivateCase): P::PaymentRail =
+  if (c.terms.split == T::FeeOnTop) P::SponsoredBountyVault else P::StandardBountyVault
 pure def vaultObligation(s: PrivateAward, id: int, gross: M::Amount): SC::Settlement =
-  SC::configure(s.settlement, P::PrivateStandard, P::StandardBountyVault, gross, awardTarget(s, id))
-pure def vaultCommitmentReady(s: PrivateAward, id: int, gross: M::Amount): bool = s.vaultCase == 0
-  and SC::canConfigure(s.settlement, P::PrivateStandard, P::StandardBountyVault, gross, awardTarget(s, id))
-  and SC::canReserve(vaultObligation(s, id, gross))
+  val c = caseOf(s, id)
+  SC::configure(s.settlement, vaultPurposeOf(c), vaultRailOf(c), B::vaultReserveFor(c, gross), awardTarget(s, id))
+pure def vaultCommitmentReady(s: PrivateAward, id: int, gross: M::Amount): bool =
+  val c = caseOf(s, id)
+  s.vaultCase == 0
+    and SC::canConfigure(s.settlement, vaultPurposeOf(c), vaultRailOf(c), B::vaultReserveFor(c, gross), awardTarget(s, id))
+    and SC::canReserve(vaultObligation(s, id, gross))
 pure def caseRecipients(c: C::PrivateCase): List[int] = List(c.reporter).concat(c.authority.technical).concat(c.authority.financial)
 pure def notifyCase(inbox: N::Inbox, key: int, c: C::PrivateCase): N::Inbox =
   caseRecipients(c).foldl(inbox, (i, t) => N::save(i, key, N::SecurityCase, t))
@@ -155,10 +162,11 @@ pure def alwaysVaultAwardReserved(s: PrivateAward): bool =
   val p = s.settlement.payment
   B::caseIds.every(id => vaultHold(s.bounty, id) iff (id == s.vaultCase))
   and (s.vaultCase > 0 iff p.configured)
-  and (s.vaultCase > 0 implies p.purpose == P::PrivateStandard and p.rail == P::StandardBountyVault
+  and (s.vaultCase > 0 implies p.purpose == vaultPurposeOf(caseOf(s, s.vaultCase)) and p.rail == vaultRailOf(caseOf(s, s.vaultCase))
     and C::committed(caseOf(s, s.vaultCase)) and caseOf(s, s.vaultCase).commitment == C::VaultReservation
-    and caseOf(s, s.vaultCase).terms.split == T::StandardSplit
-    and M::equalAmounts(p.gross, caseOf(s, s.vaultCase).grossChosen) and (SC::hasReserve(s.settlement) or p.phase == P::Paid))
+    and caseOf(s, s.vaultCase).terms.split != T::FullAward
+    and M::equalAmounts(p.gross, B::vaultReserveFor(caseOf(s, s.vaultCase), caseOf(s, s.vaultCase).grossChosen))
+    and (SC::hasReserve(s.settlement) or p.phase == P::Paid))
 pure def alwaysHoldsKeepCaseRules(s: PrivateAward): bool = B::alwaysHoldsMatchCases(s.bounty) and B::alwaysCasesKeepAwardRules(s.bounty)
   and B::alwaysReservedIsOpenVaultHolds(s.bounty) and B::alwaysOneHoldPerRootCause(s.bounty) and B::alwaysFullAwardBindsNoVault(s.bounty)
 pure def alwaysFundsSnapshotObserved(s: PrivateAward): bool = B::alwaysFundsObserved(s.bounty)
@@ -300,9 +308,9 @@ pure def recordPair(s: PrivateAward, pair: DB::ReceiptPair, observedRevision: in
 The deciding maintainer, the reviewing moderator or the paying financial
 approver first sees the exact gross amount, the researcher's amount and
 Slop's amount for the current case revision. A standard award splits 75/25
-exactly; a full award goes wholly to the researcher. A fee-on-top award has
-no rail here yet ([bounty](../security/bounty.md)), so no amount is shown
-for it. An award decision, a
+exactly; a fee-on-top award pays the whole award to the researcher and adds
+`securityFeeOnTopAmount` on top as Slop's fee, with the sum as the vault gross;
+a full award goes wholly to the researcher. An award decision, a
 direct payment request and its successor request each need the matching
 display by the same person: a recovery presents a new send for the payer to
 authorize, so it needs the display as the first request does (PRD section 8,
@@ -310,18 +318,19 @@ authorize, so it needs the display as the first request does (PRD section 8,
 only for a received case: an unreceived case has unpaid terms and no award,
 so it allows no amount. A committed award's gross amount is always one its
 case's terms allow, so showing it again shows a valid positive amount and,
-for a standard award, an exact 75/25 split.
+for a standard award, an exact 75/25 split, or for a fee-on-top award, the
+exact award and fee on top.
 
 ```quint
 pure def amountsFor(by: int, id: int, c: C::PrivateCase, gross: M::Amount): AmountsShown =
-  { by: by, caseId: id, caseRevision: c.revision, gross: gross,
-    researcher: if (c.terms.split == T::FullAward) gross else M::privateResearcherAmount(gross),
-    slop: if (c.terms.split == T::FullAward) M::zero else M::privateFeeAmount(gross) }
+  { by: by, caseId: id, caseRevision: c.revision, gross: B::vaultReserveFor(c, gross),
+    researcher: if (c.terms.split == T::StandardSplit) M::privateResearcherAmount(gross) else gross,
+    slop: if (c.terms.split == T::FullAward) M::zero else if (c.terms.split == T::FeeOnTop) M::securityFeeOnTopAmount(gross) else M::privateFeeAmount(gross) }
 pure def amountsShownFor(s: PrivateAward, by: int, id: int, gross: M::Amount): bool =
   B::known(id) and s.shown == amountsFor(by, id, caseOf(s, id), gross)
 pure def canShowAmounts(s: PrivateAward, id: int, by: int, checkedEpoch: int, gross: M::Amount): bool =
   val c = caseOf(s, id)
-  B::known(id) and c.terms.split != T::FeeOnTop
+  B::known(id)
     and (C::technicalNow(c, by, checkedEpoch) or C::moderatorNow(c, by, checkedEpoch) or financialNow(c, by, checkedEpoch))
     and (T::amountAllowed(c.terms, gross) or (C::committed(c) and c.grossChosen == gross))
 pure def showAmounts(s: PrivateAward, id: int, by: int, checkedEpoch: int, gross: M::Amount): PrivateAward =
@@ -331,7 +340,9 @@ pure def alwaysShownAmountsExact(s: PrivateAward): bool =
   and (s.shown.caseId > 0 implies B::known(s.shown.caseId) and M::positiveAmount(s.shown.gross)
     and (caseOf(s, s.shown.caseId).terms.split == T::StandardSplit implies
       M::equalAmounts(s.shown.researcher, M::privateResearcherAmount(s.shown.gross))
-      and M::equalAmounts(s.shown.slop, M::privateFeeAmount(s.shown.gross))))
+      and M::equalAmounts(s.shown.slop, M::privateFeeAmount(s.shown.gross)))
+    and (caseOf(s, s.shown.caseId).terms.split == T::FeeOnTop implies
+      M::equalAmounts(s.shown.slop, M::securityFeeOnTopAmount(s.shown.researcher))))
 pure def alwaysCommittedWithinTerms(s: PrivateAward): bool = B::caseIds.every(id => C::alwaysApprovedWithinTerms(caseOf(s, id)))
 pure def alwaysShownCaseReceived(s: PrivateAward): bool = s.shown.caseId > 0 implies caseOf(s, s.shown.caseId).submission == C::Verified
 pure def lastDecider(c: C::PrivateCase): int = c.deciders.nthOr(c.deciders.length() - 1, 0)
@@ -339,7 +350,7 @@ pure def stepAuthorizationFollowsDisplay(before: PrivateAward, via: str, after: 
   B::caseIds.every(id => ((via == "decideAward" or via == "reviewRelated")
     and C::committed(caseOf(after, id)) and not(C::committed(caseOf(before, id)))) implies
       before.shown.caseId == id and before.shown.caseRevision == caseOf(before, id).revision
-      and M::equalAmounts(before.shown.gross, caseOf(after, id).grossChosen) and before.shown.by == lastDecider(caseOf(after, id)))
+      and M::equalAmounts(before.shown.gross, B::vaultReserveFor(caseOf(after, id), caseOf(after, id).grossChosen)) and before.shown.by == lastDecider(caseOf(after, id)))
   and ((via == "prepareDirect" or via == "recoverDirect") implies before.shown.caseId == before.directCase and before.shown.by == before.direct.terms.payerActor
     and M::equalAmounts(before.shown.gross, before.direct.terms.gross))
 pure def sometimesShownToPayer(s: PrivateAward): bool = s.shown.caseId > 0 and s.shown.caseId == s.directCase

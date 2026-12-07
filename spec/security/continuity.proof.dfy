@@ -287,22 +287,22 @@ lemma replaceRoles_ensures(s: Continuity, snapshot: security__cases_Authority)
 }
 
 lemma ContOpenVaultGrossFoldEq(holds: seq<security__bounty_Hold>, init: settlement__money_Amount, b1: security__bounty_Bounty, b2: security__bounty_Bounty)
-  requires forall h :: h in holds ==> security__bounty_caseOf(b1, h.caseId).grossChosen == security__bounty_caseOf(b2, h.caseId).grossChosen
-  ensures Std.Collections.Seq.FoldLeft((total: settlement__money_Amount, h: security__bounty_Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, security__bounty_caseOf(b1, h.caseId).grossChosen) else total), init, holds)
-    == Std.Collections.Seq.FoldLeft((total: settlement__money_Amount, h: security__bounty_Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, security__bounty_caseOf(b2, h.caseId).grossChosen) else total), init, holds)
+  requires forall h :: h in holds ==> security__bounty_caseOf(b1, h.caseId).grossChosen == security__bounty_caseOf(b2, h.caseId).grossChosen && security__bounty_caseOf(b1, h.caseId).terms == security__bounty_caseOf(b2, h.caseId).terms
+  ensures Std.Collections.Seq.FoldLeft((total: seq<int>, h: security__bounty_Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, security__bounty_vaultReserveFor(security__bounty_caseOf(b1, h.caseId), security__bounty_caseOf(b1, h.caseId).grossChosen)) else total), init, holds)
+    == Std.Collections.Seq.FoldLeft((total: seq<int>, h: security__bounty_Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, security__bounty_vaultReserveFor(security__bounty_caseOf(b2, h.caseId), security__bounty_caseOf(b2, h.caseId).grossChosen)) else total), init, holds)
   decreases |holds|
 {
   if |holds| > 0 {
     assert holds[0] in holds;
     assert forall h :: h in holds[1..] ==> h in holds;
-    var next := if holds[0].kind.VaultHold? && holds[0].settledReceipt == 0 then settlement__money_addAmounts(init, security__bounty_caseOf(b1, holds[0].caseId).grossChosen) else init;
+    var next := if holds[0].kind.VaultHold? && holds[0].settledReceipt == 0 then settlement__money_addAmounts(init, security__bounty_vaultReserveFor(security__bounty_caseOf(b1, holds[0].caseId), security__bounty_caseOf(b1, holds[0].caseId).grossChosen)) else init;
     ContOpenVaultGrossFoldEq(holds[1..], next, b1, b2);
   }
 }
 
 lemma ContOpenVaultGrossEq(b1: security__bounty_Bounty, b2: security__bounty_Bounty)
   requires b1.holds == b2.holds
-  requires forall h :: h in b1.holds ==> security__bounty_caseOf(b1, h.caseId).grossChosen == security__bounty_caseOf(b2, h.caseId).grossChosen
+  requires forall h :: h in b1.holds ==> security__bounty_caseOf(b1, h.caseId).grossChosen == security__bounty_caseOf(b2, h.caseId).grossChosen && security__bounty_caseOf(b1, h.caseId).terms == security__bounty_caseOf(b2, h.caseId).terms
   ensures security__bounty_openVaultGross(b1) == security__bounty_openVaultGross(b2)
 {
   ContOpenVaultGrossFoldEq(b1.holds, settlement__money_zero, b1, b2);
@@ -350,7 +350,7 @@ lemma ContAssignTriagerBounty(s: Continuity, after: Continuity, id: int, by_: in
     reveal alwaysAwardRules, settlement__privateAward_alwaysHoldsKeepCaseRules, security__bounty_alwaysCasesKeepAwardRules, security__cases_alwaysProposalCommitsNothing, security__cases_alwaysCommitmentMatchesAward, security__cases_alwaysFullAwardHeld, security__cases_alwaysStandardAwardRail, security__cases_alwaysUnpaidHasNoAward, security__cases_alwaysVerifiedReceiptValid, security__cases_alwaysUnreceivedBlank, security__cases_alwaysConfirmedHasRootCause, security__cases_alwaysAppealState, security__cases_alwaysAppealSource, security__cases_alwaysCommittedFindingStands, security__cases_receiptOpen, security__cases_committed;
   }
   assert security__bounty_alwaysReservedIsOpenVaultHolds(after.award.bounty) by {
-    reveal alwaysAwardRules, settlement__privateAward_alwaysHoldsKeepCaseRules, security__bounty_alwaysReservedIsOpenVaultHolds;
+    reveal alwaysAwardRules, settlement__privateAward_alwaysHoldsKeepCaseRules, security__bounty_alwaysReservedIsOpenVaultHolds, security__bounty_vaultReserveFor;
     ContOpenVaultGrossEq(s.award.bounty, after.award.bounty);
   }
   assert security__bounty_alwaysOneHoldPerRootCause(after.award.bounty) && security__bounty_alwaysFullAwardBindsNoVault(after.award.bounty) by {
@@ -370,7 +370,7 @@ lemma ContAssignTriagerAward(s: Continuity, after: Continuity, id: int, by_: int
 {
   hide *;
   reveal inv, canAssignTriager, assignTriager, withAward, settlement__privateAward_withBounty, settlement__privateAward_caseOf, security__bounty_putCase, security__bounty_caseOf, security__bounty_caseIds, security__bounty_known, security__cases_canAssignTriager, security__cases_assignTriager;
-  reveal alwaysAwardRules, settlement__privateAward_alwaysVaultAwardReserved, settlement__privateAward_alwaysPaidNotified, settlement__privateAward_alwaysFundsSnapshotObserved, settlement__privateAward_alwaysCaseRevisionsCounted, settlement__privateAward_alwaysVaultTargetMatchesAward, settlement__privateAward_alwaysBountyReserveIsVaultReserve, settlement__privateAward_alwaysBountyCoverIsVaultFree, settlement__privateAward_alwaysCoverAmountsValid, settlement__privateAward_alwaysDirectJournalBound, settlement__privateAward_alwaysNothingAuthorizedBeforeAdmission, settlement__privateAward_alwaysShownAmountsExact, settlement__privateAward_alwaysCommittedWithinTerms, settlement__privateAward_alwaysShownCaseReceived, settlement__privateAward_alwaysAwardNoticesArePrivateCaseNotices, settlement__privateAward_alwaysCommitmentNotified, settlement__privateAward_alwaysPaidNoticeOnlyWhenPaid, settlement__privateAward_directCaseOf, settlement__privateAward_vaultHold, settlement__privateAward_directHold, settlement__privateAward_awardTarget, security__bounty_alwaysFundsObserved, security__cases_alwaysApprovedWithinTerms, security__cases_committed;
+  reveal alwaysAwardRules, settlement__privateAward_alwaysVaultAwardReserved, settlement__privateAward_vaultPurposeOf, settlement__privateAward_vaultRailOf, security__bounty_vaultReserveFor, settlement__privateAward_alwaysPaidNotified, settlement__privateAward_alwaysFundsSnapshotObserved, settlement__privateAward_alwaysCaseRevisionsCounted, settlement__privateAward_alwaysVaultTargetMatchesAward, settlement__privateAward_alwaysBountyReserveIsVaultReserve, settlement__privateAward_alwaysBountyCoverIsVaultFree, settlement__privateAward_alwaysCoverAmountsValid, settlement__privateAward_alwaysDirectJournalBound, settlement__privateAward_alwaysNothingAuthorizedBeforeAdmission, settlement__privateAward_alwaysShownAmountsExact, settlement__privateAward_alwaysCommittedWithinTerms, settlement__privateAward_alwaysShownCaseReceived, settlement__privateAward_alwaysAwardNoticesArePrivateCaseNotices, settlement__privateAward_alwaysCommitmentNotified, settlement__privateAward_alwaysPaidNoticeOnlyWhenPaid, settlement__privateAward_directCaseOf, settlement__privateAward_vaultHold, settlement__privateAward_directHold, settlement__privateAward_awardTarget, security__bounty_alwaysFundsObserved, security__cases_alwaysApprovedWithinTerms, security__cases_committed;
 }
 
 lemma assignTriager_ensures(s: Continuity, id: int, by_: int, checkedEpoch: int, actor: int)
