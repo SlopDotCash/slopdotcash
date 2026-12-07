@@ -353,8 +353,8 @@ export function Projects({ boot, standings, actor }: Pick<Board, "boot" | "stand
   if (first === undefined) return null;
   const named = views.flatMap((view) => {
     const record = findHistoricalProject(boot, view.project.id);
-    if (record === undefined || record.listingTier === "retired") return [];
-    return [{ id: view.project.id, name: typeof record.name === "string" ? record.name : (projectName(boot, view.project.id) ?? view.project.id), slug: typeof record.slug === "string" ? record.slug : view.project.id }];
+    if (record?.listingTier === "retired") return [];
+    return [{ id: view.project.id, name: typeof record?.name === "string" ? record.name : (projectName(boot, view.project.id) ?? view.project.id), slug: typeof record?.slug === "string" ? record.slug : view.project.id }];
   });
   if (named.length === 0) return null;
   return (

@@ -62,4 +62,12 @@ describe("profile projects", () => {
     const only = await render(["gone"]);
     expect(only.querySelector("section")).toBeNull();
   });
+
+  it("keeps a project with no record in the snapshot by its id (spec/frontend/views.md, \"Story: Read a contributor's profile\")", async () => {
+    const el = await render(["legacy-x", "zeta"]);
+    expect(links(el)).toEqual([
+      ["Alpha Name", "/projects/zeta-slug"],
+      ["legacy-x", "/projects/legacy-x"],
+    ]);
+  });
 });
