@@ -1,10 +1,161 @@
-// spec/frontend/navigation.md, "Every existing product route is one Page and only private destinations need an account"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
-import { cn, PageHeader, shell } from "@repo/ui";
+// spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "A pot's repositories are all listed projects when it is created"; spec/settlement/prizePots.md, "A record moves from draft to sent to registered, and only while prizes are open"; spec/frontend/navigation.md, "Every existing product route is one Page and only private destinations need an account"
+import { parseDecimalAmount } from "@repo/settlement/kernels/amounts";
+import { Alert, Button, Checkbox, Field, Input, Label, PageHeader, RadioGroup, Skeleton, Textarea } from "@repo/ui";
+import { useId, useState } from "react";
+import { useAction, useOnce } from "../../app/hooks.ts";
+import type { PageProps } from "../../app/pages.ts";
+import { PageShell } from "../../app/PageShell.tsx";
+import type { PageRuntime } from "../../app/runtime.vibe";
+import { loginHrefFor, useSession } from "../../app/useSession.ts";
+import { networkLabel } from "../../kernels/assetText.ts";
+import { listedProjects, loadRegistry, type RegistryBoot } from "../../reads/registry.vibe";
+import { projectRuntime } from "../projects/reads.vibe";
+import { openPrizeNetworks, type PrizeNetwork } from "./gate.ts";
+import { createPot, prizeRuntime } from "./reads.vibe";
+import { prizeDecimals, prizeText } from "./text.ts";
 
-export function NewPrizePage() {
+const maxRepositories = 20;
+const shownMatches = 30;
+const page = "/prizes/new";
+
+function activeRepositories(boot: RegistryBoot): ReadonlyArray<string> {
+  const names: string[] = [];
+  for (const project of listedProjects(boot)) {
+    if (project.status !== "active" || !Array.isArray(project.repositories)) continue;
+    for (const repository of project.repositories as ReadonlyArray<unknown>) {
+      const name = typeof repository === "object" && repository !== null && "id" in repository && typeof repository.id === "string" ? repository.id : undefined;
+      if (name !== undefined && !names.includes(name)) names.push(name);
+    }
+  }
+  return names;
+}
+
+const secondsOf = (date: string) => Date.parse(`${date}T00:00:00Z`) / 1000;
+
+function RepositoryPicker({ names, picked, onChange }: { names: ReadonlyArray<string>; picked: ReadonlyArray<string>; onChange: (picked: ReadonlyArray<string>) => void }) {
+  const id = useId();
+  const [search, setSearch] = useState("");
+  const wanted = search.trim().toLowerCase();
+  const matches = names.filter((name) => picked.includes(name) || (wanted !== "" && name.toLowerCase().includes(wanted))).slice(0, shownMatches);
   return (
-    <main className={cn(shell, "flex min-h-[70vh] flex-1 flex-col gap-8 pt-9 pb-18")}>
-      <PageHeader title="Start a prize pot" />
-    </main>
+    <fieldset className="flex min-w-0 flex-col gap-3">
+      <legend className="mb-2 text-sm font-medium text-foreground">Repos</legend>
+      <p className="text-sm text-muted-foreground">Pick 1 to {maxRepositories} repos of active projects listed on Slop.</p>
+      <Field label="Find a repo">
+        <Input type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
+      </Field>
+      <ul className="flex flex-col gap-2">
+        {matches.map((name, index) => (
+          <li key={name} className="flex min-h-11 items-center gap-2.5 break-all">
+            <Checkbox
+              id={`${id}-${index}`}
+              checked={picked.includes(name)}
+              disabled={!picked.includes(name) && picked.length >= maxRepositories}
+              onCheckedChange={(checked) => onChange(checked === true ? [...picked, name] : picked.filter((entry) => entry !== name))}
+            />
+            <Label htmlFor={`${id}-${index}`}>{name}</Label>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
   );
+}
+
+export function NewPrize({ runtime, open, onCreated }: { runtime: PageRuntime; open: ReadonlyArray<PrizeNetwork>; onCreated: (id: string) => void }) {
+  const shown = useSession(runtime);
+  const boot = useOnce(projectRuntime(runtime), "registry", () => loadRegistry());
+  const { busy, error, act } = useAction(prizeRuntime(runtime));
+  const [requestKey] = useState(() => crypto.randomUUID());
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [picked, setPicked] = useState<ReadonlyArray<string>>([]);
+  const [network, setNetwork] = useState<PrizeNetwork | undefined>(open[0]);
+  const [rule, setRule] = useState<"split" | "picks">("split");
+  const [amount, setAmount] = useState("");
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
+  const [payoutDays, setPayoutDays] = useState("14");
+  const [others, setOthers] = useState("");
+  const [problem, setProblem] = useState("");
+  const content = () => {
+    if (shown === undefined || shown.view.status === "checking") return <Skeleton shape="form" label="Checking your session" />;
+    const view = shown.view;
+    if (view.status !== "signedIn")
+      return (
+        <p>
+          <a className="text-primary underline underline-offset-4" href={loginHrefFor(shown, page)}>Sign in to start a prize pot</a>
+        </p>
+      );
+    if (open.length === 0 || network === undefined) return <p>{prizeText.closed}</p>;
+    const actor = view.session.githubId;
+    const submit = () => {
+      const parsed = parseDecimalAmount({ text: amount.trim(), decimals: prizeDecimals });
+      const windowStart = secondsOf(start);
+      const windowEnd = secondsOf(end);
+      if (parsed.kind === "Refused") return setProblem("Enter the amount as a positive number.");
+      if (!Number.isFinite(windowStart) || !Number.isFinite(windowEnd)) return setProblem("Enter the start and end dates of the window.");
+      if (picked.length === 0) return setProblem("Pick at least one repo.");
+      setProblem("");
+      act(
+        createPot(actor, {
+          title: title.trim(),
+          description: description.trim(),
+          repositories: picked,
+          network,
+          rule,
+          statedAmount: parsed.amount.toString(),
+          windowStart,
+          windowEnd,
+          payoutDays: Number(payoutDays),
+          excludedLogins: others.split(/[\s,]+/u).filter((login) => login !== ""),
+          requestKey,
+        }),
+        (pot) => onCreated(pot.id),
+      );
+    };
+    return (
+      <form className="flex flex-col gap-5" onSubmit={(event) => { event.preventDefault(); submit(); }}>
+        <Field label="Title" hint="4 to 80 characters.">
+          <Input value={title} maxLength={80} onChange={(event) => setTitle(event.target.value)} />
+        </Field>
+        <Field label="Description" hint="What the prize is for, 20 to 2,000 characters.">
+          <Textarea value={description} maxLength={2000} onChange={(event) => setDescription(event.target.value)} />
+        </Field>
+        {boot.status === "done" ? <RepositoryPicker names={activeRepositories(boot.value)} picked={picked} onChange={setPicked} /> : <Skeleton shape="form" label="Loading listed repos" />}
+        <RadioGroup legend="Network" value={network} onValueChange={(value) => setNetwork(open.find((entry) => entry === value))} options={open.map((entry) => ({ value: entry, label: networkLabel(entry) }))} />
+        <RadioGroup legend="How the pot pays" value={rule} onValueChange={(value) => setRule(value === "picks" ? "picks" : "split")} options={[{ value: "split", label: "Split by merged work" }, { value: "picks", label: "Sponsor picks winners" }]} />
+        <Field label={`Amount (${network === "base-mainnet" ? "USDC" : "USDG"})`} hint="At least 100.">
+          <Input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
+        </Field>
+        <div className="grid gap-5 md:grid-cols-2">
+          <Field label="Window starts (UTC)">
+            <Input type="date" value={start} onChange={(event) => setStart(event.target.value)} />
+          </Field>
+          <Field label="Window ends (UTC)">
+            <Input type="date" value={end} onChange={(event) => setEnd(event.target.value)} />
+          </Field>
+        </div>
+        <Field label="Payout days after the window" hint="14 to 90 days for awards before unused money can go back to you.">
+          <Input type="number" min={14} max={90} value={payoutDays} onChange={(event) => setPayoutDays(event.target.value)} />
+        </Field>
+        <Field label="Other sponsor accounts" hint="Up to 10 GitHub logins, separated by commas. They never receive an award.">
+          <Input value={others} autoComplete="off" onChange={(event) => setOthers(event.target.value)} />
+        </Field>
+        {problem || error ? <Alert variant="destructive">{problem || error}</Alert> : null}
+        <div>
+          <Button type="submit" loading={busy}>Create the pot</Button>
+        </div>
+      </form>
+    );
+  };
+  return (
+    <PageShell width="md">
+      <PageHeader title="Start a prize pot" />
+      {content()}
+    </PageShell>
+  );
+}
+
+export function NewPrizePage({ runtime }: PageProps) {
+  return <NewPrize runtime={runtime} open={openPrizeNetworks()} onCreated={(id) => location.assign(`/prizes/${encodeURIComponent(id)}`)} />;
 }

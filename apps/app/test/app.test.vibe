@@ -72,10 +72,14 @@ it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Ea
     documentHead({ ...bare, kind: "Prizes" }, undefined),
     documentHead({ ...bare, kind: "PrizeNew" }, undefined),
     documentHead({ ...bare, kind: "Prize", prizeId: "pz_x" }, undefined),
+    documentHead({ ...bare, kind: "Prize", prizeId: "pz_x" }, undefined, null),
+    documentHead({ ...bare, kind: "Prize", prizeId: "pz_1" }, undefined, { title: "Parser prize" }),
   ])
   try Effect.try(() => assert.deepStrictEqual(prizeHeads, [
     { title: "Prize pots · Slop", canonical: "https://slop.cash/prizes" },
     { title: "Start a prize pot · Slop", canonical: "https://slop.cash/prizes/new" },
+    undefined,
     { title: "Page not found · Slop", canonical: undefined },
+    { title: "Parser prize · Prize pot · Slop", canonical: "https://slop.cash/prizes/pz_1" },
   ]))
 })

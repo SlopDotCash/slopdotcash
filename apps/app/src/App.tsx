@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import type { Machine } from "../gen/app.effect.vibe";
 import { useMachine } from "../gen/app.react.ts";
 import type { Route, RouteKind } from "../gen/app.ts";
-import { type DocumentHead, documentHead, domainOf } from "./head.ts";
+import { type DocumentHead, documentHead, domainOf, type PrizeRecord } from "./head.ts";
 
 export interface AppProps {
   /** Holds the route, opened from the address before the first render: `routes` of routes.vibe. */
@@ -19,6 +19,8 @@ export interface AppProps {
   account?: ReactNode;
   /** Renders what it is given with the registry the pages booted, once it has loaded. */
   registry?: (render: (boot: RegistryBoot) => ReactNode) => ReactNode;
+  /** Renders what it is given with the prize pot the page read, or null when there is none, once the read has settled. */
+  prize?: (id: string, render: (pot: PrizeRecord | null) => ReactNode) => ReactNode;
 }
 
 const headings: Record<Exclude<RouteKind, "Unknown" | "Home">, (route: Route) => string> = {
@@ -76,7 +78,7 @@ function Head({ head }: { head: DocumentHead | undefined }) {
  * The route shell: the document head, the header, the page the address opened and the footer.
  * @model spec/app/index.md
  */
-export function App({ runtime, hostname, content, account, registry }: AppProps) {
+export function App({ runtime, hostname, content, account, registry, prize }: AppProps) {
   const { state, cause } = useMachine(runtime);
   const address = useAddress();
   const route = state && state.opened > 0 ? state.route : undefined;
@@ -90,7 +92,8 @@ export function App({ runtime, hostname, content, account, registry }: AppProps)
   const head = extra !== undefined ? extraRouteHead(extra) : documentHead(route, undefined);
   return (
     <div className="flex min-h-dvh flex-col">
-      {head === undefined && registry ? registry((boot) => <Head head={documentHead(route, boot)} />) : <Head head={head} />}
+      {head === undefined && route.kind === "Prize" && prize ? prize(route.prizeId, (pot) => <Head head={documentHead(route, undefined, pot)} />)
+        : head === undefined && registry ? registry((boot) => <Head head={documentHead(route, boot)} />) : <Head head={head} />}
       <SiteHeader
         brand={<a href="/" aria-label="Slop home" className={cn(focusRing, "flex rounded-sm")}><Logo size="header" wordmark label={domainOf(hostname)} /></a>}
         nav={<Button asChild variant="outline" size="sm" className="max-md:h-11"><a href="/how-it-works" aria-label="How it works">How It Works</a></Button>}

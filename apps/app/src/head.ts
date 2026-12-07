@@ -43,10 +43,19 @@ function projectOf(route: Route, boot: RegistryBoot): RegistryProject | undefine
 const filled = (pattern: string, segments: Readonly<Record<string, string>>) =>
   pattern.replace(/:(\w+)/gu, (_, key: string) => encodeURIComponent(segments[key] ?? ""));
 
-/** The head of `route`, or undefined while a project route waits for the registry that names its project. */
-export function documentHead(route: Route, boot: RegistryBoot | undefined): DocumentHead | undefined {
+export interface PrizeRecord {
+  readonly title: string;
+}
+
+function prizeRecord(route: Route, pot: PrizeRecord | null | undefined): RouteRecord | null | undefined {
+  if (pot === undefined) return null;
+  return pot === null ? undefined : { name: `${pot.title} · Prize pot`, segments: { prize: route.prizeId } };
+}
+
+/** The head of `route`, or undefined while a project route waits for the registry that names its project or a prize route for its pot. */
+export function documentHead(route: Route, boot: RegistryBoot | undefined, pot?: PrizeRecord | null): DocumentHead | undefined {
   const record = route.kind === "Profile" ? { name: route.login, segments: { login: route.login } }
-    : route.kind === "Prize" ? undefined
+    : route.kind === "Prize" ? prizeRecord(route, pot)
     : !recordKind(route.kind) ? undefined : boot === undefined ? null : projectRecord(route, projectOf(route, boot));
   if (record === null) return undefined;
   const head = routeHead(route, record !== undefined, record?.name ?? "");
