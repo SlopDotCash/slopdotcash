@@ -193,7 +193,18 @@ describe("project CLI", () => {
     expect(helpAmbiguous.out()).toBe("");
     expect(helpAmbiguous.err()).toContain("ambiguous");
 
-    const jsonLiteral = createRecorder();
+    const repeatedHelp = createRecorder();
+  expect(await runCli({
+    argv: ["echo", "-hh", "hello"],
+    commands: [custom],
+    rootDir: templateRoot,
+    cwd: templateRoot,
+    io: repeatedHelp.io,
+  })).toBe(0);
+  expect(repeatedHelp.out()).toContain("Usage:");
+  expect(repeatedHelp.out()).not.toContain("hello");
+
+  const jsonLiteral = createRecorder();
     expect(await runCli({
       argv: ["echo", "--prefix=--json", "hello"],
       commands: [custom],
