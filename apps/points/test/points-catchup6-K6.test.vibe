@@ -360,6 +360,10 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, systemGit), { excludeTestSer
     const frozen = Layer.provide(historicalAssessmentTransport(catalogOf(), { projectId: "slop", repository, repositoryNodeId: nodeId }), network)
     provide frozen {
       const source = { repository, pinnedNodeId: nodeId }
+      const byName = { repository, pinnedNodeId: null }
+      const jointByName = workUnitHistoryPage(byName, 7, 0, null, nodeId) catch effect () => "refused"
+      const legacyByName = valueHistoryPage(byName, 7, 0, nodeId) catch effect () => "refused"
+      try same([jointByName, legacyByName, forwarded], ["refused", "refused", []])
       const joint = try workUnitHistoryPage(source, 7, 0, null, nodeId)
       const legacy = try valueHistoryPage(source, 7, 0, nodeId)
       const unknown = try workUnitHistoryPage(source, 8, 0, null, nodeId)
