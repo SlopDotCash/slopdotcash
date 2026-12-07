@@ -2244,9 +2244,15 @@
     return (shareBps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 }) + "%";
   }
 
-  function phaseChip(phase) {
-    var tone = { Open: "chip-info", Claimed: "chip-info", Delivered: "chip-warn", Disputed: "chip-destructive", Released: "chip-ok", Refunded: "chip-gold", Cancelled: "" }[phase] || "";
-    return '<span class="chip ' + tone + '">' + esc(phase) + "</span>";
+  function phaseLabel(c, phase) {
+    if (phase === "Released") return c.disputeReason ? "Dispute rejected" : "Accepted";
+    if (phase === "Refunded") return c.disputeReason ? "Dispute upheld" : "Expired unclaimed";
+    return phase;
+  }
+
+  function phaseChip(c) {
+    var tone = { Open: "chip-info", Claimed: "chip-info", Delivered: "chip-warn", Disputed: "chip-destructive", Released: "chip-ok", Refunded: "chip-gold", Cancelled: "" }[c.phase] || "";
+    return '<span class="chip ' + tone + '">' + esc(phaseLabel(c, c.phase)) + "</span>";
   }
 
   function optedInKinds() {
@@ -2401,7 +2407,7 @@
           (optedInKinds().length === 0 ? '<span class="field-error" data-proto-id="paid-checks-no-kind">Choose at least one kind to see open checks.</span>' : "") +
           "</div>"
         : "") +
-      '<p class="muted-text" style="margin:0;font-size:12px">You keep the checker share shown on each request. Only you, signed in, can claim and deliver; agents cannot. Paid checks are not activated yet: no fee is held or paid. <a class="text-link" href="#checks" data-proto-id="paid-checks-open-link">Human checks</a></p>' +
+      '<p class="muted-text" style="margin:0;font-size:12px">Once activated, you keep the checker share shown on each request. Only you, signed in, can claim and deliver; agents cannot. Paid checks are not activated yet: no fee is held or paid. <a class="text-link" href="#checks" data-proto-id="paid-checks-open-link">Human checks</a></p>' +
       "</section>"
     );
   }
@@ -2418,7 +2424,7 @@
     return (
       '<tr data-proto-id="check-row-' + esc(c.id) + '"><td><a class="text-link" href="#checks/' + esc(c.id) + '">' + esc(c.id) + "</a></td><td>" + esc(kind.label) + '</td><td class="mono" style="font-size:12px">' + esc(c.repo) + "</td>" +
       '<td class="num-col mono">' + formatMicro(c.feeMicro) + " " + esc(net.asset) + '</td><td class="num-col mono">' + formatMicro(keeps) + " (" + sharePercent(c.shareBps) + ")</td>" +
-      "<td>" + phaseChip(c.phase) + "</td>" +
+      "<td>" + phaseChip(c) + "</td>" +
       (withClaim
         ? '<td><button type="button" class="btn btn-xs" data-action="claim-check" data-id="' + esc(c.id) + '" data-proto-id="claim-check-' + esc(c.id) + '">Claim</button></td>'
         : "") +
@@ -2518,7 +2524,7 @@
       [8000, 8250, 8500].map(function (bps) { return '<option value="' + bps + '"' + (f.shareBps === bps ? " selected" : "") + ">" + sharePercent(bps) + "</option>"; }).join("") +
       "</select></div>" +
       '<div class="metric-grid" data-proto-id="check-share-preview">' +
-      '<div class="metric-card"><div class="metric-label">You pay</div><div class="metric-value mono">' + (feeInvalid ? "—" : formatMicro(feeMicro) + " " + esc(net.asset)) + "</div></div>" +
+      '<div class="metric-card"><div class="metric-label">Fee</div><div class="metric-value mono">' + (feeInvalid ? "—" : formatMicro(feeMicro) + " " + esc(net.asset)) + "</div></div>" +
       '<div class="metric-card"><div class="metric-label">Checker keeps (' + sharePercent(f.shareBps) + ')</div><div class="metric-value mono" style="color:var(--ok)">' + (feeInvalid ? "—" : formatMicro(keeps) + " " + esc(net.asset)) + "</div></div>" +
       '<div class="metric-card"><div class="metric-label">Slop keeps</div><div class="metric-value mono">' + (feeInvalid ? "—" : formatMicro(feeMicro - keeps) + " " + esc(net.asset)) + "</div></div>" +
       "</div>" +
@@ -2552,7 +2558,7 @@
     var dv = state.delivery;
     var actions = "";
     if (c.phase === "Open" && isRequester) {
-      actions = '<div class="row-wrap"><button type="button" class="btn btn-outline btn-sm" data-action="cancel-check" data-id="' + esc(c.id) + '" data-proto-id="check-cancel-btn">Cancel and refund</button></div>';
+      actions = '<div class="row-wrap"><button type="button" class="btn btn-outline btn-sm" data-action="cancel-check" data-id="' + esc(c.id) + '" data-proto-id="check-cancel-btn">Cancel request</button></div>';
     } else if (c.phase === "Open" && canClaim) {
       actions = '<div class="row-wrap"><button type="button" class="btn btn-sm" data-action="claim-check" data-id="' + esc(c.id) + '" data-proto-id="check-claim-btn">Claim this check</button><span class="muted-text" style="font-size:12px">You then have 24 hours to deliver.</span></div>';
     } else if (c.phase === "Open") {
@@ -2573,8 +2579,8 @@
     } else if (c.phase === "Delivered" && isRequester) {
       actions =
         '<div style="display:flex;flex-direction:column;gap:0.75rem" data-proto-id="check-review-actions">' +
-        '<p class="muted-text" style="margin:0">Releases to the checker automatically when the dispute window ends (' + esc(c.windowEndsAt) + ").</p>" +
-        '<div class="row-wrap"><button type="button" class="btn btn-sm" data-action="accept-check" data-id="' + esc(c.id) + '" data-proto-id="check-accept-btn">Accept and release</button></div>' +
+        '<p class="muted-text" style="margin:0">Accepted automatically when the dispute window ends (' + esc(c.windowEndsAt) + ").</p>" +
+        '<div class="row-wrap"><button type="button" class="btn btn-sm" data-action="accept-check" data-id="' + esc(c.id) + '" data-proto-id="check-accept-btn">Accept</button></div>' +
         '<div class="field"><label class="field-label" for="dispute-reason">Dispute reason</label><textarea id="dispute-reason" class="textarea" rows="2" data-bind="dispute-reason" data-proto-id="dispute-reason-input">' + esc(state.disputeReason) + "</textarea></div>" +
         (state.disputeError ? '<span class="field-error" role="alert" data-proto-id="dispute-error">' + esc(state.disputeError) + "</span>" : "") +
         '<div><button type="button" class="btn btn-outline btn-sm" data-action="dispute-check" data-id="' + esc(c.id) + '" data-proto-id="check-dispute-btn">Dispute</button></div>' +
@@ -2582,15 +2588,15 @@
     } else if (c.phase === "Disputed" && isModerator) {
       actions =
         '<div class="row-wrap" data-proto-id="check-moderator-actions">' +
-        '<button type="button" class="btn btn-destructive btn-sm" data-action="resolve-check" data-uphold="true" data-id="' + esc(c.id) + '" data-proto-id="check-uphold-btn">Uphold: refund and record a strike</button>' +
-        '<button type="button" class="btn btn-secondary btn-sm" data-action="resolve-check" data-uphold="false" data-id="' + esc(c.id) + '" data-proto-id="check-reject-btn">Reject: release to the checker</button>' +
+        '<button type="button" class="btn btn-destructive btn-sm" data-action="resolve-check" data-uphold="true" data-id="' + esc(c.id) + '" data-proto-id="check-uphold-btn">Uphold and record a strike</button>' +
+        '<button type="button" class="btn btn-secondary btn-sm" data-action="resolve-check" data-uphold="false" data-id="' + esc(c.id) + '" data-proto-id="check-reject-btn">Reject the dispute</button>' +
         "</div>";
     } else if (c.phase === "Disputed") {
       actions = '<p class="muted-text" style="margin:0" data-proto-id="check-dispute-waiting">A moderator decides the dispute.</p>';
     } else if (c.phase === "Released") {
-      actions = '<div class="alert alert-ok" data-proto-id="check-outcome-released"><span>Released: ' + formatMicro(keeps) + " " + esc(net.asset) + " to @" + esc(c.checker) + ", " + formatMicro(c.feeMicro - keeps) + " " + esc(net.asset) + " to Slop. " + esc(c.resolution) + "</span></div>";
+      actions = '<div class="alert alert-ok" data-proto-id="check-outcome-released"><span>' + esc(phaseLabel(c, c.phase)) + ". " + esc(c.resolution) + ".</span></div>";
     } else if (c.phase === "Refunded" || c.phase === "Cancelled") {
-      actions = '<div class="alert alert-info" data-proto-id="check-outcome-refunded"><span>' + esc(c.phase) + ": " + formatMicro(c.feeMicro) + " " + esc(net.asset) + " back to @" + esc(c.requester) + ". " + esc(c.resolution) + "</span></div>";
+      actions = '<div class="alert alert-info" data-proto-id="check-outcome-refunded"><span>' + esc(phaseLabel(c, c.phase)) + ". " + esc(c.resolution) + ".</span></div>";
     }
     var path = c.phase === "Cancelled" || (c.phase === "Refunded" && !c.disputeReason)
       ? ["Open", c.phase]
@@ -2607,7 +2613,7 @@
       '<div class="metric-card"><div class="metric-label">Fee</div><div class="metric-value mono">' + formatMicro(c.feeMicro) + " " + esc(net.asset) + "</div></div>" +
       '<div class="metric-card"><div class="metric-label">Checker keeps (' + sharePercent(c.shareBps) + ')</div><div class="metric-value mono" style="color:var(--ok)">' + formatMicro(keeps) + "</div></div>" +
       '<div class="metric-card"><div class="metric-label">Slop keeps</div><div class="metric-value mono">' + formatMicro(c.feeMicro - keeps) + "</div></div>" +
-      '<div class="metric-card"><div class="metric-label">State</div><div class="metric-value">' + phaseChip(c.phase) + "</div></div>" +
+      '<div class="metric-card"><div class="metric-label">State</div><div class="metric-value">' + phaseChip(c) + "</div></div>" +
       "</div>" +
       '<section class="card-panel" data-proto-id="check-detail-facts">' +
       '<dl class="facts-grid">' +
@@ -2629,7 +2635,7 @@
           var done = idx < reached - (finished ? 0 : 1);
           var current = !finished && idx === reached - 1;
           var style = done ? ' style="border-top-color:var(--primary)"' : current ? "" : ' style="--primary:var(--line-strong);color:var(--muted-foreground)"';
-          return '<li class="milestone"' + style + (current ? ' aria-current="step"' : "") + ' data-proto-id="check-step-' + idx + '"><strong>' + esc(s) + '</strong><span class="muted-text">' + (done ? "Done" : current ? "Now" : "Not yet") + "</span></li>";
+          return '<li class="milestone"' + style + (current ? ' aria-current="step"' : "") + ' data-proto-id="check-step-' + idx + '"><strong>' + esc(phaseLabel(c, s)) + '</strong><span class="muted-text">' + (done ? "Done" : current ? "Now" : "Not yet") + "</span></li>";
         })
         .join("") +
       "</ol>" +
@@ -3125,7 +3131,7 @@
       var who = currentSession().githubLogin;
       if (action === "cancel-check" && hc.phase === "Open" && hc.requester === who) {
         hc.phase = "Cancelled";
-        hc.resolution = "Cancelled by requester before a claim";
+        hc.resolution = "Decided by the requester before a claim";
         showToast("Request cancelled.");
       } else if (action === "claim-check" && hc.phase === "Open" && hc.requester !== who && state.checksOptIn.enabled && optedInKinds().indexOf(hc.kind) >= 0) {
         hc.phase = "Claimed";
@@ -3153,7 +3159,7 @@
         showToast("Delivered. The requester has 72 hours to accept or dispute.");
       } else if (action === "accept-check" && hc.phase === "Delivered" && hc.requester === who) {
         hc.phase = "Released";
-        hc.resolution = "Accepted by requester";
+        hc.resolution = "Decided by the requester";
         showToast("Accepted.");
       } else if (action === "dispute-check" && hc.phase === "Delivered" && hc.requester === who) {
         if (!state.disputeReason.trim()) {
@@ -3169,7 +3175,7 @@
       } else if (action === "resolve-check" && hc.phase === "Disputed" && currentSession().moderator === true && hc.requester !== who && hc.checker !== who) {
         var uphold = el.getAttribute("data-uphold") === "true";
         hc.phase = uphold ? "Refunded" : "Released";
-        hc.resolution = uphold ? "Dispute upheld by a moderator; one strike recorded against @" + hc.checker : "Dispute rejected by a moderator";
+        hc.resolution = uphold ? "Decided by a moderator; one strike recorded against @" + hc.checker : "Decided by a moderator";
         showToast(uphold ? "Dispute upheld." : "Dispute rejected.");
       }
       render();
