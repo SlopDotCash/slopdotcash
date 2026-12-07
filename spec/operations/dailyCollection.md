@@ -86,7 +86,7 @@ pure def alwaysDailyCollectionBounded(d: DailyCollection): bool =
 pure def sometimesTickSkippedWhileCollecting(d: DailyCollection): bool = d.collecting and d.tick == 2 and d.dispatches == 1
 ```
 
-### An hourly tick starts the next collection as soon as none runs, until the day's automatic starts end
+### An hourly tick starts the next collection as soon as none runs, until a third collection fails that UTC day
 
 Between daily ticks, `hourly` runs at 27 minutes past each hour. It reads
 once, without waiting, whether a collection runs or a follow-up is still
