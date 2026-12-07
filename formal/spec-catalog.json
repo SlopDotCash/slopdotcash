@@ -30435,7 +30435,7 @@
     },
     {
       "path": "spec/settlement/index.md",
-      "sha256": "fb2e4e07b637698a48bf65e2e1d3badb28038a0a027879bcc59e2f64ade80689",
+      "sha256": "5967751c2d43febbea7423e98c30b420efeb1f4d59fa163d59431ea8d135968f",
       "module": "settlement",
       "stories": [],
       "rules": [],
@@ -30606,64 +30606,68 @@
           "line": 45
         },
         {
-          "target": "./attesterActivation.md",
+          "target": "./prizeSigner.md",
           "line": 46
         },
         {
-          "target": "./feeReplacement.md",
+          "target": "./attesterActivation.md",
           "line": 47
         },
         {
-          "target": "./keeperRpc.md",
+          "target": "./feeReplacement.md",
           "line": 48
         },
         {
-          "target": "./keeperScan.md",
+          "target": "./keeperRpc.md",
           "line": 49
         },
         {
-          "target": "./keeperLifecycle.md",
+          "target": "./keeperScan.md",
           "line": 50
         },
         {
-          "target": "./keeperDiagnostics.md",
+          "target": "./keeperLifecycle.md",
           "line": 51
         },
         {
-          "target": "./contributorAllocation.md",
+          "target": "./keeperDiagnostics.md",
           "line": 52
         },
         {
-          "target": "./referrals.md",
+          "target": "./contributorAllocation.md",
           "line": 53
         },
         {
-          "target": "./referralAccrual.md",
+          "target": "./referrals.md",
           "line": 54
         },
         {
-          "target": "./referralHolds.md",
+          "target": "./referralAccrual.md",
           "line": 55
         },
         {
-          "target": "./referralFiles.md",
+          "target": "./referralHolds.md",
           "line": 56
         },
         {
-          "target": "./referralPublication.md",
+          "target": "./referralFiles.md",
           "line": 57
         },
         {
-          "target": "./referralDistributor.md",
+          "target": "./referralPublication.md",
           "line": 58
         },
         {
-          "target": "./referralWatch.md",
+          "target": "./referralDistributor.md",
           "line": 59
         },
         {
-          "target": "../fees/",
+          "target": "./referralWatch.md",
           "line": 60
+        },
+        {
+          "target": "../fees/",
+          "line": 61
         }
       ]
     },
@@ -31030,12 +31034,16 @@
     },
     {
       "path": "spec/settlement/keeperScan.md",
-      "sha256": "c0c966fcf327dfc6a36c15ed6fe3a3dfcb7805fd118ca12faab494e257ae5586",
+      "sha256": "0320ecc249a5ac3149d8014aac93696e315e7035dd5823332dfa31763ae2ac57",
       "module": "settlement__keeperScan",
       "stories": [
         {
           "heading": "Story: Preserve the operation that failed during a keeper run",
           "line": 8
+        },
+        {
+          "heading": "Story: Carry a prize vault from its signed split to payment",
+          "line": 115
         }
       ],
       "rules": [
@@ -31088,6 +31096,31 @@
             "weight_beginReceipt",
             "weight_verifyReceipt",
             "weight_indexReceipt"
+          ]
+        },
+        {
+          "heading": "Story: Carry a prize vault from its signed split to payment / A prize vault is served only while its reviewed factory maps it and is not frozen",
+          "line": 122,
+          "definitions": [
+            "prizeServed"
+          ]
+        },
+        {
+          "heading": "Story: Carry a prize vault from its signed split to payment / A prize split is proposed only from the next signed round and committed only after its review",
+          "line": 139,
+          "definitions": [
+            "prizeSplitReviewSeconds",
+            "prizeChunksPerRun",
+            "proposesRound",
+            "commitsChunk"
+          ]
+        },
+        {
+          "heading": "Story: Carry a prize vault from its signed split to payment / Only an expected wait in the split step is waiting; any other fault fails the run",
+          "line": 165,
+          "definitions": [
+            "SplitFault",
+            "splitFaultFails"
           ]
         }
       ],
@@ -34252,6 +34285,97 @@
         {
           "target": "../operations/notifications.md",
           "line": 11
+        }
+      ]
+    },
+    {
+      "path": "spec/settlement/prizeSigner.md",
+      "sha256": "e7ea0e1b3dd4ed8ac7a692c56b67e20691d1e536e7f8d731f792a79f0a30084e",
+      "module": "settlement__prizeSigner",
+      "stories": [
+        {
+          "heading": "Story: Sign a ready prize award list once",
+          "line": 17
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Sign a ready prize award list once / Only the live split signer signs, and never with the identity authority's key",
+          "line": 23,
+          "definitions": [
+            "SignerCheck",
+            "signerCheck"
+          ]
+        },
+        {
+          "heading": "Story: Sign a ready prize award list once / A frozen factory leaves every list ready",
+          "line": 40,
+          "definitions": [
+            "mayDecide"
+          ]
+        },
+        {
+          "heading": "Story: Sign a ready prize award list once / A list is signed only after the window ends, for the next round or batch, while the contract can still take it",
+          "line": 49,
+          "definitions": [
+            "Timing",
+            "splitReview",
+            "splitMargin",
+            "backstop",
+            "splitTiming",
+            "picksTiming"
+          ]
+        },
+        {
+          "heading": "Story: Sign a ready prize award list once / Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance",
+          "line": 86,
+          "definitions": [
+            "EntryCheck",
+            "entryCheck"
+          ]
+        },
+        {
+          "heading": "Story: Sign a ready prize award list once / A round or batch is signed at most once",
+          "line": 105,
+          "definitions": [
+            "Journaled",
+            "signAgain"
+          ]
+        },
+        {
+          "heading": "Story: Sign a ready prize award list once / A list signed by a rotated-out split signer is signed again before it reaches the chain",
+          "line": 118,
+          "definitions": [
+            "reopens"
+          ]
+        },
+        {
+          "heading": "Story: Sign a ready prize award list once / A refused list its writer corrects is decided again",
+          "line": 133,
+          "definitions": [
+            "rewritable"
+          ]
+        },
+        {
+          "heading": "Story: Sign a ready prize award list once / Anyone reads the latest signed list of a prize vault",
+          "line": 144,
+          "definitions": [
+            "answered"
+          ]
+        },
+        {
+          "heading": "Story: Sign a ready prize award list once / A prize vault is never a project's monthly vault",
+          "line": 155,
+          "definitions": [
+            "escrowReader"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": [
+        {
+          "target": "../contracts/evmPrize.md",
+          "line": 3
         }
       ]
     },
