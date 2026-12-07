@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { REVIEWED_PRIZE_FACTORIES, type ReviewedPrizeFactory } from "@repo/platform/chain/reviewed";
 import { forgeBuild } from "@repo/platform/testing/chains";
 import type { PrizePot } from "@repo/settlement/client";
 import type { Bytes32, EvmAddress } from "@repo/settlement/chain/evm/abi";
@@ -25,15 +26,23 @@ const hash = (n: number) => `0x${n.toString(16).padStart(64, "0")}`
 let vaultAbi: Abi
 let factoryAbi: Abi
 let build: Awaited<ReturnType<typeof forgeBuild>> | undefined
+const reviewed = REVIEWED_PRIZE_FACTORIES as ReviewedPrizeFactory[]
+const baseFactory: ReviewedPrizeFactory = {
+  network: "base-mainnet", sourceCommit: "0".repeat(40), factory: factory as EvmAddress, factoryCodeSha256: "0".repeat(64), deployerCodeSha256: "0".repeat(64), vaultCodeSha256: "0".repeat(64),
+} as ReviewedPrizeFactory
 
 beforeAll(async () => {
   build = await forgeBuild(contracts, ["src/PrizeVault.sol"])
   const artifact = async (name: string) => (JSON.parse(await readFile(`${build?.out}/PrizeVault.sol/${name}.json`, "utf8")) as { abi: Abi }).abi
   vaultAbi = await artifact("PrizeVault")
   factoryAbi = await artifact("PrizeFactory")
+  reviewed.push(baseFactory)
 }, 240_000)
 
-afterAll(async () => { await build?.close() })
+afterAll(async () => {
+  reviewed.splice(reviewed.indexOf(baseFactory), 1)
+  await build?.close()
+})
 
 const pot = (fields: Partial<PrizePot> = {}): PrizePot => ({
   id: "pz_1", title: "Fix the parser", description: "Prize for parser work in the window.", sponsor: { login: "octo" },
@@ -174,5 +183,17 @@ describe("A sponsor creates, funds, awards and releases a prize pot from a walle
     await other.dispose()
     expect({ refusals, asked }).toStrictEqual({ refusals: Array.from({ length: 3 }, () => ({ refused: prizeWalletMessages.notOwner })), asked: [] })
     expect(prizeWalletMessages.notOwner).toBe("Connect the wallet that created this pot.")
+  }, 240_000)
+
+  it('a pot naming a factory Slop has not reviewed is never sent to the wallet (spec/contracts/evmPrize.md, "The caller becomes the owner of a prize over an allowed token whose window ends in the future and whose payout deadline falls 14 to 90 days after it")', async () => {
+    const owner = walletOn(sponsor, base)
+    const draft = (to: string, network: PrizePot["network"] = "base-mainnet") => pot({ status: "draft", network, vault: undefined, owner: undefined, createCall: { to, data: "0x" } })
+    const refusals = [
+      await owner.run((connection) => createPrizeTx(connection, draft("0x00000000000000000000000000000000000000fb"), Effect.void)),
+      await owner.run((connection) => createPrizeTx(connection, draft(factory, "robinhood-mainnet"), Effect.void)),
+    ]
+    const asked = methods(owner.wallet)
+    await owner.dispose()
+    expect({ refusals, asked }).toStrictEqual({ refusals: Array.from({ length: 2 }, () => ({ refused: prizeWalletMessages.unreviewedFactory })), asked: [] })
   }, 240_000)
 })

@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest"
 import { openingOf, pathTo } from "../src/address.ts"
 import { current, opened, routes } from "../src/routes.vibe"
+import { documentHead } from "../src/head.ts"
 import { documents } from "../src/worker/document.vibe"
 import { pageRequest, shellAssets, shellSource } from "./support/served.ts"
 
@@ -108,4 +109,14 @@ it.effect('Refuse a method other than GET or HEAD on a data file, naming the all
     [methodLine(posted), methodLine(options), postedBody, methodLine(read), read.headers.get("allow")],
     ["405 GET, HEAD application/json; charset=utf-8", "405 GET, HEAD application/json; charset=utf-8", '{"error":"method_not_allowed"}', "200  text/html; charset=utf-8", null],
   ))
+  const prizeHeads = try Effect.try(() => [
+    documentHead({ ...bare, kind: "Prizes" }, undefined),
+    documentHead({ ...bare, kind: "PrizeNew" }, undefined),
+    documentHead({ ...bare, kind: "Prize", prizeId: "pz_x" }, undefined),
+  ])
+  try Effect.try(() => assert.deepStrictEqual(prizeHeads, [
+    { title: "Prize pots · Slop", canonical: "https://slop.cash/prizes" },
+    { title: "Start a prize pot · Slop", canonical: "https://slop.cash/prizes/new" },
+    { title: "Page not found · Slop", canonical: undefined },
+  ]))
 })

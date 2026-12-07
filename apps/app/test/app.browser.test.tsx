@@ -54,6 +54,12 @@ it('Open a page by its address, an old one included, and one that names nothing 
   await load("/fee/report/sc_abcdefgh");
   await expect.element(heading()).toHaveTextContent("Report deposit");
   await expect.poll(head).toEqual(["Report deposit · Slop", undefined, "noindex"]);
+  await load("/prizes");
+  await expect.poll(head).toEqual(["Prize pots · Slop", "https://slop.cash/prizes", undefined]);
+  await load("/prizes/new");
+  await expect.poll(head).toEqual(["Start a prize pot · Slop", "https://slop.cash/prizes/new", undefined]);
+  await load("/prizes/pz_x");
+  await expect.poll(head).toEqual(["Page not found · Slop", undefined, "noindex"]);
 
   // spec/app/index.md, "An old address opens the page that replaced it"
   await load("/wallet");
