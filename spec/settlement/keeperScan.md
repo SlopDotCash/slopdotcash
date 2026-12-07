@@ -118,11 +118,13 @@ pure val weight_indexReceipt = 8
 
 ### A prize vault is served only while its reviewed factory maps it and is not frozen
 
-Each configured prize vault (network, vault, owner, prize ID) is verified at
-the finalized block against the reviewed prize factory of its network before
-any work: the factory must map the owner and prize ID to the vault. A vault
-that fails verification is reported unavailable and nothing is sent. A frozen
-factory skips the vault with one log line and the run ends ok. The keeper
+Each configured prize vault (network, vault, owner, prize ID) must be on the
+keeper's own network, or the configuration is refused. It is verified at the
+finalized block against the reviewed prize factory of its network before any
+work: the factory must map the owner and prize ID to the vault. A vault that
+fails verification is reported unavailable and nothing is sent. A network with
+no reviewed prize factory yet, and a frozen factory, each skip the vault with
+one log line and the run ends ok. The keeper
 refuses a vault whose live identity authority, split signer, owner, registrar
 or fee recipient is its own key.
 
@@ -140,9 +142,12 @@ to the vault's live split signer. A pending proposal is committed only once
 72 hours of chain time have passed since it was proposed, never after an
 objection or a void, at most three chunks a run, each chunk checked against
 its root on chain. An objected or voided proposal with no newer signed round
-is reported as `split_objected` or `split_voided`. Award IDs to pay come only
-from that vault's `AwardCommitted` events, read in bounded pages from the
-window start.
+is reported as `split_objected` or `split_voided`. A refused split step is
+reported and never stops payment of awards already committed. Award IDs to pay
+come only from that vault's `AwardCommitted` events, read in bounded pages from
+the window start; only sends count toward the per-run bound, so unbound winners
+never hide later ones. A prize award is paid to the vault's payable binding for
+its actor once its commit delay has passed.
 
 ```quint
 pure val prizeSplitReviewSeconds = 259200

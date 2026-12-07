@@ -29667,7 +29667,7 @@
     },
     {
       "path": "spec/settlement/keeperScan.md",
-      "sha256": "4d0c37e1de6337f4c599c55dd250bb717c36e6e1addcfc434d1ce139a9641bea",
+      "sha256": "6fddaba6da21e1dd5418e1ddbc09d104dc54683e83f119fec5e1b01294e46dec",
       "module": "settlement__keeperScan",
       "stories": [
         {
@@ -29740,7 +29740,7 @@
         },
         {
           "heading": "Story: Carry a prize vault from its signed split to payment / A prize split is proposed only from the next signed round and committed only after its review",
-          "line": 134,
+          "line": 136,
           "definitions": [
             "prizeSplitReviewSeconds",
             "prizeChunksPerRun",

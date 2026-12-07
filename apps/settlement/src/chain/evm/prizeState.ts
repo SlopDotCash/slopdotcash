@@ -11,6 +11,7 @@ const stateAbi = parseAbi([
   "function freeBalance() view returns (uint128)",
   "function splitChunkRoot(uint256 index) view returns (bytes32)",
   "function reclaimed(bytes32 id) view returns (bool)",
+  "function payableBinding(uint64 actorId) view returns (address destination, uint64 version)",
   "function proposeSplit((uint64 actorId,uint128 gross,bytes32 sourceDigest)[][] chunks, bytes attestation)",
   "function commitSplitChunk(uint256 index, (uint64 actorId,uint128 gross,bytes32 sourceDigest)[] chunk)",
 ]);
@@ -62,6 +63,30 @@ export function splitChunkRootCall(index: number): Hex {
 export function decodeChunkRoot(data: Hex): Hex | undefined {
   try {
     return decodeFunctionResult({ abi: stateAbi, functionName: "splitChunkRoot", data }).toLowerCase() as Hex;
+  } catch {
+    return undefined;
+  }
+}
+
+export interface PayableBinding {
+  readonly destination: EvmAddress;
+  readonly version: bigint;
+}
+
+/** @throws {never} */
+export function payableBindingCall(actorId: bigint): Hex {
+  try {
+    return encodeFunctionData({ abi: stateAbi, functionName: "payableBinding", args: [actorId] });
+  } catch {
+    return "0x";
+  }
+}
+
+/** @throws {never} */
+export function decodePayableBinding(data: Hex): PayableBinding | undefined {
+  try {
+    const [destination, version] = decodeFunctionResult({ abi: stateAbi, functionName: "payableBinding", data });
+    return { destination: destination.toLowerCase() as EvmAddress, version };
   } catch {
     return undefined;
   }

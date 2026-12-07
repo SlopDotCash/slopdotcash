@@ -181,6 +181,7 @@ const prizeVaultAbi = parseAbi([
   "function commitSplitChunk(uint256 index, (uint64 actorId,uint128 gross,bytes32 sourceDigest)[] chunk)",
   "function objectSplit()",
   "function voidSplit()",
+  "function cancelBinding(uint64 actorId, uint64 expectedVersion)",
 ]);
 
 export interface PrizeTerms {
@@ -219,6 +220,7 @@ export interface PrizeStack extends AsyncDisposable {
   unfreeze(): Promise<Receipt>;
   objectSplit(vault: EvmAddress): Promise<Receipt>;
   voidSplit(vault: EvmAddress): Promise<Receipt>;
+  cancelBinding(vault: EvmAddress, actorId: bigint, expectedVersion: bigint): Promise<Receipt>;
   send(from: Address, to: EvmAddress, data: Hex): Promise<Receipt>;
   codeOf(address: EvmAddress): Promise<string>;
   head(): Promise<bigint>;
@@ -301,6 +303,7 @@ export async function prizeStack(chain: Anvil, bindingDelay = 0n): Promise<Prize
       unfreeze: () => send(roles.registrar.address, factory, unfreezeCalldata()),
       objectSplit: (vault) => send(roles.owner.address, vault, encodeFunctionData({ abi: prizeVaultAbi, functionName: "objectSplit" })),
       voidSplit: (vault) => send(roles.registrar.address, vault, encodeFunctionData({ abi: prizeVaultAbi, functionName: "voidSplit" })),
+      cancelBinding: (vault, actorId, expectedVersion) => send(roles.owner.address, vault, encodeFunctionData({ abi: prizeVaultAbi, functionName: "cancelBinding", args: [actorId, expectedVersion] })),
       send,
       createPrize: async (owner, terms) => {
         await send(owner.address, factory, createPrizeCalldata({ ...terms, token: dollar }));

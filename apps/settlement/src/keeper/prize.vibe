@@ -3,12 +3,12 @@ import { EvmRpc, type Hex, recoverDigest } from "@repo/platform/chain/evm"
 import { commitsChunk, prizeServed, prizeSplitReviewSeconds, proposesRound } from "../../gen/settlement__keeperScan.effect.vibe"
 import { type Bytes32, type EvmAddress, awardCall, bytes32, decodeAward } from "../chain/evm/abi.ts"
 import { EVENT_TOPICS, decodeEscrowLogs } from "../chain/evm/events.ts"
-import { prizeVaultGetter } from "../chain/evm/prizeFactory.ts"
+import { type ReviewedPrizeFactory, prizeVaultGetter } from "../chain/evm/prizeFactory.ts"
 import { PRIZE_SPLIT_CALL, PRIZE_SPLIT_CHUNKS_CALL, type PrizeSplitState, attestedEntries, chunkRootOf, commitSplitChunkCalldata, decodeChunkRoot, decodePrizeSplit, decodeReclaimed, prizeListPlan, proposeSplitCalldata, reclaimedCall, splitChunkRootCall } from "../chain/evm/prizeState.ts"
 import type { PrizeAward } from "../chain/evm/prizeTypedData.ts"
 import { NETWORKS } from "../kernels/networks.ts"
 import { PrizeAttestation } from "../prizes/client.vibe"
-import { DeploymentMismatch, type PrizeVaultFacts, verifyPrizeDeployment } from "../vault/evmTotals.vibe"
+import { type PrizeVaultFacts, verifyPrizeDeployment } from "../vault/evmTotals.vibe"
 import type { EvmDeployment } from "../vault/policy.vibe"
 import { type KeeperScope, type SendContext, fingerprintOf, readAttempt, reasonOf, retireReverted, signNewAttempt } from "./attempts.vibe"
 import { reconcileGas } from "./budget.vibe"
@@ -59,15 +59,13 @@ effect function chainNow() {
   return widen((try (try EvmRpc).head("latest")).timestamp)
 }
 
-effect function verified(scope: KeeperScope, entry: PrizeVaultEntry) {
-  const review = scope.config.prizeReviews.find((candidate) => candidate.network === entry.network)
-  if (review === undefined) throw new DeploymentMismatch({ message: "Prize factory is not a reviewed deployment" })
+effect function verified(scope: KeeperScope, entry: PrizeVaultEntry, review: ReviewedPrizeFactory) {
   const token = (try finalizedRead(entry.vault, prizeVaultGetter("token"))).slice(-40)
   const facts = try verifyPrizeDeployment({ network: entry.network, factory: review.factory, vault: entry.vault, owner: entry.owner, asset: `0x${token}`, prizeId: entry.prizeId }, "finalized", scope.config.prizeReviews)
-  return { review, facts }
+  return facts
 }
 
-function deploymentOf(scope: KeeperScope, entry: PrizeVaultEntry, review: KeeperScope["config"]["prizeReviews"][number], facts: PrizeVaultFacts): EvmDeployment | undefined {
+function deploymentOf(scope: KeeperScope, entry: PrizeVaultEntry, review: ReviewedPrizeFactory, facts: PrizeVaultFacts): EvmDeployment | undefined {
   const network = NETWORKS[entry.network]
   if (network.family !== "evm") return undefined
   return {
@@ -220,12 +218,11 @@ effect function payAwards(context: SendContext, entry: PrizeVaultEntry, facts: P
   const { key, scan } = try scannedAwards(context, entry, facts)
   const done = new Set(scan.done)
   const results: KeeperResult[] = []
-  let checked = 0
+  let sent = 0
   for (const text of scan.ids) {
-    if (done.has(text) || checked >= context.config.perRun) continue
+    if (done.has(text) || sent >= context.config.perRun) continue
     const id = bytes32(text)
     if (id === undefined) throw refused("Retained prize award scan is invalid")
-    checked += 1
     const award = decodeAward(try finalizedRead(entry.vault, awardCall(id as Bytes32)))
     const reclaimed = decodeReclaimed(try finalizedRead(entry.vault, reclaimedCall(id as Bytes32)))
     if (award === undefined || reclaimed === undefined) throw refused("Malformed contract state")
@@ -243,6 +240,7 @@ effect function payAwards(context: SendContext, entry: PrizeVaultEntry, facts: P
       return undefined
     }
     if (outcome === undefined) continue
+    if (outcome.state === "submitted" || outcome.state === "ready") sent += 1
     if (outcome.state === "submitted") results.push({ ...item, operation: `award:${text}`, state: outcome.state, transactionId: outcome.transactionId })
     else results.push({ ...item, operation: `award:${text}`, state: outcome.state })
   }
@@ -252,7 +250,12 @@ effect function payAwards(context: SendContext, entry: PrizeVaultEntry, facts: P
 
 export effect function servePrizeVault(scope: KeeperScope, entry: PrizeVaultEntry, gas: GasState) {
   const item = { projectId: entry.prizeId, vault: entry.vault }
-  const { review, facts } = try verified(scope, entry)
+  const review = scope.config.prizeReviews.find((candidate) => candidate.network === entry.network)
+  if (review === undefined) {
+    try Effect.logInfo("operator_keeper_prize_unreviewed", { network: entry.network, vault: entry.vault })
+    return [{ ...item, operation: "prize", state: "not-reviewed" }] satisfies KeeperResult[]
+  }
+  const facts = try verified(scope, entry, review)
   if (facts.frozen) {
     try Effect.logInfo("operator_keeper_prize_frozen", { network: entry.network, vault: entry.vault })
     return [{ ...item, operation: "prize", state: "frozen" }] satisfies KeeperResult[]
@@ -267,7 +270,9 @@ export effect function servePrizeVault(scope: KeeperScope, entry: PrizeVaultEntr
   }
   const context = { ...scope, deployment } satisfies SendContext
   const execute = scope.mode === "Execute"
-  const split = facts.rule === "split" ? try serveSplit(context, entry, facts, execute, item) : undefined
+  const split = facts.rule === "split"
+    ? serveSplit(context, entry, facts, execute, item) catch effect (error) => ({ ...item, operation: "prize-split", state: "waiting", error: reasonOf(error) } satisfies KeeperResult)
+    : undefined
   const paid = try payAwards(context, entry, facts, execute, item)
   return [...split === undefined ? [] : [split], ...paid]
 }
