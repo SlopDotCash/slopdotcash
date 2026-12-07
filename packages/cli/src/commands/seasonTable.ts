@@ -13,17 +13,24 @@ function rate(bps: number | null): string {
   return bps === null ? "no decided pull request" : `${(bps / 100).toFixed(2)}% merged`;
 }
 
+function resolveLocalTarget(cwd: string, file: string): string {
+  if (path.isAbsolute(file) || cwd === "") {
+    return file;
+  }
+  return cwd.endsWith(path.sep) || cwd.endsWith("/") ? `${cwd}${file}` : `${cwd}${path.sep}${file}`;
+}
+
 export function readLocalFile(
   cwd: string,
   flag: string,
   file: string,
 ): { readonly ok: true; readonly text: string } | { readonly ok: false; readonly message: string; readonly exitCode: 2 } {
-  const resolved = path.resolve(cwd, file);
+  const target = resolveLocalTarget(cwd, file);
   try {
-    if (!fs.statSync(resolved).isFile()) {
+    if (!fs.statSync(target).isFile()) {
       return { ok: false, message: `${flag} path "${file}" is not a file.`, exitCode: 2 };
     }
-    const fd = fs.openSync(resolved, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0));
+    const fd = fs.openSync(target, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0));
     try {
       if (!fs.fstatSync(fd).isFile()) {
         return { ok: false, message: `${flag} path "${file}" is not a file.`, exitCode: 2 };

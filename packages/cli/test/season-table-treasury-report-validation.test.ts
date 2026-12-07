@@ -47,7 +47,7 @@ async function runSwappedFifoCase(
   let unblocker: ChildProcess | undefined;
   const spy = vi.spyOn(fs, "statSync").mockImplementation((target: fs.PathLike) => {
     const stats = origStatSync(target);
-    if (String(target) === targetPath && unblocker === undefined) {
+    if (path.resolve(String(target)) === targetPath && unblocker === undefined) {
       fs.unlinkSync(targetPath);
       fs.symlinkSync(fifoPath, targetPath);
       unblocker = spawn(
@@ -458,6 +458,108 @@ describe("season-table and treasury-report positional and local file path valida
       });
       expect(treasuryCode).toBe(0);
       expect((JSON.parse(treasuryRec.out()) as { readonly ok: boolean }).ok).toBe(true);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+      await srv.close();
+    }
+  });
+
+  test("refuses trailing-separator and dot-segment local file paths with exit code 2 without hitting the network", async () => {
+    const seasonFixtures = buildMinimalSeasonFixtures();
+    const treasuryFixtures = buildMinimalTreasuryFixtures();
+    const srv = await startCountingServer({ ...seasonFixtures.routes, ...treasuryFixtures.routes });
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-trailing-slash-"));
+    try {
+      const seasonsPath = path.join(scratch, "seasons.json");
+      const leaderboardPath = path.join(scratch, "leaderboard.json");
+      const registryPath = path.join(scratch, "treasury-pools.json");
+      fs.writeFileSync(seasonsPath, JSON.stringify(seasonFixtures.seasonsFile));
+      fs.writeFileSync(leaderboardPath, JSON.stringify(seasonFixtures.leaderboardFile));
+      fs.writeFileSync(registryPath, JSON.stringify(treasuryFixtures.registryFile));
+      fs.symlinkSync(seasonsPath, path.join(scratch, "seasons-link.json"));
+      fs.mkdirSync(path.join(scratch, "sub-dir"));
+
+      const seasonBadCases: readonly (readonly [string, string, string])[] = [
+        ["--seasons", "seasons.json/", '--seasons path "seasons.json/" was not found.'],
+        ["--seasons", "./seasons.json/", '--seasons path "./seasons.json/" was not found.'],
+        ["--seasons", "seasons.json//", '--seasons path "seasons.json//" was not found.'],
+        ["--seasons", `${seasonsPath}/`, `--seasons path "${seasonsPath}/" was not found.`],
+        ["--seasons", "seasons.json/.", '--seasons path "seasons.json/." was not found.'],
+        ["--seasons", "seasons.json/../seasons.json", '--seasons path "seasons.json/../seasons.json" was not found.'],
+        ["--seasons", "seasons-link.json/", '--seasons path "seasons-link.json/" was not found.'],
+        ["--seasons", "./sub-dir/", '--seasons path "./sub-dir/" is not a file.'],
+        ["--leaderboard", "leaderboard.json/", '--leaderboard path "leaderboard.json/" was not found.'],
+        ["--leaderboard", "./leaderboard.json/", '--leaderboard path "./leaderboard.json/" was not found.'],
+        ["--leaderboard", `${leaderboardPath}/`, `--leaderboard path "${leaderboardPath}/" was not found.`],
+        ["--leaderboard", "leaderboard.json/.", '--leaderboard path "leaderboard.json/." was not found.'],
+      ];
+
+      for (const [flag, badPath, expectedError] of seasonBadCases) {
+        const rec = createRecorder();
+        const code = await runCli({
+          argv: ["season-table", "--season", "season-0", "--url", srv.baseUrl, flag, badPath, "--json"],
+          commands,
+          rootDir: scratch,
+          cwd: scratch,
+          io: rec.io,
+        });
+        expect(code).toBe(2);
+        expect(JSON.parse(rec.out()) as unknown).toEqual({
+          ok: false,
+          command: "season-table",
+          error: expectedError,
+        });
+      }
+
+      const registryBadCases: readonly (readonly [string, string])[] = [
+        ["treasury-pools.json/", '--registry path "treasury-pools.json/" was not found.'],
+        ["./treasury-pools.json/", '--registry path "./treasury-pools.json/" was not found.'],
+        [`${registryPath}/`, `--registry path "${registryPath}/" was not found.`],
+        ["treasury-pools.json/.", '--registry path "treasury-pools.json/." was not found.'],
+        ["treasury-pools.json/../treasury-pools.json", '--registry path "treasury-pools.json/../treasury-pools.json" was not found.'],
+        ["./sub-dir/", '--registry path "./sub-dir/" is not a file.'],
+      ];
+
+      for (const [badPath, expectedError] of registryBadCases) {
+        const rec = createRecorder();
+        const code = await runCli({
+          argv: ["treasury-report", "--month", "2027-02", "--url", srv.baseUrl, "--registry", badPath, "--json"],
+          commands,
+          rootDir: scratch,
+          cwd: scratch,
+          io: rec.io,
+        });
+        expect(code).toBe(2);
+        expect(JSON.parse(rec.out()) as unknown).toEqual({
+          ok: false,
+          command: "treasury-report",
+          error: expectedError,
+        });
+      }
+
+      expect(srv.requests()).toBe(0);
+
+      const linkRec = createRecorder();
+      const linkCode = await runCli({
+        argv: [
+          "season-table",
+          "--season",
+          "season-0",
+          "--url",
+          srv.baseUrl,
+          "--seasons",
+          "./seasons-link.json",
+          "--leaderboard",
+          leaderboardPath,
+          "--json",
+        ],
+        commands,
+        rootDir: scratch,
+        cwd: scratch,
+        io: linkRec.io,
+      });
+      expect(linkCode).toBe(0);
+      expect((JSON.parse(linkRec.out()) as { readonly ok: boolean }).ok).toBe(true);
     } finally {
       fs.rmSync(scratch, { recursive: true, force: true });
       await srv.close();
