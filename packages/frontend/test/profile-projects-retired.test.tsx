@@ -35,13 +35,13 @@ describe("profile projects", () => {
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
-    await act(async () => root?.render(<Projects boot={boot} standings={standings(ids)} actor={actor as never} />));
+    await act(() => Promise.resolve().then(() => root?.render(<Projects boot={boot} standings={standings(ids)} actor={actor as never} />)));
     return container;
   };
   const links = (el: HTMLElement) => [...el.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")]);
 
   afterEach(async () => {
-    await act(async () => root?.unmount());
+    await act(() => Promise.resolve().then(() => root?.unmount()));
     container?.remove();
     root = undefined;
     container = undefined;
