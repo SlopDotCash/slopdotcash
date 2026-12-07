@@ -178,6 +178,7 @@ const prizeVaultAbi = parseAbi([
   "function commitPicks((uint64 actorId,uint128 gross,bytes32 sourceDigest)[] entries, uint32 batch, bytes attestation)",
   "function pay(bytes32 id, uint64 expectedBindingVersion)",
   "function proposeSplit((uint64 actorId,uint128 gross,bytes32 sourceDigest)[][] chunks, bytes attestation)",
+  "function commitSplitChunk(uint256 index, (uint64 actorId,uint128 gross,bytes32 sourceDigest)[] chunk)",
 ]);
 
 export interface PrizeTerms {
@@ -206,6 +207,7 @@ export interface PrizeStack extends AsyncDisposable {
   commitAttestedPicks(vault: EvmAddress, entries: ReadonlyArray<PrizeAward>, batch: number, attestation: Hex): Promise<Receipt>;
   proposeSplit(vault: EvmAddress, chunks: ReadonlyArray<ReadonlyArray<PrizeAward>>, attestation: Hex, from: Address): Promise<Receipt>;
   proposeSigned(vault: EvmAddress, entries: ReadonlyArray<PrizeAward>, round: number): Promise<Receipt>;
+  commitSplitChunk(vault: EvmAddress, index: number, chunk: ReadonlyArray<PrizeAward>): Promise<Receipt>;
   now(): Promise<bigint>;
   pay(vault: EvmAddress, id: Bytes32, version: bigint, from: Address): Promise<Receipt>;
   balanceOf(holder: EvmAddress): Promise<bigint>;
@@ -277,6 +279,7 @@ export async function prizeStack(chain: Anvil, bindingDelay = 0n): Promise<Prize
         const attestation = await privateKeyToAccount(splitSigner.privateKey).sign({ hash: digest });
         return send(roles.donor.address, vault, encodeFunctionData({ abi: prizeVaultAbi, functionName: "proposeSplit", args: [chunks.map((chunk) => chunk.map((entry) => ({ ...entry }))), attestation] }));
       },
+      commitSplitChunk: (vault, index, chunk) => send(roles.donor.address, vault, encodeFunctionData({ abi: prizeVaultAbi, functionName: "commitSplitChunk", args: [BigInt(index), chunk.map((entry) => ({ ...entry }))] })),
       now: async () => {
         const block: unknown = await chain.rpc("eth_getBlockByNumber", ["latest", false]);
         if (!isRecord(block) || typeof block.timestamp !== "string") throw new Error("the chain answered no latest block");

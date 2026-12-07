@@ -4,7 +4,7 @@ import { EvmRpc, evmRpc } from "@repo/platform/chain/evm"
 import { isoNow } from "@repo/platform/clock"
 import { ConfigInvalid, jsonVar } from "@repo/platform/config"
 import { webCrypto } from "@repo/platform/crypto"
-import { D1, d1, list, rows, sql } from "@repo/platform/d1"
+import { D1, d1, rows, sql } from "@repo/platform/d1"
 import { outbound } from "@repo/platform/http"
 import { durableJournal } from "@repo/platform/journal"
 import { type Bytes32, type EvmAddress, evmAddress } from "../chain/evm/abi.ts"
@@ -34,7 +34,7 @@ export interface RunReport {
 export error PrizeSignerRefused { reason: string }
 
 const PRIZE_NETWORKS: ReadonlyArray<string> = ["base-mainnet", "robinhood-mainnet"]
-const rowsPerRun = 20
+const rowsPerVault = 20
 
 const Pins = Schema.Array(PinnedDeployment)
 const RpcUrls = Schema.Record(Schema.String, Schema.String)
@@ -159,7 +159,7 @@ effect function signRow(config: SignerConfig, row: ListRow, digest: `0x${string}
 effect function decided(config: SignerConfig, row: ListRow, view: PrizeVaultView, block: bigint) {
   const list = listOf(row)
   const checked = prizePrecheck(list, view)
-  if (checked.kind === "refused") return checked
+  if (checked.kind !== "entries") return checked
   const consumed = try consumedOf(view.vault, checked.awards.map((award) => award.sourceDigest.toLowerCase() as Bytes32), block)
   return prizeDecision(list, view, checked.awards, checked.excluded, consumed)
 }
@@ -172,15 +172,18 @@ effect function vaultRun(config: SignerConfig, pin: PinnedDeployment, listed: Re
     if ((try rpc.chainId()) !== config.chainId) throw new PrizeSignerRefused({ reason: "wrong_chain" })
     const finalized = try rpc.head("finalized")
     const facts = try verifyPrizeDeployment({ network: pin.network, factory: pin.factory, vault, owner: pin.owner, asset: pin.asset, prizeId: pin.prizeId }, finalized.number, reviews)
-    if (facts.frozen) return { signed: 0, refused: 0, waiting: listed.length }
     if (config.signer === facts.identityAuthority) throw new PrizeSignerRefused({ reason: "signer_is_identity_authority" })
+    if (facts.frozen) return { signed: 0, refused: 0, waiting: listed.length }
     const latest = try rpc.head("latest")
     const view = try vaultView(config, vault, facts, finalized.number, finalized.timestamp, Math.max(latest.timestamp, finalized.timestamp))
     let signed = 0
     let refused = 0
+    let waiting = 0
     for (const row of listed) {
       const decision = config.signer === facts.splitSigner ? try decided(config, row, view, finalized.number) : { kind: "refused" as const, reason: "signer_not_split_signer" as const }
-      if (decision.kind === "refused") {
+      if (decision.kind === "wait") {
+        waiting += 1
+      } else if (decision.kind === "refused") {
         try refuse(row, decision.reason)
         refused += 1
       } else if (try signRow(config, row, decision.plan.digest)) {
@@ -189,25 +192,23 @@ effect function vaultRun(config: SignerConfig, pin: PinnedDeployment, listed: Re
         refused += 1
       }
     }
-    return { signed, refused, waiting: 0 }
+    return { signed, refused, waiting }
   }
 }
 
 export effect function signReadyLists(env: PrizeSignerEnv, reviews: ReadonlyArray<ReviewedPrizeFactory> = REVIEWED_PRIZE_FACTORIES) {
   const config = try signerConfig(env)
   try createJournal()
-  const [firstVault, ...otherVaults] = config.pins.map((pin) => pin.vault.toLowerCase())
-  if (firstVault === undefined) return { signed: 0, refused: 0, waiting: 0, failures: [] } satisfies RunReport
-  const ready = try rows(ListRow, sql`SELECT id, vault, kind, sequence, entries, excluded_actor_ids, total, count FROM prize_award_lists WHERE network = ${config.network} AND status = 'ready' AND vault IN ${list([firstVault, ...otherVaults])} ORDER BY vault, kind, sequence LIMIT ${rowsPerRun}`)
   const failures: string[] = []
   let signed = 0
   let refused = 0
   let waiting = 0
-  const vaults = [...new Set(ready.map((row) => row.vault))]
+  const vaults = [...new Set(config.pins.map((pin) => pin.vault.toLowerCase()))]
   for (const vault of vaults) {
-    const listed = ready.filter((row) => row.vault === vault)
     const pin = config.pins.find((candidate) => candidate.vault.toLowerCase() === vault)
     if (pin === undefined) continue
+    const listed = try rows(ListRow, sql`SELECT id, vault, kind, sequence, entries, excluded_actor_ids, total, count FROM prize_award_lists WHERE network = ${config.network} AND vault = ${vault} AND status = 'ready' ORDER BY kind, sequence LIMIT ${rowsPerVault}`)
+    if (listed.length === 0) continue
     const outcome = vaultRun(config, pin, listed, reviews) catch effect (error) => {
       const kind = error instanceof PrizeSignerRefused ? error.reason : error._tag
       try Effect.logError("prize_signer_vault_failed", { vault, kind })

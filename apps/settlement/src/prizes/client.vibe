@@ -5,6 +5,7 @@ export schema PrizeAward {
   readonly actorId: string
   readonly gross: string
   readonly sourceDigest: string
+  readonly reason?: string
 }
 
 export schema PrizeAttestation {
