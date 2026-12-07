@@ -23,7 +23,7 @@ export function readLocalFile(
     if (!fs.statSync(resolved).isFile()) {
       return { ok: false, message: `${flag} path "${file}" is not a file.`, exitCode: 2 };
     }
-    const fd = fs.openSync(resolved, fs.constants.O_RDONLY);
+    const fd = fs.openSync(resolved, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0));
     try {
       if (!fs.fstatSync(fd).isFile()) {
         return { ok: false, message: `${flag} path "${file}" is not a file.`, exitCode: 2 };

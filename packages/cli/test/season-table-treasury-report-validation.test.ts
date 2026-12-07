@@ -1,10 +1,11 @@
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { commands, runCli, type CliIo } from "../src/index.ts";
 
 function createRecorder(): {
@@ -30,6 +31,45 @@ function createRecorder(): {
 
 function sha256Hex(text: string): string {
   return createHash("sha256").update(text).digest("hex");
+}
+
+async function runSwappedFifoCase(
+  scratch: string,
+  relName: string,
+  invoke: () => Promise<number>,
+): Promise<{ readonly code: number; readonly blockedOnOpen: boolean }> {
+  const fifoPath = path.join(scratch, `${relName}.fifo`);
+  const markerPath = path.join(scratch, `${relName}.blocked`);
+  const targetPath = path.join(scratch, relName);
+  execFileSync("mkfifo", [fifoPath]);
+  fs.writeFileSync(targetPath, "{}");
+  const origStatSync = fs.statSync.bind(fs);
+  let unblocker: ChildProcess | undefined;
+  const spy = vi.spyOn(fs, "statSync").mockImplementation((target: fs.PathLike) => {
+    const stats = origStatSync(target);
+    if (String(target) === targetPath && unblocker === undefined) {
+      fs.unlinkSync(targetPath);
+      fs.symlinkSync(fifoPath, targetPath);
+      unblocker = spawn(
+        process.execPath,
+        [
+          "-e",
+          'const fs = require("node:fs"); setTimeout(() => { fs.writeFileSync(process.argv[2], "1"); const fd = fs.openSync(process.argv[1], "w"); fs.closeSync(fd); }, 600);',
+          fifoPath,
+          markerPath,
+        ],
+        { stdio: "ignore" },
+      );
+    }
+    return stats;
+  });
+  try {
+    const code = await invoke();
+    return { code, blockedOnOpen: fs.existsSync(markerPath) };
+  } finally {
+    spy.mockRestore();
+    unblocker?.kill("SIGKILL");
+  }
 }
 
 function buildMinimalSeasonFixtures() {
@@ -248,6 +288,31 @@ describe("season-table and treasury-report positional and local file path valida
         expect(payload.error.includes("EISDIR")).toBe(false);
         expect(payload.error.includes("ENOENT")).toBe(false);
       }
+
+      if (process.platform !== "win32") {
+        for (const [flag, relName] of [
+          ["--seasons", "swapped-seasons.json"],
+          ["--leaderboard", "swapped-leaderboard.json"],
+        ] as const) {
+          const rec = createRecorder();
+          const swapped = await runSwappedFifoCase(scratch, relName, () =>
+            runCli({
+              argv: ["season-table", "--season", "season-0", "--url", srv.baseUrl, flag, `./${relName}`, "--json"],
+              commands,
+              rootDir: scratch,
+              cwd: scratch,
+              io: rec.io,
+            }),
+          );
+          expect(swapped.blockedOnOpen).toBe(false);
+          expect(swapped.code).toBe(2);
+          expect(JSON.parse(rec.out()) as unknown).toEqual({
+            ok: false,
+            command: "season-table",
+            error: `${flag} path "./${relName}" is not a file.`,
+          });
+        }
+      }
       expect(srv.requests()).toBe(0);
     } finally {
       fs.rmSync(scratch, { recursive: true, force: true });
@@ -294,6 +359,35 @@ describe("season-table and treasury-report positional and local file path valida
         expect(payload.error.includes(scratch)).toBe(false);
         expect(payload.error.includes("EISDIR")).toBe(false);
         expect(payload.error.includes("ENOENT")).toBe(false);
+      }
+
+      if (process.platform !== "win32") {
+        const rec = createRecorder();
+        const swapped = await runSwappedFifoCase(scratch, "swapped-registry.json", () =>
+          runCli({
+            argv: [
+              "treasury-report",
+              "--month",
+              "2027-02",
+              "--url",
+              srv.baseUrl,
+              "--registry",
+              "./swapped-registry.json",
+              "--json",
+            ],
+            commands,
+            rootDir: scratch,
+            cwd: scratch,
+            io: rec.io,
+          }),
+        );
+        expect(swapped.blockedOnOpen).toBe(false);
+        expect(swapped.code).toBe(2);
+        expect(JSON.parse(rec.out()) as unknown).toEqual({
+          ok: false,
+          command: "treasury-report",
+          error: '--registry path "./swapped-registry.json" is not a file.',
+        });
       }
       expect(srv.requests()).toBe(0);
     } finally {
