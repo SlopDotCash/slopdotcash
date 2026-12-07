@@ -13,6 +13,32 @@ function rate(bps: number | null): string {
   return bps === null ? "no decided pull request" : `${(bps / 100).toFixed(2)}% merged`;
 }
 
+export function readLocalFile(
+  cwd: string,
+  flag: string,
+  file: string,
+): { readonly ok: true; readonly text: string } | { readonly ok: false; readonly message: string; readonly exitCode: 2 } {
+  const resolved = path.resolve(cwd, file);
+  try {
+    if (!fs.statSync(resolved).isFile()) {
+      return { ok: false, message: `${flag} path "${file}" is not a file.`, exitCode: 2 };
+    }
+    const fd = fs.openSync(resolved, fs.constants.O_RDONLY);
+    try {
+      if (!fs.fstatSync(fd).isFile()) {
+        return { ok: false, message: `${flag} path "${file}" is not a file.`, exitCode: 2 };
+      }
+      return { ok: true, text: fs.readFileSync(fd, "utf8") };
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch (error: unknown) {
+    const code = typeof error === "object" && error !== null && "code" in error && typeof error.code === "string" ? error.code : undefined;
+    const reason = code === "ENOENT" || code === "ENOTDIR" ? "was not found" : code === "EISDIR" ? "is not a file" : "could not be read";
+    return { ok: false, message: `${flag} path "${file}" ${reason}.`, exitCode: 2 };
+  }
+}
+
 export const seasonTableCommand = defineCommand({
   name: "season-table",
   summary: "Rebuild a season's table by accepted-work Points, and by model and client, from slop.cash's public record",
@@ -37,18 +63,35 @@ export const seasonTableCommand = defineCommand({
       description: "Read a saved leaderboard snapshot from this file instead of <origin>/data/leaderboard.json",
     },
   },
-  run: async ({ flags }, ctx) => {
+  run: async ({ flags, positionals }, ctx) => {
+    if (positionals.length > 0) {
+      return { ok: false, message: `Unexpected positional argument "${positionals[0] ?? ""}". Pass --season <id> instead.`, exitCode: 2 };
+    }
     if (flags.season !== undefined && flags.season.trim() === "") return { ok: false, message: "Pass --season <id>.", exitCode: 2 };
     if (flags.seasons !== undefined && flags.seasons.trim() === "") return { ok: false, message: "--seasons must not be empty.", exitCode: 2 };
     if (flags.leaderboard !== undefined && flags.leaderboard.trim() === "") return { ok: false, message: "--leaderboard must not be empty.", exitCode: 2 };
-    const kernel = await import("@repo/points/kernels/seasons");
-    const { clientKey, exactModelKey } = await import("@repo/frontend/projections/modelIdentity");
     const origin = normalizeOrigin(flags.url ?? "https://slop.cash");
     if (origin === undefined) return { ok: false, message: `Invalid origin "${flags.url ?? ""}".`, exitCode: 2 };
     if (flags.season === undefined) return { ok: false, message: "Pass --season <id>.", exitCode: 2 };
-    const local = (file: string) => JSON.parse(fs.readFileSync(path.resolve(ctx.cwd, file), "utf8")) as unknown;
+    let localSeasonsText: string | undefined;
+    if (flags.seasons !== undefined) {
+      const read = readLocalFile(ctx.cwd, "--seasons", flags.seasons);
+      if (!read.ok) return read;
+      localSeasonsText = read.text;
+    }
+    let localLeaderboardText: string | undefined;
+    if (flags.leaderboard !== undefined) {
+      const read = readLocalFile(ctx.cwd, "--leaderboard", flags.leaderboard);
+      if (!read.ok) return read;
+      localLeaderboardText = read.text;
+    }
+    const kernel = await import("@repo/points/kernels/seasons");
+    const { clientKey, exactModelKey } = await import("@repo/frontend/projections/modelIdentity");
     try {
-      const season = kernel.seasonNamed(kernel.parseSeasons(flags.seasons === undefined ? await readJson(origin, kernel.seasonsPath) : local(flags.seasons)), flags.season);
+      const season = kernel.seasonNamed(
+        kernel.parseSeasons(localSeasonsText === undefined ? await readJson(origin, kernel.seasonsPath) : (JSON.parse(localSeasonsText) as unknown)),
+        flags.season,
+      );
       const published = kernel.revisionsToRead(season, await readJson(origin, kernel.revisionsPath, maxRevisionListBytes));
       const admissions = await inBatches(published, async (row) => kernel.admissionOf(row, await readJson(origin, kernel.revisionReceiptPath(row))));
       const readJournal = async (suffix: string) => {
@@ -56,7 +99,7 @@ export const seasonTableCommand = defineCommand({
         return { index, revisions: await kernel.journalRevisions(index, await inBatches(index.shards, (shard) => readText(origin, `${shard.path}${suffix}`, maxShardBytes))) };
       };
       const { index, revisions } = await readJournal("").catch(async () => readJournal(`?snapshot=${randomUUID()}`));
-      const snapshot = flags.leaderboard === undefined ? await readJson(origin, kernel.leaderboardPath, maxLeaderboardBytes) : local(flags.leaderboard);
+      const snapshot = localLeaderboardText === undefined ? await readJson(origin, kernel.leaderboardPath, maxLeaderboardBytes) : (JSON.parse(localLeaderboardText) as unknown);
       const table = kernel.seasonTable({ season, admissions, index, revisions, outcomes: kernel.seasonOutcomes(snapshot, { model: exactModelKey, client: clientKey }) });
       const tools = (title: string, rows: typeof table.tools.models) => [
         `  ${title}:`,
