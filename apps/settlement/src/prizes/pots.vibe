@@ -1,0 +1,228 @@
+// spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "A record moves from draft to sent to registered, and only while prizes are open"; spec/settlement/prizePots.md, "Story: List funded prize pots"
+import { REVIEWED_PRIZE_FACTORIES, type ReviewedPrizeFactory } from "@repo/platform/chain/reviewed"
+import { nowSeconds } from "@repo/platform/clock"
+import { randomId } from "@repo/platform/crypto"
+import { D1, first, list, rows, sql } from "@repo/platform/d1"
+import { GitHub } from "@repo/platform/github"
+import { Caller, Refused, body, handle, handleRaw, json } from "@repo/platform/http"
+import type { Bytes32, EvmAddress } from "../chain/evm/abi.ts"
+import { createPrizeCalldata } from "../chain/evm/prizeFactory.ts"
+import { NETWORKS } from "../kernels/networks.ts"
+import { PrizeChain } from "./chainView.vibe"
+import { PrizeDraftBody, PrizePot, createPrizePot, prizePot, prizePots } from "./client.vibe"
+import { listedRepositoryIn, payoutDeadlineOf, prizeDraftProblem, prizeIdOf } from "./record.ts"
+
+export service PrizeFactories {
+  readonly factories: ReadonlyArray<ReviewedPrizeFactory>
+}
+
+export const PrizeFactoriesLive = Layer.succeed(PrizeFactories, { factories: REVIEWED_PRIZE_FACTORIES })
+
+schema PotRow {
+  readonly id: string
+  readonly sponsor_github_id: number
+  readonly sponsor_login: string
+  readonly title: string
+  readonly description: string
+  readonly repositories: string
+  readonly network: "base-mainnet" | "robinhood-mainnet"
+  readonly token: string
+  readonly rule: "split" | "picks"
+  readonly stated_amount: string
+  readonly window_start: number
+  readonly window_end: number
+  readonly payout_deadline: number
+  readonly prize_id: string
+  readonly vault: string | null
+  readonly owner: string | null
+  readonly status: "draft" | "sent" | "registered"
+}
+
+schema StoredRepository {
+  readonly projectId: string
+  readonly fullName: string
+  readonly githubId: string
+}
+
+schema ListedRow {
+  readonly project_id: string
+  readonly status: string
+  readonly manifest: string
+}
+
+schema ProjectStatusRow {
+  readonly id: string
+  readonly status: string
+}
+
+schema GitHubUserId {
+  readonly id: number
+}
+
+const StoredRepositories = Schema.fromJsonString(Schema.Array(StoredRepository))
+const potColumns = sql`id, sponsor_github_id, sponsor_login, title, description, repositories, network, token, rule, stated_amount, window_start, window_end, payout_deadline, prize_id, vault, owner, status`
+const requestKeyPattern = /^[A-Za-z0-9_-]{8,80}$/u
+const listLimit = 100
+
+function refusal(status: number, code: string, message: string) {
+  return new Refused({ status, code, message })
+}
+
+const notOpen = refusal(409, "prizes_not_open", "Prize pots are not open on this network yet.")
+
+effect function potByKey(requestKey: string) {
+  return try first(PotRow, sql`SELECT ${potColumns} FROM prize_pots WHERE request_key = ${requestKey}`)
+}
+
+effect function listedRepository(name: string) {
+  const key = name.toLowerCase()
+  const row = try first(ListedRow, sql`SELECT k.project_id, p.status, p.manifest FROM project_repositories k JOIN projects p ON p.id = k.project_id WHERE k.repository_key = ${key}`)
+  const found = row === undefined || row.status !== "active" ? undefined : listedRepositoryIn(row.manifest, key)
+  if (row === undefined || found === undefined) throw refusal(422, "repository_not_listed", `${name} is not on an active listed Slop project.`)
+  return { projectId: row.project_id, fullName: found.fullName, githubId: found.githubId }
+}
+
+effect function actorIdOf(login: string) {
+  const user = (try GitHub).json(`/users/${login}`, GitHubUserId, { limitBytes: 512 * 1024 }) catch effect (failure) => {
+    if (failure._tag === "NotFound") throw refusal(422, "excluded", `${login} is not a GitHub account.`)
+    throw refusal(503, "github_unavailable", "GitHub could not be checked. Retry.")
+  }
+  return String(user.id)
+}
+
+effect function statusesOf(projectIds: ReadonlyArray<string>) {
+  const [head, ...rest] = [...new Set(projectIds)]
+  if (head === undefined) return new Map<string, string>()
+  const found = try rows(ProjectStatusRow, sql`SELECT id, status FROM projects WHERE id IN ${list([head, ...rest])}`)
+  return new Map(found.map((row) => [row.id, row.status]))
+}
+
+effect function createCallOf(row: PotRow, factory: ReviewedPrizeFactory) {
+  const terms = try Effect.try(() => ({
+    prizeId: row.prize_id as Bytes32,
+    token: row.token as EvmAddress,
+    windowStart: BigInt(row.window_start),
+    windowEnd: BigInt(row.window_end),
+    payoutDeadline: BigInt(row.payout_deadline),
+    rule: row.rule === "split" ? 0 as const : 1 as const,
+    statedAmount: BigInt(row.stated_amount),
+  }))
+  return { to: factory.factory, data: createPrizeCalldata(terms) }
+}
+
+effect function chainOf(row: PotRow, factory: ReviewedPrizeFactory | undefined) {
+  if (row.status !== "registered" || row.vault === null || factory === undefined) return undefined
+  return (try PrizeChain).read({ network: row.network, vault: row.vault, factory: factory.factory, rule: row.rule, statedAmount: row.stated_amount }) catch () => undefined
+}
+
+effect function potOf(row: PotRow, statuses: ReadonlyMap<string, string>, viewer: string | undefined) {
+  const factory = (try PrizeFactories).factories.find((entry) => entry.network === row.network)
+  const stored = try Schema.decodeUnknownEffect(StoredRepositories)(row.repositories)
+  const createCall = row.status === "draft" && factory !== undefined && viewer === String(row.sponsor_github_id) ? try createCallOf(row, factory) : undefined
+  const chain = try chainOf(row, factory)
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    sponsor: { login: row.sponsor_login },
+    repositories: stored.map((repository) => ({ projectId: repository.projectId, fullName: repository.fullName, projectStatus: statuses.get(repository.projectId) === "active" ? "active" as const : "paused" as const })),
+    network: row.network,
+    token: row.token,
+    rule: row.rule,
+    statedAmount: row.stated_amount,
+    windowStart: row.window_start,
+    windowEnd: row.window_end,
+    payoutDeadline: row.payout_deadline,
+    prizeId: row.prize_id,
+    status: row.status,
+    ...row.vault === null ? {} : { vault: row.vault },
+    ...row.owner === null ? {} : { owner: row.owner },
+    ...createCall === undefined ? {} : { createCall },
+    ...chain === undefined ? {} : { chain },
+  } satisfies PrizePot
+}
+
+effect function viewOf(row: PotRow, viewer: string | undefined) {
+  const stored = try Schema.decodeUnknownEffect(StoredRepositories)(row.repositories)
+  return try potOf(row, try statusesOf(stored.map((repository) => repository.projectId)), viewer)
+}
+
+effect function existing(actor: { readonly githubId: string }, row: PotRow) {
+  if (String(row.sponsor_github_id) !== actor.githubId) throw refusal(409, "request_key_used", "This request key belongs to another prize pot.")
+  return { pot: try viewOf(row, actor.githubId), created: false }
+}
+
+export effect function createPrizePotFor(actor: { readonly githubId: string; readonly login: string }, input: PrizeDraftBody) {
+  const factories = (try PrizeFactories).factories
+  if (factories.length === 0) throw notOpen
+  if (!requestKeyPattern.test(input.requestKey)) throw refusal(422, "request_key", "The request key must be 8 to 80 letters, digits, dashes or underscores.")
+  const earlier = try potByKey(input.requestKey)
+  if (earlier !== undefined) return try existing(actor, earlier)
+  const draft = {
+    title: input.title.trim(),
+    description: input.description.trim(),
+    repositories: input.repositories,
+    network: input.network,
+    rule: input.rule,
+    statedAmount: input.statedAmount,
+    windowStart: input.windowStart,
+    windowEnd: input.windowEnd,
+    payoutDays: input.payoutDays,
+    excludedLogins: input.excludedLogins,
+  }
+  const now = try nowSeconds()
+  const checked = prizeDraftProblem(draft, now)
+  if (checked !== null) throw refusal(422, checked, `The prize ${checked.replaceAll("_", " ")} is not valid.`)
+  const factory = factories.find((entry) => entry.network === draft.network)
+  if (factory === undefined) throw notOpen
+  const repositories = []
+  for (const name of draft.repositories) repositories.push(try listedRepository(name))
+  const excludedIds = [actor.githubId]
+  for (const login of draft.excludedLogins) excludedIds.push(try actorIdOf(login))
+  const id = `p_${(try randomId()).replaceAll("-", "")}`
+  const token = NETWORKS[draft.network].assets[0].address
+  const createdAt = new Date(now * 1000).toISOString()
+  try (try D1).run(sql`INSERT INTO prize_pots (id, request_key, sponsor_github_id, sponsor_login, excluded_logins, excluded_actor_ids, title, description, repositories, network, token, rule, stated_amount, window_start, window_end, payout_deadline, prize_id, status, created_at) VALUES (${id}, ${input.requestKey}, ${Number(actor.githubId)}, ${actor.login}, ${JSON.stringify(draft.excludedLogins)}, ${JSON.stringify(excludedIds)}, ${draft.title}, ${draft.description}, ${JSON.stringify(repositories)}, ${draft.network}, ${token}, ${draft.rule}, ${draft.statedAmount}, ${draft.windowStart}, ${draft.windowEnd}, ${payoutDeadlineOf(draft)}, ${prizeIdOf(id)}, 'draft', ${createdAt}) ON CONFLICT (request_key) DO NOTHING`)
+  const saved = try potByKey(input.requestKey)
+  if (saved === undefined) return try die(new Error("prize pot was not saved"))
+  if (saved.id !== id) return try existing(actor, saved)
+  return { pot: try viewOf(saved, actor.githubId), created: true }
+}
+
+export effect function prizePotRead(id: string, viewer: string | undefined) {
+  const row = try first(PotRow, sql`SELECT ${potColumns} FROM prize_pots WHERE id = ${id}`)
+  if (row === undefined) throw refusal(404, "not_found", "No prize pot has this id.")
+  return try viewOf(row, viewer)
+}
+
+export effect function prizePotList(all: boolean) {
+  const found = try rows(PotRow, sql`SELECT ${potColumns} FROM prize_pots WHERE status = 'registered' ORDER BY window_end ASC, id ASC LIMIT 1000`)
+  const projectIds: string[] = []
+  const stored = new Map<string, ReadonlyArray<StoredRepository>>()
+  for (const row of found) {
+    const repositories = try Schema.decodeUnknownEffect(StoredRepositories)(row.repositories)
+    stored.set(row.id, repositories)
+    for (const repository of repositories) projectIds.push(repository.projectId)
+  }
+  const statuses = try statusesOf(projectIds)
+  const pots: PrizePot[] = []
+  for (const row of found) {
+    if (pots.length >= listLimit) break
+    const pot = try potOf(row, statuses, undefined)
+    if (all || pot.chain?.funded === true) pots.push(pot)
+  }
+  return { pots }
+}
+
+export const prizePotRoutes = Layer.mergeAll(
+  handleRaw(createPrizePot, (input) => effect {
+    const decoded = try body(PrizeDraftBody, createPrizePot.limitKib, createPrizePot.invalid)
+    const made = try createPrizePotFor({ githubId: input.actor.githubId, login: input.actor.login }, decoded)
+    return json(try orDie(Schema.encodeUnknownEffect(PrizePot)(made.pot)), made.created ? 201 : 200)
+  }),
+  handle(prizePots, (input) => prizePotList(input.query.get("all") === "1")),
+  handle(prizePot, (input) => effect {
+    const viewer = (try Caller).current() catch () => undefined
+    return try prizePotRead(input.params.id ?? "", viewer?.githubId)
+  }),
+)
