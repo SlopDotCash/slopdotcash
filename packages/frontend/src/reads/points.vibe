@@ -1,7 +1,7 @@
-// spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/points/publication.md, "The published Points name the newest instant their collected work reaches"; spec/points/profiles.md, "A missing issue history is recorded as a coverage gap, never as zero"; spec/backend/accounts.md, "Public reads show only public open members and never publish anything"; spec/frontend/requests.md, "Only the current request may publish its validated result"
+// spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/points/publication.md, "The published Points name the newest instant their collected work reaches"; spec/points/profiles.md, "A missing issue history is recorded as a coverage gap, never as zero"; spec/backend/accounts.md, "Public reads show only public open members and never publish anything"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 24 hours"
 import { type LookedUpMember, type Person, type XProfile, pointsMember, pointsPeople } from "@repo/backend/client"
 import { millisOf } from "@repo/platform/clock"
-import { type ProfileIndex, assembleProjection, collectedThroughOf, maxShardBytes, profileIndexOf, shardCount, shardPath } from "@repo/points/client"
+import { type ProfileIndex, PointsSummary, assembleProjection, collectedThroughOf, maxShardBytes, profileIndexOf, shardCount, shardPath } from "@repo/points/client"
 import { call } from "../platform/api.vibe"
 import { downloadBounded, downloadBoundedBytes, revalidated } from "../platform/bounded.vibe"
 import { Unreadable, resource } from "./resource.vibe"
@@ -10,6 +10,8 @@ export const journalIndexPath = "/data/points.json"
 export const journalIndexLimitBytes = 24 * 1024 * 1024
 export const profilesPath = "/data/profiles.json"
 export const profilesLimitBytes = 8 * 1024 * 1024
+export const summaryPath = "/data/points-summary.json"
+export const summaryLimitBytes = 2 * 1024 * 1024
 export const memberLimitBytes = 16_384
 export const peopleLimitBytes = 24 * 1024 * 1024
 export const peoplePageSize = 500
@@ -22,6 +24,7 @@ export const pointsMessages = {
   profileIdentityInvalid: "Invalid profile identity",
   peopleInvalid: "Invalid community page",
   memberInvalid: "Invalid community member",
+  summaryInvalid: "Invalid points summary",
 } as const
 
 const actorId = /^[A-Za-z0-9_=-]{4,256}$/u
@@ -87,6 +90,31 @@ export effect function loadProfiles() {
 
 export effect function profileReads() {
   return try resource((_key: string) => loadProfiles(), (index: ProfileIndex) => index.people.length)
+}
+
+export interface StandingsSummary {
+  readonly contributors: PointsSummary["contributors"]
+  readonly collectedThroughMs: number | undefined
+}
+
+function exactMillis(value: unknown): number | undefined {
+  if (typeof value !== "string") return undefined
+  const parsed = Date.parse(value)
+  return Number.isFinite(parsed) && new Date(parsed).toISOString() === value ? parsed : undefined
+}
+
+export effect function loadPointsSummary() {
+  const body = try revalidatedJson(summaryPath, summaryLimitBytes, "points summary")
+  const summary = Schema.decodeUnknownEffect(PointsSummary)(body) catch effect () => { throw new Unreadable({ message: pointsMessages.summaryInvalid }) }
+  if (!summary.contributors.every((entry) => actorId.test(entry.actor.id) && login.test(entry.actor.login) && Number.isSafeInteger(entry.total) && entry.total > 0)) {
+    throw new Unreadable({ message: pointsMessages.summaryInvalid })
+  }
+  const collected: unknown = typeof body === "object" && body !== null && "collectedThrough" in body ? body.collectedThrough : undefined
+  return { contributors: summary.contributors, collectedThroughMs: exactMillis(collected) } satisfies StandingsSummary
+}
+
+export effect function pointsSummaryReads() {
+  return try resource((_key: string) => loadPointsSummary(), (summary: StandingsSummary) => summary.contributors.length)
 }
 
 export type MemberLookup = { readonly kind: "absent" } | { readonly kind: "member"; readonly member: LookedUpMember }
