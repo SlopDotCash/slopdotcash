@@ -1,5 +1,5 @@
 // spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"; spec/contracts/evmPrize.md, "Story: Award the pot only after the window closes"; spec/contracts/evmPrize.md, "Story: Pay awards and release what is left"; spec/frontend/wallets.md, "A prompt uses the selected provider object and refuses after an account or chain change"; spec/frontend/batchedDeposit.md, "Capabilities that require a wallet upgrade use the separate-signature path"
-import { type PrizeAwardEntry, commitPicksCalldata, depositCalldata, objectSplitCalldata, withdrawUnusedCalldata } from "@repo/settlement/chain/evm/prizeFactory"
+import { type PrizeAwardEntry, commitPicksCalldata, depositCalldata, objectSplitCalldata, reviewedPrizeFactory, withdrawUnusedCalldata } from "@repo/settlement/chain/evm/prizeFactory"
 import type { PrizePot } from "@repo/settlement/client"
 import { NETWORKS } from "@repo/settlement/kernels/networks"
 import { networkLabel } from "../../kernels/assetText.ts"
@@ -17,8 +17,10 @@ export error PrizeWalletRefused { message: string }
 export const prizeWalletMessages = {
   notOwner: "Connect the wallet that created this pot.",
   noCreateCall: "This pot cannot be created from here. Reload the page.",
+  unreviewedFactory: "This pot names a prize factory Slop has not reviewed. Reload the page.",
   noVault: "This pot has no vault yet.",
   invalidAmount: "Enter an amount the vault accepts.",
+  invalidPicks: "The picks could not be prepared. Reload the page and try again.",
 } as const
 
 export type PrizeDeposit =
@@ -59,8 +61,7 @@ effect function send<E>(connection: EvmConnection, chainId: bigint, call: Call, 
   return try sendTransaction(connection, chainId, transaction, beforePrompt)
 }
 
-effect function ownerCall<E>(connection: EvmConnection, pot: PrizePot, data: string, beforePrompt: void!E) {
-  const vault = try ownerVault(connection, pot)
+effect function ownerCall<E>(connection: EvmConnection, pot: PrizePot, vault: string, data: string, beforePrompt: void!E) {
   const chainId = try enterPot(connection, pot)
   return try send(connection, chainId, { to: vault, data, value: "0x0" }, beforePrompt)
 }
@@ -68,6 +69,8 @@ effect function ownerCall<E>(connection: EvmConnection, pot: PrizePot, data: str
 export effect function createPrizeTx<E>(connection: EvmConnection, pot: PrizePot, beforePrompt: void!E) {
   const call = pot.createCall
   if (call === undefined) throw refused(prizeWalletMessages.noCreateCall)
+  const reviewed = reviewedPrizeFactory(pot.network)
+  if (reviewed === undefined || reviewed.factory.toLowerCase() !== call.to.toLowerCase()) throw refused(prizeWalletMessages.unreviewedFactory)
   const chainId = try enterPot(connection, pot)
   return try send(connection, chainId, { to: call.to, data: call.data, value: "0x0" }, beforePrompt)
 }
@@ -96,17 +99,18 @@ export effect function depositPrize<E>(connection: EvmConnection, pot: PrizePot,
 }
 
 export effect function commitPicksTx<E>(connection: EvmConnection, pot: PrizePot, batch: number, entries: ReadonlyArray<PrizeAwardEntry>, attestation: `0x${string}`, beforePrompt: void!E) {
-  try ownerVault(connection, pot)
-  const data = try Effect.try({ try: () => commitPicksCalldata(batch, entries, attestation), catch: () => refused(prizeWalletMessages.invalidAmount) })
-  return try ownerCall(connection, pot, data, beforePrompt)
+  const vault = try ownerVault(connection, pot)
+  const data = try Effect.try({ try: () => commitPicksCalldata(batch, entries, attestation), catch: () => refused(prizeWalletMessages.invalidPicks) })
+  return try ownerCall(connection, pot, vault, data, beforePrompt)
 }
 
 export effect function objectSplitTx<E>(connection: EvmConnection, pot: PrizePot, beforePrompt: void!E) {
-  return try ownerCall(connection, pot, objectSplitCalldata(), beforePrompt)
+  const vault = try ownerVault(connection, pot)
+  return try ownerCall(connection, pot, vault, objectSplitCalldata(), beforePrompt)
 }
 
 export effect function withdrawUnusedTx<E>(connection: EvmConnection, pot: PrizePot, gross: bigint, beforePrompt: void!E) {
-  try ownerVault(connection, pot)
+  const vault = try ownerVault(connection, pot)
   const data = try Effect.try({ try: () => withdrawUnusedCalldata(gross), catch: () => refused(prizeWalletMessages.invalidAmount) })
-  return try ownerCall(connection, pot, data, beforePrompt)
+  return try ownerCall(connection, pot, vault, data, beforePrompt)
 }

@@ -89,6 +89,7 @@ export const REVIEWED_FACTORIES: ReadonlyArray<ReviewedFactory> = [
 
 export const REVIEWED_PRIZE_FACTORIES: ReadonlyArray<ReviewedPrizeFactory> = [];
 
+/** @throws {never} */
 export function reviewedPrizeFactory(network: string): ReviewedPrizeFactory | undefined {
   return REVIEWED_PRIZE_FACTORIES.find((entry) => entry.network === network);
 }
