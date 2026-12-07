@@ -10,6 +10,8 @@ import { type Period, parsePeriod } from "../../../src/kernels/calendar.ts";
 import { type VaultCreation, decodeVault, vaultCreationPlan, vaultKey, vaultsCall } from "../../../src/chain/evm/factories.ts";
 import type { MonthlyEntry } from "../../../src/chain/evm/monthlyRoot.ts";
 import { createPrizeCalldata, freezeCalldata, prizeVaultsCall, unfreezeCalldata } from "../../../src/chain/evm/prizeFactory.ts";
+import { type PrizeAward, prizeAwardRoot, prizePicksDigest } from "../../../src/chain/evm/prizeTypedData.ts";
+import { privateKeyToAccount } from "viem/accounts";
 
 const contracts = new URL("../../../../../packages/contracts/evm", import.meta.url).pathname;
 const sources = ["src/ProjectEscrow.sol", "vendor/openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol", "integration/TestDollar.sol"];
@@ -172,6 +174,10 @@ export async function escrowStack(chain: Anvil): Promise<EscrowStack> {
 
 
 const prizeSources = ["src/PrizeVault.sol", "integration/TestDollar.sol"];
+const prizeVaultAbi = parseAbi([
+  "function commitPicks((uint64 actorId,uint128 gross,bytes32 sourceDigest)[] entries, uint32 batch, bytes attestation)",
+  "function pay(bytes32 id, uint64 expectedBindingVersion)",
+]);
 
 export interface PrizeTerms {
   readonly prizeId: Bytes32;
@@ -194,6 +200,12 @@ export interface PrizeStack extends AsyncDisposable {
   readonly vaultImmutableRegions: ReadonlyArray<{ readonly start: number; readonly length: number }>;
   createPrize(owner: Account, terms: PrizeTerms): Promise<EvmAddress>;
   call(to: EvmAddress, data: Hex): Promise<Hex>;
+  fund(vault: EvmAddress, amount: bigint, from: Address): Promise<Receipt>;
+  commitPicks(vault: EvmAddress, entries: ReadonlyArray<PrizeAward>, batch: number): Promise<Receipt>;
+  pay(vault: EvmAddress, id: Bytes32, version: bigint, from: Address): Promise<Receipt>;
+  balanceOf(holder: EvmAddress): Promise<bigint>;
+  warpTo(timestamp: bigint): Promise<void>;
+  signTypedData(signer: Address, typedData: unknown): Promise<Hex>;
   freeze(): Promise<Receipt>;
   unfreeze(): Promise<Receipt>;
   codeOf(address: EvmAddress): Promise<string>;
@@ -240,6 +252,24 @@ export async function prizeStack(chain: Anvil, bindingDelay = 0n): Promise<Prize
       call,
       codeOf,
       head: async () => BigInt(hexText(await chain.rpc("eth_blockNumber"), "eth_blockNumber")),
+      fund: async (vault, amount, from) => {
+        await send(from, dollar, encodeFunctionData({ abi: dollarAbi, functionName: "mint", args: [from, amount] }));
+        await send(from, dollar, encodeFunctionData({ abi: dollarAbi, functionName: "approve", args: [vault, amount] }));
+        return send(from, vault, depositCalldata(amount));
+      },
+      commitPicks: async (vault, entries, batch) => {
+        const total = entries.reduce((sum, entry) => sum + entry.gross, 0n);
+        const digest = prizePicksDigest(BigInt(chain.chainId), vault, { root: prizeAwardRoot(entries), total, count: entries.length, batch });
+        const attestation = await privateKeyToAccount(splitSigner.privateKey).sign({ hash: digest });
+        return send(roles.owner.address, vault, encodeFunctionData({ abi: prizeVaultAbi, functionName: "commitPicks", args: [entries.map((entry) => ({ ...entry })), batch, attestation] }));
+      },
+      pay: (vault, id, version, from) => send(from, vault, encodeFunctionData({ abi: prizeVaultAbi, functionName: "pay", args: [id, version] })),
+      balanceOf: async (holder) => BigInt(await call(dollar, encodeFunctionData({ abi: dollarAbi, functionName: "balanceOf", args: [holder] }))),
+      warpTo: async (timestamp) => {
+        await chain.rpc("evm_setNextBlockTimestamp", [Number(timestamp)]);
+        await chain.mine();
+      },
+      signTypedData: async (signer, typedData) => hexText(await chain.rpc("eth_signTypedData_v4", [signer, typedData]), "typed-data signature"),
       freeze: () => send(roles.registrar.address, factory, freezeCalldata()),
       unfreeze: () => send(roles.registrar.address, factory, unfreezeCalldata()),
       createPrize: async (owner, terms) => {

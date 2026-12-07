@@ -199,7 +199,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
       gasCeiling: "500000", bindingDelaySeconds: "0", kind: "prize", prizeId: terms.prizeId, splitSigner: review.splitSigner,
     }]))
     const urls = try Effect.try(() => JSON.stringify({ [network]: prizes.chain.url }))
-    const config = try attesterConfig({ SIGNER_STACK: "production", PAYMENT_RPC_URLS: urls, SIGNER_PRIVATE_KEY: key, TEST_SIGNER_PRIVATE_KEY: key }, pins)
+    const config = try attesterConfig({ SIGNER_STACK: "prize", PAYMENT_RPC_URLS: urls, SIGNER_PRIVATE_KEY: key, TEST_SIGNER_PRIVATE_KEY: key }, pins)
     provide Layer.succeed(AttesterConfig, config) {
       const deployment = try reviewedDeployment(network, pin.vault, "BindDestination")
       assert.strictEqual(deployment.review.kind, "prize")
