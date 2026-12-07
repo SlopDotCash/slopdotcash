@@ -233,7 +233,7 @@ function extractGlobalFlags(
       json = true;
       continue;
     }
-    if (token === "-h" || token === "--help") {
+    if (token === "--help" || /^-h+$/.test(token)) {
       help = true;
       continue;
     }
