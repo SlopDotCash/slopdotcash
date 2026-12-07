@@ -45,7 +45,7 @@ export async function runQa(
   }
   const resolvedPositionals =
     positionals[0] !== undefined && positionals[1] !== undefined
-      ? [positionals[0], path.resolve(ctx.cwd, positionals[1].trim())]
+      ? [positionals[0], path.resolve(ctx.cwd, positionals[1])]
       : positionals;
   const { runQaCommand } = await import("vibestack/qa");
   const args = buildDelegatedArgs({

@@ -160,6 +160,78 @@ describe("qa --base git flag safety, target directory resolution, and delegated 
     }
   });
 
+  test("preserves trailing spaces in a valid target directory across runCli and runQaCommand", async () => {
+    const root = createGitFixtureRepo();
+    try {
+      const subPkg = path.join(root, "packages", "sub ");
+      fs.mkdirSync(path.join(subPkg, "spec"), { recursive: true });
+      fs.writeFileSync(path.join(subPkg, "package.json"), JSON.stringify({ name: "sub-pkg", private: true }));
+      fs.writeFileSync(
+        path.join(subPkg, "spec", "sub.md"),
+        "# Sub\n\n## Story: Sub story one\n\nFirst.\n\n## Story: Sub story two\n\nSecond.\n",
+      );
+
+      const subRec = createRecorder();
+      expect(await runCli({ argv: ["qa", "status", "packages/sub ", "--summary", "--json"], commands, rootDir: root, cwd: root, io: subRec.io })).toBe(0);
+      const subPayload = JSON.parse(subRec.out()) as { readonly ok: boolean; readonly data: { readonly root: string; readonly summary: { readonly total: number } } };
+      expect(subPayload.ok).toBe(true);
+      expect(subPayload.data.root).toBe(fs.realpathSync(subPkg));
+      expect(subPayload.data.summary.total).toBe(2);
+
+      let directOut = "";
+      expect(
+        await runQaCommand(["status", "packages/sub ", "--summary", "--json"], root, {
+          stdout: (chunk) => {
+            directOut += chunk;
+          },
+          stderr: () => undefined,
+        }),
+      ).toBe(0);
+      const directPayload = JSON.parse(directOut) as { readonly ok: boolean; readonly root: string; readonly summary: { readonly total: number } };
+      expect(directPayload.ok).toBe(true);
+      expect(directPayload.root).toBe(fs.realpathSync(subPkg));
+      expect(directPayload.summary.total).toBe(2);
+
+      const siblingPkg = path.join(root, "packages", "sub");
+      fs.mkdirSync(path.join(siblingPkg, "spec"), { recursive: true });
+      fs.writeFileSync(path.join(siblingPkg, "package.json"), JSON.stringify({ name: "sub-sibling", private: true }));
+      fs.writeFileSync(
+        path.join(siblingPkg, "spec", "sibling.md"),
+        "# Sibling\n\n## Story: Sibling story\n\nOnly one.\n",
+      );
+
+      const disambigRec = createRecorder();
+      expect(await runCli({ argv: ["qa", "status", "packages/sub ", "--summary", "--json"], commands, rootDir: root, cwd: root, io: disambigRec.io })).toBe(0);
+      const disambigPayload = JSON.parse(disambigRec.out()) as { readonly ok: boolean; readonly data: { readonly root: string; readonly summary: { readonly total: number } } };
+      expect(disambigPayload.ok).toBe(true);
+      expect(disambigPayload.data.root).toBe(fs.realpathSync(subPkg));
+      expect(disambigPayload.data.summary.total).toBe(2);
+
+      let disambigDirectOut = "";
+      expect(
+        await runQaCommand(["status", "packages/sub ", "--summary", "--json"], root, {
+          stdout: (chunk) => {
+            disambigDirectOut += chunk;
+          },
+          stderr: () => undefined,
+        }),
+      ).toBe(0);
+      const disambigDirectPayload = JSON.parse(disambigDirectOut) as { readonly ok: boolean; readonly root: string; readonly summary: { readonly total: number } };
+      expect(disambigDirectPayload.ok).toBe(true);
+      expect(disambigDirectPayload.root).toBe(fs.realpathSync(subPkg));
+      expect(disambigDirectPayload.summary.total).toBe(2);
+
+      const defaultRec = createRecorder();
+      expect(await runCli({ argv: ["qa", "status", "--summary", "--json"], commands, rootDir: root, cwd: subPkg, io: defaultRec.io })).toBe(0);
+      const defaultPayload = JSON.parse(defaultRec.out()) as { readonly ok: boolean; readonly data: { readonly root: string; readonly summary: { readonly total: number } } };
+      expect(defaultPayload.ok).toBe(true);
+      expect(defaultPayload.data.root).toBe(fs.realpathSync(root));
+      expect(defaultPayload.data.summary.total).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   test("forwards non-fatal stderr warnings on exit 0 and emits no blank stdout line when delegated output is empty", async () => {
     const root = createGitFixtureRepo();
     try {

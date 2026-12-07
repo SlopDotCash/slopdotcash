@@ -938,7 +938,7 @@ export async function runQaCommand(
   }
 
   const targetRoot = flags.positionals.length === 1
-    ? path.resolve(root, flags.positionals[0].trim())
+    ? path.resolve(root, flags.positionals[0])
     : path.resolve(root);
 
   try {
