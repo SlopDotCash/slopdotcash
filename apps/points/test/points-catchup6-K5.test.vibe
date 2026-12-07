@@ -3,23 +3,22 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import type { D1Database } from "@repo/platform/bindings"
 import { webCrypto } from "@repo/platform/crypto"
 import { D1, d1, sql } from "@repo/platform/d1"
-import { sha256Of } from "@repo/platform/git/bytes"
+import { lossyText, parsedJson, sha256Of } from "@repo/platform/git/bytes"
 import { systemGit } from "@repo/platform/git"
 import { github } from "@repo/platform/github"
-import { githubApp } from "@repo/platform/github/app"
 import { outbound } from "@repo/platform/http"
 import { database, migrate, startWorker } from "@repo/platform/testing"
 import { GitHubWorld } from "@repo/platform/testing/github"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import type { Journal, Revision } from "../src/kernels/records/canonical.ts"
 import { batchDigest, pointKey, pointRevisionId } from "../src/kernels/records/ids.vibe"
-import { type SourceAudit, digestText } from "../src/corrections/reviewed/packet.vibe"
+import { type SourceAudit, digestText, require } from "../src/corrections/reviewed/packet.vibe"
 import { type HistoricalAssessmentCatalog, type HistoricalAssessmentJournalHeads, type HistoricalAssessmentScope, historicalAssessmentFreshness, historicalAssessmentRecordingConditions, historicalPointsBaselineCondition, readHistoricalAssessmentCatalog, readHistoricalAssessmentJournalHeads } from "../src/corrections/reviewed/audit/catalog.vibe"
 import { classifyHistoricalAssessmentScope } from "../src/corrections/reviewed/audit/reconcile.vibe"
 import { type AuditPhase, auditedScope, capturedCut, historicalReplayRequiresCollection, sealedCut } from "../src/corrections/reviewed/audit/run.vibe"
 import { historicalClosedContextBindings, historicalEmptyLegacyClosureBindings, historicalEvidence } from "../src/corrections/reviewed/replay/bindings.vibe"
-import { phased } from "../src/corrections/reviewed/replay/services.vibe"
-import { type OwnerAuthorityStep, verifyOwnerAuthority } from "../src/corrections/reviewed/verify.vibe"
+import { phased, reviewedOwnerApp } from "../src/corrections/reviewed/replay/services.vibe"
+import { type OwnerAuthorityFailure, type OwnerAuthorityStep, verifyOwnerAuthority } from "../src/corrections/reviewed/verify.vibe"
 import { reviewed } from "../src/programs/reviewed.vibe"
 import { jsonReply } from "./support/catchup3-e2/replies.ts"
 
@@ -183,8 +182,8 @@ function restPull(mergeCommitSha: string | null) {
   }
 }
 
-function answered(request: HttpClientRequest.HttpClientRequest, status: number, body: unknown) {
-  return HttpClientResponse.fromWeb(request, jsonReply(body, { status, headers: { "content-type": "application/json" } }))
+function answered(request: HttpClientRequest.HttpClientRequest, status: number, body: unknown, headers: Readonly<Record<string, string>> = {}) {
+  return HttpClientResponse.fromWeb(request, jsonReply(body, { status, headers: { "content-type": "application/json", ...headers } }))
 }
 
 function auditApi(censusStatus: number) {
@@ -268,28 +267,52 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
       authority: { repositoryId: "42", repositoryNodeId: "R_audit" },
       steward: { github: { type: owner.type, actorId: String(owner.id), nodeId: owner.node_id, login: owner.login } },
     }
-    const testAuthority = (key: string, failing: string, status: number) => effect {
-      const steps: Array<{ readonly step: OwnerAuthorityStep; readonly status?: number }> = []
-      const record = (step: OwnerAuthorityStep, status?: number) => {
-        steps.push(status === undefined ? { step } : { step, status })
+    const repositoryPath = "/repos/fixture/repo"
+    const permissionPath = `${repositoryPath}/collaborators/reviewer/permission`
+    const mintPath = "/app/installations/5/access_tokens"
+    const testAuthority = (key: string, failing: string, status: number, headers: Readonly<Record<string, string>> = {}, message = "private provider details",
+      retry?: { readonly refusals: number; readonly mainMatches: boolean }) => effect {
+      const steps: Array<{ readonly step: OwnerAuthorityStep; readonly status?: number; readonly failure?: OwnerAuthorityFailure }> = []
+      const calls: string[] = []
+      const scopeBodies: unknown[] = []
+      let lastRetryAt: string | undefined
+      let refusedReads = 0
+      const record = (step: OwnerAuthorityStep, status?: number, failure?: OwnerAuthorityFailure, retryAt?: string) => {
+        steps.push({ step, ...(status === undefined ? {} : { status }), ...(failure === undefined ? {} : { failure }) })
+        lastRetryAt = retryAt
       }
       const network = HttpClient.make((request) => {
         const path = new URL(request.url).pathname
-        if (path === failing && status >= 400) return succeed(answered(request, status, { message: "private provider details" }))
+        const authorization = request.headers.authorization ?? ""
+        const jwt = /^Bearer ey[A-Za-z0-9_-]+\.ey[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/u.test(authorization)
+        const credential = authorization === "Bearer fixture" ? "workflow" : authorization === "Bearer private-fixture-token" ? "installation" : jwt ? "app" : "unexpected"
+        calls.push(`${request.method} ${path} (${credential})`)
+        if (path === mintPath) {
+          scopeBodies.push(request.body._tag === "Uint8Array" ? parsedJson(lossyText(request.body.body))?.value : undefined)
+        }
+        if (path === failing && status >= 400 && (retry === undefined || refusedReads++ < retry.refusals)) return succeed(answered(request, status, { message }, headers))
+        const mismatch = path === failing && status === 200
         switch (path) {
           case "/user/9": return succeed(answered(request, 200, { id: 9, node_id: "reviewer-node", login: "reviewer" }))
           case "/repos/fixture/repo/installation": return succeed(answered(request, 200, { id: 5 }))
-          case "/app/installations/5/access_tokens": return succeed(answered(request, 201, { token: "private-fixture-token", expires_at: "2099-01-01T00:00:00Z" }))
-          case "/repos/fixture/repo": return succeed(answered(request, 200, { id: 42, node_id: "R_audit", private: false, full_name: "fixture/repo", owner }))
-          case "/repos/fixture/repo/collaborators/reviewer/permission":
-            return succeed(answered(request, 200, { permission: path === failing ? "write" : "admin", user: { id: 9 } }))
+          case mintPath: return succeed(answered(request, 201, { token: "private-fixture-token", expires_at: "2099-01-01T00:00:00Z" }))
+          case repositoryPath: return succeed(answered(request, 200, { id: 42, node_id: mismatch ? "unexpected_repository" : "R_audit", private: false, full_name: "fixture/repo", owner }))
+          case permissionPath:
+            return succeed(answered(request, 200, { permission: mismatch ? "write" : "admin", user: { id: 9 } }))
           default: return succeed(answered(request, 404, {}))
         }
       })
       provide Layer.provideMerge(Layer.mergeAll(github({ token: Redacted.make("fixture"), userAgent: "fixture" }),
-        githubApp({ appId: "42", privateKey: Redacted.make(key) })), Layer.succeed(HttpClient.HttpClient, network)) {
-        const outcome = try exit(verifyOwnerAuthority({ reviewerGithubId: "9" }, policy, record))
-        return { allowed: Exit.isSuccess(outcome), last: steps.at(-1) }
+        reviewedOwnerApp("42", Redacted.make(key))), Layer.succeed(HttpClient.HttpClient, network)) {
+        const retryControl = retry === undefined ? undefined : {
+          wait: (millis: number) => Effect.sync(() => { calls.push(`wait ${millis}`) }),
+          verifyMain: () => effect {
+            calls.push("check current main")
+            try require(retry.mainMatches, "Historical publication source changed")
+          },
+        }
+        const outcome = try exit(verifyOwnerAuthority({ reviewerGithubId: "9" }, policy, record, retryControl))
+        return { classification: { allowed: Exit.isSuccess(outcome), last: steps.at(-1) }, calls, scopeBodies, lastRetryAt }
       }
     }
     const allowed = try testAuthority(pem, "", 0)
@@ -297,17 +320,68 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
     const authentication = try testAuthority("private invalid key", "", 0)
     const installation = try testAuthority(pem, "/repos/fixture/repo/installation", 404)
     const mint = try testAuthority(pem, "/app/installations/5/access_tokens", 422)
-    const repository = try testAuthority(pem, "/repos/fixture/repo", 500)
-    const access = try testAuthority(pem, "/repos/fixture/repo/collaborators/reviewer/permission", 200)
-    try same({ allowed, reviewer, authentication, installation, mint, repository, access }, {
+    const repository = try testAuthority(pem, repositoryPath, 500)
+    const refused = try testAuthority(pem, repositoryPath, 403)
+    const primary = try testAuthority(pem, repositoryPath, 403, { "x-ratelimit-remaining": "0" })
+    const secondary = try testAuthority(pem, repositoryPath, 403, {}, "You have exceeded a secondary rate limit.")
+    const wrongRepository = try testAuthority(pem, repositoryPath, 200)
+    const access = try testAuthority(pem, permissionPath, 200)
+    const permissionRefused = try testAuthority(pem, permissionPath, 403)
+    try same({
+      allowed: allowed.classification, reviewer: reviewer.classification, authentication: authentication.classification,
+      installation: installation.classification, mint: mint.classification, repository: repository.classification,
+      refused: refused.classification, primary: primary.classification, secondary: secondary.classification,
+      wrongRepository: wrongRepository.classification, access: access.classification, permissionRefused: permissionRefused.classification,
+    }, {
       allowed: { allowed: true, last: { step: "reviewer permission identity" } },
-      reviewer: { allowed: false, last: { step: "reviewer lookup", status: 403 } },
+      reviewer: { allowed: false, last: { step: "reviewer lookup", status: 403, failure: "access refused" } },
       authentication: { allowed: false, last: { step: "App authentication" } },
-      installation: { allowed: false, last: { step: "App installation lookup", status: 404 } },
-      mint: { allowed: false, last: { step: "App token mint", status: 422 } },
-      repository: { allowed: false, last: { step: "repository identity", status: 500 } },
+      installation: { allowed: false, last: { step: "App installation lookup", status: 404, failure: "not found" } },
+      mint: { allowed: false, last: { step: "App token mint", status: 422, failure: "access refused" } },
+      repository: { allowed: false, last: { step: "repository identity", status: 500, failure: "unavailable" } },
+      refused: { allowed: false, last: { step: "repository identity", status: 403, failure: "access refused" } },
+      primary: { allowed: false, last: { step: "repository identity", status: 403, failure: "rate limited" } },
+      secondary: { allowed: false, last: { step: "repository identity", status: 403, failure: "rate limited" } },
+      wrongRepository: { allowed: false, last: { step: "repository identity" } },
       access: { allowed: false, last: { step: "reviewer permission identity" } },
+      permissionRefused: { allowed: false, last: { step: "reviewer permission identity", status: 403, failure: "access refused" } },
     })
+    const identityReads = [
+      "GET /user/9 (workflow)",
+      "GET /repos/fixture/repo/installation (app)",
+      "POST /app/installations/5/access_tokens (app)",
+      "GET /repos/fixture/repo (installation)",
+    ]
+    try same(allowed.calls, [...identityReads, `GET ${permissionPath} (installation)`])
+    try same(allowed.scopeBodies, [{ repositories: ["repo"], permissions: { metadata: "read" } }])
+    for (const closed of [repository, refused, primary, secondary, wrongRepository]) try same(closed.calls, identityReads)
+
+    const retryOnce = { refusals: 1, mainMatches: true }
+    const afterThreeSeconds = { "retry-after": "3" }
+    const delayedRepository = try testAuthority(pem, repositoryPath, 403, afterThreeSeconds, "private provider details", retryOnce)
+    const delayedPermission = try testAuthority(pem, permissionPath, 403, afterThreeSeconds, "private provider details", retryOnce)
+    const exhausted = try testAuthority(pem, repositoryPath, 403, afterThreeSeconds, "private provider details", { ...retryOnce, refusals: 2 })
+    const moved = try testAuthority(pem, repositoryPath, 403, afterThreeSeconds, "private provider details", { ...retryOnce, mainMatches: false })
+    const ordinary = try testAuthority(pem, repositoryPath, 403, {}, "private provider details", retryOnce)
+    const mintLimit = try testAuthority(pem, mintPath, 403, afterThreeSeconds, "private provider details", retryOnce)
+    const reset = Math.floor((try Clock.currentTimeMillis) / 1_000) + 120
+    const tooLong = try testAuthority(pem, repositoryPath, 403, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(reset), "retry-after": "3" }, "private provider details", retryOnce)
+    const noReset = try testAuthority(pem, repositoryPath, 403, { "x-ratelimit-remaining": "0", "retry-after": "3" }, "private provider details", retryOnce)
+    const fallback = try testAuthority(pem, repositoryPath, 403, {}, "You have exceeded a secondary rate limit.", retryOnce)
+    const repositoryRead = `GET ${repositoryPath} (installation)`
+    const permissionRead = `GET ${permissionPath} (installation)`
+    const retryReads = ["wait 3000", "check current main"]
+    try same(delayedRepository.calls, [...identityReads, ...retryReads, repositoryRead, permissionRead])
+    try same(delayedPermission.calls, [...identityReads, permissionRead, ...retryReads, permissionRead])
+    try same(exhausted.calls, [...identityReads, ...retryReads, repositoryRead])
+    try same(moved.calls, [...identityReads, ...retryReads])
+    try same(fallback.calls, [...identityReads, "wait 60000", "check current main", repositoryRead, permissionRead])
+    try same(mintLimit.calls, identityReads.slice(0, 3))
+    for (const closed of [ordinary, tooLong, noReset]) try same(closed.calls, identityReads)
+    try same([delayedRepository, delayedPermission, exhausted, moved, ordinary, mintLimit, tooLong, noReset, fallback].map((result) => result.classification.allowed),
+      [true, true, false, false, false, false, false, false, true])
+    try same(tooLong.lastRetryAt, new Date((reset + 1) * 1_000).toISOString())
+    try same(noReset.lastRetryAt, undefined)
   })
 
   it.effect('An assessment audit concludes only at a complete, current journal cut (spec/points/assessmentAudit.md, "Story: Audit the assessments of a historical scope before owner review"; spec/points/assessmentAudit.md, "A read-only assessment audit reports a conclusion only at a complete, current journal cut"; spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed")', () => effect {

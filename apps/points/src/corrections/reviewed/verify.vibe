@@ -17,7 +17,7 @@ import { freezes, periodOf } from "../../../gen/points__periods.effect.vibe"
 import { instantOf } from "../../kernels/records/instants.ts"
 import { numstatFiles, readPullRequestGitFiles } from "../../collect/merged/files.vibe"
 import type { CorrectionFile, CorrectionSource } from "../apply/manifest.vibe"
-import type { AcceptanceOrder } from "../../../gen/points__reviewedHistory.ts"
+import { type AcceptanceOrder, ownerAuthorityRetryWaitAllowed } from "../../../gen/points__reviewedHistory.effect.vibe"
 import { type AuditedSource, type HistoricalPacket, type IdenticalAcceptedChange, type PacketRetirement, type PacketSquash, type ReviewedRefused, type SourceAudit, digestPattern, digestText, githubIdPattern, historicalFrom, historicalThrough, matchesCarriedAcceptance, pullUrl, refusal, require, shaPattern, usesSlopRepositoryCensus } from "./packet.vibe"
 import { mergedRepositorySources } from "./mergedRepository.vibe"
 import { type HistoricalAssessmentJournalHeads, historicalAssessmentRecordingConditions, historicalPointsBaselineCondition } from "./audit/catalog.vibe"
@@ -810,7 +810,40 @@ export effect function enforcementGeneration() {
 export type OwnerAuthorityStep = "reviewer lookup" | "steward policy" | "App authentication" | "App installation lookup" |
   "App token mint" | "repository identity" | "reviewer permission identity"
 
-type RecordAuthorityStep = (step: OwnerAuthorityStep, status?: number) => void
+const ownerAuthorityFailure = {
+  NotFound: "not found",
+  GitHubRefused: "access refused",
+  RateLimited: "rate limited",
+  GitHubUnavailable: "unavailable",
+  GitHubMalformed: "invalid response",
+} as const satisfies Record<GitHubFailure["_tag"], string>
+
+export type OwnerAuthorityFailure = typeof ownerAuthorityFailure[GitHubFailure["_tag"]]
+
+type RecordAuthorityStep = (step: OwnerAuthorityStep, status?: number, failure?: OwnerAuthorityFailure, retryAt?: string) => void
+
+interface OwnerAuthorityRetry<E, R> {
+  readonly wait: (millis: number) => void!!
+  readonly verifyMain: () => void!E!R
+}
+
+const maxDateMillis = 8_640_000_000_000_000
+
+function ownerAuthorityDelay(failure: GitHubFailure) {
+  if (failure._tag !== "RateLimited" || (!failure.secondary && failure.resetAt === undefined)) return undefined
+  const delay = failure.wait
+  return delay !== undefined && Number.isSafeInteger(delay) && delay > 0 ? delay : undefined
+}
+
+effect function ownerAuthorityRetryAt(failure: GitHubFailure) {
+  if (failure._tag !== "RateLimited") return undefined
+  const delay = ownerAuthorityDelay(failure)
+  if (delay === undefined) return undefined
+  const now = try Clock.currentTimeMillis
+  const retry = failure.secondary || failure.resetAt === undefined
+    ? now + delay : Math.max(failure.resetAt + 1_000, now + failure.retryAfter)
+  return Number.isSafeInteger(retry) && retry <= maxDateMillis ? try isoAt(retry) : undefined
+}
 
 effect function authorityRead<A, R>(call: A!GitHubFailure!R, step: OwnerAuthorityStep, record: RecordAuthorityStep, mintPath?: string) {
   record(step)
@@ -819,12 +852,25 @@ effect function authorityRead<A, R>(call: A!GitHubFailure!R, step: OwnerAuthorit
     return Effect.die(defect)
   })
   return requested catch effect (failure) => {
-    record(failure.path === mintPath ? "App token mint" : step, githubFailureStatus(failure))
+    record(failure.path === mintPath ? "App token mint" : step, githubFailureStatus(failure), ownerAuthorityFailure[failure._tag], try ownerAuthorityRetryAt(failure))
     throw failure
   }
 }
 
-export effect function verifyOwnerAuthority(packet: Pick<HistoricalPacket, "reviewerGithubId">, manifest: unknown, record: RecordAuthorityStep = () => {}) {
+effect function installedAuthorityRead<A, R, E, S>(call: A!GitHubFailure!R, step: OwnerAuthorityStep, record: RecordAuthorityStep,
+  mintPath: string, retry: OwnerAuthorityRetry<E, S> | undefined) {
+  const read = authorityRead(call, step, record, mintPath)
+  return read catch effect (failure) => {
+    const delay = ownerAuthorityDelay(failure)
+    if (retry === undefined || failure.path === mintPath || delay === undefined || !ownerAuthorityRetryWaitAllowed(delay)) throw failure
+    try retry.wait(delay)
+    try retry.verifyMain()
+    return try read
+  }
+}
+
+export effect function verifyOwnerAuthority<E = never, R = never>(packet: Pick<HistoricalPacket, "reviewerGithubId">, manifest: unknown,
+  record: RecordAuthorityStep = () => {}, retry?: OwnerAuthorityRetry<E, R>) {
   const github = try GitHub
   record("reviewer lookup")
   try require(githubIdPattern.test(packet.reviewerGithubId), "Invalid owner identity")
@@ -842,12 +888,12 @@ export effect function verifyOwnerAuthority(packet: Pick<HistoricalPacket, "revi
   const mintPath = `/app/installations/${installation}/access_tokens`
   provide app.asInstallation(installation, { repositories: [name], permissions: { metadata: "read" } }) {
     const installed = try GitHub
-    const facts = try authorityRead(installed.json(`/repos/${owner}/${name}`, RepositoryFacts), "repository identity", record, mintPath)
+    const facts = try installedAuthorityRead(installed.json(`/repos/${owner}/${name}`, RepositoryFacts), "repository identity", record, mintPath, retry)
     try require(String(facts.id) === policy.authority.repositoryId && facts.node_id === policy.authority.repositoryNodeId && String(facts.owner.id) === steward.actorId &&
       facts.owner.node_id === steward.nodeId && facts.owner.type === steward.type && facts.owner.login.toLowerCase() === steward.login.toLowerCase() &&
       facts.full_name.toLowerCase() === path.toLowerCase() && !facts.private, ownerUnavailable)
-    const access = try authorityRead(installed.json(`/repos/${owner}/${name}/collaborators/${encodeURIComponent(user.login)}/permission`, PermissionAnswer),
-      "reviewer permission identity", record, mintPath)
+    const access = try installedAuthorityRead(installed.json(`/repos/${owner}/${name}/collaborators/${encodeURIComponent(user.login)}/permission`, PermissionAnswer),
+      "reviewer permission identity", record, mintPath, retry)
     try require(String(access.user.id) === packet.reviewerGithubId && (access.permission === "admin" || access.permission === "write") &&
       (steward.actorId === packet.reviewerGithubId || access.permission === "admin"), ownerUnavailable)
   }
