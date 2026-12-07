@@ -9,7 +9,7 @@ import { MAX_FEE_PER_GAS, MIN_PRIORITY_FEE } from "../../../src/kernels/attester
 import { type Period, parsePeriod } from "../../../src/kernels/calendar.ts";
 import { type VaultCreation, decodeVault, vaultCreationPlan, vaultKey, vaultsCall } from "../../../src/chain/evm/factories.ts";
 import type { MonthlyEntry } from "../../../src/chain/evm/monthlyRoot.ts";
-import { createPrizeCalldata, freezeCalldata, prizeVaultsCall } from "../../../src/chain/evm/prizeFactory.ts";
+import { createPrizeCalldata, freezeCalldata, prizeVaultsCall, unfreezeCalldata } from "../../../src/chain/evm/prizeFactory.ts";
 
 const contracts = new URL("../../../../../packages/contracts/evm", import.meta.url).pathname;
 const sources = ["src/ProjectEscrow.sol", "vendor/openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol", "integration/TestDollar.sol"];
@@ -195,6 +195,7 @@ export interface PrizeStack extends AsyncDisposable {
   createPrize(owner: Account, terms: PrizeTerms): Promise<EvmAddress>;
   call(to: EvmAddress, data: Hex): Promise<Hex>;
   freeze(): Promise<Receipt>;
+  unfreeze(): Promise<Receipt>;
   codeOf(address: EvmAddress): Promise<string>;
   head(): Promise<bigint>;
   close(): Promise<void>;
@@ -240,6 +241,7 @@ export async function prizeStack(chain: Anvil, bindingDelay = 0n): Promise<Prize
       codeOf,
       head: async () => BigInt(hexText(await chain.rpc("eth_blockNumber"), "eth_blockNumber")),
       freeze: () => send(roles.registrar.address, factory, freezeCalldata()),
+      unfreeze: () => send(roles.registrar.address, factory, unfreezeCalldata()),
       createPrize: async (owner, terms) => {
         await send(owner.address, factory, createPrizeCalldata({ ...terms, token: dollar }));
         const vault = decodeVault(await call(factory, prizeVaultsCall(lower(owner.address), terms.prizeId)));

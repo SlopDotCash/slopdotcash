@@ -36,6 +36,7 @@ export interface ReviewedPrizeFactory {
   readonly factoryCodeSha256: string;
   readonly deployerCodeSha256: string;
   readonly vaultCodeSha256: string;
+  readonly vaultImmutableRegions: ReadonlyArray<{ readonly start: number; readonly length: number }>;
   readonly registrar: EvmAddress;
   readonly identityAuthority: EvmAddress;
   readonly splitSigner: EvmAddress;

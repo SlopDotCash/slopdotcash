@@ -53,8 +53,9 @@ export interface EvmDeployment extends DeploymentCommon {
   readonly evmUpgrade: EvmUpgrade | undefined
   readonly maxNativeCostWei: string | undefined
   readonly bindingConsentNonceLimit: 1 | undefined
-  readonly kind?: "escrow" | "prize"
+  readonly kind?: "prize"
   readonly prizeId?: string
+  readonly splitSigner?: string
 }
 
 export interface SolanaDeployment extends DeploymentCommon {
@@ -79,6 +80,7 @@ const DEPLOYMENT_KEYS = ["network", "vault", "programId", "upgradeAuthority", "p
 const DIGEST = /^[0-9a-f]{64}$/u
 const COMMIT = /^[0-9a-f]{40}$/u
 const EVM_TRANSACTION = /^0x[0-9a-f]{64}$/u
+const PRIZE_ID = /^0x[0-9a-f]{64}$/u
 const EVM_ACCOUNT = /^0x[0-9a-f]{40}$/u
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]+$/u
 const DELAY = /^(0|[1-9][0-9]{0,9})$/u
@@ -154,6 +156,7 @@ function deploymentKeys(entry: Fields, chain: Chain): ReadonlyArray<string> {
     ...(entry.evmUpgrade === undefined ? [] : ["evmUpgrade"]),
     ...(entry.maxNativeCostWei === undefined ? [] : ["maxNativeCostWei"]),
     ...(entry.bindingConsentNonceLimit === undefined ? [] : ["bindingConsentNonceLimit"]),
+    ...(entry.kind === undefined ? [] : ["kind", "prizeId", ...(entry.splitSigner === undefined ? [] : ["splitSigner"])]),
     ...DEPLOYMENT_KEYS,
     ...(chainFamily(chain) === "solana" ? ["rotationAuthority"] : []),
   ]
@@ -167,6 +170,10 @@ effect function reviewedDeployment(projectId: string, scope: PolicyScope, onTop:
     throw new PolicyInvalid({ message: "Invalid EVM native cost limit" })
   if (entry.bindingConsentNonceLimit !== undefined && (!evm || entry.bindingConsentNonceLimit !== 1))
     throw new PolicyInvalid({ message: "Invalid binding consent nonce limit" })
+  const prizeId = textOf(entry.prizeId)
+  const splitSigner = textOf(entry.splitSigner)
+  if (entry.kind !== undefined && (!evm || entry.kind !== "prize" || prizeId === undefined || !PRIZE_ID.test(prizeId) || entry.evmUpgrade !== undefined || (splitSigner !== undefined && !EVM_ACCOUNT.test(splitSigner))))
+    throw new PolicyInvalid({ message: "Invalid prize deployment" })
   const roles = [textOf(entry.identityAuthority) ?? "", textOf(entry.feeRecipient) ?? ""]
   const evmUpgrade = entry.evmUpgrade === undefined ? undefined : try upgradeOf(entry.evmUpgrade, chain, roles)
   const network = textOf(entry.network)
@@ -221,6 +228,7 @@ effect function reviewedDeployment(projectId: string, scope: PolicyScope, onTop:
       ...common, family: "evm", chain, chainId, scanPageBlocks: facts.scanPageBlocks, gasCeiling: facts.gasCeiling,
       factory: factory ?? "", factoryCodeSha256: factoryCodeSha256 ?? "", registrar: registrar ?? "", evmUpgrade,
       maxNativeCostWei: textOf(entry.maxNativeCostWei), bindingConsentNonceLimit: entry.bindingConsentNonceLimit === 1 ? 1 : undefined,
+      ...(entry.kind === "prize" && prizeId !== undefined ? { kind: "prize" as const, prizeId, ...(splitSigner === undefined ? {} : { splitSigner }) } : {}),
     } satisfies EvmDeployment
   if (facts.family === "solana")
     return {
