@@ -36128,18 +36128,18 @@
     },
     {
       "path": "spec/settlement/treasuryPools.md",
-      "sha256": "4a7e7f03297da159f5a6fbcb8896a874519d7d9f6ad40ed9c1d44756f985f375",
+      "sha256": "f230df15058704b0bd85d5fddba31da9c4ef6de7a2fea5edef2ad49ca7979b28",
       "module": "settlement__treasuryPools",
       "stories": [
         {
           "heading": "Story: Fund sponsored pools from the treasury under seven rules",
-          "line": 43
+          "line": 46
         }
       ],
       "rules": [
         {
           "heading": "Story: Fund sponsored pools from the treasury under seven rules / The treasury puts at most 10,000 USD into one month of the programme, for at most six months and 60,000 USD in all",
-          "line": 49,
+          "line": 52,
           "definitions": [
             "monthlyBudgetMicro",
             "programmeMonths",
@@ -36153,7 +36153,7 @@
         },
         {
           "heading": "Story: Fund sponsored pools from the treasury under seven rules / Every sponsored pool names one match basis: an outside match, the project's consent to task licensing, or a standing share for the treasury",
-          "line": 72,
+          "line": 75,
           "definitions": [
             "MatchBasis",
             "SponsoredPool",
@@ -36162,7 +36162,7 @@
         },
         {
           "heading": "Story: Fund sponsored pools from the treasury under seven rules / The treasury funds a pool only in a month of its rotation, and stops once two months in a row pass without outside money",
-          "line": 87,
+          "line": 90,
           "definitions": [
             "followOnMonths",
             "followOnMinimumMicro",
@@ -36182,7 +36182,7 @@
         },
         {
           "heading": "Story: Fund sponsored pools from the treasury under seven rules / The team's own projects are labelled and take at most a quarter of the whole budget",
-          "line": 127,
+          "line": 130,
           "definitions": [
             "teamBudgetMicro",
             "teamShareKept"
@@ -36190,7 +36190,7 @@
         },
         {
           "heading": "Story: Fund sponsored pools from the treasury under seven rules / One report a month shows every pool, what the treasury paid, what outsiders paid and what was awarded and claimed",
-          "line": 138,
+          "line": 141,
           "definitions": [
             "Award",
             "Registry",
@@ -36212,7 +36212,7 @@
         },
         {
           "heading": "Story: Fund sponsored pools from the treasury under seven rules / After its sixth month the programme passes only with 2 USD from outsiders for each treasury dollar and 85% of its awards claimed",
-          "line": 226,
+          "line": 229,
           "definitions": [
             "outsidePerTreasuryDollar",
             "claimedPercent",
@@ -36227,15 +36227,15 @@
       "references": [
         {
           "target": "../fees/buybackPool.md",
-          "line": 15
+          "line": 18
         },
         {
           "target": "./contributorAllocation.md",
-          "line": 23
+          "line": 26
         },
         {
           "target": "./vaultDeposits.md",
-          "line": 29
+          "line": 32
         }
       ]
     },
