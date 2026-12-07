@@ -41,6 +41,18 @@ function plain(text: string, min: number, max: number, lines: boolean): boolean 
   return length >= min && length <= max && !hasControl(text) && (lines || !/[\r\n]/.test(text));
 }
 
+export const PICKS_MAX = 50;
+
+/** @throws {never} */
+export function pickReasonOk(reason: string): boolean {
+  return plain(reason, 20, 500, false);
+}
+
+/** @throws {never} */
+export function isGitHubLogin(name: string): boolean {
+  return login.test(name);
+}
+
 /** @throws {never} */
 export function prizeDraftProblem(draft: PrizeDraft, now: number): string | null {
   if (!plain(draft.title, 4, 80, false)) return "title";

@@ -1,0 +1,241 @@
+// spec/settlement/prizePots.md, "Story: Sponsor picks name their source"
+import { assert, layer } from "@effect/vitest"
+import { Request as WebRequest } from "miniflare"
+import type { D1Database, ExecutionContext } from "@repo/platform/bindings"
+import type { ReviewedPrizeFactory } from "@repo/platform/chain/reviewed"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1, sql } from "@repo/platform/d1"
+import { GitHub, NotFound } from "@repo/platform/github"
+import { Caller, Refused, Unauthenticated, outbound } from "@repo/platform/http"
+import { fileJournal } from "@repo/platform/journal"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { anvil } from "@repo/platform/testing/chains"
+import { settableClock } from "@repo/platform/testing/clock"
+import { frozenCopy } from "@repo/platform/testing/frozen"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { worker } from "@repo/platform/worker"
+import type { EvmAddress, Hex } from "../src/chain/evm/abi.ts"
+import { PaymentNetworks } from "../src/owner/networks.vibe"
+import { PrizeChain, PrizeChainLive } from "../src/prizes/chainView.vibe"
+import type { PrizePicksBody } from "../src/prizes/client.vibe"
+import { PrizeFactories, submitPrizePicksFor } from "../src/prizes/pots.vibe"
+import { prizeRoutes } from "../src/prizes/publication.vibe"
+import { pickSourceDigest, prizeIdOf } from "../src/prizes/record.ts"
+import { signReadyLists } from "../src/signer/prizeSigner.vibe"
+import { FEE_RECIPIENT, type PrizeStack, prizeStack } from "./support/evm/deploy.ts"
+import { publishedAwards } from "./support/evm/prizeOracle.ts"
+
+const network = "base-mainnet"
+const DAY = 86_400n
+const funded = 5_000_000n
+const SPONSOR = { githubId: "501", login: "sponsor" }
+const STRANGER = { githubId: "502", login: "stranger" }
+const reason = "Picked for the clearest write-up of the protocol change"
+const users = new Map([["winner", 701], ["second", 702], ["helper", 601], ["sponsor", 501], ["lalalune", 18633264]])
+const context: ExecutionContext = { waitUntil: () => undefined }
+let potCounter = 0
+
+service Bench {
+  readonly prizes: PrizeStack
+  readonly review: ReviewedPrizeFactory
+  readonly db: D1Database
+  readonly journalPath: string
+  readonly pins: Array<Readonly<Record<string, unknown>>>
+  readonly clock: ReturnType<typeof settableClock>
+  readonly layer: Layer.Layer<D1 | Experimental.Crypto.Crypto | GitHub | PrizeFactories | PrizeChain>
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try sync(() => assert.deepStrictEqual(actual, expected))
+}
+
+const Started = Layer.effect(Bench, effect {
+  const chain = try acquireRelease(promise(() => anvil({ chainId: 8453 })), (started) => promise(() => started.close()))
+  const prizes = try acquireRelease(promise(() => prizeStack(chain)), (built) => promise(() => built.close()))
+  const start = try promise(() => prizes.now())
+  const probe = try promise(() => prizes.createPrize(prizes.roles.donor, { prizeId: `0x${"9".repeat(64)}` as Hex as never, windowStart: start, windowEnd: start + 600n, payoutDeadline: start + 600n + 30n * DAY, rule: 1, statedAmount: 1n }))
+  const review = try promise(() => prizes.review(probe, network))
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "settlement-prize-picks" } })), (started) => promise(() => started.dispose()))
+  const applied = try promise(() => migrate(mf, "SLOP_DB", migrationsDir))
+  const broken = applied.find((file) => file.error !== undefined)
+  if (broken !== undefined) return try die(new Error(`migration ${broken.file} failed: ${broken.error}`))
+  const db = try promise(() => database(mf, "SLOP_DB"))
+  const scratch = try acquireRelease(Effect.try(() => frozenCopy([])), (copy) => orDie(Effect.try(() => copy.dispose())))
+  const github = Layer.succeed(GitHub, {
+    json: (path: string) => effect {
+      const login = try orDie(Effect.try(() => path.replace("/users/", "").toLowerCase()))
+      const id = users.get(login)
+      if (id === undefined) throw new NotFound({ path })
+      return { id, login }
+    },
+  } as unknown as GitHub.Shape)
+  const networks = Layer.succeed(PaymentNetworks, { served: [], urls: () => Effect.succeed(Redacted.make([chain.url] as ReadonlyArray<string>)) })
+  const services = Layer.mergeAll(
+    github,
+    Layer.succeed(PrizeFactories, { factories: [review] }),
+    Layer.provide(PrizeChainLive, Layer.mergeAll(networks, FetchHttpClient.layer)),
+  )
+  return { prizes, review, db, journalPath: `${scratch.root}/prize-signer.sqlite`, pins: [], clock: settableClock(Number(start) * 1000), layer: Layer.mergeAll(services, d1(db), webCrypto) }
+})
+
+effect function picksPot(rule: 0 | 1, opens: boolean) {
+  const { prizes, review, pins, clock } = try Bench
+  potCounter += 1
+  const id = `p_picks_${potCounter}`
+  const prizeId = prizeIdOf(id)
+  const now = try promise(() => prizes.now())
+  const windowEnd = now + 120n
+  const payoutDeadline = windowEnd + 30n * DAY
+  const vault = try promise(() => prizes.createPrize(prizes.roles.owner, { prizeId: prizeId as never, windowStart: now, windowEnd, payoutDeadline, rule, statedAmount: funded }))
+  try promise(() => prizes.fund(vault, funded, prizes.roles.donor.address))
+  const deployment = {
+    network, chain: "base", chainId: "8453", projectId: id, vault, asset: prizes.dollar, owner: prizes.roles.owner.address.toLowerCase(),
+    identityAuthority: review.identityAuthority, feeRecipient: FEE_RECIPIENT, deploymentTransaction: `0x${"1".repeat(64)}`, sourceCommit: review.sourceCommit,
+    codeSha256: review.vaultCodeSha256, factory: prizes.factory, factoryCodeSha256: review.factoryCodeSha256, registrar: review.registrar,
+    gasCeiling: "500000", bindingDelaySeconds: "0", kind: "prize", prizeId, splitSigner: review.splitSigner,
+  }
+  pins.push(deployment)
+  try (try D1).run(sql`INSERT INTO prize_pots (id, request_key, sponsor_github_id, sponsor_login, excluded_logins, excluded_actor_ids, title, description, repositories, network, token, rule, stated_amount, window_start, window_end, payout_deadline, prize_id, vault, owner, deployment, status, created_at, registered_at)
+    VALUES (${id}, ${`picks-request-${potCounter}`}, 501, 'sponsor', '["helper"]', '["501","601"]', 'Sponsor picks cup', 'A prize the sponsor awards by picks after the window.', '[]', ${network}, ${prizes.dollar}, ${rule === 1 ? "picks" : "split"}, ${String(funded)}, ${Number(now)}, ${Number(windowEnd)}, ${Number(payoutDeadline)}, ${prizeId}, ${vault}, ${prizes.roles.owner.address.toLowerCase()}, ${JSON.stringify(deployment)}, 'registered', '2026-12-07T00:00:00.000Z', '2026-12-07T00:00:00.000Z')`)
+  if (!opens) try promise(() => prizes.warpTo(windowEnd + 1n))
+  clock.set(Number(try promise(() => prizes.now())) * 1000)
+  return { id, vault: vault as EvmAddress, windowEnd: Number(windowEnd), payoutDeadline: Number(payoutDeadline) }
+}
+
+function body(change: Partial<PrizePicksBody>): PrizePicksBody {
+  return { batch: 1, picks: [{ login: "winner", amount: "1500000", reason }, { login: "second", amount: "500000", reason }], ...change }
+}
+
+effect function codeOf(actor: { readonly githubId: string; readonly login: string }, id: string, input: PrizePicksBody) {
+  const answer = submitPrizePicksFor(actor, id, input) catch (error) => error instanceof Refused ? `${error.status} ${error.code}` : String(error)
+  return typeof answer === "string" ? answer : `${answer.created ? 201 : 200} ${answer.status}`
+}
+
+effect function signerRun() {
+  const { prizes, db, journalPath, review, pins } = try Bench
+  prizes.chain.setFinalized(try promise(() => prizes.head()))
+  const env = {
+    PAYMENT_NETWORK: network,
+    PAYMENT_DEPLOYMENTS: try Effect.try(() => JSON.stringify(pins)),
+    PAYMENT_RPC_URLS: try Effect.try(() => JSON.stringify({ [network]: prizes.chain.url })),
+    SPLIT_SIGNER_PRIVATE_KEY: prizes.splitSigner.privateKey,
+  }
+  provide Layer.mergeAll(d1(db), fileJournal(journalPath), outbound) {
+    return try signReadyLists(env, [review])
+  }
+}
+
+const site = worker({ services: (env: { readonly DB: D1Database }) => Layer.mergeAll(d1(env.DB), Layer.succeed(Caller, { current: () => effect { throw new Unauthenticated() } })), routes: prizeRoutes })
+
+effect function published(vault: EvmAddress) {
+  const { db } = try Bench
+  const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test/api/v1/prizes/${vault}/attestation/${network}`, { method: "GET" })))
+  const response = try promise(() => site.fetch(request as unknown as globalThis.Request, { DB: db }, context))
+  const text = try promise(() => response.text())
+  return try orDie(Effect.try(() => JSON.parse(text) as unknown))
+}
+
+layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
+  it.effect('every refusal answers its own code (spec/settlement/prizePots.md, "A picks batch is refused with one fixed code")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      const split = try picksPot(0, false)
+      const notPicks = try codeOf(SPONSOR, split.id, body({}))
+      const open = try picksPot(1, true)
+      const windowOpen = try codeOf(SPONSOR, open.id, body({}))
+      const pot = try picksPot(1, false)
+      const stranger = try codeOf(STRANGER, pot.id, body({}))
+      const wrongBatch = try codeOf(SPONSOR, pot.id, body({ batch: 2 }))
+      const notUint = try codeOf(SPONSOR, pot.id, body({ batch: 1.5 }))
+      const tooMany = try codeOf(SPONSOR, pot.id, body({ picks: Array.from({ length: 51 }, () => ({ login: "winner", amount: "1", reason })) }))
+      const none = try codeOf(SPONSOR, pot.id, body({ picks: [] }))
+      const shortReason = try codeOf(SPONSOR, pot.id, body({ picks: [{ login: "winner", amount: "1", reason: "too short" }] }))
+      const unknown = try codeOf(SPONSOR, pot.id, body({ picks: [{ login: "nobody-here", amount: "1", reason }] }))
+      const sponsor = try codeOf(SPONSOR, pot.id, body({ picks: [{ login: "Sponsor", amount: "1", reason }] }))
+      const listed = try codeOf(SPONSOR, pot.id, body({ picks: [{ login: "helper", amount: "1", reason }] }))
+      const team = try codeOf(SPONSOR, pot.id, body({ picks: [{ login: "lalalune", amount: "1", reason }] }))
+      const duplicate = try codeOf(SPONSOR, pot.id, body({ picks: [{ login: "winner", amount: "1", reason }, { login: "WINNER", amount: "2", reason }] }))
+      const zero = try codeOf(SPONSOR, pot.id, body({ picks: [{ login: "winner", amount: "0", reason }] }))
+      const over = try codeOf(SPONSOR, pot.id, body({ picks: [{ login: "winner", amount: String(funded), reason }, { login: "second", amount: "1", reason }] }))
+      bench.clock.set(pot.payoutDeadline * 1000)
+      const pastDeadline = try codeOf(SPONSOR, pot.id, body({}))
+      const rows = try (try D1).all(sql`SELECT count(*) AS n FROM prize_award_lists`)
+      try same({ notPicks, windowOpen, stranger, wrongBatch, notUint, tooMany, none, shortReason, unknown, sponsor, listed, team, duplicate, zero, over, pastDeadline, rows }, {
+        notPicks: "422 not_picks",
+        windowOpen: "422 window_open",
+        stranger: "403 not_sponsor",
+        wrongBatch: "422 wrong_batch",
+        notUint: "422 wrong_batch",
+        tooMany: "422 too_many",
+        none: "422 too_many",
+        shortReason: "422 reason_missing",
+        unknown: "422 unknown_account",
+        sponsor: "422 excluded_actor",
+        listed: "422 excluded_actor",
+        team: "422 excluded_actor",
+        duplicate: "422 duplicate",
+        zero: "422 over_balance",
+        over: "422 over_balance",
+        pastDeadline: "422 past_deadline",
+        rows: [{ n: 0 }],
+      })
+    }
+  })
+
+  it.effect('a valid batch writes one ready row that the split signer signs and commitPicks accepts (spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/settlement/prizePots.md, "A pick\'s source digest binds the vault, the batch and the winner")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      const pot = try picksPot(1, false)
+      const answer = try submitPrizePicksFor(SPONSOR, pot.id, body({}))
+      const [row] = try (try D1).all(sql`SELECT id, kind, sequence, entries, excluded_actor_ids, total, count, status FROM prize_award_lists WHERE vault = ${pot.vault}`)
+      const entries = try orDie(Effect.try(() => JSON.parse(String(row?.entries)) as unknown))
+      const run = try signerRun()
+      const attested = (try published(pot.vault)) as { readonly kind: string; readonly sequence: number; readonly attestation: Hex }
+      const [chunk] = publishedAwards(attested)
+      if (chunk === undefined) return try die(new Error("no picks chunk"))
+      const committed = try promise(() => bench.prizes.commitAttestedPicks(pot.vault, chunk, 1, attested.attestation))
+      const again = try submitPrizePicksFor(SPONSOR, pot.id, body({ picks: [{ login: "winner", amount: "1", reason }] }))
+      try same({
+        answer: { listId: answer.listId === row?.id, status: answer.status, created: answer.created },
+        row: { ...row, id: undefined, entries },
+        run: { signed: run.signed, failures: run.failures },
+        attested: { kind: attested.kind, sequence: attested.sequence },
+        committed: committed.status,
+        again: { listId: again.listId === answer.listId, status: again.status, created: again.created },
+      }, {
+        answer: { listId: true, status: "ready", created: true },
+        row: {
+          id: undefined, kind: "picks", sequence: 1, total: "2000000", count: 2, status: "ready", excluded_actor_ids: JSON.stringify(["501", "601"]),
+          entries: [
+            { actorId: "701", gross: "1500000", sourceDigest: pickSourceDigest(pot.vault, 1, 701n), reason },
+            { actorId: "702", gross: "500000", sourceDigest: pickSourceDigest(pot.vault, 1, 702n), reason },
+          ],
+        },
+        run: { signed: 1, failures: [] },
+        attested: { kind: "picks", sequence: 1 },
+        committed: "success",
+        again: { listId: true, status: "signed", created: false },
+      })
+    }
+  })
+
+  it.effect('a second submit for the same batch answers the existing row, and a refused row is written again (spec/settlement/prizeSigner.md, "A refused list its writer corrects is decided again")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      const pot = try picksPot(1, false)
+      const first = try submitPrizePicksFor(SPONSOR, pot.id, body({}))
+      const repeat = try submitPrizePicksFor(SPONSOR, pot.id, body({ picks: [{ login: "winner", amount: "1", reason }] }))
+      try (try D1).run(sql`UPDATE prize_award_lists SET status = 'refused', refusal = 'over_balance' WHERE id = ${first.listId}`)
+      const rewritten = try submitPrizePicksFor(SPONSOR, pot.id, body({ picks: [{ login: "winner", amount: "1", reason }] }))
+      const after = try (try D1).all(sql`SELECT status, refusal, total, count FROM prize_award_lists WHERE vault = ${pot.vault}`)
+      try (try D1).run(sql`UPDATE prize_award_lists SET status = 'refused', refusal = 'already_signed' WHERE id = ${first.listId}`)
+      const final = try submitPrizePicksFor(SPONSOR, pot.id, body({}))
+      try same({ repeat: [repeat.listId === first.listId, repeat.status, repeat.created], rewritten: [rewritten.listId === first.listId, rewritten.status, rewritten.created], after, final: final.status }, {
+        repeat: [true, "ready", false],
+        rewritten: [true, "ready", true],
+        after: [{ status: "ready", refusal: null, total: "1", count: 1 }],
+        final: "refused",
+      })
+    }
+  })
+})
