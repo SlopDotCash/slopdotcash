@@ -285,7 +285,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     try Effect.try(() => assert.deepStrictEqual({ afterFirst, afterCommit: afterCommit?.status, stale: staleState?.refusal }, { afterFirst: ["signed", "ready"], afterCommit: "signed", stale: "wrong_batch" }))
   })
 
-  it.effect(`A split round ahead of the chain or behind a proposal under review waits; a round behind is refused wrong_round, an unobjected proposal past review split_pending and a committed split split_committed (${timingRule})`, () => effect {
+  it.effect(`A split round ahead of the chain or behind a proposal under review waits, as does one behind an uncommitted proposal past its review; a round behind is refused wrong_round and a committed split split_committed (${timingRule})`, () => effect {
     const { prizes } = try Bench
     const ahead = try pot(0, false)
     const aheadId = try listed(ahead.vault, "split", 2, [entry(1001n, 1_000n, 0x101n, false)])
@@ -304,7 +304,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     const committedId = try listed(done.vault, "split", 2, [entry(1105n, 1_000n, 0x115n, false)])
     try signerRun()
     const after = [try stateOf(aheadId), try stateOf(reviewId), try stateOf(committedId)].map((state) => state?.refusal ?? state?.status)
-    try Effect.try(() => assert.deepStrictEqual({ during, after }, { during: ["ready", "ready", "wrong_round"], after: ["ready", "split_pending", "split_committed"] }))
+    try Effect.try(() => assert.deepStrictEqual({ during, after }, { during: ["ready", "ready", "wrong_round"], after: ["ready", "ready", "split_committed"] }))
   })
 
   it.effect(`A vault that fails verification does not hold up another vault's lists (${story})`, () => effect {

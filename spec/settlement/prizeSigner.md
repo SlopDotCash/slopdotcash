@@ -49,10 +49,10 @@ pure def mayDecide(frozen: bool): bool = not(frozen)
 A list whose kind is not the vault's rule is refused `wrong_kind`. Before the
 finalized block reaches the window end the list waits. A split list for a
 round already reached is refused `wrong_round`; one for a later round than
-the next waits. While the current proposal is in its 72-hour review and
-neither objected nor voided the next round waits; past its review unobjected
-it is refused `split_pending`, and a partly or fully committed split refuses
-it with `split_committed`. Its own review of 72 hours plus a margin of 24
+the next waits. While the current proposal is neither objected nor voided and
+not committed, in its review or past it, the next round waits, since the
+registrar may still void it while the factory is frozen; a partly or fully
+committed split refuses it with `split_committed`. Its own review of 72 hours plus a margin of 24
 hours must end before the backstop at window end plus 90 days
 (`too_close_to_backstop`). A picks list for a batch already committed is
 refused `wrong_batch`; one for a later batch than the next waits. It must
@@ -61,17 +61,16 @@ characters on every entry (`reason_missing`) and at most 50 entries
 (`too_many`).
 
 ```quint
-type Timing = TimingOk | Wait | WrongRound | SplitPending | SplitCommitted | TooCloseToBackstop | WrongBatch | PastDeadline
+type Timing = TimingOk | Wait | WrongRound | SplitCommitted | TooCloseToBackstop | WrongBatch | PastDeadline
 pure val splitReview: int = 259200
 pure val splitMargin: int = 86400
 pure val backstop: int = 7776000
-pure def splitTiming(finalizedTime: int, now: int, windowEnd: int, sequence: int, round: int, proposedAt: int, open: bool, committed: bool): Timing =
+pure def splitTiming(finalizedTime: int, now: int, windowEnd: int, sequence: int, round: int, open: bool, committed: bool): Timing =
   if (finalizedTime < windowEnd) Wait
   else if (sequence <= round) WrongRound
   else if (sequence > round + 1) Wait
   else if (round != 0 and committed) SplitCommitted
-  else if (round != 0 and open and now < proposedAt + splitReview) Wait
-  else if (round != 0 and open) SplitPending
+  else if (round != 0 and open) Wait
   else if (now + splitReview + splitMargin >= windowEnd + backstop) TooCloseToBackstop
   else TimingOk
 pure def picksTiming(finalizedTime: int, now: int, windowEnd: int, payoutDeadline: int, sequence: int, batches: int): Timing =

@@ -32709,7 +32709,7 @@
     },
     {
       "path": "spec/settlement/prizeSigner.md",
-      "sha256": "8f244d5a4d752b0c29bedfa034996eaabe0e1abf7fd30e9c3d0d5f51a43513f3",
+      "sha256": "cf56720fffa94870bef1075209af37439a17a4586a6c7f1d34f1dc6b4b8d61d3",
       "module": "settlement__prizeSigner",
       "stories": [
         {
@@ -32747,7 +32747,7 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance",
-          "line": 85,
+          "line": 84,
           "definitions": [
             "EntryCheck",
             "entryCheck"
@@ -32755,7 +32755,7 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A round or batch is signed at most once",
-          "line": 104,
+          "line": 103,
           "definitions": [
             "Journaled",
             "signAgain"
@@ -32763,7 +32763,7 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / Anyone reads the latest signed list of a prize vault",
-          "line": 116,
+          "line": 115,
           "definitions": [
             "answered"
           ]
