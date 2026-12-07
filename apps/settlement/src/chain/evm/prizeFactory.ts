@@ -1,7 +1,7 @@
 // spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"
 import { type ReviewedPrizeFactory, REVIEWED_PRIZE_FACTORIES, reviewedPrizeFactory } from "@repo/platform/chain/reviewed";
-import { encodeFunctionData, parseAbi } from "viem";
-import type { Bytes32, EvmAddress, Hex } from "./abi.ts";
+import { encodeFunctionData, parseAbi, toEventSelector } from "viem";
+import { type Bytes32, type EvmAddress, type Hex, wordAddress } from "./abi.ts";
 
 export { REVIEWED_PRIZE_FACTORIES, reviewedPrizeFactory, type ReviewedPrizeFactory };
 
@@ -17,6 +17,7 @@ export const prizeFactoryAbi = parseAbi([
   "function createPrize(bytes32 prizeId, address token, uint64 windowStart, uint64 windowEnd, uint64 payoutDeadline, uint8 rule, uint128 statedAmount) returns (address)",
   "function freeze()",
   "function unfreeze()",
+  "event PrizeCreated(bytes32 indexed prizeId, address indexed vault, address indexed owner, address token, uint64 windowEnd, uint8 rule)",
 ]);
 
 export const prizeVaultAbi = parseAbi([
@@ -78,4 +79,21 @@ export function maskedCode(code: string, regions: ReadonlyArray<{ readonly start
     masked = `${masked.slice(0, 2 + start * 2)}${"0".repeat(length * 2)}${masked.slice(2 + (start + length) * 2)}`;
   }
   return masked;
+}
+
+export const PRIZE_CREATED_TOPIC: Hex = toEventSelector("PrizeCreated(bytes32,address,address,address,uint64,uint8)");
+
+export interface PrizeLog {
+  readonly address: string;
+  readonly topics: ReadonlyArray<string>;
+}
+
+/** @throws {never} */
+export function prizeCreatedIn(logs: ReadonlyArray<PrizeLog>, factory: EvmAddress, prizeId: Bytes32): { readonly vault: EvmAddress; readonly owner: EvmAddress } | undefined {
+  const created = logs.filter((log) => log.address.toLowerCase() === factory.toLowerCase() && log.topics[0]?.toLowerCase() === PRIZE_CREATED_TOPIC && log.topics[1]?.toLowerCase() === prizeId.toLowerCase());
+  const [log] = created;
+  if (created.length !== 1 || log === undefined) return undefined;
+  const vault = wordAddress((log.topics[2] ?? "").slice(2).toLowerCase());
+  const owner = wordAddress((log.topics[3] ?? "").slice(2).toLowerCase());
+  return vault === undefined || owner === undefined ? undefined : { vault, owner };
 }

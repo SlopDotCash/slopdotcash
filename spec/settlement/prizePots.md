@@ -44,7 +44,9 @@ pure def windowOk(now: int, start: int, end: int): bool =
 ### A pot's repositories are all listed projects when it is created
 
 Each repository must belong to an active listed Slop project at creation, and
-the record stores the project, full name and GitHub id of each. The sponsor's
+the record stores the project, full name and GitHub id of each. Two names that
+resolve to the same GitHub repository, an alias included, are refused as
+`repositories`. The sponsor's
 account, up to 10 further logins the sponsor lists, and the team accounts
 `drew-dot-com` and `lalalune` are excluded from every split and every pick.
 
@@ -82,6 +84,46 @@ pure def nextStatus(status: PotStatus): PotStatus =
 pure def prizesOpen(reviewedFactories: int): bool = reviewedFactories > 0
 ```
 
+### Registration reads the creation at a finalized block and clears a mismatch back to draft
+
+Only the sponsor registers a record. The request stores the creation
+transaction hash and moves a `draft` record to `sent`; a later request without
+a hash resumes from the stored one. Until the creation's block is finalized the
+answer is 202 with status `sent`. At a finalized block the receipt must carry
+exactly one `PrizeCreated` event of the reviewed factory for the record's
+`prizeId`, the factory must map that owner and `prizeId` to the vault, the
+vault must verify against the reviewed factory, and its window start, window
+end, payout deadline, rule, token and stated amount must equal the record's.
+Anything else answers 422 `vault_mismatch` and returns the record to `draft`
+without a stored hash. A registered record stores the vault, its owner and the
+pinned deployment, whose project id is the record id and whose split signer is
+the vault's live one.
+
+```quint
+type Registration = Pending | Matched | Mismatched
+pure def afterRegistration(status: PotStatus, read: Registration): PotStatus =
+  if (status == Registered) Registered
+  else match read {
+    | Pending => Sent
+    | Matched => Registered
+    | Mismatched => Draft
+  }
+```
+
+### Registered deployments reach the attesters, binding consent and the keeper
+
+`GET /api/v1/prizes?all=1` answers every registered record with its pinned
+deployment and reads no chain. The release registry snapshot carries each as
+`{ id, deployment }` for the prize attesters; wallet binding consent serves a
+registered prize vault as a prize deployment; and a keeper given the site
+origin serves every registered pot on its network, each still verified against
+the reviewed factory before use.
+
+```quint
+pure def servedPrize(status: PotStatus, hasDeployment: bool): bool =
+  status == Registered and hasDeployment
+```
+
 ## Story: List funded prize pots
 
 > As a contributor, I want the pots page to show only pots that hold their
@@ -115,5 +157,5 @@ at most 50 picks, and each pick carries a reason of 20 to 500 characters.
 ```quint
 pure def pickBatchOk(count: int, reasonLengths: List[int]): bool =
   count >= 1 and count <= 50 and reasonLengths.length() == count and
-  reasonLengths.foldl(true, (all, n) => all and n >= 20 and n <= 500)
+  reasonLengths.foldl(true, (ok, n) => ok and n >= 20 and n <= 500)
 ```
