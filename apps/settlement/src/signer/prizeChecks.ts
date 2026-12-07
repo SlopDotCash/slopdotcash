@@ -5,8 +5,7 @@ import { PRIZE_CHUNK_MAX, type PrizeAward } from "../chain/evm/prizeTypedData.ts
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { keccak256 } from "viem";
-
-export const TEAM_ACTOR_IDS: ReadonlyArray<bigint> = [18633264n, 202660855n];
+import { TEAM_GITHUB_IDS } from "@repo/platform/team";
 
 export const SPLIT_REVIEW_SECONDS = 72n * 3600n;
 export const SPLIT_MARGIN_SECONDS = 24n * 3600n;
@@ -16,10 +15,10 @@ export const REASON_MAX = 500;
 
 export type PrizeRefusal =
   | "signer_not_split_signer"
-  | "window_open"
   | "wrong_kind"
   | "wrong_round"
   | "split_pending"
+  | "split_committed"
   | "too_close_to_backstop"
   | "wrong_batch"
   | "past_deadline"
@@ -53,11 +52,12 @@ export interface PrizeVaultView {
   readonly freeBalance: bigint;
 }
 
-export type PrizePrecheck = { readonly kind: "refused"; readonly reason: PrizeRefusal } | { readonly kind: "entries"; readonly awards: ReadonlyArray<PrizeAward>; readonly excluded: ReadonlyArray<bigint> };
+export type PrizePrecheck = { readonly kind: "wait" } | { readonly kind: "refused"; readonly reason: PrizeRefusal } | { readonly kind: "entries"; readonly awards: ReadonlyArray<PrizeAward>; readonly excluded: ReadonlyArray<bigint> };
 
 export type PrizeDecision = { readonly kind: "refused"; readonly reason: PrizeRefusal } | { readonly kind: "sign"; readonly plan: PrizeListPlan };
 
 const refused = (reason: PrizeRefusal) => ({ kind: "refused", reason }) as const;
+const wait = { kind: "wait" } as const;
 
 /** @throws {never} */
 function excludedIds(text: string): ReadonlyArray<bigint> | undefined {
@@ -73,26 +73,33 @@ function excludedIds(text: string): ReadonlyArray<bigint> | undefined {
 }
 
 /** @throws {never} */
-function sequenceRefusal(row: PrizeListRow, view: PrizeVaultView): PrizeRefusal | undefined {
-  if (row.kind === "split") {
-    const split = view.split;
-    if (split === undefined) return "wrong_round";
-    if (row.sequence !== split.round + 1) return "wrong_round";
-    if (split.round !== 0 && (split.committed || split.committedChunks !== 0 || (!split.objected && !split.voided))) return "split_pending";
-    if (view.now + SPLIT_REVIEW_SECONDS + SPLIT_MARGIN_SECONDS >= view.windowEnd + BACKSTOP_SECONDS) return "too_close_to_backstop";
-    return undefined;
+function splitTiming(row: PrizeListRow, view: PrizeVaultView): PrizeRefusal | "wait" | undefined {
+  const split = view.split;
+  if (split === undefined || row.sequence <= split.round) return "wrong_round";
+  if (row.sequence > split.round + 1) return "wait";
+  if (split.round !== 0) {
+    if (split.committed || split.committedChunks !== 0) return "split_committed";
+    if (!split.objected && !split.voided) return view.now < split.proposedAt + SPLIT_REVIEW_SECONDS ? "wait" : "split_pending";
   }
-  if (view.picksBatches === undefined || row.sequence !== view.picksBatches + 1) return "wrong_batch";
+  if (view.now + SPLIT_REVIEW_SECONDS + SPLIT_MARGIN_SECONDS >= view.windowEnd + BACKSTOP_SECONDS) return "too_close_to_backstop";
+  return undefined;
+}
+
+/** @throws {never} */
+function picksTiming(row: PrizeListRow, view: PrizeVaultView): PrizeRefusal | "wait" | undefined {
+  if (view.picksBatches === undefined || row.sequence <= view.picksBatches) return "wrong_batch";
+  if (row.sequence > view.picksBatches + 1) return "wait";
   if (view.now >= view.payoutDeadline) return "past_deadline";
   return undefined;
 }
 
 /** @throws {never} */
 export function prizePrecheck(row: PrizeListRow, view: PrizeVaultView): PrizePrecheck {
-  if (view.finalizedTime < view.windowEnd) return refused("window_open");
   if (row.kind !== view.rule) return refused("wrong_kind");
-  const sequence = sequenceRefusal(row, view);
-  if (sequence !== undefined) return refused(sequence);
+  if (view.finalizedTime < view.windowEnd) return wait;
+  const timing = row.kind === "split" ? splitTiming(row, view) : picksTiming(row, view);
+  if (timing === "wait") return wait;
+  if (timing !== undefined) return refused(timing);
   const parsed = parsedAwards(row.entries);
   const excluded = excludedIds(row.excludedActorIds);
   if (parsed === undefined || excluded === undefined) return refused("bad_entries");
@@ -105,7 +112,7 @@ export function prizePrecheck(row: PrizeListRow, view: PrizeVaultView): PrizePre
 
 /** @throws {never} */
 export function prizeDecision(row: PrizeListRow, view: PrizeVaultView, awards: ReadonlyArray<PrizeAward>, excluded: ReadonlyArray<bigint>, consumed: ReadonlySet<Bytes32>): PrizeDecision {
-  const barred = new Set([...TEAM_ACTOR_IDS, ...excluded]);
+  const barred = new Set([...TEAM_GITHUB_IDS.map((id) => wholeAmount(id, U64_MAX)), ...excluded]);
   if (awards.some((award) => barred.has(award.actorId))) return refused("excluded_actor");
   if (awards.some((award) => consumed.has(award.sourceDigest.toLowerCase() as Bytes32))) return refused("source_used");
   const plan = prizeListPlan(view.chainId, view.vault, row.kind, row.sequence, awards);

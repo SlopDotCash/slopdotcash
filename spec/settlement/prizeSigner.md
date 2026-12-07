@@ -6,7 +6,10 @@ factory's live split signer. The split signer is its own Worker per network,
 with its own key (`SPLIT_SIGNER_PRIVATE_KEY`) and its own journal
 (`prize-split-signer-v1`). It sends no transaction and answers no HTTP
 request. Later work writes award lists into `prize_award_lists` with status
-`ready`; the signer is the only writer of `signed` and `refused`. Each list is
+`ready`; the signer is the only writer of `signed` and `refused`. A list that
+cannot be signed yet stays `ready` for a later run; a refusal is final. Each
+vault's lists are read on their own, at most 20 a run, so a vault that fails
+verification holds up no other vault. Each list is
 one round of a split pot or one batch of a picks pot, numbered by its
 `sequence`. Source digests are compared and signed in lowercase.
 
@@ -21,8 +24,8 @@ one round of a split pot or one batch of a picks pot, numbered by its
 Each run verifies the vault as a reviewed prize pin at the finalized block
 and reads the factory's split signer and identity authority there. A key that
 is the live identity authority stops the run for that vault and leaves its
-lists `ready`. A key that is not the live split signer refuses every list of
-the vault with `signer_not_split_signer`.
+lists `ready`, also while the factory is frozen. A key that is not the live
+split signer refuses every list of the vault with `signer_not_split_signer`.
 
 ```quint
 type SignerCheck = SignerOk | SignerIsIdentity | SignerNotSplitSigner
@@ -43,31 +46,38 @@ pure def mayDecide(frozen: bool): bool = not(frozen)
 
 ### A list is signed only after the window ends, for the next round or batch, while the contract can still take it
 
-The finalized block's time must be at or after the window end
-(`window_open`), and the list's kind must be the vault's rule (`wrong_kind`).
-A split list must be for the round after the current one (`wrong_round`), and
-the current proposal must not be pending: neither objected nor voided, or
-partly or fully committed (`split_pending`). Its review of 72 hours plus a
-margin of 24 hours must end before the backstop at window end plus 90 days
-(`too_close_to_backstop`). A picks list must be the batch after the committed
-ones (`wrong_batch`), before the payout deadline (`past_deadline`), with a
-reason of 20 to 500 characters on every entry (`reason_missing`) and at most
-50 entries (`too_many`).
+A list whose kind is not the vault's rule is refused `wrong_kind`. Before the
+finalized block reaches the window end the list waits. A split list for a
+round already reached is refused `wrong_round`; one for a later round than
+the next waits. While the current proposal is in its 72-hour review and
+neither objected nor voided the next round waits; past its review unobjected
+it is refused `split_pending`, and a partly or fully committed split refuses
+it with `split_committed`. Its own review of 72 hours plus a margin of 24
+hours must end before the backstop at window end plus 90 days
+(`too_close_to_backstop`). A picks list for a batch already committed is
+refused `wrong_batch`; one for a later batch than the next waits. It must
+come before the payout deadline (`past_deadline`), with a reason of 20 to 500
+characters on every entry (`reason_missing`) and at most 50 entries
+(`too_many`).
 
 ```quint
-type Timing = TimingOk | WindowOpen | WrongRound | SplitPending | TooCloseToBackstop | WrongBatch | PastDeadline
+type Timing = TimingOk | Wait | WrongRound | SplitPending | SplitCommitted | TooCloseToBackstop | WrongBatch | PastDeadline
 pure val splitReview: int = 259200
 pure val splitMargin: int = 86400
 pure val backstop: int = 7776000
-pure def splitTiming(finalizedTime: int, now: int, windowEnd: int, sequence: int, round: int, pending: bool): Timing =
-  if (finalizedTime < windowEnd) WindowOpen
-  else if (sequence != round + 1) WrongRound
-  else if (pending) SplitPending
+pure def splitTiming(finalizedTime: int, now: int, windowEnd: int, sequence: int, round: int, proposedAt: int, open: bool, committed: bool): Timing =
+  if (finalizedTime < windowEnd) Wait
+  else if (sequence <= round) WrongRound
+  else if (sequence > round + 1) Wait
+  else if (round != 0 and committed) SplitCommitted
+  else if (round != 0 and open and now < proposedAt + splitReview) Wait
+  else if (round != 0 and open) SplitPending
   else if (now + splitReview + splitMargin >= windowEnd + backstop) TooCloseToBackstop
   else TimingOk
 pure def picksTiming(finalizedTime: int, now: int, windowEnd: int, payoutDeadline: int, sequence: int, batches: int): Timing =
-  if (finalizedTime < windowEnd) WindowOpen
-  else if (sequence != batches + 1) WrongBatch
+  if (finalizedTime < windowEnd) Wait
+  else if (sequence <= batches) WrongBatch
+  else if (sequence > batches + 1) Wait
   else if (now >= payoutDeadline) PastDeadline
   else TimingOk
 ```
@@ -106,8 +116,9 @@ pure def signAgain(stored: Journaled, rowId: str, digest: str): bool = stored.ro
 ### Anyone reads the latest signed list of a prize vault
 
 `GET /api/v1/prizes/:vault/attestation/:network` answers the kind, sequence,
-chunks in signing order, total, count and attestation of the vault's latest
-`signed` list, and 404 when there is none.
+chunks in signing order (each picks entry with its public reason), total,
+count and attestation of the vault's latest `signed` list, and 404 when there
+is none.
 
 ```quint
 pure def answered(signedLists: int): bool = signedLists > 0

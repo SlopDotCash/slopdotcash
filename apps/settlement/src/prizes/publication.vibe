@@ -1,8 +1,7 @@
 // spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault"
 import { first, sql } from "@repo/platform/d1"
 import { handleRaw } from "@repo/platform/http"
-import { prizeListAwards } from "../chain/evm/prizeState.ts"
-import { prizeChunks } from "../chain/evm/prizeTypedData.ts"
+import { publishedChunks } from "../chain/evm/prizeState.ts"
 import { getPaymentsProjectsByIdMonthlyByPeriodAuthorizationByNetwork as refusals } from "../client/refusals.vibe"
 import { parityAnswer } from "../referrals/refusals.vibe"
 import { prizeAttestation } from "./client.vibe"
@@ -23,13 +22,12 @@ const unavailable = { status: 404, error: "prize_attestation_unavailable", heade
 effect function readSigned(vault: string, network: string) {
   const row = try first(SignedRow, sql`SELECT kind, sequence, entries, total, count, attestation FROM prize_award_lists WHERE network = ${network} AND vault = ${vault} AND status = 'signed' ORDER BY sequence DESC LIMIT 1`)
   if (row === undefined) return undefined
-  const awards = prizeListAwards(row.entries)
-  if (awards === undefined) return undefined
-  const chunks = try orDie(Effect.try(() => prizeChunks(awards)))
+  const chunks = publishedChunks(row.entries)
+  if (chunks === undefined) return undefined
   return {
     kind: row.kind,
     sequence: row.sequence,
-    chunks: chunks.map((chunk) => chunk.map((award) => ({ actorId: award.actorId.toString(), gross: award.gross.toString(), sourceDigest: award.sourceDigest }))),
+    chunks,
     total: row.total,
     count: row.count,
     attestation: row.attestation,

@@ -13,6 +13,7 @@ const stateAbi = parseAbi([
 
 export interface PrizeSplitState {
   readonly round: number;
+  readonly proposedAt: bigint;
   readonly objected: boolean;
   readonly committed: boolean;
   readonly committedChunks: number;
@@ -39,9 +40,9 @@ export function consumedSourceCall(source: Bytes32): Hex {
 /** @throws {never} */
 export function decodePrizeSplit(split: Hex, chunks: Hex): PrizeSplitState | undefined {
   try {
-    const [, , , round, , objected, committed] = decodeFunctionResult({ abi: stateAbi, functionName: "split", data: split });
+    const [, , , round, proposedAt, objected, committed] = decodeFunctionResult({ abi: stateAbi, functionName: "split", data: split });
     const [, committedChunks, voided] = decodeFunctionResult({ abi: stateAbi, functionName: "splitChunks", data: chunks });
-    return { round, objected, committed, committedChunks, voided };
+    return { round, proposedAt, objected, committed, committedChunks, voided };
   } catch {
     return undefined;
   }
@@ -135,8 +136,29 @@ export function parsedAwards(text: string): ParsedEntries | undefined {
   return { awards, reasons };
 }
 
-/** @throws {never} */
-export function prizeListAwards(text: string): ReadonlyArray<PrizeAward> | undefined {
-  return parsedAwards(text)?.awards;
+
+
+export interface PublishedAward {
+  readonly actorId: string;
+  readonly gross: string;
+  readonly sourceDigest: string;
+  readonly reason?: string;
 }
 
+/** @throws {never} */
+export function publishedChunks(text: string): ReadonlyArray<ReadonlyArray<PublishedAward>> | undefined {
+  const parsed = parsedAwards(text);
+  if (parsed === undefined) return undefined;
+  const reasons = new Map(parsed.awards.map((award, index) => [award.sourceDigest.toLowerCase(), parsed.reasons[index]]));
+  try {
+    return prizeChunks(parsed.awards).map((chunk) =>
+      chunk.map((award) => {
+        const base = { actorId: award.actorId.toString(), gross: award.gross.toString(), sourceDigest: award.sourceDigest.toLowerCase() };
+        const reason = reasons.get(base.sourceDigest);
+        return reason === undefined ? base : { ...base, reason };
+      }),
+    );
+  } catch {
+    return undefined;
+  }
+}

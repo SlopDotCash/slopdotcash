@@ -32709,18 +32709,18 @@
     },
     {
       "path": "spec/settlement/prizeSigner.md",
-      "sha256": "9233a33dc8f2dc1a7f69f0704655873f818cd476673199b5abd0f3857a3f54e0",
+      "sha256": "8f244d5a4d752b0c29bedfa034996eaabe0e1abf7fd30e9c3d0d5f51a43513f3",
       "module": "settlement__prizeSigner",
       "stories": [
         {
           "heading": "Story: Sign a ready prize award list once",
-          "line": 13
+          "line": 16
         }
       ],
       "rules": [
         {
           "heading": "Story: Sign a ready prize award list once / Only the live split signer signs, and never with the identity authority's key",
-          "line": 19,
+          "line": 22,
           "definitions": [
             "SignerCheck",
             "signerCheck"
@@ -32728,14 +32728,14 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A frozen factory leaves every list ready",
-          "line": 35,
+          "line": 38,
           "definitions": [
             "mayDecide"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / A list is signed only after the window ends, for the next round or batch, while the contract can still take it",
-          "line": 44,
+          "line": 47,
           "definitions": [
             "Timing",
             "splitReview",
@@ -32747,7 +32747,7 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance",
-          "line": 75,
+          "line": 85,
           "definitions": [
             "EntryCheck",
             "entryCheck"
@@ -32755,7 +32755,7 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A round or batch is signed at most once",
-          "line": 94,
+          "line": 104,
           "definitions": [
             "Journaled",
             "signAgain"
@@ -32763,7 +32763,7 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / Anyone reads the latest signed list of a prize vault",
-          "line": 106,
+          "line": 116,
           "definitions": [
             "answered"
           ]
