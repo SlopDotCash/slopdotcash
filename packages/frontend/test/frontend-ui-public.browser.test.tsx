@@ -195,6 +195,7 @@ afterAll(() => site.stop());
 describe("Open every product route at its existing address", () => {
   // spec/frontend/navigation.md, "Every existing product route is one Page and only private destinations need an account"; spec/app/index.md, "Every opening shows a page"; spec/frontend/projections.md, "Interface capability requirements survive responsive and accessibility modes"
   it("each public address opens its one page with one main", async () => {
+    await site.allow("^404 GET /api/v1/prizes/pz_1$");
     const pages: ReadonlyArray<readonly [string, string]> = [
       ["/how-it-works", "How Slop works"],
       ["/sponsors", "Fund a project"],

@@ -1,12 +1,32 @@
 // spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
 import { buttonVariants } from "@repo/ui";
+import { prizesOpen } from "../../prizes/gate.ts";
 import type { TermsPage } from "./terms.ts";
 
 const contact = "mailto:hello@slop.cash?subject=Prize%20pot";
 
+function StartPrizePot() {
+  const open = prizesOpen();
+  return (
+    <>
+      <p className="mt-3">
+        {open ? "Pick your repos and dates, then fund the pot from your wallet." : "Prize pots are opening to their first sponsors. Write to us to set one up."}
+      </p>
+      <p className="mt-3 flex flex-wrap items-center gap-3">
+        {open ? (
+          <a className={buttonVariants({ variant: "primary" })} href="/prizes/new">Start a prize pot</a>
+        ) : (
+          <a className={buttonVariants({ variant: "primary" })} href={contact}>Set up a prize pot</a>
+        )}
+        <a href="/prizes">See open pots</a>
+      </p>
+    </>
+  );
+}
+
 export const prizePots: TermsPage = {
   title: "Prize pots for open-source work",
-  stamp: "Updated 6 December 2026.",
+  stamp: "Updated 7 December 2026.",
   status: (
     <>
       <p>
@@ -16,15 +36,7 @@ export const prizePots: TermsPage = {
           merged, or pays the winners you name.
         </strong>
       </p>
-      <p className="mt-3">
-        Prize pots are opening to their first sponsors. Write to us to set one
-        up.
-      </p>
-      <p className="mt-3">
-        <a className={buttonVariants({ variant: "primary" })} href={contact}>
-          Set up a prize pot
-        </a>
-      </p>
+      <StartPrizePot />
     </>
   ),
   body: (

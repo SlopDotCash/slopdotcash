@@ -27,7 +27,7 @@ async function load(path: string, { search = "", hash = "", hostname = "slop.cas
   await runtime.runPromise(opened(openingOf(path, search, hash)));
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   mounted.push({ root, runtime });
-  await act(() => Promise.resolve(root.render(<App runtime={runtime} hostname={hostname} content={content} registry={(render) => render(boot)} />)));
+  await act(() => Promise.resolve(root.render(<App runtime={runtime} hostname={hostname} content={content} registry={(render) => render(boot)} prize={(id, render) => render(id === "pz_1" ? { title: "Parser prize" } : null)} />)));
 }
 
 beforeAll(() => { environment.IS_REACT_ACT_ENVIRONMENT = true; document.documentElement.className = "dark"; });
@@ -60,6 +60,8 @@ it('Open a page by its address, an old one included, and one that names nothing 
   await expect.poll(head).toEqual(["Start a prize pot · Slop", "https://slop.cash/prizes/new", undefined]);
   await load("/prizes/pz_x");
   await expect.poll(head).toEqual(["Page not found · Slop", undefined, "noindex"]);
+  await load("/prizes/pz_1");
+  await expect.poll(head).toEqual(["Parser prize · Prize pot · Slop", "https://slop.cash/prizes/pz_1", undefined]);
 
   // spec/app/index.md, "An old address opens the page that replaced it"
   await load("/wallet");
