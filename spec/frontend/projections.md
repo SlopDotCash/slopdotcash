@@ -339,6 +339,57 @@ pure val otherToValues = Set(6, 12, 18)
 pure val pledgeValues = Set(0, 1, 5000, 10000)
 ```
 
+## Story: Read public standings without the owners' own accounts
+
+> As a visitor, I want the public rankings to leave out the accounts of
+> Slop's owners, so a ranking never reads as the owners scoring their own
+> program. Owner decision, 6 December 2026: the owners' high totals read as
+> a conflict of interest, so they are not shown in any public ranking.
+
+### A public ranking leaves out the owner accounts and ranks everyone else among themselves
+
+The owner accounts are the GitHub logins `shawmakesmagic` and `lalalune`.
+A public ranking (Home's top contributors and a project's monthly
+contributor standings, `packages/frontend/src/screens/points/standings.ts`
+`standingRows`) leaves out every standing whose GitHub actor the read
+records under one of those logins, under any login it records for that
+actor ID, compared lowercased. Standings group by GitHub actor ID, so a
+renamed login, and every commit identity or wallet that
+[authorship](../points/authorship.md) and wallet claims resolve to that
+actor, leave with it; a wallet is never ranked on its own. The remaining
+contributors keep their Points and are ranked among themselves, with equal
+totals at equal ranks, so an owner never moves anyone's rank.
+
+This is a display decision only. Points accrual, the journal, allocation,
+monthly shares, payouts, frozen months, a cycle's payout record, the profile
+census and a person's own profile are unchanged and still count and show
+the owners' Points. No [public Slopbot feed](../slopbot/publicFeeds.md)
+ranks contributors, so none changes.
+
+```quint
+type PublicCandidate = { actor: int, logins: List[str], points: int }
+pure val ownerLogins: Set[str] = Set("lalalune", "shawmakesmagic")
+pure def ownerAccount(logins: List[str]): bool =
+  logins.foldl(false, (found, login) => found or ownerLogins.contains(login))
+pure def publiclyRanked(candidates: List[PublicCandidate]): List[PublicCandidate] =
+  candidates.select(c => not(ownerAccount(c.logins)))
+pure def publicTotals(candidates: List[PublicCandidate]): List[int] =
+  publiclyRanked(candidates).foldl(List(), (totals, c) => totals.append(c.points))
+pure def publicRankAt(candidates: List[PublicCandidate], points: int): int = rankAt(publicTotals(candidates), points)
+pure def lawNoOwnerIsPubliclyRanked(candidates: List[PublicCandidate]): bool =
+  publiclyRanked(candidates).foldl(true, (clear, c) => clear and not(ownerAccount(c.logins)))
+pure def lawAnOwnerNeverMovesAPublicRank(candidates: List[PublicCandidate], owner: PublicCandidate, points: int): bool =
+  ownerAccount(owner.logins) implies publicRankAt(candidates.append(owner), points) == publicRankAt(candidates, points)
+pure def lawEveryOtherContributorKeepsTheirPoints(candidates: List[PublicCandidate], other: PublicCandidate): bool =
+  not(ownerAccount(other.logins)) implies publiclyRanked(candidates.append(other)) == publiclyRanked(candidates).append(other)
+pure val candidatesValues = Set(List(),
+  List({ actor: 0, logins: List("lalalune"), points: 90 }, { actor: 1, logins: List("ada"), points: 30 }),
+  List({ actor: 2, logins: List("grace", "shawmakesmagic"), points: 50 }, { actor: 1, logins: List("ada"), points: 50 }, { actor: 3, logins: List("lin"), points: 20 }))
+pure val ownerValues = Set({ actor: 0, logins: List("lalalune"), points: 500 }, { actor: 4, logins: List("old-name", "shawmakesmagic"), points: 0 })
+pure val otherValues = Set({ actor: 5, logins: List("ada"), points: 40 }, { actor: 6, logins: List(), points: 0 })
+pure val pointsValues = Set(0, 20, 30, 50)
+```
+
 ## Story: Show a monthly amount only while the vault holds it
 
 ### Pool funding is Funded, Withdrawn or points only

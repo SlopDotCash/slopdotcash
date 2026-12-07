@@ -14,13 +14,16 @@ Current security offers appear before the project lists. Loading,
 empty, stale or failed discovery never removes the generic agent setup.
 Offer data comes from its own authorized public read; failure never invents an
 offer. The section-order list specifies relative placement, not extra headings,
-cards or controls. Home reads no Points summary and has no rankings section
-(development `src/App.tsx` `HomePage` at `8660a6121`).
+cards or controls. The top contributors come last, after the projects, and
+only while the [published standings are fresh](#home-shows-the-top-ten-public-contributors-only-while-the-published-standings-are-under-six-hours-old):
+owner decision, 6 December 2026, restoring the section that the operator
+decision of 18 November 2026 removed (development `src/App.tsx` `HomePage`
+at `8660a6121` has none).
 
 ```quint
 import requests as R from "./requests"
-type HomeSection = ContributionEntry | PrivateReportEntry | SecurityOffers | ProjectList
-pure val homeOrder = List(ContributionEntry, PrivateReportEntry, SecurityOffers, ProjectList)
+type HomeSection = ContributionEntry | PrivateReportEntry | SecurityOffers | ProjectList | TopContributors
+pure val homeOrder = List(ContributionEntry, PrivateReportEntry, SecurityOffers, ProjectList, TopContributors)
 pure def genericAgentSetupAvailable(discovery: R::ReadStatus, clearedProjects: int): bool = true
 pure def contributionEntryAvailable(discovery: R::ReadStatus): bool = true
 pure def privateReportEntryAvailable(discovery: R::ReadStatus): bool = true
@@ -28,7 +31,9 @@ pure def lawDiscoveryFailureKeepsEntryPoints(discovery: R::ReadStatus, clearedPr
   genericAgentSetupAvailable(discovery, clearedProjects) and contributionEntryAvailable(discovery) and privateReportEntryAvailable(discovery)
 pure def lawOffersPrecedeDiscovery(order: List[HomeSection]): bool =
   order == homeOrder implies order.nthOr(2, ProjectList) == SecurityOffers and order.nthOr(3, SecurityOffers) == ProjectList
-    and order.length() == 4
+    and order.length() == 5
+pure def lawTopContributorsFollowTheProjects(order: List[HomeSection]): bool =
+  order == homeOrder implies order.nthOr(3, TopContributors) == ProjectList and order.nthOr(4, ProjectList) == TopContributors
 ```
 
 ### A dated sponsored-pools notice shows under the header until 12 December 2026 unless dismissed
@@ -582,4 +587,67 @@ pure def lawSwitchResetsFeedback(shown: HomeAudience, chosen: HomeAudience, feed
 pure def lawChoosingTheShownJourneyDoesNothing(shown: HomeAudience, feedback: CopyFeedback): bool =
   feedbackAfterChoice(shown, shown, feedback) == feedback
 pure val queryValues = Set("", "maintainer", "contributor", "invalid")
+```
+
+## Story: See who is contributing now on Home
+
+> As a visitor, I want Home to show the top contributors while their
+> standings are kept up to date, and nothing at all when they are not, so an
+> old ranking is never presented as the current one (owner decision,
+> 6 December 2026).
+
+### Home shows the top ten public contributors only while the published standings are under six hours old
+
+Home reads the published Points summary (`/data/points-summary.json`), the
+lifetime total of each contributor with the summary's `generatedAt`, the
+time its data generation was made. The shell parses `generatedAt` as an
+exact UTC time; a summary whose time or logins do not parse is an invalid
+read. The section shows only when the read is current, at least one
+contributor remains once the
+[owner accounts are left out](./projections.md#a-public-ranking-leaves-out-the-owner-accounts-and-ranks-everyone-else-among-themselves),
+and the generation is under six hours old by the page's clock, which is
+read once when the page opens; a generation up to five minutes ahead of
+that clock counts as just made. Otherwise (loading, failed, invalid, empty,
+stale, too old or too far ahead) Home renders nothing for it: no heading,
+placeholder, empty table or retry.
+
+The section, titled "Top contributors", lists the first ten public
+standings by lifetime Points with
+[equal ranks for equal totals](./projections.md#monthly-and-lifetime-standings-sum-the-same-accepted-work-history),
+says "Updated N min ago" while the generation is under an hour old and
+"Updated N h ago" from an hour, both rounded down, and links to all
+contributors at `/points`.
+
+```quint
+type UpdatedAgo = MinutesAgo({ minutes: int }) | HoursAgo({ hours: int })
+type HomeStandingsView = StandingsHidden | StandingsShown({ updated: UpdatedAgo })
+pure val homeStandingsTop = 10
+pure val standingsFreshMs = 21600000
+pure val standingsClockSkewMs = 300000
+pure def updatedAgo(ageMs: int): UpdatedAgo =
+  if (ageMs < 3600000) MinutesAgo({ minutes: if (ageMs < 0) 0 else ageMs / 60000 }) else HoursAgo({ hours: ageMs / 3600000 })
+pure def standingsFresh(generatedAtMs: int, nowMs: int): bool =
+  generatedAtMs - nowMs <= standingsClockSkewMs and nowMs - generatedAtMs < standingsFreshMs
+pure def homeStandingsView(status: R::ReadStatus, generatedAtMs: int, nowMs: int, publicContributors: int): HomeStandingsView =
+  if (status == R::Current and publicContributors > 0 and standingsFresh(generatedAtMs, nowMs))
+    StandingsShown({ updated: updatedAgo(nowMs - generatedAtMs) })
+  else StandingsHidden
+pure def standingsShown(standings: HomeStandingsView): bool = match standings { | StandingsShown(_) => true | _ => false }
+pure def lawOldStandingsAreHidden(status: R::ReadStatus, generatedAtMs: int, nowMs: int, publicContributors: int): bool =
+  nowMs - generatedAtMs >= standingsFreshMs implies not(standingsShown(homeStandingsView(status, generatedAtMs, nowMs, publicContributors)))
+pure def lawOnlyACurrentReadIsShown(status: R::ReadStatus, generatedAtMs: int, nowMs: int, publicContributors: int): bool =
+  status != R::Current implies not(standingsShown(homeStandingsView(status, generatedAtMs, nowMs, publicContributors)))
+pure def lawNoPublicContributorHidesTheSection(status: R::ReadStatus, generatedAtMs: int, nowMs: int): bool =
+  not(standingsShown(homeStandingsView(status, generatedAtMs, nowMs, 0)))
+pure def lawFreshCurrentStandingsAreShown(generatedAtMs: int, nowMs: int, publicContributors: int): bool =
+  (publicContributors > 0 and generatedAtMs <= nowMs and nowMs - generatedAtMs < standingsFreshMs)
+    implies standingsShown(homeStandingsView(R::Current, generatedAtMs, nowMs, publicContributors))
+pure def lawShownAgeStaysUnderSixHours(ageMs: int): bool =
+  val updated = updatedAgo(ageMs)
+  ageMs < standingsFreshMs implies (match updated { | HoursAgo(h) => h.hours < 6 | MinutesAgo(m) => m.minutes < 60 })
+pure val statusValues = Set(R::Current, R::Stale, R::Loading, R::Failed, R::Invalid, R::Empty)
+pure val generatedAtMsValues = Set(0, 1000000, 21000000, 21600000, 21900000)
+pure val nowMsValues = Set(0, 21600000, 21600001)
+pure val publicContributorsValues = Set(0, 1, 12)
+pure val ageMsValues = Set(-300000, 0, 59999, 3599999, 3600000, 21599999)
 ```
