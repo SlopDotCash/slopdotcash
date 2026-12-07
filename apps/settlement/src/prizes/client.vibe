@@ -1,4 +1,4 @@
-// spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault"
+// spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault"; spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "Story: List funded prize pots"
 import { route } from "@repo/platform/route"
 
 export schema PrizeAward {
@@ -28,4 +28,113 @@ export const prizeAttestation = route({
   cache: "private",
 })
 
-export const prizeApi = [prizeAttestation]
+export schema PrizeDraftBody {
+  readonly title: string
+  readonly description: string
+  readonly repositories: ReadonlyArray<string>
+  readonly network: "base-mainnet" | "robinhood-mainnet"
+  readonly rule: "split" | "picks"
+  readonly statedAmount: string
+  readonly windowStart: number
+  readonly windowEnd: number
+  readonly payoutDays: number
+  readonly excludedLogins: ReadonlyArray<string>
+  readonly requestKey: string
+}
+
+export schema PrizeSponsor {
+  readonly login: string
+}
+
+export schema PrizeRepository {
+  readonly projectId: string
+  readonly fullName: string
+  readonly projectStatus: "active" | "paused"
+}
+
+export schema PrizeCreateCall {
+  readonly to: string
+  readonly data: string
+}
+
+export schema PrizeSplitView {
+  readonly round: number
+  readonly proposedAt: number
+  readonly reviewEndsAt: number
+  readonly objected: boolean
+  readonly voided: boolean
+  readonly committedChunks: number
+  readonly chunks: number
+}
+
+export schema PrizeChainView {
+  readonly readAt: number
+  readonly freeBalance: string
+  readonly totalDeposited: string
+  readonly funded: boolean
+  readonly frozen: boolean
+  readonly picksBatches?: number
+  readonly split?: PrizeSplitView
+}
+
+export schema PrizePot {
+  readonly id: string
+  readonly title: string
+  readonly description: string
+  readonly sponsor: PrizeSponsor
+  readonly repositories: ReadonlyArray<PrizeRepository>
+  readonly network: "base-mainnet" | "robinhood-mainnet"
+  readonly token: string
+  readonly rule: "split" | "picks"
+  readonly statedAmount: string
+  readonly windowStart: number
+  readonly windowEnd: number
+  readonly payoutDeadline: number
+  readonly prizeId: string
+  readonly status: "draft" | "sent" | "registered"
+  readonly vault?: string
+  readonly owner?: string
+  readonly createCall?: PrizeCreateCall
+  readonly chain?: PrizeChainView
+}
+
+export schema PrizePotList {
+  readonly pots: ReadonlyArray<PrizePot>
+}
+
+export const createPrizePot = route({
+  method: "POST",
+  path: "/api/v1/prizes",
+  access: "sessionWrite",
+  limitKib: 8,
+  request: PrizeDraftBody,
+  answer: PrizePot,
+  rejected: "invalid_prize",
+  cache: "no-store",
+  status: 201,
+  invalid: { status: 422, code: "invalid_prize", message: "This prize request is not valid." },
+})
+
+export const prizePots = route({
+  method: "GET",
+  path: "/api/v1/prizes",
+  access: "public",
+  limitKib: 1,
+  request: undefined,
+  answer: PrizePotList,
+  rejected: "prizes_unavailable",
+  cache: { browserSeconds: 0, edgeSeconds: 60 },
+})
+
+export const prizePot = route({
+  method: "GET",
+  path: "/api/v1/prizes/:id",
+  access: "public",
+  limitKib: 1,
+  request: undefined,
+  answer: PrizePot,
+  rejected: "not_found",
+  cache: "private",
+})
+
+export const prizeApi = [prizeAttestation, createPrizePot, prizePots, prizePot]

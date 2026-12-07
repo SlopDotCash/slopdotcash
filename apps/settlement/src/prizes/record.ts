@@ -28,13 +28,20 @@ export const TEAM_LOGINS = ["drew-dot-com", "lalalune"] as const;
 const DAY = 86_400;
 const repositoryName = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const login = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
-const control = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
+function hasControl(text: string): boolean {
+  for (const character of text) {
+    const code = character.charCodeAt(0);
+    if ((code < 32 && code !== 9 && code !== 10 && code !== 13) || code === 127) return true;
+  }
+  return false;
+}
 
 function plain(text: string, min: number, max: number, lines: boolean): boolean {
   const length = text.trim().length;
-  return length >= min && length <= max && !control.test(text) && (lines || !/[\r\n]/.test(text));
+  return length >= min && length <= max && !hasControl(text) && (lines || !/[\r\n]/.test(text));
 }
 
+/** @throws {never} */
 export function prizeDraftProblem(draft: PrizeDraft, now: number): string | null {
   if (!plain(draft.title, 4, 80, false)) return "title";
   if (!plain(draft.description, 20, 2000, true)) return "description";
@@ -50,14 +57,46 @@ export function prizeDraftProblem(draft: PrizeDraft, now: number): string | null
   return null;
 }
 
+/** @throws {never} */
 export function payoutDeadlineOf(draft: PrizeDraft): number {
   return draft.windowEnd + draft.payoutDays * DAY;
 }
 
+/** @throws {never} */
 export function prizeIdOf(recordId: string): Hex {
   return keccak256(encodePacked(["string", "string"], ["slop-prize-v1", recordId]));
 }
 
+/** @throws {never} */
 export function pickSourceDigest(vault: EvmAddress, batch: number, actorId: bigint): Hex {
   return keccak256(encodePacked(["string", "address", "uint32", "uint64"], ["slop-prize-pick-v1", vault, batch, actorId]));
+}
+
+export type ListedRepository = { readonly fullName: string; readonly githubId: string };
+
+function recordOf(value: unknown): Readonly<Record<string, unknown>> | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Readonly<Record<string, unknown>>) : undefined;
+}
+
+/** @throws {never} */
+export function listedRepositoryIn(manifestText: string, key: string): ListedRepository | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(manifestText);
+  } catch {
+    return undefined;
+  }
+  const manifest = recordOf(parsed);
+  if (manifest === undefined || manifest.listingTier === "retired" || !Array.isArray(manifest.repositories)) return undefined;
+  const index = manifest.repositories.findIndex((entry) => {
+    const repository = recordOf(entry);
+    const aliases: readonly unknown[] = Array.isArray(repository?.aliases) ? (repository.aliases as readonly unknown[]) : [];
+    const names = [repository?.id, ...aliases];
+    return names.some((name) => typeof name === "string" && name.toLowerCase() === key);
+  });
+  const repository = recordOf(manifest.repositories[index]);
+  if (repository === undefined || typeof repository.id !== "string") return undefined;
+  const githubId = index === 0 ? recordOf(manifest.authority)?.repositoryId : repository.githubId;
+  if ((typeof githubId !== "string" && typeof githubId !== "number") || String(githubId) === "") return undefined;
+  return { fullName: repository.id, githubId: String(githubId) };
 }

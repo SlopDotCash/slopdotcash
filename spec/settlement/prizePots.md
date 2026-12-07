@@ -66,7 +66,10 @@ once its hash is stored, and `registered` once the vault, its owner and the
 pinned deployment have been read at a finalized block through the reviewed
 factory. The vault address is unique across records. No write route answers
 while no reviewed prize factory exists for the network: it answers 409
-`prizes_not_open`.
+`prizes_not_open`. A repeated creation request with the same
+request key from the same sponsor answers the record it made; the key is
+refused for any other account. The creation transaction of a draft is shown
+only to its sponsor and only while prizes are open on its network.
 
 ```quint
 type PotStatus = Draft | Sent | Registered
@@ -88,7 +91,9 @@ pure def prizesOpen(reviewedFactories: int): bool = reviewedFactories > 0
 
 A pot is funded when the vault's `totalDeposited` is at least its stated
 amount. `/prizes` lists funded pots only; an unfunded pot opens by its direct
-link and reads "Not funded yet". Wording for the lock is "Locked until <date>:
+link and reads "Not funded yet". The vault is read at the latest block, at most
+once a minute per vault; a failed read answers the record without its chain
+facts and never counts it as funded. Wording for the lock is "Locked until <date>:
 nobody, Slop included, can take this money out before then except as awards."
 
 ```quint

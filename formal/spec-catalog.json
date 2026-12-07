@@ -32742,7 +32742,7 @@
     },
     {
       "path": "spec/settlement/prizePots.md",
-      "sha256": "276aa42b78c142a7b0ba2302fa45a63384ac6f953cbd4b2ef855a37e62355b71",
+      "sha256": "f61d6742ba882b7be436f983a3774724a847b2a25dc14a5f51373d329c0a3e37",
       "module": "settlement__prizePots",
       "stories": [
         {
@@ -32755,11 +32755,11 @@
         },
         {
           "heading": "Story: List funded prize pots",
-          "line": 82
+          "line": 85
         },
         {
           "heading": "Story: Sponsor picks name their source",
-          "line": 98
+          "line": 103
         }
       ],
       "rules": [
@@ -32797,14 +32797,14 @@
         },
         {
           "heading": "Story: List funded prize pots / A pot is funded when it holds its stated amount",
-          "line": 87,
+          "line": 90,
           "definitions": [
             "funded"
           ]
         },
         {
           "heading": "Story: Sponsor picks name their source / A pick's source digest binds the vault, the batch and the winner",
-          "line": 103,
+          "line": 108,
           "definitions": [
             "pickBatchOk"
           ]
