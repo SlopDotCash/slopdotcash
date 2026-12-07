@@ -419,16 +419,25 @@ lemma SharesValid(period: int, total: seq<int>, projects: seq<ProjectMonth>)
   }
 }
 
+lemma CarryValid(period: int, total: seq<int>, projects: seq<ProjectMonth>)
+  requires settlement__money_validAmount(total)
+  ensures settlement__money_validAmount(distribute(period, total, projects).carry)
+{
+  var d := distribute(period, total, projects);
+  EntriesValid(period, total, projects);
+  EntriesTotalValid(d.entries);
+  settlement__money_lawSubtractionValid_ensures(total, entriesTotal(d.entries));
+  assert d.carry == settlement__money_subtractAmounts(total, entriesTotal(d.entries));
+}
+
 lemma lawAmountsWhole_ensures(period: int, total: seq<int>, projects: seq<ProjectMonth>)
   ensures (lawAmountsWhole(period, total, projects) == true)
 {
+  hide distribute;
   if settlement__money_validAmount(total) {
-    var d := distribute(period, total, projects);
     EntriesValid(period, total, projects);
     SharesValid(period, total, projects);
-    EntriesTotalValid(d.entries);
-    settlement__money_lawSubtractionValid_ensures(total, entriesTotal(d.entries));
-    assert d.carry == settlement__money_subtractAmounts(total, entriesTotal(d.entries));
+    CarryValid(period, total, projects);
   }
 }
 
@@ -813,6 +822,98 @@ lemma MaintainedInFilter(entries: seq<Entry>, project: string)
 {
 }
 
+lemma PlacedChain(etc: seq<int>, etm: seq<int>, rest: seq<int>, tm: seq<int>, part: seq<int>)
+  requires settlement__money_validAmount(etc) && settlement__money_validAmount(etm) && settlement__money_validAmount(tm) && settlement__money_validAmount(part)
+  requires settlement__money_equalAmounts(etc, rest) && settlement__money_equalAmounts(etm, tm)
+  requires settlement__money_compareAmounts(tm, part) <= 0 && rest == settlement__money_subtractAmounts(part, tm)
+  ensures settlement__money_equalAmounts(settlement__money_addAmounts(etc, etm), part)
+{
+  settlement__money_lawSubtractionValid_ensures(part, tm);
+  settlement__money_lawAddCongruence_ensures(etc, rest, etm);
+  settlement__money_lawAddCongruence_ensures(etm, tm, rest);
+  settlement__money_lawAdditionValid_ensures(rest, etm);
+  EqTrans(settlement__money_addAmounts(etc, etm), settlement__money_addAmounts(rest, etm), settlement__money_addAmounts(rest, tm));
+  settlement__money_lawNumericOrderTotal_ensures(tm, part);
+  settlement__money_lawSubtractionReconstructs_ensures(part, tm);
+  EqTrans(settlement__money_addAmounts(etc, etm), settlement__money_addAmounts(rest, tm), part);
+}
+
+lemma MaintainedPiece(part: seq<int>, maintainers: seq<settlement__allocation_Weight>, placed: bool, tm: seq<int>, mS: seq<settlement__allocation_Share>, project: string, em: seq<Entry>)
+  requires settlement__money_validAmount(part)
+  requires tm == (if placed then maintainerPart(part, maintainers) else settlement__money_zero)
+  requires mS == (if settlement__money_positiveAmount(tm) then settlement__allocation_allocateAmounts(tm, maintainers) else [])
+  requires em == entriesOf(mS, Maintainer, project)
+  ensures settlement__money_validAmount(tm) && settlement__money_compareAmounts(tm, part) <= 0
+  ensures forall e :: e in em ==> settlement__money_validAmount(e.amount) && e.project == project && e.role == Maintainer
+  ensures settlement__money_validAmount(entriesTotal(em)) && settlement__money_equalAmounts(entriesTotal(em), tm)
+  ensures settlement__money_compareAmounts(settlement__money_multiplyAmounts(entriesTotal(em), settlement__money_smallAmount(settlement__money_basisPointsScale)), settlement__money_multiplyAmounts(part, settlement__money_smallAmount(maintainerBasisPoints))) <= 0
+{
+  ZeroNotPositive();
+  QuarterBounds(part, maintainers);
+  settlement__money_lawZeroOrder_ensures(part);
+  forall s | s in mS
+    ensures settlement__money_validAmount(s.amount)
+  {
+    ShareOrigin(tm, maintainers, s);
+  }
+  EntriesOfTotal(mS, Maintainer, project);
+  EntriesTotalValid(em);
+  var etm := entriesTotal(em);
+  var b := settlement__allocation_allocatedTotal(mS);
+  FoldAddValid((sum: seq<int>, share: settlement__allocation_Share) => settlement__money_addAmounts(sum, share.amount), (share: settlement__allocation_Share) => share.amount, settlement__money_zero, mS);
+  if settlement__money_positiveAmount(tm) {
+    assert settlement__allocation_validWeights(maintainers);
+    settlement__allocation_lawAllocationConserves_ensures(tm, maintainers);
+  } else {
+    NotPositiveIsZero(tm);
+    EqSym(tm, settlement__money_zero);
+    assert b == settlement__money_zero;
+  }
+  assert settlement__money_equalAmounts(b, tm);
+  EqTrans(etm, b, tm);
+  settlement__money_lawMultiplyCongruence_ensures(etm, tm, settlement__money_smallAmount(settlement__money_basisPointsScale));
+  if placed {
+    EqLe(settlement__money_multiplyAmounts(etm, settlement__money_smallAmount(settlement__money_basisPointsScale)), settlement__money_multiplyAmounts(tm, settlement__money_smallAmount(settlement__money_basisPointsScale)), settlement__money_multiplyAmounts(part, settlement__money_smallAmount(maintainerBasisPoints)));
+  } else {
+    settlement__money_lawEqualReflexive_ensures(settlement__money_zero);
+    ScaledZeroBelow(part, tm);
+    EqLe(settlement__money_multiplyAmounts(etm, settlement__money_smallAmount(settlement__money_basisPointsScale)), settlement__money_multiplyAmounts(tm, settlement__money_smallAmount(settlement__money_basisPointsScale)), settlement__money_multiplyAmounts(part, settlement__money_smallAmount(maintainerBasisPoints)));
+  }
+}
+
+lemma ContributedPiece(part: seq<int>, contributors: seq<settlement__allocation_Weight>, placed: bool, tm: seq<int>, toC: seq<settlement__allocation_Share>, project: string, ec: seq<Entry>)
+  requires settlement__money_validAmount(part) && settlement__money_validAmount(tm) && settlement__money_compareAmounts(tm, part) <= 0
+  requires placed ==> settlement__allocation_validWeights(contributors)
+  requires toC == (if placed then settlement__allocation_allocateAmounts(settlement__money_subtractAmounts(part, tm), contributors) else [])
+  requires ec == entriesOf(toC, Contributor, project)
+  ensures forall e :: e in ec ==> settlement__money_validAmount(e.amount) && e.project == project && e.role == Contributor
+  ensures settlement__money_validAmount(entriesTotal(ec))
+  ensures placed ==> settlement__money_equalAmounts(entriesTotal(ec), settlement__money_subtractAmounts(part, tm))
+  ensures !placed ==> settlement__money_equalAmounts(entriesTotal(ec), settlement__money_zero)
+{
+  ZeroNotPositive();
+  settlement__money_lawSubtractionValid_ensures(part, tm);
+  var rest := settlement__money_subtractAmounts(part, tm);
+  forall s | s in toC
+    ensures settlement__money_validAmount(s.amount)
+  {
+    ShareOrigin(rest, contributors, s);
+  }
+  EntriesOfTotal(toC, Contributor, project);
+  EntriesTotalValid(ec);
+  var etc := entriesTotal(ec);
+  var a := settlement__allocation_allocatedTotal(toC);
+  FoldAddValid((sum: seq<int>, share: settlement__allocation_Share) => settlement__money_addAmounts(sum, share.amount), (share: settlement__allocation_Share) => share.amount, settlement__money_zero, toC);
+  if placed {
+    settlement__allocation_lawAllocationConserves_ensures(rest, contributors);
+    EqTrans(etc, a, rest);
+  } else {
+    assert a == settlement__money_zero;
+    settlement__money_lawEqualReflexive_ensures(settlement__money_zero);
+    EqTrans(etc, a, settlement__money_zero);
+  }
+}
+
 lemma ProjectSums(period: int, p: ProjectMonth, part: seq<int>, project: string)
   requires settlement__money_validAmount(part) && project == p.project
   ensures forall e :: e in projectEntries(period, p, part) ==> settlement__money_validAmount(e.amount) && e.project == project
@@ -830,63 +931,23 @@ lemma ProjectSums(period: int, p: ProjectMonth, part: seq<int>, project: string)
   var em := entriesOf(maintainerShares, Maintainer, p.project);
   var es := projectEntries(period, p, part);
   assert es == ec + em;
-  QuarterBounds(part, maintainers);
-  assert settlement__money_validAmount(toMaintainers);
-  settlement__money_lawSubtractionValid_ensures(part, toMaintainers);
-  var rest := settlement__money_subtractAmounts(part, toMaintainers);
-  forall s | s in toContributors
-    ensures settlement__money_validAmount(s.amount)
-  {
-    ShareOrigin(rest, contributors, s);
-  }
-  forall s | s in maintainerShares
-    ensures settlement__money_validAmount(s.amount)
-  {
-    ShareOrigin(toMaintainers, maintainers, s);
-  }
-  EntriesOfTotal(toContributors, Contributor, p.project);
-  EntriesOfTotal(maintainerShares, Maintainer, p.project);
+  MaintainedPiece(part, maintainers, placed, toMaintainers, maintainerShares, project, em);
+  ContributedPiece(part, contributors, placed, toMaintainers, toContributors, project, ec);
   var fE := (sum: seq<int>, e: Entry) => settlement__money_addAmounts(sum, e.amount);
   FoldConcatValue(fE, (e: Entry) => e.amount, ec, em);
   var etc := entriesTotal(ec);
   var etm := entriesTotal(em);
-  var a := settlement__allocation_allocatedTotal(toContributors);
-  var b := settlement__allocation_allocatedTotal(maintainerShares);
-  FoldAddValid((sum: seq<int>, share: settlement__allocation_Share) => settlement__money_addAmounts(sum, share.amount), (share: settlement__allocation_Share) => share.amount, settlement__money_zero, toContributors);
-  FoldAddValid((sum: seq<int>, share: settlement__allocation_Share) => settlement__money_addAmounts(sum, share.amount), (share: settlement__allocation_Share) => share.amount, settlement__money_zero, maintainerShares);
   var fm := (e: Entry) => ((e.project == project) && e.role.Maintainer?);
   FilterConcat(fm, ec, em);
   FilterEmpty(fm, ec);
   FilterAll(fm, em);
   assert ProofLib.Filter(fm, es) == em;
-  if settlement__money_positiveAmount(toMaintainers) {
-    assert settlement__allocation_validWeights(maintainers);
-    settlement__allocation_lawAllocationConserves_ensures(toMaintainers, maintainers);
-  } else {
-    NotPositiveIsZero(toMaintainers);
-    EqSym(toMaintainers, settlement__money_zero);
-    assert b == settlement__money_zero;
-  }
-  assert settlement__money_equalAmounts(b, toMaintainers);
-  EqTrans(etm, b, toMaintainers);
-  settlement__money_lawMultiplyCongruence_ensures(etm, toMaintainers, settlement__money_smallAmount(settlement__money_basisPointsScale));
   if placed {
-    EqLe(settlement__money_multiplyAmounts(etm, settlement__money_smallAmount(settlement__money_basisPointsScale)), settlement__money_multiplyAmounts(toMaintainers, settlement__money_smallAmount(settlement__money_basisPointsScale)), settlement__money_multiplyAmounts(part, settlement__money_smallAmount(maintainerBasisPoints)));
-    settlement__allocation_lawAllocationConserves_ensures(rest, contributors);
-    EqTrans(etc, a, rest);
-    settlement__money_lawAddCongruence_ensures(etc, rest, etm);
-    settlement__money_lawAddCongruence_ensures(etm, toMaintainers, rest);
-    settlement__money_lawAdditionValid_ensures(rest, etm);
-    EqTrans(settlement__money_addAmounts(etc, etm), settlement__money_addAmounts(rest, etm), settlement__money_addAmounts(rest, toMaintainers));
-    settlement__money_lawNumericOrderTotal_ensures(toMaintainers, part);
-    settlement__money_lawSubtractionReconstructs_ensures(part, toMaintainers);
-    EqTrans(settlement__money_addAmounts(etc, etm), settlement__money_addAmounts(rest, toMaintainers), part);
+    PlacedChain(etc, etm, settlement__money_subtractAmounts(part, toMaintainers), toMaintainers, part);
     EqTrans(entriesTotal(es), settlement__money_addAmounts(etc, etm), part);
   } else {
-    ScaledZeroBelow(part, toMaintainers);
-    EqLe(settlement__money_multiplyAmounts(etm, settlement__money_smallAmount(settlement__money_basisPointsScale)), settlement__money_multiplyAmounts(toMaintainers, settlement__money_smallAmount(settlement__money_basisPointsScale)), settlement__money_multiplyAmounts(part, settlement__money_smallAmount(maintainerBasisPoints)));
-    assert a == settlement__money_zero;
-    EqTrans(etc, a, settlement__money_zero);
+    settlement__money_lawEqualReflexive_ensures(settlement__money_zero);
+    EqTrans(etm, toMaintainers, settlement__money_zero);
     AddZeroRight(etc, etm);
     EqTrans(entriesTotal(es), settlement__money_addAmounts(etc, etm), etc);
     EqTrans(entriesTotal(es), etc, settlement__money_zero);
@@ -1006,6 +1067,44 @@ lemma FillRoundShape(total: seq<int>, cap: seq<int>, projects: seq<ProjectMonth>
 {
 }
 
+lemma AppendNames(projects: seq<ProjectMonth>, capped: seq<string>, sm: seq<ProjectMonth>, names: seq<string>, after: seq<string>)
+  requires forall i, j :: 0 <= i < j < |capped| ==> capped[i] != capped[j]
+  requires forall n :: n in capped ==> exists q :: q in projects && q.project == n && settlement__money_positiveAmount(projectWeight(q))
+  requires forall k :: 0 <= k < |sm| ==> sm[k] in projects && settlement__money_positiveAmount(projectWeight(sm[k])) && sm[k].project !in capped
+  requires ProofLib.DistinctBy(sm, (p: ProjectMonth) => p.project)
+  requires |names| == |sm| && forall k :: 0 <= k < |sm| ==> names[k] == sm[k].project
+  requires after == capped + names
+  ensures forall i, j :: 0 <= i < j < |after| ==> after[i] != after[j]
+  ensures forall n :: n in after ==> exists q :: q in projects && q.project == n && settlement__money_positiveAmount(projectWeight(q))
+  ensures after == capped || (|after| > |capped| && exists n :: n in after && n !in capped)
+{
+  forall i, j | 0 <= i < j < |after|
+    ensures after[i] != after[j]
+  {
+    if j >= |capped| && i < |capped| {
+      assert after[j] == sm[j - |capped|].project;
+    } else if i >= |capped| {
+      assert after[i] == sm[i - |capped|].project && after[j] == sm[j - |capped|].project;
+    }
+  }
+  forall n | n in after
+    ensures exists q :: q in projects && q.project == n && settlement__money_positiveAmount(projectWeight(q))
+  {
+    if n !in capped {
+      var k :| 0 <= k < |names| && names[k] == n;
+      assert sm[k] in projects && sm[k].project == n;
+    }
+  }
+  if |sm| == 0 {
+    assert names == [];
+    assert after == capped;
+  } else {
+    assert |after| > |capped|;
+    assert after[|capped|] == sm[0].project;
+    assert after[|capped|] in after;
+  }
+}
+
 lemma FillRoundFacts(total: seq<int>, cap: seq<int>, projects: seq<ProjectMonth>, capped: seq<string>)
   requires validMonth(total, projects)
   requires forall i, j :: 0 <= i < j < |capped| ==> capped[i] != capped[j]
@@ -1040,31 +1139,7 @@ lemma FillRoundFacts(total: seq<int>, cap: seq<int>, projects: seq<ProjectMonth>
   }
   ProofLib.FilterKeepsDistinctBy((p: ProjectMonth) => (settlement__money_positiveAmount(projectWeight(p)) && !((p.project in capped))), projects, key);
   ProofLib.FilterKeepsDistinctBy(exceeds, local_0, key);
-  forall i, j | 0 <= i < j < |after|
-    ensures after[i] != after[j]
-  {
-    if j >= |capped| && i < |capped| {
-      assert after[j] == s_map[j - |capped|].project;
-    } else if i >= |capped| {
-      assert after[i] == s_map[i - |capped|].project && after[j] == s_map[j - |capped|].project;
-    }
-  }
-  forall n | n in after
-    ensures exists q :: q in projects && q.project == n && settlement__money_positiveAmount(projectWeight(q))
-  {
-    if n !in capped {
-      var k :| 0 <= k < |names| && names[k] == n;
-      assert s_map[k].project == n;
-    }
-  }
-  if |s_map| == 0 {
-    assert names == [];
-    assert after == capped;
-  } else {
-    assert |after| > |capped|;
-    assert after[|capped|] == s_map[0].project;
-    assert after[|capped|] in after;
-  }
+  AppendNames(projects, capped, s_map, names, after);
 }
 
 lemma FillRoundStable(total: seq<int>, cap: seq<int>, projects: seq<ProjectMonth>, capped: seq<string>, p: ProjectMonth)
