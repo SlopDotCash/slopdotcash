@@ -43,30 +43,129 @@ function listSpecs(rootDir: string): readonly string[] {
     .sort();
 }
 
-function listWorkspacePackages(rootDir: string): readonly PackageSummary[] {
-  const results: PackageSummary[] = [];
-  for (const container of ["apps", "packages"] as const) {
-    const containerDir = path.join(rootDir, container);
-    if (!fs.existsSync(containerDir)) continue;
-    const entries = fs
-      .readdirSync(containerDir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .sort((a, b) => a.name.localeCompare(b.name));
-    for (const entry of entries) {
-      const pkgDir = path.join(containerDir, entry.name);
-      const manifest = readJsonRecord(path.join(pkgDir, "package.json"));
-      if (!manifest) continue;
-      const relPath = `${container}/${entry.name}`;
-      const name = typeof manifest.name === "string" && manifest.name.length > 0 ? manifest.name : relPath;
-      results.push({
-        name,
-        path: relPath,
-        scripts: readScriptNames(manifest),
-        hasGen: fs.existsSync(path.join(pkgDir, "gen")),
-      });
+function parseYamlListScalar(raw: string): string | undefined {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return undefined;
+  if (trimmed.startsWith('"')) {
+    const match = /^"((?:\\.|[^"\\])*)"\s*(?:#.*)?$/u.exec(trimmed);
+    if (!match) return undefined;
+    try {
+      const parsed: unknown = JSON.parse(`"${match[1] ?? ""}"`);
+      return typeof parsed === "string" ? parsed : undefined;
+    } catch {
+      return undefined;
     }
   }
+  if (trimmed.startsWith("'")) {
+    const match = /^'((?:''|[^'])*)'\s*(?:#.*)?$/u.exec(trimmed);
+    return match?.[1] !== undefined ? match[1].replaceAll("''", "'") : undefined;
+  }
+  return trimmed.replace(/\s+#.*$/u, "").trim();
+}
+
+function readPnpmWorkspacePatterns(rootDir: string): readonly string[] | undefined {
+  const filePath = path.join(rootDir, "pnpm-workspace.yaml");
+  if (!fs.existsSync(filePath)) return undefined;
+  let raw: string;
+  try {
+    raw = fs.readFileSync(filePath, "utf8");
+  } catch {
+    return undefined;
+  }
+  const lines = raw.split(/\r?\n/u);
+  if (lines.some((line) => /^packages:\s*\[\s*\]\s*(?:#.*)?$/u.test(line))) return [];
+  const start = lines.findIndex((line) => /^packages:\s*(?:#.*)?$/u.test(line));
+  if (start < 0) return undefined;
+  const patterns: string[] = [];
+  for (const line of lines.slice(start + 1)) {
+    const trimmed = line.trim();
+    if (trimmed === "" || trimmed.startsWith("#")) continue;
+    if (!/^\s/u.test(line)) break;
+    const item = /^\s*-\s*(.+)$/u.exec(line);
+    if (!item?.[1]) break;
+    const parsed = parseYamlListScalar(item[1]);
+    if (parsed !== undefined && parsed.length > 0) patterns.push(parsed);
+  }
+  return patterns;
+}
+
+function readManifestWorkspaces(rootManifest: Record<string, unknown> | undefined): readonly string[] | undefined {
+  const raw = rootManifest?.workspaces;
+  if (Array.isArray(raw)) {
+    return raw.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
+  }
+  if (typeof raw === "object" && raw !== null && "packages" in raw && Array.isArray(raw.packages)) {
+    return raw.packages.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
+  }
+  return undefined;
+}
+
+function normalizeGlobPattern(raw: string): string {
+  return raw.trim().replaceAll("\\", "/").replace(/^(?:\.\/)+/u, "").replace(/\/+$/u, "");
+}
+
+function listWorkspacePackages(rootDir: string, rootManifest: Record<string, unknown> | undefined): readonly PackageSummary[] {
+  const configured = readPnpmWorkspacePatterns(rootDir) ?? readManifestWorkspaces(rootManifest) ?? ["apps/*", "packages/*"];
+  const includePatterns: string[] = [];
+  const excludePatterns: string[] = ["**/node_modules/**", "**/.git/**"];
+  for (const rawPattern of configured) {
+    const trimmed = rawPattern.trim();
+    if (trimmed.startsWith("!")) {
+      const neg = normalizeGlobPattern(trimmed.slice(1));
+      if (neg.length === 0 || neg === ".") continue;
+      excludePatterns.push(neg, `${neg}/**`, `${neg}/package.json`);
+      if (neg.endsWith("/**")) {
+        const base = neg.slice(0, -3);
+        if (base.length > 0) excludePatterns.push(base, `${base}/package.json`);
+      }
+    } else {
+      const pos = normalizeGlobPattern(trimmed);
+      if (pos.length === 0 || pos === ".") continue;
+      includePatterns.push(pos.endsWith("/package.json") ? pos : `${pos}/package.json`);
+    }
+  }
+  if (includePatterns.length === 0) return [];
+  const matchedManifests = fs.globSync(includePatterns, { cwd: rootDir, exclude: excludePatterns });
+  const relDirs = [
+    ...new Set(
+      matchedManifests
+        .map((rel) => path.posix.dirname(rel.split(path.sep).join("/")))
+        .filter((dir) => dir !== "" && dir !== "."),
+    ),
+  ].sort((a, b) => a.localeCompare(b));
+
+  const results: PackageSummary[] = [];
+  for (const relPath of relDirs) {
+    const pkgDir = path.join(rootDir, relPath);
+    const manifest = readJsonRecord(path.join(pkgDir, "package.json"));
+    if (!manifest) continue;
+    const name = typeof manifest.name === "string" && manifest.name.length > 0 ? manifest.name : relPath;
+    results.push({
+      name,
+      path: relPath,
+      scripts: readScriptNames(manifest),
+      hasGen: fs.existsSync(path.join(pkgDir, "gen")),
+    });
+  }
   return results;
+}
+
+function normalizePackagePath(baseDir: string, rootDir: string, rawPath: string): string {
+  const resolved = path.resolve(baseDir, rawPath.replaceAll("\\", "/"));
+  return path.relative(rootDir, resolved).split(path.sep).join("/");
+}
+
+function filterPackages(
+  allPackages: readonly PackageSummary[],
+  requested: string,
+  rootDir: string,
+  cwd: string,
+): readonly PackageSummary[] {
+  const fromRoot = normalizePackagePath(rootDir, rootDir, requested);
+  const direct = allPackages.filter((pkg) => pkg.name === requested || pkg.path === fromRoot);
+  if (direct.length > 0 || cwd === rootDir) return direct;
+  const fromCwd = normalizePackagePath(cwd, rootDir, requested);
+  return allPackages.filter((pkg) => pkg.path === fromCwd);
 }
 
 function formatStatus(status: WorkspaceStatus): readonly string[] {
@@ -94,21 +193,20 @@ export const statusCommand = defineCommand({
     },
   },
   run: ({ flags }, ctx) => {
-    if (flags.package !== undefined && flags.package.trim() === "") {
+    const requested = flags.package?.trim();
+    if (flags.package !== undefined && !requested) {
       return { ok: false, message: "--package must not be empty.", exitCode: 2 };
     }
     const rootManifest = readJsonRecord(path.join(ctx.rootDir, "package.json"));
     const project = typeof rootManifest?.name === "string" ? rootManifest.name : path.basename(ctx.rootDir);
-    const allPackages = listWorkspacePackages(ctx.rootDir);
-    const packages = flags.package
-      ? allPackages.filter((pkg) => pkg.name === flags.package || pkg.path === flags.package)
-      : allPackages;
+    const allPackages = listWorkspacePackages(ctx.rootDir, rootManifest);
+    const packages = requested !== undefined ? filterPackages(allPackages, requested, ctx.rootDir, ctx.cwd) : allPackages;
 
-    if (flags.package && packages.length === 0) {
+    if (requested !== undefined && packages.length === 0) {
       const available = allPackages.map((pkg) => pkg.name).join(", ") || "none";
       return {
         ok: false,
-        message: `Unknown workspace package "${flags.package}". Available: ${available}.`,
+        message: `Unknown workspace package "${requested}". Available: ${available}.`,
       };
     }
 
