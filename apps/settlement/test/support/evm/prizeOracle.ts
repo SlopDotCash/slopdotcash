@@ -17,7 +17,7 @@ export const bindingDigestOf = (chainId: bigint, vault: EvmAddress, binding: Pri
 /** @throws {never} */
 export const chunksOf = (list: PrizeAward[]): PrizeAward[][] => prizeChunks(list);
 /** @throws {never} */
-export const splitRootOf = (chunks: PrizeAward[][]): Hex => prizeSplitRoot(chunks);
+export const splitRootOf = (chunks: ReadonlyArray<ReadonlyArray<PrizeAward>>): Hex => prizeSplitRoot(chunks);
 
 /** @throws {never} */
 export function refuses(run: () => unknown): boolean {

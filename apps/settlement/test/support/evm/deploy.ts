@@ -222,7 +222,7 @@ export async function prizeStack(chain: Anvil, bindingDelay = 0n): Promise<Prize
     const vaultArtifact: unknown = JSON.parse(await readFile(path("PrizeVault.sol", "PrizeVault"), "utf8"));
     const references = isRecord(vaultArtifact) && isRecord(vaultArtifact.deployedBytecode) && isRecord(vaultArtifact.deployedBytecode.immutableReferences) ? vaultArtifact.deployedBytecode.immutableReferences : undefined;
     if (references === undefined) throw new Error("the PrizeVault artifact has no immutable references");
-    const regions = Object.values(references).flatMap((entries) => (Array.isArray(entries) ? entries : [])).map((entry) => {
+    const regions = Object.values(references).flatMap((entries) => (Array.isArray(entries) ? (entries as unknown[]) : [])).map((entry) => {
       if (!isRecord(entry) || typeof entry.start !== "number" || typeof entry.length !== "number") throw new Error("malformed immutable reference");
       return { start: entry.start, length: entry.length };
     });

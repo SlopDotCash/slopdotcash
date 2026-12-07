@@ -73,4 +73,27 @@ layer(Layer.provideMerge(Started, Layer.empty), { excludeTestServices: true, tim
     assert.isTrue(refuses(() => chunksOf([...prizeEntries(3), { actorId: 9n, gross: 5n, sourceDigest: word(0x100n) }])))
     assert.isTrue(refuses(() => rootOf([])))
   })
+
+  it.effect("An uppercase-hex source sorts with the lowercase ones and a malformed source is refused", () => effect {
+    const low = { actorId: 1n, gross: 5n, sourceDigest: word(0xabn) }
+    const upper = { actorId: 2n, gross: 5n, sourceDigest: word(0xacn).replace(/[a-f]/g, (letter) => letter.toUpperCase()) as typeof low.sourceDigest }
+    const high = { actorId: 3n, gross: 5n, sourceDigest: word(0xadn) }
+    const sorted = chunksOf([high, upper, low]).flat()
+    assert.deepStrictEqual(sorted.map((entry) => entry.actorId), [1n, 2n, 3n])
+    assert.isTrue(refuses(() => chunksOf([{ ...low, sourceDigest: "0x1234" as typeof low.sourceDigest }])))
+    assert.isTrue(refuses(() => rootOf([{ ...low, sourceDigest: `0x${"g".repeat(64)}` as typeof low.sourceDigest }])))
+  })
+
+  it.effect("A hand-built split with unordered, empty, oversized or too many chunks is refused", () => effect {
+    const list = prizeEntries(120)
+    const good = chunksOf(list)
+    assert.strictEqual(splitRootOf(good).length, 66)
+    assert.isTrue(refuses(() => splitRootOf([])))
+    assert.isTrue(refuses(() => splitRootOf([good[0] ?? [], []])))
+    assert.isTrue(refuses(() => splitRootOf([list])))
+    assert.isTrue(refuses(() => splitRootOf([good[1] ?? [], good[0] ?? []])))
+    assert.isTrue(refuses(() => splitRootOf(Array.from({ length: 11 }, (_, index) => prizeEntries(1, 0x1000 + index)))))
+    assert.isTrue(refuses(() => splitRootOf([good[0] ?? [], good[0] ?? []])))
+    assert.strictEqual(splitRootOf([prizeEntries(1, 0x2000), prizeEntries(3, 0x2001)]).length, 66)
+  })
 })
