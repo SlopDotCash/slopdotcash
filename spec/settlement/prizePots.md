@@ -263,3 +263,143 @@ type PicksWait = KeepWaiting | ShowRefusal | OfferCommit
 pure def picksWait(status: str): PicksWait =
   if (status == "refused") ShowRefusal else if (status == "signed") OfferCommit else KeepWaiting
 ```
+
+## Story: Score a split pot's window into a ready award list
+
+> As a contributor to a split pot's repositories, I want the pot split by the
+> same rules as a monthly pool, written only once the window's data is
+> complete, so the money follows the work and nobody picks the winners.
+
+Operator decision, 8 December 2026 (Drew): a split pot pays at most the 500
+accounts with the most points, splits the vault's whole free balance at close
+(top-ups included), adds no public hold beyond the 72-hour review on chain,
+and waits up to seven days after the window for pull requests still at
+provisional credit before splitting with that credit.
+
+### A window's weight sums the monthly weights of each project and month it touches
+
+A revision counts toward a pot when its award happened in
+`[window_start, window_end)`, its project is one of the pot's projects and
+the repository named by its source URL is one of the pot's repositories or a
+registry alias of one, compared without case. The counted revisions are
+grouped by project and by the calendar month of their award; each group goes
+through the same monthly weight rule as a monthly pool, and an account's
+window weight is the sum of its group weights. Team accounts, the pot's
+excluded accounts and each project's payout exclusions for a month the window
+touches get no weight. A window equal to one closed calendar month over all of
+a project's repositories gives that month's weights.
+
+```quint
+pure def counted(occurredAt: int, windowStart: int, windowEnd: int, listedProject: bool, listedRepository: bool): bool =
+  occurredAt >= windowStart and occurredAt < windowEnd and listedProject and listedRepository
+pure def windowWeight(groupWeights: List[int]): int = groupWeights.foldl(0, (sum, weight) => sum + weight)
+pure def lawOutsideWindowNotCounted(occurredAt: int, windowStart: int, windowEnd: int): bool =
+  (occurredAt < windowStart or occurredAt >= windowEnd) implies not(counted(occurredAt, windowStart, windowEnd, true, true))
+```
+
+### At most the 500 highest weights share the free balance
+
+The accounts with positive weight are ranked by weight, highest first, ties
+broken by the lower GitHub id; the first 500 are kept and share the vault's
+whole free balance by the shared allocator, so the share of an account left
+out goes to the kept ones. An award of zero after allocation is dropped. Each
+award's source digest is the keccak256 of the packed string
+`slop-prize-split-v1`, the vault address and the account's GitHub id as a
+64-bit integer, so one account has one award per pot.
+
+```quint
+pure val maxRecipients = 500
+pure def kept(count: int): int = if (count > maxRecipients) maxRecipients else count
+pure def cut(count: int): int = if (count > maxRecipients) count - maxRecipients else 0
+pure def lawKeptPlusCut(count: int): bool = count >= 0 implies kept(count) + cut(count) == count
+pure def lawNeverOverLimit(count: int): bool = kept(count) <= maxRecipients
+```
+
+### A list is written only once the window is over and its data is complete
+
+`POST /api/v1/operator/prize-splits`, answered only for the operator feed key
+and otherwise not found, looks at up to ten registered split pots on a network
+with a reviewed factory, the earliest window end first, and decides one step
+for each, in this order: the window is still open; the factory is frozen; the
+split is committed; a proposed round is neither objected nor voided; the next
+round already has a list the signer has not refused for a correctable reason
+(only `over_balance` and `source_used` are correctable); the signer refused
+the next round as too close to the backstop, or the backstop margin has
+passed (missed); the data is not complete (the current Points batch was
+generated before the window ended, a pot repository's coverage does not reach
+the window's end, or a pull request in the window is held at assembly); a
+pull request in the window is still at provisional credit and the window
+ended less than seven days ago; the free balance is zero; otherwise one
+`ready` split list is written for round plus one. Of two calls that race for
+one round, only one list is written. The last step of each pot is kept for
+`GET` with the same key.
+
+```quint
+type SplitStep = WindowRunning | FactoryFrozen | SplitCommitted | SplitPending | ListExists | Missed | DataIncomplete | RatingsPending | Unfunded | WriteList
+pure val ratingWaitSeconds = 604800
+pure val signerMarginSeconds = 345600
+pure val backstopSeconds = 7776000
+pure def correctable(refusal: str): bool = refusal == "over_balance" or refusal == "source_used"
+pure def splitStep(now: int, windowEnd: int, frozen: bool, committed: bool, round: int, closedRound: bool, nextStatus: str, nextRefusal: str, dataComplete: bool, provisional: bool, freeBalance: int): SplitStep =
+  if (now < windowEnd) WindowRunning
+  else if (frozen) FactoryFrozen
+  else if (committed) SplitCommitted
+  else if (round > 0 and not(closedRound)) SplitPending
+  else if (nextStatus == "refused" and nextRefusal == "too_close_to_backstop") Missed
+  else if (nextStatus != "none" and not(nextStatus == "refused" and correctable(nextRefusal))) ListExists
+  else if (now + signerMarginSeconds >= windowEnd + backstopSeconds) Missed
+  else if (not(dataComplete)) DataIncomplete
+  else if (provisional and now < windowEnd + ratingWaitSeconds) RatingsPending
+  else if (freeBalance <= 0) Unfunded
+  else WriteList
+pure def lawNeverWrittenEarly(now: int, windowEnd: int): bool =
+  now < windowEnd implies splitStep(now, windowEnd, false, false, 0, true, "none", "", true, false, 1) == WindowRunning
+pure def lawIncompleteWaits(now: int, windowEnd: int): bool =
+  (now >= windowEnd and now + signerMarginSeconds < windowEnd + backstopSeconds) implies
+    splitStep(now, windowEnd, false, false, 0, true, "none", "", false, false, 1) == DataIncomplete
+pure def lawRatingsWaitAtMostAWeek(now: int, windowEnd: int): bool =
+  (now >= windowEnd + ratingWaitSeconds and now + signerMarginSeconds < windowEnd + backstopSeconds) implies
+    splitStep(now, windowEnd, false, false, 0, true, "none", "", true, true, 1) == WriteList
+pure def lawPendingRoundNotRescored(now: int, windowEnd: int): bool =
+  now >= windowEnd implies splitStep(now, windowEnd, false, false, 1, false, "none", "", true, false, 1) == SplitPending
+```
+
+### An objected or voided round is scored again as the next round, and a missed pot waits for the backstop
+
+A round the sponsor objected to or the registrar voided is scored again from
+the current data and written as the next round. A pot past the margin, or
+whose list the signer refused as too close to the backstop, is missed: no list
+is written, nothing pages, and its money stays locked until the backstop, when
+it returns to the sponsor less the fee.
+
+```quint
+pure def lawMissedIsFinal(now: int, windowEnd: int): bool =
+  now >= windowEnd implies splitStep(now, windowEnd, false, false, 0, true, "refused", "too_close_to_backstop", true, false, 1) == Missed
+```
+
+## Story: Anyone sees a split pot's standings and its proposed split
+
+> As a contributor or a sponsor, I want to see who leads a split pot while it
+> runs and exactly who gets what once it closes, so the split is public
+> before any money moves.
+
+### Standings are labelled not final, and a written list is shown as it is
+
+`GET /api/v1/prizes/:id/standings` answers for a registered split pot. While
+the window is open it ranks accounts by the window's weight so far, each with
+its share of points and an estimate from the stated amount, labelled "Live
+standings, not final. Amounts are set when the window closes and the data for
+it is complete." Once a list for the pot's newest round exists, ready or
+signed, it shows that list's logins and amounts, its round and how many
+accounts were left out by the limit. A missed pot says no split was proposed
+in time and the money stays locked until the backstop, then returns to the
+sponsor less the fee. No wallet address is ever shown.
+
+```quint
+type StandingsView = LiveStandings | ProposedSplit | MissedSplit | NotScored
+pure def standingsView(now: int, windowEnd: int, hasList: bool, missed: bool): StandingsView =
+  if (missed) MissedSplit
+  else if (hasList) ProposedSplit
+  else if (now < windowEnd) LiveStandings
+  else NotScored
+```

@@ -163,11 +163,14 @@ pure def commitsChunk(now: int, proposedAt: int, objected: bool, voided: bool, s
 
 The split step waits, with a result that does not fail the run, only when no
 signed list for the next round is published yet, when the published list is
-for another round, or while the proposal's review is running. Anything else,
-an attestation that does not recover to the live split signer, a proposal on
-chain that no signed list matches, an unreadable RPC answer or malformed
-state, is reported `unavailable` and fails the run, so a persistent fault
-pages the operator; payments still go on.
+for another round, while the proposal's review is running, or when a proposal
+on chain matches no published signed list by its chunk count or chunk roots
+(reported `split_unmatched`; anyone may have proposed an old signed round, and
+the sponsor's objection or the registrar's void clears it). Anything else, an
+attestation that does not recover to the live split signer, an unreadable RPC
+answer or malformed retained state, is reported `unavailable` and fails the
+run, so a persistent fault pages the operator; payments still go on.
+Operator decision, 8 December 2026 (Drew).
 
 ```quint
 type SplitFault = NoSignedList | OtherRound | InReview | WrongSigner | NoMatchingList | Unreadable
@@ -177,7 +180,7 @@ pure def splitFaultFails(fault: SplitFault): bool =
     | OtherRound => false
     | InReview => false
     | WrongSigner => true
-    | NoMatchingList => true
+    | NoMatchingList => false
     | Unreadable => true
   }
 ```
