@@ -214,6 +214,8 @@ export const externalPrizeProposalValidatesWindowRulesAndPledge = vectors<Propos
     [{ ...externalPrizeProposal, prizeStartAt: "2026-11-17T12:00" }, { prizeStartAt: "Event start must be in the future." }],
     [{ ...externalPrizeProposal, prizeDeadlineAt: "2026-12-01T00:00" }, { prizeDeadlineAt: "Deadline must be after the event start." }],
     [{ ...externalPrizeProposal, prizeRulesSha256: "not-hex" }, { prizeRulesSha256: "Enter a 64-character SHA-256." }],
+    [{ ...externalPrizeProposal, prizeRulesUrl: "https:example.org/hackathon-rules" }, { prizeRulesUrl: "Enter an https URL." }],
+    [{ ...externalPrizeProposal, prizeRulesUrl: "https:///example.org/hackathon-rules" }, { prizeRulesUrl: "Enter an https URL." }],
     [{ ...externalPrizeProposal, prizeFounderPledge: "0" }, { prizeFounderPledge: "Enter a percentage from 0.01 to 100." }],
   ],
   (proposal) => ({ ...proposalErrors(proposal, Date.parse(now)) }),
