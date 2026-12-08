@@ -54,3 +54,17 @@ test("extractEvidenceRows keeps an artifact after a blank line under its label",
   const artifacts = trustedArtifacts(rowText, ["SlopDotCash/slopdotcash"]);
   expect(artifacts.map((artifact) => artifact.url)).toEqual([logUrl]);
 });
+
+test("extractEvidenceRows keeps two artifacts on one line after a blank line", () => {
+  const body = [
+    "<!-- evidence-row:after-screenshots -->",
+    "After:",
+    "",
+    `![Before](${logUrl}) ![After](${trailingUrl})`,
+  ].join("\n");
+
+  const rows = extractEvidenceRows(body);
+  const rowText = rows.get("after-screenshots") ?? "";
+  const artifacts = trustedArtifacts(rowText, ["SlopDotCash/slopdotcash"]);
+  expect(artifacts.map((artifact) => artifact.url)).toEqual([logUrl, trailingUrl]);
+});

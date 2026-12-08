@@ -276,7 +276,7 @@ export function hasTrajectorySemantics(value: unknown): boolean {
   );
 }
 
-const artifactOnlyLine = /^(?:!?\[[^\]]*\]\([^)]+\)|https?:\/\/\S+|<img\b[^>]*>|<video\b[^>]*>)$/i;
+const artifactOnlyLine = /^(?:!?\[[^\]]*\]\([^)]+\)|https?:\/\/\S+|<img\b[^>]*>|<video\b[^>]*>)(?:\s+(?:!?\[[^\]]*\]\([^)]+\)|https?:\/\/\S+|<img\b[^>]*>|<video\b[^>]*>))*$/i;
 
 function boundRowBlock(block: string): string {
   const lines = block.split(/\r?\n/);
