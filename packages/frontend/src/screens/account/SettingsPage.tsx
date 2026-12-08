@@ -137,7 +137,7 @@ export function SettingsPage({ runtime }: PageProps) {
   const local = shown.deployment.localBackendOrigin;
   const walletSignIn = member ? (
     <SettingsSection id="wallet-sign-in" title="Wallet sign-in">
-      <WalletSignInSetting runtime={runtime} />
+      <WalletSignInSetting key={shown.view.session.githubId} runtime={runtime} githubId={shown.view.session.githubId} />
     </SettingsSection>
   ) : null;
   if (viaWallet) return <SettingsView>{walletSignIn}</SettingsView>;
