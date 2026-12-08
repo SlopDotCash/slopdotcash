@@ -1,0 +1,446 @@
+import { REVIEWED_PRIZE_FACTORIES, type ReviewedPrizeFactory } from "@repo/platform/chain/reviewed";
+import type { PrizeAttestation, PrizePicksList, PrizePot } from "@repo/settlement/client";
+import { NETWORKS } from "@repo/settlement/kernels/networks";
+import { Layer, ManagedRuntime } from "effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import type { Route } from "../gen/app.ts";
+import { type PageRuntime, pageServices } from "../src/app/runtime.vibe";
+import { NewPrize, PrizeView, PrizesPage } from "../src/screens/prizes/index.ts";
+import { prizePots } from "../src/screens/public/terms/prize-pots.tsx";
+import { accessible, named, shown, site } from "./support/ui/browser.ts";
+
+interface Account {
+  readonly githubId: string;
+  readonly login: string;
+}
+
+interface Posted {
+  readonly method: string;
+  readonly path: string;
+  readonly body: unknown;
+}
+
+const now = Math.floor(Date.now() / 1000);
+const day = 86_400;
+const usdc = NETWORKS["base-mainnet"].assets[0]?.address ?? "";
+const vault = `0x${"ab".repeat(20)}`;
+const factory = `0x${"fa".repeat(20)}`;
+const walletAddress = `0x${"0c".repeat(20)}`;
+const sponsor: Account = { githubId: "1401", login: "octo" };
+const blank: Route = { kind: "Prizes", projectId: "", cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "", prizeId: "" };
+const prizeRoute = (prizeId: string): Route => ({ ...blank, kind: "Prize", prizeId });
+const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+const previous = environment.IS_REACT_ACT_ENVIRONMENT;
+const opened: Array<{ root: Root; runtime: PageRuntime }> = [];
+const announced: Array<() => void> = [];
+const reviewed = REVIEWED_PRIZE_FACTORIES as ReviewedPrizeFactory[];
+const baseFactory = { network: "base-mainnet", sourceCommit: "0".repeat(40), factory, factoryCodeSha256: "0".repeat(64), deployerCodeSha256: "0".repeat(64), vaultCodeSha256: "0".repeat(64) } as ReviewedPrizeFactory;
+
+const potOf = (fields: Partial<PrizePot> = {}): PrizePot => ({
+  id: "pz_1",
+  title: "Parser prize",
+  description: "A prize for parser work merged in the window.",
+  sponsor: { login: sponsor.login, githubId: sponsor.githubId },
+  repositories: [
+    { projectId: "parser", fullName: "acme/parser", projectStatus: "active" },
+    { projectId: "lexer", fullName: "acme/lexer", projectStatus: "paused" },
+  ],
+  network: "base-mainnet",
+  token: usdc,
+  rule: "split",
+  statedAmount: "100000000",
+  windowStart: now - day,
+  windowEnd: now + 7 * day,
+  payoutDeadline: now + 21 * day,
+  prizeId: `0x${"11".repeat(32)}`,
+  status: "registered",
+  vault,
+  owner: walletAddress,
+  chain: { readAt: now, freeBalance: "100000000", totalDeposited: "100000000", funded: true, frozen: false },
+  ...fields,
+});
+
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+function fakeBackend(state: { account?: Account; pots: PrizePot[]; registrations?: Array<"sent" | "registered">; attestation?: PrizeAttestation; picksList?: PrizePicksList }) {
+  const posted: Posted[] = [];
+  const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    const path = new URL(request.url).pathname;
+    const body: unknown = request.method === "POST" ? await request.json() : undefined;
+    if (request.method === "POST") posted.push({ method: request.method, path, body });
+    const account = state.account;
+    if (path === "/api/v1/project-session") return json(200, { session: account === undefined ? null : { githubId: account.githubId, githubLogin: account.login, admin: false } });
+    if (path === "/api/v1/projects")
+      return json(200, { schemaVersion: "1", projects: [{ id: "parser", name: "Parser", status: "active", listingTier: "community", repositories: [{ id: "acme/parser" }] }, { id: "lexer", name: "Lexer", status: "paused", listingTier: "community", repositories: [{ id: "acme/lexer" }] }] });
+    if (path === "/api/v1/prizes" && request.method === "GET") return json(200, { pots: state.pots.filter((pot) => pot.chain?.funded === true) });
+    if (path === "/api/v1/prizes" && request.method === "POST") return json(201, potOf({ id: "pz_new", status: "draft", vault: undefined, owner: undefined, chain: undefined }));
+    const attestation = /^\/api\/v1\/prizes\/(0x[0-9a-f]{40})\/attestation\/[a-z-]+$/u.exec(path);
+    if (attestation) return state.attestation === undefined ? json(404, { error: "prize_attestation_unavailable", message: "No signed list yet." }) : json(200, state.attestation);
+    if (/^\/api\/v1\/prizes\/[^/]+\/picks\/\d+$/u.test(path)) return state.picksList === undefined ? json(404, { error: "not_found", message: "No list." }) : json(200, state.picksList);
+    const match = /^\/api\/v1\/prizes\/([^/]+)(?:\/(vault|picks))?$/u.exec(path);
+    const pot = state.pots.find((entry) => entry.id === match?.[1]);
+    if (match && match[2] === undefined) return pot === undefined ? json(404, { error: "not_found", message: "Not found." }) : json(200, pot);
+    if (match?.[2] === "vault" && pot !== undefined) {
+      const next = (body as { transactionHash?: string }).transactionHash !== undefined ? "sent" : (state.registrations?.shift() ?? "sent");
+      state.pots = state.pots.map((entry) => (entry.id === pot.id ? { ...entry, status: next, createCall: undefined, ...(next === "registered" ? { vault, owner: walletAddress, chain: { readAt: now, freeBalance: "0", totalDeposited: "0", funded: false, frozen: false } } : {}) } : entry));
+      return next === "sent" ? json(202, { status: "sent" }) : json(200, state.pots.find((entry) => entry.id === pot.id));
+    }
+    if (match?.[2] === "picks") return json(201, { listId: "pl_1", status: "ready" });
+    return json(404, { error: "not_found", message: `No fake for ${request.method} ${path}` });
+  };
+  return { fetch, posted, state };
+}
+
+function fakeWallet() {
+  let chain = 1n;
+  const sent: Array<{ to: string; data: string }> = [];
+  const provider = {
+    request({ method, params = [] }: { method: string; params?: ReadonlyArray<unknown> }) {
+      return Promise.resolve().then(() => {
+        const [first] = params as ReadonlyArray<Record<string, unknown>>;
+        if (method === "eth_requestAccounts" || method === "eth_accounts") return [walletAddress];
+        if (method === "eth_chainId") return `0x${chain.toString(16)}`;
+        if (method === "wallet_switchEthereumChain") {
+          chain = BigInt(String(first?.chainId));
+          return null;
+        }
+        if (method === "eth_estimateGas") return "0x5208";
+        if (method === "eth_call") return `0x${(10n ** 30n).toString(16).padStart(64, "0")}`;
+        if (method === "wallet_getCapabilities") return {};
+        if (method === "eth_sendTransaction") {
+          sent.push({ to: String(first?.to), data: String(first?.data) });
+          return `0x${sent.length.toString(16).padStart(64, "c")}`;
+        }
+        throw Object.assign(new Error(`unsupported ${method}`), { code: 4200 });
+      });
+    },
+  };
+  const detail = Object.freeze({ info: { uuid: crypto.randomUUID(), name: "Payer wallet", rdns: "test.payer", icon: "data:image/svg+xml,<svg/>" }, provider });
+  const announce = () => window.dispatchEvent(new CustomEvent("eip6963:announceProvider", { detail }));
+  window.addEventListener("eip6963:requestProvider", announce);
+  announced.push(() => window.removeEventListener("eip6963:requestProvider", announce));
+  announce();
+  return { sent };
+}
+
+async function render(route: Route, backend: ReturnType<typeof fakeBackend>, view: (runtime: PageRuntime) => React.ReactNode) {
+  const runtime: PageRuntime = ManagedRuntime.make(Layer.provideMerge(pageServices(route), Layer.succeed(FetchHttpClient.Fetch, backend.fetch)));
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  opened.push({ root, runtime });
+  await act(() => Promise.resolve(root.render(view(runtime))));
+}
+
+const openPot = (backend: ReturnType<typeof fakeBackend>, id = "pz_1") => render(prizeRoute(id), backend, (runtime) => <PrizeView runtime={runtime} route={prizeRoute(id)} followMs={20} />);
+const text = (value: string) => page.getByText(value, { exact: true });
+const button = (name: string) => page.getByRole("button", { name, exact: true });
+const linkHref = (name: string) => page.getByRole("link", { name, exact: true }).element().getAttribute("href");
+
+beforeAll(() => {
+  environment.IS_REACT_ACT_ENVIRONMENT = true;
+});
+afterEach(async () => {
+  for (const { root, runtime } of opened.splice(0)) {
+    await act(() => Promise.resolve(root.unmount()));
+    await runtime.dispose();
+  }
+  document.body.replaceChildren();
+  reviewed.splice(0);
+  for (const stop of announced.splice(0)) stop();
+});
+afterAll(() => {
+  environment.IS_REACT_ACT_ENVIRONMENT = previous;
+});
+
+// spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"
+describe("List funded prize pots", () => {
+  it("an empty list points to how pots work, and funded pots show their terms", async () => {
+    await render(blank, fakeBackend({ pots: [] }), (runtime) => <PrizesPage runtime={runtime} route={blank} />);
+    await expect.element(text("No prize pots are open yet.")).toBeVisible();
+    expect(linkHref("How prize pots work")).toBe("/prize-pots");
+    for (const entry of opened.splice(0)) {
+      await act(() => Promise.resolve(entry.root.unmount()));
+      await entry.runtime.dispose();
+    }
+
+    const closed = potOf({ id: "pz_2", title: "Lexer picks", rule: "picks", windowStart: now - 30 * day, windowEnd: now - day });
+    await render(blank, fakeBackend({ pots: [potOf(), closed, potOf({ id: "pz_3", title: "Unfunded", chain: { readAt: now, freeBalance: "1", totalDeposited: "1", funded: false, frozen: false } })] }), (runtime) => <PrizesPage runtime={runtime} route={blank} />);
+    await expect.element(page.getByRole("link", { name: "Parser prize", exact: true })).toBeVisible();
+    expect(linkHref("Parser prize")).toBe("/prizes/pz_1");
+    expect(linkHref("Lexer picks")).toBe("/prizes/pz_2");
+    expect(document.body.textContent).not.toContain("Unfunded");
+    await expect.element(text("Split by merged work")).toBeVisible();
+    await expect.element(text("Sponsor picks winners")).toBeVisible();
+    await expect.element(text("Window closed")).toBeVisible();
+    expect(page.getByText(/^Open until /u).elements()).toHaveLength(1);
+    expect(page.getByText(/^Locked until /u).elements()).toHaveLength(2);
+    expect(page.getByText("100 USDC on Base", { exact: true }).elements()).toHaveLength(2);
+    expect(page.getByText("acme/parser, acme/lexer", { exact: true }).elements()).toHaveLength(2);
+  });
+});
+
+// spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"; spec/contracts/evmPrize.md, "Anyone deposits the exact amount until the window ends, and a deposit gives no refund right"; spec/contracts/evmPrize.md, "The sponsor objects to one split proposal per vault, during its 72-hour review, and an objection never releases the pot early"; spec/contracts/evmPrize.md, "The sponsor withdraws nothing while the pot is locked"
+describe("Create and fund a prize pot", () => {
+  it("a pot shows its terms, repos and funding, and any wallet funds it before the window ends", async () => {
+    const backend = fakeBackend({ pots: [potOf({ chain: { readAt: now, freeBalance: "40000000", totalDeposited: "40000000", funded: false, frozen: false } })] });
+    const wallet = fakeWallet();
+    await openPot(backend);
+    await expect.element(page.getByRole("heading", { name: "Parser prize", level: 1 })).toBeVisible();
+    await expect.element(text("A prize for parser work merged in the window.")).toBeVisible();
+    await expect.element(text("Not funded yet: 40 USDC of 100 USDC")).toBeVisible();
+    expect(linkHref("acme/parser")).toBe("/projects/parser");
+    await expect.element(text("project paused")).toBeVisible();
+    await expect.element(text("Standings will show here once scoring for prize windows is live.")).toBeVisible();
+    await expect.element(text("Deposits are not refunded. Unused money goes back to the sponsor after the payout deadline, less 2%.")).toBeVisible();
+    expect(page.getByRole("button", { name: "Create the vault" }).elements()).toHaveLength(0);
+    await userEvent.click(button("Connect Payer wallet"));
+    await userEvent.fill(page.getByRole("textbox", { name: "Amount (USDC)", exact: true }), "60");
+    await userEvent.click(button("Fund this pot"));
+    await expect.poll(() => wallet.sent.length).toBe(1);
+    expect(wallet.sent[0]?.to).toBe(vault);
+    expect(wallet.sent[0]?.data.startsWith("0x54469aea")).toBe(true);
+  });
+
+  it("a missing pot says so, and the sponsor objects only while a split is in review", async () => {
+    await openPot(fakeBackend({ pots: [] }), "pz_x");
+    await expect.element(text("This prize pot does not exist.")).toBeVisible();
+    for (const entry of opened.splice(0)) {
+      await act(() => Promise.resolve(entry.root.unmount()));
+      await entry.runtime.dispose();
+    }
+
+    const split = { round: 1, proposedAt: now - day, reviewEndsAt: now + 2 * day, objected: false, voided: false, committedChunks: 0, chunks: 1 };
+    const closedSplit = potOf({ windowEnd: now - day, chain: { readAt: now, freeBalance: "100000000", totalDeposited: "100000000", funded: true, frozen: false, objectionUsed: false, split } });
+    const backend = fakeBackend({ account: { githubId: sponsor.githubId, login: "octo-renamed" }, pots: [closedSplit] });
+    const wallet = fakeWallet();
+    await openPot(backend);
+    await expect.element(page.getByText(/^Split proposed, review ends /u)).toBeVisible();
+    expect(page.getByRole("button", { name: "Fund this pot" }).elements()).toHaveLength(0);
+    await userEvent.click(button("Connect Payer wallet"));
+    await userEvent.click(button("Object to this split"));
+    await expect.poll(() => wallet.sent.length).toBe(1);
+    expect(wallet.sent[0]).toMatchObject({ to: vault, data: "0x2d36c127" });
+    for (const entry of opened.splice(0)) {
+      await act(() => Promise.resolve(entry.root.unmount()));
+      await entry.runtime.dispose();
+    }
+
+    const pastReview = potOf({ windowEnd: now - 4 * day, chain: { readAt: now, freeBalance: "100000000", totalDeposited: "100000000", funded: true, frozen: false, split: { ...split, reviewEndsAt: now - day } } });
+    await openPot(fakeBackend({ account: sponsor, pots: [pastReview] }));
+    await expect.element(page.getByText(/^Split proposed, review ends /u)).toBeVisible();
+    expect(page.getByRole("button", { name: "Object to this split" }).elements()).toHaveLength(0);
+    for (const entry of opened.splice(0)) {
+      await act(() => Promise.resolve(entry.root.unmount()));
+      await entry.runtime.dispose();
+    }
+
+    const usedObjection = potOf({ windowEnd: now - day, chain: { readAt: now, freeBalance: "100000000", totalDeposited: "100000000", funded: true, frozen: false, objectionUsed: true, split: { ...split, round: 2 } } });
+    await openPot(fakeBackend({ account: sponsor, pots: [usedObjection] }));
+    await expect.element(page.getByText(/^Split proposed, review ends /u)).toBeVisible();
+    expect(page.getByRole("button", { name: "Object to this split" }).elements()).toHaveLength(0);
+  });
+});
+
+// spec/settlement/prizePots.md, "Story: Register the vault of a prize pot"; spec/settlement/prizePots.md, "A record moves from draft to sent to registered, and only while prizes are open"
+describe("Register the vault of a prize pot", () => {
+  it("the sponsor creates the vault, waits for the network, and sees the pot registered", async () => {
+    const draft = potOf({ status: "draft", vault: undefined, owner: undefined, chain: undefined, createCall: { to: factory, data: "0x1234" } });
+    await openPot(fakeBackend({ account: sponsor, pots: [draft] }));
+    await expect.element(text("Prize pots are not open on this network yet.")).toBeVisible();
+    expect(page.getByRole("button", { name: "Create the vault" }).elements()).toHaveLength(0);
+    for (const entry of opened.splice(0)) {
+      await act(() => Promise.resolve(entry.root.unmount()));
+      await entry.runtime.dispose();
+    }
+
+    reviewed.push(baseFactory);
+    const backend = fakeBackend({ account: sponsor, pots: [draft], registrations: ["sent", "registered"] });
+    const wallet = fakeWallet();
+    await openPot(backend);
+    await expect.element(button("Create the vault")).toBeVisible();
+    expect(document.body.textContent).not.toContain("100 USDC on Base");
+    expect(document.body.textContent).not.toContain("Locked until");
+    expect(document.body.textContent).not.toContain("Not funded yet");
+    await userEvent.click(button("Connect Payer wallet"));
+    await userEvent.click(button("Create the vault"));
+    await expect.poll(() => wallet.sent).toEqual([{ to: factory, data: "0x1234" }]);
+    await expect.element(text("Waiting for the network to finalize the vault.")).toBeVisible();
+    await expect.element(button("Fund this pot")).toBeVisible();
+    await expect.element(text("Not funded yet: 0 USDC of 100 USDC")).toBeVisible();
+    expect(document.body.textContent).not.toContain("Waiting for the network");
+    expect(backend.posted.filter((entry) => entry.path === "/api/v1/prizes/pz_1/vault").map((entry) => entry.body)).toEqual([{ transactionHash: `0x${"1".padStart(64, "c")}` }, {}, {}]);
+  });
+
+  it("the sponsor enters a creation hash by hand, and a draft whose window has ended asks for a new pot", async () => {
+    reviewed.push(baseFactory);
+    const lost = potOf({ status: "draft", vault: undefined, owner: undefined, chain: undefined, createCall: { to: factory, data: "0x1234" } });
+    const backend = fakeBackend({ account: sponsor, pots: [lost], registrations: ["registered"] });
+    await openPot(backend);
+    const hash = `0x${"ab".repeat(32)}`;
+    await userEvent.fill(page.getByRole("textbox", { name: "Creation transaction", exact: true }), hash);
+    await userEvent.click(button("Register the vault"));
+    await expect.element(button("Fund this pot")).toBeVisible();
+    expect(backend.posted.filter((entry) => entry.path === "/api/v1/prizes/pz_1/vault").map((entry) => entry.body)).toEqual([{ transactionHash: hash }, {}]);
+    for (const entry of opened.splice(0)) {
+      await act(() => Promise.resolve(entry.root.unmount()));
+      await entry.runtime.dispose();
+    }
+
+    const sent = potOf({ status: "sent", vault: undefined, owner: undefined, chain: undefined });
+    const sentBackend = fakeBackend({ account: sponsor, pots: [sent] });
+    await openPot(sentBackend);
+    await expect.element(text("Waiting for the network to finalize the vault.")).toBeVisible();
+    await userEvent.fill(page.getByRole("textbox", { name: "Creation transaction", exact: true }), hash);
+    await userEvent.click(button("Register the vault"));
+    await expect.poll(() => sentBackend.posted.some((entry) => (entry.body as { transactionHash?: string }).transactionHash === hash)).toBe(true);
+    for (const entry of opened.splice(0)) {
+      await act(() => Promise.resolve(entry.root.unmount()));
+      await entry.runtime.dispose();
+    }
+
+    const ended = potOf({ status: "draft", vault: undefined, owner: undefined, chain: undefined, windowStart: now - 20 * day, windowEnd: now - day });
+    await openPot(fakeBackend({ account: sponsor, pots: [ended] }));
+    await expect.element(text("This window has ended; start a new pot")).toBeVisible();
+    expect(linkHref("This window has ended; start a new pot")).toBe("/prizes/new");
+    expect(page.getByRole("button", { name: "Create the vault" }).elements()).toHaveLength(0);
+  });
+});
+
+// spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/settlement/prizePots.md, "The sponsor follows a picks list to its signature or its refusal"; spec/contracts/evmPrize.md, "The sponsor commits attested picks only between the window end and the payout deadline"
+describe("Sponsor picks name their source", () => {
+  it("the sponsor submits picks, waits for Slop's signature and commits them from the wallet", async () => {
+    const picks = potOf({ rule: "picks", windowEnd: now - day, chain: { readAt: now, freeBalance: "100000000", totalDeposited: "100000000", funded: true, frozen: false, picksBatches: 0 } });
+    const backend = fakeBackend({ account: sponsor, pots: [picks] });
+    const wallet = fakeWallet();
+    await openPot(backend);
+    await expect.element(text("Committed picks: 0 batches")).toBeVisible();
+    await userEvent.fill(page.getByRole("textbox", { name: "GitHub login 1", exact: true }), "lin");
+    await userEvent.fill(page.getByRole("textbox", { name: "Amount 1 (USDC)", exact: true }), "50");
+    await userEvent.fill(page.getByRole("textbox", { name: "Reason 1", exact: true }), "First working proof of lemma 4.");
+    const reason = "First working proof of lemma 4.";
+    backend.state.picksList = { listId: "pl_1", batch: 1, status: "ready", picks: [{ login: "lin", actorId: "77", amount: "50000000", reason }] };
+    await userEvent.click(button("Submit picks"));
+    await expect.element(text("Waiting for Slop's signature.")).toBeVisible();
+    expect(backend.posted.at(-1)).toEqual({ method: "POST", path: "/api/v1/prizes/pz_1/picks", body: { batch: 1, picks: [{ login: "lin", amount: "50000000", reason }] } });
+    backend.state.attestation = { kind: "picks", sequence: 1, chunks: [[{ actorId: "77", gross: "50000000", sourceDigest: `0x${"22".repeat(32)}`, reason }]], total: "50000000", count: 1, attestation: `0x${"33".repeat(65)}` };
+    backend.state.picksList = { ...backend.state.picksList, status: "signed" };
+    await expect.element(button("Commit picks in wallet")).toBeVisible();
+    const committed = page.getByRole("list", { name: "Picks to commit" });
+    await expect.element(committed.getByText("@lin", { exact: true })).toBeVisible();
+    await expect.element(committed.getByText("50 USDC", { exact: true })).toBeVisible();
+    await expect.element(committed.getByText(reason, { exact: true })).toBeVisible();
+    await userEvent.click(button("Connect Payer wallet"));
+    await userEvent.click(button("Commit picks in wallet"));
+    await expect.poll(() => wallet.sent.length).toBe(1);
+    expect(wallet.sent[0]?.to).toBe(vault);
+  });
+
+  it("a refused list stops the wait and shows why", async () => {
+    const picks = potOf({ rule: "picks", windowEnd: now - day, chain: { readAt: now, freeBalance: "100000000", totalDeposited: "100000000", funded: true, frozen: false, picksBatches: 0 } });
+    const backend = fakeBackend({ account: sponsor, pots: [picks] });
+    await openPot(backend);
+    await userEvent.fill(page.getByRole("textbox", { name: "GitHub login 1", exact: true }), "lin");
+    await userEvent.fill(page.getByRole("textbox", { name: "Amount 1 (USDC)", exact: true }), "50");
+    await userEvent.fill(page.getByRole("textbox", { name: "Reason 1", exact: true }), "First working proof of lemma 4.");
+    backend.state.picksList = { listId: "pl_1", batch: 1, status: "refused", refusal: "over_balance", picks: [{ login: "lin", actorId: "77", amount: "50000000", reason: "First working proof of lemma 4." }] };
+    await userEvent.click(button("Submit picks"));
+    await expect.element(text("Slop refused these picks: they add up to more than the pot's free balance. Check them and submit again.")).toBeVisible();
+    await expect.element(button("Submit picks")).toBeVisible();
+    expect(document.body.textContent).not.toContain("Waiting for Slop's signature.");
+  });
+});
+
+// spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "A record moves from draft to sent to registered, and only while prizes are open"
+describe("Create a prize pot", () => {
+  it("the start page asks to sign in, says when pots are closed, and posts the form when open", async () => {
+    const newRoute: Route = { ...blank, kind: "PrizeNew" };
+    const created: string[] = [];
+    await render(newRoute, fakeBackend({ pots: [] }), (runtime) => <NewPrize runtime={runtime} open={["base-mainnet"]} onCreated={(id) => created.push(id)} />);
+    await expect.element(page.getByRole("link", { name: "Sign in to start a prize pot", exact: true })).toBeVisible();
+    for (const entry of opened.splice(0)) {
+      await act(() => Promise.resolve(entry.root.unmount()));
+      await entry.runtime.dispose();
+    }
+
+    await render(newRoute, fakeBackend({ account: sponsor, pots: [] }), (runtime) => <NewPrize runtime={runtime} open={[]} onCreated={(id) => created.push(id)} />);
+    await expect.element(text("Prize pots are not open yet. Write to hello@slop.cash to be one of the first sponsors.")).toBeVisible();
+    for (const entry of opened.splice(0)) {
+      await act(() => Promise.resolve(entry.root.unmount()));
+      await entry.runtime.dispose();
+    }
+
+    const backend = fakeBackend({ account: sponsor, pots: [] });
+    await render(newRoute, backend, (runtime) => <NewPrize runtime={runtime} open={["base-mainnet"]} onCreated={(id) => created.push(id)} />);
+    await userEvent.fill(page.getByRole("textbox", { name: "Title", exact: true }), "Parser prize");
+    await userEvent.fill(page.getByRole("textbox", { name: "Description", exact: true }), "A prize for parser work merged in the window.");
+    await userEvent.fill(page.getByRole("searchbox", { name: "Find a repo", exact: true }), "pars");
+    expect(page.getByRole("checkbox", { name: "acme/lexer" }).elements()).toHaveLength(0);
+    await userEvent.click(page.getByRole("checkbox", { name: "acme/parser", exact: true }));
+    await userEvent.click(page.getByRole("radio", { name: "Sponsor picks winners", exact: true }));
+    await userEvent.fill(page.getByRole("textbox", { name: "Amount (USDC)", exact: true }), "100");
+    await userEvent.fill(page.getByLabelText("Window starts (UTC)", { exact: true }), "2027-01-04");
+    await userEvent.fill(page.getByLabelText("Window ends (UTC)", { exact: true }), "2027-02-01");
+    await userEvent.fill(page.getByRole("textbox", { name: "Other sponsor accounts", exact: true }), "lin, octo-bot");
+    await userEvent.click(button("Create the pot"));
+    await expect.poll(() => created).toEqual(["pz_new"]);
+    const sent = backend.posted.at(-1)?.body as Record<string, unknown>;
+    expect(sent).toMatchObject({
+      title: "Parser prize",
+      description: "A prize for parser work merged in the window.",
+      repositories: ["acme/parser"],
+      network: "base-mainnet",
+      rule: "picks",
+      statedAmount: "100000000",
+      windowStart: Date.UTC(2027, 0, 4) / 1000,
+      windowEnd: Date.UTC(2027, 1, 1) / 1000,
+      payoutDays: 14,
+      excludedLogins: ["lin", "octo-bot"],
+    });
+    expect(typeof sent.requestKey).toBe("string");
+  });
+
+  it("the landing page starts a pot only while a network is open", async () => {
+    await render(blank, fakeBackend({ pots: [] }), () => <>{prizePots.status}</>);
+    expect(linkHref("Set up a prize pot")).toBe("mailto:hello@slop.cash?subject=Prize%20pot");
+    expect(linkHref("See open pots")).toBe("/prizes");
+    for (const entry of opened.splice(0)) {
+      await act(() => Promise.resolve(entry.root.unmount()));
+      await entry.runtime.dispose();
+    }
+    reviewed.push(baseFactory);
+    await render(blank, fakeBackend({ pots: [] }), () => <>{prizePots.status}</>);
+    expect(linkHref("Start a prize pot")).toBe("/prizes/new");
+    expect(page.getByRole("link", { name: "Set up a prize pot" }).elements()).toHaveLength(0);
+  });
+});
+
+// spec/frontend/navigation.md, "Story: Open every product route at its existing address"; spec/frontend/navigation.md, "Every existing product route is one Page and only private destinations need an account"
+describe("Open every product route at its existing address", () => {
+  it("each prize page has one main, one heading and no sideways scroll, wide and at 320 px", async () => {
+    await site.start();
+    try {
+      await site.serve("/api/v1/prizes/pz_1", 200, potOf());
+      const pages: ReadonlyArray<readonly [string, string]> = [["/prizes", "Prize pots"], ["/prizes/pz_1", "Parser prize"], ["/prizes/new", "Start a prize pot"]];
+      for (const [width, height] of [[1280, 900], [320, 640]] as const) {
+        await site.view(width, height, false);
+        await site.serve("/api/v1/prizes", 200, { pots: [] });
+        for (const [path, title] of pages) {
+          expect((await site.open(path)).status).toBe(200);
+          await shown(named("heading", title, { level: 1 })).toMatchObject({ visible: true });
+          await accessible();
+        }
+        await site.serve("/api/v1/prizes", 200, { pots: [potOf(), potOf({ id: "pz_2", title: "Lexer picks", rule: "picks" })] });
+        expect((await site.open("/prizes")).status).toBe(200);
+        await shown(named("link", "Lexer picks")).toMatchObject({ visible: true });
+        await accessible();
+      }
+      expect(await site.diagnostics()).toEqual({ console: [], failed: [] });
+    } finally {
+      await site.stop();
+    }
+  });
+});

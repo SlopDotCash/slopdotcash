@@ -1,0 +1,131 @@
+// spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"; spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"; spec/contracts/evmPrize.md, "Anyone deposits the exact amount until the window ends, and a deposit gives no refund right"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
+import type { PrizePot } from "@repo/settlement/client";
+import { parseDecimalAmount } from "@repo/settlement/kernels/amounts";
+import { Alert, Button, Field, Input, PageHeader, Skeleton, WalletChooser } from "@repo/ui";
+import { type ReactNode, useState } from "react";
+import { retryOnce, useAction, useNow, useOnce } from "../../app/hooks.ts";
+import type { PageProps } from "../../app/pages.ts";
+import { PageShell } from "../../app/PageShell.tsx";
+import type { PageRuntime } from "../../app/runtime.vibe";
+import { useSession } from "../../app/useSession.ts";
+import { knownAssetSymbol } from "../../kernels/assetText.ts";
+import { useView } from "../account/useView.ts";
+import { watchOffers } from "../funding/vault/funding.vibe";
+import { PrizeFacts } from "./PrizesPage.tsx";
+import { PrizeSponsorControls, type Wallet } from "./PrizeSponsorControls.tsx";
+import { connectWallet, fundPot, loadPot, potKey, prizeFollowMs, prizeRuntime } from "./reads.vibe";
+import { fundingText, prizeDecimals, prizeText, splitText } from "./text.ts";
+
+export const symbolOf = (pot: PrizePot) => knownAssetSymbol({ network: pot.network, assetAddress: pot.token, assetDecimals: prizeDecimals }) ?? "tokens";
+
+const heading = "text-xl font-semibold text-foreground";
+
+function usePot(runtime: PageRuntime, id: string) {
+  const section = prizeRuntime(runtime);
+  return { section, read: useOnce(section, potKey(id), () => loadPot(id)) };
+}
+
+export function PrizeHeadOf({ runtime, id, children }: { runtime: PageRuntime; id: string; children: (pot: { readonly title: string; readonly status: PrizePot["status"] } | null) => ReactNode }) {
+  const { read } = usePot(runtime, id);
+  return read.status === "done" ? children(read.value) : read.status === "failed" ? children(null) : null;
+}
+
+function Settled({ pot }: { pot: PrizePot }) {
+  if (pot.rule === "picks") {
+    const batches = pot.chain?.picksBatches ?? 0;
+    return <p>Committed picks: {batches} {batches === 1 ? "batch" : "batches"}</p>;
+  }
+  return <p>{splitText(pot) ?? prizeText.standings}</p>;
+}
+
+export function PrizeView({ runtime, route, followMs }: PageProps & { followMs: number }) {
+  const id = route.prizeId;
+  const { section, read } = usePot(runtime, id);
+  const shown = useSession(runtime);
+  const now = Math.floor(useNow() / 1000);
+  const offers = useView(section, watchOffers) ?? [];
+  const { busy, error, notice, setNotice, act } = useAction(section);
+  const [wallet, setWallet] = useState<Wallet>();
+  const [amount, setAmount] = useState("");
+  const [problem, setProblem] = useState("");
+  const reload = () => retryOnce(section, potKey(id));
+  if (read.status === "running")
+    return (
+      <PageShell>
+        <PageHeader title="Prize pot" />
+        <Skeleton shape="form" label="Loading the prize pot" />
+      </PageShell>
+    );
+  if (read.status === "failed" || read.value === null)
+    return (
+      <PageShell>
+        <PageHeader title="Prize pot" />
+        {read.status === "failed" ? (
+          <Alert variant="destructive" action={<Button variant="secondary" onClick={reload}>Try again</Button>}>This prize pot could not load.</Alert>
+        ) : (
+          <>
+            <p>{prizeText.missing}</p>
+            <p><a className="text-primary underline underline-offset-4" href="/prizes">See open pots</a></p>
+          </>
+        )}
+      </PageShell>
+    );
+  const pot = read.value;
+  const session = shown?.view.status === "signedIn" ? shown.view.session : undefined;
+  const sponsor = session !== undefined && session.githubId === pot.sponsor.githubId;
+  const symbol = symbolOf(pot);
+  const funding = fundingText(pot);
+  const fundOpen = pot.status === "registered" && pot.vault !== undefined && now < pot.windowEnd;
+  const fund = () => {
+    const parsed = parseDecimalAmount({ text: amount.trim(), decimals: prizeDecimals });
+    if (parsed.kind === "Refused" || wallet === undefined) return setProblem("Enter a positive amount using digits and a decimal point.");
+    setProblem("");
+    act(fundPot(wallet.id, pot, parsed.amount), (sent) => {
+      setNotice(sent.kind === "approval" ? "Approval sent. Fund the pot again once it is confirmed." : "Deposit sent. The pot shows it once the network confirms it.");
+      reload();
+    });
+  };
+  return (
+    <PageShell>
+      <PageHeader title={pot.title} />
+      <p className="whitespace-pre-line break-words">{pot.description}</p>
+      <PrizeFacts pot={pot} now={now} />
+      <p className="text-sm text-muted-foreground">Sponsored by @{pot.sponsor.login}</p>
+      {funding === undefined ? null : <p>{funding}</p>}
+      <section aria-label="Repos" className="flex flex-col gap-2">
+        <h2 className={heading}>Repos</h2>
+        <ul className="flex flex-col gap-1">
+          {pot.repositories.map((repository) => (
+            <li key={repository.fullName} className="break-words">
+              <a className="text-primary underline underline-offset-4" href={`/projects/${encodeURIComponent(repository.projectId)}`}>{repository.fullName}</a>
+              {repository.projectStatus === "paused" ? <> · <span>project paused</span></> : null}
+            </li>
+          ))}
+        </ul>
+      </section>
+      {pot.status === "registered" && (now >= pot.windowEnd || pot.rule === "split") ? <Settled pot={pot} /> : null}
+      {fundOpen || sponsor ? (
+        <WalletChooser legend="Choose a wallet" wallets={offers.filter((offer) => offer.family === "evm").map((offer) => ({ id: String(offer.id), name: offer.name, icon: offer.icon }))} address={wallet?.address} disabled={busy} onConnect={(option) => act(connectWallet(Number(option.id)), (address) => setWallet({ id: Number(option.id), address }))} />
+      ) : null}
+      {fundOpen ? (
+        <section aria-label="Fund this pot" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
+          <h2 className={heading}>Fund this pot</h2>
+          <p className="text-sm text-muted-foreground">{prizeText.depositNote}</p>
+          <Field label={`Amount (${symbol})`} error={problem || undefined}>
+            <Input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
+          </Field>
+          <div>
+            <Button loading={busy} disabled={wallet === undefined} onClick={fund}>Fund this pot</Button>
+          </div>
+        </section>
+      ) : null}
+      {sponsor && session !== undefined ? <PrizeSponsorControls section={section} pot={pot} now={now} actor={session.githubId} wallet={wallet} busy={busy} act={act} reload={reload} followMs={followMs} symbol={symbol} /> : null}
+      {error ? <Alert variant="destructive">{error}</Alert> : null}
+      {notice ? <p role="status">{notice}</p> : null}
+    </PageShell>
+  );
+}
+
+export function PrizePage(props: PageProps) {
+  return <PrizeView {...props} followMs={prizeFollowMs} />;
+}

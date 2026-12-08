@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import type { Machine } from "../gen/app.effect.vibe";
 import { useMachine } from "../gen/app.react.ts";
 import type { Route, RouteKind } from "../gen/app.ts";
-import { type DocumentHead, documentHead, domainOf } from "./head.ts";
+import { type DocumentHead, documentHead, domainOf, type PrizeRecord } from "./head.ts";
 
 export interface AppProps {
   runtime: ManagedRuntime.ManagedRuntime<Machine, unknown>;
@@ -16,6 +16,7 @@ export interface AppProps {
   content?: (route: Route, frame: (children?: ReactNode, title?: string) => ReactNode) => ReactNode;
   account?: ReactNode;
   registry?: (render: (boot: RegistryBoot) => ReactNode) => ReactNode;
+  prize?: (id: string, render: (pot: PrizeRecord | null) => ReactNode) => ReactNode;
 }
 
 const headings: Record<Exclude<RouteKind, "Unknown" | "Home">, (route: Route) => string> = {
@@ -39,6 +40,9 @@ const headings: Record<Exclude<RouteKind, "Unknown" | "Home">, (route: Route) =>
   Fee: () => "Submission fee",
   FeeReport: () => "Report deposit",
   Requested: () => "Requested repos",
+  Prizes: () => "Prize pots",
+  Prize: () => "Prize pot",
+  PrizeNew: () => "Start a prize pot",
 };
 
 const page = cn(shell, "flex-1 py-8");
@@ -67,7 +71,7 @@ function Head({ head }: { head: DocumentHead | undefined }) {
 }
 
 /** @model spec/app/index.md */
-export function App({ runtime, hostname, content, account, registry }: AppProps) {
+export function App({ runtime, hostname, content, account, registry, prize }: AppProps) {
   const { state, cause } = useMachine(runtime);
   const address = useAddress();
   const route = state && state.opened > 0 ? state.route : undefined;
@@ -81,7 +85,8 @@ export function App({ runtime, hostname, content, account, registry }: AppProps)
   const head = extra !== undefined ? extraRouteHead(extra) : documentHead(route, undefined);
   return (
     <div className="flex min-h-dvh flex-col">
-      {head === undefined && registry ? registry((boot) => <Head head={documentHead(route, boot)} />) : <Head head={head} />}
+      {head === undefined && route.kind === "Prize" && prize ? prize(route.prizeId, (pot) => <Head head={documentHead(route, undefined, pot)} />)
+        : head === undefined && registry ? registry((boot) => <Head head={documentHead(route, boot)} />) : <Head head={head} />}
       <SiteHeader
         brand={<a href="/" aria-label="Slop home" className={cn(focusRing, "flex rounded-sm")}><Logo size="header" wordmark label={domainOf(hostname)} /></a>}
         nav={<Button asChild variant="outline" size="sm" className="max-md:h-11"><a href="/how-it-works" aria-label="How it works">How It Works</a></Button>}

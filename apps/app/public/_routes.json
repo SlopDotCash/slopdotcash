@@ -10,6 +10,8 @@
     "/secure-your-repo/",
     "/prize-pots",
     "/prize-pots/",
+    "/prizes",
+    "/prizes/*",
     "/sloperator",
     "/sloperator/",
     "/proving-ground",
