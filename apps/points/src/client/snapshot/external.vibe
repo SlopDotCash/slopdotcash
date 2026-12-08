@@ -3,7 +3,7 @@ import { sha256Hex } from "@repo/platform/crypto"
 import { type Problem, hasKeys, isRecord, parsedUrl } from "./checks.vibe"
 
 const canonicalForms: Readonly<Record<string, string>> = {
-  x: "https://x.com/<handle>/status/<id>"
+  x: "https://x.com/<handle>/status/<id>",
   discord: "https://discord.com/channels/<guild>/<channel>/<message>",
   youtube: "https://www.youtube.com/watch?v=<video id>",
 web: "https://<host>/<path> on a host that is not GitHub, X, Discord, YouTube or a mirror of them", 
