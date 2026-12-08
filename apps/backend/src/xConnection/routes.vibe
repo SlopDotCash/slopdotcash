@@ -110,7 +110,7 @@ effect function start() {
   if (client === undefined) return xBare(postPointsXStart.xNotConfigured)
   const value = try boundedObject(256)
   if (value === undefined || keysOf(value) !== "public" || typeof value.public !== "boolean") return invalidBody()
-  if (!value.public) return xBare(postPointsXStart.publicVisibilityRequired)
+  if (!value.public) return xBare(postPointsXVisibility.publicVisibilityRequired)
   const state = try randomText(32)
   const capability = try randomText(32)
   const verifier = try randomText(32)
