@@ -193,7 +193,7 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     }
   })
 
-  it.effect('a valid batch writes one ready row that the split signer signs and commitPicks accepts (spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/settlement/prizePots.md, "A pick\'s source digest binds the vault, the batch and the winner")', () => effect {
+  it.effect(`a valid batch writes one ready row that the split signer signs and commitPicks accepts (spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/settlement/prizePots.md, "A pick's source digest binds the vault, the batch and the winner")`, () => effect {
     const bench = try Bench
     provide bench.clock.layer, bench.layer {
       const pot = try picksPot(1, false)

@@ -151,7 +151,7 @@ const Started = Layer.effect(World, effect {
 })
 
 layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
-  it.effect('a sponsor creates a draft for listed repos (spec/settlement/prizePots.md, "A pot\'s repositories are all listed projects when it is created"; spec/settlement/prizePots.md, "A pot\'s identifier is derived from its record")', () => effect {
+  it.effect(`a sponsor creates a draft for listed repos (spec/settlement/prizePots.md, "A pot's repositories are all listed projects when it is created"; spec/settlement/prizePots.md, "A pot's identifier is derived from its record")`, () => effect {
     const world = try World
     provide world.clock.layer, world.layer {
       try seedProject("acme", "active", ["acme/widget", "acme/gadget"])
@@ -196,7 +196,7 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     }
   })
 
-  it.effect('a repo that is not on an active listed project is refused (spec/settlement/prizePots.md, "A pot\'s repositories are all listed projects when it is created")', () => effect {
+  it.effect(`a repo that is not on an active listed project is refused (spec/settlement/prizePots.md, "A pot's repositories are all listed projects when it is created")`, () => effect {
     const world = try World
     provide world.clock.layer, world.layer {
       const paused = try refusalOf(SPONSOR, draft({ requestKey: "request-key-0200", repositories: ["acme/widget", "quiet/thing"] }))
@@ -205,7 +205,7 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     }
   })
 
-  it.effect('the same repo named twice through an alias is refused (spec/settlement/prizePots.md, "A pot\'s repositories are all listed projects when it is created")', () => effect {
+  it.effect(`the same repo named twice through an alias is refused (spec/settlement/prizePots.md, "A pot's repositories are all listed projects when it is created")`, () => effect {
     const world = try World
     provide world.clock.layer, world.layer {
       try seedProject("dual", "active", ["dual/thing", "dual/old-thing"])
@@ -228,7 +228,7 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     }
   })
 
-  it.effect('a pot keeps a repo whose project was paused later (spec/settlement/prizePots.md, "A pot\'s repositories are all listed projects when it is created")', () => effect {
+  it.effect(`a pot keeps a repo whose project was paused later (spec/settlement/prizePots.md, "A pot's repositories are all listed projects when it is created")`, () => effect {
     const world = try World
     provide world.clock.layer, world.layer {
       try seedProject("later", "active", ["later/thing"])

@@ -114,7 +114,8 @@ it.effect('Refuse a method other than GET or HEAD on a data file, naming the all
     documentHead({ ...bare, kind: "PrizeNew" }, undefined),
     documentHead({ ...bare, kind: "Prize", prizeId: "pz_x" }, undefined),
     documentHead({ ...bare, kind: "Prize", prizeId: "pz_x" }, undefined, null),
-    documentHead({ ...bare, kind: "Prize", prizeId: "pz_1" }, undefined, { title: "Parser prize" }),
+    documentHead({ ...bare, kind: "Prize", prizeId: "pz_1" }, undefined, { title: "Parser prize", status: "registered" }),
+    documentHead({ ...bare, kind: "Prize", prizeId: "pz_2" }, undefined, { title: "Draft prize", status: "draft" }),
   ])
   try Effect.try(() => assert.deepStrictEqual(prizeHeads, [
     { title: "Prize pots · Slop", canonical: "https://slop.cash/prizes" },
@@ -122,5 +123,6 @@ it.effect('Refuse a method other than GET or HEAD on a data file, naming the all
     undefined,
     { title: "Page not found · Slop", canonical: undefined },
     { title: "Parser prize · Prize pot · Slop", canonical: "https://slop.cash/prizes/pz_1" },
+    { title: "Draft prize · Prize pot · Slop", canonical: undefined },
   ]))
 })

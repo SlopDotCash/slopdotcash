@@ -12,11 +12,11 @@ const listKey = "prizes";
 export function PrizeFacts({ pot, now }: { pot: PrizePot; now: number }) {
   return (
     <ul className="flex flex-col gap-1 text-sm text-muted-foreground">
-      <li className="text-base font-semibold text-foreground">{stakeText(pot)}</li>
+      {pot.status === "registered" ? <li className="text-base font-semibold text-foreground">{stakeText(pot)}</li> : null}
       <li>{ruleText(pot)}</li>
       <li>{pot.repositories.map((repository) => repository.fullName).join(", ")}</li>
       <li>{windowText(pot, now)}</li>
-      <li>{lockText(pot)}</li>
+      {pot.status === "registered" ? <li>{lockText(pot)}</li> : null}
     </ul>
   );
 }

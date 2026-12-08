@@ -45,7 +45,7 @@ afterAll(async () => {
 })
 
 const pot = (fields: Partial<PrizePot> = {}): PrizePot => ({
-  id: "pz_1", title: "Fix the parser", description: "Prize for parser work in the window.", sponsor: { login: "octo" },
+  id: "pz_1", title: "Fix the parser", description: "Prize for parser work in the window.", sponsor: { login: "octo", githubId: "1" },
   repositories: [], network: "base-mainnet", token: usdc, rule: "picks", statedAmount: "100000000", windowStart: 1_800_000_000, windowEnd: 1_800_600_000,
   payoutDeadline: 1_801_800_000, prizeId, status: "registered", vault, owner: sponsor, ...fields,
 })
