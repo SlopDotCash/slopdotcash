@@ -110,7 +110,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
     }))
 
     const introSent = try area.request("/api/v1/recruiting/introductions", {
-      json: { targetLogin: "alice-dev", company: "Acme", roleTitle: "Staff Engineer", message: "We saw your Rust and TypeScript commits.", projectId: "slop" },
+      json: { targetLogin: "alice-dev", company: "Acme", roleTitle: "Staff Engineer", message: `${"We saw your Rust and TypeScript commits. ".repeat(23)}TAIL-MARKER`, projectId: "slop" },
       headers: { cookie: employer.cookie },
     })
     const duplicateIntroRefused = shown(try area.request("/api/v1/recruiting/introductions", {
@@ -118,7 +118,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       headers: { cookie: employer.cookie },
     }))
 
-    const inboxRows = try area.sql("SELECT event_key, recipient_github_id, kind, subject, action_path FROM notifications WHERE recipient_github_id = ? AND event_key GLOB 'recruiting-intro:*'", alice.githubId)
+    const inboxRows = try area.sql("SELECT event_key, recipient_github_id, kind, subject, detail, action_path FROM notifications WHERE recipient_github_id = ? AND event_key GLOB 'recruiting-intro:*'", alice.githubId)
     const activityOutboxRows = try area.sql("SELECT event_key FROM activity_notification_outbox WHERE recipient_github_id = ?", alice.githubId)
     const securityOutboxRows = try area.sql("SELECT event_key FROM security_notification_outbox WHERE recipient_github_id = ?", alice.githubId)
 
@@ -183,6 +183,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       duplicateIntroRefused,
       inboxCount: inboxRows.length,
       inboxActionPath: inboxRows[0]?.action_path,
+      inboxDetailTail: String(inboxRows[0]?.detail ?? "").endsWith("TAIL-MARKER"),
       activityEmailsQueued: activityOutboxRows.length,
       securityEmailsQueued: securityOutboxRows.length,
       emailLeakedAnywhere: /secret\.invalid|email_ciphertext/iu.test(allPayloads),
@@ -222,6 +223,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       duplicateIntroRefused: [409, "introduction_already_sent"],
       inboxCount: 1,
       inboxActionPath: "/account#recruiting",
+      inboxDetailTail: true,
       activityEmailsQueued: 0,
       securityEmailsQueued: 0,
       emailLeakedAnywhere: false,
