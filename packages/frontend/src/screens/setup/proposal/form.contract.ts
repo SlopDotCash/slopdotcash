@@ -265,21 +265,25 @@ const legalTermsProposal: Proposal = {
   assignmentSignedAt: "2026-11-01T00:00:00.000Z",
 };
 
-export const legalTermsAreCarriedTrimmedIntoTheManifest = vectors<Proposal, readonly [unknown, unknown, unknown, unknown, unknown]>(
+export const legalTermsAreCarriedTrimmedIntoTheManifest = vectors<Proposal, readonly [unknown, unknown, unknown, unknown, unknown, unknown, unknown]>(
   [
-    [legalTermsProposal, ["Acme Holdings", "v1", "Signed CLA", "Acme Holdings", "v1"]],
+    [legalTermsProposal, ["Acme Holdings", legalTermsProposal.inboundTermsUrl, "v1", "Signed CLA", "Acme Holdings", "https://example.org/assignment", "v1"]],
     [
       { ...legalTermsProposal, legalHolder: `${"h".repeat(240)} `, inboundVersion: `${"v".repeat(80)} `, inboundAcceptance: `${"a".repeat(240)} `, assignmentAssignee: `${"a".repeat(240)} `, assignmentVersion: `${"v".repeat(80)} ` },
-      ["h".repeat(240), "v".repeat(80), "a".repeat(240), "a".repeat(240), "v".repeat(80)],
+      ["h".repeat(240), legalTermsProposal.inboundTermsUrl, "v".repeat(80), "a".repeat(240), "a".repeat(240), "https://example.org/assignment", "v".repeat(80)],
     ],
-    [{ ...legalTermsProposal, legalHolder: " Acme Holdings " }, ["Acme Holdings", "v1", "Signed CLA", "Acme Holdings", "v1"]],
+    [{ ...legalTermsProposal, legalHolder: " Acme Holdings " }, ["Acme Holdings", legalTermsProposal.inboundTermsUrl, "v1", "Signed CLA", "Acme Holdings", "https://example.org/assignment", "v1"]],
+    [
+      { ...legalTermsProposal, inboundTermsUrl: ` ${legalTermsProposal.inboundTermsUrl}`, assignmentUrl: " https://example.org/assignment " },
+      ["Acme Holdings", legalTermsProposal.inboundTermsUrl, "v1", "Signed CLA", "Acme Holdings", "https://example.org/assignment", "v1"],
+    ],
   ],
   (proposal) => {
     const terms = draftManifest({ proposal, actor: undefined, valid: true, now }).manifest.terms as {
       copyright: { claimedLegalHolder: unknown };
-      inbound: { version: unknown; acceptance: unknown };
-      assignment: { assignee: unknown; version: unknown } | null;
+      inbound: { termsUrl: unknown; version: unknown; acceptance: unknown };
+      assignment: { assignee: unknown; instrumentUrl: unknown; version: unknown } | null;
     };
-    return [terms.copyright.claimedLegalHolder, terms.inbound.version, terms.inbound.acceptance, terms.assignment?.assignee, terms.assignment?.version] as const;
+    return [terms.copyright.claimedLegalHolder, terms.inbound.termsUrl, terms.inbound.version, terms.inbound.acceptance, terms.assignment?.assignee, terms.assignment?.instrumentUrl, terms.assignment?.version] as const;
   },
 );

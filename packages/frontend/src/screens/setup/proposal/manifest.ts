@@ -92,7 +92,7 @@ function inbound(p: Proposal) {
   const known = p.inboundMode !== "unknown";
   return {
     mode: p.inboundMode,
-    termsUrl: known ? p.inboundTermsUrl : null,
+    termsUrl: known ? p.inboundTermsUrl.trim() : null,
     commitSha: known ? p.inboundCommit : null,
     fileSha256: known ? p.inboundDigest : null,
     version: known ? p.inboundVersion.trim() : null,
@@ -102,7 +102,7 @@ function inbound(p: Proposal) {
 
 function assignment(p: Proposal) {
   return p.copyrightModel === "sponsor-owned" || p.inboundMode === "assignment"
-    ? { assignee: p.assignmentAssignee.trim(), instrumentUrl: p.assignmentUrl, fileSha256: p.assignmentDigest, version: p.assignmentVersion.trim(), signedAt: signedAt(p.assignmentSignedAt) }
+    ? { assignee: p.assignmentAssignee.trim(), instrumentUrl: p.assignmentUrl.trim(), fileSha256: p.assignmentDigest, version: p.assignmentVersion.trim(), signedAt: signedAt(p.assignmentSignedAt) }
     : null;
 }
 
