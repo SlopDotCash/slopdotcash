@@ -1,6 +1,6 @@
 // spec/frontend/views.md, "Model outcome statistics aggregate self-reported identities against accepted outcomes and never change a score"
 import { vectors } from "../kernels/vectors.ts";
-import { modelIdentityKey } from "./modelIdentity.ts";
+import { exactModelKey, modelIdentityKey } from "./modelIdentity.ts";
 
 export const identitiesFoldOnlyKnownProviderAliases = vectors<readonly [string, string], ReturnType<typeof modelIdentityKey>>(
   [
@@ -11,4 +11,16 @@ export const identitiesFoldOnlyKnownProviderAliases = vectors<readonly [string, 
     [["z-ai", "glm-5-4"], { provider: "zai", model: "glm-5.4", key: "zai/glm-5.4" }],
   ],
   ([provider, model]) => modelIdentityKey(provider, model),
+);
+
+export const exactKeysRefuseEmptyAndUnavailableModels = vectors<string, string | null>(
+  [
+    ["openai/gpt-5", "openai/gpt-5"],
+    ["openai/unavailable", null],
+    ["openai/ unavailable", null],
+    ["openai/unavailable ", null],
+    ["openai/", null],
+    [" /gpt-5", null],
+  ],
+  exactModelKey,
 );
