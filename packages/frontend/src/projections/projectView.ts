@@ -259,11 +259,19 @@ export function projectCycleHasOpened(snapshot: LeaderboardSnapshot, project: Pr
   return bounds.to >= bounds.from;
 }
 
+function canonicalRepository(registryById: ReturnType<typeof registryOf>["byId"], project: ProjectTerms, repository: string): string | undefined {
+  const found = registryById.get(repository.toLowerCase());
+  const wanted = (found === undefined ? repository : found.projectId === project.id ? found.id : "").toLowerCase();
+  return project.repositories.find((entry) => entry.id.toLowerCase() === wanted)?.id;
+}
+
 /** @throws {RangeError} */
-export function projectActivityCollected(snapshot: LeaderboardSnapshot, project: ProjectTerms, cycleId?: string): boolean {
+export function projectActivityCollected(snapshot: LeaderboardSnapshot, project: ProjectTerms, registry: RepositoryRegistry, cycleId?: string): boolean {
   const { prize } = windowOf(snapshot, project, cycleId);
   if (prize !== undefined && Date.parse(snapshot.window.from) > prize.startsAt) return false;
-  return countedRepositories(snapshot, project, cycleId).every((repository) => snapshot.repositories.some((collected) => collected.id === repository.id));
+  const registryById = registryOf(registry).byId;
+  const collected = new Set(snapshot.repositories.map((entry) => canonicalRepository(registryById, project, entry.id)));
+  return countedRepositories(snapshot, project, cycleId).every((repository) => collected.has(repository.id));
 }
 
 /** @throws {never} */
@@ -525,7 +533,7 @@ function paymentViewOf(request: ProjectCycleRequest): ProjectCycleView {
 /** @throws {RangeError} */
 export function projectCycleView(request: ProjectCycleRequest): ProjectCycleView {
   const { snapshot, project, registry } = request;
-  if (!projectActivityCollected(snapshot, project, request.cycleId)) throw new RangeError(`Snapshot has not collected activity for ${project.id}`);
+  if (!projectActivityCollected(snapshot, project, registry, request.cycleId)) throw new RangeError(`Snapshot has not collected activity for ${project.id}`);
   const bounds = windowOf(snapshot, project, request.cycleId);
   const { cycleId, standingCycle, from, to, prize } = bounds;
   if (to < from) throw new RangeError(`Cycle ${cycleId} does not overlap the available snapshot for ${project.id}`);
@@ -536,11 +544,7 @@ export function projectCycleView(request: ProjectCycleRequest): ProjectCycleView
     repository.countsFrom === undefined ? projectStartsAt : Date.parse(repository.countsFrom),
   ]));
   const registryById = registryOf(registry).byId;
-  const canonical = (repository: string): string | undefined => {
-    const found = registryById.get(repository.toLowerCase());
-    const wanted = (found === undefined ? repository : found.projectId === project.id ? found.id : "").toLowerCase();
-    return project.repositories.find((entry) => entry.id.toLowerCase() === wanted)?.id;
-  };
+  const canonical = (repository: string): string | undefined => canonicalRepository(registryById, project, repository);
   const counted = (repository: string): boolean => {
     const id = canonical(repository);
     return id !== undefined && repositoryIds.has(id);
@@ -614,6 +618,6 @@ export function projectCycleView(request: ProjectCycleRequest): ProjectCycleView
 /** @throws {RangeError} */
 export function projectCycleViews(request: Omit<ProjectCycleRequest, "project" | "cycleId" | "funding"> & { readonly projects: ReadonlyArray<ProjectTerms> }): ReadonlyArray<ProjectCycleView> {
   return request.projects
-    .filter((project) => projectCycleHasOpened(request.snapshot, project) && projectActivityCollected(request.snapshot, project))
+    .filter((project) => projectCycleHasOpened(request.snapshot, project) && projectActivityCollected(request.snapshot, project, request.registry))
     .map((project) => projectCycleView({ snapshot: request.snapshot, payment: request.payment, registry: request.registry, project }));
 }

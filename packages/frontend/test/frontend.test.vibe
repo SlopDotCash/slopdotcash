@@ -2387,7 +2387,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       const prizeCurrent = try prizeAt(prizeTerms)
       const earlyDeadline = try prizeAt(prizeEvent("2026-09-28T00:00:00.000Z", "2026-10-05T12:00:00.000Z"), "2026-10")
       const outsideTheEvent = try Effect.try(() => projectCycleHasOpened(read.snapshot, prizeTerms, "2026-08"))
-      const startBeforeTheCollection = try Effect.try(() => projectActivityCollected(read.snapshot, prizeEvent("2026-09-20T00:00:00.000Z", "2026-10-20T12:00:00.000Z"), "2026-10"))
+      const startBeforeTheCollection = try Effect.try(() => projectActivityCollected(read.snapshot, prizeEvent("2026-09-20T00:00:00.000Z", "2026-10-20T12:00:00.000Z"), registry, "2026-10"))
       const standingOf = (shown: typeof prizeView) => shown.kind === "external-prize-share" ? { leaders: shown.leaders.map((entry) => [entry.actor.login, entry.points, entry.weight, entry.projectedSharePartsPerMillion]), reward: shown.reward } : undefined
       const appendedId = "SlopDotCash/season-prize-appended"
       const appendedUrl = "https://github.com/SlopDotCash/season-prize-appended"
@@ -2409,8 +2409,8 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       const extendedSeptember = try extendedPrizeAt("2026-09")
       const extendedOctober = try extendedPrizeAt("2026-10")
       const appendedLedger = (shown: typeof prizeView) => shown.ledger.filter((event) => event.repository === appendedId).map((event) => event.id)
-      const collectedBeforeEligibility = try Effect.try(() => projectActivityCollected({ ...read.snapshot, window: { ...read.snapshot.window, to: countsFrom } }, extendedTerms, "2026-09"))
-      const collectedAfterEligibility = try Effect.try(() => projectActivityCollected(read.snapshot, extendedTerms, "2026-10"))
+      const collectedBeforeEligibility = try Effect.try(() => projectActivityCollected({ ...read.snapshot, window: { ...read.snapshot.window, to: countsFrom } }, extendedTerms, extendedRegistry, "2026-09"))
+      const collectedAfterEligibility = try Effect.try(() => projectActivityCollected(read.snapshot, extendedTerms, extendedRegistry, "2026-10"))
       const global = try Effect.try(() => globalStandings(publication))
       const profile = snapshotStandings(read.snapshot, read.payment, registry, [terms], [])
       const history = try Effect.try(() => standingHistory(publication))
