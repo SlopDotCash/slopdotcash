@@ -330,7 +330,8 @@ generated before the window ended, a pot repository's coverage does not reach
 the window's end, or a pull request in the window is held at assembly); a
 pull request in the window is still at provisional credit and the window
 ended less than seven days ago; the free balance is zero; otherwise one
-`ready` split list is written for round plus one. Of two calls that race for
+`ready` split list is written for round plus one, unless no account has
+weight, when nothing is written. Of two calls that race for
 one round, only one list is written. The last step of each pot is kept for
 `GET` with the same key.
 
