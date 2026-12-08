@@ -40,6 +40,23 @@ const changeTypes: ReadonlyMap<string, ChangeType> = new Map([
 
 const guideLabels = [changeTypesLabel, ...allFields.filter((field) => field !== "UiScreenshots").map((field) => fieldLabels[field])].map((label) => `${label}:`);
 
+function codeSpanEnd(line: string, start: number): number {
+  let run = 0;
+  while (line[start + run] === "`") run += 1;
+  let cursor = start + run;
+  while (cursor < line.length) {
+    if (line[cursor] !== "`") {
+      cursor += 1;
+      continue;
+    }
+    let closing = 0;
+    while (line[cursor + closing] === "`") closing += 1;
+    if (closing === run) return cursor + closing;
+    cursor += closing;
+  }
+  return start + run;
+}
+
 function stripHtmlComments(line: string, inComment: boolean): { readonly text: string; readonly inComment: boolean } {
   let cursor = 0;
   let open = inComment;
@@ -53,6 +70,13 @@ function stripHtmlComments(line: string, inComment: boolean): { readonly text: s
       continue;
     }
     const start = line.indexOf("<!--", cursor);
+    const tick = line.indexOf("`", cursor);
+    if (tick !== -1 && (start === -1 || tick < start)) {
+      const end = codeSpanEnd(line, tick);
+      visible += line.slice(cursor, end);
+      cursor = end;
+      continue;
+    }
     if (start === -1) return { text: visible + line.slice(cursor), inComment: false };
     visible += line.slice(cursor, start);
     cursor = start + 4;
