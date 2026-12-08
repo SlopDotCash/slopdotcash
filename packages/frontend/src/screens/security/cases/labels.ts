@@ -149,6 +149,12 @@ export function receiptPresentation(state: string): Presentation {
 }
 
 /** @throws {never} */
+export function ownerResponsePresentation(record: Pick<SecurityCase, "submissionState" | "receivedAtSource" | "receiptState">): Presentation {
+  if (record.submissionState === "claimed" || record.submissionState === "link-rejected") return submissionPresentation(record);
+  return receiptPresentation(record.receiptState ?? "");
+}
+
+/** @throws {never} */
 export function submissionPresentation(record: Pick<SecurityCase, "submissionState" | "receivedAtSource">): Presentation {
   if (record.receivedAtSource === "slop-received") return badge("Slop received", record.submissionState === "verified" ? "Positive" : "Caution", "Check");
   const [label, tone] = submissionLabels[record.submissionState] ?? [record.submissionState, "Neutral"];
