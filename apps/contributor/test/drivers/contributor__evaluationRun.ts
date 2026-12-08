@@ -205,7 +205,10 @@ function parseErrorCode(raw: string): string | undefined {
   }
 }
 
-async function dispatch(event: Event): Promise<"accepted" | "refused"> {
+async function dispatch(
+  event: Event,
+  extraFields?: Readonly<Record<string, unknown>>,
+): Promise<"accepted" | "refused"> {
   if (event.serverRun === "" || event.project <= 0 || event.revision <= 0) {
     return "refused";
   }
@@ -216,6 +219,18 @@ async function dispatch(event: Event): Promise<"accepted" | "refused"> {
   const projectId = `p${event.project}`;
   const { idempotencyKey, clientRunId } = apiKeysFor(event.serverRun);
   keyToServerRun.set(idempotencyKey, event.serverRun);
+  const requestBody: Record<string, unknown> = {
+    ...extraFields,
+    clientRunId,
+    projectId,
+    repository: sharedRepository,
+    projectPolicyRevision: policyRevision,
+    provider: "anthropic",
+    model: "claude-opus-4-5",
+    client: "claude-code",
+    clientVersion: "1.0.0",
+    evaluation: event.evaluation,
+  };
   const response = await web.handler(new Request(`${apiOrigin}/api/v1/runs`, {
     method: "POST",
     headers: {
@@ -223,17 +238,7 @@ async function dispatch(event: Event): Promise<"accepted" | "refused"> {
       authorization: `Bearer ${bearerToken}`,
       "idempotency-key": idempotencyKey,
     },
-    body: JSON.stringify({
-      clientRunId,
-      projectId,
-      repository: sharedRepository,
-      projectPolicyRevision: policyRevision,
-      provider: "anthropic",
-      model: "claude-opus-4-5",
-      client: "claude-code",
-      clientVersion: "1.0.0",
-      evaluation: event.evaluation,
-    }),
+    body: JSON.stringify(requestBody),
   }));
 
   if (response.status === 201) {
@@ -351,6 +356,19 @@ function isSavedConsent(value: unknown): value is SavedConsent {
   return value === "Absent" || value === "Disabled" || value === "Enabled";
 }
 
+const knownEventKeys = new Set(["type", "serverRun", "project", "evaluation", "saved", "revision"]);
+
+function extractExtraFields(fields: Readonly<Record<string, unknown>>): Record<string, unknown> | undefined {
+  let extras: Record<string, unknown> | undefined;
+  for (const [key, value] of Object.entries(fields)) {
+    if (!knownEventKeys.has(key) && key !== "__proto__") {
+      extras ??= {};
+      extras[key] = value;
+    }
+  }
+  return extras;
+}
+
 async function receive(raw: unknown): Promise<"accepted" | "refused"> {
   if (typeof raw !== "object" || raw === null) {
     const response = await web.handler(new Request(`${apiOrigin}/api/v1/runs`, {
@@ -384,7 +402,10 @@ async function receive(raw: unknown): Promise<"accepted" | "refused"> {
     && typeof revision === "number"
     && Number.isSafeInteger(revision)
   ) {
-    return dispatch({ type: "createRun", serverRun, project, evaluation, saved, revision });
+    return dispatch(
+      { type: "createRun", serverRun, project, evaluation, saved, revision },
+      extractExtraFields(fields),
+    );
   }
   const response = await web.handler(new Request(`${apiOrigin}/api/v1/runs`, {
     method: "POST",

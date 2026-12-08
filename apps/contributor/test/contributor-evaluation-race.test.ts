@@ -1,5 +1,6 @@
 // spec/contributor/evaluationRun.md, "A run records its evaluation mark once, with the revision that accepted it"
 import { assert, describe, it } from "@effect/vitest";
+import { vi } from "vitest";
 import { Effect, Layer, ManagedRuntime } from "effect";
 import { HttpRouter } from "effect/http";
 import { RegistryManifestsLive, RestrictionsLive } from "@repo/backend/ports";
@@ -157,6 +158,44 @@ describe("evaluation run write-time consent race", () => {
       await runtime.dispose();
       await liveManifestsRuntime.dispose();
       memory.close();
+    }
+  });
+
+  it("forwards extra probe fields through driver.receive to the POST /api/v1/runs HTTP boundary", async () => {
+    const { driver } = await import("./drivers/contributor__evaluationRun.ts");
+    const OriginalRequest = globalThis.Request;
+    const bodies: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      "Request",
+      class extends OriginalRequest {
+        constructor(
+          input: ConstructorParameters<typeof Request>[0],
+          init?: ConstructorParameters<typeof Request>[1],
+        ) {
+          super(input, init);
+          if (typeof init?.body === "string") {
+            bodies.push(JSON.parse(init.body) as Record<string, unknown>);
+          }
+        }
+      },
+    );
+    try {
+      await driver.reset();
+      const outcome = await driver.receive?.("evaluationRun", {
+        type: "createRun",
+        serverRun: "run-a",
+        project: 1,
+        evaluation: false,
+        saved: "Absent",
+        revision: 1,
+        unexpected: "ignored",
+      });
+      assert.strictEqual(outcome, "accepted");
+      assert.strictEqual(bodies.length, 1);
+      assert.strictEqual(bodies[0]?.unexpected, "ignored");
+    } finally {
+      vi.unstubAllGlobals();
+      await driver[Symbol.asyncDispose]();
     }
   });
 });
