@@ -1550,7 +1550,9 @@
             "Story: Create a prize pot",
             "Story: Register the vault of a prize pot",
             "Story: List funded prize pots",
-            "Story: Sponsor picks name their source"
+            "Story: Sponsor picks name their source",
+            "Story: Score a split pot's window into a ready award list",
+            "Story: Anyone sees a split pot's standings and its proposed split"
           ]
         }
       ],

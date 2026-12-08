@@ -29681,7 +29681,7 @@
     },
     {
       "path": "spec/settlement/keeperScan.md",
-      "sha256": "5dc9297328a8d97dd7c53cee56b5db10fa58f8f26dccf2f6b2e03f41dbd6a2af",
+      "sha256": "502a49a5d04cce15dc0dfdcb16ae8f3e46e489d98c3e955877973d3a3beeb717",
       "module": "settlement__keeperScan",
       "stories": [
         {
@@ -32752,7 +32752,7 @@
     },
     {
       "path": "spec/settlement/prizePots.md",
-      "sha256": "36620807d7223ae46cbd5f377308e1adbdb4014fa938c751eab8b7d05e41df55",
+      "sha256": "64b53d6dfc5e2d6d46d8165c0a8ddd2a454cbdea68eb61034fb7fc4609f3460a",
       "module": "settlement__prizePots",
       "stories": [
         {
@@ -32770,6 +32770,14 @@
         {
           "heading": "Story: Sponsor picks name their source",
           "line": 184
+        },
+        {
+          "heading": "Story: Score a split pot's window into a ready award list",
+          "line": 267
+        },
+        {
+          "heading": "Story: Anyone sees a split pot's standings and its proposed split",
+          "line": 382
         }
       ],
       "rules": [
@@ -32864,6 +32872,57 @@
             "PicksWait",
             "picksWait"
           ]
+        },
+        {
+          "heading": "Story: Score a split pot's window into a ready award list / A window's weight sums the monthly weights of each project and month it touches",
+          "line": 279,
+          "definitions": [
+            "counted",
+            "windowWeight",
+            "lawOutsideWindowNotCounted"
+          ]
+        },
+        {
+          "heading": "Story: Score a split pot's window into a ready award list / At most the 500 highest weights share the free balance",
+          "line": 300,
+          "definitions": [
+            "maxRecipients",
+            "kept",
+            "cut",
+            "lawKeptPlusCut",
+            "lawNeverOverLimit"
+          ]
+        },
+        {
+          "heading": "Story: Score a split pot's window into a ready award list / A list is written only once the window is over and its data is complete",
+          "line": 318,
+          "definitions": [
+            "SplitStep",
+            "ratingWaitSeconds",
+            "signerMarginSeconds",
+            "backstopSeconds",
+            "correctable",
+            "splitStep",
+            "lawNeverWrittenEarly",
+            "lawIncompleteWaits",
+            "lawRatingsWaitAtMostAWeek",
+            "lawPendingRoundNotRescored"
+          ]
+        },
+        {
+          "heading": "Story: Score a split pot's window into a ready award list / An objected or voided round is scored again as the next round, and a missed pot waits for the backstop",
+          "line": 369,
+          "definitions": [
+            "lawMissedIsFinal"
+          ]
+        },
+        {
+          "heading": "Story: Anyone sees a split pot's standings and its proposed split / Standings are labelled not final, and a written list is shown as it is",
+          "line": 388,
+          "definitions": [
+            "StandingsView",
+            "standingsView"
+          ]
         }
       ],
       "imports": [],
@@ -32880,7 +32939,7 @@
     },
     {
       "path": "spec/settlement/prizeSigner.md",
-      "sha256": "e7ea0e1b3dd4ed8ac7a692c56b67e20691d1e536e7f8d731f792a79f0a30084e",
+      "sha256": "b9900712ed262e37ace5330bc26a3352d4aeac460ad53b38ae77edef968ab332",
       "module": "settlement__prizeSigner",
       "stories": [
         {
@@ -32918,7 +32977,7 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance",
-          "line": 86,
+          "line": 88,
           "definitions": [
             "EntryCheck",
             "entryCheck"
@@ -32926,7 +32985,7 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A round or batch is signed at most once",
-          "line": 105,
+          "line": 107,
           "definitions": [
             "Journaled",
             "signAgain"
@@ -32934,28 +32993,28 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A list signed by a rotated-out split signer is signed again before it reaches the chain",
-          "line": 118,
+          "line": 120,
           "definitions": [
             "reopens"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / A refused list its writer corrects is decided again",
-          "line": 133,
+          "line": 135,
           "definitions": [
             "rewritable"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / Anyone reads the latest signed list of a prize vault",
-          "line": 144,
+          "line": 146,
           "definitions": [
             "answered"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / A prize vault is never a project's monthly vault",
-          "line": 155,
+          "line": 157,
           "definitions": [
             "escrowReader"
           ]
