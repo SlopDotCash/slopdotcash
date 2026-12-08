@@ -79,6 +79,16 @@ function reviewed(gaps: ReadonlyArray<unknown>) {
   return { status: verified.review.status, failure: verified.failure, area: verified.verifiedCoverage?.["prompt-injection"], gaps: verified.visibilityGaps }
 }
 
+function reviewedSynthesis(gaps: ReadonlyArray<unknown>) {
+  const coverage = { "wallet-drainer": "complete", "credential-theft": "complete", "secret-exfiltration": "complete", "unsafe-execution": "complete", "prompt-injection": "partial" }
+  const text = JSON.stringify({ verdict: "no-findings", confidence: 0.9, coverage, findings: [], gaps })
+  const bundle = { items: [{ id: "src/index.js", text: "export {}\n", sha256: sha256Of("export {}\n") }], visibilityGaps: [] }
+  const started = startedEvidence({ profile, inputSha256: "0".repeat(64), runId: "run-1", synthesis: true, gaps: [] })
+  const evidence = reviewedReply(started, profile, bundle, { text, model: profile.model, usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, responseId: "response-1", responseSha256: "1".repeat(64) })
+  const verified = verifyCoverage(evidence, { kind: "synthesis", supplied: new Set(["prepass", "batch-1", "batch-2"]), elsewhere: new Set(), covered: new Set() })
+  return { status: verified.review.status, failure: verified.failure, area: verified.verifiedCoverage?.["prompt-injection"], gaps: verified.visibilityGaps }
+}
+
 describe('Scanner on verified evidence (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"; spec/security/admission.md, "The primary review decides and an ambiguous or high-risk finding needs the specialist")', () => {
   it("A reviewer's reason for partial coverage is checked against what the scan supplied", () => {
     const outside = (reference: string) => [{ threat: "prompt-injection", supplied: false, reference }]
@@ -98,6 +108,19 @@ describe('Scanner on verified evidence (spec/security/admission.md, "Every revie
         coveredImage: { status: "completed", failure: undefined, area: "complete", gaps: [] },
         noReason: { status: "completed", failure: undefined, area: "partial", gaps: ["opus:prompt-injection:partial"] },
         unknownThreat: "invalid-review",
+      },
+    )
+  })
+
+  it("A synthesis gap for a supplied batch it could not review stays partial", () => {
+    assert.deepStrictEqual(
+      {
+        unreviewedBatch: reviewedSynthesis([{ threat: "prompt-injection", supplied: true, reference: "batch-2" }]),
+        noReason: reviewedSynthesis([]),
+      },
+      {
+        unreviewedBatch: { status: "completed", failure: undefined, area: "partial", gaps: ["opus:prompt-injection:partial"] },
+        noReason: { status: "completed", failure: undefined, area: "partial", gaps: ["opus:prompt-injection:partial"] },
       },
     )
   })
