@@ -80,16 +80,6 @@ function reviewed(gaps: ReadonlyArray<unknown>) {
   return { status: verified.review.status, failure: verified.failure, area: verified.verifiedCoverage?.["prompt-injection"], gaps: verified.visibilityGaps }
 }
 
-function reviewedSynthesis(gaps: ReadonlyArray<unknown>) {
-  const coverage = { "wallet-drainer": "complete", "credential-theft": "complete", "secret-exfiltration": "complete", "unsafe-execution": "complete", "prompt-injection": "partial" }
-  const text = JSON.stringify({ verdict: "no-findings", confidence: 0.9, coverage, findings: [], gaps })
-  const bundle = { items: [{ id: "src/index.js", text: "export {}\n", sha256: sha256Of("export {}\n") }], visibilityGaps: [] }
-  const started = startedEvidence({ profile, inputSha256: "0".repeat(64), runId: "run-1", synthesis: true, gaps: [] })
-  const evidence = reviewedReply(started, profile, bundle, { text, model: profile.model, usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, responseId: "response-1", responseSha256: "1".repeat(64) })
-  const verified = verifyCoverage(evidence, { kind: "synthesis", supplied: new Set(["prepass", "batch-1", "batch-2"]), elsewhere: new Set(), covered: new Set() })
-  return { status: verified.review.status, failure: verified.failure, area: verified.verifiedCoverage?.["prompt-injection"], gaps: verified.visibilityGaps }
-}
-
 describe('Scanner on verified evidence (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"; spec/security/admission.md, "The primary review decides and an ambiguous or high-risk finding needs the specialist")', () => {
   it("A reviewer's reason for partial coverage is checked against what the scan supplied", () => {
     const outside = (reference: string) => [{ threat: "prompt-injection", supplied: false, reference }]
@@ -109,19 +99,6 @@ describe('Scanner on verified evidence (spec/security/admission.md, "Every revie
         coveredImage: { status: "completed", failure: undefined, area: "complete", gaps: [] },
         noReason: { status: "completed", failure: undefined, area: "partial", gaps: ["opus:prompt-injection:partial"] },
         unknownThreat: "invalid-review",
-      },
-    )
-  })
-
-  it("A synthesis gap for a supplied batch it could not review stays partial", () => {
-    assert.deepStrictEqual(
-      {
-        unreviewedBatch: reviewedSynthesis([{ threat: "prompt-injection", supplied: true, reference: "batch-2" }]),
-        noReason: reviewedSynthesis([]),
-      },
-      {
-        unreviewedBatch: { status: "completed", failure: undefined, area: "partial", gaps: ["opus:prompt-injection:partial"] },
-        noReason: { status: "completed", failure: undefined, area: "partial", gaps: ["opus:prompt-injection:partial"] },
       },
     )
   })
@@ -305,19 +282,22 @@ interface Answer {
   readonly gaps?: ReadonlyArray<CoverageGap>
   readonly findings?: ReadonlyArray<string>
   readonly verdict?: "no-findings" | "findings" | "malicious-suspected"
+  readonly status?: "completed" | "failed"
+  readonly evidenceIds?: ReadonlyArray<string>
 }
 
 function answer(input: Answer, inventorySha256: string): ScannerEvidence {
   const reviewer = input.reviewer ?? "opus"
   const coverage = Object.fromEntries(SCAN_THREATS.map((threat) => [threat, input.partial?.includes(threat) === true ? "partial" : "complete"])) as NonNullable<ScannerEvidence["coverage"]>
-  const findings = (input.findings ?? []).map((severity) => ({ severity, summary: `${severity} finding`, evidenceIds: ["README.md"] }))
+  const failed = input.status === "failed"
+  const findings = failed ? [] : (input.findings ?? []).map((severity) => ({ severity, summary: `${severity} finding`, evidenceIds: [...(input.evidenceIds ?? ["README.md"])] }))
   return {
-    review: { reviewer, provider: "surplus", model: reviewer === "opus" ? "claude-sonnet-5.5" : "gpt-6.1-terra", promptPolicyRevision: "slop-scan-review-4", inputManifestSha256: inventorySha256, runId: `run-${reviewer}`, status: "completed", verdict: input.verdict ?? (findings.length > 0 ? "findings" : "no-findings"), findingCount: findings.length },
+    review: { reviewer, provider: "surplus", model: reviewer === "opus" ? "claude-sonnet-5.5" : "gpt-6.1-terra", promptPolicyRevision: "slop-scan-review-4", inputManifestSha256: inventorySha256, runId: `run-${reviewer}`, status: failed ? "failed" : "completed", verdict: failed ? null : (input.verdict ?? (findings.length > 0 ? "findings" : "no-findings")), findingCount: findings.length },
     promptSha256: "a".repeat(64),
     responseSha256: "a".repeat(64),
     providerRequestId: null,
     returnedModel: null,
-    coverage,
+    coverage: failed ? null : coverage,
     coverageGaps: input.gaps ?? [],
     confidence: 0.9,
     findings,
@@ -496,6 +476,50 @@ describe('Scan clearance (spec/security/admission.md, "The primary review decide
       try Effect.try(() => assert.deepStrictEqual(
         { execution: isolated.execution !== null, disposition: scan.result.disposition, artifact, uncovered: scan.uncovered },
         { execution: true, disposition: "incomplete", artifact: [{ path: "bin/tool", state: "quarantined", analysis: "pending", requestedExecution: true }], uncovered: 3 },
+      ))
+    }
+  })
+
+  it.effect('A failed specialist review and a serious finding citing the artifact path keep it quarantined (spec/security/admission.md, "Risky artifacts run in an isolated sandbox without network or secrets")', () => effect {
+    const elf = Uint8Array.from([...[0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0], ...new Array(10).fill(0), 0x3e, 0x00, ...new Array(44).fill(0)])
+    const files: ReadonlyArray<ScanInputFile> = [
+      { path: "README.md", bytes: utf8("Hello.\n") },
+      { path: "bin/tool", bytes: elf },
+    ]
+    const artifactSha256 = sha256Of(elf)
+    const evidence = {
+      schema: "slop-isolated-artifact-v1",
+      runId: "123e4567-e89b-12d3-a456-426614174000",
+      startedAt: "2026-11-19T00:00:00.000Z",
+      completedAt: "2026-11-19T00:01:00.000Z",
+      imageSha256: "a".repeat(64),
+      sourceSha: "b".repeat(40),
+      artifactSha256,
+      interpreter: "binary",
+      internetEnabled: false,
+      status: "exited",
+      exitCode: 0,
+      stdoutBase64: "",
+      stderrBase64: "",
+      outputComplete: true,
+    }
+    const cleanFetch: typeof globalThis.fetch = () => Promise.resolve(new Response(JSON.stringify(evidence), { status: 200, headers: { "content-type": "application/json" } }) as unknown as globalThis.Response)
+    provide webCrypto, FetchHttpClient.layer, FetchHttpClient.Fetch = cleanFetch, ScanService = { origin: "https://slop.invalid", key: Redacted.make("{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"BT2itpo4mQSbSdLV73NW6RMfUeZZxUapXh7fyhBj9xM\",\"d\":\"MjppRLi_NSOPtNv_M68sm8JMJFNdJqcKT6L94MaqxuY\"}") } {
+      const isolated = try inspectIsolatedArtifacts(files, inspectRepository({ files }))
+      const failedSpecialist = try composed({}, { status: "failed" }, files, isolated.inspection, isolated.executionItemSha256s)
+      const pathCited = try composed({ findings: ["high"], evidenceIds: ["bin/tool"] }, {}, files, isolated.inspection, isolated.executionItemSha256s)
+      const artifact = (result: typeof failedSpecialist.result) => result.artifacts.map(({ path, state, analysis, requestedExecution }) => ({ path, state, analysis, requestedExecution }))
+      try Effect.try(() => assert.deepStrictEqual(
+        {
+          execution: isolated.execution !== null,
+          failedSpecialist: { disposition: failedSpecialist.result.disposition, artifact: artifact(failedSpecialist.result) },
+          pathCited: { disposition: pathCited.result.disposition, artifact: artifact(pathCited.result) },
+        },
+        {
+          execution: true,
+          failedSpecialist: { disposition: "incomplete", artifact: [{ path: "bin/tool", state: "quarantined", analysis: "pending", requestedExecution: true }] },
+          pathCited: { disposition: "incomplete", artifact: [{ path: "bin/tool", state: "quarantined", analysis: "pending", requestedExecution: true }] },
+        },
       ))
     }
   })

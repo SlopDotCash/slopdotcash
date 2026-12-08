@@ -219,7 +219,8 @@ export function composeScanResult(input: {
   };
   const preNeedsSpecialist = specialistRequired(composed);
   const preAmbiguous = deterministicAmbiguity(composed);
-  const releasable = input.specialist !== null || !preNeedsSpecialist;
+  const completedReviews = input.primary.review.status === "completed" && (input.specialist === null || input.specialist.review.status === "completed");
+  const releasable = completedReviews && (input.specialist !== null || !preNeedsSpecialist);
   let released = composed;
   if (releasable) {
     const clean = cleanExecutionIds(inspection, new Set(input.executionItemSha256s));
@@ -235,7 +236,7 @@ export function composeScanResult(input: {
       const artifacts = composed.artifacts.map((artifact) => {
         if (artifact.state !== "quarantined" || artifact.analysis !== "pending" || !artifact.requestedExecution) return artifact;
         const execution = clean.get(artifact.sha256);
-        if (execution === undefined || cited.has(execution)) return artifact;
+        if (execution === undefined || cited.has(execution) || cited.has(artifact.path)) return artifact;
         return { ...artifact, state: "released" as const, analysis: "detonation-clean" as const };
       });
       released = { ...composed, artifacts };
