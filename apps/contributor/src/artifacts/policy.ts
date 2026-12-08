@@ -276,6 +276,8 @@ export function hasTrajectorySemantics(value: unknown): boolean {
   );
 }
 
+const artifactOnlyLine = /^(?:!?\[[^\]]*\]\([^)]+\)|https?:\/\/\S+|<img\b[^>]*>|<video\b[^>]*>)$/i;
+
 function boundRowBlock(block: string): string {
   const lines = block.split(/\r?\n/);
   const out: string[] = [];
@@ -299,7 +301,7 @@ function boundRowBlock(block: string): string {
         continue;
       }
       const next = lines.slice(index + 1).find((candidate) => candidate.trim());
-      if (next !== undefined && /^<details\b/i.test(next.trim())) {
+      if (next !== undefined && (/^<details\b/i.test(next.trim()) || artifactOnlyLine.test(next.trim()))) {
         out.push(line);
         continue;
       }

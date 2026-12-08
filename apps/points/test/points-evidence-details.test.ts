@@ -38,3 +38,19 @@ test("extractEvidenceRows still stops after a single-line closed <details> block
   const artifacts = trustedArtifacts(rowText, ["SlopDotCash/slopdotcash"]);
   expect(artifacts.map((artifact) => artifact.url)).toEqual([logUrl]);
 });
+
+test("extractEvidenceRows keeps an artifact after a blank line under its label", () => {
+  const body = [
+    "<!-- evidence-row:after-screenshots -->",
+    "After:",
+    "",
+    `![After](${logUrl})`,
+    "",
+    `Outside row: ${trailingUrl}`,
+  ].join("\n");
+
+  const rows = extractEvidenceRows(body);
+  const rowText = rows.get("after-screenshots") ?? "";
+  const artifacts = trustedArtifacts(rowText, ["SlopDotCash/slopdotcash"]);
+  expect(artifacts.map((artifact) => artifact.url)).toEqual([logUrl]);
+});
