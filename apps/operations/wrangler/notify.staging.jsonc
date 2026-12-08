@@ -41,6 +41,7 @@
   ],
   "optionalSecrets": [
     "ACTIVITY_MAIL_PILOT",
+    "GITHUB_INTAKE_STATUS_TOKEN",
     "NOTIFY_UNSUBSCRIBE_KEY",
     "SECURITY_MAIL_PILOT"
   ]
