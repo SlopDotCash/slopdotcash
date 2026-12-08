@@ -144,7 +144,7 @@ effect function readinessOf(network: NetworkKey, records: ReadonlyArray<Fields>,
     if (configuredNetworks?.includes(network) ?? configured.includes(`"${network}"`)) bound.push(...bindings)
   }
   const dispatching = bound.length > 0 && (!extended || bound.every((service) => attesters.some((attester) => attester.name === service.service)))
-  const networkAttesters = configs.filter((config) => typeof config.name === "string" && config.name.endsWith("-attester") && config.vars?.SIGNER_STACK !== "prize" && config.vars?.PAYMENT_NETWORK === network)
+  const networkAttesters = configs.filter((config) => typeof config.name === "string" && config.name.endsWith("-attester") && config.vars?.SIGNER_STACK === "production" && config.vars?.PAYMENT_NETWORK === network)
   const boundToNetwork = bound.some((service) => networkAttesters.some((attester) => attester.name === service.service))
   const executor = !registry.testnet ? (!reviewedActivation.includes(registry.service) ? "off-by-review" : boundToNetwork ? "enabled" : "missing") : dispatching ? "enabled" : "missing"
   if (executor === "off-by-review") reasons.push("MAINNET_EXECUTION is off for this network")
