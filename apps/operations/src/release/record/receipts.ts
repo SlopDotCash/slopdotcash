@@ -354,7 +354,8 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
     const publicFees = allPublic.reduce((sum, p) => sum + feeOn(p.net), 0n);
     const privateRecords = tot !== undefined ? tot.paid > publicNet : Boolean(prev?.privateRecords);
     const feeExact = tot !== undefined && !privateRecords && tot.fees === publicFees;
-    const ownMinor = own.reduce((sum, p) => sum + p.net, 0n);
+    const finalOwn = own.filter(isFinal);
+    const ownMinor = finalOwn.reduce((sum, p) => sum + p.net, 0n);
     let anchor = prev?.anchor;
     if (anchor === undefined || anchor === "" || anchors.has(anchor)) {
       anchor = `${projectId}-${month}`;
@@ -386,7 +387,7 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
         received: amount(r.minor, decimals),
         transactions: r.txs.map((t) => ({ id: t, url: net.tx + t })),
       })),
-      own: own.length > 0 ? { payments: own.length, total: amount(ownMinor, decimals) } : null,
+      own: finalOwn.length > 0 ? { payments: finalOwn.length, total: amount(ownMinor, decimals) } : null,
       privateRecords,
       reserved: tot !== undefined ? (tot.reserved > 0n ? amount(tot.reserved, decimals) : null) : (prev?.reserved ?? null),
       firstSentAt: sortedTimes[0] ?? nowIso,
