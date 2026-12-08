@@ -42,3 +42,9 @@ export function exactModelKey(identifier: string): string | null {
   if (normalizedModel === "" || isUnavailableModelIdentifier(normalizedModel)) return null;
   return key;
 }
+
+/** @throws {never} */
+export function clientKey(value: string | null | undefined): string | null {
+  const trimmed = value?.trim().toLowerCase() ?? "";
+  return trimmed === "" ? null : trimmed;
+}
