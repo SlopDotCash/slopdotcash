@@ -679,7 +679,7 @@ import { type GitHubFake, githubFake } from "@repo/platform/testing/github"
 import { release } from "../src/programs/release.vibe"
 import { LockUnobserved } from "../src/publicationLock/group.vibe"
 import { BundleRefused } from "../src/release/manifest/inventory.vibe"
-import { canonicalSnapshot, consistentRegistry, githubDigest, publishedRegistryPath, registrySnapshotPath } from "../src/release/run/collect.vibe"
+import { canonicalSnapshot, githubDigest, publishedRegistryPath, registrySnapshotPath, releaseRegistry } from "../src/release/run/collect.vibe"
 import { StagingHistoryRefused } from "../src/release/run/history.vibe"
 import { readCollection, writeCollection } from "../src/release/manifest/release.vibe"
 import { DataOptionsRefused, releaseCoverage } from "../src/release/coverage/options.vibe"
@@ -795,21 +795,21 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       [`${origin}/api/v1/project-revisions`, () => ({ body: { schemaVersion: "1", revisions: [] } })],
       [`${origin}/api/v1/prizes?all=1`, () => ({ body: { pots: [{ ...pot, deployment }, { ...pot, id: "p_two" }] } })],
     ]))
-    const snapshot = try provideService(consistentRegistry(origin), FetchHttpClient.Fetch, fetchImpl)
+    const snapshot = try provideService(releaseRegistry(origin), FetchHttpClient.Fetch, fetchImpl)
     const text = canonicalSnapshot(snapshot, "2026-12-07T00:00:00.000Z") ?? ""
     const before = recordFetch(new Map<string, () => { readonly status?: number; readonly body: unknown }>([
       [`${origin}/api/v1/projects`, () => ({ body: { schemaVersion: "1", projects: [], restrictions: [] } })],
       [`${origin}/api/v1/project-revisions`, () => ({ body: { schemaVersion: "1", revisions: [] } })],
       [`${origin}/api/v1/prizes?all=1`, () => ({ status: 404, body: { error: "not_found" } })],
     ]))
-    const routeless = try provideService(consistentRegistry(origin), FetchHttpClient.Fetch, before.fetchImpl)
+    const routeless = try provideService(releaseRegistry(origin), FetchHttpClient.Fetch, before.fetchImpl)
     const routelessText = canonicalSnapshot(routeless, "2026-12-07T00:00:00.000Z") ?? ""
     const failing = recordFetch(new Map<string, () => { readonly status?: number; readonly body: unknown }>([
       [`${origin}/api/v1/projects`, () => ({ body: { schemaVersion: "1", projects: [], restrictions: [] } })],
       [`${origin}/api/v1/project-revisions`, () => ({ body: { schemaVersion: "1", revisions: [] } })],
       [`${origin}/api/v1/prizes?all=1`, () => ({ status: 503, body: { error: "unavailable" } })],
     ]))
-    const refused = provideService(consistentRegistry(origin), FetchHttpClient.Fetch, failing.fetchImpl) catch (error) => String((error as { readonly message?: unknown }).message)
+    const refused = provideService(releaseRegistry(origin), FetchHttpClient.Fetch, failing.fetchImpl) catch (error) => String((error as { readonly message?: unknown }).message)
     try Effect.try(() => assert.deepStrictEqual({ prizes: (JSON.parse(text) as { readonly prizes: unknown }).prizes, seen, routeless: (JSON.parse(routelessText) as { readonly prizes: unknown }).prizes, refused }, {
       prizes: [{ id: "p_one", deployment }],
       seen: [`${origin}/api/v1/projects`, `${origin}/api/v1/project-revisions`, `${origin}/api/v1/prizes?all=1`],

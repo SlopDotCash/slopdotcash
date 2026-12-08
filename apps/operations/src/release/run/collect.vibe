@@ -111,9 +111,6 @@ effect function boundRevisions(revisions: ReadonlyArray<Revision>, projects: Rea
 effect function pair(origin: string, key: string | undefined) {
   const registry = try fetched(origin, "/api/v1/projects", key, ProjectList)
   const history = try fetched(origin, "/api/v1/project-revisions", key, RevisionList)
-  const listedValue = try answered(origin, "/api/v1/prizes?all=1", undefined, true)
-  const listed = listedValue === undefined ? { pots: [] } : try decoded(listedValue, PrizeList, "ignore")
-  const prizes = listed.pots.flatMap((pot) => pot.deployment === undefined ? [] : [{ id: pot.id, deployment: pot.deployment }])
   const withheld: string[] = []
   for (const restriction of registry.restrictions) {
     const project = registry.projects.find((entry) => entry.id === restriction.projectId)
@@ -121,7 +118,7 @@ effect function pair(origin: string, key: string | undefined) {
     if (project.status !== "paused" || project.listingTier !== "retired") withheld.push(String(project.id))
   }
   const projects = registry.projects.map((project) => withheld.includes(String(project.id)) ? restricted(project) : project)
-  return { projects, revisions: history.revisions, prizes, withheld } satisfies Snapshot
+  return { projects, revisions: history.revisions, withheld }
 }
 
 export effect function consistentRegistry(origin: string, options: { readonly fresh?: boolean } = {}) {
@@ -135,6 +132,14 @@ export effect function consistentRegistry(origin: string, options: { readonly fr
     if (bound !== false) return snapshot
   }
   throw new RegistryRefused({ message: "project registry does not match its newest revisions after three reads" })
+}
+
+export effect function releaseRegistry(origin: string) {
+  const registry = try consistentRegistry(origin)
+  const listedValue = try answered(origin, "/api/v1/prizes?all=1", undefined, true)
+  const listed = listedValue === undefined ? { pots: [] } : try decoded(listedValue, PrizeList, "ignore")
+  const prizes = listed.pots.flatMap((pot) => pot.deployment === undefined ? [] : [{ id: pot.id, deployment: pot.deployment }])
+  return { ...registry, prizes } satisfies Snapshot
 }
 
 export function canonicalSnapshot(snapshot: Snapshot, syncedAt: string) {
@@ -199,7 +204,7 @@ schema RegistryHeader {
 export effect function snapshotRegistry(environment: EnvironmentName, bundle: string) {
   const fs = try FileSystem.FileSystem
   const files = try Path.Path
-  const snapshot = try consistentRegistry(try originFor(environment))
+  const snapshot = try releaseRegistry(try originFor(environment))
   const syncedAt = try isoNow()
   const text = canonicalSnapshot(snapshot, syncedAt)
   if (text === undefined) throw new RegistryRefused({ message: "An active project has no generated-skill content" })
