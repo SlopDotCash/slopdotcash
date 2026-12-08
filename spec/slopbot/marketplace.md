@@ -77,8 +77,10 @@ is newer, or at an equal time if not already cancelled, so cancellation wins a
 tie. `pending_change` records a scheduled future plan change while keeping the
 current active plan untouched (only on an active subscription at an equal or
 later effective time, and only with a plan permitted for the account type).
-`pending_change_cancelled` clears a pending change while keeping the current
-active plan untouched. A delivery missing an account completes without
+A delayed `pending_change` naming the plan already active at that same
+effective time records nothing: the scheduled change has already taken
+effect, whichever delivery arrived first. `pending_change_cancelled` clears
+a pending change while keeping the current active plan untouched. A delivery missing an account completes without
 modifying the subscription. A delivery whose effective time is missing or
 invalid fails without marking the delivery processed, so GitHub's redelivery
 may retry it.
@@ -96,6 +98,7 @@ pure def applies(s: Subscription, e: PurchaseEvent): bool =
     newer(s, e) or (tie(s, e) and not(s.cancelled))
   else if (e.kind == PendingChange)
     s.known and not(s.cancelled) and e.effectiveAt >= s.effectiveAt and planFitsAccount(e.pendingPlan, s.accountType)
+      and not(tie(s, e) and s.activePlan == e.pendingPlan)
   else if (e.kind == PendingChangeCancelled)
     s.known and not(s.cancelled) and e.effectiveAt >= s.effectiveAt and s.pendingPlan != RS::NoPlan
   else false
