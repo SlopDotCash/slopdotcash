@@ -3,7 +3,7 @@ import { assert, describe, it } from "@effect/vitest"
 import type { EvmAddress, ReviewedPrizeFactory } from "@repo/platform/chain/reviewed"
 import { attesterPlan, paymentDeployments } from "../src/programs/deployments.vibe"
 
-const citation = 'spec/settlement/prizeSigner.md, "A prize vault is never a project\'s monthly vault"'
+const citation = `spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"`
 const network = "base-mainnet"
 const projectId = "11111111-2222-4333-8444-555555555555"
 const prizeId = `0x${"9".repeat(64)}`
