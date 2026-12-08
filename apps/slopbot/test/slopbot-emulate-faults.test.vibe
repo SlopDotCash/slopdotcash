@@ -156,19 +156,17 @@ it.effect(
       const budgetBlocked = try runRoute(prompt, "medium", output, () => succeed(true))
 
       const orbioOffLayer = Layer.provideMerge(
-        routeProviders({ SURPLUS_API_KEY: surplusKey, ORBIO_API_KEY: orbioKey, SLOPBOT_ORBIO_FALLBACK: "off" }),
+        routeProviders({ SURPLUS_API_KEY: surplusKey, ORBIO_API_KEY: orbioKey, SLOPBOT_ORBIO_FALLBACK: " OfF " }),
         Layer.merge(box.nodeFetchLayer("slopbot-faults"), webCrypto),
       )
-      const orbioOff = provide orbioOffLayer effect {
-        try promise(() => box.controls.providers.armFault({
-          path: "/anthropic/v1/messages",
-          status: 400,
-          body: spendDeniedBody,
-          remaining: 1,
-          namespace: "slopbot-faults",
-        }))
-        return try runRoute(prompt, "medium", output, () => succeed(true))
-      }
+      try promise(() => box.controls.providers.armFault({
+        path: "/anthropic/v1/messages",
+        status: 400,
+        body: spendDeniedBody,
+        remaining: 1,
+        namespace: "slopbot-faults",
+      }))
+      const orbioOff = try Effect.provide(runRoute(prompt, "medium", output, () => succeed(true)), orbioOffLayer)
 
       const signed = try Effect.try(() => box.fakes.github.deliver("pull_request", { action: "opened", number: 42 }))
       const signedBody = try promise(() => signed.text())
