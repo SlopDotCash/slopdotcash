@@ -1,4 +1,4 @@
-// spec/security/cases.md, "A legacy reporter claim ... or rejects the link"; spec/security/cases.md, "before.submission == LinkRejected implies after.submission == LinkRejected"
+// spec/security/cases.md, "A case is received once, from a Slop receipt, a verified GitHub receipt or a confirmed legacy claim"; spec/security/cases.md, "A claimed link settles against GitHub when its reporter or a maintainer checks the receipt"
 import { describe, expect, it } from "vitest";
 import { caseOf, type SecurityCase } from "../src/screens/security/cases/case.schema.ts";
 import { filterOption, matchesReport, type ReportFilter } from "../src/screens/security/cases/labels.ts";
