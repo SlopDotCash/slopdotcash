@@ -23,8 +23,23 @@ const RecruitingDirectorySchema = Schema.Struct({
 export type RecruitingMember = Schema.Schema.Type<typeof RecruitingMemberSchema>
 export type RecruitingDirectory = Schema.Schema.Type<typeof RecruitingDirectorySchema>
 
-export effect function loadRecruitingDirectory() {
-  const body = try fetchBounded(recruitingDirectoryPath, limitBytes, "The recruiting directory")
+export interface RecruitingDirectoryFilter {
+  readonly language?: string
+  readonly project?: string
+}
+
+export function recruitingDirectoryQueryPath(filters?: RecruitingDirectoryFilter): string {
+  const params = new URLSearchParams()
+  const language = filters?.language?.trim() ?? ""
+  const project = filters?.project?.trim() ?? ""
+  if (language !== "") params.set("language", language)
+  if (project !== "") params.set("project", project)
+  const query = params.toString()
+  return query === "" ? recruitingDirectoryPath : `${recruitingDirectoryPath}?${query}`
+}
+
+export effect function loadRecruitingDirectory(filters?: RecruitingDirectoryFilter) {
+  const body = try fetchBounded(recruitingDirectoryQueryPath(filters), limitBytes, "The recruiting directory")
   return Schema.decodeUnknownEffect(RecruitingDirectorySchema)(body) catch effect () => {
     throw new Unreadable({ message: "The recruiting directory is not in the expected shape." })
   }

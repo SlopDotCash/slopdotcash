@@ -9,7 +9,7 @@ import { anvil } from "@repo/platform/testing/chains"
 import { settableClock } from "@repo/platform/testing/clock"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import { type AuthorityRead, Authority, type Json, type ProjectView, Registry, type RegistryManifest, RegistryManifests, Restrictions, VaultRegistrationRefused, Wallets } from "@repo/ports/backend"
-import { type EvmAddress, IMPLEMENTATION_SLOT, evmAddress } from "../src/chain/evm/abi.ts"
+import { type EvmAddress, IMPLEMENTATION_SLOT, decodeUint, escrowGetter, evmAddress } from "../src/chain/evm/abi.ts"
 import type { VaultSetupBody } from "../src/client/vaultSetup.vibe"
 import { PaymentNetworks } from "../src/owner/networks.vibe"
 import { finishSavedVaultCreations } from "../src/owner/savedCreations.vibe"
@@ -30,6 +30,8 @@ interface Listed {
 interface Appended {
   readonly projectId: string
   readonly path: "owner" | "saved"
+  readonly purpose?: "ordinary" | "security-bounty"
+  readonly feeMode?: "deduct-from-gross" | "charged-on-top"
 }
 
 service World {
@@ -84,7 +86,11 @@ effect function migrated(name: string) {
   return try promise(() => database(mf, "SLOP_DB"))
 }
 
-function deploymentsOf(manifest: Record<string, unknown>): ReadonlyArray<Record<string, unknown>> {
+function deploymentsOf(manifest: Record<string, unknown>, purpose?: "ordinary" | "security-bounty"): ReadonlyArray<Record<string, unknown>> {
+  if (purpose === "security-bounty") {
+    const bounty = manifest.securityBounty as { settlement?: { deployments?: ReadonlyArray<Record<string, unknown>> } } | undefined
+    return bounty?.settlement?.deployments ?? []
+  }
   const escrow = manifest.escrow as { deployments: ReadonlyArray<Record<string, unknown>> }
   return escrow.deployments
 }
@@ -119,14 +125,30 @@ function ports(projects: Map<string, Listed>, access: Map<string, AuthorityRead>
         const listed = projects.get(registration.projectId)
         if (listed === undefined) throw new VaultRegistrationRefused({ code: "stale_revision" })
         const deployment = registration.deployment as Record<string, unknown>
-        const existing = deploymentsOf(listed.manifest)
+        const existing = deploymentsOf(listed.manifest, registration.purpose)
         if (existing.some((entry) => entry.deploymentTransaction === deployment.deploymentTransaction)) return { project: listed.view, manifest: listed.manifest as Json }
         if (existing.length > 0) throw new VaultRegistrationRefused({ code: "vault_already_registered" })
         if (registration.expectedRevision > listed.view.revision) throw new VaultRegistrationRefused({ code: "stale_revision" })
-        const manifest = { ...listed.manifest, escrow: { ...(listed.manifest.escrow as Record<string, unknown>), deployments: [deployment] } }
+        const manifest = registration.purpose === "security-bounty"
+          ? {
+              ...listed.manifest,
+              securityBounty: {
+                ...(listed.manifest.securityBounty as Record<string, unknown>),
+                settlement: {
+                  schemaVersion: "1",
+                  effectiveCycle: "2026-11",
+                  chain: "base",
+                  feeBasisPoints: registration.feeMode === "charged-on-top" ? 1500 : 2500,
+                  withdrawalFeeBasisPoints: 200,
+                  feeMode: registration.feeMode ?? "deduct-from-gross",
+                  deployments: [deployment],
+                },
+              },
+            }
+          : { ...listed.manifest, escrow: { ...(listed.manifest.escrow as Record<string, unknown>), deployments: [deployment] } }
         const view = { ...listed.view, revision: listed.view.revision + 1 }
         projects.set(registration.projectId, { view, manifest })
-        appended.push({ projectId: registration.projectId, path: registration.path })
+        appended.push({ projectId: registration.projectId, path: registration.path, purpose: registration.purpose, feeMode: registration.feeMode })
         return { project: view, manifest: manifest as Json }
       },
     }),
@@ -359,24 +381,38 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     }
   })
 
-  it.effect('A bounty that charges its sponsor the fee on top is offered no 75/25 bounty vault (spec/backend/projects.md, "A finalized owner vault registration appends one revision for the current maintainer")', () => effect {
+  it.effect('A bounty that charges its sponsor the fee on top creates and registers a purpose-2 sponsored bounty vault (spec/backend/projects.md, "A finalized owner vault registration appends one revision for the current maintainer"; spec/contracts/evmEscrow.md, "Story: Create one vault per owner, project, token and purpose")', () => effect {
     const world = try World
     provide world.clock.layer, world.layer {
+      const baseUsdc = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+      const dollarCode = String(try promise(() => world.escrow.chain.rpc("eth_getCode", [world.escrow.dollar, "latest"])))
+      try promise(() => world.escrow.chain.rpc("anvil_setCode", [baseUsdc, dollarCode]))
       const project = "vault-setup-fee-on-top"
       try listed(project)
       const current = world.projects.get(project)
       if (current === undefined) return try die(new Error("project missing"))
       const amount = { currency: "USDC", decimals: 6, grossMinor: "1000000", network: "base" }
       const onTop = { ...current.manifest, securityBounty: { status: "open", amount, split: { researcherBasisPoints: 10000, slopBasisPoints: 1500 } } }
-      const standard = { ...current.manifest, securityBounty: { status: "open", amount, split: { researcherBasisPoints: 7500, slopBasisPoints: 2500 } } }
       world.projects.set(project, { view: current.view, manifest: onTop })
-      const bountyBody = { ...(try body(project, "review")), payoutPolicy: "security-bounty" }
-      const refusedOnTop = ownerVaultPost(project, OWNER, bountyBody) catch (error) => error instanceof Refused ? { status: error.status, code: error.code } : tagOf(error)
-      world.projects.set(project, { view: current.view, manifest: standard })
-      const standardAnswer = try refusal(project, OWNER, bountyBody)
-      try same({ refusedOnTop, standardRefused: standardAnswer === "sponsored_vault_unavailable" }, {
-        refusedOnTop: { status: 422, code: "sponsored_vault_unavailable" },
-        standardRefused: false,
+      const reviewed = try ownerVaultPost(project, OWNER, { ...(try body(project, "review")), payoutPolicy: "security-bounty" })
+      if (!("review" in reviewed) || reviewed.review.family !== "evm") return try die(new Error("expected sponsored EVM vault review"))
+      const tx = try sent(reviewed.review.transaction)
+      try finalizeAll()
+      const registered = try ownerVaultPost(project, OWNER, { ...(try body(project, "register", tx)), payoutPolicy: "security-bounty" })
+      if (!("status" in registered) || registered.status !== "registered") return try die(new Error("expected sponsored vault registration"))
+      const createdVault = evmAddress(String(registered.deployment.vault))
+      if (createdVault === undefined) return try die(new Error("registered vault address missing"))
+      const purposeWord = try promise(() => world.escrow.call(createdVault, escrowGetter("purpose")))
+      const purpose = decodeUint(purposeWord, 10n)
+      const recorded = world.appended.filter((entry) => entry.projectId === project)
+      try same({
+        reviewFeeMode: reviewed.review.feeMode,
+        purpose,
+        recorded,
+      }, {
+        reviewFeeMode: "charged-on-top",
+        purpose: 2n,
+        recorded: [{ projectId: project, path: "owner", purpose: "security-bounty", feeMode: "charged-on-top" }],
       })
     }
   })

@@ -3175,4 +3175,36 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       },
     })
   })
+
+  it.effect(`Discovery and the agent-skills index read a security program past its close time as closed (spec/contributor/publication.md, "Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing"; spec/contributor/publication.md, "The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/security/program.md, "Receipt terms come only from the open published revision")`, () => effect {
+    const program = (closesAt: string | null) => ({ status: "open", rewardMode: "separate", capacity: { awards: null, closesAt, exhaustionRule: "The program closes at its published close time." } })
+    const closing: ReadonlyArray<Fixture> = [
+      { id: "closed-by-time", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "example/closed-by-time" }], securityBounty: program("2000-01-01T00:00:00.000Z"), extra: monthlyPool("0") },
+      { id: "open-until-later", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "example/open-until-later" }], securityBounty: program("2999-01-01T00:00:00.000Z"), extra: monthlyPool("0") },
+      { id: "open-no-close", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "example/open-no-close" }], securityBounty: program(null), extra: monthlyPool("0") },
+      { id: "pool-closed-by-time", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "example/pool-closed-by-time" }], securityBounty: program("2000-01-01T00:00:00.000Z"), extra: monthlyPool("1000000000") },
+    ]
+    for (const fixture of closing) try storeRevision(fixture, 1, manifestOf(fixture))
+    try secured([], closing.map((fixture) => cleared(fixture.id)))
+    try planFunding({ answer: "Facts", funded: ["pool-closed-by-time"], unfunded: ["closed-by-time", "open-until-later", "open-no-close"] })
+    try planIntake({ answer: "Counts", counts: [] })
+    const discovery = try call("/.well-known/slop/projects.json")
+    const index = try call("/.well-known/agent-skills/index.json")
+    try planFunding({ answer: "Facts", funded: [], unfunded: [] })
+    const ids = new Set(closing.map((fixture) => fixture.id))
+    const listed = (discovery.body as { readonly projects: ReadonlyArray<{ readonly project_id: string }> }).projects.map((entry) => entry.project_id).filter((id) => ids.has(id))
+    const skills = (index.body as { readonly skills: ReadonlyArray<{ readonly name: string; readonly pool?: { readonly state: string; readonly securityBountyOpen: boolean } }> }).skills
+      .filter((entry) => entry.pool !== undefined)
+      .map((entry) => ({ name: entry.name, state: entry.pool?.state, securityBountyOpen: entry.pool?.securityBountyOpen }))
+    try same({ discovery: discovery.status, index: index.status, listed, skills }, {
+      discovery: 200,
+      index: 200,
+      listed: ["open-no-close", "open-until-later", "pool-closed-by-time"],
+      skills: [
+        { name: "contribute-to-pool-closed-by-time", state: "funded", securityBountyOpen: false },
+        { name: "contribute-to-open-no-close", state: "security-bounty-only", securityBountyOpen: true },
+        { name: "contribute-to-open-until-later", state: "security-bounty-only", securityBountyOpen: true },
+      ],
+    })
+  })
 })

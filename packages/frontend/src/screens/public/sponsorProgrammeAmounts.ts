@@ -1,0 +1,30 @@
+// spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"
+import { formatBaseUnits, parseBaseUnits } from "@repo/settlement/kernels/amounts";
+
+const stableDecimals = 6;
+const decimalPattern = /^(?<whole>\d+)(?:\.(?<fraction>\d{1,6}))?$/u;
+
+export function formatMinorAsset(minor: string, asset: string): string {
+  const parsed = parseBaseUnits(minor);
+  return parsed === undefined ? `${minor} ${asset}` : `${formatBaseUnits({ value: parsed, decimals: stableDecimals })} ${asset}`;
+}
+
+export function formatMinorInput(minor: string): string {
+  const parsed = parseBaseUnits(minor);
+  return parsed === undefined ? "" : formatBaseUnits({ value: parsed, decimals: stableDecimals }).replaceAll(",", "");
+}
+
+export function parseStableDisplayToMinor(raw: string): string | undefined {
+  const trimmed = raw.trim().replaceAll(",", "");
+  const matched = decimalPattern.exec(trimmed);
+  if (matched?.groups === undefined) return undefined;
+  const whole = matched.groups.whole ?? "";
+  const fraction = (matched.groups.fraction ?? "").padEnd(stableDecimals, "0");
+  const minor = BigInt(whole) * 1_000_000n + BigInt(fraction);
+  return minor > 0n ? minor.toString() : undefined;
+}
+
+export function defaultStartMonth(nowMs: number): string {
+  const date = new Date(nowMs);
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+}

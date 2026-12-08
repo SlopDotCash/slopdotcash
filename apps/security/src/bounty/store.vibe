@@ -105,7 +105,6 @@ effect function unclearedRefusal(clearance: ProjectClearance, bounty: Bounty, se
   if (!clearance.firstQualifying) throw refused(actionRows.earlierQualifyingReport)
   if (!clearance.rootCauseFree) throw refused(actionRows.rootCauseReserved)
   if (self.terms.split === "FullAward" || clearance.rail !== "NoRail") return
-  if (self.terms.split === "FeeOnTop") throw refused(actionRows.paymentRailUnavailable)
   if (bounty.funds.asset === asset && asset !== "") throw refused(fundsFresh(bounty, asset) ? actionRows.insufficientFunds : actionRows.fundsUnavailable)
   throw refused(actionRows.fundsUnavailable)
 }

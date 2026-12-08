@@ -5,7 +5,7 @@ import { type TraversalBlock, expiryBlocksPerRun, expiryTraversalStep } from "@r
 import { type RouteBinding, type RouteExpectedKeys, routeBindingError, routeValue } from "../src/kernels/jupiterPolicy.ts"
 import { type NativeFeeEarning, type NativeLiabilityEntry, nativeDailyLiability, nativeFeeEarnings, nativeFeeRemainder } from "../src/kernels/nativeLiability.ts"
 import { type RouteTokenBalance, firstDebitedHolding, routeTokenCredit } from "../src/kernels/routeCredit.ts"
-import { parseSolanaWire } from "../src/kernels/solanaWire.ts"
+import { parseSolanaWire, readCompact } from "../src/kernels/solanaWire.ts"
 
 const amount = (maximum: bigint) => Arbitrary.schema(Schema.BigInt.check(Schema.isBetweenBigInt({ minimum: 0n, maximum })))
 const whole = (minimum: number, maximum: number) => Arbitrary.schema(Schema.Int.check(Schema.isBetween({ minimum, maximum })))
@@ -208,5 +208,18 @@ it.effect('A signed Solana transaction is parsed into exact spans, and anything 
     const shorter = parseSolanaWire(bytes.slice(0, cut % bytes.length))
     const longer = parseSolanaWire(Uint8Array.from([...bytes, 0]))
     return shorter.kind === "failure" && longer.kind === "failure"
+  })
+})
+
+it.effect('Compact lengths are canonical compact-u16 values (spec/fees/conversion.md, "An unknown send is rebroadcast unchanged; only proven expiry retires it")', () => effect {
+  try Effect.try(() => {
+    assert.deepStrictEqual(readCompact(Uint8Array.from([1]), 0), { error: 0, value: 1, next: 1 })
+    assert.deepStrictEqual(readCompact(Uint8Array.from([0xff, 0xff, 0x03]), 0), { error: 0, value: 65535, next: 3 })
+    assert.deepStrictEqual(readCompact(Uint8Array.from([0x81, 0]), 0), { error: 2, value: 0, next: 0 })
+    assert.deepStrictEqual(readCompact(Uint8Array.from([0x80, 0]), 0), { error: 2, value: 0, next: 0 })
+    assert.deepStrictEqual(readCompact(Uint8Array.from([0x80, 0x80, 0x04]), 0), { error: 2, value: 0, next: 0 })
+    const tail = [...globalThis.Array.from({ length: 64 }, () => 7), 1, 0, 0, 1, ...globalThis.Array.from({ length: 32 }, () => 9), ...globalThis.Array.from({ length: 32 }, () => 5), 0]
+    assert.strictEqual(parseSolanaWire(Uint8Array.from([1, ...tail])).kind, "transaction")
+    assert.deepStrictEqual(parseSolanaWire(Uint8Array.from([0x81, 0, ...tail])), { kind: "failure", error: 2 })
   })
 })

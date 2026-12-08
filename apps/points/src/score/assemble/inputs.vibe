@@ -1,4 +1,4 @@
-// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it"; spec/points/modelAttribution.md, "Attribution never changes Points, rank, share or payment"; spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"; spec/points/authorship.md, "Earlier accepted work owns its commits across windows, and a standalone assessment that overlaps it waits for joint review"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"; spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together"; spec/points/evaluations.md, "A manifest is admitted only with a review, a bounded award and evidence in time order"; spec/points/scoringPolicy.md, "A joint member that a sibling's ratification withholds keeps the accepted-merge minimum"; spec/points/workUnits.md, "An evaluation pull request earns no accepted-work credit"
+// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it"; spec/points/modelAttribution.md, "Attribution never changes Points, rank, share or payment"; spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"; spec/points/authorship.md, "Earlier accepted work owns its commits across windows, and a standalone assessment that overlaps it waits for joint review"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"; spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together"; spec/points/evaluations.md, "A manifest is admitted only with a review, a bounded award and evidence in time order"; spec/points/scoringPolicy.md, "A joint member that a sibling's ratification withholds keeps the accepted-merge minimum"; spec/points/workUnits.md, "An evaluation pull request earns no accepted-work credit"; spec/points/authorship.md, "A branch its merger rewrote keeps the pull request author's credit"
 import { evaluationTiming } from "@repo/contributor/client"
 import { millisOf } from "@repo/platform/clock"
 import { RegistryManifests } from "@repo/ports/backend"
@@ -27,6 +27,7 @@ import { isBot, jointSpansMonths, traceDoublingFromMs } from "../facts.vibe"
 import { parseDirectCommitWorkUnitRecord, verifiedCoAuthors } from "../merges.vibe"
 import { type EvidenceActor, type JointCommit, type JointRead, type ValueDecision, assessmentOf, decisionMismatch, decisionsOf, jointOf } from "./decisions.vibe"
 import { assemblyHeldIds } from "./holds.vibe"
+import { creditedCommitAuthor, rewrittenBy } from "../../../gen/points__authorship.effect.vibe"
 
 module verified {
   import { githubUserIdFromNodeId as decoded } from "@repo/backend/nodeId"
@@ -269,6 +270,14 @@ function commitOf(outcome: MergedOutcome, commit: OutcomeCommit, retained: Reado
     ...(commit.message === undefined ? {} : { message: commit.message }),
     ...(commit.coAuthors === undefined ? {} : { coAuthors: commit.coAuthors }),
   }
+}
+
+function rewrittenCommits(outcome: MergedOutcome, record: ReviewRecord | undefined, commits: ReadonlyArray<Commit>): ReadonlyArray<Commit> {
+  const author = outcome.author
+  const merger = record?.mergedBy ?? null
+  if (author === null || merger === null || record?.forcePushedBy === undefined) return commits
+  const rewriter = rewrittenBy(author.id, merger.id, record.forcePushedBy.some((actor) => actor.id === merger.id), commits.some((commit) => commit.author?.id === author.id))
+  return commits.map((commit) => commit.author !== null && creditedCommitAuthor(commit.author.id, author.id, rewriter) === author.id && commit.author.id !== author.id ? { ...commit, author } : commit)
 }
 
 function evidenceActor(actor: EvidenceActor | null, valueActors: ReadonlyMap<string, Actor>): Actor | null {
@@ -582,7 +591,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
       const body = pullRequestBodySource(outcome)
       bodies.set(outcome.id, body)
       pullSources.set(outcome.id, bySource)
-      const commits = outcome.commits === null ? null : outcome.commits.map((commit) => commitOf(outcome, commit, retained, evidence?.find((candidate) => candidate.oid === commit.oid)))
+      const commits = outcome.commits === null ? null : rewrittenCommits(outcome, record, outcome.commits.map((commit) => commitOf(outcome, commit, retained, evidence?.find((candidate) => candidate.oid === commit.oid))))
       const pullActors: ReadonlyArray<Actor | null> = [
         outcome.author,
         ...(commits ?? []).flatMap((commit) => [commit.author, commit.retained?.actor ?? null, ...(commit.coAuthors ?? []), ...verifiedCoAuthors(commit, commit.author, knownActors)]),

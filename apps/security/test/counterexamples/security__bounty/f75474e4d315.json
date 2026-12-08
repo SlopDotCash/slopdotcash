@@ -1,0 +1,129 @@
+{
+  "origin": "journey \"Story: Award each underlying finding once, to its first qualifying report\" / \"A finalized vault payout settles its hold and keeps the record\"",
+  "seed": 1,
+  "trace": [
+    [
+      "project",
+      {
+        "type": "observeAuthority",
+        "snapshot": {
+          "epoch": 1,
+          "technical": [
+            2,
+            3
+          ],
+          "financial": [
+            5
+          ],
+          "moderators": [
+            4,
+            7
+          ],
+          "banned": [],
+          "relatedParties": [],
+          "programRestricted": false
+        },
+        "by": 4
+      }
+    ],
+    [
+      "project",
+      {
+        "type": "claim",
+        "id": 2,
+        "by": 1
+      }
+    ],
+    [
+      "project",
+      {
+        "type": "verifyLink",
+        "id": 2,
+        "by": 2,
+        "checkedEpoch": 1,
+        "terms": {
+          "revision": 1,
+          "publishedAt": 1,
+          "receivedAt": 2,
+          "paidTerms": true,
+          "scoped": true,
+          "fundingPolicy": "Prefunded",
+          "eligibility": "CriticalLossOfFunds",
+          "offeredGross": [
+            100
+          ],
+          "split": "StandardSplit",
+          "asset": "usdc",
+          "excludedFindings": [
+            3
+          ]
+        }
+      }
+    ],
+    [
+      "project",
+      {
+        "type": "observeFunds",
+        "funds": {
+          "finalized": true,
+          "observedAt": 3,
+          "asset": "usdc",
+          "free": [
+            50
+          ]
+        },
+        "by": 1
+      }
+    ],
+    [
+      "project",
+      {
+        "type": "appeal",
+        "id": 2,
+        "by": 1
+      }
+    ],
+    [
+      "project",
+      {
+        "type": "decideAppeal",
+        "id": 2,
+        "by": 4,
+        "checkedEpoch": 1,
+        "uphold": false
+      }
+    ],
+    [
+      "project",
+      {
+        "type": "decide",
+        "id": 2,
+        "by": 2,
+        "checkedEpoch": 1,
+        "version": 1,
+        "decision": {
+          "finding": "Confirmed",
+          "severity": "Critical",
+          "loss": "VerifiedPotential",
+          "inScope": true,
+          "rootCause": 1,
+          "duplicateOf": 0,
+          "declareRelated": false,
+          "spam": false
+        }
+      }
+    ],
+    [
+      "project",
+      {
+        "type": "decideAward",
+        "id": 2,
+        "by": 2,
+        "checkedEpoch": 1,
+        "amount": [
+          4
+        ]
+      }
+    ]
+  ]
+}

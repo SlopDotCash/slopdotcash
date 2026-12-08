@@ -136,7 +136,7 @@ export function quotedPrintable(text: string): string {
       line = "";
     } else {
       const last = i + 1 === bytes.length || bytes[i + 1] === 10;
-      const token = quotedToken(byte, last);
+      const token = quotedToken(byte, last || ((byte === 32 || byte === 9) && line.length >= 72));
       if (line.length + token.length > 75) {
         out = out + line + "=\r\n";
         line = "";

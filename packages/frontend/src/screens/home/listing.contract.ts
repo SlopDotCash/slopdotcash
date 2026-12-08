@@ -1,10 +1,10 @@
-// spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"
+// spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"
 import { vectors } from "../../kernels/vectors.ts";
 import type { SecurityProgramStatus } from "../../kernels/rewardSummary.ts";
 import { bounty, community, configured, funded, held, pointsOnly, pool, prize, promised, reviewed, tokenPool, unread, unverified, withdrawn } from "./fixtures.ts";
 
 const unreadable = (project: ListedProject, read: "PoolFailed" | "PoolStale" | "PoolLoading"): ListedProject => ({ ...project, funding: { ...project.funding, read } });
-import { type CardReward, cardLines, cardReward, compactPrizeLabel, homeDescription, homeProjectOrder, homeProjects, homeSections, listedThisMonth, type ListedProject, onSponsors, sponsorPoolLine } from "./listing.ts";
+import { type CardReward, cardLines, cardReward, compactPrizeLabel, homeCardView, type HomeCardView, homeDescription, homeProjectOrder, homeProjects, homeSections, projectsViewAddress, projectsViewAt, listedThisMonth, type ListedProject, onSponsors, openOffers, sponsorPoolLine } from "./listing.ts";
 
 const separateBounty = (status: SecurityProgramStatus): ListedProject => ({
   ...community[0],
@@ -12,6 +12,10 @@ const separateBounty = (status: SecurityProgramStatus): ListedProject => ({
   slug: `bounty-${status}`,
   securityBounty: { rewardMode: "separate", status, eligibility: "in-scope-security", amount: { grossMinor: 50_000_000_000n, decimals: 6 }, funding: { state: "verified" } },
 });
+
+const offerBounty = { rewardMode: "separate", status: "open", eligibility: "in-scope-security", amount: { grossMinor: 50_000_000_000n, decimals: 6 }, funding: { state: "verified" } } as const;
+
+const offerProject = (closesAt: string | null): ListedProject => ({ ...separateBounty("open"), securityBounty: Object.assign({}, offerBounty, { closesAt }) });
 
 const named = (project: ListedProject, id: string, patch: Partial<ListedProject> = {}): ListedProject => ({ ...project, ...patch, id, slug: id });
 
@@ -82,39 +86,38 @@ export const sponsorsWriteTheMonthWithItsTagOrInTheVault = vectors<ListedProject
   [bounty, "Security bounty"],
 ], sponsorPoolLine);
 
+const homeCandidates = [
+  pool,
+  bounty,
+  prize,
+  community[0],
+  named(pool, "paused", { status: "paused" }),
+  named(pool, "retired", { listingTier: "retired" }),
+  held,
+  named(pool, "loading", { funding: { ...funded(5_000_000_000n), read: "PoolLoading" } }),
+  named(pool, "failed-read", { funding: unread(5_000_000_000n) }),
+  named(configured, "unvaulted"),
+  named(promised, "promised-only"),
+  named(pool, "withdrawn", { funding: withdrawn(5_000_000_000n) }),
+  named(tokenPool, "vaulted-token"),
+];
+
 export const homeListsSettledListedPlacedProjectsWithoutBountyCards = vectors<ReadonlyArray<ListedProject>, string[]>([
-  [
-    [
-      pool,
-      bounty,
-      prize,
-      community[0],
-      named(pool, "paused", { status: "paused" }),
-      named(pool, "retired", { listingTier: "retired" }),
-      held,
-      named(pool, "loading", { funding: { ...funded(5_000_000_000n), read: "PoolLoading" } }),
-      named(pool, "failed-read", { funding: unread(5_000_000_000n) }),
-      named(configured, "unvaulted"),
-      named(promised, "promised-only"),
-      named(pool, "withdrawn", { funding: withdrawn(5_000_000_000n) }),
-      named(tokenPool, "vaulted-token"),
-    ],
-    ["slopdotcash", "prize-lab", "failed-read", "vaulted-token"],
-  ],
-], (projects) => ids(homeProjects(projects)));
+  [homeCandidates, ["slopdotcash", "prize-lab", "failed-read", "vaulted-token"]],
+], (projects) => ids(homeProjects(projects, "FundedProjects")));
 
 export const homeKeepsAFundedPoolWithASeparateBounty = vectors<ReadonlyArray<ListedProject>, string[]>([
   [[fundedSeparateBounty], ["funded-separate-bounty"]],
-], (projects) => ids(homeProjects(projects)));
+], (projects) => ids(homeProjects(projects, "FundedProjects")));
 
 export const homeKeepsAFundedCycleCapPoolWithASeparateBounty = vectors<ReadonlyArray<ListedProject>, string[]>([
   [[cycleCapSeparateBounty], ["cycle-cap-separate-bounty"]],
-], (projects) => ids(homeProjects(projects)));
+], (projects) => ids(homeProjects(projects, "FundedProjects")));
 
 const larger = named(pool, "larger", { listingTier: "community", funding: funded(9_000_000_000n), reward: { ...pool.reward, monthlyCapMinor: 9_000_000_000n } });
 
 export const homeOrdersByListedAmountThenGroupThenFeaturedThenRegistry = vectors<ReadonlyArray<ListedProject>, string[]>([
-  [[configured, prize, tokenPool, pool, larger], ["larger", "slopdotcash", "configured-pool", "token-pool", "prize-lab"]],
+  [[unreadable(configured, "PoolFailed"), prize, tokenPool, pool, larger], ["larger", "slopdotcash", "configured-pool", "token-pool", "prize-lab"]],
   [[named(pool, "community-same", { listingTier: "community" }), pool], ["slopdotcash", "community-same"]],
 ], (projects) => ids(homeProjectOrder(projects)));
 
@@ -122,8 +125,41 @@ export const homeSplitsTheOneOrderIntoFeaturedCardsAndCommunityRows = vectors<Re
   [[{ ...configured, funding: funded(250_000_000n) }, bounty, tokenPool, prize, pool, larger], [["slopdotcash", "prize-lab"], ["larger", "configured-pool", "token-pool"]]],
   [[bounty, held], [[], []]],
 ], (projects) => {
-  const { featured, community: rows } = homeSections(projects);
+  const { featured, community: rows } = homeSections(projects, "FundedProjects");
   return [ids(featured), ids(rows)];
+});
+
+export const allProjectsAddsTheProjectsLeftOutOnlyForTheirFunding = vectors<ReadonlyArray<ListedProject>, [string[], string[]]>([
+  [homeCandidates, [["slopdotcash", "prize-lab", "failed-read", "vaulted-token"], ["slopdotcash", "prize-lab", "community-1", "failed-read", "unvaulted", "promised-only", "withdrawn", "vaulted-token"]]],
+  [[bounty, held], [[], []]],
+], (projects) => [ids(homeProjects(projects, "FundedProjects")), ids(homeProjects(projects, "AllProjects"))]);
+
+export const allProjectsSortsAnUnfundedPoolAfterEveryPoolWithAnAmount = vectors<ReadonlyArray<ListedProject>, [string[], string[]]>([
+  [[configured, prize, tokenPool, pool, larger], [["slopdotcash", "prize-lab"], ["larger", "token-pool", "configured-pool"]]],
+], (projects) => {
+  const { featured, community: rows } = homeSections(projects, "AllProjects");
+  return [ids(featured), ids(rows)];
+});
+
+const unfundedCard = (id: string): HomeCardView => ({ reward: { amount: "No pool this month", tag: "Unfunded" }, lines: ["Fund this project"], href: `/projects/${id}/funding` });
+
+export const anUnfundedCardShowsNoAmountAndOpensTheFundingView = vectors<ListedProject, HomeCardView>([
+  [pool, { reward: { amount: "$5k", unit: "/mo", tag: "Vaulted" }, lines: ["Maintainer share 10%"], href: "/projects/slopdotcash" }],
+  [configured, unfundedCard("configured-pool")],
+  [promised, unfundedCard("promised-pool")],
+  [reviewed, { reward: { amount: "$5k", unit: "/mo", tag: "Vaulted" }, lines: ["+$300 reviews", "Maintainer share 10%"], href: "/projects/reviewed-pool" }],
+  [{ ...reviewed, funding: withdrawn(5_000_000_000n) }, unfundedCard("reviewed-pool")],
+  [community[0], unfundedCard("community-1")],
+  [prize, { reward: { amount: "Points", unit: "+ external prize" }, lines: [], href: "/projects/prize-lab" }],
+], homeCardView);
+
+export const theProjectsViewRoundTripsThroughTheAddress = vectors<string, [string, string, string]>([
+  ["https://slop.cash/", ["FundedProjects", "https://slop.cash/?projects=all", "https://slop.cash/"]],
+  ["https://slop.cash/?projects=all", ["AllProjects", "https://slop.cash/?projects=all", "https://slop.cash/"]],
+  ["https://slop.cash/?audience=maintainer&projects=funded#projects", ["FundedProjects", "https://slop.cash/?audience=maintainer&projects=all#projects", "https://slop.cash/?audience=maintainer#projects"]],
+], (href) => {
+  const address = new URL(href);
+  return [projectsViewAt(address), projectsViewAddress(address, "AllProjects").toString(), projectsViewAddress(address, "FundedProjects").toString()];
 });
 
 export const prizeLabelsCompactOnlyWellFormedAmounts = vectors<string, string>([
@@ -141,3 +177,18 @@ export const homeCutsADescriptionAtFiveHundredCodePoints = vectors<string, strin
   [`${"a".repeat(499)} b`, `${"a".repeat(499)}...`],
   ["\u{1F600}".repeat(501), `${"\u{1F600}".repeat(500)}...`],
 ], homeDescription);
+
+// spec/security/program.md, "Receipt terms come only from the open published revision"
+export const openOffersLeaveAnExpiredProgramOut = vectors<ReadonlyArray<ListedProject>, string[]>([
+  [[offerProject("2999-01-01T00:00:00.000Z")], ["bounty-open"]],
+  [[offerProject(null)], ["bounty-open"]],
+  [[offerProject("2000-01-01T00:00:00.000Z")], []],
+], (projects) => ids(openOffers(projects)));
+
+// spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/backend/backlogRule.md, "The lists leave an out-of-rotation project out and its page says why"
+export const openOffersLeaveAHeldOrOutOfRotationProjectOut = vectors<ReadonlyArray<ListedProject>, string[]>([
+  [[offerProject(null)], ["bounty-open"]],
+  [[named(offerProject(null), "held-offer", { held: true })], []],
+  [[named(offerProject(null), "rotation-offer", { outOfRotation: true })], []],
+  [[named(offerProject(null), "held-offer", { held: true }), offerProject(null)], ["bounty-open"]],
+], (projects) => ids(openOffers(projects)));

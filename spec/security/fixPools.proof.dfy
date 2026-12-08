@@ -8,6 +8,15 @@ lemma ZeroValid()
   settlement__money_lawEqualSymmetric_ensures(settlement__money_addAmounts(settlement__money_zero, settlement__money_zero), settlement__money_zero);
 }
 
+lemma ReservedValid(mode: FeeMode, award: seq<int>)
+  requires validAwardForMode(mode, award)
+  ensures settlement__money_validAmount(reservedForAward(mode, award))
+{
+  if mode.SponsorOnTop15? {
+    settlement__money_lawFullSponsoredConservation_ensures(award);
+  }
+}
+
 lemma AddZeroLeft(x: seq<int>)
   requires settlement__money_validAmount(x)
   ensures settlement__money_equalAmounts(settlement__money_addAmounts(settlement__money_zero, x), x)
@@ -98,6 +107,7 @@ lemma SubtractFromSecond(acc: seq<int>, other: seq<int>, award: seq<int>, gross:
 lemma UnchangedTotals(p: FixProgramme, after: FixProgramme)
   requires alwaysBudgetConserved(p)
   requires after.kind == p.kind
+  requires after.feeMode == p.feeMode
   requires after.poolBudget == p.poolBudget
   requires after.defaultAward == p.defaultAward
   requires after.monthlyBudget == p.monthlyBudget
@@ -109,8 +119,8 @@ lemma UnchangedTotals(p: FixProgramme, after: FixProgramme)
   requires after.monthsRecorded == p.monthsRecorded
   requires slotCommitted(after.first) == slotCommitted(p.first)
   requires slotCommitted(after.second) == slotCommitted(p.second)
-  requires slotOpenReserved(after.first) == slotOpenReserved(p.first)
-  requires slotOpenReserved(after.second) == slotOpenReserved(p.second)
+  requires slotOpenReserved(after.feeMode, after.first) == slotOpenReserved(p.feeMode, p.first)
+  requires slotOpenReserved(after.feeMode, after.second) == slotOpenReserved(p.feeMode, p.second)
   requires slotMonthCommitted(after.first, after.activeMonth) == slotMonthCommitted(p.first, p.activeMonth)
   requires slotMonthCommitted(after.second, after.activeMonth) == slotMonthCommitted(p.second, p.activeMonth)
   ensures alwaysBudgetConserved(after)
@@ -127,13 +137,35 @@ lemma initialHolds_ensures()
   settlement__money_lawZeroOrder_ensures(settlement__money_zero);
 }
 
+lemma recordEarlierProgramme_ensures(p: FixProgramme, by_: int)
+  ensures (inv(p) ==> canRecordEarlierProgramme(p, by_) ==> alwaysFeeModeMatchesPolicy(recordEarlierProgramme(p, by_)))
+  ensures (inv(p) ==> canRecordEarlierProgramme(p, by_) ==> alwaysFundsObserved(recordEarlierProgramme(p, by_)))
+  ensures (inv(p) ==> canRecordEarlierProgramme(p, by_) ==> alwaysFindingPrivateUntilFixShips(recordEarlierProgramme(p, by_)))
+  ensures (inv(p) ==> canRecordEarlierProgramme(p, by_) ==> alwaysSlotsValid(recordEarlierProgramme(p, by_)))
+  ensures (inv(p) ==> canRecordEarlierProgramme(p, by_) ==> alwaysBudgetConserved(recordEarlierProgramme(p, by_)))
+  ensures (inv(p) ==> canRecordEarlierProgramme(p, by_) ==> alwaysPublishedTermsValid(recordEarlierProgramme(p, by_)))
+  ensures (inv(p) ==> canRecordEarlierProgramme(p, by_) ==> stepFeeModeFixed(p, "recordEarlierProgramme", recordEarlierProgramme(p, by_)))
+  ensures (inv(p) ==> canRecordEarlierProgramme(p, by_) ==> stepNoRemovalAndImmutableTerms(p, recordEarlierProgramme(p, by_)))
+  ensures (inv(p) ==> canRecordEarlierProgramme(p, by_) ==> stepAcceptedFixesPermanent(p, recordEarlierProgramme(p, by_)))
+  ensures (inv(p) ==> canRecordEarlierProgramme(p, by_) ==> stepDisclosureNeedsShippedFix(p, recordEarlierProgramme(p, by_)))
+{
+  if inv(p) && canRecordEarlierProgramme(p, by_) {
+    var after := recordEarlierProgramme(p, by_);
+    assert p.first.stage.SlotEmpty? && p.second.stage.SlotEmpty?;
+    assert totalOpenReserved(after) == totalOpenReserved(p);
+    assert totalCommitted(after) == totalCommitted(p);
+    assert activeMonthCommitted(after) == activeMonthCommitted(p);
+  }
+}
+
 lemma configure_ensures(p: FixProgramme, by_: int, project: string, kind: ProgrammeKind, feeMode: FeeMode, asset: string, poolBudget: seq<int>, defaultAward: seq<int>, monthlyBudget: seq<int>, monthlyPrice: seq<int>)
-  ensures (inv(p) ==> canConfigure(p, by_, project, kind, feeMode, asset, poolBudget, defaultAward, monthlyBudget, monthlyPrice) ==> alwaysApprovedFeeModeOnly(configure(p, by_, project, kind, feeMode, asset, poolBudget, defaultAward, monthlyBudget, monthlyPrice)))
+  ensures (inv(p) ==> canConfigure(p, by_, project, kind, feeMode, asset, poolBudget, defaultAward, monthlyBudget, monthlyPrice) ==> alwaysFeeModeMatchesPolicy(configure(p, by_, project, kind, feeMode, asset, poolBudget, defaultAward, monthlyBudget, monthlyPrice)))
   ensures (inv(p) ==> canConfigure(p, by_, project, kind, feeMode, asset, poolBudget, defaultAward, monthlyBudget, monthlyPrice) ==> alwaysFundsObserved(configure(p, by_, project, kind, feeMode, asset, poolBudget, defaultAward, monthlyBudget, monthlyPrice)))
   ensures (inv(p) ==> canConfigure(p, by_, project, kind, feeMode, asset, poolBudget, defaultAward, monthlyBudget, monthlyPrice) ==> alwaysFindingPrivateUntilFixShips(configure(p, by_, project, kind, feeMode, asset, poolBudget, defaultAward, monthlyBudget, monthlyPrice)))
   ensures (inv(p) ==> canConfigure(p, by_, project, kind, feeMode, asset, poolBudget, defaultAward, monthlyBudget, monthlyPrice) ==> alwaysSlotsValid(configure(p, by_, project, kind, feeMode, asset, poolBudget, defaultAward, monthlyBudget, monthlyPrice)))
   ensures (inv(p) ==> canConfigure(p, by_, project, kind, feeMode, asset, poolBudget, defaultAward, monthlyBudget, monthlyPrice) ==> alwaysBudgetConserved(configure(p, by_, project, kind, feeMode, asset, poolBudget, defaultAward, monthlyBudget, monthlyPrice)))
   ensures (inv(p) ==> canConfigure(p, by_, project, kind, feeMode, asset, poolBudget, defaultAward, monthlyBudget, monthlyPrice) ==> alwaysPublishedTermsValid(configure(p, by_, project, kind, feeMode, asset, poolBudget, defaultAward, monthlyBudget, monthlyPrice)))
+  ensures (inv(p) ==> canConfigure(p, by_, project, kind, feeMode, asset, poolBudget, defaultAward, monthlyBudget, monthlyPrice) ==> stepFeeModeFixed(p, "configure", configure(p, by_, project, kind, feeMode, asset, poolBudget, defaultAward, monthlyBudget, monthlyPrice)))
   ensures (inv(p) ==> canConfigure(p, by_, project, kind, feeMode, asset, poolBudget, defaultAward, monthlyBudget, monthlyPrice) ==> stepNoRemovalAndImmutableTerms(p, configure(p, by_, project, kind, feeMode, asset, poolBudget, defaultAward, monthlyBudget, monthlyPrice)))
   ensures (inv(p) ==> canConfigure(p, by_, project, kind, feeMode, asset, poolBudget, defaultAward, monthlyBudget, monthlyPrice) ==> stepAcceptedFixesPermanent(p, configure(p, by_, project, kind, feeMode, asset, poolBudget, defaultAward, monthlyBudget, monthlyPrice)))
   ensures (inv(p) ==> canConfigure(p, by_, project, kind, feeMode, asset, poolBudget, defaultAward, monthlyBudget, monthlyPrice) ==> stepDisclosureNeedsShippedFix(p, configure(p, by_, project, kind, feeMode, asset, poolBudget, defaultAward, monthlyBudget, monthlyPrice)))
@@ -163,12 +195,13 @@ lemma configure_ensures(p: FixProgramme, by_: int, project: string, kind: Progra
 }
 
 lemma openMonth_ensures(p: FixProgramme, by_: int, month: int)
-  ensures (inv(p) ==> canOpenMonth(p, by_, month) ==> alwaysApprovedFeeModeOnly(openMonth(p, by_, month)))
+  ensures (inv(p) ==> canOpenMonth(p, by_, month) ==> alwaysFeeModeMatchesPolicy(openMonth(p, by_, month)))
   ensures (inv(p) ==> canOpenMonth(p, by_, month) ==> alwaysFundsObserved(openMonth(p, by_, month)))
   ensures (inv(p) ==> canOpenMonth(p, by_, month) ==> alwaysFindingPrivateUntilFixShips(openMonth(p, by_, month)))
   ensures (inv(p) ==> canOpenMonth(p, by_, month) ==> alwaysSlotsValid(openMonth(p, by_, month)))
   ensures (inv(p) ==> canOpenMonth(p, by_, month) ==> alwaysBudgetConserved(openMonth(p, by_, month)))
   ensures (inv(p) ==> canOpenMonth(p, by_, month) ==> alwaysPublishedTermsValid(openMonth(p, by_, month)))
+  ensures (inv(p) ==> canOpenMonth(p, by_, month) ==> stepFeeModeFixed(p, "openMonth", openMonth(p, by_, month)))
   ensures (inv(p) ==> canOpenMonth(p, by_, month) ==> stepNoRemovalAndImmutableTerms(p, openMonth(p, by_, month)))
   ensures (inv(p) ==> canOpenMonth(p, by_, month) ==> stepAcceptedFixesPermanent(p, openMonth(p, by_, month)))
   ensures (inv(p) ==> canOpenMonth(p, by_, month) ==> stepDisclosureNeedsShippedFix(p, openMonth(p, by_, month)))
@@ -189,12 +222,13 @@ lemma openMonth_ensures(p: FixProgramme, by_: int, month: int)
 }
 
 lemma registerVulnerability_ensures(p: FixProgramme, by_: int, slotId: int, finding: string, findingDigest: int, award: seq<int>)
-  ensures (inv(p) ==> canRegisterVulnerability(p, by_, slotId, findingDigest, award) ==> alwaysApprovedFeeModeOnly(registerVulnerability(p, by_, slotId, finding, findingDigest, award)))
+  ensures (inv(p) ==> canRegisterVulnerability(p, by_, slotId, findingDigest, award) ==> alwaysFeeModeMatchesPolicy(registerVulnerability(p, by_, slotId, finding, findingDigest, award)))
   ensures (inv(p) ==> canRegisterVulnerability(p, by_, slotId, findingDigest, award) ==> alwaysFundsObserved(registerVulnerability(p, by_, slotId, finding, findingDigest, award)))
   ensures (inv(p) ==> canRegisterVulnerability(p, by_, slotId, findingDigest, award) ==> alwaysFindingPrivateUntilFixShips(registerVulnerability(p, by_, slotId, finding, findingDigest, award)))
   ensures (inv(p) ==> canRegisterVulnerability(p, by_, slotId, findingDigest, award) ==> alwaysSlotsValid(registerVulnerability(p, by_, slotId, finding, findingDigest, award)))
   ensures (inv(p) ==> canRegisterVulnerability(p, by_, slotId, findingDigest, award) ==> alwaysBudgetConserved(registerVulnerability(p, by_, slotId, finding, findingDigest, award)))
   ensures (inv(p) ==> canRegisterVulnerability(p, by_, slotId, findingDigest, award) ==> alwaysPublishedTermsValid(registerVulnerability(p, by_, slotId, finding, findingDigest, award)))
+  ensures (inv(p) ==> canRegisterVulnerability(p, by_, slotId, findingDigest, award) ==> stepFeeModeFixed(p, "registerVulnerability", registerVulnerability(p, by_, slotId, finding, findingDigest, award)))
   ensures (inv(p) ==> canRegisterVulnerability(p, by_, slotId, findingDigest, award) ==> stepNoRemovalAndImmutableTerms(p, registerVulnerability(p, by_, slotId, finding, findingDigest, award)))
   ensures (inv(p) ==> canRegisterVulnerability(p, by_, slotId, findingDigest, award) ==> stepAcceptedFixesPermanent(p, registerVulnerability(p, by_, slotId, finding, findingDigest, award)))
   ensures (inv(p) ==> canRegisterVulnerability(p, by_, slotId, findingDigest, award) ==> stepDisclosureNeedsShippedFix(p, registerVulnerability(p, by_, slotId, finding, findingDigest, award)))
@@ -206,12 +240,13 @@ lemma registerVulnerability_ensures(p: FixProgramme, by_: int, slotId: int, find
 }
 
 lemma submitFix_ensures(p: FixProgramme, by_: int, slotId: int, patchDigest: int)
-  ensures (inv(p) ==> canSubmitFix(p, by_, slotId, patchDigest) ==> alwaysApprovedFeeModeOnly(submitFix(p, by_, slotId, patchDigest)))
+  ensures (inv(p) ==> canSubmitFix(p, by_, slotId, patchDigest) ==> alwaysFeeModeMatchesPolicy(submitFix(p, by_, slotId, patchDigest)))
   ensures (inv(p) ==> canSubmitFix(p, by_, slotId, patchDigest) ==> alwaysFundsObserved(submitFix(p, by_, slotId, patchDigest)))
   ensures (inv(p) ==> canSubmitFix(p, by_, slotId, patchDigest) ==> alwaysFindingPrivateUntilFixShips(submitFix(p, by_, slotId, patchDigest)))
   ensures (inv(p) ==> canSubmitFix(p, by_, slotId, patchDigest) ==> alwaysSlotsValid(submitFix(p, by_, slotId, patchDigest)))
   ensures (inv(p) ==> canSubmitFix(p, by_, slotId, patchDigest) ==> alwaysBudgetConserved(submitFix(p, by_, slotId, patchDigest)))
   ensures (inv(p) ==> canSubmitFix(p, by_, slotId, patchDigest) ==> alwaysPublishedTermsValid(submitFix(p, by_, slotId, patchDigest)))
+  ensures (inv(p) ==> canSubmitFix(p, by_, slotId, patchDigest) ==> stepFeeModeFixed(p, "submitFix", submitFix(p, by_, slotId, patchDigest)))
   ensures (inv(p) ==> canSubmitFix(p, by_, slotId, patchDigest) ==> stepNoRemovalAndImmutableTerms(p, submitFix(p, by_, slotId, patchDigest)))
   ensures (inv(p) ==> canSubmitFix(p, by_, slotId, patchDigest) ==> stepAcceptedFixesPermanent(p, submitFix(p, by_, slotId, patchDigest)))
   ensures (inv(p) ==> canSubmitFix(p, by_, slotId, patchDigest) ==> stepDisclosureNeedsShippedFix(p, submitFix(p, by_, slotId, patchDigest)))
@@ -223,12 +258,13 @@ lemma submitFix_ensures(p: FixProgramme, by_: int, slotId: int, patchDigest: int
 }
 
 lemma rejectFix_ensures(p: FixProgramme, by_: int, slotId: int)
-  ensures (inv(p) ==> canRejectFix(p, by_, slotId) ==> alwaysApprovedFeeModeOnly(rejectFix(p, by_, slotId)))
+  ensures (inv(p) ==> canRejectFix(p, by_, slotId) ==> alwaysFeeModeMatchesPolicy(rejectFix(p, by_, slotId)))
   ensures (inv(p) ==> canRejectFix(p, by_, slotId) ==> alwaysFundsObserved(rejectFix(p, by_, slotId)))
   ensures (inv(p) ==> canRejectFix(p, by_, slotId) ==> alwaysFindingPrivateUntilFixShips(rejectFix(p, by_, slotId)))
   ensures (inv(p) ==> canRejectFix(p, by_, slotId) ==> alwaysSlotsValid(rejectFix(p, by_, slotId)))
   ensures (inv(p) ==> canRejectFix(p, by_, slotId) ==> alwaysBudgetConserved(rejectFix(p, by_, slotId)))
   ensures (inv(p) ==> canRejectFix(p, by_, slotId) ==> alwaysPublishedTermsValid(rejectFix(p, by_, slotId)))
+  ensures (inv(p) ==> canRejectFix(p, by_, slotId) ==> stepFeeModeFixed(p, "rejectFix", rejectFix(p, by_, slotId)))
   ensures (inv(p) ==> canRejectFix(p, by_, slotId) ==> stepNoRemovalAndImmutableTerms(p, rejectFix(p, by_, slotId)))
   ensures (inv(p) ==> canRejectFix(p, by_, slotId) ==> stepAcceptedFixesPermanent(p, rejectFix(p, by_, slotId)))
   ensures (inv(p) ==> canRejectFix(p, by_, slotId) ==> stepDisclosureNeedsShippedFix(p, rejectFix(p, by_, slotId)))
@@ -240,12 +276,13 @@ lemma rejectFix_ensures(p: FixProgramme, by_: int, slotId: int)
 }
 
 lemma acceptFix_ensures(p: FixProgramme, by_: int, slotId: int, patchDigest: int)
-  ensures (inv(p) ==> canAcceptFix(p, by_, slotId, patchDigest) ==> alwaysApprovedFeeModeOnly(acceptFix(p, by_, slotId, patchDigest)))
+  ensures (inv(p) ==> canAcceptFix(p, by_, slotId, patchDigest) ==> alwaysFeeModeMatchesPolicy(acceptFix(p, by_, slotId, patchDigest)))
   ensures (inv(p) ==> canAcceptFix(p, by_, slotId, patchDigest) ==> alwaysFundsObserved(acceptFix(p, by_, slotId, patchDigest)))
   ensures (inv(p) ==> canAcceptFix(p, by_, slotId, patchDigest) ==> alwaysFindingPrivateUntilFixShips(acceptFix(p, by_, slotId, patchDigest)))
   ensures (inv(p) ==> canAcceptFix(p, by_, slotId, patchDigest) ==> alwaysSlotsValid(acceptFix(p, by_, slotId, patchDigest)))
   ensures (inv(p) ==> canAcceptFix(p, by_, slotId, patchDigest) ==> alwaysBudgetConserved(acceptFix(p, by_, slotId, patchDigest)))
   ensures (inv(p) ==> canAcceptFix(p, by_, slotId, patchDigest) ==> alwaysPublishedTermsValid(acceptFix(p, by_, slotId, patchDigest)))
+  ensures (inv(p) ==> canAcceptFix(p, by_, slotId, patchDigest) ==> stepFeeModeFixed(p, "acceptFix", acceptFix(p, by_, slotId, patchDigest)))
   ensures (inv(p) ==> canAcceptFix(p, by_, slotId, patchDigest) ==> stepNoRemovalAndImmutableTerms(p, acceptFix(p, by_, slotId, patchDigest)))
   ensures (inv(p) ==> canAcceptFix(p, by_, slotId, patchDigest) ==> stepAcceptedFixesPermanent(p, acceptFix(p, by_, slotId, patchDigest)))
   ensures (inv(p) ==> canAcceptFix(p, by_, slotId, patchDigest) ==> stepDisclosureNeedsShippedFix(p, acceptFix(p, by_, slotId, patchDigest)))
@@ -254,12 +291,17 @@ lemma acceptFix_ensures(p: FixProgramme, by_: int, slotId: int, patchDigest: int
     ZeroValid();
     var after := acceptFix(p, by_, slotId, patchDigest);
     if slotId == 1 {
+      ReservedValid(p.feeMode, p.first.fixedAward);
+      if (p.second.stage.FixAccepted? || p.second.stage.FixShipped?) && p.second.settledReceipt == 0 {
+        ReservedValid(p.feeMode, p.second.fixedAward);
+      }
       assert slotCommitted(p.first) == settlement__money_zero;
-      assert slotOpenReserved(p.first) == settlement__money_zero;
+      assert slotOpenReserved(p.feeMode, p.first) == settlement__money_zero;
       assert slotCommitted(after.first) == p.first.fixedAward && slotCommitted(after.second) == slotCommitted(p.second);
-      assert slotOpenReserved(after.first) == p.first.fixedAward && slotOpenReserved(after.second) == slotOpenReserved(p.second);
+      assert slotOpenReserved(after.feeMode, after.first) == reservedForAward(p.feeMode, p.first.fixedAward)
+        && slotOpenReserved(after.feeMode, after.second) == slotOpenReserved(p.feeMode, p.second);
       AddToEmptyFirst(p.committed, slotCommitted(p.second), p.first.fixedAward);
-      AddToEmptyFirst(p.openReserved, slotOpenReserved(p.second), p.first.fixedAward);
+      AddToEmptyFirst(p.openReserved, slotOpenReserved(p.feeMode, p.second), reservedForAward(p.feeMode, p.first.fixedAward));
       if p.kind.ContinuousMonthly? {
         assert slotMonthCommitted(p.first, p.activeMonth) == settlement__money_zero;
         assert slotMonthCommitted(after.first, after.activeMonth) == p.first.fixedAward;
@@ -267,12 +309,17 @@ lemma acceptFix_ensures(p: FixProgramme, by_: int, slotId: int, patchDigest: int
         AddToEmptyFirst(p.monthSpend, slotMonthCommitted(p.second, p.activeMonth), p.first.fixedAward);
       }
     } else {
+      ReservedValid(p.feeMode, p.second.fixedAward);
+      if (p.first.stage.FixAccepted? || p.first.stage.FixShipped?) && p.first.settledReceipt == 0 {
+        ReservedValid(p.feeMode, p.first.fixedAward);
+      }
       assert slotCommitted(p.second) == settlement__money_zero;
-      assert slotOpenReserved(p.second) == settlement__money_zero;
+      assert slotOpenReserved(p.feeMode, p.second) == settlement__money_zero;
       assert slotCommitted(after.second) == p.second.fixedAward && slotCommitted(after.first) == slotCommitted(p.first);
-      assert slotOpenReserved(after.second) == p.second.fixedAward && slotOpenReserved(after.first) == slotOpenReserved(p.first);
+      assert slotOpenReserved(after.feeMode, after.second) == reservedForAward(p.feeMode, p.second.fixedAward)
+        && slotOpenReserved(after.feeMode, after.first) == slotOpenReserved(p.feeMode, p.first);
       AddToEmptySecond(p.committed, slotCommitted(p.first), p.second.fixedAward);
-      AddToEmptySecond(p.openReserved, slotOpenReserved(p.first), p.second.fixedAward);
+      AddToEmptySecond(p.openReserved, slotOpenReserved(p.feeMode, p.first), reservedForAward(p.feeMode, p.second.fixedAward));
       if p.kind.ContinuousMonthly? {
         assert slotMonthCommitted(p.second, p.activeMonth) == settlement__money_zero;
         assert slotMonthCommitted(after.second, after.activeMonth) == p.second.fixedAward;
@@ -284,12 +331,13 @@ lemma acceptFix_ensures(p: FixProgramme, by_: int, slotId: int, patchDigest: int
 }
 
 lemma shipFix_ensures(p: FixProgramme, by_: int, slotId: int, shippedDigest: int)
-  ensures (inv(p) ==> canShipFix(p, by_, slotId, shippedDigest) ==> alwaysApprovedFeeModeOnly(shipFix(p, by_, slotId, shippedDigest)))
+  ensures (inv(p) ==> canShipFix(p, by_, slotId, shippedDigest) ==> alwaysFeeModeMatchesPolicy(shipFix(p, by_, slotId, shippedDigest)))
   ensures (inv(p) ==> canShipFix(p, by_, slotId, shippedDigest) ==> alwaysFundsObserved(shipFix(p, by_, slotId, shippedDigest)))
   ensures (inv(p) ==> canShipFix(p, by_, slotId, shippedDigest) ==> alwaysFindingPrivateUntilFixShips(shipFix(p, by_, slotId, shippedDigest)))
   ensures (inv(p) ==> canShipFix(p, by_, slotId, shippedDigest) ==> alwaysSlotsValid(shipFix(p, by_, slotId, shippedDigest)))
   ensures (inv(p) ==> canShipFix(p, by_, slotId, shippedDigest) ==> alwaysBudgetConserved(shipFix(p, by_, slotId, shippedDigest)))
   ensures (inv(p) ==> canShipFix(p, by_, slotId, shippedDigest) ==> alwaysPublishedTermsValid(shipFix(p, by_, slotId, shippedDigest)))
+  ensures (inv(p) ==> canShipFix(p, by_, slotId, shippedDigest) ==> stepFeeModeFixed(p, "shipFix", shipFix(p, by_, slotId, shippedDigest)))
   ensures (inv(p) ==> canShipFix(p, by_, slotId, shippedDigest) ==> stepNoRemovalAndImmutableTerms(p, shipFix(p, by_, slotId, shippedDigest)))
   ensures (inv(p) ==> canShipFix(p, by_, slotId, shippedDigest) ==> stepAcceptedFixesPermanent(p, shipFix(p, by_, slotId, shippedDigest)))
   ensures (inv(p) ==> canShipFix(p, by_, slotId, shippedDigest) ==> stepDisclosureNeedsShippedFix(p, shipFix(p, by_, slotId, shippedDigest)))
@@ -301,12 +349,13 @@ lemma shipFix_ensures(p: FixProgramme, by_: int, slotId: int, shippedDigest: int
 }
 
 lemma discloseFinding_ensures(p: FixProgramme, by_: int, slotId: int, approvedDigest: int)
-  ensures (inv(p) ==> canDiscloseFinding(p, by_, slotId, approvedDigest) ==> alwaysApprovedFeeModeOnly(discloseFinding(p, by_, slotId, approvedDigest)))
+  ensures (inv(p) ==> canDiscloseFinding(p, by_, slotId, approvedDigest) ==> alwaysFeeModeMatchesPolicy(discloseFinding(p, by_, slotId, approvedDigest)))
   ensures (inv(p) ==> canDiscloseFinding(p, by_, slotId, approvedDigest) ==> alwaysFundsObserved(discloseFinding(p, by_, slotId, approvedDigest)))
   ensures (inv(p) ==> canDiscloseFinding(p, by_, slotId, approvedDigest) ==> alwaysFindingPrivateUntilFixShips(discloseFinding(p, by_, slotId, approvedDigest)))
   ensures (inv(p) ==> canDiscloseFinding(p, by_, slotId, approvedDigest) ==> alwaysSlotsValid(discloseFinding(p, by_, slotId, approvedDigest)))
   ensures (inv(p) ==> canDiscloseFinding(p, by_, slotId, approvedDigest) ==> alwaysBudgetConserved(discloseFinding(p, by_, slotId, approvedDigest)))
   ensures (inv(p) ==> canDiscloseFinding(p, by_, slotId, approvedDigest) ==> alwaysPublishedTermsValid(discloseFinding(p, by_, slotId, approvedDigest)))
+  ensures (inv(p) ==> canDiscloseFinding(p, by_, slotId, approvedDigest) ==> stepFeeModeFixed(p, "discloseFinding", discloseFinding(p, by_, slotId, approvedDigest)))
   ensures (inv(p) ==> canDiscloseFinding(p, by_, slotId, approvedDigest) ==> stepNoRemovalAndImmutableTerms(p, discloseFinding(p, by_, slotId, approvedDigest)))
   ensures (inv(p) ==> canDiscloseFinding(p, by_, slotId, approvedDigest) ==> stepAcceptedFixesPermanent(p, discloseFinding(p, by_, slotId, approvedDigest)))
   ensures (inv(p) ==> canDiscloseFinding(p, by_, slotId, approvedDigest) ==> stepDisclosureNeedsShippedFix(p, discloseFinding(p, by_, slotId, approvedDigest)))
@@ -318,12 +367,13 @@ lemma discloseFinding_ensures(p: FixProgramme, by_: int, slotId: int, approvedDi
 }
 
 lemma settleFixPayout_ensures(p: FixProgramme, by_: int, slotId: int, payout: FixPayout)
-  ensures (inv(p) ==> canSettleFixPayout(p, by_, slotId, payout) ==> alwaysApprovedFeeModeOnly(settleFixPayout(p, by_, slotId, payout)))
+  ensures (inv(p) ==> canSettleFixPayout(p, by_, slotId, payout) ==> alwaysFeeModeMatchesPolicy(settleFixPayout(p, by_, slotId, payout)))
   ensures (inv(p) ==> canSettleFixPayout(p, by_, slotId, payout) ==> alwaysFundsObserved(settleFixPayout(p, by_, slotId, payout)))
   ensures (inv(p) ==> canSettleFixPayout(p, by_, slotId, payout) ==> alwaysFindingPrivateUntilFixShips(settleFixPayout(p, by_, slotId, payout)))
   ensures (inv(p) ==> canSettleFixPayout(p, by_, slotId, payout) ==> alwaysSlotsValid(settleFixPayout(p, by_, slotId, payout)))
   ensures (inv(p) ==> canSettleFixPayout(p, by_, slotId, payout) ==> alwaysBudgetConserved(settleFixPayout(p, by_, slotId, payout)))
   ensures (inv(p) ==> canSettleFixPayout(p, by_, slotId, payout) ==> alwaysPublishedTermsValid(settleFixPayout(p, by_, slotId, payout)))
+  ensures (inv(p) ==> canSettleFixPayout(p, by_, slotId, payout) ==> stepFeeModeFixed(p, "settleFixPayout", settleFixPayout(p, by_, slotId, payout)))
   ensures (inv(p) ==> canSettleFixPayout(p, by_, slotId, payout) ==> stepNoRemovalAndImmutableTerms(p, settleFixPayout(p, by_, slotId, payout)))
   ensures (inv(p) ==> canSettleFixPayout(p, by_, slotId, payout) ==> stepAcceptedFixesPermanent(p, settleFixPayout(p, by_, slotId, payout)))
   ensures (inv(p) ==> canSettleFixPayout(p, by_, slotId, payout) ==> stepDisclosureNeedsShippedFix(p, settleFixPayout(p, by_, slotId, payout)))
@@ -337,24 +387,44 @@ lemma settleFixPayout_ensures(p: FixProgramme, by_: int, slotId: int, payout: Fi
       settlement__money_lawSubtractionValid_ensures(p.funds.free, payout.gross);
     }
     if slotId == 1 {
-      assert slotOpenReserved(p.first) == p.first.fixedAward;
-      assert slotOpenReserved(after.first) == settlement__money_zero;
-      assert slotOpenReserved(after.second) == slotOpenReserved(p.second);
-      SubtractFromFirst(p.openReserved, p.first.fixedAward, payout.gross, slotOpenReserved(p.second));
+      ReservedValid(p.feeMode, p.first.fixedAward);
+      if (p.second.stage.FixAccepted? || p.second.stage.FixShipped?) && p.second.settledReceipt == 0 {
+        ReservedValid(p.feeMode, p.second.fixedAward);
+      }
+      assert slotOpenReserved(p.feeMode, p.first) == reservedForAward(p.feeMode, p.first.fixedAward);
+      assert slotOpenReserved(after.feeMode, after.first) == settlement__money_zero;
+      assert slotOpenReserved(after.feeMode, after.second) == slotOpenReserved(p.feeMode, p.second);
+      SubtractFromFirst(p.openReserved, reservedForAward(p.feeMode, p.first.fixedAward), payout.gross, slotOpenReserved(p.feeMode, p.second));
     } else {
-      assert slotOpenReserved(p.second) == p.second.fixedAward;
-      assert slotOpenReserved(after.second) == settlement__money_zero;
-      assert slotOpenReserved(after.first) == slotOpenReserved(p.first);
-      SubtractFromSecond(p.openReserved, slotOpenReserved(p.first), p.second.fixedAward, payout.gross);
+      ReservedValid(p.feeMode, p.second.fixedAward);
+      if (p.first.stage.FixAccepted? || p.first.stage.FixShipped?) && p.first.settledReceipt == 0 {
+        ReservedValid(p.feeMode, p.first.fixedAward);
+      }
+      assert slotOpenReserved(p.feeMode, p.second) == reservedForAward(p.feeMode, p.second.fixedAward);
+      assert slotOpenReserved(after.feeMode, after.second) == settlement__money_zero;
+      assert slotOpenReserved(after.feeMode, after.first) == slotOpenReserved(p.feeMode, p.first);
+      SubtractFromSecond(p.openReserved, slotOpenReserved(p.feeMode, p.first), reservedForAward(p.feeMode, p.second.fixedAward), payout.gross);
     }
   }
 }
 
-lemma lawFixedAwardSplitConserved_ensures(award: seq<int>)
-  ensures (lawFixedAwardSplitConserved(award) == true)
+lemma lawFixedAwardSplitConserved_ensures(mode: FeeMode, award: seq<int>)
+  ensures (lawFixedAwardSplitConserved(mode, award) == true)
 {
-  if settlement__money_privateSplitPossible(award) {
-    settlement__money_lawFullPrivateConservation_ensures(award);
-    settlement__money_lawAddCommutative_ensures(settlement__money_privateFeeAmount(award), settlement__money_privateResearcherAmount(award));
+  if validAwardForMode(mode, award) {
+    if mode.SponsorOnTop15? {
+      settlement__money_lawEqualReflexive_ensures(settlement__money_sponsoredReservedAmount(award));
+    } else {
+      settlement__money_lawFullPrivateConservation_ensures(award);
+      settlement__money_lawAddCommutative_ensures(settlement__money_privateFeeAmount(award), settlement__money_privateResearcherAmount(award));
+    }
+  }
+}
+
+lemma lawSponsorOnTopPaysFullAward_ensures(award: seq<int>)
+  ensures (lawSponsorOnTopPaysFullAward(award) == true)
+{
+  if settlement__money_validAmount(award) && settlement__money_positiveAmount(award) {
+    settlement__money_lawSponsoredSplitHolds_ensures(award);
   }
 }

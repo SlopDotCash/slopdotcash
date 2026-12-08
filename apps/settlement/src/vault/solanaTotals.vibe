@@ -36,6 +36,8 @@ export effect function readSolanaTotals(deployment: SolanaDeployment) {
   const decoded = decodeProject(projectAccount, program)
   if (decoded.kind === "malformed") return try refuse("Malformed escrow project")
   if (decoded.value.mint !== mint) return try refuse("Project mint changed")
+  const expectedPurpose = deployment.scope === "security-bounty" ? (deployment.feeMode === "charged-on-top" ? "SponsoredBounty" : "Bounty") : "Ordinary"
+  if (decoded.value.purpose !== expectedPurpose) return try refuse("Project purpose mismatch")
   const mintBytes = publicKey(mint)
   const minted = native || mintAccount === undefined || mintBytes === undefined ? undefined : readMint({ program: mintAccount.owner, bytes: mintAccount.data, mint: mintBytes })
   if (minted !== undefined && minted.kind === "Refused") return try refuse(readRefusalMessage(minted.refusal))

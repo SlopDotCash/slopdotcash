@@ -10,6 +10,7 @@ import { bountyPrompt } from "../../funding/awards/BountyIntroduction.tsx";
 import { AgentPrompt } from "../../home/AgentPrompt.tsx";
 import { ProjectNav } from "../../projects/ProjectNav.tsx";
 import { retryOnce, run, usePrivateOnce } from "../../../app/hooks.ts";
+import { securityBountyStatusAt } from "../../../kernels/rewardSummary.ts";
 import { programShares } from "./amounts.ts";
 import { IntakePanel } from "./IntakePanel.tsx";
 import { AwardTerms, ScopeTerms, TrustTerms } from "./ProgramTerms.tsx";
@@ -92,7 +93,7 @@ export function SecurityProgramView({ project, origin, revision, intake, setting
           <MetricGrid className="w-full max-w-136">
             <Metric label="Bounty" value={programShares(terms)?.gross ?? "—"} />
           </MetricGrid>
-          <Status presentation={programStatus[terms.status]} />
+          <Status presentation={programStatus[securityBountyStatusAt({ status: terms.status, closesAt: terms.capacity.closesAt })]} />
         </div>
       </div>
       {terms.rewardMode === "bounty-only" ? null : nav}

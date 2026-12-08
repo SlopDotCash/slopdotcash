@@ -1,12 +1,13 @@
 // spec/settlement/usdInvoices.md, "Each invoice moves strictly forward across Issued, PaidAwaitingFunding, VaultFunded, RefundRequested, Refunded or Voided"; spec/settlement/usdInvoices.md, "Public attribution lists only VaultFunded invoices and omits all secret payment references"
 import { isoNow } from "@repo/platform/clock"
-import { Caller, handleRaw, json, jsonBody, refuse, sameOriginWrite } from "@repo/platform/http"
+import { Caller, handleRaw, json, jsonBody, methodNotAllowed, refuse, sameOriginWrite } from "@repo/platform/http"
 import { Roles } from "@repo/platform/roles"
 import { type AnyRoute, cacheControl, route } from "@repo/platform/route"
 import {
   completeInvoiceRefund,
   issueUsdInvoice,
   linkVaultFunding,
+  operatorInvoiceDetail,
   operatorInvoiceList,
   projectFundedByAttributions,
   recordUsdPayment,
@@ -21,6 +22,18 @@ const UnknownAnswer = Schema.Record(Schema.String, Schema.Unknown)
 export const operatorInvoiceListRoute = route({
   method: "GET",
   path: "/api/v1/operator/usd-invoices",
+  access: "session",
+  limitKib: 1,
+  request: undefined,
+  answer: UnknownAnswer,
+  rejected: "usd_invoice_rejected",
+  cache: "no-store",
+  refusalHeaders: noStore,
+})
+
+export const operatorInvoiceDetailRoute = route({
+  method: "GET",
+  path: "/api/v1/operator/usd-invoices/:id",
   access: "session",
   limitKib: 1,
   request: undefined,
@@ -116,6 +129,7 @@ export const publicProjectInvoiceAttributionsRoute = route({
 
 export const usdInvoiceApi: ReadonlyArray<AnyRoute> = [
   operatorInvoiceListRoute,
+  operatorInvoiceDetailRoute,
   operatorInvoiceIssueRoute,
   operatorInvoiceVoidRoute,
   operatorInvoicePaymentRoute,
@@ -126,6 +140,7 @@ export const usdInvoiceApi: ReadonlyArray<AnyRoute> = [
 ]
 
 const projectIdPattern = /^[a-z0-9][a-z0-9-]{0,79}$/u
+const allowedStatuses = new Set(["issued", "voided", "paid_awaiting_funding", "vault_funded", "refund_requested", "refunded"])
 
 function parseInvoiceId(raw: string | undefined): number | undefined {
   if (raw === undefined || !/^[1-9]\d{0,15}$/u.test(raw)) return undefined
@@ -158,17 +173,34 @@ effect function mapped<A, E extends { readonly _tag: string }, R>(program: A!E!R
     if (error._tag === "Refused") throw error
     if (error._tag === "UsdInvoiceInputInvalid") throw refuse(400, "invalid_request", "Invalid USD invoice input")
     if (error._tag === "VaultDepositMissing") throw refuse(409, "vault_deposit_missing", "Referenced finalized vault deposit was not found")
+    if (error._tag === "VaultDepositMismatch") throw refuse(409, "vault_deposit_mismatch", "Referenced vault deposit does not match invoice project, asset, or USD amount")
     if (error._tag === "Rejected") throw refuse(409, "usd_invoice_rejected", "Transition not permitted in current invoice state")
     throw refuse(503, "usd_invoice_unavailable", "USD invoice service unavailable")
   }
 }
 
 export const usdInvoiceRoutes = Layer.mergeAll(
-  handleRaw(operatorInvoiceListRoute, () => effect {
+  handleRaw(operatorInvoiceListRoute, (input) => effect {
     try requireOperator(operatorInvoiceListRoute, false)
+    const project = input.query.get("project") ?? undefined
+    const status = input.query.get("status") ?? undefined
+    if (project !== undefined && !projectIdPattern.test(project)) throw refuse(400, "invalid_request", "Invalid project filter")
+    if (status !== undefined && !allowedStatuses.has(status)) throw refuse(400, "invalid_request", "Invalid status filter")
     const nowIso = try isoNow()
-    const invoices = try mapped(operatorInvoiceList(nowIso))
+    const invoices = try mapped(operatorInvoiceList(nowIso, {
+      ...(project !== undefined ? { projectId: project } : {}),
+      ...(status !== undefined ? { status } : {}),
+    }))
     return json({ invoices }, 200, noStore)
+  }),
+  handleRaw(operatorInvoiceDetailRoute, (input) => effect {
+    try requireOperator(operatorInvoiceDetailRoute, false)
+    const id = parseInvoiceId(input.params.id)
+    if (id === undefined) throw refuse(400, "invalid_request", "Invalid invoice id")
+    const nowIso = try isoNow()
+    const detail = try mapped(operatorInvoiceDetail(id, nowIso))
+    if (detail === null) throw refuse(404, "not_found", "USD invoice not found")
+    return json(detail, 200, noStore)
   }),
   handleRaw(operatorInvoiceIssueRoute, () => effect {
     const actor = try requireOperator(operatorInvoiceIssueRoute, true)
@@ -287,5 +319,13 @@ export const usdInvoiceRoutes = Layer.mergeAll(
       200,
       { "cache-control": cacheControl(publicProjectInvoiceAttributionsRoute.cache) },
     )
+  }),
+  methodNotAllowed([publicProjectInvoiceAttributionsRoute], effect {
+    const request = try HttpServerRequest.HttpServerRequest
+    const write = request.method !== "GET" && request.method !== "HEAD" && request.method !== "OPTIONS"
+    if (write && !(try sameOriginWrite())) {
+      return json({ error: "origin_forbidden" }, 403, noStore)
+    }
+    return json({ error: "method_not_allowed" }, 405, { "cache-control": cacheControl(publicProjectInvoiceAttributionsRoute.cache) })
   }),
 )

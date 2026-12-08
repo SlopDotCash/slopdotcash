@@ -1,7 +1,7 @@
-// spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
-import { formatBaseUnits, parseBaseUnits } from "@repo/settlement/kernels/amounts";
+// spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/backend/sponsorProgrammes.md, "Story: Set up and fund a sponsor programme under recorded rules"; spec/backend/sponsorProgrammes.md, "Story: Reallocate or refund unspent funds when a project falls out of rotation"
 import { Alert, Button, ExternalLink, Metric, MetricGrid, PageHeader, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
 import { HandCoins } from "lucide-react";
+import { useState } from "react";
 import { retryOnce, useOnce } from "../../app/hooks.ts";
 import { PageShell } from "../../app/PageShell.tsx";
 import type { PageRuntime } from "../../app/runtime.vibe";
@@ -13,14 +13,11 @@ import {
 } from "../../reads/sponsorProgrammes.vibe";
 import { Chip } from "../admin/parts.tsx";
 import { formatDate } from "../projects/summary.ts";
+import { formatMinorAsset } from "./sponsorProgrammeAmounts.ts";
+import { SponsorProgrammeControls } from "./SponsorProgrammeControls.tsx";
+import { SponsorProgrammeSetup } from "./SponsorProgrammeSetup.tsx";
 
 const link = "text-primary underline underline-offset-4";
-const stableDecimals = 6;
-
-function formatMinor(minor: string, asset: string): string {
-  const parsed = parseBaseUnits(minor);
-  return parsed === undefined ? `${minor} ${asset}` : `${formatBaseUnits({ value: parsed, decimals: stableDecimals })} ${asset}`;
-}
 
 function safeHttps(url: string | null): string | null {
   return url !== null && /^https:\/\/[^\s"'<>]+$/u.test(url) ? url : null;
@@ -32,7 +29,19 @@ function statusTone(status: SponsorProgrammeSummary["status"]): "Positive" | "Ne
   return "Caution";
 }
 
-function ProgrammeDetailView({ detail }: { detail: SponsorProgrammeDetail }) {
+function ProgrammeDetailView({
+  runtime,
+  detail,
+  onUpdated,
+  statusNotice,
+  onNotice,
+}: {
+  runtime: PageRuntime;
+  detail: SponsorProgrammeDetail;
+  onUpdated: () => void;
+  statusNotice: string;
+  onNotice: (message: string) => void;
+}) {
   const { programme, receipts, intents } = detail;
   const rulesHref = safeHttps(programme.rulesUrl);
   const websiteHref = safeHttps(programme.sponsorWebsite);
@@ -49,10 +58,12 @@ function ProgrammeDetailView({ detail }: { detail: SponsorProgrammeDetail }) {
         {programme.outOfRotation ? <Chip tone="Caution">Out of rotation</Chip> : null}
       </div>
       <MetricGrid>
-        <Metric label="Deposited" value={formatMinor(programme.depositedMinor, programme.asset)} />
-        <Metric label="Spent" value={formatMinor(programme.spentMinor, programme.asset)} />
-        <Metric label="Available" value={formatMinor(programme.availableMinor, programme.asset)} />
-        <Metric label="Monthly budget" value={formatMinor(programme.monthlyBudgetMinor, programme.asset)} />
+        <Metric label="Deposited" value={formatMinorAsset(programme.depositedMinor, programme.asset)} />
+        <Metric label="Spent" value={formatMinorAsset(programme.spentMinor, programme.asset)} />
+        <Metric label="Available" value={formatMinorAsset(programme.availableMinor, programme.asset)} />
+        <Metric label="Monthly budget" value={formatMinorAsset(programme.monthlyBudgetMinor, programme.asset)} />
+        {programme.reallocatedMinor !== "0" ? <Metric label="Reallocated" value={formatMinorAsset(programme.reallocatedMinor, programme.asset)} /> : null}
+        {programme.refundedMinor !== "0" ? <Metric label="Refunded" value={formatMinorAsset(programme.refundedMinor, programme.asset)} /> : null}
       </MetricGrid>
       <dl className="grid gap-x-6 gap-y-2 rounded-lg border border-border bg-card p-4 text-sm sm:grid-cols-[minmax(11rem,auto)_minmax(0,1fr)]">
         <dt className="text-muted-foreground">Project</dt>
@@ -76,10 +87,14 @@ function ProgrammeDetailView({ detail }: { detail: SponsorProgrammeDetail }) {
         </dd>
         <dt className="text-muted-foreground">Signed terms</dt>
         <dd className="flex flex-col gap-1">
-          <span>{programme.termsVersion}</span>
+          <span>
+            {programme.termsVersion}
+            {programme.termsAcceptedAt ? ` · ${formatDate(programme.termsAcceptedAt)}` : ""}
+          </span>
           <code className="break-all font-mono text-xs text-muted-foreground">{programme.termsSha256}</code>
         </dd>
       </dl>
+      <SponsorProgrammeControls runtime={runtime} detail={detail} onUpdated={onUpdated} statusNotice={statusNotice} onNotice={onNotice} />
       <section aria-labelledby="programme-receipts-title" className="flex flex-col gap-3">
         <h3 id="programme-receipts-title" className="text-lg font-semibold text-foreground">Receipts</h3>
         {receipts.length === 0 ? (
@@ -101,7 +116,7 @@ function ProgrammeDetailView({ detail }: { detail: SponsorProgrammeDetail }) {
                   <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{formatDate(receipt.recordedAt)}</TableCell>
                   <TableCell className="font-mono text-xs whitespace-nowrap">{receipt.kind}</TableCell>
                   <TableCell className="font-mono text-xs whitespace-nowrap">{receipt.month ?? "—"}</TableCell>
-                  <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">{formatMinor(receipt.amountMinor, programme.asset)}</TableCell>
+                  <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">{formatMinorAsset(receipt.amountMinor, programme.asset)}</TableCell>
                   <TableCell className="text-xs text-muted-foreground">
                     {receipt.targetProjectId ? <>Target: <a href={`/projects/${encodeURIComponent(receipt.targetProjectId)}`} className={link}>{receipt.targetProjectId}</a> · </> : null}
                     {receipt.txHash ? <code className="font-mono">{receipt.txHash.slice(0, 12)}…</code> : null}
@@ -131,7 +146,7 @@ function ProgrammeDetailView({ detail }: { detail: SponsorProgrammeDetail }) {
                 <TableRow key={intent.id}>
                   <TableCell className="font-mono text-xs">{intent.kind}</TableCell>
                   <TableCell><Chip tone={intent.status === "executed" ? "Positive" : "Neutral"}>{intent.status}</Chip></TableCell>
-                  <TableCell className="text-right font-mono text-xs tabular-nums">{formatMinor(intent.amountMinor, programme.asset)}</TableCell>
+                  <TableCell className="text-right font-mono text-xs tabular-nums">{formatMinorAsset(intent.amountMinor, programme.asset)}</TableCell>
                   <TableCell className="text-xs">{intent.targetProjectId ?? "Sponsor refund"}</TableCell>
                   <TableCell className="text-xs text-muted-foreground">{intent.note || "—"}</TableCell>
                 </TableRow>
@@ -147,6 +162,7 @@ function ProgrammeDetailView({ detail }: { detail: SponsorProgrammeDetail }) {
 function ProgrammeDetail({ runtime, id }: { runtime: PageRuntime; id: string }) {
   const key = `sponsor-programme:${id}`;
   const state = useOnce(runtime, key, () => loadSponsorProgramme(id));
+  const [statusNotice, setStatusNotice] = useState("");
   return (
     <PageShell width="lg" gap="6">
       <PageHeader title="Sponsor programme" icon={<HandCoins aria-hidden />} />
@@ -162,7 +178,13 @@ function ProgrammeDetail({ runtime, id }: { runtime: PageRuntime; id: string }) 
           <p className="text-sm"><a href="/sponsor-programmes" className={link}>All sponsor programmes</a></p>
         </section>
       ) : (
-        <ProgrammeDetailView detail={state.value.detail} />
+        <ProgrammeDetailView
+          runtime={runtime}
+          detail={state.value.detail}
+          onUpdated={() => retryOnce(runtime, key)}
+          statusNotice={statusNotice}
+          onNotice={setStatusNotice}
+        />
       )}
     </PageShell>
   );
@@ -170,9 +192,23 @@ function ProgrammeDetail({ runtime, id }: { runtime: PageRuntime; id: string }) 
 
 function ProgrammeList({ runtime }: { runtime: PageRuntime }) {
   const state = useOnce(runtime, "sponsor-programmes", () => loadSponsorProgrammes());
+  const [setupOpen, setSetupOpen] = useState(false);
   return (
     <PageShell width="lg" gap="6">
-      <PageHeader title="Sponsor programmes" icon={<HandCoins aria-hidden />} />
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <PageHeader title="Sponsor programmes" icon={<HandCoins aria-hidden />} />
+        <Button type="button" size="sm" variant={setupOpen ? "outline" : "primary"} onClick={() => setSetupOpen((open) => !open)}>
+          {setupOpen ? "Close setup" : "Set up a sponsor programme"}
+        </Button>
+      </div>
+      {setupOpen ? (
+        <SponsorProgrammeSetup
+          runtime={runtime}
+          onCreated={() => {
+            retryOnce(runtime, "sponsor-programmes");
+          }}
+        />
+      ) : null}
       {state.status === "running" ? (
         <Skeleton shape="table" label="Loading sponsor programmes" />
       ) : state.status === "failed" ? (
@@ -185,7 +221,7 @@ function ProgrammeList({ runtime }: { runtime: PageRuntime }) {
             No sponsor programme is recorded yet. Each programme publishes its sponsor, funded months, rules digest, and public transfer receipts here.
           </p>
           <p className="text-sm text-muted-foreground">
-            <a href="/sponsors" className={link}>Fund a project</a> · <a href="/sponsored-pools" className={link}>Sponsored pool terms</a>
+            <a href="/sponsors" className={link}>Fund a project</a> · <a href="/prizes" className={link}>Prizes</a> · <a href="/sponsored-pools" className={link}>Sponsored pool terms</a>
           </p>
         </section>
       ) : (
@@ -210,8 +246,8 @@ function ProgrammeList({ runtime }: { runtime: PageRuntime }) {
                     <a href={`/projects/${encodeURIComponent(programme.projectId)}`} className={link}>{programme.projectId}</a>
                   </TableCell>
                   <TableCell className="font-mono text-xs whitespace-nowrap">{programme.startMonth} · {programme.months}m</TableCell>
-                  <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">{formatMinor(programme.monthlyBudgetMinor, programme.asset)}</TableCell>
-                  <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">{formatMinor(programme.availableMinor, programme.asset)}</TableCell>
+                  <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">{formatMinorAsset(programme.monthlyBudgetMinor, programme.asset)}</TableCell>
+                  <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">{formatMinorAsset(programme.availableMinor, programme.asset)}</TableCell>
                   <TableCell className="whitespace-nowrap">
                     <Chip tone={statusTone(programme.status)}>{programme.status}</Chip>
                   </TableCell>
@@ -229,6 +265,6 @@ function ProgrammeList({ runtime }: { runtime: PageRuntime }) {
 }
 
 export function SponsorProgrammePage({ runtime, programmeId }: { runtime: PageRuntime; programmeId?: string }) {
-  if (programmeId !== undefined && programmeId !== "") return <ProgrammeDetail runtime={runtime} id={programmeId} />;
+  if (programmeId !== undefined && programmeId !== "") return <ProgrammeDetail key={programmeId} runtime={runtime} id={programmeId} />;
   return <ProgrammeList runtime={runtime} />;
 }

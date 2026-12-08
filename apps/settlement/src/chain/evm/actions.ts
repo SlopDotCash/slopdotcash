@@ -1,8 +1,8 @@
 // spec/settlement/escrow.md, "Events apply once, in canonical block and event order"; spec/settlement/escrow.md, "A proven leaf reclassifies pool gross into one award without debiting free funds"; spec/contracts/evmEscrow.md, "The owner pledges an amount to each of up to twelve months, raising but never lowering an open pledge"; spec/contracts/evmEscrow.md, "Anyone expires a pledge whose period's window closed without admission"; spec/settlement/monthPledges.md, "A finalized read reports no pledge support, or each month's pledge and the vault's open total"
 import { encodeFunctionData } from "viem";
-import { privateSplitPossibleBase } from "../../kernels/fees.ts";
+import { privateSplitPossibleBase, sponsoredReservedBase } from "../../kernels/fees.ts";
 import { isPeriod } from "../../kernels/calendar.ts";
-import { type Bytes32, type Hex, U32_MAX, U64_MAX, U128_MAX, type VaultPurpose, answerWords, checked, escrowAbi, isZero, wordBool, wordUint } from "./abi.ts";
+import { type Bytes32, type Hex, U32_MAX, U64_MAX, U128_MAX, answerWords, checked, escrowAbi, isZero, wordBool, wordUint } from "./abi.ts";
 import { monthlyCommitmentChecked } from "./factories.ts";
 
 /** @throws {RangeError} */
@@ -31,18 +31,19 @@ export function setMonthlyCommitmentCalldata(cap: bigint, enabled: boolean): Hex
   return encodeFunctionData({ abi: escrowAbi, functionName: "setMonthlyCommitment", args: [monthlyCommitmentChecked(cap, enabled), enabled] });
 }
 
-export interface AwardCommitment {
-  readonly purpose: VaultPurpose;
-  readonly id: Bytes32;
-  readonly actor: bigint;
-  readonly gross: bigint;
-  readonly sourceDigest: Bytes32;
-}
+export type AwardCommitment =
+  | { readonly purpose: "OrdinaryPurpose" | "BountyPurpose"; readonly id: Bytes32; readonly actor: bigint; readonly gross: bigint; readonly sourceDigest: Bytes32 }
+  | { readonly purpose: "SponsoredBountyPurpose"; readonly id: Bytes32; readonly actor: bigint; readonly award: bigint; readonly sourceDigest: Bytes32 };
 
 /** @throws {RangeError} */
 export function commitAwardCalldata(award: AwardCommitment): Hex {
   if (award.actor === 0n || isZero(award.id) || isZero(award.sourceDigest)) throw new RangeError("Invalid award input");
   const actor = checked(award.actor, U64_MAX, "Invalid uint64 input");
+  if (award.purpose === "SponsoredBountyPurpose") {
+    const principal = amount(award.award);
+    amount(sponsoredReservedBase(principal));
+    return encodeFunctionData({ abi: escrowAbi, functionName: "commitSponsoredBountyAward", args: [award.id, actor, principal, award.sourceDigest] });
+  }
   const gross = amount(award.gross);
   if (award.purpose === "BountyPurpose" && !privateSplitPossibleBase(gross)) throw new RangeError("Bounty split must be exact");
   return encodeFunctionData({ abi: escrowAbi, functionName: award.purpose === "BountyPurpose" ? "commitBountyAward" : "commitAward", args: [award.id, actor, gross, award.sourceDigest] });

@@ -28,6 +28,7 @@ export interface CreationTerms {
   readonly projectDigest: string;
   readonly asset: string;
   readonly bounty: boolean;
+  readonly feeOnTop?: boolean;
   readonly monthlyCap: bigint;
   readonly automatic: boolean;
 }
@@ -38,7 +39,7 @@ export function creationOf(terms: CreationTerms): VaultCreation | undefined {
   const asset = evmAddress(terms.asset);
   const projectId = bytes32(`0x${terms.projectDigest}`);
   if (owner === undefined || asset === undefined || projectId === undefined) return undefined;
-  if (terms.bounty) return { owner, projectId, asset, purpose: "BountyPurpose" };
+  if (terms.bounty) return { owner, projectId, asset, purpose: terms.feeOnTop ? "SponsoredBountyPurpose" : "BountyPurpose" };
   if (terms.monthlyCap < 0n || terms.monthlyCap > U128_MAX || (terms.automatic && terms.monthlyCap === 0n)) return undefined;
   return { owner, projectId, asset, purpose: "OrdinaryPurpose", monthlyCap: terms.monthlyCap, monthlyEnabled: terms.automatic };
 }
@@ -99,7 +100,7 @@ export function minedCreationIssue(input: { readonly transactionId: Bytes32; rea
 
 /** @throws {never} */
 export function monthlyPolicyIssue(creation: VaultCreation, capWord: string, enabledWord: string): CreationIssue | undefined {
-  if (creation.purpose === "BountyPurpose") return undefined;
+  if (creation.purpose !== "OrdinaryPurpose") return undefined;
   const cap = decodeUint(capWord, U128_MAX);
   const enabled = decodeUint(enabledWord, 1n);
   return cap === creation.monthlyCap && enabled === (creation.monthlyEnabled ? 1n : 0n) ? undefined : "policyDiffers";

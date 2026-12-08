@@ -37,6 +37,7 @@ const Bounty = Schema.Struct({
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
   funding: Schema.Struct({ state: Schema.String }),
+  capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
 });
 
 const Participation = Schema.Union([
@@ -136,7 +137,7 @@ export function projectOf(record: unknown): ShownProject | undefined {
       honorSystem: reward.honorSystem,
     },
     rewardAsset: project.rewardAsset,
-    securityBounty: bounty && { ...bounty, amount: { ...bounty.amount, grossMinor } },
+    securityBounty: bounty && { ...bounty, amount: { ...bounty.amount, grossMinor }, closesAt: bounty.capacity?.closesAt ?? null },
     deployments: project.escrow?.deployments ?? [],
     record,
   };

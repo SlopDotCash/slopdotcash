@@ -1,14 +1,17 @@
-// spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts"
-import { Refused, handle, json, methodNotAllowed, sameOriginWrite } from "@repo/platform/http"
+// spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts"; spec/settlement/reviewFund.md, "Term changes start with the next UTC month, and a month settles once from a complete read"
+import { Caller, Refused, handle, handleRaw, json, jsonBody, methodNotAllowed, refuse, sameOriginWrite } from "@repo/platform/http"
+import { Roles } from "@repo/platform/roles"
 import { type AnyRoute, type Refusal, cacheControl } from "@repo/platform/route"
 import { getPaymentsActorsByGithubIdVaultPayments as actorParity, getPaymentsMe as accountParity, getPaymentsProjectsByIdVault as vaultParity } from "../client/refusals.vibe"
 import { parsePeriod } from "../kernels/calendar.ts"
-import { projectReviewFunds, reviewFundDecisionReceipt, reviewFundGivingReport } from "./client.vibe"
-import { decisionReceipt, givingReport, listProjectReviewFunds } from "./store.vibe"
+import { operatorReviewFundCreate, operatorReviewFundPayoutPlan, operatorReviewFundsList, operatorReviewFundTerms, projectReviewFunds, reviewFundDecisionReceipt, reviewFundGivingReport } from "./client.vibe"
+import { ReviewFundRefused, createReviewFund, decisionReceipt, givingReport, listOperatorReviewFunds, listProjectReviewFunds, payoutPlan, updateReviewFundTerms } from "./store.vibe"
 
 function row(entry: { readonly status: number; readonly error: string; readonly message?: string }): Refusal {
   return { status: entry.status, code: entry.error, message: entry.message ?? "" }
 }
+
+const noStore = { "cache-control": "private, no-store" } as const
 
 const refusals = {
   cursor: row(actorParity.invalidPaymentCursor),
@@ -26,6 +29,40 @@ effect function served<A, E extends { readonly _tag: string }, R>(program: A!E!R
     if (error._tag === "Refused") throw error
     throw new Refused(refusals.unavailable)
   }
+}
+
+function operatorRefusalStatus(code: string): number {
+  if (code === "fund_not_found") return 404
+  if (code === "fund_already_exists" || code === "retroactive_terms" || code === "terms_conflict" || code === "month_not_closed") return 409
+  return 400
+}
+
+effect function operatorServed<A, E extends { readonly _tag: string }, R>(program: A!E!R) {
+  return program catch effect (error) => {
+    if (error._tag === "Refused") throw error
+    if (error instanceof ReviewFundRefused) throw refuse(operatorRefusalStatus(error.code), error.code, error.message)
+    throw refuse(503, "review_fund_unavailable", "Review fund service unavailable")
+  }
+}
+
+effect function requireOperator(descriptor: AnyRoute, write: boolean) {
+  const request = try HttpServerRequest.HttpServerRequest
+  if (write && !(try sameOriginWrite())) {
+    throw refuse(403, "origin_not_allowed", "Same-origin JSON access is required")
+  }
+  if (request.headers.authorization !== undefined) {
+    throw refuse(403, "forbidden", "Session authentication is required")
+  }
+  const actor = (try Caller).current(descriptor) catch effect (error) => {
+    if (error._tag === "Unauthenticated" || error._tag === "SessionExpired") {
+      throw refuse(401, "unauthorized", "Authentication required")
+    }
+    throw error
+  }
+  if (!(try (try Roles).has(actor.githubId, "operator"))) {
+    throw refuse(403, "forbidden", "Operator access is required")
+  }
+  return actor
 }
 
 effect function slugOf(raw: string | undefined) {
@@ -56,7 +93,7 @@ function otherMethods(read: AnyRoute) {
     const request = try HttpServerRequest.HttpServerRequest
     const write = request.method !== "GET" && request.method !== "HEAD" && request.method !== "OPTIONS"
     if (write && !(try sameOriginWrite())) {
-      return json({ error: "origin_forbidden" }, 403, { "cache-control": "private, no-store" })
+      return json({ error: "origin_forbidden" }, 403, noStore)
     }
     return json({ error: "method_not_allowed" }, 405, { "cache-control": cacheControl(read.cache) })
   })
@@ -90,4 +127,79 @@ export const reviewFundRoutes = Layer.mergeAll(
     return found
   }),
   otherMethods(reviewFundDecisionReceipt),
+  handleRaw(operatorReviewFundsList, (input) => effect {
+    try requireOperator(operatorReviewFundsList, false)
+    const rawProject = input.query.get("projectId")
+    const projectId = rawProject === null || rawProject === "" ? undefined : rawProject
+    const listed = try operatorServed(listOperatorReviewFunds(projectId))
+    return json(listed, 200, noStore)
+  }),
+  handleRaw(operatorReviewFundCreate, () => effect {
+    const actor = try requireOperator(operatorReviewFundCreate, true)
+    const body = try jsonBody(operatorReviewFundCreate.limitKib)
+    const { fundId, projectId, sponsorName, network, vault, assetAddress, assetDecimals, feePerDecisionBase, maintainerCapBase, monthlyBudgetBase, effectiveFromPeriod } = body
+    if (
+      typeof fundId !== "string"
+      || typeof projectId !== "string"
+      || typeof sponsorName !== "string"
+      || typeof network !== "string"
+      || typeof vault !== "string"
+      || typeof assetAddress !== "string"
+      || typeof assetDecimals !== "number"
+      || typeof feePerDecisionBase !== "string"
+      || typeof maintainerCapBase !== "string"
+      || typeof monthlyBudgetBase !== "string"
+      || typeof effectiveFromPeriod !== "string"
+    ) {
+      throw refuse(400, "invalid_request", "All review fund fields are required")
+    }
+    const created = try operatorServed(createReviewFund({
+      fundId,
+      projectId,
+      sponsorName,
+      network,
+      vault,
+      assetAddress,
+      assetDecimals,
+      feePerDecisionBase,
+      maintainerCapBase,
+      monthlyBudgetBase,
+      effectiveFromPeriod,
+      actorId: actor.githubId,
+    }))
+    return json({ schemaVersion: "1", fund: created.fund, terms: created.terms }, 201, noStore)
+  }),
+  handleRaw(operatorReviewFundTerms, (input) => effect {
+    const actor = try requireOperator(operatorReviewFundTerms, true)
+    const fundId = input.params.fundId ?? ""
+    if (!slugPattern.test(fundId)) throw refuse(400, "invalid_fund_id", "Review fund id is invalid")
+    const body = try jsonBody(operatorReviewFundTerms.limitKib)
+    const { feePerDecisionBase, maintainerCapBase, monthlyBudgetBase, effectiveFromPeriod } = body
+    if (
+      typeof feePerDecisionBase !== "string"
+      || typeof maintainerCapBase !== "string"
+      || typeof monthlyBudgetBase !== "string"
+      || typeof effectiveFromPeriod !== "string"
+    ) {
+      throw refuse(400, "invalid_request", "feePerDecisionBase, maintainerCapBase, monthlyBudgetBase and effectiveFromPeriod are required")
+    }
+    const terms = try operatorServed(updateReviewFundTerms({
+      fundId,
+      feePerDecisionBase,
+      maintainerCapBase,
+      monthlyBudgetBase,
+      effectiveFromPeriod,
+      actorId: actor.githubId,
+    }))
+    return json({ schemaVersion: "1", fundId, terms }, 201, noStore)
+  }),
+  handleRaw(operatorReviewFundPayoutPlan, (input) => effect {
+    try requireOperator(operatorReviewFundPayoutPlan, false)
+    const fundId = input.params.fundId ?? ""
+    const period = input.params.period ?? ""
+    if (!slugPattern.test(fundId) || parsePeriod(period) === undefined) throw refuse(404, "not_found", "Review fund payout plan not found")
+    const payouts = try operatorServed(payoutPlan(fundId, period))
+    if (payouts === undefined) throw refuse(404, "fund_not_found", "Review fund not found")
+    return json({ schemaVersion: "1", fundId, period, payouts }, 200, noStore)
+  }),
 )

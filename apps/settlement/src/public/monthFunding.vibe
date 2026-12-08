@@ -12,7 +12,7 @@ import { fundedProjects } from "./funding.vibe"
 
 schema CycleCap { readonly cycleId: string; readonly monthlyCapMinor: string }
 schema PoolReward { readonly kind: string; readonly monthlyCapMinor?: string; readonly cycleCaps?: ReadonlyArray<CycleCap> }
-schema Deployment { readonly network: string; readonly vault: string }
+schema Deployment { readonly network: string; readonly vault: string; readonly kind?: string }
 schema PoolManifest { readonly reward?: PoolReward; readonly escrow?: { readonly deployments?: ReadonlyArray<Deployment> } }
 
 const poolManifest = Schema.decodeUnknownOption(Schema.fromJsonString(PoolManifest))
@@ -60,7 +60,7 @@ effect function factsOf(project: RegistryManifest, funded: ReadonlyArray<FundedV
   const vaults = funded.map(vaultOf)
   const read: PoolRead = vaults.every((vault) => vault !== undefined) ? "PoolCurrent" : "PoolFailed"
   const facts: PoolMonthFacts | undefined = Effect.try(() => poolFacts({
-    pool: { monthlyPool: reward?.kind === "monthly-pool", deployments: parsed.escrow?.deployments ?? [], capFor: (period) => (reward === undefined ? 0n : capOf(reward, period)) },
+    pool: { monthlyPool: reward?.kind === "monthly-pool", deployments: (parsed.escrow?.deployments ?? []).filter((deployment) => deployment.kind !== "prize"), capFor: (period) => (reward === undefined ? 0n : capOf(reward, period)) },
     read,
     vaults: vaults.flatMap((vault) => (vault === undefined ? [] : [vault])),
     pays: networkPays,

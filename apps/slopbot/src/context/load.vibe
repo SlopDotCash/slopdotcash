@@ -1,4 +1,4 @@
-// spec/slopbot/review.md, "Coverage is complete only when the whole compared diff fits in 120,000 characters and under 300 files, and guidance only when every policy file found is within 64 KiB"; spec/slopbot/closure.md, "Review actions require the exact current source and effective repository scope"
+// spec/slopbot/review.md, "Coverage is complete only when the whole compared diff fits in 120,000 characters and under 300 files, and guidance only when every policy file found is within 64 KiB"; spec/slopbot/closure.md, "Review actions require the exact current source and effective repository scope"; spec/slopbot/marketplace.md, "A gate-only repository uses bounded submission fee settings and requires an active plan, active installation and no pool registration"
 import * as Base64 from "effect/encoding/Base64"
 import { sha256Hex } from "@repo/platform/crypto"
 import { first, sql } from "@repo/platform/d1"
@@ -8,7 +8,8 @@ import type { SavedConsent } from "../../gen/backend__closureConsent.effect.vibe
 import type { Coverage, PolicyRead } from "../../gen/slopbot__closure.effect.vibe"
 import { mayReview, slopbotScope } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import { type ComparedFile, type GuidanceRead, type GuidanceStatus, comparisonFileLimit, digestTargetSha, guidanceOf, maxDiffChars, maxGuidanceBytes, unreviewedContent } from "../../gen/slopbot__review.effect.vibe"
-import type { Observed } from "../scope/facts.vibe"
+import { observeGateOnly } from "../marketplace/store.vibe"
+import type { Observed, RepositoryRef } from "../scope/facts.vibe"
 import { type ClosureScopeName, type FileText, type PolicyFileRead, type RepositoryConfig, configLimitBytes, configPath, parsePolicyFile, projectConfig } from "./policyFile.vibe"
 import { type VibestackChangedFile, type VibestackContext, decodeUtf8Bounded, decodeUtf8HeadTail, emptyVibestackContext, isNoisyDiffPath, loadVibestackContext, resolveRepoSymlink } from "./vibestack.vibe"
 
@@ -396,18 +397,15 @@ export interface LoadContextOptions {
   readonly allowClosed?: boolean
 }
 
-export effect function loadContext(target: ReviewTarget, current: Observed, options?: LoadContextOptions) {
-  if (!scopeAllows(target, current)) return undefined
+effect function buildContext(
+  target: ReviewTarget,
+  repository: typeof RepositoryRead.Type,
+  issue: typeof IssueRead.Type,
+  pull: typeof PullRead.Type | undefined,
+  options?: LoadContextOptions,
+) {
   const github = try GitHub
   const base = repositoryPath(target.repositoryId)
-  const [repository, issue, pull] = try.all [
-    absentOn404(github.json(base, RepositoryRead)),
-    absentOn404(github.json(`${base}/issues/${target.number}`, IssueRead)),
-    target.itemKind === "pull_request" ? absentOn404(github.json(`${base}/pulls/${target.number}`, PullRead)) : Effect.succeed(undefined),
-  ]
-  if (repository === undefined || repository.private || repository.id !== target.repositoryId) return undefined
-  if (issue === undefined) return undefined
-  if (target.itemKind === "pull_request" && pull === undefined) return undefined
   const sameAsDefault = pull === undefined || pull.base.ref === repository.default_branch
   const [defaultBranch, targetBranch] = try.all [
     absentOn404(github.json(`${base}/branches/${encodeURIComponent(repository.default_branch)}`, BranchRead)),
@@ -498,6 +496,34 @@ export effect function loadContext(target: ReviewTarget, current: Observed, opti
   } satisfies ReviewContext
 }
 
+effect function fetchContextSources(target: ReviewTarget) {
+  const github = try GitHub
+  const base = repositoryPath(target.repositoryId)
+  return try.all [
+    absentOn404(github.json(base, RepositoryRead)),
+    absentOn404(github.json(`${base}/issues/${target.number}`, IssueRead)),
+    target.itemKind === "pull_request" ? absentOn404(github.json(`${base}/pulls/${target.number}`, PullRead)) : Effect.succeed(undefined),
+  ]
+}
+
+export effect function loadContext(target: ReviewTarget, current: Observed, options?: LoadContextOptions) {
+  if (!scopeAllows(target, current)) return undefined
+  const [repository, issue, pull] = try fetchContextSources(target)
+  if (repository === undefined || repository.private || repository.id !== target.repositoryId) return undefined
+  if (issue === undefined) return undefined
+  if (target.itemKind === "pull_request" && pull === undefined) return undefined
+  return try buildContext(target, repository, issue, pull, options)
+}
+
+export effect function loadGateOnlyContext(target: ReviewTarget, ref: RepositoryRef, options?: LoadContextOptions) {
+  const [repository, issue, pull] = try fetchContextSources(target)
+  if (repository === undefined || repository.id !== target.repositoryId || issue === undefined) return undefined
+  if (target.itemKind === "pull_request" && pull === undefined) return undefined
+  const observed = try observeGateOnly(ref, target.installationId, repository.private ? "PrivateRepo" : "PublicRepo", true)
+  if (observed.scope !== "ScopeGateOnly" || observed.projectId !== target.projectId) return undefined
+  return try buildContext(target, repository, issue, pull, options)
+}
+
 export effect function reviewKeyOf(context: ReviewContext, target: ReviewTarget, verifierKey: string, qualityIds: ReadonlyArray<string>, evidenceParts: ReadonlyArray<string>) {
   return try sha256Hex(reviewKeyPreimage({
     itemNode: context.issue.node_id,
@@ -526,8 +552,8 @@ export function reviewRowOf(target: ReviewTarget, context: ReviewContext, review
   }
 }
 
-export function sameReviewedSource(target: ReviewTarget, fresh: ReviewContext | undefined, original: ReviewContext): fresh is ReviewContext {
-  return fresh !== undefined && fresh.repository.id === target.repositoryId && !fresh.repository.private && fresh.issue.state === "open" &&
+export function sameReviewedSource(target: ReviewTarget, fresh: ReviewContext | undefined, original: ReviewContext, allowPrivate: boolean = false): fresh is ReviewContext {
+  return fresh !== undefined && fresh.repository.id === target.repositoryId && (allowPrivate || !fresh.repository.private) && fresh.issue.state === "open" &&
     fresh.pull?.draft !== true && fresh.pull?.merged !== true && fresh.issue.node_id === original.issue.node_id &&
     fresh.issue.user.id === original.issue.user.id && fresh.revision === original.revision && fresh.baseSha === original.baseSha &&
     fresh.mergeBaseSha === original.mergeBaseSha && fresh.targetRef === original.targetRef && fresh.itemText === original.itemText &&
@@ -566,22 +592,25 @@ export effect function relatedOpenItem(target: ReviewTarget, context: ReviewCont
   return related === undefined || related.nodeId !== prior.item_node_id ? undefined : related
 }
 
-export effect function sameReviewEvidence(target: ReviewTarget, fresh: ReviewContext | undefined, original: ReviewContext, related: RelatedOpenItem | undefined) {
-  if (!sameReviewedSource(target, fresh, original)) return false
+export effect function sameReviewEvidence(target: ReviewTarget, fresh: ReviewContext | undefined, original: ReviewContext, related: RelatedOpenItem | undefined, allowPrivate: boolean = false) {
+  if (!sameReviewedSource(target, fresh, original, allowPrivate)) return false
   if (related === undefined) return true
   return JSON.stringify(try matchingOpenItem(fresh, related.number, related.kind)) === JSON.stringify(related)
 }
 
-export effect function sameEvidenceFast(target: ReviewTarget, current: Observed, original: ReviewContext, related: RelatedOpenItem | undefined) {
-  if (!scopeAllows(target, current)) return false
+effect function sameEvidenceWith<E, R>(
+  target: ReviewTarget,
+  original: ReviewContext,
+  related: RelatedOpenItem | undefined,
+  allowPrivate: boolean,
+  reload: () => (ReviewContext | undefined)!E!R,
+  repository: typeof RepositoryRead.Type | undefined,
+  issue: typeof IssueRead.Type | undefined,
+  pull: typeof PullRead.Type | undefined,
+) {
   const github = try GitHub
   const base = repositoryPath(target.repositoryId)
-  const [repository, issue, pull] = try.all [
-    absentOn404(github.json(base, RepositoryRead)),
-    absentOn404(github.json(`${base}/issues/${target.number}`, IssueRead)),
-    target.itemKind === "pull_request" ? absentOn404(github.json(`${base}/pulls/${target.number}`, PullRead)) : Effect.succeed(undefined),
-  ]
-  if (repository === undefined || repository.private || repository.id !== target.repositoryId) return false
+  if (repository === undefined || (!allowPrivate && repository.private) || repository.id !== target.repositoryId) return false
   if (issue === undefined || issue.state !== "open" || issue.node_id !== original.issue.node_id || issue.user.id !== original.issue.user.id) return false
   if (issue.title !== original.issue.title || (issue.body ?? "") !== (original.issue.body ?? "")) return false
   if (target.itemKind === "pull_request" && (pull === undefined || pull.draft || pull.merged || pull.base.repo.id !== target.repositoryId)) return false
@@ -599,5 +628,19 @@ export effect function sameEvidenceFast(target: ReviewTarget, current: Observed,
   const targetBaseSha = sameAsDefault ? defaultBranch.commit.sha : targetBranch?.commit.sha
   if (targetBaseSha !== original.baseSha) return false
   if (defaultBranch.commit.sha === original.defaultSha && related === undefined) return true
-  return try sameReviewEvidence(target, try loadContext(target, current), original, related)
+  return try sameReviewEvidence(target, try reload(), original, related, allowPrivate)
+}
+
+export effect function sameEvidenceFast(target: ReviewTarget, current: Observed, original: ReviewContext, related: RelatedOpenItem | undefined) {
+  if (!scopeAllows(target, current)) return false
+  const [repository, issue, pull] = try fetchContextSources(target)
+  return try sameEvidenceWith(target, original, related, false, () => loadContext(target, current), repository, issue, pull)
+}
+
+export effect function sameGateOnlyEvidenceFast(target: ReviewTarget, ref: RepositoryRef, original: ReviewContext, related: RelatedOpenItem | undefined) {
+  const [repository, issue, pull] = try fetchContextSources(target)
+  if (repository === undefined || repository.id !== target.repositoryId) return false
+  const observed = try observeGateOnly(ref, target.installationId, repository.private ? "PrivateRepo" : "PublicRepo", true)
+  if (observed.scope !== "ScopeGateOnly" || observed.projectId !== target.projectId) return false
+  return try sameEvidenceWith(target, original, related, true, () => loadGateOnlyContext(target, ref), repository, issue, pull)
 }

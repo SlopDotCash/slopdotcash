@@ -266,6 +266,29 @@ effect function closedReviewCredit(closer: string, named = repository) {
   }
 }
 
+effect function rewrittenCredit(forcePushed: boolean) {
+  const world = try Effect.try(() => seeded())
+  const mergedAt = new Date(start - day / 2).toISOString()
+  const pullRequestId = try Effect.try(() => {
+    const sha = world.fake.world.addCommit(repository, { branch: "rewritten", parents: [world.commits.linus], author: "grace", files: { "src/d.ts": "seven\n" } })
+    const number = world.fake.world.addPull({ repo: repository, author: "linus", title: "Rewritten change", mergedAt, mergedBy: "grace", commits: [sha], headSha: sha, headRef: "rewritten", files: [{ path: "src/d.ts", additions: 1, deletions: 0, status: "added" }] })
+    if (forcePushed) world.fake.world.addTimelineEvent(repository, number, { event: "head_ref_force_pushed", actor: "grace", createdAt: new Date(start - day / 2 - 60_000).toISOString() })
+    return world.fake.world.pull(repository, number).nodeId
+  })
+  provide Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world)) {
+    return try scoped(effect {
+      const { written } = try collected(world)
+      return written.ledger.filter((event) => event.source.id === pullRequestId && event.category === "merged-pull-request").map((event) => event.actor.login)
+    })
+  }
+}
+
+it.live(`A merger who force-pushed their own commit onto another author's pull request leaves the merge credit with that author (spec/points/authorship.md, "A branch its merger rewrote keeps the pull request author's credit")`, () => effect {
+  const rewritten = try rewrittenCredit(true)
+  const ordinary = try rewrittenCredit(false)
+  try same({ rewritten, ordinary }, { rewritten: ["linus"], ordinary: ["grace"] })
+})
+
 it.live('A collected unmerged closure retains its exact review-only assessment and minimum pool, also when its record names the repository by a registered alias, and credits no review when its own author closed it (spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID"; spec/points/reviews.md, "Pool shares use ten-Point largest remainder and the original review order"; spec/points/reviews.md, "A pull request closed by its own author credits no review"; spec/slopbot/valueInference.md, "A proposal is retained only with an allowed band, review bands only for eligible reviews, and citations found in the collected evidence")', () => effect {
   const byMaintainer = try closedReviewCredit("grace")
   const byAuthor = try closedReviewCredit("linus")

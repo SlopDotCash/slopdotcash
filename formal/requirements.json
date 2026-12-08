@@ -1662,6 +1662,31 @@
             "Story: Configure thresholds, payer entities and private verification status",
             "Story: Gate payouts above an active threshold until verified"
           ]
+        },
+        {
+          "spec": "spec/contracts/evmPrize.md",
+          "rules": [
+            "Story: Create and fund a prize pot",
+            "Story: Award the pot only after the window closes",
+            "Story: Pay awards and release what is left"
+          ]
+        },
+        {
+          "spec": "spec/settlement/prizeSigner.md",
+          "rules": [
+            "Story: Sign a ready prize award list once"
+          ]
+        },
+        {
+          "spec": "spec/settlement/prizePots.md",
+          "rules": [
+            "Story: Create a prize pot",
+            "Story: Register the vault of a prize pot",
+            "Story: List funded prize pots",
+            "Story: Sponsor picks name their source",
+            "Story: Score a split pot's window into a ready award list",
+            "Story: Anyone sees a split pot's standings and its proposed split"
+          ]
         }
       ],
       "status": "source-preserved-domain-mapped",
@@ -1759,6 +1784,12 @@
           "spec": "spec/settlement/paymentInvestigation.md",
           "rules": [
             "Story: Index a finalized payout only to an authorized wallet"
+          ]
+        },
+        {
+          "spec": "spec/contracts/evmPrize.md",
+          "rules": [
+            "Story: Deploy a prize factory that nobody can upgrade"
           ]
         }
       ],

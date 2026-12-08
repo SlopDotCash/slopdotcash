@@ -272,8 +272,13 @@ function vaultOf(projection: Projection, target: Target, gross: ReadonlyArray<nu
   }
 }
 
-export function paymentTermsOf(scope: Scope) {
-  return scope === "PrivateBounty" ? { purpose: "PrivateStandard", rail: "StandardBountyVault" } as const : { purpose: "Ordinary", rail: "OrdinaryVault" } as const
+export function paymentTermsOf(scope: Scope, feeMode?: "charged-on-top") {
+  if (scope === "PrivateBounty") {
+    return feeMode === "charged-on-top"
+      ? { purpose: "PrivateSponsored", rail: "SponsoredBountyVault" } as const
+      : { purpose: "PrivateStandard", rail: "StandardBountyVault" } as const
+  }
+  return { purpose: "Ordinary", rail: "OrdinaryVault" } as const
 }
 
 effect function paymentOf(projection: Projection, reservation: Reservation, target: Target, paid: { readonly receipt: Receipt; readonly height: number } | undefined) {
@@ -285,7 +290,7 @@ effect function paymentOf(projection: Projection, reservation: Reservation, targ
     ...paymentInitial,
     configured: true,
     phase: paid === undefined ? "VaultReserved" : "Paid",
-    ...paymentTermsOf(deployment.scope),
+    ...paymentTermsOf(deployment.scope, deployment.feeMode),
     feeRecipient: "fees",
     obligation: target.obligation,
     vault: canonicalAddress(deployment.chain, deployment.vault),

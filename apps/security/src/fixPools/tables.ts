@@ -1,4 +1,4 @@
-// spec/security/fixPools.md, "A programme configures immutable terms under the existing approved fee policy"
+// spec/security/fixPools.md, "A new programme charges the 15% security fee on top while earlier 75/25 programmes keep their immutable terms"
 export const fixPoolTables = [
   "security_fix_programmes",
   "security_fix_programme_months",

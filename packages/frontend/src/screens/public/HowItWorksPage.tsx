@@ -335,6 +335,15 @@ export function HowItWorksPage() {
                 </a>
               </p>
             </Answer>
+            <Answer question="What is the proving ground pilot?">
+              <p>
+                Projects may opt in to judge paid model evaluation runs, labelled <code className="font-mono">slopbot:evaluation</code> and kept out of ordinary Points. Opted-in projects, sample sizes and payment terms are published on the{" "}
+                <a className={link} href="/proving-ground">
+                  Proving ground
+                </a>
+                {" "}page.
+              </p>
+            </Answer>
           </div>
         </section>
       </div>

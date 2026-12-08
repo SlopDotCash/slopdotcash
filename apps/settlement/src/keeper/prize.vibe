@@ -1,0 +1,286 @@
+// spec/settlement/keeperScan.md, "Story: Carry a prize vault from its signed split to payment"; spec/settlement/keeperScan.md, "Only an expected wait in the split step is waiting; any other fault fails the run"; spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/settlement/keeperScan.md, "A prize vault is served only while its reviewed factory maps it and is not frozen"; spec/contracts/evmPrize.md, "Anyone commits each chunk of the proposed split once, after its 72-hour review has passed without an objection"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding"
+import { EvmRpc, type Hex, recoverDigest } from "@repo/platform/chain/evm"
+import { commitsChunk, prizeServed, prizeSplitReviewSeconds, proposesRound } from "../../gen/settlement__keeperScan.effect.vibe"
+import { type Bytes32, type EvmAddress, awardCall, bytes32, decodeAward } from "../chain/evm/abi.ts"
+import { EVENT_TOPICS, decodeEscrowLogs } from "../chain/evm/events.ts"
+import { type ReviewedPrizeFactory, prizeVaultGetter } from "../chain/evm/prizeFactory.ts"
+import { PRIZE_SPLIT_CALL, PRIZE_SPLIT_CHUNKS_CALL, type PrizeSplitState, attestedEntries, chunkRootOf, commitSplitChunkCalldata, decodeChunkRoot, decodePrizeSplit, decodeReclaimed, prizeListPlan, proposeSplitCalldata, reclaimedCall, splitChunkRootCall } from "../chain/evm/prizeState.ts"
+import type { PrizeAward } from "../chain/evm/prizeTypedData.ts"
+import { NETWORKS } from "../kernels/networks.ts"
+import { PrizeAttestation } from "../prizes/client.vibe"
+import { type PrizeVaultFacts, verifyPrizeDeployment } from "../vault/evmTotals.vibe"
+import type { EvmDeployment } from "../vault/policy.vibe"
+import { type KeeperScope, type SendContext, fingerprintOf, readAttempt, reasonOf, retireReverted, signNewAttempt } from "./attempts.vibe"
+import { reconcileGas } from "./budget.vibe"
+import type { PrizeVaultEntry } from "./config.vibe"
+import type { KeeperResult } from "./diagnostics.vibe"
+import { readPermissionlessPayment, submitPermissionlessPayment, submitSigned } from "./pay.vibe"
+import { KeeperRefused, publicJson, siteOrigin } from "./registry.vibe"
+import { inTransaction, keep, recordOf } from "./store.vibe"
+import { decimal, widen } from "./units.ts"
+
+const SPLIT_REVIEW_SECONDS = widen(prizeSplitReviewSeconds)
+const BACKSTOP_SECONDS = 7_776_000n
+const PRIZE_GAS_CEILING = 6_000_000n
+const SCAN_PAGES_PER_RUN = 200
+
+export interface GasState {
+  gasReconciled: boolean
+}
+
+schema AwardScan {
+  readonly cursor: string
+  readonly ids: ReadonlyArray<string>
+  readonly done: ReadonlyArray<string>
+}
+
+schema RetainedSplit {
+  readonly entries: ReadonlyArray<ReadonlyArray<{ readonly actorId: string; readonly gross: string; readonly sourceDigest: string }>>
+}
+
+interface Item {
+  readonly projectId: string
+  readonly vault: string
+}
+
+function refused(message: string) {
+  return new KeeperRefused({ message })
+}
+
+function same(left: string, right: string) {
+  return left.toLowerCase() === right.toLowerCase()
+}
+
+effect function finalizedRead(vault: EvmAddress, data: Hex) {
+  return try (try EvmRpc).call({ to: vault, data, block: "finalized" })
+}
+
+effect function chainNow() {
+  return widen((try (try EvmRpc).head("latest")).timestamp)
+}
+
+effect function verified(scope: KeeperScope, entry: PrizeVaultEntry, review: ReviewedPrizeFactory) {
+  const token = (try finalizedRead(entry.vault, prizeVaultGetter("token"))).slice(-40)
+  const facts = try verifyPrizeDeployment({ network: entry.network, factory: review.factory, vault: entry.vault, owner: entry.owner, asset: `0x${token}`, prizeId: entry.prizeId }, "finalized", scope.config.prizeReviews)
+  return facts
+}
+
+function deploymentOf(scope: KeeperScope, entry: PrizeVaultEntry, review: ReviewedPrizeFactory, facts: PrizeVaultFacts): EvmDeployment | undefined {
+  const network = NETWORKS[entry.network]
+  if (network.family !== "evm") return undefined
+  return {
+    projectId: entry.prizeId, scope: "ordinary", network: entry.network, vault: entry.vault, asset: facts.token, owner: facts.owner,
+    identityAuthority: facts.identityAuthority, feeRecipient: review.feeRecipient, deploymentTransaction: "", sourceCommit: review.sourceCommit,
+    codeSha256: review.vaultCodeSha256, bindingDelaySeconds: review.bindingDelaySeconds.toString(), family: "evm", chain: network.chain,
+    chainId: scope.config.chainId, scanPageBlocks: network.scanPageBlocks, gasCeiling: PRIZE_GAS_CEILING, factory: review.factory,
+    factoryCodeSha256: review.factoryCodeSha256, registrar: review.registrar, evmUpgrade: undefined, maxNativeCostWei: undefined,
+    bindingConsentNonceLimit: undefined, kind: "prize", prizeId: entry.prizeId, splitSigner: facts.splitSigner,
+  } satisfies EvmDeployment
+}
+
+effect function sent(context: SendContext, key: string, fingerprint: string, data: Hex) {
+  const previous = try inTransaction((tx) => readAttempt(tx, key))
+  if (previous !== undefined && previous !== null && !(try retireReverted(key, previous, context.config.signer))) return try submitSigned(context, key, previous)
+  return try submitSigned(context, key, try signNewAttempt(context, { key, fingerprint, data }))
+}
+
+effect function splitState(vault: EvmAddress) {
+  const state = decodePrizeSplit(try finalizedRead(vault, PRIZE_SPLIT_CALL), try finalizedRead(vault, PRIZE_SPLIT_CHUNKS_CALL))
+  if (state === undefined) throw refused("Malformed contract state")
+  return state
+}
+
+effect function published(context: SendContext, entry: PrizeVaultEntry) {
+  const origin = siteOrigin(context.config.apiOrigin)
+  const answer = try publicJson(`${origin}/api/v1/prizes/${entry.vault}/attestation/${entry.network}`, origin, () => refused("Prize attestation publication unavailable"))
+  if (answer === null) return undefined
+  return Schema.decodeUnknownEffect(PrizeAttestation)(answer) catch effect () => { throw refused("Published prize attestation is invalid") }
+}
+
+interface SplitPlan {
+  readonly chunks: ReadonlyArray<ReadonlyArray<PrizeAward>>
+  readonly digest: Hex
+}
+
+function planOf(context: SendContext, vault: EvmAddress, round: number, entries: ReadonlyArray<PrizeAward> | undefined): SplitPlan | undefined {
+  if (entries === undefined) return undefined
+  const plan = prizeListPlan(context.deployment.chainId, vault, "split", round, entries)
+  return plan === undefined ? undefined : { chunks: plan.chunks, digest: plan.digest }
+}
+
+function stored(chunks: ReadonlyArray<ReadonlyArray<PrizeAward>>) {
+  return { entries: chunks.map((chunk) => chunk.map((award) => ({ actorId: award.actorId.toString(), gross: award.gross.toString(), sourceDigest: award.sourceDigest }))) }
+}
+
+effect function propose(context: SendContext, entry: PrizeVaultEntry, facts: PrizeVaultFacts, state: PrizeSplitState, execute: boolean, item: Item) {
+  const halted = state.objected ? "split_objected" : state.voided ? "split_voided" : "split_waiting"
+  const attestation = try published(context, entry)
+  const round = state.round + 1
+  if (attestation === undefined || attestation.kind !== "split" || !proposesRound(state.round, attestation.sequence, false)) return { ...item, operation: "prize-split", state: halted } satisfies KeeperResult
+  const now = try chainNow()
+  if (now < facts.windowEnd || now >= facts.windowEnd + BACKSTOP_SECONDS - SPLIT_REVIEW_SECONDS) return { ...item, operation: "prize-split", state: halted } satisfies KeeperResult
+  const entries = attestedEntries(attestation.chunks)
+  const plan = planOf(context, entry.vault, round, entries)
+  const signer = plan === undefined ? undefined : recoverDigest(plan.digest, attestation.attestation)
+  if (entries === undefined || plan === undefined || signer === undefined || !same(signer, facts.splitSigner)
+    || attestation.count !== entries.length || attestation.total !== entries.reduce((sum, award) => sum + award.gross, 0n).toString())
+    throw refused("Published prize attestation is not the split signer's")
+  if (!execute) return { ...item, operation: "prize-split", state: "split_ready" } satisfies KeeperResult
+  const data = try Effect.try({ try: () => proposeSplitCalldata(plan.chunks, attestation.attestation as Hex), catch: () => refused("Published prize attestation is invalid") })
+  const prefix = `prize:${context.deployment.chainId}:${entry.vault}:${round}`
+  try inTransaction((tx) => keep(tx, `${prefix}:split`, stored(plan.chunks)))
+  const result = try sent(context, `keeper:${prefix}:propose`, fingerprintOf([context.deployment.chainId.toString(), entry.vault, plan.digest]), data)
+  return { ...item, operation: "prize-split", state: "split_proposed", transactionId: result.transactionId } satisfies KeeperResult
+}
+
+effect function chunksOfRound(context: SendContext, entry: PrizeVaultEntry, round: number) {
+  const kept = try recordOf(`prize:${context.deployment.chainId}:${entry.vault}:${round}:split`)
+  if (kept !== undefined) {
+    const retained = Schema.decodeUnknownEffect(RetainedSplit)(kept) catch effect () => { throw refused("Retained prize split is invalid") }
+    return planOf(context, entry.vault, round, attestedEntries(retained.entries))?.chunks
+  }
+  const attestation = try published(context, entry)
+  if (attestation === undefined || attestation.kind !== "split" || attestation.sequence !== round) return undefined
+  return planOf(context, entry.vault, round, attestedEntries(attestation.chunks))?.chunks
+}
+
+effect function commitChunks(context: SendContext, entry: PrizeVaultEntry, state: PrizeSplitState, execute: boolean, item: Item) {
+  const now = Number(try chainNow())
+  const proposedAt = Number(state.proposedAt)
+  if (!commitsChunk(now, proposedAt, state.objected, state.voided, 0)) return { ...item, operation: "prize-split", state: "split_review" } satisfies KeeperResult
+  const chunks = try chunksOfRound(context, entry, state.round)
+  if (chunks === undefined) return { ...item, operation: "prize-split", state: "split_waiting" } satisfies KeeperResult
+  const unmatched = { ...item, operation: "prize-split", state: "split_unmatched" } satisfies KeeperResult
+  if (chunks.length !== state.chunks) return unmatched
+  const roots: string[] = []
+  for (const [index, chunk] of chunks.entries()) {
+    const onChain = decodeChunkRoot(try finalizedRead(entry.vault, splitChunkRootCall(index)))
+    if (onChain === undefined) throw refused("Malformed contract state")
+    if (onChain !== chunkRootOf(chunk)) return unmatched
+    roots.push(onChain)
+  }
+  const transactionIds: string[] = []
+  let touched = 0
+  for (const [index, chunk] of chunks.entries()) {
+    if (!commitsChunk(now, proposedAt, state.objected, state.voided, touched)) break
+    if ((state.committedChunks & (1 << index)) !== 0) continue
+    const onChain = roots[index] ?? ""
+    touched += 1
+    if (!execute) continue
+    const data = try Effect.try({ try: () => commitSplitChunkCalldata(index, chunk), catch: () => refused("Invalid prize chunk") })
+    const prefix = `prize:${context.deployment.chainId}:${entry.vault}:${state.round}:${index}`
+    const result = try sent(context, `keeper:${prefix}:chunk`, fingerprintOf([context.deployment.chainId.toString(), entry.vault, String(state.round), String(index), onChain]), data)
+    transactionIds.push(result.transactionId)
+  }
+  return { ...item, operation: "prize-split", state: execute ? "split_committing" : "split_ready", transactionIds } satisfies KeeperResult
+}
+
+effect function serveSplit(context: SendContext, entry: PrizeVaultEntry, facts: PrizeVaultFacts, execute: boolean, item: Item) {
+  const state = try splitState(entry.vault)
+  if (state.committed) return undefined
+  if (state.round !== 0 && !state.objected && !state.voided) return try commitChunks(context, entry, state, execute, item)
+  return try propose(context, entry, facts, state, execute, item)
+}
+
+effect function firstBlockAt(seconds: bigint, head: bigint) {
+  const rpc = try EvmRpc
+  let low = 0n
+  let high = head
+  while (low < high) {
+    const middle = (low + high) / 2n
+    const block = try rpc.blockByNumber(middle)
+    if (block === undefined) throw refused("Block unavailable")
+    if (widen(block.timestamp) < seconds) low = middle + 1n
+    else high = middle
+  }
+  return low
+}
+
+effect function scannedAwards(context: SendContext, entry: PrizeVaultEntry, facts: PrizeVaultFacts) {
+  const key = `prize:${context.deployment.chainId}:${entry.vault}:awards`
+  const kept = try recordOf(key)
+  const rpc = try EvmRpc
+  const head = (try rpc.head("finalized")).number
+  const previous = kept === undefined ? undefined : Schema.decodeUnknownEffect(AwardScan)(kept) catch effect () => { throw refused("Retained prize award scan is invalid") }
+  const keptCursor = previous === undefined ? undefined : decimal(previous.cursor)
+  if (previous !== undefined && keptCursor === undefined) throw refused("Retained prize award scan is invalid")
+  let cursor = keptCursor ?? (try firstBlockAt(facts.windowStart, head)) - 1n
+  const ids = new Set(previous?.ids ?? [])
+  for (let page = 0; page < SCAN_PAGES_PER_RUN && cursor < head; page += 1) {
+    const from = cursor + 1n
+    const end = from + context.deployment.scanPageBlocks - 1n
+    const to = end < head ? end : head
+    const logs = try rpc.logs({ address: entry.vault, topics: [EVENT_TOPICS.AwardCommitted], fromBlock: from, toBlock: to })
+    for (const decoded of decodeEscrowLogs(entry.vault, logs)) {
+      if (decoded.kind !== "event" || decoded.event.name !== "AwardCommitted") throw refused("Malformed prize award event")
+      ids.add(decoded.event.id)
+    }
+    cursor = to
+  }
+  const scan = { cursor: cursor.toString(), ids: [...ids], done: previous?.done ?? [] }
+  try inTransaction((tx) => keep(tx, key, scan))
+  return { key, scan }
+}
+
+effect function payAwards(context: SendContext, entry: PrizeVaultEntry, facts: PrizeVaultFacts, execute: boolean, item: Item) {
+  const { key, scan } = try scannedAwards(context, entry, facts)
+  const done = new Set(scan.done)
+  const results: KeeperResult[] = []
+  let sent = 0
+  for (const text of scan.ids) {
+    if (done.has(text) || sent >= context.config.perRun) continue
+    const id = bytes32(text)
+    if (id === undefined) throw refused("Retained prize award scan is invalid")
+    const award = decodeAward(try finalizedRead(entry.vault, awardCall(id as Bytes32)))
+    const reclaimed = decodeReclaimed(try finalizedRead(entry.vault, reclaimedCall(id as Bytes32)))
+    if (award === undefined || reclaimed === undefined) throw refused("Malformed contract state")
+    if (award.paid || reclaimed) {
+      done.add(text)
+      results.push({ ...item, operation: `award:${text}`, state: award.paid ? "paid" : "reclaimed" })
+      continue
+    }
+    const attempt = effect {
+      if (execute) return try submitPermissionlessPayment(context, text)
+      return try readPermissionlessPayment(context, text)
+    }
+    const outcome = attempt catch effect (error) => {
+      results.push({ ...item, operation: `award:${text}`, state: "waiting", error: reasonOf(error) })
+      return undefined
+    }
+    if (outcome === undefined) continue
+    if (outcome.state === "submitted" || outcome.state === "ready") sent += 1
+    if (outcome.state === "submitted") results.push({ ...item, operation: `award:${text}`, state: outcome.state, transactionId: outcome.transactionId })
+    else results.push({ ...item, operation: `award:${text}`, state: outcome.state })
+  }
+  try inTransaction((tx) => keep(tx, key, { ...scan, done: [...done] }))
+  return results
+}
+
+export effect function servePrizeVault(scope: KeeperScope, entry: PrizeVaultEntry, gas: GasState) {
+  const item = { projectId: entry.prizeId, vault: entry.vault }
+  const review = scope.config.prizeReviews.find((candidate) => candidate.network === entry.network)
+  if (review === undefined) {
+    try Effect.logInfo("operator_keeper_prize_unreviewed", { network: entry.network, vault: entry.vault })
+    return [{ ...item, operation: "prize", state: "not-reviewed" }] satisfies KeeperResult[]
+  }
+  const facts = try verified(scope, entry, review)
+  if (facts.frozen) {
+    try Effect.logInfo("operator_keeper_prize_frozen", { network: entry.network, vault: entry.vault })
+    return [{ ...item, operation: "prize", state: "frozen" }] satisfies KeeperResult[]
+  }
+  const roles = [facts.identityAuthority, facts.splitSigner, facts.owner, review.registrar, review.feeRecipient]
+  if (!prizeServed(true, false, roles.some((role) => same(role, scope.config.signer)))) throw refused("Keeper signer must have no vault role")
+  const deployment = deploymentOf(scope, entry, review, facts)
+  if (deployment === undefined) throw refused("Prize vaults are served on EVM networks only")
+  if (!gas.gasReconciled) {
+    try reconcileGas(scope)
+    gas.gasReconciled = true
+  }
+  const context = { ...scope, deployment } satisfies SendContext
+  const execute = scope.mode === "Execute"
+  const split = facts.rule === "split"
+    ? serveSplit(context, entry, facts, execute, item) catch effect (error) => ({ ...item, operation: "prize-split", state: "unavailable", error: reasonOf(error) } satisfies KeeperResult)
+    : undefined
+  const paid = try payAwards(context, entry, facts, execute, item)
+  return [...split === undefined ? [] : [split], ...paid]
+}

@@ -9,12 +9,13 @@ import { ProtectedMonthsRoutes } from "./publication/protectedRoute.vibe"
 import { journalRoutes } from "./publication/routes.vibe"
 import { type CloseoutMonth, closeoutLedger, currentPointsBatch } from "./rewardWeights/closeout.vibe"
 import { ClosedMonthLive } from "./rewardWeights/live.vibe"
+import { WindowLedgerLive } from "./rewardWeights/window.vibe"
 import { MemberPointsLive } from "./rewardWeights/member.vibe"
 
 export { DisputeTriage, SourceUnverified, type Lease, type Triage, type TriageOutcome, disputeSource, disputeTriage, pendingDisputes, triageDispute } from "./disputes/port.vibe"
 export { type PublicDataVars, liveDataResponse, publicDataStore } from "./publication/liveData.vibe"
 export { type ProtectedMonthsVars, protectedMonthsAccess } from "./publication/protectedRoute.vibe"
-export { ClosedMonthLive, MemberPointsLive, type CloseoutMonth, closeoutLedger, contributorAudience, currentPointsBatch, disputeAudience }
+export { ClosedMonthLive, MemberPointsLive, WindowLedgerLive, type CloseoutMonth, closeoutLedger, contributorAudience, currentPointsBatch, disputeAudience }
 export { checkedSnapshot, repositoryRegistry } from "./programs/registry.vibe"
 export { protectedScope } from "./publication/protection.vibe"
 export { restoreSnapshot } from "./snapshot/restore.vibe"
@@ -25,5 +26,5 @@ export const points = area({
   name: "points",
   api,
   routes: Layer.mergeAll(journalRoutes, disputeRoutes, ProtectedMonthsRoutes, LiveDataRoutes),
-  provides: Layer.mergeAll(Layer.provideMerge(MemberPointsLive, ClosedMonthLive), disputeAudience, contributorAudience),
+  provides: Layer.mergeAll(Layer.provideMerge(MemberPointsLive, ClosedMonthLive), WindowLedgerLive, disputeAudience, contributorAudience),
 })

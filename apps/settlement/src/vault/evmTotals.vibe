@@ -1,12 +1,34 @@
 // spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"; spec/settlement/escrow.md, "Events apply once, in canonical block and event order"; spec/settlement/monthPledges.md, "A finalized read reports no pledge support, or each month's pledge and the vault's open total"
 import { type BlockRef, EvmRpc } from "@repo/platform/chain/evm"
 import { sha256Hex } from "@repo/platform/crypto"
-import { type EvmAddress, IMPLEMENTATION_SLOT, U256_MAX, bytes32, decodeUint, escrowGetter, evmAddress, factoryGetter } from "../chain/evm/abi.ts"
+import { type EvmAddress, IMPLEMENTATION_SLOT, U256_MAX, type VaultPurpose, bytes32, decodeUint, escrowGetter, evmAddress, factoryGetter } from "../chain/evm/abi.ts"
 import { type ChainMonthPledge, OPEN_PLEDGED_GROSS_CALL, decodeMonthPledge, decodeOpenPledgedGross, monthPledgeCall } from "../chain/evm/actions.ts"
 import { vaultKey, vaultsCall } from "../chain/evm/factories.ts"
 import { DECIMALS_CALL, PENDING_MONTHLY_CALL, TOKEN_CALL, TOTALS_CALL, conservedTotals, needsPendingMonthly, readTotals, totalsRefusalMessage } from "../chain/evm/totals.ts"
+import { REVIEWED_PRIZE_FACTORIES, type ReviewedPrizeFactory, maskedCode, prizeFactoryGetter, prizeVaultGetter, prizeVaultsCall } from "../chain/evm/prizeFactory.ts"
 import { parseBaseUnits } from "../kernels/amounts.ts"
 import type { EvmDeployment, UpgradeReview } from "./policy.vibe"
+
+export interface PrizePin {
+  readonly network: string
+  readonly factory: string | null
+  readonly vault: string
+  readonly owner: string
+  readonly asset: string
+  readonly prizeId?: string
+}
+
+export interface PrizeVaultFacts {
+  readonly windowStart: bigint
+  readonly windowEnd: bigint
+  readonly payoutDeadline: bigint
+  readonly rule: "split" | "picks"
+  readonly token: EvmAddress
+  readonly owner: EvmAddress
+  readonly identityAuthority: EvmAddress
+  readonly splitSigner: EvmAddress
+  readonly frozen: boolean
+}
 
 export error DeploymentMismatch { message: string }
 
@@ -38,6 +60,7 @@ const WORD = /^0x[0-9a-fA-F]{64}$/u
 const CODE = /^0x(?:[0-9a-fA-F]{2})+$/u
 const ZERO_WORD = /^0x0{64}$/iu
 const LEGACY_ROTATION_DELAY = 604800n
+const FORBIDDEN_FEE_RECIPIENT = "0x8f77c37d8650776bfe73c9b12b15209ee15d9b86"
 
 function word(address: string): string {
   return `0x${address.slice(2).toLowerCase().padStart(64, "0")}`
@@ -107,7 +130,62 @@ export effect function verifyEvmFactory(deployment: EvmDeployment, block: BlockR
   return reviews
 }
 
-export effect function verifyEvmDeployment(deployment: EvmDeployment, block: BlockRef, eventBlock?: bigint) {
+export effect function verifyPrizeFactory(review: ReviewedPrizeFactory, block: BlockRef) {
+  const factory = review.factory
+  if ((try runtimeSha256(factory, block)) !== review.factoryCodeSha256) throw new DeploymentMismatch({ message: "Prize factory code does not match reviewed deployment" })
+  const deployer = try address(`0x${(try getter(factory, prizeFactoryGetter("deployer"), block)).slice(-40)}`)
+  if ((try runtimeSha256(deployer, block)) !== review.deployerCodeSha256) throw new DeploymentMismatch({ message: "Prize deployer code does not match reviewed deployment" })
+  const keys = [review.registrar, review.identityAuthority, review.splitSigner, review.feeRecipient].map((key) => key.toLowerCase())
+  if (new Set(keys).size !== keys.length || review.feeRecipient.toLowerCase() === FORBIDDEN_FEE_RECIPIENT)
+    throw new DeploymentMismatch({ message: "Prize factory keys must be distinct and the fee recipient must be new" })
+  const registrar = try getter(factory, prizeFactoryGetter("registrar"), block)
+  const feeRecipient = try getter(factory, prizeFactoryGetter("feeRecipient"), block)
+  const liveKeys = [registrar, try getter(factory, prizeFactoryGetter("identityAuthority"), block), try getter(factory, prizeFactoryGetter("splitSigner"), block), feeRecipient]
+  if (new Set(liveKeys).size !== liveKeys.length || feeRecipient === word(FORBIDDEN_FEE_RECIPIENT))
+    throw new DeploymentMismatch({ message: "Prize factory keys must be distinct and the fee recipient must be new" })
+  if (registrar !== word(review.registrar) || feeRecipient !== word(review.feeRecipient))
+    throw new DeploymentMismatch({ message: "Prize factory registrar or fee recipient does not match reviewed deployment" })
+  if (!sameUint(try getter(factory, prizeFactoryGetter("bindingDelay"), block), review.bindingDelaySeconds))
+    throw new DeploymentMismatch({ message: "Prize factory delays do not match reviewed deployment" })
+}
+
+export effect function verifyPrizeDeployment(pin: PrizePin, block: BlockRef, reviews: ReadonlyArray<ReviewedPrizeFactory> = REVIEWED_PRIZE_FACTORIES) {
+  const review = reviews.find((entry) => entry.network === pin.network)
+  if (review === undefined || pin.factory === null || pin.factory.toLowerCase() !== review.factory.toLowerCase())
+    throw new DeploymentMismatch({ message: "Prize factory is not a reviewed deployment" })
+  try verifyPrizeFactory(review, block)
+  const factory = review.factory
+  const vault = try address(pin.vault)
+  const owner = try address(pin.owner)
+  const token = try address(pin.asset)
+  const prizeId = bytes32(pin.prizeId ?? "")
+  if (prizeId === undefined) throw new DeploymentMismatch({ message: "Prize pin has no prize ID" })
+  if ((try getter(factory, prizeVaultsCall(owner, prizeId), block)) !== word(vault)) throw new DeploymentMismatch({ message: "Prize vault was not created by the reviewed factory" })
+  for (const [name, expected] of [["factory", factory], ["token", token], ["owner", owner], ["feeRecipient", review.feeRecipient]] as const) {
+    if ((try getter(vault, prizeVaultGetter(name), block)) !== word(expected)) throw new DeploymentMismatch({ message: "Prize vault does not match reviewed deployment" })
+  }
+  if ((try getter(vault, prizeVaultGetter("prizeId"), block)) !== prizeId.toLowerCase() || !sameUint(try getter(vault, prizeVaultGetter("bindingDelay"), block), review.bindingDelaySeconds))
+    throw new DeploymentMismatch({ message: "Prize vault does not match reviewed deployment" })
+  const code = try (try EvmRpc).code(vault, block)
+  if (!CODE.test(code)) throw new DeploymentMismatch({ message: "Prize vault runtime code unavailable" })
+  const masked = maskedCode(code, review.vaultImmutableRegions)
+  if (masked === undefined || (try sha256Hex(hexBytes(masked))) !== review.vaultCodeSha256) throw new DeploymentMismatch({ message: "Prize vault code does not match reviewed deployment" })
+  const rule = decodeUint(try getter(vault, prizeVaultGetter("rule"), block), 1n)
+  const frozen = decodeUint(try getter(factory, prizeFactoryGetter("frozen"), block), 1n)
+  const windowStart = decodeUint(try getter(vault, prizeVaultGetter("windowStart"), block), U256_MAX)
+  const windowEnd = decodeUint(try getter(vault, prizeVaultGetter("windowEnd"), block), U256_MAX)
+  const payoutDeadline = decodeUint(try getter(vault, prizeVaultGetter("payoutDeadline"), block), U256_MAX)
+  const identityAuthority = try address(`0x${(try getter(vault, prizeVaultGetter("identityAuthority"), block)).slice(-40)}`)
+  const splitSigner = try address(`0x${(try getter(vault, prizeVaultGetter("splitSigner"), block)).slice(-40)}`)
+  if (rule === undefined || frozen === undefined || windowStart === undefined || windowEnd === undefined || payoutDeadline === undefined)
+    throw new DeploymentMismatch({ message: "Malformed prize state" })
+  return { windowStart, windowEnd, payoutDeadline, rule: rule === 0n ? "split" : "picks", token, owner, identityAuthority, splitSigner, frozen: frozen === 1n } satisfies PrizeVaultFacts
+}
+
+export effect function verifyEvmDeployment(deployment: EvmDeployment, block: BlockRef, eventBlock?: bigint, prizeReviews: ReadonlyArray<ReviewedPrizeFactory> = REVIEWED_PRIZE_FACTORIES) {
+  if (deployment.kind === "prize") {
+    return try verifyPrizeDeployment({ network: deployment.network, factory: deployment.factory, vault: deployment.vault, owner: deployment.owner, asset: deployment.asset, prizeId: deployment.prizeId }, block, prizeReviews)
+  }
   const reviews = try verifyEvmFactory(deployment, block, eventBlock)
   const vault = try address(deployment.vault)
   const owner = try address(deployment.owner)
@@ -126,13 +204,15 @@ export effect function verifyEvmDeployment(deployment: EvmDeployment, block: Blo
   }
   if (!sameUint(try getter(vault, escrowGetter("bindingDelay"), block), parseBaseUnits(deployment.bindingDelaySeconds)))
     throw new DeploymentMismatch({ message: "Escrow delays do not match reviewed deployment" })
-  const purpose = deployment.scope === "security-bounty" ? "BountyPurpose" : "OrdinaryPurpose"
-  if (!sameUint(try getter(vault, escrowGetter("purpose"), block), purpose === "BountyPurpose" ? 1n : 0n))
+  const purpose: VaultPurpose = deployment.scope === "security-bounty" ? (deployment.feeMode === "charged-on-top" ? "SponsoredBountyPurpose" : "BountyPurpose") : "OrdinaryPurpose"
+  const expectedPurpose = purpose === "SponsoredBountyPurpose" ? 2n : purpose === "BountyPurpose" ? 1n : 0n
+  if (!sameUint(try getter(vault, escrowGetter("purpose"), block), expectedPurpose))
     throw new DeploymentMismatch({ message: "Escrow purpose does not match the payout policy" })
   const projectId = bytes32(try getter(vault, escrowGetter("projectId"), block))
   if (projectId === undefined) throw new DeploymentMismatch({ message: "Malformed escrow state" })
   const mapped = try getter(try address(deployment.factory), vaultsCall(vaultKey({ owner, projectId, asset, purpose })), block)
   if (mapped !== word(deployment.vault)) throw new DeploymentMismatch({ message: "Escrow vault was not created by the reviewed factory" })
+  return undefined
 }
 
 export effect function readEvmTotals(deployment: EvmDeployment) {

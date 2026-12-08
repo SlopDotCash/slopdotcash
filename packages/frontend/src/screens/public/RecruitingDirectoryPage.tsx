@@ -1,12 +1,12 @@
-// spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
+// spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/backend/recruitingOptIn.md, "Story: Request an employer introduction strictly via Slop Inbox"
 import { Alert, Button, Label, PageHeader, Select, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
 import { Users } from "lucide-react";
-import { useState } from "react";
 import { retryOnce, useOnce } from "../../app/hooks.ts";
 import { PageShell } from "../../app/PageShell.tsx";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import { loadRecruitingDirectory, type RecruitingMember } from "../../reads/recruiting.vibe";
 import { Chip } from "../admin/parts.tsx";
+import { useQuery, writeQuery } from "../points/query.ts";
 import { formatDate } from "../projects/summary.ts";
 
 const link = "text-primary underline underline-offset-4";
@@ -18,11 +18,17 @@ function matchesFilter(member: RecruitingMember, language: string, project: stri
 }
 
 export function RecruitingDirectoryPage({ runtime }: { runtime: PageRuntime }) {
-  const state = useOnce(runtime, "recruiting-directory", () => loadRecruitingDirectory());
-  const [language, setLanguage] = useState("");
-  const [project, setProject] = useState("");
+  const { params } = useQuery();
+  const language = params.get("language")?.trim() ?? "";
+  const project = params.get("project")?.trim() ?? "";
+  const hasFilter = language !== "" || project !== "";
+  const cacheKey = hasFilter ? `recruiting-directory:${language.toLowerCase()}:${project.toLowerCase()}` : "recruiting-directory";
+  const state = useOnce(runtime, cacheKey, () => loadRecruitingDirectory(hasFilter ? { language, project } : undefined));
 
   const filtered = state.status === "done" ? state.value.members.filter((member) => matchesFilter(member, language, project)) : [];
+  const selectedLanguage = state.status === "done" ? (state.value.languages.find((entry) => entry.toLowerCase() === language.toLowerCase()) ?? language) : language;
+  const selectedProject = state.status === "done" ? (state.value.projects.find((entry) => entry.toLowerCase() === project.toLowerCase()) ?? project) : project;
+  const hasAnyOptedIn = state.status === "done" && (hasFilter || state.value.members.length > 0 || state.value.languages.length > 0 || state.value.projects.length > 0);
 
   return (
     <PageShell width="lg" gap="6">
@@ -30,13 +36,13 @@ export function RecruitingDirectoryPage({ runtime }: { runtime: PageRuntime }) {
       {state.status === "running" ? (
         <Skeleton shape="table" label="Loading recruiting directory" />
       ) : state.status === "failed" ? (
-        <Alert variant="destructive" action={<Button variant="outline" size="sm" onClick={() => retryOnce(runtime, "recruiting-directory")}>Try again</Button>}>
+        <Alert variant="destructive" action={<Button variant="outline" size="sm" onClick={() => retryOnce(runtime, cacheKey)}>Try again</Button>}>
           The recruiting directory could not be loaded. Please try again shortly.
         </Alert>
-      ) : state.value.members.length === 0 ? (
+      ) : !hasAnyOptedIn ? (
         <section aria-label="No opted-in contributors" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6">
           <p className="text-sm leading-prose text-muted-foreground">
-            No contributors have opted in to employer introductions yet. Opt-in is off by default in <a href="/account" className={link}>Account settings</a>, and employer introduction requests route exclusively through Slop Inbox without exposing any email address.
+            No contributors have opted in to employer introductions yet. Opt-in is off by default in <a href="/account#recruiting" className={link}>Account settings</a>, and employer introduction requests route exclusively through Slop Inbox without exposing any email address.
           </p>
         </section>
       ) : (
@@ -44,8 +50,11 @@ export function RecruitingDirectoryPage({ runtime }: { runtime: PageRuntime }) {
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="recruiting-filter-language" className="text-xs font-bold">Language</Label>
-              <Select id="recruiting-filter-language" value={language} onChange={(event) => setLanguage(event.target.value)}>
+              <Select id="recruiting-filter-language" value={selectedLanguage} onChange={(event) => writeQuery({ language: event.target.value })}>
                 <option value="">All languages</option>
+                {selectedLanguage !== "" && !state.value.languages.includes(selectedLanguage) ? (
+                  <option value={selectedLanguage}>{selectedLanguage}</option>
+                ) : null}
                 {state.value.languages.map((entry) => (
                   <option key={entry} value={entry}>{entry}</option>
                 ))}
@@ -53,8 +62,11 @@ export function RecruitingDirectoryPage({ runtime }: { runtime: PageRuntime }) {
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="recruiting-filter-project" className="text-xs font-bold">Project</Label>
-              <Select id="recruiting-filter-project" value={project} onChange={(event) => setProject(event.target.value)}>
+              <Select id="recruiting-filter-project" value={selectedProject} onChange={(event) => writeQuery({ project: event.target.value })}>
                 <option value="">All projects</option>
+                {selectedProject !== "" && !state.value.projects.includes(selectedProject) ? (
+                  <option value={selectedProject}>{selectedProject}</option>
+                ) : null}
                 {state.value.projects.map((entry) => (
                   <option key={entry} value={entry}>{entry}</option>
                 ))}

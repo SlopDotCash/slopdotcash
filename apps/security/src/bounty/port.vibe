@@ -31,7 +31,6 @@ export effect function approvedAward(caseId: string) {
   const asset = frozenAsset(terms)
   if (asset === undefined) return undefined
   const split = splitKindOf(typeof terms === "object" && terms !== null ? Object.getOwnPropertyDescriptor(terms, "split")?.value : undefined)
-  if (split === "FeeOnTop") throw new RowMismatch({ text: "approved case terms", issue: "a fee-on-top award has no settlement rail" })
   return {
     caseId: found.id,
     projectId: found.project_id,

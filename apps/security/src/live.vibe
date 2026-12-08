@@ -21,6 +21,7 @@ import { enforcementRoutes } from "./enforcement/routes.vibe"
 import { VettingBansLive } from "./enforcement/vettingBans.vibe"
 import { evidenceBucket } from "./evidence/objects.vibe"
 import { evidenceRoutes } from "./evidence/routes.vibe"
+import { fixPoolRoutes } from "./fixPools/routes.vibe"
 import { intakeApp, intakeAppConfigured } from "./forwarding/grant.vibe"
 import { forwardingRoutes } from "./forwarding/routes.vibe"
 import { intakeSettings } from "./intake/availability.vibe"
@@ -95,7 +96,7 @@ const behindSecurityRequests = HttpRouter.use((router) => router.addGlobalMiddle
 export const security = area({
   name: "security",
   api: [...api, readRoutine, runRoutine],
-  routes: Layer.mergeAll(evidenceRoutes, intakeRoutes, submissionReadRoutes, admissionRoutes, enforcementRoutes, caseRoutes, forwardingRoutes, screeningRoutes, routineRoutes, readKeyRoutes, operatorQueueRoutes, behindSecurityRequests),
+  routes: Layer.mergeAll(evidenceRoutes, fixPoolRoutes, intakeRoutes, submissionReadRoutes, admissionRoutes, enforcementRoutes, caseRoutes, forwardingRoutes, screeningRoutes, routineRoutes, readKeyRoutes, operatorQueueRoutes, behindSecurityRequests),
   provides: Layer.provideMerge(
     Layer.mergeAll(AuditLive, VettingBansLive, Layer.provideMerge(ScanRequestsLive, ProjectEventsLive), approvedAwardsLive, awardClearancesLive, caseActionHandlersLive, SecurityNoticeAccessLive, SecurityProgramPublicationLive, ReportDepositsLive),
     reportingProgramsLive,

@@ -686,7 +686,7 @@ function buildQaWorkerConfig(params: {
           },
         },
         services: {
-          SLOP_NOTIFY: { worker: "notify", entrypoint: "default" },
+          SLOP_NOTIFY: { worker: "notify" },
           VALUE_MERGE_VERIFIER: mergeVerifier.serviceBinding,
         },
         vars: {
@@ -718,7 +718,7 @@ function buildQaWorkerConfig(params: {
         },
         services: {
           REPORTING_READINESS: { worker: "slopbot", entrypoint: "ReportingReadinessRefresher" },
-          SLOP_NOTIFY: { worker: "notify", entrypoint: "default" },
+          SLOP_NOTIFY: { worker: "notify" },
         },
         vars: {
           SLOP_ENVIRONMENT: "production",
