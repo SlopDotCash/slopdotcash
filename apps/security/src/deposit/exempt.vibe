@@ -20,7 +20,8 @@ export effect function depositExempt(read: ExemptionRead) {
   if ((try roles.has(reporterGithubId, "moderator")) || (try roles.has(reporterGithubId, "administrator"))) return true
   if (project.stewardAccount === "UserSteward" && project.stewardGithubId === reporterGithubId) return true
   if (namedApprover(program, reporterGithubId)) return true
-  if (try (try ProjectParticipation).participated(project.projectId, reporterGithubId)) return true
+  const participated = (try ProjectParticipation).participated(project.projectId, reporterGithubId) catch () => false
+  if (participated) return true
   const repository = project.repositories[0]
   if (repository === undefined) return false
   const access = try (try Authority).repository({ actorGithubId: reporterGithubId, repositoryId: repository.id })
