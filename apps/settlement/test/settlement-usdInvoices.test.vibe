@@ -469,10 +469,18 @@ layer(Started)("settlement USD invoice ledger and funded-by attribution", (it) =
     try world.setTime("2026-12-06T01:05:00.000Z")
     const opHeaders = { "x-test-github-id": OPERATOR_ID, origin: "https://slop.test" }
 
+    const seedIssue = try world.call(
+      "POST",
+      "/api/v1/operator/usd-invoices",
+      { id: 15, invoiceNumber: "INV-15", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "Seed Funder", amountCents: 1000, gapLimitSeconds: 3600 },
+      opHeaders,
+    )
+    try same(seedIssue.status, 201)
+
     const dupNumber = try world.call(
       "POST",
       "/api/v1/operator/usd-invoices",
-      { id: 11, invoiceNumber: "INV-10", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "Duplicate Number", amountCents: 1000, gapLimitSeconds: 3600 },
+      { id: 11, invoiceNumber: "INV-15", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "Duplicate Number", amountCents: 1000, gapLimitSeconds: 3600 },
       opHeaders,
     )
     try same(dupNumber.status, 409)
@@ -505,8 +513,12 @@ layer(Started)("settlement USD invoice ledger and funded-by attribution", (it) =
       const detail12 = try operatorInvoiceDetail(12, "2026-12-06T01:05:00.000Z")
       try same(detail12?.events.map((ev) => ev.eventType), ["issued"])
 
-      try (try D1).run(sql`INSERT INTO vault_deposits (project_id, network, chain, vault, transaction_id, event_index, depositor, amount, block_number, block_time, recorded_at)
-        VALUES ('eliza', 'base-mainnet', 'base', ${VAULT}, ${TX_2}, 0, ${VAULT}, '5000000000', '102', '2026-12-06T01:01:00.000Z', '2026-12-06T01:01:10.000Z')`)
+      try (try D1).batch([
+        sql`INSERT OR IGNORE INTO vault_snapshots (project_id, network, chain, vault, asset_address, asset_decimals, total_deposited, total_paid, total_payout_fees, total_gross_withdrawn, total_withdrawal_fees, total_service_fees, block_number, block_time, observed_at)
+          VALUES ('eliza', 'base-mainnet', 'base', ${VAULT}, ${BASE_USDC}, 6, '5001000000', '0', '0', '0', '0', '0', '100', '2026-12-06T00:05:00.000Z', '2026-12-06T00:05:10.000Z')`,
+        sql`INSERT INTO vault_deposits (project_id, network, chain, vault, transaction_id, event_index, depositor, amount, block_number, block_time, recorded_at)
+          VALUES ('eliza', 'base-mainnet', 'base', ${VAULT}, ${TX_2}, 0, ${VAULT}, '5000000000', '102', '2026-12-06T01:01:00.000Z', '2026-12-06T01:01:10.000Z')`,
+      ])
     }
 
     const issue13 = try world.call(
