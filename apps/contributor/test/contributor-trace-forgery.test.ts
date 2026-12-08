@@ -105,6 +105,33 @@ describe("trace-doubling eligibility at the SQL layer (H-1 regression)", () => {
     return found;
   };
 
+  const insertOutcome = async (runId: string, outcome: "merged" | "closed" | "reopened", minute: number, delivery: string) => {
+    await db.prepare(
+      "INSERT INTO trace_pull_request_outcomes (run_id, github_user_id, pull_request_node_id, outcome, occurred_at, merge_commit_sha, delivery_id, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    ).bind(runId, member.githubId, `PR_forged_${runId}`, outcome, at(minute), outcome === "merged" ? "d".repeat(40) : null, delivery, at(minute)).run();
+  };
+
+  it("a closed pull request leaves its trace outside the qualifying total, while a merged or reopened one stays eligible", async () => {
+    const closedDigest = digestOf(sessionBytes([header({ endCommit: "a".repeat(40) }), { kind: "assistant" }, { kind: "tool_call" }]));
+    const mergedDigest = digestOf(sessionBytes([header({ endCommit: "b".repeat(40) }), { kind: "assistant" }, { kind: "tool_call" }]));
+    const reopenedDigest = digestOf(sessionBytes([header({ endCommit: "c".repeat(40) }), { kind: "assistant" }, { kind: "tool_call" }]));
+    const stuckDigest = digestOf(sessionBytes([header({ endCommit: "d".repeat(40) }), { kind: "assistant" }, { kind: "tool_call" }]));
+    await insertRun("forged-closed", closedDigest, 10, true);
+    await insertRun("forged-merged", mergedDigest, 20, true);
+    await insertRun("forged-reopened", reopenedDigest, 30, true);
+    await insertRun("forged-closed-after-merge", stuckDigest, 40, true);
+    await insertOutcome("forged-closed", "closed", 50, "delivery-closed");
+    await insertOutcome("forged-merged", "merged", 50, "delivery-merged");
+    await insertOutcome("forged-reopened", "closed", 50, "delivery-reopened-closed");
+    await insertOutcome("forged-reopened", "reopened", 51, "delivery-reopened");
+    await insertOutcome("forged-closed-after-merge", "merged", 50, "delivery-stuck-merged");
+    await insertOutcome("forged-closed-after-merge", "closed", 51, "delivery-stuck-closed");
+    expect(await doublingOf("forged-closed")).toBe("pull_request_closed");
+    expect(await doublingOf("forged-merged")).toBe("eligible");
+    expect(await doublingOf("forged-reopened")).toBe("eligible");
+    expect(await doublingOf("forged-closed-after-merge")).toBe("eligible");
+  });
+
   it("the qualification row carries the binding fields the feed publishes; a legacy row carries none", async () => {
     const mutated = sessionBytes([header(), { kind: "assistant", text: "invented work!" }, { kind: "tool_call", tool: "Bash", args: { command: "echo never ran" } }]);
     const firstDigest = digestOf(fabricated);

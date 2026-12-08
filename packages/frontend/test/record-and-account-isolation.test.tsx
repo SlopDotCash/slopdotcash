@@ -323,6 +323,59 @@ describe("TraceCollection v4 and account-switch cache eviction", () => {
     expect(fetchesForSeven).toBeGreaterThanOrEqual(3);
   });
 
+  it("shows a closed pull request trace as not eligible and outside the qualifying count (spec/contributor/traceServer.md, \"A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check\"; spec/contributor/traceServer.md, \"A pull request's merge or close reaches the runs that opened it from GitHub, never from the agent\")", async () => {
+    const fetcher: typeof globalThis.fetch = (input, init) => {
+      const request = new Request(input, init);
+      const url = new URL(request.url, "https://slop.cash");
+      if (url.pathname === "/api/v1/project-session") {
+        return Promise.resolve(jsonResponse(200, { session: { githubId: "7", githubLogin: "octo", admin: false } }));
+      }
+      if (url.pathname === "/api/v1/traces/me") {
+        const row = (runId: string, doubling: string, pullRequest: unknown) => ({
+          runId,
+          finalizedAt: "2026-12-02T10:00:00.000Z",
+          projectId: "charter",
+          repository: "slopdotcash/charter",
+          provider: "anthropic",
+          model: "claude-opus-4",
+          client: "claude-code",
+          termsVersion: "private-trace-v4",
+          doubling,
+          pullRequestUrl: "https://github.com/slopdotcash/charter/pull/10",
+          pullRequest,
+        });
+        return Promise.resolve(
+          jsonResponse(200, {
+            totals: { traces: 3, eligible: 2 },
+            traces: [
+              row("run-closed", "pull_request_closed", { outcome: "closed", at: "2026-12-03T10:00:00.000Z", mergeCommitSha: null }),
+              row("run-merged", "eligible", { outcome: "merged", at: "2026-12-03T10:00:00.000Z", mergeCommitSha: "a".repeat(40) }),
+              row("run-open", "eligible", null),
+            ],
+            nextCursor: null,
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse(404, { error: "not_found" }));
+    };
+
+    const runtime = makeRuntime(accountRoute, fetcher);
+    await runtime.runPromise(Effect.flatMap(BrowserSession, (session) => session.observe("load")));
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    opened.push({ root, runtime });
+
+    await act(() => Promise.resolve(root.render(<TraceCollection key="7" runtime={runtime} githubId="7" />)));
+    await flush();
+    expect(host.textContent).toContain("Your traces (3) · qualifying 2");
+    expect(host.textContent).toContain("Closed");
+    expect(host.textContent).toContain("Not eligible: pull request closed");
+    expect(host.textContent).not.toContain("qualifying 3");
+    expect(host.textContent).toContain("Merged");
+    expect(host.textContent).toContain("Qualifies (checked at merge)");
+    expect(host.textContent).toContain("Not recorded");
+  });
+
   it("evicts private data immediately for a still-mounted component sharing the same key on sign-out", async () => {
     let activeSession: { readonly githubId: string; readonly githubLogin: string; readonly admin: boolean } | null = {
       githubId: "7",

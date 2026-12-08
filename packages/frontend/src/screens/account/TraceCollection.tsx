@@ -23,6 +23,7 @@ const doublingLabels: Readonly<Record<TraceDoubling, string>> = {
   no_pull_request: "Not eligible: no pull request recorded",
   several_pull_requests: "Not eligible: more than one pull request",
   duplicate_trace: "Not eligible: same file as an earlier trace",
+  pull_request_closed: "Not eligible: pull request closed",
   not_session_export: "Not eligible: not a session record",
   unknown_cleaner: "Not eligible: unknown session cleaner",
   identity_mismatch: "Not eligible: model or client differs from the run",

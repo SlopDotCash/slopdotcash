@@ -412,7 +412,14 @@ runs of open, unbanned accounts, with run, author, project, repository, pull
 request node, digest, finalization time, terms version, doubling status, the
 session's end commit and start and end times and the run's creation time,
 in the order the checks were
-recorded, so a reader that keeps its cursor misses no later check.
+recorded, so a reader that keeps its cursor misses no later check. A trace
+whose single opened pull request currently shows closed is not a qualifying
+run: the contributor's own listing (`GET /api/v1/traces/me`) and the public
+feed show its doubling status as `pull_request_closed` and count it outside
+the qualifying total, until the pull request is reopened; a merged, reopened
+or not-yet-recorded outcome leaves the structural result, and a merge keeps
+it qualifying. The outcome record itself still changes neither the run nor
+its stored qualification.
 
 ```quint
 pure def openedNodes(s: TraceServer): Set[str] =

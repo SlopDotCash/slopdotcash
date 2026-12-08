@@ -7,7 +7,7 @@ export schema TraceContentType = "text/plain" | "application/x-ndjson"
 
 export schema TraceTermsVersion = "private-trace-v1" | "private-trace-v2" | "private-trace-v3" | "private-trace-v4"
 
-export schema TraceDoubling = "eligible" | "older_terms" | "not_checked" | "no_pull_request" | "several_pull_requests" | "duplicate_trace" | "not_session_export" | "unknown_cleaner" | "identity_mismatch" | "repository_mismatch" | "invalid_window" | "missing_commit" | "too_few_events"
+export schema TraceDoubling = "eligible" | "older_terms" | "not_checked" | "no_pull_request" | "several_pull_requests" | "duplicate_trace" | "pull_request_closed" | "not_session_export" | "unknown_cleaner" | "identity_mismatch" | "repository_mismatch" | "invalid_window" | "missing_commit" | "too_few_events"
 
 export schema StoredRunState = "awaiting_trace" | "trace_uploaded" | "finalized"
 

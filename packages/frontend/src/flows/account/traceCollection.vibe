@@ -13,6 +13,7 @@ export const TraceDoublingSchema = Schema.Literals([
   "no_pull_request",
   "several_pull_requests",
   "duplicate_trace",
+  "pull_request_closed",
   "not_session_export",
   "unknown_cleaner",
   "identity_mismatch",
