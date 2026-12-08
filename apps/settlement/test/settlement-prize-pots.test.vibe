@@ -40,7 +40,7 @@ const reviewed: ReviewedPrizeFactory = {
 service World {
   readonly factories: { list: ReadonlyArray<ReviewedPrizeFactory> }
   readonly chain: Map<string, PrizeChainView | "fail">
-  readonly reads: { count: number }
+  readonly reads: { count: number; fresh: Array<boolean> }
   readonly clock: ReturnType<typeof settableClock>
   readonly layer: Layer.Layer<D1 | Experimental.Crypto.Crypto | GitHub | PrizeFactories | PrizeChain>
 }
@@ -98,6 +98,11 @@ function view(totalDeposited: string): PrizeChainView {
   return { readAt: now, freeBalance: totalDeposited, totalDeposited, funded: Number(totalDeposited) >= 500000000, frozen: false }
 }
 
+effect function readCode(id: string, viewer: string | undefined) {
+  const answer = prizePotRead(id, viewer) catch (error) => error instanceof Refused ? `${error.status} ${error.code}` : String(error)
+  return typeof answer === "string" ? answer : answer.status
+}
+
 effect function refusalOf(actor: { githubId: string; login: string }, body: PrizeDraftBody) {
   const answer = createPrizePotFor(actor, body) catch (error) => error instanceof Refused ? `${error.status} ${error.code} ${error.message}` : String(error)
   return typeof answer === "string" ? answer : "answered"
@@ -115,7 +120,7 @@ const Started = Layer.effect(World, effect {
   const db = try promise(() => database(mf, "SLOP_DB"))
   const factories = { list: [reviewed] as ReadonlyArray<ReviewedPrizeFactory> }
   const chain = new Map<string, PrizeChainView | "fail">()
-  const reads = { count: 0 }
+  const reads = { count: 0, fresh: [] as Array<boolean> }
   const github = Layer.succeed(GitHub, {
     json: (path) => effect {
       const login = path.replace("/users/", "").toLowerCase()
@@ -133,8 +138,9 @@ const Started = Layer.effect(World, effect {
     github,
     Layer.succeed(PrizeFactories, { get factories() { return factories.list } }),
     Layer.succeed(PrizeChain, {
-      read: (target) => effect {
+      read: (target, options) => effect {
         reads.count += 1
+        reads.fresh.push(options?.fresh === true)
         const found = chain.get(target.vault)
         if (found === undefined || found === "fail") throw new PrizeChainUnavailable({ vault: target.vault })
         return found
@@ -156,7 +162,7 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
         created: true,
         id: true,
         status: "draft",
-        sponsor: { login: "sponsor" },
+        sponsor: { login: "sponsor", githubId: "501" },
         repositories: [{ projectId: "acme", fullName: "acme/widget", projectStatus: "active" }, { projectId: "acme", fullName: "acme/gadget", projectStatus: "active" }],
         token: USDC,
         rule: "split",
@@ -228,7 +234,7 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       try seedProject("later", "active", ["later/thing"])
       const made = try createPrizePotFor(SPONSOR, draft({ requestKey: "request-key-0400", repositories: ["later/thing"] }))
       try pause("later")
-      const read = try prizePotRead(made.pot.id, undefined)
+      const read = try prizePotRead(made.pot.id, SPONSOR.githubId)
       try same(read.repositories, [{ projectId: "later", fullName: "later/thing", projectStatus: "paused" }])
     }
   })
@@ -295,23 +301,53 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       const read = try prizePotRead(pot.id, undefined)
       try same({ status: read.status, vault: read.vault, chain: read.chain }, { status: "registered", vault: "0x00000000000000000000000000000000000000c1", chain: undefined })
       world.chain.set("0x00000000000000000000000000000000000000c1", view("700000000"))
+      world.reads.fresh.length = 0
       try same((try prizePotRead(pot.id, undefined)).chain?.funded, true)
+      try same((try prizePotRead(pot.id, SPONSOR.githubId)).chain?.funded, true)
+      try same((try prizePotRead(pot.id, STRANGER.githubId)).chain?.funded, true)
+      try same(world.reads.fresh, [false, true, false])
     }
   })
 
-  it.effect('createCall is shown only to the sponsor (spec/settlement/prizePots.md, "Story: Create a prize pot")', () => effect {
+  it.effect('a draft and its createCall are shown only to the sponsor (spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "A record moves from draft to sent to registered, and only while prizes are open")', () => effect {
     const world = try World
     provide world.clock.layer, world.layer {
       const pot = (try createPrizePotFor(SPONSOR, draft({ requestKey: "request-key-0700" }))).pot
       const sponsor = try prizePotRead(pot.id, SPONSOR.githubId)
-      const stranger = try prizePotRead(pot.id, STRANGER.githubId)
-      const anonymous = try prizePotRead(pot.id, undefined)
+      const stranger = try readCode(pot.id, STRANGER.githubId)
+      const anonymous = try readCode(pot.id, undefined)
+      try (try D1).run(sql`UPDATE prize_pots SET status = 'sent', creation_tx = ${`0x${"e".repeat(64)}`} WHERE id = ${pot.id}`)
+      const sentStranger = try readCode(pot.id, STRANGER.githubId)
+      const sentSponsor = (try prizePotRead(pot.id, SPONSOR.githubId)).status
+      try (try D1).run(sql`UPDATE prize_pots SET status = 'draft', creation_tx = NULL WHERE id = ${pot.id}`)
       world.factories.list = []
       const closed = try prizePotRead(pot.id, SPONSOR.githubId)
       world.factories.list = [reviewed]
+      world.clock.set((pot.windowEnd + 1) * 1000)
+      const ended = try prizePotRead(pot.id, SPONSOR.githubId)
+      world.clock.set(now * 1000)
       const missing = prizePotRead("p_missing", undefined) catch (error) => error instanceof Refused ? error.code : String(error)
-      try same({ sponsor: sponsor.createCall?.to, stranger: stranger.createCall, anonymous: anonymous.createCall, closed: closed.createCall, missing }, {
-        sponsor: FACTORY, stranger: undefined, anonymous: undefined, closed: undefined, missing: "not_found",
+      try same({ sponsor: sponsor.createCall?.to, sponsorId: sponsor.sponsor.githubId, stranger, anonymous, sentStranger, sentSponsor, closed: closed.createCall, ended: ended.createCall, missing }, {
+        sponsor: FACTORY, sponsorId: SPONSOR.githubId, stranger: "404 not_found", anonymous: "404 not_found", sentStranger: "404 not_found", sentSponsor: "sent", closed: undefined, ended: undefined, missing: "not_found",
+      })
+    }
+  })
+
+  it.effect('the list shows open funded pots, newest registration first, and reads the chain for one page alone (spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"; spec/settlement/prizePots.md, "Story: List funded prize pots")', () => effect {
+    const world = try World
+    provide world.clock.layer, world.layer {
+      const db = try D1
+      const insert = (id: string, vault: string, windowEnd: number, registeredAt: string) => db.run(sql`INSERT INTO prize_pots (id, request_key, sponsor_github_id, sponsor_login, title, description, repositories, network, token, rule, stated_amount, window_start, window_end, payout_deadline, prize_id, vault, owner, deployment, status, created_at, registered_at)
+        VALUES (${id}, ${`page-${id}`}, 501, 'sponsor', 'Page cup', 'A prize for contributors in the window.', '[]', 'base-mainnet', ${USDC}, 'split', '500000000', ${now - DAY}, ${windowEnd}, ${windowEnd + 14 * DAY}, ${prizeIdOf(id)}, ${vault}, ${"0x00000000000000000000000000000000000000aa"}, ${JSON.stringify({ network: "base-mainnet", vault, kind: "prize" })}, 'registered', '2027-01-01T00:00:00.000Z', ${registeredAt})`)
+      for (let index = 0; index < 101; index++) try insert(`p_page_${String(index).padStart(3, "0")}`, `0x${(0xe000 + index).toString(16).padStart(40, "0")}`, now + 5 * DAY, `2027-01-01T00:${String(index % 60).padStart(2, "0")}:${String(Math.floor(index / 60)).padStart(2, "0")}.000Z`)
+      try insert("p_page_newest", "0x00000000000000000000000000000000000000f1", now + 5 * DAY, "2027-02-01T00:00:00.000Z")
+      try insert("p_page_newer", "0x00000000000000000000000000000000000000f2", now + 6 * DAY, "2027-01-31T00:00:00.000Z")
+      try insert("p_page_ended", "0x00000000000000000000000000000000000000f3", now - 1, "2027-02-02T00:00:00.000Z")
+      for (const vault of ["0x00000000000000000000000000000000000000f1", "0x00000000000000000000000000000000000000f2", "0x00000000000000000000000000000000000000f3"]) world.chain.set(vault, view("500000000"))
+      const before = world.reads.count
+      const listed = try prizePotList(false)
+      try same({ first: listed.pots.slice(0, 2).map((pot) => pot.id), ended: listed.pots.some((pot) => pot.id === "p_page_ended"), reads: world.reads.count - before }, {
+        first: ["p_page_newest", "p_page_newer"], ended: false, reads: 100,
       })
     }
   })

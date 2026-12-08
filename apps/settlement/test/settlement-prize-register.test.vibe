@@ -180,6 +180,32 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     }
   })
 
+  it.effect('a hash the network never learns returns the record to draft after ten minutes, and the sponsor enters the real hash (spec/settlement/prizePots.md, "Registration reads the creation at a finalized block and clears a mismatch back to draft")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      const pot = try draftPot("register-0005")
+      const lost = `0x${"d".repeat(64)}`
+      const first = try registration(SPONSOR, pot.id, lost)
+      bench.clock.advance(9 * 60 * 1000)
+      const early = try registration(SPONSOR, pot.id, undefined)
+      bench.clock.advance(2 * 60 * 1000)
+      const late = try registration(SPONSOR, pot.id, undefined)
+      const afterLate = try stored(pot.id)
+      const terms = try termsOf(pot)
+      const sent = try promise(() => bench.prizes.sendCreatePrize(bench.prizes.roles.owner, terms))
+      try finalize()
+      const entered = try registration(SPONSOR, pot.id, sent.transactionHash)
+      bench.clock.set(bench.start * 1000)
+      try same({ first, early, late, afterLate, entered }, {
+        first: "202 sent",
+        early: "202 sent",
+        late: "422 transaction_unknown",
+        afterLate: [{ status: "draft", hashed: 0, vaulted: 0 }],
+        entered: "200 registered",
+      })
+    }
+  })
+
   it.effect('a creation hash replaced during registration answers the record as it now stands (spec/settlement/prizePots.md, "Registration reads the creation at a finalized block and clears a mismatch back to draft")', () => effect {
     const bench = try Bench
     provide bench.clock.layer, bench.layer {

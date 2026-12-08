@@ -44,6 +44,7 @@ export schema PrizeDraftBody {
 
 export schema PrizeSponsor {
   readonly login: string
+  readonly githubId: string
 }
 
 export schema PrizeRepository {
@@ -73,6 +74,7 @@ export schema PrizeChainView {
   readonly totalDeposited: string
   readonly funded: boolean
   readonly frozen: boolean
+  readonly objectionUsed?: boolean
   readonly picksBatches?: number
   readonly split?: PrizeSplitView
 }
@@ -178,6 +180,21 @@ export schema PrizePicksAnswer {
   readonly status: "ready" | "signed" | "refused"
 }
 
+export schema PrizeListedPick {
+  readonly login: string
+  readonly actorId: string
+  readonly amount: string
+  readonly reason: string
+}
+
+export schema PrizePicksList {
+  readonly listId: string
+  readonly batch: number
+  readonly status: "ready" | "signed" | "refused"
+  readonly refusal?: string
+  readonly picks: ReadonlyArray<PrizeListedPick>
+}
+
 export const submitPrizePicks = route({
   method: "POST",
   path: "/api/v1/prizes/:id/picks",
@@ -191,4 +208,15 @@ export const submitPrizePicks = route({
   invalid: { status: 422, code: "invalid_picks", message: "These picks are not valid." },
 })
 
-export const prizeApi = [prizeAttestation, createPrizePot, prizePots, prizePot, registerPrizeVault, submitPrizePicks]
+export const prizePicksList = route({
+  method: "GET",
+  path: "/api/v1/prizes/:id/picks/:batch",
+  access: "session",
+  limitKib: 1,
+  request: undefined,
+  answer: PrizePicksList,
+  rejected: "not_found",
+  cache: "private",
+})
+
+export const prizeApi = [prizeAttestation, createPrizePot, prizePots, prizePot, registerPrizeVault, submitPrizePicks, prizePicksList]
