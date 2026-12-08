@@ -7,7 +7,7 @@ import type { Fetcher } from "@repo/platform/bindings";
 import { outboundVia } from "@repo/platform/http";
 import { Effect, ManagedRuntime } from "effect";
 import type { Driver, Options } from "../../gen/operations__recordPublication.conformance.ts";
-import type { Event, RecordPhase, RecordRun, WrittenFile } from "../../gen/operations__recordPublication.ts";
+import type { Event, ReceiptAmounts, RecordPhase, RecordRun, WrittenFile } from "../../gen/operations__recordPublication.ts";
 import { type StoredRecord, keepPublished, previousRecords, recordFile, runRecordBuild } from "../../src/release/record/build.vibe";
 import type { ReceiptItem } from "../../src/release/record/receipts.ts";
 
@@ -73,6 +73,7 @@ interface RunWorld {
   file: WrittenFile;
   fileReceipts: number;
   releaseFailed: boolean;
+  receiptAmounts: ReceiptAmounts;
   dir: string;
 }
 
@@ -89,6 +90,7 @@ function worldOf(key: string): RunWorld {
     file: "FileAbsent",
     fileReceipts: 0,
     releaseFailed: false,
+    receiptAmounts: { totalCents: 14302, rows: [11871, 934, 821, 338, 338] },
     dir: mkdtempSync(join(tmpdir(), "slop-record-driver-")),
   };
   worlds.set(key, created);
@@ -116,6 +118,7 @@ export const driver: Driver & AsyncDisposable = {
         world.file = "FileAbsent";
         world.fileReceipts = 0;
         world.releaseFailed = false;
+        world.receiptAmounts = { totalCents: 0, rows: [] };
         return "accepted";
       }
       case "skip": {
@@ -139,6 +142,7 @@ export const driver: Driver & AsyncDisposable = {
         world.phase = "PhaseBuilt";
         world.file = "FileNew";
         world.fileReceipts = merged.length;
+        world.receiptAmounts = event.receiptAmounts;
         return "accepted";
       }
       case "failBuild": {
@@ -177,6 +181,7 @@ export const driver: Driver & AsyncDisposable = {
       file: world.file,
       fileReceipts: world.fileReceipts,
       releaseFailed: world.releaseFailed,
+      receiptAmounts: world.receiptAmounts,
     };
   },
   [Symbol.asyncDispose]: async () => {

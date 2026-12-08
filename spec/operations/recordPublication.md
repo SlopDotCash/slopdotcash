@@ -29,19 +29,20 @@ always exits cleanly so it never fails a release.
 ```quint
 type RecordPhase = PhaseUnconfigured | PhaseStart | PhaseSkipped | PhaseBuilt | PhasePrevious | PhaseNone
 type WrittenFile = FileAbsent | FileNew | FilePrevious
-type RecordRun = { phase: RecordPhase, switched: bool, hasPrev: bool, prevReceipts: int, file: WrittenFile, fileReceipts: int, releaseFailed: bool }
-pure val initial: RecordRun = { phase: PhaseUnconfigured, switched: false, hasPrev: false, prevReceipts: 0, file: FileAbsent, fileReceipts: 0, releaseFailed: false }
+type ReceiptAmounts = { totalCents: int, rows: List[int] }
+type RecordRun = { phase: RecordPhase, switched: bool, hasPrev: bool, prevReceipts: int, file: WrittenFile, fileReceipts: int, releaseFailed: bool, receiptAmounts: ReceiptAmounts }
+pure val initial: RecordRun = { phase: PhaseUnconfigured, switched: false, hasPrev: false, prevReceipts: 0, file: FileAbsent, fileReceipts: 0, releaseFailed: false, receiptAmounts: { totalCents: 14302, rows: List(11871, 934, 821, 338, 338) } }
 pure def canConfigure(r: RecordRun, switched: bool, hasPrev: bool, prevReceipts: int): bool =
   r.phase == PhaseUnconfigured and prevReceipts >= 0
 pure def configure(r: RecordRun, switched: bool, hasPrev: bool, prevReceipts: int): RecordRun =
   { phase: PhaseStart, switched: switched, hasPrev: hasPrev, prevReceipts: if (hasPrev) prevReceipts else 0,
-    file: FileAbsent, fileReceipts: 0, releaseFailed: false }
+    file: FileAbsent, fileReceipts: 0, releaseFailed: false, receiptAmounts: { totalCents: 0, rows: List() } }
 pure def canSkip(r: RecordRun): bool = r.phase == PhaseStart and not(r.switched)
 pure def skip(r: RecordRun): RecordRun = { ...r, phase: PhaseSkipped }
 pure def canBuild(r: RecordRun, receiptsRead: bool, added: int): bool =
   r.phase == PhaseStart and r.switched and added >= 0
-pure def build(r: RecordRun, receiptsRead: bool, added: int): RecordRun =
-  { ...r, phase: PhaseBuilt, file: FileNew, fileReceipts: r.prevReceipts + (if (receiptsRead) added else 0) }
+pure def build(r: RecordRun, receiptsRead: bool, added: int, receiptAmounts: ReceiptAmounts): RecordRun =
+  { ...r, phase: PhaseBuilt, file: FileNew, fileReceipts: r.prevReceipts + (if (receiptsRead) added else 0), receiptAmounts: receiptAmounts }
 pure def canFailBuild(r: RecordRun): bool = r.phase == PhaseStart and r.switched
 pure def failBuild(r: RecordRun): RecordRun =
   if (r.hasPrev) { ...r, phase: PhasePrevious, file: FilePrevious, fileReceipts: r.prevReceipts }
@@ -81,10 +82,9 @@ total on its own, so the total a visitor adds from the rows is the total the
 receipt states.
 
 ```quint
-type ReceiptAmounts = { totalCents: int, rows: List[int] }
 pure def receiptTotalIsRowSum(r: ReceiptAmounts): bool =
   r.totalCents == r.rows.foldl(0, (sum, c) => sum + c)
-pure def alwaysReceiptTotalIsRowSum(r: ReceiptAmounts): bool = receiptTotalIsRowSum(r)
+pure def alwaysReceiptTotalIsRowSum(r: RecordRun): bool = receiptTotalIsRowSum(r.receiptAmounts)
 pure val receiptAmountsValues = Set(
   { totalCents: 14302, rows: List(11871, 934, 821, 338, 338) },
   { totalCents: 100, rows: List(100) },
