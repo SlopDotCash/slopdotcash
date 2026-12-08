@@ -6,11 +6,11 @@ export const unknownReceiptStatesShowTheirOwnName = vectors<
   ReturnType<typeof receiptPresentation>
 >(
   [
-    ["pending", { label: "Pending", tone: "Neutral" }],
-    ["mystery_state", { label: "mystery_state", tone: "Neutral" }],
-    ["constructor", { label: "constructor", tone: "Neutral" }],
-    ["__proto__", { label: "__proto__", tone: "Neutral" }],
-    ["toString", { label: "toString", tone: "Neutral" }],
+    ["pending", { label: "pending", tone: "Neutral", icon: "Dot" }],
+    ["mystery_state", { label: "mystery_state", tone: "Neutral", icon: "Dot" }],
+    ["constructor", { label: "constructor", tone: "Neutral", icon: "Dot" }],
+    ["__proto__", { label: "__proto__", tone: "Neutral", icon: "Dot" }],
+    ["toString", { label: "toString", tone: "Neutral", icon: "Dot" }],
   ],
   (state) => receiptPresentation(state),
 );
@@ -20,11 +20,11 @@ export const unknownRelatedPartyStatesShowTheirOwnName = vectors<
   ReturnType<typeof relatedPartyPresentation>
 >(
   [
-    ["pending", { label: "Pending", tone: "Neutral" }],
-    ["mystery_state", { label: "mystery_state", tone: "Neutral" }],
-    ["constructor", { label: "constructor", tone: "Neutral" }],
-    ["__proto__", { label: "__proto__", tone: "Neutral" }],
-    ["toString", { label: "toString", tone: "Neutral" }],
+    ["pending", { label: "Pending", tone: "Caution", icon: "Dot" }],
+    ["mystery_state", { label: "mystery_state", tone: "Neutral", icon: "Dot" }],
+    ["constructor", { label: "constructor", tone: "Neutral", icon: "Dot" }],
+    ["__proto__", { label: "__proto__", tone: "Neutral", icon: "Dot" }],
+    ["toString", { label: "toString", tone: "Neutral", icon: "Dot" }],
   ],
   (state) => relatedPartyPresentation(state),
 );
