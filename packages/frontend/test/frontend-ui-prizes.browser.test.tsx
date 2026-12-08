@@ -1,5 +1,5 @@
 import { REVIEWED_PRIZE_FACTORIES, type ReviewedPrizeFactory } from "@repo/platform/chain/reviewed";
-import type { PrizeAttestation, PrizePicksList, PrizePot } from "@repo/settlement/client";
+import type { PrizeAttestation, PrizePicksList, PrizePot, PrizeStandings } from "@repo/settlement/client";
 import { NETWORKS } from "@repo/settlement/kernels/networks";
 import { Layer, ManagedRuntime } from "effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -66,7 +66,7 @@ const potOf = (fields: Partial<PrizePot> = {}): PrizePot => ({
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-function fakeBackend(state: { account?: Account; pots: PrizePot[]; registrations?: Array<"sent" | "registered">; attestation?: PrizeAttestation; picksList?: PrizePicksList }) {
+function fakeBackend(state: { account?: Account; pots: PrizePot[]; registrations?: Array<"sent" | "registered">; attestation?: PrizeAttestation; picksList?: PrizePicksList; standings?: PrizeStandings }) {
   const posted: Posted[] = [];
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
@@ -81,6 +81,7 @@ function fakeBackend(state: { account?: Account; pots: PrizePot[]; registrations
     if (path === "/api/v1/prizes" && request.method === "POST") return json(201, potOf({ id: "pz_new", status: "draft", vault: undefined, owner: undefined, chain: undefined }));
     const attestation = /^\/api\/v1\/prizes\/(0x[0-9a-f]{40})\/attestation\/[a-z-]+$/u.exec(path);
     if (attestation) return state.attestation === undefined ? json(404, { error: "prize_attestation_unavailable", message: "No signed list yet." }) : json(200, state.attestation);
+    if (/^\/api\/v1\/prizes\/[^/]+\/standings$/u.test(path)) return json(200, state.standings ?? { view: "live", standings: [], backstopAt: now + 97 * day });
     if (/^\/api\/v1\/prizes\/[^/]+\/picks\/\d+$/u.test(path)) return state.picksList === undefined ? json(404, { error: "not_found", message: "No list." }) : json(200, state.picksList);
     const match = /^\/api\/v1\/prizes\/([^/]+)(?:\/(vault|picks))?$/u.exec(path);
     const pot = state.pots.find((entry) => entry.id === match?.[1]);
@@ -194,7 +195,8 @@ describe("Create and fund a prize pot", () => {
     await expect.element(text("Not funded yet: 40 USDC of 100 USDC")).toBeVisible();
     expect(linkHref("acme/parser")).toBe("/projects/parser");
     await expect.element(text("project paused")).toBeVisible();
-    await expect.element(text("Standings will show here once scoring for prize windows is live.")).toBeVisible();
+    await expect.element(text("Live standings, not final. Amounts are set when the window closes and the data for it is complete.")).toBeVisible();
+    await expect.element(text("No merged work in this window yet.")).toBeVisible();
     await expect.element(text("Deposits are not refunded. Unused money goes back to the sponsor after the payout deadline, less 2%.")).toBeVisible();
     expect(page.getByRole("button", { name: "Create the vault" }).elements()).toHaveLength(0);
     await userEvent.click(button("Connect Payer wallet"));
@@ -424,6 +426,7 @@ describe("Open every product route at its existing address", () => {
     await site.start();
     try {
       await site.serve("/api/v1/prizes/pz_1", 200, potOf());
+      await site.serve("/api/v1/prizes/pz_1/standings", 200, { view: "live", standings: [], backstopAt: now + 97 * day });
       const pages: ReadonlyArray<readonly [string, string]> = [["/prizes", "Prize pots"], ["/prizes/pz_1", "Parser prize"], ["/prizes/new", "Start a prize pot"]];
       for (const [width, height] of [[1280, 900], [320, 640]] as const) {
         await site.view(width, height, false);
@@ -442,5 +445,34 @@ describe("Open every product route at its existing address", () => {
     } finally {
       await site.stop();
     }
+  });
+});
+
+// spec/settlement/prizePots.md, "Standings are labelled not final, and a written list is shown as it is"
+describe("Anyone sees a split pot's standings and its proposed split", () => {
+  it("an open window shows live standings with estimates, labelled not final", async () => {
+    await openPot(fakeBackend({ pots: [potOf()], standings: { view: "live", standings: [{ login: "ada", points: 60, amount: "60000000" }, { login: "bo", points: 40, amount: "40000000" }], backstopAt: now + 97 * day } }));
+    await expect.element(page.getByRole("heading", { name: "Standings", level: 2 })).toBeVisible();
+    await expect.element(text("Live standings, not final. Amounts are set when the window closes and the data for it is complete.")).toBeVisible();
+    await expect.element(text("@ada: 60 points, about 60 USDC")).toBeVisible();
+    await expect.element(text("@bo: 40 points, about 40 USDC")).toBeVisible();
+  });
+
+  it("a written split shows its round, amounts and how many fell outside the limit", async () => {
+    await openPot(fakeBackend({ pots: [potOf({ windowEnd: now - day })], standings: { view: "proposed", round: 1, status: "ready", cut: 3, standings: [{ login: "ada", points: 0, amount: "70000000" }], backstopAt: now + 89 * day } }));
+    await expect.element(text("Proposed split, round 1")).toBeVisible();
+    await expect.element(text("@ada: 70 USDC")).toBeVisible();
+    await expect.element(text("3 more accounts with merged work fell outside the 500 paid.")).toBeVisible();
+  });
+
+  it("a missed pot, a pot waiting for data and a failed read each say so", async () => {
+    const backstopAt = now + 2 * day;
+    await openPot(fakeBackend({ pots: [potOf({ windowEnd: now - 89 * day })], standings: { view: "missed", standings: [], backstopAt } }));
+    await expect.element(page.getByText(/^No split was proposed in time\. The money stays locked until .+, then returns to the sponsor less 2%\.$/u)).toBeVisible();
+  });
+
+  it("a pot whose data is not complete says when the split is written", async () => {
+    await openPot(fakeBackend({ pots: [potOf({ windowEnd: now - day })], standings: { view: "not_scored", standings: [], waiting: "waiting:not_covered", backstopAt: now + 89 * day } }));
+    await expect.element(text("The split is written once the data for the window is complete.")).toBeVisible();
   });
 });

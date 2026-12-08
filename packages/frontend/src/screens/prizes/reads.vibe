@@ -1,5 +1,5 @@
-// spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "Story: Register the vault of a prize pot"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"; spec/contracts/evmPrize.md, "Story: Award the pot only after the window closes"; spec/contracts/evmPrize.md, "Story: Pay awards and release what is left"; spec/settlement/prizePots.md, "The sponsor follows a picks list to its signature or its refusal"
-import { type PrizeAttestation, type PrizeDraftBody, type PrizeListedPick, type PrizePick, type PrizePot, createPrizePot, prizeAttestation, prizePicksList, prizePot, prizePots, registerPrizeVault, submitPrizePicks } from "@repo/settlement/client"
+// spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "Standings are labelled not final, and a written list is shown as it is"; spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "Story: Register the vault of a prize pot"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"; spec/contracts/evmPrize.md, "Story: Award the pot only after the window closes"; spec/contracts/evmPrize.md, "Story: Pay awards and release what is left"; spec/settlement/prizePots.md, "The sponsor follows a picks list to its signature or its refusal"
+import { type PrizeAttestation, type PrizeDraftBody, type PrizeListedPick, type PrizePick, type PrizePot, createPrizePot, prizeAttestation, prizePicksList, prizePot, prizePots, prizeStandings, registerPrizeVault, submitPrizePicks } from "@repo/settlement/client"
 import type { PageRuntime } from "../../app/runtime.vibe"
 import { call } from "../../platform/api.vibe"
 import { walletChoiceServices } from "../../wallets/core/discovery.vibe"
@@ -11,6 +11,7 @@ export const prizeLimitBytes = 64 * 1024
 export const prizeFollowMs = 15_000
 
 export const potKey = (id: string) => `prize:${id}`
+export const standingsKey = (id: string) => `prize-standings:${id}`
 
 function prizeServices(page: PageRuntime) {
   return Layer.provideMerge(walletChoiceServices, Layer.effectContext(page.contextEffect))
@@ -43,6 +44,10 @@ export effect function loadPot(id: string) {
   if (!("failure" in read)) return read
   if (read.failure._tag === "Refused" && read.failure.status === 404) return null
   throw read.failure
+}
+
+export effect function loadStandings(id: string) {
+  return try call(prizeStandings, { params: { id } }, { limitBytes: prizeListLimitBytes })
 }
 
 export effect function connectWallet(walletId: number) {
