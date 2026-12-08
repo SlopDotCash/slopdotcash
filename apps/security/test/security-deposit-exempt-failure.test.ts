@@ -73,7 +73,7 @@ afterAll(async () => {
   await mf.dispose();
 });
 
-async function ask(runtime: ManagedRuntime.ManagedRuntime<any, never>, caseId: string) {
+async function ask(runtime: ReturnType<typeof runtimeOf>, caseId: string) {
   await db.prepare("INSERT INTO security_cases(id,project_id,advisory_repository,reporter_github_id,reporter_github_login,submission_state,receipt_state,remediation_state,award_state,payment_state,disclosure_state,recognition,appeal_state,revision,created_at,updated_at) VALUES(?,?,?,?,?,'claimed','received','not-started','not-applicable','not-applicable','embargoed','private','none',1,?,?)")
     .bind(caseId, projectId, repository, reporter, `member-${reporter}`, at, at).run();
   const asked = await runtime.runPromise(depositAsk({ caseId, projectId, reporterGithubId: reporter, at }));
