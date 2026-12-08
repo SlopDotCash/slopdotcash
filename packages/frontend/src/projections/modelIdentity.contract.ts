@@ -21,6 +21,9 @@ export const exactKeysRefuseEmptyAndUnavailableModels = vectors<string, string |
     ["openai/unavailable ", null],
     ["openai/", null],
     [" /gpt-5", null],
+    ["openai/openai-codex/unavailable", null],
+    ["openai/openai-codex/", null],
+    ["openai/openai-codex/gpt-5", "openai/gpt-5"],
   ],
   exactModelKey,
 );
