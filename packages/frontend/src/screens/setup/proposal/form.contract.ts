@@ -277,3 +277,19 @@ export const theNameIsCarriedTrimmedIntoTheManifestName = vectors<Proposal, read
   ],
   (proposal) => [draftManifest({ proposal, actor: undefined, valid: true, now }).manifest.name, proposalErrors(proposal).name] as const,
 );
+
+const headlineAtLimit = "Small, tested open-source tools for maintainers and contributors. ".repeat(3).slice(0, 120);
+const goalAtLimit = "Build a fast, tested open-source engine for maintainers. ".repeat(20).slice(0, 600);
+
+export const theHeadlineAndGoalAreCarriedTrimmedIntoTheManifest = vectors<Proposal, readonly [unknown, unknown, string | undefined, string | undefined]>(
+  [
+    [filled, [filled.headline, filled.goal, undefined, undefined]],
+    [{ ...filled, headline: `${headlineAtLimit} `, goal: `${goalAtLimit}\n` }, [headlineAtLimit, goalAtLimit, undefined, undefined]],
+    [{ ...filled, headline: `  ${headlineAtLimit}  `, goal: `  ${goalAtLimit}  ` }, [headlineAtLimit, goalAtLimit, undefined, undefined]],
+  ],
+  (proposal) => {
+    const { manifest } = draftManifest({ proposal, actor: undefined, valid: true, now });
+    const errors = proposalErrors(proposal);
+    return [manifest.headline, manifest.description, errors.headline, errors.goal] as const;
+  },
+);
