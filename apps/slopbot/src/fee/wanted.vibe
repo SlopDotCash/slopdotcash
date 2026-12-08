@@ -113,12 +113,14 @@ function repositoryIdentities(manifest: unknown): ReadonlyArray<ReadonlySet<stri
 }
 
 effect function namedItems(pull: PullRef, projectId: string, references: ReadonlyArray<WantedReference>) {
+  const named = references.filter((each) => each.projectId === projectId)
+  if (named.length === 0) return []
   const own = `${pull.owner}/${pull.repo}`.toLowerCase()
   const registered = try (try RegistryManifests).project(projectId)
   const manifest = registered === undefined ? undefined : Effect.try(() => JSON.parse(registered.manifest) as unknown) catch () => undefined
   const identities = repositoryIdentities(manifest)
   const items: NamedItem[] = []
-  for (const reference of references.filter((each) => each.projectId === projectId)) {
+  for (const reference of named) {
     const row = try first(NamedItemRow, sql`SELECT repository, created_at, finished_at FROM wanted_items WHERE project_id = ${reference.projectId} AND number = ${reference.number}`)
     if (row !== undefined) items.push({ ownRepository: row.repository === own || identities.some((identity) => identity.has(row.repository) && identity.has(own)), addedAt: secondsOf(row.created_at), finishedAt: secondsOf(row.finished_at) })
   }
