@@ -82,15 +82,23 @@ export function groupKey(projectId: string, month: string, network: string, asse
   return `${projectId}|${month}|${network}|${assetAddress}`;
 }
 
-export function amount(minorUnits: bigint | number | string, decimals: number): string {
+export function centsOf(minorUnits: bigint | number | string, decimals: number): bigint {
   const scale = 10n ** BigInt(decimals);
   const scaled = BigInt(minorUnits) * 100n;
   let cents = scaled / scale;
   const rest = (scaled % scale) * 2n;
   if (rest > scale || (rest === scale && cents % 2n === 1n)) cents += 1n;
+  return cents;
+}
+
+export function formatCents(cents: bigint): string {
   const whole = (cents / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/gu, ",");
   const frac = (cents % 100n).toString().padStart(2, "0");
   return frac === "00" ? whole : `${whole}.${frac}`;
+}
+
+export function amount(minorUnits: bigint | number | string, decimals: number): string {
+  return formatCents(centsOf(minorUnits, decimals));
 }
 
 export function feeOn(net: bigint | number | string): bigint {
@@ -347,7 +355,8 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
     const people = [...byActor].map(([actor, recipient]) => ({ actor, ...recipient })).sort((a, b) =>
       a.minor > b.minor ? -1 : a.minor < b.minor ? 1 : String(a.login).localeCompare(String(b.login)),
     );
-    const totalMinor = finalPayments.reduce((sum, p) => sum + p.net, 0n);
+    const recipientRows = people.map((r) => ({ ...r, cents: centsOf(r.minor, decimals) }));
+    const totalCents = recipientRows.reduce((sum, r) => sum + r.cents, 0n);
     const feeMinor = finalPayments.reduce((sum, p) => sum + feeOn(p.net), 0n);
     const allPublic = publicByAsset.get(`${projectId}|${network}|${asset}`) ?? [];
     const publicNet = allPublic.reduce((sum, p) => sum + p.net, 0n);
@@ -377,13 +386,13 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
       assetAddress: asset,
       stable: known !== null ? known.stable : Boolean(prev?.stable),
       contributors: people.length,
-      total: amount(totalMinor, decimals),
+      total: formatCents(totalCents),
       fee: amount(feeMinor, decimals),
       feeExact,
-      recipients: people.map((r) => ({
+      recipients: recipientRows.map((r) => ({
         ...(r.login === null ? {} : { githubUserId: r.actor }),
         login: r.login,
-        received: amount(r.minor, decimals),
+        received: formatCents(r.cents),
         transactions: r.txs.map((t) => ({ id: t, url: net.tx + t })),
       })),
       own: own.length > 0 ? { payments: own.length, total: amount(ownMinor, decimals) } : null,

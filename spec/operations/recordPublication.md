@@ -70,3 +70,23 @@ pure def sometimesSkipped(r: RecordRun): bool =
 pure val prevReceiptsValues = Set(0, 1, 2, 3)
 pure val addedValues = Set(0, 1, 2)
 ```
+
+### A receipt's total is the sum of its recipients' amounts
+
+A receipt names every outside contributor it paid and the amount each one
+received, in whole cents of the receipt's asset, and its total is the sum of
+those row amounts. Each row amount is the contributor's exact amount rounded
+to whole cents; the total adds the rounded rows instead of rounding the exact
+total on its own, so the total a visitor adds from the rows is the total the
+receipt states.
+
+```quint
+type ReceiptAmounts = { totalCents: int, rows: List[int] }
+pure def receiptTotalIsRowSum(r: ReceiptAmounts): bool =
+  r.totalCents == r.rows.foldl(0, (sum, c) => sum + c)
+pure def alwaysReceiptTotalIsRowSum(r: ReceiptAmounts): bool = receiptTotalIsRowSum(r)
+pure val receiptAmountsValues = Set(
+  { totalCents: 14302, rows: List(11871, 934, 821, 338, 338) },
+  { totalCents: 100, rows: List(100) },
+)
+```
