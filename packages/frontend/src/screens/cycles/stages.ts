@@ -97,6 +97,11 @@ export function shownCutoffMs({ period, servedCutoffAt }: Pick<CycleFacts, "peri
 }
 
 /** @throws {never} */
+/** @throws {RangeError} */
+export function contributionWindowText(from: string, to: string): string {
+  return `${formatDate(from)}–${formatDate(new Date(Date.parse(to) - 1).toISOString())}`;
+}
+
 export function stagesOf(facts: CycleFacts): { readonly stages: ReadonlyArray<Stage>; readonly current: number } {
   const { record, from, to, nowMs } = facts;
   const reviewClosed = record ? awaitingApproval(record, nowMs) : false;
@@ -110,7 +115,7 @@ export function stagesOf(facts: CycleFacts): { readonly stages: ReadonlyArray<St
   return {
     current,
     stages: [
-      { label: "Contribution", description: `${formatDate(from)}–${formatDate(to)}` },
+      { label: "Contribution", description: contributionWindowText(from, to) },
       second,
       { label: "Approval", description: record?.approvedAt ? `Approved ${formatDate(record.approvedAt)}` : reviewClosed ? "Awaiting owner" : "—" },
       { label: "Payment", description: paymentDescription(facts) },
