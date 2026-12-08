@@ -92,9 +92,11 @@ function PicksForm(props: Controls) {
   const [rows, setRows] = useState<ReadonlyArray<Row>>(() => [emptyRow(0)]);
   const [problem, setProblem] = useState("");
   const [submitted, setSubmitted] = useState<{ readonly batch: number; readonly attempt: number }>();
-  const batch = (pot.chain?.picksBatches ?? 0) + 1;
+  const batches = pot.chain?.picksBatches;
+  const batch = batches === undefined ? undefined : batches + 1;
   const edit = (index: number, change: Partial<Row>) => setRows(rows.map((row, at) => (at === index ? { ...row, ...change } : row)));
   const submit = () => {
+    if (batch === undefined) return;
     const picks: PrizePick[] = [];
     for (const row of rows) {
       const parsed = parseDecimalAmount({ text: row.amount.trim(), decimals: prizeDecimals });
@@ -126,7 +128,7 @@ function PicksForm(props: Controls) {
       {problem ? <Alert variant="destructive">{problem}</Alert> : null}
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" disabled={busy || rows.length >= 50} onClick={() => setRows([...rows, emptyRow(Math.max(...rows.map((row) => row.key)) + 1)])}>Add a pick</Button>
-        <Button loading={busy} onClick={submit}>Submit picks</Button>
+        <Button loading={busy} disabled={batch === undefined} onClick={submit}>Submit picks</Button>
       </div>
     </section>
   );
