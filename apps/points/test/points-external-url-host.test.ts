@@ -2,7 +2,6 @@
 import { describe, expect, it } from "vitest";
 import { externalUrlProblem } from "../src/client/snapshot/external.vibe";
 
-
 describe("externalUrlProblem web host labels", () => {
   it("refuses a web URL whose host has an empty or malformed DNS label", () => {
     for (const url of [
