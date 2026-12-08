@@ -124,7 +124,7 @@ export function draftManifest({ proposal: p, actor, valid, now }: { proposal: Pr
     schemaVersion: "1",
     id: slug,
     slug,
-    name: p.name || "New project",
+    name: p.name.trim() || "New project",
     eyebrow: p.fundingMode === "bounty" ? "Private security bounty" : p.fundingMode === "external-prize" ? "External prize" : "Open-source project",
     headline: p.headline || unset,
     ...(p.image ? { image: p.image } : {}),

@@ -265,3 +265,15 @@ export const externalPrizeDraftManifestRecordsTermsAndFounderPledge = vectors<Pr
     };
   },
 );
+
+const nameAtLimit = "The Open-source engine for maintainers, kept small, tested, and documented well!";
+
+export const theNameIsCarriedTrimmedIntoTheManifestName = vectors<Proposal, readonly [unknown, string | undefined]>(
+  [
+    [filled, [filled.name, undefined]],
+    [{ ...filled, name: `${nameAtLimit} ` }, [nameAtLimit, undefined]],
+    [{ ...filled, name: `  ${nameAtLimit}  ` }, [nameAtLimit, undefined]],
+    [{ ...filled, name: "" }, ["New project", "Enter 2 to 80 characters."]],
+  ],
+  (proposal) => [draftManifest({ proposal, actor: undefined, valid: true, now }).manifest.name, proposalErrors(proposal).name] as const,
+);
