@@ -404,6 +404,10 @@ export effect function appendEvent(input: AppendEvent) {
       githubObject: input.githubObject ?? "",
     }, signedIn(input.by))
     const prior = loaded.rows.events.find((event) => event.idempotency_key === input.key)
+    if (next.reply === "ReplyExisting" && prior !== undefined
+      && ((prior.github_url ?? undefined) !== input.githubUrl || (prior.head_sha ?? undefined) !== input.headSha)) {
+      return unchanged(loaded, { ...next, reply: "ReplyConflict" }, { event: prior })
+    }
     if (next.reply !== "ReplyCreated") return unchanged(loaded, next, prior === undefined ? {} : { event: prior })
     const run = try recorded(loaded)
     const event: EventRow = {

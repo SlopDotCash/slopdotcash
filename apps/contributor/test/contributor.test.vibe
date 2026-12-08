@@ -2477,6 +2477,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     const recorded = try call(events, { json: opened, headers: signed(token, eventKey) })
     const retried = try call(events, { json: opened, headers: signed(token, eventKey) })
     const changed = try call(events, { json: { ...opened, githubObjectId: "PR_kwDOtraceOther8" }, headers: signed(token, eventKey) })
+    const changedUrl = try call(events, { json: { ...opened, githubUrl: "https://github.com/slop-test/widget/pull/8" }, headers: signed(token, eventKey) })
     const foreign = try call(events, { json: opened, headers: signed(otherToken, "opened-event-key-0000002") })
     const webhookSourced = try call(events, { json: { ...opened, source: "github" }, headers: signed(token, "opened-event-key-0000003") })
     const future = try call(events, { json: { ...opened, occurredAt: try eventAt(10) }, headers: signed(token, "opened-event-key-0000004") })
@@ -2488,6 +2489,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       recorded: [recorded.status, text(recorded, "kind"), text(recorded, "runId") === runId, text(recorded, "eventId") !== ""],
       retried: [retried.status, text(retried, "eventId") === text(recorded, "eventId")],
       changed: refusalOf(changed),
+      changedUrl: refusalOf(changedUrl),
       foreign: refusalOf(foreign),
       webhookSourced: refusalOf(webhookSourced),
       future: refusalOf(future),
@@ -2500,6 +2502,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       recorded: [201, "pull_request_opened", true, true],
       retried: [200, true],
       changed: [409, "idempotency_conflict", "Idempotency key was reused"],
+      changedUrl: [409, "idempotency_conflict", "Idempotency key was reused"],
       foreign: [404, "not_found", "Run not found"],
       webhookSourced: [400, "invalid_request", "Invalid event source"],
       future: [400, "invalid_request", "Event time is too far in the future"],
