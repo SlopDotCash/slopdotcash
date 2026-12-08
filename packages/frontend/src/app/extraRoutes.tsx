@@ -24,7 +24,6 @@ const termsTitles: Readonly<Record<TermsPageName, string>> = {
   "sponsored-pools": "Sponsored pools",
   privacy: "Privacy policy",
   "secure-your-repo": "Private security reporting for your repo",
-  "prize-pots": "Prize pots for open-source work",
   sloperator: "Sloperator for macOS",
 };
 
@@ -49,8 +48,6 @@ export function extraRouteOf(pathname: string): ExtraRoute | undefined {
       return { kind: "Terms", name: "privacy" };
     case "/secure-your-repo":
       return { kind: "Terms", name: "secure-your-repo" };
-    case "/prize-pots":
-      return { kind: "Terms", name: "prize-pots" };
     case "/sloperator":
       return { kind: "Terms", name: "sloperator" };
     default:

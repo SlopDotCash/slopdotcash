@@ -50,7 +50,7 @@ export interface PrizeRecord {
 
 function prizeRecord(route: Route, pot: PrizeRecord | null | undefined): RouteRecord | null | undefined {
   if (pot === undefined) return null;
-  return pot === null ? undefined : { name: `${pot.title} · Prize pot`, segments: { prize: route.prizeId } };
+  return pot === null ? undefined : { name: `${pot.title} · Prize`, segments: { prize: route.prizeId } };
 }
 
 /** The head of `route`, or undefined while a project route waits for the registry that names its project or a prize route for its pot. */

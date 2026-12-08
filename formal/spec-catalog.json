@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "0ab3e118dbdc3ed207b60605e48b977b5261f30f59d46c3ebf8cd897fae93da5",
+      "sha256": "689cd127f068ac850effa694dd0d19488fa05c53dfd7e6920543dfdc1c89749d",
       "module": "app",
       "stories": [
         {
@@ -7083,7 +7083,7 @@
     },
     {
       "path": "spec/contributor/publication.md",
-      "sha256": "347a309b7033c4e43e0825daafa09a24892e9b7b29173f9a76638683559751ba",
+      "sha256": "5189d672da5f0d6e63930edba645c3d1f5c420995b8e4872dbc2d99160152894",
       "module": "contributor__publication",
       "stories": [
         {
@@ -14819,7 +14819,7 @@
     },
     {
       "path": "spec/frontend/routes.md",
-      "sha256": "540b3cc307b3139a69274c279da7282be2471146da7b206309e95348f9616176",
+      "sha256": "f187fc62ca8571d13116d67e298e282e216642ab2f6756fd080eca0ecb3bc71b",
       "module": "frontend__routes",
       "stories": [
         {

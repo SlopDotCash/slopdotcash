@@ -82,8 +82,8 @@ page.
 `/requested` opens the Requested repos page, whose `?flag=<owner>/<name>`
 query is the page's to read, not the shell's.
 
-`/prizes` lists the prize pots, `/prizes/new` starts one and
-`/prizes/<id>` opens one pot, carrying its record id as the page found it;
+`/prizes` explains prizes and lists the open ones, `/prizes/new` starts one and
+`/prizes/<id>` opens one prize, carrying its record id as the page found it;
 whether that id names a pot is the page's to say.
 
 ```quint
@@ -181,14 +181,14 @@ pure def alwaysOpenedIsNonnegative(s: Shell): bool = s.opened >= 0
 
 `/record`, `/receipts`, `/deposit` and the terms pages `/referrals`,
 `/buyback`, `/october-allocation`, `/sponsored-pools`, `/privacy`,
-`/secure-your-repo`, `/prize-pots` and `/sloperator` name no route kind;
-`/prize-pots` stays the prize pots terms page, apart from the `/prizes`
-pages. The shell opens the unknown route for each, and the frontend shows
+`/secure-your-repo` and `/sloperator` name no route kind. `/prize-pots`, the
+old address of the prizes explainer, is a permanent redirect to `/prizes`
+(operator decision, 8 December 2026). The shell opens the unknown route for each, and the frontend shows
 the page the address names instead of the not-found page.
 
 ```quint
 pure val frontendAddresses = Set("record", "receipts", "deposit", "referrals", "buyback", "october-allocation",
-  "sponsored-pools", "privacy", "secure-your-repo", "prize-pots", "sloperator")
+  "sponsored-pools", "privacy", "secure-your-repo", "sloperator")
 pure def lawFrontendAddressesAreUnknownToTheShell(segment: str, withX: bool, securitySettings: bool): bool =
   frontendAddresses.contains(segment) implies parse(List(segment), withX, securitySettings).kind == Unknown
 pure val segmentValues = frontendAddresses.union(Set("points", "account", "wallet", "verification", "projects"))
