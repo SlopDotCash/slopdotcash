@@ -112,10 +112,11 @@ export function stepOf(provider: Provider): Step {
 const noUsage: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
 
 export function routeProviders(keys: ProviderKeys) {
+  const orbioOff = keys.SLOPBOT_ORBIO_FALLBACK?.trim().toLowerCase() === "off"
   const orbioBaseUrl = keys.ORBIO_BASE_URL?.trim()
   const surplusBaseUrl = keys.SURPLUS_BASE_URL?.trim()
   return providers({
-    ...(keys.ORBIO_API_KEY === undefined || keys.SLOPBOT_ORBIO_FALLBACK === "off"
+    ...(orbioOff || keys.ORBIO_API_KEY === undefined || keys.SLOPBOT_ORBIO_FALLBACK === "off"
       ? {}
       : { orbio: { apiKey: Redacted.make(keys.ORBIO_API_KEY), ...(orbioBaseUrl ? { baseUrl: orbioBaseUrl } : {}) } }),
     ...(keys.SURPLUS_API_KEY === undefined
