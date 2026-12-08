@@ -40,14 +40,16 @@ export function evmExplorerOrigin(network: string): string {
 export function transactionUrl(network: string, id: string | null | undefined): string | undefined {
   const prefix = Object.hasOwn(TRANSACTION_PREFIX, network) ? TRANSACTION_PREFIX[network] : undefined; 
   const suffix = Object.hasOwn(CLUSTER_SUFFIX, network) ? CLUSTER_SUFFIX[network] : "";
-  return id && prefix ? `${prefix}${encodeURIComponent(id)}${suffix}` : undefined;
+  const trimmed = id?.trim();
+  return trimmed && prefix ? `${prefix}${encodeURIComponent(trimmed)}${suffix}` : undefined;
 }
 
 /** @throws {never} */
-export function assetUrl({ kind, network, address }: ExplorerAsset): string {
+export function assetUrl({ kind, network, address: rawAddress }: ExplorerAsset): string {
+  const address = rawAddress.trim();
   if (network === "solana") {
-    if (kind === "native") return "https://solscan.io/";
+    if (kind === "native" || !address) return "https://solscan.io/";
     return address.endsWith("pump") ? `https://pump.fun/coin/${encodeURIComponent(address)}` : `https://solscan.io/token/${encodeURIComponent(address)}`;
   }
-  return kind === "native" ? `${evmExplorerOrigin(network)}/` : `${evmExplorerOrigin(network)}/token/${encodeURIComponent(address)}`;
+  return kind === "native" || !address ? `${evmExplorerOrigin(network)}/` : `${evmExplorerOrigin(network)}/token/${encodeURIComponent(address)}`;
 }
