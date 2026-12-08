@@ -36,7 +36,7 @@ beforeAll(async () => {
   const artifact = async (name: string) => (JSON.parse(await readFile(`${build?.out}/PrizeVault.sol/${name}.json`, "utf8")) as { abi: Abi }).abi
   vaultAbi = await artifact("PrizeVault")
   factoryAbi = await artifact("PrizeFactory")
-  reviewed.push(baseFactory)
+  reviewed.unshift(baseFactory)
 }, 240_000)
 
 afterAll(async () => {
