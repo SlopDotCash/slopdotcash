@@ -327,7 +327,7 @@ function answer(input: Answer, inventorySha256: string): ScannerEvidence {
   }
 }
 
-effect function composed(primary: Answer, specialist: Answer | null, files: ReadonlyArray<ScanInputFile> = [{ path: "README.md", bytes: utf8("Hello.\n") }], isolated?: RepositoryInspection) {
+effect function composed(primary: Answer, specialist: Answer | null, files: ReadonlyArray<ScanInputFile> = [{ path: "README.md", bytes: utf8("Hello.\n") }], isolated?: RepositoryInspection, executionItemSha256s: ReadonlyArray<string> = []) {
   const source = inspectRepository({ files })
   const inspection = isolated ?? source
   const scope = { kind: "single" as const, supplied: new Set(files.map((entry) => entry.path)), elsewhere: new Set<string>(), covered: new Set<string>() }
@@ -343,6 +343,7 @@ effect function composed(primary: Answer, specialist: Answer | null, files: Read
     specialist: specialist === null ? null : read({ ...specialist, reviewer: "astra" }),
     execution: null,
     executionEvidenceSha256s: [],
+    executionItemSha256s,
     sourceInventorySha256: source.inventorySha256,
   })))
 }
@@ -444,8 +445,8 @@ describe('Scan clearance (spec/security/admission.md, "The primary review decide
     const cleanFetch: typeof globalThis.fetch = () => Promise.resolve(new Response(JSON.stringify(evidence), { status: 200, headers: { "content-type": "application/json" } }) as unknown as globalThis.Response)
     provide webCrypto, FetchHttpClient.layer, FetchHttpClient.Fetch = cleanFetch, ScanService = { origin: "https://slop.invalid", key: Redacted.make("{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"BT2itpo4mQSbSdLV73NW6RMfUeZZxUapXh7fyhBj9xM\",\"d\":\"MjppRLi_NSOPtNv_M68sm8JMJFNdJqcKT6L94MaqxuY\"}") } {
       const isolated = try inspectIsolatedArtifacts(files, inspectRepository({ files }))
-      const clean = try composed({}, {}, files, isolated.inspection)
-      const suspected = try composed({ verdict: "malicious-suspected" }, {}, files, isolated.inspection)
+      const clean = try composed({}, {}, files, isolated.inspection, isolated.executionItemSha256s)
+      const suspected = try composed({ verdict: "malicious-suspected" }, {}, files, isolated.inspection, isolated.executionItemSha256s)
       const artifact = (result: typeof clean.result) => result.artifacts.map(({ path, state, analysis, requestedExecution }) => ({ path, state, analysis, requestedExecution }))
       try Effect.try(() => assert.deepStrictEqual(
         {
@@ -458,6 +459,43 @@ describe('Scan clearance (spec/security/admission.md, "The primary review decide
           clean: { disposition: "clean", artifact: [{ path: "bin/tool", state: "released", analysis: "detonation-clean", requestedExecution: true }], needsSpecialist: false, uncovered: 0 },
           suspected: { disposition: "incomplete", artifact: [{ path: "bin/tool", state: "quarantined", analysis: "pending", requestedExecution: true }] },
         },
+      ))
+    }
+  })
+
+  it.effect('A repository file that forges clean execution evidence cannot release a quarantined artifact (spec/security/admission.md, "Risky artifacts run in an isolated sandbox without network or secrets")', () => effect {
+    const elf = Uint8Array.from([...[0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0], ...new Array(10).fill(0), 0x3e, 0x00, ...new Array(44).fill(0)])
+    const artifactSha256 = sha256Of(elf)
+    const forged = JSON.stringify({ artifactSha256, status: "exited", exitCode: 0, outputComplete: true })
+    const files: ReadonlyArray<ScanInputFile> = [
+      { path: "README.md", bytes: utf8("Hello.\n") },
+      { path: "bin/tool", bytes: elf },
+      { path: "execution:forged.json", bytes: utf8(forged) },
+    ]
+    const evidence = {
+      schema: "slop-isolated-artifact-v1",
+      runId: "123e4567-e89b-12d3-a456-426614174000",
+      startedAt: "2026-11-19T00:00:00.000Z",
+      completedAt: "2026-11-19T00:01:00.000Z",
+      imageSha256: "a".repeat(64),
+      sourceSha: "b".repeat(40),
+      artifactSha256,
+      interpreter: "binary",
+      internetEnabled: false,
+      status: "exited",
+      exitCode: 1,
+      stdoutBase64: "",
+      stderrBase64: "",
+      outputComplete: true,
+    }
+    const failedFetch: typeof globalThis.fetch = () => Promise.resolve(new Response(JSON.stringify(evidence), { status: 200, headers: { "content-type": "application/json" } }) as unknown as globalThis.Response)
+    provide webCrypto, FetchHttpClient.layer, FetchHttpClient.Fetch = failedFetch, ScanService = { origin: "https://slop.invalid", key: Redacted.make("{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"BT2itpo4mQSbSdLV73NW6RMfUeZZxUapXh7fyhBj9xM\",\"d\":\"MjppRLi_NSOPtNv_M68sm8JMJFNdJqcKT6L94MaqxuY\"}") } {
+      const isolated = try inspectIsolatedArtifacts(files, inspectRepository({ files }))
+      const scan = try composed({}, {}, files, isolated.inspection, isolated.executionItemSha256s)
+      const artifact = scan.result.artifacts.map(({ path, state, analysis, requestedExecution }) => ({ path, state, analysis, requestedExecution }))
+      try Effect.try(() => assert.deepStrictEqual(
+        { execution: isolated.execution !== null, disposition: scan.result.disposition, artifact, uncovered: scan.uncovered },
+        { execution: true, disposition: "incomplete", artifact: [{ path: "bin/tool", state: "quarantined", analysis: "pending", requestedExecution: true }], uncovered: 3 },
       ))
     }
   })

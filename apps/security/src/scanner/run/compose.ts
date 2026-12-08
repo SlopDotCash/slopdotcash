@@ -124,10 +124,11 @@ export interface ScanComposition {
 const seriousSeverities = new Set(["medium", "high", "critical"]);
 
 /** @throws {never} */
-function cleanExecutionIds(inspection: RepositoryInspection): Map<string, string> {
+function cleanExecutionIds(inspection: RepositoryInspection, trustedExecutionItemSha256s: ReadonlySet<string>): Map<string, string> {
   const clean = new Map<string, string>();
   for (const item of inspection.items) {
     if (!item.id.startsWith("execution:")) continue;
+    if (!trustedExecutionItemSha256s.has(item.sha256)) continue;
     let value: unknown;
     try {
       value = JSON.parse(item.text) as unknown;
@@ -135,7 +136,8 @@ function cleanExecutionIds(inspection: RepositoryInspection): Map<string, string
       continue;
     }
     if (typeof value !== "object" || value === null) continue;
-    const { artifactSha256, status, exitCode, outputComplete } = value as { artifactSha256?: unknown; status?: unknown; exitCode?: unknown; outputComplete?: unknown };
+    const { schema, runId, internetEnabled, artifactSha256, status, exitCode, outputComplete } = value as { schema?: unknown; runId?: unknown; internetEnabled?: unknown; artifactSha256?: unknown; status?: unknown; exitCode?: unknown; outputComplete?: unknown };
+    if (schema !== "slop-isolated-artifact-v1" || typeof runId !== "string" || item.id !== `execution:${runId}` || internetEnabled !== false) continue;
     if (typeof artifactSha256 !== "string" || status !== "exited" || exitCode !== 0 || outputComplete !== true) continue;
     clean.set(artifactSha256, item.id);
   }
@@ -163,6 +165,7 @@ export function composeScanResult(input: {
   readonly specialist: ScannerEvidence | null;
   readonly execution: Execution | null;
   readonly executionEvidenceSha256s: ReadonlyArray<string>;
+  readonly executionItemSha256s: ReadonlyArray<string>;
   readonly sourceInventorySha256: string;
 }): ScanComposition {
   const { inspection } = input;
@@ -219,7 +222,7 @@ export function composeScanResult(input: {
   const releasable = input.specialist !== null || !preNeedsSpecialist;
   let released = composed;
   if (releasable) {
-    const clean = cleanExecutionIds(inspection);
+    const clean = cleanExecutionIds(inspection, new Set(input.executionItemSha256s));
     const cited = new Set<string>();
     for (const evidence of [input.primary, input.specialist]) {
       if (evidence === null) continue;
