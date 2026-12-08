@@ -154,6 +154,7 @@ type ParsedAmount = { readonly minor: bigint } | { readonly error: string };
 function parseAssetAmount(value: string, decimals: number): ParsedAmount {
   const match = assetAmount.exec(value);
   if (!match) return { error: "amount must be a plain decimal number" };
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > unknownTokenDecimals) return { error: "token decimals are invalid" };
   const fraction = match[2] ?? "";
   if (fraction.length > decimals) return { error: `amount has more decimal places than the asset's ${decimals}` };
   return { minor: BigInt(match[1] ?? "0") * 10n ** BigInt(decimals) + BigInt(fraction.padEnd(decimals, "0") || "0") };
