@@ -128,7 +128,7 @@ export function draftManifest({ proposal: p, actor, valid, now }: { proposal: Pr
     eyebrow: p.fundingMode === "bounty" ? "Private security bounty" : p.fundingMode === "external-prize" ? "External prize" : "Open-source project",
     headline: p.headline || unset,
     ...(p.image ? { image: p.image } : {}),
-    description: p.goal || "Describe the concrete open-source goal.",
+    description: p.goal.trim() || "Describe the concrete open-source goal.",
     listingTier: "community",
     status: "paused",
     steward: {

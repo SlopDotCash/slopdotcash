@@ -265,3 +265,15 @@ export const externalPrizeDraftManifestRecordsTermsAndFounderPledge = vectors<Pr
     };
   },
 );
+
+const goalAtLimit = "Build a fast, tested open-source engine for maintainers. ".repeat(20).slice(0, 600);
+
+export const theGoalIsCarriedTrimmedIntoTheManifestDescription = vectors<Proposal, readonly [unknown, string | undefined]>(
+  [
+    [filled, [filled.goal, undefined]],
+    [{ ...filled, goal: `${goalAtLimit}\n` }, [goalAtLimit, undefined]],
+    [{ ...filled, goal: `  ${goalAtLimit}  ` }, [goalAtLimit, undefined]],
+    [{ ...filled, goal: "" }, ["Describe the concrete open-source goal.", "Enter 24 to 600 characters."]],
+  ],
+  (proposal) => [draftManifest({ proposal, actor: undefined, valid: true, now }).manifest.description, proposalErrors(proposal).goal] as const,
+);
