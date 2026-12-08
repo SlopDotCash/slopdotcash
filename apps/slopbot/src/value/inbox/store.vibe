@@ -269,8 +269,12 @@ effect function storedPage(actor: AccessActor, cursorText: string | null, projec
     const read = try readItem(initial, requestOf(key, bound?.binding ?? emptyBinding, true), reader, group)
     if (read.phase === "Checking" && bound !== undefined) pending.push({ key, bound, read, pullRows: group })
   }
+  const remaining = cursor === null ? pending : pending.filter(({ key, bound }) => ordered(
+    { projectId: bound.projectId, repositoryId: key.repository, pullRequest: key.pullRequest },
+    { projectId: cursor[0], repositoryId: cursor[1], pullRequest: cursor[2] },
+  ) > 0)
   const scopes = new Map<string, Bound>()
-  for (const { bound } of pending) {
+  for (const { bound } of remaining) {
     const scope = `${bound.projectId}:${bound.binding.repository}`
     if (!scopes.has(scope)) scopes.set(scope, bound)
   }
@@ -282,7 +286,7 @@ effect function storedPage(actor: AccessActor, cursorText: string | null, projec
   }
   const entries: Listed[] = []
   let failed: { readonly status: number; readonly refusal: Refusal } | undefined = undefined
-  for (const { key, bound, read, pullRows } of pending) {
+  for (const { key, bound, read, pullRows } of remaining) {
     const scope = `${bound.projectId}:${bound.binding.repository}`
     const access = accesses.get(scope) ?? accessOf(undefined)
     if (!current.has(scope)) current.set(scope, try currentBindingOf(bound))
