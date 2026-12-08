@@ -1,5 +1,5 @@
 // spec/contributor/traceServer.md, "Run creation is keyed by the authenticated actor and idempotency key"; spec/contributor/evaluationRun.md, "A run records its evaluation mark once, with the revision that accepted it"; spec/contributor/traceServer.md, "An upload intent is a five-minute one-time capability that only its exact retry renews"; spec/contributor/traceServer.md, "A capability upload reserves one permanent object before writing and attaches only while still allowed"; spec/contributor/traceServer.md, "Finalization needs an attached trace and freezes the run"; spec/contributor/traceServer.md, "Progress events are the owner's agent-source records, idempotent by key and refused once finalized"; spec/contributor/traceServer.md, "A banned owner starts nothing new and a different actor changes nothing"; spec/contributor/traceServer.md, "The clock, private-intake observation and ban state come from their owning services"
-import { isoAt, nowSeconds } from "@repo/platform/clock"
+import { isoAt, millisOf, nowSeconds } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
 import { D1, type NonEmpty, type RowMismatch, type Statement, decoded, first, list, sql } from "@repo/platform/d1"
 import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
@@ -405,7 +405,8 @@ export effect function appendEvent(input: AppendEvent) {
     }, signedIn(input.by))
     const prior = loaded.rows.events.find((event) => event.idempotency_key === input.key)
     if (next.reply === "ReplyExisting" && prior !== undefined
-      && ((prior.github_url ?? undefined) !== input.githubUrl || (prior.head_sha ?? undefined) !== input.headSha)) {
+      && ((prior.github_url ?? undefined) !== input.githubUrl || (prior.head_sha ?? undefined) !== input.headSha
+        || millisOf(prior.occurred_at) !== millisOf(input.occurredAt))) {
       return unchanged(loaded, { ...next, reply: "ReplyConflict" }, { event: prior })
     }
     if (next.reply !== "ReplyCreated") return unchanged(loaded, next, prior === undefined ? {} : { event: prior })
