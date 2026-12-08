@@ -348,6 +348,14 @@ describe("Sponsor picks name their source", () => {
     expect(wallet.sent[0]?.to).toBe(vault);
   });
 
+  it("unread chain facts show no picks count and keep submission disabled", async () => {
+    const picks = potOf({ rule: "picks", windowEnd: now - day, chain: undefined });
+    await openPot(fakeBackend({ account: sponsor, pots: [picks] }));
+    await expect.element(page.getByRole("heading", { name: "Parser prize", level: 1 })).toBeVisible();
+    expect(document.body.textContent).not.toContain("Committed picks:");
+    expect((button("Submit picks").element() as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("a refused list stops the wait and shows why", async () => {
     const picks = potOf({ rule: "picks", windowEnd: now - day, chain: { readAt: now, freeBalance: "100000000", totalDeposited: "100000000", funded: true, frozen: false, picksBatches: 0 } });
     const backend = fakeBackend({ account: sponsor, pots: [picks] });
