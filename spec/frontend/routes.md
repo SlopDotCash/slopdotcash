@@ -86,7 +86,10 @@ request or the case ([pay pages](./feePages.md)). A project page is titled with 
 "security bounty" when its program is bounty-only), a manage page "Manage
 <project>", a security program "<project> security bounty", a cycle "<project>
 <cycle> cycle", a profile with the login and a prize pot "<title> · Prize
-pot" (`/prizes/<id>`), each at its canonical slug or path. An unknown route, an unknown project, a missing cycle, and any page
+pot" (`/prizes/<id>`), each at its canonical slug or path. A prize pot is
+indexed, with its canonical, only once it is registered: a draft or sent pot,
+which only its sponsor can open, keeps its title and is `noindex` with no
+canonical. An unknown route, an unknown project, a missing cycle, and any page
 while a not-found view is mounted, are `noindex` with no canonical. The head
 is rendered as hoisted React elements, without an effect hook. The production Pages Function also rewrites the
 served `/sponsors` head with its own share title ("Fund a project · Slop"),
@@ -151,6 +154,13 @@ pure def routeHead(route: A::Route, recordFound: bool, recordName: str): RouteHe
   else if (payTitle(kind) != "") { titleName: payTitle(kind), canonical: "", indexed: false }
   else if (recordKind(kind) and recordFound and recordName != "") { titleName: recordName, canonical: canonicalPath(kind), indexed: true }
   else notFoundHead
+pure def prizePotHead(route: A::Route, registered: bool, recordName: str): RouteHead =
+  val found = routeHead(route, recordName != "", recordName)
+  if (registered or not(found.indexed)) found else { titleName: found.titleName, canonical: "", indexed: false }
+pure def lawUnregisteredPotIsNotIndexed(route: A::Route, recordName: str): bool =
+  route.kind == A::Prize implies (not(prizePotHead(route, false, recordName).indexed) and prizePotHead(route, false, recordName).canonical == "")
+pure def lawRegisteredPotKeepsItsHead(route: A::Route, recordName: str): bool =
+  route.kind == A::Prize implies prizePotHead(route, true, recordName) == routeHead(route, recordName != "", recordName)
 pure def lawOnlyTheUnknownRouteIsGone(kind: A::RouteKind): bool = (pageOf(kind) == N::Gone) iff (kind == A::Unknown)
 pure def lawPrivateHeadNamesNoRecord(route: A::Route, recordName: str, otherName: str): bool =
   privateTitle(route.kind) != "" implies routeHead(route, true, recordName) == routeHead(route, true, otherName)

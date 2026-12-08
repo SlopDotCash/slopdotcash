@@ -50,11 +50,22 @@ resolve to the same GitHub repository, an alias included, are refused as
 account, up to 10 further logins the sponsor lists, and the team accounts
 `drew-dot-com` and `lalalune` are excluded from every split and every pick.
 
+```quint
+pure val teamLogins = Set("drew-dot-com", "lalalune")
+pure def repositoriesOk(count: int, distinctGithubIds: int, allActiveListed: bool): bool =
+  allActiveListed and distinctGithubIds == count
+pure def excludedLogins(sponsor: str, listed: Set[str]): Set[str] = listed.union(Set(sponsor)).union(teamLogins)
+```
+
 ### A pot's identifier is derived from its record
 
 The vault's `prizeId` is the keccak256 of the packed strings `slop-prize-v1`
 and the record id, and the rule is encoded 0 for `split` and 1 for `picks`,
 the order of the contract's award rule.
+
+```quint
+pure def ruleCode(rule: str): int = if (rule == "split") 0 else 1
+```
 
 ## Story: Register the vault of a prize pot
 

@@ -2,7 +2,7 @@
 import { publicDomain } from "@repo/frontend/presentation";
 import { SITE_ORIGIN } from "@repo/frontend/platform/site";
 import { type RegistryBoot, type RegistryProject, findHistoricalProject, findProject } from "@repo/frontend/reads/registry";
-import { recordKind, routeHead, staticTitle } from "@repo/frontend/routes";
+import { prizePotHead, recordKind, routeHead, staticTitle } from "@repo/frontend/routes";
 import type { Route } from "../gen/app.ts";
 
 export interface DocumentHead {
@@ -45,6 +45,7 @@ const filled = (pattern: string, segments: Readonly<Record<string, string>>) =>
 
 export interface PrizeRecord {
   readonly title: string;
+  readonly status: "draft" | "sent" | "registered";
 }
 
 function prizeRecord(route: Route, pot: PrizeRecord | null | undefined): RouteRecord | null | undefined {
@@ -58,7 +59,7 @@ export function documentHead(route: Route, boot: RegistryBoot | undefined, pot?:
     : route.kind === "Prize" ? prizeRecord(route, pot)
     : !recordKind(route.kind) ? undefined : boot === undefined ? null : projectRecord(route, projectOf(route, boot));
   if (record === null) return undefined;
-  const head = routeHead(route, record !== undefined, record?.name ?? "");
+  const head = route.kind === "Prize" ? prizePotHead(route, pot?.status === "registered", record?.name ?? "") : routeHead(route, record !== undefined, record?.name ?? "");
   return {
     title: head.titleName === homeTitle ? homeTitle : `${head.titleName} · Slop`,
     canonical: head.indexed ? `${SITE_ORIGIN}${filled(head.canonical, record?.segments ?? {})}` : undefined,
