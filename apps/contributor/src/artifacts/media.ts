@@ -458,17 +458,37 @@ interface EbmlElement {
   readonly id: string;
   readonly payloadStart: number;
   readonly truncated: boolean;
+  readonly unknownSize: boolean;
 }
 
-function ebmlElement(bytes: Uint8Array, offset: number, limit: number): EbmlElement | null {
+const webmSegmentChildIds: ReadonlySet<string> = new Set([
+  "114d9b74",
+  "1549a966",
+  "1f43b675",
+  "1654ae6b",
+  "1c53bb6b",
+  "1941a469",
+  "1043a770",
+  "1254c367",
+]);
+
+function ebmlElement(bytes: Uint8Array, offset: number, limit: number, allowUnknown = false): EbmlElement | null {
   const identifier = ebmlId(bytes, offset);
   if (identifier === null) return null;
   const size = ebmlVint(bytes, offset + identifier.length);
-  if (size === null) return null;
+  if (size === null || (size.unknown && !allowUnknown)) return null;
   const payloadStart = offset + identifier.length + size.length;
+  if (payloadStart > limit) return null;
   const end = size.unknown ? limit : payloadStart + size.value;
   if (!Number.isSafeInteger(end)) return null;
-  return { availableEnd: Math.min(end, limit), end, id: identifier.id, payloadStart, truncated: !size.unknown && end > limit };
+  return {
+    availableEnd: Math.min(end, limit),
+    end,
+    id: identifier.id,
+    payloadStart,
+    truncated: !size.unknown && end > limit,
+    unknownSize: size.unknown,
+  };
 }
 
 function ebmlFieldLength(first: number | undefined, longest: number): number | null {
@@ -486,18 +506,39 @@ function ebmlHeaderCut(bytes: Uint8Array, offset: number): boolean {
   return sizeLength !== null && offset + idLength + sizeLength > bytes.length;
 }
 
-function ebmlChildren(bytes: Uint8Array, start: number, end: number, complete = true): ReadonlyArray<EbmlElement> | null {
+function ebmlChildrenWithEnd(
+  bytes: Uint8Array,
+  start: number,
+  end: number,
+  complete = true,
+  stopIds?: ReadonlySet<string>,
+): { readonly elements: ReadonlyArray<EbmlElement>; readonly offset: number } | null {
   const elements: EbmlElement[] = [];
   let offset = start;
   while (offset < end) {
+    if (stopIds !== undefined) {
+      const peek = ebmlId(bytes, offset);
+      if (peek !== null && stopIds.has(peek.id)) break;
+    }
     const element = ebmlElement(bytes, offset, end);
-    if (element === null && !complete && ebmlHeaderCut(bytes, offset)) break;
-    if (element === null || element.payloadStart > end) return null;
+    if (element === null) {
+      if (!complete && end === bytes.length && ebmlHeaderCut(bytes, offset)) break;
+      return null;
+    }
+    if (element.truncated) {
+      if (complete || end < bytes.length) return null;
+      elements.push(element);
+      return { elements, offset: end };
+    }
+    if (element.end <= offset) return null;
     elements.push(element);
-    if (element.truncated || element.end <= offset) break;
     offset = element.end;
   }
-  return elements;
+  return { elements, offset };
+}
+
+function ebmlChildren(bytes: Uint8Array, start: number, end: number, complete = true): ReadonlyArray<EbmlElement> | null {
+  return ebmlChildrenWithEnd(bytes, start, end, complete)?.elements ?? null;
 }
 
 function ebmlUnsigned(bytes: Uint8Array, element: EbmlElement | undefined): number | null {
@@ -523,13 +564,19 @@ function webmHasVideoTrack(bytes: Uint8Array, tracks: EbmlElement): boolean {
   });
 }
 
-function webmClusterHasPayload(bytes: Uint8Array, cluster: EbmlElement, complete: boolean): boolean {
-  return (ebmlChildren(bytes, cluster.payloadStart, cluster.availableEnd, complete) ?? []).some((child) => {
-    if (child.id === "a3") return child.availableEnd - child.payloadStart >= 256 && ebmlVint(bytes, child.payloadStart) !== null;
-    if (child.id !== "a0") return false;
-    const block = ebmlChildren(bytes, child.payloadStart, child.availableEnd, complete)?.find((element) => element.id === "a1");
-    return block !== undefined && block.availableEnd - block.payloadStart >= 256;
-  });
+function webmClusterChildrenHavePayload(bytes: Uint8Array, children: ReadonlyArray<EbmlElement>, complete: boolean): boolean | null {
+  let hasPayload = false;
+  for (const child of children) {
+    if (child.id === "a3") {
+      if (child.availableEnd - child.payloadStart >= 256 && ebmlVint(bytes, child.payloadStart) !== null) hasPayload = true;
+    } else if (child.id === "a0") {
+      const group = ebmlChildren(bytes, child.payloadStart, child.availableEnd, complete || !child.truncated);
+      if (group === null) return null;
+      const block = group.find((element) => element.id === "a1");
+      if (block !== undefined && block.availableEnd - block.payloadStart >= 256) hasPayload = true;
+    }
+  }
+  return hasPayload;
 }
 
 function webmMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
@@ -537,12 +584,52 @@ function webmMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   if (header?.id !== "1a45dfa3" || header.truncated) return null;
   const docType = ebmlChildren(bytes, header.payloadStart, header.end)?.find((element) => element.id === "4282");
   if (docType === undefined || docType.truncated || ascii(bytes, docType.payloadStart, docType.end) !== "webm") return null;
-  const segment = ebmlElement(bytes, header.end, bytes.length);
+  const segment = ebmlElement(bytes, header.end, bytes.length, true);
   if (segment?.id !== "18538067") return null;
-  const children = ebmlChildren(bytes, segment.payloadStart, segment.availableEnd, complete);
-  const tracks = children?.find((element) => element.id === "1654ae6b" && !element.truncated);
-  const hasClusterPayload = children?.some((element) => element.id === "1f43b675" && webmClusterHasPayload(bytes, element, complete)) ?? false;
-  if (tracks === undefined || !hasClusterPayload) return null;
+  if ((complete && segment.truncated) || (!segment.unknownSize && segment.end < bytes.length)) return null;
+  const limit = segment.availableEnd;
+  let offset = segment.payloadStart;
+  let tracks: EbmlElement | null = null;
+  let hasClusterPayload = false;
+  while (offset < limit) {
+    const peek = ebmlId(bytes, offset);
+    if (peek === null) {
+      if (!complete && limit === bytes.length && ebmlHeaderCut(bytes, offset)) break;
+      return null;
+    }
+    const element = ebmlElement(bytes, offset, limit, peek.id === "1f43b675");
+    if (element === null) {
+      if (!complete && limit === bytes.length && ebmlHeaderCut(bytes, offset)) break;
+      return null;
+    }
+    if (element.id === "1f43b675") {
+      const cluster = ebmlChildrenWithEnd(
+        bytes,
+        element.payloadStart,
+        element.availableEnd,
+        complete || (!element.unknownSize && !element.truncated),
+        element.unknownSize ? webmSegmentChildIds : undefined,
+      );
+      if (cluster === null) return null;
+      const payload = webmClusterChildrenHavePayload(bytes, cluster.elements, complete);
+      if (payload === null) return null;
+      if (payload) hasClusterPayload = true;
+      if (element.unknownSize) {
+        if (cluster.offset <= offset) return null;
+        offset = cluster.offset;
+        continue;
+      }
+    } else if (element.id === "1654ae6b" && !element.truncated) {
+      tracks = element;
+    }
+    if (element.truncated) {
+      if (complete || limit < bytes.length) return null;
+      break;
+    }
+    if (element.end <= offset) return null;
+    offset = element.end;
+  }
+  if (tracks === null || !hasClusterPayload) return null;
   return webmHasVideoTrack(bytes, tracks) ? video : null;
 }
 
