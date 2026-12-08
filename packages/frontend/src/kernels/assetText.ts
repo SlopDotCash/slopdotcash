@@ -15,6 +15,7 @@ export interface RewardAmountAsset extends AssetTicker {
 }
 
 export interface NamedRewardAsset extends RewardAmountAsset {
+  readonly network: Chain;
   readonly address: string;
 }
 
@@ -149,14 +150,16 @@ export function knownAssetSymbol(payment: PaymentAsset): string | undefined {
   return knownAsset(payment)?.symbol;
 }
 
-function sameAssetAddress(left: string, right: string): boolean {
-  return left.startsWith("0x") || right.startsWith("0x") ? left.toLowerCase() === right.toLowerCase() : left === right;
+function sameAssetAddress(network: string, left: string, right: string): boolean {
+  return isNetworkKey(network) && NETWORKS[network].family === "evm" ? left.toLowerCase() === right.toLowerCase() : left === right;
 }
 
 /** @throws {RangeError} */
 export function formatAssetAmount(value: bigint, asset: PaymentAsset, named?: NamedRewardAsset): string {
   const namedSymbol =
-    named !== undefined && named.decimals === asset.assetDecimals && sameAssetAddress(named.address, asset.assetAddress) ? assetSymbol(named) : undefined;
+    named !== undefined && MAINNETS[named.network] === asset.network && named.decimals === asset.assetDecimals && sameAssetAddress(asset.network, named.address, asset.assetAddress)
+      ? assetSymbol(named)
+      : undefined;
   const label = knownAssetSymbol(asset) ?? namedSymbol ?? `token ${asset.assetAddress.slice(0, 6)}…${asset.assetAddress.slice(-4)}`;
   return `${formatBaseUnits({ value, decimals: asset.assetDecimals })} ${label}`;
 }
