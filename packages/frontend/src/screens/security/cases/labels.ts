@@ -157,6 +157,8 @@ export function submissionPresentation(record: Pick<SecurityCase, "submissionSta
 
 /** @throws {never} */
 export function listPresentation(record: SecurityCase): Presentation {
+  const submission = submissionLabels[record.submissionState];
+  if ((record.submissionState === "claimed" || record.submissionState === "link-rejected") && submission !== undefined) return badge(submission[0], submission[1]);
   if (record.receiptState) return receiptPresentation(record.receiptState);
   return badge(submissionLabels[record.submissionState]?.[0] ?? record.submissionState, "Neutral");
 }
