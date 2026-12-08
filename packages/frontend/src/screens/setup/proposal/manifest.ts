@@ -16,7 +16,8 @@ export interface DraftManifest {
 const unset = "Describe the project in one sentence.";
 
 function repositoryDescription(p: Proposal): string {
-  if (p.headline.length >= 12) return p.headline;
+  const headline = p.headline.trim();
+  if (headline.length >= 12) return headline;
   const goal = p.goal.trim().slice(0, 500).trim();
   return goal.length >= 12 ? goal : unset;
 }
@@ -120,13 +121,14 @@ export function draftManifest({ proposal: p, actor, valid, now }: { proposal: Pr
   const bounty = p.fundingMode === "bounty" && valid && actor !== undefined
     ? privateBountyTerms({ name: p.name, repository, commit: p.sourceCommit, scope: p.goal, criteria: p.criteria, testing: p.requiredTests, funding, actor })
     : undefined;
+  const headline = p.headline.trim() || unset;
   const manifest = {
     schemaVersion: "1",
     id: slug,
     slug,
-    name: p.name || "New project",
+    name: p.name.trim() || "New project",
     eyebrow: p.fundingMode === "bounty" ? "Private security bounty" : p.fundingMode === "external-prize" ? "External prize" : "Open-source project",
-    headline: p.headline || unset,
+    headline,
     ...(p.image ? { image: p.image } : {}),
     description: p.goal.trim() || "Describe the concrete open-source goal.",
     listingTier: "community",

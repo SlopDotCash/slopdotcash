@@ -125,7 +125,7 @@ export const aShortHeadlineStillCarriesARepositoryDescription = vectors<Proposal
   [
     [filled, filled.headline],
     [{ ...filled, headline: "Fast engine" }, filled.goal],
-    [{ ...filled, headline: " Fast engine " }, " Fast engine "],
+    [{ ...filled, headline: " Fast engine " }, filled.goal],
   ],
   (proposal) => (draftManifest({ proposal, actor: undefined, valid: true, now }).manifest.repositories as ReadonlyArray<{ description: string }>)[0]?.description ?? "",
 );
@@ -276,4 +276,20 @@ export const theGoalIsCarriedTrimmedIntoTheManifestDescription = vectors<Proposa
     [{ ...filled, goal: "" }, ["Describe the concrete open-source goal.", "Enter 24 to 600 characters."]],
   ],
   (proposal) => [draftManifest({ proposal, actor: undefined, valid: true, now }).manifest.description, proposalErrors(proposal).goal] as const,
+);
+
+const nameAtLimit = "The Open-source engine for maintainers, kept small, tested, and documented well!";
+const headlineAtLimit = "Small, tested open-source tools for maintainers and contributors. ".repeat(3).slice(0, 120);
+
+export const theNameAndHeadlineAreCarriedTrimmedIntoTheManifest = vectors<Proposal, readonly [unknown, unknown, unknown, string | undefined, string | undefined]>(
+  [
+    [filled, [filled.name, filled.headline, filled.headline, undefined, undefined]],
+    [{ ...filled, name: `${nameAtLimit} `, headline: `${headlineAtLimit} ` }, [nameAtLimit, headlineAtLimit, headlineAtLimit, undefined, undefined]],
+    [{ ...filled, name: `  ${nameAtLimit}  `, headline: `  ${headlineAtLimit}  ` }, [nameAtLimit, headlineAtLimit, headlineAtLimit, undefined, undefined]],
+  ],
+  (proposal) => {
+    const { manifest } = draftManifest({ proposal, actor: undefined, valid: true, now });
+    const errors = proposalErrors(proposal);
+    return [manifest.name, manifest.headline, (manifest.repositories as readonly { description?: unknown }[])[0]?.description, errors.name, errors.headline] as const;
+  },
 );
