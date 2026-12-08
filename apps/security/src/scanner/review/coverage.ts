@@ -24,11 +24,10 @@ export function referencedPath(reference: string): string {
 }
 
 function resolve(gap: CoverageGap, scope: CoverageScope): Resolution {
-  if (gap.supplied) return scope.kind === "synthesis" ? "resolved" : "unreviewed";
+  if (gap.supplied) return "unreviewed";
   const path = referencedPath(gap.reference);
-  if (scope.kind !== "synthesis" && scope.supplied.has(path)) return "unreviewed";
+  if (scope.supplied.has(path)) return "unreviewed";
   if (scope.elsewhere.has(path) || scope.covered.has(path)) return "resolved";
-  if (scope.kind === "synthesis" && scope.supplied.has(path)) return "resolved";
   return "outside-revision";
 }
 
