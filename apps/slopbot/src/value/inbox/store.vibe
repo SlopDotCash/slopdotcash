@@ -281,7 +281,6 @@ effect function storedPage(actor: AccessActor, cursorText: string | null, projec
     current.set(scope, try currentBindingOf(bound))
   }
   const entries: Listed[] = []
-  const succeededScopes = new Set<string>()
   let failed: { readonly status: number; readonly refusal: Refusal } | undefined = undefined
   for (const { key, bound, read, pullRows } of pending) {
     const scope = `${bound.projectId}:${bound.binding.repository}`
@@ -293,7 +292,6 @@ effect function storedPage(actor: AccessActor, cursorText: string | null, projec
       if (failed === undefined || github) failed = { status: completed.status, refusal: github ? assessmentRefusals.githubUnavailable : assessmentRefusals.projectChanged }
       continue
     }
-    succeededScopes.add(scope)
     const item = completed.item
     if (item.tag !== "Unresolved") continue
     entries.push({
@@ -307,7 +305,7 @@ effect function storedPage(actor: AccessActor, cursorText: string | null, projec
       running: item.retryStatus === "Retrying",
     })
   }
-  if (failed !== undefined && succeededScopes.size === 0) return { kind: "unavailable", status: failed.status, refusal: failed.refusal } satisfies PageOutcome
+  if (failed !== undefined) return { kind: "unavailable", status: failed.status, refusal: failed.refusal } satisfies PageOutcome
   const { page, next } = continuationPage(entries, cursor)
   return {
     kind: "ready",
