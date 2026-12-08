@@ -4,7 +4,7 @@ import { isSignature } from "@repo/platform/chain/solana"
 import { type Registrant, depositorLogin, fundersPage } from "../../gen/settlement__vaultDeposits.effect.vibe"
 import type { DepositInvoiceAttribution, VaultDeposit } from "../client/vault.vibe"
 import { parseBaseUnits } from "../kernels/amounts.ts"
-import { type NetworkKey, chainFamily, isChain, isNetworkKey } from "../kernels/networks.ts"
+import { type NetworkKey, chainFamily, isChain, isNetworkKey, maxBaseUnitsForChain } from "../kernels/networks.ts"
 import { CursorRefused, includeTestnets, testnetFilter } from "./records.vibe"
 
 schema StoredDeposit {
@@ -79,9 +79,11 @@ function registrantOf(row: StoredRegistrant): Registrant {
 
 export effect function listed(projectId: string, row: StoredDeposit, registrants: Registrant[], attributions?: ReadonlyMap<string, DepositInvoiceAttribution>) {
   const chain = row.chain
+  const amount = isChain(chain) ? parseBaseUnits(row.amount, maxBaseUnitsForChain(chain)) : undefined
   if (!isChain(chain)
     || !isNetworkKey(row.network)
-    || parseBaseUnits(row.amount) === undefined
+    || amount === undefined || amount <= 0n
+    || !Number.isSafeInteger(row.event_index) || row.event_index < 0
     || !Number.isSafeInteger(row.asset_decimals) || row.asset_decimals < 0 || row.asset_decimals > 36
     || !(chainFamily(chain) === "evm" ? evmTransaction.test(row.transaction_id) : isSignature(row.transaction_id))
     || !Number.isFinite(Date.parse(row.block_time))) throw new RowMismatch({ text: "vault deposit", issue: "Invalid stored vault deposit" })

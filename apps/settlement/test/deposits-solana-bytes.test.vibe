@@ -68,4 +68,21 @@ describe("Vault deposit Solana byte-length validation", () => {
       assert.strictEqual(deposit.transactionId, signature)
     }
   })
+
+  it.effect(`rejects zero amounts, over-u64 Solana amounts, and invalid event indices in listed (${citation}; spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration")`, () => effect {
+    const base = storedRow(validSignature)
+    for (const bad of [
+      { ...base, amount: "0" },
+      { ...base, amount: "18446744073709551616" },
+      { ...base, event_index: -1 },
+      { ...base, event_index: 1.5 },
+    ]) {
+      const outcome = try exit(listed("eliza", bad, []))
+      assert.isTrue(Exit.isFailure(outcome))
+      const error = Exit.isFailure(outcome) ? Cause.squash(outcome.cause) : undefined
+      assert.instanceOf(error, RowMismatch)
+    }
+    const maxSolana = try listed("eliza", { ...base, amount: "18446744073709551615" }, [])
+    assert.strictEqual(maxSolana.amountBase, "18446744073709551615")
+  })
 })
