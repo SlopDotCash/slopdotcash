@@ -9,7 +9,7 @@ import { type GitHubReadConfig, githubReads } from "../../referrals/name.vibe"
 import { validIntegrationBranch } from "../owner/definition.ts"
 
 export const githubLogin = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u
-const repositoryPathPattern = /^(?!\.{1,2}\/)[A-Za-z0-9_.-]+\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/u
+const repositoryPathPattern = /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/u
 const nodeIdPattern = /^[A-Za-z0-9_=-]{1,100}$/u
 const shaPattern = /^[0-9a-f]{40}$/u
 const spdxPattern = /^[A-Za-z0-9-.+]{1,80}$/u
