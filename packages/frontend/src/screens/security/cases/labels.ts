@@ -7,6 +7,9 @@ export type Presentation = StatusProps["presentation"];
 
 export type Tone = Presentation["tone"];
 
+const ownLabel = <T>(record: Readonly<Record<string, T>>, key: string): T | undefined =>
+  Object.hasOwn(record, key) ? record[key] : undefined;
+
 export type ReportFilter = "all" | "review" | "waiting" | "award" | "resolved";
 
 export const reportFilters: ReadonlyArray<readonly [ReportFilter, string]> = [
