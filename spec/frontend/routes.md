@@ -76,8 +76,8 @@ Log in (`/login`), Your payouts (`/earnings`), Inbox, Admin, Private vetting
 evidence and Security cases (`/security`). Fixed public pages are How it works,
 Fund a project (`/sponsors`), Cycle archive (`/cycles`), Contributors (`/points`), Add a project
 (`/projects/new`), Requested repos (`/requested`) (development
-`src/lib/site-routes.ts` at `f3f2725e0`), Prize pots (`/prizes`) and Start a
-prize pot (`/prizes/new`), alongside the shell-unknown public pages
+`src/lib/site-routes.ts` at `f3f2725e0`), Prizes (`/prizes`) and Start a
+prize (`/prizes/new`), alongside the shell-unknown public pages
 `/record`, `/receipts`, `/earnings-board`, `/deposit`, `/seasons`, `/proving-ground`,
 `/sponsor-programmes` (and `/sponsor-programmes/<id>`), `/recruiting`, and the
 terms pages. The
@@ -88,8 +88,8 @@ report, and are never indexed and have no canonical (development
 request or the case ([pay pages](./feePages.md)). A project page is titled with the project name (with
 "security bounty" when its program is bounty-only), a manage page "Manage
 <project>", a security program "<project> security bounty", a cycle "<project>
-<cycle> cycle", a profile with the login and a prize pot "<title> · Prize
-pot" (`/prizes/<id>`), each at its canonical slug or path. A prize pot is
+<cycle> cycle", a profile with the login and a prize "<title> · Prize"
+(`/prizes/<id>`), each at its canonical slug or path. A prize pot is
 indexed, with its canonical, only once it is registered: a draft or sent pot,
 which only its sponsor can open, keeps its title and is `noindex` with no
 canonical. An unknown route, an unknown project, a missing cycle, and any page
@@ -131,7 +131,7 @@ pure def staticTitle(kind: A::RouteKind): str =
   else if (kind == A::Sponsors) "Fund a project" else if (kind == A::CycleArchive) "Cycle archive"
   else if (kind == A::Points) "Contributors" else if (kind == A::NewProject) "Add a project"
   else if (kind == A::Requested) "Requested repos"
-  else if (kind == A::Prizes) "Prize pots" else if (kind == A::PrizeNew) "Start a prize pot"
+  else if (kind == A::Prizes) "Prizes" else if (kind == A::PrizeNew) "Start a prize"
   else ""
 pure def payTitle(kind: A::RouteKind): str =
   if (kind == A::Fee) "Submission fee" else if (kind == A::FeeReport) "Report deposit" else ""
