@@ -154,8 +154,10 @@ effect function askDeposit(githubId: number) {
   const current = try currentRow(githubId)
   if (current !== undefined && current.paid_at !== null) return
   if (current !== undefined) {
-    try (try D1).run(sql`UPDATE standing_deposits SET slop_amount = ${priced.amount}, slop_per_usd = ${priced.rate.slopPerUsd}
-      WHERE id = ${current.id} AND paid_at IS NULL AND cancelled_at IS NULL`)
+    if (BigInt(priced.amount) < BigInt(current.slop_amount)) {
+      try (try D1).run(sql`UPDATE standing_deposits SET slop_amount = ${priced.amount}, slop_per_usd = ${priced.rate.slopPerUsd}
+        WHERE id = ${current.id} AND paid_at IS NULL AND cancelled_at IS NULL`)
+    }
     return
   }
   const last = try first(RoundRow, sql`SELECT COALESCE(MAX(round), 0) AS round FROM standing_deposits WHERE github_id = ${githubId}`)
