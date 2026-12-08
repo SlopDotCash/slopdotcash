@@ -105,7 +105,7 @@ export function EmailPreferences({ panel, signInHref, localMailHref, onToggle, o
   const on = ready?.enabled === true;
   const securityOn = ready?.securityEnabled === true;
   const editing = panel.editing;
-  const enrollmentOpen = ready !== undefined && ready.enrollmentAvailable && (editing || (ready.availability === "unverified" && ready.pending === null));
+  const enrollmentOpen = ready !== undefined && ready.enrollmentAvailable && (editing || (!panel.cancelled && ready.availability === "unverified" && ready.pending === null));
   const detail = detailOf(panel);
   const failed = state.status === "failed";
   const canRetry = failed || ready?.availability === "unavailable";

@@ -12,7 +12,7 @@ import { EmailPreferences, type EmailPreferencesProps } from "../src/screens/acc
 
 const verifiedValue = { enabled: true, securityEnabled: false, enrollmentAvailable: true, pending: null, availability: "verified", email: "octocat@example.com", destinationVersion: "a".repeat(64) } as const;
 
-const panelOf = (state: EmailPanel["state"]): EmailPanel => ({ state, checking: false, busy: false, editing: false, problem: undefined });
+const panelOf = (state: EmailPanel["state"]): EmailPanel => ({ state, checking: false, busy: false, editing: false, cancelled: false, problem: undefined });
 
 const email = {
   verified: panelOf({ status: "ready", actor: "583231", value: verifiedValue }),
@@ -99,7 +99,7 @@ describe("email edit cancel", () => {
     const view = await mount(
       props(panel, {
         onCancel: () => {
-          panel = { ...panel, editing: false };
+          panel = { ...panel, editing: false, cancelled: true };
         },
       }),
     );
@@ -109,6 +109,37 @@ describe("email edit cancel", () => {
     expect(view.formOpen()).toBe(false);
     await view.unmount();
     const reopened = await mount(props(panel));
+    expect(reopened.formOpen()).toBe(false);
+    await reopened.unmount();
+  });
+
+  it("unverified cancel closes the auto-opened form and drops the Cancel button", async () => {
+    let panel = { ...email.unverified, editing: false };
+    const handlers = {
+      onEdit: () => {
+        panel = { ...panel, editing: true };
+      },
+      onCancel: () => {
+        panel = { ...panel, editing: false, cancelled: true };
+      },
+    };
+    const view = await mount(props(panel, handlers));
+    expect(view.formOpen()).toBe(true);
+    const input = view.host.querySelector("input[type=\"email\"]") as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")?.set;
+    if (!setter) throw new Error("no input value setter");
+    await act(async () => {
+      setter.call(input, "octocat@example.com");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await view.rerender(props(panel, handlers));
+    expect(view.cancelButton()).not.toBeNull();
+    await click(view.cancelButton() as HTMLElement);
+    await view.rerender(props(panel, handlers));
+    expect(view.formOpen()).toBe(false);
+    expect(view.cancelButton()).toBeNull();
+    await view.unmount();
+    const reopened = await mount(props(panel, handlers));
     expect(reopened.formOpen()).toBe(false);
     await reopened.unmount();
   });
