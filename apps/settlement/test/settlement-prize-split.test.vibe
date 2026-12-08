@@ -44,7 +44,7 @@ service Bench {
 }
 
 function weights(count: number, provisional = false): WindowWeights {
-  return { kind: "weights", sha256: "a".repeat(64), provisional, leftOut: 0, weights: Array.from({ length: count }, (_, index) => ({ githubId: String(1000 + index), login: `user${index}`, points: count - index })) }
+  return { kind: "weights", sha256: "a".repeat(64), provisionalIds: provisional ? ["1000"] : [], leftOut: 0, weights: Array.from({ length: count }, (_, index) => ({ githubId: String(1000 + index), login: `user${index}`, points: count - index })) }
 }
 
 const Started = Layer.effect(Bench, effect {
@@ -141,6 +141,8 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       const incomplete = try outcomeOf(pot.id)
       answer = weights(4, true)
       const ratings = try outcomeOf(pot.id)
+      answer = { ...weights(4), provisionalIds: ["1001"] }
+      const teamOnly = try outcomeOf(pot.id)
       bench.clock.set((pot.windowEnd + 7 * 86_400 + 1) * 1000)
       const written = try outcomeOf(pot.id)
       const again = try outcomeOf(pot.id)
@@ -153,7 +155,7 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       const receipt = try promise(() => bench.prizes.proposeSplit(pot.vault, awards, list.attestation as Hex, bench.prizes.roles.donor.address))
       const pending = try outcomeOf(pot.id)
       const standings = try prizeStandingsOf(pot.id)
-      assert.deepStrictEqual({ open, incomplete, ratings, written, again }, { open: "window_open", incomplete: "waiting:not_covered", ratings: "waiting:ratings", written: "written", again: "exists" })
+      assert.deepStrictEqual({ open, incomplete, ratings, teamOnly, written, again }, { open: "window_open", incomplete: "waiting:not_covered", ratings: "waiting:ratings", teamOnly: "written", written: "exists", again: "exists" })
       assert.equal(rows.length, 1)
       assert.equal(row.count, 3)
       assert.equal(row.total, String(funded))
