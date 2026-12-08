@@ -282,6 +282,9 @@ layer(Layer.merge(areaLayer({ ...backendArea, origin: local, vars: { ...backendA
     const signedOut = try points("signout", { json: {}, as: session })
     const afterSignOut = try area.request("/api/v1/project-session", { as: session })
 
+    const reversedIssued = try points("wallet-sign-in/challenge", { json: { address: alpha.address } })
+    const reversed = try points("wallet-sign-in", { json: { signature: try signed(alpha, text(reversedIssued, "message")), challengeId: text(reversedIssued, "challengeId") } })
+
     const second = walletCookie((try walletSignIn(alpha)).answer, member)
     const turnedOff = try points("wallet-sign-in/setting", { json: { enabled: false }, as: second })
     const afterOff = try area.request("/api/v1/project-session", { as: second })
@@ -313,6 +316,7 @@ layer(Layer.merge(areaLayer({ ...backendArea, origin: local, vars: { ...backendA
       allowed: reauthorize.status,
       refused: [outcome(register), outcome(turnOnFromWallet)],
       signedOut: [signedOut.status, field(afterSignOut, "session")],
+      reversed: [reversed.status, field(reversed, "githubLogin"), (reversed.headers["set-cookie"] ?? "").startsWith("__Host-slop_points=")],
       turnedOff: [field(turnedOff, "enabled"), field(afterOff, "session"), outcome(whileOff.answer), field(turnOnWithGitHub, "enabled")],
       administrator: [outcome(notAdmin), adminOff.status, field(afterAdminOff, "session"), field(setting, "enabled")],
       team: outcome(team.answer),
@@ -329,6 +333,7 @@ layer(Layer.merge(areaLayer({ ...backendArea, origin: local, vars: { ...backendA
       allowed: 200,
       refused: [[401, "not_signed_in"], [403, "github_session_required"]],
       signedOut: [200, null],
+      reversed: [200, "member-301", true],
       turnedOff: [false, null, [403, "wallet_cannot_sign_in"], true],
       administrator: [[403, "administrator_required"], 200, null, false],
       team: [403, "wallet_cannot_sign_in"],
