@@ -30,7 +30,7 @@ import type { StandingHistory } from "../points/standings.ts";
 import { ContributorIdentity } from "./ContributorIdentity.tsx";
 import { ProfilePayments } from "./ProfilePayments.tsx";
 import { type JoinStatus, ProfilePoints } from "./ProfilePoints.tsx";
-import { currentActors, cycleShares, githubIdOf, type MembershipFacts, penaltyLabels, type ProjectTermsOf, shortAddress, type SnapshotStandings, snapshotStandings } from "./profile.ts";
+import { currentActors, cycleShares, githubIdOf, type MembershipFacts, penaltyLabel, type ProjectTermsOf, shortAddress, type SnapshotStandings, snapshotStandings } from "./profile.ts";
 
 export type ProfilePageProps = PageProps & {
   repositoryRegistry: RepositoryRegistryOf;
@@ -394,7 +394,7 @@ function Penalties({ boot, snapshot, applied, actor }: Pick<Board, "boot" | "sna
                 <ExternalLink href={penalty.source.url} className={linkClass}>
                   {typeof project?.name === "string" ? project.name : penalty.repository} #{penalty.source.number}
                 </ExternalLink>{" "}
-                <Status presentation={{ tone: penalty.category === "spam" ? "Caution" : "Negative", icon: "Alert", label: penaltyLabels[penalty.category] ?? penalty.category }} />{" "}
+                <Status presentation={{ tone: penalty.category === "spam" ? "Caution" : "Negative", icon: "Alert", label: penaltyLabel(penalty.category) }} />{" "}
                 <span>
                   {formatMonth(penalty.occurredAt.slice(0, 7))} −{pointsText(penalty.debitThirds)} pts
                   {applied === undefined ? " · applied debit unavailable" : appliedThirds !== undefined ? ` · ${pointsText(appliedThirds)} applied` : null}
