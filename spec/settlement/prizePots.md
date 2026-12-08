@@ -319,7 +319,8 @@ pure def lawNeverOverLimit(count: int): bool = kept(count) <= maxRecipients
 
 `POST /api/v1/operator/prize-splits`, answered only for the operator feed key
 and otherwise not found, looks at up to ten registered split pots on a network
-with a reviewed factory, the earliest window end first, and decides one step
+with a reviewed factory, the pot checked longest ago first and a pot never
+checked before any other, and decides one step
 for each, in this order: the window is still open; the factory is frozen; the
 split is committed; a proposed round is neither objected nor voided; the next
 round already has a list the signer has not refused for a correctable reason
@@ -328,8 +329,8 @@ the next round as too close to the backstop, or the backstop margin has
 passed (missed); the data is not complete (the current Points batch was
 generated before the window ended, a pot repository's coverage does not reach
 the window's end, or a pull request in the window is held at assembly); a
-pull request in the window is still at provisional credit and the window
-ended less than seven days ago; the free balance is zero; otherwise one
+pull request in the window by an account the pot can pay is still at
+provisional credit and the window ended less than seven days ago; the free balance is zero; otherwise one
 `ready` split list is written for round plus one, unless no account has
 weight, when nothing is written. Of two calls that race for
 one round, only one list is written. The last step of each pot is kept for

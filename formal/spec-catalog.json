@@ -32752,7 +32752,7 @@
     },
     {
       "path": "spec/settlement/prizePots.md",
-      "sha256": "5191f2fbc84c601d034b10bb8926984475ad8ffe30904cde3e5f859d617c6028",
+      "sha256": "64b53d6dfc5e2d6d46d8165c0a8ddd2a454cbdea68eb61034fb7fc4609f3460a",
       "module": "settlement__prizePots",
       "stories": [
         {
@@ -32777,7 +32777,7 @@
         },
         {
           "heading": "Story: Anyone sees a split pot's standings and its proposed split",
-          "line": 381
+          "line": 382
         }
       ],
       "rules": [
@@ -32911,14 +32911,14 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / An objected or voided round is scored again as the next round, and a missed pot waits for the backstop",
-          "line": 368,
+          "line": 369,
           "definitions": [
             "lawMissedIsFinal"
           ]
         },
         {
           "heading": "Story: Anyone sees a split pot's standings and its proposed split / Standings are labelled not final, and a written list is shown as it is",
-          "line": 387,
+          "line": 388,
           "definitions": [
             "StandingsView",
             "standingsView"

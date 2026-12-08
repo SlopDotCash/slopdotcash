@@ -32,7 +32,7 @@ export schema WindowWeights {
   readonly kind: "weights"
   readonly sha256: string
   readonly weights: ReadonlyArray<PointWeight>
-  readonly provisional: boolean
+  readonly provisionalIds: ReadonlyArray<string>
   readonly leftOut: number
 }
 

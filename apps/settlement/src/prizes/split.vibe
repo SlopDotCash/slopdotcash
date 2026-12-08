@@ -120,9 +120,9 @@ effect function scorePot(pot: SplitPotRow) {
   if (early !== "WriteList" && early !== "RatingsPending") return try record({ ...base, outcome: stepOutcome[early] ?? early, round: round + 1 })
   const window = try windowOf(row, row.window_end, true)
   if (window.kind === "wait") return try record({ ...base, outcome: `waiting:${window.reason}`, round: round + 1 })
-  const step = stepWith(true, window.provisional)
-  if (step !== "WriteList") return try record({ ...base, outcome: stepOutcome[step] ?? step, round: round + 1 })
   const excludedIds = try excludedOf(row)
+  const step = stepWith(true, window.provisionalIds.some((id) => !excludedIds.has(id)))
+  if (step !== "WriteList") return try record({ ...base, outcome: stepOutcome[step] ?? step, round: round + 1 })
   const list = try Effect.try(() => splitList(row.vault as EvmAddress, free, window.weights, excludedIds))
   if (list === undefined) return try record({ ...base, outcome: "no_work", round: round + 1 })
   const sequence = round + 1
@@ -136,9 +136,9 @@ effect function scorePot(pot: SplitPotRow) {
 }
 
 export effect function scorePrizeSplits() {
-  const pots = try rows(SplitPotRow, sql`SELECT ${potColumns} FROM prize_pots p WHERE p.status = 'registered' AND p.rule = 'split' AND p.vault IS NOT NULL
-    AND NOT EXISTS (SELECT 1 FROM prize_split_runs r WHERE r.pot_id = p.id AND r.outcome IN ('committed', 'missed'))
-    ORDER BY p.window_end, p.id LIMIT ${potsPerCall}`)
+  const pots = try rows(SplitPotRow, sql`SELECT ${potColumns} FROM prize_pots p LEFT JOIN prize_split_runs r ON r.pot_id = p.id WHERE p.status = 'registered' AND p.rule = 'split' AND p.vault IS NOT NULL
+    AND (r.outcome IS NULL OR r.outcome NOT IN ('committed', 'missed'))
+    ORDER BY r.checked_at IS NOT NULL, r.checked_at, p.window_end, p.id LIMIT ${potsPerCall}`)
   const runs: PrizeSplitRun[] = []
   for (const pot of pots) {
     const run = scorePot(pot) catch effect (error) => {

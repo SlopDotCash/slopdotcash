@@ -11,6 +11,13 @@ import { periodOf } from "../../gen/points__periods.effect.vibe"
 import { MonthlyRepositories, PayloadRow, coversWindow, currentPointsBatch, heldIn, revisionOf } from "./live.vibe"
 import { exclusionsOf, monthWeights, projectionOf } from "./weights.vibe"
 
+module verified {
+  import { githubUserIdFromNodeId as decoded } from "@repo/backend/nodeId"
+  /** @throws {never} */
+  export function githubUserIdFromNodeId(node: string): bigint { return decoded(node) }
+}
+import { githubUserIdFromNodeId } from verified
+
 const githubRepository = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)(?:[/#?]|$)/u
 
 export function repositoryOfSource(sourceUrl: string): string | undefined {
@@ -74,7 +81,7 @@ export effect function windowWeights(window: PointsWindow) {
   const groups = new Map<string, { project: string; period: number; revisions: Row[] }>()
   const counted: string[] = []
   let leftOut = 0
-  let provisional = false
+  const provisional = new Set<string>()
   for (const row of stored) {
     const revision = try revisionOf(row.payload)
     const project = scoped.get(revision.award.projectId)
@@ -93,7 +100,7 @@ export effect function windowWeights(window: PointsWindow) {
     group.revisions.push(revision)
     groups.set(key, group)
     counted.push(row.payload)
-    if (revision.award.provisional) provisional = true
+    if (revision.award.provisional) provisional.add(String(githubUserIdFromNodeId(revision.award.actor.id)))
   }
   if ((try currentPointsBatch())?.digest !== batch.digest) return { kind: "wait" as const, reason: "no_batch" as const }
   const totals = new Map<number, number>()
@@ -112,7 +119,7 @@ export effect function windowWeights(window: PointsWindow) {
     }
   }
   const weights = [...totals].filter(([, points]) => points > 0).sort(([a], [b]) => a - b).map(([actor, points]) => ({ githubId: String(actor), login: logins.get(actor) ?? "", points }) satisfies PointWeight)
-  return { kind: "weights" as const, sha256: try sha256Hex(counted.join("\n")), weights, provisional, leftOut }
+  return { kind: "weights" as const, sha256: try sha256Hex(counted.join("\n")), weights, provisionalIds: weights.filter((weight) => provisional.has(weight.githubId)).map((weight) => weight.githubId), leftOut }
 }
 
 export const WindowLedgerLive = Layer.effect(WindowLedger, effect {
