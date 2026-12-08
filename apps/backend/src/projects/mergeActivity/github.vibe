@@ -187,12 +187,16 @@ effect function openPulls(owner: string, name: string, nowMillis: number) {
     let reachedRecent = false
     for (const node of repository.pullRequests.nodes) {
       if (millisOf(node.createdAt) > waitingBefore) reachedRecent = true
+      const association = associationOf(node)
+      const bot = botOf(node)
+      const openedAt = hourOf(millisOf(node.createdAt))
+      const waitingEligible = outsideAuthor(association, bot) && !node.isDraft && openedAt <= hourOf(nowMillis) - waitingHours
       open.push({
-        association: associationOf(node),
-        bot: botOf(node),
+        association,
+        bot,
         draft: node.isDraft,
-        openedAt: hourOf(millisOf(node.createdAt)),
-        maintainerResponded: try maintainerResponded(owner, name, node),
+        openedAt,
+        maintainerResponded: waitingEligible ? try maintainerResponded(owner, name, node) : false,
       })
     }
     const info: PageInfo = repository.pullRequests.pageInfo

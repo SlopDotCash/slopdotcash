@@ -56,8 +56,9 @@ effect function populate(fake: GitHubFake) {
     world.addPull({ repo, author: "alice", createdAt: iso(-240) })
     const answered = world.addPull({ repo, author: "bob", createdAt: iso(-240) })
     for (let index = 0; index < 60; index++) world.addComment(repo, answered, { author: "alice", body: "ping", createdAt: iso(-230 + index) })
-    world.addComment(repo, answered, { author: "maint", body: "Looking at it.", createdAt: iso(-216) })
-    world.addPull({ repo, author: "alice", draft: true, createdAt: iso(-240) })
+    world.addComment(repo, answered, { author: "maint", body: "Looking at it.", createdAt: iso(-170) })
+    const draft = world.addPull({ repo, author: "alice", draft: true, createdAt: iso(-240) })
+    for (let index = 0; index < 121; index++) world.addComment(repo, draft, { author: "alice", body: "ping", createdAt: iso(-230 + index) })
     world.addPull({ repo, author: "helper[bot]", createdAt: iso(-240) })
     world.addPull({ repo, author: "maint", createdAt: iso(-240) })
     world.addPull({ repo, author: "carol", createdAt: iso(-48) })
@@ -184,7 +185,7 @@ layer(Layer.provideMerge(Shell, Started), { excludeTestServices: true, timeout: 
       rest,
       restMany: listedOf(restServed),
     }, {
-      first: { read: 2, failed: 1, graphql: 4, beta: true },
+      first: { read: 2, failed: 1, graphql: 5, beta: true },
       firstServed: answerOf([
         { projectId: "alpha", repositories: [alphaAt(`${owner}/alpha`, t0, false)] },
         { projectId: "beta", repositories: [emptyAt(`${owner}/beta`, t0)] },
@@ -201,7 +202,7 @@ layer(Layer.provideMerge(Shell, Started), { excludeTestServices: true, timeout: 
         { project_id: "alpha", repository: `${owner}/alpha`, failure: "github-502" },
         { project_id: "noapp", repository: "elsewhere/noapp", failure: "app-not-installed" },
       ],
-      moved: { read: 1, failed: 1, graphql: 2, beta: false },
+      moved: { read: 1, failed: 1, graphql: 3, beta: false },
       movedServed: answerOf([
         { projectId: "alpha", repositories: [alphaAt(`${owner}/alpha-renamed`, t43, false)] },
         { projectId: "beta", repositories: [emptyAt(`${owner}/beta`, t21)] },
