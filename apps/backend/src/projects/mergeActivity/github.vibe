@@ -23,11 +23,20 @@ const openQuery = `query($owner:String!,$name:String!,$after:String){
   repository(owner:$owner,name:$name){
     pullRequests(states:OPEN,first:${openPageSize},after:$after,orderBy:{field:CREATED_AT,direction:ASC}){
       pageInfo{hasNextPage endCursor}
-      nodes{createdAt isDraft authorAssociation author{__typename}
-        reviews(first:40){nodes{authorAssociation author{__typename}}}
-        comments(first:60){nodes{authorAssociation author{__typename}}}}
+      nodes{number createdAt isDraft authorAssociation author{__typename}
+        reviews(first:40){pageInfo{hasNextPage endCursor} nodes{authorAssociation author{__typename}}}
+        comments(first:60){pageInfo{hasNextPage endCursor} nodes{authorAssociation author{__typename}}}}
     }
     latest:pullRequests(states:MERGED,first:10,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{createdAt mergedAt authorAssociation author{__typename}}}
+  }
+}`
+
+const responseQuery = `query($owner:String!,$name:String!,$number:Int!,$reviewsAfter:String,$commentsAfter:String){
+  repository(owner:$owner,name:$name){
+    pullRequest(number:$number){
+      reviews(first:40,after:$reviewsAfter){pageInfo{hasNextPage endCursor} nodes{authorAssociation author{__typename}}}
+      comments(first:60,after:$commentsAfter){pageInfo{hasNextPage endCursor} nodes{authorAssociation author{__typename}}}
+    }
   }
 }`
 
@@ -58,14 +67,17 @@ const mergedQuery = `query($q:String!,$after:String){
 
 schema Actor { __typename?: string }
 schema Associated { authorAssociation?: string; author?: Actor | null }
-schema Responses { nodes: ReadonlyArray<Associated> }
 schema PageInfo { hasNextPage: boolean; endCursor: string | null }
-schema OpenNode { createdAt: string; isDraft: boolean; authorAssociation?: string; author?: Actor | null; reviews: Responses; comments: Responses }
+schema Responses { pageInfo: PageInfo; nodes: ReadonlyArray<Associated> }
+schema OpenNode { number: number; createdAt: string; isDraft: boolean; authorAssociation?: string; author?: Actor | null; reviews: Responses; comments: Responses }
 schema OpenConnection { pageInfo: PageInfo; nodes: ReadonlyArray<OpenNode> }
 schema MergedNode { createdAt?: string; mergedAt?: string | null; authorAssociation?: string; author?: Actor | null }
 schema Latest { nodes: ReadonlyArray<MergedNode> }
 schema OpenRepository { pullRequests: OpenConnection; latest: Latest }
 schema OpenData { repository: OpenRepository | null }
+schema ResponsePull { reviews: Responses; comments: Responses }
+schema ResponseRepository { pullRequest: ResponsePull | null }
+schema ResponseData { repository: ResponseRepository | null }
 schema SearchConnection { pageInfo: PageInfo; nodes: ReadonlyArray<MergedNode> }
 schema MergedData { search: SearchConnection }
 schema CountNode { isDraft: boolean; authorAssociation?: string; author?: Actor | null }
@@ -145,6 +157,21 @@ effect function asked<S extends Schema.ConstraintDecoder<unknown>>(query: string
   }
 }
 
+effect function maintainerResponded(owner: string, name: string, node: OpenNode) {
+  if (node.reviews.nodes.some(maintainer) || node.comments.nodes.some(maintainer)) return true
+  let reviewsAfter = node.reviews.pageInfo.hasNextPage ? node.reviews.pageInfo.endCursor : null
+  let commentsAfter = node.comments.pageInfo.hasNextPage ? node.comments.pageInfo.endCursor : null
+  while (reviewsAfter !== null || commentsAfter !== null) {
+    const data: ResponseData = try asked(responseQuery, { owner, name, number: node.number, reviewsAfter, commentsAfter }, ResponseData)
+    const pull = data.repository?.pullRequest
+    if (pull === null || pull === undefined) throw new ReadFailed({ failure: "github-repository-missing" })
+    if (pull.reviews.nodes.some(maintainer) || pull.comments.nodes.some(maintainer)) return true
+    reviewsAfter = reviewsAfter !== null && pull.reviews.pageInfo.hasNextPage ? pull.reviews.pageInfo.endCursor : null
+    commentsAfter = commentsAfter !== null && pull.comments.pageInfo.hasNextPage ? pull.comments.pageInfo.endCursor : null
+  }
+  return false
+}
+
 effect function openPulls(owner: string, name: string, nowMillis: number) {
   const waitingBefore = nowMillis - waitingHours * hourMillis
   const open: OpenPull[] = []
@@ -165,7 +192,7 @@ effect function openPulls(owner: string, name: string, nowMillis: number) {
         bot: botOf(node),
         draft: node.isDraft,
         openedAt: hourOf(millisOf(node.createdAt)),
-        maintainerResponded: node.reviews.nodes.some((response) => maintainer(response)) || node.comments.nodes.some((response) => maintainer(response)),
+        maintainerResponded: try maintainerResponded(owner, name, node),
       })
     }
     const info: PageInfo = repository.pullRequests.pageInfo

@@ -55,7 +55,8 @@ effect function populate(fake: GitHubFake) {
     const repo = `${owner}/alpha`
     world.addPull({ repo, author: "alice", createdAt: iso(-240) })
     const answered = world.addPull({ repo, author: "bob", createdAt: iso(-240) })
-    world.addReview(repo, answered, { author: "maint", state: "COMMENTED", submittedAt: iso(-216) })
+    for (let index = 0; index < 60; index++) world.addComment(repo, answered, { author: "alice", body: "ping", createdAt: iso(-230 + index) })
+    world.addComment(repo, answered, { author: "maint", body: "Looking at it.", createdAt: iso(-216) })
     world.addPull({ repo, author: "alice", draft: true, createdAt: iso(-240) })
     world.addPull({ repo, author: "helper[bot]", createdAt: iso(-240) })
     world.addPull({ repo, author: "maint", createdAt: iso(-240) })
