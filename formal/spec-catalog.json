@@ -24444,7 +24444,7 @@
     },
     {
       "path": "spec/points/tangledAwards.md",
-      "sha256": "459d7058ffa3b353cccf51234b994a79b417a620246f4b34fd5b8b824fbeb581",
+      "sha256": "3459162d113fb0062c60e4051e02d8353f0b6f1fb6554451d1d400401d0e95cb",
       "module": "points__tangledAwards",
       "stories": [
         {
@@ -24479,7 +24479,7 @@
         },
         {
           "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / A merge whose month is past its cutoff is held",
-          "line": 121,
+          "line": 122,
           "definitions": [
             "awardCutoffSeconds",
             "monthOpen",
@@ -24490,7 +24490,7 @@
         },
         {
           "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / The contribution time is when the head reached the target branch",
-          "line": 142,
+          "line": 143,
           "definitions": [
             "reachedBranchAt",
             "lawOccurredAtIsMergeTime"
@@ -24498,7 +24498,7 @@
         },
         {
           "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / Every award file is admitted as an evaluation manifest before it is written",
-          "line": 159,
+          "line": 160,
           "definitions": [
             "runStarts",
             "tangledCopyProjects",
