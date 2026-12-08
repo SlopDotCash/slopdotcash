@@ -37,8 +37,8 @@ effect function asked(input: DepositAskInput) {
   const rated = rate !== null && amount !== undefined && item !== undefined
   const before = { ...initial, mode: depositModes[mode], projectOn }
   if (!asks(before, false, rated)) return nobody
-  const program = try (try ReportingPrograms).current(input.projectId)
-  const exempt = try depositExempt({ project, program, reporterGithubId: input.reporterGithubId })
+  const program = ((try ReportingPrograms).current(input.projectId)) catch () => undefined
+  const exempt = depositExempt({ project, program, reporterGithubId: input.reporterGithubId }) catch () => false
   if (!asks(before, exempt, rated) || rate === null || amount === undefined || item === undefined) return nobody
   const row = mode === "live" ? "asked" : "recorded"
   return {
