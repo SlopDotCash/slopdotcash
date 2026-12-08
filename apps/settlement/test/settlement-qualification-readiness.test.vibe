@@ -78,4 +78,36 @@ layer(Layer.merge(NodeServices.layer, webCrypto), { excludeTestServices: true })
       try sync(() => assert.deepStrictEqual({ ready, calls, refused, wrongChain, mixed, invalid, wrongExecutor, miswired }, { ready: 0, calls: expected, refused: 1, wrongChain: [...evmReads, "solana-devnet:getGenesisHash"], mixed: 1, invalid: [], wrongExecutor: 1, miswired: expected }))
     }
   })
+  it.effect("Mainnet readiness refuses a test-stack attester binding and accepts production", () => effect {
+    const fs = try FileSystem.FileSystem
+    const directory = try fs.makeTempDirectoryScoped({ prefix: "slop-mainnet-readiness-" })
+    const registry = `${directory}/registry.json`
+    const pin = { network: "base-mainnet", ...common, factory: address, factoryCodeSha256: common.codeSha256, registrar: address }
+    const mainnetSnapshot = { projects: [{ id: "project-base-mainnet", escrow: { deployments: [pin] } }] }
+    try fs.writeFileString(registry, JSON.stringify(mainnetSnapshot))
+    const pins = try paymentDeployments(mainnetSnapshot, { testnet: false, network: "base-mainnet", scope: "ordinary" })
+    const attester = `${directory}/base-mainnet-attester.json`
+    const dispatch = `${directory}/base-mainnet-dispatcher.json`
+    try fs.writeFileString(dispatch, JSON.stringify({ vars: { PAYMENT_NETWORKS: JSON.stringify(["base-mainnet"]) }, services: [{ binding: "EVM_PAYMENT_EXECUTOR", service: "base-mainnet-attester" }] }))
+    const environment = ConfigProvider.layer(ConfigProvider.fromUnknown({ PAYMENT_RPC_URLS: JSON.stringify({ "base-mainnet": "https://base-mainnet.invalid/" }) }))
+    const chain = Layer.succeed(HttpClient.HttpClient, HttpClient.make((request) => effect {
+      const raw = request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : ""
+      const message = try orDie(Effect.try(() => JSON.parse(raw) as { readonly id: string; readonly method: string }))
+      let result: unknown
+      if (message.method === "eth_chainId") result = `0x${NETWORKS["base-mainnet"].chainId.toString(16)}`
+      else if (message.method === "eth_getBlockByNumber") result = { number: "0x1", hash, parentHash: hash, timestamp: "0x2", transactions: [] }
+      else return try die(new Error(`Unexpected RPC: ${message.method}`))
+      return HttpClientResponse.fromWeb(request, reply(200, { jsonrpc: "2.0", id: message.id, result }))
+    }))
+    const run = () => program({ services: Layer.merge(webCrypto, chain), commands: { readiness: readinessCommand } }).run(["readiness", "--registry", registry, "--config", attester, "--config", dispatch, "--probe", "--require", "base-mainnet"])
+    provide environment {
+      try fs.writeFileString(attester, JSON.stringify({ name: "base-mainnet-attester", vars: { SIGNER_STACK: "test", PAYMENT_NETWORK: "base-mainnet", PAYMENT_DEPLOYMENTS: JSON.stringify(pins) } }))
+      const testStack = try run()
+      try fs.writeFileString(attester, JSON.stringify({ name: "base-mainnet-attester", vars: { PAYMENT_NETWORK: "base-mainnet", PAYMENT_DEPLOYMENTS: JSON.stringify(pins) } }))
+      const unstacked = try run()
+      try fs.writeFileString(attester, JSON.stringify({ name: "base-mainnet-attester", vars: { SIGNER_STACK: "production", PAYMENT_NETWORK: "base-mainnet", PAYMENT_DEPLOYMENTS: JSON.stringify(pins) } }))
+      const production = try run()
+      try sync(() => assert.deepStrictEqual({ testStack, unstacked, production }, { testStack: 1, unstacked: 1, production: 0 }))
+    }
+  })
 })
