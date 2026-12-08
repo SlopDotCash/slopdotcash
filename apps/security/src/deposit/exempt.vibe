@@ -17,13 +17,13 @@ function namedApprover(program: ReportingProgram | undefined, githubId: string) 
 export effect function depositExempt(read: ExemptionRead) {
   const { project, program, reporterGithubId } = read
   const roles = try Roles
-  if ((try roles.has(reporterGithubId, "moderator")) || (try roles.has(reporterGithubId, "administrator"))) return true
+  if ((roles.has(reporterGithubId, "moderator") catch () => false) || (roles.has(reporterGithubId, "administrator") catch () => false)) return true
   if (project.stewardAccount === "UserSteward" && project.stewardGithubId === reporterGithubId) return true
   if (namedApprover(program, reporterGithubId)) return true
   const participated = (try ProjectParticipation).participated(project.projectId, reporterGithubId) catch () => false
   if (participated) return true
   const repository = project.repositories[0]
   if (repository === undefined) return false
-  const access = try (try Authority).repository({ actorGithubId: reporterGithubId, repositoryId: repository.id })
+  const access = (try Authority).repository({ actorGithubId: reporterGithubId, repositoryId: repository.id }) catch () => ({ actorGithubId: reporterGithubId, repositoryId: repository.id, permission: "PermissionUnavailable" as const, installation: "InstallationUnavailable" as const })
   return access.installation === "Installed" && access.permission === "PermissionVerified"
 }

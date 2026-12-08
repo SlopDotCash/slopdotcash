@@ -34,12 +34,12 @@ const fixture: ProjectView = {
 
 const readFailure = () => Effect.fail(new DatabaseFailure({ operation: "read", message: "exemption read failed" }));
 
-function ports(options: { readonly programFails: boolean; readonly exemptionFails: boolean; readonly hasWriteAccess?: boolean }) {
+function ports(options: { readonly programFails: boolean; readonly exemptionFails: boolean; readonly hasWriteAccess?: boolean; readonly rolesFails?: boolean; readonly authorityFails?: boolean }) {
   return Layer.mergeAll(
     Layer.succeed(Registry, { project: (id) => Effect.succeed(id === projectId ? { ...fixture, projectId } : undefined), byRepository: () => Effect.succeed(undefined), byPath: () => Effect.succeed(undefined), active: () => Effect.succeed([fixture]), pausedProjects: () => Effect.succeed([]), appendVaultRegistration: () => Effect.die(new Error("this test registers no vault")), fence: () => Effect.succeed(sql`1`) }),
-    Layer.succeed(RepositoryAuthority, { repository: (read) => Effect.succeed({ ...read, permission: options.hasWriteAccess === true ? "PermissionVerified" as const : "PermissionDenied" as const, installation: "Installed" as const }) }),
+    Layer.succeed(RepositoryAuthority, { repository: (read) => options.authorityFails === true ? readFailure() : Effect.succeed({ ...read, permission: options.hasWriteAccess === true ? "PermissionVerified" as const : "PermissionDenied" as const, installation: "Installed" as const }) }),
     Layer.succeed(Roles, {
-      has: () => Effect.succeed(false),
+      has: () => options.rolesFails === true ? readFailure() : Effect.succeed(false),
       isTeam: () => Effect.succeed(false),
       snapshot: () => Effect.succeed([]),
       ownerSession: () => Effect.succeed(undefined),
@@ -59,7 +59,7 @@ function ports(options: { readonly programFails: boolean; readonly exemptionFail
   );
 }
 
-function runtimeOf(options: { readonly programFails: boolean; readonly exemptionFails: boolean; readonly hasWriteAccess?: boolean }) {
+function runtimeOf(options: { readonly programFails: boolean; readonly exemptionFails: boolean; readonly hasWriteAccess?: boolean; readonly rolesFails?: boolean; readonly authorityFails?: boolean }) {
   return ManagedRuntime.make(Layer.mergeAll(d1(db), ports(options)));
 }
 
@@ -67,9 +67,12 @@ const failing = runtimeOf({ programFails: true, exemptionFails: true });
 const programOnly = runtimeOf({ programFails: true, exemptionFails: false });
 const control = runtimeOf({ programFails: false, exemptionFails: false });
 const writer = runtimeOf({ programFails: false, exemptionFails: true, hasWriteAccess: true });
+const rolesFailing = runtimeOf({ programFails: false, exemptionFails: false, rolesFails: true });
+const rolesFailingWriter = runtimeOf({ programFails: false, exemptionFails: false, rolesFails: true, hasWriteAccess: true });
+const authorityFailing = runtimeOf({ programFails: false, exemptionFails: false, authorityFails: true });
 
 afterAll(async () => {
-  await Promise.all([failing.dispose(), programOnly.dispose(), control.dispose(), writer.dispose()]);
+  await Promise.all([failing.dispose(), programOnly.dispose(), control.dispose(), writer.dispose(), rolesFailing.dispose(), rolesFailingWriter.dispose(), authorityFailing.dispose()]);
   await mf.dispose();
 });
 
@@ -111,5 +114,26 @@ describe("depositAsk with failing exemption reads", () => {
     expect(asked.held).toBe(false);
     expect(asked.statements).toHaveLength(0);
     expect(row).toBeUndefined();
+  });
+
+  it("asks the deposit when the roles read fails", async () => {
+    const { asked, row } = await ask(rolesFailing, "sc_exemptfail_roles");
+    expect(asked.held).toBe(true);
+    expect(asked.statements).toHaveLength(1);
+    expect(row?.mode).toBe("asked");
+  });
+
+  it("preserves verified repository access when the roles read fails", async () => {
+    const { asked, row } = await ask(rolesFailingWriter, "sc_exemptfail_roles_writer");
+    expect(asked.held).toBe(false);
+    expect(asked.statements).toHaveLength(0);
+    expect(row).toBeUndefined();
+  });
+
+  it("asks the deposit when the repository access read fails", async () => {
+    const { asked, row } = await ask(authorityFailing, "sc_exemptfail_authority");
+    expect(asked.held).toBe(true);
+    expect(asked.statements).toHaveLength(1);
+    expect(row?.mode).toBe("asked");
   });
 });
