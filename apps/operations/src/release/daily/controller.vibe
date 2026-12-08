@@ -199,7 +199,7 @@ effect function runOf(repository: string, id: number) {
   return try read(`/repos/${repository}/actions/runs/${id}`, WorkflowRun)
 }
 
-const runningStatuses = ["in_progress", "queued", "waiting", "pending", "requested"]
+const runningStatuses = ["requested", "pending", "waiting", "queued", "in_progress"]
 
 export effect function collectionRunning(repository: string) {
   for (const status of runningStatuses) {
