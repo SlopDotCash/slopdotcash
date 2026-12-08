@@ -558,10 +558,7 @@ export const driver: Driver & AsyncDisposable = {
   },
 };
 
-// spec/settlement/money.md, "Every amount contains only integer limbs from zero through 999": trailing zero
-// limbs are permitted and equality compares value. The spec's full-width multiply and divide (the sponsored
-// 15% fee on top) leave trailing zero limbs, and the application stores exact base units, so both sides are
-// compared in the shortest limb form of the same value.
+// spec/settlement/money.md, "Every amount contains only integer limbs from zero through 999"
 function shortest(amount: Amount): Amount {
   let length = amount.length;
   while (length > 1 && amount[length - 1] === 0) length -= 1;
