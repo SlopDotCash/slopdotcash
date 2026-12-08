@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 // spec/security/privacy.md, "A read key reads only what its account reads, on two GET routes, and nothing else"
+import { scheduler } from "node:timers/promises";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Effect, Layer, ManagedRuntime } from "effect";
@@ -101,11 +102,11 @@ function harness(mode: Mode): Harness {
 function buttonByText(h: Harness, text: string): HTMLButtonElement {
   const el = [...h.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === text);
   if (el === undefined) throw new Error(`button "${text}" missing (have: ${[...h.container.querySelectorAll("button")].map((b) => b.textContent?.trim()).join(" | ")})`);
-  return el as HTMLButtonElement;
+  return el;
 }
 
 function buttonMaybe(h: Harness, text: string): HTMLButtonElement | null {
-  return ([...h.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === text) as HTMLButtonElement | undefined) ?? null;
+  return [...h.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === text) ?? null;
 }
 
 function click(el: HTMLElement) {
@@ -116,7 +117,7 @@ function click(el: HTMLElement) {
 
 async function flush(ms = 150) {
   await act(async () => {
-    await new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
+    await scheduler.wait(ms);
   });
 }
 
