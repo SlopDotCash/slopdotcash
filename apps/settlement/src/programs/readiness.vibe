@@ -144,9 +144,11 @@ effect function readinessOf(network: NetworkKey, records: ReadonlyArray<Fields>,
     if (configuredNetworks?.includes(network) ?? configured.includes(`"${network}"`)) bound.push(...bindings)
   }
   const dispatching = bound.length > 0 && (!extended || bound.every((service) => attesters.some((attester) => attester.name === service.service)))
-  const executor = !registry.testnet ? (reviewedActivation.includes(registry.service) ? "enabled" : "off-by-review") : dispatching ? "enabled" : "missing"
+  const networkAttesters = configs.filter((config) => typeof config.name === "string" && config.name.endsWith("-attester") && config.vars?.SIGNER_STACK !== "prize" && config.vars?.PAYMENT_NETWORK === network)
+  const boundToNetwork = bound.some((service) => networkAttesters.some((attester) => attester.name === service.service))
+  const executor = !registry.testnet ? (!reviewedActivation.includes(registry.service) ? "off-by-review" : boundToNetwork ? "enabled" : "missing") : dispatching ? "enabled" : "missing"
   if (executor === "off-by-review") reasons.push("MAINNET_EXECUTION is off for this network")
-  if (executor === "missing") reasons.push(extended ? `payments dispatcher does not bind ${binding} to a pinned ${network} attester` : `no payments dispatcher serves the network with ${binding}`)
+  if (executor === "missing") reasons.push(`payments dispatcher does not bind ${binding} to a pinned ${network} attester`)
   return { network, testnet: registry.testnet, deployments: deployments.length, factory, attester, rpc, executor, ready: reasons.length === 0, reasons } satisfies NetworkReadiness
 }
 
