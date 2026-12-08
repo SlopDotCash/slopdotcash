@@ -79,13 +79,13 @@ function reviewed(gaps: ReadonlyArray<unknown>) {
   return { status: verified.review.status, failure: verified.failure, area: verified.verifiedCoverage?.["prompt-injection"], gaps: verified.visibilityGaps }
 }
 
-function reviewedSynthesis(gaps: ReadonlyArray<unknown>) {
+function reviewedSynthesis(gaps: ReadonlyArray<unknown>, elsewhere: ReadonlySet<string> = new Set()) {
   const coverage = { "wallet-drainer": "complete", "credential-theft": "complete", "secret-exfiltration": "complete", "unsafe-execution": "complete", "prompt-injection": "partial" }
   const text = JSON.stringify({ verdict: "no-findings", confidence: 0.9, coverage, findings: [], gaps })
   const bundle = { items: [{ id: "src/index.js", text: "export {}\n", sha256: sha256Of("export {}\n") }], visibilityGaps: [] }
   const started = startedEvidence({ profile, inputSha256: "0".repeat(64), runId: "run-1", synthesis: true, gaps: [] })
   const evidence = reviewedReply(started, profile, bundle, { text, model: profile.model, usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, responseId: "response-1", responseSha256: "1".repeat(64) })
-  const verified = verifyCoverage(evidence, { kind: "synthesis", supplied: new Set(["prepass", "batch-1", "batch-2"]), elsewhere: new Set(), covered: new Set() })
+  const verified = verifyCoverage(evidence, { kind: "synthesis", supplied: new Set(["prepass", "batch-1", "batch-2"]), elsewhere, covered: new Set() })
   return { status: verified.review.status, failure: verified.failure, area: verified.verifiedCoverage?.["prompt-injection"], gaps: verified.visibilityGaps }
 }
 
@@ -116,10 +116,14 @@ describe('Scanner on verified evidence (spec/security/admission.md, "Every revie
     assert.deepStrictEqual(
       {
         unreviewedBatch: reviewedSynthesis([{ threat: "prompt-injection", supplied: true, reference: "batch-2" }]),
+        suppliedButDenied: reviewedSynthesis([{ threat: "prompt-injection", supplied: false, reference: "batch-2" }]),
+        rawFileElsewhere: reviewedSynthesis([{ threat: "prompt-injection", supplied: false, reference: "src/index.js" }], new Set(["src/index.js"])),
         noReason: reviewedSynthesis([]),
       },
       {
         unreviewedBatch: { status: "completed", failure: undefined, area: "partial", gaps: ["opus:prompt-injection:partial"] },
+        suppliedButDenied: { status: "completed", failure: undefined, area: "partial", gaps: ["opus:prompt-injection:partial"] },
+        rawFileElsewhere: { status: "completed", failure: undefined, area: "complete", gaps: [] },
         noReason: { status: "completed", failure: undefined, area: "partial", gaps: ["opus:prompt-injection:partial"] },
       },
     )
