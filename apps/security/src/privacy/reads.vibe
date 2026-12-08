@@ -135,7 +135,8 @@ export effect function scannerRead(grant: ScannerGrant) {
     machine,
     effect current() {
       const state = try machine.get()
-      const elapsed = minuteOf(try Clock.currentTimeMillis) - state.clockMinute
+      const target = minuteOf(grantedAt) + Math.floor(((try Clock.currentTimeMillis) - grantedAt) / minuteMillis)
+      const elapsed = target - state.clockMinute
       if (elapsed > 0) try machine.send({ type: "advanceClock", minutes: elapsed }, signedIn(operator))
       return try machine.get()
     },
