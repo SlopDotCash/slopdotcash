@@ -1,4 +1,4 @@
-// spec/settlement/keeperScan.md, "A deployment progresses through preflight, authority, gas, scanning and local state checks"; spec/settlement/keeperScan.md, "Returning to scanning requires successful receipt verification and indexing"; spec/settlement/keeperRpc.md, "Exact chain preflight on the selected endpoint precedes any keeper work"; spec/settlement/keeperLifecycle.md, "Off and failed preflight settle without invoking a signer"; spec/settlement/keeperLifecycle.md, "Core completion and per-request result delivery have independent lifetimes"; spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes"
+// spec/settlement/keeperScan.md, "A deployment progresses through preflight, authority, gas, scanning and local state checks"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/settlement/keeperScan.md, "Returning to scanning requires successful receipt verification and indexing"; spec/settlement/keeperRpc.md, "Exact chain preflight on the selected endpoint precedes any keeper work"; spec/settlement/keeperLifecycle.md, "Off and failed preflight settle without invoking a signer"; spec/settlement/keeperLifecycle.md, "Core completion and per-request result delivery have independent lifetimes"; spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes"
 import { EvmRpc, evmRpc } from "@repo/platform/chain/evm"
 import { jsonRpc } from "@repo/platform/chain/rpc"
 import { type D1 } from "@repo/platform/d1"
@@ -19,7 +19,7 @@ import type { RegisteredDeployment } from "../vault/deployments.vibe"
 import { PaymentRpc } from "../vault/rpc.vibe"
 import { type KeeperScope, type SendContext, reasonOf } from "./attempts.vibe"
 import { reconcileGas, reconcileSolanaGas } from "./budget.vibe"
-import { type EvmKeeperConfig, type KeeperConfig, KeeperConfigInvalid, type PrizeVaultEntry, chainOfId, modeLabel } from "./config.vibe"
+import { type EvmKeeperConfig, type KeeperConfig, KeeperConfigInvalid, type PrizeVaultEntry, PrizeVaultText, chainOfId, modeLabel, prizeVaultsOf } from "./config.vibe"
 import { DEPLOYMENT_MISSING, type KeeperResult, PROJECT_MISSING, causeLabel, classifyFailure, hasFailures, stageLabel, logReceiptTransportFailure } from "./diagnostics.vibe"
 import type { KeeperCore } from "./lifecycle.vibe"
 import { type Authorization, evmMonths, serveMonths } from "./monthly.vibe"
@@ -56,6 +56,18 @@ schema RegistryBody {
   readonly schemaVersion: string
   readonly projects: ReadonlyArray<RegistryProject>
   readonly restrictions: ReadonlyArray<RegistryRestriction>
+}
+
+schema SitePrize {
+  readonly network: string
+  readonly vault?: string
+  readonly owner?: string
+  readonly prizeId: string
+  readonly status: string
+}
+
+schema SitePrizes {
+  readonly pots: ReadonlyArray<SitePrize>
 }
 
 const RUN_FAILED = "Operator keeper run failed; durable attempts are retained"
@@ -327,6 +339,30 @@ function listingOf(body: RegistryBody, project: RegistryProject): Listing {
   return { active: project.status === "active", restricted: body.restrictions.some((entry) => entry.projectId === project.id) }
 }
 
+effect function sitePrizeVaults(config: EvmKeeperConfig, origin: string) {
+  const unavailable = () => new KeeperRefused({ message: "Registered prize pots are unavailable" })
+  const answered = try publicJson(`${origin}/api/v1/prizes?all=1`, siteOrigin(origin), unavailable)
+  if (answered === null) throw unavailable()
+  const body = Schema.decodeUnknownEffect(SitePrizes)(answered) catch effect () => { throw unavailable() }
+  const texts: Array<typeof PrizeVaultText.Type> = []
+  for (const pot of body.pots) {
+    if (pot.status !== "registered" || pot.network !== config.network || pot.vault === undefined || pot.owner === undefined) continue
+    if (config.prizeVaults.some((entry) => entry.vault === pot.vault?.toLowerCase()) || texts.some((text) => text.vault.toLowerCase() === pot.vault?.toLowerCase())) continue
+    texts.push({ network: pot.network, vault: pot.vault, owner: pot.owner, prizeId: pot.prizeId })
+  }
+  return prizeVaultsOf(texts) catch effect () => { throw unavailable() }
+}
+
+effect function prizeVaultsFor(config: EvmKeeperConfig, results: KeeperResult[]) {
+  const origin = config.prizeVaultsFromSite
+  if (origin === undefined) return config.prizeVaults
+  const found = sitePrizeVaults(config, origin) catch effect (error) => {
+    results.push({ projectId: "", vault: "", operation: "prize-registry", state: "unavailable", error: error.message })
+    return [] as ReadonlyArray<PrizeVaultEntry>
+  }
+  return [...config.prizeVaults, ...found]
+}
+
 export effect function runKeeper(scope: RunScope) {
   const { config, mode, award } = scope
   if (award !== undefined && config.projectIds.length !== 1) throw new KeeperRefused({ message: "Select one configured project for an exact award" })
@@ -351,7 +387,7 @@ export effect function runKeeper(scope: RunScope) {
     for (const deployment of found) results.push(...try serveReviewed(scope, deployment, listingOf(body, project), run))
   }
   if (config.family === "evm" && award === undefined)
-    for (const entry of config.prizeVaults) results.push(...try servePrize({ ...scope, config }, entry, run))
+    for (const entry of try prizeVaultsFor(config, results)) results.push(...try servePrize({ ...scope, config }, entry, run))
   return { mode: modeLabel(mode), results } satisfies KeeperRun
 }
 

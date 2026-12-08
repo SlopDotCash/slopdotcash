@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "58ebae9c87e78d44aacb3c0e850193ccb1e99040a7eeb80d43c62d47f2e6927d",
+      "sha256": "0ab3e118dbdc3ed207b60605e48b977b5261f30f59d46c3ebf8cd897fae93da5",
       "module": "app",
       "stories": [
         {
@@ -48,7 +48,7 @@
         },
         {
           "heading": "Story: Open a page by its address / A route carries exactly the identifiers its page needs",
-          "line": 145,
+          "line": 152,
           "definitions": [
             "needsProject",
             "alwaysRouteCarriesItsIdentifiers"
@@ -56,7 +56,7 @@
         },
         {
           "heading": "Story: Open a page by its address / Every opening shows a page",
-          "line": 161,
+          "line": 169,
           "definitions": [
             "stepOpensOnePage",
             "alwaysOpenedIsNonnegative"
@@ -64,7 +64,7 @@
         },
         {
           "heading": "Story: Open a page by its address / The record, receipts, deposit and terms addresses are unknown to the shell",
-          "line": 172,
+          "line": 180,
           "definitions": [
             "frontendAddresses",
             "lawFrontendAddressesAreUnknownToTheShell",
@@ -73,7 +73,7 @@
         },
         {
           "heading": "Story: Open a page by its address / Every kind of page can be reached",
-          "line": 187,
+          "line": 197,
           "definitions": [
             "sometimesHome",
             "sometimesHowItWorks",
@@ -97,6 +97,9 @@
             "sometimesFee",
             "sometimesFeeReport",
             "sometimesRequested",
+            "sometimesPrizes",
+            "sometimesPrize",
+            "sometimesPrizeNew",
             "segmentsValues"
           ]
         }
@@ -7080,7 +7083,7 @@
     },
     {
       "path": "spec/contributor/publication.md",
-      "sha256": "d4fd447f013e055409575e5110da5468350e1e08a626c0db40cf2fa3b415dcd1",
+      "sha256": "347a309b7033c4e43e0825daafa09a24892e9b7b29173f9a76638683559751ba",
       "module": "contributor__publication",
       "stories": [
         {
@@ -12428,7 +12431,7 @@
     },
     {
       "path": "spec/frontend/navigation.md",
-      "sha256": "c1e41ebb890e6b256a7e5bd8c52351666745b47fefab5142a8907b1f6bcdd367",
+      "sha256": "0f450f0d8b88de8f2bcb044d26b4cb2b3bc3c4d50c12562e182ae123d1668a2a",
       "module": "frontend__navigation",
       "stories": [
         {
@@ -12509,7 +12512,7 @@
         },
         {
           "heading": "Story: Open every product route at its existing address / Administration sections and project selection are parameters of the one Administration page",
-          "line": 140,
+          "line": 142,
           "definitions": [
             "AdminSectionParam",
             "AdminView",
@@ -12524,7 +12527,7 @@
         },
         {
           "heading": "Story: Open every product route at its existing address / A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled",
-          "line": 178,
+          "line": 180,
           "definitions": [
             "signInShownInPlace",
             "alwaysSignInInPlaceHoldsNoPrivateData",
@@ -12558,7 +12561,7 @@
         },
         {
           "target": "./emailAction.md",
-          "line": 188
+          "line": 190
         }
       ]
     },
@@ -14816,7 +14819,7 @@
     },
     {
       "path": "spec/frontend/routes.md",
-      "sha256": "f7b9b405ea90e3b11f38aa4c0d8aae843f483c598a700330f0e659c32ed7eb20",
+      "sha256": "f1226108a4f548f36054789956648d8aaa78950bacfdb1cbdf9ae3926003cb6b",
       "module": "frontend__routes",
       "stories": [
         {
@@ -14883,15 +14886,15 @@
         },
         {
           "target": "./feePages.md",
-          "line": 84
+          "line": 85
         },
         {
           "target": "../app/index.md",
-          "line": 98
+          "line": 99
         },
         {
           "target": "./navigation.md",
-          "line": 99
+          "line": 100
         }
       ]
     },
@@ -29088,7 +29091,7 @@
     },
     {
       "path": "spec/settlement/index.md",
-      "sha256": "003f203257de79ddf950df1b134c41f62d18d758de238594f565818db512f82d",
+      "sha256": "2eeee5a5d925987649a90f9ec1faa5301c2f98f8e207d5ec88ce1b4ade6c3441",
       "module": "settlement",
       "stories": [],
       "rules": [],
@@ -29247,64 +29250,68 @@
           "line": 42
         },
         {
-          "target": "./attesterActivation.md",
+          "target": "./prizePots.md",
           "line": 43
         },
         {
-          "target": "./feeReplacement.md",
+          "target": "./attesterActivation.md",
           "line": 44
         },
         {
-          "target": "./keeperRpc.md",
+          "target": "./feeReplacement.md",
           "line": 45
         },
         {
-          "target": "./keeperScan.md",
+          "target": "./keeperRpc.md",
           "line": 46
         },
         {
-          "target": "./keeperLifecycle.md",
+          "target": "./keeperScan.md",
           "line": 47
         },
         {
-          "target": "./keeperDiagnostics.md",
+          "target": "./keeperLifecycle.md",
           "line": 48
         },
         {
-          "target": "./contributorAllocation.md",
+          "target": "./keeperDiagnostics.md",
           "line": 49
         },
         {
-          "target": "./referrals.md",
+          "target": "./contributorAllocation.md",
           "line": 50
         },
         {
-          "target": "./referralAccrual.md",
+          "target": "./referrals.md",
           "line": 51
         },
         {
-          "target": "./referralHolds.md",
+          "target": "./referralAccrual.md",
           "line": 52
         },
         {
-          "target": "./referralFiles.md",
+          "target": "./referralHolds.md",
           "line": 53
         },
         {
-          "target": "./referralPublication.md",
+          "target": "./referralFiles.md",
           "line": 54
         },
         {
-          "target": "./referralDistributor.md",
+          "target": "./referralPublication.md",
           "line": 55
         },
         {
-          "target": "./referralWatch.md",
+          "target": "./referralDistributor.md",
           "line": 56
         },
         {
-          "target": "../fees/",
+          "target": "./referralWatch.md",
           "line": 57
+        },
+        {
+          "target": "../fees/",
+          "line": 58
         }
       ]
     },
@@ -32737,6 +32744,112 @@
         {
           "target": "../operations/notifications.md",
           "line": 11
+        }
+      ]
+    },
+    {
+      "path": "spec/settlement/prizePots.md",
+      "sha256": "2d79c17dd78651a6075d9beae76f43c07ae21452d6d15d3017f5a38957474c41",
+      "module": "settlement__prizePots",
+      "stories": [
+        {
+          "heading": "Story: Create a prize pot",
+          "line": 14
+        },
+        {
+          "heading": "Story: Register the vault of a prize pot",
+          "line": 59
+        },
+        {
+          "heading": "Story: List funded prize pots",
+          "line": 130
+        },
+        {
+          "heading": "Story: Sponsor picks name their source",
+          "line": 148
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Create a prize pot / A draft outside any bound is refused with one fixed code",
+          "line": 20,
+          "definitions": [
+            "minAmount",
+            "maxAmount",
+            "minPayoutDays",
+            "maxPayoutDays",
+            "amountOk",
+            "payoutDaysOk",
+            "windowOk"
+          ]
+        },
+        {
+          "heading": "Story: Create a prize pot / A pot's repositories are all listed projects when it is created",
+          "line": 44,
+          "definitions": []
+        },
+        {
+          "heading": "Story: Create a prize pot / A pot's identifier is derived from its record",
+          "line": 53,
+          "definitions": []
+        },
+        {
+          "heading": "Story: Register the vault of a prize pot / A record moves from draft to sent to registered, and only while prizes are open",
+          "line": 64,
+          "definitions": [
+            "PotStatus",
+            "nextStatus",
+            "prizesOpen"
+          ]
+        },
+        {
+          "heading": "Story: Register the vault of a prize pot / Registration reads the creation at a finalized block and clears a mismatch back to draft",
+          "line": 87,
+          "definitions": [
+            "Registration",
+            "afterRegistration"
+          ]
+        },
+        {
+          "heading": "Story: Register the vault of a prize pot / Registered deployments reach the attesters, binding consent and the keeper",
+          "line": 115,
+          "definitions": [
+            "servedPrize"
+          ]
+        },
+        {
+          "heading": "Story: List funded prize pots / A pot is funded when it holds its stated amount",
+          "line": 135,
+          "definitions": [
+            "funded"
+          ]
+        },
+        {
+          "heading": "Story: Sponsor picks name their source / A pick's source digest binds the vault, the batch and the winner",
+          "line": 153,
+          "definitions": [
+            "pickBatchOk"
+          ]
+        },
+        {
+          "heading": "Story: Sponsor picks name their source / A picks batch is refused with one fixed code",
+          "line": 166,
+          "definitions": [
+            "PicksCheck",
+            "picksCheck",
+            "picksRewritable"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": [
+        {
+          "target": "../contracts/evmPrize.md",
+          "line": 4
+        },
+        {
+          "target": "./prizeSigner.md",
+          "line": 8
         }
       ]
     },

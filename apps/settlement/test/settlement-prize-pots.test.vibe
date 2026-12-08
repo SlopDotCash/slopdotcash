@@ -1,0 +1,318 @@
+// spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "Story: List funded prize pots"
+import { assert, layer } from "@effect/vitest"
+import type { EvmAddress, ReviewedPrizeFactory } from "@repo/platform/chain/reviewed"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1, sql } from "@repo/platform/d1"
+import { GitHub, NotFound } from "@repo/platform/github"
+import { Refused } from "@repo/platform/http"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { createPrizeCalldata } from "../src/chain/evm/prizeFactory.ts"
+import type { PrizeChainView, PrizeDraftBody } from "../src/prizes/client.vibe"
+import { PrizeChain, PrizeChainUnavailable } from "../src/prizes/chainView.vibe"
+import { PrizeFactories, createPrizePotFor, prizePotList, prizePotRead } from "../src/prizes/pots.vibe"
+import { prizeIdOf } from "../src/prizes/record.ts"
+
+const now = 1_800_000_000
+const DAY = 86_400
+const SPONSOR = { githubId: "501", login: "sponsor" }
+const STRANGER = { githubId: "502", login: "stranger" }
+const USDC = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+const FACTORY = "0x00000000000000000000000000000000000f0ac7" as EvmAddress
+const users = new Map([["helper", "601"], ["teammate", "602"]])
+
+const reviewed: ReviewedPrizeFactory = {
+  network: "base-mainnet",
+  sourceCommit: "7fdedd3507c3f79217ccc896ace0e0b7472ca092",
+  factory: FACTORY,
+  factoryCodeSha256: "a".repeat(64),
+  deployerCodeSha256: "b".repeat(64),
+  vaultCodeSha256: "c".repeat(64),
+  vaultImmutableRegions: [],
+  registrar: "0x0000000000000000000000000000000000000001" as EvmAddress,
+  identityAuthority: "0x0000000000000000000000000000000000000002" as EvmAddress,
+  splitSigner: "0x0000000000000000000000000000000000000003" as EvmAddress,
+  feeRecipient: "0x0000000000000000000000000000000000000004" as EvmAddress,
+  bindingDelaySeconds: 0n,
+}
+
+service World {
+  readonly factories: { list: ReadonlyArray<ReviewedPrizeFactory> }
+  readonly chain: Map<string, PrizeChainView | "fail">
+  readonly reads: { count: number }
+  readonly clock: ReturnType<typeof settableClock>
+  readonly layer: Layer.Layer<D1 | Experimental.Crypto.Crypto | GitHub | PrizeFactories | PrizeChain>
+}
+
+function draft(change: Partial<PrizeDraftBody>): PrizeDraftBody {
+  return {
+    title: "Agent contributors cup",
+    description: "A prize for contributors whose work the maintainers merged in the window.",
+    repositories: ["acme/widget", "Acme/Gadget"],
+    network: "base-mainnet",
+    rule: "split",
+    statedAmount: "500000000",
+    windowStart: now,
+    windowEnd: now + 30 * DAY,
+    payoutDays: 14,
+    excludedLogins: ["helper"],
+    requestKey: "request-key-0001",
+    ...change,
+  }
+}
+
+function manifestOf(id: string, status: string) {
+  return JSON.stringify({
+    id,
+    status,
+    listingTier: "community",
+    authority: { repositoryId: 101, repositoryNodeId: "R_101" },
+    repositories: id === "acme" ? [{ id: "acme/widget" }, { id: "acme/gadget", githubId: "102" }] : [{ id: `${id}/thing`, aliases: [`${id}/old-thing`] }],
+  })
+}
+
+effect function seedProject(id: string, status: string, keys: ReadonlyArray<string>) {
+  const db = try D1
+  const text = manifestOf(id, status)
+  const digest = String(id.length).padStart(64, "0")
+  try db.run(sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (${id}, 1, ${text}, ${digest}, 'Registered', '2026-11-01T00:00:00.000Z')`)
+  try db.run(sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (${id}, ${status}, 1, ${text}, ${digest}, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z')`)
+  for (const key of keys) try db.run(sql`INSERT INTO project_repositories (repository_key, project_id) VALUES (${key}, ${id})`)
+}
+
+effect function pause(id: string) {
+  const db = try D1
+  const text = manifestOf(id, "paused")
+  const digest = "f".repeat(64)
+  try db.run(sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (${id}, 2, ${text}, ${digest}, 'Paused', '2026-11-02T00:00:00.000Z')`)
+  try db.run(sql`UPDATE projects SET status = 'paused', revision = 2, manifest = ${text}, manifest_sha256 = ${digest} WHERE id = ${id}`)
+}
+
+effect function register(id: string, vault: string) {
+  const deployment = JSON.stringify({ network: "base-mainnet", vault, kind: "prize", projectId: id })
+  try (try D1).run(sql`UPDATE prize_pots SET status = 'registered', vault = ${vault}, owner = ${"0x00000000000000000000000000000000000000aa"}, deployment = ${deployment}, registered_at = '2026-12-07T00:00:00.000Z' WHERE id = ${id}`)
+}
+
+function view(totalDeposited: string): PrizeChainView {
+  return { readAt: now, freeBalance: totalDeposited, totalDeposited, funded: Number(totalDeposited) >= 500000000, frozen: false }
+}
+
+effect function refusalOf(actor: { githubId: string; login: string }, body: PrizeDraftBody) {
+  const answer = createPrizePotFor(actor, body) catch (error) => error instanceof Refused ? `${error.status} ${error.code} ${error.message}` : String(error)
+  return typeof answer === "string" ? answer : "answered"
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try sync(() => assert.deepStrictEqual(actual, expected))
+}
+
+const Started = Layer.effect(World, effect {
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "settlement-prize-pots" } })), (started) => promise(() => started.dispose()))
+  const applied = try promise(() => migrate(mf, "SLOP_DB", migrationsDir))
+  const broken = applied.find((file) => file.error !== undefined)
+  if (broken !== undefined) return try die(new Error(`migration ${broken.file} failed: ${broken.error}`))
+  const db = try promise(() => database(mf, "SLOP_DB"))
+  const factories = { list: [reviewed] as ReadonlyArray<ReviewedPrizeFactory> }
+  const chain = new Map<string, PrizeChainView | "fail">()
+  const reads = { count: 0 }
+  const github = Layer.succeed(GitHub, {
+    json: (path) => effect {
+      const login = path.replace("/users/", "").toLowerCase()
+      const id = users.get(login)
+      if (id === undefined) throw new NotFound({ path })
+      return { id: Number(id), login }
+    },
+    pages: () => die(new Error("not used")),
+    graphql: () => die(new Error("not used")),
+    bytes: () => die(new Error("not used")),
+    send: () => die(new Error("not used")),
+    status: () => die(new Error("not used")),
+  } as GitHub.Shape)
+  const services = Layer.mergeAll(
+    github,
+    Layer.succeed(PrizeFactories, { get factories() { return factories.list } }),
+    Layer.succeed(PrizeChain, {
+      read: (target) => effect {
+        reads.count += 1
+        const found = chain.get(target.vault)
+        if (found === undefined || found === "fail") throw new PrizeChainUnavailable({ vault: target.vault })
+        return found
+      },
+    }),
+  )
+  return { factories, chain, reads, clock: settableClock(now * 1000), layer: Layer.mergeAll(services, d1(db), webCrypto) }
+})
+
+layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
+  it.effect('a sponsor creates a draft for listed repos (spec/settlement/prizePots.md, "A pot\'s repositories are all listed projects when it is created"; spec/settlement/prizePots.md, "A pot\'s identifier is derived from its record")', () => effect {
+    const world = try World
+    provide world.clock.layer, world.layer {
+      try seedProject("acme", "active", ["acme/widget", "acme/gadget"])
+      try seedProject("quiet", "paused", ["quiet/thing"])
+      const made = try createPrizePotFor(SPONSOR, draft({}))
+      const pot = made.pot
+      try same({ created: made.created, id: pot.id.startsWith("p_"), status: pot.status, sponsor: pot.sponsor, repositories: pot.repositories, token: pot.token, rule: pot.rule, payoutDeadline: pot.payoutDeadline, prizeId: pot.prizeId }, {
+        created: true,
+        id: true,
+        status: "draft",
+        sponsor: { login: "sponsor" },
+        repositories: [{ projectId: "acme", fullName: "acme/widget", projectStatus: "active" }, { projectId: "acme", fullName: "acme/gadget", projectStatus: "active" }],
+        token: USDC,
+        rule: "split",
+        payoutDeadline: now + 44 * DAY,
+        prizeId: prizeIdOf(pot.id),
+      })
+      try same(pot.createCall, {
+        to: FACTORY,
+        data: createPrizeCalldata({ prizeId: prizeIdOf(pot.id) as never, token: USDC as never, windowStart: 1_800_000_000n, windowEnd: 1_802_592_000n, payoutDeadline: 1_803_801_600n, rule: 0, statedAmount: 500000000n }),
+      })
+      const stored = try (try D1).all(sql`SELECT excluded_logins, excluded_actor_ids, repositories FROM prize_pots WHERE id = ${pot.id}`)
+      try same(stored, [{
+        excluded_logins: JSON.stringify(["helper"]),
+        excluded_actor_ids: JSON.stringify(["501", "601"]),
+        repositories: JSON.stringify([{ projectId: "acme", fullName: "acme/widget", githubId: "101" }, { projectId: "acme", fullName: "acme/gadget", githubId: "102" }]),
+      }])
+      const unknown = try refusalOf(SPONSOR, draft({ requestKey: "request-key-0002", excludedLogins: ["nobody-here"] }))
+      const badTitle = try refusalOf(SPONSOR, draft({ requestKey: "request-key-0003", title: "no" }))
+      try same({ unknown: unknown.split(" ").slice(0, 2).join(" "), badTitle: badTitle.split(" ").slice(0, 2).join(" ") }, { unknown: "422 excluded", badTitle: "422 title" })
+    }
+  })
+
+  it.effect('creation is refused while no prize factory is reviewed (spec/settlement/prizePots.md, "A record moves from draft to sent to registered, and only while prizes are open")', () => effect {
+    const world = try World
+    provide world.clock.layer, world.layer {
+      world.factories.list = []
+      const closed = try refusalOf(SPONSOR, draft({ requestKey: "request-key-0100" }))
+      world.factories.list = [reviewed]
+      const otherNetwork = try refusalOf(SPONSOR, draft({ requestKey: "request-key-0101", network: "robinhood-mainnet" }))
+      try same([closed.split(" ").slice(0, 2).join(" "), otherNetwork.split(" ").slice(0, 2).join(" ")], ["409 prizes_not_open", "409 prizes_not_open"])
+    }
+  })
+
+  it.effect('a repo that is not on an active listed project is refused (spec/settlement/prizePots.md, "A pot\'s repositories are all listed projects when it is created")', () => effect {
+    const world = try World
+    provide world.clock.layer, world.layer {
+      const paused = try refusalOf(SPONSOR, draft({ requestKey: "request-key-0200", repositories: ["acme/widget", "quiet/thing"] }))
+      const unlisted = try refusalOf(SPONSOR, draft({ requestKey: "request-key-0201", repositories: ["nobody/listed"] }))
+      try same([paused, unlisted.split(" ").slice(0, 2).join(" ")], ["422 repository_not_listed quiet/thing is not on an active listed Slop project.", "422 repository_not_listed"])
+    }
+  })
+
+  it.effect('the same repo named twice through an alias is refused (spec/settlement/prizePots.md, "A pot\'s repositories are all listed projects when it is created")', () => effect {
+    const world = try World
+    provide world.clock.layer, world.layer {
+      try seedProject("dual", "active", ["dual/thing", "dual/old-thing"])
+      const twice = try refusalOf(SPONSOR, draft({ requestKey: "request-key-0250", repositories: ["dual/thing", "dual/old-thing"] }))
+      const count = try (try D1).all(sql`SELECT count(*) AS n FROM prize_pots WHERE request_key = 'request-key-0250'`)
+      try same({ twice: twice.split(" ").slice(0, 2).join(" "), count }, { twice: "422 repositories", count: [{ n: 0 }] })
+    }
+  })
+
+  it.effect('create is idempotent per request key (spec/settlement/prizePots.md, "Story: Create a prize pot")', () => effect {
+    const world = try World
+    provide world.clock.layer, world.layer {
+      const first = try createPrizePotFor(SPONSOR, draft({ requestKey: "request-key-0300" }))
+      const again = try createPrizePotFor(SPONSOR, draft({ requestKey: "request-key-0300", title: "A different title" }))
+      const other = try refusalOf(STRANGER, draft({ requestKey: "request-key-0300" }))
+      const count = try (try D1).all(sql`SELECT count(*) AS n FROM prize_pots WHERE request_key = 'request-key-0300'`)
+      try same({ created: [first.created, again.created], sameId: first.pot.id === again.pot.id, title: again.pot.title, other: other.split(" ").slice(0, 2).join(" "), count }, {
+        created: [true, false], sameId: true, title: "Agent contributors cup", other: "409 request_key_used", count: [{ n: 1 }],
+      })
+    }
+  })
+
+  it.effect('a pot keeps a repo whose project was paused later (spec/settlement/prizePots.md, "A pot\'s repositories are all listed projects when it is created")', () => effect {
+    const world = try World
+    provide world.clock.layer, world.layer {
+      try seedProject("later", "active", ["later/thing"])
+      const made = try createPrizePotFor(SPONSOR, draft({ requestKey: "request-key-0400", repositories: ["later/thing"] }))
+      try pause("later")
+      const read = try prizePotRead(made.pot.id, undefined)
+      try same(read.repositories, [{ projectId: "later", fullName: "later/thing", projectStatus: "paused" }])
+    }
+  })
+
+  it.effect('the public list shows only funded registered pots (spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount")', () => effect {
+    const world = try World
+    provide world.clock.layer, world.layer {
+      const funded = (try createPrizePotFor(SPONSOR, draft({ requestKey: "request-key-0500", windowEnd: now + 20 * DAY }))).pot
+      const unfunded = (try createPrizePotFor(SPONSOR, draft({ requestKey: "request-key-0501" }))).pot
+      const failing = (try createPrizePotFor(SPONSOR, draft({ requestKey: "request-key-0502", windowEnd: now + 10 * DAY }))).pot
+      try register(funded.id, "0x00000000000000000000000000000000000000b1")
+      try register(unfunded.id, "0x00000000000000000000000000000000000000b2")
+      try register(failing.id, "0x00000000000000000000000000000000000000b3")
+      world.chain.set("0x00000000000000000000000000000000000000b1", view("500000000"))
+      world.chain.set("0x00000000000000000000000000000000000000b2", view("100"))
+      world.chain.set("0x00000000000000000000000000000000000000b3", "fail")
+      const listed = try prizePotList(false)
+      const readsBefore = world.reads.count
+      const all = try prizePotList(true)
+      const allReads = world.reads.count - readsBefore
+      try same({
+        listed: listed.pots.map((pot) => pot.id),
+        all: all.pots.map((pot) => pot.id),
+        createCall: listed.pots.map((pot) => pot.createCall),
+        funded: listed.pots[0]?.chain?.funded,
+        listedDeployment: listed.pots.map((pot) => pot.deployment),
+        allReads,
+        allChain: all.pots.map((pot) => pot.chain),
+        allDeployments: all.pots.map((pot) => pot.deployment?.vault),
+      }, {
+        listed: [funded.id],
+        all: [failing.id, funded.id, unfunded.id],
+        createCall: [undefined],
+        funded: true,
+        listedDeployment: [undefined],
+        allReads: 0,
+        allChain: [undefined, undefined, undefined],
+        allDeployments: ["0x00000000000000000000000000000000000000b3", "0x00000000000000000000000000000000000000b1", "0x00000000000000000000000000000000000000b2"],
+      })
+    }
+  })
+
+  it.effect('every registered pot is listed with all=1, past the public list limit (spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper")', () => effect {
+    const world = try World
+    provide world.clock.layer, world.layer {
+      const db = try D1
+      for (let index = 0; index < 105; index++) {
+        const id = `p_many_${String(index).padStart(3, "0")}`
+        const vault = `0x${(0xd000 + index).toString(16).padStart(40, "0")}`
+        try db.run(sql`INSERT INTO prize_pots (id, request_key, sponsor_github_id, sponsor_login, title, description, repositories, network, token, rule, stated_amount, window_start, window_end, payout_deadline, prize_id, vault, owner, deployment, status, created_at, registered_at)
+          VALUES (${id}, ${`many-request-key-${index}`}, 501, 'sponsor', 'Many pots cup', 'A prize for contributors in the window.', '[]', 'base-mainnet', ${USDC}, 'split', '500000000', ${now}, ${now + DAY}, ${now + 15 * DAY}, ${prizeIdOf(id)}, ${vault}, ${"0x00000000000000000000000000000000000000aa"}, ${JSON.stringify({ network: "base-mainnet", vault, kind: "prize" })}, 'registered', '2026-12-07T00:00:00.000Z', '2026-12-07T00:00:00.000Z')`)
+      }
+      const all = try prizePotList(true)
+      try same(all.pots.filter((pot) => pot.id.startsWith("p_many_")).length, 105)
+    }
+  })
+
+  it.effect('a failed chain read still answers the record without chain (spec/settlement/prizePots.md, "Story: List funded prize pots")', () => effect {
+    const world = try World
+    provide world.clock.layer, world.layer {
+      const pot = (try createPrizePotFor(SPONSOR, draft({ requestKey: "request-key-0600" }))).pot
+      try register(pot.id, "0x00000000000000000000000000000000000000c1")
+      world.chain.set("0x00000000000000000000000000000000000000c1", "fail")
+      const read = try prizePotRead(pot.id, undefined)
+      try same({ status: read.status, vault: read.vault, chain: read.chain }, { status: "registered", vault: "0x00000000000000000000000000000000000000c1", chain: undefined })
+      world.chain.set("0x00000000000000000000000000000000000000c1", view("700000000"))
+      try same((try prizePotRead(pot.id, undefined)).chain?.funded, true)
+    }
+  })
+
+  it.effect('createCall is shown only to the sponsor (spec/settlement/prizePots.md, "Story: Create a prize pot")', () => effect {
+    const world = try World
+    provide world.clock.layer, world.layer {
+      const pot = (try createPrizePotFor(SPONSOR, draft({ requestKey: "request-key-0700" }))).pot
+      const sponsor = try prizePotRead(pot.id, SPONSOR.githubId)
+      const stranger = try prizePotRead(pot.id, STRANGER.githubId)
+      const anonymous = try prizePotRead(pot.id, undefined)
+      world.factories.list = []
+      const closed = try prizePotRead(pot.id, SPONSOR.githubId)
+      world.factories.list = [reviewed]
+      const missing = prizePotRead("p_missing", undefined) catch (error) => error instanceof Refused ? error.code : String(error)
+      try same({ sponsor: sponsor.createCall?.to, stranger: stranger.createCall, anonymous: anonymous.createCall, closed: closed.createCall, missing }, {
+        sponsor: FACTORY, stranger: undefined, anonymous: undefined, closed: undefined, missing: "not_found",
+      })
+    }
+  })
+})

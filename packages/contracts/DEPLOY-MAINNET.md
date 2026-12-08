@@ -318,6 +318,11 @@ Do these steps in order, once for Base and once for Robinhood Chain.
    entry's `sourceCommit`, so a wrong offset cannot hide a changed vault. Until that entry exists
    the release plans no prize pin: the prize attesters and split signers
    run with no pins and no schedule, and their secrets stay optional.
+6. Once that entry is released, `slop.cash/prizes/new` opens by itself for
+   that network: sponsors create pot records and their own vaults, and the
+   site registers each vault after finality. Give the keeper
+   `prizeVaultsFromSite: "https://slop.cash"` in its config so it reads the
+   registered prize vaults from the site instead of a hand-written list.
 
 ### Token-2022 owner vault setup upgrade (28 October 2026)
 
