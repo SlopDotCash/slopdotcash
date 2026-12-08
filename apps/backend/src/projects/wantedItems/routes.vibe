@@ -47,8 +47,9 @@ export function listedPaths(manifest: Json): ReadonlyArray<string> {
   const listed = Array.isArray(manifest.repositories) ? manifest.repositories : []
   return listed.flatMap((entry) => {
     const repository = objectOf(entry) ?? {}
-    const path = currentPath(typeof repository.githubUrl === "string" ? repository.githubUrl : undefined) ?? (typeof repository.id === "string" ? repository.id : undefined)
-    return path === undefined ? [] : [path.toLowerCase()]
+    const aliases = Array.isArray(repository.aliases) ? repository.aliases.filter((alias): alias is string => typeof alias === "string") : []
+    const paths = [currentPath(typeof repository.githubUrl === "string" ? repository.githubUrl : undefined), typeof repository.id === "string" ? repository.id : undefined, ...aliases]
+    return paths.flatMap((path) => path === undefined ? [] : [path.toLowerCase()])
   })
 }
 
