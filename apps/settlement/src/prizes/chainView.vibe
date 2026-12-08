@@ -3,7 +3,7 @@ import { EvmRpc, evmRpc } from "@repo/platform/chain/evm"
 import { nowSeconds } from "@repo/platform/clock"
 import { type EvmAddress, U128_MAX, decodeUint } from "../chain/evm/abi.ts"
 import { prizeFactoryGetter } from "../chain/evm/prizeFactory.ts"
-import { PRIZE_FREE_BALANCE_CALL, PRIZE_PICKS_BATCHES_CALL, PRIZE_SPLIT_CALL, PRIZE_SPLIT_CHUNKS_CALL, PRIZE_TOTAL_DEPOSITED_CALL, decodePicksBatches, decodePrizeSplit } from "../chain/evm/prizeState.ts"
+import { PRIZE_FREE_BALANCE_CALL, PRIZE_OBJECTION_USED_CALL, PRIZE_PICKS_BATCHES_CALL, PRIZE_SPLIT_CALL, PRIZE_SPLIT_CHUNKS_CALL, PRIZE_TOTAL_DEPOSITED_CALL, decodeObjectionUsed, decodePicksBatches, decodePrizeSplit } from "../chain/evm/prizeState.ts"
 import { NETWORKS } from "../kernels/networks.ts"
 import { PaymentNetworks } from "../owner/networks.vibe"
 import { cachedText, keepText, prizeChainCache, prizeChainKey } from "./chainCache.ts"
@@ -55,10 +55,11 @@ effect function live(target: PrizeChainTarget) {
     return { ...base, picksBatches: batches } satisfies PrizeChainView
   }
   const split = decodePrizeSplit(try call(vault, PRIZE_SPLIT_CALL), try call(vault, PRIZE_SPLIT_CHUNKS_CALL))
-  if (split === undefined) throw new PrizeChainUnavailable({ vault: target.vault })
-  if (split.round === 0) return base satisfies PrizeChainView
+  const objectionUsed = decodeObjectionUsed(try call(vault, PRIZE_OBJECTION_USED_CALL))
+  if (split === undefined || objectionUsed === undefined) throw new PrizeChainUnavailable({ vault: target.vault })
+  if (split.round === 0) return { ...base, objectionUsed } satisfies PrizeChainView
   const proposedAt = Number(split.proposedAt)
-  return { ...base, split: { round: split.round, proposedAt, reviewEndsAt: proposedAt + SPLIT_REVIEW_SECONDS, objected: split.objected, voided: split.voided, committedChunks: split.committedChunks, chunks: split.chunks } } satisfies PrizeChainView
+  return { ...base, objectionUsed, split: { round: split.round, proposedAt, reviewEndsAt: proposedAt + SPLIT_REVIEW_SECONDS, objected: split.objected, voided: split.voided, committedChunks: split.committedChunks, chunks: split.chunks } } satisfies PrizeChainView
 }
 
 effect function fresh(target: PrizeChainTarget, urls: Redacted.Redacted<ReadonlyArray<string>>, client: HttpClient.HttpClient) {

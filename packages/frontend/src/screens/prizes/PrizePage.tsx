@@ -25,7 +25,7 @@ function usePot(runtime: PageRuntime, id: string) {
   return { section, read: useOnce(section, potKey(id), () => loadPot(id)) };
 }
 
-export function PrizeHeadOf({ runtime, id, children }: { runtime: PageRuntime; id: string; children: (pot: { readonly title: string } | null) => ReactNode }) {
+export function PrizeHeadOf({ runtime, id, children }: { runtime: PageRuntime; id: string; children: (pot: { readonly title: string; readonly status: PrizePot["status"] } | null) => ReactNode }) {
   const { read } = usePot(runtime, id);
   return read.status === "done" ? children(read.value) : read.status === "failed" ? children(null) : null;
 }
@@ -72,7 +72,7 @@ export function PrizeView({ runtime, route, followMs }: PageProps & { followMs: 
     );
   const pot = read.value;
   const session = shown?.view.status === "signedIn" ? shown.view.session : undefined;
-  const sponsor = session !== undefined && session.githubLogin.toLowerCase() === pot.sponsor.login.toLowerCase();
+  const sponsor = session !== undefined && session.githubId === pot.sponsor.githubId;
   const symbol = symbolOf(pot);
   const funding = fundingText(pot);
   const fundOpen = pot.status === "registered" && pot.vault !== undefined && now < pot.windowEnd;

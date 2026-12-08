@@ -1,5 +1,5 @@
-// spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "Story: Register the vault of a prize pot"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"; spec/contracts/evmPrize.md, "Story: Award the pot only after the window closes"; spec/contracts/evmPrize.md, "Story: Pay awards and release what is left"
-import { type PrizeAttestation, type PrizeDraftBody, type PrizePick, type PrizePot, createPrizePot, prizeAttestation, prizePot, prizePots, registerPrizeVault, submitPrizePicks } from "@repo/settlement/client"
+// spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "Story: Register the vault of a prize pot"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"; spec/contracts/evmPrize.md, "Story: Award the pot only after the window closes"; spec/contracts/evmPrize.md, "Story: Pay awards and release what is left"; spec/settlement/prizePots.md, "The sponsor follows a picks list to its signature or its refusal"
+import { type PrizeAttestation, type PrizeDraftBody, type PrizeListedPick, type PrizePick, type PrizePot, createPrizePot, prizeAttestation, prizePicksList, prizePot, prizePots, registerPrizeVault, submitPrizePicks } from "@repo/settlement/client"
 import type { PageRuntime } from "../../app/runtime.vibe"
 import { call } from "../../platform/api.vibe"
 import { walletChoiceServices } from "../../wallets/core/discovery.vibe"
@@ -53,7 +53,7 @@ export effect function createPot(actor: string, body: PrizeDraftBody) {
   return try call(createPrizePot, { body }, { limitBytes: prizeLimitBytes, expectedActor: actor })
 }
 
-effect function registerVault(actor: string, id: string, transactionHash: string | undefined) {
+export effect function registerVault(actor: string, id: string, transactionHash: string | undefined) {
   const body = transactionHash === undefined ? {} : { transactionHash }
   const answer = try call(registerPrizeVault, { params: { id }, body }, { limitBytes: prizeLimitBytes, expectedActor: actor })
   return answer.status === "registered"
@@ -85,11 +85,23 @@ export effect function submitPicks(actor: string, id: string, batch: number, pic
   return try call(submitPrizePicks, { params: { id }, body: { batch, picks } }, { limitBytes: prizeLimitBytes, expectedActor: actor })
 }
 
-export effect function waitAttestation(pot: PrizePot, batch: number, intervalMs: number) {
-  const vault = pot.vault ?? ""
+export type PicksOutcome =
+  | { readonly kind: "refused"; readonly refusal: string }
+  | { readonly kind: "signed"; readonly attestation: PrizeAttestation; readonly picks: ReadonlyArray<PrizeListedPick> }
+
+effect function signedAttestation(pot: PrizePot, batch: number) {
+  const read = call(prizeAttestation, { params: { vault: pot.vault ?? "", network: pot.network } }, { limitBytes: prizeLimitBytes }) catch () => undefined
+  return read !== undefined && read.kind === "picks" && read.sequence === batch ? read : undefined
+}
+
+export effect function waitPicks(actor: string, pot: PrizePot, batch: number, intervalMs: number) {
   while (true) {
-    const read = call(prizeAttestation, { params: { vault, network: pot.network } }, { limitBytes: prizeLimitBytes }) catch () => undefined
-    if (read !== undefined && read.kind === "picks" && read.sequence === batch) return read
+    const list = call(prizePicksList, { params: { id: pot.id, batch: String(batch) } }, { limitBytes: prizeLimitBytes, expectedActor: actor }) catch () => undefined
+    if (list?.status === "refused") return { kind: "refused", refusal: list.refusal ?? "" } satisfies PicksOutcome
+    if (list?.status === "signed") {
+      const attestation = try signedAttestation(pot, batch)
+      if (attestation !== undefined) return { kind: "signed", attestation, picks: list.picks } satisfies PicksOutcome
+    }
     try sleep(intervalMs)
   }
 }

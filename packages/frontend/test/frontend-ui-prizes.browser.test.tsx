@@ -1,5 +1,5 @@
 import { REVIEWED_PRIZE_FACTORIES, type ReviewedPrizeFactory } from "@repo/platform/chain/reviewed";
-import type { PrizeAttestation, PrizePot } from "@repo/settlement/client";
+import type { PrizeAttestation, PrizePicksList, PrizePot } from "@repo/settlement/client";
 import { NETWORKS } from "@repo/settlement/kernels/networks";
 import { Layer, ManagedRuntime } from "effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -44,7 +44,7 @@ const potOf = (fields: Partial<PrizePot> = {}): PrizePot => ({
   id: "pz_1",
   title: "Parser prize",
   description: "A prize for parser work merged in the window.",
-  sponsor: { login: sponsor.login },
+  sponsor: { login: sponsor.login, githubId: sponsor.githubId },
   repositories: [
     { projectId: "parser", fullName: "acme/parser", projectStatus: "active" },
     { projectId: "lexer", fullName: "acme/lexer", projectStatus: "paused" },
@@ -66,7 +66,7 @@ const potOf = (fields: Partial<PrizePot> = {}): PrizePot => ({
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-function fakeBackend(state: { account?: Account; pots: PrizePot[]; registrations?: Array<"sent" | "registered">; attestation?: PrizeAttestation }) {
+function fakeBackend(state: { account?: Account; pots: PrizePot[]; registrations?: Array<"sent" | "registered">; attestation?: PrizeAttestation; picksList?: PrizePicksList }) {
   const posted: Posted[] = [];
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
@@ -81,6 +81,7 @@ function fakeBackend(state: { account?: Account; pots: PrizePot[]; registrations
     if (path === "/api/v1/prizes" && request.method === "POST") return json(201, potOf({ id: "pz_new", status: "draft", vault: undefined, owner: undefined, chain: undefined }));
     const attestation = /^\/api\/v1\/prizes\/(0x[0-9a-f]{40})\/attestation\/[a-z-]+$/u.exec(path);
     if (attestation) return state.attestation === undefined ? json(404, { error: "prize_attestation_unavailable", message: "No signed list yet." }) : json(200, state.attestation);
+    if (/^\/api\/v1\/prizes\/[^/]+\/picks\/\d+$/u.test(path)) return state.picksList === undefined ? json(404, { error: "not_found", message: "No list." }) : json(200, state.picksList);
     const match = /^\/api\/v1\/prizes\/([^/]+)(?:\/(vault|picks))?$/u.exec(path);
     const pot = state.pots.find((entry) => entry.id === match?.[1]);
     if (match && match[2] === undefined) return pot === undefined ? json(404, { error: "not_found", message: "Not found." }) : json(200, pot);
@@ -213,8 +214,8 @@ describe("Create and fund a prize pot", () => {
     }
 
     const split = { round: 1, proposedAt: now - day, reviewEndsAt: now + 2 * day, objected: false, voided: false, committedChunks: 0, chunks: 1 };
-    const closedSplit = potOf({ windowEnd: now - day, chain: { readAt: now, freeBalance: "100000000", totalDeposited: "100000000", funded: true, frozen: false, split } });
-    const backend = fakeBackend({ account: sponsor, pots: [closedSplit] });
+    const closedSplit = potOf({ windowEnd: now - day, chain: { readAt: now, freeBalance: "100000000", totalDeposited: "100000000", funded: true, frozen: false, objectionUsed: false, split } });
+    const backend = fakeBackend({ account: { githubId: sponsor.githubId, login: "octo-renamed" }, pots: [closedSplit] });
     const wallet = fakeWallet();
     await openPot(backend);
     await expect.element(page.getByText(/^Split proposed, review ends /u)).toBeVisible();
@@ -230,6 +231,15 @@ describe("Create and fund a prize pot", () => {
 
     const pastReview = potOf({ windowEnd: now - 4 * day, chain: { readAt: now, freeBalance: "100000000", totalDeposited: "100000000", funded: true, frozen: false, split: { ...split, reviewEndsAt: now - day } } });
     await openPot(fakeBackend({ account: sponsor, pots: [pastReview] }));
+    await expect.element(page.getByText(/^Split proposed, review ends /u)).toBeVisible();
+    expect(page.getByRole("button", { name: "Object to this split" }).elements()).toHaveLength(0);
+    for (const entry of opened.splice(0)) {
+      await act(() => Promise.resolve(entry.root.unmount()));
+      await entry.runtime.dispose();
+    }
+
+    const usedObjection = potOf({ windowEnd: now - day, chain: { readAt: now, freeBalance: "100000000", totalDeposited: "100000000", funded: true, frozen: false, objectionUsed: true, split: { ...split, round: 2 } } });
+    await openPot(fakeBackend({ account: sponsor, pots: [usedObjection] }));
     await expect.element(page.getByText(/^Split proposed, review ends /u)).toBeVisible();
     expect(page.getByRole("button", { name: "Object to this split" }).elements()).toHaveLength(0);
   });
@@ -251,18 +261,56 @@ describe("Register the vault of a prize pot", () => {
     const backend = fakeBackend({ account: sponsor, pots: [draft], registrations: ["sent", "registered"] });
     const wallet = fakeWallet();
     await openPot(backend);
-    await expect.element(text("Not funded yet: 0 USDC of 100 USDC")).toBeVisible();
+    await expect.element(button("Create the vault")).toBeVisible();
+    expect(document.body.textContent).not.toContain("100 USDC on Base");
+    expect(document.body.textContent).not.toContain("Locked until");
+    expect(document.body.textContent).not.toContain("Not funded yet");
     await userEvent.click(button("Connect Payer wallet"));
     await userEvent.click(button("Create the vault"));
     await expect.poll(() => wallet.sent).toEqual([{ to: factory, data: "0x1234" }]);
     await expect.element(text("Waiting for the network to finalize the vault.")).toBeVisible();
     await expect.element(button("Fund this pot")).toBeVisible();
+    await expect.element(text("Not funded yet: 0 USDC of 100 USDC")).toBeVisible();
     expect(document.body.textContent).not.toContain("Waiting for the network");
     expect(backend.posted.filter((entry) => entry.path === "/api/v1/prizes/pz_1/vault").map((entry) => entry.body)).toEqual([{ transactionHash: `0x${"1".padStart(64, "c")}` }, {}, {}]);
   });
+
+  it("the sponsor enters a creation hash by hand, and a draft whose window has ended asks for a new pot", async () => {
+    reviewed.push(baseFactory);
+    const lost = potOf({ status: "draft", vault: undefined, owner: undefined, chain: undefined, createCall: { to: factory, data: "0x1234" } });
+    const backend = fakeBackend({ account: sponsor, pots: [lost], registrations: ["registered"] });
+    await openPot(backend);
+    const hash = `0x${"ab".repeat(32)}`;
+    await userEvent.fill(page.getByRole("textbox", { name: "Creation transaction", exact: true }), hash);
+    await userEvent.click(button("Register the vault"));
+    await expect.element(button("Fund this pot")).toBeVisible();
+    expect(backend.posted.filter((entry) => entry.path === "/api/v1/prizes/pz_1/vault").map((entry) => entry.body)).toEqual([{ transactionHash: hash }, {}]);
+    for (const entry of opened.splice(0)) {
+      await act(() => Promise.resolve(entry.root.unmount()));
+      await entry.runtime.dispose();
+    }
+
+    const sent = potOf({ status: "sent", vault: undefined, owner: undefined, chain: undefined });
+    const sentBackend = fakeBackend({ account: sponsor, pots: [sent] });
+    await openPot(sentBackend);
+    await expect.element(text("Waiting for the network to finalize the vault.")).toBeVisible();
+    await userEvent.fill(page.getByRole("textbox", { name: "Creation transaction", exact: true }), hash);
+    await userEvent.click(button("Register the vault"));
+    await expect.poll(() => sentBackend.posted.some((entry) => (entry.body as { transactionHash?: string }).transactionHash === hash)).toBe(true);
+    for (const entry of opened.splice(0)) {
+      await act(() => Promise.resolve(entry.root.unmount()));
+      await entry.runtime.dispose();
+    }
+
+    const ended = potOf({ status: "draft", vault: undefined, owner: undefined, chain: undefined, windowStart: now - 20 * day, windowEnd: now - day });
+    await openPot(fakeBackend({ account: sponsor, pots: [ended] }));
+    await expect.element(text("This window has ended; start a new pot")).toBeVisible();
+    expect(linkHref("This window has ended; start a new pot")).toBe("/prizes/new");
+    expect(page.getByRole("button", { name: "Create the vault" }).elements()).toHaveLength(0);
+  });
 });
 
-// spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/contracts/evmPrize.md, "The sponsor commits attested picks only between the window end and the payout deadline"
+// spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/settlement/prizePots.md, "The sponsor follows a picks list to its signature or its refusal"; spec/contracts/evmPrize.md, "The sponsor commits attested picks only between the window end and the payout deadline"
 describe("Sponsor picks name their source", () => {
   it("the sponsor submits picks, waits for Slop's signature and commits them from the wallet", async () => {
     const picks = potOf({ rule: "picks", windowEnd: now - day, chain: { readAt: now, freeBalance: "100000000", totalDeposited: "100000000", funded: true, frozen: false, picksBatches: 0 } });
@@ -273,14 +321,36 @@ describe("Sponsor picks name their source", () => {
     await userEvent.fill(page.getByRole("textbox", { name: "GitHub login 1", exact: true }), "lin");
     await userEvent.fill(page.getByRole("textbox", { name: "Amount 1 (USDC)", exact: true }), "50");
     await userEvent.fill(page.getByRole("textbox", { name: "Reason 1", exact: true }), "First working proof of lemma 4.");
+    const reason = "First working proof of lemma 4.";
+    backend.state.picksList = { listId: "pl_1", batch: 1, status: "ready", picks: [{ login: "lin", actorId: "77", amount: "50000000", reason }] };
     await userEvent.click(button("Submit picks"));
     await expect.element(text("Waiting for Slop's signature.")).toBeVisible();
-    expect(backend.posted.at(-1)).toEqual({ method: "POST", path: "/api/v1/prizes/pz_1/picks", body: { batch: 1, picks: [{ login: "lin", amount: "50000000", reason: "First working proof of lemma 4." }] } });
-    backend.state.attestation = { kind: "picks", sequence: 1, chunks: [[{ actorId: "77", gross: "50000000", sourceDigest: `0x${"22".repeat(32)}` }]], total: "50000000", count: 1, attestation: `0x${"33".repeat(65)}` };
+    expect(backend.posted.at(-1)).toEqual({ method: "POST", path: "/api/v1/prizes/pz_1/picks", body: { batch: 1, picks: [{ login: "lin", amount: "50000000", reason }] } });
+    backend.state.attestation = { kind: "picks", sequence: 1, chunks: [[{ actorId: "77", gross: "50000000", sourceDigest: `0x${"22".repeat(32)}`, reason }]], total: "50000000", count: 1, attestation: `0x${"33".repeat(65)}` };
+    backend.state.picksList = { ...backend.state.picksList, status: "signed" };
+    await expect.element(button("Commit picks in wallet")).toBeVisible();
+    const committed = page.getByRole("list", { name: "Picks to commit" });
+    await expect.element(committed.getByText("@lin", { exact: true })).toBeVisible();
+    await expect.element(committed.getByText("50 USDC", { exact: true })).toBeVisible();
+    await expect.element(committed.getByText(reason, { exact: true })).toBeVisible();
     await userEvent.click(button("Connect Payer wallet"));
     await userEvent.click(button("Commit picks in wallet"));
     await expect.poll(() => wallet.sent.length).toBe(1);
     expect(wallet.sent[0]?.to).toBe(vault);
+  });
+
+  it("a refused list stops the wait and shows why", async () => {
+    const picks = potOf({ rule: "picks", windowEnd: now - day, chain: { readAt: now, freeBalance: "100000000", totalDeposited: "100000000", funded: true, frozen: false, picksBatches: 0 } });
+    const backend = fakeBackend({ account: sponsor, pots: [picks] });
+    await openPot(backend);
+    await userEvent.fill(page.getByRole("textbox", { name: "GitHub login 1", exact: true }), "lin");
+    await userEvent.fill(page.getByRole("textbox", { name: "Amount 1 (USDC)", exact: true }), "50");
+    await userEvent.fill(page.getByRole("textbox", { name: "Reason 1", exact: true }), "First working proof of lemma 4.");
+    backend.state.picksList = { listId: "pl_1", batch: 1, status: "refused", refusal: "over_balance", picks: [{ login: "lin", actorId: "77", amount: "50000000", reason: "First working proof of lemma 4." }] };
+    await userEvent.click(button("Submit picks"));
+    await expect.element(text("Slop refused these picks: they add up to more than the pot's free balance. Check them and submit again.")).toBeVisible();
+    await expect.element(button("Submit picks")).toBeVisible();
+    expect(document.body.textContent).not.toContain("Waiting for Slop's signature.");
   });
 });
 

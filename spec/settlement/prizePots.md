@@ -50,11 +50,22 @@ resolve to the same GitHub repository, an alias included, are refused as
 account, up to 10 further logins the sponsor lists, and the team accounts
 `drew-dot-com` and `lalalune` are excluded from every split and every pick.
 
+```quint
+pure val teamLogins = Set("drew-dot-com", "lalalune")
+pure def repositoriesOk(count: int, distinctGithubIds: int, allActiveListed: bool): bool =
+  allActiveListed and distinctGithubIds == count
+pure def excludedLogins(sponsor: str, listed: Set[str]): Set[str] = listed.union(Set(sponsor)).union(teamLogins)
+```
+
 ### A pot's identifier is derived from its record
 
 The vault's `prizeId` is the keccak256 of the packed strings `slop-prize-v1`
 and the record id, and the rule is encoded 0 for `split` and 1 for `picks`,
 the order of the contract's award rule.
+
+```quint
+pure def ruleCode(rule: str): int = if (rule == "split") 0 else 1
+```
 
 ## Story: Register the vault of a prize pot
 
@@ -71,7 +82,11 @@ while no reviewed prize factory exists for the network: it answers 409
 `prizes_not_open`. A repeated creation request with the same
 request key from the same sponsor answers the record it made; the key is
 refused for any other account. The creation transaction of a draft is shown
-only to its sponsor and only while prizes are open on its network.
+only to its sponsor and only while prizes are open on its network, and only
+while its window has not ended: a draft whose window end has passed can no
+longer be created on chain, and its page asks the sponsor to start a new pot
+instead. A `draft` or `sent` record is answered only to its sponsor; anyone
+else is answered 404 `not_found`, as for a record that does not exist.
 
 ```quint
 type PotStatus = Draft | Sent | Registered
@@ -82,13 +97,20 @@ pure def nextStatus(status: PotStatus): PotStatus =
     | Registered => Registered
   }
 pure def prizesOpen(reviewedFactories: int): bool = reviewedFactories > 0
+pure def potVisible(status: PotStatus, isSponsor: bool): bool = status == Registered or isSponsor
+pure def creatable(status: PotStatus, now: int, windowEnd: int): bool = status == Draft and now < windowEnd
 ```
 
 ### Registration reads the creation at a finalized block and clears a mismatch back to draft
 
 Only the sponsor registers a record. The request stores the creation
 transaction hash and moves a `draft` record to `sent`; a later request without
-a hash resumes from the stored one. Until the creation's block is finalized the
+a hash resumes from the stored one. The sponsor may enter the hash by hand in
+either `draft` or `sent`, and a different hash replaces the stored one and
+restarts the time it was stored. When the network knows neither a receipt nor
+the transaction ten minutes or more after its hash was stored, the record
+returns to `draft` without a stored hash and the answer is 422
+`transaction_unknown`; before then the answer is 202 with status `sent`. Until the creation's block is finalized the
 answer is 202 with status `sent`. At a finalized block the receipt must carry
 exactly one `PrizeCreated` event of the reviewed factory for the record's
 `prizeId`, the factory must map that owner and `prizeId` to the vault, the
@@ -102,13 +124,17 @@ replaced while the creation was being read, the answer is the record as it now
 stands.
 
 ```quint
-type Registration = Pending | Matched | Mismatched
+type Registration = Pending | Matched | Mismatched | Forgotten
+pure val forgetSeconds = 600
+pure def creationRead(known: bool, storedFor: int): Registration =
+  if (not(known) and storedFor >= forgetSeconds) Forgotten else Pending
 pure def afterRegistration(status: PotStatus, read: Registration): PotStatus =
   if (status == Registered) Registered
   else match read {
     | Pending => Sent
     | Matched => Registered
     | Mismatched => Draft
+    | Forgotten => Draft
   }
 ```
 
@@ -135,14 +161,24 @@ pure def servedPrize(status: PotStatus, hasDeployment: bool): bool =
 ### A pot is funded when it holds its stated amount
 
 A pot is funded when the vault's `totalDeposited` is at least its stated
-amount. `/prizes` lists funded pots only; an unfunded pot opens by its direct
-link and reads "Not funded yet". The vault is read at the latest block, at most
-once a minute per vault; a failed read answers the record without its chain
-facts and never counts it as funded. Wording for the lock is "Locked until <date>:
-nobody, Slop included, can take this money out before then except as awards."
+amount. `/prizes` shows open pots: it takes the 100 most recently registered
+pots whose window has not ended, newest registration first, reads the vault
+of those alone, and lists the funded ones among them. An unfunded pot opens by
+its direct link and reads "Not funded yet". The vault is read at the latest
+block, at most once a minute per vault, except that the sponsor's own read of
+a pot reads it fresh, so the page shows what the sponsor's last transaction
+changed; a failed read answers the record without its chain facts and never
+counts it as funded. The chain facts carry whether the sponsor's one split
+objection is used, and the page offers the objection only while it is not.
+The stated amount, the funding and the lock are shown only for a registered
+pot. Wording for the lock is "Locked until <date>: nobody, Slop included, can
+take this money out before then except as awards."
 
 ```quint
+pure val listLimit = 100
 pure def funded(totalDeposited: int, statedAmount: int): bool = totalDeposited >= statedAmount
+pure def listed(status: PotStatus, now: int, windowEnd: int, isFunded: bool): bool =
+  status == Registered and now < windowEnd and isFunded
 ```
 
 ## Story: Sponsor picks name their source
@@ -168,20 +204,26 @@ pure def pickBatchOk(count: int, reasonLengths: List[int]): bool =
 Only the pot's sponsor submits picks (`not_sponsor`). A batch is refused, at
 the first failing check, in this order: the pot is not a registered picks pot
 (`not_picks`); its window has not ended (`window_open`); the payout deadline
-has passed (`past_deadline`); the batch is not a whole number from 1 to
-2^32 - 1 equal to the vault's `picksBatches() + 1`, read fresh from the chain
-(`wrong_batch`); it holds fewer than 1 or more than 50 picks (`too_many`); a
-reason, trimmed, is not 20 to 500 characters of plain text on one line
-(`reason_missing`); a login is not a GitHub account (`unknown_account`); a
+has passed (`past_deadline`); it holds fewer than 1 or more than 50 picks
+(`too_many`); a reason, trimmed, is not 20 to 500 characters of plain text on
+one line (`reason_missing`); an amount is not a positive whole number of minor
+units (`over_balance`); the batch is not a whole number from 1 to 2^32 - 1
+equal to the vault's `picksBatches() + 1`, read fresh from the chain
+(`wrong_batch`); a login is not a GitHub account (`unknown_account`); a
 pick names the sponsor, a sponsor-listed account or a team account
-(`excluded_actor`); one account is picked twice (`duplicate`); or an amount is
-not a positive whole number of minor units, or the amounts add up to more than
-the vault's live free balance (`over_balance`). A valid batch becomes one
+(`excluded_actor`); one account is picked twice (`duplicate`); or the amounts
+add up to more than the vault's live free balance (`over_balance`). The checks
+of the request alone come before the chain is read. A valid batch becomes one
 `ready` picks list for that sequence, each entry carrying the pick's GitHub
-id, amount, source digest and trimmed reason, with the pot's excluded ids. A
-second submit for a batch that already has a list answers that list as it
-is, unless the signer refused it for a reason other than `already_signed`:
-then the list is written again with the new picks and goes back to `ready`.
+id and login, amount, source digest and trimmed reason, with the pot's
+excluded ids, and is answered 201. A submit for a batch that already has a
+list answers that list as it is, 200, when its picks are the same accounts,
+amounts and reasons in the same order, and is refused 409 `picks_pending`
+when they differ, so a corrected pick is never silently dropped; unless the
+signer refused the list for a reason other than `already_signed`: then the
+list is written again with the new picks and goes back to `ready`. Of two
+submits that race for one batch, only the one that wrote the list is answered
+201.
 
 ```quint
 type PicksCheck = PicksOk | NotPicks | WindowOpen | PastDeadline | WrongBatch | TooMany | ReasonMissing | UnknownAccount | ExcludedActor | Duplicate | OverBalance
@@ -189,13 +231,35 @@ pure def picksCheck(isPicks: bool, now: int, windowEnd: int, payoutDeadline: int
   if (not(isPicks)) NotPicks
   else if (now < windowEnd) WindowOpen
   else if (now >= payoutDeadline) PastDeadline
-  else if (batch != batches + 1) WrongBatch
   else if (count < 1 or count > 50) TooMany
   else if (not(reasonsOk)) ReasonMissing
+  else if (not(amountsPositive)) OverBalance
+  else if (batch != batches + 1) WrongBatch
   else if (not(known)) UnknownAccount
   else if (excluded) ExcludedActor
   else if (duplicate) Duplicate
-  else if (not(amountsPositive) or total > freeBalance) OverBalance
+  else if (total > freeBalance) OverBalance
   else PicksOk
 pure def picksRewritable(status: str, refusal: str): bool = status == "refused" and refusal != "already_signed"
+type PicksResubmit = Rewrite | AnswerStored | PicksPending
+pure def picksResubmit(status: str, refusal: str, samePicks: bool): PicksResubmit =
+  if (picksRewritable(status, refusal)) Rewrite
+  else if (samePicks) AnswerStored
+  else PicksPending
+```
+
+### The sponsor follows a picks list to its signature or its refusal
+
+`GET /api/v1/prizes/:id/picks/:batch` answers the pot's sponsor the list of
+that batch: its status, the signer's refusal when it was refused, and each
+pick's login, GitHub id, amount and reason; 403 `not_sponsor` to anyone else
+and 404 `not_found` when the batch has no list. The sponsor's page follows it:
+on `refused` it stops waiting and shows the refusal, and on `signed` it shows
+the login, amount and reason of every entry of the attestation it is about to
+commit before offering the commit.
+
+```quint
+type PicksWait = KeepWaiting | ShowRefusal | OfferCommit
+pure def picksWait(status: str): PicksWait =
+  if (status == "refused") ShowRefusal else if (status == "signed") OfferCommit else KeepWaiting
 ```

@@ -14819,7 +14819,7 @@
     },
     {
       "path": "spec/frontend/routes.md",
-      "sha256": "f1226108a4f548f36054789956648d8aaa78950bacfdb1cbdf9ae3926003cb6b",
+      "sha256": "540b3cc307b3139a69274c279da7282be2471146da7b206309e95348f9616176",
       "module": "frontend__routes",
       "stories": [
         {
@@ -14864,6 +14864,9 @@
             "recordKind",
             "notFoundHead",
             "routeHead",
+            "prizePotHead",
+            "lawUnregisteredPotIsNotIndexed",
+            "lawRegisteredPotKeepsItsHead",
             "lawOnlyTheUnknownRouteIsGone",
             "lawPrivateHeadNamesNoRecord",
             "lawMissingPageIsNotIndexed",
@@ -14890,11 +14893,11 @@
         },
         {
           "target": "../app/index.md",
-          "line": 99
+          "line": 102
         },
         {
           "target": "./navigation.md",
-          "line": 100
+          "line": 103
         }
       ]
     },
@@ -32749,7 +32752,7 @@
     },
     {
       "path": "spec/settlement/prizePots.md",
-      "sha256": "2d79c17dd78651a6075d9beae76f43c07ae21452d6d15d3017f5a38957474c41",
+      "sha256": "36620807d7223ae46cbd5f377308e1adbdb4014fa938c751eab8b7d05e41df55",
       "module": "settlement__prizePots",
       "stories": [
         {
@@ -32758,15 +32761,15 @@
         },
         {
           "heading": "Story: Register the vault of a prize pot",
-          "line": 59
+          "line": 70
         },
         {
           "heading": "Story: List funded prize pots",
-          "line": 130
+          "line": 156
         },
         {
           "heading": "Story: Sponsor picks name their source",
-          "line": 148
+          "line": 184
         }
       ],
       "rules": [
@@ -32786,58 +32789,80 @@
         {
           "heading": "Story: Create a prize pot / A pot's repositories are all listed projects when it is created",
           "line": 44,
-          "definitions": []
+          "definitions": [
+            "teamLogins",
+            "repositoriesOk",
+            "excludedLogins"
+          ]
         },
         {
           "heading": "Story: Create a prize pot / A pot's identifier is derived from its record",
-          "line": 53,
-          "definitions": []
+          "line": 60,
+          "definitions": [
+            "ruleCode"
+          ]
         },
         {
           "heading": "Story: Register the vault of a prize pot / A record moves from draft to sent to registered, and only while prizes are open",
-          "line": 64,
+          "line": 75,
           "definitions": [
             "PotStatus",
             "nextStatus",
-            "prizesOpen"
+            "prizesOpen",
+            "potVisible",
+            "creatable"
           ]
         },
         {
           "heading": "Story: Register the vault of a prize pot / Registration reads the creation at a finalized block and clears a mismatch back to draft",
-          "line": 87,
+          "line": 104,
           "definitions": [
             "Registration",
+            "forgetSeconds",
+            "creationRead",
             "afterRegistration"
           ]
         },
         {
           "heading": "Story: Register the vault of a prize pot / Registered deployments reach the attesters, binding consent and the keeper",
-          "line": 115,
+          "line": 141,
           "definitions": [
             "servedPrize"
           ]
         },
         {
           "heading": "Story: List funded prize pots / A pot is funded when it holds its stated amount",
-          "line": 135,
+          "line": 161,
           "definitions": [
-            "funded"
+            "listLimit",
+            "funded",
+            "listed"
           ]
         },
         {
           "heading": "Story: Sponsor picks name their source / A pick's source digest binds the vault, the batch and the winner",
-          "line": 153,
+          "line": 189,
           "definitions": [
             "pickBatchOk"
           ]
         },
         {
           "heading": "Story: Sponsor picks name their source / A picks batch is refused with one fixed code",
-          "line": 166,
+          "line": 202,
           "definitions": [
             "PicksCheck",
             "picksCheck",
-            "picksRewritable"
+            "picksRewritable",
+            "PicksResubmit",
+            "picksResubmit"
+          ]
+        },
+        {
+          "heading": "Story: Sponsor picks name their source / The sponsor follows a picks list to its signature or its refusal",
+          "line": 251,
+          "definitions": [
+            "PicksWait",
+            "picksWait"
           ]
         }
       ],

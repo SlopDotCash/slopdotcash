@@ -7,6 +7,7 @@ const stateAbi = parseAbi([
   "function split() view returns (bytes32 root, uint128 total, uint32 count, uint32 round, uint64 proposedAt, bool objected, bool committed)",
   "function splitChunks() view returns (uint8 chunks, uint16 committedChunks, bool voided)",
   "function picksBatches() view returns (uint32)",
+  "function objectionUsed() view returns (bool)",
   "function consumedSources(bytes32 sourceDigest) view returns (bool)",
   "function freeBalance() view returns (uint128)",
   "function totalDeposited() view returns (uint128)",
@@ -39,6 +40,7 @@ export const PRIZE_SPLIT_CHUNKS_CALL: Hex = encodeFunctionData({ abi: stateAbi, 
 export const PRIZE_PICKS_BATCHES_CALL: Hex = encodeFunctionData({ abi: stateAbi, functionName: "picksBatches" });
 export const PRIZE_FREE_BALANCE_CALL: Hex = encodeFunctionData({ abi: stateAbi, functionName: "freeBalance" });
 export const PRIZE_TOTAL_DEPOSITED_CALL: Hex = encodeFunctionData({ abi: stateAbi, functionName: "totalDeposited" });
+export const PRIZE_OBJECTION_USED_CALL: Hex = encodeFunctionData({ abi: stateAbi, functionName: "objectionUsed" });
 
 /** @throws {never} */
 export function consumedSourceCall(source: Bytes32): Hex {
@@ -120,6 +122,15 @@ export function proposeSplitCalldata(chunks: ReadonlyArray<ReadonlyArray<PrizeAw
 export function commitSplitChunkCalldata(index: number, chunk: ReadonlyArray<PrizeAward>): Hex {
   prizeAwardRoot(chunk);
   return encodeFunctionData({ abi: stateAbi, functionName: "commitSplitChunk", args: [BigInt(index), entriesOf(chunk)] });
+}
+
+/** @throws {never} */
+export function decodeObjectionUsed(data: Hex): boolean | undefined {
+  try {
+    return decodeFunctionResult({ abi: stateAbi, functionName: "objectionUsed", data });
+  } catch {
+    return undefined;
+  }
 }
 
 /** @throws {never} */

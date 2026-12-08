@@ -15,8 +15,21 @@ export const prizeText = {
   waitingSignature: "Waiting for Slop's signature.",
   closed: "Prize pots are not open yet. Write to hello@slop.cash to be one of the first sponsors.",
   notOpenHere: "Prize pots are not open on this network yet.",
-  refused: "Slop refused these picks. Check them and submit again.",
+  endedDraft: "This window has ended; start a new pot",
 } as const;
+
+const refusals: Readonly<Record<string, string>> = {
+  over_balance: "they add up to more than the pot's free balance",
+  excluded_actor: "a pick names an account that cannot receive an award",
+  source_used: "a pick was already awarded",
+  reason_missing: "a pick needs a reason of 20 to 500 characters",
+  too_many: "a batch holds at most 50 picks",
+  past_deadline: "the payout deadline has passed",
+  wrong_batch: "this batch is already committed",
+  bad_entries: "the picks could not be read",
+};
+
+export const refusedText = (refusal: string) => `Slop refused these picks: ${refusals[refusal] ?? refusal.replaceAll("_", " ")}. Check them and submit again.`;
 
 export const dateOf = (seconds: number) => formatDate(new Date(seconds * 1000).toISOString());
 
@@ -31,7 +44,7 @@ export const lockText = (pot: PrizePot) => `Locked until ${dateOf(pot.payoutDead
 export const stakeText = (pot: PrizePot) => `${amountOf(pot, pot.statedAmount)} on ${networkLabel(pot.network)}`;
 
 export function fundingText(pot: PrizePot): string | undefined {
-  if (pot.chain?.funded === true) return undefined;
+  if (pot.status !== "registered" || pot.chain?.funded === true) return undefined;
   return `Not funded yet: ${amountOf(pot, pot.chain?.totalDeposited ?? "0")} of ${amountOf(pot, pot.statedAmount)}`;
 }
 
@@ -47,7 +60,7 @@ export function splitText(pot: PrizePot): string | undefined {
 
 export const inReview = (pot: PrizePot, now: number) => {
   const split = pot.chain?.split;
-  return split !== undefined && !split.voided && !split.objected && split.committedChunks === 0 && now < split.reviewEndsAt;
+  return split !== undefined && pot.chain?.objectionUsed !== true && !split.voided && !split.objected && split.committedChunks === 0 && now < split.reviewEndsAt;
 };
 
 export const withdrawable = (pot: PrizePot, now: number) =>
