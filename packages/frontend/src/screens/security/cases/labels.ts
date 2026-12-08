@@ -145,31 +145,31 @@ export function caseTitle(record: Pick<SecurityCase, "id" | "advisory">): string
 
 /** @throws {never} */
 export function receiptPresentation(state: string): Presentation {
-  return badge(receiptLabels[state] ?? state, receiptTones[state] ?? "Neutral");
+  return badge(ownLabel(receiptLabels, state) ?? state, ownLabel(receiptTones, state) ?? "Neutral");
 }
 
 /** @throws {never} */
 export function submissionPresentation(record: Pick<SecurityCase, "submissionState" | "receivedAtSource">): Presentation {
   if (record.receivedAtSource === "slop-received") return badge("Slop received", record.submissionState === "verified" ? "Positive" : "Caution", "Check");
-  const [label, tone] = submissionLabels[record.submissionState] ?? [record.submissionState, "Neutral"];
+  const [label, tone] = ownLabel(submissionLabels, record.submissionState) ?? [record.submissionState, "Neutral"];
   return badge(label, tone, tone === "Positive" ? "Check" : "Clock");
 }
 
 /** @throws {never} */
 export function listPresentation(record: SecurityCase): Presentation {
   if (record.receiptState) return receiptPresentation(record.receiptState);
-  return badge(submissionLabels[record.submissionState]?.[0] ?? record.submissionState, "Neutral");
+  return badge(ownLabel(submissionLabels, record.submissionState)?.[0] ?? record.submissionState, "Neutral");
 }
 
 /** @throws {never} */
 export function relatedPartyPresentation(review: string): Presentation {
-  const [label, tone] = relatedPartyLabels[review] ?? [review, "Neutral"];
+  const [label, tone] = ownLabel(relatedPartyLabels, review) ?? [review, "Neutral"];
   return badge(label, tone);
 }
 
 /** @throws {never} */
 export function severityPresentation(severity: string): Presentation {
-  return badge(severity, severityTones[severity] ?? "Neutral");
+  return badge(severity, ownLabel(severityTones, severity) ?? "Neutral");
 }
 
 /** @throws {never} */
@@ -208,7 +208,7 @@ export function paymentLabel(record: SecurityCase): string {
     return confirmed > 0 ? `${confirmed}/${confirmed + (record.settlement.remainingTransfers?.length ?? 0)} paid` : "Ready";
   }
   if (record.paymentRail === "direct" && record.paymentState === "awaiting-owner-commitment") return "Payer";
-  return paymentLabels[record.paymentState] ?? record.paymentState;
+  return ownLabel(paymentLabels, record.paymentState) ?? record.paymentState;
 }
 
 /** @throws {never} */
@@ -219,7 +219,7 @@ export function payoutPresentation(record: SecurityCase): Presentation {
 
 /** @throws {never} */
 export function eventLabel(kind: string): string {
-  return eventLabels[kind] ?? kind;
+  return ownLabel(eventLabels, kind) ?? kind;
 }
 
 /** @throws {never} */
