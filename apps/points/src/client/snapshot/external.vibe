@@ -6,7 +6,7 @@ const canonicalForms: Readonly<Record<string, string>> = {
   x: "https://x.com/<handle>/status/<id>",
   discord: "https://discord.com/channels/<guild>/<channel>/<message>",
   youtube: "https://www.youtube.com/watch?v=<video id>",
-web: "https://<host>/<path> on a host that is not GitHub, X, Discord, YouTube or a mirror of them", 
+  web: "https://<host>/<path> on a host that is not GitHub, X, Discord, YouTube or a mirror of them",
 }
 
 const reservedHostSuffixes = [
@@ -27,7 +27,7 @@ function reservedHost(host: string): boolean {
   return reservedHostSuffixes.some((suffix) => lower === suffix || lower.endsWith(`.${suffix}`))
 }
 
-const hostLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
+const hostLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u
 
 function plainHttpsUrl(value: string, field: string): URL | string {
   if (value.length < 1 || value.length > 512) return `${field} is invalid`
@@ -36,7 +36,7 @@ function plainHttpsUrl(value: string, field: string): URL | string {
   const queryStart = value.indexOf("?")
   if (value.includes("#") || (queryStart !== -1 && queryStart === value.length - 1)) return `${field} must be a plain https URL`
   const host = parsed.hostname.toLowerCase()
-if (parsed.protocol !== "https:" || host.length > 253 || !host.split(".").every((label) => hostLabel.test(label)) || parsed.username !== "" || parsed.password !== "" || parsed.port !== "" || parsed.hash !== "") {
+  if (parsed.protocol !== "https:" || host.length > 253 || !host.split(".").every((label) => hostLabel.test(label)) || parsed.username !== "" || parsed.password !== "" || parsed.port !== "" || parsed.hash !== "") {
     return `${field} must be a plain https URL`
   }
   return parsed
