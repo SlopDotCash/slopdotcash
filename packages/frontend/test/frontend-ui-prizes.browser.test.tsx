@@ -183,6 +183,12 @@ describe("List funded prize pots", () => {
     expect(page.getByText("100 USDC on Base", { exact: true }).elements()).toHaveLength(2);
     expect(page.getByText("acme/parser, acme/lexer", { exact: true }).elements()).toHaveLength(2);
   });
+
+  it("a registered pot whose chain facts could not be read does not claim zero funding", async () => {
+    await openPot(fakeBackend({ pots: [potOf({ chain: undefined })] }));
+    await expect.element(page.getByRole("heading", { name: "Parser prize", level: 1 })).toBeVisible();
+    expect(document.body.textContent).not.toContain("Not funded yet");
+  });
 });
 
 // spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"; spec/contracts/evmPrize.md, "Anyone deposits the exact amount until the window ends, and a deposit gives no refund right"; spec/contracts/evmPrize.md, "The sponsor objects to one split proposal per vault, during its 72-hour review, and an objection never releases the pot early"; spec/contracts/evmPrize.md, "The sponsor withdraws nothing while the pot is locked"
