@@ -480,7 +480,7 @@ describe('Scan clearance (spec/security/admission.md, "The primary review decide
     }
   })
 
-  it.effect('A failed specialist review and a serious finding citing the artifact path keep it quarantined (spec/security/admission.md, "Risky artifacts run in an isolated sandbox without network or secrets")', () => effect {
+  it.effect('A failed specialist review, a serious finding citing the artifact path and a high specialist finding citing another path keep it quarantined (spec/security/admission.md, "Risky artifacts run in an isolated sandbox without network or secrets")', () => effect {
     const elf = Uint8Array.from([...[0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0], ...new Array(10).fill(0), 0x3e, 0x00, ...new Array(44).fill(0)])
     const files: ReadonlyArray<ScanInputFile> = [
       { path: "README.md", bytes: utf8("Hello.\n") },
@@ -508,17 +508,20 @@ describe('Scan clearance (spec/security/admission.md, "The primary review decide
       const isolated = try inspectIsolatedArtifacts(files, inspectRepository({ files }))
       const failedSpecialist = try composed({}, { status: "failed" }, files, isolated.inspection, isolated.executionItemSha256s)
       const pathCited = try composed({ findings: ["high"], evidenceIds: ["bin/tool"] }, {}, files, isolated.inspection, isolated.executionItemSha256s)
+      const specialistHigh = try composed({}, { findings: ["high"], evidenceIds: ["README.md"] }, files, isolated.inspection, isolated.executionItemSha256s)
       const artifact = (result: typeof failedSpecialist.result) => result.artifacts.map(({ path, state, analysis, requestedExecution }) => ({ path, state, analysis, requestedExecution }))
       try Effect.try(() => assert.deepStrictEqual(
         {
           execution: isolated.execution !== null,
           failedSpecialist: { disposition: failedSpecialist.result.disposition, artifact: artifact(failedSpecialist.result) },
           pathCited: { disposition: pathCited.result.disposition, artifact: artifact(pathCited.result) },
+          specialistHigh: { disposition: specialistHigh.result.disposition, artifact: artifact(specialistHigh.result) },
         },
         {
           execution: true,
           failedSpecialist: { disposition: "incomplete", artifact: [{ path: "bin/tool", state: "quarantined", analysis: "pending", requestedExecution: true }] },
           pathCited: { disposition: "incomplete", artifact: [{ path: "bin/tool", state: "quarantined", analysis: "pending", requestedExecution: true }] },
+          specialistHigh: { disposition: "incomplete", artifact: [{ path: "bin/tool", state: "quarantined", analysis: "pending", requestedExecution: true }] },
         },
       ))
     }

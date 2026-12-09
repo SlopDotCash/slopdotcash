@@ -220,7 +220,7 @@ export function composeScanResult(input: {
   const preNeedsSpecialist = specialistRequired(composed);
   const preAmbiguous = deterministicAmbiguity(composed);
   const completedReviews = input.primary.review.status === "completed" && (input.specialist === null || input.specialist.review.status === "completed");
-  const releasable = completedReviews && (input.specialist !== null || !preNeedsSpecialist);
+  const releasable = completedReviews && (input.specialist !== null || !preNeedsSpecialist) && composed.primaryReview.risk !== "high" && composed.specialistReview?.risk !== "high";
   let released = composed;
   if (releasable) {
     const clean = cleanExecutionIds(inspection, new Set(input.executionItemSha256s));
