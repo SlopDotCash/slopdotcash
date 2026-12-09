@@ -77,6 +77,16 @@ describe("redact.ts URL userinfo, nested URL params, and SPA hash-route redactio
       ),
     ).toBe(true);
     expect(() => assertNoSecrets("https://%5BREDACTED%5D:realpass@example.com/v1")).toThrow(SecretLeakError);
+    expect(
+      findSecrets(`https://${REDACTED}:${REDACTED}@h/x/https://bob:rawPass1@y`).some(
+        (m) => m.reason === "url-userinfo",
+      ),
+    ).toBe(true);
+    expect(
+      findSecrets("https://%5BREDACTED%5D:%5BREDACTED%5D@a,https://bob:rawPass2@b").some(
+        (m) => m.reason === "url-userinfo",
+      ),
+    ).toBe(true);
   });
 
   it("redacts and detects secrets inside nested URLs within non-secret query parameters", () => {

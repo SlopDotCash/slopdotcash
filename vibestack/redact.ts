@@ -109,9 +109,9 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
 ];
 
 const URL_USERINFO_RE =
-  /\b((?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/)([^\s/:@"'`<>]*):([^\s/@"'`<>]+)(@[^\s"'`<>]+)/gi;
+  /\b((?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/)([^\s/:@"'`<>]*):([^\s/@"'`<>]+)(?=@[^\s"'`<>])/gi;
 const PROTOCOL_RELATIVE_USERINFO_RE =
-  /(?:^|(?<=[\s"'`<>([,;=]))\/\/([^\s/?#\\:@"'`<>()]*):([^\s/?#\\"'`<>()]+)(@[^\s/?#\\@"'`<>()]+[^\s"'`<>()]*)/g;
+  /(?:^|(?<=[\s"'`<>([,;=]))\/\/([^\s/?#\\:@"'`<>()]*):([^\s/?#\\"'`<>()]+)(?=@[^\s/?#\\@"'`<>()])/g;
 const MAX_URL_NESTING_DEPTH = 4;
 
 const RPC_PATH_HOST_RE = /(?:\.g\.alchemy\.com|\.infura\.io)$/i;
