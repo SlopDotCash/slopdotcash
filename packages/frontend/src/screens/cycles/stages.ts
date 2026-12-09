@@ -99,8 +99,8 @@ export function shownCutoffMs({ period, servedCutoffAt }: Pick<CycleFacts, "peri
 /** @throws {never} */
 export function stagesOf(facts: CycleFacts): { readonly stages: ReadonlyArray<Stage>; readonly current: number } {
   const { record, from, to, nowMs } = facts;
-  const reviewClosed = record ? awaitingApproval(record, nowMs) : false;
   const cutoff = shownCutoffMs(facts);
+  const reviewClosed = record ? awaitingApproval(record, nowMs, record.kind === "monthly-pool" ? cutoff : undefined) : false;
   const lifecycle = lifecycleOf(facts);
   const current = record?.state === "paid" || record?.state === "settlement-planned" ? 3 : record?.state === "payment-ready" || reviewClosed ? 2 : lifecycle === "live" ? 0 : 1;
   const second: Stage =
