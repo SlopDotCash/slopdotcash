@@ -26,7 +26,7 @@ const emulateCommand = defineCommand({
     },
     service: {
       kind: "string",
-      description: "Service name for capture or verify",
+      description: "Service name for capture, verify, start, stop or ps",
     },
     url: {
       kind: "string",
