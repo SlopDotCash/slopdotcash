@@ -185,8 +185,21 @@ export function reviewFundReceiptPath(projectId: string, fundId: string, period:
   return `/api/v1/payments/projects/${projectId}/review-funds/${fundId}/months/${period}/receipts/${String(sequence)}`;
 }
 
-export function parseProjectReviewFunds(raw: unknown): ProjectReviewFundsPayload {
-  return Schema.decodeUnknownSync(ProjectReviewFundsSchema)(raw);
+/** @throws {RangeError} */
+export function parseProjectReviewFunds(
+  raw: unknown,
+  expected?: { readonly projectId?: string },
+): ProjectReviewFundsPayload {
+  const parsed = Schema.decodeUnknownSync(ProjectReviewFundsSchema)(raw);
+  if (expected?.projectId !== undefined && parsed.projectId !== expected.projectId) {
+    throw new RangeError(`Project review funds response projectId "${parsed.projectId}" does not match requested "${expected.projectId}"`);
+  }
+  for (const entry of parsed.funds) {
+    if (entry.fund.projectId !== parsed.projectId) {
+      throw new RangeError(`Review fund "${entry.fund.fundId}" projectId "${entry.fund.projectId}" does not match project "${parsed.projectId}"`);
+    }
+  }
+  return parsed;
 }
 
 export function parseGivingReportPage(raw: unknown): ReviewFundGivingReportPayload {
@@ -255,7 +268,14 @@ export async function walkGivingReport(input: {
     pages += 1;
     if (pages > maxReceiptPages) throw new RangeError(`Giving report exceeded ${String(maxReceiptPages)} receipt pages`);
     const page = parseGivingReportPage(await input.read(reviewFundReportPath(input.projectId, input.fundId, input.period, cursor)));
-    if (page.reportSha256 !== first.reportSha256 || page.termsSequence !== first.termsSequence || page.totalPaidBase !== first.totalPaidBase) {
+    if (
+      page.fund.projectId !== first.fund.projectId
+      || page.fund.fundId !== first.fund.fundId
+      || page.period !== first.period
+      || page.reportSha256 !== first.reportSha256
+      || page.termsSequence !== first.termsSequence
+      || page.totalPaidBase !== first.totalPaidBase
+    ) {
       throw new RangeError("Giving report changed across receipt pages");
     }
     if (page.nextAfter !== null && page.nextAfter <= cursor) {
@@ -267,8 +287,28 @@ export async function walkGivingReport(input: {
   return { ...first, receipts, nextAfter: null };
 }
 
-export function verifyDecisionReceipt(payload: ReviewFundDecisionReceiptPayload): VerifiedDecisionReceipt {
+export function verifyDecisionReceipt(
+  payload: ReviewFundDecisionReceiptPayload,
+  expected?: {
+    readonly projectId?: string;
+    readonly fundId?: string;
+    readonly period?: string;
+    readonly sequence?: number;
+  },
+): VerifiedDecisionReceipt {
   const violations: string[] = [];
+  if (expected?.projectId !== undefined && payload.fund.projectId !== expected.projectId) {
+    violations.push(`Receipt projectId "${payload.fund.projectId}" does not match requested "${expected.projectId}"`);
+  }
+  if (expected?.fundId !== undefined && payload.fund.fundId !== expected.fundId) {
+    violations.push(`Receipt fundId "${payload.fund.fundId}" does not match requested "${expected.fundId}"`);
+  }
+  if (expected?.period !== undefined && payload.period !== expected.period) {
+    violations.push(`Receipt period "${payload.period}" does not match requested "${expected.period}"`);
+  }
+  if (expected?.sequence !== undefined && payload.receipt.sequence !== expected.sequence) {
+    violations.push(`Receipt sequence ${String(payload.receipt.sequence)} does not match requested ${String(expected.sequence)}`);
+  }
   const expectedSha256 = computeReceiptSha256(payload.fund, payload.period, payload.receipt);
   if (payload.receipt.receiptSha256 !== expectedSha256) {
     violations.push(`Receipt #${String(payload.receipt.sequence)} hash mismatch: expected ${expectedSha256}, got ${payload.receipt.receiptSha256}`);
@@ -290,10 +330,39 @@ export function verifyDecisionReceipt(payload: ReviewFundDecisionReceiptPayload)
   return { ok: violations.length === 0, receipt: payload, expectedSha256, violations };
 }
 
-export function verifyGivingReport(report: ReviewFundGivingReportPayload): VerifiedGivingReport {
+function checkGivingReportIdentity(
+  report: ReviewFundGivingReportPayload,
+  expected: { readonly projectId?: string; readonly fundId?: string; readonly period?: string } | undefined,
+  violations: string[],
+): boolean {
+  if (expected === undefined) return true;
+  let ok = true;
+  if (expected.projectId !== undefined && report.fund.projectId !== expected.projectId) {
+    violations.push(`Report projectId "${report.fund.projectId}" does not match requested "${expected.projectId}"`);
+    ok = false;
+  }
+  if (expected.fundId !== undefined && report.fund.fundId !== expected.fundId) {
+    violations.push(`Report fundId "${report.fund.fundId}" does not match requested "${expected.fundId}"`);
+    ok = false;
+  }
+  if (expected.period !== undefined && report.period !== expected.period) {
+    violations.push(`Report period "${report.period}" does not match requested "${expected.period}"`);
+    ok = false;
+  }
+  return ok;
+}
+
+export function verifyGivingReport(
+  report: ReviewFundGivingReportPayload,
+  expected?: {
+    readonly projectId?: string;
+    readonly fundId?: string;
+    readonly period?: string;
+  },
+): VerifiedGivingReport {
   const violations: string[] = [];
   let receiptHashes = true;
-  let reportHash = true;
+  let reportHash = checkGivingReportIdentity(report, expected, violations);
   let sequenceAndUniqueness = true;
   let noOwnPr = true;
   let verdictIndependence = true;

@@ -1,6 +1,6 @@
 // spec/app/index.md, "Story: Open a page by its address"; spec/app/index.md, "An old address opens the page that replaced it"; spec/frontend/navigation.md, "The browser remembers its requested page independently of authentication"
 import "@repo/design-system/fonts";
-import { ErrorBoundary, PageAccount, RegistryBootOf, RoutePage, pageRuntime } from "@repo/frontend/app";
+import { ErrorBoundary, PageAccount, PrizeHeadOf, RegistryBootOf, RoutePage, pageRuntime } from "@repo/frontend/app";
 import { ManagedRuntime } from "effect";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -26,6 +26,7 @@ createRoot(document.getElementById("root")!).render(
         content={(shown, frame) => <RoutePage runtime={frontend} route={shown} frame={frame} />}
         account={<PageAccount runtime={frontend} />}
         registry={(render) => <RegistryBootOf runtime={frontend}>{render}</RegistryBootOf>}
+        prize={(id, render) => <PrizeHeadOf runtime={frontend} id={id}>{render}</PrizeHeadOf>}
       />
     </ErrorBoundary>
   </StrictMode>,
