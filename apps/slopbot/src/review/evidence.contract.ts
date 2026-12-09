@@ -43,6 +43,9 @@ export const theFooterCountsOnlyWhenVisible = exactly<string, boolean>([
   [`Work\n<!-- ${footer} -->`, false],
   [`Work \`<!--\` quoted\n\n${footer}`, true],
   [`Work \`\`<!--\`\` quoted\n\n${footer}`, true],
+  [`Work \`<!--\n\` quoted\n\n${footer}`, true],
+  [`Work \`\`<!--\n\` still code\n\`\` quoted\n\n${footer}`, true],
+  [`Work \` stray\n<!-- ${footer} -->`, false],
   [`Work\n\`\`\`\n${footer}\n\`\`\``, false],
   [`Work ${footer}`, false],
 ], hasSlopParticipationFooter);
@@ -51,6 +54,7 @@ export const theFindingNamesEachMissingFieldInDevelopmentsOrder = exactly<readon
   [[signed("- Change types: non-ui", tests, logs), [guide]], missing("CONTRIBUTING.md", "Proof of change")],
   [[signed("- Change types: non-ui", tests, proof, logs), [guide]], null],
   [[`Fixed the \`<!--\` handling.\n\n## Evidence\n- Change types: non-ui\n${tests}\n${proof}\n${logs}\n\n${footer}`, [guide]], null],
+  [[`Fixed the \`<!--\nhandling.\` done.\n\n## Evidence\n- Change types: non-ui\n${tests}\n${proof}\n${logs}\n\n${footer}`, [guide]], null],
   [[signed("- Change types: docs", tests, proof), [guide]], null],
   [[signed("- Change types: ui.", tests, proof, video), [screenshotGuide]], missing(".github/CONTRIBUTING.md", "UI screenshots")],
   [[signed("- Change types: ui.", tests, proof, video), [guide]], null],
