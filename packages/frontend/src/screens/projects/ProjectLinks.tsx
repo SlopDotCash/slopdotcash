@@ -1,4 +1,4 @@
-// spec/frontend/projectLinks.md, "The project page names each vault network once, with its asset only when every vault on it agrees, and shows the website and X account only when present"
+// spec/frontend/projectLinks.md, "The project page names each vault network once, with its asset only when every vault on it agrees, and shows the website and X account only when present"; spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"
 import { ExternalLink } from "@repo/ui";
 import { Result, Schema } from "effect";
 import { Fragment, type ReactNode } from "react";
@@ -7,7 +7,7 @@ import { type ProjectChain, projectChains, websiteLabel, xHandle } from "../../k
 
 const linkClass = "text-primary underline underline-offset-4 hover:decoration-2";
 
-const Deployments = Schema.Array(Schema.Struct({ network: Schema.String, asset: Schema.optional(Schema.NullOr(Schema.String)) }));
+const Deployments = Schema.Array(Schema.Struct({ network: Schema.String, asset: Schema.optional(Schema.NullOr(Schema.String)), kind: Schema.optional(Schema.String) }));
 const LinksField = Schema.Struct({ website: Schema.optional(Schema.NullOr(Schema.String)), x: Schema.optional(Schema.NullOr(Schema.String)) });
 const EscrowField = Schema.Struct({ deployments: Deployments });
 const BountyField = Schema.Struct({ settlement: Schema.optional(Schema.NullOr(EscrowField)) });
@@ -22,8 +22,8 @@ function decodedOf<T>(result: Result.Result<T, unknown>): T | undefined {
   return Result.isSuccess(result) ? result.success : undefined;
 }
 
-function deploymentsOf(entries: ReadonlyArray<{ readonly network: string; readonly asset?: string | null }>): ReadonlyArray<{ readonly network: string; readonly asset?: string }> {
-  return entries.map(({ network, asset }) => (typeof asset === "string" ? { network, asset } : { network }));
+function deploymentsOf(entries: ReadonlyArray<{ readonly network: string; readonly asset?: string | null; readonly kind?: string }>): ReadonlyArray<{ readonly network: string; readonly asset?: string }> {
+  return entries.filter(({ kind }) => kind !== "prize").map(({ network, asset }) => (typeof asset === "string" ? { network, asset } : { network }));
 }
 
 function safeWebsite(url: string | null | undefined): string {
