@@ -942,7 +942,7 @@
     },
     {
       "path": "spec/backend/bindingConsent.md",
-      "sha256": "f2549397e977fb2328934c21051f8bb2363f36a5c1a1d205183b27318c6bc770",
+      "sha256": "4f2fc6d20ebcfcf115daad19d35c1fec0fffbf572b031307c3ebd0dd6a27e706",
       "module": "backend__bindingConsent",
       "stories": [
         {
@@ -1040,7 +1040,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / A Solana prepare opens the obligation's first attempt for the current claim under a ready outbox",
-          "line": 293,
+          "line": 301,
           "definitions": [
             "canSolanaAdmitAttempt",
             "solanaAdmitAttempt",
@@ -1055,7 +1055,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / The wallet registries move underneath through their own guarded events",
-          "line": 342,
+          "line": 350,
           "definitions": [
             "canObserveTime",
             "observeTime",
@@ -1088,7 +1088,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / Renewal, replacement, expiry, private completion and a replaced Solana claim are reachable",
-          "line": 400,
+          "line": 408,
           "definitions": [
             "consumedSample",
             "authorizedSample",
@@ -1151,7 +1151,7 @@
         },
         {
           "target": "../settlement/paymentDispatch.md",
-          "line": 299
+          "line": 307
         }
       ]
     },
@@ -15540,7 +15540,7 @@
     },
     {
       "path": "spec/frontend/walletConsent.md",
-      "sha256": "31e9683e89e7220b58f07af7a1ed7649b643be8318af1ab4ec3f11f31a6eaebe",
+      "sha256": "18338271d716651b8c9ee546fc8bf46366196d368db21245db3cf3fd193635c4",
       "module": "frontend__walletConsent",
       "stories": [
         {
@@ -15610,7 +15610,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / Posting names the expected account; a 401 asks to sign in again, and closing discards late replies",
-          "line": 177,
+          "line": 179,
           "definitions": [
             "PostResult",
             "canPost",
@@ -15623,7 +15623,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / Rules",
-          "line": 202,
+          "line": 204,
           "definitions": [
             "signedPhase",
             "alwaysSignatureMatchesPrepared",
@@ -15690,7 +15690,7 @@
         },
         {
           "target": "../backend/bindingConsent.md",
-          "line": 139
+          "line": 141
         }
       ]
     },
