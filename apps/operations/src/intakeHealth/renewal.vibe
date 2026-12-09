@@ -89,8 +89,13 @@ export effect function settleRenewal(answer: GitHubAnswer, readAt: number, by: R
   const next = renew(current, answer, readAt, by)
   const observation = next.observation
   if (observation.tag === "Observed" && observedAt(next) !== observedAt(current)) {
-    const written = Effect.as(recordObservation(observation.enabled, observation.verifiedAt), true) catch () => false
-    if (!written) return try failWrite(by)
+    const changes = recordObservation(observation.enabled, observation.verifiedAt) catch () => -1
+    if (changes < 0) return try failWrite(by)
+    if (changes === 0) {
+      const stored = try storedObservation()
+      const sent = try health.send(event, signedIn(by))
+      return { ...sent, observation: stored, last: { tag: "OlderThanStored" } } satisfies Health
+    }
   }
   return try health.send(event, signedIn(by))
 }
