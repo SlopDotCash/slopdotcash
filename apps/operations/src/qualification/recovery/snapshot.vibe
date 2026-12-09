@@ -14,8 +14,8 @@ export const snapshotTables: ReadonlyArray<SnapshotTable> = [
   {
     name: "vetting_assessments",
     read: sql`SELECT * FROM vetting_assessments ORDER BY rowid`,
-    restore: (rows) => sql`INSERT OR IGNORE INTO vetting_assessments(id, state, completed_at, result)
-      SELECT value ->> 'id', value ->> 'state', value ->> 'completed_at', value ->> 'result' FROM json_each(${rows})`,
+    restore: (rows) => sql`INSERT OR IGNORE INTO vetting_assessments(id, state, completed_at, result, result_sha256)
+      SELECT value ->> 'id', value ->> 'state', value ->> 'completed_at', value ->> 'result', value ->> 'result_sha256' FROM json_each(${rows})`,
   },
   {
     name: "vetting_evidence_runs",

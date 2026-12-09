@@ -117,7 +117,7 @@ effect function seed() {
   const policy = try jsonText({ fixture: true, readGrantDurationSeconds: 900, postClosureRetentionSeconds: 7776000, projectId: "qualification-only", revision: 1 })
   const manifest = try jsonText({ fixture: true, sha256: sha, chunks })
   try (try D1).batch([
-    sql`INSERT OR IGNORE INTO vetting_assessments(id, state, completed_at) VALUES(${assessment}, 'incomplete', ${now})`,
+    sql`INSERT OR IGNORE INTO vetting_assessments(id, state, completed_at, result, result_sha256) VALUES(${assessment}, 'incomplete', ${now}, ${manifest}, ${try sha256Hex(manifest)})`,
     sql`INSERT OR IGNORE INTO vetting_evidence_runs(assessment_id, run_id, trace_sha256, manifest_sha256, manifest, policy, created_at, expires_at) VALUES(${assessment}, ${run}, ${sha}, ${try sha256Hex(manifest)}, ${manifest}, ${policy}, ${now}, '2027-01-23T00:00:00.000Z')`,
     sql`INSERT OR IGNORE INTO vetting_evidence_objects(assessment_id, run_id, sha256, size_bytes, kind, label, content_type, object_key, chunks) VALUES(${assessment}, ${run}, ${sha}, ${bytes.length}, 'artifact', 'harmless chunk fixture', ${octets}, ${largeKey}, ${try jsonText(chunks)})`,
     sql`INSERT OR IGNORE INTO vetting_evidence_completions VALUES(${assessment}, ${run}, ${sha}, ${now})`,
