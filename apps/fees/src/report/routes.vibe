@@ -50,7 +50,8 @@ effect function reportRows(now: number) {
   return try rows(ReportRow, sql`SELECT c.rowid AS seq, c.id, c.kind, c.network, c.mode, c.token, c.target_token, c.amount_in, c.route,
       c.quote_amount_out, c.min_amount_out, c.price_impact_bps, c.approval_tx_id, c.tx_id, c.landed_tx_id, c.amount_out,
       c.token_balance_before, c.target_balance_before, c.target_balance_after, c.state, c.reason, c.created_at, c.submitted_at,
-      c.finalized_at, json_extract(c.quote, '$.orderId') AS order_id, o.outcome, NULL AS arrival_amount, c.fee_wallet,
+      c.finalized_at, json_extract(c.quote, '$.orderId') AS order_id, o.outcome,
+      CASE WHEN o.outcome = 'arrived' THEN o.amount END AS arrival_amount, c.fee_wallet,
       json_extract(c.quote, '$.projectId') AS project_id, json_extract(c.quote, '$.vault') AS vault
     FROM fee_conversions c LEFT JOIN fee_bridge_outcomes o ON o.bridge_id = c.id
     WHERE c.rowid IN (SELECT rowid FROM fee_conversions WHERE kind = 'conversion' ORDER BY created_at DESC, rowid DESC LIMIT ${recentLimit})
