@@ -1,0 +1,432 @@
+import { assert, layer } from "@effect/vitest"
+import { Request as WebRequest } from "miniflare"
+import type { D1Database, ExecutionContext } from "@repo/platform/bindings"
+import type { ReviewedPrizeFactory } from "@repo/platform/chain/reviewed"
+import { isoNow } from "@repo/platform/clock"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { D1, d1, sql } from "@repo/platform/d1"
+import { Caller, Unauthenticated, outbound } from "@repo/platform/http"
+import { fileJournal } from "@repo/platform/journal"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { type Account, anvil, refuseMainnet } from "@repo/platform/testing/chains"
+import { frozenCopy } from "@repo/platform/testing/frozen"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { worker } from "@repo/platform/worker"
+import { encodeFunctionData } from "viem"
+import type { EvmAddress, Hex } from "../src/chain/evm/abi.ts"
+import { evmAddress } from "../src/chain/evm/abi.ts"
+import { prizeListPlan } from "../src/chain/evm/prizeState.ts"
+import { prizeRoutes } from "../src/prizes/publication.vibe"
+import { prizeAttestation } from "../src/signer/prizeChecks.ts"
+import { signReadyLists } from "../src/signer/prizeSigner.vibe"
+import { FEE_RECIPIENT, type PrizeStack, prizeStack, word } from "./support/evm/deploy.ts"
+import { type ListEntry, listEntries, listTotal, publishedAwards } from "./support/evm/prizeOracle.ts"
+
+interface Env {
+  readonly DB: D1Database
+}
+
+type Entry = ListEntry
+
+service Bench {
+  readonly prizes: PrizeStack
+  readonly db: D1Database
+  readonly journalPath: string
+  readonly review: ReviewedPrizeFactory
+  readonly pins: Array<Readonly<Record<string, unknown>>>
+}
+
+const network = "base-mainnet"
+const sourceCommit = "7fdedd3507c3f79217ccc896ace0e0b7472ca092"
+const project = "11111111-2222-4333-8444-555555555555"
+const DAY = 86_400n
+const HOUR = 3_600n
+const funded = 5_000_000n
+const reason = "Picked for the clearest write-up of the protocol change"
+const context: ExecutionContext = { waitUntil: () => undefined }
+let prizeCounter = 0x7100n
+let rowCounter = 0
+
+function hexBytes(hex: string): Uint8Array {
+  const bytes = new Uint8Array((hex.length - 2) / 2)
+  for (let index = 0; index < bytes.length; index++) bytes[index] = Number.parseInt(hex.slice(2 + index * 2, 4 + index * 2), 16)
+  return bytes
+}
+
+function zeroed(code: string, regions: ReadonlyArray<{ readonly start: number; readonly length: number }>): Uint8Array {
+  const bytes = hexBytes(code)
+  for (const region of regions) bytes.fill(0, region.start, region.start + region.length)
+  return bytes
+}
+
+effect function lower(account: Account) {
+  const parsed = evmAddress(account.address)
+  if (parsed === undefined) return try die(new Error(`${account.address} is not an address`))
+  return parsed
+}
+
+const Started = Layer.effect(Bench, effect {
+  const chain = try acquireRelease(promise(() => anvil({ chainId: 8453 })), (started) => promise(() => started.close()))
+  try promise(() => refuseMainnet({ url: chain.url, family: "evm" }))
+  const prizes = try acquireRelease(promise(() => prizeStack(chain)), (built) => promise(() => built.close()))
+  const now = try promise(() => prizes.now())
+  const vault = try promise(() => prizes.createPrize(prizes.roles.owner, { prizeId: word(0x7000n), windowStart: now, windowEnd: now + 600n, payoutDeadline: now + 600n + 30n * DAY, rule: 1, statedAmount: funded }))
+  const vaultCode = try promise(() => prizes.codeOf(vault))
+  const review = {
+    network,
+    sourceCommit,
+    factory: prizes.factory,
+    factoryCodeSha256: try sha256Hex(hexBytes(try promise(() => prizes.codeOf(prizes.factory)))),
+    deployerCodeSha256: try sha256Hex(hexBytes(prizes.deployerCode)),
+    vaultCodeSha256: try sha256Hex(zeroed(vaultCode, prizes.vaultImmutableRegions)),
+    vaultImmutableRegions: prizes.vaultImmutableRegions,
+    registrar: try lower(prizes.roles.registrar),
+    identityAuthority: try lower(prizes.roles.authority),
+    splitSigner: try lower(prizes.splitSigner),
+    feeRecipient: FEE_RECIPIENT,
+    bindingDelaySeconds: 0n,
+  } satisfies ReviewedPrizeFactory
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { PAYMENTS_DB: "prize-signer" } })), (started) => promise(() => started.dispose()))
+  const failed = (try promise(() => migrate(mf, "PAYMENTS_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed`))
+  const db = try promise(() => database(mf, "PAYMENTS_DB"))
+  const scratch = try acquireRelease(Effect.try(() => frozenCopy([])), (copy) => orDie(Effect.try(() => copy.dispose())))
+  return { prizes, db, journalPath: `${scratch.root}/prize-signer.sqlite`, review, pins: [] }
+})
+
+effect function pot(rule: 0 | 1, opens: boolean) {
+  const { prizes, review, pins } = try Bench
+  const now = try promise(() => prizes.now())
+  prizeCounter += 1n
+  const prizeId = word(prizeCounter)
+  const windowEnd = now + 120n
+  const vault = try promise(() => prizes.createPrize(prizes.roles.owner, { prizeId, windowStart: now, windowEnd, payoutDeadline: windowEnd + 30n * DAY, rule, statedAmount: funded }))
+  try promise(() => prizes.fund(vault, funded, prizes.roles.donor.address))
+  pins.push({
+    network, chain: "base", chainId: "8453", projectId: project, vault, asset: prizes.dollar, owner: try lower(prizes.roles.owner),
+    identityAuthority: review.identityAuthority, feeRecipient: FEE_RECIPIENT, deploymentTransaction: `0x${"1".repeat(64)}`, sourceCommit,
+    codeSha256: review.vaultCodeSha256, factory: prizes.factory, factoryCodeSha256: review.factoryCodeSha256, registrar: review.registrar,
+    gasCeiling: "500000", bindingDelaySeconds: "0", kind: "prize", prizeId, splitSigner: review.splitSigner,
+  })
+  if (!opens) try promise(() => prizes.warpTo(windowEnd + 1n))
+  return { vault, windowEnd }
+}
+
+function entry(actorId: bigint, gross: bigint, source: bigint, withReason: boolean): Entry {
+  const base = { actorId: actorId.toString(), gross: gross.toString(), sourceDigest: word(source) }
+  return withReason ? { ...base, reason } : base
+}
+
+effect function listed(vault: EvmAddress, kind: "split" | "picks", sequence: number, entries: ReadonlyArray<Entry>, extra: { readonly excluded?: ReadonlyArray<string>; readonly total?: string; readonly count?: number } = {}) {
+  const { db } = try Bench
+  rowCounter += 1
+  const id = `list-${rowCounter}`
+  const total = extra.total ?? listTotal(entries)
+  const now = try isoNow()
+  provide d1(db) {
+    try (try D1).run(sql`INSERT INTO prize_award_lists (id, network, vault, kind, sequence, entries, excluded_actor_ids, total, count, status, created_at) VALUES (${id}, ${network}, ${vault}, ${kind}, ${sequence}, ${JSON.stringify(entries)}, ${JSON.stringify(extra.excluded ?? [])}, ${total}, ${extra.count ?? entries.length}, 'ready', ${now})`)
+  }
+  return id
+}
+
+effect function stateOf(id: string) {
+  const { db } = try Bench
+  provide d1(db) {
+    const [row] = try (try D1).all(sql`SELECT status, refusal, attestation FROM prize_award_lists WHERE id = ${id}`)
+    return row === undefined ? undefined : { status: row.status, refusal: row.refusal, attestation: row.attestation }
+  }
+}
+
+effect function tampered(id: string, entries: ReadonlyArray<Entry>) {
+  const { db } = try Bench
+  provide d1(db) {
+    try (try D1).run(sql`UPDATE prize_award_lists SET status = 'ready', attestation = NULL, signed_at = NULL, entries = ${JSON.stringify(entries)}, total = '3000000', count = 1 WHERE id = ${id}`)
+  }
+}
+
+effect function signerRun(key?: Hex, reviews?: ReadonlyArray<ReviewedPrizeFactory>) {
+  const { prizes, db, journalPath, review, pins } = try Bench
+  prizes.chain.setFinalized(try promise(() => prizes.head()))
+  const env = {
+    PAYMENT_NETWORK: network,
+    PAYMENT_DEPLOYMENTS: try Effect.try(() => JSON.stringify(pins)),
+    PAYMENT_RPC_URLS: try Effect.try(() => JSON.stringify({ [network]: prizes.chain.url })),
+    SPLIT_SIGNER_PRIVATE_KEY: key ?? prizes.splitSigner.privateKey,
+  }
+  provide Layer.mergeAll(d1(db), fileJournal(journalPath), outbound) {
+    return try signReadyLists(env, reviews ?? [review])
+  }
+}
+
+effect function refusalOf(rule: 0 | 1, kind: "split" | "picks", sequence: number, entries: ReadonlyArray<Entry>, extra: { readonly excluded?: ReadonlyArray<string>; readonly total?: string; readonly count?: number } = {}) {
+  const { vault } = try pot(rule, false)
+  const id = try listed(vault, kind, sequence, entries, extra)
+  const run = try signerRun()
+  return { failures: run.failures, state: try stateOf(id) }
+}
+
+const fixtureCaller = Layer.succeed(Caller, { current: () => effect { throw new Unauthenticated() } })
+
+const site = worker({ services: (env: Env) => Layer.mergeAll(d1(env.DB), fixtureCaller), routes: prizeRoutes })
+
+effect function published(vault: EvmAddress) {
+  const { db } = try Bench
+  const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test/api/v1/prizes/${vault}/attestation/${network}`, { method: "GET" })))
+  const response = try promise(() => site.fetch(request as unknown as globalThis.Request, { DB: db }, context))
+  const text = try promise(() => response.text())
+  return { status: response.status, body: try orDie(Effect.try(() => JSON.parse(text) as unknown)) }
+}
+
+
+layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
+  it.effect(`A ready split is signed and the contract accepts it in proposeSplit, and a row is never signed twice for the same round (spec/settlement/prizeSigner.md, "Story: Sign a ready prize award list once"; spec/settlement/prizeSigner.md, "A round or batch is signed at most once"; spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault")`, () => effect {
+    const { prizes } = try Bench
+    const { vault } = try pot(0, false)
+    const entries = [entry(501n, 2_000_000n, 0xb2n, false), entry(502n, 1_000_000n, 0xb1n, false)]
+    const id = try listed(vault, "split", 1, entries)
+    const empty = try published(vault)
+    const run = try signerRun()
+    const signed = try stateOf(id)
+    const answer = try published(vault)
+    try tampered(id, [entry(501n, 3_000_000n, 0xb2n, false)])
+    const again = try signerRun()
+    const resigned = try stateOf(id)
+    const body = answer.body as { readonly attestation: Hex }
+    const proposed = try promise(() => prizes.proposeSplit(vault, publishedAwards(answer.body), body.attestation, prizes.roles.donor.address))
+    try Effect.try(() => assert.deepStrictEqual({
+      empty: empty.status,
+      run: { signed: run.signed, failures: run.failures },
+      signed: signed?.status,
+      answer: { status: answer.status, kind: (answer.body as { readonly kind: string }).kind, sequence: (answer.body as { readonly sequence: number }).sequence, total: (answer.body as { readonly total: string }).total, count: (answer.body as { readonly count: number }).count, first: publishedAwards(answer.body)[0]?.[0]?.sourceDigest, attestation: body.attestation === signed?.attestation },
+      again: { signed: again.signed, refused: again.refused },
+      resigned: { status: resigned?.status, refusal: resigned?.refusal },
+      proposed: proposed.status,
+    }, {
+      empty: 404,
+      run: { signed: 1, failures: [] },
+      signed: "signed",
+      answer: { status: 200, kind: "split", sequence: 1, total: "3000000", count: 2, first: word(0xb1n), attestation: true },
+      again: { signed: 0, refused: 1 },
+      resigned: { status: "refused", refusal: "already_signed" },
+      proposed: "success",
+    }))
+  })
+
+  it.effect(`A ready picks batch is signed and the owner's commitPicks accepts it (spec/settlement/prizeSigner.md, "Story: Sign a ready prize award list once")`, () => effect {
+    const { prizes } = try Bench
+    const { vault } = try pot(1, false)
+    const id = try listed(vault, "picks", 1, [entry(601n, 1_500_000n, 0xc1n, true)])
+    const run = try signerRun()
+    const answer = try published(vault)
+    const body = answer.body as { readonly attestation: Hex }
+    const [chunk] = publishedAwards(answer.body)
+    if (chunk === undefined) return try die(new Error("no picks chunk"))
+    const committed = try promise(() => prizes.commitAttestedPicks(vault, chunk, 1, body.attestation))
+    const state = try stateOf(id)
+    const publicReason = (answer.body as { readonly chunks: ReadonlyArray<ReadonlyArray<{ readonly reason?: string }>> }).chunks[0]?.[0]?.reason
+    try Effect.try(() => assert.deepStrictEqual({ signed: run.signed, status: state?.status, committed: committed.status, publicReason }, { signed: 1, status: "signed", committed: "success", publicReason: reason }))
+  })
+
+  it.effect(`A frozen factory leaves rows ready (spec/settlement/prizeSigner.md, "A frozen factory leaves every list ready")`, () => effect {
+    const { prizes } = try Bench
+    const { vault } = try pot(1, false)
+    const id = try listed(vault, "picks", 1, [entry(701n, 1_000n, 0xd1n, true)])
+    try promise(() => prizes.freeze())
+    const run = try signerRun()
+    const identity = try signerRun(prizes.roles.authority.privateKey)
+    const state = try stateOf(id)
+    try promise(() => prizes.unfreeze())
+    try Effect.try(() => assert.deepStrictEqual({ run: { signed: run.signed, refused: run.refused, waiting: run.waiting, failures: run.failures }, identity: identity.failures.filter((failure) => failure.startsWith(vault)), status: state?.status }, { run: { signed: 0, refused: 0, waiting: 1, failures: [] }, identity: [`${vault}: signer_is_identity_authority`], status: "ready" }))
+  })
+
+  it.effect(`A signer key that is not the live split signer refuses every row, and the identity authority's key signs nothing (spec/settlement/prizeSigner.md, "Only the live split signer signs, and never with the identity authority's key")`, () => effect {
+    const { prizes, review } = try Bench
+    const { vault } = try pot(1, false)
+    const first = try listed(vault, "picks", 1, [entry(801n, 1_000n, 0xe1n, true)])
+    const second = try listed(vault, "picks", 2, [entry(802n, 1_000n, 0xe2n, true)])
+    const identity = try signerRun(prizes.roles.authority.privateKey)
+    const reviewedIdentity = try signerRun(prizes.roles.donor.privateKey, [{ ...review, identityAuthority: try lower(prizes.roles.donor) }])
+    const afterIdentity = [try stateOf(first), try stateOf(second)].map((state) => state?.status)
+    try signerRun(prizes.roles.donor.privateKey)
+    const afterWrong = [try stateOf(first), try stateOf(second)].map((state) => state?.refusal)
+    try Effect.try(() => assert.deepStrictEqual({ identity: identity.failures.filter((failure) => failure.startsWith(vault)), reviewedIdentity: reviewedIdentity.failures.filter((failure) => failure.startsWith(vault)), afterIdentity, afterWrong }, { identity: [`${vault}: signer_is_identity_authority`], reviewedIdentity: [`${vault}: signer_is_identity_authority`], afterIdentity: ["ready", "ready"], afterWrong: ["signer_not_split_signer", "signer_not_split_signer"] }))
+  })
+
+  it.effect(`A list before the window ends is left ready and signed once the window has ended (spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it")`, () => effect {
+    const { prizes } = try Bench
+    const { vault, windowEnd } = try pot(1, true)
+    const id = try listed(vault, "picks", 1, [entry(901n, 1_000n, 0xf1n, true)])
+    const early = try signerRun()
+    const before = try stateOf(id)
+    try promise(() => prizes.warpTo(windowEnd + 1n))
+    try signerRun()
+    const after = try stateOf(id)
+    try Effect.try(() => assert.deepStrictEqual({ waiting: early.waiting >= 1, before: before?.status, after: after?.status }, { waiting: true, before: "ready", after: "signed" }))
+  })
+
+  it.effect(`Picks batches 1 and 2 ready: 1 is signed, 2 waits, and 2 is signed in a later run after 1 commits; a batch behind the chain is refused wrong_batch (spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it")`, () => effect {
+    const { prizes } = try Bench
+    const { vault } = try pot(1, false)
+    const first = try listed(vault, "picks", 1, [entry(1201n, 1_000n, 0x121n, true)])
+    const second = try listed(vault, "picks", 2, [entry(1202n, 1_000n, 0x122n, true)])
+    try signerRun()
+    const afterFirst = [try stateOf(first), try stateOf(second)].map((state) => state?.status)
+    const answer = try published(vault)
+    const [chunk] = publishedAwards(answer.body)
+    if (chunk === undefined) return try die(new Error("no picks chunk"))
+    try promise(() => prizes.commitAttestedPicks(vault, chunk, 1, (answer.body as { readonly attestation: Hex }).attestation))
+    try signerRun()
+    const afterCommit = try stateOf(second)
+    const behind = try pot(1, false)
+    try promise(() => prizes.commitPicks(behind.vault, [{ actorId: 1203n, gross: 1_000n, sourceDigest: word(0x123n) }], 1))
+    const stale = try listed(behind.vault, "picks", 1, [entry(1204n, 1_000n, 0x124n, true)])
+    try signerRun()
+    const staleState = try stateOf(stale)
+    try Effect.try(() => assert.deepStrictEqual({ afterFirst, afterCommit: afterCommit?.status, stale: staleState?.refusal }, { afterFirst: ["signed", "ready"], afterCommit: "signed", stale: "wrong_batch" }))
+  })
+
+  it.effect(`A split round ahead of the chain or behind a proposal under review waits, as does one behind an uncommitted proposal past its review; a round behind is refused wrong_round and a committed split split_committed (spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it")`, () => effect {
+    const { prizes } = try Bench
+    const ahead = try pot(0, false)
+    const aheadId = try listed(ahead.vault, "split", 2, [entry(1001n, 1_000n, 0x101n, false)])
+    const pending = try pot(0, false)
+    try promise(() => prizes.proposeSigned(pending.vault, [{ actorId: 1101n, gross: 1_000n, sourceDigest: word(0x111n) }], 1))
+    const reviewId = try listed(pending.vault, "split", 2, [entry(1102n, 1_000n, 0x112n, false)])
+    const behindId = try listed(pending.vault, "split", 1, [entry(1103n, 1_000n, 0x113n, false)])
+    const done = try pot(0, false)
+    const award = { actorId: 1104n, gross: 1_000n, sourceDigest: word(0x114n) }
+    try promise(() => prizes.proposeSigned(done.vault, [award], 1))
+    try signerRun()
+    const during = [try stateOf(aheadId), try stateOf(reviewId), try stateOf(behindId)].map((state) => state?.refusal ?? state?.status)
+    const reviewed = (try promise(() => prizes.now())) + 73n * HOUR
+    try promise(() => prizes.warpTo(reviewed))
+    try promise(() => prizes.commitSplitChunk(done.vault, 0, [award]))
+    const committedId = try listed(done.vault, "split", 2, [entry(1105n, 1_000n, 0x115n, false)])
+    try signerRun()
+    const after = [try stateOf(aheadId), try stateOf(reviewId), try stateOf(committedId)].map((state) => state?.refusal ?? state?.status)
+    try Effect.try(() => assert.deepStrictEqual({ during, after }, { during: ["ready", "ready", "wrong_round"], after: ["ready", "ready", "split_committed"] }))
+  })
+
+  it.effect(`A vault that fails verification does not hold up another vault's lists (spec/settlement/prizeSigner.md, "Story: Sign a ready prize award list once")`, () => effect {
+    const { pins } = try Bench
+    const broken = try pot(1, false)
+    const pin = pins[pins.length - 1]
+    if (pin === undefined) return try die(new Error("no pin"))
+    pins[pins.length - 1] = { ...pin, prizeId: word(0xdeadn) }
+    const blocked: string[] = []
+    for (let sequence = 1; sequence <= 21; sequence++) blocked.push(try listed(broken.vault, "picks", sequence, [{ actorId: String(2100 + sequence), gross: "1000", sourceDigest: word(0x2100n), reason }]))
+    const healthy = try pot(1, false)
+    const id = try listed(healthy.vault, "picks", 1, [entry(2200n, 1_000n, 0x2200n, true)])
+    const run = try signerRun()
+    pins.splice(pins.length - 2, 1)
+    const state = try stateOf(id)
+    const first = try stateOf(blocked[0] ?? "")
+    try Effect.try(() => assert.deepStrictEqual({ failed: run.failures.some((failure) => failure.startsWith(broken.vault)), healthy: state?.status, blocked: first?.status }, { failed: true, healthy: "signed", blocked: "ready" }))
+  })
+
+  it.effect(`A pick without a reason of 20 to 500 characters is refused reason_missing (spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it")`, () => effect {
+    const refused = try refusalOf(1, "picks", 1, [entry(1301n, 1_000n, 0x131n, true), { ...entry(1302n, 1_000n, 0x132n, false), reason: "too short" }])
+    try Effect.try(() => assert.strictEqual(refused.state?.refusal, "reason_missing"))
+  })
+
+  it.effect(`A picks batch of more than 50 entries is refused too_many (spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it")`, () => effect {
+    const entries = listEntries(51, 1400, 0x1400, reason)
+    const refused = try refusalOf(1, "picks", 1, entries)
+    try Effect.try(() => assert.strictEqual(refused.state?.refusal, "too_many"))
+  })
+
+  it.effect(`An entry with a zero amount or a total that differs from the row is refused bad_entries (spec/settlement/prizeSigner.md, "Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance")`, () => effect {
+    const zero = try refusalOf(0, "split", 1, [entry(1501n, 0n, 0x151n, false)], { total: "0" })
+    const mismatch = try refusalOf(0, "split", 1, [entry(1502n, 1_000n, 0x152n, false)], { total: "999" })
+    try Effect.try(() => assert.deepStrictEqual([zero.state?.refusal, mismatch.state?.refusal], ["bad_entries", "bad_entries"]))
+  })
+
+  it.effect(`A team account or an excluded account is refused excluded_actor (spec/settlement/prizeSigner.md, "Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance")`, () => effect {
+    const team = try refusalOf(0, "split", 1, [entry(202660855n, 1_000n, 0x161n, false)])
+    const excluded = try refusalOf(0, "split", 1, [entry(1602n, 1_000n, 0x162n, false)], { excluded: ["1602"] })
+    try Effect.try(() => assert.deepStrictEqual([team.state?.refusal, excluded.state?.refusal], ["excluded_actor", "excluded_actor"]))
+  })
+
+  it.effect(`A source the vault already used is refused source_used (spec/settlement/prizeSigner.md, "Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance")`, () => effect {
+    const { prizes } = try Bench
+    const { vault } = try pot(1, false)
+    try promise(() => prizes.commitPicks(vault, [{ actorId: 1701n, gross: 1_000n, sourceDigest: word(0x171n) }], 1))
+    const id = try listed(vault, "picks", 2, [entry(1702n, 1_000n, 0x171n, true)])
+    try signerRun()
+    const state = try stateOf(id)
+    try Effect.try(() => assert.strictEqual(state?.refusal, "source_used"))
+  })
+
+  it.effect(`A list above the free balance is refused over_balance (spec/settlement/prizeSigner.md, "Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance")`, () => effect {
+    const refused = try refusalOf(0, "split", 1, [entry(1801n, funded + 1n, 0x181n, false)])
+    try Effect.try(() => assert.strictEqual(refused.state?.refusal, "over_balance"))
+  })
+
+  it.effect(`A picks batch at or after the payout deadline is refused past_deadline (spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it")`, () => effect {
+    const { prizes } = try Bench
+    const { vault, windowEnd } = try pot(1, false)
+    try promise(() => prizes.warpTo(windowEnd + 30n * DAY))
+    const id = try listed(vault, "picks", 1, [entry(1901n, 1_000n, 0x191n, true)])
+    try signerRun()
+    const state = try stateOf(id)
+    try Effect.try(() => assert.strictEqual(state?.refusal, "past_deadline"))
+  })
+
+  it.effect(`A split whose review would end within a day of the backstop is refused too_close_to_backstop (spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it")`, () => effect {
+    const { prizes } = try Bench
+    const { vault, windowEnd } = try pot(0, false)
+    try promise(() => prizes.warpTo(windowEnd + 90n * DAY - 96n * HOUR))
+    const id = try listed(vault, "split", 1, [entry(2001n, 1_000n, 0x201n, false)])
+    const report = try signerRun()
+    const state = try stateOf(id)
+    try Effect.try(() => assert.strictEqual(state?.refusal, "too_close_to_backstop"))
+    try Effect.try(() => assert.deepStrictEqual(report.failures, []))
+  })
+  it.effect(`A list its writer corrects after a refusal is decided again and signed (spec/settlement/prizeSigner.md, "A refused list its writer corrects is decided again"; spec/settlement/prizeSigner.md, "Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance")`, () => effect {
+    const { db } = try Bench
+    const { vault } = try pot(0, false)
+    const id = try listed(vault, "split", 1, [entry(2301n, 1_000n, 0x231n, false)], { excluded: ["2301"] })
+    try signerRun()
+    const refused = try stateOf(id)
+    provide d1(db) {
+      try (try D1).run(sql`UPDATE prize_award_lists SET status = 'ready', refusal = NULL, entries = ${JSON.stringify([entry(2302n, 1_000n, 0x232n, false)])}, excluded_actor_ids = '[]' WHERE id = ${id}`)
+    }
+    try signerRun()
+    const corrected = try stateOf(id)
+    try Effect.try(() => assert.deepStrictEqual({ refused: refused?.refusal, corrected: corrected?.status }, { refused: "excluded_actor", corrected: "signed" }))
+  })
+
+  it.effect(`A split signed by a rotated-out split signer is signed again by the new one before it is proposed, and the contract takes the new signature (spec/settlement/prizeSigner.md, "A list signed by a rotated-out split signer is signed again before it reaches the chain"; spec/settlement/prizeSigner.md, "A round or batch is signed at most once")`, () => effect {
+    const { prizes, review } = try Bench
+    const next = prizes.chain.accounts[8]
+    if (next === undefined) return try die(new Error("anvil has no ninth account"))
+    const { vault } = try pot(0, false)
+    const entries = [entry(2401n, 1_000n, 0x241n, false)]
+    const id = try listed(vault, "split", 1, entries)
+    try signerRun()
+    const before = try stateOf(id)
+    const rotation = [{ type: "function", name: "proposeSplitSigner", stateMutability: "nonpayable", inputs: [{ type: "address" }], outputs: [] }, { type: "function", name: "executeSplitSignerRotation", stateMutability: "nonpayable", inputs: [], outputs: [] }] as const
+    try promise(() => prizes.send(prizes.roles.registrar.address, prizes.factory, encodeFunctionData({ abi: rotation, functionName: "proposeSplitSigner", args: [next.address] })))
+    const proposedAt = try promise(() => prizes.now())
+    try promise(() => prizes.warpTo(proposedAt + 7n * DAY + 1n))
+    try promise(() => prizes.send(prizes.roles.donor.address, prizes.factory, encodeFunctionData({ abi: rotation, functionName: "executeSplitSignerRotation" })))
+    const rotated = { ...review, splitSigner: try lower(next) }
+    const run = try signerRun(next.privateKey, [rotated])
+    const after = try stateOf(id)
+    const plan = prizeListPlan(prizes.chainId, vault, "split", 1, publishedAwards({ chunks: [entries] }).flat())
+    const expected = plan === undefined ? undefined : prizeAttestation(plan.digest, next.privateKey)
+    const answer = try published(vault)
+    const proposed = try promise(() => prizes.proposeSplit(vault, publishedAwards(answer.body), (answer.body as { readonly attestation: Hex }).attestation, prizes.roles.donor.address))
+    try Effect.try(() => assert.deepStrictEqual({
+      before: before?.status,
+      failures: run.failures,
+      after: { status: after?.status, attestation: after?.attestation === expected && expected !== undefined, changed: after?.attestation !== before?.attestation },
+      proposed: proposed.status,
+    }, {
+      before: "signed",
+      failures: [],
+      after: { status: "signed", attestation: true, changed: true },
+      proposed: "success",
+    }))
+  })
+})

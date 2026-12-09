@@ -35,7 +35,7 @@ export type EscrowEvent =
   | { readonly name: "MonthPledged"; readonly period: number; readonly amount: bigint }
   | { readonly name: "PledgeClosed"; readonly period: number; readonly amount: bigint; readonly reserved: boolean }
   | { readonly name: "Upgraded"; readonly implementation: EvmAddress }
-  | { readonly name: "VaultCreated"; readonly projectId: Bytes32; readonly token: EvmAddress; readonly vault: EvmAddress; readonly owner: EvmAddress; readonly purpose: 0 | 1; readonly decimals: number }
+  | { readonly name: "VaultCreated"; readonly projectId: Bytes32; readonly token: EvmAddress; readonly vault: EvmAddress; readonly owner: EvmAddress; readonly purpose: 0 | 1 | 2; readonly decimals: number }
   | { readonly name: "IdentityAuthorityRotationProposed"; readonly current: EvmAddress; readonly proposed: EvmAddress; readonly effectiveAt: bigint }
   | { readonly name: "IdentityAuthorityRotationCancelled"; readonly proposed: EvmAddress }
   | { readonly name: "IdentityAuthorityRotated"; readonly previous: EvmAddress; readonly current: EvmAddress };
@@ -91,8 +91,8 @@ interface Layout {
 
 const always = () => true;
 const positive = (...values: ReadonlyArray<bigint>) => values.every((value) => value > 0n);
-const purposeOf = (value: number): 0 | 1 => {
-  if (value !== 0 && value !== 1) throw new Rejected("OutOfRange");
+const purposeOf = (value: number): 0 | 1 | 2 => {
+  if (value !== 0 && value !== 1 && value !== 2) throw new Rejected("OutOfRange");
   return value;
 };
 

@@ -1,26 +1,34 @@
 // spec/settlement/attesterActivation.md, "Story: Execute mainnet payouts only on networks whose qualified lane is activated"; spec/settlement/bindingAuthority.md, "Story: Rotate the identity authority without the attester's cooperation"; spec/settlement/bindingAuthority.md, "Story: State the guarantees and the accepted risk"; spec/settlement/calendar.md, "Story: Name the month of an instant"; spec/settlement/calendar.md, "Story: Count whole months"; spec/settlement/escrow.md, "Story: Commit awards without double reservation"; spec/settlement/escrow.md, "Story: Every base unit is accounted for"; spec/settlement/evmScan.md, "Story: Coverage advanced before the chain check needs an audit"; spec/settlement/executorJournal.md, "Story: Keep one exact-byte attempt per monthly step until finalized evidence settles or retires it"; spec/settlement/half.md, "Story: Split any supported amount into its whole half and remainder"; spec/settlement/monthly.md, "Story: Know when a month is due to be paid"; spec/settlement/monthlyExecution.md, "Story: Execute every published month fairly and in a safe order"; spec/settlement/monthlyExecution.md, "Story: Complete a version 2 month only from its journal"; spec/settlement/monthlySettlement.md, "Story: The month and the vault always agree"; spec/settlement/payoutExclusions.md, "Story: Keep the exclusion list prospective"; spec/settlement/referralAccrual.md, "Story: Retain the submitting maintainer's referral choice"; spec/settlement/referralDistributor.md, "Story: Keep owner and poster authority separate"
 import { assert, it } from "@effect/vitest"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { D1, d1, sql } from "@repo/platform/d1"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import { settableClock } from "@repo/platform/testing/clock"
+import { readMigrations } from "@repo/platform/testing/paths"
 import { historicalRelease } from "../gen/settlement__attesterActivation.effect.vibe"
 import { maxCancelsBetweenPayments, ownerDecisionBindingDelay } from "../gen/settlement__bindingAuthority.effect.vibe"
 import { addPeriods, ordinalPeriod, utcPeriod } from "../gen/settlement__calendar.effect.vibe"
 import { baseAsset, origin } from "../gen/settlement__escrow.effect.vibe"
-import { machine as evmScanMachine, Machine as EvmScanMachine } from "../gen/settlement__evmScan.effect.vibe"
 import { rootKey } from "../gen/settlement__executorJournal.effect.vibe"
 import { half, lawHalfOrder, lawHalfValid } from "../gen/settlement__half.effect.vibe"
 import { lawPayDayFollowsTheCutoffOnADayEveryMonthHas, payDayAt, payDayOfMonth, shortestMonthDays } from "../gen/settlement__monthly.effect.vibe"
 import { receiptSample, treeR1 } from "../gen/settlement__monthlyExecution.effect.vibe"
 import { Machine as MonthlySettlementMachine, initial as monthlySettlementInitial, inv as monthlySettlementInv, machine as monthlySettlementMachine } from "../gen/settlement__monthlySettlement.effect.vibe"
-import { canRevise, excludedIn, initial as exclusionsInitial, openNextPeriod, revise } from "../gen/settlement__payoutExclusions.effect.vibe"
-import { canCapture, capture, initial as accrualInitial, referrerFor } from "../gen/settlement__referralAccrual.effect.vibe"
+import { excludedIn } from "../gen/settlement__payoutExclusions.effect.vibe"
+import { referrerFor } from "../gen/settlement__referralAccrual.effect.vibe"
 import { canDeploy, canPostRoot, canSetPoster, deploy, deposit as depositDistributor, initial as distributorInitial, setPoster } from "../gen/settlement__referralDistributor.effect.vibe"
 import { fromAmount, toAmount } from "../src/kernels/amounts.ts"
-import { automaticCutoffAt, automaticPayDayAt, formatPeriod, isPeriod, periodContaining, periodEndSeconds, periodStartSeconds, shiftPeriod } from "../src/kernels/calendar.ts"
+import { type Period, automaticCutoffAt, automaticPayDayAt, formatPeriod, isPeriod, periodContaining, periodEndSeconds, periodStartSeconds, shiftPeriod } from "../src/kernels/calendar.ts"
 import { ordinaryFeeBase, ordinaryNetBase } from "../src/kernels/fees.ts"
 import { monthlyExecutionSession } from "../src/jobs/commitments.vibe"
 import { bindingAuthoritySession } from "../src/journal/bindings.vibe"
 import { executorJournalSession } from "../src/keeper/monthly.vibe"
+import { admitExclusions, exclusionRegistry } from "../src/monthly/exclusions.vibe"
+import { manifestRelationships } from "../src/monthly/store.vibe"
 import { escrowSession } from "../src/monthlySettlement/store.vibe"
 import { activationSession } from "../src/programs/readiness.vibe"
+import { applyToBook, blankSetup, openBook, owner as referralOwner } from "../src/referrals/accrual.vibe"
+import { openEvmScan } from "../src/scan/evmStore.vibe"
 import { signedIn } from "../src/sender.auth.vibe"
 
 const cleanMint = {
@@ -188,18 +196,20 @@ it.effect(`Escrow conserves every base unit across deposit, award payment, withd
 })
 
 it.effect(`EVM scan marks historic coverage as needing audit until verified from deployment origin (spec/settlement/evmScan.md, "Story: Coverage advanced before the chain check needs an audit")`, () => effect {
-  provide evmScanMachine() {
-    const scan = try EvmScanMachine
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  provide Layer.mergeAll(d1(memory.database), webCrypto) {
+    const scan = try openEvmScan({ projectId: "story-evm-scan", network: "base-mainnet" })
     const configured = try scan.send({ type: "configure", chainId: 8453, pageBlocks: 100, origin: 1000, legacyCursor: 1200 })
     try scan.send({ type: "observeHead", rpcChain: 8453, height: 1500 })
     const wrongAudit = scan.send({ type: "recordAudit", audit: { fromBlock: 1001, through: 1200, replayed: 1, matched: 1 } }) catch () => undefined
     const audited = try scan.send({ type: "recordAudit", audit: { fromBlock: 1000, through: 1200, replayed: 2, matched: 2 } })
+    const current = try scan.current()
     try Effect.sync(() => {
       assert.equal(configured.coverage, "NeedsAudit")
       assert.equal(configured.unverifiedThrough, 1200)
       assert.equal(wrongAudit, undefined)
       assert.equal(audited.coverage, "Audited")
-      assert.equal(audited.cursor, 1200)
+      assert.equal(current.cursor, 1200)
     })
   }
 })
@@ -296,35 +306,64 @@ it.effect(`Monthly settlement preserves month and vault agreement across indepen
 })
 
 it.effect(`Payout exclusions start empty and permit only prospective revisions for future months (spec/settlement/payoutExclusions.md, "Story: Keep the exclusion list prospective")`, () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const clock = settableClock(Date.parse("2026-11-15T00:00:00.000Z"))
+  const manifestOf = (entries: ReadonlyArray<{ readonly actor: number; readonly relationship: "ProjectOwner"; readonly fromPeriod: number; readonly untilPeriod: number }>) => JSON.stringify({
+    id: "story-exclusions",
+    status: "active",
+    reward: {
+      kind: "monthly-pool",
+      monthlyCapMinor: "0",
+      payoutExclusions: entries.map((entry) => ({
+        actorId: String(entry.actor),
+        relationship: manifestRelationships[entry.relationship],
+        fromCycle: formatPeriod(entry.fromPeriod as Period),
+        untilCycle: entry.untilPeriod === 0 ? null : formatPeriod(entry.untilPeriod as Period),
+      })),
+    },
+  })
   const futureEntry = [{ actor: 42, relationship: "ProjectOwner" as const, fromPeriod: 202612, untilPeriod: 0 }]
   const retroactiveEntry = [{ actor: 42, relationship: "ProjectOwner" as const, fromPeriod: 202611, untilPeriod: 0 }]
-  const allowedFuture = canRevise(exclusionsInitial, futureEntry, "owner")
-  const refusedRetroactive = canRevise(exclusionsInitial, retroactiveEntry, "owner")
-  const revised = revise(exclusionsInitial, futureEntry, "owner")
-  const nextMonth = openNextPeriod({ ...revised, now: Date.parse("2026-12-01T00:00:00.000Z") / 1000 })
-  const refusedRemoveActive = canRevise(nextMonth, [], "owner")
-  try Effect.sync(() => {
-    assert.equal(allowedFuture, true)
-    assert.equal(refusedRetroactive, false)
-    assert.equal(excludedIn(revised.entries, 42, 202611), false)
-    assert.equal(excludedIn(revised.entries, 42, 202612), true)
-    assert.equal(refusedRemoveActive, false)
-  })
+  provide Layer.mergeAll(d1(memory.database), webCrypto, clock.layer) {
+    const appendRevision = (revision: number, entries: ReadonlyArray<{ readonly actor: number; readonly relationship: "ProjectOwner"; readonly fromPeriod: number; readonly untilPeriod: number }>) => effect {
+      const manifest = manifestOf(entries)
+      const digest = try sha256Hex(manifest)
+      const at = new Date(clock.now()).toISOString()
+      try (try D1).run(sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (${"story-exclusions"}, ${revision}, ${manifest}, ${digest}, ${"payout exclusions"}, ${at})`)
+    }
+    try appendRevision(1, [])
+    const refusedRetroactive = admitExclusions("story-exclusions", { type: "revise", entries: retroactiveEntry }, "owner", 202611) catch () => undefined
+    const revised = try admitExclusions("story-exclusions", { type: "revise", entries: futureEntry }, "owner", 202611)
+    try appendRevision(2, futureEntry)
+    clock.set(Date.parse("2026-12-01T00:00:00.000Z"))
+    const nextMonth = try admitExclusions("story-exclusions", { type: "openNextPeriod" }, "owner", 202611)
+    const refusedRemoveActive = admitExclusions("story-exclusions", { type: "revise", entries: [] }, "owner", nextMonth.openPeriod) catch () => undefined
+    const loaded = try exclusionRegistry("story-exclusions", nextMonth.openPeriod)
+    try Effect.sync(() => {
+      assert.equal(refusedRetroactive, undefined)
+      assert.equal(excludedIn(revised.entries, 42, 202611), false)
+      assert.equal(excludedIn(loaded.entries, 42, 202612), true)
+      assert.equal(refusedRemoveActive, undefined)
+    })
+  }
 })
 
 it.effect(`Referral accrual retains the submitting maintainer's eligible referral choice once (spec/settlement/referralAccrual.md, "Story: Retain the submitting maintainer's referral choice")`, () => effect {
-  const selfRefused = canCapture(accrualInitial, 10, 5, 5, 5, true, false, false)
-  const unsignedRefused = canCapture(accrualInitial, 10, 5, 6, 9, false, false, false)
-  const firstAllowed = canCapture(accrualInitial, 10, 5, 6, 9, true, false, false)
-  const captured = capture(accrualInitial, 10, 5, 6, 9, true, false, false)
-  const overwriteRefused = canCapture(captured, 10, 5, 6, 12, true, false, false)
-  try Effect.sync(() => {
-    assert.equal(selfRefused, false)
-    assert.equal(unsignedRefused, false)
-    assert.equal(firstAllowed, true)
-    assert.equal(referrerFor(captured, 10), 9)
-    assert.equal(overwriteRefused, false)
-  })
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const clock = settableClock(Date.parse("2026-12-15T00:00:00.000Z"))
+  provide Layer.mergeAll(d1(memory.database), webCrypto, clock.layer) {
+    const book = try openBook(blankSetup(new Map([["project-10", 10]])))
+    const selfRefused = applyToBook(book, { type: "capture", project: 10, applicant: 5, steward: 5, referrer: 5, signedIn: true, administrator: false, moderator: false }, referralOwner) catch () => undefined
+    const unsignedRefused = applyToBook(book, { type: "capture", project: 10, applicant: 5, steward: 6, referrer: 9, signedIn: false, administrator: false, moderator: false }, referralOwner) catch () => undefined
+    const captured = try applyToBook(book, { type: "capture", project: 10, applicant: 5, steward: 6, referrer: 9, signedIn: true, administrator: false, moderator: false }, referralOwner)
+    const overwriteRefused = applyToBook(captured, { type: "capture", project: 10, applicant: 5, steward: 6, referrer: 12, signedIn: true, administrator: false, moderator: false }, referralOwner) catch () => undefined
+    try Effect.sync(() => {
+      assert.equal(selfRefused, undefined)
+      assert.equal(unsignedRefused, undefined)
+      assert.equal(referrerFor(captured.state, 10), 9)
+      assert.equal(overwriteRefused, undefined)
+    })
+  }
 })
 
 it.effect(`Referral distributor separates owner governance from root poster authority (spec/settlement/referralDistributor.md, "Story: Keep owner and poster authority separate")`, () => effect {

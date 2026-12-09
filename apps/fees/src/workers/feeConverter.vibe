@@ -73,7 +73,7 @@ interface Run {
 }
 
 schema AssetRow { asset: Schema.Unknown }
-schema VaultRow { project_id: string; scope: string; deployment: string }
+schema VaultRow { project_id: string; scope: string; fee_mode: string | null; deployment: string }
 
 const bountyDeployments = "$.securityBounty.settlement.deployments"
 const noBudget: NativeLimits = { perTransaction: 0n, perDay: 0n, additionalFeeReserve: 0n }
@@ -105,7 +105,7 @@ effect function rewardTokens(network: EnabledNetwork) {
   const name = network.definition.name
   const escrows = JSON.stringify(network.definition.escrowNetworks)
   const rewards = try rows(AssetRow, sql`SELECT DISTINCT json_extract(manifest, '$.rewardAsset.address') AS asset FROM projects WHERE json_extract(manifest, '$.rewardAsset.network') = ${name} AND json_extract(manifest, '$.rewardAsset.kind') IN ('token', 'native')`)
-  const deployed = try rows(AssetRow, sql`SELECT DISTINCT json_extract(d.value, '$.asset') AS asset FROM projects, json_each('["$.escrow.deployments","$.securityBounty.settlement.deployments"]') AS scope, json_each(projects.manifest, scope.value) AS d WHERE json_extract(d.value, '$.network') IN (SELECT value FROM json_each(${escrows}))`)
+  const deployed = try rows(AssetRow, sql`SELECT DISTINCT json_extract(d.value, '$.asset') AS asset FROM projects, json_each('["$.escrow.deployments","$.securityBounty.settlement.deployments"]') AS scope, json_each(projects.manifest, scope.value) AS d WHERE json_extract(d.value, '$.network') IN (SELECT value FROM json_each(${escrows})) AND json_extract(d.value, '$.kind') IS NOT 'prize'`)
   const bounties = try rows(AssetRow, sql`SELECT DISTINCT json_extract(manifest, '$.securityBounty.amount.asset.address') AS asset FROM projects WHERE json_extract(manifest, '$.securityBounty.amount.asset.network') = ${name}`)
   const direct = try rows(AssetRow, sql`SELECT DISTINCT json_extract(p.intent, '$.asset.address') AS asset FROM security_direct_payments p JOIN security_direct_payment_receipts r ON r.case_id = p.case_id WHERE json_extract(p.intent, '$.chain') = ${name} AND json_extract(p.intent, '$.feeBase') <> '0'`)
   const assets = [...rewards, ...deployed, ...bounties, ...direct].map((row) => row.asset)
@@ -114,12 +114,13 @@ effect function rewardTokens(network: EnabledNetwork) {
 
 effect function projectVaults(network: EnabledNetwork) {
   const escrows = JSON.stringify(network.definition.escrowNetworks)
-  const found = try rows(VaultRow, sql`SELECT projects.id AS project_id, scope.value AS scope, d.value AS deployment FROM projects, json_each('["$.escrow.deployments","$.securityBounty.settlement.deployments"]') AS scope, json_each(projects.manifest, scope.value) AS d WHERE json_extract(d.value, '$.network') IN (SELECT value FROM json_each(${escrows})) AND json_type(d.value, '$.vault') = 'text' ORDER BY projects.id, scope.value`)
+  const found = try rows(VaultRow, sql`SELECT projects.id AS project_id, scope.value AS scope, CASE WHEN scope.value = '$.securityBounty.settlement.deployments' THEN json_extract(projects.manifest, '$.securityBounty.settlement.feeMode') ELSE NULL END AS fee_mode, d.value AS deployment FROM projects, json_each('["$.escrow.deployments","$.securityBounty.settlement.deployments"]') AS scope, json_each(projects.manifest, scope.value) AS d WHERE json_extract(d.value, '$.network') IN (SELECT value FROM json_each(${escrows})) AND json_extract(d.value, '$.kind') IS NOT 'prize' AND json_type(d.value, '$.vault') = 'text' ORDER BY projects.id, scope.value`)
   const vaults: Array<unknown> = []
   for (const row of found) {
     const deployment: unknown = try Effect.try({ try: () => JSON.parse(row.deployment), catch: () => new ConfigInvalid({ name: "reviewed snapshot", issue: "a deployment record is not JSON" }) })
     const fields = typeof deployment === "object" && deployment !== null ? deployment as Readonly<Record<string, unknown>> : {}
-    vaults.push({ vault: fields.vault, projectId: row.project_id, payoutPolicy: row.scope === bountyDeployments ? "security-bounty" : "ordinary", asset: fields.asset, deployment })
+    const feeMode = row.scope === bountyDeployments && (row.fee_mode === "deduct-from-gross" || row.fee_mode === "charged-on-top") ? row.fee_mode : undefined
+    vaults.push({ vault: fields.vault, projectId: row.project_id, payoutPolicy: row.scope === bountyDeployments ? "security-bounty" : "ordinary", ...(feeMode === undefined ? {} : { feeMode }), asset: fields.asset, deployment })
   }
   return vaults
 }

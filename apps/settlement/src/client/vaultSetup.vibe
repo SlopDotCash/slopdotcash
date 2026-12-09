@@ -31,6 +31,7 @@ const EvmCreationCall = Schema.Struct({ from: Schema.String, to: Schema.String, 
 
 export const EvmVaultReview = Schema.Struct({
   payoutPolicy: Schema.Literals(["ordinary", "security-bounty"]),
+  feeMode: Schema.optional(Schema.Literals(["deduct-from-gross", "charged-on-top"])),
   family: Schema.Literal("evm"),
   network: Schema.String,
   owner: Schema.String,
@@ -52,6 +53,7 @@ const SolanaCreationTransaction = Schema.Struct({
 
 export const SolanaVaultReview = Schema.Struct({
   payoutPolicy: Schema.Literals(["ordinary", "security-bounty"]),
+  feeMode: Schema.optional(Schema.Literals(["deduct-from-gross", "charged-on-top"])),
   family: Schema.Literal("solana"),
   network: Schema.String,
   owner: Schema.String,

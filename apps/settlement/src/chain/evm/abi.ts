@@ -35,8 +35,10 @@ export function isZero(value: Bytes32 | EvmAddress): boolean {
 }
 
 /** @throws {never} */
-export function purposeNumber(purpose: VaultPurpose): 0 | 1 {
-  return purpose === "BountyPurpose" ? 1 : 0;
+export function purposeNumber(purpose: VaultPurpose): 0 | 1 | 2 {
+  if (purpose === "BountyPurpose") return 1;
+  if (purpose === "SponsoredBountyPurpose") return 2;
+  return 0;
 }
 
 /** @throws {never} */
@@ -128,6 +130,7 @@ export const escrowAbi = parseAbi([
   "function deposit(uint128 amount) payable",
   "function commitAward(bytes32 id, uint64 actorId, uint128 gross, bytes32 sourceDigest)",
   "function commitBountyAward(bytes32 id, uint64 actorId, uint128 gross, bytes32 sourceDigest)",
+  "function commitSponsoredBountyAward(bytes32 id, uint64 actorId, uint128 award, bytes32 sourceDigest)",
   "function setMonthlyCommitment(uint128 cap, bool enabled)",
   "function commitMonthly(uint32 period, MonthlyAward[] entries, bytes attestation)",
   "function reserveMonthly(uint32 period, MonthlyReservation reservation, bytes attestation)",

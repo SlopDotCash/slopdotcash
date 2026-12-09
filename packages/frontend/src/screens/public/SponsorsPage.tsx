@@ -164,8 +164,8 @@ export function SponsorsView({ projects, mergeLine, networkPays, whoBuilds, live
             </a>
           </li>
           <li>
-            <a className={recordLink} href="/prize-pots">
-              Prize pots
+            <a className={recordLink} href="/prizes">
+              Prizes
             </a>
           </li>
         </ul>

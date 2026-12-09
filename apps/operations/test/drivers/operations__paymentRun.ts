@@ -18,7 +18,7 @@ const dbLayer = d1(await database(mf, "SLOP_DB"));
 const admissionLayer = Layer.provide(jobAdmission({ leaseMs: 60_000 }), Layer.merge(dbLayer, clock.layer));
 const runtime = ManagedRuntime.make(Layer.mergeAll(dbLayer, clock.layer, admissionLayer));
 
-const order: ReadonlyArray<RunStep> = ["SyncVaults", "RecoverUncertain", "ReconcileFailed", "Coordinate", "CommitMonthly", "Dispatch"];
+const order: ReadonlyArray<RunStep> = ["SyncVaults", "RecoverUncertain", "ReconcileFailed", "Coordinate", "CommitMonthly", "Dispatch", "PaySecurity", "RecordDeposits", "RemindReserved"];
 
 interface RunWorld {
   phase: RunPhase;

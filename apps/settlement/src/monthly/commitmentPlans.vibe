@@ -58,7 +58,7 @@ effect function rawDeployment(manifestText: string, network: string) {
   const parsed = Effect.try(() => JSON.parse(manifestText) as unknown) catch () => undefined
   const escrow = typeof parsed === "object" && parsed !== null && "escrow" in parsed ? parsed.escrow : undefined
   const deployments = typeof escrow === "object" && escrow !== null && "deployments" in escrow && Array.isArray(escrow.deployments) ? escrow.deployments as ReadonlyArray<unknown> : []
-  return deployments.find((entry) => typeof entry === "object" && entry !== null && "network" in entry && entry.network === network) ?? null
+  return deployments.find((entry) => typeof entry === "object" && entry !== null && "network" in entry && entry.network === network && !("kind" in entry && entry.kind === "prize")) ?? null
 }
 
 effect function prepareCommitment(projectId: string, periodText: string, actor: Actor, expected: CommitmentReview) {

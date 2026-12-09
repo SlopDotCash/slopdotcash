@@ -1,0 +1,495 @@
+import { assert, layer } from "@effect/vitest"
+import type { ReviewedPrizeFactory } from "@repo/platform/chain/reviewed"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { outbound } from "@repo/platform/http"
+import { fileJournal } from "@repo/platform/journal"
+import { type Account, anvil, refuseMainnet, serve } from "@repo/platform/testing/chains"
+import { frozenCopy } from "@repo/platform/testing/frozen"
+import { Response } from "miniflare"
+import { type Bytes32, type EvmAddress, awardCall, awardId, decodeAward, evmAddress } from "../src/chain/evm/abi.ts"
+import { PRIZE_SPLIT_CALL, PRIZE_SPLIT_CHUNKS_CALL, decodePrizeSplit, prizeListPlan } from "../src/chain/evm/prizeState.ts"
+import { type PrizeAward, prizeChunks } from "../src/chain/evm/prizeTypedData.ts"
+import { bindCalldata, bindingTypedData } from "../src/chain/evm/typedData.ts"
+import { journalRegistry, keeperConfig, modelConfiguration } from "../src/keeper/config.vibe"
+import { hasFailures } from "../src/keeper/diagnostics.vibe"
+import { configuredStart, keeperCore } from "../src/keeper/lifecycle.vibe"
+import { type KeeperRun, keeperTick } from "../src/keeper/run.vibe"
+import { operatorKey } from "../src/keeper/signer.vibe"
+import { operatorSolanaSeed } from "../src/keeper/solana.vibe"
+import { IDENTITY_KEY, openKeeperStore, recordOf } from "../src/keeper/store.vibe"
+import { prizeAttestation } from "../src/signer/prizeChecks.ts"
+import { FEE_RECIPIENT, type PrizeStack, prizeStack, word } from "./support/evm/deploy.ts"
+
+service Bench {
+  readonly prizes: PrizeStack
+  readonly review: ReviewedPrizeFactory
+  readonly published: Map<string, string>
+  readonly operator: Account
+  readonly registry: string
+  readonly scratch: string
+}
+
+const network = "base-mainnet"
+const sourceCommit = "7fdedd3507c3f79217ccc896ace0e0b7472ca092"
+const ORACLE = "0x420000000000000000000000000000000000000f"
+const ZERO_WORD_CODE = "0x600060005260206000f3"
+const DAY = 86_400n
+const HOUR = 3_600n
+
+function hexBytes(hex: string): Uint8Array {
+  const bytes = new Uint8Array((hex.length - 2) / 2)
+  for (let index = 0; index < bytes.length; index++) bytes[index] = Number.parseInt(hex.slice(2 + index * 2, 4 + index * 2), 16)
+  return bytes
+}
+
+function zeroed(code: string, regions: ReadonlyArray<{ readonly start: number; readonly length: number }>): Uint8Array {
+  const bytes = hexBytes(code)
+  for (const region of regions) bytes.fill(0, region.start, region.start + region.length)
+  return bytes
+}
+
+effect function lower(text: string) {
+  const parsed = evmAddress(text.toLowerCase())
+  if (parsed === undefined) return try die(new Error(`${text} is not an address`))
+  return parsed
+}
+
+effect function reviewOf(prizes: PrizeStack, vault: EvmAddress) {
+  const vaultCode = try promise(() => prizes.codeOf(vault))
+  return {
+    network,
+    sourceCommit,
+    factory: prizes.factory,
+    factoryCodeSha256: try sha256Hex(hexBytes(try promise(() => prizes.codeOf(prizes.factory)))),
+    deployerCodeSha256: try sha256Hex(hexBytes(prizes.deployerCode)),
+    vaultCodeSha256: try sha256Hex(zeroed(vaultCode, prizes.vaultImmutableRegions)),
+    vaultImmutableRegions: prizes.vaultImmutableRegions,
+    registrar: try lower(prizes.roles.registrar.address),
+    identityAuthority: try lower(prizes.roles.authority.address),
+    splitSigner: try lower(prizes.splitSigner.address),
+    feeRecipient: FEE_RECIPIENT,
+    bindingDelaySeconds: 0n,
+  } satisfies ReviewedPrizeFactory
+}
+
+const Started = Layer.effect(Bench, effect {
+  const chain = try acquireRelease(promise(() => anvil({ chainId: 8453 })), (started) => promise(() => started.close()))
+  try promise(() => refuseMainnet({ url: chain.url, family: "evm" }))
+  try promise(() => chain.rpc("anvil_setCode", [ORACLE, ZERO_WORD_CODE]))
+  const prizes = try acquireRelease(promise(() => prizeStack(chain)), (built) => promise(() => built.close()))
+  const now = try promise(() => prizes.now())
+  const probe = try promise(() => prizes.createPrize(prizes.roles.owner, { prizeId: word(0x9000n), windowStart: now, windowEnd: now + 600n, payoutDeadline: now + 600n + 30n * DAY, rule: 0, statedAmount: 1n }))
+  const review = try reviewOf(prizes, probe)
+  const operator = chain.accounts[7]
+  if (operator === undefined) return try die(new Error("anvil has no eighth account"))
+  const published = new Map<string, string>()
+  const served = try acquireRelease(promise(() => serve(async (request) => {
+    const answer = published.get(new URL(request.url).pathname)
+    return answer === undefined ? new Response("missing", { status: 404 }) : new Response(answer, { headers: { "content-type": "application/json" } })
+  })), (server) => promise(() => server.close()))
+  const scratch = try acquireRelease(Effect.try(() => frozenCopy([])), (copy) => orDie(Effect.try(() => copy.dispose())))
+  try promise(() => chain.rpc("anvil_setNextBlockBaseFeePerGas", ["0x1000000"]))
+  try promise(() => chain.mine())
+  chain.setFinalized(try promise(() => prizes.head()))
+  return { prizes, review, published, operator, registry: new URL(served.url).origin, scratch: scratch.root }
+})
+
+effect function finalize() {
+  const { prizes } = try Bench
+  prizes.chain.setFinalized(try promise(() => prizes.head()))
+}
+
+effect function paidOnChain(pot: Pot, ids: ReadonlyArray<Bytes32>) {
+  const { prizes } = try Bench
+  const flags: Array<boolean | undefined> = []
+  for (const id of ids) flags.push(decodeAward(try promise(() => prizes.call(pot.vault, awardCall(id))))?.paid)
+  return flags
+}
+
+effect function settle(pot: Pot, journal: string, ids: ReadonlyArray<Bytes32>) {
+  const { prizes } = try Bench
+  for (let round = 0; round < 6; round++) {
+    if ((try paidOnChain(pot, ids)).every((paid) => paid === true)) break
+    try promise(() => prizes.chain.mine())
+    try finalize()
+    try keeperRun(pot, { journal })
+  }
+  return try paidOnChain(pot, ids)
+}
+
+effect function warp(seconds: bigint) {
+  const { prizes } = try Bench
+  try promise(() => prizes.chain.rpc("evm_increaseTime", [Number(seconds)]))
+  try promise(() => prizes.chain.mine())
+  try finalize()
+}
+
+interface Pot {
+  readonly vault: EvmAddress
+  readonly prizeId: Bytes32
+  readonly windowEnd: bigint
+}
+
+effect function splitPot(seed: bigint) {
+  const { prizes } = try Bench
+  const now = try promise(() => prizes.now())
+  const prizeId = word(seed)
+  const windowEnd = now + 600n
+  const vault = try promise(() => prizes.createPrize(prizes.roles.owner, { prizeId, windowStart: now, windowEnd, payoutDeadline: windowEnd + 30n * DAY, rule: 0, statedAmount: 5_000_000n }))
+  try promise(() => prizes.fund(vault, 5_000_000n, prizes.roles.donor.address))
+  try promise(() => prizes.warpTo(windowEnd + 1n))
+  try finalize()
+  return { vault, prizeId, windowEnd } satisfies Pot
+}
+
+effect function publishSplit(pot: Pot, entries: ReadonlyArray<PrizeAward>, sequence: number, key?: `0x${string}`) {
+  const { prizes, published } = try Bench
+  const plan = prizeListPlan(prizes.chainId, pot.vault, "split", sequence, entries)
+  if (plan === undefined) return try die(new Error("the award list has no split plan"))
+  const attestation = prizeAttestation(plan.digest, key ?? prizes.splitSigner.privateKey)
+  if (attestation === undefined) return try die(new Error("the split signer did not sign"))
+  const chunks = plan.chunks.map((chunk) => chunk.map((award) => ({ actorId: award.actorId.toString(), gross: award.gross.toString(), sourceDigest: award.sourceDigest, reason: "merged work" })))
+  const body = { kind: "split", sequence, chunks, total: plan.total.toString(), count: plan.count, attestation }
+  published.set(`/api/v1/prizes/${pot.vault}/attestation/${network}`, try Effect.try(() => JSON.stringify(body)))
+}
+
+interface Options {
+  readonly journal: string
+  readonly signer?: string
+  readonly owner?: EvmAddress
+  readonly prizeId?: Bytes32
+  readonly execute?: boolean
+  readonly perRun?: number
+  readonly reviews?: ReadonlyArray<ReviewedPrizeFactory>
+  readonly prizeNetwork?: string
+  readonly fromSite?: boolean
+}
+
+effect function configText(pot: Pot, options: Options) {
+  const { prizes, operator, registry } = try Bench
+  const owner = options.owner ?? (try lower(prizes.roles.owner.address))
+  return try Effect.try(() => JSON.stringify({
+    apiOrigin: registry, network, projectIds: [], signer: options.signer ?? operator.address, rpcUrl: prizes.chain.url, perRun: options.perRun ?? 10, replacementActivated: true,
+    gas: { perTransaction: "5000000000000000", perDay: "9000000000000000", additionalFeeReserve: "0" },
+    prizeVaults: options.fromSite === true ? [] : [{ network: options.prizeNetwork ?? network, vault: pot.vault, owner, prizeId: options.prizeId ?? pot.prizeId }],
+    ...options.fromSite === true ? { prizeVaultsFromSite: registry } : {},
+  }))
+}
+
+effect function keeperRun(pot: Pot, options: Options) {
+  const { review, operator, scratch } = try Bench
+  const mode = options.execute === false ? "DryRun" as const : "Execute" as const
+  const text = try configText(pot, options)
+  provide Layer.mergeAll(fileJournal(`${scratch}/${options.journal}.sqlite`), outbound, operatorKey(() => operator.privateKey), operatorSolanaSeed(() => undefined)) {
+    try openKeeperStore()
+    const parsed = try keeperConfig(text, undefined)
+    const config = parsed.family === "evm" ? { ...parsed, prizeReviews: options.reviews ?? [review] } : parsed
+    const core = try keeperCore(try configuredStart(modelConfiguration(mode, config, 0), journalRegistry(try recordOf(IDENTITY_KEY), config)))
+    try core.admit(1, "InternalTick")
+    const started = try core.begin(1)
+    return try orDie(keeperTick(core, started.runId, config, mode))
+  }
+}
+
+effect function operatorNonce() {
+  const { prizes, operator } = try Bench
+  const count = try promise(() => prizes.chain.rpc("eth_getTransactionCount", [operator.address, "latest"]))
+  return try Effect.try(() => BigInt(String(count)))
+}
+
+effect function splitOf(vault: EvmAddress) {
+  const { prizes } = try Bench
+  const state = decodePrizeSplit(try promise(() => prizes.call(vault, PRIZE_SPLIT_CALL)), try promise(() => prizes.call(vault, PRIZE_SPLIT_CHUNKS_CALL)))
+  if (state === undefined) return try die(new Error("the vault answered no split"))
+  return state
+}
+
+effect function bind(vault: EvmAddress, actor: bigint, wallet: Account, expectedVersion = 0n) {
+  const { prizes } = try Bench
+  const input = { actor, destination: try lower(wallet.address), expectedVersion, claimDigest: word(actor * 16n + expectedVersion + 0xc1a1n) as Bytes32, expiresAt: 4_102_444_800n }
+  const typedData = try Effect.try(() => bindingTypedData({ chainId: prizes.chainId, vault, kind: "prize" }, input))
+  const walletSignature = try promise(() => prizes.signTypedData(wallet.address, typedData))
+  const data = try Effect.try(() => bindCalldata({ ...input, walletSignature }))
+  try promise(() => prizes.send(prizes.roles.authority.address, vault, data))
+}
+
+function stateOf(run: KeeperRun, operation: string) {
+  const found = run.results.find((result) => result.operation === operation)
+  return found === undefined ? undefined : { state: found.state, error: found.error }
+}
+
+function entriesFrom(first: bigint): ReadonlyArray<PrizeAward> {
+  return [
+    { actorId: 501n, gross: 1_000_000n, sourceDigest: word(first) },
+    { actorId: 502n, gross: 2_000_000n, sourceDigest: word(first + 1n) },
+  ]
+}
+
+effect function committedByHand(pot: Pot, entries: ReadonlyArray<PrizeAward>, chunks: number) {
+  const { prizes } = try Bench
+  try promise(() => prizes.proposeSigned(pot.vault, entries, 1))
+  try warp(72n * HOUR)
+  const split = try Effect.try(() => prizeChunks(entries))
+  for (let index = 0; index < chunks; index += 1) try promise(() => prizes.commitSplitChunk(pot.vault, index, split[index] ?? []))
+  try finalize()
+}
+
+effect function proposedBy(pot: Pot, journal: string, first: bigint) {
+  try publishSplit(pot, entriesFrom(first), 1)
+  const run = try keeperRun(pot, { journal })
+  try finalize()
+  return run
+}
+
+layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
+  it.effect(`The keeper proposes a signed split, waits out the review, commits every chunk and pays bound winners (spec/settlement/keeperScan.md, "Story: Carry a prize vault from its signed split to payment"; spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding")`, () => effect {
+    const { prizes } = try Bench
+    const pot = try splitPot(0x9101n)
+    try publishSplit(pot, entriesFrom(0x5101n), 1)
+    const dry = try keeperRun(pot, { journal: "full", execute: false })
+    const proposed = try keeperRun(pot, { journal: "full" })
+    try finalize()
+    const reviewing = try keeperRun(pot, { journal: "full" })
+    const pending = try splitOf(pot.vault)
+    try warp(72n * HOUR)
+    const committing = try keeperRun(pot, { journal: "full" })
+    try finalize()
+    try bind(pot.vault, 501n, prizes.roles.recipient)
+    try finalize()
+    const bound = try Effect.try(() => awardId(prizes.chainId, pot.vault, word(0x5101n)))
+    const unbound = try Effect.try(() => awardId(prizes.chainId, pot.vault, word(0x5102n)))
+    const recipient = try lower(prizes.roles.recipient.address)
+    const before = try promise(() => prizes.balanceOf(recipient))
+    const paying = try keeperRun(pot, { journal: "full" })
+    try finalize()
+    const settled = try settle(pot, "full", [bound])
+    const waiting = try keeperRun(pot, { journal: "full" })
+    const after = try promise(() => prizes.balanceOf(recipient))
+    const split = try splitOf(pot.vault)
+    try Effect.try(() => assert.deepStrictEqual({
+      dry: stateOf(dry, "prize-split"),
+      proposed: stateOf(proposed, "prize-split"),
+      reviewing: stateOf(reviewing, "prize-split"),
+      pending: { round: pending.round, committed: pending.committed },
+      committing: stateOf(committing, "prize-split"),
+      committed: split.committed,
+      paying: [stateOf(paying, `award:${bound}`), stateOf(paying, `award:${unbound}`)],
+      settled,
+      waiting: stateOf(waiting, `award:${unbound}`),
+      received: after - before,
+    }, {
+      dry: { state: "split_ready", error: undefined },
+      proposed: { state: "split_proposed", error: undefined },
+      reviewing: { state: "split_review", error: undefined },
+      pending: { round: 1, committed: false },
+      committing: { state: "split_committing", error: undefined },
+      committed: true,
+      paying: [{ state: "submitted", error: undefined }, { state: "awaiting-wallet", error: undefined }],
+      settled: [true],
+      waiting: { state: "awaiting-wallet", error: undefined },
+      received: 1_000_000n - 20_000n,
+    }))
+  })
+
+  it.effect('The keeper does not commit a split before its 72-hour review ends (spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/contracts/evmPrize.md, "Anyone commits each chunk of the proposed split once, after its 72-hour review has passed without an objection")', () => effect {
+    const pot = try splitPot(0x9201n)
+    try proposedBy(pot, "early", 0x5201n)
+    try warp(71n * HOUR)
+    const nonce = try operatorNonce()
+    const run = try keeperRun(pot, { journal: "early" })
+    const split = try splitOf(pot.vault)
+    const later = try operatorNonce()
+    try Effect.try(() => assert.deepStrictEqual({ result: stateOf(run, "prize-split"), sent: later !== nonce, chunks: split.committedChunks }, { result: { state: "split_review", error: undefined }, sent: false, chunks: 0 }))
+  })
+
+  it.effect('The keeper stops on an objection and records split_objected (spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/contracts/evmPrize.md, "The sponsor objects to one split proposal per vault, during its 72-hour review, and an objection never releases the pot early")', () => effect {
+    const { prizes } = try Bench
+    const pot = try splitPot(0x9301n)
+    try proposedBy(pot, "objected", 0x5301n)
+    try promise(() => prizes.objectSplit(pot.vault))
+    try warp(72n * HOUR)
+    const nonce = try operatorNonce()
+    const run = try keeperRun(pot, { journal: "objected" })
+    const split = try splitOf(pot.vault)
+    const later = try operatorNonce()
+    try Effect.try(() => assert.deepStrictEqual({ result: stateOf(run, "prize-split"), sent: later !== nonce, objected: split.objected, chunks: split.committedChunks }, { result: { state: "split_objected", error: undefined }, sent: false, objected: true, chunks: 0 }))
+  })
+
+  it.effect('The keeper skips a frozen factory and stops on a voided split (spec/settlement/keeperScan.md, "A prize vault is served only while its reviewed factory maps it and is not frozen"; spec/contracts/evmPrize.md, "While the factory is frozen, the registrar voids a pending split before any chunk of it commits")', () => effect {
+    const { prizes } = try Bench
+    const pot = try splitPot(0x9401n)
+    try proposedBy(pot, "voided", 0x5401n)
+    try promise(() => prizes.freeze())
+    try finalize()
+    const frozen = try keeperRun(pot, { journal: "voided" })
+    try promise(() => prizes.voidSplit(pot.vault))
+    try promise(() => prizes.unfreeze())
+    try warp(72n * HOUR)
+    const nonce = try operatorNonce()
+    const run = try keeperRun(pot, { journal: "voided" })
+    const split = try splitOf(pot.vault)
+    const later = try operatorNonce()
+    try Effect.try(() => assert.deepStrictEqual({
+      frozen: frozen.results.map((result) => ({ operation: result.operation, state: result.state, error: result.error })),
+      result: stateOf(run, "prize-split"),
+      sent: later !== nonce,
+      voided: split.voided,
+    }, {
+      frozen: [{ operation: "prize", state: "frozen", error: undefined }],
+      result: { state: "split_voided", error: undefined },
+      sent: false,
+      voided: true,
+    }))
+  })
+
+  it.effect('the keeper adds registered pots from the site and still refuses an unmapped vault (spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/settlement/keeperScan.md, "A prize vault is served only while its reviewed factory maps it and is not frozen")', () => effect {
+    const { prizes, published } = try Bench
+    const mapped = try splitPot(0x9b01n)
+    const stranger = try splitPot(0x9b02n)
+    try publishSplit(mapped, entriesFrom(0x5b01n), 1)
+    const owner = try lower(prizes.roles.owner.address)
+    const donor = try lower(prizes.roles.donor.address)
+    const listed = (pot: Pot, listedOwner: string, id: string) => ({ id, network, vault: pot.vault, owner: listedOwner, prizeId: pot.prizeId, status: "registered", deployment: { network, vault: pot.vault, kind: "prize" } })
+    published.set("/api/v1/prizes", try Effect.try(() => JSON.stringify({ pots: [listed(mapped, owner, "p_mapped"), listed(stranger, donor, "p_stranger"), { id: "p_draft", network, prizeId: word(0x9b03n), status: "draft" }] })))
+    const run = try keeperRun(mapped, { journal: "from-site", fromSite: true })
+    published.delete("/api/v1/prizes")
+    const split = try splitOf(mapped.vault)
+    try Effect.try(() => assert.deepStrictEqual({
+      round: split.round,
+      stranger: run.results.filter((result) => result.vault === stranger.vault).map((result) => ({ operation: result.operation, state: result.state, error: result.error })),
+      vaults: [...new Set(run.results.map((result) => result.vault))].sort(),
+    }, {
+      round: 1,
+      stranger: [{ operation: "prize", state: "unavailable", error: "Prize vault was not created by the reviewed factory" }],
+      vaults: [mapped.vault, stranger.vault].sort(),
+    }))
+  })
+
+  it.effect('The keeper ignores a prize vault the factory does not map and refuses to serve with a vault key (spec/settlement/keeperScan.md, "A prize vault is served only while its reviewed factory maps it and is not frozen")', () => effect {
+    const { prizes } = try Bench
+    const pot = try splitPot(0x9501n)
+    try publishSplit(pot, entriesFrom(0x5501n), 1)
+    const nonce = try operatorNonce()
+    const unmapped = try keeperRun(pot, { journal: "unmapped", prizeId: word(0x9502n) })
+    const stranger = try keeperRun(pot, { journal: "unmapped", owner: try lower(prizes.roles.donor.address) })
+    const keyed = try keeperRun(pot, { journal: "keyed", signer: prizes.splitSigner.address })
+    const split = try splitOf(pot.vault)
+    const later = try operatorNonce()
+    try Effect.try(() => assert.deepStrictEqual({
+      unmapped: stateOf(unmapped, "prize"),
+      stranger: stateOf(stranger, "prize"),
+      keyed: stateOf(keyed, "prize"),
+      sent: later !== nonce,
+      round: split.round,
+    }, {
+      unmapped: { state: "unavailable", error: "Prize vault was not created by the reviewed factory" },
+      stranger: { state: "unavailable", error: "Prize vault was not created by the reviewed factory" },
+      keyed: { state: "unavailable", error: "Keeper signer must have no vault role" },
+      sent: false,
+      round: 0,
+    }))
+  })
+
+  it.effect(`A proposed round that matches no published signed list waits without failing the run, never stops payments, and only sends count toward the per-run bound (spec/settlement/keeperScan.md, "Only an expected wait in the split step is waiting; any other fault fails the run"; spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding")`, () => effect {
+    const { prizes } = try Bench
+    const pot = try splitPot(0x9601n)
+    const entries: PrizeAward[] = []
+    for (let index = 0n; index < 51n; index += 1n) entries.push({ actorId: 601n + index, gross: 10_000n, sourceDigest: word(0x6101n + index) })
+    try committedByHand(pot, entries, 1)
+    try publishSplit(pot, entries.map((award, index) => index === 50 ? { ...award, gross: 20_000n } : award), 1)
+    try bind(pot.vault, 650n, prizes.roles.recipient)
+    try finalize()
+    const last = try Effect.try(() => awardId(prizes.chainId, pot.vault, word(0x6101n + 49n)))
+    const first = try Effect.try(() => awardId(prizes.chainId, pot.vault, word(0x6101n)))
+    const run = try keeperRun(pot, { journal: "refused", perRun: 1 })
+    try Effect.try(() => assert.deepStrictEqual({
+      split: stateOf(run, "prize-split"),
+      last: stateOf(run, `award:${last}`),
+      first: stateOf(run, `award:${first}`),
+      failed: hasFailures(run.results),
+    }, {
+      split: { state: "split_unmatched", error: undefined },
+      last: { state: "submitted", error: undefined },
+      first: { state: "awaiting-wallet", error: undefined },
+      failed: false,
+    }))
+  })
+
+  it.effect(`The keeper pays the prize vault's payable binding during a replacement wait and after a cancelled replacement (spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding"; spec/contracts/evmPrize.md, "The identity authority binds a wallet that co-signed the exact binding, a replacement waits three days, and the sponsor cannot cancel an active binding before the payout deadline")`, () => effect {
+    const { prizes } = try Bench
+    const replacement = prizes.chain.accounts[8]
+    if (replacement === undefined) return try die(new Error("anvil has no ninth account"))
+    const pot = try splitPot(0x9701n)
+    const entries = [{ actorId: 701n, gross: 1_000_000n, sourceDigest: word(0x7101n) }, { actorId: 702n, gross: 1_000_000n, sourceDigest: word(0x7102n) }]
+    try committedByHand(pot, entries, 1)
+    for (const actor of [701n, 702n]) {
+      try bind(pot.vault, actor, prizes.roles.recipient)
+      try bind(pot.vault, actor, replacement, 1n)
+    }
+    try promise(() => prizes.cancelBinding(pot.vault, 702n, 2n))
+    try finalize()
+    const recipient = try lower(prizes.roles.recipient.address)
+    const before = try promise(() => prizes.balanceOf(recipient))
+    const ids = [try Effect.try(() => awardId(prizes.chainId, pot.vault, word(0x7101n))), try Effect.try(() => awardId(prizes.chainId, pot.vault, word(0x7102n)))]
+    const sending = try keeperRun(pot, { journal: "rebind" })
+    try finalize()
+    const settled = try settle(pot, "rebind", ids)
+    const after = try promise(() => prizes.balanceOf(recipient))
+    try Effect.try(() => assert.deepStrictEqual({
+      sending: ids.map((id) => stateOf(sending, `award:${id}`)),
+      settled,
+      received: after - before,
+    }, {
+      sending: [{ state: "submitted", error: undefined }, { state: "submitted", error: undefined }],
+      settled: [true, true],
+      received: 2n * (1_000_000n - 20_000n),
+    }))
+  })
+
+  it.effect('A network with no reviewed prize factory is not a failed run, and a prize vault on another network is refused at configuration (spec/settlement/keeperScan.md, "A prize vault is served only while its reviewed factory maps it and is not frozen")', () => effect {
+    const pot = try splitPot(0x9801n)
+    const run = try keeperRun(pot, { journal: "unreviewed", reviews: [] })
+    const text = try configText(pot, { journal: "elsewhere", prizeNetwork: "robinhood-mainnet" })
+    const refused = try exit(keeperConfig(text, undefined))
+    try Effect.try(() => assert.deepStrictEqual({
+      results: run.results.map((result) => ({ operation: result.operation, state: result.state, error: result.error })),
+      failed: hasFailures(run.results),
+      refused: Exit.isFailure(refused),
+    }, {
+      results: [{ operation: "prize", state: "not-reviewed", error: undefined }],
+      failed: false,
+      refused: true,
+    }))
+  })
+  it.effect('A split attested by a key that is not the live split signer fails the run instead of waiting, and a missing signed list waits (spec/settlement/keeperScan.md, "Only an expected wait in the split step is waiting; any other fault fails the run")', () => effect {
+    const { operator } = try Bench
+    const pot = try splitPot(0x9901n)
+    const missing = try keeperRun(pot, { journal: "wrong-signer" })
+    try publishSplit(pot, entriesFrom(0x5901n), 1, operator.privateKey as `0x${string}`)
+    const nonce = try operatorNonce()
+    const run = try keeperRun(pot, { journal: "wrong-signer" })
+    const later = try operatorNonce()
+    try Effect.try(() => assert.deepStrictEqual({
+      missing: { split: stateOf(missing, "prize-split"), failed: hasFailures(missing.results) },
+      wrong: { split: stateOf(run, "prize-split"), failed: hasFailures(run.results) },
+      sent: later !== nonce,
+    }, {
+      missing: { split: { state: "split_waiting", error: undefined }, failed: false },
+      wrong: { split: { state: "unavailable", error: "Published prize attestation is not the split signer's" }, failed: true },
+      sent: false,
+    }))
+  })
+
+  it.effect(`A binding not yet in a finalized block is not paid to (spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding"; spec/settlement/keeperScan.md, "Story: Carry a prize vault from its signed split to payment")`, () => effect {
+    const { prizes } = try Bench
+    const pot = try splitPot(0x9a01n)
+    const entries = [{ actorId: 901n, gross: 1_000_000n, sourceDigest: word(0x9a11n) }]
+    try committedByHand(pot, entries, 1)
+    try bind(pot.vault, 901n, prizes.roles.recipient)
+    const id = try Effect.try(() => awardId(prizes.chainId, pot.vault, word(0x9a11n)))
+    const nonce = try operatorNonce()
+    const run = try keeperRun(pot, { journal: "unfinalized" })
+    const later = try operatorNonce()
+    try Effect.try(() => assert.deepStrictEqual({ award: stateOf(run, `award:${id}`), sent: later !== nonce }, { award: { state: "awaiting-wallet", error: undefined }, sent: false }))
+  })
+})

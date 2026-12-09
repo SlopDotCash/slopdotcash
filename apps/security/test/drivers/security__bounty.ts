@@ -81,11 +81,22 @@ const fixture: ProjectView = {
 const manifest = JSON.stringify({ id: project, securityBounty: { status: "open", fundingPolicy: "after-approval", amount: { grossMinor: "1000000", currency: "USDC", decimals: 6, network: "base" } } });
 const snapshotMaxAgeMs = 30 * 60_000;
 
+function vaultGrossFor(gross: bigint, termsJson: unknown): bigint {
+  if (typeof termsJson !== "string") return gross;
+  try {
+    const parsed = JSON.parse(termsJson) as { readonly split?: { readonly researcherBasisPoints?: unknown; readonly slopBasisPoints?: unknown } };
+    return parsed.split?.researcherBasisPoints === 10000 && parsed.split?.slopBasisPoints === 1500 ? gross + feeOnTop(gross) : gross;
+  } catch {
+    return gross;
+  }
+}
+
 async function programFunds() {
   const view = funds.view;
   if (view === undefined || !funds.finalized || clockMs - funds.observedAt > snapshotMaxAgeMs) return { funds: undefined, guards: [] };
-  const held = await db.prepare("SELECT r.gross_minor FROM security_award_reservations r WHERE r.project_id = ? AND NOT EXISTS (SELECT 1 FROM security_settlements s WHERE s.case_id = r.case_id)").bind(project).all();
-  const outstanding = held.results.reduce((total, row) => total + BigInt(String(row.gross_minor)), 0n);
+  const current = new Set(cases.values());
+  const held = await db.prepare("SELECT r.case_id, r.gross_minor, c.terms FROM security_award_reservations r JOIN security_cases c ON c.id = r.case_id WHERE r.project_id = ? AND NOT EXISTS (SELECT 1 FROM security_settlements s WHERE s.case_id = r.case_id)").bind(project).all();
+  const outstanding = held.results.filter((row) => current.has(String(row.case_id))).reduce((total, row) => total + vaultGrossFor(BigInt(String(row.gross_minor)), row.terms), 0n);
   const free = BigInt(view.freeMinor);
   return { funds: { ...view, availableMinor: (free > outstanding ? free - outstanding : 0n).toString() }, guards: [] };
 }
@@ -264,8 +275,8 @@ const findingText = { Confirmed: "confirmed", Duplicate: "duplicate", OutOfScope
 async function settle(id: number, receipt: Extract<Event, { type: "settleVaultHold" }>["receipt"]): Promise<Outcome> {
   const caseId = cases.get(id);
   if (caseId === undefined || !receipt.finalized || receipt.receipt <= 0 || funds.view === undefined) return "refused";
-  const [held] = (await db.prepare("SELECT r.gross_minor FROM security_award_reservations r WHERE r.case_id = ? AND NOT EXISTS (SELECT 1 FROM security_settlements s WHERE s.case_id = r.case_id)").bind(caseId).all()).results;
-  if (held?.gross_minor !== minor(receipt.gross)) return "refused";
+  const [held] = (await db.prepare("SELECT r.gross_minor, c.terms FROM security_award_reservations r JOIN security_cases c ON c.id = r.case_id WHERE r.case_id = ? AND NOT EXISTS (SELECT 1 FROM security_settlements s WHERE s.case_id = r.case_id)").bind(caseId).all()).results;
+  if (held === undefined || vaultGrossFor(BigInt(String(held.gross_minor)), held.terms).toString() !== minor(receipt.gross)) return "refused";
   const obligation = `so_bounty_g${generation}_${id}`;
   const source = String(generation * 1000 + receipt.receipt).padStart(64, "0");
   await db.batch([
@@ -323,7 +334,7 @@ async function send(event: Event, by: unknown): Promise<Outcome> {
     case "decide": {
       const decision = event.decision;
       if (!(decision.finding in findingText)) return "refused";
-      const original = decision.duplicateOf > 0 ? (cases.get(event.id === 1 ? 2 : 1) ?? await ensureEarlier()) : undefined;
+      const original = decision.duplicateOf > 0 ? await ensureEarlier() : undefined;
       return act(event.id, by, "decide", {
         outcome: findingText[decision.finding as keyof typeof findingText], severity: severityText[decision.severity], loss: lossText[decision.loss], inScope: decision.inScope,
         reason: "Conformance decision.", relatedParty: decision.declareRelated,

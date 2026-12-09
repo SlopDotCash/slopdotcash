@@ -1,7 +1,7 @@
 // spec/points/reviewedHistory.md, "Story: Apply a reviewed historical packet only as the owner reviewed it"; spec/points/assessmentAudit.md, "Story: Audit the assessments of a historical scope before owner review"
 import { RegistryManifestsLive } from "@repo/backend/ports"
 import { d1Http, registryDatabases } from "@repo/platform/d1Http"
-import { github } from "@repo/platform/github"
+import { github, noRetry } from "@repo/platform/github"
 import { githubApp } from "@repo/platform/github/app"
 import { actionsToken } from "../../../ingestion/token.vibe"
 
@@ -9,6 +9,10 @@ export error ReviewedPublicationRefused { message: string }
 
 effect function environment(name: string) {
   return try Config.withDefault(Config.String(name), "")
+}
+
+export function reviewedOwnerApp(appId: string, privateKey: Redacted.Redacted<string>) {
+  return githubApp({ appId, privateKey, userAgent: "slop-october-owner-check", retry: noRetry })
 }
 
 export effect function reviewedServices<A, E, R>(run: A!E!R) {
@@ -20,7 +24,7 @@ export effect function reviewedServices<A, E, R>(run: A!E!R) {
   provide Layer.mergeAll(
     Layer.provideMerge(RegistryManifestsLive, d1Http({ accountId, databaseId: registryDatabases.production, token: apiToken })),
     github({ token, userAgent: "slopbot" }),
-    githubApp({ appId, privateKey, userAgent: "slop-october-owner-check" }),
+    reviewedOwnerApp(appId, privateKey),
   ) {
     return try run
   }

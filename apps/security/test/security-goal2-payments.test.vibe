@@ -11,6 +11,7 @@ import { type ProgramFundsView, SecurityProgramFunds } from "@repo/ports/securit
 import { type CaseContext, type DirectPaymentAction, type DirectPaymentView, DirectPayments, type DirectRefusal, DirectRefused, DirectRoutes, type PaymentViewContext, SolanaPayerRefused } from "@repo/ports/settlement"
 import { privateRoute } from "../src/analysis/route.vibe"
 import { awardClearancesLive } from "../src/bounty/store.vibe"
+import { approvedAward } from "../src/bounty/port.vibe"
 import { caseActionHandlersLive } from "../src/cases/handlers.vibe"
 import { caseRecord } from "../src/cases/rows.vibe"
 import { acted, opened } from "../src/cases/routes.vibe"
@@ -66,8 +67,8 @@ function fixture(projectId: string): ProjectView {
   }
 }
 
-function vault(): ProgramFundsView {
-  return { currency: "USDC", decimals: 6, network: "base", freeMinor: "1500000", availableMinor: "1500000", snapshotAt: new Date(Date.now() - 60_000).toISOString(), assetAddress: usdcBase, deploymentNetwork: "base-mainnet" }
+function vault(availableMinor = "1500000"): ProgramFundsView {
+  return { currency: "USDC", decimals: 6, network: "base", freeMinor: availableMinor, availableMinor, snapshotAt: new Date(Date.now() - 60_000).toISOString(), assetAddress: usdcBase, deploymentNetwork: "base-mainnet" }
 }
 
 function settlementOf(script: Script) {
@@ -91,12 +92,12 @@ function settlementOf(script: Script) {
   })
 }
 
-function shellOf(payments: Payments.Shape) {
+function shellOf(payments: Payments.Shape, readFunds: () => ProgramFundsView = () => vault()) {
   const ports = Layer.mergeAll(
     Layer.succeed(Registry, { project: (projectId) => succeed(fixture(projectId)), byRepository: () => succeed(undefined), byPath: () => succeed(undefined), active: () => succeed([]), pausedProjects: () => succeed([]), appendVaultRegistration: () => Effect.die(new Error("this test registers no vault")), fence: () => succeed(sql`1`) } satisfies Registry.Shape),
     Layer.succeed(Authority, { repository: (read) => succeed({ ...read, permission: "PermissionDenied" as const, installation: "Installed" as const }) } satisfies Authority.Shape),
     Layer.succeed(Restrictions, { account: () => succeed({ banned: false }), project: () => succeed({ restricted: false }), fence: () => succeed(sql`SELECT 1`), unbanned: () => succeed(sql`1`) } satisfies Restrictions.Shape),
-    Layer.succeed(SecurityProgramFunds, { read: () => succeed({ funds: vault(), guards: [] }) } satisfies SecurityProgramFunds.Shape),
+    Layer.succeed(SecurityProgramFunds, { read: () => succeed({ funds: readFunds(), guards: [] }) } satisfies SecurityProgramFunds.Shape),
     Layer.succeed(DirectRoutes, { route: () => succeed({ qualified: true, observedAt: new Date().toISOString() }) } satisfies DirectRoutes.Shape),
   )
   const base = Layer.mergeAll(d1(payments.world.db), webCrypto, reportBucket(payments.world.reports), rolesFrom({ ADMIN_GITHUB_IDS: "18633265", PROJECT_MODERATOR_GITHUB_IDS: "18633265" }), ports, receiptNotices, reportDepositSettings("off"), Layer.succeed(Execution, { context: { waitUntil: (work) => { payments.pending.push(work) } } satisfies ExecutionContext }))
@@ -113,9 +114,9 @@ function actor(githubId: string) {
   return { githubId, login: `member-${githubId}`, actorId: `actor-${githubId}` }
 }
 
-effect function submit(world: World, as: string, summary: string) {
+effect function submit(world: World, as: string, summary: string, projectId = paid) {
   keys += 1
-  const answer = try promise(() => request(world, "/api/v1/security-submissions", { as, json: { projectId: paid, idempotencyKey: `payment-journey-key-${keys}`.padEnd(20, "0"), origin: "slop", report: { summary, description: `${summary}, described with enough detail to reproduce it safely.`, severity: "critical" } } }))
+  const answer = try promise(() => request(world, "/api/v1/security-submissions", { as, json: { projectId, idempotencyKey: `payment-journey-key-${keys}`.padEnd(20, "0"), origin: "slop", report: { summary, description: `${summary}, described with enough detail to reproduce it safely.`, severity: "critical" } } }))
   if (answer.status !== 201) return try die(new Error(`report not received: ${answer.status}`))
   return (answer.body as { readonly submission: { readonly caseId: string } }).submission.caseId
 }
@@ -225,6 +226,56 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const payments = try Payments
     provide shellOf(payments) {
       try paymentJourney(payments)
+    }
+  })
+
+  it.effect('A fee-on-top award reserves on the vault rail only when available funds cover award plus 15% fee (spec/security/bounty.md, "A vault reservation needs a fresh finalized snapshot that still covers the award"; spec/settlement/money.md, "A security fee charged on top rounds up and leaves the whole award to the researcher")', () => effect {
+    const payments = try Payments
+    const sponsoredId = "intake-sponsored-ontop"
+    const at = new Date(Date.now() - 86_400_000).toISOString()
+    const sponsoredManifest = JSON.stringify({
+      id: sponsoredId,
+      status: "active",
+      repositories: [{ id: "slop-test/intake" }],
+      securityBounty: {
+        status: "open",
+        amount: { grossMinor: "1000000", currency: "USDC", decimals: 6, network: "base" },
+        capacity: { awards: 3, closesAt: null, exhaustionRule: "close" },
+        approvers: { technical: [{ githubId: maintainer, githubLogin: "maintainer" }], financial: [{ githubId: "702", githubLogin: "finance" }], dispute: [] },
+        intake: { kind: "github-private-vulnerability-reporting", repository: "slop-test/intake" },
+        sponsor: { githubId: null, name: "Slop" },
+        eligibility: "in-scope-security",
+        fundingPolicy: "after-approval",
+        split: { researcherBasisPoints: 10000, slopBasisPoints: 1500 },
+      },
+    })
+    try promise(() => payments.world.db.batch([
+      payments.world.db.prepare("INSERT INTO project_revisions(project_id,revision,manifest,manifest_sha256,reason,created_at) VALUES(?,?,?,?,?,?)").bind(sponsoredId, 1, sponsoredManifest, "a".repeat(64), "Sponsored fixture", at),
+      payments.world.db.prepare("INSERT INTO projects(id,status,revision,manifest,manifest_sha256,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").bind(sponsoredId, "active", 1, sponsoredManifest, "a".repeat(64), at, at),
+    ]))
+    let available = "1100000"
+    provide shellOf(payments, () => vault(available)) {
+      const caseId = try submit(payments.world, reporter, "Sponsored bounty fee-on-top reservation cover check", sponsoredId)
+      try act(maintainer, caseId, "decide", { outcome: "confirmed", severity: "critical", loss: "verified-potential", inScope: true, reason: "Verified against the live vault.", relatedParty: false, rootCauseKey: "sponsored-ontop-root" })
+      const shortFunds = try act(maintainer, caseId, "award", { decision: "amount", reason: "Matches the published offer.", grossMinor: "1000000", paymentDeadline: "2099-01-01T00:00:00.000Z", confirmation: true })
+      available = "1150000"
+      const reserved = try act(maintainer, caseId, "award", { decision: "amount", reason: "Matches the published offer.", grossMinor: "1000000", paymentDeadline: "2099-01-01T00:00:00.000Z", confirmation: true })
+      const approved = try approvedAward(caseId)
+      const directRows = try promise(() => rows(payments.world, "SELECT case_id FROM security_direct_awards WHERE case_id = ?", caseId))
+      const vaultRows = try promise(() => rows(payments.world, "SELECT gross_minor FROM security_award_reservations WHERE case_id = ?", caseId))
+      try same({
+        shortFunds,
+        reserved,
+        approved: approved === undefined ? undefined : { split: approved.split, direct: approved.direct, grossBaseUnits: approved.grossBaseUnits },
+        directRows: directRows.length,
+        vaultRows,
+      }, {
+        shortFunds: [409, "insufficient_funds"],
+        reserved: "done",
+        approved: { split: "FeeOnTop", direct: false, grossBaseUnits: "1000000" },
+        directRows: 0,
+        vaultRows: [{ gross_minor: "1000000" }],
+      })
     }
   })
 })

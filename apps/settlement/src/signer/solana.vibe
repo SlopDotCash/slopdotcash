@@ -13,13 +13,12 @@ import { bindingMessage } from "../chain/solana/messages.ts"
 import { awardAddress, awardId, bindingAddress } from "../chain/solana/pda.ts"
 import { SolanaReadRefused, broadcastSolana as broadcastSolanaRaw, finalizedAccount, finalizedProject as finalizedProjectRaw, statusOf as statusOfRaw } from "../chain/solana/reads.vibe"
 import { completesPrepared, transactionId, unsignedTransaction, withSignature } from "../chain/solana/transactions.ts"
-import { payoutFeeAccepted } from "../kernels/fees.ts"
 import { NETWORKS, type NetworkKey } from "../kernels/networks.ts"
 import { type BindingRecord, type Step, advance, attemptOf, fresh, loadBinding, withAttempt, withAuthority } from "../journal/bindings.vibe"
 import { type Entries, within } from "../journal/journal.vibe"
 import { DeploymentUnverified, type VerifiedDeployment, verifiedDeployment } from "../owner/solanaDeployment.vibe"
 import { SolanaPin } from "../vault/pins.vibe"
-import type { SolanaDeployment } from "../vault/policy.vibe"
+import { type SolanaDeployment, awardFeeAccepted } from "../vault/policy.vibe"
 import { type PaymentTables, paymentWalletMessage } from "./binding.vibe"
 import { AttemptHeld, DeploymentRefused, NotActivated, SIGNER_STACKS, SignerUnavailable, activation, signerStack } from "./evm.vibe"
 import type { IntentKind } from "./intents.ts"
@@ -73,6 +72,7 @@ export effect function reviewedSolana(network: string, vault: string, intent: In
   const [pin] = selected
   if (pin === undefined || selected.length !== 1 || registry.family !== "solana") throw new DeploymentRefused({ reason: "Ambiguous Solana deployment" })
   if (pin.genesisHash !== registry.genesisHash) throw new DeploymentRefused({ reason: "Only approved Solana test clusters are supported" })
+  if (pin.feeMode === "charged-on-top" && pin.payoutPolicy !== "security-bounty") throw new DeploymentRefused({ reason: "Invalid fee mode for payout policy" })
   const deployment = {
     projectId: pin.projectId,
     scope: pin.payoutPolicy ?? "ordinary",
@@ -86,6 +86,7 @@ export effect function reviewedSolana(network: string, vault: string, intent: In
     sourceCommit: pin.sourceCommit,
     codeSha256: pin.codeSha256,
     bindingDelaySeconds: pin.bindingDelaySeconds,
+    ...(pin.feeMode === "charged-on-top" ? { feeMode: "charged-on-top" as const } : {}),
     family: "solana",
     chain: "solana",
     genesisHash: registry.genesisHash,
@@ -298,7 +299,7 @@ export effect function authorizedBinding(tables: PaymentTables, reviewed: Review
   if (award.kind !== "decoded") throw held("Finalized award mismatch")
   const state = award.value
   if (state.gross === 0n || awardId(verified.project, state.source) !== checked.obligation || state.project !== verified.project || state.actor !== checked.actor
-    || !payoutFeeAccepted(state.gross, state.fee, reviewed.bounty) || state.principal + state.fee !== state.gross)
+    || !awardFeeAccepted(reviewed.deployment, state.gross, state.fee) || state.principal + state.fee !== state.gross)
     throw held("Finalized award mismatch")
   if (reviewed.deployment.projectId !== authorization.projectId || state.gross.toString() !== authorization.grossBase || state.fee.toString() !== authorization.feeBase || state.source !== authorization.sourceDigest.toLowerCase())
     throw held("Finalized award differs from authorized ledger")

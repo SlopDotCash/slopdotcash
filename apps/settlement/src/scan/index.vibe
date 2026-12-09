@@ -44,6 +44,7 @@ export function paymentDeploymentOf(deployment: RegisteredDeployment, rpc: Payme
     owner: deployment.owner,
     feeRecipient: deployment.feeRecipient,
     scope: deployment.scope === "security-bounty" ? "PrivateBounty" as const : "Ordinary" as const,
+    ...(deployment.feeMode === "charged-on-top" ? { feeMode: "charged-on-top" as const } : {}),
     rpc: urls,
   }
   return deployment.family === "evm"
