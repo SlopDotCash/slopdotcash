@@ -50,6 +50,10 @@ const body = concatBytes([tracks, firstCluster, secondCluster]);
 const recording = concatBytes([header, hexBytes("18538067"), ebmlSize(body.length), body]);
 const firstClusterBlocksAt = header.length + 4 + ebmlSize(body.length).length + tracks.length + (firstCluster.length - blocks.reduce((sum, block) => sum + block.length, 0));
 const secondClusterAt = header.length + 4 + ebmlSize(body.length).length + tracks.length + firstCluster.length;
+const firstBlockPayloadAt = firstClusterBlocksAt + (blocks[0].length - blockSizes[0]);
+const secondClusterHeaderLength =
+  "1f43b675".length / 2 + ebmlSize(element("e7", Uint8Array.of(0x13, 0x88)).length + simpleBlock(1, 4000).length).length;
+const secondBlockPayloadAt = secondClusterAt + secondClusterHeaderLength + element("e7", Uint8Array.of(0x13, 0x88)).length + (simpleBlock(1, 4000).length - 4000);
 
 function blockHeaderCuts(): ReadonlyArray<number> {
   const cuts: number[] = [];
@@ -87,5 +91,30 @@ describe("points WebM ranged prefix that ends inside an element header", () => {
     const cut = firstClusterBlocksAt + blocks[0].length;
     expect(mediaOf(concatBytes([recording.subarray(0, cut), Uint8Array.of(0x00, 0x81)]), false).kind).toBe(noKind);
     expect(mediaOf(concatBytes([recording.subarray(0, cut), hexBytes("a301fffffffffffffe")]), false).kind).toBe(noKind);
+  });
+
+  it("refuses every proper prefix when the response claims to be the whole file", () => {
+    for (let cut = 0; cut < recording.length; cut += 1) {
+      expect([cut, mediaOf(recording.subarray(0, cut), true).kind]).toEqual([cut, noKind]);
+    }
+    expect(mediaOf(recording, true).kind).toBe(videoKind);
+  });
+
+  it("refuses a prefix cut inside the first SimpleBlock payload when the response claims to be the whole file", () => {
+    for (let cut = firstBlockPayloadAt + 256; cut < firstBlockPayloadAt + blockSizes[0]; cut += 1) {
+      expect([cut, mediaOf(recording.subarray(0, cut), true).kind]).toEqual([cut, noKind]);
+    }
+  });
+
+  it("keeps the same mid-payload prefix a video for a ranged response", () => {
+    for (let cut = firstBlockPayloadAt + 256; cut < firstBlockPayloadAt + blockSizes[0]; cut += 37) {
+      expect([cut, mediaOf(recording.subarray(0, cut), false).kind]).toEqual([cut, videoKind]);
+    }
+  });
+
+  it("refuses a prefix cut inside the second Cluster block payload when the response claims to be the whole file", () => {
+    const cut = secondBlockPayloadAt + 300;
+    expect(mediaOf(recording.subarray(0, cut), true).kind).toBe(noKind);
+    expect(mediaOf(recording.subarray(0, cut), false).kind).toBe(videoKind);
   });
 });
