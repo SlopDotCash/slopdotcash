@@ -107,17 +107,17 @@ async function flush(rounds = 8): Promise<void> {
   }
 }
 
-async function renderCyclePage(record: CycleIndexEntry, cutoffAt: string | null, nowIso: string): Promise<HTMLDivElement> {
+async function renderCyclePage(record: CycleIndexEntry, cutoffAt: string | null, nowIso: string, cutsReady: Promise<void> = Promise.resolve()): Promise<HTMLDivElement> {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(nowIso));
-  const route: Route = { kind: "Cycle", projectId: record.projectId, cycleId: record.cycleId, login: "", owner: "", repo: "", number: "", caseId: "" };
+  const route: Route = { kind: "Cycle", projectId: record.projectId, cycleId: record.cycleId, login: "", owner: "", repo: "", number: "", caseId: "", prizeId: "" };
   const fetcher: typeof globalThis.fetch = (input) => {
     const pathname = new URL(input instanceof Request ? input.url : String(input), "https://slop.cash").pathname;
     if (pathname === "/api/v1/project-session") return Promise.resolve(jsonResponse(200, { session: null }));
     if (pathname === "/api/v1/projects") return Promise.resolve(jsonResponse(200, { schemaVersion: "1", projects: [projectFixture] }));
     if (pathname === "/data/cycles/index.json") return Promise.resolve(jsonResponse(200, { schemaVersion: "1", generatedAt: record.generatedAt, cycles: [record] }));
     if (pathname === `/api/v1/payments/projects/${record.projectId}/monthly/${record.cycleId}/cuts`) {
-      return Promise.resolve(jsonResponse(200, { projectId: record.projectId, period: record.cycleId, cutoffAt, cuts: [] }));
+      return cutsReady.then(() => jsonResponse(200, { projectId: record.projectId, period: record.cycleId, cutoffAt, cuts: [] }));
     }
     return Promise.resolve(jsonResponse(404, { error: "not_found" }));
   };
@@ -289,6 +289,19 @@ describe("Cycle detail status transitions with owner-changes cutoff", () => {
     expect(itemsAfter[1]?.getAttribute("aria-current")).toBeNull();
     expect(itemsAfter[2]?.textContent).toContain("Awaiting owner");
     expect(itemsAfter[2]?.getAttribute("aria-current")).toBe("step");
+  });
+
+  it('keeps a late-proposed month under review while the served cutoff is still loading (spec/settlement/monthly.md, "A month with no complete ledger in its window is proposed late, with its cutoff 72 hours after the proposal is stored")', async () => {
+    const cuts = Promise.withResolvers<void>();
+    const record = makeCycleRecord({ generatedAt: "2026-12-05T00:00:00.000Z", reviewEndsAt: "2026-12-15T00:00:00.000Z" });
+    const host = await renderCyclePage(record, "2026-12-07T12:00:00.000Z", "2026-12-06T00:00:00.000Z", cuts.promise);
+    const pendingStatus = host.textContent?.match(/Awaiting approval|Under review/u)?.[0];
+    const pendingStep = progressItems(host).findIndex((item) => item.getAttribute("aria-current") === "step");
+    cuts.resolve();
+    await flush();
+    const loadedStatus = host.textContent?.match(/Awaiting approval|Under review/u)?.[0];
+    const loadedStep = progressItems(host).findIndex((item) => item.getAttribute("aria-current") === "step");
+    expect({ pendingStatus, pendingStep, loadedStatus, loadedStep }).toEqual({ pendingStatus: "Under review", pendingStep: 1, loadedStatus: "Under review", loadedStep: 1 });
   });
 
   it('keeps pre-automatic 2026-10 and external-prize-share cycles governed by reviewEndsAt without monthly cutoff (spec/frontend/projections.md, "Award, funding and settlement status are independent facts")', () => {

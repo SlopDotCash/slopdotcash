@@ -33,7 +33,7 @@ import { OwnerCuts } from "./OwnerCuts.tsx";
 import { reminderLeadMs } from "../../../gen/frontend__views.ts";
 import { staleFrom, useBoundaryTime } from "./boundary.ts";
 import { loadLiveCycle } from "./live.vibe";
-import { type CycleFacts, cycleTerminal, lifecycleOf, ownerCutoffMs, payDayMs, reminderShown, shownCutoffMs, stagesOf, terminalMessage } from "./stages.ts";
+import { type CycleFacts, cycleTerminal, lifecycleOf, ownerCutoffMs, payDayMs, reminderShown, reviewCutoffMs, shownCutoffMs, stagesOf, terminalMessage } from "./stages.ts";
 
 export type CyclePageProps = PageProps & {
   repositoryRegistry: RepositoryRegistryOf;
@@ -189,13 +189,14 @@ function CycleBody({ found, record, view, index, snapshotAt, freshness, month }:
   const to = record?.contributionWindow.to ?? view?.cycle.endsAt;
   const servedCutoffAt = month?.value?.cutoffAt;
   const cutoffMs = shownCutoffMs({ period, servedCutoffAt });
-  const monthlyCutoffMs = record?.kind === "monthly-pool" ? cutoffMs : undefined;
+  const cutoffPending = month !== undefined && (month.status === "Idle" || month.status === "Loading");
+  const monthlyCutoffMs = reviewCutoffMs({ record, period, servedCutoffAt, cutoffPending });
   const reviewEndsMs = record?.state === "review" && monthlyCutoffMs === undefined && record.reviewEndsAt ? Date.parse(record.reviewEndsAt) : undefined;
   const nowMs = useBoundaryTime(section, [reviewEndsMs, cutoffMs, payDayMs(period), index ? staleFrom(index.generatedAt) : undefined, to ? Date.parse(to) - reminderLeadMs : undefined]);
   if (!from || !to) return <CycleUnavailable />;
   const openMonthlyPool = record === undefined && view !== undefined && view.kind === "monthly-pool" && view.cycle.id === formatPeriod(periodContaining(Math.floor(nowMs / 1000)));
   const networkPays = props.networkPays ?? defaultNetworkPays;
-  const facts: CycleFacts = { record, view, period, capMinor: capOf(project, period), from, to, nowMs, servedCutoffAt };
+  const facts: CycleFacts = { record, view, period, capMinor: capOf(project, period), from, to, nowMs, servedCutoffAt, cutoffPending };
   const lifecycle = lifecycleOf(facts);
   const { stages, current } = stagesOf(facts);
   const terminal = terminalMessage(record);

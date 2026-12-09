@@ -19,6 +19,7 @@ export interface CycleFacts {
   readonly to: string;
   readonly nowMs: number;
   readonly servedCutoffAt?: string | null;
+  readonly cutoffPending?: boolean;
 }
 
 export interface Stage {
@@ -97,10 +98,16 @@ export function shownCutoffMs({ period, servedCutoffAt }: Pick<CycleFacts, "peri
 }
 
 /** @throws {never} */
+export function reviewCutoffMs(facts: Pick<CycleFacts, "record" | "period" | "servedCutoffAt" | "cutoffPending">): number | null | undefined {
+  if (facts.record?.kind !== "monthly-pool") return undefined;
+  return facts.cutoffPending === true && ownerCutoffMs(facts.period) !== undefined ? null : shownCutoffMs(facts);
+}
+
+/** @throws {never} */
 export function stagesOf(facts: CycleFacts): { readonly stages: ReadonlyArray<Stage>; readonly current: number } {
   const { record, from, to, nowMs } = facts;
   const cutoff = shownCutoffMs(facts);
-  const reviewClosed = record ? awaitingApproval(record, nowMs, record.kind === "monthly-pool" ? cutoff : undefined) : false;
+  const reviewClosed = record ? awaitingApproval(record, nowMs, reviewCutoffMs(facts)) : false;
   const lifecycle = lifecycleOf(facts);
   const current = record?.state === "paid" || record?.state === "settlement-planned" ? 3 : record?.state === "payment-ready" || reviewClosed ? 2 : lifecycle === "live" ? 0 : 1;
   const second: Stage =

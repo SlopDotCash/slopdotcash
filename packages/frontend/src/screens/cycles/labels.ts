@@ -48,19 +48,19 @@ export function cycleReviewBoundaryMs(cycle: Pick<CycleIndexEntry, "cycleId" | "
 }
 
 /** @throws {never} */
-export function awaitingApproval(cycle: Lifecycle, nowMs: number, cutoffMs?: number): boolean {
-  if (cycle.state !== "review" || cycle.approvedAt !== null) return false;
+export function awaitingApproval(cycle: Lifecycle, nowMs: number, cutoffMs?: number | null): boolean {
+  if (cycle.state !== "review" || cycle.approvedAt !== null || cutoffMs === null) return false;
   const endsAt = cutoffMs ?? cycleReviewBoundaryMs(cycle);
   return endsAt !== undefined && Number.isFinite(endsAt) && endsAt <= nowMs;
 }
 
 /** @throws {never} */
-export function cycleLifecycleLabel(cycle: Lifecycle, nowMs: number, cutoffMs?: number): string {
+export function cycleLifecycleLabel(cycle: Lifecycle, nowMs: number, cutoffMs?: number | null): string {
   return awaitingApproval(cycle, nowMs, cutoffMs) ? "Awaiting approval" : cycleStates[cycle.state];
 }
 
 /** @throws {never} */
-export function cycleLifecyclePresentation(cycle: Lifecycle, nowMs: number, cutoffMs?: number): StatusProps["presentation"] {
+export function cycleLifecyclePresentation(cycle: Lifecycle, nowMs: number, cutoffMs?: number | null): StatusProps["presentation"] {
   const label = cycleLifecycleLabel(cycle, nowMs, cutoffMs);
   if (cycle.state === "paid") return { tone: "Positive", icon: "Check", label };
   if (cycle.state === "wound-up" || awaitingApproval(cycle, nowMs, cutoffMs)) return { tone: "Caution", icon: "Clock", label };
