@@ -65,7 +65,7 @@ const Started = Layer.effect(Bench, effect {
   return { prizes, review, db, journalPath: `${scratch.root}/prize-signer.sqlite`, pins: [], clock: settableClock(Number(start) * 1000), layer: Layer.mergeAll(services, d1(db), webCrypto) }
 })
 
-effect function splitPot(rule: 0 | 1) {
+effect function splitPot(rule: 0 | 1, fund = true) {
   const { prizes, review, pins, clock } = try Bench
   potCounter += 1
   const id = `p_split_${potCounter}`
@@ -73,7 +73,7 @@ effect function splitPot(rule: 0 | 1) {
   const now = try promise(() => prizes.now())
   const windowEnd = now + 120n
   const vault = try promise(() => prizes.createPrize(prizes.roles.owner, { prizeId: prizeId as never, windowStart: now, windowEnd, payoutDeadline: windowEnd + 30n * DAY, rule, statedAmount: funded }))
-  try promise(() => prizes.fund(vault, funded, prizes.roles.donor.address))
+  if (fund) try promise(() => prizes.fund(vault, funded, prizes.roles.donor.address))
   const deployment = {
     network, chain: "base", chainId: "8453", projectId: id, vault, asset: prizes.dollar, owner: prizes.roles.owner.address.toLowerCase(),
     identityAuthority: review.identityAuthority, feeRecipient: FEE_RECIPIENT, deploymentTransaction: `0x${"1".repeat(64)}`, sourceCommit: review.sourceCommit,
@@ -165,6 +165,17 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       assert.equal(receipt.status, "success")
       assert.equal(pending, "split_pending")
       assert.deepStrictEqual([standings.view, "round" in standings ? standings.round : 0, "status" in standings ? standings.status : "", standings.standings.length], ["proposed", 1, "signed", 3])
+    }
+  })
+
+  it.effect('an unfunded pot with incomplete data waits instead of reporting unfunded (spec/settlement/prizePots.md, "A list is written only once the window is over and its data is complete")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      const pot = try splitPot(0, false)
+      try closeWindow(pot.windowEnd)
+      answer = { kind: "wait", reason: "not_covered" }
+      const outcome = try outcomeOf(pot.id)
+      assert.equal(outcome, "waiting:not_covered")
     }
   })
 
