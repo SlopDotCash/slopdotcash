@@ -517,6 +517,7 @@ describe("Recruiting opt-in, directory filtering, and Inbox presentation", () =>
     };
     let holdPostSignOut = false;
     const expectedActors: Array<string | null> = [];
+    const bodies: Array<Record<string, unknown>> = [];
     let state = {
       optedIn: false,
       disclosure: "Turning this on lists your public GitHub login, languages, and projects in the recruiting directory and lets signed-in employers send introduction requests to your Slop Inbox. Slop never shares your email address and sends no recruiting emails.",
@@ -543,6 +544,10 @@ describe("Recruiting opt-in, directory filtering, and Inbox presentation", () =>
       if (url.pathname === "/api/v1/recruiting/opt-in" && request.method === "POST") {
         expectedActors.push(request.headers.get("x-slop-expected-github-id"));
         const body = (await request.json()) as { optedIn: boolean; languages?: string[]; projects?: string[]; note?: string };
+        bodies.push(body);
+        if (body.languages?.some((entry) => !/^[A-Za-z0-9][A-Za-z0-9 .+#/-]{0,31}$/u.test(entry))) {
+          return jsonResponse(400, { error: "invalid_request", message: "languages must contain at most 10 valid language names." });
+        }
         state = {
           ...state,
           optedIn: body.optedIn,
@@ -568,17 +573,22 @@ describe("Recruiting opt-in, directory filtering, and Inbox presentation", () =>
     expect(host.textContent).toContain("never shares your email address");
     expect(host.querySelector('a[href="/recruiting"]')).not.toBeNull();
 
+    await act(() => Promise.resolve(setControlValue(host.querySelectorAll("input")[0], "TypeScript, Rust")));
     const optInButton = [...host.querySelectorAll("button")].find((btn) => btn.textContent?.includes("Opt in to recruiting"));
     expect(optInButton).toBeDefined();
     await act(() => Promise.resolve(optInButton?.click()));
     await flush();
     expect(host.textContent).toContain("Status: opted in");
 
+    await act(() => Promise.resolve(setControlValue(host.querySelectorAll("input")[0], ".NET")));
     const turnOffButton = [...host.querySelectorAll("button")].find((btn) => btn.textContent?.includes("Turn off"));
     expect(turnOffButton).toBeDefined();
     await act(() => Promise.resolve(turnOffButton?.click()));
     await flush();
     expect(host.textContent).toContain("Status: off");
+    expect(host.textContent).toContain("Recruiting opt-in turned off.");
+    expect([...host.querySelectorAll("input")].map((input) => input.value)).toEqual(["TypeScript, Rust", "", ""]);
+    expect(bodies).toEqual([{ optedIn: true, languages: ["TypeScript", "Rust"], projects: [], note: "" }, { optedIn: false }]);
     expect(expectedActors).toEqual(["7", "7", "7"]);
 
     await act(() => runtime.runPromise(Effect.flatMap(BrowserSession, (session) => session.signOut())));
