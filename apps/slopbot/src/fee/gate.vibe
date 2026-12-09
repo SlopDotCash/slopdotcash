@@ -116,9 +116,13 @@ effect function feeFacts(ask: FeeAsk, mode: FeeMode) {
   const feeSetting = try storedFeeSetting(target.projectId)
   let since: string | null = null
   let opened: string | undefined
+  let live: typeof FeePullRead.Type | undefined
   if (feeSettingOn(feeSetting)) since = try (try SubmissionFeeSetting).since(target.projectId)
-  if (since !== null) opened = (try readFeePull(target.pull))?.created_at
-  return { mode, contractPublished: true, feeSetting, settingSince: secondsOf(since), openedAt: secondsOf(opened), exemption: ask.exemption, mayAsk: ask.mayAsk } satisfies FeeFacts
+  if (since !== null) {
+    live = try readFeePull(target.pull)
+    opened = live?.created_at
+  }
+  return { facts: { mode, contractPublished: true, feeSetting, settingSince: secondsOf(since), openedAt: secondsOf(opened), exemption: ask.exemption, mayAsk: ask.mayAsk } satisfies FeeFacts, live }
 }
 
 function ownsFeeMarker(body: string | null) {
@@ -232,8 +236,9 @@ export effect function gateSubmissionFee(ask: FeeAsk) {
   const item = try itemByPull(feePullOf(pull))
   const gate = try gateRow(pull)
   if (mode === "FeeLive" && item !== null && item.paidAt !== null) return false
-  const facts = try feeFacts(ask, mode)
+  const { facts, live } = try feeFacts(ask, mode)
   const model = gateModel(gate, item, nowMillis)
+  if (live !== undefined && live.state !== "open") return false
   if (mode === "FeeLive" && applies(facts)) {
     if (try hasStandingCover(pull)) {
       if (askInFlight(model)) return true
@@ -243,7 +248,7 @@ export effect function gateSubmissionFee(ask: FeeAsk) {
     const firstSight = gate === undefined || gate.state === "recorded" || gate.state === "released"
     if (
       (askStands(model) || (firstSight && ask.mayAsk)) &&
-      (try coverByStandingDeposit(pull, ask.target.projectId, ask.author, ask.openedAt, nowMillis, at))
+      (try coverByStandingDeposit(pull, ask.target.projectId, ask.author, ask.openedAt, live?.state, nowMillis, at))
     ) {
       try finishStandingCover(ask.target, gate, model, facts, at)
       return false

@@ -6,7 +6,6 @@ import { GitHub } from "@repo/platform/github"
 import { GitHubApp } from "@repo/platform/github/app"
 import { RegistryManifests } from "@repo/ports/backend"
 import { type LabelEvent, keepMarkAt } from "../../gen/slopbot__submissionFeeGate.effect.vibe"
-import { absentOn404 } from "../context/load.vibe"
 import { activeInstallation } from "../installation/store.vibe"
 import { type PullRef, type GateRow, keepGate, secondsOf } from "./store.vibe"
 import {
@@ -129,6 +128,7 @@ export effect function coverByStandingDeposit(
   projectId: string,
   author: StandingAuthor | null | undefined,
   openedAt: string | null | undefined,
+  liveState: string | undefined,
   nowMillis: number,
   at: string,
 ) {
@@ -157,8 +157,7 @@ export effect function coverByStandingDeposit(
   if (!standingDepositCovers({ ...facts, mergedOnProject: true })) return false
   if (!(try mergedOnProject(projectId, manifest.repositories, author, nowMillis, at))) return false
   if (!standingDepositCovers({ ...facts, mergedOnProject: true })) return false
-  const live = try absentOn404((try GitHub).json(`/repositories/${pull.repositoryId}/pulls/${pull.number}`, CoverPullRead))
-  if (live?.number !== pull.number || live.state !== "open") return false
+  if (liveState !== "open") return false
   const openedMillis = millisOf(openedAt ?? "")
   const paidMillis = millisOf(deposit.paid_at)
   const openedIso = try isoAt(openedMillis)
