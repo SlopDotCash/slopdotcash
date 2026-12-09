@@ -287,6 +287,7 @@ effect function solanaBind(actor: Actor, step: SolanaStep) {
   return paid({
     transactionId: answer.transactionId,
     ...(answer.transaction === undefined ? {} : { transaction: answer.transaction }),
+    ...(answer.attesterSignature === undefined ? {} : { attesterSignature: answer.attesterSignature }),
     ...(bindingContext === undefined ? {} : { bindingContext: { vault: ready.vault, ...bindingContext, githubUserId: by, destination: ready.destination, claimDigest: ready.claimDigest } }),
   })
 }

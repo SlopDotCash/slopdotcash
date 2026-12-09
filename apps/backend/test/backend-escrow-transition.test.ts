@@ -83,3 +83,31 @@ it('Rejects added non-offchain fields on historical escrow deployments while all
   expect(transitionProblem(previous, addedField, "2026-11-15T00:00:00.000Z", { escrow: addedField.escrow })).toBe("Historical escrow deployments are immutable");
   expect(transitionProblem(previous, offChainOnly, "2026-11-15T00:00:00.000Z", { escrow: offChainOnly.escrow })).toBeUndefined();
 });
+
+it(`Leaves prize vaults out of escrow deployment matching, upgrade history checks, and unfunded chain checks (spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision")`, () => {
+  const prizeDeployment = {
+    network: "ethereum",
+    vault: "0x00000000000000000000000000000000000000aa",
+    kind: "prize",
+    prizeId: `0x${"11".repeat(32)}`,
+  };
+  const previous = projectWith([prizeDeployment, baseDeployment]);
+  const nextHeadline = {
+    ...projectWith([prizeDeployment, baseDeployment]),
+    headline: "Updated headline for a project with a prize vault.",
+  };
+  const mutatedPrize = projectWith([{ ...prizeDeployment, prizeId: `0x${"22".repeat(32)}` }, baseDeployment]);
+  const mutatedEscrow = projectWith([prizeDeployment, { ...baseDeployment, vault: "0x00000000000000000000000000000000000000bb" }]);
+  const prizeOnly = projectWith([prizeDeployment]);
+  const newEscrowWithHistory = projectWith([prizeDeployment, { ...baseDeployment, evmUpgrade: { history: [] } }]);
+  const movedChain = {
+    ...projectWith([prizeDeployment]),
+    reward: { ...prizeOnly.reward, chain: "base" },
+    escrow: { ...prizeOnly.escrow, chain: "base" },
+  };
+  expect(transitionProblem(previous, nextHeadline, "2026-11-15T00:00:00.000Z", { escrow: nextHeadline.escrow })).toBeUndefined();
+  expect(transitionProblem(previous, mutatedPrize, "2026-11-15T00:00:00.000Z", { escrow: mutatedPrize.escrow })).toBe("Historical escrow deployments are immutable");
+  expect(transitionProblem(previous, mutatedEscrow, "2026-11-15T00:00:00.000Z", { escrow: mutatedEscrow.escrow })).toBe("Historical escrow deployments are immutable");
+  expect(transitionProblem(prizeOnly, newEscrowWithHistory, "2026-11-15T00:00:00.000Z", { escrow: newEscrowWithHistory.escrow })).toBe("A new escrow deployment cannot carry reviewed EVM upgrade history");
+  expect(transitionProblem(prizeOnly, movedChain, "2026-11-15T00:00:00.000Z", { escrow: movedChain.escrow })).toBeUndefined();
+});

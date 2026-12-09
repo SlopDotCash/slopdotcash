@@ -51,6 +51,14 @@ export function durableEngine(storage: TransactionalStorage): SqlEngine {
   };
 }
 
+function quietClose(handle: { close(): void }): void {
+  try {
+    handle.close();
+  } catch {
+    return;
+  }
+}
+
 /** @throws {Error} */
 export function fileEngine(path: string): SqlEngine {
   const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
@@ -60,13 +68,22 @@ export function fileEngine(path: string): SqlEngine {
     lock.exec("CREATE TABLE IF NOT EXISTS lock(id INTEGER)");
     lock.exec("BEGIN EXCLUSIVE");
   } catch (error) {
-    lock.close();
+    quietClose(lock);
     throw error;
   }
-  const database = new DatabaseSync(path);
+  let database: InstanceType<typeof DatabaseSync>;
+  try {
+    database = new DatabaseSync(path);
+  } catch (error) {
+    quietClose(lock);
+    throw error;
+  }
+  let closed = false;
   const close = () => {
-    database.close();
-    lock.close();
+    if (closed) return;
+    closed = true;
+    quietClose(database);
+    quietClose(lock);
   };
   const attempt = (statement: string): string | undefined => {
     try {
@@ -74,6 +91,13 @@ export function fileEngine(path: string): SqlEngine {
       return undefined;
     } catch (error) {
       return messageOf(error);
+    }
+  };
+  const inTransaction = (): boolean => {
+    try {
+      return !closed && database.isTransaction;
+    } catch {
+      return false;
     }
   };
   try {
@@ -90,10 +114,16 @@ export function fileEngine(path: string): SqlEngine {
     atomically: <A, E>(work: () => Exit.Exit<A, E>): Settled<A, E> => {
       const begun = attempt("BEGIN IMMEDIATE");
       if (begun !== undefined) return { kind: "unavailable", message: begun };
-      const exit = work();
+      let exit: Exit.Exit<A, E>;
+      try {
+        exit = work();
+      } catch (error) {
+        if (inTransaction()) attempt("ROLLBACK");
+        return { kind: "unavailable", message: messageOf(error) };
+      }
       const ended = attempt(Exit.isSuccess(exit) ? "COMMIT" : "ROLLBACK");
       if (ended === undefined) return { kind: "settled", exit };
-      if (database.isTransaction) attempt("ROLLBACK");
+      if (inTransaction()) attempt("ROLLBACK");
       return { kind: "unavailable", message: ended };
     },
     close,
