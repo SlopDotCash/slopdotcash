@@ -23814,7 +23814,7 @@
     },
     {
       "path": "spec/points/reviews.md",
-      "sha256": "9e9f44fe496b6af5503e4fe1f115ac75b0748da342688f3beb474fa00b2a5094",
+      "sha256": "b3fe2e6f38c54cae2da160dd9e8ca8dd285ff89c712edc943f6d8a78a1d2fd59",
       "module": "points__reviews",
       "stories": [
         {
@@ -23900,7 +23900,7 @@
         },
         {
           "heading": "Story: Credit the first five distinct useful reviewers / A pull request closed by its own author credits no review",
-          "line": 188,
+          "line": 195,
           "definitions": [
             "authorClosed",
             "closedReviewsCredit",
@@ -23911,7 +23911,7 @@
         },
         {
           "heading": "Story: Credit the first five distinct useful reviewers / A review of a merged pull request that awaits its value assessment earns provisional credit",
-          "line": 208,
+          "line": 215,
           "definitions": [
             "ReviewValueState",
             "ReviewAwardKey",
@@ -23928,7 +23928,7 @@
         },
         {
           "heading": "Story: Credit the first five distinct useful reviewers / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 252,
+          "line": 259,
           "definitions": [
             "review1",
             "evidenceValues",
@@ -23950,11 +23950,11 @@
         },
         {
           "target": "./scoringPolicy.md",
-          "line": 212
+          "line": 219
         },
         {
           "target": "./corrections.md",
-          "line": 226
+          "line": 233
         }
       ]
     },
