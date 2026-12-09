@@ -7,8 +7,8 @@ export const prizeDecimals = 6;
 const backstopSeconds = 90 * 86_400;
 
 export const prizeText = {
-  empty: "No prize pots are open yet.",
-  missing: "This prize pot does not exist.",
+  empty: "No prizes are open yet.",
+  missing: "This prize does not exist.",
   depositNote: "Deposits are not refunded. Unused money goes back to the sponsor after the payout deadline, less 2%.",
   standings: "No merged work in this window yet.",
   standingsLive: "Live standings, not final. Amounts are set when the window closes and the data for it is complete.",
@@ -17,13 +17,13 @@ export const prizeText = {
   standingsFailed: "Standings could not load.",
   waitingVault: "Waiting for the network to finalize the vault.",
   waitingSignature: "Waiting for Slop's signature.",
-  closed: "Prize pots are not open yet. Write to hello@slop.cash to be one of the first sponsors.",
-  notOpenHere: "Prize pots are not open on this network yet.",
-  endedDraft: "This window has ended; start a new pot",
+  closed: "Prizes are not open yet. Write to hello@slop.cash to be one of the first sponsors.",
+  notOpenHere: "Prizes are not open on this network yet.",
+  endedDraft: "This window has ended; start a new prize",
 } as const;
 
 const refusals: Readonly<Record<string, string>> = {
-  over_balance: "they add up to more than the pot's free balance",
+  over_balance: "they add up to more than the prize's free balance",
   excluded_actor: "a pick names an account that cannot receive an award",
   source_used: "a pick was already awarded",
   reason_missing: "a pick needs a reason of 20 to 500 characters",

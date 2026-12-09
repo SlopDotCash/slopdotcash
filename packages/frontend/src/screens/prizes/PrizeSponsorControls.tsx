@@ -142,7 +142,7 @@ export function PrizeSponsorControls(props: Controls) {
   return (
     <section aria-label="Sponsor" className="flex flex-col gap-3">
       <h2 className={heading}>Sponsor</h2>
-      {wallet === undefined ? <p className="text-sm text-muted-foreground">Connect the wallet that created this pot to act on it.</p> : null}
+      {wallet === undefined ? <p className="text-sm text-muted-foreground">Connect the wallet that created this prize to act on it.</p> : null}
       {pot.status === "draft" ? (
         now >= pot.windowEnd ? (
           <p><a className="text-primary underline underline-offset-4" href="/prizes/new">{prizeText.endedDraft}</a></p>

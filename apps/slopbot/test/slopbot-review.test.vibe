@@ -7,6 +7,7 @@ import { githubFake } from "@repo/platform/testing/github"
 import { internet } from "@repo/platform/testing/internet"
 import { type ProviderCall, providerFake } from "@repo/platform/testing/providers"
 import { limitedAdvisory } from "../src/review/prompt.vibe"
+import { hundredths } from "../src/review/verdict.vibe"
 import { journeyBuild } from "./support/journey.vibe"
 
 type Fake = ReturnType<typeof githubFake>
@@ -678,5 +679,9 @@ layer(reviewArea(bothKeys), { excludeTestServices: true, timeout: "240 seconds" 
       ],
       published: [1, 1, 1],
     })
+  })
+
+  it.effect('A model confidence of 0.29, 0.57 or 0.58 is carried as 29, 57 or 58 hundredths, not one less (spec/slopbot/categories.md, "Confidence uses hundredths and closure requires at least ninety")', () => effect {
+    try same([hundredths(0.29), hundredths(0.57), hundredths(0.58), hundredths(0.9), hundredths(0), hundredths(0.999), hundredths(1)], [29, 57, 58, 90, 0, 99, 100])
   })
 })
