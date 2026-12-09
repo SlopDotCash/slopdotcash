@@ -209,7 +209,7 @@ export effect function resumeAcrossQuota<A, E, R>(pass: () => A!E!R, sleeping: (
     const outcome = try exit(pass())
     if (Exit.isSuccess(outcome)) return outcome.value
     let state = try advanceClock()
-    if (state.phase === "Unbound" || (state.phase === "Failed" && state.now < state.deadline) || (state.phase === "Collecting" && state.refusal.kind === "None" && state.now < state.deadline)) {
+    if (state.phase === "Unbound" || state.phase === "Collected" || (state.phase === "Failed" && state.now < state.deadline) || (state.phase === "Collecting" && state.refusal.kind === "None" && state.now < state.deadline)) {
       return try Effect.failCause(outcome.cause)
     }
     for (const attempt of state.outstanding) {
