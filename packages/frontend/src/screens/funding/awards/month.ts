@@ -32,8 +32,8 @@ export interface SavedAward {
 }
 
 const monthFormat = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC", year: "numeric" });
-const zeroAmount = /^0*(\.0*)?$/u;
-const wholeBaseUnits = /^[1-9][0-9]{0,19}$/u;
+const zeroDecimal = /^0(?:\.0+)?$/u;
+const wholeBaseUnits = /^(?:0|[1-9][0-9]{0,19})$/u;
 const elizaOctober = "2026-10";
 
 /** @throws {never} */
@@ -105,10 +105,11 @@ export function editableUnits(base: string, decimals: number | null): string {
 /** @throws {never} */
 export function parsedGross(text: string, decimals: number | null): ParsedGross {
   const trimmed = text.trim();
-  if (zeroAmount.test(trimmed) && /\d/u.test(trimmed)) return { kind: "Parsed", base: "0" };
   if (decimals === null) return wholeBaseUnits.test(trimmed) ? { kind: "Parsed", base: trimmed } : { kind: "Refused", message: "Enter a whole number of token base units." };
   const parsed = parseDecimalAmount({ text: trimmed, decimals });
-  return parsed.kind === "Parsed" ? { kind: "Parsed", base: parsed.amount.toString() } : { kind: "Refused", message: decimalRefusalMessage[parsed.reason](decimals) };
+  if (parsed.kind === "Parsed") return { kind: "Parsed", base: parsed.amount.toString() };
+  if (parsed.reason === "OutOfRange" && zeroDecimal.test(trimmed)) return { kind: "Parsed", base: "0" };
+  return { kind: "Refused", message: decimalRefusalMessage[parsed.reason](decimals) };
 }
 
 /** @throws {never} */
