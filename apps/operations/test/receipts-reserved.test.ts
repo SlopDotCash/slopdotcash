@@ -82,4 +82,32 @@ describe("Release receipt reserved amount", () => {
       ["2026-10", "107.56", null],
     ]);
   });
+
+  it(`carries a malformed previous item forward unchanged instead of failing the rebuild (${citation})`, () => {
+    const payments = [pay("p-nov", "2026-11", 375_840_000n, "sigNov", "2026-12-06T01:05:24.099Z")];
+    const [november] = receiptsFrom({
+      payments,
+      recipients: new Map([["p-nov", { actor: "222", login: "bob" }]]),
+      projects: new Map([["feed", { name: "Feed" }]]),
+      totals: new Map([[`feed|solana-mainnet|${USDC_SOL}`, { paid: 483_400_000n, fees: 9_865_000n, reserved: 102_326_112n }]]),
+      confirmed: new Set(payments.map((p) => `${p.network}:${p.tx}`)),
+      now: new Date("2026-12-07T01:48:02.661Z"),
+    });
+    if (november === undefined) throw new Error("November receipt missing");
+    const october = { ...november, anchor: "feed-2026-10-solana-usdc", month: "2026-10", total: "107.56", reserved: "102.33" };
+    // A carried-forward item from the previous record is unvalidated: a
+    // non-Solana item without assetAddress must not throw in assetKey.
+    const { assetAddress: _dropped, ...malformed } = {
+      ...october,
+      anchor: "feed-2026-09-base-usdc",
+      month: "2026-09",
+      network: "base-mainnet",
+    };
+    const items = keepPublished([malformed as never, october], [november]);
+    expect(items.map((r) => [r.month, r.reserved])).toEqual([
+      ["2026-11", "102.33"],
+      ["2026-09", "102.33"],
+      ["2026-10", null],
+    ]);
+  });
 });

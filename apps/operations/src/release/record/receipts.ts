@@ -399,13 +399,27 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
 }
 
 export function heldOnLatest(items: ReadonlyArray<ReceiptItem>): ReadonlyArray<ReceiptItem> {
-  const heldKey = (item: ReceiptItem) => `${item.projectId}|${assetKey(item.network, item.assetAddress)}`;
+  // Previous-record items reach here unvalidated (readPrevious only checks the
+  // record shape), so only compute a held key when every field it reads is a
+  // string; any other item is carried forward unchanged instead of throwing.
+  const heldKey = (item: ReceiptItem): string | null =>
+    typeof item.projectId === "string" &&
+    typeof item.network === "string" &&
+    typeof item.assetAddress === "string" &&
+    typeof item.month === "string"
+      ? `${item.projectId}|${assetKey(item.network, item.assetAddress)}`
+      : null;
   const latestByAsset = new Map<string, ReceiptItem>();
   for (const item of items) {
-    const latest = latestByAsset.get(heldKey(item));
-    if (latest === undefined || item.month > latest.month) latestByAsset.set(heldKey(item), item);
+    const key = heldKey(item);
+    if (key === null) continue;
+    const latest = latestByAsset.get(key);
+    if (latest === undefined || item.month > latest.month) latestByAsset.set(key, item);
   }
-  return items.map((item) => (latestByAsset.get(heldKey(item)) === item ? item : { ...item, reserved: null }));
+  return items.map((item) => {
+    const key = heldKey(item);
+    return key === null || latestByAsset.get(key) === item ? item : { ...item, reserved: null };
+  });
 }
 
 export async function walk(fetchJson: JsonFetcher, url: string): Promise<ReadonlyArray<unknown> | null> {
