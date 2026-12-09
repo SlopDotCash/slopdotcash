@@ -56,7 +56,9 @@ not committed, in its review or past it, the next round waits, since the
 registrar may still void it while the factory is frozen; a partly or fully
 committed split refuses it with `split_committed`. Its own review of 72 hours plus a margin of 24
 hours must end before the backstop at window end plus 90 days
-(`too_close_to_backstop`). A picks list for a batch already committed is
+(`too_close_to_backstop`); that refusal is final and expected, the pot is
+missed and waits for its backstop, so it is logged as information and never
+as a fault. A picks list for a batch already committed is
 refused `wrong_batch`; one for a later batch than the next waits. It must
 come before the payout deadline (`past_deadline`), with a reason of 20 to 500
 characters on every entry (`reason_missing`) and at most 50 entries
