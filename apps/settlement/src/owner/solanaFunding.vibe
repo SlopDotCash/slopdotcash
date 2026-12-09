@@ -186,7 +186,7 @@ export effect function checkFunding(verified: VerifiedDeployment, intent: Fundin
   const message = try fundingMessage(verified, intent, blockhash)
   const text = base64Encode(message.bytes)
   const request = try reviewed(capture, planKind(intent.operation), facts, text)
-  const checked = try checkWalletTransaction(intent.wallet, message, transactionId, intent.operation === "deposit")
+  const checked = try checkWalletTransaction(intent.wallet, message, transactionId, true)
   if (checked.status === "finalized") try verifiedMovements(verified, intent, checked.fetched, checked.accountKeys)
   return try completedCheck(request, text, transactionId, checked)
 }

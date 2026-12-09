@@ -661,7 +661,7 @@ effect function solanaRegistered(projectId: string, input: VaultSetupInput, crea
   const fetched = try (try SolanaRpc).transaction(transactionId as Signature, "finalized")
   if (fetched === undefined) return { kind: "pending" } satisfies SolanaRead
   const message = try walletMessage(resolved.creation.owner, fetched.transaction.message.recentBlockhash, resolved.plan.instructions)
-  const checked = try checkWalletTransaction(resolved.creation.owner, message, transactionId, false)
+  const checked = try checkWalletTransaction(resolved.creation.owner, message, transactionId, true)
   if (checked.status === "pending") return { kind: "pending" } satisfies SolanaRead
   if (checked.status === "failed") throw creationRefused("vault_creation_failed", "The exact vault creation transaction failed. Review a new request.")
   try verifiedDeployment(resolved.candidate)
