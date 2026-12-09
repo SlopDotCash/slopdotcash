@@ -15,8 +15,8 @@ export schema PayloadRow { readonly payload: string }
 schema CurrentBatchRow { readonly digest: string; readonly generated_at: string; readonly revision_count: number }
 schema CoveredRow { readonly covered: number }
 schema HeldRow { readonly pull_request_id: string }
-schema MonthlyReward { readonly rewardStartAt?: string }
-schema MonthlyRepositories { readonly reward?: MonthlyReward; readonly repositories: ReadonlyArray<RegistryRepository> }
+export schema MonthlyReward { readonly rewardStartAt?: string }
+export schema MonthlyRepositories { readonly reward?: MonthlyReward; readonly repositories: ReadonlyArray<RegistryRepository> }
 
 const decodePayload = Schema.decodeUnknownEffect(Schema.fromJsonString(PointRevision))
 
@@ -48,14 +48,14 @@ function identitiesOf(repository: RegistryRepository) {
   return JSON.stringify([repository.id, ...(repository.aliases ?? [])])
 }
 
-effect function heldIn(batch: string, repository: RegistryRepository, from: string, until: string) {
+export effect function heldIn(batch: string, repository: RegistryRepository, from: string, until: string) {
   const firstCounted = try firstCountedAt(repository, from)
   if (firstCounted >= until) return []
   const held = try rows(HeldRow, sql`SELECT pull_request_id FROM points_assembly_holds WHERE batch_digest = ${batch} AND lower(repository) IN (SELECT lower(value) FROM json_each(${identitiesOf(repository)})) AND occurred_at >= ${firstCounted} AND occurred_at < ${until}`)
   return held.map((row) => row.pull_request_id)
 }
 
-effect function coversMonth(batch: string, repository: RegistryRepository, from: string, until: string) {
+export effect function coversWindow(batch: string, repository: RegistryRepository, from: string, until: string) {
   const firstCounted = try firstCountedAt(repository, from)
   if (firstCounted >= until) return true
   const identities = identitiesOf(repository)
@@ -97,7 +97,7 @@ export effect function closedLedger(month: ProjectMonth) {
     throw new RowMismatch({ text: `project ${month.projectId} manifest`, issue: "its reward start is not an exact UTC instant" })
   }
   const opens = rewardStartAt !== undefined && rewardStartAt > from ? rewardStartAt : from
-  for (const repository of manifest.repositories) if (!(try coversMonth(batch.digest, repository, opens, until))) return undefined
+  for (const repository of manifest.repositories) if (!(try coversWindow(batch.digest, repository, opens, until))) return undefined
   const stored = try rows(PayloadRow, sql`SELECT r.payload FROM points_revisions r WHERE json_extract(r.payload, '$.award.projectId') = ${month.projectId} AND json_extract(r.payload, '$.award.occurredAt') >= ${opens} AND json_extract(r.payload, '$.award.occurredAt') < ${until} AND NOT EXISTS (SELECT 1 FROM points_revisions s WHERE s.previous = r.id) ORDER BY r.source_key`)
   const revisions = []
   for (const row of stored) revisions.push(try revisionOf(row.payload))
