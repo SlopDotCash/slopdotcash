@@ -8,6 +8,7 @@ export default defineConfig(
       payments: "src/workers/payments.vibe",
       referralAccrual: "src/workers/referralAccrual.vibe",
       keeper: "src/workers/keeper.vibe",
+      prizeSigner: "src/workers/prizeSigner.vibe",
     },
     programs: { main: "src/programs/main.vibe" },
   }),

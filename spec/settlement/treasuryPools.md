@@ -6,9 +6,12 @@ On 6 December 2026 the owner approved publishing the seven proposed rules,
 including the 500 USD follow-on minimum and the 1:1 monthly outside match,
 ahead of that vote. The programme starts only after the holder vote passes
 and a reviewed registry update records its first month and funded pools.
+Operator decision, 7 December 2026: the 15 December 2026 vote runs on the
+operator's market draft (four named pools at 250 or 500 USDG a month for
+January to March 2027, no outside match required), not on these seven rules.
 The terms page `/sponsored-pools`
-(`packages/frontend/src/screens/public/terms/sponsored-pools.tsx`) reads
-each proposed amount, month count and share from the named constants here.
+(`packages/frontend/src/screens/public/terms/sponsored-pools.tsx`) states
+that draft and does not show these rules.
 
 The seventh rule keeps the programme apart from fee income: it draws only on
 the treasury reserve, and fee income goes to the buyback under its own rule

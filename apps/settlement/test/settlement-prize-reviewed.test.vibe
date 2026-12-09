@@ -1,0 +1,48 @@
+import { assert, layer } from "@effect/vitest"
+import { REVIEWED_PRIZE_FACTORIES } from "@repo/platform/chain/reviewed"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { anvil, refuseMainnet } from "@repo/platform/testing/chains"
+import { type EvmAddress } from "../src/chain/evm/abi.ts"
+import { maskedCode } from "../src/chain/evm/prizeFactory.ts"
+import { type PrizeStack, prizeStack, word } from "./support/evm/deploy.ts"
+
+service Bench {
+  readonly prizes: PrizeStack
+  readonly vault: EvmAddress
+}
+
+const DAY = 86_400n
+
+const Started = Layer.effect(Bench, effect {
+  const chain = try acquireRelease(promise(() => anvil({ chainId: 8453 })), (started) => promise(() => started.close()))
+  try promise(() => refuseMainnet({ url: chain.url, family: "evm" }))
+  const prizes = try acquireRelease(promise(() => prizeStack(chain)), (built) => promise(() => built.close()))
+  const now = try Effect.try(() => BigInt(Math.floor(Date.now() / 1000)))
+  const windowEnd = now + 10n * DAY
+  const vault = try promise(() => prizes.createPrize(prizes.roles.owner, { prizeId: word(0x5e7n), windowStart: now + DAY, windowEnd, payoutDeadline: windowEnd + 30n * DAY, rule: 0, statedAmount: 1_000_000n }))
+  return { prizes, vault }
+})
+
+function hexBytes(hex: string): Uint8Array {
+  const bytes = new Uint8Array((hex.length - 2) / 2)
+  for (let index = 0; index < bytes.length; index++) bytes[index] = Number.parseInt(hex.slice(2 + index * 2, 4 + index * 2), 16)
+  return bytes
+}
+
+function sorted(regions: ReadonlyArray<{ readonly start: number; readonly length: number }>): string {
+  return JSON.stringify([...regions].sort((a, b) => a.start - b.start).map(({ start, length }) => [start, length]))
+}
+
+layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
+  it.effect(`Every reviewed prize factory names the immutable regions and masked vault code of the PrizeVault built from this source (spec/settlement/keeperScan.md, "A prize vault is served only while its reviewed factory maps it and is not frozen"; spec/settlement/prizeSigner.md, "Only the live split signer signs, and never with the identity authority's key")`, () => effect {
+    const { prizes, vault } = try Bench
+    assert.isAbove(REVIEWED_PRIZE_FACTORIES.length, 0)
+    const masked = maskedCode(try promise(() => prizes.codeOf(vault)), prizes.vaultImmutableRegions)
+    assert.isDefined(masked)
+    const digest = try sha256Hex(hexBytes(masked ?? "0x"))
+    for (const entry of REVIEWED_PRIZE_FACTORIES) {
+      assert.strictEqual(sorted(entry.vaultImmutableRegions), sorted(prizes.vaultImmutableRegions), entry.network)
+      assert.strictEqual(entry.vaultCodeSha256, digest, entry.network)
+    }
+  })
+})

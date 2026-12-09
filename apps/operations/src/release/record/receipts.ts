@@ -1,13 +1,13 @@
 // spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"; spec/frontend/recordPages.md, "A member's row shows their name only when they chose to be named, and every other row is unnamed and still counted"; spec/settlement/money.md, "Each fee rate is named once"
 import { isSignature } from "@repo/platform/chain/solanaWire";
 import { basisPointsScale, historicalFeeBasisPoints } from "../../../gen/settlement__money.ts";
+import { TEAM_GITHUB_IDS } from "@repo/platform/team";
 import type { JsonFetcher } from "./agg.ts";
 
 export const PAY_API = "https://slop.cash/api/v1/payments";
 export const PROJECTS_URL = "https://slop.cash/api/v1/projects";
 export const MERGE_URL = "https://slop.cash/api/v1/merge-activity";
 export const RECEIPTS_PAGE = "https://slop.cash/receipts";
-export const TEAM_IDS = ["18633264", "202660855"] as const;
 export const SETTLE_MS = 30 * 60 * 1000;
 export const MAX_PAGES = 50;
 
@@ -258,7 +258,7 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
   const { payments, recipients, projects, totals, confirmed, now } = input;
   const merges = input.merges ?? new Map<string, unknown>();
   const previous = input.previous ?? [];
-  const teamIds = input.teamIds ?? TEAM_IDS;
+  const teamIds = input.teamIds ?? TEAM_GITHUB_IDS;
   const nowIso = now.toISOString();
   const before = new Map<string, ReceiptItem>(
     previous.map((r) => [groupKey(r.projectId, r.month, r.network, r.assetAddress), r]),
@@ -529,7 +529,7 @@ export async function loadReceipts(
   for (const p of monthly) {
     const r = recipients.get(p.id);
     if (r === undefined || p.month === null) continue;
-    const excluded = new Set<string>(TEAM_IDS);
+    const excluded = new Set<string>(TEAM_GITHUB_IDS);
     const owner = ownerId(projects.get(p.projectId));
     if (owner !== null) excluded.add(owner);
     if (!excluded.has(r.actor)) {

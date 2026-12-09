@@ -65,6 +65,7 @@ const listed: ReadonlyArray<Listed> = [
   pool("j4-zeta", 1413, "50000000", "$50", { tier: "featured" }),
 ];
 const unpaid: Listed = { id: "j4-gamma", tier: "community", repositoryId: 1414 };
+const unvaulted = pool("j4-delta", 1415, "50000000", "$50");
 
 function manifestOf(project: Listed) {
   const repository = `${steward.login}/${project.id}`;
@@ -194,6 +195,7 @@ afterAll(() => site.stop());
 describe("Open every product route at its existing address", () => {
   // spec/frontend/navigation.md, "Every existing product route is one Page and only private destinations need an account"; spec/app/index.md, "Every opening shows a page"; spec/frontend/projections.md, "Interface capability requirements survive responsive and accessibility modes"
   it("each public address opens its one page with one main", async () => {
+    await site.allow("^404 GET /api/v1/prizes/pz_1$");
     const pages: ReadonlyArray<readonly [string, string]> = [
       ["/how-it-works", "How Slop works"],
       ["/sponsors", "Fund a project"],
@@ -201,6 +203,9 @@ describe("Open every product route at its existing address", () => {
       ["/points", "Contributors"],
       ["/login", "Log in"],
       ["/sloperator", "Sloperator for macOS"],
+      ["/prizes", "Prizes for open-source work"],
+      ["/prizes/new", "Start a prize"],
+      ["/prizes/pz_1", "Prize"],
     ];
     for (const [path, title] of pages) {
       await opened(path, title);
@@ -411,9 +416,9 @@ describe("Start contribution or private reporting when", () => {
 
 // spec/frontend/poolListing.md, "Story: Pick a project from the Featured and Community sections"
 describe("Pick a project from the Featured and Community", () => {
-  // spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"
+  // spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"
   it("every listed project is one card in its own tier", async () => {
-    for (const project of [...listed, unpaid]) await list(project);
+    for (const project of [...listed, unpaid, unvaulted]) await list(project);
     for (const project of listed) await vaulted(project);
     expect((await site.open("/")).status).toBe(200);
     const featured = named("region", "Featured", { within: projects });
@@ -436,6 +441,33 @@ describe("Pick a project from the Featured and Community", () => {
     await shown({ text: "Promised", within: projects }).toMatchObject({ count: 0 });
     await shown({ text: "Points only", within: projects }).toMatchObject({ count: 0 });
     await shown(named("link", nameOf(unpaid), { exact: false, within: projects })).toMatchObject({ count: 0 });
+    await shown(named("link", nameOf(unvaulted), { exact: false, within: projects })).toMatchObject({ count: 0 });
+
+    const fundedView = named("radio", "Funded", { within: projects });
+    const allView = named("radio", "All projects", { within: projects });
+    await shown(fundedView).toMatchObject({ visible: true, checked: true });
+    await site.click(allView);
+    await at("/?projects=all");
+    await shown(allView).toMatchObject({ checked: true });
+    for (const project of [unpaid, unvaulted]) {
+      const card = named("link", nameOf(project), { exact: false, within: community });
+      await shown(card).toMatchObject({ count: 1, visible: true, href: `/projects/${project.id}/funding` });
+      const text = await textOf(card);
+      expect(["No pool this month", "Unfunded", "Fund this project", "$50", "Vaulted", "Configured", "Not vaulted", "Points only", "Maintainer share"].filter((part) => text.includes(part))).toEqual(["No pool this month", "Unfunded", "Fund this project"]);
+    }
+    for (const project of listed) await shown(named("link", nameOf(project), { exact: false, within: projects })).toMatchObject({ count: 1, href: `/projects/${project.id}` });
+    const everyRow = await textOf(community);
+    expect(everyRow.indexOf(nameOf(listed[1]))).toBeLessThan(everyRow.indexOf(nameOf(unpaid)));
+    expect(everyRow.indexOf(nameOf(listed[1]))).toBeLessThan(everyRow.indexOf(nameOf(unvaulted)));
+
+    expect((await site.open("/?projects=all")).status).toBe(200);
+    await shown(allView).toMatchObject({ visible: true, checked: true });
+    await shown(named("link", nameOf(unvaulted), { exact: false, within: community })).toMatchObject({ count: 1, visible: true });
+    await site.click(fundedView);
+    await at("/");
+    await shown(fundedView).toMatchObject({ checked: true });
+    await shown(named("link", nameOf(unvaulted), { exact: false, within: projects })).toMatchObject({ count: 0 });
+    await shown(named("link", nameOf(listed[0]), { exact: false, within: community })).toMatchObject({ count: 1, visible: true });
   });
 });
 

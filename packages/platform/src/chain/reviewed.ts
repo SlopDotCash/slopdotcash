@@ -29,6 +29,21 @@ export interface ReviewedFactory {
   readonly upgrade: ImplementationReview;
 }
 
+export interface ReviewedPrizeFactory {
+  readonly network: string;
+  readonly sourceCommit: string;
+  readonly factory: EvmAddress;
+  readonly factoryCodeSha256: string;
+  readonly deployerCodeSha256: string;
+  readonly vaultCodeSha256: string;
+  readonly vaultImmutableRegions: ReadonlyArray<{ readonly start: number; readonly length: number }>;
+  readonly registrar: EvmAddress;
+  readonly identityAuthority: EvmAddress;
+  readonly splitSigner: EvmAddress;
+  readonly feeRecipient: EvmAddress;
+  readonly bindingDelaySeconds: bigint;
+}
+
 export interface ReviewedSolanaProgram {
   readonly network: ReviewedSolanaNetwork;
   readonly sourceCommit: string;
@@ -71,6 +86,102 @@ export const REVIEWED_FACTORIES: ReadonlyArray<ReviewedFactory> = [
   { network: "ethereum", ...REVIEWED_DEPLOYMENT },
   { network: "robinhood-mainnet", ...REVIEWED_DEPLOYMENT },
 ];
+
+const PRIZE_SOURCE_COMMIT = "5fd4a522394c80826e8eb446f480ee3062c319ea";
+const PRIZE_VAULT_CODE_SHA256 = "ab6f4b88aba1bebccf3be721af9c8b643ed3ee0247d77d9dc4ccfba43328b9bb";
+const PRIZE_REGISTRAR = "0x31c7f14ac73f80589e73cfb82f45190111988f4b" as EvmAddress;
+const PRIZE_FEE_RECIPIENT = "0xbca4736f59d03f07cfac9415a5936fecb06b2ea7" as EvmAddress;
+
+export const PRIZE_VAULT_IMMUTABLE_REGIONS: ReadonlyArray<{ readonly start: number; readonly length: number }> = [
+  { start: 1357, length: 32 },
+  { start: 1502, length: 32 },
+  { start: 1989, length: 32 },
+  { start: 2081, length: 32 },
+  { start: 2132, length: 32 },
+  { start: 2183, length: 32 },
+  { start: 2568, length: 32 },
+  { start: 2661, length: 32 },
+  { start: 2933, length: 32 },
+  { start: 3290, length: 32 },
+  { start: 3608, length: 32 },
+  { start: 3774, length: 32 },
+  { start: 4001, length: 32 },
+  { start: 4405, length: 32 },
+  { start: 4547, length: 32 },
+  { start: 4627, length: 32 },
+  { start: 4712, length: 32 },
+  { start: 5600, length: 32 },
+  { start: 6196, length: 32 },
+  { start: 6255, length: 32 },
+  { start: 6311, length: 32 },
+  { start: 6392, length: 32 },
+  { start: 6789, length: 32 },
+  { start: 6934, length: 32 },
+  { start: 7174, length: 32 },
+  { start: 8572, length: 32 },
+  { start: 8637, length: 32 },
+  { start: 8717, length: 32 },
+  { start: 8791, length: 32 },
+  { start: 9073, length: 32 },
+  { start: 9661, length: 32 },
+  { start: 10086, length: 32 },
+  { start: 10198, length: 32 },
+  { start: 10267, length: 32 },
+  { start: 10485, length: 32 },
+  { start: 10966, length: 32 },
+  { start: 11033, length: 32 },
+  { start: 11178, length: 32 },
+  { start: 12300, length: 32 },
+  { start: 12515, length: 32 },
+  { start: 13463, length: 32 },
+  { start: 13534, length: 32 },
+  { start: 13639, length: 32 },
+  { start: 14667, length: 32 },
+  { start: 14848, length: 32 },
+  { start: 16023, length: 32 },
+  { start: 16580, length: 32 },
+  { start: 17707, length: 32 },
+  { start: 18015, length: 32 },
+  { start: 18164, length: 32 },
+  { start: 18382, length: 32 },
+  { start: 18544, length: 32 },
+];
+
+export const REVIEWED_PRIZE_FACTORIES: ReadonlyArray<ReviewedPrizeFactory> = [
+  {
+    network: "base-mainnet",
+    sourceCommit: PRIZE_SOURCE_COMMIT,
+    factory: "0x446604d5c3cc99c60cce3d5c4357bc60f5b45993" as EvmAddress,
+    factoryCodeSha256: "faa5f2b742b0f9ba54a9e714d363169458516ea4a1a23c2182ff20eb58cfa9a8",
+    deployerCodeSha256: "da268d0c2356b75c87b6668d48ae01744255480cf8a35ab5b10f1a274f8e739d",
+    vaultCodeSha256: PRIZE_VAULT_CODE_SHA256,
+    vaultImmutableRegions: PRIZE_VAULT_IMMUTABLE_REGIONS,
+    registrar: PRIZE_REGISTRAR,
+    identityAuthority: "0xf636d96eea1db81f5b1529ff546732d3b420ff1e" as EvmAddress,
+    splitSigner: "0xb152ce7ae16d96bdd5e830c11d1bb2ce879bf016" as EvmAddress,
+    feeRecipient: PRIZE_FEE_RECIPIENT,
+    bindingDelaySeconds: 0n,
+  },
+  {
+    network: "robinhood-mainnet",
+    sourceCommit: PRIZE_SOURCE_COMMIT,
+    factory: "0x668933df476f2ef370a76d607dd61689b61c4725" as EvmAddress,
+    factoryCodeSha256: "6730c2f8168f63524d7f97b6f58932c9f97637f93e66c9c59443aeb13c3c569c",
+    deployerCodeSha256: "d131f12be6c804b6c02a056f2cf9e9602fd331be5f3a600d3b75ba6f472e9cd9",
+    vaultCodeSha256: PRIZE_VAULT_CODE_SHA256,
+    vaultImmutableRegions: PRIZE_VAULT_IMMUTABLE_REGIONS,
+    registrar: PRIZE_REGISTRAR,
+    identityAuthority: "0x3c0e298f8409e4a3031a91cb1a43878b13bab385" as EvmAddress,
+    splitSigner: "0x74e431c109e724465f06dafce8ca5af221661e0c" as EvmAddress,
+    feeRecipient: PRIZE_FEE_RECIPIENT,
+    bindingDelaySeconds: 0n,
+  },
+];
+
+/** @throws {never} */
+export function reviewedPrizeFactory(network: string): ReviewedPrizeFactory | undefined {
+  return REVIEWED_PRIZE_FACTORIES.find((entry) => entry.network === network);
+}
 
 export const REVIEWED_SOLANA_PROGRAMS: ReadonlyArray<ReviewedSolanaProgram> = [
   {

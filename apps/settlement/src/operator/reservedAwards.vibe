@@ -18,7 +18,7 @@ export interface ReservedAwardFeedVars {
   readonly OPERATOR_FEED_TOKEN?: string
 }
 
-service ReservedAwardFeedAccess {
+export service ReservedAwardFeedAccess {
   authorized(header: string | undefined): boolean!!
 }
 
