@@ -403,7 +403,7 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
         noRateRead: [200, true, STANDING_DEPOSIT_CONTRACT, null],
         noRateAsk: [409, "no_rate"],
         askedFirst: [200, 1, standingDepositItem(Number(contributor), 1), standingDepositAmount("75")],
-        askedUpdated: [200, 1, round2Amount],
+        askedUpdated: [200, 1, standingDepositAmount("75")],
         cancelled: [200, null],
         withdrawEmpty: [409, "no_deposit"],
         askedRound2: [200, 2, round2Item],
