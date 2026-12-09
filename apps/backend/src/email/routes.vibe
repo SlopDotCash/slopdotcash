@@ -83,7 +83,7 @@ effect function view(githubId: string, status = 200) {
   const saved = try preferenceOf(githubId)
   const destination = try destinationOf(githubId)
   const current = destination?.available === true ? destination.destinationVersion : undefined
-  const bound = current === undefined || saved?.destination_version === current
+  const bound = destination?.available === false ? false : current === undefined || saved?.destination_version === current
   const pending = try first(PendingRow, sql`SELECT email, expires_at, state FROM notification_email_verifications WHERE github_id = ${githubId} AND consumed_at IS NULL AND cancelled_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1`)
   const now = try Clock.currentTimeMillis
   return privateJson({
