@@ -248,7 +248,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     })
   })
 
-  it.effect(`J2 and J20: Off starts nothing, Robinhood keeps what it received and claims nothing without its buyback, a held lease is refused and an inexact balance is never converted (spec/fees/conversion.md, "A run needs the published Worker, a fresh run identity and a free or expired lease"; spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks"; spec/fees/conversion.md, "A token is converted from the wallet's observed balance; native fees only from finalized receipts, and gas top-ups never are")`, () => effect {
+  it.effect(`J2 and J20: Off starts nothing, Robinhood keeps what it received and claims nothing without its buyback, a held lease is refused and an oversized balance is observed truncated instead of refused (spec/fees/conversion.md, "A run needs the published Worker, a fresh run identity and a free or expired lease"; spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks"; spec/fees/conversion.md, "A token is converted from the wallet's observed balance; native fees only from finalized receipts, and gas top-ups never are")`, () => effect {
     const claimed: Array<Mode> = []
     const claims: Claims = (_session, mode) => effect {
       claimed.push(mode)
@@ -278,7 +278,27 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       robinhood: ["notConverted", [], []],
       claimed: [],
       lease: ["ran", ["locked"]],
-      refused: ["ran", none, [], []],
+      refused: ["ran", none, ["quote A 9007000000000000", "quote A 1960000000"], []],
+    })
+  })
+
+  it.effect(`A balance above the safe integer is observed truncated to its scale and converts instead of throwing BalanceUnrepresentable (spec/fees/conversion.md, "A token is converted from the wallet's observed balance; native fees only from finalized receipts, and gas top-ups never are"; spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks")`, () => effect {
+    const huge = try opened(113, "DryRun")
+    huge.tokens = [{ address: tokenA, asset: "ProjectToken" }]
+    huge.stand.balances = new Map([[tokenA, 1000000000000000001n]])
+    huge.stand.quote = (_token, amount) => found(amount, amount / 2000n)
+    const converted = try run(huge, "Recovery")
+    const justOver = try opened(114, "DryRun")
+    justOver.tokens = [{ address: tokenA, asset: "ProjectToken" }]
+    justOver.stand.balances = new Map([[tokenA, 9007199254740992n]])
+    justOver.stand.quote = (_token, amount) => found(amount, amount / 2000n)
+    const convertedOver = try run(justOver, "Recovery")
+    try same({
+      huge: [converted.status, converted.records, huge.stand.calls, try recorded(huge)],
+      over: [convertedOver.status, convertedOver.records, justOver.stand.calls, try recorded(justOver)],
+    }, {
+      huge: ["ran", { ...none, Quoted: 1 }, ["quote A 1000000000000000000", "quote A 1960000000000"], ["A quoted dry_run 1960000000000 -"]],
+      over: ["ran", { ...none, Quoted: 1 }, ["quote A 9007000000000000", "quote A 1960000000000"], ["A quoted dry_run 1960000000000 -"]],
     })
   })
 

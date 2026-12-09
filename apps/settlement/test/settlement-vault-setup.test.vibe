@@ -9,11 +9,12 @@ import { anvil } from "@repo/platform/testing/chains"
 import { settableClock } from "@repo/platform/testing/clock"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import { type AuthorityRead, Authority, type Json, type ProjectView, Registry, type RegistryManifest, RegistryManifests, Restrictions, VaultRegistrationRefused, Wallets } from "@repo/ports/backend"
+import { SecurityProgramFunds } from "@repo/ports/security"
 import { type EvmAddress, IMPLEMENTATION_SLOT, decodeUint, escrowGetter, evmAddress } from "../src/chain/evm/abi.ts"
 import type { VaultSetupBody } from "../src/client/vaultSetup.vibe"
 import { PaymentNetworks } from "../src/owner/networks.vibe"
 import { finishSavedVaultCreations } from "../src/owner/savedCreations.vibe"
-import { CreationSources, type VaultActor, ownerVaultPost } from "../src/owner/vaultSetup.vibe"
+import { CreationSources, type VaultActor, ownerVaultGet, ownerVaultPost } from "../src/owner/vaultSetup.vibe"
 import { PaymentRpc } from "../src/vault/rpc.vibe"
 import { type EscrowStack, FEE_RECIPIENT, escrowStack, word } from "./support/evm/deploy.ts"
 
@@ -433,6 +434,34 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       try same({ reviewAnswer, registerAnswer }, {
         reviewAnswer: { status: 409, code: "project_restricted" },
         registerAnswer: { status: 409, code: "project_restricted" },
+      })
+    }
+  })
+
+  it.effect('A full-award security bounty program cannot review or set up a 75/25 bounty vault (spec/security/program.md, "A program revision needs current owner authority and exact split rules"; spec/backend/projects.md, "A finalized owner vault registration appends one revision for the current maintainer")', () => effect {
+    const world = try World
+    const programFunds = Layer.succeed(SecurityProgramFunds, { read: () => effect { return { funds: undefined, guards: [] } } })
+    provide programFunds, world.clock.layer, world.layer {
+      const baseUsdc = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+      const dollarCode = String(try promise(() => world.escrow.chain.rpc("eth_getCode", [world.escrow.dollar, "latest"])))
+      try promise(() => world.escrow.chain.rpc("anvil_setCode", [baseUsdc, dollarCode]))
+      const project = "vault-setup-full-award"
+      try listed(project)
+      const current = world.projects.get(project)
+      if (current === undefined) return try die(new Error("project missing"))
+      const amount = { currency: "USDC", decimals: 6, grossMinor: "1000000", network: "base" }
+      const fullAward = { ...current.manifest, securityBounty: { status: "open", fundingPolicy: "after-approval", amount, split: { researcherBasisPoints: 10000, slopBasisPoints: 0 } } }
+      world.projects.set(project, { view: current.view, manifest: fullAward })
+      const read = try ownerVaultGet(project, OWNER, "security-bounty")
+      const review = try refusal(project, OWNER, { ...(try body(project, "review")), payoutPolicy: "security-bounty" })
+      try same({
+        canSetup: "canSetup" in read ? read.canSetup : undefined,
+        networks: read.networks,
+        review,
+      }, {
+        canSetup: true,
+        networks: [],
+        review: "vault_setup_unavailable",
       })
     }
   })
