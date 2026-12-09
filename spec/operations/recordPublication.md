@@ -82,8 +82,8 @@ receipt states.
 
 ```quint
 type ReceiptAmounts = { totalCents: int, rows: List[int] }
-pure def receiptTotalIsRowSum(r: ReceiptAmounts): bool =
-  r.totalCents == r.rows.foldl(0, (sum, c) => sum + c)
+pure def receiptTotalIsRowSum(receiptAmounts: ReceiptAmounts): bool =
+  receiptAmounts.totalCents == receiptAmounts.rows.foldl(0, (sum, c) => sum + c)
 pure val receiptAmountsValues = Set(
   { totalCents: 14302, rows: List(11871, 934, 821, 338, 338) },
   { totalCents: 100, rows: List(100) },
