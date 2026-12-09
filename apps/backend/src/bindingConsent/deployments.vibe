@@ -1,4 +1,4 @@
-// spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"
+// spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"
 import type { Fetcher } from "@repo/platform/bindings"
 import { EvmRpc, checksum, evmRpc } from "@repo/platform/chain/evm"
 import { D1, rows, sql } from "@repo/platform/d1"
@@ -7,6 +7,8 @@ import type { WalletChain } from "../../gen/backend__wallets.effect.vibe"
 import { chainOf } from "../wallets/records.vibe"
 
 type Family = "evm" | "solana"
+
+export type VaultKind = "escrow" | "prize"
 
 interface NetworkIdentity {
   readonly chain: string
@@ -35,6 +37,7 @@ export interface PaymentDeployment {
   readonly programId: string | null
   readonly projectPda: string | null
   readonly networkDomain: string | null
+  readonly kind: VaultKind
 }
 
 export error DeploymentsUnavailable { reason: string }
@@ -61,7 +64,8 @@ export service SolanaAttesters {
 }
 
 schema ProjectManifestRow { id: string; manifest: string }
-schema DeploymentEntry { network: string; vault: string; programId?: string | null; projectPda?: string | null; networkDomain?: string | null }
+schema PrizeDeploymentRow { deployment: string }
+schema DeploymentEntry { network: string; vault: string; programId?: string | null; projectPda?: string | null; networkDomain?: string | null; kind?: "escrow" | "prize" }
 const Policy = Schema.Struct({ deployments: Schema.Array(Schema.Unknown) })
 const EscrowManifest = Schema.Struct({
   id: Schema.String,
@@ -120,6 +124,7 @@ function recordOf(entry: DeploymentEntry): PaymentDeployment | undefined {
     programId: entry.programId ?? null,
     projectPda: entry.projectPda ?? null,
     networkDomain: entry.networkDomain ?? null,
+    kind: !solana && entry.kind === "prize" ? "prize" : "escrow",
   }
 }
 
@@ -142,6 +147,18 @@ effect function registryDeployments(selected: ReadonlySet<string>) {
         if (record !== undefined && selected.has(record.network)) served.push(record)
       }
     }
+  }
+  const prizes = rows(PrizeDeploymentRow, sql`SELECT deployment FROM prize_pots WHERE status = 'registered' AND deployment IS NOT NULL ORDER BY id`) catch effect () => {
+    throw new DeploymentsUnavailable({ reason: "the prize pots could not be read" })
+  }
+  for (const prize of prizes) {
+    const entry = Schema.decodeUnknownEffect(DeploymentEntry)(try parsed(prize.deployment)) catch () => undefined
+    if (entry === undefined || entry.kind !== "prize") continue
+    const key = `${entry.network}:${entry.vault.toLowerCase()}`
+    if (vaults.has(key)) throw new DeploymentsUnavailable({ reason: "a payment vault cannot be shared between registry programs" })
+    vaults.add(key)
+    const record = recordOf(entry)
+    if (record !== undefined && record.kind === "prize" && selected.has(record.network)) served.push(record)
   }
   return served
 }

@@ -20,11 +20,38 @@ export function boundedMessage(error: unknown): string {
   return text.split(/Request body:/u)[0]?.replace(/[a-z][a-z0-9+.-]*:\/\/\S+/giu, "<url>").replace(/\s+/gu, " ").trim().slice(0, 400) || "unknown error"
 }
 
+const sensitiveParam = /key|token|secret|auth|pass|sig|cred|jwt/iu
+const minPathSegmentLength = 8
+
+function urlSecrets(url: string): ReadonlyArray<string> {
+  const parsed = URL.parse(url)
+  if (parsed === null) return [url]
+  const parts = [
+    url,
+    parsed.host,
+    parsed.hostname,
+    `${parsed.pathname}${parsed.search}`,
+    parsed.pathname,
+    parsed.search,
+    parsed.search.slice(1),
+    parsed.username,
+    parsed.password,
+  ]
+  for (const segment of parsed.pathname.split("/")) {
+    if (segment.length >= minPathSegmentLength) parts.push(segment)
+  }
+  for (const [name, value] of parsed.searchParams) {
+    if (value.length > 1 && sensitiveParam.test(name)) {
+      parts.push(value)
+      const encoded = encodeURIComponent(value)
+      if (encoded !== value) parts.push(encoded)
+    }
+  }
+  return parts.filter((part) => part.length > 1)
+}
+
 function scrubbed(text: string, urls: ReadonlyArray<string>) {
-  const secrets = urls.flatMap((url) => {
-    const parsed = URL.parse(url)
-    return parsed === null ? [url] : [url, parsed.host, parsed.hostname, `${parsed.pathname}${parsed.search}`].filter((part) => part.length > 1)
-  })
+  const secrets = [...new Set(urls.flatMap(urlSecrets))].sort((left, right) => right.length - left.length)
   return boundedMessage(secrets.reduce((current, secret) => current.split(secret).join("<redacted>"), text))
 }
 
@@ -75,7 +102,7 @@ effect function request(client: HttpClient.HttpClient, url: string, endpoint: nu
   const outgoing = HttpClientRequest.bodyText(HttpClientRequest.post(url, { acceptJson: true }), payload, "application/json")
   const exchange = effect {
     return timeout(effect {
-      const response = client.execute(outgoing) catch effect (error) => { throw unavailable(`transport failure: ${boundedMessage(error)}`) }
+      const response = provideService(client.execute(outgoing), FetchHttpClient.RequestInit, { redirect: "manual" }) catch effect (error) => { throw unavailable(`transport failure: ${boundedMessage(error)}`) }
       if (response.status < 200 || response.status > 299) {
         const delay = response.status === 429 ? retryAfterMillis(response.headers["retry-after"]) : undefined
         throw unavailable(`RPC HTTP failure: ${response.status}`, response.status, delay)

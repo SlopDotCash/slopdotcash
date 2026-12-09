@@ -125,7 +125,7 @@ effect function readinessOf(network: NetworkKey, records: ReadonlyArray<Fields>,
   if (deployments.length === 0) reasons.push("no reviewed escrow deployment")
   const factory = registry.family !== "evm" ? "not-applicable" : deployments.length > 0 && deployments.every((record) => typeof record.factory === "string" && typeof record.factoryCodeSha256 === "string" && typeof record.registrar === "string") ? "configured" : "missing"
   if (factory === "missing") reasons.push("factory address not recorded")
-  const attesters = configs.filter((config) => typeof config.name === "string" && config.name.endsWith("-attester") && (!extended || (config.vars?.PAYMENT_NETWORK === network && config.vars.SIGNER_STACK === "test")))
+  const attesters = configs.filter((config) => typeof config.name === "string" && config.name.endsWith("-attester") && config.vars?.SIGNER_STACK !== "prize" && (!extended || (config.vars?.PAYMENT_NETWORK === network && config.vars.SIGNER_STACK === "test")))
   const pinned: unknown[] = []
   for (const config of attesters) pinned.push(...try pinnedFor(config, network))
   const attester = deployments.length > 0 && deployments.every((record) => typeof record.identityAuthority === "string") && canonical(pinned) === canonical(deployments) ? "configured" : "missing"

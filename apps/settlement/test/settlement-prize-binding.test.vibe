@@ -1,0 +1,251 @@
+import { assert, layer } from "@effect/vitest"
+import type { D1Database } from "@repo/platform/bindings"
+import type { ReviewedPrizeFactory } from "@repo/platform/chain/reviewed"
+import { isoAt, isoNow } from "@repo/platform/clock"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { D1, d1, sql } from "@repo/platform/d1"
+import { fileJournal } from "@repo/platform/journal"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { type Account, anvil, refuseMainnet } from "@repo/platform/testing/chains"
+import { frozenCopy } from "@repo/platform/testing/frozen"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import * as KeyValueStore from "effect/persistence/KeyValueStore"
+import { stringToHex } from "viem"
+import { type Bytes32, type EvmAddress, awardId, bindingCall, decodeBinding, evmAddress } from "../src/chain/evm/abi.ts"
+import { bindingTypedData } from "../src/chain/evm/typedData.ts"
+import { createJournal } from "../src/journal/journal.vibe"
+import { attesterPlan } from "../src/programs/deployments.vibe"
+import { evmScopeRun } from "../src/signer/attester.vibe"
+import { paymentWalletMessage } from "../src/signer/binding.vibe"
+import { AttesterConfig, attesterConfig } from "../src/signer/evm.vibe"
+import { ORDINARY_SCOPE } from "../src/signer/privateScope.vibe"
+import { ledgerServices } from "../src/jobs/services.vibe"
+import type { SignerStackName } from "../src/vault/pins.vibe"
+import { FEE_RECIPIENT, type PrizeStack, prizeStack, word } from "./support/evm/deploy.ts"
+
+service Bench {
+  readonly prizes: PrizeStack
+  readonly db: D1Database
+  readonly journalPath: string
+  readonly vault: EvmAddress
+  readonly review: ReviewedPrizeFactory
+  readonly prizePin: Readonly<Record<string, unknown>>
+  readonly escrowPin: Readonly<Record<string, unknown>>
+  readonly source: Bytes32
+  readonly gross: bigint
+}
+
+const network = "base-mainnet"
+const sourceCommit = "7fdedd3507c3f79217ccc896ace0e0b7472ca092"
+const project = "11111111-2222-4333-8444-555555555555"
+const actor = 401n
+const DAY = 86_400n
+
+function hexBytes(hex: string): Uint8Array {
+  const bytes = new Uint8Array((hex.length - 2) / 2)
+  for (let index = 0; index < bytes.length; index++) bytes[index] = Number.parseInt(hex.slice(2 + index * 2, 4 + index * 2), 16)
+  return bytes
+}
+
+function zeroed(code: string, regions: ReadonlyArray<{ readonly start: number; readonly length: number }>): Uint8Array {
+  const bytes = hexBytes(code)
+  for (const region of regions) bytes.fill(0, region.start, region.start + region.length)
+  return bytes
+}
+
+effect function lower(account: Account) {
+  const parsed = evmAddress(account.address)
+  if (parsed === undefined) return try die(new Error(`${account.address} is not an address`))
+  return parsed
+}
+
+effect function reviewOf(prizes: PrizeStack, vault: EvmAddress) {
+  const vaultCode = try promise(() => prizes.codeOf(vault))
+  return {
+    network,
+    sourceCommit,
+    factory: prizes.factory,
+    factoryCodeSha256: try sha256Hex(hexBytes(try promise(() => prizes.codeOf(prizes.factory)))),
+    deployerCodeSha256: try sha256Hex(hexBytes(prizes.deployerCode)),
+    vaultCodeSha256: try sha256Hex(zeroed(vaultCode, prizes.vaultImmutableRegions)),
+    vaultImmutableRegions: prizes.vaultImmutableRegions,
+    registrar: try lower(prizes.roles.registrar),
+    identityAuthority: try lower(prizes.roles.authority),
+    splitSigner: try lower(prizes.splitSigner),
+    feeRecipient: FEE_RECIPIENT,
+    bindingDelaySeconds: 0n,
+  } satisfies ReviewedPrizeFactory
+}
+
+const Started = Layer.effect(Bench, effect {
+  const chain = try acquireRelease(promise(() => anvil({ chainId: 8453 })), (started) => promise(() => started.close()))
+  try promise(() => refuseMainnet({ url: chain.url, family: "evm" }))
+  const prizes = try acquireRelease(promise(() => prizeStack(chain)), (built) => promise(() => built.close()))
+  const now = try Effect.try(() => BigInt(Math.floor(Date.now() / 1000)))
+  const windowEnd = now + 600n
+  const prizeId = word(0x9b11n)
+  const vault = try promise(() => prizes.createPrize(prizes.roles.owner, { prizeId, windowStart: now, windowEnd, payoutDeadline: windowEnd + 30n * DAY, rule: 1, statedAmount: 5_000_000n }))
+  try promise(() => prizes.fund(vault, 5_000_000n, prizes.roles.donor.address))
+  try promise(() => prizes.warpTo(windowEnd + 1n))
+  const source = word(0x5ce1n)
+  const gross = 1_000_000n
+  try promise(() => prizes.commitPicks(vault, [{ actorId: actor, gross, sourceDigest: source }], 1))
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { PAYMENTS_DB: "prize-binding" } })), (started) => promise(() => started.dispose()))
+  const failed = (try promise(() => migrate(mf, "PAYMENTS_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed`))
+  const db = try promise(() => database(mf, "PAYMENTS_DB"))
+  const scratch = try acquireRelease(Effect.try(() => frozenCopy([])), (copy) => orDie(Effect.try(() => copy.dispose())))
+  const review = try reviewOf(prizes, vault)
+  const owner = try lower(prizes.roles.owner)
+  const prizePin = {
+    network, chain: "base", chainId: "8453", projectId: project, vault, asset: prizes.dollar, owner,
+    identityAuthority: try lower(prizes.roles.donor), feeRecipient: FEE_RECIPIENT, deploymentTransaction: `0x${"1".repeat(64)}`, sourceCommit,
+    codeSha256: review.vaultCodeSha256, factory: prizes.factory, factoryCodeSha256: review.factoryCodeSha256, registrar: review.registrar,
+    gasCeiling: "500000", bindingDelaySeconds: "0", kind: "prize", prizeId, splitSigner: review.splitSigner,
+  }
+  const escrowPin = { ...prizePin, vault: "0x00000000000000000000000000000000000e5c01", kind: undefined, prizeId: undefined, splitSigner: undefined }
+  chain.setFinalized(try promise(() => prizes.head()))
+  return { prizes, db, journalPath: `${scratch.root}/prize-journal.sqlite`, vault, review, prizePin, escrowPin, source, gross }
+})
+
+effect function finalize() {
+  const { prizes } = try Bench
+  prizes.chain.setFinalized(try promise(() => prizes.head()))
+}
+
+effect function seeded(statements: ReadonlyArray<ReturnType<typeof sql>>) {
+  const { db } = try Bench
+  provide d1(db) {
+    try (try D1).batch(statements)
+  }
+}
+
+effect function contributor(wallet: Account) {
+  const { prizes, vault, source, gross } = try Bench
+  const claimId = `claim-${actor}`
+  const claimDigest = try sha256Hex(claimId)
+  const challengeId = `challenge-${claimId}`
+  const now = try isoNow()
+  const expiresAt = try isoAt((try Clock.currentTimeMillis) + 3_600_000)
+  const address = (try lower(wallet)) as string
+  const message = paymentWalletMessage({ actorId: String(actor), chain: "base", address, claimId, claimDigest, nonce: challengeId, expiresAt })
+  const signature = try promise(() => prizes.chain.rpc("personal_sign", [stringToHex(message), wallet.address]))
+  if (typeof signature !== "string") return try die(new Error("personal_sign answered no signature"))
+  const id = try Effect.try(() => awardId(prizes.chainId, vault, source))
+  const consentExpiry = try Effect.try(() => BigInt(Math.floor(Date.now() / 1000) + 30 * 86_400))
+  const destination = try lower(wallet)
+  const typedData = try Effect.try(() => bindingTypedData({ chainId: prizes.chainId, vault, kind: "prize" }, { actor, destination, expectedVersion: 0n, claimDigest: `0x${claimDigest}` as Bytes32, expiresAt: consentExpiry }))
+  const consent = try promise(() => prizes.signTypedData(wallet.address, typedData))
+  try seeded([
+    sql`INSERT INTO wallet_claims (id, github_user_id, github_login, wallet_address, source, source_body_sha256, observed_at, record_sha256, supersedes_claim_id, created_at, chain) VALUES (${claimId}, ${String(actor)}, ${`member${actor}`}, ${address}, 'd1_registry', ${claimDigest}, ${now}, ${claimDigest}, ${null}, ${now}, 'base')`,
+    sql`INSERT INTO payment_wallet_challenges (id, claim_id, github_user_id, message, expires_at, consumed_at) VALUES (${challengeId}, ${claimId}, ${String(actor)}, ${message}, ${expiresAt}, ${now})`,
+    sql`INSERT INTO payment_wallet_authorizations (claim_id, github_user_id, authorized_at, challenge_id, signature) VALUES (${claimId}, ${String(actor)}, ${now}, ${challengeId}, ${signature})`,
+    sql`INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at) VALUES (${id}, ${project}, ${String(actor)}, ${network}, 'base', ${vault}, ${prizes.dollar}, 6, ${gross.toString()}, ${((gross + 49n) / 50n).toString()}, ${source.slice(2)}, 'reserved', ${now})`,
+    sql`INSERT INTO payment_binding_authorizations (claim_id, github_user_id, network, vault, chain_id, expected_version, expires_at, signature, created_at) VALUES (${claimId}, ${String(actor)}, ${network}, ${vault}, '8453', '0', ${consentExpiry.toString()}, ${consent.toLowerCase()}, ${now})`,
+  ])
+  return id
+}
+
+effect function onChainBinding() {
+  const { prizes, vault } = try Bench
+  const answer = try promise(() => prizes.call(vault, bindingCall(actor)))
+  const decoded = decodeBinding(answer)
+  if (decoded === undefined) return try die(new Error("the vault answered no binding"))
+  return decoded
+}
+
+effect function prizeRun(pins: ReadonlyArray<Readonly<Record<string, unknown>>>, role: SignerStackName = "prize") {
+  const { prizes, db, journalPath, review } = try Bench
+  const key = prizes.roles.authority.privateKey
+  const urls = try Effect.try(() => JSON.stringify({ [network]: prizes.chain.url }))
+  const config = try attesterConfig({ SIGNER_STACK: "prize", PAYMENT_RPC_URLS: urls, SIGNER_PRIVATE_KEY: key }, try Effect.try(() => JSON.stringify(pins)))
+  const failures: string[] = []
+  provide Layer.mergeAll(ledgerServices({ PAYMENTS_DB: db, PAYMENT_RPC_URLS: urls }, [network]), fileJournal(journalPath), KeyValueStore.layerMemory, Layer.succeed(AttesterConfig, { ...config, role, prizeReviews: [review] })) {
+    try createJournal()
+    try evmScopeRun(ORDINARY_SCOPE, network, failures)
+  }
+  return { config, failures }
+}
+
+layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
+  it.effect('The prize attester skips escrow pins and runs no monthly step (spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester")', () => effect {
+    const { prizePin, escrowPin, vault } = try Bench
+    const manifest = JSON.stringify({ id: "unsyncable", status: "active", escrow: { deployments: "unreadable" } })
+    try seeded([sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('unsyncable', 1, ${manifest}, ${"c".repeat(64)}, 'Listed', '2026-11-01T00:00:00.000Z')`, sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('unsyncable', 'active', 1, ${manifest}, ${"c".repeat(64)}, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z')`])
+    const prize = try prizeRun([escrowPin, prizePin])
+    const escrow = try prizeRun([prizePin], "ProductionStack")
+    try Effect.try(() => assert.deepStrictEqual({
+      pins: prize.config.pins.map((pin) => pin.vault),
+      prizeFailures: prize.failures,
+      escrowRanMonthly: escrow.failures.some((failure) => failure.includes("monthly")),
+    }, { pins: [vault], prizeFailures: [], escrowRanMonthly: true }))
+  })
+
+  it.effect('A registry prize deployment becomes a prize pin for its network only, its identity authority and split signer never sharing a key with each other or the escrow identity authority (spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled")', () => effect {
+    const { prizePin, escrowPin, review } = try Bench
+    const escrowRecord = Object.fromEntries(Object.entries({ ...escrowPin, identityAuthority: "0x00000000000000000000000000000000000e5ca1" }).filter(([, value]) => value !== undefined))
+    const sharing = Object.fromEntries(Object.entries(escrowPin).filter(([, value]) => value !== undefined))
+    const snapshot = (escrow: Readonly<Record<string, unknown>>) => ({ projects: [{ id: project, escrow: { deployments: [escrow] } }], prizes: [{ id: "unpinned" }, { id: "pinned", deployment: prizePin }] })
+    const planned = try attesterPlan(snapshot(escrowRecord), false, [review])
+    const unpinned = try attesterPlan({ projects: [] }, false, [review])
+    const refusal = (value: unknown, reviews: ReadonlyArray<ReviewedPrizeFactory>) => attesterPlan(value, false, reviews).pipe(Effect.match({ onFailure: (error) => error.message, onSuccess: () => "planned" }))
+    const prizesOf = (plan: ReadonlyArray<unknown>) => Object.fromEntries(plan.map((entry) => {
+      const fields = entry as { readonly network: string; readonly prize: ReadonlyArray<{ readonly prizeId?: string }> }
+      return [fields.network, fields.prize.map((pin) => pin.prizeId)]
+    }))
+    const shared = try refusal(snapshot(sharing), [review])
+    const unreviewed = try refusal(snapshot(escrowRecord), [])
+    const escrowKey = String(escrowRecord.identityAuthority)
+    const withPin = (fields: Readonly<Record<string, unknown>>) => ({ projects: [{ id: project, escrow: { deployments: [escrowRecord] } }], prizes: [{ id: "pinned", deployment: { ...prizePin, ...fields } }] })
+    const signerKeys = {
+      pinEscrow: try refusal(withPin({ splitSigner: escrowKey }), [review]),
+      reviewedEscrow: try refusal(withPin({}), [{ ...review, splitSigner: escrowKey as EvmAddress }]),
+      pinIdentity: try refusal(withPin({ splitSigner: prizePin.identityAuthority }), [review]),
+      reviewedIdentity: try refusal(withPin({}), [{ ...review, identityAuthority: review.splitSigner }]),
+    }
+    const signerShared = `prize ${String(prizePin.prizeId)} base-mainnet: its split signer is also an identity authority; the escrow identity authority, the prize identity authority and the split signer must be three different keys`
+    try Effect.try(() => assert.deepStrictEqual({ planned: prizesOf(planned), unpinned: prizesOf(unpinned), shared, unreviewed, signerKeys }, {
+      signerKeys: { pinEscrow: signerShared, reviewedEscrow: signerShared, pinIdentity: signerShared, reviewedIdentity: signerShared },
+      planned: { "base-mainnet": [prizePin.prizeId], ethereum: [], "robinhood-mainnet": [], "solana-mainnet": [] },
+      unpinned: { "base-mainnet": [], ethereum: [], "robinhood-mainnet": [], "solana-mainnet": [] },
+      shared: `prize ${String(prizePin.prizeId)} base-mainnet: its identity authority is also an escrow identity authority; the two must be different keys`,
+      unreviewed: `prize ${String(prizePin.prizeId)} base-mainnet: deployment names no reviewed prize factory`,
+    }))
+  })
+
+  it.effect('A frozen prize factory: no binding is sent and the run ends ok (spec/contracts/evmPrize.md, "The registrar freezes bindings, splits, picks and payments in every vault at once, and lifts the freeze only with no rotation pending")', () => effect {
+    const { prizes, prizePin } = try Bench
+    try contributor(prizes.roles.recipient)
+    try promise(() => prizes.freeze())
+    try finalize()
+    const nonce = try promise(() => prizes.chain.rpc("eth_getTransactionCount", [prizes.roles.authority.address, "latest"]))
+    const run = try prizeRun([prizePin])
+    const after = try promise(() => prizes.chain.rpc("eth_getTransactionCount", [prizes.roles.authority.address, "latest"]))
+    const binding = try onChainBinding()
+    try promise(() => prizes.unfreeze())
+    try finalize()
+    try Effect.try(() => assert.deepStrictEqual({ failures: run.failures, sent: after !== nonce, version: binding.version }, { failures: [], sent: false, version: 0n }))
+  })
+
+  it.effect(`The prize attester binds a wallet under the live identity authority and an unrelated wallet pays it (spec/contracts/evmPrize.md, "The identity authority binds a wallet that co-signed the exact binding, a replacement waits three days, and the sponsor cannot cancel an active binding before the payout deadline"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding"; spec/settlement/signer.md, "Only the identity authority in force signs; a rotated-out authority cannot sign or cancel")`, () => effect {
+    const { prizes, prizePin, vault, source, gross } = try Bench
+    const run = try prizeRun([prizePin])
+    const binding = try onChainBinding()
+    const recipient = try lower(prizes.roles.recipient)
+    const before = try promise(() => prizes.balanceOf(recipient))
+    const id = try Effect.try(() => awardId(prizes.chainId, vault, source))
+    const paid = try promise(() => prizes.pay(vault, id, binding.version, prizes.roles.donor.address))
+    const after = try promise(() => prizes.balanceOf(recipient))
+    try Effect.try(() => assert.deepStrictEqual({
+      failures: run.failures,
+      binding: { destination: binding.destination, version: binding.version },
+      paid: paid.status,
+      received: after - before,
+    }, {
+      failures: [],
+      binding: { destination: recipient, version: 1n },
+      paid: "success",
+      received: gross - (gross + 49n) / 50n,
+    }))
+  })
+})

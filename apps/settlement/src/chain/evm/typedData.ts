@@ -1,6 +1,7 @@
 // spec/settlement/bindingAuthority.md, "Only the current authority binds, for the current version and before expiry, with the wallet's own signature"
 import { encodeFunctionData, keccak256, stringToHex } from "viem";
 import { type Bytes32, type EvmAddress, type Hex, U64_MAX, addressWord, checked, escrowAbi, isZero, keccakWords, uintWord } from "./abi.ts";
+import { PRIZE_DOMAIN_NAME, PRIZE_DOMAIN_VERSION } from "./prizeTypedData.ts";
 
 export const ESCROW_DOMAIN_NAME = "SlopProjectEscrow";
 export const ESCROW_DOMAIN_VERSION = "5";
@@ -8,7 +9,15 @@ export const ESCROW_DOMAIN_VERSION = "5";
 export interface EscrowDomain {
   readonly chainId: bigint;
   readonly vault: EvmAddress;
+  readonly kind?: "escrow" | "prize";
 }
+
+const DOMAIN_NAMES = {
+  escrow: { name: ESCROW_DOMAIN_NAME, version: ESCROW_DOMAIN_VERSION },
+  prize: { name: PRIZE_DOMAIN_NAME, version: PRIZE_DOMAIN_VERSION },
+} as const;
+
+const namesOf = (domain: EscrowDomain) => DOMAIN_NAMES[domain.kind ?? "escrow"];
 
 export type FieldType = "uint32" | "uint64" | "uint128" | "uint256" | "address" | "bytes32";
 
@@ -51,7 +60,8 @@ function domainChecked(domain: EscrowDomain): EscrowDomain {
 /** @throws {RangeError} */
 export function domainSeparator(domain: EscrowDomain): Bytes32 {
   const { chainId, vault } = domainChecked(domain);
-  return keccakWords(DOMAIN_TYPEHASH, keccak256(stringToHex(ESCROW_DOMAIN_NAME)), keccak256(stringToHex(ESCROW_DOMAIN_VERSION)), uintWord(chainId), addressWord(vault));
+  const { name, version } = namesOf(domain);
+  return keccakWords(DOMAIN_TYPEHASH, keccak256(stringToHex(name)), keccak256(stringToHex(version)), uintWord(chainId), addressWord(vault));
 }
 
 const encodedValue = (type: FieldType, value: bigint | Hex): Hex => (typeof value === "bigint" ? uintWord(value) : type === "address" ? addressWord(value as EvmAddress) : value);
@@ -74,7 +84,7 @@ export function walletTypedData<P extends string, N extends string>(domain: Escr
   return {
     types: { EIP712Domain: DOMAIN_FIELDS, [struct.primaryType]: struct.fields } as WalletTypedData<P, N>["types"],
     primaryType: struct.primaryType,
-    domain: { name: ESCROW_DOMAIN_NAME, version: ESCROW_DOMAIN_VERSION, chainId: chainId.toString(), verifyingContract: vault },
+    domain: { ...namesOf(domain), chainId: chainId.toString(), verifyingContract: vault },
     message,
   };
 }

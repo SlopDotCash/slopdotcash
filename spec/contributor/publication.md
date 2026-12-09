@@ -689,15 +689,16 @@ for each entry of the published cycle index, in the index's order. Each entry
 is the [app shell](../app/index.md)'s route, and its path is
 [routes](../frontend/routes.md) `canonicalPath` of its kind with `:project`
 and `:cycle` filled in: the seven fixed pages are exactly the route kinds with
-a static title, and their paths equal `canonicalPath` of `Home`, `HowItWorks`,
+a static title other than the prize pages, and their paths equal `canonicalPath` of `Home`, `HowItWorks`,
 `Sponsors`, `CycleArchive`, `Points`, `NewProject` and `Requested`. The rule lives here,
 in the contributor spec that builds the site files, because `@repo/frontend`
 depends on `@repo/contributor`, so the contributor site program reads these
 routes from its own generated copy. A retired or legacy project is never
 listed. No private page (account, login, earnings, inbox, admin, private
 vetting evidence, `/security` cases), no fee or report-deposit page, no
-project management or security-program page, no contributor profile and no
-unknown path is ever listed.
+project management or security-program page, no contributor profile, no
+prize page (`/prizes`, `/prizes/new`, `/prizes/<id>`) and no unknown path
+is ever listed.
 
 ```quint
 import app as A from "../app"
@@ -714,7 +715,7 @@ pure def sitemapIndexable(r: A::Route): bool =
   RT::privateTitle(r.kind) == "" and RT::payTitle(r.kind) == ""
   and (sitemapFixedKinds.includes(r.kind) or r.kind == A::Project or r.kind == A::Cycle)
 pure def lawSitemapFixedPagesAreTheStaticPages(routeKind: A::RouteKind): bool =
-  ((RT::staticTitle(routeKind) != "") iff sitemapFixedKinds.includes(routeKind))
+  ((RT::staticTitle(routeKind) != "" and routeKind != A::Prizes and routeKind != A::PrizeNew) iff sitemapFixedKinds.includes(routeKind))
   and sitemapFixedKinds.listMap(k => RT::canonicalPath(k)) == sitemapFixedPaths
 pure def lawSitemapStartsWithTheFixedPages(sitemapProjects: List[SitemapProject], publishedCycles: List[PublishedCycle]): bool =
   List(0, 1, 2, 3, 4, 5, 6).every(i => sitemapRoutes(sitemapProjects, publishedCycles).nthOr(i, A::page(A::Unknown))

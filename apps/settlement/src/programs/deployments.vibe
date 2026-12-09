@@ -1,5 +1,6 @@
-// spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"
+// spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"; spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"
 import { mainnetExecution, reviewedActivation } from "../../gen/settlement__signer.effect.vibe"
+import { REVIEWED_PRIZE_FACTORIES, type ReviewedPrizeFactory } from "../chain/evm/prizeFactory.ts"
 import { NETWORKS, isNetworkKey } from "../kernels/networks.ts"
 import { PinnedDeployment, SIGNER_STACKS, SolanaPin } from "../vault/pins.vibe"
 
@@ -50,10 +51,10 @@ function policyOf(project: Fields, scope: Scope) {
   return scope === "security-bounty" ? fieldsOf(fieldsOf(project.securityBounty)?.settlement) : fieldsOf(project.escrow)
 }
 
-effect function record(projectId: string, deployment: Fields, scope: Scope) {
+effect function record(projectId: string, deployment: Fields, scope: Scope, onTop: boolean) {
   const network = typeof deployment.network === "string" && isNetworkKey(deployment.network) ? NETWORKS[deployment.network] : undefined
   if (network === undefined) throw refused(`Unknown escrow network: ${String(deployment.network)}`)
-  const base = { projectId, ...deployment, chain: network.chain, ...scope === "security-bounty" ? { payoutPolicy: scope } : {} }
+  const base = { projectId, ...deployment, chain: network.chain, ...scope === "security-bounty" ? { payoutPolicy: scope } : {}, ...onTop ? { feeMode: "charged-on-top" } : {} }
   if (network.family === "solana") {
     const { factory, factoryCodeSha256, registrar, ...rest } = base as Fields
     if ((factory ?? null) !== null || (factoryCodeSha256 ?? null) !== null || (registrar ?? null) !== null) throw refused(`${projectId} ${String(deployment.network)}: deployment record is incomplete`)
@@ -75,21 +76,57 @@ export effect function paymentDeployments(snapshot: unknown, options: Pick<Optio
     const project = fieldsOf(entry)
     const id = project?.id
     if (project === undefined || typeof id !== "string") throw refused("The registry snapshot has a project without an id")
-    const deployments = policyOf(project, options.scope)?.deployments
+    const policy = policyOf(project, options.scope)
+    const deployments = policy?.deployments
+    const onTop = options.scope === "security-bounty" && policy?.feeMode === "charged-on-top"
     for (const value of Array.isArray(deployments) ? deployments : []) {
       const deployment = fieldsOf(value)
       if (deployment === undefined) throw refused(`${id}: deployment is not an object`)
+      if (deployment.kind === "prize") continue
       if (options.network !== undefined && deployment.network !== options.network) continue
       if (typeof deployment.network !== "string" || !isNetworkKey(deployment.network) || NETWORKS[deployment.network].testnet !== options.testnet) continue
       if (projectIds.has(id)) throw refused("Select one explicit network per test database; do not combine project liabilities across test clusters")
       projectIds.add(id)
-      result.push(try record(id, deployment, options.scope))
+      result.push(try record(id, deployment, options.scope, onTop))
     }
   }
   return result
 }
 
-export effect function attesterPlan(snapshot: unknown, testnet: boolean) {
+effect function prizeDeployments(snapshot: unknown, network: string, reviews: ReadonlyArray<ReviewedPrizeFactory>) {
+  const prizes = fieldsOf(snapshot)?.prizes
+  const served = isNetworkKey(network) ? NETWORKS[network] : undefined
+  if (prizes === undefined || served === undefined) return []
+  if (!Array.isArray(prizes)) throw refused("The registry snapshot prizes are not a list")
+  const result: Array<typeof PinnedDeployment.Type> = []
+  for (const entry of prizes) {
+    const deployment = fieldsOf(fieldsOf(entry)?.deployment)
+    if (deployment === undefined || deployment.network !== network) continue
+    const label = `prize ${String(deployment.prizeId)} ${network}`
+    if (served.family !== "evm" || served.testnet) throw refused(`${label}: prize vaults exist only on EVM mainnets`)
+    const pinned = { ...deployment, chain: served.chain, chainId: String(served.chainId), gasCeiling: String(served.gasCeiling) }
+    const pin = Schema.decodeUnknownEffect(PinnedDeployment)(pinned, { onExcessProperty: "error" }) catch effect () => { throw refused(`${label}: deployment record is incomplete`) }
+    if (pin.kind !== "prize" || pin.prizeId === undefined || pin.splitSigner === undefined) throw refused(`${label}: deployment record is not a prize vault`)
+    const review = reviews.find((candidate) => candidate.network === network && candidate.factory === pin.factory?.toLowerCase())
+    if (review === undefined) throw refused(`${label}: deployment names no reviewed prize factory`)
+    result.push(pin)
+  }
+  return result
+}
+
+function sharedAuthority(prize: ReadonlyArray<typeof PinnedDeployment.Type>, escrow: ReadonlyArray<unknown>, reviews: ReadonlyArray<ReviewedPrizeFactory>) {
+  const escrowKeys = new Set(escrow.map((pin) => String(fieldsOf(pin)?.identityAuthority ?? "").toLowerCase()))
+  for (const pin of prize) {
+    const review = reviews.find((candidate) => candidate.network === pin.network && candidate.factory === pin.factory?.toLowerCase())
+    const identities = [pin.identityAuthority, review?.identityAuthority].flatMap((key) => key === undefined ? [] : [key.toLowerCase()])
+    const signers = [pin.splitSigner, review?.splitSigner].flatMap((key) => key === undefined ? [] : [key.toLowerCase()])
+    if (identities.some((key) => escrowKeys.has(key))) return `prize ${pin.prizeId ?? ""} ${pin.network}: its identity authority is also an escrow identity authority; the two must be different keys`
+    if (signers.some((key) => escrowKeys.has(key) || identities.includes(key))) return `prize ${pin.prizeId ?? ""} ${pin.network}: its split signer is also an identity authority; the escrow identity authority, the prize identity authority and the split signer must be three different keys`
+  }
+  return undefined
+}
+
+export effect function attesterPlan(snapshot: unknown, testnet: boolean, prizeReviews: ReadonlyArray<ReviewedPrizeFactory> = REVIEWED_PRIZE_FACTORIES) {
   const stack = SIGNER_STACKS[testnet ? "TestStack" : "ProductionStack"]
   const plan: unknown[] = []
   for (const network of Object.keys(NETWORKS)) {
@@ -97,8 +134,11 @@ export effect function attesterPlan(snapshot: unknown, testnet: boolean) {
     const served = NETWORKS[network]
     const ordinary = try paymentDeployments(snapshot, { testnet, network, scope: "ordinary" })
     const security = testnet ? [] : try paymentDeployments(snapshot, { testnet, network, scope: "security-bounty" })
+    const prize = testnet ? [] : try prizeDeployments(snapshot, network, prizeReviews)
+    const shared = sharedAuthority(prize, [...ordinary, ...security], prizeReviews)
+    if (shared !== undefined) throw refused(shared)
     const signer = served.family === "evm" ? stack.evmSecret : stack.solanaSecret
-    plan.push({ network, enabled: testnet || mainnetExecution([...reviewedActivation], served.service), ordinary, security, secrets: ["PAYMENT_RPC_URLS", signer].sort() })
+    plan.push({ network, enabled: testnet || mainnetExecution([...reviewedActivation], served.service), ordinary, security, prize, secrets: ["PAYMENT_RPC_URLS", signer].sort() })
   }
   return plan
 }
