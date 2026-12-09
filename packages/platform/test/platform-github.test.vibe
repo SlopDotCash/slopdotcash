@@ -416,10 +416,14 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const unhintedSent = sentTo(harness.fake, "/users/octo") - beforeUnhinted
 
     try sync(() => harness.fake.failNext(/\/users\/octo(?:$|\?)/u, { rateLimit: { secondary: true, retryAfterSeconds: 0 } }))
+    const shortLimitStart = try Clock.currentTimeMillis
     const recoveredShortLimit = try runWithFake(effect { return (try (try GitHub).json("/users/octo", Login)).login })
+    const shortLimitElapsed = (try Clock.currentTimeMillis) - shortLimitStart
 
     try sync(() => harness.fake.failNext(/\/users\/octo(?:$|\?)/u, { rateLimit: { secondary: true, retryAfterSeconds: 1 } }))
+    const hintedLimitStart = try Clock.currentTimeMillis
     const recoveredHintedLimit = try runWithFake(effect { return (try (try GitHub).json("/users/octo", Login)).login })
+    const hintedLimitElapsed = (try Clock.currentTimeMillis) - hintedLimitStart
 
     const beforeLong = sentTo(harness.fake, "/users/octo")
     try sync(() => harness.fake.failNext(/\/users\/octo(?:$|\?)/u, { rateLimit: { secondary: true, retryAfterSeconds: 30 } }))
@@ -434,14 +438,29 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const writeSent = sentTo(harness.fake, writePath) - beforeWrite
 
     try Effect.try(() => assert.deepStrictEqual(
-      { recoveredGateway, unhinted429, unhintedSecondary, unhintedSent, recoveredShortLimit, recoveredHintedLimit, longLimit, longLimitSent, writeFailure, writeSent },
+      {
+        recoveredGateway,
+        unhinted429,
+        unhintedSecondary,
+        unhintedSent,
+        recoveredShortLimit,
+        zeroHintFast: shortLimitElapsed < 1_000,
+        recoveredHintedLimit,
+        oneSecondHintRange: hintedLimitElapsed >= 1_000 && hintedLimitElapsed < 2_000,
+        longLimit,
+        longLimitSent,
+        writeFailure,
+        writeSent,
+      },
       {
         recoveredGateway: "octo",
         unhinted429: { failure: "RateLimited", status: 429, wait: 60_000, retryAfterSeconds: null, secondary: true },
         unhintedSecondary: { failure: "RateLimited", status: 403, wait: 60_000, retryAfterSeconds: null, secondary: true },
         unhintedSent: 2,
         recoveredShortLimit: "octo",
+        zeroHintFast: true,
         recoveredHintedLimit: "octo",
+        oneSecondHintRange: true,
         longLimit: "RateLimited",
         longLimitSent: 1,
         writeFailure: "GitHubUnavailable",
