@@ -125,13 +125,11 @@ function PicksForm(props: Controls) {
           </Field>
         </fieldset>
       ))}
-      {batch === undefined ? <Alert variant="destructive">The chain could not be read. Retry.</Alert> : null}
+      {batch === undefined ? <Alert variant="destructive" action={<Button variant="secondary" onClick={reload}>Retry</Button>}>The chain could not be read.</Alert> : null}
       {problem ? <Alert variant="destructive">{problem}</Alert> : null}
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" disabled={busy || rows.length >= 50} onClick={() => setRows([...rows, emptyRow(Math.max(...rows.map((row) => row.key)) + 1)])}>Add a pick</Button>
-        <Button loading={busy} disabled={batch === undefined} onClick={submit}>Submit picks</Button>
-        {batch === undefined ? <Button variant="secondary" onClick={reload}>Retry</Button> : null}
-      </div>
+        <Button loading={busy} disabled={batch === undefined} onClick={submit}>Submit picks</Button>      </div>
     </section>
   );
   if (submitted === undefined) return form();

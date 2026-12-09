@@ -187,8 +187,8 @@ describe("List funded prize pots", () => {
   it("a registered pot whose chain facts could not be read does not claim zero funding", async () => {
     await openPot(fakeBackend({ pots: [potOf({ chain: undefined })] }));
     await expect.element(page.getByRole("heading", { name: "Parser prize", level: 1 })).toBeVisible();
-    expect(document.body.textContent).toContain("Not funded yet");
-    expect(document.body.textContent).not.toContain("0 USDC");
+    await expect.element(text("Not funded yet")).toBeVisible();
+    expect(page.getByText(/^Not funded yet:/u).elements()).toHaveLength(0);
   });
 });
 
@@ -354,7 +354,8 @@ describe("Sponsor picks name their source", () => {
     await openPot(fakeBackend({ account: sponsor, pots: [picks] }));
     await expect.element(page.getByRole("heading", { name: "Parser prize", level: 1 })).toBeVisible();
     expect(document.body.textContent).not.toContain("Committed picks:");
-    expect(document.body.textContent).toContain("The chain could not be read. Retry.");
+    await expect.element(text("The chain could not be read.")).toBeVisible();
+    await expect.element(button("Retry")).toBeVisible();
     expect((button("Submit picks").element() as HTMLButtonElement).disabled).toBe(true);
   });
 
