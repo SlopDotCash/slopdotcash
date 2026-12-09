@@ -14,7 +14,7 @@ import { SponsorProgrammePage } from "../src/screens/public/SponsorProgrammePage
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const route: Route = { kind: "Unknown", projectId: "", cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "" };
+const route: Route = { kind: "Unknown", projectId: "", cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "", prizeId: "" };
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -88,7 +88,7 @@ async function openSetup() {
       await flush();
     },
     close: async () => {
-      await act(() => root.unmount());
+      act(() => root.unmount());
       host.remove();
       await runtime.dispose();
     },
