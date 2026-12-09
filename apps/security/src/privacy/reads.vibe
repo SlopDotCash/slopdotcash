@@ -103,7 +103,9 @@ export effect function readReport(request: ReportRead) {
   const version = request.version ?? intake.report_version
   const bytes = try reportBytes(intake.submission_id, version)
   const again = caseAuthority(scope, 2) catch () => undefined
-  const changed = again === undefined || !sameRoles(again.authority, roles.authority) || JSON.stringify(again.triagers) !== JSON.stringify(roles.triagers)
+  const reread = try first(CaseRow, sql`SELECT project_id,reporter_github_id,submission_state,appeal_state,related_party_review,${depositHeldOn("security_cases.id")} AS deposit_held FROM security_cases WHERE id=${request.caseId}`)
+  const caseChanged = reread === undefined || reread.submission_state !== found.submission_state || reread.appeal_state !== found.appeal_state || reread.related_party_review !== found.related_party_review || reread.deposit_held !== found.deposit_held
+  const changed = caseChanged || again === undefined || !sameRoles(again.authority, roles.authority) || JSON.stringify(again.triagers) !== JSON.stringify(roles.triagers)
   if (changed) {
     try send({ type: "observeAuthority", snapshot: again?.authority ?? { ...roles.authority, epoch: 2 } })
     try send({ type: "abortStream" })
