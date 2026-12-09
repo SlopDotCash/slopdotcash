@@ -1,0 +1,87 @@
+// spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"; spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "A picks batch is refused with one fixed code"
+import { EvmRpc, evmRpc } from "@repo/platform/chain/evm"
+import { nowSeconds } from "@repo/platform/clock"
+import { type EvmAddress, U128_MAX, decodeUint } from "../chain/evm/abi.ts"
+import { prizeFactoryGetter } from "../chain/evm/prizeFactory.ts"
+import { PRIZE_FREE_BALANCE_CALL, PRIZE_OBJECTION_USED_CALL, PRIZE_PICKS_BATCHES_CALL, PRIZE_SPLIT_CALL, PRIZE_SPLIT_CHUNKS_CALL, PRIZE_TOTAL_DEPOSITED_CALL, decodeObjectionUsed, decodePicksBatches, decodePrizeSplit } from "../chain/evm/prizeState.ts"
+import { NETWORKS } from "../kernels/networks.ts"
+import { PaymentNetworks } from "../owner/networks.vibe"
+import { cachedText, keepText, prizeChainCache, prizeChainKey } from "./chainCache.ts"
+import { PrizeChainView } from "./client.vibe"
+
+export interface PrizeChainTarget {
+  readonly network: "base-mainnet" | "robinhood-mainnet"
+  readonly vault: string
+  readonly factory: string
+  readonly rule: "split" | "picks"
+  readonly statedAmount: string
+}
+
+export error PrizeChainUnavailable { vault: string }
+
+export service PrizeChain {
+  read(target: PrizeChainTarget, options?: { readonly fresh: boolean }): PrizeChainView!PrizeChainUnavailable
+}
+
+const SPLIT_REVIEW_SECONDS = 72 * 3600
+
+effect function cached(key: string) {
+  const cache = prizeChainCache()
+  if (cache === undefined) return undefined
+  const text = tryPromise(() => cachedText(cache, key)) catch () => undefined
+  if (text === undefined) return undefined
+  return Schema.decodeUnknownEffect(Schema.fromJsonString(PrizeChainView))(text) catch () => undefined
+}
+
+effect function kept(key: string, view: PrizeChainView) {
+  const cache = prizeChainCache()
+  if (cache === undefined) return
+  tryPromise(() => keepText(cache, key, JSON.stringify(view))) catch () => undefined
+}
+
+effect function live(target: PrizeChainTarget) {
+  const rpc = try EvmRpc
+  const vault = target.vault as EvmAddress
+  const call = (to: string, data: `0x${string}`) => rpc.call({ to: to as EvmAddress, data, block: "latest" })
+  const free = decodeUint(try call(vault, PRIZE_FREE_BALANCE_CALL), U128_MAX)
+  const deposited = decodeUint(try call(vault, PRIZE_TOTAL_DEPOSITED_CALL), U128_MAX)
+  const frozen = decodeUint(try call(target.factory, prizeFactoryGetter("frozen")), 1n)
+  if (free === undefined || deposited === undefined || frozen === undefined) throw new PrizeChainUnavailable({ vault: target.vault })
+  const funded = deposited >= (try Effect.try(() => BigInt(target.statedAmount)))
+  const base = { readAt: try nowSeconds(), freeBalance: String(free), totalDeposited: String(deposited), funded, frozen: frozen === 1n }
+  if (target.rule === "picks") {
+    const batches = decodePicksBatches(try call(vault, PRIZE_PICKS_BATCHES_CALL))
+    if (batches === undefined) throw new PrizeChainUnavailable({ vault: target.vault })
+    return { ...base, picksBatches: batches } satisfies PrizeChainView
+  }
+  const split = decodePrizeSplit(try call(vault, PRIZE_SPLIT_CALL), try call(vault, PRIZE_SPLIT_CHUNKS_CALL))
+  const objectionUsed = decodeObjectionUsed(try call(vault, PRIZE_OBJECTION_USED_CALL))
+  if (split === undefined || objectionUsed === undefined) throw new PrizeChainUnavailable({ vault: target.vault })
+  if (split.round === 0) return { ...base, objectionUsed } satisfies PrizeChainView
+  const proposedAt = Number(split.proposedAt)
+  return { ...base, objectionUsed, split: { round: split.round, proposedAt, reviewEndsAt: proposedAt + SPLIT_REVIEW_SECONDS, objected: split.objected, voided: split.voided, committedChunks: split.committedChunks, chunks: split.chunks } } satisfies PrizeChainView
+}
+
+effect function fresh(target: PrizeChainTarget, urls: Redacted.Redacted<ReadonlyArray<string>>, client: HttpClient.HttpClient) {
+  const chainId = try Effect.try(() => BigInt(NETWORKS[target.network].chainId))
+  provide Layer.provide(evmRpc({ urls, chainId }), Layer.succeed(HttpClient.HttpClient, client)) {
+    return try live(target)
+  }
+}
+
+export const PrizeChainLive = Layer.effect(PrizeChain, effect {
+  const networks = try PaymentNetworks
+  const client = try HttpClient.HttpClient
+  return {
+    read: (target, options) => effect {
+      const key = prizeChainKey(target.network, target.vault)
+      const hit = options?.fresh === true ? undefined : try cached(key)
+      if (hit !== undefined) return hit
+      const urls = try networks.urls(target.network)
+      if (urls === undefined) throw new PrizeChainUnavailable({ vault: target.vault })
+      const view = fresh(target, urls, client) catch effect () => { throw new PrizeChainUnavailable({ vault: target.vault }) }
+      try kept(key, view)
+      return view
+    },
+  } satisfies PrizeChain.Shape
+})

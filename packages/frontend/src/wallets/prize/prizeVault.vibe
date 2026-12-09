@@ -1,0 +1,116 @@
+// spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"; spec/contracts/evmPrize.md, "Story: Award the pot only after the window closes"; spec/contracts/evmPrize.md, "Story: Pay awards and release what is left"; spec/frontend/wallets.md, "A prompt uses the selected provider object and refuses after an account or chain change"; spec/frontend/batchedDeposit.md, "Capabilities that require a wallet upgrade use the separate-signature path"
+import { type PrizeAwardEntry, commitPicksCalldata, depositCalldata, objectSplitCalldata, reviewedPrizeFactory, withdrawUnusedCalldata } from "@repo/settlement/chain/evm/prizeFactory"
+import type { PrizePot } from "@repo/settlement/client"
+import { NETWORKS } from "@repo/settlement/kernels/networks"
+import { networkLabel } from "../../kernels/assetText.ts"
+import { type EvmConnection, evmRequest, offChainMessage, reachChain, requireSelected, sendTransaction } from "../core/evm.vibe"
+import { failureOf } from "../core/injected.ts"
+import { evmChainIdOf } from "../owner/commitmentCalls.ts"
+import { type Call, allowanceData, approveCall, hexQuantity, wordValue } from "../owner/evmCalls.ts"
+import { atomicSupported, batchReferenceOf, batchRefusedCode } from "../owner/evmEvidence.ts"
+import { evmVaultMessages } from "../owner/evmVault.vibe"
+
+export type { PrizeAwardEntry }
+
+export error PrizeWalletRefused { message: string }
+
+export const prizeWalletMessages = {
+  notOwner: "Connect the wallet that created this prize.",
+  noCreateCall: "This prize cannot be created from here. Reload the page.",
+  unreviewedFactory: "This prize names a prize factory Slop has not reviewed. Reload the page.",
+  noVault: "This prize has no vault yet.",
+  invalidAmount: "Enter an amount the vault accepts.",
+  invalidPicks: "The picks could not be prepared. Reload the page and try again.",
+} as const
+
+export type PrizeDeposit =
+  | { readonly kind: "deposit"; readonly hash: string }
+  | { readonly kind: "approval"; readonly hash: string }
+  | { readonly kind: "batch"; readonly reference: string }
+
+function refused(message: string) {
+  return new PrizeWalletRefused({ message })
+}
+
+function chainIdOf(pot: PrizePot): bigint {
+  return evmChainIdOf(NETWORKS[pot.network].chainId)
+}
+
+effect function enterPot(connection: EvmConnection, pot: PrizePot) {
+  const chainId = chainIdOf(pot)
+  const reach = try reachChain(connection, chainId)
+  if (reach !== "reached") throw refused(offChainMessage(reach, networkLabel(pot.network), chainId))
+  try requireSelected(connection, chainId)
+  return chainId
+}
+
+effect function vaultOf(pot: PrizePot) {
+  if (pot.vault === undefined) throw refused(prizeWalletMessages.noVault)
+  return pot.vault
+}
+
+effect function ownerVault(connection: EvmConnection, pot: PrizePot) {
+  const vault = try vaultOf(pot)
+  if (pot.owner === undefined || pot.owner.toLowerCase() !== connection.address.toLowerCase()) throw refused(prizeWalletMessages.notOwner)
+  return vault
+}
+
+effect function send<E>(connection: EvmConnection, chainId: bigint, call: Call, beforePrompt: void!E) {
+  const transaction = { from: connection.address, ...call }
+  try evmRequest(connection, "eth_estimateGas", [transaction])
+  return try sendTransaction(connection, chainId, transaction, beforePrompt)
+}
+
+effect function ownerCall<E>(connection: EvmConnection, pot: PrizePot, vault: string, data: string, beforePrompt: void!E) {
+  const chainId = try enterPot(connection, pot)
+  return try send(connection, chainId, { to: vault, data, value: "0x0" }, beforePrompt)
+}
+
+export effect function createPrizeTx<E>(connection: EvmConnection, pot: PrizePot, beforePrompt: void!E) {
+  const call = pot.createCall
+  if (call === undefined) throw refused(prizeWalletMessages.noCreateCall)
+  const reviewed = reviewedPrizeFactory(pot.network)
+  if (reviewed === undefined || reviewed.factory.toLowerCase() !== call.to.toLowerCase()) throw refused(prizeWalletMessages.unreviewedFactory)
+  const chainId = try enterPot(connection, pot)
+  return try send(connection, chainId, { to: call.to, data: call.data, value: "0x0" }, beforePrompt)
+}
+
+export effect function depositPrize<E>(connection: EvmConnection, pot: PrizePot, amount: bigint, beforePrompt: void!E) {
+  const vault = try vaultOf(pot)
+  const data = try Effect.try({ try: () => depositCalldata(amount), catch: () => refused(prizeWalletMessages.invalidAmount) })
+  const deposit: Call = { to: vault, data, value: "0x0" }
+  const chainId = try enterPot(connection, pot)
+  const allowance = wordValue(try evmRequest(connection, "eth_call", [{ to: pot.token, data: allowanceData(connection.address, vault) }, "latest"]))
+  if (allowance === undefined) throw refused(evmVaultMessages.invalidToken)
+  if (allowance >= amount) return { kind: "deposit", hash: try send(connection, chainId, deposit, beforePrompt) } satisfies PrizeDeposit
+  const terms = { vault, asset: pot.token, native: false }
+  const approvals = [...(allowance > 0n ? [approveCall(terms, 0n)] : []), approveCall(terms, amount)]
+  const capabilities: unknown = evmRequest(connection, "wallet_getCapabilities", [connection.address, [hexQuantity(chainId)]]) catch () => undefined
+  const [first] = approvals
+  if (!atomicSupported(capabilities, chainId) && first !== undefined) return { kind: "approval", hash: try send(connection, chainId, first, beforePrompt) } satisfies PrizeDeposit
+  const calls = [...approvals, deposit]
+  try requireSelected(connection, chainId)
+  try beforePrompt
+  const result = try evmRequest(connection, "wallet_sendCalls", [{ version: "2.0.0", from: connection.address, chainId: hexQuantity(chainId), atomicRequired: true, calls }],
+    (caught) => batchRefusedCode(failureOf(caught).code) ? refused(evmVaultMessages.batchRefused) : undefined)
+  const reference = batchReferenceOf(result)
+  if (reference === undefined) throw refused(evmVaultMessages.batchNoReference)
+  return { kind: "batch", reference } satisfies PrizeDeposit
+}
+
+export effect function commitPicksTx<E>(connection: EvmConnection, pot: PrizePot, batch: number, entries: ReadonlyArray<PrizeAwardEntry>, attestation: `0x${string}`, beforePrompt: void!E) {
+  const vault = try ownerVault(connection, pot)
+  const data = try Effect.try({ try: () => commitPicksCalldata(batch, entries, attestation), catch: () => refused(prizeWalletMessages.invalidPicks) })
+  return try ownerCall(connection, pot, vault, data, beforePrompt)
+}
+
+export effect function objectSplitTx<E>(connection: EvmConnection, pot: PrizePot, beforePrompt: void!E) {
+  const vault = try ownerVault(connection, pot)
+  return try ownerCall(connection, pot, vault, objectSplitCalldata(), beforePrompt)
+}
+
+export effect function withdrawUnusedTx<E>(connection: EvmConnection, pot: PrizePot, gross: bigint, beforePrompt: void!E) {
+  const vault = try ownerVault(connection, pot)
+  const data = try Effect.try({ try: () => withdrawUnusedCalldata(gross), catch: () => refused(prizeWalletMessages.invalidAmount) })
+  return try ownerCall(connection, pot, vault, data, beforePrompt)
+}
