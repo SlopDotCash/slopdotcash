@@ -110,7 +110,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
     }))
 
     const introSent = try area.request("/api/v1/recruiting/introductions", {
-      json: { targetLogin: "alice-dev", company: "Acme", roleTitle: "Staff Engineer", message: `${"We saw your Rust and TypeScript commits. ".repeat(23)}TAIL-MARKER`, projectId: "slop" },
+      json: { targetLogin: "alice-dev", company: "Acme", roleTitle: "Staff Engineer", message: `${"We saw your Rust and TypeScript commits. ".repeat(23)}0123456789012345678901234567890123456789012345TAIL-MARKER`, projectId: "slop" },
       headers: { cookie: employer.cookie },
     })
     const duplicateIntroRefused = shown(try area.request("/api/v1/recruiting/introductions", {
@@ -182,6 +182,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       introDeliveredVia: fields(introSent).deliveredVia,
       duplicateIntroRefused,
       inboxCount: inboxRows.length,
+      inboxSubject: inboxRows[0]?.subject,
       inboxActionPath: inboxRows[0]?.action_path,
       inboxDetailTail: String(inboxRows[0]?.detail ?? "").endsWith("TAIL-MARKER"),
       activityEmailsQueued: activityOutboxRows.length,
@@ -222,6 +223,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       introDeliveredVia: "inbox",
       duplicateIntroRefused: [409, "introduction_already_sent"],
       inboxCount: 1,
+      inboxSubject: "@acme-hiring · Acme",
       inboxActionPath: "/account#recruiting",
       inboxDetailTail: true,
       activityEmailsQueued: 0,

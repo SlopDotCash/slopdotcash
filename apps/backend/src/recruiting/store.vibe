@@ -248,11 +248,10 @@ export effect function deliverInboxIntroduction(input: NewIntroduction, nowMs: n
   const at = try isoAt(nowMs)
   const id = `intro-${try randomId()}`
   const eventKey = `recruiting-intro:${id}`
-  const subject = input.company.slice(0, 80)
+  const subject = `@${input.requesterLogin} · ${input.company}`.slice(0, 80)
   const projectSuffix = input.projectId === null ? "" : ` (project: ${input.projectId})`
   const prefix = `Recruiting introduction from @${input.requesterLogin} at ${input.company} for ${input.roleTitle}${projectSuffix}: `
-  const message = input.message.slice(0, 1000)
-  const detail = `${prefix.slice(0, 1000 - message.length)}${message}`
+  const detail = `${prefix.slice(0, 1000 - input.message.length)}${input.message}`
   const db = try D1
   try db.batch([
     sql`INSERT INTO recruiting_introductions (
