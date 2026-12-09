@@ -1375,7 +1375,7 @@ describe("Monthly award navigation", () => {
     const december = Date.parse("2026-12-01T00:00:00.000Z");
     const octoberEntry = [{ cycleId: "2026-10", monthlyCapMinor: "0" }];
     const project: FundingProject = { ...lockProject, id: "eliza", slug: "eliza", reward: { ...lockProject.reward, cycleCaps: octoberEntry } };
-    const route: Route = { kind: "Project", projectId: project.id, cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "" };
+    const route: Route = { kind: "Project", projectId: project.id, cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "", prizeId: "" };
     const runtime = pageRuntime(route);
     const container = document.body.appendChild(document.createElement("div"));
     const root = createRoot(container);
@@ -1539,7 +1539,7 @@ describe("Public project funding", () => {
     cleanups.push(() => {
       answering = undefined;
     });
-    const route: Route = { kind: "Project", projectId: lockProject.id, cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "" };
+    const route: Route = { kind: "Project", projectId: lockProject.id, cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "", prizeId: "" };
     const runtime: PageRuntime = pageRuntime(route);
     const root = createRoot(document.body.appendChild(document.createElement("div")));
     cleanups.push(() => {
