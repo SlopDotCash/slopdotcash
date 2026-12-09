@@ -483,7 +483,7 @@ effect function written(path: string, raw: unknown, registry: RepositoryRegistry
   const target = files.resolve(path)
   try attempt(fs.makeDirectory(files.dirname(target), { recursive: true }), target, "Leaderboard directory could not be created")
   const lock = `${target}.publish.lock`
-  try fs.writeFile(lock, utf8(`${snapshot.window.to}\n`), { flag: "wx" }) catch effect () => {
+  fs.writeFile(lock, utf8(`${snapshot.window.to}\n`), { flag: "wx" }) catch effect () => {
     throw new CollectDeferred({ message: "Another leaderboard publication is in progress; retry after it finishes" })
   }
   const publish = effect {
