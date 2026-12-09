@@ -966,17 +966,17 @@ describe("Wallet sign-in setting account isolation", () => {
 
   it("a read sent for the previous account fails with retry instead of stale rows", async () => {
     const actor = "8";
-    const fetcher: typeof globalThis.fetch = async (input, init) => {
+    const fetcher: typeof globalThis.fetch = (input, init) => {
       const request = new Request(input, init);
       const url = new URL(request.url, "https://slop.cash");
       if (url.pathname === "/api/v1/project-session")
-        return jsonResponse(200, { session: { githubId: actor, githubLogin: `user${actor}`, admin: false } });
+        return Promise.resolve(jsonResponse(200, { session: { githubId: actor, githubLogin: `user${actor}`, admin: false } }));
       if (url.pathname === "/api/v1/points/wallet-sign-in/setting") {
         const expected = request.headers.get("x-slop-expected-github-id");
-        if (expected !== null && expected !== actor) return jsonResponse(403, { error: "actor_changed", message: "The signed-in account changed. Reload and try again." });
-        return jsonResponse(200, { enabled: false, signedInWith: "github" });
+        if (expected !== null && expected !== actor) return Promise.resolve(jsonResponse(403, { error: "actor_changed", message: "The signed-in account changed. Reload and try again." }));
+        return Promise.resolve(jsonResponse(200, { enabled: false, signedInWith: "github" }));
       }
-      return jsonResponse(404, { error: "not_found" });
+      return Promise.resolve(jsonResponse(404, { error: "not_found" }));
     };
     const runtime = makeRuntime(accountRoute, fetcher);
     const host = document.body.appendChild(document.createElement("div"));
