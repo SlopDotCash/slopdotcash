@@ -377,9 +377,10 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     const { vault, windowEnd } = try pot(0, false)
     try promise(() => prizes.warpTo(windowEnd + 90n * DAY - 96n * HOUR))
     const id = try listed(vault, "split", 1, [entry(2001n, 1_000n, 0x201n, false)])
-    try signerRun()
+    const report = try signerRun()
     const state = try stateOf(id)
     try Effect.try(() => assert.strictEqual(state?.refusal, "too_close_to_backstop"))
+    try Effect.try(() => assert.deepStrictEqual(report.failures, []))
   })
   it.effect(`A list its writer corrects after a refusal is decided again and signed (spec/settlement/prizeSigner.md, "A refused list its writer corrects is decided again"; spec/settlement/prizeSigner.md, "Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance")`, () => effect {
     const { db } = try Bench

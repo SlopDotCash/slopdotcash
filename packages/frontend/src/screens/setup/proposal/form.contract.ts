@@ -130,6 +130,15 @@ export const branchesWaitForTheLookupOfTheSameRepository = vectors<readonly [str
   ([branch, loaded]) => setupErrors({ ...filled, integrationBranch: branch }, loaded ? { state: "done", facts } : { state: "loading" }).integrationBranch,
 );
 
+export const aBranchNamedLikeAnObjectMemberHasNoCommitUntilLookedUp = vectors<string, string>(
+  [
+    ["main", facts.branchCommits.main ?? ""],
+    ["constructor", ""],
+    ["toString", ""],
+  ],
+  (branch) =>
+    withField(restoredWizard(saved(filled), ""), "integrationBranch", branch, facts).proposal.sourceCommit,
+);
 export const eachVisitKeepsItsOwnLinkReferrer = vectors<readonly [string | null, string], string | null>(
   [
     [["hubot", "?ref=octocat"], "octocat"],

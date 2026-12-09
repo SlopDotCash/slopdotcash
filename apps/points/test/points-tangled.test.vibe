@@ -11,7 +11,7 @@ import { admitManifests } from "../src/evaluations/manifests.vibe"
 import { repositoriesOf } from "../src/journal/build.vibe"
 import { tangled } from "../src/programs/tangled.vibe"
 import { repositoryRegistry, SnapshotProject } from "../src/programs/registry.vibe"
-import { type TangledWorld, captureStamp, capturedHtml, charterProject, fetcherOf, linkOf, ownerDid, pullPage, recordUrl } from "./support/tangled.ts"
+import { type TangledWorld, captureStamp, capturedHtml, charterProject, fetcherOf, linkOf, ownerDid, pullPage, recordUrl, slopProject } from "./support/tangled.ts"
 import { userNodeId } from "./support/u10/actors.ts"
 
 const placeholder = "https://github.com/SlopDotCash/slopdotcash/pull/1"
@@ -62,10 +62,10 @@ effect function run(world: TangledWorld, args: ReadonlyArray<string>) {
   }
 }
 
-effect function admittedFiles(texts: ReadonlyArray<{ readonly path: string; readonly text: string }>) {
-  const project = try Schema.decodeUnknownEffect(SnapshotProject)(charterProject(true))
-  const manifest = JSON.stringify(charterProject(true))
-  const registry = snapshotRegistry([{ projectId: "charter", active: true, revision: 3, manifest, manifestSha256: try sha256Hex(manifest), updatedAt: "2026-12-02T00:00:00.000Z" }])
+effect function admittedFiles(texts: ReadonlyArray<{ readonly path: string; readonly text: string }>, fixture: { readonly id: string } = charterProject(true)) {
+  const project = try Schema.decodeUnknownEffect(SnapshotProject)(fixture)
+  const manifest = JSON.stringify(fixture)
+  const registry = snapshotRegistry([{ projectId: fixture.id, active: true, revision: 3, manifest, manifestSha256: try sha256Hex(manifest), updatedAt: "2026-12-02T00:00:00.000Z" }])
   provide registry {
     return (try admitManifests(texts, repositoriesOf(try repositoryRegistry([project]), {}))).map((item) => item.path)
   }
@@ -159,7 +159,7 @@ it.live(`Prepare and finalize Charter awards from Tangled merges (spec/points/ta
         projectReads: 0,
       }
 
-      const prepared = try run(world, ["prepare", clone, out, "--skip", "6"])
+      const prepared = try run(world, ["prepare", "charter", clone, out, "--skip", "6"])
       const saves = [...world.saves]
       const names = (try fs.readDirectory(out)).sort()
       const first = try readJson(`${out}/award-tangled-1.json`)
@@ -181,7 +181,7 @@ it.live(`Prepare and finalize Charter awards from Tangled merges (spec/points/ta
       world.optedIn = false
       const closedOut = `${root}/closed`
       const savesBeforeClosed = world.saves.length
-      const closed = try run(world, ["prepare", clone, closedOut])
+      const closed = try run(world, ["prepare", "charter", clone, closedOut])
       const closedFiles = (try fs.exists(closedOut)) ? (try fs.readDirectory(closedOut)) : []
 
       try same({
@@ -219,13 +219,82 @@ it.live(`Prepare and finalize Charter awards from Tangled merges (spec/points/ta
         second: withoutProse(try award(2, "grace", 1102, "2026-12-11T09:00:00.000Z")),
         reasons: [[], []],
         admitted: ["evaluations/charter/award-tangled-1.json", "evaluations/charter/award-tangled-2.json"],
-        saves: [1, 2, 7, 8, 9, 11].map(recordUrl),
+        saves: [1, 2, 7, 8, 9, 11].map((ticket) => recordUrl(ticket)),
         finalized: 0,
         finalizeReads: 2,
         review: { decisionUrl: pull, reviewedAt: "2026-12-12T00:00:00.000Z", reviewer: "drew-dot-com" },
         refusedFinalize: 1,
         keptAfterRefusal: true,
         closed: { status: 1, files: [], saves: 0, optedOut: true },
+      })
+    })
+  }
+})
+
+it.live(`Prepare Slop awards from Slop's Tangled copy and refuse a project with no copy (spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted"; spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written")`, () => effect {
+  const clock = settableClock(preparedAt)
+  provide NodeServices.layer, clock.layer, systemGit, webCrypto {
+    const fs = try FileSystem.FileSystem
+    try scoped(effect {
+      const root = try fs.makeTempDirectoryScoped()
+      const source = `${root}/source`
+      const clone = `${root}/clone`
+      const out = `${root}/out`
+      try fs.makeDirectory(source)
+      try git(source, ["init", "-q", "-b", "develop"])
+      try commit(source, "base", "2026-12-01T00:00:00Z")
+      try git(source, ["checkout", "-q", "-b", "feature"])
+      const merged = try commit(source, "feature", "2026-12-05T00:00:00Z")
+      try git(source, ["checkout", "-q", "develop"])
+      try git(source, ["merge", "-q", "--ff-only", "feature"])
+      try git(root, ["clone", "-q", source, clone])
+
+      const outsider = "did:plc:adaadaadaadaadaadaadaada"
+      const world: TangledWorld = {
+        copy: "slopdotcash",
+        tickets: [
+          { ticket: 1, author: outsider, heads: [{ head: merged, createdAt: "2026-12-05T00:00:00Z" }], title: "Lands on the default branch", targetBranch: null },
+          { ticket: 2, author: ownerDid, heads: [{ head: merged, createdAt: "2026-12-05T00:00:00Z" }], title: "By the owner", targetBranch: "develop" },
+        ],
+        links: [linkOf(outsider, 1101, "ada")],
+        unsaved: new Set(),
+        replays: new Map(),
+        handles: new Map(),
+        saves: [],
+        optedIn: true,
+        projectOutages: 0,
+        projectReads: 0,
+      }
+
+      const unknown = try run(world, ["prepare", "eliza", clone, out])
+      const unknownReads = world.projectReads
+      const prepared = try run(world, ["prepare", "slopdotcash", clone, out])
+      const names = (try fs.readDirectory(out)).sort()
+      const first = try readJson(`${out}/award-tangled-1.json`)
+      const text = try fs.readFileString(`${out}/award-tangled-1.json`)
+      const admitted = try admittedFiles([{ path: "evaluations/slopdotcash/award-tangled-1.json", text }], slopProject(true))
+      const url = recordUrl(1, "slopdotcash")
+      const { id, projectId, repository, occurredAt } = first as { readonly id: string; readonly projectId: string; readonly repository: string; readonly occurredAt: string }
+      const { source: { url: sourceUrl } } = first as { readonly source: { readonly url: string } }
+
+      try same({
+        unknown: { status: unknown.status, lines: unknown.lines, reads: unknownReads, refused: unknown.errors.some((line) => line.includes("eliza has no Tangled copy")) },
+        status: prepared.status,
+        lines: prepared.lines,
+        names,
+        award: { id, projectId, repository, occurredAt, sourceUrl },
+        reason: reasonNames(first, [outsider, merged, pullPage(1, "slopdotcash"), "develop"]),
+        admitted,
+        saves: world.saves,
+      }, {
+        unknown: { status: 1, lines: [], reads: 0, refused: true },
+        status: 0,
+        lines: [{ ticket: 1, status: "prepared" }, { ticket: 2, status: "skipped", reason: "owner" }],
+        names: ["award-tangled-1.json"],
+        award: { id: "award_tangled_slopdotcash_1", projectId: "slopdotcash", repository: "SlopDotCash/slopdotcash", occurredAt: "2026-12-05T00:00:00.000Z", sourceUrl: url },
+        reason: [],
+        admitted: ["evaluations/slopdotcash/award-tangled-1.json"],
+        saves: [url],
       })
     })
   }

@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "ebd2fb3705fce75c18acd48c268570a0d8072b82f8c85856425e6082e33dfd4d",
+      "sha256": "f0a759fd39a8bcae0c9c488ac1125f361463d83d4034e9411b862aa81762a5f8",
       "module": "app",
       "stories": [
         {
@@ -48,7 +48,7 @@
         },
         {
           "heading": "Story: Open a page by its address / A route carries exactly the identifiers its page needs",
-          "line": 145,
+          "line": 152,
           "definitions": [
             "needsProject",
             "alwaysRouteCarriesItsIdentifiers"
@@ -56,7 +56,7 @@
         },
         {
           "heading": "Story: Open a page by its address / Every opening shows a page",
-          "line": 161,
+          "line": 169,
           "definitions": [
             "stepOpensOnePage",
             "alwaysOpenedIsNonnegative"
@@ -64,7 +64,7 @@
         },
         {
           "heading": "Story: Open a page by its address / The record, receipts, earnings board, deposit, seasons, proving ground, sponsor programmes, recruiting and terms addresses are unknown to the shell",
-          "line": 172,
+          "line": 180,
           "definitions": [
             "frontendAddresses",
             "lawFrontendAddressesAreUnknownToTheShell",
@@ -73,7 +73,7 @@
         },
         {
           "heading": "Story: Open a page by its address / Every kind of page can be reached",
-          "line": 190,
+          "line": 200,
           "definitions": [
             "sometimesHome",
             "sometimesHowItWorks",
@@ -97,6 +97,9 @@
             "sometimesFee",
             "sometimesFeeReport",
             "sometimesRequested",
+            "sometimesPrizes",
+            "sometimesPrize",
+            "sometimesPrizeNew",
             "segmentsValues"
           ]
         }
@@ -4032,18 +4035,18 @@
     },
     {
       "path": "spec/backend/tangledLink.md",
-      "sha256": "19c78328ca71d6a60c01366c5bd5fa42a6f67aa3683b3d38593547fc7559f086",
+      "sha256": "9e3c13a0c8fe4a6f71ac5c3e2cdd24d14f6fc3d3d8cb5a74bdfa9dd0764fc456",
       "module": "backend__tangledLink",
       "stories": [
         {
           "heading": "Story: Link a Tangled account to a member",
-          "line": 16
+          "line": 18
         }
       ],
       "rules": [
         {
           "heading": "Story: Link a Tangled account to a member / Starting and finishing a link is on only when its setting says on and both secrets are present",
-          "line": 22,
+          "line": 24,
           "definitions": [
             "LinkRoute",
             "linkOn",
@@ -4055,7 +4058,7 @@
         },
         {
           "heading": "Story: Link a Tangled account to a member / The client metadata is served while either sign-in is on and names both callbacks",
-          "line": 44,
+          "line": 46,
           "definitions": [
             "metadataServed",
             "lawTheMetadataIsServedWhileEitherIsOn"
@@ -4063,7 +4066,7 @@
         },
         {
           "heading": "Story: Link a Tangled account to a member / A link asks for identity only and never a wider scope",
-          "line": 58,
+          "line": 60,
           "definitions": [
             "linkScope",
             "linkScopeAsked",
@@ -4072,7 +4075,7 @@
         },
         {
           "heading": "Story: Link a Tangled account to a member / Only a signed-in member starts a link, and only that member's sign-in finishes it",
-          "line": 72,
+          "line": 74,
           "definitions": [
             "LinkDecision",
             "linkDecision",
@@ -4085,7 +4088,7 @@
         },
         {
           "heading": "Story: Link a Tangled account to a member / An account identifier links to at most one member and a member to at most one account",
-          "line": 99,
+          "line": 101,
           "definitions": [
             "didAfterLink",
             "lawOneToOne",
@@ -4096,7 +4099,7 @@
         },
         {
           "heading": "Story: Link a Tangled account to a member / Unlinking stops credit for later merges only",
-          "line": 119,
+          "line": 121,
           "definitions": [
             "holderAfterUnlink",
             "creditAfterUnlink",
@@ -4106,7 +4109,7 @@
         },
         {
           "heading": "Story: Link a Tangled account to a member / The list of links is public and holds no token",
-          "line": 135,
+          "line": 137,
           "definitions": [
             "listedLinkFields",
             "storedLinkFields",
@@ -4121,7 +4124,7 @@
       "references": [
         {
           "target": "./blueskyReply.md",
-          "line": 10
+          "line": 12
         }
       ]
     },
@@ -7621,7 +7624,7 @@
     },
     {
       "path": "spec/contributor/publication.md",
-      "sha256": "068b3809314869677f60c50c6eff36e36b1c0c76d0093e430a19302657a144aa",
+      "sha256": "3b9df5abb37a90bb0aeb82fb8e09e88ad65a96b77ae6ea65bec12a1ba83448ed",
       "module": "contributor__publication",
       "stories": [
         {
@@ -13057,7 +13060,7 @@
     },
     {
       "path": "spec/frontend/navigation.md",
-      "sha256": "c1e41ebb890e6b256a7e5bd8c52351666745b47fefab5142a8907b1f6bcdd367",
+      "sha256": "0f450f0d8b88de8f2bcb044d26b4cb2b3bc3c4d50c12562e182ae123d1668a2a",
       "module": "frontend__navigation",
       "stories": [
         {
@@ -13138,7 +13141,7 @@
         },
         {
           "heading": "Story: Open every product route at its existing address / Administration sections and project selection are parameters of the one Administration page",
-          "line": 140,
+          "line": 142,
           "definitions": [
             "AdminSectionParam",
             "AdminView",
@@ -13153,7 +13156,7 @@
         },
         {
           "heading": "Story: Open every product route at its existing address / A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled",
-          "line": 178,
+          "line": 180,
           "definitions": [
             "signInShownInPlace",
             "alwaysSignInInPlaceHoldsNoPrivateData",
@@ -13187,7 +13190,7 @@
         },
         {
           "target": "./emailAction.md",
-          "line": 188
+          "line": 190
         }
       ]
     },
@@ -13694,22 +13697,22 @@
     },
     {
       "path": "spec/frontend/poolListing.md",
-      "sha256": "a9ca81ac23401d876dc6c83b86126bc58dfabe1efb6bc86b69e3a7e25dd45a95",
+      "sha256": "1aeb67c0d0a5e81a3af4042e58a99ae4e384e90f4fb7c2465e01c93cd7052a61",
       "module": "frontend__poolListing",
       "stories": [
         {
           "heading": "Story: List a monthly pool only in a month its vaults fund",
-          "line": 26
+          "line": 30
         },
         {
           "heading": "Story: Pick a project from the Featured and Community sections",
-          "line": 140
+          "line": 144
         }
       ],
       "rules": [
         {
           "heading": "Story: List a monthly pool only in a month its vaults fund / A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount",
-          "line": 32,
+          "line": 36,
           "definitions": [
             "ListingFacts",
             "fundingUsable",
@@ -13728,7 +13731,7 @@
         },
         {
           "heading": "Story: List a monthly pool only in a month its vaults fund / A project left out of the lists still opens by direct link and says why",
-          "line": 91,
+          "line": 95,
           "definitions": [
             "InstallNotice",
             "pausedInstallText",
@@ -13750,7 +13753,7 @@
         },
         {
           "heading": "Story: Pick a project from the Featured and Community sections / Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page",
-          "line": 142,
+          "line": 146,
           "definitions": [
             "HomeEntry",
             "noProjectsText",
@@ -13758,6 +13761,7 @@
             "homeDescriptionLimit",
             "placed",
             "entryListing",
+            "homeCandidate",
             "onHome",
             "inHomeSection",
             "showsNoProjects",
@@ -13774,8 +13778,40 @@
           ]
         },
         {
+          "heading": "Story: Pick a project from the Featured and Community sections / Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount",
+          "line": 215,
+          "definitions": [
+            "ProjectsView",
+            "HomeCardLabel",
+            "allProjectsQuery",
+            "unfundedAmountText",
+            "unfundedTagText",
+            "fundProjectText",
+            "noFundedProjectsText",
+            "projectsViewOf",
+            "projectsViewQuery",
+            "projectsViewChanges",
+            "inProjectsView",
+            "homeCardLabel",
+            "shownAmount",
+            "emptyProjectsText",
+            "lawFundedViewIsTheHomeListing",
+            "lawAllProjectsKeepsEveryFundedProject",
+            "lawAllProjectsAddsOnlyUnfundedProjects",
+            "lawEveryViewLeavesOutWhatHomeExcludesForMoreThanFunding",
+            "lawFundedCardsAreNeverLabelledUnfunded",
+            "lawUnfundedCardShowsNoAmount",
+            "lawUnfundedCardSortsAsPoints",
+            "lawUnknownProjectsQueryIsFunded",
+            "lawProjectsViewRoundTrips",
+            "lawEmptyAllProjectsSaysNoProjects",
+            "projectsQueryValues",
+            "allProjectsCountValues"
+          ]
+        },
+        {
           "heading": "Story: Pick a project from the Featured and Community sections / Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order",
-          "line": 210,
+          "line": 281,
           "definitions": [
             "HomeGroup",
             "HomeCard",
@@ -13820,31 +13856,31 @@
         },
         {
           "target": "./projections.md",
-          "line": 38
+          "line": 42
         },
         {
           "target": "../backend/intakeCap.md",
-          "line": 93
+          "line": 97
         },
         {
           "target": "../backend/backlogRule.md",
-          "line": 94
+          "line": 98
         },
         {
           "target": "../backend/backlogRule.md",
-          "line": 146
+          "line": 150
         },
         {
           "target": "../ui/pagination.md",
-          "line": 156
+          "line": 160
         },
         {
           "target": "../backend/projects.md",
-          "line": 164
+          "line": 168
         },
         {
           "target": "./projections.md",
-          "line": 213
+          "line": 284
         }
       ]
     },
@@ -15612,7 +15648,7 @@
     },
     {
       "path": "spec/frontend/routes.md",
-      "sha256": "3e662c87c7042a8f8fce143a6cbdf9093d9c44e926ee23fe064b4660acb38e7d",
+      "sha256": "67c84f3aa9cbd78797fd48b479de8c71450bff4209f9e921aaee2f16a4090d8f",
       "module": "frontend__routes",
       "stories": [
         {
@@ -15657,6 +15693,9 @@
             "recordKind",
             "notFoundHead",
             "routeHead",
+            "prizePotHead",
+            "lawUnregisteredPotIsNotIndexed",
+            "lawRegisteredPotKeepsItsHead",
             "lawOnlyTheUnknownRouteIsGone",
             "lawPrivateHeadNamesNoRecord",
             "lawMissingPageIsNotIndexed",
@@ -15679,15 +15718,15 @@
         },
         {
           "target": "./feePages.md",
-          "line": 87
+          "line": 88
         },
         {
           "target": "../app/index.md",
-          "line": 101
+          "line": 105
         },
         {
           "target": "./navigation.md",
-          "line": 102
+          "line": 106
         }
       ]
     },
@@ -24411,22 +24450,22 @@
     },
     {
       "path": "spec/points/tangledAwards.md",
-      "sha256": "bc7679d8c65a3658645676c63db65e8dd0c8e91ef55f1aa26ad84b227bef5bd8",
+      "sha256": "3459162d113fb0062c60e4051e02d8353f0b6f1fb6554451d1d400401d0e95cb",
       "module": "points__tangledAwards",
       "stories": [
         {
           "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award",
-          "line": 41
+          "line": 51
         }
       ],
       "rules": [
         {
           "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted",
-          "line": 47,
+          "line": 57,
           "definitions": [
             "TicketReason",
             "TicketStatus",
-            "charterOwner",
+            "copyOwner",
             "ticketReason",
             "ticketStatus",
             "needsCapture",
@@ -24438,7 +24477,7 @@
         },
         {
           "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / The project owner is never awarded and a ticket is prepared at most once",
-          "line": 94,
+          "line": 104,
           "definitions": [
             "lawOwnerNeverAwarded",
             "lawOneAwardPerTicket"
@@ -24446,7 +24485,7 @@
         },
         {
           "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / A merge whose month is past its cutoff is held",
-          "line": 111,
+          "line": 122,
           "definitions": [
             "awardCutoffSeconds",
             "monthOpen",
@@ -24457,7 +24496,7 @@
         },
         {
           "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / The contribution time is when the head reached the target branch",
-          "line": 132,
+          "line": 143,
           "definitions": [
             "reachedBranchAt",
             "lawOccurredAtIsMergeTime"
@@ -24465,9 +24504,13 @@
         },
         {
           "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / Every award file is admitted as an evaluation manifest before it is written",
-          "line": 149,
+          "line": 160,
           "definitions": [
             "runStarts",
+            "tangledCopyProjects",
+            "copyKnown",
+            "lawOnlyListedCopies",
+            "projectIdValues",
             "runExit",
             "lawNothingWrittenUnlessAdmitted"
           ]
@@ -24477,7 +24520,7 @@
       "references": [
         {
           "target": "./evaluations.md",
-          "line": 7
+          "line": 5
         }
       ]
     },
@@ -30435,7 +30478,7 @@
     },
     {
       "path": "spec/settlement/index.md",
-      "sha256": "5967751c2d43febbea7423e98c30b420efeb1f4d59fa163d59431ea8d135968f",
+      "sha256": "6ebc94c0418b0f1cae0da97e0d9887e6017922f8a9f38a5362c75e4a53bc700f",
       "module": "settlement",
       "stories": [],
       "rules": [],
@@ -30610,64 +30653,68 @@
           "line": 46
         },
         {
-          "target": "./attesterActivation.md",
+          "target": "./prizePots.md",
           "line": 47
         },
         {
-          "target": "./feeReplacement.md",
+          "target": "./attesterActivation.md",
           "line": 48
         },
         {
-          "target": "./keeperRpc.md",
+          "target": "./feeReplacement.md",
           "line": 49
         },
         {
-          "target": "./keeperScan.md",
+          "target": "./keeperRpc.md",
           "line": 50
         },
         {
-          "target": "./keeperLifecycle.md",
+          "target": "./keeperScan.md",
           "line": 51
         },
         {
-          "target": "./keeperDiagnostics.md",
+          "target": "./keeperLifecycle.md",
           "line": 52
         },
         {
-          "target": "./contributorAllocation.md",
+          "target": "./keeperDiagnostics.md",
           "line": 53
         },
         {
-          "target": "./referrals.md",
+          "target": "./contributorAllocation.md",
           "line": 54
         },
         {
-          "target": "./referralAccrual.md",
+          "target": "./referrals.md",
           "line": 55
         },
         {
-          "target": "./referralHolds.md",
+          "target": "./referralAccrual.md",
           "line": 56
         },
         {
-          "target": "./referralFiles.md",
+          "target": "./referralHolds.md",
           "line": 57
         },
         {
-          "target": "./referralPublication.md",
+          "target": "./referralFiles.md",
           "line": 58
         },
         {
-          "target": "./referralDistributor.md",
+          "target": "./referralPublication.md",
           "line": 59
         },
         {
-          "target": "./referralWatch.md",
+          "target": "./referralDistributor.md",
           "line": 60
         },
         {
-          "target": "../fees/",
+          "target": "./referralWatch.md",
           "line": 61
+        },
+        {
+          "target": "../fees/",
+          "line": 62
         }
       ]
     },
@@ -31034,7 +31081,7 @@
     },
     {
       "path": "spec/settlement/keeperScan.md",
-      "sha256": "0320ecc249a5ac3149d8014aac93696e315e7035dd5823332dfa31763ae2ac57",
+      "sha256": "8d992dd61d74167ec7696322c037ad95e53d4dae1d38b7f06c48f0d508087a7f",
       "module": "settlement__keeperScan",
       "stories": [
         {
@@ -34289,8 +34336,195 @@
       ]
     },
     {
+      "path": "spec/settlement/prizePots.md",
+      "sha256": "64b53d6dfc5e2d6d46d8165c0a8ddd2a454cbdea68eb61034fb7fc4609f3460a",
+      "module": "settlement__prizePots",
+      "stories": [
+        {
+          "heading": "Story: Create a prize pot",
+          "line": 14
+        },
+        {
+          "heading": "Story: Register the vault of a prize pot",
+          "line": 70
+        },
+        {
+          "heading": "Story: List funded prize pots",
+          "line": 156
+        },
+        {
+          "heading": "Story: Sponsor picks name their source",
+          "line": 184
+        },
+        {
+          "heading": "Story: Score a split pot's window into a ready award list",
+          "line": 267
+        },
+        {
+          "heading": "Story: Anyone sees a split pot's standings and its proposed split",
+          "line": 382
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Create a prize pot / A draft outside any bound is refused with one fixed code",
+          "line": 20,
+          "definitions": [
+            "minAmount",
+            "maxAmount",
+            "minPayoutDays",
+            "maxPayoutDays",
+            "amountOk",
+            "payoutDaysOk",
+            "windowOk"
+          ]
+        },
+        {
+          "heading": "Story: Create a prize pot / A pot's repositories are all listed projects when it is created",
+          "line": 44,
+          "definitions": [
+            "teamLogins",
+            "repositoriesOk",
+            "excludedLogins"
+          ]
+        },
+        {
+          "heading": "Story: Create a prize pot / A pot's identifier is derived from its record",
+          "line": 60,
+          "definitions": [
+            "ruleCode"
+          ]
+        },
+        {
+          "heading": "Story: Register the vault of a prize pot / A record moves from draft to sent to registered, and only while prizes are open",
+          "line": 75,
+          "definitions": [
+            "PotStatus",
+            "nextStatus",
+            "prizesOpen",
+            "potVisible",
+            "creatable"
+          ]
+        },
+        {
+          "heading": "Story: Register the vault of a prize pot / Registration reads the creation at a finalized block and clears a mismatch back to draft",
+          "line": 104,
+          "definitions": [
+            "Registration",
+            "forgetSeconds",
+            "creationRead",
+            "afterRegistration"
+          ]
+        },
+        {
+          "heading": "Story: Register the vault of a prize pot / Registered deployments reach the attesters, binding consent and the keeper",
+          "line": 141,
+          "definitions": [
+            "servedPrize"
+          ]
+        },
+        {
+          "heading": "Story: List funded prize pots / A pot is funded when it holds its stated amount",
+          "line": 161,
+          "definitions": [
+            "listLimit",
+            "funded",
+            "listed"
+          ]
+        },
+        {
+          "heading": "Story: Sponsor picks name their source / A pick's source digest binds the vault, the batch and the winner",
+          "line": 189,
+          "definitions": [
+            "pickBatchOk"
+          ]
+        },
+        {
+          "heading": "Story: Sponsor picks name their source / A picks batch is refused with one fixed code",
+          "line": 202,
+          "definitions": [
+            "PicksCheck",
+            "picksCheck",
+            "picksRewritable",
+            "PicksResubmit",
+            "picksResubmit"
+          ]
+        },
+        {
+          "heading": "Story: Sponsor picks name their source / The sponsor follows a picks list to its signature or its refusal",
+          "line": 251,
+          "definitions": [
+            "PicksWait",
+            "picksWait"
+          ]
+        },
+        {
+          "heading": "Story: Score a split pot's window into a ready award list / A window's weight sums the monthly weights of each project and month it touches",
+          "line": 279,
+          "definitions": [
+            "counted",
+            "windowWeight",
+            "lawOutsideWindowNotCounted"
+          ]
+        },
+        {
+          "heading": "Story: Score a split pot's window into a ready award list / At most the 500 highest weights share the free balance",
+          "line": 300,
+          "definitions": [
+            "maxRecipients",
+            "kept",
+            "cut",
+            "lawKeptPlusCut",
+            "lawNeverOverLimit"
+          ]
+        },
+        {
+          "heading": "Story: Score a split pot's window into a ready award list / A list is written only once the window is over and its data is complete",
+          "line": 318,
+          "definitions": [
+            "SplitStep",
+            "ratingWaitSeconds",
+            "signerMarginSeconds",
+            "backstopSeconds",
+            "correctable",
+            "splitStep",
+            "lawNeverWrittenEarly",
+            "lawIncompleteWaits",
+            "lawRatingsWaitAtMostAWeek",
+            "lawPendingRoundNotRescored"
+          ]
+        },
+        {
+          "heading": "Story: Score a split pot's window into a ready award list / An objected or voided round is scored again as the next round, and a missed pot waits for the backstop",
+          "line": 369,
+          "definitions": [
+            "lawMissedIsFinal"
+          ]
+        },
+        {
+          "heading": "Story: Anyone sees a split pot's standings and its proposed split / Standings are labelled not final, and a written list is shown as it is",
+          "line": 388,
+          "definitions": [
+            "StandingsView",
+            "standingsView"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": [
+        {
+          "target": "../contracts/evmPrize.md",
+          "line": 4
+        },
+        {
+          "target": "./prizeSigner.md",
+          "line": 8
+        }
+      ]
+    },
+    {
       "path": "spec/settlement/prizeSigner.md",
-      "sha256": "e7ea0e1b3dd4ed8ac7a692c56b67e20691d1e536e7f8d731f792a79f0a30084e",
+      "sha256": "b9900712ed262e37ace5330bc26a3352d4aeac460ad53b38ae77edef968ab332",
       "module": "settlement__prizeSigner",
       "stories": [
         {
@@ -34328,7 +34562,7 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance",
-          "line": 86,
+          "line": 88,
           "definitions": [
             "EntryCheck",
             "entryCheck"
@@ -34336,7 +34570,7 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A round or batch is signed at most once",
-          "line": 105,
+          "line": 107,
           "definitions": [
             "Journaled",
             "signAgain"
@@ -34344,28 +34578,28 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A list signed by a rotated-out split signer is signed again before it reaches the chain",
-          "line": 118,
+          "line": 120,
           "definitions": [
             "reopens"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / A refused list its writer corrects is decided again",
-          "line": 133,
+          "line": 135,
           "definitions": [
             "rewritable"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / Anyone reads the latest signed list of a prize vault",
-          "line": 144,
+          "line": 146,
           "definitions": [
             "answered"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / A prize vault is never a project's monthly vault",
-          "line": 155,
+          "line": 157,
           "definitions": [
             "escrowReader"
           ]
@@ -36128,18 +36362,18 @@
     },
     {
       "path": "spec/settlement/treasuryPools.md",
-      "sha256": "4a7e7f03297da159f5a6fbcb8896a874519d7d9f6ad40ed9c1d44756f985f375",
+      "sha256": "f230df15058704b0bd85d5fddba31da9c4ef6de7a2fea5edef2ad49ca7979b28",
       "module": "settlement__treasuryPools",
       "stories": [
         {
           "heading": "Story: Fund sponsored pools from the treasury under seven rules",
-          "line": 43
+          "line": 46
         }
       ],
       "rules": [
         {
           "heading": "Story: Fund sponsored pools from the treasury under seven rules / The treasury puts at most 10,000 USD into one month of the programme, for at most six months and 60,000 USD in all",
-          "line": 49,
+          "line": 52,
           "definitions": [
             "monthlyBudgetMicro",
             "programmeMonths",
@@ -36153,7 +36387,7 @@
         },
         {
           "heading": "Story: Fund sponsored pools from the treasury under seven rules / Every sponsored pool names one match basis: an outside match, the project's consent to task licensing, or a standing share for the treasury",
-          "line": 72,
+          "line": 75,
           "definitions": [
             "MatchBasis",
             "SponsoredPool",
@@ -36162,7 +36396,7 @@
         },
         {
           "heading": "Story: Fund sponsored pools from the treasury under seven rules / The treasury funds a pool only in a month of its rotation, and stops once two months in a row pass without outside money",
-          "line": 87,
+          "line": 90,
           "definitions": [
             "followOnMonths",
             "followOnMinimumMicro",
@@ -36182,7 +36416,7 @@
         },
         {
           "heading": "Story: Fund sponsored pools from the treasury under seven rules / The team's own projects are labelled and take at most a quarter of the whole budget",
-          "line": 127,
+          "line": 130,
           "definitions": [
             "teamBudgetMicro",
             "teamShareKept"
@@ -36190,7 +36424,7 @@
         },
         {
           "heading": "Story: Fund sponsored pools from the treasury under seven rules / One report a month shows every pool, what the treasury paid, what outsiders paid and what was awarded and claimed",
-          "line": 138,
+          "line": 141,
           "definitions": [
             "Award",
             "Registry",
@@ -36212,7 +36446,7 @@
         },
         {
           "heading": "Story: Fund sponsored pools from the treasury under seven rules / After its sixth month the programme passes only with 2 USD from outsiders for each treasury dollar and 85% of its awards claimed",
-          "line": 226,
+          "line": 229,
           "definitions": [
             "outsidePerTreasuryDollar",
             "claimedPercent",
@@ -36227,15 +36461,15 @@
       "references": [
         {
           "target": "../fees/buybackPool.md",
-          "line": 15
+          "line": 18
         },
         {
           "target": "./contributorAllocation.md",
-          "line": 23
+          "line": 26
         },
         {
           "target": "./vaultDeposits.md",
-          "line": 29
+          "line": 32
         }
       ]
     },
