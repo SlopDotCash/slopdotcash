@@ -56,18 +56,19 @@ describe("profile projects", () => {
     ]);
   });
 
-  it("leaves a project retired since the snapshot out of the projects (spec/frontend/projections.md, \"Project visibility, collection and installation have separate predicates\")", async () => {
-    const mixed = await render(["gone", "zeta"]);
-    expect(links(mixed)).toEqual([["Alpha Name", "/projects/zeta-slug"]]);
-    const only = await render(["gone"]);
-    expect(only.querySelector("section")).toBeNull();
+  it("keeps a retired project by its historical name, linked to the cycle archive (spec/frontend/projections.md, \"Project visibility, collection and installation have separate predicates\")", async () => {
+    const el = await render(["gone", "zeta"]);
+    expect(links(el)).toEqual([
+      ["Alpha Name", "/projects/zeta-slug"],
+      ["Gone Project", "/cycles?project=gone"],
+    ]);
   });
 
-  it("keeps a project with no record in the snapshot by its id (spec/frontend/views.md, \"Story: Read a contributor's profile\")", async () => {
+  it("keeps a project with no record by its id, linked to the cycle archive (spec/frontend/projections.md, \"Project visibility, collection and installation have separate predicates\")", async () => {
     const el = await render(["legacy-x", "zeta"]);
     expect(links(el)).toEqual([
       ["Alpha Name", "/projects/zeta-slug"],
-      ["legacy-x", "/projects/legacy-x"],
+      ["legacy-x", "/cycles?project=legacy-x"],
     ]);
   });
 });

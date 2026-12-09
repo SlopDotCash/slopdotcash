@@ -12,7 +12,7 @@ import { NotFoundHead } from "../../app/notFoundHead.ts";
 import type { PageProps } from "../../app/pages.ts";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import { type ProfileActor, resolveProfileActor } from "../../projections/profile.ts";
-import { findHistoricalProject, findProjectByRepositoryId, Registry, type RegistryBoot } from "../../reads/registry.vibe";
+import { findHistoricalProject, findProject, findProjectByRepositoryId, Registry, type RegistryBoot } from "../../reads/registry.vibe";
 import type { Tier } from "../../platform/config.vibe";
 import type { MemberLookup } from "../../reads/points.vibe";
 import { readRecruitingProfile, requestRecruitingIntro } from "../account/recruitingApi.vibe";
@@ -351,12 +351,12 @@ export function Projects({ boot, standings, actor }: Pick<Board, "boot" | "stand
   const views = (standings?.views ?? []).filter((view) => view.leaders.some((leader) => leader.actor.id === actor.id));
   const first = views[0];
   if (first === undefined) return null;
-  const named = views.flatMap((view) => {
-    const record = findHistoricalProject(boot, view.project.id);
-    if (record?.listingTier === "retired") return [];
-    return [{ id: view.project.id, name: typeof record?.name === "string" ? record.name : (projectName(boot, view.project.id) ?? view.project.id), slug: typeof record?.slug === "string" ? record.slug : view.project.id }];
+  const named = views.map((view) => {
+    const id = view.project.id;
+    const record = findHistoricalProject(boot, id);
+    const listed = findProject(boot, id);
+    return { id, name: typeof record?.name === "string" ? record.name : id, href: listed === undefined ? `/cycles?project=${encodeURIComponent(id)}` : `/projects/${typeof listed.slug === "string" ? listed.slug : id}` };
   });
-  if (named.length === 0) return null;
   return (
     <section aria-label="Projects" className={profileCard}>
       <div className={profileCardHeading}>
@@ -368,7 +368,7 @@ export function Projects({ boot, standings, actor }: Pick<Board, "boot" | "stand
           .sort((left, right) => left.name.localeCompare(right.name))
           .map((project) => (
             <li key={project.id}>
-              <a href={`/projects/${project.slug}`} className="rounded-sm font-bold text-foreground underline underline-offset-4 hover:decoration-2">
+              <a href={project.href} className="rounded-sm font-bold text-foreground underline underline-offset-4 hover:decoration-2">
                 {project.name}
               </a>
             </li>
