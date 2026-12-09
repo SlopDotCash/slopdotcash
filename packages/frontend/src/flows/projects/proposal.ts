@@ -14,7 +14,8 @@ const stablecoinDecimals = 6;
 const unknownTokenDecimals = 36;
 const assetAmount = /^(0|[1-9]\d{0,12})(?:\.(\d{1,36}))?$/u;
 const zeroAmount = /^0(?:\.0+)?$/u;
-const repositoryPath = /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/u;
+const repositoryPath = /^(?!\.{1,2}\/)[A-Za-z0-9_.-]+\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/u;
+export const githubLogin = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u;
 const repositoryLink = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/\s?#]+)\/([^/\s?#]+?)(?:\.git)?(?:\/[^\s]*)?(?:[?#][^\s]*)?$/iu;
 const repositorySsh = /^(?:ssh:\/\/)?git@github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/iu;
 
@@ -98,7 +99,7 @@ export interface MonthlyPoolValue {
 
 /** @throws {never} */
 export function validRepositoryPath(value: string): boolean {
-  return value.length <= 201 && repositoryPath.test(value);
+  return value.length <= 201 && repositoryPath.test(value) && githubLogin.test(value.slice(0, value.indexOf("/")));
 }
 
 /** @throws {never} */

@@ -48,10 +48,12 @@ export const repositoryPathsAreOwnerAndName = vectors<string, boolean>([
   ["a.b/tool", false],
   ["-a/tool", false],
   ["a-/tool", false],
-  ["a--b/tool", false],
+  ["a--b/tool", true],
+  [`${"a".repeat(40)}/tool`, false],
   ["_a/tool", false],
   ["a-b/tool.name_1", true],
-  [`${"a".repeat(100)}/${"b".repeat(100)}`, true],
+  [`${"a".repeat(39)}/${"b".repeat(161)}`, true],
+  [`${"a".repeat(39)}/${"b".repeat(162)}`, false],
   [`${"a".repeat(101)}/${"b".repeat(100)}`, false],
 ], validRepositoryPath);
 

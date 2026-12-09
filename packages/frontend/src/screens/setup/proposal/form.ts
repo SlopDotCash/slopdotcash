@@ -9,6 +9,7 @@ import {
   boundedText,
   emptyProposal,
   type FundingChoice,
+  githubLogin,
   immutableProposalTermsUrl,
   type MonthlyPoolValue,
   monthlyPoolValue,
@@ -59,7 +60,6 @@ export type Lookup =
 
 const noSuggestion: Suggested = { name: "", headline: "", goal: "", criteria: "" };
 const notAttempted = [false, false, false] as const;
-const githubLogin = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u;
 const gitSha = /^[0-9a-f]{40}$/u;
 const fileDigest = /^[0-9a-f]{64}$/u;
 const numericId = /^[1-9]\d{0,39}$/u;
