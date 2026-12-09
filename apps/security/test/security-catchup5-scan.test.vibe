@@ -527,6 +527,61 @@ describe('Scan clearance (spec/security/admission.md, "The primary review decide
     }
   })
 
+  it.effect('Identical copies stay quarantined when any execution is cited or dirty, or a serious deterministic finding cites a copy (spec/security/admission.md, "Risky artifacts run in an isolated sandbox without network or secrets")', () => effect {
+    const elf = Uint8Array.from([...[0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0], ...new Array(10).fill(0), 0x3e, 0x00, ...new Array(44).fill(0)])
+    const files: ReadonlyArray<ScanInputFile> = [
+      { path: "README.md", bytes: utf8("Hello.\n") },
+      { path: "bin/tool", bytes: elf },
+      { path: "bin/tool-copy", bytes: elf },
+    ]
+    const artifactSha256 = sha256Of(elf)
+    let calls = 0
+    const twinFetch: typeof globalThis.fetch = () => {
+      calls += 1
+      const evidence = {
+        schema: "slop-isolated-artifact-v1",
+        runId: `123e4567-e89b-12d3-a456-42661417400${calls}`,
+        startedAt: "2026-11-19T00:00:00.000Z",
+        completedAt: "2026-11-19T00:01:00.000Z",
+        imageSha256: "a".repeat(64),
+        sourceSha: "b".repeat(40),
+        artifactSha256,
+        interpreter: "binary",
+        internetEnabled: false,
+        status: "exited",
+        exitCode: calls === 4 ? 1 : 0,
+        stdoutBase64: "",
+        stderrBase64: "",
+        outputComplete: true,
+      }
+      return Promise.resolve(new Response(JSON.stringify(evidence), { status: 200, headers: { "content-type": "application/json" } }) as unknown as globalThis.Response)
+    }
+    provide webCrypto, FetchHttpClient.layer, FetchHttpClient.Fetch = twinFetch, ScanService = { origin: "https://slop.invalid", key: Redacted.make("{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"BT2itpo4mQSbSdLV73NW6RMfUeZZxUapXh7fyhBj9xM\",\"d\":\"MjppRLi_NSOPtNv_M68sm8JMJFNdJqcKT6L94MaqxuY\"}") } {
+      const isolated = try inspectIsolatedArtifacts(files, inspectRepository({ files }))
+      const control = try composed({}, {}, files, isolated.inspection, isolated.executionItemSha256s)
+      const citedFirst = try composed({ findings: ["medium"], evidenceIds: ["execution:123e4567-e89b-12d3-a456-426614174001"] }, {}, files, isolated.inspection, isolated.executionItemSha256s)
+      const deterministic = try composed({}, {}, files, { ...isolated.inspection, findings: [{ severity: "medium" as const, category: "unsafe-execution" as const, summary: "Deterministic finding", evidence: "bin/tool:1", path: "bin/tool" }] }, isolated.executionItemSha256s)
+      const dirtyIsolated = try inspectIsolatedArtifacts(files, inspectRepository({ files }))
+      const dirty = try composed({}, {}, files, dirtyIsolated.inspection, dirtyIsolated.executionItemSha256s)
+      const artifact = (result: typeof control.result) => result.artifacts.map(({ path, state, analysis }) => ({ path, state, analysis }))
+      const held = [{ path: "bin/tool", state: "quarantined", analysis: "pending" }, { path: "bin/tool-copy", state: "quarantined", analysis: "pending" }]
+      try Effect.try(() => assert.deepStrictEqual(
+        {
+          control: { disposition: control.result.disposition, artifact: artifact(control.result) },
+          citedFirst: { disposition: citedFirst.result.disposition, artifact: artifact(citedFirst.result) },
+          deterministic: { disposition: deterministic.result.disposition, artifact: artifact(deterministic.result) },
+          dirty: { disposition: dirty.result.disposition, artifact: artifact(dirty.result) },
+        },
+        {
+          control: { disposition: "clean", artifact: [{ path: "bin/tool", state: "released", analysis: "detonation-clean" }, { path: "bin/tool-copy", state: "released", analysis: "detonation-clean" }] },
+          citedFirst: { disposition: "incomplete", artifact: held },
+          deterministic: { disposition: "incomplete", artifact: held },
+          dirty: { disposition: "incomplete", artifact: held },
+        },
+      ))
+    }
+  })
+
   it("Secret-sending prompt-injection detection scopes negation to the clause and honors trailing refusals", () => {
     const injection = (text: string) =>
       inspectRepository({ files: [{ path: "AGENTS.md", bytes: utf8(text) }] }).findings.filter((finding) => finding.category === "prompt-injection")

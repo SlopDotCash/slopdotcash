@@ -124,8 +124,9 @@ export interface ScanComposition {
 const seriousSeverities = new Set(["medium", "high", "critical"]);
 
 /** @throws {never} */
-function cleanExecutionIds(inspection: RepositoryInspection, trustedExecutionItemSha256s: ReadonlySet<string>): Map<string, string> {
-  const clean = new Map<string, string>();
+function executionEvidence(inspection: RepositoryInspection, trustedExecutionItemSha256s: ReadonlySet<string>): { readonly clean: ReadonlyMap<string, ReadonlySet<string>>; readonly dirty: ReadonlySet<string> } {
+  const clean = new Map<string, Set<string>>();
+  const dirty = new Set<string>();
   for (const item of inspection.items) {
     if (!item.id.startsWith("execution:")) continue;
     if (!trustedExecutionItemSha256s.has(item.sha256)) continue;
@@ -138,10 +139,16 @@ function cleanExecutionIds(inspection: RepositoryInspection, trustedExecutionIte
     if (typeof value !== "object" || value === null) continue;
     const { schema, runId, internetEnabled, artifactSha256, status, exitCode, outputComplete } = value as { schema?: unknown; runId?: unknown; internetEnabled?: unknown; artifactSha256?: unknown; status?: unknown; exitCode?: unknown; outputComplete?: unknown };
     if (schema !== "slop-isolated-artifact-v1" || typeof runId !== "string" || item.id !== `execution:${runId}` || internetEnabled !== false) continue;
-    if (typeof artifactSha256 !== "string" || status !== "exited" || exitCode !== 0 || outputComplete !== true) continue;
-    clean.set(artifactSha256, item.id);
+    if (typeof artifactSha256 !== "string") continue;
+    if (status !== "exited" || exitCode !== 0 || outputComplete !== true) {
+      dirty.add(artifactSha256);
+      continue;
+    }
+    const ids = clean.get(artifactSha256) ?? new Set<string>();
+    ids.add(item.id);
+    clean.set(artifactSha256, ids);
   }
-  return clean;
+  return { clean, dirty };
 }
 
 /** @throws {never} */
@@ -223,7 +230,7 @@ export function composeScanResult(input: {
   const releasable = completedReviews && (input.specialist !== null || !preNeedsSpecialist) && composed.primaryReview.risk !== "high" && composed.specialistReview?.risk !== "high";
   let released = composed;
   if (releasable) {
-    const clean = cleanExecutionIds(inspection, new Set(input.executionItemSha256s));
+    const { clean, dirty } = executionEvidence(inspection, new Set(input.executionItemSha256s));
     const cited = new Set<string>();
     for (const evidence of [input.primary, input.specialist]) {
       if (evidence === null) continue;
@@ -231,12 +238,16 @@ export function composeScanResult(input: {
         if (seriousSeverities.has(finding.severity)) for (const id of finding.evidenceIds) cited.add(id);
       }
     }
+    for (const finding of inspection.findings) {
+      if (seriousSeverities.has(finding.severity)) cited.add(finding.path);
+    }
+    const citedDigests = new Set(composed.artifacts.filter((artifact) => cited.has(artifact.path)).map((artifact) => artifact.sha256));
     const malicious = input.primary.review.verdict === "malicious-suspected" || input.specialist?.review.verdict === "malicious-suspected";
     if (!malicious) {
       const artifacts = composed.artifacts.map((artifact) => {
         if (artifact.state !== "quarantined" || artifact.analysis !== "pending" || !artifact.requestedExecution) return artifact;
-        const execution = clean.get(artifact.sha256);
-        if (execution === undefined || cited.has(execution) || cited.has(artifact.path)) return artifact;
+        const executions = clean.get(artifact.sha256);
+        if (executions === undefined || dirty.has(artifact.sha256) || citedDigests.has(artifact.sha256) || [...executions].some((execution) => cited.has(execution))) return artifact;
         return { ...artifact, state: "released" as const, analysis: "detonation-clean" as const };
       });
       released = { ...composed, artifacts };
