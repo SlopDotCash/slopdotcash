@@ -237,13 +237,11 @@ export effect function reserveSlot(reservation: Reservation) {
     try apply(loaded.capacity, { type: "reserve", request, registry })
     const attemptKey = `${reservation.claimToken}:${request.attemptId}`
     return reserved({ kind: "admitted", attemptId: request.attemptId, attemptKey }, [reservationWrite(reservation, attemptKey, loaded.iso)])
-  }) catch effect (error) => match (error) {
-    // The production enforcement fence is a SELECT whose stale branch is
-    // json('stale aggregate version'), which SQLite rejects as malformed
-    // JSON when the generation moved after the fence was captured. That is
-    // a fence change, not a database failure.
-    when DatabaseFailure: error.message.includes("malformed JSON") ? { kind: "refused", admission: "FenceChanged" } satisfies Reserved : throw error;
-    default: throw error;
+  }) catch effect (error) => {
+    if (!(error instanceof DatabaseFailure) || !error.message.includes("malformed JSON")) throw error
+    const generation = (try (try Enforcement).project(reservation.fence.projectId)).enforcementGeneration
+    if (generation === reservation.fence.enforcementGeneration) throw error
+    return { kind: "refused", admission: "FenceChanged" } satisfies Reserved
   }
 }
 
