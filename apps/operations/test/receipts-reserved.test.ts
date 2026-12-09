@@ -95,8 +95,6 @@ describe("Release receipt reserved amount", () => {
     });
     if (november === undefined) throw new Error("November receipt missing");
     const october = { ...november, anchor: "feed-2026-10-solana-usdc", month: "2026-10", total: "107.56", reserved: "102.33" };
-    // A carried-forward item from the previous record is unvalidated: a
-    // non-Solana item without assetAddress must not throw in assetKey.
     const { assetAddress: _dropped, ...malformed } = {
       ...october,
       anchor: "feed-2026-09-base-usdc",

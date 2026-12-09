@@ -399,9 +399,6 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
 }
 
 export function heldOnLatest(items: ReadonlyArray<ReceiptItem>): ReadonlyArray<ReceiptItem> {
-  // Previous-record items reach here unvalidated (readPrevious only checks the
-  // record shape), so only compute a held key when every field it reads is a
-  // string; any other item is carried forward unchanged instead of throwing.
   const heldKey = (item: ReceiptItem): string | null =>
     typeof item.projectId === "string" &&
     typeof item.network === "string" &&
