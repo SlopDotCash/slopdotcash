@@ -125,7 +125,7 @@ export const aShortHeadlineStillCarriesARepositoryDescription = vectors<Proposal
   [
     [filled, filled.headline],
     [{ ...filled, headline: "Fast engine" }, filled.goal],
-    [{ ...filled, headline: " Fast engine " }, " Fast engine "],
+    [{ ...filled, headline: " Fast engine " }, filled.goal],
   ],
   (proposal) => (draftManifest({ proposal, actor: undefined, valid: true, now }).manifest.repositories as ReadonlyArray<{ description: string }>)[0]?.description ?? "",
 );
@@ -291,5 +291,13 @@ export const theHeadlineAndGoalAreCarriedTrimmedIntoTheManifest = vectors<Propos
     const { manifest } = draftManifest({ proposal, actor: undefined, valid: true, now });
     const errors = proposalErrors(proposal);
     return [manifest.headline, manifest.description, errors.headline, errors.goal] as const;
+  },
+);
+
+export const aShortPaddedHeadlineIsTrimmedAndTheRepositoryDescriptionComesFromTheGoal = vectors<Proposal, readonly [unknown, unknown]>(
+  [[{ ...filled, headline: " Fast eng " }, ["Fast eng", filled.goal]]],
+  (proposal) => {
+    const { manifest } = draftManifest({ proposal, actor: undefined, valid: true, now });
+    return [manifest.headline, (manifest.repositories as ReadonlyArray<{ description: string }>)[0]?.description] as const;
   },
 );
