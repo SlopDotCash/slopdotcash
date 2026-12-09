@@ -66,7 +66,8 @@ export function normalizeWebsiteInput(input: string): LinkInput {
   const parsed = URL.parse(value);
   if (parsed === null) return { ok: false, error: "Enter a website address." };
   if (parsed.protocol !== "https:") return { ok: false, error: "Use an https:// address." };
-  const refused = !httpsAddressPattern.test(value) || value.length > maxLinkLength || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || !parsed.hostname.includes(".") || /\s/u.test(value);
+  const hostname = parsed.hostname.replace(/\.$/u, "");
+  const refused = !httpsAddressPattern.test(value) || value.length > maxLinkLength || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || !hostname.includes(".") || hostname.split(".").some((label) => label === "") || /\s/u.test(value);
   return refused ? { ok: false, error: `Enter an https:// address of at most ${maxLinkLength} characters, without a #section.` } : { ok: true, value };
 }
 

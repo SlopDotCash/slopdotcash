@@ -1,4 +1,4 @@
-// spec/settlement/keeperLifecycle.md, "Public and wrong internal routes cannot start work"; spec/settlement/keeperLifecycle.md, "Off and failed preflight settle without invoking a signer"; spec/settlement/keeperRpc.md, "Only an absent override uses the originally configured endpoint"
+// spec/settlement/keeperLifecycle.md, "Public and wrong internal routes cannot start work"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/settlement/keeperLifecycle.md, "Off and failed preflight settle without invoking a signer"; spec/settlement/keeperRpc.md, "Only an absent override uses the originally configured endpoint"
 import { type Configuration, type KeeperMode, offConfiguration } from "../../gen/settlement__keeperLifecycle.effect.vibe"
 import type { Chain, OverrideKind } from "../../gen/settlement__keeperRpc.effect.vibe"
 import { type Address as SolanaAddress, address as solanaAddress } from "@repo/platform/chain/solana"
@@ -52,6 +52,7 @@ export interface EvmKeeperConfig extends ConfigCommon {
   readonly base: boolean
   readonly signer: EvmAddress
   readonly prizeVaults: ReadonlyArray<PrizeVaultEntry>
+  readonly prizeVaultsFromSite: string | undefined
   readonly prizeReviews: ReadonlyArray<ReviewedPrizeFactory>
 }
 
@@ -74,7 +75,7 @@ schema ScheduleText {
   readonly cutoffSecondsAfterPeriodEnd: number
 }
 
-schema PrizeVaultText {
+export schema PrizeVaultText {
   readonly network: string
   readonly vault: string
   readonly owner: string
@@ -92,6 +93,7 @@ schema OperatorConfiguration {
   readonly replacementActivated?: boolean
   readonly monthlySchedule?: ScheduleText
   readonly prizeVaults?: ReadonlyArray<PrizeVaultText>
+  readonly prizeVaultsFromSite?: string
 }
 
 const LOOPBACK = ["127.0.0.1", "localhost"]
@@ -146,7 +148,7 @@ effect function budgetOf(text: GasBudgetText) {
   return { perTransaction, perDay, additionalFeeReserve } satisfies GasBudget
 }
 
-effect function prizeVaultsOf(texts: ReadonlyArray<PrizeVaultText>) {
+export effect function prizeVaultsOf(texts: ReadonlyArray<PrizeVaultText>) {
   const entries: PrizeVaultEntry[] = []
   for (const text of texts) {
     const network = text.network
@@ -202,7 +204,7 @@ export effect function keeperConfig(text: string | undefined, override: string |
   const gas = try budgetOf(operator.gas)
   const prizeVaults = try prizeVaultsOf(operator.prizeVaults ?? [])
   if (prizeVaults.some((entry) => entry.network !== operator.network)) throw invalid("A prize vault must be on the keeper's network")
-  if (!Number.isSafeInteger(operator.perRun) || operator.perRun < 1 || (operator.projectIds.length === 0 && prizeVaults.length === 0) || new Set(operator.projectIds).size !== operator.projectIds.length)
+  if (!Number.isSafeInteger(operator.perRun) || operator.perRun < 1 || (operator.projectIds.length === 0 && prizeVaults.length === 0 && operator.prizeVaultsFromSite === undefined) || new Set(operator.projectIds).size !== operator.projectIds.length)
     throw invalid("Select projects and a positive per-run bound")
   const kind = overrideKind(override)
   if (kind !== "AbsentOverride" && kind !== "HttpsOverride") throw invalid("Operator RPC override must be a valid HTTPS URL")
@@ -222,14 +224,15 @@ export effect function keeperConfig(text: string | undefined, override: string |
     schedule,
   } satisfies ConfigCommon
   if (facts.family === "solana") {
-    if (prizeVaults.length > 0) throw invalid("Prize vaults are served on EVM networks only")
+    if (prizeVaults.length > 0 || operator.prizeVaultsFromSite !== undefined) throw invalid("Prize vaults are served on EVM networks only")
     const signer = solanaAddress(operator.signer)
     if (signer === undefined) throw invalid("Invalid operator Solana address")
     return { ...common, family: "solana", genesis: facts.genesisHash, signer } satisfies KeeperConfig
   }
   const signer = /^0x[0-9a-fA-F]{40}$/u.test(operator.signer) ? evmAddress(operator.signer.toLowerCase()) : undefined
   if (signer === undefined) throw invalid("Invalid operator EVM address")
-  return { ...common, family: "evm", chainId: widen(facts.chainId), base: facts.chain === "base", signer, prizeVaults, prizeReviews: REVIEWED_PRIZE_FACTORIES } satisfies KeeperConfig
+  const prizeVaultsFromSite = operator.prizeVaultsFromSite === undefined ? undefined : try originOf(operator.prizeVaultsFromSite, isLoopback(rpcUrl))
+  return { ...common, family: "evm", chainId: widen(facts.chainId), base: facts.chain === "base", signer, prizeVaults, prizeVaultsFromSite, prizeReviews: REVIEWED_PRIZE_FACTORIES } satisfies KeeperConfig
 }
 
 export function keeperMode(text: string | undefined): KeeperMode {

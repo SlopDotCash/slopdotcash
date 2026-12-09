@@ -162,6 +162,7 @@ interface Options {
   readonly perRun?: number
   readonly reviews?: ReadonlyArray<ReviewedPrizeFactory>
   readonly prizeNetwork?: string
+  readonly fromSite?: boolean
 }
 
 effect function configText(pot: Pot, options: Options) {
@@ -170,7 +171,8 @@ effect function configText(pot: Pot, options: Options) {
   return try Effect.try(() => JSON.stringify({
     apiOrigin: registry, network, projectIds: [], signer: options.signer ?? operator.address, rpcUrl: prizes.chain.url, perRun: options.perRun ?? 10, replacementActivated: true,
     gas: { perTransaction: "5000000000000000", perDay: "9000000000000000", additionalFeeReserve: "0" },
-    prizeVaults: [{ network: options.prizeNetwork ?? network, vault: pot.vault, owner, prizeId: options.prizeId ?? pot.prizeId }],
+    prizeVaults: options.fromSite === true ? [] : [{ network: options.prizeNetwork ?? network, vault: pot.vault, owner, prizeId: options.prizeId ?? pot.prizeId }],
+    ...options.fromSite === true ? { prizeVaultsFromSite: registry } : {},
   }))
 }
 
@@ -340,6 +342,29 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     }))
   })
 
+  it.effect('the keeper adds registered pots from the site and still refuses an unmapped vault (spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/settlement/keeperScan.md, "A prize vault is served only while its reviewed factory maps it and is not frozen")', () => effect {
+    const { prizes, published } = try Bench
+    const mapped = try splitPot(0x9b01n)
+    const stranger = try splitPot(0x9b02n)
+    try publishSplit(mapped, entriesFrom(0x5b01n), 1)
+    const owner = try lower(prizes.roles.owner.address)
+    const donor = try lower(prizes.roles.donor.address)
+    const listed = (pot: Pot, listedOwner: string, id: string) => ({ id, network, vault: pot.vault, owner: listedOwner, prizeId: pot.prizeId, status: "registered", deployment: { network, vault: pot.vault, kind: "prize" } })
+    published.set("/api/v1/prizes", try Effect.try(() => JSON.stringify({ pots: [listed(mapped, owner, "p_mapped"), listed(stranger, donor, "p_stranger"), { id: "p_draft", network, prizeId: word(0x9b03n), status: "draft" }] })))
+    const run = try keeperRun(mapped, { journal: "from-site", fromSite: true })
+    published.delete("/api/v1/prizes")
+    const split = try splitOf(mapped.vault)
+    try Effect.try(() => assert.deepStrictEqual({
+      round: split.round,
+      stranger: run.results.filter((result) => result.vault === stranger.vault).map((result) => ({ operation: result.operation, state: result.state, error: result.error })),
+      vaults: [...new Set(run.results.map((result) => result.vault))].sort(),
+    }, {
+      round: 1,
+      stranger: [{ operation: "prize", state: "unavailable", error: "Prize vault was not created by the reviewed factory" }],
+      vaults: [mapped.vault, stranger.vault].sort(),
+    }))
+  })
+
   it.effect('The keeper ignores a prize vault the factory does not map and refuses to serve with a vault key (spec/settlement/keeperScan.md, "A prize vault is served only while its reviewed factory maps it and is not frozen")', () => effect {
     const { prizes } = try Bench
     const pot = try splitPot(0x9501n)
@@ -365,7 +390,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     }))
   })
 
-  it.effect(`A split step refusal never stops payments, is reported as a failure, and only sends count toward the per-run bound (spec/settlement/keeperScan.md, "Only an expected wait in the split step is waiting; any other fault fails the run"; spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding")`, () => effect {
+  it.effect(`A proposed round that matches no published signed list waits without failing the run, never stops payments, and only sends count toward the per-run bound (spec/settlement/keeperScan.md, "Only an expected wait in the split step is waiting; any other fault fails the run"; spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding")`, () => effect {
     const { prizes } = try Bench
     const pot = try splitPot(0x9601n)
     const entries: PrizeAward[] = []
@@ -383,10 +408,10 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
       first: stateOf(run, `award:${first}`),
       failed: hasFailures(run.results),
     }, {
-      split: { state: "unavailable", error: "The proposed prize split has no matching signed list" },
+      split: { state: "split_unmatched", error: undefined },
       last: { state: "submitted", error: undefined },
       first: { state: "awaiting-wallet", error: undefined },
-      failed: true,
+      failed: false,
     }))
   })
 

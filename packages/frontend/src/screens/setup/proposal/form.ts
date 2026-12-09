@@ -59,6 +59,10 @@ export type Lookup =
 
 const noSuggestion: Suggested = { name: "", headline: "", goal: "", criteria: "" };
 const notAttempted = [false, false, false] as const;
+const commitOf = (facts: RepositoryLookup | undefined, branch: string): string =>
+  facts !== undefined && Object.hasOwn(facts.branchCommits, branch)
+    ? (facts.branchCommits[branch] ?? "")
+    : "";
 const githubLogin = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u;
 const gitSha = /^[0-9a-f]{40}$/u;
 const fileDigest = /^[0-9a-f]{64}$/u;
@@ -176,7 +180,7 @@ export function withRepository(wizard: Wizard, repository: string): Wizard {
 /** @throws {never} */
 export function withField(wizard: Wizard, field: Exclude<ProposalField, "repository">, value: string, facts: RepositoryLookup | undefined): Wizard {
   const current = wizard.proposal;
-  const branch = field === "integrationBranch" ? { sourceCommit: facts?.branchCommits?.[value] ?? "" } : {};
+  const branch = field === "integrationBranch" ? { sourceCommit: commitOf(facts, value) } : {};
   const funding =
     field !== "fundingMode"
       ? {}
@@ -219,7 +223,7 @@ export function withFacts(wizard: Wizard, key: string, facts: RepositoryLookup):
       repositoryNumericId: facts.numericId,
       repositoryNodeId: facts.nodeId,
       integrationBranch: branch,
-      sourceCommit: facts.branchCommits[branch] ?? "",
+      sourceCommit: commitOf(facts, branch),
       stewardKind: facts.owner.kind,
       stewardLogin: facts.owner.login,
       stewardActorId: facts.owner.actorId,
