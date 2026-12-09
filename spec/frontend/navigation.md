@@ -21,7 +21,7 @@ Log in as private and Add a project as public.
 ```quint
 type Page = Home | Projects | Project | AddProject | ManageProject | Profile | Rankings | Cycle | Settings | Payouts | Inbox | Report | Recovery | Administration | Gone
   | HowItWorks | Sponsors | CycleArchive | Login | VettingEvidence | SecurityCases | SecurityProgram
-  | SubmissionFee | ReportDeposit | RequestedRepos
+  | SubmissionFee | ReportDeposit | RequestedRepos | PrizePots | PrizePot | StartPrizePot
 type Navigation = { page: Page, returnPage: Page, actor: int, epoch: int, privateEpoch: int, privateRows: int }
 pure val initial: Navigation = { page: Home, returnPage: Home, actor: 0, epoch: 0, privateEpoch: 0, privateRows: 0 }
 pure def privatePage(page: Page): bool = page == AddProject or page == ManageProject or page == Settings or
@@ -124,7 +124,9 @@ program, and Recovery is the payout consent section of Payouts. Login is
 public, and so are the two [pay pages](./feePages.md), SubmissionFee and
 ReportDeposit: any wallet may pay and none needs an account. The
 [Requested repos page](./requestedRepos.md), RequestedRepos, is public too:
-anyone reads the board, and flagging asks for sign-in in place. Only the
+anyone reads the board, and flagging asks for sign-in in place. The prize
+pot pages, PrizePots, PrizePot and StartPrizePot, are public as well: anyone
+reads and funds a pot, and starting one asks for sign-in in place. Only the
 private pages need a signed-in account; every other destination opens
 signed out.
 
