@@ -160,7 +160,10 @@ effect function trusted(rows: ProjectRows, state: Registry, action: Action, pros
   if (event.type === "registerVault") return { ...event, account: try accountStanding({ actor: event.registration.authority.actor, steward }) } satisfies Event
   if (event.type === "adminRevise") {
     const manifest = try submittedOf(projectId, action.revision, event.type)
-    return { ...event, exception: { ...event.exception, ...exceptionFacts(manifest, rows) }, exclusions: [...exclusionsOf(manifest)] } satisfies Event
+    const held = new Set(rows.current === undefined ? [] : repositoryKeysOf(rows.current))
+    const appendReads: RegistryRead[] = []
+    for (const appended of event.exception.appended) appendReads.push(try registryRead(projectId, appended.repositoryId, appendedKeys(manifest, held, appended.repositoryId)))
+    return { ...event, exception: { ...event.exception, ...exceptionFacts(manifest, rows) }, exclusions: [...exclusionsOf(manifest)], appendReads } satisfies Event
   }
   return event
 }
@@ -182,6 +185,7 @@ const claimsGeneration = sql`(SELECT COALESCE(MAX(rowid), 0) FROM project_reposi
 
 function claimsRegistry(event: Event | undefined): boolean {
   if (event?.type === "publishOwnerRevision" || event?.type === "publishUpdate") return event.change.appends.length > 0
+  if (event?.type === "adminRevise") return event.exception.appended.length > 0
   return event?.type === "create" || event?.type === "publishApplication"
 }
 
