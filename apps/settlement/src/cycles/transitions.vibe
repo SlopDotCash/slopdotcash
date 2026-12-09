@@ -199,6 +199,9 @@ effect function parsedManifest(bytes: Uint8Array, actors: Map<string, number>) {
     const row = manifest.allocations[index]
     if (row !== undefined) rows.push(try rowOf(row, index, actors))
   }
+  for (const row of rows) for (const report of row.reports)
+    if (report.projectId !== manifest.projectId || periodOf(report.cycleId) > period)
+      throw refusal("Unsafe destination report is not bound to its containing cycle manifest")
   const model: Manifest = {
     project: manifest.projectId,
     period,
