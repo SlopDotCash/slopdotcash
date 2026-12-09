@@ -377,9 +377,9 @@ function legalErrors(p: Proposal): FieldErrors {
     if (p.stewardKind === "dao") errors.copyrightModel = "Not available for a DAO steward.";
   }
   if (p.inboundMode !== "unknown") {
-    if (!immutableProposalTermsUrl(p.inboundTermsUrl.trim(), p.repository, p.inboundCommit)) errors.inboundTermsUrl = "Use this repo's GitHub blob URL at that commit.";
-    if (!gitSha.test(p.inboundCommit)) errors.inboundCommit = "Enter a 40-character commit SHA.";
-    if (!fileDigest.test(p.inboundDigest)) errors.inboundDigest = "Enter a 64-character SHA-256.";
+    if (!immutableProposalTermsUrl(p.inboundTermsUrl.trim(), p.repository, p.inboundCommit.trim())) errors.inboundTermsUrl = "Use this repo's GitHub blob URL at that commit.";
+    if (!gitSha.test(p.inboundCommit.trim())) errors.inboundCommit = "Enter a 40-character commit SHA.";
+    if (!fileDigest.test(p.inboundDigest.trim())) errors.inboundDigest = "Enter a 64-character SHA-256.";
     const version = lengthError(p.inboundVersion, 1, 80);
     if (version) errors.inboundVersion = version;
     const acceptance = lengthError(p.inboundAcceptance, 1, 240);
@@ -389,10 +389,10 @@ function legalErrors(p: Proposal): FieldErrors {
     const assignee = lengthError(p.assignmentAssignee, 2, 240);
     if (assignee) errors.assignmentAssignee = assignee;
     if (!safeProposalHttpsUrl(p.assignmentUrl.trim())) errors.assignmentUrl = "Enter an https URL.";
-    if (!fileDigest.test(p.assignmentDigest)) errors.assignmentDigest = "Enter a 64-character SHA-256.";
+    if (!fileDigest.test(p.assignmentDigest.trim())) errors.assignmentDigest = "Enter a 64-character SHA-256.";
     const version = lengthError(p.assignmentVersion, 1, 80);
     if (version) errors.assignmentVersion = version;
-    if (p.assignmentSignedAt.length === 0) errors.assignmentSignedAt = "Enter the signing date and time.";
+    if (p.assignmentSignedAt.trim().length === 0) errors.assignmentSignedAt = "Enter the signing date and time.";
   }
   return errors;
 }
