@@ -16,7 +16,7 @@ both are credited. The command knows exactly these copies, and no other:
 | Project | Repository | Tangled copy | Repository identifier | Default branch |
 | --- | --- | --- | --- | --- |
 | `charter` (Charter) | `drew-dot-com/charter` | `https://tangled.org/dpiers1.tngl.sh/charter` | `did:plc:g4d6talndgqrt5rwhbehx3cs` | `main` |
-| `slopdotcash` (Slop) | `SlopDotCash/slopdotcash` | `https://tangled.org/dpiers1.tngl.sh/slopdotcash` | `did:plc:t6anhc77cwiriqaiunldmgwi` | `develop` |
+| `slopdotcash` (Slop) | `SlopDotCash/slopdotcash` | `https://tangled.org/slop.cash/slopdotcash` | `did:plc:zanpqzmsxihrkt4m5cjocoxy` | `develop` |
 
 The command reads one copy's completed tickets and their patches from
 `api.tangled.org`, the public list of links and that project's public project
@@ -103,8 +103,9 @@ pure val authorValues = Set("did:plc:h5qxrmh3wwje3lcsyqeo5zm6", "did:plc:outside
 
 ### The project owner is never awarded and a ticket is prepared at most once
 
-Tickets by the copies' owner, the Tangled account that holds both copies,
-are skipped: his work already counts on GitHub and he is out of both pools. A ticket in the skip list, which names every
+Tickets by the operator's Tangled account (`copyOwner`, which holds
+Charter's copy) are skipped on both copies: his work already counts on GitHub
+and he is out of both pools. A ticket in the skip list, which names every
 ticket that already has an award branch, an open award pull request opened by
 the workflow from this repository, or an award file on `main`, is skipped. The
 owner refuses an award by closing its pull request and leaving the branch, so

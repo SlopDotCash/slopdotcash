@@ -343,4 +343,26 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       ],
     }))
   })
+
+  it.effect(`The hourly production watch checks only escrow vaults and leaves a prize vault out (spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"; spec/operations/intakeHealth.md, "The hourly watch only reads and alerts after three hours")`, () => effect {
+    const prize = { network: "base-mainnet", vault: "0x2222222222222222222222222222222222222222", kind: "prize", prizeId: `0x${"ab".repeat(32)}` }
+    const withPrize = JSON.stringify({
+      schemaVersion: "1",
+      projects: [
+        { id: "slopdotcash", escrow: { deployments: [prize, { network: "base-mainnet", vault: "0x6c1297c3b96a00347cb501f572cb5811c2a8ed36" }, { network: "ethereum", vault: "0x1111111111111111111111111111111111111111" }] } },
+        { id: "canonry", status: "paused" },
+      ],
+    })
+    try site({ "https://slop.cash/api/v1/projects": { status: 200, body: withPrize } })
+    const results = try watched(productionWatch())
+    try Effect.try(() => assert.deepStrictEqual({
+      registry: results.find((result) => result.check === "registry api"),
+      failed: results.filter((result) => !result.ok),
+      checked: results.filter((result) => result.check.startsWith("vault ")).map((result) => result.check),
+    }, {
+      registry: { ok: true, check: "registry api", detail: "HTTP 200 (0 ms), 2 registered vaults" },
+      failed: [],
+      checked: ["vault slopdotcash base-mainnet 0x6c1297c3b96a00347cb501f572cb5811c2a8ed36", "vault slopdotcash ethereum 0x1111111111111111111111111111111111111111"],
+    }))
+  })
 })

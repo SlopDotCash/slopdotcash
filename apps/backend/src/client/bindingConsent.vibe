@@ -71,6 +71,7 @@ export schema BindingContext {
 export schema SolanaBindPrepared {
   readonly transactionId: string
   readonly transaction?: string
+  readonly attesterSignature?: string
   readonly bindingContext?: BindingContext
 }
 
