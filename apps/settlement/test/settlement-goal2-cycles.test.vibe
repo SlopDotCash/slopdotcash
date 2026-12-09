@@ -179,7 +179,10 @@ it.effect(`A changed amount must restart the review and an unchanged one keeps i
 
 it.effect('An accepted manifest is never deleted, renamed or re-identified, and the gate runs only from the trusted base (spec/settlement/unsafeDestinations.md, "An existing cycle manifest keeps its identity")', () => effect {
   const deleted = try outcome(acceptedFiles, {})
-  const misnamed = try outcome(acceptedFiles, { ...acceptedFiles, [nextPath]: manifest("2026-10", [row()]) })
+  const octoberReport = { ...report, cycleId: "2026-10", sourceCommit: "d".repeat(40) }
+  const misnamed = try outcome(acceptedFiles, { ...acceptedFiles, [nextPath]: manifest("2026-10", [row({ hold: { kind: "unsafe-destination", sourceCommit: octoberReport.sourceCommit }, unsafeDestinationReports: [octoberReport] })]) })
+  const futureReport = { ...report, cycleId: "2027-01", sourceCommit: "e".repeat(40) }
+  const unbound = try outcome(acceptedFiles, { ...acceptedFiles, [nextPath]: manifest("2026-12", [row({ hold: { kind: "unsafe-destination", sourceCommit: futureReport.sourceCommit }, unsafeDestinationReports: [futureReport] })]) })
   const duplicated = try outcome(acceptedFiles, { ...acceptedFiles, [nextPath]: '{"kind":"reward-allocation","kind":"reward-allocation"}\n' })
   const fromHead = try outcome(acceptedFiles, { ...acceptedFiles, [nextPath]: manifest("2026-12", [row()]) }, { checkout: "head" })
   const usage = try exit(effect {
@@ -187,9 +190,10 @@ it.effect('An accepted manifest is never deleted, renamed or re-identified, and 
       return try unsafeDestinations(["only-one"])
     }
   })
-  try same([deleted.result, misnamed.result, duplicated.result, fromHead.result, Exit.isFailure(usage) ? String((Cause.squash(usage.cause) as { readonly _tag?: string })._tag) : "ran"], [
+  try same([deleted.result, misnamed.result, unbound.result, duplicated.result, fromHead.result, Exit.isFailure(usage) ? String((Cause.squash(usage.cause) as { readonly _tag?: string })._tag) : "ran"], [
     `Existing cycle manifest cannot be deleted or renamed: ${acceptedPath}`,
     "Cycle manifest identity does not match its immutable path",
+    "Unsafe destination report is not bound to its containing cycle manifest",
     "Cycle manifest contains a duplicate JSON key",
     "Cycle transition checker must run from its exact trusted base checkout",
     "UnsafeDestinationArguments",
