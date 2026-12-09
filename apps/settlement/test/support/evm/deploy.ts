@@ -1,5 +1,7 @@
 // spec/settlement/escrow.md, "Events apply once, in canonical block and event order"; spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import type { ReviewedPrizeFactory } from "@repo/platform/chain/reviewed";
 import { type Account, type Anvil, type ForgeOutput, type Receipt, deploy, forgeBuild } from "@repo/platform/testing/chains";
 import { type Address, type Hex, encodeFunctionData, parseAbi, zeroAddress } from "viem";
 import { type Bytes32, type EvmAddress, evmAddress, factoryAbi } from "../../../src/chain/evm/abi.ts";
@@ -204,6 +206,8 @@ export interface PrizeStack extends AsyncDisposable {
   readonly deployerCode: string;
   readonly vaultImmutableRegions: ReadonlyArray<{ readonly start: number; readonly length: number }>;
   createPrize(owner: Account, terms: PrizeTerms): Promise<EvmAddress>;
+  sendCreatePrize(owner: Account, terms: PrizeTerms, token?: EvmAddress): Promise<Receipt>;
+  review(vault: EvmAddress, network: string): Promise<ReviewedPrizeFactory>;
   call(to: EvmAddress, data: Hex): Promise<Hex>;
   fund(vault: EvmAddress, amount: bigint, from: Address): Promise<Receipt>;
   commitPicks(vault: EvmAddress, entries: ReadonlyArray<PrizeAward>, batch: number): Promise<Receipt>;
@@ -305,6 +309,27 @@ export async function prizeStack(chain: Anvil, bindingDelay = 0n): Promise<Prize
       voidSplit: (vault) => send(roles.registrar.address, vault, encodeFunctionData({ abi: prizeVaultAbi, functionName: "voidSplit" })),
       cancelBinding: (vault, actorId, expectedVersion) => send(roles.owner.address, vault, encodeFunctionData({ abi: prizeVaultAbi, functionName: "cancelBinding", args: [actorId, expectedVersion] })),
       send,
+      sendCreatePrize: (owner, terms, token) => send(owner.address, factory, createPrizeCalldata({ ...terms, token: token ?? dollar })),
+      review: async (vault, network) => {
+        const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+        const bytesOf = (code: string) => Uint8Array.from(Buffer.from(code.slice(2), "hex"));
+        const vaultBytes = bytesOf(await codeOf(vault));
+        for (const region of regions) vaultBytes.fill(0, region.start, region.start + region.length);
+        return {
+          network,
+          sourceCommit: "7fdedd3507c3f79217ccc896ace0e0b7472ca092",
+          factory,
+          factoryCodeSha256: digest(bytesOf(await codeOf(factory))),
+          deployerCodeSha256: digest(bytesOf(await codeOf(deployerAddress))),
+          vaultCodeSha256: digest(vaultBytes),
+          vaultImmutableRegions: regions,
+          registrar: lower(roles.registrar.address),
+          identityAuthority: lower(roles.authority.address),
+          splitSigner: lower(splitSigner.address),
+          feeRecipient: FEE_RECIPIENT,
+          bindingDelaySeconds: bindingDelay,
+        };
+      },
       createPrize: async (owner, terms) => {
         await send(owner.address, factory, createPrizeCalldata({ ...terms, token: dollar }));
         const vault = decodeVault(await call(factory, prizeVaultsCall(lower(owner.address), terms.prizeId)));

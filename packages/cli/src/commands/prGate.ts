@@ -148,7 +148,7 @@ function linkInstalls(head: string, tree: string): void {
 }
 
 function renamesSince(rootDir: string, base: string): Map<string, string> {
-  const fields = git(rootDir, ["diff", "-M", "--name-status", "-z", base]).split("\0");
+  const fields = git(rootDir, ["diff", "-M", "--name-status", "-z", "--end-of-options", base]).split("\0");
   const renames = new Map<string, string>();
   for (let i = 0; i < fields.length; i++) {
     const status = fields[i] ?? "";
@@ -206,14 +206,27 @@ export const prGateCommand = defineCommand({
   flags: {
     base: { kind: "string", description: "Commit to compare with; defaults to the merge-base with origin/develop" },
   },
-  run: ({ flags }, ctx) => {
+  run: ({ flags, positionals }, ctx) => {
+    if (positionals.length > 0) {
+      return { ok: false, exitCode: 2, message: `Unexpected positional argument "${positionals[0] ?? ""}". Pass --base <rev> instead.` };
+    }
     if (flags.base !== undefined && flags.base.trim() === "") {
       return { ok: false, exitCode: 2, message: "--base must not be empty. Pass a commit, tag or branch, or omit it to compare with the merge-base with origin/develop." };
     }
     const requested = flags.base?.trim();
+    if (requested?.startsWith("-")) {
+      return { ok: false, exitCode: 2, message: '--base must not start with "-".' };
+    }
     let base: string;
     try {
-      base = git(ctx.rootDir, ["rev-parse", "--verify", `${requested ?? git(ctx.rootDir, ["merge-base", "HEAD", "origin/develop"]).trim()}^{commit}`]).trim();
+      const target = requested ?? git(ctx.rootDir, ["merge-base", "HEAD", "origin/develop"]).trim();
+      if (target.startsWith("-")) {
+        throw new Error(`invalid base revision "${target}"`);
+      }
+      base = git(ctx.rootDir, ["rev-parse", "--verify", "--end-of-options", `${target}^{commit}`]).trim();
+      if (!/^[0-9a-f]{40,64}$/.test(base)) {
+        throw new Error(`expected a single commit revision, got "${target}"`);
+      }
     } catch (error: unknown) {
       return { ok: false, exitCode: 2, message: `cannot resolve the base: ${error instanceof Error ? error.message : String(error)}` };
     }
@@ -225,7 +238,7 @@ export const prGateCommand = defineCommand({
     fs.mkdirSync(tree);
     try {
       try {
-        git(ctx.rootDir, ["archive", "--format=tar", "-o", archive, base]);
+        git(ctx.rootDir, ["archive", "--format=tar", "-o", archive, "--end-of-options", base]);
         execFileSync("tar", ["-xf", archive, "-C", tree], { stdio: ["ignore", "ignore", "pipe"] });
       } catch (error: unknown) {
         return { ok: false, exitCode: 2, message: `cannot archive ${base}: ${error instanceof Error ? error.message : String(error)}` };
