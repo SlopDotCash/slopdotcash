@@ -1,4 +1,4 @@
-// spec/settlement/prizeSigner.md, "Story: Sign a ready prize award list once"; spec/settlement/prizeSigner.md, "Only the live split signer signs, and never with the identity authority's key"; spec/settlement/prizeSigner.md, "A frozen factory leaves every list ready"; spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it"; spec/settlement/prizeSigner.md, "Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance"; spec/settlement/prizeSigner.md, "A round or batch is signed at most once"; spec/settlement/prizeSigner.md, "A list signed by a rotated-out split signer is signed again before it reaches the chain"; spec/settlement/prizeSigner.md, "A refused list its writer corrects is decided again"
+// spec/settlement/prizeSigner.md, "Story: Sign a ready prize award list once"; spec/settlement/prizePots.md, "An objected or voided round is scored again as the next round, and a missed pot waits for the backstop"; spec/settlement/prizeSigner.md, "Only the live split signer signs, and never with the identity authority's key"; spec/settlement/prizeSigner.md, "A frozen factory leaves every list ready"; spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it"; spec/settlement/prizeSigner.md, "Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance"; spec/settlement/prizeSigner.md, "A round or batch is signed at most once"; spec/settlement/prizeSigner.md, "A list signed by a rotated-out split signer is signed again before it reaches the chain"; spec/settlement/prizeSigner.md, "A refused list its writer corrects is decided again"
 import type { D1Database, DurableObjectState } from "@repo/platform/bindings"
 import { EvmRpc, evmRpc } from "@repo/platform/chain/evm"
 import { isoNow } from "@repo/platform/clock"
@@ -93,7 +93,8 @@ function listOf(row: ListRow): PrizeListRow {
 
 effect function refuse(row: ListRow, reason: PrizeRefusal) {
   try (try D1).run(sql`UPDATE prize_award_lists SET status = 'refused', refusal = ${reason} WHERE id = ${row.id} AND status = 'ready'`)
-  try Effect.logWarning("prize_list_refused", { id: row.id, reason })
+  if (reason === "too_close_to_backstop") try Effect.logInfo("prize_list_missed", { id: row.id, reason })
+  else try Effect.logWarning("prize_list_refused", { id: row.id, reason })
 }
 
 effect function finalizedRead(to: EvmAddress, data: `0x${string}`, block: bigint) {

@@ -57,6 +57,9 @@ lemma KnownKindsHoldEveryKind(kind: RouteKind)
     case Fee => assert knownKinds[18] == kind;
     case FeeReport => assert knownKinds[19] == kind;
     case Requested => assert knownKinds[20] == kind;
+    case Prizes => assert knownKinds[21] == kind;
+    case Prize => assert knownKinds[22] == kind;
+    case PrizeNew => assert knownKinds[23] == kind;
     case Unknown =>
   }
 }

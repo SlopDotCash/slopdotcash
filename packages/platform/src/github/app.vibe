@@ -51,7 +51,13 @@ function segment(value: unknown) {
 }
 
 function scopeKey(installationId: string, scope: Scope | undefined) {
-  return JSON.stringify([installationId, [...scope?.repositories ?? []].sort(), Object.entries(scope?.permissions ?? {}).sort(([a], [b]) => a.localeCompare(b))])
+  const repositories = scope?.repositories === undefined ? null : [...scope.repositories].sort()
+  const permissions = scope?.permissions === undefined ? null : Object.entries(scope.permissions).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  return JSON.stringify([installationId, repositories, permissions])
+}
+
+function validRepositoryPart(value: string) {
+  return repositoryPart.test(value) && value !== "." && value !== ".."
 }
 
 function scopeBody(scope: Scope | undefined) {
@@ -99,7 +105,7 @@ export function githubApp(options: AppOptions): Layer.Layer<GitHubApp, never, Ht
       const cached = cache.get(cacheKey)
       if (cached !== undefined && now < cached.refreshAt) return cached.token
       const renewed = minted(path, scope) catch effect (error) => {
-        if (cached === undefined || now >= cached.expiresAt) throw error
+        if (cached === undefined || (try Clock.currentTimeMillis) >= cached.expiresAt) throw error
         return cached
       }
       cache.set(cacheKey, renewed)
@@ -108,7 +114,7 @@ export function githubApp(options: AppOptions): Layer.Layer<GitHubApp, never, Ht
 
     effect function installationFor(owner: string, repository: string, options?: InstallationLookup) {
       const path = `/repos/${owner}/${repository}/installation`
-      if (!repositoryPart.test(owner) || !repositoryPart.test(repository)) throw new GitHubMalformed({ path, issue: "an owner and repository name are one path segment each" })
+      if (!validRepositoryPart(owner) || !validRepositoryPart(repository)) throw new GitHubMalformed({ path, issue: "an owner and repository name are one path segment each" })
       const answer = try exchanged(exchange, { method: "GET", url: `${authority}${path}`, accept: githubJson, bearer: Redacted.make(try appJwt()), followRenamed: options?.followRenamed }, answerLimitBytes)
       const installation = try decoded(Installation, try parsed(answer.bytes, path), path)
       if (!Number.isSafeInteger(installation.id) || installation.id <= 0) throw new GitHubMalformed({ path, issue: "GitHub answered an invalid installation id" })

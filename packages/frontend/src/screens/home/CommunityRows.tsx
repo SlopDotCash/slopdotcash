@@ -1,10 +1,10 @@
-// spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/ui/pagination.md, "The page stays within the pages that exist"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"
+// spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"; spec/ui/pagination.md, "The page stays within the pages that exist"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"
 import { cn, focusRing, Pagination } from "@repo/ui";
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { communityPageSize } from "../../../gen/frontend__poolListing.ts";
 import { pageRows, usePages } from "../points/pages.ts";
-import { cardLines, cardReward, homeDescription, imageOf, type ListedProject, projectHref } from "./listing.ts";
+import { homeCardView, homeDescription, imageOf, type ListedProject } from "./listing.ts";
 import { FundingTags, tierTitle } from "./ProjectCards.tsx";
 
 const avatar = "size-11 shrink-0 rounded-avatar bg-popover";
@@ -22,11 +22,11 @@ function RowImage({ project }: { project: ListedProject }) {
 }
 
 function CommunityRow({ project }: { project: ListedProject }) {
-  const reward = cardReward(project);
+  const { reward, lines, href } = homeCardView(project);
   return (
     <li className="border-b border-border">
       <a
-        href={projectHref(project)}
+        href={href}
         className={cn(
           focusRing,
           "group flex items-center gap-5 px-2 py-4.5 hover:bg-foreground/3 motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard max-md:grid max-md:grid-cols-[auto_minmax(0,1fr)_auto] max-md:items-start max-md:gap-x-3 max-md:gap-y-2",
@@ -45,7 +45,7 @@ function CommunityRow({ project }: { project: ListedProject }) {
             </span>
             <FundingTags reward={reward} />
           </span>
-          {cardLines(project).map((line) => (
+          {lines.map((line) => (
             <small key={line} className="mt-0.5 block text-sm text-primary-hover">
               {line}
             </small>
