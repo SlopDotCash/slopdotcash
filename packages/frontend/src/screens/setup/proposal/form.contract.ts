@@ -297,7 +297,14 @@ export const legalTermsAreCarriedTrimmedIntoTheManifest = vectors<Proposal, read
       { ...legalTermsProposal, inboundTermsUrl: ` ${legalTermsProposal.inboundTermsUrl}`, assignmentUrl: " https://example.org/assignment " },
       ["Acme Holdings", legalTermsProposal.inboundTermsUrl, legalTermsProposal.inboundCommit, "a".repeat(64), "v1", "Signed CLA", "Acme Holdings", "https://example.org/assignment", "b".repeat(64), "v1", "2026-11-01T00:00:00.000Z"],
     ],
-    
+        [
+          { ...legalTermsProposal, inboundCommit: ` ${legalTermsProposal.inboundCommit} `, inboundDigest: ` ${"a".repeat(64)} ` },
+          ["Acme Holdings", legalTermsProposal.inboundTermsUrl, legalTermsProposal.inboundCommit, "a".repeat(64), "v1", "Signed CLA", "Acme Holdings", "https://example.org/assignment", "b".repeat(64), "v1", "2026-11-01T00:00:00.000Z"],
+      ],
+    [
+      { ...legalTermsProposal, assignmentDigest: ` ${"b".repeat(64)} `, assignmentSignedAt: " 2026-11-01T00:00:00.000Z " },
+      ["Acme Holdings", legalTermsProposal.inboundTermsUrl, legalTermsProposal.inboundCommit, "a".repeat(64), "v1", "Signed CLA", "Acme Holdings", "https://example.org/assignment", "b".repeat(64), "v1", "2026-11-01T00:00:00.000Z"],
+  ],
   ],
   (proposal) => {
     const terms = draftManifest({ proposal, actor: undefined, valid: true, now }).manifest.terms as {
