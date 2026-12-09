@@ -468,13 +468,30 @@ effect function generation(request: CollectRequest, bounds: WindowBounds, regist
   return { censuses, collection, raw }
 }
 
+effect function publishedWindow(output: string) {
+  const existing = readSnapshotFile(output) catch () => undefined
+  const parsed: unknown = existing === undefined ? undefined : Effect.try(() => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(existing)) as unknown) catch () => undefined
+  return typeof parsed === "object" && parsed !== null && "window" in parsed && typeof parsed.window === "object" && parsed.window !== null && "from" in parsed.window && "to" in parsed.window && typeof parsed.window.from === "string" && typeof parsed.window.to === "string"
+    ? { from: parsed.window.from, to: parsed.window.to, count: "leaders" in parsed && Array.isArray(parsed.leaders) ? parsed.leaders.length : 0 }
+    : undefined
+}
+
 effect function written(path: string, raw: unknown, registry: RepositoryRegistry) {
   const fs = try FileSystem.FileSystem
   const files = try Path.Path
   const snapshot = try validatePublishable(raw, registry, try Clock.currentTimeMillis)
   const target = files.resolve(path)
   try attempt(fs.makeDirectory(files.dirname(target), { recursive: true }), target, "Leaderboard directory could not be created")
-  try atomicWrite(target, utf8(`${JSON.stringify(raw)}\n`))
+  const lock = `${target}.publish.lock`
+  try fs.writeFile(lock, utf8(`${snapshot.window.to}\n`), { flag: "wx" }) catch effect () => {
+    throw new CollectDeferred({ message: "Another leaderboard publication is in progress; retry after it finishes" })
+  }
+  const publish = effect {
+    const prior = try publishedWindow(target)
+    if (prior !== undefined && millisOf(prior.to) > millisOf(snapshot.window.to)) throw new CollectDeferred({ message: `The published window ends at ${prior.to}, after this collection's ${snapshot.window.to}; the newer window stays published` })
+    try atomicWrite(target, utf8(`${JSON.stringify(raw)}\n`))
+  }
+  try ensuring(publish, Effect.ignore(fs.remove(lock, { force: true })))
   return snapshot
 }
 
@@ -484,11 +501,8 @@ export effect function collectSnapshot(request: CollectRequest) {
   const bounds = try windowBounds(nowMs)
   const registry = try readRegistry(request.registryPath)
   const output = request.output ?? defaultSnapshotPath
-  const existing = readSnapshotFile(output) catch () => undefined
-  const parsed: unknown = existing === undefined ? undefined : Effect.try(() => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(existing)) as unknown) catch () => undefined
-  const prior = typeof parsed === "object" && parsed !== null && "window" in parsed && typeof parsed.window === "object" && parsed.window !== null && "from" in parsed.window && "to" in parsed.window && typeof parsed.window.from === "string" && typeof parsed.window.to === "string"
-    ? { from: parsed.window.from, to: parsed.window.to, count: "leaders" in parsed && Array.isArray(parsed.leaders) ? parsed.leaders.length : 0 }
-    : undefined
+  const prior = try publishedWindow(output)
+  if (prior !== undefined && millisOf(prior.to) > bounds.toMs) throw new CollectDeferred({ message: `The published window ends at ${prior.to}, after this collection's ${bounds.to}; the newer window stays published` })
   const window = try windowRun(prior)
   try startWindow(window, bounds)
   const refresh = recollectedOnce((recollection) => generation(request, bounds, registry, recollection))
