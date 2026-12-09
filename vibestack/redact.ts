@@ -112,6 +112,10 @@ const URL_USERINFO_RE =
   /\b((?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/)([^\s/:@"'`<>]*):([^\s/@"'`<>]+)(?=@[^\s"'`<>])/gi;
 const PROTOCOL_RELATIVE_USERINFO_RE =
   /(?:^|(?<=[\s"'`<>([,;=]))\/\/([^\s/?#\\:@"'`<>()]*):([^\s/?#\\"'`<>()]+)(?=@[^\s/?#\\@"'`<>()])/g;
+const URL_USERINFO_TOKEN_RE =
+  /\b((?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/)([^\s/:@"'`<>]*):([^\s/@"'`<>]+)(@[^\s"'`<>]+)/gi;
+const PROTOCOL_RELATIVE_USERINFO_TOKEN_RE =
+  /(?:^|(?<=[\s"'`<>([,;=]))(\/\/)([^\s/?#\\:@"'`<>()]*):([^\s/?#\\"'`<>()]+)(@[^\s/?#\\@"'`<>()][^\s"'`<>()]*)/g;
 const MAX_URL_NESTING_DEPTH = 4;
 
 const RPC_PATH_HOST_RE = /(?:\.g\.alchemy\.com|\.infura\.io)$/i;
@@ -303,15 +307,16 @@ function redactPatternMatches(text: string): string {
     pattern.regex.lastIndex = 0;
     out = out.replace(pattern.regex, REDACTED);
   }
-  URL_USERINFO_RE.lastIndex = 0;
-  out = out.replace(URL_USERINFO_RE, (full, _scheme: string, user: string, pass: string) =>
-    isRedactedUserinfo(user, pass) ? full : REDACTED,
-  );
-  PROTOCOL_RELATIVE_USERINFO_RE.lastIndex = 0;
-  out = out.replace(PROTOCOL_RELATIVE_USERINFO_RE, (full, user: string, pass: string) =>
-    isRedactedUserinfo(user, pass) ? full : REDACTED,
-  );
-  return out;
+  return redactUserinfoTokens(out);
+}
+
+function redactUserinfoTokens(text: string): string {
+  const replaceToken = (_full: string, prefix: string, user: string, pass: string, rest: string) =>
+    isRedactedUserinfo(user, pass) ? `${prefix}${user}:${pass}${redactUserinfoTokens(rest)}` : REDACTED;
+  URL_USERINFO_TOKEN_RE.lastIndex = 0;
+  const out = text.replace(URL_USERINFO_TOKEN_RE, replaceToken);
+  PROTOCOL_RELATIVE_USERINFO_TOKEN_RE.lastIndex = 0;
+  return out.replace(PROTOCOL_RELATIVE_USERINFO_TOKEN_RE, replaceToken);
 }
 
 function redactNonSecretParamValue(value: string, depth: number): string {

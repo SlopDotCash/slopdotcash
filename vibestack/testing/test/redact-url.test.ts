@@ -255,6 +255,22 @@ describe("redact.ts URL userinfo, nested URL params, and SPA hash-route redactio
     }
   });
 
+  it("collapses unparseable URLs with unredacted userinfo to [REDACTED], dropping host, path and query", () => {
+    for (const unparseable of [
+      "https://[REDACTED:CREDENTIAL]@host:99999/x?session=abc",
+      "//user:pass@host:99999/x?session=abc",
+      "see //user:pass@host:99999/x?session=abc",
+    ]) {
+      const safe = redactStringSecrets(unparseable);
+      expect(safe).not.toContain("session=abc");
+      expect(safe).not.toContain("host:99999");
+      expect(safe).not.toContain("/x");
+      expect(safe).not.toContain("pass");
+      expect(safe).toContain(REDACTED);
+      expect(findSecrets(safe)).toEqual([]);
+    }
+  });
+
   it("allows captureExchange and writeEvidenceBundle to succeed on userinfo, nested-param, and SPA hash URLs", async () => {
     const okFetch: typeof fetch = () =>
       Promise.resolve(
