@@ -463,4 +463,33 @@ layer(Started)("settlement USD invoice ledger and funded-by attribution", (it) =
     const postPublic = try world.call("POST", "/api/v1/payments/projects/eliza/invoice-attributions", {}, { origin: "https://slop.test" })
     try same(postPublic.status, 405)
   })
+
+  it.effect("keeps the ledger readable when the wall clock moves backwards between issue and payment", () => effect {
+    const world = try InvoiceWorld
+    provide world.base {
+      try issueUsdInvoice({
+        id: 20,
+        invoiceNumber: "INV-2026-CLOCK",
+        projectId: "eliza",
+        programmeKind: "sponsor-programme",
+        funderName: "Clock Funder",
+        funderUrl: null,
+        amountCents: 1000,
+        gapLimitSeconds: 3600,
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T02:00:00.000Z",
+      })
+      const paid = try recordUsdPayment({
+        id: 20,
+        paymentRef: "wire-clock-regression",
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T01:59:00.000Z",
+      })
+      try same(paid.fundingDeadlineAt, "2026-12-06T03:00:00.000Z")
+      const listed = try operatorInvoiceList("2026-12-06T01:59:30.000Z", { projectId: "eliza" })
+      const row = listed.find((item) => item.id === 20)
+      try same(row?.issuedAt, "2026-12-06T02:00:00.000Z")
+      try same(row?.paidAt, "2026-12-06T02:00:00.000Z")
+    }
+  })
 })

@@ -161,6 +161,14 @@ export effect function loadInvoiceLedger(nowIso: string) {
   return try decodeState({ ...initial, now: maxSeconds, invoices })
 }
 
+// The model validates transitions at ledger.now, which loadInvoiceLedger
+// clamps to the latest stored timestamp. Persist that same instant so a
+// wall clock that moved backwards between requests cannot store a
+// paidAt/resolvedAt earlier than issuedAt and wedge every later decode.
+effect function effectiveNowIso(ledgerNowSeconds: number, nowIso: string) {
+  return secondsOf(nowIso) < ledgerNowSeconds ? try isoAt(ledgerNowSeconds * 1000) : nowIso
+}
+
 export effect function issueUsdInvoice(input: {
   readonly id: number
   readonly invoiceNumber: string
@@ -184,6 +192,7 @@ export effect function issueUsdInvoice(input: {
   if (input.funderUrl !== null && !validHttpsUrl(input.funderUrl)) throw new UsdInvoiceInputInvalid({ issue: "funderUrl must be a valid https URL" })
 
   const current = try loadInvoiceLedger(input.nowIso)
+  const nowIso = try effectiveNowIso(current.now, input.nowIso)
   const next = try apply(
     current,
     {
@@ -199,9 +208,9 @@ export effect function issueUsdInvoice(input: {
   )
   try (try D1).batch([
     sql`INSERT INTO usd_invoices (id, invoice_number, project_id, programme_kind, funder_name, funder_url, amount_cents, currency, gap_limit_seconds, status, issued_by_github_id, issued_at)
-      VALUES (${input.id}, ${invoiceNumber}, ${input.projectId}, ${programmeKind}, ${funderName}, ${input.funderUrl}, ${input.amountCents}, 'USD', ${input.gapLimitSeconds}, 'issued', ${input.operatorGithubId}, ${input.nowIso})`,
+      VALUES (${input.id}, ${invoiceNumber}, ${input.projectId}, ${programmeKind}, ${funderName}, ${input.funderUrl}, ${input.amountCents}, 'USD', ${input.gapLimitSeconds}, 'issued', ${input.operatorGithubId}, ${nowIso})`,
     sql`INSERT INTO usd_invoice_events (invoice_id, event_type, actor_github_id, occurred_at)
-      VALUES (${input.id}, 'issued', ${input.operatorGithubId}, ${input.nowIso})`,
+      VALUES (${input.id}, 'issued', ${input.operatorGithubId}, ${nowIso})`,
   ])
   return { id: input.id, invoiceNumber, status: "Issued" as const, state: next }
 }
@@ -213,13 +222,14 @@ export effect function voidUsdInvoice(input: {
 }) {
   try requireActor(input.operatorGithubId)
   const current = try loadInvoiceLedger(input.nowIso)
+  const nowIso = try effectiveNowIso(current.now, input.nowIso)
   const event: Event = { type: "voidInvoice", id: input.id }
   const sender = signedIn("OperatorSender")
   const next = try apply(current, event, sender)
   const [updated] = try (try D1).batch([
-    sql`UPDATE usd_invoices SET status = 'voided', resolved_at = ${input.nowIso} WHERE id = ${input.id} AND status = 'issued'`,
+    sql`UPDATE usd_invoices SET status = 'voided', resolved_at = ${nowIso} WHERE id = ${input.id} AND status = 'issued'`,
     sql`INSERT INTO usd_invoice_events (invoice_id, event_type, actor_github_id, occurred_at)
-      SELECT ${input.id}, 'voided', ${input.operatorGithubId}, ${input.nowIso} WHERE changes() = 1`,
+      SELECT ${input.id}, 'voided', ${input.operatorGithubId}, ${nowIso} WHERE changes() = 1`,
   ])
   if ((updated?.changes ?? 0) !== 1) throw new Rejected({ event, state: current, by: sender })
   return { id: input.id, status: "Voided" as const, state: next }
@@ -236,17 +246,18 @@ export effect function recordUsdPayment(input: {
   const digest = try sha256Hex(input.paymentRef.trim())
   const secretRef = try orDie(Schema.decodeUnknownEffect(Schemas.SecretPaymentRef)(digest))
   const current = try loadInvoiceLedger(input.nowIso)
+  const nowIso = try effectiveNowIso(current.now, input.nowIso)
   const existing = current.invoices.find((row) => row.id === input.id)
   const event: Event = { type: "recordPayment", id: input.id, paymentRef: secretRef }
   const sender = signedIn("OperatorSender")
   const next = try apply(current, event, sender)
   const gapLimit = existing === undefined ? 1 : existing.gapLimit
-  const deadlineIso = try isoAt(millisOf(input.nowIso) + gapLimit * 1000)
+  const deadlineIso = try isoAt(millisOf(nowIso) + gapLimit * 1000)
   const [updated] = try (try D1).batch([
-    sql`UPDATE usd_invoices SET status = 'paid_awaiting_funding', paid_at = ${input.nowIso}, funding_deadline_at = ${deadlineIso}, payment_ref_sha256 = ${digest}
+    sql`UPDATE usd_invoices SET status = 'paid_awaiting_funding', paid_at = ${nowIso}, funding_deadline_at = ${deadlineIso}, payment_ref_sha256 = ${digest}
       WHERE id = ${input.id} AND status = 'issued'`,
     sql`INSERT INTO usd_invoice_events (invoice_id, event_type, actor_github_id, occurred_at)
-      SELECT ${input.id}, 'payment_recorded', ${input.operatorGithubId}, ${input.nowIso} WHERE changes() = 1`,
+      SELECT ${input.id}, 'payment_recorded', ${input.operatorGithubId}, ${nowIso} WHERE changes() = 1`,
   ])
   if ((updated?.changes ?? 0) !== 1) throw new Rejected({ event, state: current, by: sender })
   return { id: input.id, status: "PaidAwaitingFunding" as const, fundingDeadlineAt: deadlineIso, state: next }
@@ -312,6 +323,7 @@ export effect function linkVaultFunding(input: {
 }) {
   try requireActor(input.operatorGithubId)
   const current = try loadInvoiceLedger(input.nowIso)
+  const nowIso = try effectiveNowIso(current.now, input.nowIso)
   const existing = current.invoices.find((row) => row.id === input.id)
   const sender = signedIn("OperatorSender")
   let canonicalDeposit: DepositLink
@@ -356,10 +368,10 @@ export effect function linkVaultFunding(input: {
   const next = try apply(current, event, sender)
   const [updated] = try (try D1).batch([
     sql`UPDATE usd_invoices SET status = 'vault_funded', deposit_network = ${canonicalDeposit.network}, deposit_vault = ${canonicalDeposit.vault},
-        deposit_transaction_id = ${canonicalDeposit.txId}, deposit_event_index = ${canonicalDeposit.eventIndex}, resolved_at = ${input.nowIso}
+        deposit_transaction_id = ${canonicalDeposit.txId}, deposit_event_index = ${canonicalDeposit.eventIndex}, resolved_at = ${nowIso}
       WHERE id = ${input.id} AND status = 'paid_awaiting_funding'`,
     sql`INSERT INTO usd_invoice_events (invoice_id, event_type, actor_github_id, occurred_at)
-      SELECT ${input.id}, 'vault_funded', ${input.operatorGithubId}, ${input.nowIso} WHERE changes() = 1`,
+      SELECT ${input.id}, 'vault_funded', ${input.operatorGithubId}, ${nowIso} WHERE changes() = 1`,
   ])
   if ((updated?.changes ?? 0) !== 1) throw new Rejected({ event, state: current, by: sender })
   return { id: input.id, status: "VaultFunded" as const, deposit: canonicalDeposit, state: next }
@@ -372,13 +384,14 @@ export effect function requestInvoiceRefund(input: {
 }) {
   try requireActor(input.operatorGithubId)
   const current = try loadInvoiceLedger(input.nowIso)
+  const nowIso = try effectiveNowIso(current.now, input.nowIso)
   const event: Event = { type: "requestRefund", id: input.id }
   const sender = signedIn("OperatorSender")
   const next = try apply(current, event, sender)
   const [updated] = try (try D1).batch([
     sql`UPDATE usd_invoices SET status = 'refund_requested' WHERE id = ${input.id} AND status = 'paid_awaiting_funding'`,
     sql`INSERT INTO usd_invoice_events (invoice_id, event_type, actor_github_id, occurred_at)
-      SELECT ${input.id}, 'refund_requested', ${input.operatorGithubId}, ${input.nowIso} WHERE changes() = 1`,
+      SELECT ${input.id}, 'refund_requested', ${input.operatorGithubId}, ${nowIso} WHERE changes() = 1`,
   ])
   if ((updated?.changes ?? 0) !== 1) throw new Rejected({ event, state: current, by: sender })
   return { id: input.id, status: "RefundRequested" as const, state: next }
@@ -395,14 +408,15 @@ export effect function completeInvoiceRefund(input: {
   const digest = try sha256Hex(input.refundRef.trim())
   const secretRef = try orDie(Schema.decodeUnknownEffect(Schemas.SecretPaymentRef)(digest))
   const current = try loadInvoiceLedger(input.nowIso)
+  const nowIso = try effectiveNowIso(current.now, input.nowIso)
   const event: Event = { type: "completeRefund", id: input.id, refundRef: secretRef }
   const sender = signedIn("OperatorSender")
   const next = try apply(current, event, sender)
   const [updated] = try (try D1).batch([
-    sql`UPDATE usd_invoices SET status = 'refunded', refund_ref_sha256 = ${digest}, resolved_at = ${input.nowIso}
+    sql`UPDATE usd_invoices SET status = 'refunded', refund_ref_sha256 = ${digest}, resolved_at = ${nowIso}
       WHERE id = ${input.id} AND status = 'refund_requested'`,
     sql`INSERT INTO usd_invoice_events (invoice_id, event_type, actor_github_id, occurred_at)
-      SELECT ${input.id}, 'refund_completed', ${input.operatorGithubId}, ${input.nowIso} WHERE changes() = 1`,
+      SELECT ${input.id}, 'refund_completed', ${input.operatorGithubId}, ${nowIso} WHERE changes() = 1`,
   ])
   if ((updated?.changes ?? 0) !== 1) throw new Rejected({ event, state: current, by: sender })
   return { id: input.id, status: "Refunded" as const, state: next }
