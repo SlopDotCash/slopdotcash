@@ -80,6 +80,18 @@ export effect function proveExpiry<E, R>(target: Target, providers: ReadonlyArra
   const [first, second] = providers
   if (!slotNumber(target.blockhashSlot) || first === undefined || second === undefined || providers.length !== 2 || first.operator === second.operator) return undefined
   const horizon: Horizon = { slot: undefined, hash: undefined }
+  // Seed the horizon from either operator's retained scan. Otherwise a
+  // replaced primary (no retained scan) fixes the horizon at the current
+  // slot, the recovery operator's retained tip never matches it, and the
+  // proof is held forever with no restart path.
+  for (const provider of providers) {
+    const retained = store.read(provider.operator)
+    if (retained !== undefined && retained.txId === target.txId && retained.operator === provider.operator && retained.blockhash === target.blockhash && retained.blockhashSlot === target.blockhashSlot) {
+      horizon.slot = retained.tipSlot
+      horizon.hash = retained.tipHash
+      break
+    }
+  }
   const a = try observed(first, target, genesis, horizon, store)
   if (a === undefined) return undefined
   const b = try observed(second, target, genesis, horizon, store)
