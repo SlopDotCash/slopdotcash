@@ -58,5 +58,8 @@ export effect function reconcile(channel: Channel, request: Reconciliation, rele
     when ConstraintViolation: undefined;
     default: throw error;
   }
-  return settled !== undefined
+  if (settled === undefined) return false
+  // The writes are conditional on the reference being unused on the other
+  // channel; if a concurrent reconcile there won, ours recorded nothing.
+  return !(try evidenceUsedElsewhere(channel, request.evidenceReference))
 }
