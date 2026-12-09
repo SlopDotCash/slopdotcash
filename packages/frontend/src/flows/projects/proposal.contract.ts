@@ -77,6 +77,8 @@ export const monthlyPoolsShowTheirOwnAssetAndRefuseNonPositiveAmounts = vectors<
   [{ value: "1500\n" }, { display: "$1,500", minor: "1500000000", valid: true }],
   [{ value: " 0 " }, { display: "$0", minor: "0", valid: false, error: "Enter a positive amount." }],
   [{ value: " 25 ", token: { symbol: "TOK" } }, { display: "25 TOK", minor: "0", valid: true }],
+  [{ value: "1000000", token: { symbol: "TOK" } }, { display: "1,000,000 TOK", minor: "0", valid: true }],
+  [{ value: "1.500", token: { symbol: "TOK" } }, { display: "1.5 TOK", minor: "0", valid: true }],
 ], ({ value, token }) => monthlyPoolValue(value, token));
 
 export const projectImagesAreSmallWebpOrJpeg = vectors<string, string | undefined>([
