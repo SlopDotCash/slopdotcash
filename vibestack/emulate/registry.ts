@@ -82,6 +82,72 @@ function normalizeRelPosix(file: string): string {
   return file.replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/+$/, "");
 }
 
+function hasControlOrWhitespace(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x20 || code === 0x7f || /\s/.test(value[i]!)) return true;
+  }
+  return false;
+}
+
+function normalizeContractFileEntry(file: string, source?: string, index?: number): string {
+  const prefix = source !== undefined && index !== undefined ? `${source}: entries[${index}].files ` : "";
+  if (!file.trim() || file.includes("\0")) {
+    throw new Error(`${prefix}Emulator contract file path must be non-empty`);
+  }
+  if (file.endsWith("/") || file.endsWith("\\") || file === "." || file.endsWith("/.") || file.endsWith("\\.")) {
+    throw new Error(`${prefix}Emulator contract file path must not name a directory: ${file}`);
+  }
+  if (path.isAbsolute(file) || file.startsWith("/") || file.startsWith("\\") || /^[a-zA-Z]:(?:[\\/]|$)/.test(file)) {
+    throw new Error(`${prefix}Emulator contract file must be relative to project root: ${file}`);
+  }
+  const relPosix = file.replaceAll("\\", "/").replace(/^(?:\.\/)+/, "");
+  const lexNorm = path.posix.normalize(relPosix);
+  if (lexNorm === ".." || lexNorm.startsWith("../")) {
+    throw new Error(`${prefix}Emulator contract file escapes project root: ${file}`);
+  }
+  return relPosix;
+}
+
+function resolveManifestFilePath(root: string, manifestPath: string): string {
+  if (typeof root !== "string" || !root.trim() || root.includes("\0")) {
+    throw new Error("Project root must be a non-empty path");
+  }
+  if (typeof manifestPath !== "string" || !manifestPath.trim() || manifestPath.includes("\0")) {
+    throw new Error("Manifest path must be a non-empty file path");
+  }
+  if (manifestPath.endsWith("/") || manifestPath.endsWith("\\") || /(?:^|[\\/])\.\.?$/.test(manifestPath)) {
+    throw new Error(`${manifestPath}: manifest path must be a regular file, not a directory path`);
+  }
+  return path.isAbsolute(manifestPath) ? manifestPath : `${path.resolve(root)}${path.sep}${manifestPath}`;
+}
+
+function statWithMode(targetPath: string, label: string, followLinks: boolean): fs.Stats | undefined {
+  try {
+    return followLinks ? fs.statSync(targetPath) : fs.lstatSync(targetPath);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") return undefined;
+    if (code === "ENOTDIR" || code === "ELOOP") {
+      throw new Error(`${label}: manifest path must be a regular file`, { cause: err });
+    }
+    throw err;
+  }
+}
+
+function inspectManifestRegularFile(fullPath: string, manifestPath: string): boolean {
+  const lstat = statWithMode(fullPath, manifestPath, false);
+  if (!lstat) return false;
+  const stat = statWithMode(fullPath, manifestPath, true);
+  if (!stat) {
+    throw new Error(`${manifestPath}: manifest path is a broken symbolic link`);
+  }
+  if (!stat.isFile()) {
+    throw new Error(`${manifestPath}: manifest path must be a regular file`);
+  }
+  return true;
+}
+
 function validateEntry(raw: unknown, index: number, source: string): EmulatorEntry {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     throw new Error(`${source}: entries[${index}] must be an object`);
@@ -131,7 +197,24 @@ function validateEntry(raw: unknown, index: number, source: string): EmulatorEnt
       throw new Error(`${source}: entries[${index}].healthPath must be a non-empty string`);
     }
     const trimmedHealth = rec.healthPath.trim();
-    healthPath = trimmedHealth.startsWith("/") ? trimmedHealth : `/${trimmedHealth}`;
+    if (
+      hasControlOrWhitespace(trimmedHealth) ||
+      trimmedHealth.includes("\\") ||
+      /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmedHealth)
+    ) {
+      throw new Error(`${source}: entries[${index}].healthPath must be a relative origin-bound path`);
+    }
+    const candidateHealth = trimmedHealth.startsWith("/") ? trimmedHealth : `/${trimmedHealth}`;
+    let parsedHealth: URL;
+    try {
+      parsedHealth = new URL(candidateHealth, "http://127.0.0.1");
+    } catch (err) {
+      throw new Error(`${source}: entries[${index}].healthPath must be a relative origin-bound path`, { cause: err });
+    }
+    if (candidateHealth.startsWith("//") || parsedHealth.origin !== "http://127.0.0.1") {
+      throw new Error(`${source}: entries[${index}].healthPath must be a relative origin-bound path`);
+    }
+    healthPath = candidateHealth;
   }
 
   return {
@@ -140,7 +223,7 @@ function validateEntry(raw: unknown, index: number, source: string): EmulatorEnt
     provider: rec.provider as EmulatorProvider,
     baseUrlEnv: rec.baseUrlEnv,
     ...(typeof rec.docsUrl === "string" ? { docsUrl: rec.docsUrl } : {}),
-    files: rec.files.map(normalizeRelPosix),
+    files: (rec.files as string[]).map((f) => normalizeContractFileEntry(f, source, index)),
     status: rec.status as EmulatorVerificationStatus,
     contractHash: rec.contractHash,
     ...(typeof rec.verifiedAt === "string" ? { verifiedAt: rec.verifiedAt } : {}),
@@ -167,13 +250,38 @@ function normalizeOptionalStringList(
   return normalized.length > 0 ? normalized : undefined;
 }
 
+const NON_FILE_OPEN_CODES = new Set(["EISDIR", "ENOTDIR", "ELOOP", "ENXIO", "EOPNOTSUPP", "ENODEV"]);
+
 /** Load and validate `emulators/manifest.json` (returning an empty manifest if absent). */
 export function loadManifest(root: string, manifestPath = DEFAULT_MANIFEST_PATH): EmulatorManifest {
-  const fullPath = path.resolve(root, manifestPath);
-  if (!fs.existsSync(fullPath)) {
-    return { version: 1, entries: [] };
+  const fullPath = resolveManifestFilePath(root, manifestPath);
+  const openFlags = fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0);
+  let fd: number;
+  try {
+    fd = fs.openSync(fullPath, openFlags);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") {
+      if (statWithMode(fullPath, manifestPath, false)?.isSymbolicLink()) {
+        throw new Error(`${manifestPath}: manifest path is a broken symbolic link`, { cause: err });
+      }
+      return { version: 1, entries: [] };
+    }
+    if (code && NON_FILE_OPEN_CODES.has(code)) {
+      throw new Error(`${manifestPath}: manifest path must be a regular file`, { cause: err });
+    }
+    throw err;
   }
-  const raw: unknown = JSON.parse(fs.readFileSync(fullPath, "utf8"));
+  let text: string;
+  try {
+    if (!fs.fstatSync(fd).isFile()) {
+      throw new Error(`${manifestPath}: manifest path must be a regular file`);
+    }
+    text = fs.readFileSync(fd, "utf8");
+  } finally {
+    fs.closeSync(fd);
+  }
+  const raw: unknown = JSON.parse(text);
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     throw new Error(`${manifestPath}: manifest must be a JSON object`);
   }
@@ -196,7 +304,8 @@ export function loadManifest(root: string, manifestPath = DEFAULT_MANIFEST_PATH)
 
 /** Atomically write `emulators/manifest.json` with deterministically sorted entries. */
 export function saveManifest(root: string, manifest: EmulatorManifest, manifestPath = DEFAULT_MANIFEST_PATH): string {
-  const fullPath = path.resolve(root, manifestPath);
+  const fullPath = resolveManifestFilePath(root, manifestPath);
+  inspectManifestRegularFile(fullPath, manifestPath);
   const ignoreHosts = manifest.ignoreHosts
     ? [...new Set(manifest.ignoreHosts.map((h) => h.trim().toLowerCase()).filter(Boolean))].sort()
     : undefined;
@@ -226,33 +335,101 @@ export function upsertManifestEntry(manifest: EmulatorManifest, entry: EmulatorE
   };
 }
 
+function isOutsideRoot(rootDir: string, targetPath: string, disallowRootItself: boolean): boolean {
+  const rel = path.relative(rootDir, targetPath);
+  return (disallowRootItself && rel === "") || rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
+}
+
+function resolveCanonicalTarget(targetPath: string, relLabel: string, depth = 0): string {
+  if (depth > 40) {
+    throw new Error(`Emulator contract file escapes project root via symlink: ${relLabel}`);
+  }
+  const suffix: string[] = [];
+  let current = targetPath;
+  while (true) {
+    let lstat: fs.Stats | undefined;
+    try {
+      lstat = fs.lstatSync(current);
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === "ENOENT" || code === "ENOTDIR") {
+        lstat = undefined;
+      } else if (code === "ELOOP") {
+        throw new Error(`Emulator contract file escapes project root via symlink: ${relLabel}`, { cause: err });
+      } else {
+        throw err;
+      }
+    }
+    if (lstat !== undefined) {
+      if (lstat.isSymbolicLink()) {
+        const linkTarget = path.resolve(path.dirname(current), fs.readlinkSync(current));
+        const nextPath = suffix.length > 0 ? path.resolve(linkTarget, ...suffix) : linkTarget;
+        return resolveCanonicalTarget(nextPath, relLabel, depth + 1);
+      }
+      let realCurrent: string;
+      try {
+        realCurrent = fs.realpathSync(current);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ELOOP") {
+          throw new Error(`Emulator contract file escapes project root via symlink: ${relLabel}`, { cause: err });
+        }
+        throw err;
+      }
+      return suffix.length > 0 ? path.resolve(realCurrent, ...suffix) : realCurrent;
+    }
+    const parent = path.dirname(current);
+    if (parent === current) {
+      return suffix.length > 0 ? path.resolve(current, ...suffix) : current;
+    }
+    suffix.unshift(path.basename(current));
+    current = parent;
+  }
+}
+
 function resolveSafeContractPath(resolvedRoot: string, rel: string): string {
-  if (path.isAbsolute(rel)) {
-    throw new Error(`Emulator contract file must be relative to project root: ${rel}`);
-  }
+  const normalizedRel = normalizeContractFileEntry(rel);
   const canonicalRoot = fs.existsSync(resolvedRoot) ? fs.realpathSync(resolvedRoot) : resolvedRoot;
-  const abs = path.resolve(canonicalRoot, rel);
-  const relative = path.relative(canonicalRoot, abs);
-  if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) {
-    throw new Error(`Emulator contract file escapes project root: ${rel}`);
-  }
-  if (fs.existsSync(abs)) {
-    const realAbs = fs.realpathSync(abs);
-    const realRel = path.relative(canonicalRoot, realAbs);
-    if (realRel === "" || realRel.startsWith("..") || path.isAbsolute(realRel)) {
-      throw new Error(`Emulator contract file escapes project root via symlink: ${rel}`);
+  let current = canonicalRoot;
+  let crossedSymlink = false;
+  const parts = normalizedRel.split("/").filter((seg) => seg.length > 0 && seg !== ".");
+  for (let i = 0; i < parts.length; i += 1) {
+    const seg = parts[i]!;
+    const candidate = path.resolve(current, seg);
+    if (seg !== "..") {
+      const resolved = resolveCanonicalTarget(candidate, rel);
+      if (resolved !== candidate) crossedSymlink = true;
+      current = resolved;
+    } else {
+      current = candidate;
     }
-    return realAbs;
-  }
-  const lstat = fs.lstatSync(abs, { throwIfNoEntry: false });
-  if (lstat?.isSymbolicLink()) {
-    const target = path.resolve(path.dirname(abs), fs.readlinkSync(abs));
-    const targetRel = path.relative(canonicalRoot, target);
-    if (targetRel === "" || targetRel.startsWith("..") || path.isAbsolute(targetRel)) {
-      throw new Error(`Emulator contract file escapes project root via symlink: ${rel}`);
+    const isLast = i === parts.length - 1;
+    if (isOutsideRoot(canonicalRoot, current, isLast)) {
+      throw new Error(`Emulator contract file escapes project root${crossedSymlink ? " via symlink" : ""}: ${rel}`);
     }
   }
-  return abs;
+  if (isOutsideRoot(canonicalRoot, current, true)) {
+    throw new Error(`Emulator contract file escapes project root${crossedSymlink ? " via symlink" : ""}: ${rel}`);
+  }
+  return current;
+}
+
+function readRegularFileBufferNonBlocking(filePath: string): Buffer | undefined {
+  const openFlags = fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0);
+  let fd: number;
+  try {
+    fd = fs.openSync(filePath, openFlags);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || (code !== undefined && NON_FILE_OPEN_CODES.has(code))) {
+      return undefined;
+    }
+    throw err;
+  }
+  try {
+    return fs.fstatSync(fd).isFile() ? fs.readFileSync(fd) : undefined;
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 function inspectContractFiles(
@@ -262,14 +439,14 @@ function inspectContractFiles(
   const resolvedRoot = path.resolve(root);
   const hash = createHash("sha256");
   hash.update("vibestack-emulator-contract-v1\0");
-  const normalized = [...new Set(files.map(normalizeRelPosix))].sort();
+  const normalized = [...new Set(files.map((f) => normalizeContractFileEntry(f)))].sort();
   const missingFiles: string[] = [];
   for (const rel of normalized) {
     const abs = resolveSafeContractPath(resolvedRoot, rel);
     hash.update(`F:${rel}\0`);
-    const stat = fs.statSync(abs, { throwIfNoEntry: false });
-    if (stat?.isFile()) {
-      hash.update(fs.readFileSync(abs));
+    const content = readRegularFileBufferNonBlocking(abs);
+    if (content !== undefined) {
+      hash.update(content);
     } else {
       missingFiles.push(rel);
       hash.update("<missing>");
@@ -294,8 +471,8 @@ export function resolveManifestStatus(
   manifest: EmulatorManifest,
   manifestPath = DEFAULT_MANIFEST_PATH,
 ): ResolvedManifestStatus {
-  const fullPath = path.resolve(root, manifestPath);
-  const exists = fs.existsSync(fullPath);
+  const fullPath = resolveManifestFilePath(root, manifestPath);
+  const exists = inspectManifestRegularFile(fullPath, manifestPath);
 
   let verified = 0;
   let unverified = 0;
