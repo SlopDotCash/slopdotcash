@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { feeOn, payment, receiptsFrom } from "../src/release/record/receipts.ts";
 
-const citation = 'spec/operations/recordPublication.md, "A receipt\'s total is the sum of its recipients\' amounts"';
+const citation = `spec/operations/recordPublication.md, "A receipt's total is the sum of its recipients' amounts"`;
 
 const USDG = "0x5fc5360d0400a0fd4f2af552add042d716f1d168";
 const PROJECT = { id: "asi", name: "ASI", steward: { github: { type: "User", actorId: "99999" } } };
