@@ -159,7 +159,7 @@ export function missingSubmissionEvidenceForScope(body: string, policy: readonly
     const known = changeTypes.get(type);
     return known === undefined ? [] : [known];
   });
-  const typesMalformed = declared.length === 0 || types.length !== declared.length;
+  const typesMalformed = declared.length === 0 || types.length !== declared.length || new Set(types).size !== types.length;
   const screenshots = types.includes("Ui") && guideListsScreenshots(guide);
   const supplied = allFields.filter((field) => hasEvidence(field, evidenceValue(section, fieldLabels[field])));
   if (!evidenceFindingForScope(true, footer, closeAll, typesMalformed, types, supplied, screenshots)) return null;
