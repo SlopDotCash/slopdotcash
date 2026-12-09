@@ -14,6 +14,7 @@ const claim = <button type="button">Link report</button>;
 export const meta: ComponentMeta<LinkReportsViewProps> = {
   args: { projects, maintained: [], automatic: true, fallback: false, claim, onVerify, onRecord, onImport },
   examples: {
+    FragmentReopen: {},
     Manual: { automatic: false, maintained: [projects[0]] },
     Import: { maintained: projects },
   },
@@ -34,9 +35,12 @@ export const meta: ComponentMeta<LinkReportsViewProps> = {
       await userEvent.click(screen.getByRole("button", { name: "Link report" }));
       await userEvent.click(screen.getByRole("button", { name: "Link report" }));
       await expect(screen.queryByRole("region", { name: "Verify a GitHub report" })).toBeNull();
-      window.location.hash = "security-link";
-      await expect(await screen.findByRole("region", { name: "Verify a GitHub report" })).toBeVisible();
-      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      try {
+        window.location.hash = "security-link";
+        await expect(await screen.findByRole("region", { name: "Verify a GitHub report" })).toBeVisible();
+      } finally {
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
     },
     // spec/security/cases.md, "A case is received once, from a Slop receipt, a verified GitHub receipt or a confirmed legacy claim"
     Manual: async () => {
