@@ -240,7 +240,7 @@ effect function rawDeployment(manifestText: string, served: ReadonlySet<string>)
   const parsed = Effect.try(() => JSON.parse(manifestText) as unknown) catch () => undefined
   const escrow = typeof parsed === "object" && parsed !== null && "escrow" in parsed ? parsed.escrow : undefined
   const deployments = typeof escrow === "object" && escrow !== null && "deployments" in escrow && Array.isArray(escrow.deployments) ? escrow.deployments as ReadonlyArray<unknown> : []
-  const matches = deployments.filter((entry) => typeof entry === "object" && entry !== null && "network" in entry && typeof entry.network === "string" && served.has(entry.network))
+  const matches = deployments.filter((entry) => typeof entry === "object" && entry !== null && "network" in entry && typeof entry.network === "string" && served.has(entry.network) && !("kind" in entry && entry.kind === "prize"))
   const [only] = matches
   return matches.length === 1 && only !== undefined ? only : null
 }

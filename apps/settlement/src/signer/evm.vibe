@@ -11,11 +11,12 @@ import { MAX_FEE_PER_GAS, gasWithMargin, sendFees } from "../kernels/attesterLim
 import { NETWORKS, type NetworkKey, isNetworkKey } from "../kernels/networks.ts"
 import type { Entries } from "../journal/journal.vibe"
 import { DeploymentMismatch, verifyEvmDeployment } from "../vault/evmTotals.vibe"
-import { PinnedDeployment, PinnedReview, SIGNER_STACKS } from "../vault/pins.vibe"
+import { PinnedDeployment, PinnedReview, SIGNER_STACKS, type SignerStackName, type StackSecrets, pinKindOf } from "../vault/pins.vibe"
+import { REVIEWED_PRIZE_FACTORIES, type ReviewedPrizeFactory } from "../chain/evm/prizeFactory.ts"
 import type { EvmDeployment, EvmUpgrade, SupersededReview } from "../vault/policy.vibe"
 import { type IntentKind, intentOperation } from "./intents.ts"
 
-export { PinnedDeployment, SIGNER_STACKS }
+export { PinnedDeployment, SIGNER_STACKS, type SignerStackName }
 
 export const signerMarker = "slop-signer:identity-attester"
 
@@ -24,14 +25,21 @@ export error DeploymentRefused { reason: string }
 export error LimitRefused { reason: string }
 export error AttemptHeld { reason: string }
 export error SignerUnavailable { reason: string }
+export error PrizeFrozen { network: string; vault: string }
 
 const Pins = Schema.Array(PinnedDeployment)
 const RpcUrls = Schema.Record(Schema.String, Schema.String)
 
-export function signerStack(value: string | undefined): Stack | undefined {
+export function signerStackName(value: string | undefined): SignerStackName | undefined {
   if (value === undefined || value === "test") return "TestStack"
   if (value === "production") return "ProductionStack"
+  if (value === "prize") return "prize"
   return undefined
+}
+
+export function signerStack(value: string | undefined): Stack | undefined {
+  const name = signerStackName(value)
+  return name === undefined ? undefined : SIGNER_STACKS[name].signsAs
 }
 
 export type Activation = { readonly kind: "Activated"; readonly network: NetworkKey; readonly service: ServiceNetwork } | { readonly kind: "NotActivated" }
@@ -44,6 +52,8 @@ export function activation(stack: Stack, network: string, intent: IntentKind): A
 
 export service AttesterConfig {
   readonly stack: Stack
+  readonly role: SignerStackName
+  readonly prizeReviews: ReadonlyArray<ReviewedPrizeFactory>
   readonly pins: ReadonlyArray<PinnedDeployment>
   readonly rpcUrls: Redacted.Redacted<Readonly<Record<string, string>>>
   readonly evmKey: Redacted.Redacted<string> | undefined
@@ -57,12 +67,15 @@ export interface AttesterVars {
 }
 
 export effect function attesterConfig(vars: AttesterVars, pins: string | undefined) {
-  const stack = signerStack(vars.SIGNER_STACK)
-  if (stack === undefined) throw new ConfigInvalid({ name: "SIGNER_STACK", issue: "neither test nor production" })
-  const key = vars[SIGNER_STACKS[stack].evmSecret]
+  const role = signerStackName(vars.SIGNER_STACK)
+  if (role === undefined) throw new ConfigInvalid({ name: "SIGNER_STACK", issue: "neither test, production nor prize" })
+  const served: StackSecrets = SIGNER_STACKS[role]
+  const key = vars[served.evmSecret]
   return {
-    stack,
-    pins: try jsonVar("PAYMENT_DEPLOYMENTS", pins, Pins),
+    stack: served.signsAs,
+    role,
+    prizeReviews: REVIEWED_PRIZE_FACTORIES,
+    pins: (try jsonVar("PAYMENT_DEPLOYMENTS", pins, Pins)).filter((pin) => served.pinKinds.includes(pinKindOf(pin))),
     rpcUrls: Redacted.make(try jsonVar("PAYMENT_RPC_URLS", vars.PAYMENT_RPC_URLS, RpcUrls)),
     evmKey: key === undefined || key === "" ? undefined : Redacted.make(key),
   } satisfies AttesterConfig.Shape
@@ -117,6 +130,7 @@ export effect function servedNetwork(network: string, intent: IntentKind) {
 }
 
 const DIGEST = /^[0-9a-f]{64}$/u
+const PRIZE_NETWORKS: ReadonlyArray<string> = ["base-mainnet", "robinhood-mainnet"]
 const MAX_U64 = (1n << 64n) - 1n
 
 function reviewAccepted(review: PinnedReview, pin: PinnedDeployment) {
@@ -146,6 +160,8 @@ export effect function reviewedDeployment(network: string, vault: string, intent
   const registry = NETWORKS[served.network]
   if (pin === undefined || selected.length !== 1 || registry.family !== "evm" || pin.chain !== registry.chain || pin.chainId !== String(registry.chainId)) throw new DeploymentRefused({ reason: "Test deployment required" })
   if (pin.bindingConsentNonceLimit !== undefined && pin.bindingConsentNonceLimit !== 1) throw new DeploymentRefused({ reason: "Test deployment required" })
+  if (pin.feeMode === "charged-on-top" && pin.payoutPolicy !== "security-bounty") throw new DeploymentRefused({ reason: "Invalid fee mode for payout policy" })
+  if (pin.kind === "prize" && (pin.prizeId === undefined || !PRIZE_NETWORKS.includes(served.network))) throw new DeploymentRefused({ reason: "Prize deployment requires a prize ID on a reviewed prize network" })
   const gasCeiling = gasCeilingOf(pin.gasCeiling)
   if (gasCeiling === undefined) throw new DeploymentRefused({ reason: "Reviewed gas ceiling required" })
   const maxNativeCost = pin.maxNativeCostWei === undefined ? undefined : parseNativeCostLimit(pin.maxNativeCostWei)
@@ -166,6 +182,7 @@ export effect function reviewedDeployment(network: string, vault: string, intent
     sourceCommit: pin.sourceCommit,
     codeSha256: pin.codeSha256,
     bindingDelaySeconds: pin.bindingDelaySeconds,
+    ...(pin.feeMode === "charged-on-top" ? { feeMode: "charged-on-top" as const } : {}),
     family: "evm",
     chain: registry.chain,
     chainId,
@@ -177,6 +194,7 @@ export effect function reviewedDeployment(network: string, vault: string, intent
     evmUpgrade: try reviewedUpgrade(pin),
     maxNativeCostWei: pin.maxNativeCostWei,
     bindingConsentNonceLimit: pin.bindingConsentNonceLimit === 1 ? 1 : undefined,
+    ...(pin.kind === "prize" && pin.prizeId !== undefined ? { kind: "prize" as const, prizeId: pin.prizeId, ...(pin.splitSigner === undefined ? {} : { splitSigner: pin.splitSigner }) } : {}),
   } satisfies EvmDeployment
   return {
     pin,
@@ -212,10 +230,13 @@ effect function finalizedAddress(target: EvmAddress, data: Hex) {
 }
 
 export effect function preflight(deployment: Deployment) {
-  verifyEvmDeployment(deployment.review, "finalized") catch effect (error) => match (error) {
+  const facts = verifyEvmDeployment(deployment.review, "finalized", undefined, (try AttesterConfig).prizeReviews) catch effect (error) => match (error) {
     when DeploymentMismatch: throw new DeploymentRefused({ reason: error.message });
     default: throw error;
   }
+  if (facts === undefined) return deployment
+  if (facts.frozen) throw new PrizeFrozen({ network: deployment.network, vault: deployment.vault })
+  return { ...deployment, identityAuthority: facts.identityAuthority } satisfies Deployment
 }
 
 export effect function authorityInForce(deployment: Deployment) {

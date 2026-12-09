@@ -24,6 +24,11 @@ lemma configure_ensures(p: Payment, purpose: Purpose, rail: PaymentRail, gross: 
       settlement__money_lawEqualSymmetric_ensures(gross, settlement__money_addAmounts(after.principal, after.fee));
       settlement__money_lawEqualReflexive_ensures(after.fee);
       settlement__money_lawEqualReflexive_ensures(after.principal);
+    } else if purpose.PrivateSponsored? {
+      settlement__money_lawFullSponsoredGrossConservation_ensures(gross);
+      settlement__money_lawEqualSymmetric_ensures(settlement__money_addAmounts(after.principal, after.fee), gross);
+      settlement__money_lawEqualReflexive_ensures(after.fee);
+      settlement__money_lawEqualReflexive_ensures(after.principal);
     } else {
       settlement__money_lawZeroIdentity_ensures(gross);
       settlement__money_lawEqualSymmetric_ensures(gross, settlement__money_addAmounts(after.principal, after.fee));

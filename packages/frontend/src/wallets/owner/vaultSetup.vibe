@@ -92,6 +92,7 @@ export interface ProvisionalDeployment {
   readonly owner: string
   readonly asset: string
   readonly deploymentTransaction: string
+  readonly feeMode?: "deduct-from-gross" | "charged-on-top"
 }
 
 export interface ProvisionalChecked {
@@ -274,7 +275,7 @@ effect function evmCreationMatches(terms: SetupTerms, review: CreationReview, ow
   if (facts.family !== "evm" || baseUnits(review.chainId, true) !== evmChainIdOf(facts.chainId) || monthlyCap === undefined) return false
   const { transaction } = review
   if (transaction.from.toLowerCase() !== owner.toLowerCase() || !/^0x[0-9a-fA-F]{40}$/u.test(transaction.to) || (review.existingVault !== null && !/^0x[0-9a-fA-F]{40}$/u.test(review.existingVault))) return false
-  const creation = creationOf({ owner: review.owner, projectDigest: registryProjectDigest(terms.projectId), asset: review.asset, bounty: terms.purpose === "security-bounty", monthlyCap, automatic })
+  const creation = creationOf({ owner: review.owner, projectDigest: registryProjectDigest(terms.projectId), asset: review.asset, bounty: terms.purpose === "security-bounty", feeOnTop: terms.purpose === "security-bounty" && review.feeMode === "charged-on-top", monthlyCap, automatic })
   if (creation === undefined) return false
   const data = Effect.try(() => createVaultCalldata(creation)) catch () => undefined
   return data !== undefined && data.toLowerCase() === transaction.data.toLowerCase()
@@ -310,7 +311,7 @@ function solanaCreationOf(terms: SetupTerms, fields: Readonly<Record<string, unk
   const programAddress = address(tokenProgram)
   const kind = tokenProgram === SYSTEM_PROGRAM ? { kind: "Native" as const } : mint !== undefined && programAddress !== undefined && isTokenProgram(programAddress) ? { kind: "Token" as const, mint, tokenProgram: programAddress } : undefined
   if (kind === undefined) return undefined
-  return { program, owner: signer, asset: kind, projectDigest, networkDomain, identityAuthority, feeRecipient, bindingDelay, rotationDelay, purpose: bounty ? "Bounty" : "Ordinary", monthly: monthly === undefined ? undefined : { cap: monthly, enabled: automatic } }
+  return { program, owner: signer, asset: kind, projectDigest, networkDomain, identityAuthority, feeRecipient, bindingDelay, rotationDelay, purpose: bounty ? (text(fields, "feeMode") === "charged-on-top" ? "SponsoredBounty" : "Bounty") : "Ordinary", monthly: monthly === undefined ? undefined : { cap: monthly, enabled: automatic } }
 }
 
 function solanaWireOf(terms: SetupTerms, review: CreationReview, owner: string, automatic: boolean): { readonly ok: boolean; readonly wire: ReviewedWire | undefined } {
@@ -373,7 +374,18 @@ export effect function reviewCreation(options: SetupOptions, network: string, au
 
 function planOfCreation(terms: SetupTerms, reviewedCreation: ReviewedCreation): VaultCreationPlan {
   const { input, review } = reviewedCreation
-  return { kind: "vaultCreation", network: input.network, claimId: input.claimId, automatic: input.automatic, payoutPolicy: terms.purpose, expectedRevision: input.expectedRevision, owner: review.owner, asset: review.asset, capDisplay: review.capDisplay }
+  return {
+    kind: "vaultCreation",
+    network: input.network,
+    claimId: input.claimId,
+    automatic: input.automatic,
+    payoutPolicy: terms.purpose,
+    ...(terms.purpose === "security-bounty" && review.feeMode !== undefined ? { feeMode: review.feeMode } : {}),
+    expectedRevision: input.expectedRevision,
+    owner: review.owner,
+    asset: review.asset,
+    capDisplay: review.capDisplay,
+  }
 }
 
 effect function sameOwnerAccount(connection: EvmConnection, review: CreationReview, network: string) {
@@ -507,7 +519,7 @@ export function provisionalDeploymentOf(value: Readonly<Record<string, unknown>>
   const { network, vault, owner, asset, deploymentTransaction } = value
   if (network !== plan.network || typeof vault !== "string" || !/^0x[0-9a-fA-F]{40}$/u.test(vault) || typeof owner !== "string" || owner.toLowerCase() !== plan.owner.toLowerCase()
     || typeof asset !== "string" || asset.toLowerCase() !== plan.asset.toLowerCase() || typeof deploymentTransaction !== "string" || hash === "" || deploymentTransaction.toLowerCase() !== hash.toLowerCase()) return undefined
-  return { network: plan.network, vault: vault.toLowerCase(), owner: owner.toLowerCase(), asset: asset.toLowerCase(), deploymentTransaction: deploymentTransaction.toLowerCase() }
+  return { network: plan.network, vault: vault.toLowerCase(), owner: owner.toLowerCase(), asset: asset.toLowerCase(), deploymentTransaction: deploymentTransaction.toLowerCase(), ...(plan.feeMode === undefined ? {} : { feeMode: plan.feeMode }) }
 }
 
 function vaultKindOf(terms: SetupTerms, vault: EvmVault): VaultKind {
@@ -519,7 +531,8 @@ export effect function openProvisional(shown: ProvisionalDeployment) {
   const { terms, provisional, page: setup } = try SetupDesk
   const known = try Ref.get(provisional)
   if (known !== undefined && known.deployment.vault === shown.vault && known.deployment.deploymentTransaction === shown.deploymentTransaction) return try known.page.machine.get()
-  const vault = evmVaultOf(shown, terms.purpose === "security-bounty" ? "BountyPurpose" : "OrdinaryPurpose")
+  const purpose = terms.purpose === "security-bounty" ? (shown.feeMode === "charged-on-top" ? "SponsoredBountyPurpose" : "BountyPurpose") : "OrdinaryPurpose"
+  const vault = evmVaultOf(shown, purpose)
   if (vault === undefined) throw stopped(setupMessages.unavailable)
   const page = try provisionalVault(sessionSlots(), provisionalSlotKey(shown.network, shown.vault), vault, shown.owner, (try setup.machine.get()).owner)
   try page.reviewCreation(vaultKindOf(terms, vault), true)

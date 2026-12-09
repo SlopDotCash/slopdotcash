@@ -8,7 +8,7 @@ import { Notices } from "@repo/ports/operations"
 import { type Event as SettlementEvent, type Settlement, apply as applySettlement } from "../../gen/settlement__composition.effect.vibe"
 import { type Event as InvestigationEvent, type Investigation, type PaidEvent, apply as applyInvestigation, canReindex } from "../../gen/settlement__paymentInvestigation.effect.vibe"
 import { equalAmounts, legacyFloorFeeAmount, ordinaryFeeAmount } from "../../gen/settlement__money.effect.vibe"
-import { payoutAmountsAccepted } from "../kernels/fees.ts"
+import { modeFeeAccepted } from "../kernels/fees.ts"
 import { maxBaseUnitsForChain } from "../kernels/networks.ts"
 import { type ObligationRows, type PaidRecord, type Projection, type Reservation, obligationAggregate, paymentTermsOf, payoutOf, project, receiptOf, reservationOf, unreservedSettlement } from "./obligation.vibe"
 import { type EventReference, type FinalizedPaymentEvent, type PaymentDeployment, type VaultAsset, bindingOf, limbs, networkOf, refused, sameAddress, sameEvidence, sameStoredAsset, storedEvidence } from "./terms.vibe"
@@ -103,7 +103,7 @@ effect function decideReserved(deployment: PaymentDeployment, asset: VaultAsset,
   const reservation = { obligationId: event.obligationId, githubUserId: event.githubUserId, gross: event.gross, fee: event.fee, sourceDigest: event.sourceDigest } satisfies Reservation
   const projection = try projectionFor(deployment, asset, event.githubUserId)
   const unreserved = try unreservedSettlement(projection, reservation)
-  const configured = try settled(unreserved, { type: "configure", ...paymentTermsOf(deployment.scope), gross: try limbs(event.gross), target: unreserved.payment.target })
+  const configured = try settled(unreserved, { type: "configure", ...paymentTermsOf(deployment.scope, deployment.feeMode), gross: try limbs(event.gross), target: unreserved.payment.target })
   const reserved = try settled(configured, { type: "reserve" })
   const wallet = projection.effective
   const delivered = wallet === undefined ? reserved : try settled(reserved, { type: "updateDelivery", update: { tag: "SetWallet", ...bindingOf(deployment.chain, wallet) } })
@@ -237,9 +237,10 @@ effect function legacyFloorFee(gross: bigint, fee: bigint) {
 
 effect function recordFinalized(deployment: PaymentDeployment, event: FinalizedPaymentEvent) {
   const bounty = deployment.scope === "PrivateBounty"
+  const onTop = bounty && deployment.feeMode === "charged-on-top"
   if (!/^[1-9][0-9]*$/u.test(event.githubUserId) || !/^[a-f0-9]{64}$/u.test(event.sourceDigest)) throw refused("Chain event mismatch")
   if (!bounty && event.kind === "reserved" && event.gross > 0n && event.net === event.gross - event.fee && (try legacyFloorFee(event.gross, event.fee))) return held("LegacyFloorFee", Number(event.blockNumber))
-  if (event.kind === "reserved" && !payoutAmountsAccepted(event.gross, event.fee, event.net, bounty, maxBaseUnitsForChain(event.chain))) throw refused("Chain event mismatch")
+  if (event.kind === "reserved" && !(event.gross > 0n && event.gross <= maxBaseUnitsForChain(event.chain) && event.gross === event.fee + event.net && modeFeeAccepted(onTop, bounty, event.gross, event.fee))) throw refused("Chain event mismatch")
   const asset = try vaultAsset(deployment)
   if (bounty) try authorizeBounty(event, asset)
   return try settleObligation(deployment, asset, event.obligationId, { event, evidence: storedEvidence(event, asset) })

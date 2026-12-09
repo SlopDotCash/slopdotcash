@@ -9,6 +9,7 @@ import { checkedSecrets, configsFor } from "./order.vibe"
 export const settlementProgram = "apps/settlement/dist/programs/main.js"
 
 export interface Attester {
+  readonly role: "escrow" | "prize"
   readonly network: string
   readonly enabled: boolean
   readonly reviewed: Reviewed
@@ -18,7 +19,7 @@ export interface Attester {
 }
 
 const Pins = Schema.Array(Schema.Record(Schema.String, Schema.Unknown))
-const Plan = Schema.Array(Schema.Struct({ network: Schema.String, enabled: Schema.Boolean, ordinary: Pins, security: Pins, secrets: Schema.Array(Schema.String) }))
+const Plan = Schema.Array(Schema.Struct({ network: Schema.String, enabled: Schema.Boolean, ordinary: Pins, security: Pins, prize: Pins, secrets: Schema.Array(Schema.String) }))
 
 type PlanEntry = (typeof Plan.Type)[number]
 
@@ -26,6 +27,10 @@ const attesterCron = "*/5 * * * *"
 const pinBindingBytes = 5_000
 const pinVariables = ["PAYMENT_DEPLOYMENTS", "SECURITY_PAYMENT_DEPLOYMENTS"] as const
 const absentScript = 10007
+const prizeWorkers = [
+  { worker: "attester-prize", stack: "prize", secrets: ["PAYMENT_RPC_URLS", "SIGNER_PRIVATE_KEY"] },
+  { worker: "prize-signer", stack: undefined, secrets: ["PAYMENT_RPC_URLS", "SPLIT_SIGNER_PRIVATE_KEY"] },
+] as const
 const signerStacks: { readonly [E in Environment]: string } = { Production: "production", Staging: "test" }
 const registries: { readonly [E in Environment]: string } = { Production: "mainnet", Staging: "testnet" }
 
@@ -68,16 +73,62 @@ function boundaryIssue(reviewed: Reviewed, environment: Environment, entry: Plan
   return undefined
 }
 
-effect function released(reviewed: Reviewed, network: string, enabled: boolean) {
+effect function present(reviewed: Reviewed, network: string) {
   const cloudflare = try Cloudflare
   const name = reviewed.file.name
-  const present = cloudflare.wrangler(`${name} presence`, { args: ["deployments", "list", "--name", name, "--json"] }) catch effect (error) => {
+  const listed = cloudflare.wrangler(`${name} presence`, { args: ["deployments", "list", "--name", name, "--json"] }) catch effect (error) => {
     if (error.command?.providerCode === absentScript) return undefined
-    throw refused(`Cannot prove the ${network} attester absent`)
+    throw refused(`Cannot prove the ${network} ${name} absent`)
   }
-  if (present !== undefined) return !enabled
+  return listed !== undefined
+}
+
+effect function released(reviewed: Reviewed, network: string, enabled: boolean) {
+  if (try present(reviewed, network)) return !enabled
   if (enabled) throw refused(`the ${network} attester is enabled without reviewed pins and has no service; the release never creates an attester whose secrets it cannot verify`)
   return false
+}
+
+function prizeIssue(reviewed: Reviewed, stack: string | undefined, secrets: ReadonlyArray<string>) {
+  const vars = reviewed.file.vars ?? {}
+  if (vars.SIGNER_STACK !== stack) return `${reviewed.path} must declare ${stack === undefined ? "no SIGNER_STACK" : `SIGNER_STACK ${stack}`}`
+  if (reviewed.file.workers_dev !== false || reviewed.file.preview_urls !== false || (reviewed.file.routes ?? []).length > 0 || reviewed.file.services !== undefined) return `${reviewed.path} must have no workers.dev or preview URLs, routes or service bindings`
+  const pinned = Object.keys(vars).some((name) => pinVariables.some((pin) => name.startsWith(pin)) && !(name === "PAYMENT_DEPLOYMENTS" && vars[name] === "[]"))
+  if (pinned || vars.PAYMENT_DEPLOYMENTS !== "[]" || (reviewed.file.triggers?.crons ?? []).length > 0) return `${reviewed.path} must stay zero-pin and unscheduled; the release derives its pins and schedule from the registry snapshot`
+  const declared = [...reviewed.file.expectedSecrets ?? []].sort()
+  if ((reviewed.file.optionalSecrets ?? []).length > 0 || JSON.stringify(declared) !== JSON.stringify([...secrets].sort())) return `${reviewed.path} must expect exactly the secrets ${secrets.join(", ")}`
+  return undefined
+}
+
+function unpinnedSecrets(reviewed: Reviewed): Reviewed {
+  return { ...reviewed, file: { ...reviewed.file, expectedSecrets: [], optionalSecrets: reviewed.file.expectedSecrets ?? [] } }
+}
+
+effect function prizePlan(reviewed: ReadonlyArray<Reviewed>, plan: ReadonlyArray<PlanEntry>) {
+  const attesters: Attester[] = []
+  for (const kind of prizeWorkers) {
+    const configs = reviewed.filter((entry) => !entry.template && entry.app === "settlement" && entry.worker === kind.worker && entry.environment === "Production")
+    const byNetwork = new Map(configs.map((config) => [config.file.vars?.PAYMENT_NETWORK ?? "", config]))
+    if (byNetwork.size !== configs.length) throw refused(`two reviewed ${kind.worker} configurations serve one network`)
+    const unplanned = configs.find((config) => !plan.some((entry) => entry.network === config.file.vars?.PAYMENT_NETWORK))
+    if (unplanned !== undefined) throw refused(`${unplanned.path} serves no network of the mainnet attester plan`)
+    for (const entry of plan) {
+      const config = byNetwork.get(entry.network)
+      if (config === undefined) {
+        if (entry.prize.length > 0) throw refused(`no reviewed ${kind.worker} configuration serves the prize vaults of ${entry.network}`)
+        continue
+      }
+      const issue = prizeIssue(config, kind.stack, kind.secrets)
+      if (issue !== undefined) throw refused(issue)
+      if (entry.prize.some((pin) => pin.network !== entry.network || pin.kind !== "prize")) throw refused(`the ${entry.network} prize plan pins a deployment that is not a prize vault of that network`)
+      const scheduled = entry.enabled && entry.prize.length > 0
+      if (scheduled) try checkedSecrets(config)
+      const release = scheduled || (try present(config, entry.network))
+      const vars = try framedPins("PAYMENT_DEPLOYMENTS", entry.prize)
+      attesters.push({ role: "prize", network: entry.network, enabled: entry.enabled, reviewed: scheduled ? config : unpinnedSecrets(config), vars, crons: scheduled ? [attesterCron] : [], release })
+    }
+  }
+  return attesters
 }
 
 export effect function attesterPlan(reviewed: ReadonlyArray<Reviewed>, environment: Environment, bundle: string) {
@@ -110,7 +161,8 @@ export effect function attesterPlan(reviewed: ReadonlyArray<Reviewed>, environme
     const security = entry.security.length === 0 ? {} : try framedPins("SECURITY_PAYMENT_DEPLOYMENTS", entry.security)
     if (scheduled) try checkedSecrets(config)
     const release = scheduled ? true : try released(config, entry.network, entry.enabled)
-    attesters.push({ network: entry.network, enabled: entry.enabled, reviewed: config, vars: { ...ordinary, ...security }, crons: scheduled ? [attesterCron] : [], release })
+    attesters.push({ role: "escrow", network: entry.network, enabled: entry.enabled, reviewed: config, vars: { ...ordinary, ...security }, crons: scheduled ? [attesterCron] : [], release })
   }
+  if (environment === "Production") attesters.push(...try prizePlan(reviewed, plan))
   return attesters
 }

@@ -4,14 +4,14 @@ import type { Address } from "@repo/platform/chain/solana"
 import { maxCancelsBetweenPayments } from "../gen/settlement__bindingAuthority.effect.vibe"
 import { baseAsset, origin } from "../gen/settlement__escrow.effect.vibe"
 import { windowClosesAt, windowOpensAt } from "../gen/settlement__monthlyCommitment.effect.vibe"
-import { awardId as evmAwardId, bytes32, evmAddress } from "../src/chain/evm/abi.ts"
+import { awardId as evmAwardId, U128_MAX, bytes32, evmAddress } from "../src/chain/evm/abi.ts"
 import { commitAwardCalldata } from "../src/chain/evm/actions.ts"
 import { creationOf, roleConflict } from "../src/chain/evm/creation.ts"
 import { createVaultCalldata, reviewedFactory, vaultKey } from "../src/chain/evm/factories.ts"
 import { allocationRoot, monthlyReserveDigest, reserveMonthlyCalldata } from "../src/chain/evm/monthlyRoot.ts"
 import { bindingDigest } from "../src/chain/evm/typedData.ts"
-import { type Digest, type U64, digest } from "../src/chain/solana/bytes.ts"
-import { commitAward as solanaCommitAward } from "../src/chain/solana/instructions.ts"
+import { type Digest, type U64, digest, u64 } from "../src/chain/solana/bytes.ts"
+import { commitAward as solanaCommitAward, decodeEscrowCall } from "../src/chain/solana/instructions.ts"
 import { awardAddress, awardId as solanaAwardId, configAddress, programDataAddress, projectAddress, vaultAddress } from "../src/chain/solana/pda.ts"
 import { fromAmount } from "../src/kernels/amounts.ts"
 import { isPeriod, periodEndSeconds } from "../src/kernels/calendar.ts"
@@ -71,15 +71,38 @@ it.effect(`EVM factory derives one unique vault identity per owner, project, tok
     monthlyCap: 0n,
     automatic: false,
   })
+  const sponsored = creationOf({
+    owner: ownerAddress,
+    projectDigest: projectHex,
+    asset: tokenAddress,
+    bounty: true,
+    feeOnTop: true,
+    monthlyCap: 0n,
+    automatic: false,
+  })
   const ordinaryKey = vaultKey({ owner: ownerAddress, projectId: sourceDigestHex, asset: tokenAddress, purpose: "OrdinaryPurpose" })
   const bountyKey = vaultKey({ owner: ownerAddress, projectId: sourceDigestHex, asset: tokenAddress, purpose: "BountyPurpose" })
+  const sponsoredKey = vaultKey({ owner: ownerAddress, projectId: sourceDigestHex, asset: tokenAddress, purpose: "SponsoredBountyPurpose" })
   const ordinaryData = ordinary === undefined ? undefined : try Effect.try(() => createVaultCalldata(ordinary))
   const bountyData = bounty === undefined ? undefined : try Effect.try(() => createVaultCalldata(bounty))
+  const sponsoredData = sponsored === undefined ? undefined : try Effect.try(() => createVaultCalldata(sponsored))
+  const solanaDigest = digest(projectHex)!
+  const solanaOrdinary = projectAddress(solanaProgram, solanaOwner, solanaDigest, "Ordinary")
+  const solanaBounty = projectAddress(solanaProgram, solanaOwner, solanaDigest, "Bounty")
+  const solanaSponsored = projectAddress(solanaProgram, solanaOwner, solanaDigest, "SponsoredBounty")
   try Effect.sync(() => {
     assert.notEqual(ordinary, undefined)
     assert.notEqual(bounty, undefined)
+    assert.notEqual(sponsored, undefined)
+    assert.equal(sponsored?.purpose, "SponsoredBountyPurpose")
     assert.notEqual(ordinaryKey, bountyKey)
+    assert.notEqual(bountyKey, sponsoredKey)
+    assert.notEqual(ordinaryKey, sponsoredKey)
     assert.notEqual(ordinaryData, bountyData)
+    assert.notEqual(bountyData, sponsoredData)
+    assert.notEqual(solanaOrdinary, solanaBounty)
+    assert.notEqual(solanaBounty, solanaSponsored)
+    assert.notEqual(solanaOrdinary, solanaSponsored)
   })
 })
 
@@ -87,6 +110,12 @@ it.effect(`EVM escrow commits ordinary and bounty awards from free funds with ex
   const id = try Effect.try(() => evmAwardId(8453n, vaultEvmAddress, sourceDigestHex))
   const ordinaryCall = try Effect.try(() => commitAwardCalldata({ purpose: "OrdinaryPurpose", id, actor: 17n, gross: 100n, sourceDigest: sourceDigestHex }))
   const bountyCall = try Effect.try(() => commitAwardCalldata({ purpose: "BountyPurpose", id, actor: 17n, gross: 100n, sourceDigest: sourceDigestHex }))
+  const sponsoredCall = try Effect.try(() => commitAwardCalldata({ purpose: "SponsoredBountyPurpose", id, actor: 17n, award: 100n, sourceDigest: sourceDigestHex }))
+  const sponsoredOverflow = Effect.try(() => commitAwardCalldata({ purpose: "SponsoredBountyPurpose", id, actor: 17n, award: U128_MAX, sourceDigest: sourceDigestHex })) catch () => undefined
+  const solanaDigest = digest("ab".repeat(32))!
+  const solanaProject = projectAddress(solanaProgram, solanaOwner, solanaDigest, "SponsoredBounty")
+  const solanaSponsoredIx = solanaCommitAward({ program: solanaProgram, project: solanaProject, owner: solanaOwner, purpose: "SponsoredBounty", source: solanaDigest, actor: u64(17n)!, award: u64(100n)! })
+  const solanaDecoded = decodeEscrowCall(solanaSponsoredIx.data)
   const escrow = try escrowSession()
   const ev = (block: number, time: number) => ({ block, index: 0, time, transaction: `tx-${block}` })
   try escrow.send({ type: "deploy", asset: baseAsset, mint: cleanMint, purpose: "OrdinaryPurpose", delay: 0, cap: [0, 1], turnOn: true }, signedIn("owner"))
@@ -95,6 +124,10 @@ it.effect(`EVM escrow commits ordinary and bounty awards from free funds with ex
   const exceeded = escrow.send({ type: "commitAward", source: { origin: "eliza", period: 202611, actor: 18 }, actor: 18, gross: [1], ev: ev(3, origin.time + 3) }, signedIn("owner")) catch () => undefined
   try Effect.sync(() => {
     assert.notEqual(ordinaryCall, bountyCall)
+    assert.notEqual(bountyCall, sponsoredCall)
+    assert.notEqual(ordinaryCall, sponsoredCall)
+    assert.equal(sponsoredOverflow, undefined)
+    assert.deepStrictEqual(solanaDecoded, { name: "commit_sponsored_bounty", awardId: solanaAwardId(solanaProject, solanaDigest), source: solanaDigest, actor: u64(17n)!, award: u64(100n)! })
     assert.equal(fromAmount(committed.free), 0n)
     assert.equal(fromAmount(committed.reserved), 100n)
     assert.equal(fromAmount(committed.reservedFees), 2n)

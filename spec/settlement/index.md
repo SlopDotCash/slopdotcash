@@ -43,6 +43,8 @@ PRD sections 2, 3, 6, 7, 8, 10, 11 and 12 govern these financial state machines.
 - [Private-award destination recovery](./recovery.md)
 - [Wrong-total reserve release](./reserveRelease.md)
 - [Signer limits and binding transaction journal](./signer.md)
+- [Prize split signer](./prizeSigner.md)
+- [Prize pots](./prizePots.md)
 - [Mainnet execution switch and production payment networks](./attesterActivation.md)
 - [Same-nonce EVM fee replacement](./feeReplacement.md)
 - [Operator keeper RPC selection](./keeperRpc.md)

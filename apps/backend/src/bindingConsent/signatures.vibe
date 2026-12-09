@@ -20,10 +20,13 @@ export interface BindingTerms {
   readonly expectedVersion: string
   readonly claimDigest: string
   readonly expiresAt: string
+  readonly kind: "escrow" | "prize"
 }
 
-export const escrowDomainName = "SlopProjectEscrow"
-export const escrowDomainVersion = "5"
+const domains = {
+  escrow: { name: "SlopProjectEscrow", version: "5" },
+  prize: { name: "SlopPrizeVault", version: "1" },
+} as const
 
 export function bindingTypedData(terms: BindingTerms) {
   return {
@@ -43,7 +46,7 @@ export function bindingTypedData(terms: BindingTerms) {
       ],
     },
     primaryType: "DestinationBinding",
-    domain: { name: escrowDomainName, version: escrowDomainVersion, chainId: terms.chainId, verifyingContract: terms.vault },
+    domain: { ...domains[terms.kind], chainId: terms.chainId, verifyingContract: terms.vault },
     message: { actorId: terms.actorId, destination: terms.destination, expectedVersion: terms.expectedVersion, claimDigest: terms.claimDigest, expiresAt: terms.expiresAt },
   } satisfies BindingTypedDataView
 }
