@@ -285,25 +285,26 @@ const legalTermsProposal: Proposal = {
   assignmentSignedAt: "2026-11-01T00:00:00.000Z",
 };
 
-export const legalTermsAreCarriedTrimmedIntoTheManifest = vectors<Proposal, readonly [unknown, unknown, unknown, unknown, unknown, unknown, unknown]>(
+export const legalTermsAreCarriedTrimmedIntoTheManifest = vectors<Proposal, readonly [unknown, unknown, unknown, unknown, unknown, unknown, unknown, unknown, unknown, unknown, unknown]>(
   [
-    [legalTermsProposal, ["Acme Holdings", legalTermsProposal.inboundTermsUrl, "v1", "Signed CLA", "Acme Holdings", "https://example.org/assignment", "v1"]],
+    [legalTermsProposal, ["Acme Holdings", legalTermsProposal.inboundTermsUrl, legalTermsProposal.inboundCommit, "a".repeat(64), "v1", "Signed CLA", "Acme Holdings", "https://example.org/assignment", "b".repeat(64), "v1", "2026-11-01T00:00:00.000Z"]],
     [
       { ...legalTermsProposal, legalHolder: `${"h".repeat(240)} `, inboundVersion: `${"v".repeat(80)} `, inboundAcceptance: `${"a".repeat(240)} `, assignmentAssignee: `${"a".repeat(240)} `, assignmentVersion: `${"v".repeat(80)} ` },
-      ["h".repeat(240), legalTermsProposal.inboundTermsUrl, "v".repeat(80), "a".repeat(240), "a".repeat(240), "https://example.org/assignment", "v".repeat(80)],
+      ["h".repeat(240), legalTermsProposal.inboundTermsUrl, legalTermsProposal.inboundCommit, "a".repeat(64), "v".repeat(80), "a".repeat(240), "a".repeat(240), "https://example.org/assignment", "b".repeat(64), "v".repeat(80), "2026-11-01T00:00:00.000Z"],
     ],
-    [{ ...legalTermsProposal, legalHolder: " Acme Holdings " }, ["Acme Holdings", legalTermsProposal.inboundTermsUrl, "v1", "Signed CLA", "Acme Holdings", "https://example.org/assignment", "v1"]],
+    [{ ...legalTermsProposal, legalHolder: " Acme Holdings " }, ["Acme Holdings", legalTermsProposal.inboundTermsUrl, legalTermsProposal.inboundCommit, "a".repeat(64), "v1", "Signed CLA", "Acme Holdings", "https://example.org/assignment", "b".repeat(64), "v1", "2026-11-01T00:00:00.000Z"]],
     [
       { ...legalTermsProposal, inboundTermsUrl: ` ${legalTermsProposal.inboundTermsUrl}`, assignmentUrl: " https://example.org/assignment " },
-      ["Acme Holdings", legalTermsProposal.inboundTermsUrl, "v1", "Signed CLA", "Acme Holdings", "https://example.org/assignment", "v1"],
+      ["Acme Holdings", legalTermsProposal.inboundTermsUrl, legalTermsProposal.inboundCommit, "a".repeat(64), "v1", "Signed CLA", "Acme Holdings", "https://example.org/assignment", "b".repeat(64), "v1", "2026-11-01T00:00:00.000Z"],
     ],
+    
   ],
   (proposal) => {
     const terms = draftManifest({ proposal, actor: undefined, valid: true, now }).manifest.terms as {
       copyright: { claimedLegalHolder: unknown };
-      inbound: { termsUrl: unknown; version: unknown; acceptance: unknown };
-      assignment: { assignee: unknown; instrumentUrl: unknown; version: unknown } | null;
+      inbound: { termsUrl: unknown; commitSha: unknown; fileSha256: unknown; version: unknown; acceptance: unknown };
+      assignment: { assignee: unknown; instrumentUrl: unknown; fileSha256: unknown; version: unknown; signedAt: unknown } | null;
     };
-    return [terms.copyright.claimedLegalHolder, terms.inbound.termsUrl, terms.inbound.version, terms.inbound.acceptance, terms.assignment?.assignee, terms.assignment?.instrumentUrl, terms.assignment?.version] as const;
+    return [terms.copyright.claimedLegalHolder, terms.inbound.termsUrl, terms.inbound.commitSha, terms.inbound.fileSha256, terms.inbound.version, terms.inbound.acceptance, terms.assignment?.assignee, terms.assignment?.instrumentUrl, terms.assignment?.fileSha256, terms.assignment?.version, terms.assignment?.signedAt] as const;
   },
 );
