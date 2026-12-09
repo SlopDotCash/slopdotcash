@@ -175,10 +175,9 @@ export function parseHunks(patch: string, added: boolean): ParsedHunks {
       oldStart + oldCount > safeIntegerLimit ||
       newStart + newCount > safeIntegerLimit ||
       oldStart < end ||
-      (oldCount === 0 && !added) ||
       (oldCount > 0 && oldStart < 1) ||
       (newCount > 0 && newStart < 1) ||
-      (added ? oldStart !== 0 || oldCount !== 0 || newStart !== 1 || result.length !== 0 : newStart !== oldStart + delta)
+      (added ? oldStart !== 0 || oldCount !== 0 || newStart !== 1 || result.length !== 0 : newStart !== oldStart + delta + (oldCount === 0 ? 1 : 0) - (newCount === 0 ? 1 : 0))
     )
       return refusedHunks;
     const before: string[] = [];
