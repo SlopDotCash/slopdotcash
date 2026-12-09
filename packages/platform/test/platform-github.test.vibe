@@ -508,7 +508,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     let gqlQueryCalls = 0
     const gqlQueryFetch: typeof globalThis.fetch = async () => {
       gqlQueryCalls += 1
-      if (gqlQueryCalls === 1) return new Response("bad gateway", { status: 502 }) as unknown as globalThis.Response
+      if (gqlQueryCalls % 2 === 1) return new Response("bad gateway", { status: 502 }) as unknown as globalThis.Response
       return new Response(JSON.stringify({ data: { viewer: { login: "octo" } } }), {
         status: 200,
         headers: { "content-type": "application/json" },
@@ -516,6 +516,9 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     }
     const recoveredGraphQL = try runWithFake(effect {
       return (try (try GitHub).graphql("query { viewer { login } }", {}, Viewer)).viewer.login
+    }, gqlQueryFetch)
+    const recoveredCrCommentGraphQL = try runWithFake(effect {
+      return (try (try GitHub).graphql("# mutation in comment\rquery { viewer { login } }", {}, Viewer)).viewer.login
     }, gqlQueryFetch)
 
     let prefixedGqlCalls = 0
@@ -597,6 +600,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     try Effect.try(() => assert.deepStrictEqual({
       classifications,
       recoveredGraphQL,
+      recoveredCrCommentGraphQL,
       gqlQueryCalls,
       recoveredPrefixedGraphQL,
       prefixedGqlCalls,
@@ -637,7 +641,8 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
         directiveObjectOnQuery: true,
       },
       recoveredGraphQL: "octo",
-      gqlQueryCalls: 2,
+      recoveredCrCommentGraphQL: "octo",
+      gqlQueryCalls: 4,
       recoveredPrefixedGraphQL: "octo",
       prefixedGqlCalls: 2,
       mutationError: "GitHubUnavailable",
