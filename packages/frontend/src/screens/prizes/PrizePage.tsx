@@ -88,20 +88,20 @@ export function PrizeView({ runtime, route, followMs }: PageProps & { followMs: 
   if (read.status === "running")
     return (
       <PageShell>
-        <PageHeader title="Prize pot" />
-        <Skeleton shape="form" label="Loading the prize pot" />
+        <PageHeader title="Prize" />
+        <Skeleton shape="form" label="Loading the prize" />
       </PageShell>
     );
   if (read.status === "failed" || read.value === null)
     return (
       <PageShell>
-        <PageHeader title="Prize pot" />
+        <PageHeader title="Prize" />
         {read.status === "failed" ? (
-          <Alert variant="destructive" action={<Button variant="secondary" onClick={reload}>Try again</Button>}>This prize pot could not load.</Alert>
+          <Alert variant="destructive" action={<Button variant="secondary" onClick={reload}>Try again</Button>}>This prize could not load.</Alert>
         ) : (
           <>
             <p>{prizeText.missing}</p>
-            <p><a className="text-primary underline underline-offset-4" href="/prizes">See open pots</a></p>
+            <p><a className="text-primary underline underline-offset-4" href="/prizes">See open prizes</a></p>
           </>
         )}
       </PageShell>
@@ -117,7 +117,7 @@ export function PrizeView({ runtime, route, followMs }: PageProps & { followMs: 
     if (parsed.kind === "Refused" || wallet === undefined) return setProblem("Enter a positive amount using digits and a decimal point.");
     setProblem("");
     act(fundPot(wallet.id, pot, parsed.amount), (sent) => {
-      setNotice(sent.kind === "approval" ? "Approval sent. Fund the pot again once it is confirmed." : "Deposit sent. The pot shows it once the network confirms it.");
+      setNotice(sent.kind === "approval" ? "Approval sent. Fund the prize again once it is confirmed." : "Deposit sent. The prize shows it once the network confirms it.");
       reload();
     });
   };
@@ -144,14 +144,14 @@ export function PrizeView({ runtime, route, followMs }: PageProps & { followMs: 
         <WalletChooser legend="Choose a wallet" wallets={offers.filter((offer) => offer.family === "evm").map((offer) => ({ id: String(offer.id), name: offer.name, icon: offer.icon }))} address={wallet?.address} disabled={busy} onConnect={(option) => act(connectWallet(Number(option.id)), (address) => setWallet({ id: Number(option.id), address }))} />
       ) : null}
       {fundOpen ? (
-        <section aria-label="Fund this pot" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
-          <h2 className={heading}>Fund this pot</h2>
+        <section aria-label="Fund this prize" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
+          <h2 className={heading}>Fund this prize</h2>
           <p className="text-sm text-muted-foreground">{prizeText.depositNote}</p>
           <Field label={`Amount (${symbol})`} error={problem || undefined}>
             <Input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
           </Field>
           <div>
-            <Button loading={busy} disabled={wallet === undefined} onClick={fund}>Fund this pot</Button>
+            <Button loading={busy} disabled={wallet === undefined} onClick={fund}>Fund this prize</Button>
           </div>
         </section>
       ) : null}

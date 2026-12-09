@@ -22,8 +22,8 @@ import {
   eventLabel,
   money,
   ownerResponse,
+  ownerResponsePresentation,
   payoutPresentation,
-  receiptPresentation,
   recoveryStep,
   relatedPartyPresentation,
   severityPresentation,
@@ -327,7 +327,7 @@ export function CaseDetailView({ record, note, refreshError, onReload, retrying,
         {record.receiptState ? (
           <CaseFact term="Owner response">
             <span className="inline-flex flex-wrap items-center gap-2">
-              <Status presentation={receiptPresentation(record.receiptState)} />
+              <Status presentation={ownerResponsePresentation(record)} />
               {response ? <q>{response}</q> : null}
             </span>
           </CaseFact>

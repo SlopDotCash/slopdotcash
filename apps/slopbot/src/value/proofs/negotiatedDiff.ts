@@ -82,7 +82,7 @@ export function patchMatchesTexts(patch: string, before: string, after: string):
   let oldCursor = 0;
   let newCursor = 0;
   for (const hunk of parsed.hunks) {
-    const oldStart = oldStarts[hunk.oldStart - 1];
+    const oldStart = oldStarts[hunk.oldStart - Number(hunk.oldCount > 0)];
     const newStart = newStarts[hunk.newStart - Number(hunk.newCount > 0)];
     if (oldStart === undefined || newStart === undefined || oldStart < oldCursor || newStart < newCursor ||
       before.slice(oldCursor, oldStart) !== after.slice(newCursor, newStart) ||
