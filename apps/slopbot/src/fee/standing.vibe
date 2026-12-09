@@ -128,7 +128,6 @@ export effect function coverByStandingDeposit(
   projectId: string,
   author: StandingAuthor | null | undefined,
   openedAt: string | null | undefined,
-  liveState: string | undefined,
   nowMillis: number,
   at: string,
 ) {
@@ -157,7 +156,6 @@ export effect function coverByStandingDeposit(
   if (!standingDepositCovers({ ...facts, mergedOnProject: true })) return false
   if (!(try mergedOnProject(projectId, manifest.repositories, author, nowMillis, at))) return false
   if (!standingDepositCovers({ ...facts, mergedOnProject: true })) return false
-  if (liveState !== "open") return false
   const openedMillis = millisOf(openedAt ?? "")
   const paidMillis = millisOf(deposit.paid_at)
   const openedIso = try isoAt(openedMillis)

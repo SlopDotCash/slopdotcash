@@ -1,6 +1,7 @@
 // spec/slopbot/submissionFeeGate.md, "Story: Ask an outside contributor's deposit before the review, and never close for it"; spec/backend/intakeCap.md, "Story: Pause new contributors while the review queue is full"
 import { assert, layer } from "@effect/vitest"
 import { FetchHttpClient } from "effect/http"
+import { RunEvidenceLive } from "@repo/contributor/live"
 import type { D1Database } from "@repo/platform/bindings"
 import { webCrypto } from "@repo/platform/crypto"
 import { d1 } from "@repo/platform/d1"
@@ -25,6 +26,9 @@ import { webhookSettings } from "../src/ingress/webhook.vibe"
 import { type Job, JobQueue, readyJob } from "../src/jobs/job.vibe"
 import { refreshReadyLabel } from "../src/ready/refresh.vibe"
 import { intakeFacts } from "../src/review/intake.vibe"
+import { type ReviewHooks, reviewItem } from "../src/review/run.vibe"
+import { routeProviders } from "../src/route/route.vibe"
+import { Participation } from "../src/routing/facts.vibe"
 
 const readyLabel = { enabled: true, approvals: 1, maxChangedLines: 400, maxChangedFiles: 20, protectedPaths: [] }
 
@@ -189,7 +193,7 @@ const World = Layer.effect(FeeWorld, effect {
     seeded.world.addUser({ id: 100, login: "ada" })
     seeded.world.addUser({ id: 301, login: "carol" })
     seeded.world.addRepo({ id: repositoryId, owner: "ada", name: "widgets" })
-    seeded.world.addInstallation({ id: installationId, account: "ada", repositories: "all", permissions: { metadata: "read", issues: "write", pull_requests: "write" } })
+    seeded.world.addInstallation({ id: installationId, account: "ada", repositories: "all", permissions: { contents: "read", metadata: "read", issues: "write", pull_requests: "write" } })
     return seeded
   })
   const clock = settableClock(t0)
@@ -325,6 +329,29 @@ effect function gated(number: number, millis: number, asked: Partial<FeeAsk> = {
   return exit._tag === "Success" ? exit.value : "failed"
 }
 
+const noReviewHooks: ReviewHooks<never, never> = {
+  eligibility: () => Effect.succeed(false),
+  quality: () => Effect.succeed([]),
+  closedItem: () => Effect.void,
+  onSkip: () => Effect.void,
+}
+
+effect function reviewed(number: number, millis: number) {
+  const { fees, services } = try FeeWorld
+  const review = Layer.mergeAll(
+    services,
+    Layer.provide(RunEvidenceLive, services),
+    Layer.provide(routeProviders({ SURPLUS_API_KEY: "fee-journeys" }), services),
+    Layer.succeed(Participation, { member: () => Effect.succeed(false) }),
+  )
+  const job = { kind: "review" as const, deliveryId: `review-${number}-${millis}`, installationId, repositoryId, owner: "ada", repo: "widgets", itemKind: "pull_request" as const, number }
+  fees.clock.set(millis)
+  provide review {
+    const outcome = try reviewItem(job, { appUserId: String(fees.fake.app.bot.id), verifierKey: "" }, noReviewHooks)
+    return outcome.kind === "settled" ? outcome.result : outcome.kind
+  }
+}
+
 effect function refreshed(number: number, millis: number) {
   const job = { kind: "submission_fee" as const, deliveryId: `fee-${number}-${millis}`, installationId, repositoryId, owner: "ada", repo: "widgets", itemKind: "pull_request" as const, number }
   return try at(millis, refreshSubmissionFee(job))
@@ -394,14 +421,15 @@ layer(World, { timeout: "240 seconds" })((it) => {
     const releasedWaits = try gated(first, t0 + 2000, depositor(t0 - 1000))
     fees.manifest = settingOn(true)
     const closedFirst = try opened("Closed before the standing deposit could cover it", t0 - 1000)
+    try Effect.try(() => { fees.fake.world.pull(repo, closedFirst).state = "closed" })
     try closed(closedFirst, t0 + 2500, false)
-    const closedFirstWaits = try gated(closedFirst, t0 + 3000, depositor(t0 - 1000))
+    const closedFirstReview = try reviewed(closedFirst, t0 + 3000)
     const covered = try opened("Covered by the standing deposit", t0 - 1000)
     const coveredWaits = try gated(covered, t0 + 3000, depositor(t0 - 1000))
     const covers = try coveredPulls()
     try closed(covered, t0 + day, true)
     const cleared = try at(t0 + 2 * day, checkStandingDeposits())
-    try same({ waits, again, asked, solanaChecks, failed, retried, flaky: try seen(flaky), olderWaits, older: try seen(older), unreadWaits, unread: try seen(unread), recordWaits, recorded: try seen(recorded), releasedWaits, released: try seen(first), releasedWhy: (try gateOf(first))?.reason, closedFirstWaits, closedFirst: try seen(closedFirst), coveredWaits, covered: try seen(covered), covers, cleared, clearedCovers: try coveredPulls() }, {
+    try same({ waits, again, asked, solanaChecks, failed, retried, flaky: try seen(flaky), olderWaits, older: try seen(older), unreadWaits, unread: try seen(unread), recordWaits, recorded: try seen(recorded), releasedWaits, released: try seen(first), releasedWhy: (try gateOf(first))?.reason, closedFirstReview, closedFirst: try seen(closedFirst), coveredWaits, covered: try seen(covered), covers, cleared, clearedCovers: try coveredPulls() }, {
       waits: true,
       again: true,
       asked: { gate: "asked", item: { stableMinor: "2000000", paid: false, outcome: null }, labels: ["slopbot:fee-needed"], botComments: 1 },
@@ -418,7 +446,7 @@ layer(World, { timeout: "240 seconds" })((it) => {
       releasedWaits: false,
       released: { gate: "released", item: null, labels: [], botComments: 1 },
       releasedWhy: "setting-off",
-      closedFirstWaits: false,
+      closedFirstReview: "item is not open",
       closedFirst: { gate: null, item: null, labels: [], botComments: 0 },
       coveredWaits: false,
       covered: { gate: "released", item: null, labels: ["slopbot:deposit-covered"], botComments: 1 },
