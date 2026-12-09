@@ -113,20 +113,9 @@ function advanced(states: ReadonlyArray<boolean>, steps: ReadonlyArray<GlobStep>
   return next;
 }
 
-// Gitignore-like: `**` crosses segments only as a whole segment; inside a segment it is a plain `*`.
 function segmentStars(pattern: string): string {
-  let glob = "";
-  for (let at = 0; at < pattern.length; at += 1) {
-    if (pattern[at] === "*" && pattern[at + 1] === "*") {
-      const wholeSegment = (at === 0 || pattern[at - 1] === "/") && (at + 2 === pattern.length || pattern[at + 2] === "/");
-      if (wholeSegment) glob += "**";
-      else if (!glob.endsWith("*")) glob += "*";
-      at += 1;
-    } else if (pattern[at] !== "*" || !glob.endsWith("*")) {
-      glob += pattern[at];
-    }
-  }
-  return glob;
+  return pattern.replace(/\*+/gu, (run: string, at: number) =>
+    run.length > 1 && (at === 0 || pattern[at - 1] === "/") && (at + run.length === pattern.length || pattern[at + run.length] === "/") ? "**" : "*");
 }
 
 /** @throws {never} */
