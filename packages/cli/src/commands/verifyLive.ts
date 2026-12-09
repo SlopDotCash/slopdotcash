@@ -136,10 +136,16 @@ export const verifyLiveCommand = defineCommand({
     let manifestSha256: string | undefined;
     if (flags.manifest) {
       const resolvedManifest = path.resolve(ctx.cwd, flags.manifest);
-      if (!fs.existsSync(resolvedManifest)) {
+      let manifestBytes: Buffer;
+      try {
+        if (!fs.statSync(resolvedManifest).isFile()) {
+          return { ok: false, message: `Manifest path is not a file: ${resolvedManifest}`, exitCode: 1 };
+        }
+        manifestBytes = fs.readFileSync(resolvedManifest);
+      } catch {
         return { ok: false, message: `Manifest file not found: ${resolvedManifest}`, exitCode: 1 };
       }
-      manifestSha256 = createHash("sha256").update(fs.readFileSync(resolvedManifest)).digest("hex");
+      manifestSha256 = createHash("sha256").update(manifestBytes).digest("hex");
     }
 
     const siteChecks: readonly EndpointCheck[] = [

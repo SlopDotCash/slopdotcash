@@ -1,4 +1,4 @@
-// spec/settlement/vaultSnapshots.md, "Retry recognizes the exact creation transaction before checking a revision"; spec/settlement/vaultSnapshots.md, "A register request answered pending is kept and repeated as the same account until it registers, is refused or is two days old"; spec/backend/projects.md, "A finalized owner vault registration appends one revision for the current maintainer"; spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"
+// spec/settlement/vaultSnapshots.md, "Retry recognizes the exact creation transaction before checking a revision"; spec/settlement/vaultSnapshots.md, "A register request answered pending is kept and repeated as the same account until it registers, is refused or is two days old"; spec/backend/projects.md, "A finalized owner vault registration appends one revision for the current maintainer"; spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"; spec/security/program.md, "A program revision needs current owner authority and exact split rules"
 import { type BlockRef, EvmRpc, evmRpc } from "@repo/platform/chain/evm"
 import { REVIEWED_FACTORIES, REVIEWED_SOLANA_PROGRAMS, type ReviewedFactory, type ReviewedSolanaProgram } from "@repo/platform/chain/reviewed"
 import { type Signature, SYSTEM_PROGRAM, SolanaRpc, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, address, solanaRpc } from "@repo/platform/chain/solana"
@@ -100,6 +100,11 @@ function termsOf(manifest: Fields): Terms {
 function chargesFeeOnTop(terms: Terms): boolean {
   const split = fieldsOf(terms.bounty?.split)
   return split?.researcherBasisPoints === 10000 && split.slopBasisPoints === securityFeeOnTopBasisPoints
+}
+
+function isFullAward(terms: Terms): boolean {
+  const split = fieldsOf(terms.bounty?.split)
+  return split?.researcherBasisPoints === 10000 && split.slopBasisPoints === 0
 }
 
 function deploymentsOf(terms: Terms, scope: PolicyScope): ReadonlyArray<unknown> {
@@ -317,7 +322,7 @@ effect function creatorOf(actor: VaultActor, input: VaultSetupInput, terms: Term
   if (key === undefined) throw unavailable
   const feeOnTop = bounty && chargesFeeOnTop(terms)
   const network = NETWORKS[key]
-  if (bounty ? terms.bountyAmount.currency !== "USDC" || network.chain !== terms.bountyAmount.network || input.automatic
+  if (bounty ? terms.bountyAmount.currency !== "USDC" || network.chain !== terms.bountyAmount.network || input.automatic || isFullAward(terms)
     : terms.manifest.escrow === undefined || terms.reward.kind !== "monthly-pool" || network.chain !== terms.reward.chain || cap === undefined || cap <= 0n)
     throw unavailable
   const wallets = try (try Wallets).authorized({ githubId: actor.githubId, network: WALLET_NETWORK[network.chain] })
@@ -919,7 +924,7 @@ effect function bountyRead(projectId: string, actor: VaultActor) {
   const restrictions = try Restrictions
   const canSetup = !isRetired(project) && !(try restrictions.project(projectId)).restricted && !(try restrictions.account(actor.githubId)).banned && !(try restrictions.account(project.view.stewardGithubId)).banned
   const program = programTermsOf(project.terms)
-  const open = canSetup && deploymentsOf(project.terms, "security-bounty").length === 0 && (try PaymentNetworks).served.length > 0
+  const open = canSetup && !isFullAward(project.terms) && deploymentsOf(project.terms, "security-bounty").length === 0 && (try PaymentNetworks).served.length > 0
   const networks = open ? try setupNetworks(project, "security-bounty") : []
   const funds: ProgramFundsView | null = program === undefined ? null : (try (try SecurityProgramFunds).read({ projectId, terms: program })).funds ?? null
   return { revision: project.view.revision, canSetup, networks, funds }
