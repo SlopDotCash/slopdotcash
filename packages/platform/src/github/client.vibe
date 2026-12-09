@@ -366,11 +366,8 @@ effect function retryWaitMs(error: GitHubFailure, attempt: number, retry: RetryO
       if (error.retryAfterSeconds > maxRetryAfterSeconds) return undefined
       return Math.max(0, error.retryAfterSeconds * 1_000) + jitter
     }
-    if (error.retryAfter > 0) {
-      if (error.retryAfter > maxRetryAfterSeconds * 1_000) return undefined
-      return error.retryAfter + jitter
-    }
-    return Math.min(maxDelayMs, exponential + jitter)
+    if (error.wait === undefined || error.wait > maxRetryAfterSeconds * 1_000) return undefined
+    return error.wait + jitter
   }
   return undefined
 }

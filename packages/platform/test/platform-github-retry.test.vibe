@@ -49,7 +49,7 @@ effect function runWithSteppedClock<A, E>(
   return { outcome: try Fiber.join(fiber), seenAt }
 }
 
-it.effect('Unhinted 429 and secondary 403 rate limits back off exponentially while Retry-After hints are honored (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
+it.effect('Unhinted 429 and secondary 403 rate limits surface their one-minute wait while Retry-After hints are honored (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
   const unhinted429 = try runWithSteppedClock(
     [
       () => makeResponse("rate limited", 429),
@@ -90,16 +90,16 @@ it.effect('Unhinted 429 and secondary 403 rate limits back off exponentially whi
   const gap = (times: ReadonlyArray<number>, first: number, second: number) => (times[second] ?? -1) - (times[first] ?? 0)
   const valueOf = (exitValue: Exit.Exit<string, { readonly _tag: string }>) =>
     Exit.isSuccess(exitValue) ? exitValue.value : Option.getOrUndefined(Cause.findErrorOption(exitValue.cause))?._tag
+  const waitOf = (exitValue: Exit.Exit<string, { readonly _tag: string; readonly wait?: number }>) =>
+    Exit.isSuccess(exitValue) ? undefined : Option.getOrUndefined(Cause.findErrorOption(exitValue.cause))?.wait
 
   try Effect.try(() => assert.deepStrictEqual({
     unhinted429Value: valueOf(unhinted429.outcome),
     unhinted429Calls: unhinted429.seenAt.length,
-    unhinted429FirstBackoff: gap(unhinted429.seenAt, 0, 1) >= 400 && gap(unhinted429.seenAt, 0, 1) <= 500,
-    unhinted429SecondBackoff: gap(unhinted429.seenAt, 1, 2) >= 800 && gap(unhinted429.seenAt, 1, 2) <= 1_000,
+    unhinted429Wait: waitOf(unhinted429.outcome),
     unhintedSecondaryValue: valueOf(unhintedSecondary.outcome),
     unhintedSecondaryCalls: unhintedSecondary.seenAt.length,
-    unhintedSecondaryFirstBackoff: gap(unhintedSecondary.seenAt, 0, 1) >= 400 && gap(unhintedSecondary.seenAt, 0, 1) <= 500,
-    unhintedSecondarySecondBackoff: gap(unhintedSecondary.seenAt, 1, 2) >= 800 && gap(unhintedSecondary.seenAt, 1, 2) <= 1_000,
+    unhintedSecondaryWait: waitOf(unhintedSecondary.outcome),
     zeroHintValue: valueOf(zeroHint.outcome),
     zeroHintFast: gap(zeroHint.seenAt, 0, 1) <= 100,
     twoSecondHintValue: valueOf(twoSecondHint.outcome),
@@ -107,14 +107,12 @@ it.effect('Unhinted 429 and secondary 403 rate limits back off exponentially whi
     tooLongHintValue: valueOf(tooLongHint.outcome),
     tooLongHintCalls: tooLongHint.seenAt.length,
   }, {
-    unhinted429Value: "octo",
-    unhinted429Calls: 3,
-    unhinted429FirstBackoff: true,
-    unhinted429SecondBackoff: true,
-    unhintedSecondaryValue: "octo",
-    unhintedSecondaryCalls: 3,
-    unhintedSecondaryFirstBackoff: true,
-    unhintedSecondarySecondBackoff: true,
+    unhinted429Value: "RateLimited",
+    unhinted429Calls: 1,
+    unhinted429Wait: 60_000,
+    unhintedSecondaryValue: "RateLimited",
+    unhintedSecondaryCalls: 1,
+    unhintedSecondaryWait: 60_000,
     zeroHintValue: "octo",
     zeroHintFast: true,
     twoSecondHintValue: "octo",
