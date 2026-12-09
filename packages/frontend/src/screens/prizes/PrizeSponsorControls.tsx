@@ -88,7 +88,7 @@ function SignatureWait({ section, pot, actor, batch, followMs, wallet, busy, act
 }
 
 function PicksForm(props: Controls) {
-  const { pot, actor, busy, act, symbol } = props;
+  const { pot, actor, busy, act, reload, symbol } = props;
   const [rows, setRows] = useState<ReadonlyArray<Row>>(() => [emptyRow(0)]);
   const [problem, setProblem] = useState("");
   const [submitted, setSubmitted] = useState<{ readonly batch: number; readonly attempt: number }>();
@@ -125,10 +125,12 @@ function PicksForm(props: Controls) {
           </Field>
         </fieldset>
       ))}
+      {batch === undefined ? <Alert variant="destructive">The chain could not be read. Retry.</Alert> : null}
       {problem ? <Alert variant="destructive">{problem}</Alert> : null}
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" disabled={busy || rows.length >= 50} onClick={() => setRows([...rows, emptyRow(Math.max(...rows.map((row) => row.key)) + 1)])}>Add a pick</Button>
         <Button loading={busy} disabled={batch === undefined} onClick={submit}>Submit picks</Button>
+        {batch === undefined ? <Button variant="secondary" onClick={reload}>Retry</Button> : null}
       </div>
     </section>
   );
