@@ -22,6 +22,46 @@ describe("publicRead origin confinement and error stream cleanup", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  test("rejects a redirect that escapes the configured origin without fetching its target", async () => {
+    const seenUrls: string[] = [];
+    const seenRedirectModes: Array<string | undefined> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: string | URL | Request, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        seenUrls.push(url);
+        seenRedirectModes.push(init?.redirect);
+        if (url === "https://slop.cash/data.json") {
+          return Promise.resolve(new Response(null, { status: 302, headers: { location: "https://evil.example/steal.json" } }));
+        }
+        return Promise.resolve(new Response("cross-origin", { status: 200 }));
+      }),
+    );
+    await expect(readText("https://slop.cash", "/data.json", 1024)).rejects.toThrow(
+      "/data.json escapes origin https://slop.cash",
+    );
+    expect(seenUrls).toEqual(["https://slop.cash/data.json"]);
+    expect(seenRedirectModes).toEqual(["manual"]);
+  });
+
+  test("follows a redirect that stays on the configured origin", async () => {
+    const payload = JSON.stringify({ ok: true });
+    const seenUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: string | URL | Request) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        seenUrls.push(url);
+        if (url === "https://slop.cash/old.json") {
+          return Promise.resolve(new Response(null, { status: 302, headers: { location: "/new.json" } }));
+        }
+        return Promise.resolve(new Response(payload, { status: 200 }));
+      }),
+    );
+    await expect(readText("https://slop.cash", "/old.json", 1024)).resolves.toBe(payload);
+    expect(seenUrls).toEqual(["https://slop.cash/old.json", "https://slop.cash/new.json"]);
+  });
+
   test("cancels unread response bodies before throwing on non-2xx responses", async () => {
     let cancelled = false;
     const stream = new ReadableStream<Uint8Array>(
