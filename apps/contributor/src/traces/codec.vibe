@@ -40,6 +40,7 @@ export schema RunRow {
   readonly created_at: string
   readonly finalized_at: string | null
   readonly create_idempotency_key: string
+  readonly terms_version: string | null
 }
 
 export schema IntentRow {
