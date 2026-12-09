@@ -1,7 +1,7 @@
 // spec/security/cases.md, "A technical decision records the finding, duplicate identity and relatedness"; spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"
 import { Alert, Spinner, Status } from "@repo/ui";
 import { Sparkles } from "lucide-react";
-import { badge, lossLabels } from "./labels.ts";
+import { badge, lossLabels, ownLabel } from "./labels.ts";
 import { CaseFact, InfoTip, RetryButton, type RetryProps } from "./parts.tsx";
 
 export function AnalysisPanel({ record, busy, error, onRetry }: RetryProps) {
@@ -9,7 +9,7 @@ export function AnalysisPanel({ record, busy, error, onRetry }: RetryProps) {
   const canRun = record.allowedActions.includes("analyze");
   if (analysis === null && !canRun) return null;
   const headingId = `analysis-${record.id}`;
-  const loss = analysis?.potentialLoss ? lossLabels[analysis.potentialLoss] : undefined;
+  const loss = analysis?.potentialLoss ? ownLabel(lossLabels, analysis.potentialLoss) : undefined;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <h4 id={headingId} className="inline-flex items-center gap-2 font-semibold text-foreground">

@@ -7,7 +7,7 @@ export type Presentation = StatusProps["presentation"];
 
 export type Tone = Presentation["tone"];
 
-const ownLabel = <T>(record: Readonly<Record<string, T>>, key: string): T | undefined =>
+export const ownLabel = <T>(record: Readonly<Record<string, T>>, key: string): T | undefined =>
   Object.hasOwn(record, key) ? record[key] : undefined;
 
 export type ReportFilter = "all" | "review" | "waiting" | "award" | "resolved";
@@ -191,7 +191,7 @@ export function awardPending(record: SecurityCase): string | null {
 /** @throws {never} */
 export function awardText(record: SecurityCase): string {
   const amount = awardAmounts(record);
-  if (amount === null) return record.paymentRail === "direct" && record.awardState === "approved" ? "Approved" : (awardLabels[record.awardState] ?? record.awardState);
+  if (amount === null) return record.paymentRail === "direct" && record.awardState === "approved" ? "Approved" : (ownLabel(awardLabels, record.awardState) ?? record.awardState);
   const pending = awardPending(record);
   return pending ? `${pending} · ${amount}` : amount;
 }
