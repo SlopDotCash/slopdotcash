@@ -912,9 +912,12 @@ export async function runQaCommand(
     return 1;
   };
 
-  if (!subcommand || subcommand === "help" || subcommand === "--help" || subcommand === "-h") {
+  if (subcommand === undefined || subcommand === "help" || subcommand === "--help" || subcommand === "-h") {
     out(`${QA_USAGE}\n`);
     return 0;
+  }
+  if (subcommand.trim() === "") {
+    return fail("subcommand must not be empty");
   }
 
   let flags: ParsedFlags;
@@ -924,7 +927,19 @@ export async function runQaCommand(
     return fail(error instanceof Error ? error.message : String(error));
   }
 
-  const targetRoot = flags.positionals[0] ? path.resolve(root, flags.positionals[0]) : path.resolve(root);
+  if (flags.base !== undefined && flags.base.trim().startsWith("-")) {
+    return fail('--base must not start with "-"');
+  }
+  if (flags.positionals.length > 1) {
+    return fail(`unexpected positional argument: ${flags.positionals[1]}`);
+  }
+  if (flags.positionals.length === 1 && flags.positionals[0].trim() === "") {
+    return fail("target directory must not be empty");
+  }
+
+  const targetRoot = flags.positionals.length === 1
+    ? path.resolve(root, flags.positionals[0])
+    : path.resolve(root);
 
   try {
     if (subcommand === "plan") {

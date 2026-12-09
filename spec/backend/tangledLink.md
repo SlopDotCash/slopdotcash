@@ -4,7 +4,9 @@ Operator decision, 2 December 2026: an outside contributor links their
 Tangled account (an atproto account, such as one on `tngl.sh`) to their Slop
 member account once, so that pull requests they get merged on Charter's
 Tangled copy can be credited to the GitHub account that receives Charter's
-pool. For now a link counts on Charter only.
+pool. Operator decision, 7 December 2026: a link counts on every project
+with a Tangled copy that [Charter awards from Tangled
+merges](../points/tangledAwards.md) lists, Charter and Slop.
 
 The link reuses the atproto sign-in of
 [Reply from a project's page with a Bluesky sign-in](./blueskyReply.md): the

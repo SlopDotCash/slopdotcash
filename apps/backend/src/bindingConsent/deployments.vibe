@@ -1,4 +1,4 @@
-// spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"
+// spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"
 import type { Fetcher } from "@repo/platform/bindings"
 import { EvmRpc, checksum, evmRpc } from "@repo/platform/chain/evm"
 import { D1, rows, sql } from "@repo/platform/d1"
@@ -64,6 +64,7 @@ export service SolanaAttesters {
 }
 
 schema ProjectManifestRow { id: string; manifest: string }
+schema PrizeDeploymentRow { deployment: string }
 schema DeploymentEntry { network: string; vault: string; programId?: string | null; projectPda?: string | null; networkDomain?: string | null; kind?: "escrow" | "prize" }
 const Policy = Schema.Struct({ deployments: Schema.Array(Schema.Unknown) })
 const EscrowManifest = Schema.Struct({
@@ -146,6 +147,18 @@ effect function registryDeployments(selected: ReadonlySet<string>) {
         if (record !== undefined && selected.has(record.network)) served.push(record)
       }
     }
+  }
+  const prizes = rows(PrizeDeploymentRow, sql`SELECT deployment FROM prize_pots WHERE status = 'registered' AND deployment IS NOT NULL ORDER BY id`) catch effect () => {
+    throw new DeploymentsUnavailable({ reason: "the prize pots could not be read" })
+  }
+  for (const prize of prizes) {
+    const entry = Schema.decodeUnknownEffect(DeploymentEntry)(try parsed(prize.deployment)) catch () => undefined
+    if (entry === undefined || entry.kind !== "prize") continue
+    const key = `${entry.network}:${entry.vault.toLowerCase()}`
+    if (vaults.has(key)) throw new DeploymentsUnavailable({ reason: "a payment vault cannot be shared between registry programs" })
+    vaults.add(key)
+    const record = recordOf(entry)
+    if (record !== undefined && record.kind === "prize" && selected.has(record.network)) served.push(record)
   }
   return served
 }

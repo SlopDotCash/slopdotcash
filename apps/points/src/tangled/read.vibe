@@ -6,13 +6,38 @@ import { snapshotRegistry } from "../evaluations/offline.vibe"
 import { repositoriesOf } from "../journal/build.vibe"
 import { SnapshotProject, repositoryRegistry } from "../programs/registry.vibe"
 
-export const charter = {
-  projectId: "charter",
-  repository: "drew-dot-com/charter",
-  repoDid: "did:plc:ilzscltxeffh4kiiztapwr2y",
-  pages: "https://tangled.org/dpiers1.tngl.sh/charter/pulls",
-  records: "https://api.tangled.org/xrpc/org.tangled.track.getTicket?uri=at:%2F%2Fdid:plc:ilzscltxeffh4kiiztapwr2y%2Forg.tangled.track.ticket%2F",
-} as const
+export interface TangledCopy {
+  readonly projectId: string
+  readonly name: string
+  readonly repository: string
+  readonly repoDid: string
+  readonly pages: string
+  readonly clone: string
+  readonly records: string
+  readonly defaultBranch: string
+}
+
+function copyOf(projectId: string, name: string, repository: string, repoDid: string, path: string, defaultBranch: string): TangledCopy {
+  const clone = `https://tangled.org/${path}`
+  return {
+    projectId,
+    name,
+    repository,
+    repoDid,
+    pages: `${clone}/pulls`,
+    clone,
+    records: `https://api.tangled.org/xrpc/org.tangled.track.getTicket?uri=at:%2F%2F${repoDid}%2Forg.tangled.track.ticket%2F`,
+    defaultBranch,
+  }
+}
+
+export const charterCopy = copyOf("charter", "Charter", "drew-dot-com/charter", "did:plc:g4d6talndgqrt5rwhbehx3cs", "dpiers1.tngl.sh/charter", "main")
+export const slopCopy = copyOf("slopdotcash", "Slop", "SlopDotCash/slopdotcash", "did:plc:zanpqzmsxihrkt4m5cjocoxy", "slop.cash/slopdotcash", "develop")
+export const tangledCopies: ReadonlyArray<TangledCopy> = [charterCopy, slopCopy]
+
+export function tangledCopy(projectId: string) {
+  return tangledCopies.find((copy) => copy.projectId === projectId)
+}
 
 const tangledApi = "https://api.tangled.org/xrpc"
 const slopOrigin = "https://slop.cash"
@@ -57,26 +82,26 @@ effect function newestHead(uri: string) {
   return newest?.value.head.oid
 }
 
-effect function completedOf(ticket: Ticket) {
-  const prefix = `at://${charter.repoDid}/org.tangled.track.ticket/`
+effect function completedOf(copy: TangledCopy, ticket: Ticket) {
+  const prefix = `at://${copy.repoDid}/org.tangled.track.ticket/`
   const number = ticket.uri.startsWith(prefix) ? ticket.uri.slice(prefix.length) : ""
-  if (!ticketNumber.test(number)) throw new FeedRefused({ feed: "Tangled tickets", reason: `${ticket.uri} is not a ticket of Charter's Tangled copy` })
+  if (!ticketNumber.test(number)) throw new FeedRefused({ feed: "Tangled tickets", reason: `${ticket.uri} is not a ticket of ${copy.name}'s Tangled copy` })
   return {
     ticket: Number(number),
     author: ticket.author,
     title: ticket.value.title.text,
-    branch: ticket.value.targetBranch ?? "main",
+    branch: ticket.value.targetBranch ?? copy.defaultBranch,
     head: try newestHead(ticket.uri),
   } satisfies CompletedTicket
 }
 
-export effect function completedTickets() {
+export effect function completedTickets(copy: TangledCopy) {
   const tickets: CompletedTicket[] = []
   let cursor: string | undefined
   for (let read = 0; read < maximumPages; read += 1) {
-    const params = { subject: charter.repoDid, status: "completed", limit: "100", ...(cursor === undefined ? {} : { cursor }) }
+    const params = { subject: copy.repoDid, status: "completed", limit: "100", ...(cursor === undefined ? {} : { cursor }) }
     const page = try decodedFeed(TicketPage, try json("Tangled tickets", xrpc("org.tangled.repo.listPulls", params)), "Tangled tickets", "Tangled tickets have an unexpected shape")
-    for (const ticket of page.items) tickets.push(try completedOf(ticket))
+    for (const ticket of page.items) tickets.push(try completedOf(copy, ticket))
     cursor = page.cursor
     if (cursor === undefined || page.items.length === 0) return tickets.sort((left, right) => left.ticket - right.ticket)
   }
