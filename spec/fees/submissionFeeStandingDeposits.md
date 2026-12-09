@@ -113,13 +113,12 @@ pull request's opening and the deposit's payment. Closing a covered pull request
 within its 21-day window with the maintainer keep-fee label starts a 48-hour
 grace period (`PendingStrike`); removing the label or reopening during grace
 returns it to `Watch`, while remaining closed and labelled through grace records
-an irreversible `Strike`. A close before the window starts does not count, and
-neither does a keep-fee label added before it starts: the cover stays in
-`Watch` until the window ends, and the deposit is never struck for that close.
-The label counts only when it was added at or after the start of that window
-and at or before the end of it: a label first seen after the window is dated
-from the pull request's label events, one added later is no label, and an
-unreadable addition time decides nothing and is read again a day later. Once any covered pull request strikes, the deposit can
+an irreversible `Strike`. A close before the window starts does not count: the
+cover stays in `Watch` until the window ends, and the deposit is never struck
+for that close. The label counts only when it was added at or before the end of
+that window: a label first seen after the window is dated from the pull
+request's label events, one added later is no label, and an unreadable addition
+time decides nothing and is read again a day later. Once any covered pull request strikes, the deposit can
 only be kept (`KeptDue` then `Kept`). It is refunded (`RefundDue` then
 `Refunded`) only after coverage ended by withdrawal or expiry, the 21-day wait
 passed with every covered pull request past its window, and every covered pull
@@ -218,7 +217,7 @@ pure def reopenSlot(s: StandingState, slot: Slot): StandingState =
 pure def canLabelSlot(s: StandingState, slot: Slot): bool = not(slotOf(s, slot).labelled)
 pure def labelSlot(s: StandingState, slot: Slot): StandingState =
   val p = slotOf(s, slot)
-  withSlot(slot, { ...p, labelled: true, labelledInWindow: p.windowStarted and not(p.windowOver) }, s)
+  withSlot(slot, { ...p, labelled: true, labelledInWindow: not(p.windowOver) }, s)
 pure def canUnlabelSlot(s: StandingState, slot: Slot): bool = slotOf(s, slot).labelled
 pure def unlabelSlot(s: StandingState, slot: Slot): StandingState =
   val p = slotOf(s, slot)

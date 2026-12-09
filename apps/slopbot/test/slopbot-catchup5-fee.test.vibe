@@ -393,12 +393,15 @@ layer(World, { timeout: "240 seconds" })((it) => {
     fees.manifest = settingOn(false)
     const releasedWaits = try gated(first, t0 + 2000, depositor(t0 - 1000))
     fees.manifest = settingOn(true)
+    const closedFirst = try opened("Closed before the standing deposit could cover it", t0 - 1000)
+    try closed(closedFirst, t0 + 2500, false)
+    const closedFirstWaits = try gated(closedFirst, t0 + 3000, depositor(t0 - 1000))
     const covered = try opened("Covered by the standing deposit", t0 - 1000)
     const coveredWaits = try gated(covered, t0 + 3000, depositor(t0 - 1000))
     const covers = try coveredPulls()
     try closed(covered, t0 + day, true)
     const cleared = try at(t0 + 2 * day, checkStandingDeposits())
-    try same({ waits, again, asked, solanaChecks, failed, retried, flaky: try seen(flaky), olderWaits, older: try seen(older), unreadWaits, unread: try seen(unread), recordWaits, recorded: try seen(recorded), releasedWaits, released: try seen(first), releasedWhy: (try gateOf(first))?.reason, coveredWaits, covered: try seen(covered), covers, cleared, clearedCovers: try coveredPulls() }, {
+    try same({ waits, again, asked, solanaChecks, failed, retried, flaky: try seen(flaky), olderWaits, older: try seen(older), unreadWaits, unread: try seen(unread), recordWaits, recorded: try seen(recorded), releasedWaits, released: try seen(first), releasedWhy: (try gateOf(first))?.reason, closedFirstWaits, closedFirst: try seen(closedFirst), coveredWaits, covered: try seen(covered), covers, cleared, clearedCovers: try coveredPulls() }, {
       waits: true,
       again: true,
       asked: { gate: "asked", item: { stableMinor: "2000000", paid: false, outcome: null }, labels: ["slopbot:fee-needed"], botComments: 1 },
@@ -415,6 +418,8 @@ layer(World, { timeout: "240 seconds" })((it) => {
       releasedWaits: false,
       released: { gate: "released", item: null, labels: [], botComments: 1 },
       releasedWhy: "setting-off",
+      closedFirstWaits: true,
+      closedFirst: { gate: "asked", item: { stableMinor: "2000000", paid: false, outcome: null }, labels: ["slopbot:fee-needed"], botComments: 1 },
       coveredWaits: false,
       covered: { gate: "released", item: null, labels: ["slopbot:deposit-covered"], botComments: 1 },
       covers: [{ pull_number: covered, state: "watch", pr_open: 1 }],
@@ -1228,55 +1233,6 @@ layer(World, { timeout: "240 seconds" })((it) => {
           { deposit_id: "sd_pre_window_close", state: "clear", strike_seen_at: null, next_check_at: null },
         ],
         deposits: [{ id: "sd_in_window_close", outcome: "kept_due", outcome_reason: "strike" }, { id: "sd_pre_window_close", outcome: "refund_due", outcome_reason: "withdrawn" }],
-      },
-    })
-  })
-  it.effect('A pull request closed inside its cover window with a keep-fee label added before the window starts stays watched, and is cleared once the window ends (spec/fees/submissionFeeStandingDeposits.md, "Coverage respects the cap, prior merge, withdrawal wait, and irreversible strikes")', () => effect {
-    const { fees } = try FeeWorld
-    const tCheck = Date.parse("2026-11-17T00:00:00.000Z")
-    const closedAt = Date.parse("2026-11-15T00:00:00.000Z")
-    const markedAt = Date.parse("2026-11-06T00:00:00.000Z")
-    const number = try opened("Closed inside its window, marked before it", Date.parse("2026-11-02T00:00:00.000Z"))
-    try Effect.try(() => { fees.fake.world.pull(repo, number).state = "closed" })
-    fees.reports.set(number, { state: "closed", merged: false, closed_at: iso(closedAt) })
-    try keepMarked(number, markedAt)
-    const depositInsert = `INSERT INTO standing_deposits (id, github_id, round, item, slop_amount, slop_per_usd, asked_at, paid_at, paid_network, paid_deposit_id, withdraw_requested_at)
-      VALUES (?, ?, 1, ?, '755000000000000000000', '75.4717', '2026-11-01T00:00:00.000Z', '2026-11-10T00:00:00.000Z', 'robinhood-standing', ?, ?)`
-    const coverInsert = `INSERT INTO standing_deposit_covers (repository_id, pull_number, deposit_id, github_id, project_id, installation_id, owner, repo, opened_at, window_start, covered_at, state, pr_open, strike_seen_at, next_check_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, 'ada', 'widgets', '2026-11-02T00:00:00.000Z', '2026-11-10T00:00:00.000Z', '2026-11-10T00:00:00.000Z', 'watch', 1, NULL, ?, '2026-11-10T00:00:00.000Z')`
-    try Effect.promise(() => fees.db.batch([
-      fees.db.prepare(depositInsert).bind("sd_pre_window_label", 9603, `0x${"9603".padStart(64, "0")}`, 9603, "2026-11-11T00:00:00.000Z"),
-      fees.db.prepare(coverInsert).bind(repositoryId, number, "sd_pre_window_label", 9603, projectId, installationId, iso(tCheck)),
-    ]))
-    const marks = effect () => {
-      const covers = (try Effect.promise(() => fees.db.prepare("SELECT deposit_id, state, strike_seen_at, next_check_at FROM standing_deposit_covers WHERE deposit_id = 'sd_pre_window_label'").all())).results
-      const deposits = (try Effect.promise(() => fees.db.prepare("SELECT id, outcome, outcome_reason FROM standing_deposits WHERE id = 'sd_pre_window_label'").all())).results
-      return { covers, deposits }
-    }
-    try at(tCheck, checkStandingDeposits())
-    const first = try marks()
-    try at(tCheck + 48 * hour, checkStandingDeposits())
-    const second = try marks()
-    try at(Date.parse("2026-12-02T00:00:00.000Z"), checkStandingDeposits())
-    const third = try marks()
-    try same({ first, second, third }, {
-      first: {
-        covers: [
-          { deposit_id: "sd_pre_window_label", state: "watch", strike_seen_at: null, next_check_at: iso(tCheck + day) },
-        ],
-        deposits: [{ id: "sd_pre_window_label", outcome: null, outcome_reason: null }],
-      },
-      second: {
-        covers: [
-          { deposit_id: "sd_pre_window_label", state: "watch", strike_seen_at: null, next_check_at: iso(tCheck + 48 * hour + day) },
-        ],
-        deposits: [{ id: "sd_pre_window_label", outcome: null, outcome_reason: null }],
-      },
-      third: {
-        covers: [
-          { deposit_id: "sd_pre_window_label", state: "clear", strike_seen_at: null, next_check_at: null },
-        ],
-        deposits: [{ id: "sd_pre_window_label", outcome: "refund_due", outcome_reason: "withdrawn" }],
       },
     })
   })
