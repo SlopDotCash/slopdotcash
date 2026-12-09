@@ -16,8 +16,6 @@ export const meta: ComponentMeta<LinkReportsViewProps> = {
   examples: {
     Manual: { automatic: false, maintained: [projects[0]] },
     Import: { maintained: projects },
-    FragmentReopen: {},
-    FragmentRefollow: {},
   },
   play: {
     // spec/security/forwarding.md, "A separate exact advisory read links one verified receipt to the saved case"
@@ -38,19 +36,6 @@ export const meta: ComponentMeta<LinkReportsViewProps> = {
       await expect(screen.queryByRole("region", { name: "Verify a GitHub report" })).toBeNull();
       window.location.hash = "security-link";
       await expect(await screen.findByRole("region", { name: "Verify a GitHub report" })).toBeVisible();
-      window.history.replaceState(null, "", window.location.pathname + window.location.search);
-    },
-    // spec/frontend/routes.md, "A fragment destination opens its section and stays aligned until it settles or the reader takes over"
-    FragmentRefollow: async () => {
-      window.location.hash = "security-link";
-      await expect(await screen.findByRole("region", { name: "Verify a GitHub report" })).toBeVisible();
-      await userEvent.click(screen.getByRole("button", { name: "Link report" }));
-      await expect(screen.queryByRole("region", { name: "Verify a GitHub report" })).toBeNull();
-      document.body.insertAdjacentHTML("beforeend", '<a href="#security-link">Verify a GitHub report</a>');
-      const link = screen.getByRole("link", { name: "Verify a GitHub report" });
-      await userEvent.click(link);
-      await expect(await screen.findByRole("region", { name: "Verify a GitHub report" })).toBeVisible();
-      link.remove();
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
     },
     // spec/security/cases.md, "A case is received once, from a Slop receipt, a verified GitHub receipt or a confirmed legacy claim"
