@@ -383,6 +383,13 @@ export const usdInvoiceCommand = defineCommand({
   },
   run: async ({ flags, positionals }) => {
     const action = positionals[0];
+    if (positionals.length > 1) {
+      return {
+        ok: false,
+        message: `Unexpected positional argument "${positionals[1] ?? ""}".`,
+        exitCode: 2,
+      };
+    }
     if (!isAction(action)) {
       return {
         ok: false,
