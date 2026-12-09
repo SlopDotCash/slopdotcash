@@ -2,6 +2,7 @@ import { assert, layer } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import type { D1Database, ExecutionContext, Fetcher } from "@repo/platform/bindings"
 import { EdgeCache, noEdgeCache } from "@repo/platform/cache"
+import { RegistryManifestsLive } from "@repo/backend/ports"
 import { noticePorts } from "@repo/operations/live"
 import { DeploymentTier, type Tier, deploymentTier } from "@repo/platform/config"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
@@ -273,7 +274,7 @@ const Started = Layer.effect(Public, effect {
   const clock = settableClock(now)
   const site = (tier: Tier, database: D1Database = reads, cache: Layer.Layer<EdgeCache> = noEdgeCache) => worker({
     services: (_env: object) => Layer.mergeAll(
-      d1(database),
+      Layer.provideMerge(RegistryManifestsLive, d1(database)),
       webCrypto,
       cache,
       clock.layer,
@@ -494,14 +495,20 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     try same([shown.snapshots.map((row) => [row.network, row.freeBalance]), shown.staleAfterMs, shown.servedAt], [[["base-mainnet", "7000000"]], 1_800_000, "2026-11-17T12:00:00.000Z"])
     provide d1(site.reads) {
       try (try D1).batch([
+        sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at)
+          VALUES ('pledged', 1, '{"id":"pledged","status":"active","securityBounty":{"settlement":{}}}', ${digest("9")}, 'Listed', '2026-11-17T00:00:00.000Z')`,
         sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at)
-          VALUES ('pledged', 'active', 1, '{"id":"other"}', ${digest("9")}, '2026-11-17T00:00:00.000Z', '2026-11-17T00:00:00.000Z')`,
+          VALUES ('pledged', 'active', 1, '{"id":"pledged","status":"active","securityBounty":{"settlement":{}}}', ${digest("9")}, '2026-11-17T00:00:00.000Z', '2026-11-17T00:00:00.000Z')`,
       ])
     }
     const mismatched = try site.read("production", "/api/v1/payments/projects/pledged/vault")
     try same([mismatched.status, (mismatched.body as { error: string }).error], [503, "payments_unavailable"])
     provide d1(site.reads) {
-      try (try D1).batch([sql`DELETE FROM projects WHERE id = 'pledged'`])
+      try (try D1).batch([
+        sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at)
+          VALUES ('pledged', 2, '{"id":"pledged","status":"active"}', ${digest("8")}, 'Listed', '2026-11-17T00:00:00.000Z')`,
+        sql`UPDATE projects SET revision = 2, manifest = '{"id":"pledged","status":"active"}', manifest_sha256 = ${digest("8")} WHERE id = 'pledged'`,
+      ])
     }
     const fundingPut = try site.otherMethod("PUT", "/api/v1/pool-funding")
     const fundingOptions = try site.otherMethod("OPTIONS", "/api/v1/pool-funding")
