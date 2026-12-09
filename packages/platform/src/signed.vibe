@@ -1,7 +1,7 @@
 // spec/security/admission.md, "A signed service request binds method, path, timestamp and body digest and is refused outside a five-minute window"
 import * as Base64 from "effect/encoding/Base64"
 import { isoNow } from "./clock.vibe"
-import { ed25519KeyPair, ed25519Verify, sha256Hex, utf8 } from "./crypto.vibe"
+import { ed25519KeyPair, ed25519Verify, fromBase64url, sha256Hex, utf8 } from "./crypto.vibe"
 
 export error SignatureRefused { reason: "missing" | "unknownKey" | "expired" | "future" | "signature" }
 export error UnsignablePath { path: string }
@@ -20,14 +20,10 @@ const signablePrefix = "/api/v1/vetting/"
 
 function base64Bytes(text: string): Uint8Array | undefined {
   const trimmed = text.trim()
-  if (!/^(?:[A-Za-z0-9+/]+={0,2}|[A-Za-z0-9_-]+={0,2})$/u.test(trimmed)) return undefined
-  const normal = trimmed.replaceAll("-", "+").replaceAll("_", "/")
-  const padded = normal.includes("=")
-    ? normal
-    : normal.length % 4 === 1
-      ? undefined
-      : `${normal}${"=".repeat((4 - (normal.length % 4)) % 4)}`
-  return padded === undefined ? undefined : Result.getOrUndefined(Base64.decode(padded))
+  if (!/^(?:[A-Za-z0-9+/]+|[A-Za-z0-9_-]+)={0,2}$/u.test(trimmed)) return undefined
+  const unpadded = trimmed.replace(/=+$/u, "")
+  if (unpadded.length !== trimmed.length && trimmed.length % 4 !== 0) return undefined
+  return fromBase64url(unpadded.replaceAll("+", "-").replaceAll("/", "_"))
 }
 
 function signable(path: string) {

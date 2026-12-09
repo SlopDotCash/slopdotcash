@@ -153,12 +153,18 @@ layer(webCrypto)((it) => {
     )
   })
 
-  it.effect('A signed service request is accepted once and refused for a changed byte, another path, a stale or future time and an unknown key (spec/security/admission.md, "A signed service request binds method, path, timestamp and body digest and is refused outside a five-minute window")', () => effect {
+  it.effect('A signed service request is accepted once, with padded or unpadded base64 or base64url keys and signatures, and refused for a changed byte, another path, a stale or future time, an unknown key, malformed padding, a mixed alphabet and a short signature (spec/security/admission.md, "A signed service request binds method, path, timestamp and body digest and is refused outside a five-minute window")', () => effect {
     const [first, second] = rfc8032
     const key = jwk(first.seed, first.publicKey)
     const keys = try serviceKeys(`${Base64.encode(bytes(first.publicKey))}, ${Base64.encode(bytes(second.publicKey))}`)
     const strangers = try serviceKeys(Base64.encode(bytes(second.publicKey)))
     const broken = try serviceKeys(`${Base64.encode(bytes(first.publicKey))},${Base64.encode(bytes(second.publicKey).slice(1))}`)
+    const urlKey = base64url(bytes(first.publicKey))
+    const unpaddedKey = Base64.encode(bytes(first.publicKey)).replace(/=+$/u, "")
+    const urlKeys = try serviceKeys(urlKey)
+    const unpaddedKeys = try serviceKeys(unpaddedKey)
+    const badPadding = try serviceKeys(`${unpaddedKey}==`)
+    const mixedAlphabet = try serviceKeys(`${urlKey.slice(0, -1)}+`)
     const body = utf8("{\"assessmentId\":\"a1\",\"verdict\":\"no-findings\"}")
     const path = "/api/v1/vetting/results?attempt=1"
     try TestClock.setTime(signedAt)
@@ -172,6 +178,13 @@ layer(webCrypto)((it) => {
     const unknownKey = try verdict(request, strangers)
     const missing = try verdict({ ...request, headers: { ...headers, "x-slop-vetting-timestamp": "16 Nov 2026" } }, keys)
     const rolledOverDate = try verdict({ ...request, headers: { ...headers, "x-slop-vetting-timestamp": "2026-02-31T12:00:00Z" } }, keys)
+    const urlSignature = base64url(Result.getOrUndefined(Base64.decode(headers["x-slop-vetting-signature"])) ?? new Uint8Array())
+    const signedWith = (signature: string) => ({ ...request, headers: { ...headers, "x-slop-vetting-signature": signature } })
+    const urlSigned = try verdict(signedWith(urlSignature), keys)
+    const urlKeyed = try verdict(signedWith(urlSignature), urlKeys)
+    const unpaddedKeyed = try verdict(request, unpaddedKeys)
+    const paddedUrlSignature = try verdict(signedWith(`${urlSignature}=`), keys)
+    const shortSignature = try verdict(signedWith(urlSignature.slice(0, 85)), keys)
     try TestClock.setTime(signedAt + 300_000)
     const lastMoment = try verdict(request, keys)
     try TestClock.setTime(signedAt + 300_001)
@@ -181,13 +194,52 @@ layer(webCrypto)((it) => {
     const unsignable = signedHeaders({ key, method: "POST", path: "/api/v1/projects/p1", body }) catch (error) => error._tag
     const malformedPath = signedHeaders({ key, method: "POST", path: "http://[invalid", body }) catch (error) => error._tag
     try same(
-      { headers: Object.keys(headers).sort(), timestamp: headers["x-slop-vetting-timestamp"], keyCount: keys.size, broken: broken.size, accepted, changedBody, otherPath, otherMethod, unknownKey, missing, rolledOverDate, lastMoment, expired, future, unsignable, malformedPath },
+      {
+        headers: Object.keys(headers).sort(),
+        timestamp: headers["x-slop-vetting-timestamp"],
+        keyCount: keys.size,
+        broken: broken.size,
+        urlAlphabet: /[-_]/u.test(urlKey),
+        urlSignatureLength: urlSignature.length,
+        urlKeys: urlKeys.size,
+        unpaddedKeys: unpaddedKeys.size,
+        badPadding: badPadding.size,
+        mixedAlphabet: mixedAlphabet.size,
+        accepted,
+        urlSigned,
+        urlKeyed,
+        unpaddedKeyed,
+        paddedUrlSignature,
+        shortSignature,
+        changedBody,
+        otherPath,
+        otherMethod,
+        unknownKey,
+        missing,
+        rolledOverDate,
+        lastMoment,
+        expired,
+        future,
+        unsignable,
+        malformedPath,
+      },
       {
         headers: ["x-slop-vetting-key", "x-slop-vetting-signature", "x-slop-vetting-timestamp"],
         timestamp: "2026-11-16T12:00:00.000Z",
         keyCount: 2,
         broken: 0,
+        urlAlphabet: true,
+        urlSignatureLength: 86,
+        urlKeys: 1,
+        unpaddedKeys: 1,
+        badPadding: 0,
+        mixedAlphabet: 0,
         accepted: { keyId: try sha256Hex(bytes(first.publicKey)) },
+        urlSigned: { keyId: try sha256Hex(bytes(first.publicKey)) },
+        urlKeyed: { keyId: try sha256Hex(bytes(first.publicKey)) },
+        unpaddedKeyed: { keyId: try sha256Hex(bytes(first.publicKey)) },
+        paddedUrlSignature: "signature",
+        shortSignature: "signature",
         changedBody: "signature",
         otherPath: "signature",
         otherMethod: "signature",
