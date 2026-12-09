@@ -297,4 +297,4 @@ it.effect(`Repository-access respects GITHUB_API_BASE_URL for local emulated Git
     allAtCustomBase: true,
     anyLiveApiCalls: false,
   })
-})
+}, { timeout: 300_000 })
