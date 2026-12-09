@@ -1,11 +1,11 @@
-// spec/settlement/privateAward.md, "Direct payment actions require a current financial approver"; spec/settlement/privateAward.md, "A vault-backed award reserves its bounty vault in the same step"; spec/settlement/privateAward.md, "Exact amounts are shown before authorization"; spec/settlement/directBounty.md, "A standard award freezes its network, asset and two split amounts"
+// spec/settlement/privateAward.md, "Direct payment actions require a current financial approver"; spec/settlement/privateAward.md, "A vault-backed award reserves its bounty vault in the same step"; spec/settlement/privateAward.md, "Exact amounts are shown before authorization"; spec/settlement/directBounty.md, "A standard award freezes its network, asset and two split amounts"; spec/security/bounty.md, "A vault reservation needs a fresh finalized snapshot that still covers the award"
 import type { Statement } from "@repo/platform/d1"
 import type { Json } from "@repo/ports/backend"
 import { type AwardAssetTerms, ApprovedAwards } from "@repo/ports/security"
-import { type CaseContext, type DirectPaymentAction, type DirectPaymentView, type DirectRefusal, DirectRefused, type PaymentViewContext, type PaymentViewer, type RecoveryRefusal, RecoveryRefused } from "@repo/ports/settlement"
+import { type CaseContext, type DirectPaymentAction, type DirectPaymentView, type DirectRefusal, DirectRefused, type PaymentRailView, type PaymentViewContext, type PaymentViewer, type RecoveryRefusal, RecoveryRefused } from "@repo/ports/settlement"
 import type { DirectSettlementView } from "../client/direct.vibe"
 import { NETWORKS } from "../kernels/networks.ts"
-import { consentEscrow, escrowProgram, prepareEscrow, securitySettlementView } from "../securityScope/settlement.vibe"
+import { compatibleEscrowDeployment, consentEscrow, escrowProgram, prepareEscrow, securitySettlementView } from "../securityScope/settlement.vibe"
 import { awardAsset } from "../securityScope/programFunds.vibe"
 import { EvmDirectRails } from "./evm.vibe"
 import type { Alongside } from "./journal.vibe"
@@ -63,9 +63,12 @@ effect function consented(context: CaseContext, body: Fields, alongside: Alongsi
   const request = { network: String(body.network), confirmation: body.confirmation === true }
   if (!request.confirmation) return try refuse("confirmationRequiredAcceptPublicChainVisibility")
   const award = try (try ApprovedAwards).forCase(context.caseId)
+  if (award?.split === "FullAward") return try refuse("railUnavailableTheBountyVaultPays")
   const program = try escrowProgram(context.caseId)
   const deployment = program?.deployments.find((entry) => entry.reviewed.network === request.network)
   if (deployment === undefined || award?.direct === true) return try answer(try directActions["consent-payment"](context, request, alongside))
+  if (award === undefined || program?.terms === undefined) return try refuse("railUnavailableTheProgramHasNo")
+  if (!compatibleEscrowDeployment(program.terms, award.split, deployment)) return try refuse("paymentTermsMismatch")
   return try answer(try consentEscrow(context, deployment, alongside))
 }
 
@@ -151,10 +154,34 @@ export effect function paymentView(context: PaymentViewContext) {
   const { caseContext, viewer } = context
   const direct = try settlementView(caseContext)
   const vault = try securitySettlementView(caseContext.caseId)
+  const award = try (try ApprovedAwards).forCase(caseContext.caseId)
   const program = try escrowProgram(caseContext.caseId)
-  const railNetworks = try directNetworks(program?.terms)
-  const escrowNetworks = program?.deployments.map((entry) => entry.reviewed.network) ?? []
-  const railAvailable = railNetworks.length > 0 || escrowNetworks.length > 0
+  const terms = program?.terms
+  const split = award?.split ?? program?.split
+  const directCommitted = direct !== undefined || award?.direct === true
+  const escrowCommitted = vault !== undefined || (!directCommitted && split !== "FullAward" && (award !== undefined || program?.reservedGross !== undefined))
+  const escrowNetworks = terms === undefined || split === undefined || directCommitted
+    ? []
+    : (program?.deployments ?? []).filter((entry) => compatibleEscrowDeployment(terms, split, entry)).map((entry) => entry.reviewed.network)
+  const directAllowed = direct !== undefined || (vault === undefined && !escrowCommitted && split === "StandardSplit" && escrowNetworks.length === 0)
+  const railNetworks = directAllowed ? try directNetworks(terms) : []
+  const paymentNetworks = directCommitted
+    ? (railNetworks.length > 0 || direct === undefined ? railNetworks : [direct.network])
+    : escrowCommitted || escrowNetworks.length > 0
+      ? (escrowNetworks.length > 0 || vault === undefined ? escrowNetworks : [vault.network])
+      : railNetworks
+  const paymentRail: PaymentRailView = direct !== undefined
+    ? "direct"
+    : vault !== undefined
+      ? "escrow"
+      : directCommitted
+        ? (railNetworks.length > 0 ? "direct" : "unavailable")
+        : escrowNetworks.length > 0
+          ? "escrow"
+          : railNetworks.length > 0
+            ? "direct"
+            : "unavailable"
+  const railAvailable = paymentRail !== "unavailable"
   const awaiting = direct?.state === "awaiting-external-payment"
   const recovery = awaiting ? try recoveryView(caseContext) : null
   const open = direct === undefined && vault === undefined && railAvailable
@@ -168,11 +195,11 @@ export effect function paymentView(context: PaymentViewContext) {
     ? try answer({ ...direct, ownerRequest: viewer.payer ? direct.ownerRequest : null, recovery: shownRecovery(recovery, viewer) })
     : vault === undefined ? null : try answer(vault)
   return {
-    paymentRail: direct !== undefined ? "direct" : vault !== undefined ? "escrow" : railNetworks.length > 0 ? "direct" : "unavailable",
+    paymentRail,
     railAvailable,
     settlementState: direct?.state ?? vault?.state ?? null,
     settlement,
-    paymentNetworks: [...new Set([...escrowNetworks, ...railNetworks])],
+    paymentNetworks: [...new Set(paymentNetworks)],
     actions,
     ...nextStepOf(direct, viewer.payer),
   } satisfies DirectPaymentView

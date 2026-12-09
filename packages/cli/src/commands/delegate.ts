@@ -56,7 +56,8 @@ export async function runDelegatedTool(
     },
   });
   const outText = outChunks.join("");
-  const errText = errChunks.join("").trim();
+  const rawErr = errChunks.join("");
+  const errText = rawErr.trim();
   const parsed = ctx.json ? parseJsonOrUndefined(outText) : undefined;
   const trimmedOut = outText.replace(/\n$/, "");
   if (exitCode !== 0) {
@@ -68,9 +69,12 @@ export async function runDelegatedTool(
     const message = parsedError ?? (errText || `${toolName} ${positionals[0] ?? ""} exited with code ${String(exitCode)}`.trim());
     return { ok: false, message, exitCode, ...(parsed !== undefined ? { data: parsed } : {}) };
   }
+  if (errText.length > 0) {
+    ctx.io.writeErr(rawErr.endsWith("\n") ? rawErr : `${rawErr}\n`);
+  }
   return {
     ok: true,
     data: parsed ?? { exitCode, output: trimmedOut },
-    lines: trimmedOut.length > 0 ? trimmedOut.split("\n") : [],
+    ...(outText.length > 0 ? { lines: trimmedOut.split("\n") } : {}),
   };
 }

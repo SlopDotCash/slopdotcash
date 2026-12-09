@@ -10,8 +10,33 @@ schema CreatedSecret {
   readonly secret: string
 }
 
+const SecurityReadKeyStatusSchema = Schema.Struct({
+  key: Schema.NullOr(Schema.Struct({
+    createdAt: Schema.String,
+    lastUsedAt: Schema.NullOr(Schema.String),
+  })),
+})
+
 export error SecurityReadKeyError {
   readonly message: string
+}
+
+export effect function loadSecurityReadKeyStatus(githubId: string) {
+  const response = HttpClient.get(SECURITY_READ_KEY_API, {
+    headers: { "x-slop-expected-github-id": githubId },
+  }) catch effect () => {
+    throw new SecurityReadKeyError({ message: "Your key status could not be loaded. Retry." })
+  }
+  const body = boundedJson(response, 4096, "Security read key") catch effect () => {
+    throw new SecurityReadKeyError({ message: "Your key status could not be loaded. Retry." })
+  }
+  if (response.status < 200 || response.status >= 300) {
+    throw new SecurityReadKeyError({ message: "Your key status could not be loaded. Retry." })
+  }
+  const decoded = Schema.decodeUnknownEffect(SecurityReadKeyStatusSchema)(body) catch effect () => {
+    throw new SecurityReadKeyError({ message: "The server returned an invalid security read key status." })
+  }
+  return decoded
 }
 
 export effect function createSecurityReadKey(githubId: string) {
