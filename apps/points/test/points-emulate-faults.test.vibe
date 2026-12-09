@@ -2,7 +2,7 @@ import { assert, it } from "@effect/vitest"
 import { webCrypto } from "@repo/platform/crypto"
 import { atprotoDefaults, startEmulatedBox } from "@repo/platform/testing/emulate"
 import { capture, recordUrl } from "../src/tangled/award.vibe"
-import { completedTickets, handleOf } from "../src/tangled/read.vibe"
+import { charterCopy, completedTickets, handleOf } from "../src/tangled/read.vibe"
 
 effect function same(actual: unknown, expected: unknown) {
   try Effect.try(() => assert.deepStrictEqual(actual, expected))
@@ -19,7 +19,7 @@ it.live(
     const netLayer = Layer.mergeAll(box.nodeFetchLayer("points-faults"), webCrypto, fastRetry)
 
     provide netLayer {
-      const ticketsOk = try completedTickets()
+      const ticketsOk = try completedTickets(charterCopy)
       const handleOk = try handleOf(atprotoDefaults.aliceDid)
 
       try promise(() => box.controls.tangled.armFault({
@@ -28,7 +28,7 @@ it.live(
         remaining: 1,
         namespace: "points-faults",
       }))
-      const retriedOk = try completedTickets()
+      const retriedOk = try completedTickets(charterCopy)
 
       try promise(() => box.controls.tangled.armFault({
         path: "/xrpc/org.tangled.repo.listPulls",
@@ -36,7 +36,7 @@ it.live(
         remaining: 5,
         namespace: "points-faults",
       }))
-      const permanentOutage = completedTickets() catch (error) => error._tag
+      const permanentOutage = completedTickets(charterCopy) catch (error) => error._tag
       try promise(() => box.controls.tangled.clearFaults("points-faults"))
 
       try promise(() => box.controls.tangled.armFault({
@@ -47,9 +47,9 @@ it.live(
         remaining: 1,
         namespace: "points-faults",
       }))
-      const malformedJson = completedTickets() catch (error) => error._tag
+      const malformedJson = completedTickets(charterCopy) catch (error) => error._tag
 
-      const targetUrl = recordUrl(1)
+      const targetUrl = recordUrl(charterCopy, 1)
       const savePath = `/save/${targetUrl.split("?")[0] ?? targetUrl}`
       const capturedOk = try capture(targetUrl)
 
@@ -72,7 +72,7 @@ it.live(
       try promise(() => box.controls.tangled.armFault({
         path: savePath,
         status: 302,
-        headers: { location: "https://evil.example/web/20261212000000/https://api.tangled.org/xrpc/org.tangled.track.getTicket?uri=at:%2F%2Fdid:plc:ilzscltxeffh4kiiztapwr2y%2Forg.tangled.track.ticket%2F1" },
+        headers: { location: "https://evil.example/web/20261212000000/https://api.tangled.org/xrpc/org.tangled.track.getTicket?uri=at:%2F%2Fdid:plc:g4d6talndgqrt5rwhbehx3cs%2Forg.tangled.track.ticket%2F1" },
         remaining: 1,
         namespace: "points-faults",
       }))
@@ -142,7 +142,7 @@ it.live(
       try Effect.try(() => box.servers.tangled.seedTicket(ticket(number, state), namespace))
     }
     provide Layer.mergeAll(box.nodeFetchLayer(namespace), webCrypto) {
-      const listed = try completedTickets()
+      const listed = try completedTickets(charterCopy)
       try Effect.try(() => box.assertNoUnexpectedOutbound())
       try same(listed.map((each) => each.ticket), [1, 4, 6, 7])
     }

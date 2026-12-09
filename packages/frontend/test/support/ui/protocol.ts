@@ -17,6 +17,7 @@ export type Role =
   | "main"
   | "menuitem"
   | "navigation"
+  | "radio"
   | "region"
   | "status"
   | "switch"

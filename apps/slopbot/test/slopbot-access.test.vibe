@@ -256,7 +256,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
   })
 })
 
-it.effect(`Repository-access respects GITHUB_API_BASE_URL for local emulated GitHub authorities (spec/slopbot/reportingReadiness.md, "The repository-access route answers installation presence and a login's base permission and never returns a token")`, () => effect {
+it.live(`Repository-access respects GITHUB_API_BASE_URL for local emulated GitHub authorities (spec/slopbot/reportingReadiness.md, "The repository-access route answers installation presence and a login's base permission and never returns a token")`, () => effect {
   const github = try orDie(Effect.try(() => githubFake()))
   try world(github)
   const customBase = "http://127.0.0.1:19199/gh-proxy"
@@ -297,4 +297,4 @@ it.effect(`Repository-access respects GITHUB_API_BASE_URL for local emulated Git
     allAtCustomBase: true,
     anyLiveApiCalls: false,
   })
-})
+}, { timeout: 300_000 })

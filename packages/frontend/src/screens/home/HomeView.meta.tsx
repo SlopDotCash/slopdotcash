@@ -5,7 +5,7 @@ import type { HomeViewProps } from "./HomePage.tsx";
 const loadingFunding = listed.map((project) => ({ ...project, funding: { ...project.funding, read: "PoolLoading" as const } }));
 
 export const meta: ComponentMeta<HomeViewProps> = {
-  args: { projects: current(listed), funding: "PoolCurrent", origin, journey: "Contributor", onJourney: () => undefined, onCopy: copied },
+  args: { projects: current(listed), funding: "PoolCurrent", view: "FundedProjects", onView: () => undefined, origin, journey: "Contributor", onJourney: () => undefined, onCopy: copied },
   examples: {
     Maintainer: { journey: "Maintainer" },
     DiscoveryFailed: { projects: failed() },
@@ -13,5 +13,6 @@ export const meta: ComponentMeta<HomeViewProps> = {
     NoProjects: { projects: current([]) },
     CommunityPages: { projects: current(manyCommunity) },
     FeaturedOnly: { projects: current([pool]) },
+    AllProjects: { projects: current(listed), view: "AllProjects" },
   },
 };

@@ -45,6 +45,7 @@ const later = "2026-11-04T00:00:00.000Z"
 const actor = { id: "MDQ6VXNlcjEwMQ==", login: "alice" }
 const committed = [{ projectId: "alpha", period: "2026-10" }]
 const committedOnly: Protection = { months: [{ project: "alpha", period: october2026 }], everyMonthProjects: [] }
+const activationFailure = "activating the batch, statement N of N: ConstraintViolation: D1_ERROR: NOT NULL constraint failed: points_batches.coverage: SQLITE_CONSTRAINT (extended: SQLITE_CONSTRAINT_NOTNULL)"
 const configured: ProtectionEnvironment = { url: route, token: Redacted.make(secret) }
 
 effect function handlerOf(db: D1Database, token: string | undefined) {
@@ -244,7 +245,10 @@ layer(Layer.mergeAll(Started, webCrypto, FetchHttpClient.layer), { excludeTestSe
       const published = try importJournal(try fixture("2026-11-02T00:00:00.000Z", [alice, bob]), { wait })
       try (try D1).run(sql`INSERT INTO payment_direct_transfers (network, transaction_id, project_id, contribution_month, github_user_id, github_node_id, github_login, chain, recipient, amount_micro, block_time, block_id, source_path, imported_at) VALUES ('base-mainnet', '0x01', 'alpha', '2026-10', '101', 'MDQ6VXNlcjEwMQ==', 'alice', 'base', '0x0000000000000000000000000000000000000001', '1000000', '2026-10-25T00:00:00.000Z', '1', 'direct/alpha.json', '2026-10-25T00:00:00.000Z')`)
       const candidate = try fixture("2026-11-03T00:00:00.000Z", [alice, bob, aliceChanged, aliceChained, carol])
-      const refused = Effect.as(importJournal(candidate, { wait }), "imported") catch (error) => error._tag
+      const logged: string[] = []
+      const log = (line: string) => sync(() => { logged.push(line) })
+      const refused = Effect.as(importJournal(candidate, { wait, log }), "imported") catch (error) => `${error._tag}: ${error.message}`
+      const refusedWaits = [...waits]
       const closed = [
         try routeAnswer(world.open, "/api/v1/operator/protected-point-months"),
         try routeAnswer(world.open, "/api/v1/operator/protected-point-months", bearer("t".repeat(40))),
@@ -262,7 +266,9 @@ layer(Layer.mergeAll(Started, webCrypto, FetchHttpClient.layer), { excludeTestSe
       const body = listed.body as Readonly<Record<string, unknown>>
       try same({
         published: published.revisions,
-        refused,
+        refused: refused.replace(/statement \d+ of \d+/u, "statement N of N"),
+        refusedWaits,
+        logged: logged.map((line) => line.replace(/after \d+s/u, "after Ts").replace(/statement \d+ of \d+/u, "statement N of N")),
         closed: closed.map((answered) => [answered.status, (answered.body as Readonly<Record<string, unknown>> | null)?.error ?? null]),
         wrongMethod: [wrongMethod.status, wrongMethod.cache, wrongMethod.body],
         listed: [listed.status, listed.cache, body.schema, typeof body.generatedAt, body.months, body.everyMonthProjects, Object.keys(body).sort()],
@@ -273,7 +279,9 @@ layer(Layer.mergeAll(Started, webCrypto, FetchHttpClient.layer), { excludeTestSe
         stored,
       }, {
         published: 2,
-        refused: "ImportFailed",
+        refused: `ImportFailed: Points import failed after 5 attempts. Last failure: ${activationFailure}`,
+        refusedWaits: [30_000, 60_000, 90_000, 120_000],
+        logged: [1, 2, 3, 4, 5].map((attempt) => `[points] import attempt ${attempt} of 5 failed after Ts at ${activationFailure}`),
         closed: [[404, "not_found"], [404, "not_found"], [404, "not_found"], [404, "not_found"]],
         wrongMethod: [405, "no-store", { error: "method_not_allowed" }],
         listed: [200, "no-store", "slop-protected-point-months-v1", "string", [{ projectId: "alpha", period: "2026-10" }], [], ["everyMonthProjects", "generatedAt", "months", "schema"]],
