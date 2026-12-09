@@ -34,7 +34,7 @@ interface FlagPost {
   readonly action: unknown;
 }
 
-const settingsRoute: Route = { kind: "Account", projectId: "", cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "" };
+const settingsRoute: Route = { kind: "Account", projectId: "", cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "", prizeId: "" };
 const requestedRoute: Route = { ...settingsRoute, kind: "Requested" };
 const testAddress = location.href;
 const flagExpiry = "2027-02-20T12:00:00.000Z";

@@ -1,4 +1,4 @@
-// spec/settlement/signer.md, "An operator reconciles an externally recovered binding winner only through an audited request that cannot choose the outcome"
+// spec/settlement/signer.md, "An operator reconciles an externally recovered binding winner only through an audited request that cannot choose the outcome"; spec/settlement/prizePots.md, "A list is written only once the window is over and its data is complete"
 import { type AnyRoute, route } from "@repo/platform/route"
 
 export schema RecoveryScope = "ordinary" | "security-bounty"
@@ -66,4 +66,29 @@ export const reservedAwardsRoute = route({
   cache: "no-store",
 })
 
-export const operatorApi: ReadonlyArray<AnyRoute> = [reconcileBindingRoute, reservedAwardsRoute]
+export schema PrizeSplitRun {
+  readonly id: string
+  readonly vault: string
+  readonly network: string
+  readonly outcome: string
+  readonly round?: number
+  readonly recipients?: number
+  readonly cut?: number
+}
+
+export schema PrizeSplitRuns {
+  readonly pots: ReadonlyArray<PrizeSplitRun>
+}
+
+export const prizeSplitsRoute = route({
+  method: "POST",
+  path: "/api/v1/operator/prize-splits",
+  access: "public",
+  limitKib: 1,
+  request: undefined,
+  answer: PrizeSplitRuns,
+  rejected: "prize_splits_unavailable",
+  cache: "no-store",
+})
+
+export const operatorApi: ReadonlyArray<AnyRoute> = [reconcileBindingRoute, reservedAwardsRoute, prizeSplitsRoute]
