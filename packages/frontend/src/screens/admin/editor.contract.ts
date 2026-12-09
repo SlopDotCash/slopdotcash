@@ -1,6 +1,6 @@
 // spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project"; spec/frontend/navigation.md, "Administration sections and project selection are parameters of the one Administration page"; spec/security/enforcement.md, "A moderator quarantines a clear project or bans it, and decides a service ban"; spec/fees/feeReport.md, "The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target"
 import { vectors } from "../../kernels/vectors.ts";
-import { builtManifest, changedFields, editorMessages, initialDraft, type ManifestDraft, withProjectField } from "./editor.ts";
+import { builtManifest, changedFields, changeLabel, editorMessages, initialDraft, type ManifestDraft, withProjectField } from "./editor.ts";
 import { availableActions } from "./enforcement.ts";
 import { networkConversions, wellFormedReport } from "./feeReport.ts";
 import { clearEnforcement, decisionEnforcement, feeReport, projects } from "./fixtures.ts";
@@ -27,6 +27,18 @@ export const addressesOpenTheirAdministrationView = vectors<string, readonly [st
     const { project, view } = adminAddressOf(address);
     return [project, view] as const;
   },
+);
+
+export const changeLabelsHumanizeFieldsTheTableDoesNotName = vectors<string, string>(
+  [
+    ["name", "Project name"],
+    ["listingTier", "Discovery placement"],
+    ["constructor", "constructor"],
+    ["toString", "to String"],
+    ["__proto__", "__proto__"],
+    ["customField", "custom Field"],
+  ],
+  (field) => changeLabel(field),
 );
 
 export const theEditorChangesOnlyWhatTheAdministratorChanged = vectors<string, unknown>(
