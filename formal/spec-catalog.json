@@ -942,7 +942,7 @@
     },
     {
       "path": "spec/backend/bindingConsent.md",
-      "sha256": "f2549397e977fb2328934c21051f8bb2363f36a5c1a1d205183b27318c6bc770",
+      "sha256": "4f2fc6d20ebcfcf115daad19d35c1fec0fffbf572b031307c3ebd0dd6a27e706",
       "module": "backend__bindingConsent",
       "stories": [
         {
@@ -1040,7 +1040,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / A Solana prepare opens the obligation's first attempt for the current claim under a ready outbox",
-          "line": 293,
+          "line": 301,
           "definitions": [
             "canSolanaAdmitAttempt",
             "solanaAdmitAttempt",
@@ -1055,7 +1055,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / The wallet registries move underneath through their own guarded events",
-          "line": 342,
+          "line": 350,
           "definitions": [
             "canObserveTime",
             "observeTime",
@@ -1088,7 +1088,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / Renewal, replacement, expiry, private completion and a replaced Solana claim are reachable",
-          "line": 400,
+          "line": 408,
           "definitions": [
             "consumedSample",
             "authorizedSample",
@@ -1151,7 +1151,7 @@
         },
         {
           "target": "../settlement/paymentDispatch.md",
-          "line": 299
+          "line": 307
         }
       ]
     },
@@ -16409,7 +16409,7 @@
     },
     {
       "path": "spec/frontend/walletConsent.md",
-      "sha256": "ba2a1620d5fc26276e50234c05fbf11ace6e407739aba7a7f36978cd2405167d",
+      "sha256": "3d5db08d5d9c863f52d664fa8c18f4b0806559a45686978cfa9adc2c24fdebff",
       "module": "frontend__walletConsent",
       "stories": [
         {
@@ -16422,7 +16422,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link",
-          "line": 301
+          "line": 303
         }
       ],
       "rules": [
@@ -16483,7 +16483,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / Posting names the expected account; a 401 asks to sign in again, and closing discards late replies",
-          "line": 181,
+          "line": 183,
           "definitions": [
             "PostResult",
             "canPost",
@@ -16496,7 +16496,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / Rules",
-          "line": 206,
+          "line": 208,
           "definitions": [
             "signedPhase",
             "alwaysSignatureMatchesPrepared",
@@ -16545,7 +16545,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / Payouts offers Claim on a reserved vault award while its network has no confirmed wallet",
-          "line": 323,
+          "line": 325,
           "definitions": [
             "ClaimableWallet",
             "sameFamily",
@@ -16559,7 +16559,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / A claim connects one wallet of the award's family and never replaces a confirmed address",
-          "line": 347,
+          "line": 349,
           "definitions": [
             "claimAccepts",
             "lawClaimKeepsConfirmedAddress",
@@ -16568,7 +16568,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / A claim signs the binding only for the address confirmed on the award's network",
-          "line": 368,
+          "line": 370,
           "definitions": [
             "claimReview",
             "lawClaimReviewsOnlyTheConfirmedAddress",
@@ -16577,7 +16577,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / Each claim attempt starts from the registry, so a retry never registers a network that confirmed the address",
-          "line": 386,
+          "line": 388,
           "definitions": [
             "claimRegisters",
             "lawRetryRegistersNoConfirmedNetwork"
@@ -16603,11 +16603,11 @@
         },
         {
           "target": "../backend/bindingConsent.md",
-          "line": 143
+          "line": 145
         },
         {
           "target": "../backend/wallets.md",
-          "line": 312
+          "line": 314
         }
       ]
     },
