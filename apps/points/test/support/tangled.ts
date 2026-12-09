@@ -3,15 +3,19 @@ import { gzipSync } from "node:zlib";
 import type { Fetcher } from "@repo/platform/bindings";
 import { userNodeId } from "./u10/actors.ts";
 
-export const repoDid = "did:plc:ilzscltxeffh4kiiztapwr2y";
+export const repoDid = "did:plc:g4d6talndgqrt5rwhbehx3cs";
+export const slopRepoDid = "did:plc:zanpqzmsxihrkt4m5cjocoxy";
 export const ownerDid = "did:plc:h5qxrmh3wwje3lcsyqeo5zm6";
+export type CopyId = "charter" | "slopdotcash";
+const copyDids: Readonly<Record<CopyId, string>> = { charter: repoDid, slopdotcash: slopRepoDid };
+const copyPaths: Readonly<Record<CopyId, string>> = { charter: "dpiers1.tngl.sh/charter", slopdotcash: "slop.cash/slopdotcash" };
 /** @throws {never} */
-export function pullPage(ticket: number): string {
-  return `https://tangled.org/dpiers1.tngl.sh/charter/pulls/${ticket}`;
+export function pullPage(ticket: number, copy: CopyId = "charter"): string {
+  return `https://tangled.org/${copyPaths[copy]}/pulls/${ticket}`;
 }
 /** @throws {never} */
-export function recordUrl(ticket: number): string {
-  return `https://api.tangled.org/xrpc/org.tangled.track.getTicket?uri=at:%2F%2F${repoDid}%2Forg.tangled.track.ticket%2F${ticket}`;
+export function recordUrl(ticket: number, copy: CopyId = "charter"): string {
+  return `https://api.tangled.org/xrpc/org.tangled.track.getTicket?uri=at:%2F%2F${copyDids[copy]}%2Forg.tangled.track.ticket%2F${ticket}`;
 }
 export const otherStamp = "20261101000000";
 export const captureStamp = "20261212000000";
@@ -25,9 +29,11 @@ export interface FakeTicket {
   readonly author: string;
   readonly heads: readonly { readonly head: string; readonly createdAt: string }[];
   readonly title: string;
+  readonly targetBranch?: string | null;
 }
 
 export interface TangledWorld {
+  copy?: CopyId;
   readonly tickets: FakeTicket[];
   readonly links: { did: string; githubId: string; githubNodeId: string; githubLogin: string; linkedAt: string }[];
   readonly unsaved: Set<string>;
@@ -45,6 +51,20 @@ export function linkOf(did: string, githubId: number, login: string) {
 }
 
 /** @throws {never} */
+export function slopProject(optedIn: boolean) {
+  return {
+    schemaVersion: "1",
+    id: "slopdotcash",
+    status: "active",
+    listingTier: "community",
+    authority: { repositoryNodeId: "R_kgDOPslop0" },
+    reward: { kind: "monthly-pool", committedMinor: "0", monthlyCapMinor: "1000000000", ...(optedIn ? { externalEvaluations: { enabled: true } } : {}) },
+    skill: { sourcePath: "skills/project-contributor-template" },
+    repositories: [{ id: "SlopDotCash/slopdotcash", displayName: "SlopDotCash/slopdotcash", githubUrl: "https://github.com/SlopDotCash/slopdotcash", description: "Slop", integrationBranch: "develop" }],
+  };
+}
+
+/** @throws {never} */
 export function charterProject(optedIn: boolean) {
   return {
     schemaVersion: "1",
@@ -58,20 +78,24 @@ export function charterProject(optedIn: boolean) {
   };
 }
 
+function worldDid(world: TangledWorld): string {
+  return copyDids[world.copy ?? "charter"];
+}
+
 function page(world: TangledWorld, cursor: string | null) {
   const start = cursor === null ? 0 : Number(cursor);
   const items = world.tickets.slice(start, start + 3).map((ticket) => ({
     author: ticket.author,
-    uri: `at://${repoDid}/org.tangled.track.ticket/${ticket.ticket}`,
+    uri: `at://${worldDid(world)}/org.tangled.track.ticket/${ticket.ticket}`,
     state: "completed",
-    value: { $type: "org.tangled.track.ticket", state: "completed", targetBranch: "main", title: { text: ticket.title }, createdAt: "2026-12-04T00:00:00Z" },
+    value: { $type: "org.tangled.track.ticket", state: "completed", ...(ticket.targetBranch === null ? {} : { targetBranch: ticket.targetBranch ?? "main" }), title: { text: ticket.title }, createdAt: "2026-12-04T00:00:00Z" },
   }));
   const next = start + 3 < world.tickets.length ? { cursor: String(start + 3) } : {};
   return { items, total: world.tickets.length, ...next };
 }
 
 function patches(world: TangledWorld, uri: string) {
-  const found = world.tickets.find((ticket) => `at://${repoDid}/org.tangled.track.ticket/${ticket.ticket}` === uri);
+  const found = world.tickets.find((ticket) => `at://${worldDid(world)}/org.tangled.track.ticket/${ticket.ticket}` === uri);
   const items = (found?.heads ?? []).map((patch) => ({ value: { base: { oid: "0".repeat(40) }, head: { oid: patch.head }, createdAt: patch.createdAt, ticket: String(found?.ticket) } }));
   return { items, total: items.length };
 }
@@ -79,18 +103,19 @@ function patches(world: TangledWorld, uri: string) {
 function answer(world: TangledWorld, request: Request): Response {
   const url = new URL(request.url);
   if (url.origin === "https://api.tangled.org" && url.pathname === "/xrpc/org.tangled.repo.listPulls") {
-    if (url.searchParams.get("subject") !== repoDid || url.searchParams.get("status") !== "completed") return new Response("bad", { status: 400 });
+    if (url.searchParams.get("subject") !== worldDid(world) || url.searchParams.get("status") !== "completed") return new Response("bad", { status: 400 });
     return Response.json(page(world, url.searchParams.get("cursor")));
   }
   if (url.origin === "https://api.tangled.org" && url.pathname === "/xrpc/org.tangled.temp.review.listPatches") return Response.json(patches(world, url.searchParams.get("ticket") ?? ""));
   if (url.href === "https://slop.cash/api/v1/tangled-links") return Response.json({ links: world.links });
-  if (url.href === "https://slop.cash/api/v1/projects/charter") {
+  if (url.href === "https://slop.cash/api/v1/projects/charter" || url.href === "https://slop.cash/api/v1/projects/slopdotcash") {
     world.projectReads += 1;
     if (world.projectOutages > 0) {
       world.projectOutages -= 1;
       return new Response("unavailable", { status: 503 });
     }
-    return Response.json({ schemaVersion: "1", project: charterProject(world.optedIn), revision: 3, manifestSha256: "a".repeat(64), updatedAt: "2026-12-02T00:00:00.000Z", skillsPublished: true, vetting: {} });
+    const project = url.pathname.endsWith("/slopdotcash") ? slopProject(world.optedIn) : charterProject(world.optedIn);
+    return Response.json({ schemaVersion: "1", project, revision: 3, manifestSha256: "a".repeat(64), updatedAt: "2026-12-02T00:00:00.000Z", skillsPublished: true, vetting: {} });
   }
   if (url.origin === "https://plc.directory") {
     const handle = world.handles.get(url.pathname.slice(1));

@@ -1,0 +1,50 @@
+// spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault"
+import { first, sql } from "@repo/platform/d1"
+import { handleRaw } from "@repo/platform/http"
+import { publishedChunks } from "../chain/evm/prizeState.ts"
+import { getPaymentsProjectsByIdMonthlyByPeriodAuthorizationByNetwork as refusals } from "../client/refusals.vibe"
+import { parityAnswer } from "../referrals/refusals.vibe"
+import { prizeAttestation } from "./client.vibe"
+
+schema SignedRow {
+  readonly kind: "split" | "picks"
+  readonly sequence: number
+  readonly entries: string
+  readonly total: string
+  readonly count: number
+  readonly attestation: string
+}
+
+const vaultPattern = /^0x[0-9a-fA-F]{40}$/u
+const prizeNetworks: ReadonlyArray<string> = ["base-mainnet", "robinhood-mainnet"]
+const unavailable = { status: 404, error: "prize_attestation_unavailable", headers: refusals.monthlyAuthorizationUnavailable.headers } as const
+
+effect function readSigned(vault: string, network: string) {
+  const row = try first(SignedRow, sql`SELECT kind, sequence, entries, total, count, attestation FROM prize_award_lists WHERE network = ${network} AND vault = ${vault} AND status = 'signed' ORDER BY sequence DESC LIMIT 1`)
+  if (row === undefined) return undefined
+  const chunks = publishedChunks(row.entries)
+  if (chunks === undefined) return undefined
+  return {
+    kind: row.kind,
+    sequence: row.sequence,
+    chunks,
+    total: row.total,
+    count: row.count,
+    attestation: row.attestation,
+  }
+}
+
+effect function published(params: Readonly<Record<string, string>>) {
+  const vault = (params.vault ?? "").toLowerCase()
+  const network = params.network ?? ""
+  if (!vaultPattern.test(vault) || !prizeNetworks.includes(network)) return parityAnswer(refusals.notFoundPrivateNoStore)
+  const saved = readSigned(vault, network) catch effect (error) => {
+    try Effect.logError("payments API failure", error._tag)
+    return null
+  }
+  if (saved === null) return parityAnswer(refusals.paymentsUnavailable)
+  if (saved === undefined) return parityAnswer(unavailable)
+  return HttpServerResponse.jsonUnsafe(saved, { status: 200, headers: unavailable.headers })
+}
+
+export const prizeRoutes = handleRaw(prizeAttestation, (input) => published(input.params))

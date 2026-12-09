@@ -111,3 +111,79 @@ pure val weight_beginReceipt = 4
 pure val weight_verifyReceipt = 8
 pure val weight_indexReceipt = 8
 ```
+
+## Story: Carry a prize vault from its signed split to payment
+
+> As the operator, I want the keeper to carry a configured prize pot from its
+> split signer's published list to paid winners, so contributors are paid
+> without anyone sending the calls by hand and without the keeper holding any
+> vault key.
+
+### A prize vault is served only while its reviewed factory maps it and is not frozen
+
+Each configured prize vault (network, vault, owner, prize ID) must be on the
+keeper's own network, or the configuration is refused. It is verified at the
+finalized block against the reviewed prize factory of its network before any
+work: the factory must map the owner and prize ID to the vault. A vault that
+fails verification is reported unavailable and nothing is sent. A network with
+no reviewed prize factory yet, and a frozen factory, each skip the vault with
+one log line and the run ends ok. The keeper
+refuses a vault whose live identity authority, split signer, owner, registrar
+or fee recipient is its own key.
+
+```quint
+pure def prizeServed(mapped: bool, frozen: bool, signerHoldsRole: bool): bool =
+  mapped and not(frozen) and not(signerHoldsRole)
+```
+
+### A prize split is proposed only from the next signed round and committed only after its review
+
+On a split vault with no pending proposal, the keeper proposes the published
+signed list only when its sequence is the vault's round plus one, the window
+has ended and the backstop is more than 72 hours away, and the list recovers
+to the vault's live split signer. A pending proposal is committed only once
+72 hours of chain time have passed since it was proposed, never after an
+objection or a void, at most three chunks a run, each chunk checked against
+its root on chain. An objected or voided proposal with no newer signed round
+is reported as `split_objected` or `split_voided`. A refused split step is
+reported and never stops payment of awards already committed. Award IDs to pay
+come only from that vault's `AwardCommitted` events, read in bounded pages from
+the window start; only sends count toward the per-run bound, so unbound winners
+never hide later ones. A prize award is paid to the vault's payable binding for
+its actor, read at the finalized block like the award itself, once its commit
+delay has passed.
+
+```quint
+pure val prizeSplitReviewSeconds = 259200
+pure val prizeChunksPerRun = 3
+pure def proposesRound(round: int, signedSequence: int, pending: bool): bool =
+  not(pending) and signedSequence == round + 1
+pure def commitsChunk(now: int, proposedAt: int, objected: bool, voided: bool, sentThisRun: int): bool =
+  not(objected) and not(voided) and now >= proposedAt + prizeSplitReviewSeconds and sentThisRun < prizeChunksPerRun
+```
+
+### Only an expected wait in the split step is waiting; any other fault fails the run
+
+The split step waits, with a result that does not fail the run, only when no
+signed list for the next round is published yet, when the published list is
+for another round, while the proposal's review is running, or when a proposal
+on chain matches no published signed list by its chunk count or chunk roots
+(reported `split_unmatched`; anyone may have proposed an old signed round, and
+the sponsor's objection or the registrar's void clears it). Anything else, an
+attestation that does not recover to the live split signer, an unreadable RPC
+answer or malformed retained state, is reported `unavailable` and fails the
+run, so a persistent fault pages the operator; payments still go on.
+Operator decision, 8 December 2026 (Drew).
+
+```quint
+type SplitFault = NoSignedList | OtherRound | InReview | WrongSigner | NoMatchingList | Unreadable
+pure def splitFaultFails(fault: SplitFault): bool =
+  match fault {
+    | NoSignedList => false
+    | OtherRound => false
+    | InReview => false
+    | WrongSigner => true
+    | NoMatchingList => false
+    | Unreadable => true
+  }
+```

@@ -1,0 +1,6 @@
+// spec/settlement/prizeSigner.md, "Only the live split signer signs, and never with the identity authority's key"
+import { prizeSignerEntry } from "./prizeSigner.classes.ts"
+
+export { PrizeSplitSignerJournal } from "./prizeSigner.classes.ts"
+
+export default prizeSignerEntry
