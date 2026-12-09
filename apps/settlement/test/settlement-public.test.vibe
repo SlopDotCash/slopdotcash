@@ -492,6 +492,17 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     try same([...solanaPayments].sort((left, right) => left.id.localeCompare(right.id)).map((payment) => [payment.id, payment.bindingStatus ?? null, payment.deliveryState]), [["s1", "pending", "submitted"], ["s2", "finalized", "ready"], ["s3", null, "ready"]])
     const shown = reads.vault.body as { snapshots: ReadonlyArray<{ network: string; freeBalance: string | null }>; staleAfterMs: number; servedAt: string }
     try same([shown.snapshots.map((row) => [row.network, row.freeBalance]), shown.staleAfterMs, shown.servedAt], [[["base-mainnet", "7000000"]], 1_800_000, "2026-11-17T12:00:00.000Z"])
+    provide d1(site.reads) {
+      try (try D1).batch([
+        sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at)
+          VALUES ('pledged', 'active', 1, '{"id":"other"}', ${digest("9")}, '2026-11-17T00:00:00.000Z', '2026-11-17T00:00:00.000Z')`,
+      ])
+    }
+    const mismatched = try site.read("production", "/api/v1/payments/projects/pledged/vault")
+    try same([mismatched.status, (mismatched.body as { error: string }).error], [503, "payments_unavailable"])
+    provide d1(site.reads) {
+      try (try D1).batch([sql`DELETE FROM projects WHERE id = 'pledged'`])
+    }
     const fundingPut = try site.otherMethod("PUT", "/api/v1/pool-funding")
     const fundingOptions = try site.otherMethod("OPTIONS", "/api/v1/pool-funding")
     const fundingHead = try site.otherMethod("HEAD", "/api/v1/pool-funding")

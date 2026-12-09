@@ -44,7 +44,7 @@ effect function chainOf(text: string) {
 
 export effect function projectVaultSnapshots(projectId: string) {
   const manifest = try (try RegistryManifests).project(projectId)
-  const bounty = manifest === undefined ? [] : projectDeployments(manifest, "security-bounty") catch () => []
+  const bounty = manifest === undefined ? [] : (try projectDeployments(manifest, "security-bounty"))
   const bountyKeys = new Set(bounty.map(vaultKeyOf))
   const snapshots: VaultSnapshot[] = []
   for (const row of try snapshotRows(projectId)) {
