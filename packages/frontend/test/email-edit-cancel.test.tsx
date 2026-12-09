@@ -5,19 +5,10 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
-import type { EmailPanel } from "../src/flows/account/email.vibe";
 import { EmailPreferences, type EmailPreferencesProps } from "../src/screens/account/EmailPreferences.tsx";
+import { email } from "../src/screens/account/fixtures.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-const verifiedValue = { enabled: true, securityEnabled: false, enrollmentAvailable: true, pending: null, availability: "verified", email: "octocat@example.com", destinationVersion: "a".repeat(64) } as const;
-
-const panelOf = (state: EmailPanel["state"]): EmailPanel => ({ state, checking: false, busy: false, editing: false, cancelled: false, problem: undefined });
-
-const email = {
-  verified: panelOf({ status: "ready", actor: "583231", value: verifiedValue }),
-  unverified: panelOf({ status: "ready", actor: "583231", value: { enabled: false, securityEnabled: false, enrollmentAvailable: true, pending: null, availability: "unverified" } }),
-} as const;
 
 function props(panel: EmailPreferencesProps["panel"], extra: Partial<EmailPreferencesProps> = {}): EmailPreferencesProps {
   return {
