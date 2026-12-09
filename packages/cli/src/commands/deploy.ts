@@ -75,7 +75,10 @@ export const deployCommand = defineCommand({
       description: "Explicit base URL to verify when running --verify",
     },
   },
-  run: async ({ flags }, ctx) => {
+  run: async ({ flags, positionals }, ctx) => {
+    if (positionals.length > 0) {
+      return { ok: false, exitCode: 2, message: `Unexpected positional argument "${positionals[0] ?? ""}". Pass --stage <name> instead.` };
+    }
     if (flags.stage !== undefined && flags.stage.trim() === "") {
       return { ok: false, message: "--stage must not be empty.", exitCode: 2 };
     }
