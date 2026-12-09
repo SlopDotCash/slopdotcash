@@ -200,6 +200,11 @@ export effect function appealedFinding(itemNodeId: string, covered: Covered) {
   return newest.revision === covered.revision || (newest.at !== null && newest.at <= covered.occurredAt) ? newest.category : undefined
 }
 
+export effect function maintainerReopened(appealKey: string) {
+  const row = try first(ReopenRow, reopenRead(appealKey))
+  return row?.reopened === 1
+}
+
 export effect function latestAppealKey(itemNodeId: string) {
   const found: typeof KeyRow.Type | undefined = try first(KeyRow, sql`SELECT appeal_key FROM slopbot_appeals WHERE item_node_id = ${itemNodeId} AND appeal_key NOT LIKE 'value-appeal:%'
     ORDER BY opened_at DESC, appeal_key DESC LIMIT 1`)
