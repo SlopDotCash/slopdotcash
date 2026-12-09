@@ -309,7 +309,16 @@ function assertSafeSymlinkTarget(
   batchSymlinks: ReadonlyMap<string, string>,
 ): void {
   const outsideError = () => new Error(`refusing symlink target outside worktree for ${JSON.stringify(relPath)}: ${JSON.stringify(target)}`);
-  if (!target || target.includes("\0") || path.isAbsolute(target)) throw outsideError();
+  const innerParent = (value: string) => {
+    let named = false;
+    for (const part of value.split("/")) {
+      if (part === "" || part === ".") continue;
+      if (part !== "..") named = true;
+      else if (named) return true;
+    }
+    return false;
+  };
+  if (!target || target.includes("\0") || path.isAbsolute(target) || innerParent(target)) throw outsideError();
   let cur = path.dirname(canonicalLinkFull);
   const remaining = target.split("/");
   let hops = 0;
@@ -332,7 +341,7 @@ function assertSafeSymlinkTarget(
     if (hops > MAX_SYMLINK_HOPS) {
       throw new Error(`refusing cyclic symlink target for ${JSON.stringify(relPath)}: ${JSON.stringify(target)}`);
     }
-    if (!nextTarget || nextTarget.includes("\0")) throw outsideError();
+    if (!nextTarget || nextTarget.includes("\0") || innerParent(nextTarget)) throw outsideError();
     if (path.isAbsolute(nextTarget)) {
       if (!isInsideRoot(realRoot, nextTarget)) throw outsideError();
       const suffix = nextTarget.slice(realRoot.length).replace(/^[/\\]+/, "");

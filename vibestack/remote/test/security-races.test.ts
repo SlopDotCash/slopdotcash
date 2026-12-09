@@ -153,9 +153,18 @@ describe("remote security and race fixes", () => {
 
     // Cross-commit chain: sub/dir-up ("..") already exists on disk from safeChain; adding a second hop escaping via it is refused.
     const crossCommitEscape = commitSymlinks({ "sub/dir-up": "..", "sub/cross-escape": "dir-up/../chain-outside/secret.txt" });
-    await applyDelta(wt, base, safeChain, "target-wins");
     await expect(applyDelta(wt, safeChain, crossCommitEscape, "target-wins")).rejects.toThrow(/symlink target outside worktree/i);
     expect(lexists(path.join(wt, "sub/cross-escape"))).toBe(false);
+
+    const reverseFirst = commitSymlinks({ x: "later/../chain-outside/secret.txt" });
+    const reverseSecond = commitSymlinks({ x: "later/../chain-outside/secret.txt", later: "." });
+    const reverseErrors: unknown[] = [];
+    for (const [from, to] of [[base, reverseFirst], [reverseFirst, reverseSecond]] as const) {
+      await applyDelta(wt, from, to, "target-wins").catch((error: unknown) => { reverseErrors.push(error); });
+    }
+    expect(reverseErrors).toHaveLength(1);
+    expect(String(reverseErrors[0])).toMatch(/symlink target outside worktree/i);
+    expect(lexists(path.join(wt, "x")) && lexists(path.join(wt, "later"))).toBe(false);
   });
 
   it("restricts bootstrap.sh laptop_home regex to canonical /Users/<name> or /home/<name>", () => {
