@@ -6,7 +6,7 @@ import { writeWhole } from "../run.ts"
 import { buildTokenProject, checkTokenProject, loadTokens } from "./project.ts"
 import { applyChanges } from "./tokens.ts"
 
-const USAGE = "usage: cli.ts build | check | apply <changes.json> [--write]"
+const USAGE = "usage: cli.ts build | check [--nightly] | apply <changes.json> [--write]"
 
 class CliUsageError extends Error {}
 
@@ -20,7 +20,12 @@ function parseCommand(argv: string[]): ParsedCommand {
   if (command === "build" || command === "check") {
     let positionals: string[]
     try {
-      ;({ positionals } = parseArgs({ args: rest, options: {}, strict: true, allowPositionals: true }))
+      ;({ positionals } = parseArgs({
+        args: rest,
+        options: command === "check" ? { nightly: { type: "boolean" } } : {},
+        strict: true,
+        allowPositionals: true,
+      }))
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       throw new CliUsageError(`${message}\n${USAGE}`)

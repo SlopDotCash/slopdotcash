@@ -172,6 +172,20 @@ test("preserves valid build, check, apply, trailing-space paths, and -- leading-
   expect(staleCheckRes.status).toBe(1)
 })
 
+test("accepts the --nightly flag that pnpm all check -- --nightly forwards to check", () => {
+  const dir = makeProject()
+  expect(runCli(["build"], dir).status).toBe(0)
+
+  const nightlyRes = runCli(["check", "--nightly"], dir)
+  expect(nightlyRes.status).toBe(0)
+  expect(nightlyRes.stderr).toBe("")
+
+  expect(runCli(["build", "--nightly"], dir).status).toBe(2)
+
+  writeFileSync(join(dir, "design.md"), "# stale\n")
+  expect(runCli(["check", "--nightly"], dir).status).toBe(1)
+})
+
 test("rejects trailing-slash and non-canonical changes paths without modifying tokens.json", () => {
   const dir = makeProject()
   const beforeTokens = readFileSync(join(dir, "tokens.json"), "utf8")
