@@ -1,9 +1,9 @@
 // spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/backend/accounts.md, "Members are keyed by an immutable actor and numeric GitHub ID, and sessions by server-issued IDs"; spec/backend/accounts.md, "Sign-out ends only the caller's session and revocation never reaches another account"
 import { D1 } from "@repo/platform/d1"
-import { ActorChanged, Caller, Unauthenticated, refuse } from "@repo/platform/http"
+import { ActorChanged, Caller, SessionExpired, Unauthenticated, refuse } from "@repo/platform/http"
 import type { AnyRoute } from "@repo/platform/route"
 import { getProjectSetup } from "../client/refusals.vibe"
-import { sessionMember, walletSessionMember } from "../session.vibe"
+import { presentedToken, sessionMember, walletSessionMember } from "../session.vibe"
 
 const githubIdPattern = /^[1-9][0-9]{0,19}$/u
 
@@ -18,7 +18,11 @@ effect function current(route?: Pick<AnyRoute, "walletSignIn">) {
     if (error._tag === "RowMismatch") return try Effect.die(error)
     throw error
   }
-  if (member === undefined) throw new Unauthenticated()
+  if (member === undefined) {
+    const presented = presentedToken((try HttpServerRequest.HttpServerRequest).cookies)
+    if (presented !== undefined && (try walletSessionMember()) === undefined) throw new SessionExpired()
+    throw new Unauthenticated()
+  }
   const expected = (try HttpServerRequest.HttpServerRequest).headers["x-slop-expected-github-id"]
   if (expected !== undefined) {
     const malformed = getProjectSetup.invalidExpectedActor

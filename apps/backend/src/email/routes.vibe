@@ -2,7 +2,7 @@
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { randomToken, sha256Hex } from "@repo/platform/crypto"
 import { ConstraintViolation, DatabaseFailure, databaseTemporarilyUnavailable, first, rows, sql } from "@repo/platform/d1"
-import { type Actor, ActorChanged, Caller, Refused, Unauthenticated, bytesBody, handleRaw, json, methodNotAllowed, sameOriginWrite } from "@repo/platform/http"
+import { type Actor, ActorChanged, Caller, Refused, SessionExpired, Unauthenticated, bytesBody, handleRaw, json, methodNotAllowed, sameOriginWrite } from "@repo/platform/http"
 import { Conflict } from "@repo/platform/stored"
 import { Rejected, mailService, otherAccountsRecent, senderMember } from "../../gen/backend__accounts.effect.vibe"
 import { consentOutcome, requestOutcome } from "../../gen/backend__email.effect.vibe"
@@ -50,6 +50,7 @@ effect function signedIn() {
   const rows = getNotificationsEmail
   return signedActor() catch effect (error) => match (error) {
     when Unauthenticated: refusal(rows.notSignedIn);
+    when SessionExpired: refusal(rows.notSignedIn);
     when ActorChanged: refusal(rows.actorChangedPrivateNoStore);
     when Refused: refusal(rows.invalidExpectedActorPrivateNoStore);
     default: throw error;

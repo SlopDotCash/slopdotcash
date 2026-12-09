@@ -284,7 +284,8 @@ effect function accountAnswer() {
   if (request.method !== "GET") return parityAnswer(accountRefusals.methodNotAllowed)
   const view = signedInView() catch effect (error) => {
     switch (error._tag) {
-      case "Unauthenticated": return undefined
+      case "Unauthenticated":
+      case "SessionExpired": return undefined
       case "ActorChanged":
       case "Refused": throw error
       default: {
