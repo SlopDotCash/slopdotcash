@@ -33,7 +33,7 @@ import { awardAddress, awardId as solanaAwardId, bindingAddress, configAddress, 
 import { compileLegacy, transactionId, unsignedTransaction, withSignature } from "../src/chain/solana/transactions.ts"
 import { bindCalldata, bindingTypedData } from "../src/chain/evm/typedData.ts"
 import { type Period, formatPeriod, parsePeriod, periodContaining, periodEndSeconds } from "../src/kernels/calendar.ts"
-import { ordinaryFeeBase } from "../src/kernels/fees.ts"
+import { ordinaryFeeBase, securityFeeOnTopBase, sponsoredReservedBase } from "../src/kernels/fees.ts"
 import { NETWORKS } from "../src/kernels/networks.ts"
 import { fingerprintOf, readAttempt } from "../src/keeper/attempts.vibe"
 
@@ -59,6 +59,7 @@ service Bench {
   readonly vault: EvmAddress
   readonly reserveVault: EvmAddress
   readonly legacyVault: EvmAddress
+  readonly sponsoredVault: EvmAddress
   readonly published: Map<string, string>
   readonly operator: Account
   readonly registry: string
@@ -73,6 +74,7 @@ service Bench {
 const project = "33333333-4444-4555-8666-777777777777"
 const reserveProject = "44444444-5555-4666-8777-888888888888"
 const legacyProject = "55555555-6666-4777-8888-999999999999"
+const sponsoredProject = "77777777-8888-4999-8aaa-bbbbbbbbbbbb"
 const CUTOFF_SECONDS = 259_200
 const sourceCommit = "7fdedd3507c3f79217ccc896ace0e0b7472ca092"
 const ORACLE = "0x420000000000000000000000000000000000000f"
@@ -119,12 +121,14 @@ effect function deploymentOf(escrow: EscrowStack, vault: EvmAddress) {
   }
 }
 
-effect function manifest(escrow: EscrowStack, listed: ReadonlyArray<{ readonly id: string; readonly vault: EvmAddress }>) {
+effect function manifest(escrow: EscrowStack, listed: ReadonlyArray<{ readonly id: string; readonly vault: EvmAddress }>, sponsored: { readonly id: string; readonly vault: EvmAddress }) {
   const projects: unknown[] = []
   for (const { id, vault } of listed) {
     const policy = { schemaVersion: "1", effectiveCycle: "2026-11", chain: "base", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, feeMode: "deduct-from-gross", deployments: [try deploymentOf(escrow, vault)] }
     projects.push({ id, status: "active", escrow: policy })
   }
+  const settlement = { schemaVersion: "1", effectiveCycle: "2026-11", chain: "base", feeBasisPoints: 1500, withdrawalFeeBasisPoints: 200, feeMode: "charged-on-top", deployments: [try deploymentOf(escrow, sponsored.vault)] }
+  projects.push({ id: sponsored.id, status: "active", securityBounty: { settlement } })
   return try Effect.try(() => JSON.stringify({ schemaVersion: "1", projects, restrictions: [] }))
 }
 
@@ -144,9 +148,11 @@ const Started = Layer.effect(Bench, effect {
   try promise(() => escrow.fund(reserveVault, 10_000n, escrow.roles.donor.address))
   const legacyVault = try promise(() => escrow.createVault({ owner, projectId: word(0x7e5n), asset: escrow.dollar, purpose: "OrdinaryPurpose", monthlyCap: 50_000_000n, monthlyEnabled: true }))
   try promise(() => escrow.fund(legacyVault, 10_000n, escrow.roles.donor.address))
+  const sponsoredVault = try promise(() => escrow.createVault({ owner, projectId: word(0x7e6n), asset: escrow.dollar, purpose: "SponsoredBountyPurpose" }))
+  try promise(() => escrow.fund(sponsoredVault, 10_000n, escrow.roles.owner.address))
   const operator = chain.accounts[6]
   if (operator === undefined) return try die(new Error("anvil has no seventh account"))
-  const body = try manifest(escrow, [{ id: project, vault }, { id: reserveProject, vault: reserveVault }, { id: legacyProject, vault: legacyVault }])
+  const body = try manifest(escrow, [{ id: project, vault }, { id: reserveProject, vault: reserveVault }, { id: legacyProject, vault: legacyVault }], { id: sponsoredProject, vault: sponsoredVault })
   const published = new Map<string, string>()
   const json = (text: string) => new Response(text, { headers: { "content-type": "application/json" } })
   const served = try acquireRelease(promise(() => serve(async (request) => {
@@ -159,7 +165,7 @@ const Started = Layer.effect(Bench, effect {
   const program = try keeperProgram(scratch.root)
   const keeperScript = try promise(() => bundle(urlPath(new URL("..", import.meta.url)), { entry: "keeper" }))
   chain.setFinalized(try promise(() => escrow.head()))
-  return { escrow, vault, reserveVault, legacyVault, published, operator, registry: new URL(served.url).origin, registryBody: body, scratch: scratch.root, journalPath: `${scratch.root}/keeper.sqlite`, clock: settableClock(Date.UTC(2026, 10, 17, 12)), program, keeperScript }
+  return { escrow, vault, reserveVault, legacyVault, sponsoredVault, published, operator, registry: new URL(served.url).origin, registryBody: body, scratch: scratch.root, journalPath: `${scratch.root}/keeper.sqlite`, clock: settableClock(Date.UTC(2026, 10, 17, 12)), program, keeperScript }
 })
 
 interface Budget {
@@ -221,8 +227,9 @@ effect function award(actor: bigint, source: bigint, gross: bigint) {
   return (try awardReservation(actor, source, gross)).id
 }
 
-effect function bind(actor: bigint, wallet: Account) {
-  const { escrow, vault } = try Bench
+effect function bind(actor: bigint, wallet: Account, at?: EvmAddress) {
+  const { escrow, vault: ordinary } = try Bench
+  const vault = at ?? ordinary
   const input = { actor, destination: try lower(wallet.address), expectedVersion: 0n, claimDigest: word(actor + 0xc1a1n) as Bytes32, expiresAt: 4_102_444_800n }
   const typedData = try Effect.try(() => bindingTypedData({ chainId: escrow.chainId, vault }, input))
   const walletSignature = try promise(() => escrow.signTypedData(wallet.address, typedData))
@@ -436,6 +443,40 @@ layer(Layer.mergeAll(Layer.provideMerge(Started, Layer.merge(webCrypto, NodeServ
       first: ["submitted", "awaiting-wallet"],
       second: [undefined, "awaiting-wallet"],
       gas: [true],
+    })
+  })
+
+  it.effect('A sponsored bounty vault award is indexed and paid with the whole award to the researcher and the fee on top to the fee recipient (spec/settlement/escrow.md, "A sponsored bounty award reserves the accepted award plus the security fee on top"; spec/settlement/keeperScan.md, "Returning to scanning requires successful receipt verification and indexing"; spec/settlement/payment.md, "An approved obligation retains its immutable amount and purpose")', () => effect {
+    const { escrow, sponsoredVault } = try Bench
+    const principal = 1_000n
+    const fee = securityFeeOnTopBase(principal)
+    const gross = sponsoredReservedBase(principal)
+    const sourceDigest = word(0xa1b0n)
+    const id = try Effect.try(() => awardId(escrow.chainId, sponsoredVault, sourceDigest))
+    const startHead = try promise(() => escrow.chain.finalized())
+    const commit = try Effect.try(() => commitAwardCalldata({ purpose: "SponsoredBountyPurpose", id, actor: 120n, award: principal, sourceDigest }))
+    try promise(() => escrow.send(escrow.roles.owner.address, sponsoredVault, commit))
+    try bind(120n, escrow.roles.recipient, sponsoredVault)
+    try finalize()
+    const base = try operatorConfig(escrow.chain.url)
+    const ordinary = try Effect.try(() => JSON.parse(base) as Readonly<Record<string, unknown>>)
+    const text = try Effect.try(() => JSON.stringify({ ...ordinary, projectIds: [sponsoredProject] }))
+    const first = try keeperRun(text)
+    try settled()
+    const second = try keeperRun(text)
+    const head = try promise(() => escrow.chain.finalized())
+    const paid = decodeEscrowLogs(sponsoredVault, try promise(() => escrow.logs(sponsoredVault, startHead + 1n, head)))
+      .flatMap((log) => log.kind === "event" && log.event.name === "Paid" ? [{ id: log.event.id, actor: log.event.actor, destination: log.event.destination, gross: log.event.gross, net: log.event.net, fee: log.event.fee }] : [])
+    try same({
+      first: outcomeOf(first, id)?.state,
+      failures: first.results.filter((result) => result.state === "unavailable" || result.error !== undefined).map((result) => result.operation),
+      second: outcomeOf(second, id),
+      paid,
+    }, {
+      first: "submitted",
+      failures: [],
+      second: undefined,
+      paid: [{ id, actor: 120n, destination: try lower(escrow.roles.recipient.address), gross, net: principal, fee }],
     })
   })
 

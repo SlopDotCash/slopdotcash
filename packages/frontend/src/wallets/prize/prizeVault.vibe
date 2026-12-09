@@ -15,10 +15,10 @@ export type { PrizeAwardEntry }
 export error PrizeWalletRefused { message: string }
 
 export const prizeWalletMessages = {
-  notOwner: "Connect the wallet that created this pot.",
-  noCreateCall: "This pot cannot be created from here. Reload the page.",
-  unreviewedFactory: "This pot names a prize factory Slop has not reviewed. Reload the page.",
-  noVault: "This pot has no vault yet.",
+  notOwner: "Connect the wallet that created this prize.",
+  noCreateCall: "This prize cannot be created from here. Reload the page.",
+  unreviewedFactory: "This prize names a prize factory Slop has not reviewed. Reload the page.",
+  noVault: "This prize has no vault yet.",
   invalidAmount: "Enter an amount the vault accepts.",
   invalidPicks: "The picks could not be prepared. Reload the page and try again.",
 } as const

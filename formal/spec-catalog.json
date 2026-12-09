@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "2e25a12f025a871af91bfcebb29e8e1a110b8eb8f2598ca612416f351b2358d3",
+      "sha256": "f0a759fd39a8bcae0c9c488ac1125f361463d83d4034e9411b862aa81762a5f8",
       "module": "app",
       "stories": [
         {
@@ -942,7 +942,7 @@
     },
     {
       "path": "spec/backend/bindingConsent.md",
-      "sha256": "f2549397e977fb2328934c21051f8bb2363f36a5c1a1d205183b27318c6bc770",
+      "sha256": "4f2fc6d20ebcfcf115daad19d35c1fec0fffbf572b031307c3ebd0dd6a27e706",
       "module": "backend__bindingConsent",
       "stories": [
         {
@@ -1040,7 +1040,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / A Solana prepare opens the obligation's first attempt for the current claim under a ready outbox",
-          "line": 293,
+          "line": 301,
           "definitions": [
             "canSolanaAdmitAttempt",
             "solanaAdmitAttempt",
@@ -1055,7 +1055,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / The wallet registries move underneath through their own guarded events",
-          "line": 342,
+          "line": 350,
           "definitions": [
             "canObserveTime",
             "observeTime",
@@ -1088,7 +1088,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / Renewal, replacement, expiry, private completion and a replaced Solana claim are reachable",
-          "line": 400,
+          "line": 408,
           "definitions": [
             "consumedSample",
             "authorizedSample",
@@ -1151,7 +1151,7 @@
         },
         {
           "target": "../settlement/paymentDispatch.md",
-          "line": 299
+          "line": 307
         }
       ]
     },
@@ -7624,7 +7624,7 @@
     },
     {
       "path": "spec/contributor/publication.md",
-      "sha256": "8da55ae1c7058cd7c1b5d35c0954a4582ff1ef14b49e9294ca8c7418967922b2",
+      "sha256": "3b9df5abb37a90bb0aeb82fb8e09e88ad65a96b77ae6ea65bec12a1ba83448ed",
       "module": "contributor__publication",
       "stories": [
         {
@@ -15648,7 +15648,7 @@
     },
     {
       "path": "spec/frontend/routes.md",
-      "sha256": "52460184a2cd5e391d3f13e89f42ace8b8ad6bf72792f11f19e4234311a1b0a4",
+      "sha256": "67c84f3aa9cbd78797fd48b479de8c71450bff4209f9e921aaee2f16a4090d8f",
       "module": "frontend__routes",
       "stories": [
         {
@@ -16409,7 +16409,7 @@
     },
     {
       "path": "spec/frontend/walletConsent.md",
-      "sha256": "ba2a1620d5fc26276e50234c05fbf11ace6e407739aba7a7f36978cd2405167d",
+      "sha256": "3d5db08d5d9c863f52d664fa8c18f4b0806559a45686978cfa9adc2c24fdebff",
       "module": "frontend__walletConsent",
       "stories": [
         {
@@ -16422,7 +16422,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link",
-          "line": 301
+          "line": 303
         }
       ],
       "rules": [
@@ -16483,7 +16483,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / Posting names the expected account; a 401 asks to sign in again, and closing discards late replies",
-          "line": 181,
+          "line": 183,
           "definitions": [
             "PostResult",
             "canPost",
@@ -16496,7 +16496,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / Rules",
-          "line": 206,
+          "line": 208,
           "definitions": [
             "signedPhase",
             "alwaysSignatureMatchesPrepared",
@@ -16545,7 +16545,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / Payouts offers Claim on a reserved vault award while its network has no confirmed wallet",
-          "line": 323,
+          "line": 325,
           "definitions": [
             "ClaimableWallet",
             "sameFamily",
@@ -16559,7 +16559,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / A claim connects one wallet of the award's family and never replaces a confirmed address",
-          "line": 347,
+          "line": 349,
           "definitions": [
             "claimAccepts",
             "lawClaimKeepsConfirmedAddress",
@@ -16568,7 +16568,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / A claim signs the binding only for the address confirmed on the award's network",
-          "line": 368,
+          "line": 370,
           "definitions": [
             "claimReview",
             "lawClaimReviewsOnlyTheConfirmedAddress",
@@ -16577,7 +16577,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / Each claim attempt starts from the registry, so a retry never registers a network that confirmed the address",
-          "line": 386,
+          "line": 388,
           "definitions": [
             "claimRegisters",
             "lawRetryRegistersNoConfirmedNetwork"
@@ -16603,11 +16603,11 @@
         },
         {
           "target": "../backend/bindingConsent.md",
-          "line": 143
+          "line": 145
         },
         {
           "target": "../backend/wallets.md",
-          "line": 312
+          "line": 314
         }
       ]
     },
@@ -31081,7 +31081,7 @@
     },
     {
       "path": "spec/settlement/keeperScan.md",
-      "sha256": "0320ecc249a5ac3149d8014aac93696e315e7035dd5823332dfa31763ae2ac57",
+      "sha256": "8d992dd61d74167ec7696322c037ad95e53d4dae1d38b7f06c48f0d508087a7f",
       "module": "settlement__keeperScan",
       "stories": [
         {
@@ -34337,7 +34337,7 @@
     },
     {
       "path": "spec/settlement/prizePots.md",
-      "sha256": "36620807d7223ae46cbd5f377308e1adbdb4014fa938c751eab8b7d05e41df55",
+      "sha256": "64b53d6dfc5e2d6d46d8165c0a8ddd2a454cbdea68eb61034fb7fc4609f3460a",
       "module": "settlement__prizePots",
       "stories": [
         {
@@ -34355,6 +34355,14 @@
         {
           "heading": "Story: Sponsor picks name their source",
           "line": 184
+        },
+        {
+          "heading": "Story: Score a split pot's window into a ready award list",
+          "line": 267
+        },
+        {
+          "heading": "Story: Anyone sees a split pot's standings and its proposed split",
+          "line": 382
         }
       ],
       "rules": [
@@ -34449,6 +34457,57 @@
             "PicksWait",
             "picksWait"
           ]
+        },
+        {
+          "heading": "Story: Score a split pot's window into a ready award list / A window's weight sums the monthly weights of each project and month it touches",
+          "line": 279,
+          "definitions": [
+            "counted",
+            "windowWeight",
+            "lawOutsideWindowNotCounted"
+          ]
+        },
+        {
+          "heading": "Story: Score a split pot's window into a ready award list / At most the 500 highest weights share the free balance",
+          "line": 300,
+          "definitions": [
+            "maxRecipients",
+            "kept",
+            "cut",
+            "lawKeptPlusCut",
+            "lawNeverOverLimit"
+          ]
+        },
+        {
+          "heading": "Story: Score a split pot's window into a ready award list / A list is written only once the window is over and its data is complete",
+          "line": 318,
+          "definitions": [
+            "SplitStep",
+            "ratingWaitSeconds",
+            "signerMarginSeconds",
+            "backstopSeconds",
+            "correctable",
+            "splitStep",
+            "lawNeverWrittenEarly",
+            "lawIncompleteWaits",
+            "lawRatingsWaitAtMostAWeek",
+            "lawPendingRoundNotRescored"
+          ]
+        },
+        {
+          "heading": "Story: Score a split pot's window into a ready award list / An objected or voided round is scored again as the next round, and a missed pot waits for the backstop",
+          "line": 369,
+          "definitions": [
+            "lawMissedIsFinal"
+          ]
+        },
+        {
+          "heading": "Story: Anyone sees a split pot's standings and its proposed split / Standings are labelled not final, and a written list is shown as it is",
+          "line": 388,
+          "definitions": [
+            "StandingsView",
+            "standingsView"
+          ]
         }
       ],
       "imports": [],
@@ -34465,7 +34524,7 @@
     },
     {
       "path": "spec/settlement/prizeSigner.md",
-      "sha256": "e7ea0e1b3dd4ed8ac7a692c56b67e20691d1e536e7f8d731f792a79f0a30084e",
+      "sha256": "b9900712ed262e37ace5330bc26a3352d4aeac460ad53b38ae77edef968ab332",
       "module": "settlement__prizeSigner",
       "stories": [
         {
@@ -34503,7 +34562,7 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance",
-          "line": 86,
+          "line": 88,
           "definitions": [
             "EntryCheck",
             "entryCheck"
@@ -34511,7 +34570,7 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A round or batch is signed at most once",
-          "line": 105,
+          "line": 107,
           "definitions": [
             "Journaled",
             "signAgain"
@@ -34519,28 +34578,28 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A list signed by a rotated-out split signer is signed again before it reaches the chain",
-          "line": 118,
+          "line": 120,
           "definitions": [
             "reopens"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / A refused list its writer corrects is decided again",
-          "line": 133,
+          "line": 135,
           "definitions": [
             "rewritable"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / Anyone reads the latest signed list of a prize vault",
-          "line": 144,
+          "line": 146,
           "definitions": [
             "answered"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / A prize vault is never a project's monthly vault",
-          "line": 155,
+          "line": 157,
           "definitions": [
             "escrowReader"
           ]

@@ -50,7 +50,7 @@ export interface PrizeRecord {
 
 function prizeRecord(route: Route, pot: PrizeRecord | null | undefined): RouteRecord | null | undefined {
   if (pot === undefined) return null;
-  return pot === null ? undefined : { name: `${pot.title} · Prize pot`, segments: { prize: route.prizeId } };
+  return pot === null ? undefined : { name: `${pot.title} · Prize`, segments: { prize: route.prizeId } };
 }
 
 export function documentHead(route: Route, boot: RegistryBoot | undefined, pot?: PrizeRecord | null): DocumentHead | undefined {

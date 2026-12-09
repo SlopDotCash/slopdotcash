@@ -15,6 +15,12 @@ export interface DraftManifest {
 
 const unset = "Describe the project in one sentence.";
 
+function repositoryDescription(p: Proposal): string {
+  if (p.headline.length >= 12) return p.headline;
+  const goal = p.goal.trim().slice(0, 500).trim();
+  return goal.length >= 12 ? goal : unset;
+}
+
 function signedAt(value: string): string {
   return value === "" || Number.isNaN(Date.parse(value)) ? "" : new Date(value).toISOString();
 }
@@ -163,7 +169,7 @@ export function draftManifest({ proposal: p, actor, valid, now }: { proposal: Pr
       assignment: assignment(p),
       externalPrize: externalPrizeTerms(p, now),
     },
-    repositories: [{ id: repository, displayName: repository, githubUrl: `https://github.com/${repository}`, description: p.headline || unset, integrationBranch: p.integrationBranch }],
+    repositories: [{ id: repository, displayName: repository, githubUrl: `https://github.com/${repository}`, description: repositoryDescription(p), integrationBranch: p.integrationBranch }],
     skill: { id: `contribute-to-${slug}`, publishAtRoot: false, sourcePath: templatePaths.contributor, publicPath: `/projects/${slug}/skill.md` },
     reviewSkill: { id: `review-${slug}-contributions`, sourcePath: templatePaths.reviewer },
     contribution: {
