@@ -187,11 +187,9 @@ function CycleBody({ found, record, view, index, snapshotAt, freshness, month }:
   const projectHref = listed ? `/projects/${project.slug}` : `/cycles?project=${encodeURIComponent(project.id)}`;
   const from = record?.contributionWindow.from ?? view?.cycle.from;
   const to = record?.contributionWindow.to ?? view?.cycle.endsAt;
+  const reviewEndsMs = record?.state === "review" && record.reviewEndsAt ? Date.parse(record.reviewEndsAt) : undefined;
   const servedCutoffAt = month?.value?.cutoffAt;
-  const cutoffMs = shownCutoffMs({ period, servedCutoffAt });
-  const monthlyCutoffMs = record?.kind === "monthly-pool" ? cutoffMs : undefined;
-  const reviewEndsMs = record?.state === "review" && monthlyCutoffMs === undefined && record.reviewEndsAt ? Date.parse(record.reviewEndsAt) : undefined;
-  const nowMs = useBoundaryTime(section, [reviewEndsMs, cutoffMs, payDayMs(period), index ? staleFrom(index.generatedAt) : undefined, to ? Date.parse(to) - reminderLeadMs : undefined]);
+  const nowMs = useBoundaryTime(section, [reviewEndsMs, shownCutoffMs({ period, servedCutoffAt }), payDayMs(period), index ? staleFrom(index.generatedAt) : undefined, to ? Date.parse(to) - reminderLeadMs : undefined]);
   if (!from || !to) return <CycleUnavailable />;
   const openMonthlyPool = record === undefined && view !== undefined && view.kind === "monthly-pool" && view.cycle.id === formatPeriod(periodContaining(Math.floor(nowMs / 1000)));
   const networkPays = props.networkPays ?? defaultNetworkPays;
@@ -221,7 +219,7 @@ function CycleBody({ found, record, view, index, snapshotAt, freshness, month }:
             </>
           }
         >
-          <Status className="mt-4 self-start" presentation={record ? cycleLifecyclePresentation(record, nowMs, monthlyCutoffMs) : { tone: lifecycle === "live" ? "Notice" : "Caution", icon: "Clock", label: lifecycle.replaceAll("-", " ") }} />
+          <Status className="mt-4 self-start" presentation={record ? cycleLifecyclePresentation(record, nowMs) : { tone: lifecycle === "live" ? "Notice" : "Caution", icon: "Clock", label: lifecycle.replaceAll("-", " ") }} />
         </PageHeader>
         <div className="flex flex-col gap-1">
           <strong className="font-mono text-3xl tabular-nums">{top.amount}</strong>

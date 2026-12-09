@@ -1,4 +1,4 @@
-// spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"
+// spec/frontend/projections.md, "Award, funding and settlement status are independent facts"
 import { pointsOf } from "@repo/points/client";
 import type { CycleContributorState, CycleIndexEntry, CycleState } from "@repo/settlement/client";
 import type { StatusProps } from "@repo/ui";
@@ -37,22 +37,20 @@ export function cycleStateLabel(state: CycleState): string {
 }
 
 /** @throws {never} */
-export function awaitingApproval(cycle: Lifecycle, nowMs: number, cutoffMs?: number): boolean {
-  if (cycle.state !== "review" || cycle.approvedAt !== null) return false;
-  const endsAt = cutoffMs ?? (cycle.reviewEndsAt === null ? undefined : Date.parse(cycle.reviewEndsAt));
-  return endsAt !== undefined && Number.isFinite(endsAt) && endsAt <= nowMs;
+export function awaitingApproval(cycle: Lifecycle, nowMs: number): boolean {
+  return cycle.state === "review" && cycle.approvedAt === null && cycle.reviewEndsAt !== null && Date.parse(cycle.reviewEndsAt) <= nowMs;
 }
 
 /** @throws {never} */
-export function cycleLifecycleLabel(cycle: Lifecycle, nowMs: number, cutoffMs?: number): string {
-  return awaitingApproval(cycle, nowMs, cutoffMs) ? "Awaiting approval" : cycleStates[cycle.state];
+export function cycleLifecycleLabel(cycle: Lifecycle, nowMs: number): string {
+  return awaitingApproval(cycle, nowMs) ? "Awaiting approval" : cycleStates[cycle.state];
 }
 
 /** @throws {never} */
-export function cycleLifecyclePresentation(cycle: Lifecycle, nowMs: number, cutoffMs?: number): StatusProps["presentation"] {
-  const label = cycleLifecycleLabel(cycle, nowMs, cutoffMs);
+export function cycleLifecyclePresentation(cycle: Lifecycle, nowMs: number): StatusProps["presentation"] {
+  const label = cycleLifecycleLabel(cycle, nowMs);
   if (cycle.state === "paid") return { tone: "Positive", icon: "Check", label };
-  if (cycle.state === "wound-up" || awaitingApproval(cycle, nowMs, cutoffMs)) return { tone: "Caution", icon: "Clock", label };
+  if (cycle.state === "wound-up" || awaitingApproval(cycle, nowMs)) return { tone: "Caution", icon: "Clock", label };
   if (cycle.state === "closed-no-awards") return { tone: "Neutral", icon: "Slash", label };
   return { tone: "Notice", icon: "Dot", label };
 }
