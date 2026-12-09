@@ -689,7 +689,7 @@ import { type Service, reviewedSubmissionFee } from "../gen/operations__release.
 import { ReleaseStopped, release as publishRelease } from "../src/release/run/publish.vibe"
 import { runFacts } from "../src/release/run/facts.vibe"
 import { ReleaseRefused } from "../src/release/run/run.vibe"
-import { aggregateLeaderboard, aggregateModels } from "../src/release/record/agg.ts"
+import { aggregateCycleSnapshot, aggregateLeaderboard, aggregateModels } from "../src/release/record/agg.ts"
 import { describeRecordBuild, isRecord, keepPublished, previousRecords, recordFile, runRecordBuild } from "../src/release/record/build.vibe"
 import { amount, feeOn, payment, receiptsFrom } from "../src/release/record/receipts.ts"
 
@@ -1680,6 +1680,15 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
     const models = try Effect.try(() => aggregateModels(lbSample))
     const leaderboard = try Effect.try(() => aggregateLeaderboard(lbSample))
     const amountFormatting = try Effect.try(() => [amount(245000000n, 6), amount(382440000n, 6), amount(500000n, 6)])
+    const cycleCounts = try Effect.try(() => aggregateCycleSnapshot({
+      ledger: [
+        { category: "merged-pull-request", source: { id: "pr-1" }, actor: { id: "1" }, occurredAt: "2026-11-05T00:00:00.000Z" },
+        { category: "merged-pull-request", source: { id: "pr-1" }, actor: { id: "2" }, occurredAt: "2026-11-05T00:00:00.000Z" },
+        { category: "merged-pull-request", source: { id: "pr-2" }, actor: { id: "1" }, occurredAt: "2026-10-20T00:00:00.000Z" },
+        { category: "substantive-review", source: { id: "pr-3" }, actor: { id: "1" }, occurredAt: "2026-11-06T00:00:00.000Z" },
+        { category: "substantive-review", source: { id: "pr-3" }, actor: { id: "2" }, occurredAt: "2026-11-06T00:00:00.000Z" },
+      ],
+    }, "2026-11"))
 
     assert.deepStrictEqual({
       skipped: [skipped.outcome, skippedNet.seen.length, skippedExists, describeRecordBuild(skipped)],
@@ -1692,6 +1701,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       receipts: computedReceipts.map((r) => [r.anchor, r.total, r.fee, r.feeExact, r.contributors, r.url]),
       amountFormatting,
       leaderboardCounts: [leaderboard.contributors, leaderboard.mergedPullRequests, models.totals.mergedPullRequestsWithModel, models.top[0]?.key],
+      cycleCounts,
     }, {
       skipped: ["skipped", 0, false, "record: skipped (SLOP_RECORD_BUILD is not 1)"],
       prev: ["previous", previous],
@@ -1706,6 +1716,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       receipts: [["feed-2026-10", "100", "2.04", true, 1, "https://slop.cash/receipts#feed-2026-10"]],
       amountFormatting: ["245", "382.44", "0.50"],
       leaderboardCounts: [1, 1, 1, "anthropic/claude-sonnet-4.5"],
+      cycleCounts: { merged: 2, reviews: 2, calendarMerged: 1, calendarReviews: 2 },
     })
   }))
 })

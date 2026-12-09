@@ -402,14 +402,19 @@ export function aggregateCycle(
 export function aggregateCycleSnapshot(snapInput: unknown, month: string): CycleSnapshotCounts {
   const snap = asRecord(snapInput) ?? {};
   const ledger = asArray(snap.ledger).map(asRecord).filter((e): e is RawRecord => e !== null);
-  const count = (category: string, inMonth: boolean) =>
-    ledger.filter(
-      (e) => e.category === category && (!inMonth || (typeof e.occurredAt === "string" && e.occurredAt.startsWith(month))),
-    ).length;
+  const inMonth = (e: RawRecord) => typeof e.occurredAt === "string" && e.occurredAt.startsWith(month);
+  const count = (category: string, onlyMonth: boolean) =>
+    ledger.filter((e) => e.category === category && (!onlyMonth || inMonth(e))).length;
+  const mergedCount = (onlyMonth: boolean) =>
+    new Set(
+      ledger
+        .filter((e) => e.category === "merged-pull-request" && (!onlyMonth || inMonth(e)))
+        .map((e) => asString(asRecord(e.source)?.id)),
+    ).size;
   return {
-    merged: count("merged-pull-request", false),
+    merged: mergedCount(false),
     reviews: count("substantive-review", false),
-    calendarMerged: count("merged-pull-request", true),
+    calendarMerged: mergedCount(true),
     calendarReviews: count("substantive-review", true),
   };
 }
