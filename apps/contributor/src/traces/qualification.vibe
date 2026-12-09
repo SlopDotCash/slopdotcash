@@ -75,10 +75,14 @@ export const doublingSql: Statement = sql`CASE
     WHEN ${openedCount} > 1 THEN 'several_pull_requests'
     WHEN EXISTS (SELECT 1 FROM trace_runs earlier WHERE earlier.trace_sha256 = run.trace_sha256 AND earlier.state = 'finalized'
       AND (earlier.finalized_at < run.finalized_at OR (earlier.finalized_at = run.finalized_at AND earlier.id < run.id))) THEN 'duplicate_trace'
-    WHEN ${openedCount} = 1 AND (SELECT outcome_row.outcome FROM trace_pull_request_outcomes outcome_row WHERE outcome_row.run_id = run.id
+    ELSE 'eligible'
+  END`
+
+export const listedDoublingSql: Statement = sql`CASE
+    WHEN ${doublingSql} = 'eligible' AND (SELECT outcome_row.outcome FROM trace_pull_request_outcomes outcome_row WHERE outcome_row.run_id = run.id
       ORDER BY outcome_row.occurred_at DESC, outcome_row.recorded_at DESC, outcome_row.rowid DESC LIMIT 1) = 'closed'
       AND NOT EXISTS (SELECT 1 FROM trace_pull_request_outcomes merged_row WHERE merged_row.run_id = run.id AND merged_row.outcome = 'merged') THEN 'pull_request_closed'
-    ELSE 'eligible'
+    ELSE ${doublingSql}
   END`
 
 export const checkedJoin: Statement = sql`LEFT JOIN trace_qualifications check_row ON check_row.run_id = run.id AND check_row.trace_sha256 = run.trace_sha256`

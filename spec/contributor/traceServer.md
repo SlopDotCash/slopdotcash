@@ -412,14 +412,7 @@ runs of open, unbanned accounts, with run, author, project, repository, pull
 request node, digest, finalization time, terms version, doubling status, the
 session's end commit and start and end times and the run's creation time,
 in the order the checks were
-recorded, so a reader that keeps its cursor misses no later check. A trace
-whose single opened pull request currently shows closed is not a qualifying
-run: the contributor's own listing (`GET /api/v1/traces/me`) and the public
-feed show its doubling status as `pull_request_closed` and count it outside
-the qualifying total, until the pull request is reopened; a merged, reopened
-or not-yet-recorded outcome leaves the structural result, and a merge keeps
-it qualifying. The outcome record itself still changes neither the run nor
-its stored qualification.
+recorded, so a reader that keeps its cursor misses no later check.
 
 ```quint
 pure def openedNodes(s: TraceServer): Set[str] =
@@ -454,7 +447,14 @@ the outcome, its time and the merge commit, and the operator inventory of
 finalized runs carries the same with the pull request's node. Only
 deliveries received after the record began write one, so a run whose pull
 request concluded earlier shows that no outcome is recorded, never that none
-happened.
+happened. The contributor's own listing also reads the shown outcome into
+the doubling status it displays: a structurally eligible trace whose shown
+outcome is closed lists as `pull_request_closed` and counts outside the
+listing's qualifying total until the pull request is reopened, while a
+merged, reopened or not-yet-recorded outcome leaves the structural result.
+That listed status is display only; the public qualification feed keeps the
+structural eligibility, so a missing reopen or merge record cannot hide a
+trace from the Points collection.
 
 ```quint
 type OutcomeKind = OutcomeMerged | OutcomeClosed | OutcomeReopened
@@ -480,6 +480,10 @@ pure def lawMergeStaysShown(shown: PullOutcome, o: PullOutcome): bool =
   shown.kind == OutcomeMerged implies nextShown(shown, o) == shown
 pure def lawMergeIsShown(shown: PullOutcome, o: PullOutcome): bool =
   o.kind == OutcomeMerged implies nextShown(shown, o).kind == OutcomeMerged
+pure def listedDoubling(recorded: List[PullOutcome], structuralEligible: bool): str =
+  if (structuralEligible and shownOutcome(recorded).kind == OutcomeClosed) "pull_request_closed"
+  else if (structuralEligible) "eligible"
+  else "not_eligible"
 ```
 
 ### Simulation samples cover both actors, both keys, both digests and the boundaries

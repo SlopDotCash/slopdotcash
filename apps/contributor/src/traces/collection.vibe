@@ -4,7 +4,7 @@ import { handleRaw, json, methodNotAllowed, refuse } from "@repo/platform/http"
 import { evaluationPullRequestsRoute, traceLicencesRoute, traceLicensingRoute, traceQualificationsRoute, tracesMeRoute } from "../client/traces.vibe"
 import { TraceDoubling, TraceTermsVersion } from "./codec.vibe"
 import { lastOpenedJoin, shownOutcomes } from "./outcomes.vibe"
-import { checkedJoin, doublingSql } from "./qualification.vibe"
+import { checkedJoin, doublingSql, listedDoublingSql } from "./qualification.vibe"
 
 const pageSize = 100
 const feedPageSize = 500
@@ -99,7 +99,7 @@ effect function listTraces(query: URLSearchParams, githubId: string) {
   const cursorRunId = cursor?.runId ?? null
   const found = try rows(TraceListRow, sql`SELECT run.id, run.finalized_at, run.project_id, run.repository, run.provider, run.model, run.client,
       COALESCE(run.terms_version, 'private-trace-v1') AS terms_version,
-      ${doublingSql} AS doubling,
+      ${listedDoublingSql} AS doubling,
       last_opened.github_url AS pull_request_url,
       last_opened.github_object_id AS pull_request_node_id
     FROM trace_runs run
@@ -112,7 +112,7 @@ effect function listTraces(query: URLSearchParams, githubId: string) {
   const shown = found.slice(0, pageSize)
   const last = shown[shown.length - 1]
   const outcomes = try shownOutcomes(shown.map((row) => ({ runId: row.id, node: row.pull_request_node_id })))
-  const totals = try first(TotalsRow, sql`SELECT count(*) AS traces, count(CASE WHEN ${doublingSql} = 'eligible' THEN 1 END) AS eligible
+  const totals = try first(TotalsRow, sql`SELECT count(*) AS traces, count(CASE WHEN ${listedDoublingSql} = 'eligible' THEN 1 END) AS eligible
     FROM trace_runs run
     ${checkedJoin}
     WHERE run.github_user_id = ${githubId} AND run.state = 'finalized'`)

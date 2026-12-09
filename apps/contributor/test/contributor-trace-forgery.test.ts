@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { sql } from "@repo/platform/d1";
 import { openMemoryD1 } from "@repo/platform/sqliteD1";
 import { readMigrations } from "@repo/platform/testing/paths";
-import { checkedJoin, doublingSql, structureOf } from "../src/traces/qualification.vibe";
+import { checkedJoin, doublingSql, listedDoublingSql, structureOf } from "../src/traces/qualification.vibe";
 
 const encoder = new TextEncoder();
 const finalizedAt = Date.parse("2026-12-06T12:00:00.000Z");
@@ -99,6 +99,12 @@ describe("trace-doubling eligibility at the SQL layer (H-1 regression)", () => {
     return found?.doubling;
   };
 
+  const listedDoublingOf = async (runId: string) => {
+    const statement = sql`SELECT ${listedDoublingSql} AS doubling FROM trace_runs run ${checkedJoin} WHERE run.id = ${runId}`;
+    const found = (await db.prepare(statement.text).bind(...statement.params).all()).results[0] as { doubling: string } | undefined;
+    return found?.doubling;
+  };
+
   const bindingOf = async (runId: string) => {
     const found = (await db.prepare("SELECT end_commit, session_started_at, session_ended_at FROM trace_qualifications WHERE run_id = ?").bind(runId).all()).results[0] as
       { end_commit: string | null; session_started_at: string | null; session_ended_at: string | null } | undefined;
@@ -111,7 +117,7 @@ describe("trace-doubling eligibility at the SQL layer (H-1 regression)", () => {
     ).bind(runId, member.githubId, `PR_forged_${runId}`, outcome, at(minute), outcome === "merged" ? "d".repeat(40) : null, delivery, at(minute)).run();
   };
 
-  it("a closed pull request leaves its trace outside the qualifying total, while a merged or reopened one stays eligible", async () => {
+  it("a closed pull request leaves its trace outside the listed qualifying total while its structural eligibility stays, and a merged or reopened one stays eligible", async () => {
     const closedDigest = digestOf(sessionBytes([header({ endCommit: "a".repeat(40) }), { kind: "assistant" }, { kind: "tool_call" }]));
     const mergedDigest = digestOf(sessionBytes([header({ endCommit: "b".repeat(40) }), { kind: "assistant" }, { kind: "tool_call" }]));
     const reopenedDigest = digestOf(sessionBytes([header({ endCommit: "c".repeat(40) }), { kind: "assistant" }, { kind: "tool_call" }]));
@@ -126,10 +132,11 @@ describe("trace-doubling eligibility at the SQL layer (H-1 regression)", () => {
     await insertOutcome("forged-reopened", "reopened", 51, "delivery-reopened");
     await insertOutcome("forged-closed-after-merge", "merged", 50, "delivery-stuck-merged");
     await insertOutcome("forged-closed-after-merge", "closed", 51, "delivery-stuck-closed");
-    expect(await doublingOf("forged-closed")).toBe("pull_request_closed");
-    expect(await doublingOf("forged-merged")).toBe("eligible");
-    expect(await doublingOf("forged-reopened")).toBe("eligible");
-    expect(await doublingOf("forged-closed-after-merge")).toBe("eligible");
+    expect(await doublingOf("forged-closed")).toBe("eligible");
+    expect(await listedDoublingOf("forged-closed")).toBe("pull_request_closed");
+    expect(await listedDoublingOf("forged-merged")).toBe("eligible");
+    expect(await listedDoublingOf("forged-reopened")).toBe("eligible");
+    expect(await listedDoublingOf("forged-closed-after-merge")).toBe("eligible");
   });
 
   it("the qualification row carries the binding fields the feed publishes; a legacy row carries none", async () => {

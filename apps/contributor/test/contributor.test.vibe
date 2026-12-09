@@ -2148,12 +2148,12 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     })
   })
 
-  it.effect(`A closed pull request leaves its trace outside the qualifying total and the public qualification feed, while a merged or reopened one stays qualifying (spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"; spec/contributor/traceServer.md, "A pull request's merge or close reaches the runs that opened it from GitHub, never from the agent")`, () => effect {
-    try storeRevision(relay, 1, manifestOf(relay))
-    try secured([], [cleared("relay")])
-    try planIntake(intakeCounts("Counts"))
+  it.effect(`A closed pull request leaves its trace outside the listed qualifying total while the public qualification feed keeps it, and a merged or reopened one stays qualifying (spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"; spec/contributor/traceServer.md, "A pull request's merge or close reaches the runs that opened it from GitHub, never from the agent")`, () => effect {
     try observeIntake(1)
     const token = try session(author.login)
+    const cookie = try memberCookie(author)
+    const member = { cookie, "x-slop-expected-github-id": author.githubId }
+    const before = fields(try call("/api/v1/traces/me", { headers: member })) as { readonly totals?: { readonly traces: number; readonly eligible: number } }
     const [closedId, closedFinalized] = try relayTrace(token, 11, [try sessionHeader("a".repeat(40)), ...sessionWork], "private-trace-v4")
     const [mergedId, mergedFinalized] = try relayTrace(token, 12, [try sessionHeader("b".repeat(40)), ...sessionWork], "private-trace-v4")
     const [reopenedId, reopenedFinalized] = try relayTrace(token, 13, [try sessionHeader("c".repeat(40)), ...sessionWork], "private-trace-v4")
@@ -2162,9 +2162,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     const merged = try pullRequestOutcome({ deliveryId: "relay-merged-delivery-12", pullRequestNodeId: "PR_kwDOrelayCollected12", authorGithubId: author.githubId, outcome: "merged", occurredAt: "2026-12-03T12:00:00Z", mergeCommitSha: mergeCommit })
     const reopenedClosed = try pullRequestOutcome({ deliveryId: "relay-closed-delivery-13", pullRequestNodeId: "PR_kwDOrelayCollected13", authorGithubId: author.githubId, outcome: "closed", occurredAt: "2026-12-03T10:00:00Z", mergeCommitSha: null })
     const reopened = try pullRequestOutcome({ deliveryId: "relay-reopened-delivery-13", pullRequestNodeId: "PR_kwDOrelayCollected13", authorGithubId: author.githubId, outcome: "reopened", occurredAt: "2026-12-03T11:00:00Z", mergeCommitSha: null })
-    const cookie = try memberCookie(author)
-    const member = { cookie, "x-slop-expected-github-id": author.githubId }
-    const listing = fields(try call("/api/v1/traces/me", { headers: member })) as { readonly totals?: Body; readonly traces?: ReadonlyArray<Body> }
+    const listing = fields(try call("/api/v1/traces/me", { headers: member })) as { readonly totals?: { readonly traces: number; readonly eligible: number }; readonly traces?: ReadonlyArray<Body> }
     const listed = listing.traces ?? []
     const feed = fields(try call("/api/v1/trace-qualifications")) as { readonly qualifications?: ReadonlyArray<Body> }
     const feedIds = (feed.qualifications ?? []).map((row) => row.runId)
@@ -2173,7 +2171,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       recorded: [closed, merged, reopenedClosed, reopened],
       doubling: [closedId, mergedId, reopenedId].map((id) => listed.find((row) => row.runId === id)?.doubling),
       shown: [closedId, mergedId, reopenedId].map((id) => listed.find((row) => row.runId === id)?.pullRequest),
-      totals: listing.totals,
+      totals: { traces: (listing.totals?.traces ?? 0) - (before.totals?.traces ?? 0), eligible: (listing.totals?.eligible ?? 0) - (before.totals?.eligible ?? 0) },
       feed: [feedIds.includes(closedId), feedIds.includes(mergedId), feedIds.includes(reopenedId)],
     }, {
       finalized: [200, 200, 200],
@@ -2185,7 +2183,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
         null,
       ],
       totals: { traces: 3, eligible: 2 },
-      feed: [false, true, true],
+      feed: [true, true, true],
     })
   })
 
