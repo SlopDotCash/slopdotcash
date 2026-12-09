@@ -18,6 +18,8 @@ const programId = "BPFLoaderUpgradeab1e11111111111111111111111"
 const projectPda = "SysvarRent111111111111111111111111111111111"
 const networkDomain = "d".repeat(64)
 const rpcOrigin = "https://rpc.base-sepolia.test/"
+const mainnetOrigin = "https://rpc.base-mainnet.test/"
+const potVault = "0x9fe46736679d2d9a65f0992f2272de9f3c7fa6e0"
 const chainVersion = 3
 const halfOrder = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n
 
@@ -39,12 +41,14 @@ function jsonAnswer(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
 }
 
-const rpc: Handler = async (request) => {
-  const message = (await request.json()) as { readonly id: number; readonly method: string }
-  rpcCalls.push(message.method)
-  const version = `${"0".repeat(63)}${chainVersion}`
-  const result = message.method === "eth_chainId" ? "0x14a34" : `0x${"0".repeat(64)}${version}${"0".repeat(192)}`
-  return jsonAnswer({ jsonrpc: "2.0", id: message.id, result })
+function rpcFor(chainId: string): Handler {
+  return async (request) => {
+    const message = (await request.json()) as { readonly id: number; readonly method: string }
+    rpcCalls.push(message.method)
+    const version = `${"0".repeat(63)}${chainVersion}`
+    const result = message.method === "eth_chainId" ? chainId : `0x${"0".repeat(64)}${version}${"0".repeat(192)}`
+    return jsonAnswer({ jsonrpc: "2.0", id: message.id, result })
+  }
 }
 
 const attester: Handler = async (request) => {
@@ -57,7 +61,7 @@ const attester: Handler = async (request) => {
   return jsonAnswer({ transactionId: "binding-transaction-1", transaction: prepared.transaction })
 }
 
-const net = internet({ rpc: { [rpcOrigin]: rpc } })
+const net = internet({ rpc: { [rpcOrigin]: rpcFor("0x14a34"), [mainnetOrigin]: rpcFor("0x2105") } })
 
 const Backend = areaLayer({
   root: new URL("../../points", import.meta.url).pathname,
@@ -67,8 +71,8 @@ const Backend = areaLayer({
   vars: {
     ADMIN_GITHUB_IDS: "7",
     PROJECT_MODERATOR_GITHUB_IDS: "",
-    PAYMENT_NETWORKS: JSON.stringify(["base-sepolia", "solana-devnet"]),
-    PAYMENT_RPC_URLS: JSON.stringify({ "base-sepolia": rpcOrigin }),
+    PAYMENT_NETWORKS: JSON.stringify(["base-sepolia", "base-mainnet", "solana-devnet"]),
+    PAYMENT_RPC_URLS: JSON.stringify({ "base-sepolia": rpcOrigin, "base-mainnet": mainnetOrigin }),
   },
   services: { SOLANA_IDENTITY_ATTESTER: attester, SECURITY_SOLANA_IDENTITY_ATTESTER: attester, ASSETS: () => new Response("Not found", { status: 404 }) },
   internet: net,
@@ -262,6 +266,25 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       escrowSigned: [403, "wallet_signature_required"],
       prizeSigned: [200, { authorized: true, expiresAt }],
       stored: [{ vault: prizeVault, chain_id: "84532", expected_version: "3" }],
+    })
+  })
+
+  it.effect('binding consent finds a registered prize vault and uses the prize domain (spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper")', () => effect {
+    const area = try Area
+    const deployment = JSON.stringify({ network: "base-mainnet", chain: "base", chainId: "8453", projectId: "p_registered", vault: potVault, kind: "prize", prizeId: `0x${"1".repeat(64)}` })
+    try area.sql(`INSERT INTO prize_pots (id, request_key, sponsor_github_id, sponsor_login, title, description, repositories, network, token, rule, stated_amount, window_start, window_end, payout_deadline, prize_id, creation_tx, vault, owner, deployment, status, created_at, registered_at)
+      VALUES ('p_registered', 'binding-prize-0001', 9, 'sponsor', 'A prize', 'A prize for contributors in the window.', '[]', 'base-mainnet', '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', 'split', '500000000', 1, 2, 3, ?, ?, ?, ?, ?, 'registered', '2026-12-07T00:00:00.000Z', '2026-12-07T00:00:00.000Z')`, `0x${"1".repeat(64)}`, `0x${"2".repeat(64)}`, potVault, `0x${"a".repeat(40)}`, deployment)
+    try area.sql(`INSERT INTO prize_pots (id, request_key, sponsor_github_id, sponsor_login, title, description, repositories, network, token, rule, stated_amount, window_start, window_end, payout_deadline, prize_id, status, created_at)
+      VALUES ('p_draft', 'binding-prize-0002', 9, 'sponsor', 'A prize', 'A prize for contributors in the window.', '[]', 'base-mainnet', '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', 'split', '500000000', 1, 2, 3, ?, 'draft', '2026-12-07T00:00:00.000Z')`, `0x${"3".repeat(64)}`)
+    const member = try signIn("306")
+    const wallet = try evmWallet(member, prizeKey)
+    const challenged = try pay(member, "bind-challenge", { claimId: wallet.claimId, network: "base-mainnet", vault: potVault })
+    const unregistered = try pay(member, "bind-challenge", { claimId: wallet.claimId, network: "base-mainnet", vault: `0x${"b".repeat(40)}` })
+    const typed = field(challenged, "typedData") as { readonly domain: Record<string, unknown> }
+    try same({ status: challenged.status, domain: typed.domain, unregistered: outcome(unregistered) }, {
+      status: 200,
+      domain: { name: "SlopPrizeVault", version: "1", chainId: "8453", verifyingContract: potVault },
+      unregistered: [400, "unknown_deployment"],
     })
   })
 
