@@ -47,7 +47,10 @@ export const reviewFundCommand = defineCommand({
     const kernel = await import("@repo/settlement/kernels/reviewFundReport");
     try {
       if (action === "list") {
-        const listed = kernel.parseProjectReviewFunds(await readJson(origin, kernel.reviewFundsListPath(project)));
+        const listed = kernel.parseProjectReviewFunds(
+          await readJson(origin, kernel.reviewFundsListPath(project)),
+          { projectId: project },
+        );
         const lines = listed.funds.length === 0
           ? [`Project ${listed.projectId}: no sponsor-funded review funds configured.`]
           : [
@@ -76,7 +79,7 @@ export const reviewFundCommand = defineCommand({
           period: month,
           read: (pathname) => readJson(origin, pathname),
         });
-        const verified = kernel.verifyGivingReport(report);
+        const verified = kernel.verifyGivingReport(report, { projectId: project, fundId: fund, period: month });
         const decimals = report.fund.assetDecimals;
         const lines = [
           `Review fund ${report.fund.fundId} (${report.fund.sponsorName}), ${report.period} on ${report.fund.projectId}: ${verified.ok ? "VERIFIED" : "FAILED"}`,
@@ -97,7 +100,7 @@ export const reviewFundCommand = defineCommand({
       if (!/^[1-9][0-9]{0,9}$/u.test(rawSeq)) return { ok: false, message: "Pass --sequence as a positive integer.", exitCode: 2 };
       const sequence = Number(rawSeq);
       const payload = kernel.parseDecisionReceipt(await readJson(origin, kernel.reviewFundReceiptPath(project, fund, month, sequence)));
-      const verified = kernel.verifyDecisionReceipt(payload);
+      const verified = kernel.verifyDecisionReceipt(payload, { projectId: project, fundId: fund, period: month, sequence });
       const decimals = payload.fund.assetDecimals;
       const receipt = payload.receipt;
       const lines = [

@@ -1,4 +1,4 @@
-// spec/operations/publicationLock.md, "At most one run of an environment holds the lock, and health jobs never take it"
+// spec/operations/publicationLock.md, "At most one run of an environment holds the lock, and health jobs never take it"; spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"
 import { millisOf } from "@repo/platform/clock"
 
 export interface RegisteredVault {
@@ -35,6 +35,7 @@ export function registeredVaults(registry: unknown): Registered {
     const deployments = fieldOf(fieldOf(project, "escrow"), "deployments") ?? []
     if (!Array.isArray(deployments)) return { error: `Registry project ${projectId} has invalid deployments` }
     for (const deployment of deployments) {
+      if (fieldOf(deployment, "kind") === "prize") continue
       const vault = fieldOf(deployment, "vault")
       const network = fieldOf(deployment, "network")
       if (!filled(vault) || !filled(network)) return { error: `Registry project ${projectId} has a deployment without a vault or network` }
