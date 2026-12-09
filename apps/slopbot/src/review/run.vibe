@@ -481,7 +481,7 @@ effect function heldBeforeAdmission(session: Session, bound: Review, fee: FeeTar
     return try skipAttempt(session, intakeCapReason)
   }
   const mayAsk = try monthlyReviewOpen(target)
-  const feeWaits = context.issue.state !== "open" ? false : try feeStep(gateSubmissionFee({
+  const feeWaits = try feeStep(gateSubmissionFee({
     target: fee,
     exemption: routed.exemption,
     mayAsk,

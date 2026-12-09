@@ -130,12 +130,12 @@ type StandingOutcome = NoOutcome | RefundDue | KeptDue | Refunded | Kept
 type CoverKind = Uncovered | Watch | PendingStrike | Clear | Strike
 type Slot = FirstSlot | SecondSlot
 type CoverSlot = { open: bool, covered: bool, closed: bool, merged: bool, labelled: bool, labelledInWindow: bool,
-  closedInWindow: bool, seen: bool, windowStarted: bool, windowOver: bool, graceOver: bool, cover: CoverKind, asked: bool }
+  closedInWindow: bool, seen: bool, windowOver: bool, graceOver: bool, cover: CoverKind, asked: bool }
 type StandingState = { row: StandingRowState, withdrawn: bool, expired: bool, waitOver: bool,
   accepted: bool, mergedBefore: bool, outcome: StandingOutcome, pr0: CoverSlot, pr1: CoverSlot,
   keptSent: int, refundSent: int }
 pure val emptySlot: CoverSlot = { open: false, covered: false, closed: false, merged: false, labelled: false, labelledInWindow: false,
-  closedInWindow: false, seen: false, windowStarted: false, windowOver: false, graceOver: false, cover: Uncovered, asked: false }
+  closedInWindow: false, seen: false, windowOver: false, graceOver: false, cover: Uncovered, asked: false }
 pure val initial: StandingState = { row: NoRow, withdrawn: false, expired: false, waitOver: false,
   accepted: true, mergedBefore: false, outcome: NoOutcome, pr0: emptySlot, pr1: emptySlot,
   keptSent: 0, refundSent: 0 }
@@ -193,7 +193,7 @@ pure def canCoverSlot(s: StandingState, slot: Slot): bool =
   p.open and not(p.covered) and mayCover(s)
 pure def coverSlot(s: StandingState, slot: Slot): StandingState =
   val p = slotOf(s, slot)
-  withSlot(slot, { ...p, covered: true, windowStarted: true, asked: false, cover: Watch }, s)
+  withSlot(slot, { ...p, covered: true, asked: false, cover: Watch }, s)
 pure def canAskSlot(s: StandingState, slot: Slot): bool =
   val p = slotOf(s, slot)
   p.open and not(p.covered) and not(p.asked) and not(mayCover(s))
@@ -207,7 +207,7 @@ pure def mergeSlot(s: StandingState, slot: Slot): StandingState =
 pure def canCloseSlot(s: StandingState, slot: Slot): bool = slotOf(s, slot).open
 pure def closeSlot(s: StandingState, slot: Slot): StandingState =
   val p = slotOf(s, slot)
-  withSlot(slot, { ...p, open: false, closed: true, closedInWindow: p.windowStarted and not(p.windowOver) }, s)
+  withSlot(slot, { ...p, open: false, closed: true, closedInWindow: p.covered and not(p.windowOver) }, s)
 pure def canReopenSlot(s: StandingState, slot: Slot): bool =
   val p = slotOf(s, slot)
   p.closed and not(p.merged)
