@@ -9,6 +9,7 @@ const origin = "http://localhost:8787"
 const storyOptIn = 'spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in on account settings"'
 const storyIntro = 'spec/backend/recruitingOptIn.md, "Story: Request an employer introduction strictly via Slop Inbox"'
 const ruleZeroEmail = 'spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"'
+const ruleLoginLookup = 'spec/backend/accounts.md, "Public reads show only public open members and never publish anything"'
 
 const Backend = areaLayer({
   root: new URL("../../points", import.meta.url).pathname,
@@ -239,6 +240,56 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       dirCountAfterBobClose: 0,
       dirCountAfterBobReopen: 0,
       bobProfileOptedInAfterReopen: false,
+    })
+  })
+
+  it.effect(`recruitingLoginCollisionFailsClosed: a login two members hold names no recruiting profile and routes no introduction (${ruleZeroEmail}; ${ruleLoginLookup})`, () => effect {
+    const area = try Area
+    const renamed = try member("701", "carol-dev")
+    const employer = try member("801", "gamma-hiring")
+    const optedIn = try area.request("/api/v1/recruiting/opt-in", {
+      json: { optedIn: true, languages: ["Rust"], projects: ["slop"], note: "Former carol-dev" },
+      headers: { cookie: renamed.cookie },
+    })
+    const soleProfile = fields(try area.request("/api/v1/recruiting/profiles/carol-dev"))
+
+    const holder = try member("702", "Carol-Dev")
+    const collidedProfile = fields(try area.request("/api/v1/recruiting/profiles/carol-dev"))
+    const collidedIntro = shown(try area.request("/api/v1/recruiting/introductions", {
+      json: { targetLogin: "carol-dev", company: "Gamma", roleTitle: "Engineer", message: "We liked the work on your profile page." },
+      headers: { cookie: employer.cookie },
+    }))
+    const deliveredWhileCollided = try area.sql("SELECT recipient_github_id FROM notifications WHERE event_key GLOB 'recruiting-intro:*' AND recipient_github_id IN (?, ?)", renamed.githubId, holder.githubId)
+
+    try area.sql("UPDATE points_members SET login = ? WHERE github_id = ?", "carol-renamed", renamed.githubId)
+    const holderProfile = fields(try area.request("/api/v1/recruiting/profiles/carol-dev"))
+    const renamedProfile = fields(try area.request("/api/v1/recruiting/profiles/carol-renamed"))
+    const renamedIntro = try area.request("/api/v1/recruiting/introductions", {
+      json: { targetLogin: "carol-renamed", company: "Gamma", roleTitle: "Engineer", message: "We liked the work on your profile page." },
+      headers: { cookie: employer.cookie },
+    })
+    const deliveredAfter = try area.sql("SELECT recipient_github_id FROM notifications WHERE event_key GLOB 'recruiting-intro:*' AND recipient_github_id IN (?, ?)", renamed.githubId, holder.githubId)
+
+    try same({
+      optedInStatus: optedIn.status,
+      soleProfile: [soleProfile.login, soleProfile.optedIn, soleProfile.note],
+      collidedProfile: [collidedProfile.optedIn, collidedProfile.note],
+      collidedIntro,
+      deliveredWhileCollided: deliveredWhileCollided.map((row) => row.recipient_github_id),
+      holderProfile: holderProfile.optedIn,
+      renamedProfile: [renamedProfile.login, renamedProfile.optedIn],
+      renamedIntroStatus: renamedIntro.status,
+      deliveredAfter: deliveredAfter.map((row) => row.recipient_github_id),
+    }, {
+      optedInStatus: 200,
+      soleProfile: ["carol-dev", true, "Former carol-dev"],
+      collidedProfile: [false, ""],
+      collidedIntro: [404, "recruiting_not_opted_in"],
+      deliveredWhileCollided: [],
+      holderProfile: false,
+      renamedProfile: ["carol-renamed", true],
+      renamedIntroStatus: 201,
+      deliveredAfter: ["701"],
     })
   })
 })
