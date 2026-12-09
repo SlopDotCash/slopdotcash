@@ -530,20 +530,32 @@ function collectChangedFiles(
 
   let warning: string | undefined;
   if (baseRef) {
-    const refsToTry = options.autoDetected && baseRef.startsWith("origin/")
-      ? [baseRef, baseRef.slice("origin/".length)]
-      : [baseRef];
-    let diffOut: string | undefined;
-    for (const candidate of refsToTry) {
-      diffOut = gitRun(gitTop, ["diff", "--name-only", "-z", `${candidate}...HEAD`])
-        ?? gitRun(gitTop, ["diff", "--name-only", "-z", `${candidate}..HEAD`]);
-      if (diffOut !== undefined) break;
-    }
-    if (diffOut !== undefined) {
-      for (const entry of diffOut.split("\0")) addPath(entry);
+    const trimmedBase = baseRef.trim();
+    if (trimmedBase.startsWith("-")) {
+      warning = `invalid base ref "${baseRef}" (must not start with "-")`;
     } else {
-      const fetchName = baseRef.replace(/^origin\//, "");
-      warning = `git diff against base ref "${baseRef}" failed (missing ref or shallow clone — run \`git fetch origin ${fetchName}\`)`;
+      const refsToTry = options.autoDetected && trimmedBase.startsWith("origin/")
+        ? [trimmedBase, trimmedBase.slice("origin/".length)]
+        : [trimmedBase];
+      let diffOut: string | undefined;
+      let sawInvalidCandidate = false;
+      for (const candidate of refsToTry) {
+        if (candidate.startsWith("-")) {
+          sawInvalidCandidate = true;
+          continue;
+        }
+        diffOut = gitRun(gitTop, ["diff", "--name-only", "-z", "--end-of-options", `${candidate}...HEAD`])
+          ?? gitRun(gitTop, ["diff", "--name-only", "-z", "--end-of-options", `${candidate}..HEAD`]);
+        if (diffOut !== undefined) break;
+      }
+      if (diffOut !== undefined) {
+        for (const entry of diffOut.split("\0")) addPath(entry);
+      } else if (sawInvalidCandidate) {
+        warning = `invalid base ref "${baseRef}" (must not start with "-")`;
+      } else {
+        const fetchName = trimmedBase.replace(/^origin\//, "");
+        warning = `git diff against base ref "${baseRef}" failed (missing ref or shallow clone — run \`git fetch origin ${fetchName}\`)`;
+      }
     }
   }
 

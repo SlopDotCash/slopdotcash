@@ -1,0 +1,27 @@
+-- spec/settlement/prizePots.md, "Story: Create a prize pot".
+CREATE TABLE prize_pots (
+ id TEXT PRIMARY KEY,
+ request_key TEXT UNIQUE NOT NULL,
+ sponsor_github_id INTEGER NOT NULL,
+ sponsor_login TEXT NOT NULL,
+ excluded_logins TEXT NOT NULL DEFAULT '[]',
+ excluded_actor_ids TEXT NOT NULL DEFAULT '[]',
+ title TEXT,
+ description TEXT,
+ repositories TEXT NOT NULL,
+ network TEXT CHECK (network IN ('base-mainnet', 'robinhood-mainnet')),
+ token TEXT NOT NULL,
+ rule TEXT CHECK (rule IN ('split', 'picks')),
+ stated_amount TEXT NOT NULL,
+ window_start INTEGER NOT NULL,
+ window_end INTEGER NOT NULL,
+ payout_deadline INTEGER NOT NULL,
+ prize_id TEXT NOT NULL,
+ creation_tx TEXT,
+ vault TEXT UNIQUE,
+ owner TEXT,
+ deployment TEXT,
+ status TEXT CHECK (status IN ('draft', 'sent', 'registered')) NOT NULL,
+ created_at TEXT NOT NULL,
+ registered_at TEXT
+) STRICT;

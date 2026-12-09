@@ -12,6 +12,7 @@ export error ImportFailed { attempts: number; message: string }
 export interface ImportOptions {
   readonly wait: (millis: number) => void!!
   readonly holds?: ReadonlyArray<AssemblyHold>
+  readonly log?: (line: string) => void!!
 }
 
 export interface Imported {
@@ -25,7 +26,7 @@ schema RecordedBatch { revision_count: number; staged: number }
 schema PublishedDigest { digest: string }
 schema RecognitionHolds { matches: number }
 
-const importAttempts = 3
+const importAttempts = 5
 const retryStepMs = 30_000
 const rowsPerStatement = 30
 const bytesPerStatement = 90_000
@@ -90,22 +91,55 @@ function activateBatch(digest: string, journal: Journal, condition: Statement = 
 }
 
 export function importStatements(digest: string, journal: Journal, holds: ReadonlyArray<AssemblyHold> = []) {
+  return importPlan(digest, journal, holds).statements
+}
+
+interface ImportStep { readonly name: string; readonly end: number }
+
+function importPlan(digest: string, journal: Journal, holds: ReadonlyArray<AssemblyHold>) {
   const revisions = stagedRows(digest, journal.revisions.map(revisionText), (values) => sql`INSERT INTO points_staging(batch_id, sequence, payload) VALUES ${values} ON CONFLICT(batch_id, sequence) DO NOTHING`)
   const coverage = stagedRows(digest, journal.coverage.map(coverageText), (values) => sql`INSERT INTO points_coverage_staging(batch_id, sequence, entry) VALUES ${values} ON CONFLICT(batch_id, sequence) DO NOTHING`)
-  return [
+  const held = heldStatements(digest, holds)
+  const statements = [
     ...revisions,
     ...coverage,
-    ...heldStatements(digest, holds),
+    ...held,
     activateBatch(digest, journal),
     sql`DELETE FROM points_staging WHERE batch_id=${digest} AND EXISTS (SELECT 1 FROM points_batches WHERE digest=${digest})`,
     sql`DELETE FROM points_coverage_staging WHERE batch_id=${digest} AND EXISTS (SELECT 1 FROM points_batches WHERE digest=${digest})`,
   ]
+  const steps: ReadonlyArray<ImportStep> = [
+    { name: "staging revisions", end: revisions.length },
+    { name: "staging coverage", end: revisions.length + coverage.length },
+    { name: "recording held pull requests", end: revisions.length + coverage.length + held.length },
+    { name: "activating the batch", end: revisions.length + coverage.length + held.length + 1 },
+    { name: "clearing staging", end: statements.length },
+  ]
+  return { statements, steps }
+}
+
+const reasonLimit = 300
+
+function failureReason(steps: ReadonlyArray<ImportStep>, total: number, index: number, error: unknown) {
+  const step = steps.find((candidate) => index < candidate.end)?.name ?? "unknown step"
+  const tag = typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string" ? error._tag : "Error"
+  const message = typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" ? error.message : String(error)
+  const text = message.replace(/\s+/gu, " ").trim()
+  return `${step}, statement ${index + 1} of ${total}: ${tag}: ${text.length > reasonLimit ? `${text.slice(0, reasonLimit)}...` : text}`
 }
 
 effect function applied(statements: ReadonlyArray<Statement>) {
   const database = try D1
   for (const statement of statements) try database.run(statement)
-  return true
+}
+
+effect function firstFailure(statements: ReadonlyArray<Statement>, steps: ReadonlyArray<ImportStep>) {
+  const database = try D1
+  for (const [index, statement] of statements.entries()) {
+    const failed: string | undefined = Effect.as(database.run(statement), undefined) catch (error) => failureReason(steps, statements.length, index, error)
+    if (failed !== undefined) return failed
+  }
+  return undefined
 }
 
 effect function recorded(digest: string, revisions: number) {
@@ -116,15 +150,20 @@ effect function recorded(digest: string, revisions: number) {
 
 export effect function importJournal(journal: Journal, options: ImportOptions) {
   const digest = try batchDigest(journal)
-  const statements = importStatements(digest, journal, options.holds)
+  const { statements, steps } = importPlan(digest, journal, options.holds ?? [])
   const revisions = journal.revisions.length
+  let reason = "no attempt ran"
   for (let attempt = 1; attempt <= importAttempts; attempt++) {
-    const done = applied(statements) catch () => false
-    if (done) return { digest, revisions, attempt, recordedAfterError: false } satisfies Imported
+    const started = try Clock.currentTimeMillis
+    const failed = try firstFailure(statements, steps)
+    if (failed === undefined) return { digest, revisions, attempt, recordedAfterError: false } satisfies Imported
+    reason = failed
     if (try recorded(digest, revisions)) return { digest, revisions, attempt, recordedAfterError: true } satisfies Imported
+    const seconds = Math.round(((try Clock.currentTimeMillis) - started) / 1000)
+    if (options.log !== undefined) try options.log(`[points] import attempt ${attempt} of ${importAttempts} failed after ${seconds}s at ${failed}`)
     if (attempt < importAttempts) try options.wait(attempt * retryStepMs)
   }
-  throw new ImportFailed({ attempts: importAttempts, message: `Points import failed after ${importAttempts} attempts.` })
+  throw new ImportFailed({ attempts: importAttempts, message: `Points import failed after ${importAttempts} attempts. Last failure: ${reason}` })
 }
 
 function missingRecognitionHolds(from: string, to: string) {

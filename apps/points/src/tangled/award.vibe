@@ -10,7 +10,7 @@ import { sha256Hex } from "@repo/platform/crypto"
 import type { TangledLinkEntry } from "@repo/backend/client"
 import { externalSourceId } from "../client/snapshot/external.vibe"
 import type { AwardManifest } from "../evaluations/manifests.vibe"
-import { charter } from "./read.vibe"
+import type { TangledCopy } from "./read.vibe"
 
 error CaptureFailed { message: string }
 
@@ -25,12 +25,12 @@ const maximumReplayHops = 3
 
 export interface Evidence { readonly archiveUrl: string; readonly contentSha256: string; readonly capturedAt: string }
 
-export function recordUrl(ticket: number) {
-  return `${charter.records}${ticket}`
+export function recordUrl(copy: TangledCopy, ticket: number) {
+  return `${copy.records}${ticket}`
 }
 
-function pullPage(ticket: number) {
-  return `${charter.pages}/${ticket}`
+function pullPage(copy: TangledCopy, ticket: number) {
+  return `${copy.pages}/${ticket}`
 }
 
 effect function requested(url: string, seconds: number) {
@@ -91,21 +91,21 @@ function shortened(text: string, max: number) {
   return text.length <= max ? text : `${text.slice(0, max - 3)}...`
 }
 
-export effect function awardOf(credited: Credited, reviewedAt: string) {
-  const url = recordUrl(credited.ticket)
+export effect function awardOf(copy: TangledCopy, credited: Credited, reviewedAt: string) {
+  const url = recordUrl(copy, credited.ticket)
   const account = credited.handle === undefined ? credited.author : `${credited.handle} (${credited.author})`
   const login = credited.link.githubLogin
   return {
     schemaVersion: "1",
     kind: "evaluated-contribution",
-    id: `award_tangled_${charter.projectId}_${credited.ticket}`,
-    projectId: charter.projectId,
-    repository: charter.repository,
+    id: `award_tangled_${copy.projectId}_${credited.ticket}`,
+    projectId: copy.projectId,
+    repository: copy.repository,
     actor: { id: credited.link.githubNodeId, login, avatarUrl: `https://avatars.githubusercontent.com/u/${credited.link.githubId}?v=4`, url: `https://github.com/${login}`, kind: "User" },
     occurredAt: credited.occurredAt,
     points: 1,
-    source: { id: try externalSourceId(url), kind: "external", platform: "web", title: shortened(`Pull request #${credited.ticket} on Charter's Tangled copy: ${credited.title}`, 512), url, evidence: credited.evidence },
-    reason: shortened(`Pull request #${credited.ticket} on Charter's Tangled copy (${pullPage(credited.ticket)}), opened by the Tangled account ${account}, which is linked to @${login}; its head commit ${credited.head} is in ${credited.branch}. Tangled merges are credited through a reviewed award because the daily collection reads GitHub only.`, 1000),
+    source: { id: try externalSourceId(url), kind: "external", platform: "web", title: shortened(`Pull request #${credited.ticket} on ${copy.name}'s Tangled copy: ${credited.title}`, 512), url, evidence: credited.evidence },
+    reason: shortened(`Pull request #${credited.ticket} on ${copy.name}'s Tangled copy (${pullPage(copy, credited.ticket)}), opened by the Tangled account ${account}, which is linked to @${login}; its head commit ${credited.head} is in ${credited.branch}. Tangled merges are credited through a reviewed award because the daily collection reads GitHub only.`, 1000),
     review: { decisionUrl: placeholderDecision, reviewedAt, reviewer },
   } satisfies AwardManifest
 }
