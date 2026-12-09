@@ -64,6 +64,9 @@ export const otherSchemesCredentialsSectionsAndLongAddressesAreRefused = vectors
   ["https://user:pass@example.org", false],
   ["https://example.org/#about", false],
   ["https://localhost", false],
+  [".example.org", false],
+  ["example..org", false],
+  ["https://.example.org/docs", false],
   [`https://example.org/${"a".repeat(500)}`, false],
   ["not a site", false],
 ], (input) => normalizeWebsiteInput(input).ok);

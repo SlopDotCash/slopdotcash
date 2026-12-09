@@ -1,0 +1,107 @@
+// spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"
+import { assert, describe, it } from "@effect/vitest"
+import type { EvmAddress, ReviewedPrizeFactory } from "@repo/platform/chain/reviewed"
+import { attesterPlan, paymentDeployments } from "../src/programs/deployments.vibe"
+
+const citation = `spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"`
+const network = "base-mainnet"
+const projectId = "11111111-2222-4333-8444-555555555555"
+const prizeId = `0x${"9".repeat(64)}`
+const digest = "4".repeat(64)
+const txHash = `0x${"1".repeat(64)}`
+const sourceCommit = "3".repeat(40)
+
+const escrowVault = "0x00000000000000000000000000000000000e5c01"
+const prizeVault = "0x000000000000000000000000000000000009a12e"
+const factory = "0x00000000000000000000000000000000000fac01" as EvmAddress
+const registrar = "0x00000000000000000000000000000000000ae601" as EvmAddress
+const feeRecipient = "0x00000000000000000000000000000000000fee01" as EvmAddress
+const escrowAuthority = "0x00000000000000000000000000000000000e5ca1"
+const prizeAuthority = "0x000000000000000000000000000000000009a1a1" as EvmAddress
+const splitSigner = "0x0000000000000000000000000000000000059117" as EvmAddress
+const owner = "0x000000000000000000000000000000000000a001"
+const asset = "0x000000000000000000000000000000000000a55e"
+
+const common = {
+  network,
+  asset,
+  owner,
+  feeRecipient,
+  deploymentTransaction: txHash,
+  sourceCommit,
+  codeSha256: digest,
+  factory,
+  factoryCodeSha256: digest,
+  registrar,
+  bindingDelaySeconds: "0",
+}
+
+const escrowDeployment = {
+  ...common,
+  vault: escrowVault,
+  identityAuthority: escrowAuthority,
+}
+
+const prizeDeployment = {
+  ...common,
+  projectId,
+  vault: prizeVault,
+  identityAuthority: prizeAuthority,
+  kind: "prize",
+  prizeId,
+  splitSigner,
+}
+
+const prizeReview: ReviewedPrizeFactory = {
+  network,
+  sourceCommit,
+  factory,
+  factoryCodeSha256: digest,
+  deployerCodeSha256: digest,
+  vaultCodeSha256: digest,
+  vaultImmutableRegions: [],
+  registrar,
+  identityAuthority: prizeAuthority,
+  splitSigner,
+  feeRecipient,
+  bindingDelaySeconds: 0n,
+}
+
+describe("Prize vault exclusion in paymentDeployments and attesterPlan", () => {
+  it.effect(`leaves kind: "prize" entries out of paymentDeployments for ordinary and security-bounty scopes (${citation})`, () => effect {
+    const withBoth = {
+      projects: [{ id: projectId, escrow: { deployments: [escrowDeployment, prizeDeployment] } }],
+    }
+    const prizeOnly = {
+      projects: [{
+        id: projectId,
+        escrow: { deployments: [prizeDeployment] },
+        securityBounty: { settlement: { deployments: [prizeDeployment] } },
+      }],
+    }
+    const ordinaryWithBoth = try paymentDeployments(withBoth, { testnet: false, network, scope: "ordinary" }) as ReadonlyArray<{ readonly vault: string }>
+    const ordinaryPrizeOnly = try paymentDeployments(prizeOnly, { testnet: false, network, scope: "ordinary" })
+    const bountyPrizeOnly = try paymentDeployments(prizeOnly, { testnet: false, network, scope: "security-bounty" })
+    assert.deepStrictEqual(ordinaryWithBoth.map((pin) => pin.vault), [escrowVault])
+    assert.deepStrictEqual(ordinaryPrizeOnly, [])
+    assert.deepStrictEqual(bountyPrizeOnly, [])
+  })
+
+  it.effect(`plans ordinary escrow and prize pins separately without duplicate-network or self-authority collisions (${citation})`, () => effect {
+    type PlanEntry = { readonly network: string; readonly ordinary: ReadonlyArray<{ readonly vault: string }>; readonly prize: ReadonlyArray<{ readonly vault: string }> }
+    const withBoth = {
+      projects: [{ id: projectId, escrow: { deployments: [escrowDeployment, prizeDeployment] } }],
+      prizes: [{ id: "prize-1", deployment: prizeDeployment }],
+    }
+    const prizeOnly = {
+      projects: [{ id: projectId, escrow: { deployments: [prizeDeployment] } }],
+      prizes: [{ id: "prize-1", deployment: prizeDeployment }],
+    }
+    const bothPlan = (try attesterPlan(withBoth, false, [prizeReview]) as ReadonlyArray<PlanEntry>).find((entry) => entry.network === network)
+    const prizeOnlyPlan = (try attesterPlan(prizeOnly, false, [prizeReview]) as ReadonlyArray<PlanEntry>).find((entry) => entry.network === network)
+    assert.deepStrictEqual(bothPlan?.ordinary.map((pin) => pin.vault), [escrowVault])
+    assert.deepStrictEqual(bothPlan?.prize.map((pin) => pin.vault), [prizeVault])
+    assert.deepStrictEqual(prizeOnlyPlan?.ordinary, [])
+    assert.deepStrictEqual(prizeOnlyPlan?.prize.map((pin) => pin.vault), [prizeVault])
+  })
+})
