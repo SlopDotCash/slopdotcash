@@ -99,7 +99,10 @@ function publishRefusal(program: Program, offer: Offer): Refusal {
 effect function recorded(program: Program, change: ProgramChange, terms: Terms, administrator: boolean, nowMs: number) {
   const offer = offerOf(terms)
   if (!feeModeKept(program, offer)) try refuse(publishRefusal(program, offer))
-  if (offer.status === "Unpublished") return { securityBounty: terms }
+  if (offer.status === "Unpublished") {
+    if (program.revision > 0) try refuse({ kind: "InvalidManifest", message: "A published bounty program cannot return to draft; close it instead" })
+    return { securityBounty: terms }
+  }
   const by = githubNumber(change.actor.githubId)
   const approved = offer.split === "FullAward" && administrator ? (try stepped(program, { type: "approveFullSplit" }, by)) ?? program : program
   const owner = { actor: by, project: change.projectId, projectRevision: approved.projectRevision }
