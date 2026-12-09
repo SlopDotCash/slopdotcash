@@ -97,6 +97,18 @@ effect function earlierSameDigest(caseId: string, digest: string) {
       AND (c.received_at < r.received_at OR (c.received_at = r.received_at AND c.rowid < r.rowid))
       AND (c.receipt_evidence_digest = ${digest} OR EXISTS (SELECT 1 FROM security_submission_intake i JOIN security_intake_reports x ON x.submission_id = i.submission_id WHERE i.case_id = c.id AND x.content_sha256 = ${digest}))
       AND NOT EXISTS (SELECT 1 FROM security_submissions s WHERE s.case_id = c.id AND s.state IN ('failed', 'abandoned'))
+      AND NOT (c.receipt_state = 'needs-information' AND c.next_action IS ${routineProofNextAction})
+      AND NOT (
+        c.receipt_state = 'rejected'
+        AND c.technical_decider_github_id IS NULL
+        AND EXISTS (
+          SELECT 1 FROM security_routine_decisions d
+          WHERE d.case_id = c.id
+            AND d.mode = 'live'
+            AND d.outcome = 'no-proof-received'
+            AND d.applied = 1
+        )
+      )
       AND NOT ${depositHeldOn("c.id")}
     ORDER BY c.received_at ASC, c.rowid ASC LIMIT 1`))?.id
 }
