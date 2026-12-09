@@ -3397,7 +3397,7 @@
     },
     {
       "path": "spec/backend/recruitingOptIn.md",
-      "sha256": "852d429ddd06b0f3aa9b9541e7d0ea02d8b21b97dee4e7bd39dea4db466ef366",
+      "sha256": "b5b1e56fa4bf62ffff9f962986144731dcb35a27cb0135512447cfd5b361380e",
       "module": "backend__recruitingOptIn",
       "stories": [
         {
