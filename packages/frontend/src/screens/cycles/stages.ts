@@ -106,14 +106,17 @@ export function reviewCutoffMs(facts: Pick<CycleFacts, "record" | "period" | "se
 /** @throws {never} */
 export function stagesOf(facts: CycleFacts): { readonly stages: ReadonlyArray<Stage>; readonly current: number } {
   const { record, from, to, nowMs } = facts;
-  const cutoff = shownCutoffMs(facts);
-  const reviewClosed = record ? awaitingApproval(record, nowMs, reviewCutoffMs(facts)) : false;
+  const reviewCutoff = reviewCutoffMs(facts);
+  const cutoff = reviewCutoff === null ? null : shownCutoffMs(facts);
+  const reviewClosed = record ? awaitingApproval(record, nowMs, reviewCutoff) : false;
   const lifecycle = lifecycleOf(facts);
   const current = record?.state === "paid" || record?.state === "settlement-planned" ? 3 : record?.state === "payment-ready" || reviewClosed ? 2 : lifecycle === "live" ? 0 : 1;
   const second: Stage =
-    cutoff !== undefined
-      ? { label: "Owner changes", description: `${cutoff <= nowMs ? "Closed" : "Closes"} ${formatDateTime(new Date(cutoff).toISOString())}` }
-      : { label: "Review", description: record?.reviewEndsAt ? `${reviewClosed ? "Ended" : "Ends"} ${formatDate(record.reviewEndsAt)}` : "—" };
+    cutoff === null
+      ? { label: "Owner changes", description: "—" }
+      : cutoff !== undefined
+        ? { label: "Owner changes", description: `${cutoff <= nowMs ? "Closed" : "Closes"} ${formatDateTime(new Date(cutoff).toISOString())}` }
+        : { label: "Review", description: record?.reviewEndsAt ? `${reviewClosed ? "Ended" : "Ends"} ${formatDate(record.reviewEndsAt)}` : "—" };
   return {
     current,
     stages: [

@@ -189,7 +189,7 @@ function CycleBody({ found, record, view, index, snapshotAt, freshness, month }:
   const to = record?.contributionWindow.to ?? view?.cycle.endsAt;
   const servedCutoffAt = month?.value?.cutoffAt;
   const cutoffMs = shownCutoffMs({ period, servedCutoffAt });
-  const cutoffPending = month !== undefined && (month.status === "Idle" || month.status === "Loading");
+  const cutoffPending = month !== undefined && month.value === undefined;
   const monthlyCutoffMs = reviewCutoffMs({ record, period, servedCutoffAt, cutoffPending });
   const reviewEndsMs = record?.state === "review" && monthlyCutoffMs === undefined && record.reviewEndsAt ? Date.parse(record.reviewEndsAt) : undefined;
   const nowMs = useBoundaryTime(section, [reviewEndsMs, cutoffMs, payDayMs(period), index ? staleFrom(index.generatedAt) : undefined, to ? Date.parse(to) - reminderLeadMs : undefined]);

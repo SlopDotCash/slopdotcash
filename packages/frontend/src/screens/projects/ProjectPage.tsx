@@ -17,7 +17,6 @@ import { findProject, loadRegistry, type RegistryBoot } from "../../reads/regist
 import { BountyFunding, BountyIntroduction, type BountyProject, bountyProjectOf } from "../funding/awards/index.ts";
 import { ProjectStandings } from "../points/index.ts";
 import { FundedMeter } from "../cycles/CycleAllocation.tsx";
-import { useBoundaryTime } from "../cycles/boundary.ts";
 import { copyText } from "../home/prompt.vibe";
 import type { NetworkPays } from "../public/funding.ts";
 import { retryOnce, type Settled, useMounted, useNow, useOnce } from "../../app/hooks.ts";
@@ -162,12 +161,11 @@ function SuggestedWork(props: Pick<Found, "project" | "boot" | "reads" | "reposi
   return <WorkRead key={attempt} {...props} force={attempt > 0} onRetry={() => setAttempt((count) => count + 1)} />;
 }
 
-function History({ runtime, section, project, reads, networkPays }: Pick<Found, "runtime" | "project" | "reads" | "networkPays"> & { section: ProjectRuntime }) {
+function History({ runtime, project, reads, networkPays, nowMs }: Pick<Found, "runtime" | "project" | "reads" | "networkPays"> & { nowMs: number }) {
   const cycles = useShownRead(reads.cycles, "index");
   const direct = useShownRead(reads.direct, `project:${project.id}`);
   const listed = cycles.value?.cycles ?? [];
   const externalPrize = project.reward.kind === "external-prize-share";
-  const nowMs = useBoundaryTime(section, projectCycles(listed, project.id).map((cycle) => (cycle.state === "review" && cycle.reviewEndsAt ? Date.parse(cycle.reviewEndsAt) : undefined)));
   return (
     <>
       <FundsAndAwards runtime={runtime} project={project} awardMonths={awardMonths(listed, project.id)} networkPays={networkPays} />
@@ -239,7 +237,7 @@ function ProjectOverview({ section, ...found }: Found & { section: ProjectRuntim
       </section>
       {feedRequested(project.id) ? <Feed runtime={runtime} project={project} reads={reads} /> : null}
       {active ? <SuggestedWork section={section} project={project} boot={boot} reads={reads} repositoryRegistry={repositoryRegistry} /> : null}
-      <History runtime={runtime} section={section} project={project} reads={reads} networkPays={networkPays} />
+      <History runtime={runtime} project={project} reads={reads} networkPays={networkPays} nowMs={nowMs} />
       <div id="contributors">
         <ProjectStandings runtime={runtime} projectId={project.id} />
       </div>
