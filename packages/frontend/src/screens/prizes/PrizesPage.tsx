@@ -4,6 +4,7 @@ import { Alert, Button, Card, CardTitle, EmptyState, PageHeader, Skeleton } from
 import { retryOnce, useNow, useOnce } from "../../app/hooks.ts";
 import type { PageProps } from "../../app/pages.ts";
 import { PageShell } from "../../app/PageShell.tsx";
+import { PrizesExplainer, PrizesLead, PrizesLinks, prizesStamp } from "./intro.tsx";
 import { loadPots, prizeRuntime } from "./reads.vibe";
 import { lockText, prizeText, ruleText, stakeText, windowText } from "./text.ts";
 
@@ -26,30 +27,40 @@ export function PrizesPage({ runtime }: PageProps) {
   const read = useOnce(section, listKey, () => loadPots());
   const now = Math.floor(useNow() / 1000);
   return (
-    <PageShell>
-      <PageHeader title="Prize pots" />
-      <p className="text-muted-foreground">
-        Funded prizes for work on listed open-source repos. Each pot pays for merged work, or for the winners its sponsor names in public. <a className="text-primary underline underline-offset-4" href="/prize-pots">How prize pots work</a>
+    <PageShell width="md" gap="6">
+      <PageHeader title="Prizes for open-source work" />
+      <p className="text-xs text-muted-foreground">{prizesStamp}</p>
+      <div className="rounded-lg border border-border bg-card p-4 text-sm leading-prose text-foreground [&_a:not([class])]:text-primary [&_a:not([class])]:underline [&_a:not([class])]:underline-offset-4">
+        <PrizesLead />
+      </div>
+      <section id="open-prizes" aria-labelledby="open-prizes-heading" className="flex flex-col gap-4">
+        <h2 id="open-prizes-heading" className="text-base font-semibold">Open prizes</h2>
+        {read.status === "running" ? <Skeleton shape="cards" label="Loading prizes" /> : null}
+        {read.status === "failed" ? (
+          <Alert variant="destructive" action={<Button variant="secondary" onClick={() => retryOnce(section, listKey)}>Try again</Button>}>
+            Prizes could not load.
+          </Alert>
+        ) : null}
+        {read.status === "done" && read.value.length === 0 ? <EmptyState title={prizeText.empty} /> : null}
+        {read.status === "done" && read.value.length > 0 ? (
+          <div aria-label="Open prizes list" className="grid gap-4 md:grid-cols-2">
+            {read.value.map((pot) => (
+              <Card key={pot.id} className="min-w-0">
+                <CardTitle className="text-lg break-words">
+                  <a className="text-foreground underline-offset-4 hover:underline" href={`/prizes/${encodeURIComponent(pot.id)}`}>{pot.title}</a>
+                </CardTitle>
+                <PrizeFacts pot={pot} now={now} />
+              </Card>
+            ))}
+          </div>
+        ) : null}
+      </section>
+      <article className="flex flex-col gap-4 text-sm leading-prose text-foreground [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-4 [&_h2]:mt-4 [&_h2]:text-base [&_h2]:font-semibold [&_ol]:list-decimal [&_ol]:space-y-2 [&_ol]:pl-5 [&_p]:text-muted-foreground [&_strong]:text-foreground [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5">
+        <PrizesExplainer />
+      </article>
+      <p className="border-t border-border pt-4 text-sm text-muted-foreground [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-4">
+        <PrizesLinks />
       </p>
-      {read.status === "running" ? <Skeleton shape="cards" label="Loading prize pots" /> : null}
-      {read.status === "failed" ? (
-        <Alert variant="destructive" action={<Button variant="secondary" onClick={() => retryOnce(section, listKey)}>Try again</Button>}>
-          Prize pots could not load.
-        </Alert>
-      ) : null}
-      {read.status === "done" && read.value.length === 0 ? <EmptyState title={prizeText.empty} /> : null}
-      {read.status === "done" && read.value.length > 0 ? (
-        <section aria-label="Open prize pots" className="grid gap-4 md:grid-cols-2">
-          {read.value.map((pot) => (
-            <Card key={pot.id} className="min-w-0">
-              <CardTitle className="text-lg break-words">
-                <a className="text-foreground underline-offset-4 hover:underline" href={`/prizes/${encodeURIComponent(pot.id)}`}>{pot.title}</a>
-              </CardTitle>
-              <PrizeFacts pot={pot} now={now} />
-            </Card>
-          ))}
-        </section>
-      ) : null}
     </PageShell>
   );
 }

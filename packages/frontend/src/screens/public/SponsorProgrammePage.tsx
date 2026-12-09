@@ -221,7 +221,7 @@ function ProgrammeList({ runtime }: { runtime: PageRuntime }) {
             No sponsor programme is recorded yet. Each programme publishes its sponsor, funded months, rules digest, and public transfer receipts here.
           </p>
           <p className="text-sm text-muted-foreground">
-            <a href="/sponsors" className={link}>Fund a project</a> · <a href="/prize-pots" className={link}>Prize pots</a> · <a href="/sponsored-pools" className={link}>Sponsored pool terms</a>
+            <a href="/sponsors" className={link}>Fund a project</a> · <a href="/prizes" className={link}>Prizes</a> · <a href="/sponsored-pools" className={link}>Sponsored pool terms</a>
           </p>
         </section>
       ) : (
