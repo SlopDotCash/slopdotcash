@@ -1,10 +1,9 @@
 // spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"
 import { pointsOf } from "@repo/points/client";
 import type { CycleContributorState, CycleIndexEntry, CycleState } from "@repo/settlement/client";
-import { automaticCutoffAt, parsePeriod } from "@repo/settlement/kernels/calendar";
 import type { StatusProps } from "@repo/ui";
 
-type Lifecycle = Pick<CycleIndexEntry, "approvedAt" | "cycleId" | "kind" | "reviewEndsAt" | "state">;
+type Lifecycle = Pick<CycleIndexEntry, "approvedAt" | "reviewEndsAt" | "state">;
 
 const cycleStates: Readonly<Record<CycleState, string>> = {
   "closed-no-awards": "Closed, no awards",
@@ -38,19 +37,9 @@ export function cycleStateLabel(state: CycleState): string {
 }
 
 /** @throws {never} */
-export function cycleReviewBoundaryMs(cycle: Pick<CycleIndexEntry, "cycleId" | "kind" | "reviewEndsAt">): number | undefined {
-  if (cycle.kind === "monthly-pool") {
-    const period = parsePeriod(cycle.cycleId);
-    const cutoff = period === undefined ? undefined : automaticCutoffAt(period);
-    if (cutoff !== undefined) return cutoff * 1000;
-  }
-  return cycle.reviewEndsAt === null ? undefined : Date.parse(cycle.reviewEndsAt);
-}
-
-/** @throws {never} */
 export function awaitingApproval(cycle: Lifecycle, nowMs: number, cutoffMs?: number | null): boolean {
   if (cycle.state !== "review" || cycle.approvedAt !== null || cutoffMs === null) return false;
-  const endsAt = cutoffMs ?? cycleReviewBoundaryMs(cycle);
+  const endsAt = cutoffMs ?? (cycle.reviewEndsAt === null ? undefined : Date.parse(cycle.reviewEndsAt));
   return endsAt !== undefined && Number.isFinite(endsAt) && endsAt <= nowMs;
 }
 

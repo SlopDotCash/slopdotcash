@@ -23,7 +23,7 @@ import { formatMonth, projectName } from "../projects/index.ts";
 import { loadRead, loadWork, type ProjectReads, type ProjectRuntime, projectReads, projectRuntime, type RepositoryRegistryOf, type ShownRead, type Work } from "../projects/reads.vibe";
 import { messageOf, retryOnce, type Settled, useAction, useOnce } from "../../app/hooks.ts";
 import { useBoundaryTime } from "../cycles/boundary.ts";
-import { cycleReviewBoundaryMs, pointsText } from "../cycles/labels.ts";
+import { pointsText } from "../cycles/labels.ts";
 import { useStandingHistory } from "../points/hooks.ts";
 import { type ContributorReads, type ContributorRuntime, contributorReads, contributorRuntime, type Journal, origin, type Profiles, registryBoot } from "../points/reads.vibe";
 import type { StandingHistory } from "../points/standings.ts";
@@ -568,7 +568,7 @@ function Sections({ props, section, contributor }: { props: ProfilePageProps; se
     () => (snapshot === undefined || boot === undefined ? undefined : snapshotStandings(snapshot, payment, repositoryRegistry(boot), projectTerms(boot), cycles.value?.cycles ?? [])),
     [snapshot, payment, repositoryRegistry, projectTerms, boot, cycles.value],
   );
-  const nowMs = useBoundaryTime(section, (cycles.value?.cycles ?? []).map((cycle) => (cycle.state === "review" ? cycleReviewBoundaryMs(cycle) : undefined)));
+  const nowMs = useBoundaryTime(section, (cycles.value?.cycles ?? []).map((cycle) => (cycle.state === "review" && cycle.reviewEndsAt ? Date.parse(cycle.reviewEndsAt) : undefined)));
   const own = me.value && me.value.actor.login.toLowerCase() === wanted ? facts(me.value) : undefined;
   const joined = member.value?.kind === "member" ? facts(member.value.member) : undefined;
   const joinStatus = joinStatusOf(member);

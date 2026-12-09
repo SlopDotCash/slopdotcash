@@ -18,7 +18,6 @@ import { BountyFunding, BountyIntroduction, type BountyProject, bountyProjectOf 
 import { ProjectStandings } from "../points/index.ts";
 import { FundedMeter } from "../cycles/CycleAllocation.tsx";
 import { useBoundaryTime } from "../cycles/boundary.ts";
-import { cycleReviewBoundaryMs } from "../cycles/labels.ts";
 import { copyText } from "../home/prompt.vibe";
 import type { NetworkPays } from "../public/funding.ts";
 import { retryOnce, type Settled, useMounted, useNow, useOnce } from "../../app/hooks.ts";
@@ -168,7 +167,7 @@ function History({ runtime, section, project, reads, networkPays }: Pick<Found, 
   const direct = useShownRead(reads.direct, `project:${project.id}`);
   const listed = cycles.value?.cycles ?? [];
   const externalPrize = project.reward.kind === "external-prize-share";
-  const nowMs = useBoundaryTime(section, projectCycles(listed, project.id).map((cycle) => (cycle.state === "review" ? cycleReviewBoundaryMs(cycle) : undefined)));
+  const nowMs = useBoundaryTime(section, projectCycles(listed, project.id).map((cycle) => (cycle.state === "review" && cycle.reviewEndsAt ? Date.parse(cycle.reviewEndsAt) : undefined)));
   return (
     <>
       <FundsAndAwards runtime={runtime} project={project} awardMonths={awardMonths(listed, project.id)} networkPays={networkPays} />
