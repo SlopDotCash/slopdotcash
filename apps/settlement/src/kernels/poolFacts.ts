@@ -101,6 +101,6 @@ export function poolFacts({ pool, read, vaults, pays, nowSeconds }: {
     freeAtStart: toAmount(sum(firstReads.map(({ first }) => first.freeBalance))),
     withdrawnSince: firstReads.some(({ first, withdrawnNow }) => withdrawnNow !== undefined && withdrawnNow > first.totalGrossWithdrawn),
     pledgeSupport: pledging.length > 0,
-    pledged: toAmount(sum(pledging.flatMap((vault) => (vault.pledges ?? []).filter((pledge) => pledge.period === period).map((pledge) => pledge.amount)))),
+    pledged: toAmount(sum(pledging.flatMap((vault) => (vault.pledges ?? []).filter((pledge) => pledge.period === period && pledge.open).map((pledge) => pledge.amount)))),
   };
 }
