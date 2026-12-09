@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import type { DeploymentReceipt, EndpointCheck } from "vibestack/alchemy";
 import { defineCommand } from "../runner.ts";
+import { readLocalFile } from "./seasonTable.ts";
 
 interface VerifyLiveSummary {
   readonly stage: string;
@@ -135,17 +134,9 @@ export const verifyLiveCommand = defineCommand({
 
     let manifestSha256: string | undefined;
     if (flags.manifest) {
-      const resolvedManifest = path.resolve(ctx.cwd, flags.manifest);
-      let manifestBytes: Buffer;
-      try {
-        if (!fs.statSync(resolvedManifest).isFile()) {
-          return { ok: false, message: `Manifest path is not a file: ${resolvedManifest}`, exitCode: 1 };
-        }
-        manifestBytes = fs.readFileSync(resolvedManifest);
-      } catch {
-        return { ok: false, message: `Manifest file not found: ${resolvedManifest}`, exitCode: 1 };
-      }
-      manifestSha256 = createHash("sha256").update(manifestBytes).digest("hex");
+      const read = readLocalFile(ctx.cwd, "--manifest", flags.manifest);
+      if (!read.ok) return read;
+      manifestSha256 = createHash("sha256").update(read.text).digest("hex");
     }
 
     const siteChecks: readonly EndpointCheck[] = [

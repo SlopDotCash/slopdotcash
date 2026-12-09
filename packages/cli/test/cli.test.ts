@@ -435,8 +435,8 @@ describe("project CLI", () => {
         cwd: templateRoot,
         io: manifestDirectory.io,
       }),
-    ).toBe(1);
-    expect(manifestDirectory.out()).toContain("Manifest path is not a file");
+    ).toBe(2);
+    expect(manifestDirectory.out()).toContain("is not a file");
 
     for (const [flag, message] of [
       ["--stage=", "--stage must not be empty."],
