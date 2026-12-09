@@ -18740,7 +18740,7 @@
     },
     {
       "path": "spec/operations/recordPublication.md",
-      "sha256": "2390a73f3fc8cd0a4684c5c24f3f967a6d0184390e130fc2dc1d0fecb8a5aee4",
+      "sha256": "b20feb9a360fb23e8862aa223c314d708f04bd869b051ae42c4039e1baeddbff",
       "module": "operations__recordPublication",
       "stories": [
         {
