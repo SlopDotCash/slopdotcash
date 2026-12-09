@@ -16,6 +16,7 @@ import {
   confirmWalletChange,
   connectWallet,
   editEmail,
+  cancelEmailEdit,
   keepSavedWallet,
   reloadEmail,
   reloadWallets,
@@ -99,6 +100,7 @@ function Email({ section, signInHref, localMailHref }: { section: AccountRuntime
           localMailHref={localMailHref}
           onToggle={(field) => send(toggleEmail(field))}
           onEdit={() => send(editEmail())}
+          onCancel={() => send(cancelEmailEdit())}
           onRequest={(enrollment) => send(requestEmailVerification(enrollment))}
           onRetry={() => send(reloadEmail())}
         />
