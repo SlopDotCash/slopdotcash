@@ -179,15 +179,16 @@ function invalid(value: string, token: PoolToken | undefined, error: string): Mo
 
 /** @throws {never} */
 export function monthlyPoolValue(value: string, token?: PoolToken): MonthlyPoolValue {
-  const parsed = parseAssetAmount(value, token?.decimals ?? (token ? unknownTokenDecimals : stablecoinDecimals));
-  if ("error" in parsed) return invalid(value, token, parsed.error);
-  if (parsed.minor === 0n) return invalid(value, token, "Enter a positive amount.");
+  const amount = value.trim();
+  const parsed = parseAssetAmount(amount, token?.decimals ?? (token ? unknownTokenDecimals : stablecoinDecimals));
+  if ("error" in parsed) return invalid(amount, token, parsed.error);
+  if (parsed.minor === 0n) return invalid(amount, token, "Enter a positive amount.");
   if (token === undefined) {
     const display = monthlyCapDisplay(parsed.minor);
-    return display === undefined ? invalid(value, token, "") : { display, minor: parsed.minor.toString(), valid: true };
+    return display === undefined ? invalid(amount, token, "") : { display, minor: parsed.minor.toString(), valid: true };
   }
-  if (token.decimals === undefined) return { display: `${value} ${token.symbol}`, minor: "0", valid: true };
-  if (parsed.minor > maxBaseUnits) return invalid(value, token, "monthly amount is too large");
+  if (token.decimals === undefined) return { display: `${amount} ${token.symbol}`, minor: "0", valid: true };
+  if (parsed.minor > maxBaseUnits) return invalid(amount, token, "monthly amount is too large");
   return { display: `${formatBaseUnits({ value: parsed.minor, decimals: token.decimals })} ${token.symbol}`, minor: parsed.minor.toString(), valid: true };
 }
 
