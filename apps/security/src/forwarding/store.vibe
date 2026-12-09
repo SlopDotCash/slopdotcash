@@ -195,7 +195,7 @@ export function transitionStatements(row: SubmissionRow, next: Transition): Read
   const detail = next.detail === undefined ? null : JSON.stringify(next.detail)
   return [
     sql`UPDATE security_submissions SET state=${next.state}, attempt=${set.attempt ?? row.attempt}, attempt_started_at=${set.attempt_started_at ?? row.attempt_started_at}, advisory_ghsa=${set.advisory_ghsa ?? row.advisory_ghsa}, github_created_at=${set.github_created_at ?? row.github_created_at}, evidence_digest=${set.evidence_digest ?? row.evidence_digest}, failure_code=${failure}, case_id=${set.case_id ?? row.case_id}, revision=revision+1, updated_at=${next.at} WHERE id=${row.id} AND revision=${row.revision} AND state=${row.state}${guard}`,
-    sql`INSERT INTO security_submission_events (submission_id, revision, kind, detail, actor_github_id, at) SELECT ${row.id}, ${row.revision + 1}, ${next.kind}, ${detail}, ${next.actorGithubId}, ${next.at} WHERE (SELECT revision FROM security_submissions WHERE id=${row.id})=${row.revision + 1} AND (SELECT state FROM security_submissions WHERE id=${row.id})=${next.state}`,
+    sql`INSERT INTO security_submission_events (submission_id, revision, kind, detail, actor_github_id, at) SELECT ${row.id}, ${row.revision + 1}, ${next.kind}, ${detail}, ${next.actorGithubId}, ${next.at} WHERE (SELECT revision FROM security_submissions WHERE id=${row.id})=${row.revision + 1} AND (SELECT state FROM security_submissions WHERE id=${row.id})=${next.state} AND NOT EXISTS (SELECT 1 FROM security_submission_events WHERE submission_id=${row.id} AND revision=${row.revision + 1})`,
   ]
 }
 
