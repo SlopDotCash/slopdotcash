@@ -1,4 +1,4 @@
-// spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/settlement/monthPledges.md, "Pool funding serves a vault's open total, or none without pledge support, with its pledges above zero from the previous UTC month on and every one still open"
+// spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/settlement/monthPledges.md, "Pool funding serves a vault's open total, or none without pledge support, with its pledges above zero from the previous UTC month on and every one still open"; spec/settlement/vaultSnapshots.md, "The first finalized read of each UTC month is recorded once per vault and never changes"
 import { Arbitrary } from "effect";
 import { contract } from "vibestack/testing";
 import { fromAmount } from "./amounts.ts";
@@ -50,6 +50,27 @@ const cases: ReadonlyArray<readonly [ReadonlyArray<FactsVault>, Shown]> = [
   [
     [vault({ openPledgedGross: null, pledges: [], monthStarts: [firstRead] })],
     { freeNow: cap, monthStartRead: true, freeAtStart: cap, withdrawnSince: false, pledgeSupport: false, pledged: 0n },
+  ],
+  [
+    [
+      vault({ freeBalance: 150_000_000n, totalGrossWithdrawn: 0n, monthStarts: [{ ...firstRead, freeBalance: 150_000_000n }] }),
+      vault({ freeBalance: 150_000_000n, totalGrossWithdrawn: 0n, monthStarts: [{ ...firstRead, freeBalance: 150_000_000n }] }),
+    ],
+    { freeNow: 150_000_000n, monthStartRead: true, freeAtStart: 150_000_000n, withdrawnSince: false, pledgeSupport: false, pledged: 0n },
+  ],
+  [
+    [
+      vault({ freeBalance: 150_000_000n, totalGrossWithdrawn: 0n, monthStarts: [{ ...firstRead, freeBalance: 150_000_000n }] }),
+      vault({ vault: VAULT, freeBalance: 150_000_000n, totalGrossWithdrawn: 0n, monthStarts: [{ ...firstRead, freeBalance: 150_000_000n }] }),
+    ],
+    { freeNow: 150_000_000n, monthStartRead: true, freeAtStart: 150_000_000n, withdrawnSince: false, pledgeSupport: false, pledged: 0n },
+  ],
+  [
+    [
+      vault({ freeBalance: 0n, openPledgedGross: 150_000_000n, pledges: [{ period: december, amount: 150_000_000n, open: true }] }),
+      vault({ freeBalance: 0n, openPledgedGross: 150_000_000n, pledges: [{ period: december, amount: 150_000_000n, open: true }] }),
+    ],
+    { freeNow: 0n, monthStartRead: false, freeAtStart: 0n, withdrawnSince: false, pledgeSupport: true, pledged: 150_000_000n },
   ],
   [
     [vault({ network: "base-mainnet", openPledgedGross: cap, pledges: [{ period: december, amount: cap, open: false }] }), vault({ vault: "0xother" })],
