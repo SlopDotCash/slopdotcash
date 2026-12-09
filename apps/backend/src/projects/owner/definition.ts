@@ -176,6 +176,7 @@ function maxBaseUnitsForChain(chain: unknown): bigint {
 }
 
 const evmNativeAsset = "0x0000000000000000000000000000000000000000";
+const evmRouterNativeAsset = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
 const solanaNativeAsset = "11111111111111111111111111111111";
 
 interface RewardNetwork {
@@ -330,6 +331,7 @@ function assertRewardAsset(value: unknown, field = "project.rewardAsset"): Json 
     if (value.address !== stablecoin.address || value.symbol !== stablecoin.symbol || value.decimals !== stablecoin.decimals) fail(`${field} is not the network stablecoin`);
   } else if (value.kind === "token") {
     if (value.address === stablecoin.address) fail(`${field} names the network stablecoin as a token`);
+    if (definition.family === "evm" && value.address === evmRouterNativeAsset) fail(`${field} names the network native coin as a token`);
   } else {
     fail(`${field}.kind is invalid`);
   }

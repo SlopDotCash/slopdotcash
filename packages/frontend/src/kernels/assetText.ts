@@ -1,6 +1,6 @@
 // spec/frontend/presentation.md, "Project tokens have one dollar prefix while native and approved stablecoin tickers have none"; spec/frontend/presentation.md, "Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
-import { type Chain, EVM_NATIVE_ASSET, isNetworkKey, type Network, type NetworkKey, NETWORKS, SOLANA_NATIVE_ASSET } from "@repo/settlement/kernels/networks";
+import { type Chain, EVM_NATIVE_ASSET, EVM_ROUTER_NATIVE_ASSET, isNetworkKey, type Network, type NetworkKey, NETWORKS, SOLANA_NATIVE_ASSET } from "@repo/settlement/kernels/networks";
 import { type DecodedTicker, displayTicker, type TickerKind, type TickerView } from "../../gen/frontend__presentation.ts";
 
 export type AssetKind = "native" | "stablecoin" | "token";
@@ -43,8 +43,6 @@ export const MAINNETS = Object.freeze({
 } as const satisfies Record<Chain, NetworkKey>);
 
 export const SLOP_TOKEN = "0xfeb4E36FA4a2A494FF25ae4a63491e4c584A67AE";
-
-const EVM_ROUTER_NATIVE_ASSET = "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE";
 
 interface ListedAsset extends AssetTicker {
   readonly address: string;
