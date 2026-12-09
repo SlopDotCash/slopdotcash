@@ -53,9 +53,12 @@ export function findFrom(text: string, from: number, needle: string): number {
 /** @throws {never} */
 export function backtickRunLength(text: string, from: number): number {
   //@ requires 0 <= from && from <= text.length
+  //@ ensures \result >= 0 && from + \result <= text.length
+  //@ ensures from < text.length && text.charCodeAt(from) === 96 ==> \result >= 1
   let end = from;
   while (end < text.length && text.charCodeAt(end) === 96) {
     //@ invariant from <= end && end <= text.length
+    //@ decreases text.length - end
     end = end + 1;
   }
   return end - from;
@@ -75,12 +78,17 @@ export function withoutHtmlComments(body: string): string {
     } else if (body.startsWith("<!--", i)) {
       const close = findFrom(body, i + 4, "-->");
       i = close < 0 ? body.length : close + 3;
+    } else if (body.charCodeAt(i) === 92 && i + 1 < body.length && (body.charCodeAt(i + 1) === 96 || body.charCodeAt(i + 1) === 92)) {
+      out = out + body.slice(i, i + 2);
+      i = i + 2;
     } else if (body.charCodeAt(i) === 96) {
       const run = backtickRunLength(body, i);
       let j = i + run;
       let close = -1;
       while (j < body.length) {
         //@ invariant i + run <= j && j <= body.length
+        //@ invariant close === -1 || (i + run <= close && close + run <= body.length)
+        //@ decreases body.length - j
         if (body.charCodeAt(j) === 96) {
           const closingRun = backtickRunLength(body, j);
           if (closingRun === run) {

@@ -152,6 +152,13 @@ trimmed, has at least 20 characters, or when it has an inline comment;
 otherwise it is `insufficient-substance`. The adapter counts the characters
 and supplies the number.
 
+An HTML comment runs from `<!--` to the first `-->` after it; `<!-->` and
+`<!--->` are each a whole empty comment, and a `<!--` with no `-->` after it
+hides the rest of the body. Text inside an inline code span, from a run of
+backticks to the next run of the same length, is shown and stays, a `<!--`
+in it included. A backtick after a backslash opens no span, and a run with no
+matching run after it is ordinary text.
+
 The test applies where production applies it: to the qualification of a
 pull request merged before the value policy, and to the open pull request
 hint that a decided review still needs substance to qualify after merge
