@@ -84,7 +84,10 @@ effect function present(reviewed: Reviewed, network: string) {
 }
 
 effect function released(reviewed: Reviewed, network: string, enabled: boolean) {
-  if (try present(reviewed, network)) return !enabled
+  // A present attester is always republished zero-pin and unscheduled when it
+  // has no pins, enabled or not, so pins removed from the registry snapshot
+  // cannot keep signing on the previously deployed Worker.
+  if (try present(reviewed, network)) return true
   if (enabled) throw refused(`the ${network} attester is enabled without reviewed pins and has no service; the release never creates an attester whose secrets it cannot verify`)
   return false
 }
