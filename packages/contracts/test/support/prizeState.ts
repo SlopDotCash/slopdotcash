@@ -6,13 +6,10 @@ import {
   type Address,
   type Hex,
   type PublicClient,
-  type TransactionReceipt,
   concat,
   createPublicClient,
-  encodeAbiParameters,
   encodeDeployData,
   encodeFunctionData,
-  encodePacked,
   getAddress,
   hashTypedData,
   hexToBigInt,
@@ -28,7 +25,7 @@ import {
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import type { Award, AwardRule, Binding, Chunk, Entry, Prize, PrizeKey, SplitState } from "../../gen/contracts__evmPrize.ts";
-import { Unrepresentable, count, digestOf, small, tokenAbi, uint } from "./anvil.ts";
+import { Unrepresentable, allocationRoot, count, digestOf, send, small, tokenAbi, uint } from "./anvil.ts";
 
 export const prizeRoles = [
   "deployer", "sponsor", "registrar", "attester", "signer", "nextAttester", "fees", "oldFees", "other", "wallet",
@@ -137,7 +134,6 @@ const evmRoot = fileURLToPath(new URL("../../evm/", import.meta.url));
 const prizeChainId = 31337;
 const epochOffset = 1_790_000_000;
 const setupTime = epochOffset - 10_000;
-const gasLimit = 15_000_000n;
 const minted = 10n ** 24n;
 const altWalletKey: Hex = "0x000000000000000000000000000000000000000000000000000000000000b1ad";
 const maxUint64 = (1n << 64n) - 1n;
@@ -263,29 +259,8 @@ export async function advancePrizeTime(fixture: PrizeFixture, specAt: number): P
   await fixture.chain.rpc("evm_mine", []);
 }
 
-export async function submitPrize(
-  fixture: PrizeFixture,
-  from: Address,
-  call: { readonly to?: Address; readonly data: Hex; readonly value?: bigint },
-  specAt: number,
-): Promise<TransactionReceipt> {
-  await fixture.chain.rpc("evm_setNextBlockTimestamp", [toHex(chainTime(specAt))]);
-  const hash = await fixture.chain.rpc("eth_sendTransaction", [
-    { from, ...(call.to === undefined ? {} : { to: call.to }), data: call.data, value: toHex(call.value ?? 0n), gas: toHex(gasLimit) },
-  ]);
-  if (typeof hash !== "string" || !isHex(hash)) throw new Error("eth_sendTransaction answered no hash");
-  return fixture.client.waitForTransactionReceipt({ hash, pollingInterval: 50 });
-}
-
-export const sendPrize = async (
-  fixture: PrizeFixture,
-  from: Address,
-  call: { readonly to?: Address; readonly data: Hex; readonly value?: bigint },
-  specAt: number,
-) => (await submitPrize(fixture, from, call, specAt)).status === "success";
-
 export async function shortTransferring(fixture: PrizeFixture, token: Address, specAt: number, run: () => Promise<boolean>): Promise<boolean> {
-  const setShort = (amount: bigint) => sendPrize(fixture, fixture.accounts.deployer.address, { to: token, data: encodeFunctionData({ abi: prizeTokenAbi, functionName: "setShortBy", args: [amount] }) }, specAt);
+  const setShort = (amount: bigint) => send(fixture, fixture.accounts.deployer.address, { to: token, data: encodeFunctionData({ abi: prizeTokenAbi, functionName: "setShortBy", args: [amount] }) }, chainTime(specAt));
   if (!(await setShort(1n))) throw new Error("setting a short transfer on the prize test token reverted");
   let accepted: boolean;
   try {
@@ -300,32 +275,9 @@ export async function shortTransferring(fixture: PrizeFixture, token: Address, s
 
 export const prizeIdWord = (id: number): Hex => (id === 0 ? zeroHash : pad(toHex(uint(id, 256)), { size: 32 }));
 
-export const prizeAwardId = (vault: Address, sourceDigest: Hex): Hex =>
-  keccak256(encodeAbiParameters([{ type: "uint256" }, { type: "address" }, { type: "bytes32" }], [BigInt(prizeChainId), vault, sourceDigest]));
-
-export const prizeEntry = (e: Entry) => ({ actorId: uint(e.actor, 64), gross: uint(e.gross, 128), sourceDigest: digestOf(e.source) });
-
-const prizeLeafHash = (e: Entry): Hex => {
-  const { actorId, gross, sourceDigest } = prizeEntry(e);
-  return keccak256(encodePacked(["uint8", "uint64", "uint128", "bytes32"], [0, actorId, gross, sourceDigest]));
-};
-
-export function prizeAwardRoot(entries: readonly Entry[]): Hex {
-  if (entries.length === 0) return zeroHash;
-  let level = entries.map(prizeLeafHash);
-  while (level.length > 1) {
-    const next: Hex[] = [];
-    for (let i = 0; i < level.length; i += 2) {
-      next.push(i + 1 < level.length ? keccak256(encodePacked(["uint8", "bytes32", "bytes32"], [1, level[i], level[i + 1]])) : level[i]);
-    }
-    level = next;
-  }
-  return level[0] ?? zeroHash;
-}
-
 export function splitRootOf(chunks: readonly (readonly Entry[])[]): Hex {
   if (chunks.length === 0) return zeroHash;
-  return keccak256(concat(chunks.map(prizeAwardRoot)));
+  return keccak256(concat(chunks.map(allocationRoot)));
 }
 
 const prizeDomain = (vault: Address) => ({ name: "SlopPrizeVault", version: "1", chainId: prizeChainId, verifyingContract: vault }) as const;
@@ -572,7 +524,7 @@ export async function observePrize(fixture: PrizeFixture, walk: PrizeWalk): Prom
     : await Promise.all(Array.from({ length: chunkCount }, async (_, index) => {
       const storedRoot = await client.readContract({ ...atVault, functionName: "splitChunkRoot", args: [BigInt(index)] });
       const cached = walk.splitChunks[index] ?? [];
-      if (prizeAwardRoot(cached) !== storedRoot) {
+      if (allocationRoot(cached) !== storedRoot) {
         throw new Error(`splitChunkRoot(${index}) ${storedRoot} does not match proposed entries`);
       }
       return {

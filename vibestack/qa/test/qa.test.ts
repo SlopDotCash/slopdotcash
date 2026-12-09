@@ -616,7 +616,7 @@ describe("qa CLI commands", () => {
     expect(cachedJson.ok).toBe(true);
     expect(cachedJson.skipped).toBe(true);
     expect(cachedJson.ranTestFiles).toEqual([]);
-    expect(elapsedMs).toBeLessThan(500);
+    expect(elapsedMs).toBeLessThan(100);
 
     // --no-cache forces re-running even when cached
     const forcedRun = await invoke(["run", "--story", "Delete item", "--no-cache", "--json"], root);

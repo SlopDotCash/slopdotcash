@@ -2,7 +2,7 @@
 import { type Address, BaseError, ContractFunctionRevertedError, type Hex, encodeFunctionData, isAddressEqual, zeroAddress } from "viem";
 import type { Driver, Options } from "../../gen/contracts__evmPrize.conformance.ts";
 import type { AwardRule, Event } from "../../gen/contracts__evmPrize.ts";
-import { tokenAbi } from "../support/anvil.ts";
+import { allocationRoot, awardId, entry, send, submit, tokenAbi } from "../support/anvil.ts";
 import {
   type Observed,
   type PrizeFixture,
@@ -20,23 +20,18 @@ import {
   launchPrize,
   neverSpec,
   observePrize,
-  prizeAwardId,
-  prizeAwardRoot,
-  prizeEntry,
   prizeFactoryAbi,
   prizeIdWord,
   prizeRoles,
   prizeVaultAbi,
   prizeView,
   rebindDelay,
-  sendPrize,
   shortTransferring,
   signPrizeBinding,
   signPrizePicks,
   signPrizeSplit,
   small,
   splitRootOf,
-  submitPrize,
   tokenNames,
   uint,
 } from "../support/prizeState.ts";
@@ -90,12 +85,12 @@ const keyOtherThan = (address: Address): Hex => {
 const ruleCode: Readonly<Record<AwardRule, number>> = { Split: 0, SponsorPicks: 1 };
 
 const toFactory = (from: Address, data: Hex) =>
-  walk.factory === undefined ? Promise.resolve(false) : sendPrize(ready(), from, { to: walk.factory, data }, walk.now);
+  walk.factory === undefined ? Promise.resolve(false) : send(ready(), from, { to: walk.factory, data }, chainTime(walk.now));
 
 const toVault = (from: Address, build: (vault: Address) => Promise<Hex> | Hex): Promise<boolean> => {
   const vault = walk.vault;
   if (vault === undefined) return Promise.resolve(false);
-  return Promise.resolve(build(vault)).then((data) => sendPrize(ready(), from, { to: vault, data }, walk.now));
+  return Promise.resolve(build(vault)).then((data) => send(ready(), from, { to: vault, data }, chainTime(walk.now)));
 };
 
 async function deployFactory(event: Extract<Event, { type: "deployFactory" }>, from: Address): Promise<boolean> {
@@ -132,7 +127,7 @@ async function deployFactory(event: Extract<Event, { type: "deployFactory" }>, f
     uint(event.delay, 64),
     [token],
   ]);
-  const receipt = await submitPrize(f, from, { data }, walk.now);
+  const receipt = await submit(f, from, { data }, chainTime(walk.now));
   if (receipt.status !== "success" || receipt.contractAddress == null) return false;
   walk.factory = receipt.contractAddress;
   return true;
@@ -154,7 +149,7 @@ async function createPrize(event: Extract<Event, { type: "createPrize" }>, from:
       uint(event.stated, 128),
     ],
   });
-  const receipt = await submitPrize(f, from, { to: walk.factory, data }, walk.now);
+  const receipt = await submit(f, from, { to: walk.factory, data }, chainTime(walk.now));
   if (receipt.status !== "success") return false;
   const created = await f.client.getContractEvents({
     address: walk.factory,
@@ -197,10 +192,10 @@ async function deposit(event: Extract<Event, { type: "deposit" }>, from: Address
   const f = ready();
   const amount = uint(event.amount, 128);
   const token = await f.client.readContract({ address: vault, abi: prizeVaultAbi, functionName: "token" });
-  if (!(await sendPrize(f, from, { to: token, data: encodeFunctionData({ abi: tokenAbi, functionName: "approve", args: [vault, amount] }) }, walk.now))) {
+  if (!(await send(f, from, { to: token, data: encodeFunctionData({ abi: tokenAbi, functionName: "approve", args: [vault, amount] }) }, chainTime(walk.now)))) {
     throw new Error("approving the prize vault reverted");
   }
-  const run = () => sendPrize(f, from, { to: vault, data: encodeFunctionData({ abi: prizeVaultAbi, functionName: "deposit", args: [amount] }) }, walk.now);
+  const run = () => send(f, from, { to: vault, data: encodeFunctionData({ abi: prizeVaultAbi, functionName: "deposit", args: [amount] }) }, chainTime(walk.now));
   return event.transferExact ? run() : shortTransferring(f, token, walk.now, run);
 }
 
@@ -209,7 +204,7 @@ async function transferIn(event: Extract<Event, { type: "transferIn" }>, from: A
   if (vault === undefined || event.amount <= 0) return false;
   const f = ready();
   const token = await f.client.readContract({ address: vault, abi: prizeVaultAbi, functionName: "token" });
-  return sendPrize(f, from, { to: token, data: encodeFunctionData({ abi: tokenAbi, functionName: "transfer", args: [vault, uint(event.amount, 128)] }) }, walk.now);
+  return send(f, from, { to: token, data: encodeFunctionData({ abi: tokenAbi, functionName: "transfer", args: [vault, uint(event.amount, 128)] }) }, chainTime(walk.now));
 }
 
 async function proposeSplit(event: Extract<Event, { type: "proposeSplit" }>, from: Address): Promise<boolean> {
@@ -221,7 +216,7 @@ async function proposeSplit(event: Extract<Event, { type: "proposeSplit" }>, fro
     f.client.readContract({ address: walk.factory, abi: prizeFactoryAbi, functionName: "splitSigner" }),
   ]);
   const round = splitRaw[3] + 1;
-  const solChunks = event.chunks.map((chunk) => chunk.map(prizeEntry));
+  const solChunks = event.chunks.map((chunk) => chunk.map(entry));
   const total = event.chunks.flat().reduce((sum, item) => sum + uint(item.gross, 128), 0n);
   if (total >= 1n << 128n) throw new Unrepresentable("split total exceeds uint128");
   const entryCount = small(event.chunks.flat().length, 32);
@@ -239,11 +234,11 @@ async function commitPicks(event: Extract<Event, { type: "commitPicks" }>, from:
   const f = ready();
   const liveSigner = await f.client.readContract({ address: walk.factory, abi: prizeFactoryAbi, functionName: "splitSigner" });
   const batch = small(event.batch, 32);
-  const solEntries = event.entries.map(prizeEntry);
+  const solEntries = event.entries.map(entry);
   const total = event.entries.reduce((sum, item) => sum + uint(item.gross, 128), 0n);
   if (total >= 1n << 128n) throw new Unrepresentable("picks total exceeds uint128");
   const entryCount = small(event.entries.length, 32);
-  const root = prizeAwardRoot(event.entries);
+  const root = allocationRoot(event.entries);
   const key = (event.attested ? keyOf(liveSigner) : undefined) ?? keyOtherThan(liveSigner);
   const attestation = await signPrizePicks(key, vault, { root, total, count: entryCount, batch });
   return toVault(from, () => encodeFunctionData({ abi: prizeVaultAbi, functionName: "commitPicks", args: [solEntries, batch, attestation] }));
@@ -280,7 +275,7 @@ async function pay(event: Extract<Event, { type: "pay" }>, from: Address): Promi
   const vault = walk.vault;
   if (vault === undefined) return false;
   const f = ready();
-  const id = prizeAwardId(vault, digestOf(event.source));
+  const id = awardId(vault, digestOf(event.source));
   const [actorId, gross, fee] = await f.client.readContract({ address: vault, abi: prizeVaultAbi, functionName: "awards", args: [id] });
   if (actorId !== 0n) await advancePrizeTime(f, walk.now);
   const [destination, version] = actorId === 0n
@@ -350,7 +345,7 @@ async function accepted(event: Event, from: Address, by: unknown): Promise<boole
     case "voidSplit":
       return toVault(from, () => encodeFunctionData({ abi: prizeVaultAbi, functionName: "voidSplit" }));
     case "commitSplitChunk":
-      return toVault(from, () => encodeFunctionData({ abi: prizeVaultAbi, functionName: "commitSplitChunk", args: [uint(event.index, 256), event.entries.map(prizeEntry)] }));
+      return toVault(from, () => encodeFunctionData({ abi: prizeVaultAbi, functionName: "commitSplitChunk", args: [uint(event.index, 256), event.entries.map(entry)] }));
     case "commitPicks":
       return commitPicks(event, from);
     case "bindDestination":
@@ -364,7 +359,7 @@ async function accepted(event: Event, from: Address, by: unknown): Promise<boole
     case "withdrawUnused":
       return toVault(from, () => encodeFunctionData({ abi: prizeVaultAbi, functionName: "withdrawUnused", args: [uint(event.gross, 128)] }));
     case "reclaimAward":
-      return toVault(from, (vault) => encodeFunctionData({ abi: prizeVaultAbi, functionName: "reclaimAward", args: [prizeAwardId(vault, digestOf(event.source))] }));
+      return toVault(from, (vault) => encodeFunctionData({ abi: prizeVaultAbi, functionName: "reclaimAward", args: [awardId(vault, digestOf(event.source))] }));
     case "claimFees":
       return toVault(from, () => encodeFunctionData({ abi: prizeVaultAbi, functionName: "claimFees" }));
     default: {
