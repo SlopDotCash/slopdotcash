@@ -1,7 +1,8 @@
 // spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project"; spec/frontend/navigation.md, "Administration sections and project selection are parameters of the one Administration page"; spec/security/enforcement.md, "A moderator quarantines a clear project or bans it, and decides a service ban"; spec/fees/feeReport.md, "The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target"
 import { vectors } from "../../kernels/vectors.ts";
 import { builtManifest, changedFields, editorMessages, initialDraft, type ManifestDraft, withProjectField } from "./editor.ts";
-import { availableActions } from "./enforcement.ts";
+import { appealLabel, availableActions, resultLabel } from "./enforcement.ts";
+import { clearanceStateLabel } from "./vetting.ts";
 import { networkConversions, wellFormedReport } from "./feeReport.ts";
 import { clearEnforcement, decisionEnforcement, feeReport, projects } from "./fixtures.ts";
 import { adminAddressOf } from "./projects.ts";
@@ -103,4 +104,17 @@ export const feeTotalsShowExactAmountsAndRobinhoodIsNotConverted = vectors<strin
     if (name === "leading zero" && total) return wellFormedReport({ ...feeReport, totals: [{ ...total, amountIn: "01" }] });
     return networkConversions(feeReport).map((network) => [network.name, network.target, network.totals, network.none]);
   },
+);
+
+export const adminLabelsFallBackToTheValueItself = vectors<readonly [string, string], string>(
+  [
+    [["result", "revision_appended"], "Revision appended"],
+    [["result", "constructor"], "constructor"],
+    [["appeal", "requested"], "Reinstatement requested"],
+    [["appeal", "toString"], "toString"],
+    [["state", "cleared"], "Cleared"],
+    [["state", "__proto__"], "__proto__"],
+    [["state", "unknown-state"], "unknown-state"],
+  ],
+  ([kind, value]) => (kind === "result" ? resultLabel(value) : kind === "appeal" ? appealLabel(value) : clearanceStateLabel(value)),
 );
