@@ -184,7 +184,7 @@ function sha256Hex(bytes: Uint8Array): string {
 
 function parseScalar(raw: string): string | undefined {
   const trimmed = raw.trim();
-  if (trimmed.length === 0 || trimmed.startsWith("#")) return "";
+  if (trimmed.length === 0 || /^\s+#/u.test(raw)) return "";
   if (trimmed.startsWith('"')) {
     const match = /^"((?:\\.|[^"\\])*)"(?:\s+#.*)?$/u.exec(trimmed);
     if (!match) return undefined;
@@ -255,9 +255,9 @@ function parseFrontmatter(rawContent: string): FrontmatterResult {
         message: `Unexpected key in SKILL.md frontmatter: ${key}. Allowed properties are: ${[...ALLOWED_FRONTMATTER_KEYS].sort().join(", ")}.`,
       };
     }
-    const rest = rawLine.slice(sep + 1).trim();
+    const rest = rawLine.slice(sep + 1);
     if (key === "metadata") {
-      if (rest !== "" && !rest.startsWith("#")) return { ok: false, message: "Frontmatter metadata must be a YAML mapping." };
+      if (rest.trim() !== "" && !/^\s+#/u.test(rest)) return { ok: false, message: "Frontmatter metadata must be a YAML mapping." };
       inMetadata = true;
       continue;
     }
