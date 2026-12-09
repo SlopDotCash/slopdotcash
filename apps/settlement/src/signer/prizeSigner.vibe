@@ -1,0 +1,256 @@
+// spec/settlement/prizeSigner.md, "Story: Sign a ready prize award list once"; spec/settlement/prizePots.md, "An objected or voided round is scored again as the next round, and a missed pot waits for the backstop"; spec/settlement/prizeSigner.md, "Only the live split signer signs, and never with the identity authority's key"; spec/settlement/prizeSigner.md, "A frozen factory leaves every list ready"; spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it"; spec/settlement/prizeSigner.md, "Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance"; spec/settlement/prizeSigner.md, "A round or batch is signed at most once"; spec/settlement/prizeSigner.md, "A list signed by a rotated-out split signer is signed again before it reaches the chain"; spec/settlement/prizeSigner.md, "A refused list its writer corrects is decided again"
+import type { D1Database, DurableObjectState } from "@repo/platform/bindings"
+import { EvmRpc, evmRpc } from "@repo/platform/chain/evm"
+import { isoNow } from "@repo/platform/clock"
+import { ConfigInvalid, jsonVar } from "@repo/platform/config"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1, rows, sql } from "@repo/platform/d1"
+import { outbound } from "@repo/platform/http"
+import { durableJournal } from "@repo/platform/journal"
+import { type Bytes32, type EvmAddress, evmAddress } from "../chain/evm/abi.ts"
+import { REVIEWED_PRIZE_FACTORIES, type ReviewedPrizeFactory } from "../chain/evm/prizeFactory.ts"
+import { PRIZE_FREE_BALANCE_CALL, PRIZE_PICKS_BATCHES_CALL, PRIZE_SPLIT_CALL, PRIZE_SPLIT_CHUNKS_CALL, consumedSourceCall, decodeConsumed, decodeFreeBalance, decodePicksBatches, decodePrizeSplit } from "../chain/evm/prizeState.ts"
+import { reported } from "../jobs/steps.vibe"
+import { NETWORKS, type NetworkKey, isNetworkKey } from "../kernels/networks.ts"
+import { createJournal, journaled } from "../journal/journal.vibe"
+import { verifyPrizeDeployment } from "../vault/evmTotals.vibe"
+import { PinnedDeployment, pinsOf } from "../vault/pins.vibe"
+import { type PrizeListRow, type PrizeRefusal, type PrizeVaultView, prizeAttestation, prizeDecision, prizePrecheck, signerAddress } from "./prizeChecks.ts"
+
+export interface PrizeSignerEnv {
+  readonly PAYMENT_NETWORK?: string
+  readonly PAYMENT_DEPLOYMENTS?: string
+  readonly PAYMENT_RPC_URLS?: string
+  readonly SPLIT_SIGNER_PRIVATE_KEY?: string
+}
+
+export interface RunReport {
+  readonly signed: number
+  readonly refused: number
+  readonly waiting: number
+  readonly failures: ReadonlyArray<string>
+}
+
+export error PrizeSignerRefused { reason: string }
+
+const PRIZE_NETWORKS: ReadonlyArray<string> = ["base-mainnet", "robinhood-mainnet"]
+const rowsPerVault = 20
+
+const Pins = Schema.Array(PinnedDeployment)
+const RpcUrls = Schema.Record(Schema.String, Schema.String)
+
+schema ListRow {
+  readonly id: string
+  readonly vault: string
+  readonly kind: "split" | "picks"
+  readonly sequence: number
+  readonly entries: string
+  readonly excluded_actor_ids: string
+  readonly total: string
+  readonly count: number
+}
+
+schema SignedEntry {
+  readonly rowId: string
+  readonly digest: string
+  readonly attestation: string
+}
+
+interface SignerConfig {
+  readonly network: NetworkKey
+  readonly chainId: bigint
+  readonly pins: ReadonlyArray<PinnedDeployment>
+  readonly rpcUrl: Redacted.Redacted<string>
+  readonly key: Redacted.Redacted<string>
+  readonly signer: EvmAddress
+}
+
+effect function signerConfig(env: PrizeSignerEnv) {
+  const network = env.PAYMENT_NETWORK ?? ""
+  if (!isNetworkKey(network) || !PRIZE_NETWORKS.includes(network)) throw new ConfigInvalid({ name: "PAYMENT_NETWORK", issue: "is not a prize network" })
+  const registry = NETWORKS[network]
+  if (registry.family !== "evm") throw new ConfigInvalid({ name: "PAYMENT_NETWORK", issue: "is not a prize network" })
+  const urls = try jsonVar("PAYMENT_RPC_URLS", env.PAYMENT_RPC_URLS, RpcUrls)
+  const url = urls[network]
+  if (url === undefined || url === "") throw new ConfigInvalid({ name: "PAYMENT_RPC_URLS", issue: "has no URL for this network" })
+  const key = env.SPLIT_SIGNER_PRIVATE_KEY ?? ""
+  const signer = signerAddress(key)
+  if (signer === undefined) throw new ConfigInvalid({ name: "SPLIT_SIGNER_PRIVATE_KEY", issue: "is not a private key" })
+  const pins = (try jsonVar("PAYMENT_DEPLOYMENTS", try pinsOf(env, "PAYMENT_DEPLOYMENTS"), Pins)).filter((pin) => pin.kind === "prize" && pin.network === network && pin.chainId === String(registry.chainId))
+  return {
+    network,
+    chainId: try orDie(Effect.try(() => BigInt(registry.chainId))),
+    pins,
+    rpcUrl: Redacted.make(url),
+    key: Redacted.make(key),
+    signer,
+  } satisfies SignerConfig
+}
+
+function listOf(row: ListRow): PrizeListRow {
+  return { kind: row.kind, sequence: row.sequence, entries: row.entries, excludedActorIds: row.excluded_actor_ids, total: row.total, count: row.count }
+}
+
+effect function refuse(row: ListRow, reason: PrizeRefusal) {
+  try (try D1).run(sql`UPDATE prize_award_lists SET status = 'refused', refusal = ${reason} WHERE id = ${row.id} AND status = 'ready'`)
+  if (reason === "too_close_to_backstop") try Effect.logInfo("prize_list_missed", { id: row.id, reason })
+  else try Effect.logWarning("prize_list_refused", { id: row.id, reason })
+}
+
+effect function finalizedRead(to: EvmAddress, data: `0x${string}`, block: bigint) {
+  return try (try EvmRpc).call({ to, data, block })
+}
+
+effect function vaultView(config: SignerConfig, vault: EvmAddress, facts: { readonly rule: "split" | "picks"; readonly windowEnd: bigint; readonly payoutDeadline: bigint }, block: bigint, finalizedTime: number, now: number) {
+  const split = facts.rule === "split" ? decodePrizeSplit(try finalizedRead(vault, PRIZE_SPLIT_CALL, block), try finalizedRead(vault, PRIZE_SPLIT_CHUNKS_CALL, block)) : undefined
+  const picksBatches = facts.rule === "picks" ? decodePicksBatches(try finalizedRead(vault, PRIZE_PICKS_BATCHES_CALL, block)) : undefined
+  const freeBalance = decodeFreeBalance(try finalizedRead(vault, PRIZE_FREE_BALANCE_CALL, block))
+  if (freeBalance === undefined || (facts.rule === "split" && split === undefined) || (facts.rule === "picks" && picksBatches === undefined)) throw new PrizeSignerRefused({ reason: "prize_state_unreadable" })
+  return {
+    chainId: config.chainId,
+    vault,
+    rule: facts.rule,
+    windowEnd: facts.windowEnd,
+    payoutDeadline: facts.payoutDeadline,
+    finalizedTime: try orDie(Effect.try(() => BigInt(finalizedTime))),
+    now: try orDie(Effect.try(() => BigInt(now))),
+    split,
+    picksBatches,
+    freeBalance,
+  } satisfies PrizeVaultView
+}
+
+effect function consumedOf(vault: EvmAddress, sources: ReadonlyArray<Bytes32>, block: bigint) {
+  const consumed = new Set<Bytes32>()
+  for (const source of sources) {
+    const used = decodeConsumed(try finalizedRead(vault, consumedSourceCall(source), block))
+    if (used === undefined) throw new PrizeSignerRefused({ reason: "prize_state_unreadable" })
+    if (used) consumed.add(source)
+  }
+  return consumed
+}
+
+effect function signOnce(config: SignerConfig, row: ListRow, digest: `0x${string}`) {
+  const key = `prize-signed:${config.network}:${row.vault}:${row.kind}:${row.sequence}:${config.signer}`
+  return try journaled((entries) => effect {
+    const stored = try entries.get(key)
+    if (stored !== undefined) {
+      const earlier = Schema.decodeUnknownEffect(SignedEntry)(stored) catch () => undefined
+      return earlier !== undefined && earlier.rowId === row.id && earlier.digest === digest ? earlier.attestation : undefined
+    }
+    const attestation = prizeAttestation(digest, Redacted.value(config.key))
+    if (attestation === undefined) throw new PrizeSignerRefused({ reason: "signing_failed" })
+    try entries.put(key, { rowId: row.id, digest, attestation })
+    return attestation
+  })
+}
+
+effect function signRow(config: SignerConfig, row: ListRow, digest: `0x${string}`) {
+  const attestation = try signOnce(config, row, digest)
+  if (attestation === undefined) {
+    try refuse(row, "already_signed")
+    return false
+  }
+  const at = try isoNow()
+  try (try D1).run(sql`UPDATE prize_award_lists SET status = 'signed', attestation = ${attestation}, signer = ${config.signer}, signed_at = ${at} WHERE id = ${row.id} AND status = 'ready'`)
+  try Effect.logInfo("prize_list_signed", { id: row.id, network: config.network, vault: row.vault, kind: row.kind, sequence: row.sequence })
+  return true
+}
+
+effect function decided(config: SignerConfig, row: ListRow, view: PrizeVaultView, block: bigint) {
+  const list = listOf(row)
+  const checked = prizePrecheck(list, view)
+  if (checked.kind !== "entries") return checked
+  const consumed = try consumedOf(view.vault, checked.awards.map((award) => award.sourceDigest.toLowerCase() as Bytes32), block)
+  return prizeDecision(list, view, checked.awards, checked.excluded, consumed)
+}
+
+function onChain(row: ListRow, view: PrizeVaultView) {
+  return row.kind === "split" ? (view.split?.round ?? 0) >= row.sequence : (view.picksBatches ?? 0) >= row.sequence
+}
+
+effect function reopened(rows: ReadonlyArray<ListRow>, view: PrizeVaultView) {
+  const ready: ListRow[] = []
+  for (const row of rows) {
+    if (onChain(row, view)) continue
+    try (try D1).run(sql`UPDATE prize_award_lists SET status = 'ready', attestation = NULL, signer = NULL, signed_at = NULL WHERE id = ${row.id} AND status = 'signed'`)
+    try Effect.logInfo("prize_list_reopened", { id: row.id, vault: row.vault, kind: row.kind, sequence: row.sequence })
+    ready.push(row)
+  }
+  return ready
+}
+
+effect function vaultRun(config: SignerConfig, pin: PinnedDeployment, ready: ReadonlyArray<ListRow>, stale: ReadonlyArray<ListRow>, reviews: ReadonlyArray<ReviewedPrizeFactory>) {
+  const vault = evmAddress(pin.vault)
+  if (vault === undefined) throw new PrizeSignerRefused({ reason: "prize_pin_invalid" })
+  provide evmRpc({ urls: Redacted.make([Redacted.value(config.rpcUrl)]), chainId: config.chainId }) {
+    const rpc = try EvmRpc
+    if ((try rpc.chainId()) !== config.chainId) throw new PrizeSignerRefused({ reason: "wrong_chain" })
+    const finalized = try rpc.head("finalized")
+    const facts = try verifyPrizeDeployment({ network: pin.network, factory: pin.factory, vault, owner: pin.owner, asset: pin.asset, prizeId: pin.prizeId }, finalized.number, reviews)
+    const reviewed = reviews.find((review) => review.network === pin.network && review.factory === pin.factory?.toLowerCase())
+    if (config.signer === facts.identityAuthority || config.signer === reviewed?.identityAuthority) throw new PrizeSignerRefused({ reason: "signer_is_identity_authority" })
+    if (facts.frozen) return { signed: 0, refused: 0, waiting: ready.length }
+    const latest = try rpc.head("latest")
+    const view = try vaultView(config, vault, facts, finalized.number, finalized.timestamp, Math.max(latest.timestamp, finalized.timestamp))
+    const listed = config.signer === facts.splitSigner ? [...try reopened(stale, view), ...ready] : ready
+    let signed = 0
+    let refused = 0
+    let waiting = 0
+    for (const row of listed) {
+      const decision = config.signer === facts.splitSigner ? try decided(config, row, view, finalized.number) : { kind: "refused" as const, reason: "signer_not_split_signer" as const }
+      if (decision.kind === "wait") {
+        waiting += 1
+      } else if (decision.kind === "refused") {
+        try refuse(row, decision.reason)
+        refused += 1
+      } else if (try signRow(config, row, decision.plan.digest)) {
+        signed += 1
+      } else {
+        refused += 1
+      }
+    }
+    return { signed, refused, waiting }
+  }
+}
+
+export effect function signReadyLists(env: PrizeSignerEnv, reviews: ReadonlyArray<ReviewedPrizeFactory> = REVIEWED_PRIZE_FACTORIES) {
+  const config = try signerConfig(env)
+  try createJournal()
+  const failures: string[] = []
+  let signed = 0
+  let refused = 0
+  let waiting = 0
+  const vaults = [...new Set(config.pins.map((pin) => pin.vault.toLowerCase()))]
+  for (const vault of vaults) {
+    const pin = config.pins.find((candidate) => candidate.vault.toLowerCase() === vault)
+    if (pin === undefined) continue
+    const listed = try rows(ListRow, sql`SELECT id, vault, kind, sequence, entries, excluded_actor_ids, total, count FROM prize_award_lists WHERE network = ${config.network} AND vault = ${vault} AND status = 'ready' ORDER BY kind, sequence LIMIT ${rowsPerVault}`)
+    const stale = try rows(ListRow, sql`SELECT id, vault, kind, sequence, entries, excluded_actor_ids, total, count FROM prize_award_lists WHERE network = ${config.network} AND vault = ${vault} AND status = 'signed' AND signer <> ${config.signer} ORDER BY sequence DESC LIMIT 1`)
+    if (listed.length === 0 && stale.length === 0) continue
+    const outcome = vaultRun(config, pin, listed, stale, reviews) catch effect (error) => {
+      const kind = error instanceof PrizeSignerRefused ? error.reason : error._tag
+      try Effect.logError("prize_signer_vault_failed", { vault, kind })
+      failures.push(`${vault}: ${kind}`)
+      return { signed: 0, refused: 0, waiting: listed.length }
+    }
+    signed += outcome.signed
+    refused += outcome.refused
+    waiting += outcome.waiting
+  }
+  return { signed, refused, waiting, failures } satisfies RunReport
+}
+
+export interface PrizeSignerObjectEnv extends PrizeSignerEnv {
+  readonly PAYMENTS_DB: D1Database
+}
+
+export function prizeSignerServices(state: DurableObjectState, env: PrizeSignerObjectEnv) {
+  return Layer.mergeAll(durableJournal(state), d1(env.PAYMENTS_DB), webCrypto, outbound)
+}
+
+export effect function prizeSignerRun(env: PrizeSignerObjectEnv) {
+  const report = try signReadyLists(env)
+  try Effect.logInfo("prize_signer_run", { signed: report.signed, refused: report.refused, waiting: report.waiting })
+  try reported("prize-signer", report.failures)
+}

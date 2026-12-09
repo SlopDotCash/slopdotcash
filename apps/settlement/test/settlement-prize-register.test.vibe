@@ -1,0 +1,274 @@
+// spec/settlement/prizePots.md, "Story: Register the vault of a prize pot"
+import { assert, layer } from "@effect/vitest"
+import type { ReviewedPrizeFactory } from "@repo/platform/chain/reviewed"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1, sql } from "@repo/platform/d1"
+import { GitHub } from "@repo/platform/github"
+import { Refused } from "@repo/platform/http"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { anvil } from "@repo/platform/testing/chains"
+import { settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import type { Bytes32, EvmAddress } from "../src/chain/evm/abi.ts"
+import { PaymentNetworks } from "../src/owner/networks.vibe"
+import { PrizeChain, PrizeChainUnavailable } from "../src/prizes/chainView.vibe"
+import type { PrizeDraftBody } from "../src/prizes/client.vibe"
+import { PrizeFactories, createPrizePotFor, prizePotList, registerPrizeVaultFor } from "../src/prizes/pots.vibe"
+import { PinnedDeployment } from "../src/vault/pins.vibe"
+import { type PrizeStack, type PrizeTerms, prizeStack } from "./support/evm/deploy.ts"
+
+const DAY = 86_400
+const SPONSOR = { githubId: "501", login: "sponsor" }
+const STRANGER = { githubId: "502", login: "stranger" }
+const OTHER_TOKEN = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+
+service Bench {
+  readonly prizes: PrizeStack
+  readonly review: ReviewedPrizeFactory
+  readonly factories: { list: ReadonlyArray<ReviewedPrizeFactory> }
+  readonly start: number
+  readonly clock: ReturnType<typeof settableClock>
+  readonly beforeRead: { run: (() => Promise<unknown>) | undefined }
+  readonly replace: (id: string, hash: string) => Promise<unknown>
+  readonly layer: Layer.Layer<D1 | Experimental.Crypto.Crypto | GitHub | PrizeFactories | PrizeChain | PaymentNetworks | HttpClient.HttpClient>
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try sync(() => assert.deepStrictEqual(actual, expected))
+}
+
+const Started = Layer.effect(Bench, effect {
+  const chain = try acquireRelease(promise(() => anvil({ chainId: 8453 })), (started) => promise(() => started.close()))
+  const prizes = try acquireRelease(promise(() => prizeStack(chain)), (built) => promise(() => built.close()))
+  const chainNow = try promise(() => prizes.now())
+  const start = Number(chainNow)
+  const probe = try promise(() => prizes.createPrize(prizes.roles.donor, { prizeId: `0x${"9".repeat(64)}` as Bytes32, windowStart: chainNow, windowEnd: chainNow + 600n, payoutDeadline: chainNow + 600n + 30n * 86_400n, rule: 0, statedAmount: 1n }))
+  const review = try promise(() => prizes.review(probe, "base-mainnet"))
+  chain.setFinalized(try promise(() => prizes.head()))
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "settlement-prize-register" } })), (started) => promise(() => started.dispose()))
+  const applied = try promise(() => migrate(mf, "SLOP_DB", migrationsDir))
+  const broken = applied.find((file) => file.error !== undefined)
+  if (broken !== undefined) return try die(new Error(`migration ${broken.file} failed: ${broken.error}`))
+  const db = try promise(() => database(mf, "SLOP_DB"))
+  const factories = { list: [review] as ReadonlyArray<ReviewedPrizeFactory> }
+  const beforeRead: { run: (() => Promise<unknown>) | undefined } = { run: undefined }
+  const services = Layer.mergeAll(
+    Layer.succeed(GitHub, { json: () => die(new Error("not used")) } as unknown as GitHub.Shape),
+    Layer.succeed(PrizeFactories, { get factories() { return factories.list } }),
+    Layer.succeed(PrizeChain, { read: (target) => Effect.fail(new PrizeChainUnavailable({ vault: target.vault })) }),
+    Layer.succeed(PaymentNetworks, {
+      served: [],
+      urls: () => promise(async () => {
+        const run = beforeRead.run
+        beforeRead.run = undefined
+        if (run !== undefined) await run()
+        return Redacted.make([chain.url] as ReadonlyArray<string>)
+      }),
+    }),
+    FetchHttpClient.layer,
+  )
+  return { prizes, review, factories, start, beforeRead, replace: (id: string, hash: string) => db.prepare("UPDATE prize_pots SET creation_tx = ? WHERE id = ?").bind(hash, id).run(), clock: settableClock(start * 1000), layer: Layer.mergeAll(services, d1(db), webCrypto) }
+})
+
+effect function seedProject() {
+  const db = try D1
+  const text = JSON.stringify({ id: "acme", status: "active", listingTier: "community", authority: { repositoryId: 101 }, repositories: [{ id: "acme/widget" }] })
+  try db.run(sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('acme', 1, ${text}, ${"a".repeat(64)}, 'Registered', '2026-11-01T00:00:00.000Z')`)
+  try db.run(sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('acme', 'active', 1, ${text}, ${"a".repeat(64)}, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z')`)
+  try db.run(sql`INSERT INTO project_repositories (repository_key, project_id) VALUES ('acme/widget', 'acme')`)
+}
+
+effect function draftPot(key: string, rule: "split" | "picks" = "split") {
+  const { start, prizes } = try Bench
+  const body: PrizeDraftBody = {
+    title: "Agent contributors cup",
+    description: "A prize for contributors whose work the maintainers merged in the window.",
+    repositories: ["acme/widget"],
+    network: "base-mainnet",
+    rule,
+    statedAmount: "500000000",
+    windowStart: start,
+    windowEnd: start + 30 * DAY,
+    payoutDays: 14,
+    excludedLogins: [],
+    requestKey: key,
+  }
+  const pot = (try createPrizePotFor(SPONSOR, body)).pot
+  try (try D1).run(sql`UPDATE prize_pots SET token = ${prizes.dollar} WHERE id = ${pot.id}`)
+  return pot
+}
+
+effect function termsOf(pot: { readonly prizeId: string; readonly windowStart: number; readonly windowEnd: number; readonly payoutDeadline: number; readonly rule: "split" | "picks"; readonly statedAmount: string }) {
+  return try Effect.try(() => ({ prizeId: pot.prizeId as Bytes32, windowStart: BigInt(pot.windowStart), windowEnd: BigInt(pot.windowEnd), payoutDeadline: BigInt(pot.payoutDeadline), rule: pot.rule === "split" ? 0 as const : 1 as const, statedAmount: BigInt(pot.statedAmount) }) satisfies PrizeTerms)
+}
+
+effect function finalize() {
+  const { prizes } = try Bench
+  prizes.chain.setFinalized(try promise(() => prizes.head()))
+}
+
+effect function registration(actor: { readonly githubId: string; readonly login: string }, id: string, hash: string | undefined) {
+  const answer = registerPrizeVaultFor(actor, id, hash) catch (error) => error instanceof Refused ? `${error.status} ${error.code}` : String(error)
+  return typeof answer === "string" ? answer : answer.kind === "sent" ? "202 sent" : `200 ${answer.pot.status}`
+}
+
+effect function stored(id: string) {
+  return try (try D1).all(sql`SELECT status, creation_tx IS NOT NULL AS hashed, vault IS NOT NULL AS vaulted FROM prize_pots WHERE id = ${id}`)
+}
+
+layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "240 seconds" })((it) => {
+  it.effect('a created vault is registered after finality (spec/settlement/prizePots.md, "Registration reads the creation at a finalized block and clears a mismatch back to draft"; spec/settlement/prizePots.md, "A record moves from draft to sent to registered, and only while prizes are open")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      try seedProject()
+      const pot = try draftPot("register-0001")
+      const terms = try termsOf(pot)
+      const sent = try promise(() => bench.prizes.sendCreatePrize(bench.prizes.roles.owner, terms))
+      const before = try registration(SPONSOR, pot.id, sent.transactionHash)
+      try finalize()
+      const done = try registerPrizeVaultFor(SPONSOR, pot.id, undefined)
+      if (done.kind !== "pot") return try die(new Error("not registered"))
+      const rows = try (try D1).all(sql`SELECT deployment FROM prize_pots WHERE id = ${pot.id}`)
+      const deployment = try Schema.decodeUnknownEffect(Schema.fromJsonString(PinnedDeployment))(String(rows[0]?.deployment), { onExcessProperty: "error" })
+      const again = try registration(SPONSOR, pot.id, undefined)
+      const all = try prizePotList(true)
+      try same({
+        before,
+        status: done.pot.status,
+        owner: done.pot.owner,
+        vault: done.pot.vault === deployment.vault,
+        deployment: { ...deployment, vault: "" },
+        again,
+        listed: all.pots.filter((entry) => entry.id === pot.id).map((entry) => entry.deployment?.prizeId),
+      }, {
+        before: "202 sent",
+        status: "registered",
+        owner: bench.prizes.roles.owner.address.toLowerCase(),
+        vault: true,
+        deployment: {
+          network: "base-mainnet", chain: "base", chainId: "8453", projectId: pot.id, vault: "", asset: bench.prizes.dollar, owner: bench.prizes.roles.owner.address.toLowerCase(),
+          identityAuthority: bench.prizes.roles.authority.address.toLowerCase(), feeRecipient: bench.review.feeRecipient, deploymentTransaction: sent.transactionHash.toLowerCase(), sourceCommit: bench.review.sourceCommit,
+          codeSha256: bench.review.vaultCodeSha256, factory: bench.review.factory, factoryCodeSha256: bench.review.factoryCodeSha256, registrar: bench.review.registrar,
+          gasCeiling: deployment.gasCeiling, bindingDelaySeconds: "0", kind: "prize", prizeId: pot.prizeId, splitSigner: bench.review.splitSigner,
+        },
+        again: "200 registered",
+        listed: [pot.prizeId],
+      })
+    }
+  })
+
+  it.effect('registration answers sent before finality and finishes on a later call, resuming from the stored transaction hash (spec/settlement/prizePots.md, "Registration reads the creation at a finalized block and clears a mismatch back to draft")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      const pot = try draftPot("register-0002", "picks")
+      const missing = try registration(SPONSOR, pot.id, undefined)
+      const terms = try termsOf(pot)
+      const sent = try promise(() => bench.prizes.sendCreatePrize(bench.prizes.roles.owner, terms))
+      const first = try registration(SPONSOR, pot.id, sent.transactionHash)
+      const second = try registration(SPONSOR, pot.id, undefined)
+      const pending = try stored(pot.id)
+      try finalize()
+      const resumed = try registration(SPONSOR, pot.id, undefined)
+      try same({ missing, first, second, pending, resumed, after: try stored(pot.id) }, {
+        missing: "422 transaction_hash",
+        first: "202 sent",
+        second: "202 sent",
+        pending: [{ status: "sent", hashed: 1, vaulted: 0 }],
+        resumed: "200 registered",
+        after: [{ status: "registered", hashed: 1, vaulted: 1 }],
+      })
+    }
+  })
+
+  it.effect('a hash the network never learns returns the record to draft after ten minutes, and the sponsor enters the real hash (spec/settlement/prizePots.md, "Registration reads the creation at a finalized block and clears a mismatch back to draft")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      const pot = try draftPot("register-0005")
+      const lost = `0x${"d".repeat(64)}`
+      const first = try registration(SPONSOR, pot.id, lost)
+      bench.clock.advance(9 * 60 * 1000)
+      const early = try registration(SPONSOR, pot.id, undefined)
+      bench.clock.advance(2 * 60 * 1000)
+      const late = try registration(SPONSOR, pot.id, undefined)
+      const afterLate = try stored(pot.id)
+      const terms = try termsOf(pot)
+      const sent = try promise(() => bench.prizes.sendCreatePrize(bench.prizes.roles.owner, terms))
+      try finalize()
+      const entered = try registration(SPONSOR, pot.id, sent.transactionHash)
+      bench.clock.set(bench.start * 1000)
+      try same({ first, early, late, afterLate, entered }, {
+        first: "202 sent",
+        early: "202 sent",
+        late: "422 transaction_unknown",
+        afterLate: [{ status: "draft", hashed: 0, vaulted: 0 }],
+        entered: "200 registered",
+      })
+    }
+  })
+
+  it.effect('a creation hash replaced during registration answers the record as it now stands (spec/settlement/prizePots.md, "Registration reads the creation at a finalized block and clears a mismatch back to draft")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      const pot = try draftPot("register-0004")
+      const terms = try termsOf(pot)
+      const sent = try promise(() => bench.prizes.sendCreatePrize(bench.prizes.roles.owner, terms))
+      try finalize()
+      const other = `0x${"e".repeat(64)}`
+      bench.beforeRead.run = () => bench.replace(pot.id, other)
+      const raced = try registration(SPONSOR, pot.id, sent.transactionHash)
+      const row = try (try D1).all(sql`SELECT status, creation_tx, vault FROM prize_pots WHERE id = ${pot.id}`)
+      try same({ raced, row }, { raced: "202 sent", row: [{ status: "sent", creation_tx: other, vault: null }] })
+    }
+  })
+
+  it.effect('a vault whose arguments differ from the record is refused (spec/settlement/prizePots.md, "Registration reads the creation at a finalized block and clears a mismatch back to draft")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      const cases: ReadonlyArray<readonly [string, (terms: PrizeTerms) => PrizeTerms]> = [
+        ["windowStart", (terms) => ({ ...terms, windowStart: terms.windowStart + 1n })],
+        ["windowEnd", (terms) => ({ ...terms, windowEnd: terms.windowEnd + 1n, payoutDeadline: terms.payoutDeadline + 1n })],
+        ["payoutDeadline", (terms) => ({ ...terms, payoutDeadline: terms.payoutDeadline + 86_400n })],
+        ["rule", (terms) => ({ ...terms, rule: 1 })],
+        ["statedAmount", (terms) => ({ ...terms, statedAmount: terms.statedAmount + 1n })],
+        ["token", (terms) => terms],
+      ]
+      const outcomes: Record<string, unknown> = {}
+      for (const [field, change] of cases) {
+        const pot = try draftPot(`register-mismatch-${field}`)
+        const changed = change(try termsOf(pot))
+        const sent = try promise(() => bench.prizes.sendCreatePrize(bench.prizes.roles.owner, changed))
+        if (field === "token") try (try D1).run(sql`UPDATE prize_pots SET token = ${OTHER_TOKEN} WHERE id = ${pot.id}`)
+        try finalize()
+        outcomes[field] = [try registration(SPONSOR, pot.id, sent.transactionHash), try stored(pot.id)]
+      }
+      const refused = ["422 vault_mismatch", [{ status: "draft", hashed: 0, vaulted: 0 }]]
+      try same(outcomes, { windowStart: refused, windowEnd: refused, payoutDeadline: refused, rule: refused, statedAmount: refused, token: refused })
+    }
+  })
+
+  it.effect('a vault from an unreviewed factory is refused and only the sponsor can register (spec/settlement/prizePots.md, "Registration reads the creation at a finalized block and clears a mismatch back to draft")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      const pot = try draftPot("register-0003")
+      const terms = try termsOf(pot)
+      const sent = try promise(() => bench.prizes.sendCreatePrize(bench.prizes.roles.owner, terms))
+      try finalize()
+      const stranger = try registration(STRANGER, pot.id, sent.transactionHash)
+      const strangerRow = try stored(pot.id)
+      bench.factories.list = [{ ...bench.review, factory: "0x000000000000000000000000000000000000dead" as EvmAddress }]
+      const unreviewed = try registration(SPONSOR, pot.id, sent.transactionHash)
+      bench.factories.list = []
+      const closed = try registration(SPONSOR, pot.id, sent.transactionHash)
+      bench.factories.list = [bench.review]
+      const unknown = try registration(SPONSOR, "p_missing", sent.transactionHash)
+      try same({ stranger, strangerRow, unreviewed, row: try stored(pot.id), closed, unknown }, {
+        stranger: "403 not_sponsor",
+        strangerRow: [{ status: "draft", hashed: 0, vaulted: 0 }],
+        unreviewed: "422 vault_mismatch",
+        row: [{ status: "draft", hashed: 0, vaulted: 0 }],
+        closed: "409 prizes_not_open",
+        unknown: "404 not_found",
+      })
+    }
+  })
+})

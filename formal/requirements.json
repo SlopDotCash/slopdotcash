@@ -1619,6 +1619,23 @@
             "Story: Award the pot only after the window closes",
             "Story: Pay awards and release what is left"
           ]
+        },
+        {
+          "spec": "spec/settlement/prizeSigner.md",
+          "rules": [
+            "Story: Sign a ready prize award list once"
+          ]
+        },
+        {
+          "spec": "spec/settlement/prizePots.md",
+          "rules": [
+            "Story: Create a prize pot",
+            "Story: Register the vault of a prize pot",
+            "Story: List funded prize pots",
+            "Story: Sponsor picks name their source",
+            "Story: Score a split pot's window into a ready award list",
+            "Story: Anyone sees a split pot's standings and its proposed split"
+          ]
         }
       ],
       "status": "source-preserved-domain-mapped",

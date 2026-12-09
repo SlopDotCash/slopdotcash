@@ -67,6 +67,7 @@ export schema ManifestDeployment {
   readonly network: string
   readonly vault: string
   readonly asset: string
+  readonly kind?: string
 }
 
 export schema ManifestEscrow {
@@ -206,7 +207,8 @@ export effect function manifestOf(projectId: string, text: string) {
     throw new ManifestInvalid({ projectId, issue: "not a project manifest" })
   }
   if (manifest.id !== projectId) throw new ManifestInvalid({ projectId, issue: "names another project" })
-  return manifest
+  const escrow = manifest.escrow
+  return escrow === undefined ? manifest : { ...manifest, escrow: { ...escrow, deployments: escrow.deployments.filter((entry) => entry.kind !== "prize") } }
 }
 
 function seconds(iso: string | undefined) {
