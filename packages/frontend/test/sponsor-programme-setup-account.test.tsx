@@ -88,7 +88,7 @@ async function openSetup() {
       await flush();
     },
     close: async () => {
-      await act(async () => root.unmount());
+      await act(() => root.unmount());
       host.remove();
       await runtime.dispose();
     },
