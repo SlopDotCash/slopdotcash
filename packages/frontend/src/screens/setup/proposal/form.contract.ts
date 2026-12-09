@@ -121,6 +121,15 @@ export const setupNamesTheFieldToFix = vectors<Proposal, Readonly<Record<string,
   (proposal) => ({ ...proposalErrors(proposal) }),
 );
 
+export const aShortHeadlineStillCarriesARepositoryDescription = vectors<Proposal, string>(
+  [
+    [filled, filled.headline],
+    [{ ...filled, headline: "Fast engine" }, filled.goal],
+    [{ ...filled, headline: " Fast engine " }, " Fast engine "],
+  ],
+  (proposal) => (draftManifest({ proposal, actor: undefined, valid: true, now }).manifest.repositories as ReadonlyArray<{ description: string }>)[0]?.description ?? "",
+);
+
 export const branchesWaitForTheLookupOfTheSameRepository = vectors<readonly [string, boolean], string | undefined>(
   [
     [["main", true], undefined],
