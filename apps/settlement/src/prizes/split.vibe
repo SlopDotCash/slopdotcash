@@ -117,7 +117,7 @@ effect function scorePot(pot: SplitPotRow) {
   const stepWith = (dataComplete: boolean, provisional: boolean) =>
     splitStep(now, row.window_end, chain.frozen, committed, round, closedRound, next?.status ?? "none", next?.refusal ?? "", dataComplete, provisional, freeSign)
   const early = stepWith(true, false)
-  if (early !== "WriteList" && early !== "RatingsPending") return try record({ ...base, outcome: stepOutcome[early] ?? early, round: round + 1 })
+  if (early !== "WriteList" && early !== "RatingsPending" && early !== "Unfunded") return try record({ ...base, outcome: stepOutcome[early] ?? early, round: round + 1 })
   const window = try windowOf(row, row.window_end, true)
   if (window.kind === "wait") return try record({ ...base, outcome: `waiting:${window.reason}`, round: round + 1 })
   const excludedIds = try excludedOf(row)
