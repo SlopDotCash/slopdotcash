@@ -216,6 +216,7 @@ export function paymentLabel(record: SecurityCase): string {
     return confirmed > 0 ? `${confirmed}/${confirmed + (record.settlement.remainingTransfers?.length ?? 0)} paid` : "Ready";
   }
   if (record.paymentRail === "direct" && record.paymentState === "awaiting-owner-commitment") return "Payer";
+  if (record.paymentState === "not-applicable" && record.award !== null) return "Pending";
   return paymentLabels[record.paymentState] ?? record.paymentState;
 }
 
