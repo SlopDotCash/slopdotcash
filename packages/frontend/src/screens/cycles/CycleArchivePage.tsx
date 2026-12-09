@@ -17,7 +17,7 @@ import { retryOnce, type Settled, useOnce } from "../../app/hooks.ts";
 import { staleFrom, useBoundaryTime } from "./boundary.ts";
 import { usdcText } from "./CycleAmountHistory.tsx";
 import { archiveOrder, archiveView, type FilterKey, filterLabels, filterQuery, requestedFilter, selected } from "./filters.ts";
-import { cycleLifecyclePresentation, cycleStateLabel, percentText } from "./labels.ts";
+import { cycleLifecyclePresentation, cycleReviewBoundaryMs, cycleStateLabel, percentText } from "./labels.ts";
 
 type ProjectSection = Effect.Success<ReturnType<typeof projectReads>>;
 type ContributorSection = Effect.Success<ReturnType<typeof contributorReads>>;
@@ -139,8 +139,8 @@ function IndexState({ cycles, nowMs }: { cycles: Shown<CycleIndex>; nowMs: numbe
 function Loaded({ runtime, section, reads, boot }: { runtime: ProjectRuntime; section: ProjectSection; reads: ContributorSection; boot: RegistryBoot | undefined }) {
   const cycles = useShownRead(section.cycles, "index");
   const payments = useShownRead(reads.vault, "all");
-  const reviewEnds = (cycles.value?.cycles ?? []).map((cycle) => (cycle.state === "review" && cycle.reviewEndsAt ? Date.parse(cycle.reviewEndsAt) : undefined));
-  const nowMs = useBoundaryTime(runtime, [cycles.value ? staleFrom(cycles.value.generatedAt) : undefined, ...reviewEnds]);
+  const boundaries = (cycles.value?.cycles ?? []).map((cycle) => (cycle.state === "review" ? cycleReviewBoundaryMs(cycle) : undefined));
+  const nowMs = useBoundaryTime(runtime, [cycles.value ? staleFrom(cycles.value.generatedAt) : undefined, ...boundaries]);
   return (
     <>
       <Header>

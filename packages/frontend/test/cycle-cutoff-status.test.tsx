@@ -16,8 +16,9 @@ import { Deployment } from "../src/platform/config.vibe";
 import { projectTermsOf, repositoryRegistryOf } from "../src/reads/registryTerms.ts";
 import { CyclePage } from "../src/screens/cycles/CyclePage.tsx";
 import { paidCycle } from "../src/screens/cycles/fixtures.ts";
-import { awaitingApproval, cycleLifecycleLabel, cycleLifecyclePresentation } from "../src/screens/cycles/labels.ts";
+import { awaitingApproval, cycleLifecycleLabel, cycleLifecyclePresentation, cycleReviewBoundaryMs } from "../src/screens/cycles/labels.ts";
 import { ownerCutoffMs, shownCutoffMs, stagesOf } from "../src/screens/cycles/stages.ts";
+import { PaymentHistory } from "../src/screens/projects/PaymentHistory.tsx";
 
 const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const previousAct = environment.IS_REACT_ACT_ENVIRONMENT;
@@ -351,5 +352,34 @@ describe("Cycle detail status transitions with owner-changes cutoff", () => {
       to: paid.contributionWindow.to,
       nowMs: Date.parse("2026-12-11T00:00:00.000Z"),
     }).current).toBe(3);
+  });
+
+  it('shows the same Awaiting approval status in a payment-history list as on the cycle detail page after the cutoff (spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts")', async () => {
+    const record = makeCycleRecord({ reviewEndsAt: "2026-12-15T00:00:00.000Z" });
+    const beforeCutoffMs = Date.parse("2026-12-03T12:00:00.000Z");
+    const afterCutoffMs = Date.parse("2026-12-05T00:00:00.000Z");
+
+    expect(cycleReviewBoundaryMs(record)).toBe(ownerCutoffMs(requirePeriod("2026-11")));
+    expect(cycleLifecycleLabel(record, beforeCutoffMs)).toBe("Under review");
+    expect(cycleLifecycleLabel(record, afterCutoffMs)).toBe("Awaiting approval");
+    expect(cycleLifecyclePresentation(record, afterCutoffMs)).toEqual({ tone: "Caution", icon: "Clock", label: "Awaiting approval" });
+
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    await act(() =>
+      Promise.resolve(
+        root.render(
+          <PaymentHistory
+            project={{ id: "slop", slug: "slop", name: "Slop", externalPrize: false }}
+            cycles={{ status: "Current", value: [record] }}
+            direct={{ status: "Current", value: [] }}
+            nowMs={afterCutoffMs}
+          />,
+        ),
+      ),
+    );
+    expect(host.textContent).toContain("Awaiting approval");
+    expect(host.textContent).not.toContain("Under review");
+    await act(() => Promise.resolve(root.unmount()));
   });
 });
