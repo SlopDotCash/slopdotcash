@@ -201,7 +201,7 @@ export function builtManifest(project: AdminProject, draft: ManifestDraft): Buil
 
 /** @throws {never} */
 export function changedFields(current: JsonRecord, next: JsonRecord): ReadonlyArray<string> {
-  return [...new Set([...Object.keys(current), ...Object.keys(next)])].filter((key) => JSON.stringify(current[key]) !== JSON.stringify(next[key]));
+  return [...new Set([...Object.keys(current), ...Object.keys(next)])].filter((key) => Object.hasOwn(current, key) !== Object.hasOwn(next, key) || JSON.stringify(current[key]) !== JSON.stringify(next[key]));
 }
 
 /** @throws {never} */

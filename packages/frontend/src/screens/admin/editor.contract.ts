@@ -41,6 +41,20 @@ export const changeLabelsHumanizeFieldsTheTableDoesNotName = vectors<string, str
   (field) => changeLabel(field),
 );
 
+export const addingOrRemovingAProtoFieldIsAChange = vectors<string, unknown>(
+  [
+    ["added", ["__proto__"]],
+    ["removed", ["__proto__"]],
+    ["unchanged", []],
+    ["custom added", ["customField"]],
+  ],
+  (name) => {
+    const before = JSON.parse(name === "removed" || name === "unchanged" ? '{"__proto__":{}}' : "{}") as Record<string, unknown>;
+    const after = JSON.parse(name === "added" || name === "unchanged" ? '{"__proto__":{}}' : name === "custom added" ? '{"customField":{}}' : "{}") as Record<string, unknown>;
+    return changedFields(before, after);
+  },
+);
+
 export const theEditorChangesOnlyWhatTheAdministratorChanged = vectors<string, unknown>(
   [
     ["untouched", []],
