@@ -178,8 +178,16 @@ vault with a program ID, project account and network domain (otherwise
 transaction whose blockhash stays valid for 150 blocks after the finalized
 height. The first authority signature fixes the transaction identity; a
 repeated prepare of a live generation returns the same bytes and changes
-nothing. Completion rechecks the same evidence and only fills the wallet's
-slot of that exact transaction, compare-and-set on its generation; a second
+nothing. The wallet signs first: the prepare answer carries the transaction
+with the authority slot empty and the authority signature beside it, so the
+wallet can simulate and sign a transaction no other signature has touched
+(operator decision, 9 December 2026, after Phantom's review: a wallet that
+receives another signature first may warn that the site could be
+malicious). Completion rechecks the same evidence, accepts the wallet's
+signature over exactly that message, puts the kept authority signature back
+and only fills the wallet's slot of that exact transaction, compare-and-set
+on its generation; Ed25519 signatures are deterministic, so the
+transaction identity is the same whichever key signs first; a second
 completion of the same generation is refused and the first full transaction
 is kept. A generation whose claim was replaced cannot complete; it stays
 live until it expires. Only the scanner expires it, while the obligation is
