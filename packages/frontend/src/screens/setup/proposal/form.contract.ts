@@ -267,3 +267,55 @@ export const externalPrizeDraftManifestRecordsTermsAndFounderPledge = vectors<Pr
     };
   },
 );
+const legalUrlProposal: Proposal = {
+  ...filled,
+  copyrightModel: "sponsor-owned",
+  legalHolder: "Acme Holdings",
+  inboundMode: "cla",
+  inboundTermsUrl: `https://github.com/${filled.repository}/blob/${filled.sourceCommit}/CLA.md`,
+  inboundCommit: filled.sourceCommit,
+  inboundDigest: "a".repeat(64),
+  inboundVersion: "v1",
+  inboundAcceptance: "Signed CLA",
+  assignmentAssignee: "Acme Holdings",
+  assignmentUrl: "https://example.org/assignment",
+  assignmentDigest: "b".repeat(64),
+  assignmentVersion: "v1",
+  assignmentSignedAt: "2026-11-01T00:00:00.000Z",
+};
+
+export const legalUrlsAreCarriedTrimmedIntoTheManifest = vectors<Proposal, readonly [unknown, unknown]>(
+  [
+    [legalUrlProposal, [legalUrlProposal.inboundTermsUrl, "https://example.org/assignment"]],
+    [
+      { ...legalUrlProposal, inboundTermsUrl: ` ${legalUrlProposal.inboundTermsUrl} `, assignmentUrl: " https://example.org/assignment " },
+      [legalUrlProposal.inboundTermsUrl, "https://example.org/assignment"],
+    ],
+  ],
+  (proposal) => {
+    const terms = draftManifest({ proposal, actor: undefined, valid: true, now }).manifest.terms as {
+      inbound: { termsUrl: unknown };
+      assignment: { instrumentUrl: unknown } | null;
+    };
+    return [terms.inbound.termsUrl, terms.assignment?.instrumentUrl] as const;
+  },
+);
+
+export const legalUrlsMissingASlashAreFlaggedOnTheirField = vectors<Proposal, readonly [unknown, unknown]>(
+  [
+    [legalUrlProposal, [undefined, undefined]],
+    [
+      { ...legalUrlProposal, inboundTermsUrl: legalUrlProposal.inboundTermsUrl.replace("://", ":/") },
+      ["Use this repo's GitHub blob URL at that commit.", undefined],
+    ],
+    [{ ...legalUrlProposal, assignmentUrl: "https:/example.org/assignment" }, [undefined, "Enter an https URL."]],
+    [
+      { ...legalUrlProposal, inboundTermsUrl: ` ${legalUrlProposal.inboundTermsUrl} `, assignmentUrl: " HTTPS://example.org/assignment " },
+      [undefined, undefined],
+    ],
+  ],
+  (proposal) => {
+    const errors = proposalErrors(proposal);
+    return [errors.inboundTermsUrl, errors.assignmentUrl] as const;
+  },
+);
