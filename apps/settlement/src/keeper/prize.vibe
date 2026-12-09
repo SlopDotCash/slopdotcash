@@ -128,8 +128,12 @@ effect function propose(context: SendContext, entry: PrizeVaultEntry, facts: Pri
   if (!execute) return { ...item, operation: "prize-split", state: "split_ready" } satisfies KeeperResult
   const data = try Effect.try({ try: () => proposeSplitCalldata(plan.chunks, attestation.attestation as Hex), catch: () => refused("Published prize attestation is invalid") })
   const prefix = `prize:${context.deployment.chainId}:${entry.vault}:${round}`
-  try inTransaction((tx) => keep(tx, `${prefix}:split`, stored(plan.chunks)))
-  const result = try sent(context, `keeper:${prefix}:propose`, fingerprintOf([context.deployment.chainId.toString(), entry.vault, plan.digest]), data)
+  const fingerprint = fingerprintOf([context.deployment.chainId.toString(), entry.vault, plan.digest])
+  const previous = try inTransaction((tx) => readAttempt(tx, `keeper:${prefix}:propose`))
+  if (previous === undefined || previous === null || previous.fingerprint === fingerprint
+    || (try retireReverted(`keeper:${prefix}:propose`, previous, context.config.signer)))
+    try inTransaction((tx) => keep(tx, `${prefix}:split`, stored(plan.chunks)))
+  const result = try sent(context, `keeper:${prefix}:propose`, fingerprint, data)
   return { ...item, operation: "prize-split", state: "split_proposed", transactionId: result.transactionId } satisfies KeeperResult
 }
 
