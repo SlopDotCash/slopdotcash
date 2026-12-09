@@ -146,9 +146,9 @@ export function SettingsPage({ runtime }: PageProps) {
       <Wallets section={section} signInHref={loginHrefFor(shown, walletsAddress)} />
       {signedIn ? <Email section={section} signInHref={loginHrefFor(shown, notificationsAddress)} localMailHref={local === undefined ? undefined : `${local}/__dev/mail`} /> : null}
       {signedIn ? <ReferralSection runtime={runtime} /> : null}
-      {signedIn ? (
+      {githubId !== undefined ? (
         <SettingsSection id="earnings-board" title="Earnings board">
-          <EarningsBoardSetting runtime={runtime} />
+          <EarningsBoardSetting key={githubId} runtime={runtime} githubId={githubId} />
         </SettingsSection>
       ) : null}
       {walletSignIn}
