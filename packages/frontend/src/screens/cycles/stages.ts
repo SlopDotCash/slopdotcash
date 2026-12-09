@@ -96,12 +96,12 @@ export function shownCutoffMs({ period, servedCutoffAt }: Pick<CycleFacts, "peri
   return Number.isFinite(served) ? served : calendar;
 }
 
-/** @throws {never} */
 /** @throws {RangeError} */
 export function contributionWindowText(from: string, to: string): string {
   return `${formatDate(from)}–${formatDate(new Date(Date.parse(to) - 1).toISOString())}`;
 }
 
+/** @throws {RangeError} */
 export function stagesOf(facts: CycleFacts): { readonly stages: ReadonlyArray<Stage>; readonly current: number } {
   const { record, from, to, nowMs } = facts;
   const reviewClosed = record ? awaitingApproval(record, nowMs) : false;
