@@ -1,4 +1,4 @@
-// spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"
+// spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/settlement/prizePots.md, "At most the 500 highest weights share the free balance"
 import { encodePacked, keccak256 } from "viem";
 import type { EvmAddress } from "../chain/evm/abi.ts";
 
@@ -81,6 +81,11 @@ export function prizeIdOf(recordId: string): Hex {
 /** @throws {never} */
 export function pickSourceDigest(vault: EvmAddress, batch: number, actorId: bigint): Hex {
   return keccak256(encodePacked(["string", "address", "uint32", "uint64"], ["slop-prize-pick-v1", vault, batch, actorId]));
+}
+
+/** @throws {never} */
+export function splitSourceDigest(vault: EvmAddress, actorId: bigint): Hex {
+  return keccak256(encodePacked(["string", "address", "uint64"], ["slop-prize-split-v1", vault, actorId]));
 }
 
 export type ListedRepository = { readonly fullName: string; readonly githubId: string };

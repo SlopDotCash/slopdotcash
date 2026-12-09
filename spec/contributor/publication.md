@@ -689,7 +689,7 @@ for each entry of the published cycle index, in the index's order. Each entry
 is the [app shell](../app/index.md)'s route, and its path is
 [routes](../frontend/routes.md) `canonicalPath` of its kind with `:project`
 and `:cycle` filled in: the seven fixed pages are exactly the route kinds with
-a static title other than the prize pot pages, and their paths equal `canonicalPath` of `Home`, `HowItWorks`,
+a static title other than the prize pages, and their paths equal `canonicalPath` of `Home`, `HowItWorks`,
 `Sponsors`, `CycleArchive`, `Points`, `NewProject` and `Requested`. The rule lives here,
 in the contributor spec that builds the site files, because `@repo/frontend`
 depends on `@repo/contributor`, so the contributor site program reads these
@@ -697,7 +697,7 @@ routes from its own generated copy. A retired or legacy project is never
 listed. No private page (account, login, earnings, inbox, admin, private
 vetting evidence, `/security` cases), no fee or report-deposit page, no
 project management or security-program page, no contributor profile, no
-prize pot page (`/prizes`, `/prizes/new`, `/prizes/<id>`) and no unknown path
+prize page (`/prizes`, `/prizes/new`, `/prizes/<id>`) and no unknown path
 is ever listed.
 
 ```quint

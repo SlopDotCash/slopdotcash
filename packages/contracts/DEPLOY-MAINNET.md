@@ -263,7 +263,7 @@ verified.
 
 ### Prize factory
 
-Not deployed. `contracts/evm/script/DeployPrizeFactory.s.sol` deploys a
+Deployed 8 December 2026 on Base and Robinhood Chain. `contracts/evm/script/DeployPrizeFactory.s.sol` deploys a
 non-upgradeable `PrizeFactory` (`contracts/evm/src/PrizeVault.sol`) on Base
 with USDC as its only token and on Robinhood Chain with USDG. Record here, for
 each network: the source commit, the deployment transaction, block and block
@@ -274,8 +274,32 @@ Sourcify result.
 
 | Network                | Factory | Deployment transaction | Block | Block time (UTC) |
 | ---------------------- | ------- | ---------------------- | ----- | ---------------- |
-| Base (8453)            |         |                        |       |                  |
-| Robinhood Chain (4663) |         |                        |       |                  |
+| Base (8453)            | `0x446604d5c3Cc99c60CCE3d5C4357BC60f5b45993` | `0xc095e6fea1bc9e71f7150c3694b25604ad1241e0cc2c0b4c13516aa16ee83b49` | 67,693,842 | 2026-12-08 11:25:44 |
+| Robinhood Chain (4663) | `0x668933DF476F2eF370a76D607dd61689B61C4725` | `0x7e772d34e0ec320277f79e9a41907eb47cf67568b82c8590094f4867784c4ba7` | 133,032,578 | 2026-12-08 11:25:58 |
+
+Both from source commit `5fd4a522394c80826e8eb446f480ee3062c319ea`, deployer
+`0x5d9823205961809c02ddeb9e736254367706eEDe` (keystore `slop-deployer`, no role),
+binding delay 0, factory not frozen, no pending rotation; Sourcify `match` on both.
+
+| Role | Base | Robinhood Chain |
+| --- | --- | --- |
+| Registrar (Safe 1.4.1, the same address on both networks) | `0x31c7F14ac73F80589E73CFB82F45190111988f4b` | `0x31c7F14ac73F80589E73CFB82F45190111988f4b` |
+| Identity authority (Worker `slop-prizes-<network>-attester`) | `0xf636d96eea1DB81F5b1529fF546732D3B420fF1E` | `0x3c0E298f8409e4a3031A91Cb1A43878B13BAb385` |
+| Split signer (Worker `slop-prize-<network>-split-signer`) | `0xb152cE7AE16D96bDD5E830c11D1bb2Ce879Bf016` | `0x74e431c109e724465f06DAfce8Ca5AF221661e0C` |
+| Fee recipient (S.P. operating wallet) | `0xbCA4736F59d03F07cFac9415A5936fECb06b2eA7` | `0xbCA4736F59d03F07cFac9415A5936fECb06b2eA7` |
+| Allowed token | USDC `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913` | USDG `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168` |
+| Vault deployer | `0x852EE76601fc203C54f33423BEBc3D62879fFf23` | `0x3C3128ae42Da41251017dD22B4a8dF8DC9CcAc0a` |
+| Factory runtime SHA-256 | `faa5f2b742b0f9ba54a9e714d363169458516ea4a1a23c2182ff20eb58cfa9a8` | `6730c2f8168f63524d7f97b6f58932c9f97637f93e66c9c59443aeb13c3c569c` |
+
+The Safe has two owners, `0x067672F421262f086e25b1789eaE05D9886D132d` and
+`0xbCA4736F59d03F07cFac9415A5936fECb06b2eA7`, threshold 2 of 2, created by a
+`createProxyWithNonce` call from `0xbCA4736F59d03F07cFac9415A5936fECb06b2eA7` on the
+Safe proxy factory `0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67` (singleton SafeL2
+1.4.1, compatibility fallback handler, salt nonce 20261208). The identity-authority
+and split-signer keys were generated on 8 December 2026 and stored straight into the
+Workers; neither was displayed. The vault code SHA-256 with immutables masked is
+`ab6f4b88aba1bebccf3be721af9c8b643ed3ee0247d77d9dc4ccfba43328b9bb`, checked against a
+vault created on a fork of Base.
 
 #### Prize factory operations
 

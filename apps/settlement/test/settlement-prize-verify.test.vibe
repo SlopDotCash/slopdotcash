@@ -135,7 +135,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     assert.isTrue(wrongCode._tag === "Failure")
     const wrongRegistrar = try Effect.exit(verified(pin, { ...review, registrar: try lower(prizes.roles.donor) }))
     assert.isTrue(wrongRegistrar._tag === "Failure")
-    assert.isUndefined(try Effect.try(() => reviewedPrizeFactory(network)))
+    assert.notStrictEqual(try Effect.try(() => reviewedPrizeFactory(network)?.factory), prizes.factory)
   })
 
   it.effect('A frozen factory is reported on every pinned vault (spec/contracts/evmPrize.md, "The registrar freezes bindings, splits, picks and payments in every vault at once, and lifts the freeze only with no rotation pending")', () => effect {
