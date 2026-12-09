@@ -8,12 +8,12 @@ import type { Repositories } from "../journal/ledger.vibe"
 import { atomicWrite } from "../snapshot/files.vibe"
 import { type Credited, awardOf, awardText, capture, recordUrl } from "../tangled/award.vibe"
 import { landed, reachedAt, verifiedClone } from "../tangled/merged.vibe"
-import { charter, completedTickets, handleOf, linkedAccounts, projectRecord } from "../tangled/read.vibe"
-import { type TicketReason, type TicketStatus, monthOpen, needsCapture, runStarts, ticketReason, ticketStatus } from "../../gen/points__tangledAwards.effect.vibe"
+import { type TangledCopy, completedTickets, handleOf, linkedAccounts, projectRecord, tangledCopies, tangledCopy } from "../tangled/read.vibe"
+import { type TicketReason, type TicketStatus, copyKnown, monthOpen, needsCapture, runStarts, ticketReason, ticketStatus } from "../../gen/points__tangledAwards.effect.vibe"
 
 export error TangledRefused { message: string }
 
-const usage = "tangled prepare <clone> <out> [--skip <ticket numbers>] | tangled finalize <award file> <pull request URL> <reviewedAt>"
+const usage = "tangled prepare <project> <clone> <out> [--skip <ticket numbers>] | tangled finalize <award file> <pull request URL> <reviewedAt>"
 const ticketList = /^[1-9]\d{0,8}(?:,[1-9]\d{0,8})*$/u
 
 const reasons: Readonly<Record<TicketReason, string | undefined>> = {
@@ -64,13 +64,13 @@ effect function admitted(input: ManifestInput, project: Project) {
   return outcome
 }
 
-effect function prepare(clone: string, out: string, skip: ReadonlySet<number>) {
+effect function prepare(copy: TangledCopy, clone: string, out: string, skip: ReadonlySet<number>) {
   try verifiedClone(clone)
-  const project = try projectRecord(charter.projectId)
-  if (!runStarts(project.optedIn)) throw new TangledRefused({ message: `project ${charter.projectId} has not opted in to external evaluated contributions` })
+  const project = try projectRecord(copy.projectId)
+  if (!runStarts(project.optedIn)) throw new TangledRefused({ message: `project ${copy.projectId} has not opted in to external evaluated contributions` })
   const links = try linkedAccounts()
   const fs = try FileSystem.FileSystem
-  for (const ticket of try completedTickets()) {
+  for (const ticket of try completedTickets(copy)) {
     const skipped = skip.has(ticket.ticket)
     const link = links.get(ticket.author)
     const isLanded = try landed(clone, ticket.head, ticket.branch)
@@ -81,15 +81,15 @@ effect function prepare(clone: string, out: string, skip: ReadonlySet<number>) {
     const occurredAt = needsCapture(ticket.author, skipped, isLanded, linked, true) && ticket.head !== undefined ? try reachedAt(clone, ticket.head, ticket.branch) : undefined
     if (occurredAt !== undefined) open = monthOpen(nextMonthStart(occurredAt), try nowSeconds())
     if (needsCapture(ticket.author, skipped, isLanded, linked, open) && link !== undefined && ticket.head !== undefined && occurredAt !== undefined) {
-      const evidence = capture(recordUrl(ticket.ticket)) catch effect () => undefined
+      const evidence = capture(recordUrl(copy, ticket.ticket)) catch effect () => undefined
       captured = evidence !== undefined && evidence.capturedAt >= occurredAt
       if (captured && evidence !== undefined) {
         const handle = handleOf(ticket.author) catch effect () => undefined
         const credited: Credited = { ticket: ticket.ticket, title: ticket.title, branch: ticket.branch, author: ticket.author, handle, head: ticket.head, link, occurredAt, evidence }
         const reviewedAt = later(try isoNow(), evidence.capturedAt)
-        const text = awardText(try awardOf(credited, reviewedAt))
+        const text = awardText(try awardOf(copy, credited, reviewedAt))
         const name = `award-tangled-${ticket.ticket}.json`
-        isAdmitted = try admitted({ path: `evaluations/${charter.projectId}/${name}`, text }, project)
+        isAdmitted = try admitted({ path: `evaluations/${copy.projectId}/${name}`, text }, project)
         if (isAdmitted) {
           try fs.makeDirectory(out, { recursive: true })
           try atomicWrite(`${out}/${name}`, utf8(text))
@@ -120,9 +120,12 @@ effect function finalize(file: string, decisionUrl: string, reviewedAt: string) 
 export effect function tangled(args: ReadonlyArray<string>) {
   const [command, first, second, ...rest] = args
   if (command === "prepare" && first !== undefined && second !== undefined) {
-    const skip = skipList(rest)
-    if (skip !== undefined) {
-      try prepare(first, second, skip)
+    const copy = tangledCopy(first)
+    const [out, ...flags] = rest
+    if (copy === undefined || !copyKnown(copy.projectId)) throw new TangledRefused({ message: `${first} has no Tangled copy; known: ${tangledCopies.map((known) => known.projectId).join(", ")}` })
+    const skip = skipList(flags)
+    if (out !== undefined && skip !== undefined) {
+      try prepare(copy, second, out, skip)
       return
     }
   }

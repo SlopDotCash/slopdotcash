@@ -1,0 +1,136 @@
+// spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "Standings are labelled not final, and a written list is shown as it is"; spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "Story: Register the vault of a prize pot"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"; spec/contracts/evmPrize.md, "Story: Award the pot only after the window closes"; spec/contracts/evmPrize.md, "Story: Pay awards and release what is left"; spec/settlement/prizePots.md, "The sponsor follows a picks list to its signature or its refusal"
+import { type PrizeAttestation, type PrizeDraftBody, type PrizeListedPick, type PrizePick, type PrizePot, createPrizePot, prizeAttestation, prizePicksList, prizePot, prizePots, prizeStandings, registerPrizeVault, submitPrizePicks } from "@repo/settlement/client"
+import type { PageRuntime } from "../../app/runtime.vibe"
+import { call } from "../../platform/api.vibe"
+import { walletChoiceServices } from "../../wallets/core/discovery.vibe"
+import { connectEvm } from "../../wallets/core/evm.vibe"
+import { type PrizeAwardEntry, commitPicksTx, createPrizeTx, depositPrize, objectSplitTx, prizeWalletMessages, PrizeWalletRefused, withdrawUnusedTx } from "../../wallets/prize/prizeVault.vibe"
+
+export const prizeListLimitBytes = 1024 * 1024
+export const prizeLimitBytes = 64 * 1024
+export const prizeFollowMs = 15_000
+
+export const potKey = (id: string) => `prize:${id}`
+export const standingsKey = (id: string) => `prize-standings:${id}`
+
+function prizeServices(page: PageRuntime) {
+  return Layer.provideMerge(walletChoiceServices, Layer.effectContext(page.contextEffect))
+}
+
+export type PrizeServices = Layer.Success<ReturnType<typeof prizeServices>>
+
+function makePrizeRuntime(page: PageRuntime) {
+  return ManagedRuntime.make(prizeServices(page))
+}
+
+export type PrizeRuntime = ReturnType<typeof makePrizeRuntime>
+
+const runtimes = new WeakMap<PageRuntime, PrizeRuntime>()
+
+export function prizeRuntime(page: PageRuntime): PrizeRuntime {
+  const known = runtimes.get(page)
+  if (known !== undefined) return known
+  const made = makePrizeRuntime(page)
+  runtimes.set(page, made)
+  return made
+}
+
+export effect function loadPots() {
+  return (try call(prizePots, {}, { limitBytes: prizeListLimitBytes })).pots
+}
+
+export effect function loadPot(id: string) {
+  const read = call(prizePot, { params: { id } }, { limitBytes: prizeLimitBytes }) catch (failure) => ({ failure })
+  if (!("failure" in read)) return read
+  if (read.failure._tag === "Refused" && read.failure.status === 404) return null
+  throw read.failure
+}
+
+export effect function loadStandings(id: string) {
+  return try call(prizeStandings, { params: { id } }, { limitBytes: prizeListLimitBytes })
+}
+
+export effect function connectWallet(walletId: number) {
+  return (try connectEvm(walletId, false)).address
+}
+
+export effect function createPot(actor: string, body: PrizeDraftBody) {
+  return try call(createPrizePot, { body }, { limitBytes: prizeLimitBytes, expectedActor: actor })
+}
+
+export effect function registerVault(actor: string, id: string, transactionHash: string | undefined) {
+  const body = transactionHash === undefined ? {} : { transactionHash }
+  const answer = try call(registerPrizeVault, { params: { id }, body }, { limitBytes: prizeLimitBytes, expectedActor: actor })
+  return answer.status === "registered"
+}
+
+export effect function createVault(walletId: number, actor: string, pot: PrizePot) {
+  const connection = try connectEvm(walletId, false)
+  const hash = try createPrizeTx(connection, pot, Effect.void)
+  return try registerVault(actor, pot.id, hash)
+}
+
+export effect function followRegistration(actor: string, id: string, intervalMs: number, reload: () => void) {
+  while (true) {
+    try sleep(intervalMs)
+    const registered = registerVault(actor, id, undefined) catch () => false
+    if (registered) {
+      try Effect.sync(reload)
+      return true
+    }
+  }
+}
+
+export effect function fundPot(walletId: number, pot: PrizePot, amount: bigint) {
+  const connection = try connectEvm(walletId, false)
+  return try depositPrize(connection, pot, amount, Effect.void)
+}
+
+export effect function submitPicks(actor: string, id: string, batch: number, picks: ReadonlyArray<PrizePick>) {
+  return try call(submitPrizePicks, { params: { id }, body: { batch, picks } }, { limitBytes: prizeLimitBytes, expectedActor: actor })
+}
+
+export type PicksOutcome =
+  | { readonly kind: "refused"; readonly refusal: string }
+  | { readonly kind: "signed"; readonly attestation: PrizeAttestation; readonly picks: ReadonlyArray<PrizeListedPick> }
+
+effect function signedAttestation(pot: PrizePot, batch: number) {
+  const read = call(prizeAttestation, { params: { vault: pot.vault ?? "", network: pot.network } }, { limitBytes: prizeLimitBytes }) catch () => undefined
+  return read !== undefined && read.kind === "picks" && read.sequence === batch ? read : undefined
+}
+
+export effect function waitPicks(actor: string, pot: PrizePot, batch: number, intervalMs: number) {
+  while (true) {
+    const list = call(prizePicksList, { params: { id: pot.id, batch: String(batch) } }, { limitBytes: prizeLimitBytes, expectedActor: actor }) catch () => undefined
+    if (list?.status === "refused") return { kind: "refused", refusal: list.refusal ?? "" } satisfies PicksOutcome
+    if (list?.status === "signed") {
+      const attestation = try signedAttestation(pot, batch)
+      if (attestation !== undefined) return { kind: "signed", attestation, picks: list.picks } satisfies PicksOutcome
+    }
+    try sleep(intervalMs)
+  }
+}
+
+effect function entriesOf(attestation: PrizeAttestation) {
+  return try Effect.try({
+    try: () => attestation.chunks.flat().map((award): PrizeAwardEntry => ({ actorId: BigInt(award.actorId), gross: BigInt(award.gross), sourceDigest: award.sourceDigest as `0x${string}` })),
+    catch: () => new PrizeWalletRefused({ message: prizeWalletMessages.invalidPicks }),
+  })
+}
+
+export effect function commitPicks(walletId: number, pot: PrizePot, attestation: PrizeAttestation) {
+  const entries = try entriesOf(attestation)
+  const connection = try connectEvm(walletId, false)
+  return try commitPicksTx(connection, pot, attestation.sequence, entries, attestation.attestation as `0x${string}`, Effect.void)
+}
+
+export effect function objectSplit(walletId: number, pot: PrizePot) {
+  const connection = try connectEvm(walletId, false)
+  return try objectSplitTx(connection, pot, Effect.void)
+}
+
+export effect function withdrawUnused(walletId: number, pot: PrizePot) {
+  const gross = try Effect.try({ try: () => BigInt(pot.chain?.freeBalance ?? "0"), catch: () => new PrizeWalletRefused({ message: prizeWalletMessages.invalidAmount }) })
+  const connection = try connectEvm(walletId, false)
+  return try withdrawUnusedTx(connection, pot, gross, Effect.void)
+}

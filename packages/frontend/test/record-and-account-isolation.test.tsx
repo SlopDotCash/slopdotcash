@@ -25,7 +25,7 @@ const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT
 const previousAct = environment.IS_REACT_ACT_ENVIRONMENT;
 const opened: Array<{ readonly root: Root; readonly runtime: PageRuntime }> = [];
 
-const accountRoute: Route = { kind: "Account", projectId: "", cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "" };
+const accountRoute: Route = { kind: "Account", projectId: "", cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "", prizeId: "" };
 const unknownRoute: Route = { ...accountRoute, kind: "Unknown" };
 
 const jsonResponse = (status: number, body: unknown) =>

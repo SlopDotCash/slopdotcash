@@ -74,7 +74,7 @@ export function TangledLink({ runtime, githubId }: { runtime: PageRuntime; githu
 
   return (
     <div className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
-      <p className="text-sm text-muted-foreground">Merged pull requests on Charter's Tangled copy count toward Charter's pool once approved. Other projects are not included yet. Linked accounts are listed publicly.</p>
+      <p className="text-sm text-muted-foreground">Merged pull requests on the Tangled copies of Charter and Slop count toward that project's pool once approved. Other projects are not included yet. Linked accounts are listed publicly.</p>
       {returned ? <p role="status" className="text-sm text-foreground">{returned}</p> : null}
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {read.status === "running" ? (

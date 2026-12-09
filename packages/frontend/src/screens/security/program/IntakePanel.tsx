@@ -47,23 +47,21 @@ function GitHubRoute({ readiness, onCheck }: Pick<IntakePanelProps, "readiness" 
             <CheckAgain busy={rechecking} onCheck={onCheck} />
           </p>
         ) : (
-          <>
-            <p className="flex flex-wrap items-center gap-2">
-              <Status presentation={{ tone: "Positive", icon: "Check", label: "GitHub on" }} />
-              <span>Checked {value.checkedAt === null ? "at an unknown time" : utc(value.checkedAt)}</span>
-            </p>
-            <ExternalLink
-              href={value.handoffUrl}
-              className={
-                value.automatic === "ready"
-                  ? "inline-flex items-center gap-1 text-primary underline underline-offset-4 hover:decoration-2"
-                  : "inline-flex items-center gap-1 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-              }
-            >
-              Report on GitHub <ExternalLinkIcon aria-hidden className="size-4" />
-            </ExternalLink>
-          </>
+          <p className="flex flex-wrap items-center gap-2">
+            <Status presentation={{ tone: "Positive", icon: "Check", label: "GitHub on" }} />
+            <span>Checked {value.checkedAt === null ? "at an unknown time" : utc(value.checkedAt)}</span>
+          </p>
         )}
+        <ExternalLink
+          href={value.handoffUrl}
+          className={
+            value.automatic === "ready"
+              ? "inline-flex items-center gap-1 text-primary underline underline-offset-4 hover:decoration-2"
+              : "inline-flex items-center gap-1 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+          }
+        >
+          Report on GitHub <ExternalLinkIcon aria-hidden className="size-4" />
+        </ExternalLink>
       </div>
     );
   return (
