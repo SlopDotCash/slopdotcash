@@ -16,7 +16,7 @@ import { valuePolicyAt } from "../../kernels/scoring/legacyV2.ts"
 import { type Actor, traceDoublingFromMs } from "../../score/facts.vibe"
 import { parseDirectCommitWorkUnitRecord } from "../../score/merges.vibe"
 import { readRegistry } from "../../snapshot/adaptPr.vibe"
-import { atomicWrite, attempt } from "../../snapshot/files.vibe"
+import { atomicWrite, attempt, readSnapshotFile } from "../../snapshot/files.vibe"
 import { defaultSnapshotPath } from "../../snapshot/write.vibe"
 import { type WindowBounds, publishRefresh, startWindow, windowBounds, windowRun } from "../../window/window.vibe"
 import { participationBans } from "../feeds/bans.vibe"
@@ -483,9 +483,14 @@ export effect function collectSnapshot(request: CollectRequest) {
   const nowMs = request.cutoffMs ?? clockMs
   const bounds = try windowBounds(nowMs)
   const registry = try readRegistry(request.registryPath)
-  const window = try windowRun()
-  try startWindow(window, bounds)
   const output = request.output ?? defaultSnapshotPath
+  const existing = readSnapshotFile(output) catch () => undefined
+  const parsed: unknown = existing === undefined ? undefined : Effect.try(() => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(existing)) as unknown) catch () => undefined
+  const prior = typeof parsed === "object" && parsed !== null && "window" in parsed && typeof parsed.window === "object" && parsed.window !== null && "from" in parsed.window && "to" in parsed.window && typeof parsed.window.from === "string" && typeof parsed.window.to === "string"
+    ? { from: parsed.window.from, to: parsed.window.to, count: "leaders" in parsed && Array.isArray(parsed.leaders) ? parsed.leaders.length : 0 }
+    : undefined
+  const window = try windowRun(prior)
+  try startWindow(window, bounds)
   const refresh = recollectedOnce((recollection) => generation(request, bounds, registry, recollection))
   const snapshot = try publishRefresh(window, refresh, (refreshed) => written(output, refreshed.raw, registry))
   const { source } = snapshot
