@@ -43,8 +43,12 @@ effect function chainOf(text: string) {
 }
 
 export effect function projectVaultSnapshots(projectId: string) {
+  const manifest = try (try RegistryManifests).project(projectId)
+  const bounty = manifest === undefined ? [] : projectDeployments(manifest, "security-bounty") catch () => []
+  const bountyKeys = new Set(bounty.map(vaultKeyOf))
   const snapshots: VaultSnapshot[] = []
   for (const row of try snapshotRows(projectId)) {
+    if (bountyKeys.has(vaultKeyOf({ network: row.network, vault: row.vault, family: row.chain === "solana" ? "solana" : "evm" }))) continue
     snapshots.push({
       projectId: row.project_id,
       network: row.network,
