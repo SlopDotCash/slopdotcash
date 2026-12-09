@@ -209,7 +209,7 @@ export effect function adoptedBinding(entries: Entries, deployment: Deployment, 
   const call = try bindingArguments(signed.request.data)
   const destination = call.destination.toLowerCase()
   const digest = try Effect.try({
-    try: () => bindingDigest({ chainId: deployment.chainId, vault: deployment.vault }, { actor: call.actor, destination: destination as EvmAddress, expectedVersion: call.version, claimDigest: call.claimDigest.toLowerCase() as Bytes32, expiresAt: call.expiresAt }),
+    try: () => bindingDigest({ chainId: deployment.chainId, vault: deployment.vault, kind: deployment.review.kind }, { actor: call.actor, destination: destination as EvmAddress, expectedVersion: call.version, claimDigest: call.claimDigest.toLowerCase() as Bytes32, expiresAt: call.expiresAt }),
     catch: () => new AttemptHeld({ reason: "Stored binding identity differs" }),
   })
   const signer = recoverDigest(digest, call.walletSignature)?.toLowerCase() ?? ""

@@ -1,0 +1,216 @@
+// spec/settlement/prizePots.md, "A list is written only once the window is over and its data is complete"; spec/settlement/prizePots.md, "At most the 500 highest weights share the free balance"; spec/settlement/prizePots.md, "An objected or voided round is scored again as the next round, and a missed pot waits for the backstop"; spec/settlement/prizePots.md, "Standings are labelled not final, and a written list is shown as it is"
+import { isoAt, isoNow, nowSeconds } from "@repo/platform/clock"
+import { D1, first, rows, sql } from "@repo/platform/d1"
+import { answered, handle, json, refuse } from "@repo/platform/http"
+import { cacheControl } from "@repo/platform/route"
+import { TEAM_GITHUB_IDS } from "@repo/platform/team"
+import { WindowLedger } from "@repo/ports/points"
+import type { EvmAddress } from "../chain/evm/abi.ts"
+import { type PrizeSplitRun, prizeSplitsRoute } from "../client/operator.vibe"
+import { ReservedAwardFeedAccess } from "../operator/reservedAwards.vibe"
+import { backstopSeconds, cut, kept, splitStep, standingsView } from "../../gen/settlement__prizePots.effect.vibe"
+import { PrizeChain } from "./chainView.vibe"
+import { type PrizeStanding, prizeStandings } from "./client.vibe"
+import { PrizeFactories } from "./pots.vibe"
+import { estimateShare, proposedOrder, rankedWeights, splitList } from "./splitList.ts"
+
+const potsPerCall = 10
+
+schema SplitPotRow {
+  readonly id: string
+  readonly network: "base-mainnet" | "robinhood-mainnet"
+  readonly vault: string | null
+  readonly repositories: string
+  readonly excluded_actor_ids: string
+  readonly stated_amount: string
+  readonly window_start: number
+  readonly window_end: number
+  readonly status: string
+  readonly rule: string
+}
+
+schema SplitListRow {
+  readonly id: string
+  readonly sequence: number
+  readonly entries: string
+  readonly status: "ready" | "signed" | "refused"
+  readonly refusal: string | null
+}
+
+schema StoredEntry {
+  readonly actorId: string
+  readonly login?: string
+  readonly gross: string
+}
+
+schema StoredWindowRepository {
+  readonly projectId: string
+  readonly fullName: string
+}
+
+schema RunRow {
+  readonly pot_id: string
+  readonly outcome: string
+  readonly round: number | null
+  readonly recipients: number | null
+  readonly cut: number | null
+}
+
+const StoredRepositories = Schema.fromJsonString(Schema.Array(StoredWindowRepository))
+const StoredIds = Schema.fromJsonString(Schema.Array(Schema.String))
+const StoredEntries = Schema.fromJsonString(Schema.Array(StoredEntry))
+const potColumns = sql`id, network, vault, repositories, excluded_actor_ids, stated_amount, window_start, window_end, status, rule`
+
+effect function listOf(network: string, vault: string, round: number) {
+  return try first(SplitListRow, sql`SELECT id, sequence, entries, status, refusal FROM prize_award_lists WHERE network = ${network} AND vault = ${vault} AND kind = 'split' AND sequence = ${round}`)
+}
+
+effect function latestList(network: string, vault: string) {
+  return try first(SplitListRow, sql`SELECT id, sequence, entries, status, refusal FROM prize_award_lists WHERE network = ${network} AND vault = ${vault} AND kind = 'split' ORDER BY sequence DESC LIMIT 1`)
+}
+
+effect function windowOf(row: SplitPotRow, until: number, complete: boolean) {
+  const repositories = try Schema.decodeUnknownEffect(StoredRepositories)(row.repositories)
+  return try (try WindowLedger).weights({ repositories, from: try isoAt(row.window_start * 1000), until: try isoAt(until * 1000), complete })
+}
+
+effect function excludedOf(row: SplitPotRow) {
+  return new Set<string>([...TEAM_GITHUB_IDS, ...(try Schema.decodeUnknownEffect(StoredIds)(row.excluded_actor_ids))])
+}
+
+effect function record(run: PrizeSplitRun) {
+  const at = try isoNow()
+  try (try D1).run(sql`INSERT INTO prize_split_runs (pot_id, outcome, round, recipients, cut, checked_at) VALUES (${run.id}, ${run.outcome}, ${run.round ?? null}, ${run.recipients ?? null}, ${run.cut ?? null}, ${at})
+    ON CONFLICT (pot_id) DO UPDATE SET outcome = excluded.outcome, round = excluded.round, recipients = excluded.recipients, cut = excluded.cut, checked_at = excluded.checked_at`)
+  if (run.outcome !== "window_open") try Effect.logInfo("prize_split_step", { id: run.id, outcome: run.outcome, round: run.round ?? 0 })
+  return run
+}
+
+const stepOutcome: Readonly<Record<string, string>> = {
+  WindowRunning: "window_open",
+  FactoryFrozen: "frozen",
+  SplitCommitted: "committed",
+  SplitPending: "split_pending",
+  ListExists: "exists",
+  Missed: "missed",
+  RatingsPending: "waiting:ratings",
+  Unfunded: "unfunded",
+}
+
+effect function scorePot(pot: SplitPotRow) {
+  const vault = pot.vault ?? ""
+  const row = { ...pot, vault }
+  const base = { id: row.id, vault, network: row.network }
+  const factory = (try PrizeFactories).factories.find((entry) => entry.network === row.network)
+  if (factory === undefined) return try record({ ...base, outcome: "not_open" })
+  const now = try nowSeconds()
+  if (now < row.window_end) return try record({ ...base, outcome: "window_open" })
+  const chain = (try PrizeChain).read({ network: row.network, vault: row.vault, factory: factory.factory, rule: "split", statedAmount: row.stated_amount }, { fresh: true }) catch () => undefined
+  if (chain === undefined) return try record({ ...base, outcome: "waiting:chain" })
+  const split = chain.split
+  const round = split?.round ?? 0
+  const committed = split !== undefined && split.committedChunks !== 0
+  const closedRound = split === undefined || split.objected || split.voided
+  const next = try listOf(row.network, row.vault, round + 1)
+  const free = try Effect.try(() => BigInt(chain.freeBalance))
+  const freeSign = free > 0n ? 1 : 0
+  const stepWith = (dataComplete: boolean, provisional: boolean) =>
+    splitStep(now, row.window_end, chain.frozen, committed, round, closedRound, next?.status ?? "none", next?.refusal ?? "", dataComplete, provisional, freeSign)
+  const early = stepWith(true, false)
+  if (early !== "WriteList" && early !== "RatingsPending") return try record({ ...base, outcome: stepOutcome[early] ?? early, round: round + 1 })
+  const window = try windowOf(row, row.window_end, true)
+  if (window.kind === "wait") return try record({ ...base, outcome: `waiting:${window.reason}`, round: round + 1 })
+  const excludedIds = try excludedOf(row)
+  const step = stepWith(true, window.provisionalIds.some((id) => !excludedIds.has(id)))
+  if (step !== "WriteList") return try record({ ...base, outcome: stepOutcome[step] ?? step, round: round + 1 })
+  const list = try Effect.try(() => splitList(row.vault as EvmAddress, free, window.weights, excludedIds))
+  if (list === undefined) return try record({ ...base, outcome: "no_work", round: round + 1 })
+  const sequence = round + 1
+  const id = `pl_${row.network}_${row.vault}_split_${sequence}`
+  const createdAt = try isoNow()
+  const excluded = try Schema.decodeUnknownEffect(StoredIds)(row.excluded_actor_ids)
+  const written = try (try D1).run(sql`INSERT INTO prize_award_lists (id, network, vault, kind, sequence, entries, excluded_actor_ids, total, count, status, created_at) VALUES (${id}, ${row.network}, ${row.vault}, 'split', ${sequence}, ${JSON.stringify(list.entries)}, ${JSON.stringify(excluded)}, ${String(list.total)}, ${list.entries.length}, 'ready', ${createdAt})
+    ON CONFLICT (network, vault, kind, sequence) DO UPDATE SET entries = excluded.entries, excluded_actor_ids = excluded.excluded_actor_ids, total = excluded.total, count = excluded.count, status = 'ready', refusal = NULL, attestation = NULL, signer = NULL, signed_at = NULL, created_at = excluded.created_at
+    WHERE prize_award_lists.status = 'refused' AND prize_award_lists.refusal IN ('over_balance', 'source_used')`)
+  return try record({ ...base, outcome: written === 0 ? "exists" : "written", round: sequence, recipients: list.entries.length, cut: list.cut })
+}
+
+export effect function scorePrizeSplits() {
+  const pots = try rows(SplitPotRow, sql`SELECT ${potColumns} FROM prize_pots p LEFT JOIN prize_split_runs r ON r.pot_id = p.id WHERE p.status = 'registered' AND p.rule = 'split' AND p.vault IS NOT NULL
+    AND (r.outcome IS NULL OR r.outcome NOT IN ('committed', 'missed'))
+    ORDER BY r.checked_at IS NOT NULL, r.checked_at, p.window_end, p.id LIMIT ${potsPerCall}`)
+  const runs: PrizeSplitRun[] = []
+  for (const pot of pots) {
+    const run = scorePot(pot) catch effect (error) => {
+      try Effect.logWarning("prize_split_failed", { id: pot.id, kind: error._tag })
+      return { id: pot.id, vault: pot.vault ?? "", network: pot.network, outcome: "failed" }
+    }
+    runs.push(run)
+  }
+  return runs
+}
+
+effect function lastRuns() {
+  const found = try rows(RunRow, sql`SELECT r.pot_id, r.outcome, r.round, r.recipients, r.cut FROM prize_split_runs r ORDER BY r.checked_at DESC LIMIT 100`)
+  const pots = try rows(SplitPotRow, sql`SELECT ${potColumns} FROM prize_pots WHERE rule = 'split' AND vault IS NOT NULL`)
+  const byId = new Map(pots.map((pot) => [pot.id, pot]))
+  return found.map((row) => {
+    const pot = byId.get(row.pot_id)
+    return {
+      id: row.pot_id, vault: pot?.vault ?? "", network: pot?.network ?? "", outcome: row.outcome,
+      ...row.round === null ? {} : { round: row.round },
+      ...row.recipients === null ? {} : { recipients: row.recipients },
+      ...row.cut === null ? {} : { cut: row.cut },
+    } satisfies PrizeSplitRun
+  })
+}
+
+function notFound() {
+  return json({ error: "not_found" }, 404, { "x-slop-trace-api-contract": "private-trace-v1-opaque-hmac-v1" })
+}
+
+effect function operatorAnswer() {
+  const request = try HttpServerRequest.HttpServerRequest
+  if (!(try (try ReservedAwardFeedAccess).authorized(request.headers.authorization))) return notFound()
+  if (request.method !== "POST" && request.method !== "GET") return json({ error: "method_not_allowed" }, 405, { allow: "GET, POST" })
+  const pots = request.method === "POST" ? try scorePrizeSplits() : try lastRuns()
+  const encoded = try orDie(Schema.encodeUnknownEffect(prizeSplitsRoute.answer)({ pots }))
+  return json(encoded, 200, { "cache-control": cacheControl(prizeSplitsRoute.cache) })
+}
+
+export const PrizeSplitRoutes = HttpRouter.add("*", prizeSplitsRoute.path, answered(operatorAnswer()))
+
+effect function liveStandings(row: SplitPotRow, now: number) {
+  const window = try windowOf(row, Math.min(now, row.window_end), false)
+  if (window.kind === "wait") return { standings: [] as PrizeStanding[], waiting: window.reason }
+  const ranked = rankedWeights(window.weights, try excludedOf(row))
+  const shown = ranked.slice(0, kept(ranked.length))
+  const total = shown.reduce((sum, weight) => sum + weight.points, 0)
+  const stated = row.stated_amount
+  return { standings: shown.map((weight) => ({ login: weight.login, points: weight.points, amount: estimateShare(stated, weight.points, total) }) satisfies PrizeStanding), cut: cut(ranked.length) }
+}
+
+export effect function prizeStandingsOf(id: string) {
+  const pot = try first(SplitPotRow, sql`SELECT ${potColumns} FROM prize_pots WHERE id = ${id}`)
+  if (pot === undefined || pot.status !== "registered" || pot.rule !== "split" || pot.vault === null) throw refuse(404, "not_found", "No split prize pot has this id.")
+  const row = { ...pot, vault: pot.vault }
+  const now = try nowSeconds()
+  const backstopAt = row.window_end + backstopSeconds
+  const run = try first(RunRow, sql`SELECT pot_id, outcome, round, recipients, cut FROM prize_split_runs WHERE pot_id = ${id}`)
+  const list = try latestList(row.network, row.vault)
+  const shownList = list !== undefined && list.status !== "refused" ? list : undefined
+  const view = standingsView(now, row.window_end, shownList !== undefined, run?.outcome === "missed")
+  if (view === "MissedSplit") return { view: "missed" as const, standings: [], backstopAt }
+  if (view === "ProposedSplit" && shownList !== undefined) {
+    const entries = try Schema.decodeUnknownEffect(StoredEntries)(shownList.entries)
+    const standings = proposedOrder(entries.map((entry) => ({ login: entry.login ?? "", points: 0, amount: entry.gross })))
+    return { view: "proposed" as const, standings, round: shownList.sequence, status: shownList.status, ...run?.cut === undefined || run.cut === null ? {} : { cut: run.cut }, backstopAt }
+  }
+  if (view === "LiveStandings") {
+    const live = try liveStandings(row, now)
+    return { view: "live" as const, standings: live.standings, ...live.waiting === undefined ? {} : { waiting: live.waiting }, ...live.cut === undefined || live.cut === 0 ? {} : { cut: live.cut }, backstopAt }
+  }
+  return { view: "not_scored" as const, standings: [], ...run === undefined ? {} : { waiting: run.outcome }, backstopAt }
+}
+
+export const prizeStandingsRoutes = handle(prizeStandings, (input) => prizeStandingsOf(input.params.id ?? ""))

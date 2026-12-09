@@ -4,6 +4,6 @@ import { homeProjectOrder, homeProjects } from "./listing.ts";
 import type { ProjectGridProps } from "./ProjectCards.tsx";
 
 export const meta: ComponentMeta<ProjectGridProps> = {
-  args: { projects: homeProjectOrder(homeProjects(listed)) },
+  args: { projects: homeProjectOrder(homeProjects(listed, "FundedProjects")) },
   examples: { Tagged: { projects: [pool, promised, configured, unverified] }, Token: { projects: [tokenPool] }, LongDescription: { projects: [longDescription] } },
 };
