@@ -51,10 +51,10 @@ function policyOf(project: Fields, scope: Scope) {
   return scope === "security-bounty" ? fieldsOf(fieldsOf(project.securityBounty)?.settlement) : fieldsOf(project.escrow)
 }
 
-effect function record(projectId: string, deployment: Fields, scope: Scope) {
+effect function record(projectId: string, deployment: Fields, scope: Scope, onTop: boolean) {
   const network = typeof deployment.network === "string" && isNetworkKey(deployment.network) ? NETWORKS[deployment.network] : undefined
   if (network === undefined) throw refused(`Unknown escrow network: ${String(deployment.network)}`)
-  const base = { projectId, ...deployment, chain: network.chain, ...scope === "security-bounty" ? { payoutPolicy: scope } : {} }
+  const base = { projectId, ...deployment, chain: network.chain, ...scope === "security-bounty" ? { payoutPolicy: scope } : {}, ...onTop ? { feeMode: "charged-on-top" } : {} }
   if (network.family === "solana") {
     const { factory, factoryCodeSha256, registrar, ...rest } = base as Fields
     if ((factory ?? null) !== null || (factoryCodeSha256 ?? null) !== null || (registrar ?? null) !== null) throw refused(`${projectId} ${String(deployment.network)}: deployment record is incomplete`)
@@ -76,7 +76,9 @@ export effect function paymentDeployments(snapshot: unknown, options: Pick<Optio
     const project = fieldsOf(entry)
     const id = project?.id
     if (project === undefined || typeof id !== "string") throw refused("The registry snapshot has a project without an id")
-    const deployments = policyOf(project, options.scope)?.deployments
+    const policy = policyOf(project, options.scope)
+    const deployments = policy?.deployments
+    const onTop = options.scope === "security-bounty" && policy?.feeMode === "charged-on-top"
     for (const value of Array.isArray(deployments) ? deployments : []) {
       const deployment = fieldsOf(value)
       if (deployment === undefined) throw refused(`${id}: deployment is not an object`)
@@ -84,7 +86,7 @@ export effect function paymentDeployments(snapshot: unknown, options: Pick<Optio
       if (typeof deployment.network !== "string" || !isNetworkKey(deployment.network) || NETWORKS[deployment.network].testnet !== options.testnet) continue
       if (projectIds.has(id)) throw refused("Select one explicit network per test database; do not combine project liabilities across test clusters")
       projectIds.add(id)
-      result.push(try record(id, deployment, options.scope))
+      result.push(try record(id, deployment, options.scope, onTop))
     }
   }
   return result
