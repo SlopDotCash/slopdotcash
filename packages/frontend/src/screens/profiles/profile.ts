@@ -37,7 +37,7 @@ export interface SnapshotStandings {
 
 export const shownRecords = 5;
 
-export const penaltyLabels: Readonly<Record<string, string>> = {
+const penaltyLabels: Readonly<Record<string, string>> = {
   spam: "Spam",
   scam: "Scam",
   busywork: "Rule violation",
