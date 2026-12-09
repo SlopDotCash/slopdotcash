@@ -76,6 +76,10 @@ export const monthlyPoolsShowTheirOwnAssetAndRefuseNonPositiveAmounts = vectors<
   [{ value: "1.5", token: { symbol: "TOK", decimals: 37 } }, { display: "0 TOK", minor: "0", valid: false, error: "token decimals are invalid" }],
   [{ value: "abc", token: { symbol: "TOK" } }, { display: "0 TOK", minor: "0", valid: false, error: "amount must be a plain decimal number" }],
   [{ value: "25", token: { symbol: "TOK" } }, { display: "25 TOK", minor: "0", valid: true }],
+  [{ value: " 1500 " }, { display: "$1,500", minor: "1500000000", valid: true }],
+  [{ value: "1500\n" }, { display: "$1,500", minor: "1500000000", valid: true }],
+  [{ value: " 0 " }, { display: "$0", minor: "0", valid: false, error: "Enter a positive amount." }],
+  [{ value: " 25 ", token: { symbol: "TOK" } }, { display: "25 TOK", minor: "0", valid: true }],
 ], ({ value, token }) => monthlyPoolValue(value, token));
 
 export const projectImagesAreSmallWebpOrJpeg = vectors<string, string | undefined>([
