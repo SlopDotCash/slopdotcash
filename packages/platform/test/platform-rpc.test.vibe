@@ -1,0 +1,157 @@
+import { assert, it } from "@effect/vitest"
+import { Response } from "miniflare"
+import { RpcRefused, RpcUnavailable, jsonRpc } from "../src/chain/rpc.vibe"
+import { outbound } from "../src/http.vibe"
+import { serve } from "../src/testing/chains/faults.ts"
+
+function rpcResponse(body: unknown, status = 200, headers: Record<string, string> = {}): globalThis.Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json", ...headers },
+  }) as unknown as globalThis.Response
+}
+
+it.effect('jsonRpc refuses HTTP redirects instead of following them and fails over to the next endpoint (spec/settlement/evmScan.md, "A run first authenticates the RPC chain, including for an empty page")', () => scoped(effect {
+  const hits: string[] = []
+  const server = try acquireRelease(
+    promise(() =>
+      serve(async (request) => {
+        const path = new URL(request.url).pathname
+        hits.push(path)
+        if (path === "/primary-302") {
+          return new Response(null, {
+            status: 302,
+            headers: { location: `${new URL(request.url).origin}/redirected` },
+          })
+        }
+        if (path === "/primary-307") {
+          return new Response(null, {
+            status: 307,
+            headers: { location: `${new URL(request.url).origin}/redirected` },
+          })
+        }
+        if (path === "/redirected") {
+          return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0xdead" }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          })
+        }
+        return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x2105" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      }),
+    ),
+    (started) => promise(() => started.close()),
+  )
+
+  let failover302 = ""
+  let single302 = { tag: "", httpStatus: 0 }
+  let single307 = { tag: "", httpStatus: 0 }
+  provide outbound {
+    const failover = try jsonRpc({
+      urls: Redacted.make([`${server.url}/primary-302`, `${server.url}/backup`]),
+      timeoutMs: 5_000,
+      maxBytes: 1024 * 1024,
+    })
+    failover302 = try failover.call("eth_chainId", [], Schema.String)
+
+    const only302 = try jsonRpc({
+      urls: Redacted.make([`${server.url}/primary-302`]),
+      timeoutMs: 5_000,
+      maxBytes: 1024 * 1024,
+    })
+    single302 = Effect.map(only302.call("eth_chainId", [], Schema.String), (value) => ({
+      tag: value,
+      httpStatus: 0,
+    })) catch (error) => ({
+      tag: error._tag,
+      httpStatus: error instanceof RpcUnavailable ? (error.httpStatus ?? 0) : 0,
+    })
+
+    const only307 = try jsonRpc({
+      urls: Redacted.make([`${server.url}/primary-307`]),
+      timeoutMs: 5_000,
+      maxBytes: 1024 * 1024,
+    })
+    single307 = Effect.map(only307.call("eth_chainId", [], Schema.String), (value) => ({
+      tag: value,
+      httpStatus: 0,
+    })) catch (error) => ({
+      tag: error._tag,
+      httpStatus: error instanceof RpcUnavailable ? (error.httpStatus ?? 0) : 0,
+    })
+  }
+
+  try Effect.try(() => assert.deepStrictEqual(
+    { failover302, single302, single307, hits },
+    {
+      failover302: "0x2105",
+      single302: { tag: "RpcUnavailable", httpStatus: 302 },
+      single307: { tag: "RpcUnavailable", httpStatus: 307 },
+      hits: ["/primary-302", "/backup", "/primary-302", "/primary-307"],
+    },
+  ))
+}))
+
+it.effect('jsonRpc scrubs query secrets, standalone paths, userinfo credentials, and longest-first hosts from RPC error messages without over-redacting benign query values (spec/settlement/solanaScan.md, "A fresh scan invocation verifies the selected endpoint\'s network")', () => effect {
+  const heliusUrl = "https://mainnet.helius-rpc.com/?api-key=helius-secret-999"
+  const alchemyUrl = "https://base-mainnet.g.alchemy.com/v2/alchemy-secret-777?commitment=finalized"
+  const authUrl = "https://rpcuser:super-secret-pass@rpc.example.com:8545/v1"
+  const prefixShort = "https://rpc.example.com"
+  const prefixLong = "https://rpc.example.com:8545/v2/path-secret-42"
+
+  effect function refusedMessage(urls: ReadonlyArray<string>, wireMessage: string) {
+    const http = Layer.succeed(HttpClient.HttpClient, HttpClient.make((request) =>
+      succeed(HttpClientResponse.fromWeb(request, rpcResponse({ jsonrpc: "2.0", id: 1, error: { code: -32000, message: wireMessage } }))),
+    ))
+    provide http {
+      const rpc = try jsonRpc({ urls: Redacted.make(urls), timeoutMs: 5_000, maxBytes: 1024 * 1024 })
+      return rpc.call("eth_blockNumber", [], Schema.String) catch (error) => (error instanceof RpcRefused ? error.message : error._tag)
+    }
+  }
+
+  const heliusMsg = try refusedMessage(
+    [heliusUrl],
+    "Unauthorized for ?api-key=helius-secret-999 (api-key=helius-secret-999, key helius-secret-999)",
+  )
+  const alchemyMsg = try refusedMessage(
+    [alchemyUrl],
+    "Rate limited on /v2/alchemy-secret-777 while waiting for finalized block",
+  )
+  const alchemySegmentMsg = try refusedMessage(
+    [alchemyUrl],
+    "Rate limited for alchemy-secret-777 on v2",
+  )
+  const authMsg = try refusedMessage(
+    [authUrl],
+    "Auth failed for rpcuser with super-secret-pass at rpc.example.com:8545",
+  )
+  const orderedMsg = try refusedMessage(
+    [prefixShort, prefixLong],
+    "Rejected at rpc.example.com:8545 on /v2/path-secret-42",
+  )
+
+  try Effect.try(() => assert.deepStrictEqual(
+    {
+      heliusLeaks: heliusMsg.includes("helius-secret-999"),
+      alchemyLeaksPath: alchemyMsg.includes("alchemy-secret-777"),
+      alchemyKeepsBenign: alchemyMsg.includes("finalized"),
+      alchemySegmentMsg,
+      authLeaksUser: authMsg.includes("rpcuser"),
+      authLeaksPass: authMsg.includes("super-secret-pass"),
+      authLeaksHost: authMsg.includes("rpc.example.com:8545"),
+      orderedMsg,
+    },
+    {
+      heliusLeaks: false,
+      alchemyLeaksPath: false,
+      alchemyKeepsBenign: true,
+      alchemySegmentMsg: "Rate limited for <redacted> on v2",
+      authLeaksUser: false,
+      authLeaksPass: false,
+      authLeaksHost: false,
+      orderedMsg: "Rejected at <redacted> on <redacted>",
+    },
+  ))
+})

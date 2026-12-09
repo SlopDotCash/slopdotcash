@@ -21,7 +21,11 @@ discovery (`/.well-known/slop/projects.json`,
 [publication](../contributor/publication.md)) list by `listedThisMonth`
 whatever the project's status; Home also needs an active, placed project.
 Each of them also leaves out a project paused at its intake cap or
-out of rotation under the [backlog rule](../backend/backlogRule.md).
+out of rotation under the [backlog rule](../backend/backlogRule.md). Home's
+Projects section opens on these funded projects and offers an "All projects"
+view that adds the projects this listing leaves out for their funding alone,
+each labelled unfunded with no prize amount (owner request, 6 December 2026);
+/sponsors and agent discovery keep listing funded projects only.
 
 ## Story: List a monthly pool only in a month its vaults fund
 
@@ -141,8 +145,8 @@ pure val untilValues = Set(0, 498913, 499248)
 
 ### Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page
 
-Home lists a placed, open project that is listed this month, whose card does
-not advertise a security bounty and that is not held at its intake cap or
+In its Funded view, the one it opens on, Home lists a placed, open project
+that is listed this month, whose card does not advertise a security bounty and that is not held at its intake cap or
 out of rotation under the [backlog rule](../backend/backlogRule.md)
 (development `src/App.tsx` `HomePage` and `src/lib/home-projects.ts`
 `homeProjects` at `8660a6121`). While the pool funding read loads, the
@@ -173,8 +177,9 @@ pure val communityPageSize = 10
 pure val homeDescriptionLimit = 500
 pure def placed(entry: HomeEntry): bool = entry.tier != BP::Retired
 pure def entryListing(entry: HomeEntry): ListingFacts = { securityOpen: entry.policy.bountyOpen, pool: entry.pool }
-pure def onHome(entry: HomeEntry, held: bool): bool = entry.pool.read != P::PoolLoading and not(held) and placed(entry)
-  and V::listedForDiscovery(entry.policy) and not(V::cardNamesBounty(entry.policy)) and listedThisMonth(entryListing(entry))
+pure def homeCandidate(entry: HomeEntry, held: bool): bool = entry.pool.read != P::PoolLoading and not(held) and placed(entry)
+  and V::listedForDiscovery(entry.policy) and not(V::cardNamesBounty(entry.policy))
+pure def onHome(entry: HomeEntry, held: bool): bool = homeCandidate(entry, held) and listedThisMonth(entryListing(entry))
 pure def inHomeSection(entry: HomeEntry, held: bool, tier: BP::Tier): bool = onHome(entry, held) and entry.tier == tier
 pure def showsNoProjects(fundingRead: P::PoolRead, shownCount: int): bool = fundingRead != P::PoolLoading and shownCount == 0
 pure def lawLoadingShowsNothing(entry: HomeEntry, held: bool, shownCount: int): bool =
@@ -207,12 +212,80 @@ pure val fundingReadValues = Set(P::PoolLoading, P::PoolCurrent, P::PoolFailed)
 pure val shownCountValues = Set(0, 1)
 ```
 
+### Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount
+
+Above its sections, Home's Projects section offers a segmented control
+labelled "Choose which projects to list" with two views, "Funded" and "All
+projects", exactly one of them chosen. The view comes from the `projects` query
+parameter alone: "all" is the All projects view, and an absent or any other
+value is the Funded view, the one Home opens on. Choosing pushes one history
+entry that sets `projects=all` or removes the parameter, keeping every other
+query parameter and the fragment, so the view can be shared and back,
+forward and reload restore it; choosing the view already shown does
+nothing. The Funded view lists exactly the projects Home lists
+(`onHome`). The All projects view also lists each project left out only
+because the monthly listing leaves it out this month (`listedThisMonth`):
+loading, a paused or retired project, a held one and a bounty card stay out
+of both views. A project the monthly listing leaves out is unfunded
+(`homeCardLabel`): its card and row show "No pool this month" with an
+"Unfunded" tag in place of any monthly amount, tag, warning or maintainer
+share, say "Fund this project", and open the project's funding view
+(`/projects/<slug>/funding`) instead of its page. It sorts as points only,
+after every pool with an amount (`shownAmount`). Each view keeps the
+sections, the order, the loading state and the ten-row Community pages; a
+change of view starts Community at its first page. With no entry in the
+Funded view once the read settled, Home says "No funded projects this
+month." while the All projects view has an entry, and "No projects yet."
+otherwise.
+
+```quint
+type ProjectsView = FundedProjects | AllProjects
+type HomeCardLabel = PoolCard | UnfundedCard
+pure val allProjectsQuery = "all"
+pure val unfundedAmountText = "No pool this month"
+pure val unfundedTagText = "Unfunded"
+pure val fundProjectText = "Fund this project"
+pure val noFundedProjectsText = "No funded projects this month."
+pure def projectsViewOf(projectsQuery: str): ProjectsView = if (projectsQuery == allProjectsQuery) AllProjects else FundedProjects
+pure def projectsViewQuery(view: ProjectsView): str = if (view == AllProjects) allProjectsQuery else ""
+pure def projectsViewChanges(shown: ProjectsView, chosen: ProjectsView): bool = shown != chosen
+pure def inProjectsView(view: ProjectsView, entry: HomeEntry, held: bool): bool =
+  homeCandidate(entry, held) and (view == AllProjects or listedThisMonth(entryListing(entry)))
+pure def homeCardLabel(entry: HomeEntry): HomeCardLabel = if (listedThisMonth(entryListing(entry))) PoolCard else UnfundedCard
+pure def shownAmount(label: HomeCardLabel, promise: P::PromiseFacts): M::Amount =
+  if (label == PoolCard) P::listedAmount(promise) else M::zero
+pure def emptyProjectsText(view: ProjectsView, allProjectsCount: int): str =
+  if (view == FundedProjects and allProjectsCount > 0) noFundedProjectsText else noProjectsText
+pure def lawFundedViewIsTheHomeListing(entry: HomeEntry, held: bool): bool =
+  inProjectsView(FundedProjects, entry, held) iff onHome(entry, held)
+pure def lawAllProjectsKeepsEveryFundedProject(entry: HomeEntry, held: bool): bool =
+  onHome(entry, held) implies inProjectsView(AllProjects, entry, held)
+pure def lawAllProjectsAddsOnlyUnfundedProjects(entry: HomeEntry, held: bool): bool =
+  (inProjectsView(AllProjects, entry, held) and not(onHome(entry, held))) implies homeCardLabel(entry) == UnfundedCard
+pure def lawEveryViewLeavesOutWhatHomeExcludesForMoreThanFunding(view: ProjectsView, entry: HomeEntry, held: bool): bool =
+  not(homeCandidate(entry, held)) implies not(inProjectsView(view, entry, held))
+pure def lawFundedCardsAreNeverLabelledUnfunded(entry: HomeEntry, held: bool): bool =
+  inProjectsView(FundedProjects, entry, held) implies homeCardLabel(entry) == PoolCard
+pure def lawUnfundedCardShowsNoAmount(promise: P::PromiseFacts): bool = shownAmount(UnfundedCard, promise) == M::zero
+pure def lawUnfundedCardSortsAsPoints(promise: P::PromiseFacts, stablecoin: bool): bool =
+  homeGroup(V::MonthlyPoolReward, shownAmount(UnfundedCard, promise), stablecoin) == PointsOnlyGroup
+pure def lawUnknownProjectsQueryIsFunded(projectsQuery: str): bool =
+  projectsQuery != allProjectsQuery implies projectsViewOf(projectsQuery) == FundedProjects
+pure def lawProjectsViewRoundTrips(view: ProjectsView): bool = projectsViewOf(projectsViewQuery(view)) == view
+pure def lawEmptyAllProjectsSaysNoProjects(allProjectsCount: int): bool =
+  emptyProjectsText(AllProjects, allProjectsCount) == noProjectsText
+pure val projectsQueryValues = Set("", "all", "funded", "All")
+pure val allProjectsCountValues = Set(0, 1, 3)
+```
+
 ### Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order
 
 Each section orders its projects by the amount the listing shows this month
 ([projections](./projections.md), `listedAmount`): a monthly pool's
-configured amount, whatever its tag. A stablecoin pool, or a pool with no
-recorded asset, sorts by its monthly amount, largest first. Equal entries
+configured amount, whatever its tag. An unfunded card in the All projects
+view shows no amount (`shownAmount`), so it sorts as points only. A
+stablecoin pool, or a pool with no recorded asset, sorts by its monthly
+amount, largest first. Equal entries
 keep Featured first, then registry order (`index`) (development
 `src/lib/home-projects.ts` `homeProjectOrder` over `listingPoolReward` at
 `8660a6121`).
