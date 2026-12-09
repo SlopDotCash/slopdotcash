@@ -203,6 +203,7 @@ const seed = [
   monthStart("eliza", "base-mainnet", vault, "2026-11", "7000000"),
   monthStart("eliza", "base-mainnet", vault, "2026-09", "1000000"),
   snapshot("pledged", "base-mainnet", pledgedVault, usdc, "4000000"),
+  monthStart("pledged", "base-mainnet", pledgedVault, "2026-08", "2000000"),
   sql`UPDATE vault_snapshots SET open_pledged_gross = '3000000' WHERE project_id = 'pledged'`,
   pledge("pledged", pledgedVault, "2026-08", "5", 0),
   pledge("pledged", pledgedVault, "2026-09", "1000000", 1),
@@ -391,11 +392,12 @@ const paidO1 = { id: "base-mainnet:0xt1:0", projectId: "eliza", network: "base-m
 const paidO4 = { ...paidO1, id: "base-sepolia:0xt4:0", projectId: "demo", network: "base-sepolia", assetAddress: sepoliaUsdc, transactionId: "0xt4" }
 const direct = { projectId: "eliza", contributionMonth: "2026-09", githubUserId: "101", login: "alice", network: "solana-mainnet", chain: "solana", recipient: "Recipient1", amountMicro: "3000000", transactionId: "sig1", blockTime: "2026-09-30T00:00:00.000Z" }
 const elizaVault = { network: "base-mainnet", vault, freeBalance: "7000000", totalGrossWithdrawn: "0", blockTime: "2026-11-17T11:55:00.000Z", observedAt: "2026-11-17T11:56:00.000Z", monthStarts: [
+  { period: "2026-09", freeBalance: "1000000", totalGrossWithdrawn: "0", blockTime: "2026-09-01T00:10:00.000Z" },
   { period: "2026-10", freeBalance: "6000000", totalGrossWithdrawn: "0", blockTime: "2026-10-01T00:10:00.000Z" },
   { period: "2026-11", freeBalance: "7000000", totalGrossWithdrawn: "0", blockTime: "2026-11-01T00:10:00.000Z" },
 ], openPledgedGross: null, pledges: [] }
 const demoVault = { network: "base-sepolia", vault: testVault, freeBalance: "5000000", totalGrossWithdrawn: "0", blockTime: "2026-11-17T11:55:00.000Z", observedAt: "2026-11-17T11:56:00.000Z", monthStarts: [], openPledgedGross: null, pledges: [] }
-const pledgedFunding = { projectId: "pledged", vaults: [{ network: "base-mainnet", vault: pledgedVault, freeBalance: "4000000", totalGrossWithdrawn: "0", blockTime: "2026-11-17T11:55:00.000Z", observedAt: "2026-11-17T11:56:00.000Z", monthStarts: [], openPledgedGross: "3000000", pledges: [
+const pledgedFunding = { projectId: "pledged", vaults: [{ network: "base-mainnet", vault: pledgedVault, freeBalance: "4000000", totalGrossWithdrawn: "0", blockTime: "2026-11-17T11:55:00.000Z", observedAt: "2026-11-17T11:56:00.000Z", monthStarts: [{ period: "2026-08", freeBalance: "2000000", totalGrossWithdrawn: "0", blockTime: "2026-08-01T00:10:00.000Z" }], openPledgedGross: "3000000", pledges: [
   { period: "2026-09", amount: "1000000", open: true },
   { period: "2026-10", amount: "2000000", open: false },
   { period: "2026-11", amount: "2000000", open: true },
