@@ -360,6 +360,11 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
       anchor = `${projectId}-${month}`;
       if (anchors.has(anchor)) anchor = `${projectId}-${month}-${network}`;
       if (anchors.has(anchor)) anchor = `${projectId}-${month}-${network}-${symbol.toLowerCase()}`;
+      let suffix = 2;
+      while (anchors.has(anchor)) {
+        anchor = `${projectId}-${month}-${network}-${symbol.toLowerCase()}-${suffix}`;
+        suffix += 1;
+      }
     }
     anchors.add(anchor);
     const projectName = asRecord(project)?.name;
