@@ -256,7 +256,7 @@ export function matchesReport(record: SecurityCase, filter: ReportFilter): boole
     case "award":
       return record.allowedActions.some((action) => ["award", "prepare-payment"].includes(action)) || (record.award !== null && record.paymentState !== "paid");
     case "resolved":
-      return record.paymentState === "paid" || ["rejected", "duplicate", "out-of-scope"].includes(record.receiptState ?? "") || record.awardState === "ineligible";
+      return record.paymentState === "paid" || ["rejected", "duplicate", "out-of-scope"].includes(record.receiptState ?? "") || record.awardState === "ineligible" || record.submissionState === "link-rejected";
     case "all":
       return true;
     default: {
