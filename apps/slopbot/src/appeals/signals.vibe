@@ -81,10 +81,11 @@ effect function maintainerDecision(session: AppealSession, job: AppealJob, retai
 }
 
 effect function retiredAppeal(session: AppealSession, appealKey: string, opening: Opening) {
-  const opened = try commitAppeal(appealKey, { opening }, (current) => [
+  const opened = try commitAppeal(appealKey, { opening }, (current) => current.reopened ? [] : [
     { event: { type: "open", subject: current.candidate }, by: opening.author, optional: true },
     { event: { type: "escalateRetired" }, by: 0, optional: true },
   ])
+  if (opened.reopened) return "human_reopen"
   if (!opened.appeal.opened) return "project is retired; no review"
   try reopenKeptFee(appealKey, try isoNow())
   if (opened.appeal.resolution !== "Unresolved") return "appeal already resolved"
@@ -93,7 +94,8 @@ effect function retiredAppeal(session: AppealSession, appealKey: string, opening
 }
 
 effect function openedAppeal(session: AppealSession, appealKey: string, opening: Opening) {
-  const opened = try commitAppeal(appealKey, { opening }, (current) => [{ event: { type: "open", subject: current.candidate }, by: opening.author, optional: true }])
+  const opened = try commitAppeal(appealKey, { opening }, (current) => current.reopened ? [] : [{ event: { type: "open", subject: current.candidate }, by: opening.author, optional: true }])
+  if (opened.reopened) return "human_reopen"
   if (!opened.appeal.opened) throw new AppealFailed({ reason: "Appeal was not stored" })
   try reopenKeptFee(appealKey, try isoNow())
   if (opened.appeal.resolution !== "Unresolved") return "appeal already resolved"

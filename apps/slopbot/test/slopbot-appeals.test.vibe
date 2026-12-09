@@ -23,7 +23,7 @@ const newModeratorId = 999
 const orgMemberId = 880
 const day = 86_400_000
 const week = 7 * day
-const authors = ["lia", "sam", "rex", "ban", "old", "kim", "jo", "pat", "aro", "mar", "nod", "nofind", "dynmod", "orgpr", "pre"] as const
+const authors = ["lia", "sam", "rex", "ban", "old", "kim", "jo", "pat", "aro", "mar", "nod", "nofind", "dynmod", "orgpr", "pre", "fly"] as const
 const scamText = "Send your wallet seed phrase to claim the airdrop now."
 const scamQuote = "Send your wallet seed phrase"
 const moderatorLabel = "slopbot: moderator"
@@ -385,6 +385,25 @@ layer(Appealing, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
     const preReopen = try signal(area, "pre", "human_reopen", 100)
     try appealComment("pre", "please look again")
     const preAppeal = try signal(area, "pre", "appeal", idOf("pre"))
+    try found(area, "fly", "scam")
+    try closedForScam(area, "fly")
+    try answers("fly", verdict("scam", 0.97, scamQuote))
+    try reopenedBy("fly", "ada")
+    try delivered(area, "fly", 100)
+    try appealComment("fly", "please look again")
+    const { fake, items } = try World
+    const started = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    try Effect.try(() => fake.alterNext(`POST /repositories/${repositoryId}/issues/${items.fly}/labels`, async (response) => {
+      started.resolve()
+      await resume.promise
+      return response
+    }))
+    const pending = try Effect.forkChild(signal(area, "fly", "appeal", idOf("fly")))
+    try promise(() => started.promise)
+    const flyReopen = try signal(area, "fly", "human_reopen", 100)
+    try Effect.try(() => resume.resolve())
+    const flyAppeal = try Fiber.join(pending)
     const aroNode = (try itemOf("aro")).nodeId
     const marNode = (try itemOf("mar")).nodeId
     try same({
@@ -403,6 +422,11 @@ layer(Appealing, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
       preRow: (try appealRow(area, "pre")) ?? null,
       preNotices: try noticeCount(area, "pre"),
       preStages: (try written("pre")).stages,
+      flyReopen,
+      flyAppeal,
+      flyRow: (try appealRow(area, "fly")) ?? null,
+      flyNotices: try noticeCount(area, "fly"),
+      flyStages: (try written("fly")).stages,
     }, {
       authorReopen: { result: "appeal drafted (uphold)" },
       signalled: [{ action: "appeal", detail: String(idOf("aro")) }, { action: "label", detail: appealLabel }],
@@ -419,6 +443,11 @@ layer(Appealing, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
       preRow: null,
       preNotices: 0,
       preStages: [],
+      flyReopen: { result: "human_reopen" },
+      flyAppeal: { result: "human_reopen" },
+      flyRow: null,
+      flyNotices: 0,
+      flyStages: [],
     })
   })
 
