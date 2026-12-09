@@ -35,13 +35,13 @@ function props(panel: EmailPreferencesProps["panel"], extra: Partial<EmailPrefer
 async function mount(p: EmailPreferencesProps) {
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
-  await act(async () => {
+  act(() => {
     root.render(<EmailPreferences {...p} />);
   });
   return {
     host,
     rerender: async (next: EmailPreferencesProps) => {
-      await act(async () => {
+      act(() => {
         root.render(<EmailPreferences {...next} />);
       });
     },
@@ -51,7 +51,7 @@ async function mount(p: EmailPreferencesProps) {
     editButton: () =>
       [...host.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? "") === "Change email") ?? null,
     unmount: async () => {
-      await act(async () => {
+      act(() => {
         root.unmount();
       });
       host.remove();
@@ -60,7 +60,7 @@ async function mount(p: EmailPreferencesProps) {
 }
 
 async function click(el: HTMLElement) {
-  await act(async () => {
+  act(() => {
     el.click();
   });
 }
@@ -126,10 +126,8 @@ describe("email edit cancel", () => {
     const view = await mount(props(panel, handlers));
     expect(view.formOpen()).toBe(true);
     const input = view.host.querySelector("input[type=\"email\"]") as HTMLInputElement;
-    const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")?.set;
-    if (!setter) throw new Error("no input value setter");
-    await act(async () => {
-      setter.call(input, "octocat@example.com");
+    act(() => {
+      Reflect.set(Object.getPrototypeOf(input), "value", "octocat@example.com", input);
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await view.rerender(props(panel, handlers));
@@ -149,10 +147,8 @@ describe("email edit cancel", () => {
     const view = await mount(props(email.unverified, { onRequest: (enrollment) => { requested = enrollment; } }));
     expect(view.formOpen()).toBe(true);
     const input = view.host.querySelector("input[type=\"email\"]") as HTMLInputElement;
-    const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")?.set;
-    if (!setter) throw new Error("no input value setter");
-    await act(async () => {
-      setter.call(input, "octocat@example.com");
+    act(() => {
+      Reflect.set(Object.getPrototypeOf(input), "value", "octocat@example.com", input);
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     const verify = [...view.host.querySelectorAll("button")].find((b) => (b.textContent?.trim() ?? "") === "Verify");
