@@ -630,6 +630,7 @@ export const pay = ({
 export const reclaimAward = ({ owner, prize, sourceDigest }) =>
   instruction("reclaim_award", [
     signer(owner),
+    config(),
     writable(prize),
     writable(addresses.award(prize, sourceDigest)),
   ]);

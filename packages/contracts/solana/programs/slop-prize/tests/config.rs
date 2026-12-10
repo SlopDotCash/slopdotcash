@@ -926,3 +926,24 @@ fn registrar_may_pay_its_own_allowed_mint_rent() {
     let allowed: AllowedMint = h.account(&h.pda(&[b"mint", mint.as_ref()]));
     assert!(allowed.allowed);
 }
+
+#[test]
+fn set_allowed_mint_requires_6_decimals() {
+    let (mut h, k) = setup();
+    for decimals in [9, 8] {
+        let mint = h.create_mint(decimals);
+        let ix = set_mint_ix(&h, &k.registrar.pubkey(), &mint, true);
+        assert_eq!(
+            h.send(&[ix], &[&k.registrar]),
+            Err(code(PrizeError::WrongDecimals))
+        );
+        assert!(!h.exists(&h.pda(&[b"mint", mint.as_ref()])));
+        let ix = set_mint_ix(&h, &k.registrar.pubkey(), &mint, false);
+        h.send(&[ix], &[&k.registrar]).unwrap();
+    }
+    let mint = h.create_mint(6);
+    let ix = set_mint_ix(&h, &k.registrar.pubkey(), &mint, true);
+    h.send(&[ix], &[&k.registrar]).unwrap();
+    let a: AllowedMint = h.account(&h.pda(&[b"mint", mint.as_ref()]));
+    assert_eq!((a.mint, a.allowed), (mint, true));
+}

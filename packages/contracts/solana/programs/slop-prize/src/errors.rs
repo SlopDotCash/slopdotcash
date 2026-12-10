@@ -74,4 +74,6 @@ pub enum PrizeError {
     CancelLimit,
     #[msg("The destination is not the wallet of the binding that pays")]
     WrongDestination,
+    #[msg("An allowed mint must have 6 decimals")]
+    WrongDecimals,
 }

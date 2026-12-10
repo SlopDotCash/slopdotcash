@@ -128,13 +128,15 @@ pub mod slop_prize {
     }
 
     /// The registrar allows or disallows a mint for new prizes. A mint being allowed must pass
-    /// the token policy; disallowing skips it. Existing prizes are unaffected.
+    /// the token policy and have 6 decimals; disallowing skips both checks. Existing prizes
+    /// are unaffected.
     pub fn set_allowed_mint(ctx: Context<SetAllowedMint>, allowed: bool) -> Result<()> {
         if allowed {
             require!(
                 admitted_mint(&ctx.accounts.mint.to_account_info())?,
                 PrizeError::WrongMint
             );
+            require!(ctx.accounts.mint.decimals == 6, PrizeError::WrongDecimals);
         }
         let a = &mut ctx.accounts.allowed_mint;
         a.mint = ctx.accounts.mint.key();
@@ -918,8 +920,8 @@ pub mod slop_prize {
     }
 
     /// The owner cancels the actor's latest binding at `expected_version`. A replacement that
-    /// has not activated yet is cancelled at any time; while the binding before it is live,
-    /// that binding stays payable and the cancel is not counted. An active binding is cancelled
+    /// has not activated yet is cancelled at any time and the cancel is counted; while the
+    /// binding before it is live, that binding stays payable. An active binding is cancelled
     /// only from the payout deadline, during its wallet review window (activation plus the
     /// binding delay) or the commit window of the optional `award` to this actor (its commit
     /// time plus the binding delay). Counted cancels are limited to
@@ -943,9 +945,7 @@ pub mod slop_prize {
             PrizeError::InvalidBinding
         );
         if now < b.latest.activates_at {
-            if b.prior.version == 0 || b.prior.cancelled {
-                count_cancel(config, b)?;
-            }
+            count_cancel(config, b)?;
             b.latest.cancelled = true;
             b.latest.activates_at = i64::MAX;
         } else {
@@ -1047,9 +1047,11 @@ pub mod slop_prize {
         Ok(())
     }
 
-    /// The owner returns an unpaid award to free funds from `UNCLAIMED_AFTER` after its commit
-    /// time. It can never be paid afterwards. The Award account stays.
+    /// The owner returns an unpaid award to free funds, while not frozen, from
+    /// `UNCLAIMED_AFTER` after its commit time. It can never be paid afterwards. The Award
+    /// account stays.
     pub fn reclaim_award(ctx: Context<ReclaimAward>) -> Result<()> {
+        require!(!ctx.accounts.config.frozen, PrizeError::Frozen);
         let a = &ctx.accounts.award;
         require!(!a.paid && !a.reclaimed, PrizeError::InvalidInput);
         require!(
@@ -1563,6 +1565,8 @@ pub struct Pay<'info> {
 #[derive(Accounts)]
 pub struct ReclaimAward<'info> {
     pub owner: Signer<'info>,
+    #[account(seeds=[b"config"],bump=config.bump)]
+    pub config: Box<Account<'info, Config>>,
     #[account(mut,has_one=owner @ PrizeError::Unauthorized)]
     pub prize: Box<Account<'info, Prize>>,
     #[account(mut,seeds=[b"award",prize.key().as_ref(),&award.source_digest],bump=award.bump)]

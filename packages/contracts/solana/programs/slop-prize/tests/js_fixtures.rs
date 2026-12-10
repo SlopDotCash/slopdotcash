@@ -811,6 +811,7 @@ fn instruction_fixture_is_current() {
         ],
         accounts::ReclaimAward {
             owner,
+            config,
             prize,
             award,
         },

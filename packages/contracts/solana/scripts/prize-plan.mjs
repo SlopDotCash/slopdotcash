@@ -304,6 +304,8 @@ export async function allowMintPlan(input, runtime, chain = rpcChain(runtime.rpc
     throw new Error("The Config's registrar is not the input's registrar");
   const mint = key(input.mint, "mint");
   const facts = await mintFacts(chain, mint);
+  if (facts.decimals !== 6)
+    throw new Error("The program allows only a mint with 6 decimals");
   const allowedMint = prize.addresses.allowedMint(mint);
   const existing = await decoded(chain, "allowedMint", allowedMint);
   const instruction = prize.setAllowedMint({
