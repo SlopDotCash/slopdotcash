@@ -80,9 +80,6 @@ effect function pendingOutcome(session: Session, control: Referral) {
   const row = openRow(session)
   if (row === undefined) return session
   if (session.state.phase === "Journaled") {
-    // Nothing posts outside Posting: a journaled root left over from a
-    // Posting run must not be broadcast by a DryRun reconcile, whose
-    // submit commit the model would refuse after the send already left.
     if (control.mode !== "Posting") return session
     const sent = broadcast(row) catch effect (error) => `broadcast failed: ${error._tag}`
     if (typeof sent === "string") return try commit(session, [{ event: { type: "submit", control }, by: "poster" }, { event: { type: "loseObservation" }, by: "poster", evidence: { reason: sent } }])
