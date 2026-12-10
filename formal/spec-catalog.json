@@ -2224,7 +2224,7 @@
     },
     {
       "path": "spec/backend/mergeActivity.md",
-      "sha256": "71766ab6ee30a322da242b4f06b0aae6272a2a17c39e782c432b8336fcbd85d3",
+      "sha256": "12948dca7181fa41d9d6725b9ba70e526229511ae9f2160545a2f197975d3a77",
       "module": "backend__mergeActivity",
       "stories": [
         {
@@ -2284,7 +2284,8 @@
             "openReadCapped",
             "lawCapNeedsTheLastOpenPage",
             "responseReadCapped",
-            "lawCapNeedsTheLastResponsePage",
+            "waitingResponseExcluded",
+            "lawCappedResponseKeepsWaitingMinimum",
             "countReadCapped",
             "maxCountedBeyond",
             "noSummary",
@@ -2304,7 +2305,7 @@
         },
         {
           "heading": "Story: Read each repository once a day and keep the last values on failure / A success replaces the values; a failure keeps them with their date",
-          "line": 173,
+          "line": 179,
           "definitions": [
             "readable",
             "canReadOther",
@@ -2318,7 +2319,7 @@
         },
         {
           "heading": "Story: Read each repository once a day and keep the last values on failure / Wanted issues are read with the activity and their label is created once",
-          "line": 210,
+          "line": 216,
           "definitions": [
             "LabelAttempt",
             "wantedLabelName",
@@ -2340,7 +2341,7 @@
         },
         {
           "heading": "Story: Read each repository once a day and keep the last values on failure / A path the project no longer lists is never read again and the next run deletes its row",
-          "line": 268,
+          "line": 274,
           "definitions": [
             "canUnlistPath",
             "unlistPath",
@@ -2355,7 +2356,7 @@
         },
         {
           "heading": "Story: Read each repository once a day and keep the last values on failure / Rules",
-          "line": 298,
+          "line": 304,
           "definitions": [
             "stepWritesOnlyMergeRows",
             "stepFailureKeepsLastValues",

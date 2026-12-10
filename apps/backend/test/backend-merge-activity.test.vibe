@@ -63,6 +63,7 @@ effect function populate(fake: GitHubFake) {
     world.addReview(repo, reviewed, { author: "maint", state: "COMMENTED", submittedAt: iso(-170) })
     const capped = world.addPull({ repo, author: "bob", createdAt: iso(-240) })
     for (let index = 0; index < 121; index++) world.addReview(repo, capped, { author: reviewers[index % 3] ?? "alice", state: "COMMENTED", submittedAt: iso(-230 + index) })
+    world.addReview(repo, capped, { author: "maint", state: "COMMENTED", submittedAt: iso(-100) })
     const draft = world.addPull({ repo, author: "alice", draft: true, createdAt: iso(-240) })
     for (let index = 0; index < 121; index++) world.addComment(repo, draft, { author: "alice", body: "ping", createdAt: iso(-230 + index) })
     world.addPull({ repo, author: "helper[bot]", createdAt: iso(-240) })
@@ -132,7 +133,7 @@ effect function refreshed(advanceMillis: number) {
 }
 
 function alphaAt(repository: string, observedAt: string, lastAttemptFailed: boolean) {
-  return { repository, observedAt, lastAttemptFailed, lastMergedAt: latestMerge, waitingOutside: 2, waitingCapped: true, mergedOutsideLast30Days: 2, medianHoursToMerge: 36, openOutside: 5, openOutsideCapped: false }
+  return { repository, observedAt, lastAttemptFailed, lastMergedAt: latestMerge, waitingOutside: 1, waitingCapped: true, mergedOutsideLast30Days: 2, medianHoursToMerge: 36, openOutside: 5, openOutsideCapped: false }
 }
 
 function emptyAt(repository: string, observedAt: string) {

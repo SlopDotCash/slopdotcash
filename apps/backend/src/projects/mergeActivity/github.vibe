@@ -3,7 +3,7 @@ import { isoAt, millisOf } from "@repo/platform/clock"
 import { GitHub, type GitHubFailure } from "@repo/platform/github"
 import { GitHubApp, type Scope } from "@repo/platform/github/app"
 import type { Association, MergedPull, OpenPull } from "../../../gen/backend__mergeActivity.ts"
-import { countPageSize, countPages, countReadCapped, medianWindowHours, mergedPageSize, mergedPages, openPageSize, openPages, openReadCapped, outsideAuthor, responsePages, responseReadCapped, waitingHours, wantedIssuesStored, wantedTitleLength } from "../../../gen/backend__mergeActivity.effect.vibe"
+import { countPageSize, countPages, countReadCapped, medianWindowHours, mergedPageSize, mergedPages, openPageSize, openPages, openReadCapped, outsideAuthor, responsePages, responseReadCapped, waitingHours, wantedIssuesStored, wantedTitleLength, waitingResponseExcluded } from "../../../gen/backend__mergeActivity.effect.vibe"
 import type { WantedIssue } from "../../client/projects.vibe"
 
 export const hourMillis = 3_600_000
@@ -201,7 +201,8 @@ effect function openPulls(owner: string, name: string, nowMillis: number) {
         bot,
         draft: node.isDraft,
         openedAt,
-        maintainerResponded: response.responded,
+        // An unread response is not evidence that the pull request is still waiting.
+        maintainerResponded: waitingResponseExcluded(response.responded, response.capped),
       })
     }
     const info: PageInfo = repository.pullRequests.pageInfo
