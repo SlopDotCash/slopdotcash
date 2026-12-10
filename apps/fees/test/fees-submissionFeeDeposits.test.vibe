@@ -5,8 +5,10 @@ import { D1, type Statement, rows, sql } from "@repo/platform/d1"
 import type { Handler } from "@repo/platform/testing"
 import { askItem, dueOutcome } from "@repo/slopbot/fee/items"
 import { burnAddress, feeWallet } from "../gen/backend__submissionFeeTerms.ts"
+import { canJudge } from "../gen/fees__submissionFeeDeposits.effect.vibe"
 import { submissionDepositsAbi } from "../src/submissionFee/abi.ts"
 import { submissionFeeChain } from "../src/submissionFee/chain.vibe"
+import { depositView } from "../src/submissionFee/codec.vibe"
 import type { NetworkConfig } from "../src/submissionFee/config.vibe"
 import { keptFees, keptSubmissionFees } from "../src/submissionFee/income.vibe"
 import { judgeDeposits } from "../src/submissionFee/judge.vibe"
@@ -412,6 +414,40 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
         { id: "sd_strike_row_1", paid_deposit_id: 3, outcome: "kept", outcome_at: blockTime(35) },
         { id: "sd_withdrawn_row", paid_deposit_id: 1, outcome: "refunded", outcome_at: blockTime(34) },
       ]],
+    }))
+  })
+
+  it.effect(`A deposit refunded by a finalized Resolved event before judgement is never judged and never pays its pull request (spec/fees/submissionFeeDeposits.md, "Slopbot asks and decides; the Worker marks paid and judges"; spec/fees/submissionFeeDeposits.md, "Final states and fee income follow the contract's finalized events")`, () => effect {
+    const { ledger } = try World
+    try ask(6, 6)
+    deposit(ledger, { id: 11n, item: item(6), token: usdg, amount: 2_000_000n, keptTo: wallet, block: 70 })
+    ledger.resolutions = [...ledger.resolutions, { id: 11n, refunded: true, block: 71, token: usdg, to: payer, amount: 2_000_000n }]
+    heads(ledger, 76, 74)
+    const ran = try runOnce()
+    const after = try seen()
+    const row = after.deposits.find((deposit) => deposit.deposit_id === 11)
+    try Effect.try(() => assert.deepStrictEqual({
+      judged: ran.judged,
+      resolved: ran.scanned.resolved,
+      deposit: row,
+      pull: after.paid.find((paid) => paid.key === "pull:6"),
+      reclaimedNeverJudged: canJudge(depositView({
+        made: { kind: "StableToken", keptToMatches: true, amountCovers: true },
+        finalized: true,
+        judgement: "Unjudged",
+        reason: "NoRefusal",
+        state: "Reclaimed",
+        asked: true,
+        paidBy: "Unpaid",
+        outcome: null,
+        graceOver: true,
+      }), "Worker"),
+    }, {
+      judged: { judged: 0, paid: 0 },
+      resolved: 1,
+      deposit: { deposit_id: 11, accepted: null, reject_reason: null, state: "refunded", final: 1, amount: "2000000" },
+      pull: { key: "pull:6", paid_deposit_id: null, outcome: null },
+      reclaimedNeverJudged: false,
     }))
   })
 })
