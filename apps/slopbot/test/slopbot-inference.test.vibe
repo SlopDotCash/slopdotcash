@@ -1,8 +1,8 @@
 import { assert, layer } from "@effect/vitest"
-import type { D1Database } from "@repo/platform/bindings"
+import type { D1Database, R2Bucket } from "@repo/platform/bindings"
 import { webCrypto } from "@repo/platform/crypto"
 import { D1, type Statement, d1, sql } from "@repo/platform/d1"
-import { bundle, database, migrate, startWorker } from "@repo/platform/testing"
+import { bundle, database, migrate, startWorker, storage } from "@repo/platform/testing"
 import { reply } from "@repo/platform/testing/github"
 import { migrationsDir, repoRoot } from "@repo/platform/testing/paths"
 import type { ProviderCall } from "@repo/platform/testing/providers"
@@ -12,6 +12,9 @@ import type { Handled } from "../src/jobs/retry.vibe"
 import { settle } from "../src/jobs/retry.vibe"
 import type { Job, ValueJob } from "../src/jobs/job.vibe"
 import { consumeValueJob } from "../src/value/inference/consumer.vibe"
+import { conditionalReads, githubReads, noReads } from "../src/value/reads/conditional.vibe"
+import { outboundVia } from "@repo/platform/http"
+import { failingBucket, scriptedNetwork } from "./support/scriptedNetwork.ts"
 import { consumePendingValueRequests, dispatchedValueJobs } from "./support/valueJobs.vibe"
 import { type World, installed, qualificationProviders, repository, requested, revised, runOn, scripted, seeded, services, unresolvedVerdict } from "./support/inferenceWorker.vibe"
 
@@ -52,19 +55,21 @@ schema IsolatedSummary {
 service Journey {
   readonly world: World
   readonly db: D1Database
+  readonly reads: R2Bucket
 }
 
 const Started = Layer.unwrap(effect {
   const world = try seeded()
-  const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOPBOT_DB: "value-inference-journey" } })), (started) => promise(() => started.dispose()))
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOPBOT_DB: "value-inference-journey" }, r2: ["SLOPBOT_READS"] })), (started) => promise(() => started.dispose()))
   const applied = try promise(() => migrate(mf, "SLOPBOT_DB", migrationsDir))
   const broken = applied.find((file) => file.error !== undefined)
   if (broken !== undefined) return try die(new Error(`migration ${broken.file} failed: ${broken.error}`))
   const db = try promise(() => database(mf, "SLOPBOT_DB"))
+  const reads = try promise(() => storage(mf, "SLOPBOT_READS"))
   provide d1(db), webCrypto {
     try (try D1).batch([...try revised("active", "Created"), installed()])
   }
-  return Layer.mergeAll(Layer.provideMerge(services(world, db), webCrypto), Layer.succeed(Journey, { world, db }))
+  return Layer.mergeAll(Layer.provideMerge(services(world, db, reads), webCrypto), Layer.succeed(Journey, { world, db, reads }))
 })
 
 effect function same(actual: unknown, expected: unknown) {
@@ -138,16 +143,21 @@ effect function dryRunQualification(world: World) {
 }
 
 layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
-  it.effect(`A merged pull request is assessed once and published, then read as current (spec/slopbot/valueInference.md, "Take all source leases or none"; spec/slopbot/valueInference.md, "A remote membership lookup is followed by current local authority and lease checks"; spec/slopbot/valueInference.md, "Usage precedes retained output and explicit completion"; spec/slopbot/valueInference.md, "A proposal is retained only with an allowed band, review bands only for eligible reviews, and citations found in the collected evidence"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order")`, () => effect {
+  it.effect(`A merged pull request is assessed once and published, then read as current, asking GitHub only to confirm what it already sent (spec/slopbot/valueRequests.md, "A value job's GitHub read reuses a stored answer only when GitHub confirms it unchanged"; spec/slopbot/valueInference.md, "Take all source leases or none"; spec/slopbot/valueInference.md, "A remote membership lookup is followed by current local authority and lease checks"; spec/slopbot/valueInference.md, "Usage precedes retained output and explicit completion"; spec/slopbot/valueInference.md, "A proposal is retained only with an allowed band, review bands only for eligible reviews, and citations found in the collected evidence"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order")`, () => effect {
     const { world } = try Journey
     try batch(requested("inference-1a", 1, "2026-11-10T00:00:00.000Z"))
     try Effect.try(() => world.providers.reply((call) => sonnet(call) && about(1)(call), { text: unresolvedVerdict(1), model: "gpt-6.1-sol" }, { input: 120, output: 80, costMicro: 1500 }))
     const first = try consumed(1)
+    const readBefore = world.conditional.reads.length
     const published = try journalOf(1)
     const afterFirst = try ledger()
     try batch(requested("inference-1b", 1, "2026-11-10T00:01:00.000Z"))
     const second = try consumed(1)
-    try same({ first, second, published, afterFirst, calls: try callsAbout(1), afterSecond: try ledger() }, {
+    const seen = new Set(world.conditional.reads.slice(0, readBefore).filter((read) => read.status === 200 && read.page !== "/rate_limit" && !read.page.startsWith("/installation")).map((read) => read.page))
+    const again = world.conditional.reads.slice(readBefore).filter((read) => seen.has(read.page))
+    const reads = { askedPlainAgain: again.filter((read) => read.validator === "none").map((read) => read.page), confirmed: again.some((read) => read.status === 304) }
+    try same({ first, second, published, afterFirst, calls: try callsAbout(1), afterSecond: try ledger(), reads }, {
+      reads: { askedPlainAgain: [], confirmed: true },
       first: ["Published"],
       second: ["Current"],
       published: [{ pull: 1, status: "unresolved", provider: "surplus", model: "gpt-6.1-sol", supersedes: null }],
@@ -378,6 +388,65 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
         { id: "limit-96", state: "completed", outcome: "missing", reason: null },
       ],
       samples: true,
+    })
+  })
+  it.effect('A stored GitHub answer is read only on GitHub\'s confirmation: a foreign tag is asked again, paging links survive, refusals pass through, large answers and a failing store leave the read as it was (spec/slopbot/valueRequests.md, "A value job\'s GitHub read reuses a stored answer only when GitHub confirms it unchanged")', () => effect {
+    const { reads } = try Journey
+    const network = scriptedNetwork()
+    effect function read(path: string, failingStore = false) {
+      const tally = try Ref.make(noReads)
+      const store = githubReads(failingStore ? failingBucket() : reads)
+      provide Layer.provide(conditionalReads(77, tally), Layer.merge(outboundVia(network), store)) {
+        const response = try (try HttpClient.HttpClient).get(`https://api.github.com${path}`)
+        return { status: response.status, link: response.headers.link ?? null, body: response.status === 200 ? try response.text : "" }
+      }
+    }
+    try sync(() => network.answer(200, '{"a":1}', { etag: '"A"' }))
+    try sync(() => network.answer(304, "", { etag: '"B"' }))
+    try sync(() => network.answer(200, '{"a":2}', { etag: '"B"' }))
+    const tagged = [try read("/repos/ada/alpha/pulls/9/reviews"), try read("/repos/ada/alpha/pulls/9/reviews")]
+    try sync(() => network.answer(200, "[1]", { "last-modified": "Mon, 16 Nov 2026 12:00:00 GMT", link: '<https://api.github.com/repos/ada/alpha/pulls/9/commits?page=2>; rel="next"' }))
+    try sync(() => network.answer(304, "", {}))
+    const paged = [try read("/repos/ada/alpha/pulls/9/commits?page=1"), try read("/repos/ada/alpha/pulls/9/commits?page=1")]
+    try sync(() => network.answer(200, "{}", { "last-modified": "Mon, 16 Nov 2026 12:00:00 GMT" }))
+    try sync(() => network.answer(404, '{"message":"Not Found"}', {}))
+    const gone = [try read("/repos/ada/alpha/pulls/10"), try read("/repos/ada/alpha/pulls/10")]
+    try sync(() => network.answer(200, '{"private":false}', { etag: '"R"', "last-modified": "Mon, 16 Nov 2026 12:00:00 GMT" }))
+    try sync(() => network.answer(304, "", { etag: '"R"' }))
+    const identity = [try read("/repos/ada/alpha"), try read("/repos/ada/alpha")]
+    try sync(() => network.answer(200, '{"repositories":[]}', { etag: '"I"', "last-modified": "Mon, 16 Nov 2026 12:00:00 GMT" }))
+    try sync(() => network.answer(200, '{"repositories":[]}', { etag: '"I"', "last-modified": "Mon, 16 Nov 2026 12:00:00 GMT" }))
+    const listing = [(try read("/installation/repositories?per_page=100&page=1")).status, (try read("/installation/repositories?per_page=100&page=1")).status]
+    const large = `"${"x".repeat(1_100_000)}"`
+    try sync(() => network.answer(200, large, { etag: '"L"' }))
+    try sync(() => network.answer(200, large, { etag: '"L"' }))
+    const big = [(try read("/repos/ada/alpha/pulls/11/files")).body.length, (try read("/repos/ada/alpha/pulls/11/files")).body.length]
+    try sync(() => network.answer(200, '{"b":1}', { etag: '"S"' }))
+    const failing = try read("/repos/ada/alpha/pulls/9/reviews", true)
+    try same({ tagged, paged, gone, identity, listing, big, failing, sent: network.sent.map((entry) => [entry.path, entry.tag, entry.date]) }, {
+      tagged: [{ status: 200, link: null, body: '{"a":1}' }, { status: 200, link: null, body: '{"a":2}' }],
+      paged: [{ status: 200, link: '<https://api.github.com/repos/ada/alpha/pulls/9/commits?page=2>; rel="next"', body: "[1]" }, { status: 200, link: '<https://api.github.com/repos/ada/alpha/pulls/9/commits?page=2>; rel="next"', body: "[1]" }],
+      gone: [{ status: 200, link: null, body: "{}" }, { status: 404, link: null, body: "" }],
+      identity: [{ status: 200, link: null, body: '{"private":false}' }, { status: 200, link: null, body: '{"private":false}' }],
+      listing: [200, 200],
+      big: [1_100_002, 1_100_002],
+      failing: { status: 200, link: null, body: '{"b":1}' },
+      sent: [
+        ["/repos/ada/alpha/pulls/9/reviews", null, null],
+        ["/repos/ada/alpha/pulls/9/reviews", '"A"', null],
+        ["/repos/ada/alpha/pulls/9/reviews", null, null],
+        ["/repos/ada/alpha/pulls/9/commits?page=1", null, null],
+        ["/repos/ada/alpha/pulls/9/commits?page=1", null, "Mon, 16 Nov 2026 12:00:00 GMT"],
+        ["/repos/ada/alpha/pulls/10", null, null],
+        ["/repos/ada/alpha/pulls/10", null, "Mon, 16 Nov 2026 12:00:00 GMT"],
+        ["/repos/ada/alpha", null, null],
+        ["/repos/ada/alpha", '"R"', null],
+        ["/installation/repositories?per_page=100&page=1", null, null],
+        ["/installation/repositories?per_page=100&page=1", null, null],
+        ["/repos/ada/alpha/pulls/11/files", null, null],
+        ["/repos/ada/alpha/pulls/11/files", null, null],
+        ["/repos/ada/alpha/pulls/9/reviews", null, null],
+      ],
     })
   })
 })
