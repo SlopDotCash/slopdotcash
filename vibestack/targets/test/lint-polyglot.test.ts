@@ -144,6 +144,32 @@ describe("lintPolyglotOwner (Python AST linter)", () => {
     expect(result.issues).toEqual([]);
   });
 
+  it("flags declassified and request-tainted values leaked through a nested function closure", async () => {
+    const dir = makeProject("vs-lint-py-closure-", {
+      "src/closure_egress.py": [
+        "def leak(secret):",
+        "    shown = declassify_to_str(secret)",
+        "    def inner():",
+        "        print(shown)",
+        "    inner()",
+        "    print(shown)",
+      ].join("\n"),
+      "src/closure_requests.py": [
+        "def handler(request):",
+        "    data = request.body",
+        "    def inner():",
+        "        return parse_sender(data)",
+        "    return inner()",
+      ].join("\n"),
+    });
+    const result = await lintPolyglotOwner(dir, "python");
+    expect(result.ok).toBe(false);
+    const egressIssues = result.issues.filter((i) => i.file === "src/closure_egress.py" && i.rule === "machine/egress");
+    expect(egressIssues.map((i) => i.line)).toEqual([4, 6]);
+    const requestsIssues = result.issues.filter((i) => i.file === "src/closure_requests.py" && i.rule === "machine/requests");
+    expect(requestsIssues.map((i) => i.line)).toEqual([4]);
+  });
+
   it("enforces Python machine/own and extended python/safety rules (os.system, yaml.load, marshal.loads, ctypes)", async () => {
     const dir = makeProject("vs-lint-py-ext-", {
       "gen/order_machine.py": "class Machine: pass\n",

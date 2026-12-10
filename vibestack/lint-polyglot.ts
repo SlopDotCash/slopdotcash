@@ -200,8 +200,9 @@ def target_mutates_cap_dict(target, cap_vars):
         return True
     return False
 
-def check_egress_scope(stmts, rel, issues):
-    released = set()
+def check_egress_scope(stmts, rel, issues, released=None):
+    if released is None:
+        released = set()
 
     def expr_uses_released(expr):
         if expr is None:
@@ -239,10 +240,10 @@ def check_egress_scope(stmts, rel, issues):
     def walk_body(body):
         for stmt in body:
             if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                check_egress_scope(stmt.body, rel, issues)
+                check_egress_scope(stmt.body, rel, issues, set(released))
                 continue
             if isinstance(stmt, ast.ClassDef):
-                check_egress_scope(stmt.body, rel, issues)
+                check_egress_scope(stmt.body, rel, issues, set(released))
                 continue
             if isinstance(stmt, ast.Assign):
                 if expr_uses_released(stmt.value):
@@ -279,15 +280,16 @@ def check_egress_scope(stmts, rel, issues):
 
     walk_body(stmts)
 
-def check_requests_scope(stmts, rel, issues):
-    tainted = set()
+def check_requests_scope(stmts, rel, issues, tainted=None):
+    if tainted is None:
+        tainted = set()
     def walk_body(body):
         for stmt in body:
             if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                check_requests_scope(stmt.body, rel, issues)
+                check_requests_scope(stmt.body, rel, issues, set(tainted))
                 continue
             if isinstance(stmt, ast.ClassDef):
-                check_requests_scope(stmt.body, rel, issues)
+                check_requests_scope(stmt.body, rel, issues, set(tainted))
                 continue
             if isinstance(stmt, ast.Assign):
                 if node_references_request(stmt.value, tainted):
