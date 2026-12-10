@@ -53,6 +53,8 @@ export const MAINNET_GENESIS = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
  * packages/platform/src/chain/reviewed.ts. */
 export const MAINNET_NETWORK =
   "9153d7c5242e94d5db756dc24bb60b5eca792c7bc7b9e847c05c9ce004b66a8f";
+/** The fee recipient on mainnet: the Solana account of the 0xbCA4 wallet. */
+export const MAINNET_FEE_RECIPIENT = "9G6ipHDLRPXpNWnBog6poarvZLjucXfwTBNtd1BGerAG";
 /** Keys of the Solana escrow program (`REVIEWED_SOLANA_PROGRAMS` in reviewed.ts), none of
  * which may hold a role in the prize program. */
 export const ESCROW_KEYS = Object.freeze({
@@ -87,7 +89,8 @@ export const SMOKE_ENTRIES = Object.freeze(
 );
 /** The claim digest of the smoke binding. */
 export const SMOKE_CLAIM_DIGEST = smokeHash("claim");
-const MIN_PAYOUT_PERIOD = 14 * 86_400;
+/** The program's `MIN_PAYOUT_PERIOD` in its default build, in seconds. */
+export const MIN_PAYOUT_PERIOD = 14 * 86_400;
 const FORMAT = "solana-unsigned-legacy-transaction-v1";
 const SPKI_ED25519 = Buffer.from("302a300506032b6570032100", "hex");
 const idl = JSON.parse(
@@ -218,13 +221,15 @@ function networkOf(input, genesis) {
   return input.network;
 }
 
-function configKeys(input) {
+function configKeys(input, genesis) {
   const keys = {
     registrar: nonzero(input.registrar, "registrar"),
     identityAuthority: nonzero(input.identityAuthority, "identityAuthority"),
     splitSigner: nonzero(input.splitSigner, "splitSigner"),
     feeRecipient: nonzero(input.feeRecipient, "feeRecipient"),
   };
+  if (genesis === MAINNET_GENESIS && keys.feeRecipient.toBase58() !== MAINNET_FEE_RECIPIENT)
+    throw new Error(`On mainnet the fee recipient must be ${MAINNET_FEE_RECIPIENT}`);
   const values = Object.values(keys).map((k) => k.toBase58());
   if (new Set(values).size !== values.length)
     throw new Error("The four Config keys must be pairwise distinct");
@@ -242,7 +247,7 @@ export async function initializePlan(input, runtime, chain = rpcChain(runtime.rp
   const { upgradeAuthority } = await cluster(input, runtime, chain);
   if (upgradeAuthority === null)
     throw new Error("The upgrade authority is removed; initialize_config can never run");
-  const keys = configKeys(input);
+  const keys = configKeys(input, runtime.expectedGenesis);
   const network = networkOf(input, runtime.expectedGenesis);
   if (await chain.account(prize.addresses.config()))
     throw new Error("Config already exists; it is written once");
