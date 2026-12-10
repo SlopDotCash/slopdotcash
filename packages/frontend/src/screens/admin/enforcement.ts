@@ -40,12 +40,12 @@ export function actionLabel(action: string, decision: boolean): string {
 
 /** @throws {never} */
 export function resultLabel(result: string): string {
-  return Object.hasOwn(resultLabels, result) ? resultLabels[result]! : result;
+  return Object.hasOwn(resultLabels, result) ? resultLabels[result] : result;
 }
 
 /** @throws {never} */
 export function appealLabel(appeal: string): string {
-  return Object.hasOwn(appealLabels, appeal) ? appealLabels[appeal]! : appeal;
+  return Object.hasOwn(appealLabels, appeal) ? appealLabels[appeal] : appeal;
 }
 
 /** @throws {never} */
