@@ -17,7 +17,7 @@ import { EnforcementRowsLive, ProjectEventsLive } from "../../../src/enforcement
 import { enforcementRoutes } from "../../../src/enforcement/routes.vibe"
 import { evidenceBucket } from "../../../src/evidence/objects.vibe"
 
-interface Env {
+export interface Env {
   readonly SLOP_DB: D1Database
   readonly VETTING_EVIDENCE: R2Bucket
   readonly SANDBOX: Fetcher
@@ -38,7 +38,7 @@ const otherAreas = Layer.mergeAll(
   Layer.succeed(Authority, { repository: (read) => succeed({ ...read, permission: read.actorGithubId === "900" ? "PermissionVerified" as const : "PermissionDenied" as const, installation: "Installed" as const }) } satisfies Authority.Shape),
 )
 
-function enforcement(env: Env) {
+export function enforcement(env: Env) {
   const gitHub = Layer.provide(github({ authority: "https://api.github.test", token: Redacted.make("ghs_admission_fixture"), userAgent: "security-admission-test" }), outboundVia(env.GITHUB))
   const base = Layer.mergeAll(d1(env.SLOP_DB), webCrypto, rolesFrom(env), otherAreas, evidenceBucket(env.VETTING_EVIDENCE), skillTemplateFrom(env.ASSETS), gitHub)
   return Layer.provideMerge(Layer.mergeAll(ProjectEventsLive, RestrictionsLive), Layer.provideMerge(EnforcementRowsLive, base))
