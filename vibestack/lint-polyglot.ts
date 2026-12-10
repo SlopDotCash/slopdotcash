@@ -200,18 +200,54 @@ def target_mutates_cap_dict(target, cap_vars):
         return True
     return False
 
+def collect_bound_names(node):
+    bound = set()
+    for arg in list(node.args.posonlyargs) + list(node.args.args) + list(node.args.kwonlyargs):
+        bound.add(arg.arg)
+    if node.args.vararg is not None:
+        bound.add(node.args.vararg.arg)
+    if node.args.kwarg is not None:
+        bound.add(node.args.kwarg.arg)
+    nonlocal_global = set()
+    def visit(child):
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            return
+        if isinstance(child, ast.comprehension):
+            for sub in ast.iter_child_nodes(child):
+                if sub is not child.target:
+                    visit(sub)
+            return
+        if isinstance(child, ast.Name) and isinstance(child.ctx, (ast.Store, ast.Del)):
+            bound.add(child.id)
+        elif isinstance(child, ast.ExceptHandler) and child.name:
+            bound.add(child.name)
+        elif isinstance(child, ast.Import):
+            for alias in child.names:
+                bound.add(alias.asname or alias.name.split(".")[0])
+        elif isinstance(child, ast.ImportFrom):
+            for alias in child.names:
+                bound.add(alias.asname or alias.name)
+        elif isinstance(child, (ast.Global, ast.Nonlocal)):
+            nonlocal_global.update(child.names)
+        for sub in ast.iter_child_nodes(child):
+            visit(sub)
+    for stmt in node.body:
+        visit(stmt)
+    return bound - nonlocal_global
+
 def check_egress_scope(stmts, rel, issues, released=None):
     if released is None:
         released = set()
+    deferred = []
 
-    def expr_uses_released(expr):
+    def expr_uses_released(expr, scope_set):
         if expr is None:
             return False
         if contains_declassify_call(expr):
             return True
-        return bool(collect_names(expr) & released)
+        return bool(collect_names(expr) & scope_set)
 
-    def scan_call(call):
+    def scan_call(call, scope_set):
         fn = call_name(call.func)
         full = dotted_name(call.func) or ""
         is_sink_violation = (
@@ -229,7 +265,7 @@ def check_egress_scope(stmts, rel, issues, released=None):
         )
         if is_sink_violation:
             all_args = list(call.args) + [kw.value for kw in call.keywords]
-            if any(expr_uses_released(arg) for arg in all_args):
+            if any(expr_uses_released(arg, scope_set) for arg in all_args):
                 issues.append({
                     "rule": "machine/egress",
                     "file": rel,
@@ -237,30 +273,60 @@ def check_egress_scope(stmts, rel, issues, released=None):
                     "message": f"declassified secret value must not be passed to {full or fn}",
                 })
 
-    def walk_body(body):
+    def scan_expr(expr, scope_set):
+        if expr is None:
+            return
+        for sub in ast.walk(expr):
+            if isinstance(sub, ast.Call):
+                scan_call(sub, scope_set)
+
+    def scan_def_header(node, scope_set):
+        for dec in node.decorator_list:
+            scan_expr(dec, scope_set)
+        for default in list(node.args.defaults) + [d for d in node.args.kw_defaults if d is not None]:
+            scan_expr(default, scope_set)
+        scan_expr(node.returns, scope_set)
+
+    def scan_class_header(node, scope_set):
+        for dec in node.decorator_list:
+            scan_expr(dec, scope_set)
+        for base in node.bases:
+            scan_expr(base, scope_set)
+        for kw in node.keywords:
+            scan_expr(kw.value, scope_set)
+
+    def walk_body(body, scope_set, in_class=False):
         for stmt in body:
             if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                check_egress_scope(stmt.body, rel, issues, set(released))
+                scan_def_header(stmt, scope_set)
+                deferred.append(stmt)
                 continue
             if isinstance(stmt, ast.ClassDef):
-                check_egress_scope(stmt.body, rel, issues, set(released))
+                scan_class_header(stmt, scope_set)
+                walk_body(stmt.body, set(scope_set), True)
                 continue
             if isinstance(stmt, ast.Assign):
-                if expr_uses_released(stmt.value):
+                if expr_uses_released(stmt.value, scope_set):
                     for target in stmt.targets:
                         if isinstance(target, ast.Name):
-                            released.add(target.id)
+                            scope_set.add(target.id)
+                elif in_class:
+                    for target in stmt.targets:
+                        if isinstance(target, ast.Name):
+                            scope_set.discard(target.id)
             elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
-                if expr_uses_released(stmt.value) and isinstance(stmt.target, ast.Name):
-                    released.add(stmt.target.id)
-            if isinstance(stmt, ast.Return) and expr_uses_released(stmt.value):
+                if expr_uses_released(stmt.value, scope_set) and isinstance(stmt.target, ast.Name):
+                    scope_set.add(stmt.target.id)
+                elif in_class and isinstance(stmt.target, ast.Name):
+                    scope_set.discard(stmt.target.id)
+            if isinstance(stmt, ast.Return) and expr_uses_released(stmt.value, scope_set):
                 issues.append({
                     "rule": "machine/egress",
                     "file": rel,
                     "line": stmt.lineno,
                     "message": "declassified secret value must not be returned from an egress function",
                 })
-            if isinstance(stmt, ast.Raise) and (expr_uses_released(stmt.exc) or expr_uses_released(stmt.cause)):
+            if isinstance(stmt, ast.Raise) and (expr_uses_released(stmt.exc, scope_set) or expr_uses_released(stmt.cause, scope_set)):
                 issues.append({
                     "rule": "machine/egress",
                     "file": rel,
@@ -269,56 +335,96 @@ def check_egress_scope(stmts, rel, issues, released=None):
                 })
             for sub in ast.walk(stmt):
                 if isinstance(sub, ast.Call):
-                    scan_call(sub)
+                    scan_call(sub, scope_set)
             for attr in ("body", "orelse", "finalbody"):
                 child = getattr(stmt, attr, None)
                 if isinstance(child, list):
-                    walk_body(child)
+                    walk_body(child, scope_set, in_class)
             if isinstance(stmt, ast.Try):
                 for h in stmt.handlers:
-                    walk_body(h.body)
+                    walk_body(h.body, scope_set, in_class)
 
-    walk_body(stmts)
+    walk_body(stmts, released, False)
+    for node in deferred:
+        check_egress_scope(node.body, rel, issues, released - collect_bound_names(node))
 
 def check_requests_scope(stmts, rel, issues, tainted=None):
     if tainted is None:
         tainted = set()
-    def walk_body(body):
+    deferred = []
+
+    def scan_parser_call(call, scope_set):
+        fn = call_name(call.func)
+        if fn in SENDER_PARSERS:
+            all_args = list(call.args) + [kw.value for kw in call.keywords]
+            if any(node_references_request(arg, scope_set) for arg in all_args):
+                issues.append({
+                    "rule": "machine/requests",
+                    "file": rel,
+                    "line": call.lineno,
+                    "message": f"{fn} reads a persisted sender, never request/body/headers/query input",
+                })
+
+    def scan_expr(expr, scope_set):
+        if expr is None:
+            return
+        for sub in ast.walk(expr):
+            if isinstance(sub, ast.Call):
+                scan_parser_call(sub, scope_set)
+
+    def scan_def_header(node, scope_set):
+        for dec in node.decorator_list:
+            scan_expr(dec, scope_set)
+        for default in list(node.args.defaults) + [d for d in node.args.kw_defaults if d is not None]:
+            scan_expr(default, scope_set)
+        scan_expr(node.returns, scope_set)
+
+    def scan_class_header(node, scope_set):
+        for dec in node.decorator_list:
+            scan_expr(dec, scope_set)
+        for base in node.bases:
+            scan_expr(base, scope_set)
+        for kw in node.keywords:
+            scan_expr(kw.value, scope_set)
+
+    def walk_body(body, scope_set, in_class=False):
         for stmt in body:
             if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                check_requests_scope(stmt.body, rel, issues, set(tainted))
+                scan_def_header(stmt, scope_set)
+                deferred.append(stmt)
                 continue
             if isinstance(stmt, ast.ClassDef):
-                check_requests_scope(stmt.body, rel, issues, set(tainted))
+                scan_class_header(stmt, scope_set)
+                walk_body(stmt.body, set(scope_set), True)
                 continue
             if isinstance(stmt, ast.Assign):
-                if node_references_request(stmt.value, tainted):
+                if node_references_request(stmt.value, scope_set):
                     for target in stmt.targets:
                         if isinstance(target, ast.Name):
-                            tainted.add(target.id)
+                            scope_set.add(target.id)
+                elif in_class:
+                    for target in stmt.targets:
+                        if isinstance(target, ast.Name):
+                            scope_set.discard(target.id)
             elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
-                if node_references_request(stmt.value, tainted) and isinstance(stmt.target, ast.Name):
-                    tainted.add(stmt.target.id)
+                if node_references_request(stmt.value, scope_set) and isinstance(stmt.target, ast.Name):
+                    scope_set.add(stmt.target.id)
+                elif in_class and isinstance(stmt.target, ast.Name):
+                    scope_set.discard(stmt.target.id)
             for sub in ast.walk(stmt):
                 if isinstance(sub, ast.Call):
-                    fn = call_name(sub.func)
-                    if fn in SENDER_PARSERS:
-                        all_args = list(sub.args) + [kw.value for kw in sub.keywords]
-                        if any(node_references_request(arg, tainted) for arg in all_args):
-                            issues.append({
-                                "rule": "machine/requests",
-                                "file": rel,
-                                "line": sub.lineno,
-                                "message": f"{fn} reads a persisted sender, never request/body/headers/query input",
-                            })
+                    scan_parser_call(sub, scope_set)
             for attr in ("body", "orelse", "finalbody"):
                 child = getattr(stmt, attr, None)
                 if isinstance(child, list):
-                    walk_body(child)
+                    walk_body(child, scope_set, in_class)
             if isinstance(stmt, ast.Try):
                 for h in stmt.handlers:
-                    walk_body(h.body)
-    walk_body(stmts)
+                    walk_body(h.body, scope_set, in_class)
+
+    walk_body(stmts, tainted, False)
+    for node in deferred:
+        check_requests_scope(node.body, rel, issues, tainted - collect_bound_names(node))
 
 def local_module_exists(owner_dir, parts):
     rel_py = os.path.join(*parts) + ".py"

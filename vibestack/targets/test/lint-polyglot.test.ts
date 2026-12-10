@@ -170,6 +170,107 @@ describe("lintPolyglotOwner (Python AST linter)", () => {
     expect(requestsIssues.map((i) => i.line)).toEqual([4]);
   });
 
+  it("closes late-binding, shadowing, and default-argument gaps in nested-scope checks", async () => {
+    const dir = makeProject("vs-lint-py-closure2-", {
+      "src/late_egress.py": [
+        "def leak(secret):",
+        "    def inner():",
+        "        print(shown)",
+        "    shown = declassify_to_str(secret)",
+        "    inner()",
+      ].join("\n"),
+      "src/shadow_egress.py": [
+        "def leak(secret):",
+        "    shown = declassify_to_str(secret)",
+        "    def inner(shown):",
+        "        print(shown)",
+        "    inner(\"public\")",
+        "def leak2(secret):",
+        "    shown = declassify_to_str(secret)",
+        "    def inner():",
+        "        shown = \"public\"",
+        "        print(shown)",
+        "    inner()",
+        "def leak3(secret):",
+        "    shown = \"clean\"",
+        "    def inner():",
+        "        nonlocal shown",
+        "        shown = declassify_to_str(secret)",
+        "        print(shown)",
+        "    inner()",
+      ].join("\n"),
+      "src/class_egress.py": [
+        "def leak(secret):",
+        "    shown = declassify_to_str(secret)",
+        "    class C:",
+        "        print(shown)",
+        "def leak2(secret):",
+        "    shown = declassify_to_str(secret)",
+        "    class C:",
+        "        shown = \"public\"",
+        "        print(shown)",
+        "def leak3(secret):",
+        "    shown = declassify_to_str(secret)",
+        "    class C:",
+        "        def method(self):",
+        "            print(shown)",
+      ].join("\n"),
+      "src/default_egress.py": [
+        "def leak(secret):",
+        "    shown = declassify_to_str(secret)",
+        "    def inner(x=print(shown)):",
+        "        pass",
+        "def leak2(secret):",
+        "    shown = declassify_to_str(secret)",
+        "    @register(print(shown))",
+        "    def inner():",
+        "        pass",
+        "def leak3(secret):",
+        "    def inner():",
+        "        shown = declassify_to_str(secret)",
+        "        print(shown)",
+        "    print(shown)",
+      ].join("\n"),
+      "src/late_requests.py": [
+        "def handler(request):",
+        "    def inner():",
+        "        return parse_sender(data)",
+        "    data = request.body",
+        "    return inner()",
+      ].join("\n"),
+      "src/shadow_requests.py": [
+        "def handler(request):",
+        "    data = request.body",
+        "    def inner(data):",
+        "        return parse_sender(data)",
+        "    return inner(\"persisted\")",
+        "def handler2(request):",
+        "    data = request.body",
+        "    def inner(x=parse_sender(data)):",
+        "        pass",
+        "    return inner()",
+        "def handler3(request):",
+        "    def inner():",
+        "        data = request.body",
+        "        return parse_sender(data)",
+        "    x = parse_sender(\"persisted\")",
+        "    return inner()",
+      ].join("\n"),
+    });
+    const result = await lintPolyglotOwner(dir, "python");
+    expect(result.ok).toBe(false);
+    const egress = (file: string) =>
+      result.issues.filter((i) => i.file === file && i.rule === "machine/egress").map((i) => i.line);
+    const requests = (file: string) =>
+      result.issues.filter((i) => i.file === file && i.rule === "machine/requests").map((i) => i.line);
+    expect(egress("src/late_egress.py")).toEqual([3]);
+    expect(egress("src/shadow_egress.py")).toEqual([17]);
+    expect(egress("src/class_egress.py")).toEqual([4, 14]);
+    expect(egress("src/default_egress.py")).toEqual([3, 7, 13]);
+    expect(requests("src/late_requests.py")).toEqual([3]);
+    expect(requests("src/shadow_requests.py")).toEqual([8, 14]);
+  });
+
   it("enforces Python machine/own and extended python/safety rules (os.system, yaml.load, marshal.loads, ctypes)", async () => {
     const dir = makeProject("vs-lint-py-ext-", {
       "gen/order_machine.py": "class Machine: pass\n",
