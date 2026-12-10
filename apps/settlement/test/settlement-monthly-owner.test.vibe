@@ -16,6 +16,7 @@ import { monthlyRoutes } from "../src/monthly/routes.vibe"
 import { monthlyFacts } from "../src/monthly/store.vibe"
 import { PaymentNetworks } from "../src/owner/networks.vibe"
 import { admitted } from "../src/owner/vaultSetup.vibe"
+import { withUnavailableDraftRead } from "./support/monthlyOwnerDb.ts"
 
 interface Env {
   readonly SLOP_DB: D1Database
@@ -510,14 +511,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
       romeoAfterNotice: ["automatic-off"],
       earlyOn: [409, "cut_notice_window"], settingsAfterEarlyOn: 1, lateOn: [200, { automatic: true }], settingsAfterLateOn: 2, triggers: 4,
     })
-    const unavailableDraft: Env = { SLOP_DB: {
-      prepare: (query) => {
-        if (query.startsWith("SELECT manifest, manifest_sha256, source_snapshot_sha256, cap_base")) throw new Error("draft read unavailable")
-        return env.SLOP_DB.prepare(query)
-      },
-      batch: (statements) => env.SLOP_DB.batch(statements),
-      exec: (query) => env.SLOP_DB.exec(query),
-    } }
+    const unavailableDraft: Env = { SLOP_DB: withUnavailableDraftRead(env.SLOP_DB) }
     const missingDraft = try ask(unavailableDraft, "/romeo/monthly/2026-11", { as: steward })
     const optOut = try ask(unavailableDraft, "/romeo/monthly-settings", { as: steward, json: { automatic: false } })
     const settingsAfterOptOut = try count(env, settingsRows)
