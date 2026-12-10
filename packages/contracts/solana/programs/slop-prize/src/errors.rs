@@ -64,4 +64,6 @@ pub enum PrizeError {
     SplitNotCommitted,
     #[msg("The split's uncommitted remainder was released")]
     SplitReleased,
+    #[msg("The batch's uncommitted remainder was released")]
+    PicksReleased,
 }

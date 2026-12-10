@@ -175,8 +175,15 @@ fn open_starts_empty_and_refuses_a_second_open_or_a_missing_prize() {
     let key = open(&mut env, &stager);
     let s = staged(&env, &key);
     assert_eq!(
-        (s.prize, s.stager, s.count, s.total, s.last_source),
-        (env.prize, stager.pubkey(), 0, 0, [0u8; 32])
+        (
+            s.prize,
+            s.stager,
+            s.count,
+            s.total,
+            s.first_source,
+            s.last_source
+        ),
+        (env.prize, stager.pubkey(), 0, 0, [0u8; 32], [0u8; 32])
     );
     assert_eq!(s.frontier, [[0u8; 32]; merkle::LEVELS]);
     env.h.warp(1);
@@ -201,8 +208,13 @@ fn stage_accumulates_count_total_root() {
         let s = staged(&env, &key);
         let total: u64 = all[..done].iter().map(|e| e.gross).sum();
         assert_eq!(
-            (s.count, s.total, s.last_source),
-            (done as u32, total, all[done - 1].source_digest)
+            (s.count, s.total, s.first_source, s.last_source),
+            (
+                done as u32,
+                total,
+                all[0].source_digest,
+                all[done - 1].source_digest
+            )
         );
         assert_eq!(staged_root(&s), tree::build(&all[..done]).0);
         let e = events::<EntriesStaged>(&logs);
@@ -253,10 +265,17 @@ fn stage_refuses() {
         assert_eq!(stage(&mut env, &key, &stager, &[bad]), Err(code(error)));
         let after = staged(&env, &key);
         assert_eq!(
-            (after.count, after.total, after.last_source, after.frontier),
+            (
+                after.count,
+                after.total,
+                after.first_source,
+                after.last_source,
+                after.frontier
+            ),
             (
                 before.count,
                 before.total,
+                before.first_source,
                 before.last_source,
                 before.frontier
             )
@@ -288,6 +307,7 @@ fn stage_refuses() {
         stage(&mut env, &fresh, &other, &[zero_source]),
         Err(code(PrizeError::SourceNotIncreasing))
     );
+    assert_eq!(staged(&env, &fresh).first_source, [0u8; 32]);
     let mut big = entry(1);
     big.gross = u64::MAX;
     stage(&mut env, &fresh, &other, &[big]).unwrap();
@@ -295,7 +315,8 @@ fn stage_refuses() {
         stage(&mut env, &fresh, &other, &[entry(2)]),
         Err(code(PrizeError::Arithmetic))
     );
-    assert_eq!(staged(&env, &fresh).total, u64::MAX);
+    let s = staged(&env, &fresh);
+    assert_eq!((s.total, s.first_source), (u64::MAX, source(1)));
 }
 
 #[test]

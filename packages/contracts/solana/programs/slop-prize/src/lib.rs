@@ -42,6 +42,8 @@ pub const MAX_BINDING_DELAY: i64 = 14 * 86_400;
 pub const BACKSTOP: i64 = 90 * 86_400;
 /// Most entries a split's award list may hold.
 pub const MAX_SPLIT_ENTRIES: usize = 500;
+/// Most entries one batch of sponsor picks may hold.
+pub const MAX_PICKS_ENTRIES: u32 = 50;
 /// How long a proposed split waits for the owner's objection before anyone may commit it.
 pub const SPLIT_REVIEW: i64 = 72 * 3_600;
 /// From its split's or batch's commit time, how long an award stays reserved before the owner
@@ -463,6 +465,7 @@ pub mod slop_prize {
         s.stager = stager;
         s.count = 0;
         s.total = 0;
+        s.first_source = [0u8; 32];
         s.last_source = [0u8; 32];
         s.frontier = [[0u8; 32]; merkle::LEVELS];
         s.bump = ctx.bumps.staging;
@@ -474,9 +477,10 @@ pub mod slop_prize {
         Ok(())
     }
 
-    /// The stager appends at least one entry to its list. Each needs a positive actor ID and gross and a
-    /// source strictly greater than the one before; the list holds at most 500 entries. The
-    /// program folds each entry into the list's count, total and Merkle frontier.
+    /// The stager appends at least one entry to its list. Each needs a positive actor ID and
+    /// gross and a source strictly greater than the one before; the list holds at most 500
+    /// entries. The program folds each entry into the list's count, total and Merkle frontier,
+    /// and keeps the first entry's source.
     pub fn stage_entries(ctx: Context<StageEntries>, entries: Vec<Entry>) -> Result<()> {
         require!(!entries.is_empty(), PrizeError::InvalidInput);
         let s = &mut ctx.accounts.staging;
@@ -492,6 +496,9 @@ pub mod slop_prize {
             );
             s.total = add(s.total, e.gross)?;
             let count = s.count;
+            if count == 0 {
+                s.first_source = e.source_digest;
+            }
             merkle::append(&mut s.frontier, count, merkle::leaf(e))?;
             s.count = count + 1;
             s.last_source = e.source_digest;
@@ -693,6 +700,125 @@ pub mod slop_prize {
         emit!(UncommittedSplitReleased {
             prize: p.key(),
             round: s.round,
+            amount
+        });
+        Ok(())
+    }
+
+    /// The owner commits the list in its own staging account as the next batch of sponsor picks,
+    /// with the split signer's attestation of the list's root, total, count and batch number in
+    /// the instruction just before this one. Allowed for a sponsor-picks prize from the window
+    /// end until the payout deadline, while not frozen. Batches are numbered from 1 in order;
+    /// a batch holds 1 to 50 entries, its total within free funds, and its first source above
+    /// every source of earlier batches. The total moves from free funds into the batch's
+    /// reservation at once; the staging account is closed to the owner, who pays the batch
+    /// account's rent.
+    pub fn commit_picks(ctx: Context<CommitPicks>, batch: u32) -> Result<()> {
+        let config = &ctx.accounts.config;
+        require!(!config.frozen, PrizeError::Frozen);
+        let p = &ctx.accounts.prize;
+        require!(p.rule == AwardRule::SponsorPicks, PrizeError::InvalidInput);
+        let now = Clock::get()?.unix_timestamp;
+        require!(now >= p.window_end, PrizeError::TooEarly);
+        require!(now < p.payout_deadline, PrizeError::WindowClosed);
+        let next = p
+            .picks_batches
+            .checked_add(1)
+            .ok_or(error!(PrizeError::Arithmetic))?;
+        require!(batch == next, PrizeError::InvalidInput);
+        let staging = &ctx.accounts.staging;
+        let (total, count) = (staging.total, staging.count);
+        require!(
+            (1..=MAX_PICKS_ENTRIES).contains(&count),
+            PrizeError::InvalidInput
+        );
+        let root =
+            merkle::root(&staging.frontier, count).ok_or(error!(PrizeError::InvalidInput))?;
+        require!(total <= p.free, PrizeError::InsufficientFreeBalance);
+        require!(
+            staging.first_source > p.last_pick_source,
+            PrizeError::SourceNotIncreasing
+        );
+        let prize = p.key();
+        let message = attest::picks_message(&prize, &config.network, &root, total, count, batch);
+        attest::verify(&ctx.accounts.instructions, &config.split_signer, &message)?;
+        let last_source = staging.last_source;
+        let b = &mut ctx.accounts.picks_batch;
+        b.prize = prize;
+        b.batch = batch;
+        b.root = root;
+        b.total = total;
+        b.count = count;
+        b.committed_at = now;
+        b.awarded = 0;
+        b.released = false;
+        b.bump = ctx.bumps.picks_batch;
+        let p = &mut ctx.accounts.prize;
+        p.free = sub(p.free, total)?;
+        p.reserved_lists = add(p.reserved_lists, total)?;
+        p.picks_batches = batch;
+        p.last_pick_source = last_source;
+        emit!(PicksCommitted {
+            prize,
+            batch,
+            root,
+            total,
+            count,
+            committed_at: now
+        });
+        Ok(())
+    }
+
+    /// Anyone commits one entry of a committed picks batch, at `index` with its Merkle `proof`,
+    /// while not frozen and before the batch's uncommitted remainder is released. The Award
+    /// account at the entry's source is created, paid for by the caller.
+    pub fn commit_pick_award(
+        ctx: Context<CommitPickAward>,
+        batch: u32,
+        entry: Entry,
+        index: u32,
+        proof: Vec<[u8; 32]>,
+    ) -> Result<()> {
+        require!(!ctx.accounts.config.frozen, PrizeError::Frozen);
+        let b = &mut ctx.accounts.picks_batch;
+        require!(b.batch == batch, PrizeError::InvalidInput);
+        require!(!b.released, PrizeError::PicksReleased);
+        require!(
+            merkle::root_from_proof(merkle::leaf(&entry), index, b.count, &proof)? == b.root,
+            PrizeError::InvalidProof
+        );
+        b.awarded = add(b.awarded, entry.gross)?;
+        require!(b.awarded <= b.total, PrizeError::Arithmetic);
+        commit_award(
+            &mut ctx.accounts.prize,
+            &mut ctx.accounts.award,
+            ctx.bumps.award,
+            &entry,
+            b.committed_at,
+        )
+    }
+
+    /// The owner takes back, once, the part of a picks batch whose awards were never committed,
+    /// from `UNCLAIMED_AFTER` after the batch's commit time. Later award commits of that batch
+    /// are refused.
+    pub fn release_uncommitted_picks(
+        ctx: Context<ReleaseUncommittedPicks>,
+        batch: u32,
+    ) -> Result<()> {
+        let b = &mut ctx.accounts.picks_batch;
+        require!(!b.released, PrizeError::PicksReleased);
+        require!(
+            Clock::get()?.unix_timestamp >= add_i64(b.committed_at, UNCLAIMED_AFTER)?,
+            PrizeError::TooEarly
+        );
+        let amount = sub(b.total, b.awarded)?;
+        let p = &mut ctx.accounts.prize;
+        p.reserved_lists = sub(p.reserved_lists, amount)?;
+        p.free = add(p.free, amount)?;
+        b.released = true;
+        emit!(UncommittedPicksReleased {
+            prize: p.key(),
+            batch,
             amount
         });
         Ok(())
@@ -1051,4 +1177,53 @@ pub struct ReleaseUncommittedSplit<'info> {
     pub prize: Box<Account<'info, Prize>>,
     #[account(mut,seeds=[b"split",prize.key().as_ref()],bump=split.bump)]
     pub split: Box<Account<'info, Split>>,
+}
+
+/// Accounts of `commit_picks`. `staging` is the owner's own staging account for the prize,
+/// closed to the owner. The owner pays the batch account's rent.
+#[derive(Accounts)]
+#[instruction(batch: u32)]
+pub struct CommitPicks<'info> {
+    #[account(mut)]
+    pub owner: Signer<'info>,
+    #[account(seeds=[b"config"],bump=config.bump)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut,has_one=owner @ PrizeError::Unauthorized)]
+    pub prize: Box<Account<'info, Prize>>,
+    #[account(mut,close=owner,seeds=[b"staging",prize.key().as_ref(),owner.key().as_ref()],bump=staging.bump)]
+    pub staging: Box<Account<'info, Staging>>,
+    #[account(init,payer=owner,space=8+PicksBatch::INIT_SPACE,seeds=[b"batch",prize.key().as_ref(),&batch.to_le_bytes()],bump)]
+    pub picks_batch: Box<Account<'info, PicksBatch>>,
+    /// CHECK: the instructions sysvar, read for the Ed25519 signature check.
+    #[account(address=anchor_lang::solana_program::sysvar::instructions::ID)]
+    pub instructions: UncheckedAccount<'info>,
+    pub system_program: Program<'info, System>,
+}
+
+/// Accounts of `commit_pick_award`. The payer creates the Award account at the entry's source.
+#[derive(Accounts)]
+#[instruction(batch: u32, entry: Entry)]
+pub struct CommitPickAward<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    #[account(seeds=[b"config"],bump=config.bump)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut)]
+    pub prize: Box<Account<'info, Prize>>,
+    #[account(mut,seeds=[b"batch",prize.key().as_ref(),&batch.to_le_bytes()],bump=picks_batch.bump)]
+    pub picks_batch: Box<Account<'info, PicksBatch>>,
+    #[account(init,payer=payer,space=8+Award::INIT_SPACE,seeds=[b"award",prize.key().as_ref(),&entry.source_digest],bump)]
+    pub award: Box<Account<'info, Award>>,
+    pub system_program: Program<'info, System>,
+}
+
+/// Accounts of `release_uncommitted_picks`. Only the prize's owner releases.
+#[derive(Accounts)]
+#[instruction(batch: u32)]
+pub struct ReleaseUncommittedPicks<'info> {
+    pub owner: Signer<'info>,
+    #[account(mut,has_one=owner @ PrizeError::Unauthorized)]
+    pub prize: Box<Account<'info, Prize>>,
+    #[account(mut,seeds=[b"batch",prize.key().as_ref(),&batch.to_le_bytes()],bump=picks_batch.bump)]
+    pub picks_batch: Box<Account<'info, PicksBatch>>,
 }
