@@ -63,35 +63,33 @@ export function IncompleteAssessments({ queue, now, failed = false, hasEarlier =
         </Alert>
       ) : null}
       {queue ? (
-        <>
-          <ul>
-            {queue.items.map((item) => (
-              <ListItem
-                key={`${item.projectId}:${item.repository}:${item.pullRequest}`}
-                title={
-                  <a href={`https://github.com/${item.repository}/pull/${item.pullRequest}`} aria-label={`${item.projectName}: ${item.repository} #${item.pullRequest}`} className="underline-offset-4 hover:underline">
-                    {item.repository} #{item.pullRequest}
-                  </a>
-                }
-                detail={<Progress item={item} now={now} />}
-              />
-            ))}
-          </ul>
-          {hasEarlier || next !== null ? (
-            <nav aria-label="Incomplete assessment pages" className="flex gap-2">
-              {hasEarlier ? (
-                <Button variant="outline" size="sm" onClick={onEarlier}>
-                  Back
-                </Button>
-              ) : null}
-              {next !== null ? (
-                <Button variant="outline" size="sm" onClick={() => onMore(next)}>
-                  More
-                </Button>
-              ) : null}
-            </nav>
+        <ul>
+          {queue.items.map((item) => (
+            <ListItem
+              key={`${item.projectId}:${item.repository}:${item.pullRequest}`}
+              title={
+                <a href={`https://github.com/${item.repository}/pull/${item.pullRequest}`} aria-label={`${item.projectName}: ${item.repository} #${item.pullRequest}`} className="underline-offset-4 hover:underline">
+                  {item.repository} #{item.pullRequest}
+                </a>
+              }
+              detail={<Progress item={item} now={now} />}
+            />
+          ))}
+        </ul>
+      ) : null}
+      {hasEarlier || next !== null ? (
+        <nav aria-label="Incomplete assessment pages" className="flex gap-2">
+          {hasEarlier ? (
+            <Button variant="outline" size="sm" onClick={onEarlier}>
+              Back
+            </Button>
           ) : null}
-        </>
+          {next !== null ? (
+            <Button variant="outline" size="sm" onClick={() => onMore(next)}>
+              More
+            </Button>
+          ) : null}
+        </nav>
       ) : null}
     </section>
   );
