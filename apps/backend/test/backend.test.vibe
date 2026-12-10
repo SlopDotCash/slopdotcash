@@ -177,6 +177,7 @@ const stewardId = 41
 const primaryId = 9001
 const appendedId = 9002
 const otherId = 9003
+const solanaRewardRepoId = 9004
 const rpcUrl = "https://rpc.base.test"
 const solanaRpcUrl = "https://rpc.solana.test"
 const solanaRewardMint = base58Encode(new Uint8Array(32).fill(42))
@@ -229,6 +230,7 @@ const Built = Layer.effect(World, effect {
     github.world.addRepo({ id: primaryId, nodeId: `R_${primaryId}`, owner: `member-${stewardId}`, name: "tool", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: appendedId, nodeId: `R_${appendedId}`, owner: `member-${stewardId}`, name: "extra", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: otherId, nodeId: `R_${otherId}`, owner: `member-${stewardId}`, name: "other", defaultBranch: "main", license: { spdx: "MIT" } })
+    github.world.addRepo({ id: solanaRewardRepoId, nodeId: `R_${solanaRewardRepoId}`, owner: `member-${stewardId}`, name: "reward-symbol", defaultBranch: "main", license: { spdx: "MIT" } })
   }))
   const access: AccessScript = { permission: "admin", missing: [], maintainers: [`member-${stewardId}`] }
   const slopbot = (request: Request) => new Response(JSON.stringify(repositoryAnswer(new URL(request.url), access)), { headers: { "content-type": "application/json" } })
@@ -658,13 +660,13 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
     const area = try Area
     const world = try World
     const steward = try member(stewardId)
-    const rewardProject = try listed("solana-reward-symbol", "tool", primaryId)
+    const rewardProject = try listed("solana-reward-symbol", "reward-symbol", solanaRewardRepoId)
     const asset = { network: "solana", kind: "token", address: solanaRewardMint, symbol: "BEFORE" }
     const usesSolanaRpc = (request: { readonly url: string }) => request.url.startsWith(solanaRpcUrl)
     const created = try area.request("/api/v1/projects", { json: { manifest: manifest(rewardProject, { rewardAsset: asset }), monthlyAmount: "0" }, as: steward })
     const first = try stored(rewardProject.id)
     const initialReads = world.net.requests.filter(usesSolanaRpc).length
-    try same([created.status, first.revision, field(first.manifest.rewardAsset, "symbol"), field(first.manifest.rewardAsset, "decimals"), initialReads > 0], [201, 1, "BEFORE", 7, true])
+    try same([outcome(created), first.revision, field(first.manifest.rewardAsset, "symbol"), field(first.manifest.rewardAsset, "decimals"), initialReads > 0], [[201, null], 1, "BEFORE", 7, true])
 
     const revised = try revise(steward, rewardProject.id, { manifest: { ...first.manifest, rewardAsset: { ...(first.manifest.rewardAsset as Record<string, unknown>), symbol: "AFTER" } }, expectedRevision: first.revision, monthlyAmount: "0" })
     const second = try stored(rewardProject.id)
