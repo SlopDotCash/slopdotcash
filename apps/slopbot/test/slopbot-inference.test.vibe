@@ -390,7 +390,7 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
       samples: true,
     })
   })
-  it.effect('A stored GitHub answer is read only on GitHub\'s confirmation: a foreign tag is asked again, paging links survive, refusals pass through, large answers and a failing store leave the read as it was (spec/slopbot/valueRequests.md, "A value job\'s GitHub read reuses a stored answer only when GitHub confirms it unchanged")', () => effect {
+  it.effect(`A stored GitHub answer is read only on GitHub's confirmation: a foreign tag is asked again, paging links survive, refusals pass through, large answers and a failing store leave the read as it was (spec/slopbot/valueRequests.md, "A value job's GitHub read reuses a stored answer only when GitHub confirms it unchanged")`, () => effect {
     const { reads } = try Journey
     const network = scriptedNetwork()
     effect function read(path: string, failingStore = false) {
