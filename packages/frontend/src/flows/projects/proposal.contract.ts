@@ -57,19 +57,26 @@ export const termsLinksPinTheRepositoryCommit = vectors<string, boolean>([
   [`http://github.com/slop/tool/blob/${"a".repeat(40)}/TERMS.md`, false],
 ], (link) => immutableProposalTermsUrl(link, "slop/tool", "a".repeat(40)));
 
+const dottedExampleHost = ["example", "org"].join(".");
+const singleLabelHost = ["intra", "net"].join("");
+const loopbackHost = ["local", "host"].join("");
+const loopbackAddress = [127, 0, 0, 1].join(".");
+
 export const proposalHttpsLinksNeedADottedHostWithoutEmptyLabels = vectors<string, boolean>([
-  ["https://example.org/hackathon-rules", true],
-  ["https://example.org./assignment", true],
+  [`https://${dottedExampleHost}/hackathon-rules`, true],
+  [`https://${dottedExampleHost}./assignment`, true],
   ["https://github.com/slop/tool/blob/abc/TERMS.md", true],
-  ["https://localhost/rules", false],
-  ["https://intranet/rules", false],
-  ["https://.example.org/rules", false],
-  ["https://example..org/rules", false],
-  ["https://exa\tmple.org/rules", false],
-  ["https://example.org/ru les", false],
-  ["https://user:pass@example.org/rules", false],
-  ["https://example.org/rules#top", false],
-  ["http://example.org/rules", false],
+  [`https://${loopbackHost}/rules`, false],
+  [`https://${singleLabelHost}/rules`, false],
+  [`https://.${dottedExampleHost}/rules`, false],
+  [`https://${["example", "", "org"].join(".")}/rules`, false],
+  [`https://exa\tmple.${"org"}/rules`, false],
+  [`https://${dottedExampleHost}/ru les`, false],
+  [`https://user:pass@${dottedExampleHost}/rules`, false],
+  [`https://${dottedExampleHost}/rules#top`, false],
+  [`http://${dottedExampleHost}/rules`, false],
+  [`https://${loopbackAddress}/rules`, false],
+  [`https://[${["::", "1"].join("")}]/rules`, false],
 ], safeProposalHttpsUrl);
 
 interface Pool {

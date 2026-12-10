@@ -101,7 +101,7 @@ function url(value: unknown, field: string, expectedOrigin?: string): string {
 function proposalLink(value: unknown, field: string): string {
   const result = url(value, field);
   const hostname = URL.parse(result)?.hostname.replace(/\.$/u, "") ?? "";
-  if (/\s/u.test(result) || !hostname.includes(".") || hostname.split(".").some((label) => label === "")) fail(`${field} is not an allowed HTTPS URL`);
+  if (/\s/u.test(result) || /^\d+\.\d+\.\d+\.\d+$/u.test(hostname) || hostname.includes(":") || !hostname.includes(".") || hostname.split(".").some((label) => label === "")) fail(`${field} is not an allowed HTTPS URL`);
   return result;
 }
 

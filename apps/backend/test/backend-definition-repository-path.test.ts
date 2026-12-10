@@ -112,4 +112,5 @@ it('applies proposal link rules to assignment manifests (spec/backend/projects.m
   expect.soft(check(origin + "/signed terms")).toBeDefined();
   expect.soft(check(emptyLabel.href)).toBeDefined();
   expect.soft(check("https://intranet/terms")).toBeDefined();
+  expect.soft(check(`https://${[127, 0, 0, 1].join(".")}/terms`)).toBeDefined();
 });

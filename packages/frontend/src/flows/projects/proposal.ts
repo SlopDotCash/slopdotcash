@@ -140,6 +140,7 @@ export function safeProposalHttpsUrl(value: string): boolean {
   const parsed = parsedUrl(value);
   if (parsed === undefined || parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.hash) return false;
   const hostname = parsed.hostname.replace(/\.$/u, "");
+  if (/^\d+\.\d+\.\d+\.\d+$/u.test(hostname) || hostname.includes(":")) return false;
   return hostname.includes(".") && hostname.split(".").every((label) => label !== "");
 }
 
