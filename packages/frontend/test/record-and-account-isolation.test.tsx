@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/frontend/composition.md, "Account changes erase drafts and preserve every child invariant"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/settlement/usdInvoices.md, "Story: Expose only vault-funded invoices in public "Funded by" receipts"; spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in on account settings"; spec/backend/recruitingOptIn.md, "Story: Request an employer introduction strictly via Slop Inbox"; spec/backend/sponsorProgrammes.md, "Story: Set up and fund a sponsor programme under recorded rules"; spec/backend/sponsorProgrammes.md, "The project owner can never withdraw or redirect a sponsor's balance"; spec/backend/sponsorProgrammes.md, "Story: Reallocate or refund unspent funds when a project falls out of rotation"
+// spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/frontend/composition.md, "Account changes erase drafts and preserve every child invariant"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/settlement/usdInvoices.md, "Story: Expose only vault-funded invoices in public "Funded by" receipts"; spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in on account settings"; spec/backend/recruitingOptIn.md, "Story: Request an employer introduction strictly via Slop Inbox"; spec/backend/sponsorProgrammes.md, "Story: Set up and fund a sponsor programme under recorded rules"; spec/backend/sponsorProgrammes.md, "The project owner can never withdraw or redirect a sponsor's balance"; spec/backend/sponsorProgrammes.md, "Story: Reallocate or refund unspent funds when a project falls out of rotation"; spec/settlement/publicRecords.md, "A member is named on the earnings board only while their own saved choice is yes and their account is open and public"; spec/backend/walletSignIn.md, "Wallet sign-in starts on; turning it on needs a GitHub session; turning it off works from either session and ends every wallet session"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
 import { scheduler } from "node:timers/promises";
 import { Effect, Layer, ManagedRuntime } from "effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -10,9 +10,11 @@ import type { Route } from "../gen/app.ts";
 import { type PageRuntime, pageServices } from "../src/app/runtime.vibe";
 import { fundersValid } from "../src/reads/funders.vibe";
 import { SPONSOR_PROGRAMME_TERMS } from "../src/reads/sponsorProgrammes.vibe";
+import { EarningsBoardSetting } from "../src/screens/account/EarningsBoardSetting.tsx";
 import { RecruitingOptIn } from "../src/screens/account/RecruitingOptIn.tsx";
 import { TangledLink } from "../src/screens/account/TangledLink.tsx";
 import { TraceCollection } from "../src/screens/account/TraceCollection.tsx";
+import { WalletSignInSetting } from "../src/screens/account/WalletSignInSetting.tsx";
 import { VaultFunders } from "../src/screens/funding/vault/VaultFunders.tsx";
 import { InboxItem } from "../src/screens/inbox/InboxItem.tsx";
 import { ReceiptsPage } from "../src/screens/public/ReceiptsPage.tsx";
@@ -25,7 +27,7 @@ const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT
 const previousAct = environment.IS_REACT_ACT_ENVIRONMENT;
 const opened: Array<{ readonly root: Root; readonly runtime: PageRuntime }> = [];
 
-const accountRoute: Route = { kind: "Account", projectId: "", cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "" };
+const accountRoute: Route = { kind: "Account", projectId: "", cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "", prizeId: "" };
 const unknownRoute: Route = { ...accountRoute, kind: "Unknown" };
 
 const jsonResponse = (status: number, body: unknown) =>
@@ -508,6 +510,53 @@ describe("TangledLink UI link, unlink, and loading skeleton", () => {
   });
 });
 
+describe("Earnings board name setting account isolation", () => {
+  it("shows each account its own saved choice and sends the expected actor on read and write", async () => {
+    let actor = "7";
+    const choices: Record<string, boolean> = { "7": true, "8": false };
+    const expectedActors: Array<string | null> = [];
+    const fetcher: typeof globalThis.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      const url = new URL(request.url, "https://slop.cash");
+      if (url.pathname === "/api/v1/project-session")
+        return jsonResponse(200, { session: { githubId: actor, githubLogin: `user${actor}`, admin: false } });
+      if (url.pathname === "/api/v1/payments/earnings-board/name") {
+        const expected = request.headers.get("x-slop-expected-github-id");
+        expectedActors.push(expected);
+        if (expected !== actor) return jsonResponse(403, { error: "actor_changed", message: "Your account changed. Reload the page." });
+        if (request.method === "GET") return jsonResponse(200, { shown: choices[actor] ?? false });
+        const body = (await request.json()) as { shown: boolean };
+        choices[actor] = body.shown;
+        return jsonResponse(200, { shown: body.shown });
+      }
+      return jsonResponse(404, { error: "not_found" });
+    };
+    const runtime = makeRuntime(accountRoute, fetcher);
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    opened.push({ root, runtime });
+
+    await act(() => Promise.resolve(root.render(<EarningsBoardSetting key="7" runtime={runtime} githubId="7" />)));
+    await flush();
+    expect(host.textContent).toContain("On.");
+
+    actor = "8";
+    await act(() => Promise.resolve(root.render(<EarningsBoardSetting key="8" runtime={runtime} githubId="8" />)));
+    await flush();
+    expect(host.textContent).toContain("Off.");
+    expect(host.textContent).not.toContain("On.");
+
+    const showButton = [...host.querySelectorAll("button")].find((btn) => btn.textContent?.includes("Show my name"));
+    expect(showButton).toBeDefined();
+    await act(() => Promise.resolve(showButton?.click()));
+    await flush();
+    expect(host.textContent).toContain("On.");
+    expect(choices).toEqual({ "7": true, "8": true });
+    expect(expectedActors).not.toContain(null);
+    expect(expectedActors.slice(-2)).toEqual(["8", "8"]);
+  });
+});
+
 describe("Recruiting opt-in, directory filtering, and Inbox presentation", () => {
   it("loads recruiting opt-in off by default, toggles on/off with expected actor, and evicts on sign-out", async () => {
     let activeSession: { readonly githubId: string; readonly githubLogin: string; readonly admin: boolean } | null = {
@@ -914,5 +963,79 @@ describe("SponsorProgrammePage setup, signable terms, and sponsor-only controls"
     expect(executedIntent).toBe(true);
     expect(detailHost.textContent).toContain("Intent executed.");
     expect(detailHost.textContent).toContain("reallocation_executed");
+  });
+});
+
+describe("Wallet sign-in setting account isolation", () => {
+  it("shows each account its own saved choice and sends the expected actor on read and write", async () => {
+    let actor = "7";
+    const choices: Record<string, boolean> = { "7": true, "8": false };
+    const expectedActors: Array<string | null> = [];
+    const fetcher: typeof globalThis.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      const url = new URL(request.url, "https://slop.cash");
+      if (url.pathname === "/api/v1/project-session")
+        return jsonResponse(200, { session: { githubId: actor, githubLogin: `user${actor}`, admin: false } });
+      if (url.pathname === "/api/v1/points/wallet-sign-in/setting") {
+        const expected = request.headers.get("x-slop-expected-github-id");
+        expectedActors.push(expected);
+        if (expected !== null && expected !== actor) return jsonResponse(403, { error: "actor_changed", message: "The signed-in account changed. Reload and try again." });
+        if (request.method === "GET") return jsonResponse(200, { enabled: choices[actor] ?? false, signedInWith: "github" });
+        const body = (await request.json()) as { enabled: boolean };
+        choices[actor] = body.enabled;
+        return jsonResponse(200, { enabled: body.enabled, signedInWith: "github" });
+      }
+      return jsonResponse(404, { error: "not_found" });
+    };
+    const runtime = makeRuntime(accountRoute, fetcher);
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    opened.push({ root, runtime });
+
+    await act(() => Promise.resolve(root.render(<WalletSignInSetting key="7" runtime={runtime} githubId="7" />)));
+    await flush();
+    expect(host.textContent).toContain("On.");
+
+    actor = "8";
+    await act(() => Promise.resolve(root.render(<WalletSignInSetting key="8" runtime={runtime} githubId="8" />)));
+    await flush();
+    expect(host.textContent).toContain("Off.");
+    expect(host.textContent).not.toContain("On.");
+
+    const turnOnButton = [...host.querySelectorAll("button")].find((btn) => btn.textContent?.includes("Turn on"));
+    expect(turnOnButton).toBeDefined();
+    await act(() => Promise.resolve(turnOnButton?.click()));
+    await flush();
+    expect(host.textContent).toContain("On.");
+    expect(choices).toEqual({ "7": true, "8": true });
+    expect(expectedActors).not.toContain(null);
+    expect(expectedActors.slice(-2)).toEqual(["8", "8"]);
+  });
+
+  it("a read sent for the previous account fails with retry instead of stale rows", async () => {
+    const actor = "8";
+    const fetcher: typeof globalThis.fetch = (input, init) => {
+      const request = new Request(input, init);
+      const url = new URL(request.url, "https://slop.cash");
+      if (url.pathname === "/api/v1/project-session")
+        return Promise.resolve(jsonResponse(200, { session: { githubId: actor, githubLogin: `user${actor}`, admin: false } }));
+      if (url.pathname === "/api/v1/points/wallet-sign-in/setting") {
+        const expected = request.headers.get("x-slop-expected-github-id");
+        if (expected !== null && expected !== actor) return Promise.resolve(jsonResponse(403, { error: "actor_changed", message: "The signed-in account changed. Reload and try again." }));
+        return Promise.resolve(jsonResponse(200, { enabled: false, signedInWith: "github" }));
+      }
+      return Promise.resolve(jsonResponse(404, { error: "not_found" }));
+    };
+    const runtime = makeRuntime(accountRoute, fetcher);
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    opened.push({ root, runtime });
+
+    await act(() => Promise.resolve(root.render(<WalletSignInSetting key="7" runtime={runtime} githubId="7" />)));
+    await flush();
+    const retry = [...host.querySelectorAll("button")].find((btn) => btn.textContent?.includes("Retry"));
+    expect(retry).toBeDefined();
+    expect(host.textContent).not.toContain("On.");
+    expect(host.textContent).not.toContain("Off.");
   });
 });

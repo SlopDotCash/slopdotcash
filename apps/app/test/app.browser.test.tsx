@@ -27,7 +27,7 @@ async function load(path: string, { search = "", hash = "", hostname = "slop.cas
   await runtime.runPromise(opened(openingOf(path, search, hash)));
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   mounted.push({ root, runtime });
-  await act(() => Promise.resolve(root.render(<App runtime={runtime} hostname={hostname} content={content} registry={(render) => render(boot)} />)));
+  await act(() => Promise.resolve(root.render(<App runtime={runtime} hostname={hostname} content={content} registry={(render) => render(boot)} prize={(id, render) => render(id === "pz_1" ? { title: "Parser prize", status: "registered" } : id === "pz_2" ? { title: "Draft prize", status: "draft" } : null)} />)));
 }
 
 beforeAll(() => { environment.IS_REACT_ACT_ENVIRONMENT = true; document.documentElement.className = "dark"; });
@@ -54,6 +54,16 @@ it('Open a page by its address, an old one included, and one that names nothing 
   await load("/fee/report/sc_abcdefgh");
   await expect.element(heading()).toHaveTextContent("Report deposit");
   await expect.poll(head).toEqual(["Report deposit · Slop", undefined, "noindex"]);
+  await load("/prizes");
+  await expect.poll(head).toEqual(["Prizes · Slop", "https://slop.cash/prizes", undefined]);
+  await load("/prizes/new");
+  await expect.poll(head).toEqual(["Start a prize · Slop", "https://slop.cash/prizes/new", undefined]);
+  await load("/prizes/pz_x");
+  await expect.poll(head).toEqual(["Page not found · Slop", undefined, "noindex"]);
+  await load("/prizes/pz_1");
+  await expect.poll(head).toEqual(["Parser prize · Prize · Slop", "https://slop.cash/prizes/pz_1", undefined]);
+  await load("/prizes/pz_2");
+  await expect.poll(head).toEqual(["Draft prize · Prize · Slop", undefined, "noindex"]);
 
   // spec/app/index.md, "An old address opens the page that replaced it"
   await load("/wallet");

@@ -1,0 +1,246 @@
+import { assert, layer } from "@effect/vitest"
+import { evmRpc } from "@repo/platform/chain/evm"
+import type { ReviewedPrizeFactory } from "@repo/platform/chain/reviewed"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { outbound } from "@repo/platform/http"
+import { type Account, anvil, refuseMainnet } from "@repo/platform/testing/chains"
+import { type Bytes32, type EvmAddress, evmAddress } from "../src/chain/evm/abi.ts"
+import { reviewedPrizeFactory } from "../src/chain/evm/prizeFactory.ts"
+import { reviewedEntries } from "../src/vault/policy.vibe"
+import { AttesterConfig, attesterConfig, reviewedDeployment } from "../src/signer/evm.vibe"
+import { type PrizePin, verifyEvmDeployment, verifyPrizeDeployment } from "../src/vault/evmTotals.vibe"
+import { FEE_RECIPIENT, type EscrowStack, type PrizeStack, escrowStack, prizeStack, word } from "./support/evm/deploy.ts"
+
+service Bench {
+  readonly prizes: PrizeStack
+  readonly vault: EvmAddress
+  readonly secondVault: EvmAddress
+  readonly review: ReviewedPrizeFactory
+  readonly picks: PrizeStack
+  readonly picksVault: EvmAddress
+  readonly picksReview: ReviewedPrizeFactory
+  readonly picksPin: PrizePin
+  readonly pin: PrizePin
+  readonly terms: { readonly prizeId: Bytes32; readonly windowStart: bigint; readonly windowEnd: bigint; readonly payoutDeadline: bigint; readonly rule: 0 | 1; readonly statedAmount: bigint }
+}
+
+service EscrowBench {
+  readonly escrow: EscrowStack
+  readonly vault: EvmAddress
+}
+
+const network = "base-mainnet"
+const sourceCommit = "7fdedd3507c3f79217ccc896ace0e0b7472ca092"
+const DAY = 86_400n
+
+function hexBytes(hex: string): Uint8Array {
+  const bytes = new Uint8Array((hex.length - 2) / 2)
+  for (let index = 0; index < bytes.length; index++) bytes[index] = Number.parseInt(hex.slice(2 + index * 2, 4 + index * 2), 16)
+  return bytes
+}
+
+function zeroed(code: string, regions: ReadonlyArray<{ readonly start: number; readonly length: number }>): Uint8Array {
+  const bytes = hexBytes(code)
+  for (const region of regions) bytes.fill(0, region.start, region.start + region.length)
+  return bytes
+}
+
+effect function lower(account: Account) {
+  const parsed = evmAddress(account.address)
+  if (parsed === undefined) return try die(new Error(`${account.address} is not an address`))
+  return parsed
+}
+
+effect function digest(code: string) {
+  return try sha256Hex(hexBytes(code))
+}
+
+effect function reviewOf(prizes: PrizeStack, vault: EvmAddress, bindingDelaySeconds: bigint) {
+  const vaultCode = try promise(() => prizes.codeOf(vault))
+  return {
+    network,
+    sourceCommit,
+    factory: prizes.factory,
+    factoryCodeSha256: try digest(try promise(() => prizes.codeOf(prizes.factory))),
+    deployerCodeSha256: try digest(prizes.deployerCode),
+    vaultCodeSha256: try sha256Hex(zeroed(vaultCode, prizes.vaultImmutableRegions)),
+    vaultImmutableRegions: prizes.vaultImmutableRegions,
+    registrar: try lower(prizes.roles.registrar),
+    identityAuthority: try lower(prizes.roles.authority),
+    splitSigner: try lower(prizes.splitSigner),
+    feeRecipient: FEE_RECIPIENT,
+    bindingDelaySeconds,
+  } satisfies ReviewedPrizeFactory
+}
+
+const Started = Layer.effect(Bench, effect {
+  const chain = try acquireRelease(promise(() => anvil({ chainId: 8453 })), (started) => promise(() => started.close()))
+  try promise(() => refuseMainnet({ url: chain.url, family: "evm" }))
+  const prizes = try acquireRelease(promise(() => prizeStack(chain)), (built) => promise(() => built.close()))
+  const now = try Effect.try(() => BigInt(Math.floor(Date.now() / 1000)))
+  const windowStart = now + DAY
+  const windowEnd = now + 10n * DAY
+  const terms = { prizeId: word(0x9a11n), windowStart, windowEnd, payoutDeadline: windowEnd + 30n * DAY, rule: 0 as const, statedAmount: 5_000_000n }
+  const vault = try promise(() => prizes.createPrize(prizes.roles.owner, terms))
+  const secondVault = try promise(() => prizes.createPrize(prizes.roles.donor, terms))
+  const review = try reviewOf(prizes, vault, 0n)
+  const picks = try acquireRelease(promise(() => prizeStack(chain, 3600n)), (built) => promise(() => built.close()))
+  const picksVault = try promise(() => picks.createPrize(picks.roles.owner, { ...terms, rule: 1 }))
+  const picksReview = try reviewOf(picks, picksVault, 3600n)
+  const pin: PrizePin = { network, factory: prizes.factory, vault, owner: try lower(prizes.roles.owner), asset: prizes.dollar, prizeId: terms.prizeId }
+  const picksPin: PrizePin = { network, factory: picks.factory, vault: picksVault, owner: try lower(picks.roles.owner), asset: picks.dollar, prizeId: terms.prizeId }
+  const head = try promise(() => prizes.head())
+  chain.setFinalized(head)
+  return { prizes, vault, secondVault, review, picks, picksVault, picksReview, picksPin, pin, terms }
+})
+
+effect function verified(pin: PrizePin, review?: ReviewedPrizeFactory) {
+  const bench = try Bench
+  const reviews = review === undefined ? [bench.review] : [review]
+  provide Layer.provide(evmRpc({ urls: Redacted.make([bench.prizes.chain.url]), chainId: bench.prizes.chainId }), outbound) {
+    return try verifyPrizeDeployment(pin, "latest", reviews)
+  }
+}
+
+layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
+  it.effect('A pinned prize vault the factory maps back is verified and its live keys are returned (spec/contracts/evmPrize.md, "The caller becomes the owner of a prize over an allowed token whose window ends in the future and whose payout deadline falls 14 to 90 days after it")', () => effect {
+    const { pin, terms, prizes } = try Bench
+    const facts = try verified(pin)
+    assert.deepStrictEqual(facts, {
+      windowStart: terms.windowStart,
+      windowEnd: terms.windowEnd,
+      payoutDeadline: terms.payoutDeadline,
+      rule: "split",
+      token: prizes.dollar,
+      owner: pin.owner,
+      identityAuthority: try lower(prizes.roles.authority),
+      splitSigner: try lower(prizes.splitSigner),
+      frozen: false,
+    })
+  })
+
+  it.effect('A vault the factory does not map, a wrong prize ID and an unreviewed factory are refused (spec/contracts/evmPrize.md, "The caller becomes the owner of a prize over an allowed token whose window ends in the future and whose payout deadline falls 14 to 90 days after it")', () => effect {
+    const { pin, secondVault, prizes, review } = try Bench
+    const mapped = try Effect.exit(verified({ ...pin, vault: secondVault }))
+    assert.isTrue(mapped._tag === "Failure")
+    const wrongPrize = try Effect.exit(verified({ ...pin, prizeId: word(0x9a12n) }))
+    assert.isTrue(wrongPrize._tag === "Failure")
+    const otherOwner = try Effect.exit(verified({ ...pin, owner: try lower(prizes.roles.donor) }))
+    assert.isTrue(otherOwner._tag === "Failure")
+    const unreviewed = try Effect.exit(verified(pin, { ...review, network: "robinhood-mainnet" }))
+    assert.isTrue(unreviewed._tag === "Failure")
+    const wrongFactory = try Effect.exit(verified({ ...pin, factory: secondVault }))
+    assert.isTrue(wrongFactory._tag === "Failure")
+    const wrongCode = try Effect.exit(verified(pin, { ...review, vaultCodeSha256: review.factoryCodeSha256 }))
+    assert.isTrue(wrongCode._tag === "Failure")
+    const wrongRegistrar = try Effect.exit(verified(pin, { ...review, registrar: try lower(prizes.roles.donor) }))
+    assert.isTrue(wrongRegistrar._tag === "Failure")
+    assert.notStrictEqual(try Effect.try(() => reviewedPrizeFactory(network)?.factory), prizes.factory)
+  })
+
+  it.effect('A frozen factory is reported on every pinned vault (spec/contracts/evmPrize.md, "The registrar freezes bindings, splits, picks and payments in every vault at once, and lifts the freeze only with no rotation pending")', () => effect {
+    const { pin, prizes } = try Bench
+    try promise(() => prizes.freeze())
+    const exit = try Effect.exit(verified(pin))
+    try promise(() => prizes.unfreeze())
+    assert.isTrue(exit._tag === "Success" && exit.value.frozen)
+  })
+
+  it.effect('A picks vault under a factory with a non-zero binding delay verifies by the reviewed immutable offsets (spec/contracts/evmPrize.md, "The caller becomes the owner of a prize over an allowed token whose window ends in the future and whose payout deadline falls 14 to 90 days after it")', () => effect {
+    const { picksPin, picksReview } = try Bench
+    const facts = try verified(picksPin, picksReview)
+    assert.strictEqual(facts.rule, "picks")
+    const wrongRegions = try Effect.exit(verified(picksPin, { ...picksReview, vaultImmutableRegions: picksReview.vaultImmutableRegions.slice(1) }))
+    assert.isTrue(wrongRegions._tag === "Failure")
+    const outOfRange = try Effect.exit(verified(picksPin, { ...picksReview, vaultImmutableRegions: [{ start: 1_000_000, length: 32 }] }))
+    assert.isTrue(outOfRange._tag === "Failure")
+  })
+
+  it.effect('A reviewed factory whose keys collide or whose fee recipient is the platform fee wallet is refused (spec/contracts/evmPrize.md, "The registrar replaces the identity authority, the split signer or itself only after seven days, and the four keys stay distinct")', () => effect {
+    const { pin, review } = try Bench
+    const collisions = [
+      { ...review, splitSigner: review.identityAuthority },
+      { ...review, identityAuthority: review.registrar },
+      { ...review, splitSigner: review.feeRecipient },
+      { ...review, feeRecipient: "0x8f77c37d8650776bfe73c9b12b15209ee15d9b86" as EvmAddress },
+    ]
+    for (const candidate of collisions) {
+      const error = try Effect.flip(verified(pin, candidate))
+      assert.isTrue(error._tag === "DeploymentMismatch")
+    }
+    const message = (try Effect.flip(verified(pin, collisions[0]))).message
+    assert.include(message, "keys must be distinct")
+  })
+
+  it.effect('A prize deployment reaches verification through the real policy and pin mappers (spec/contracts/evmPrize.md, "The caller becomes the owner of a prize over an allowed token whose window ends in the future and whose payout deadline falls 14 to 90 days after it")', () => effect {
+    const { pin, review, prizes, terms } = try Bench
+    const entry = {
+      network, vault: pin.vault, programId: null, upgradeAuthority: null, projectPda: null, networkDomain: null, asset: pin.asset, owner: pin.owner,
+      identityAuthority: review.identityAuthority, feeRecipient: review.feeRecipient, deploymentTransaction: `0x${"1".repeat(64)}`, sourceCommit,
+      codeSha256: review.vaultCodeSha256, bindingDelaySeconds: "0", rotationDelaySeconds: null, factory: prizes.factory, factoryCodeSha256: review.factoryCodeSha256,
+      registrar: review.registrar, kind: "prize", prizeId: terms.prizeId, splitSigner: review.splitSigner,
+    }
+    const policy = { schemaVersion: "1", effectiveCycle: "2026-12", chain: "base", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, feeMode: "deduct-from-gross", deployments: [entry] }
+    const [mapped] = try reviewedEntries("11111111-2222-4333-8444-555555555555", policy, "ordinary")
+    if (mapped === undefined || mapped.family !== "evm") return try die(new Error("the policy mapper returned no EVM deployment"))
+    assert.strictEqual(mapped.kind, "prize")
+    assert.strictEqual(mapped.prizeId, terms.prizeId)
+    assert.strictEqual(mapped.splitSigner, review.splitSigner)
+    provide Layer.provide(evmRpc({ urls: Redacted.make([prizes.chain.url]), chainId: prizes.chainId }), outbound) {
+      try verifyEvmDeployment(mapped, "latest", undefined, [review])
+      const unreviewed = try Effect.flip(verifyEvmDeployment(mapped, "latest"))
+      assert.include(unreviewed.message, "not a reviewed deployment")
+    }
+    const key = prizes.roles.authority.privateKey
+    const pins = try Effect.try(() => JSON.stringify([{
+      network, chain: "base", chainId: "8453", projectId: "11111111-2222-4333-8444-555555555555", vault: pin.vault, asset: pin.asset, owner: pin.owner,
+      identityAuthority: review.identityAuthority, feeRecipient: review.feeRecipient, deploymentTransaction: `0x${"1".repeat(64)}`, sourceCommit,
+      codeSha256: review.vaultCodeSha256, factory: prizes.factory, factoryCodeSha256: review.factoryCodeSha256, registrar: review.registrar,
+      gasCeiling: "500000", bindingDelaySeconds: "0", kind: "prize", prizeId: terms.prizeId, splitSigner: review.splitSigner,
+    }]))
+    const urls = try Effect.try(() => JSON.stringify({ [network]: prizes.chain.url }))
+    const config = try attesterConfig({ SIGNER_STACK: "prize", PAYMENT_RPC_URLS: urls, SIGNER_PRIVATE_KEY: key, TEST_SIGNER_PRIVATE_KEY: key }, pins)
+    provide Layer.succeed(AttesterConfig, config) {
+      const deployment = try reviewedDeployment(network, pin.vault, "BindDestination")
+      assert.strictEqual(deployment.review.kind, "prize")
+      assert.strictEqual(deployment.review.prizeId, terms.prizeId)
+      assert.strictEqual(deployment.review.splitSigner, review.splitSigner)
+    }
+  })
+})
+
+const EscrowStarted = Layer.effect(EscrowBench, effect {
+  const chain = try acquireRelease(promise(() => anvil({ chainId: 8453 })), (started) => promise(() => started.close()))
+  try promise(() => refuseMainnet({ url: chain.url, family: "evm" }))
+  const escrow = try acquireRelease(promise(() => escrowStack(chain)), (built) => promise(() => built.close()))
+  const owner = try lower(escrow.roles.owner)
+  const vault = try promise(() => escrow.createVault({ owner, projectId: word(0x5107n), asset: escrow.dollar, purpose: "OrdinaryPurpose", monthlyCap: 0n, monthlyEnabled: false }))
+  chain.setFinalized(try promise(() => escrow.head()))
+  return { escrow, vault }
+})
+
+layer(Layer.provideMerge(EscrowStarted, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
+  it.effect('An escrow pin with no kind still verifies through the escrow path (spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals")', () => effect {
+    const { escrow, vault } = try EscrowBench
+    const slot = String(try promise(() => escrow.chain.rpc("eth_getStorageAt", [escrow.factory, "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc", "latest"])))
+    const factoryImplementation = evmAddress(`0x${slot.slice(-40)}`)
+    if (factoryImplementation === undefined) return try die(new Error("the factory has no implementation"))
+    const vaultCode = try digest(String(try promise(() => escrow.chain.rpc("eth_getCode", [vault, "latest"]))))
+    const factoryCode = try digest(String(try promise(() => escrow.chain.rpc("eth_getCode", [escrow.factory, "latest"]))))
+    const implementationCode = try digest(String(try promise(() => escrow.chain.rpc("eth_getCode", [escrow.implementation, "latest"]))))
+    const factoryImplementationCode = try digest(String(try promise(() => escrow.chain.rpc("eth_getCode", [factoryImplementation, "latest"]))))
+    const deployment = {
+      family: "evm", network: "base-mainnet", chain: "base", chainId: 8453n, scanPageBlocks: 1000n, gasCeiling: 500000n, projectId: "11111111-2222-4333-8444-555555555555",
+      vault, asset: escrow.dollar, owner: try lower(escrow.roles.owner), identityAuthority: try lower(escrow.roles.authority), feeRecipient: FEE_RECIPIENT,
+      deploymentTransaction: `0x${"1".repeat(64)}`, sourceCommit, codeSha256: vaultCode, factory: escrow.factory, factoryCodeSha256: factoryCode,
+      registrar: try lower(escrow.roles.registrar), bindingDelaySeconds: "0", maxNativeCostWei: undefined, bindingConsentNonceLimit: undefined,
+      evmUpgrade: {
+        authority: try lower(escrow.roles.upgrader), vaultImplementation: escrow.implementation, vaultImplementationCodeSha256: implementationCode,
+        factoryImplementation, factoryImplementationCodeSha256: factoryImplementationCode, history: [],
+      },
+    }
+    provide Layer.provide(evmRpc({ urls: Redacted.make([escrow.chain.url]), chainId: escrow.chainId }), outbound) {
+      try verifyEvmDeployment(deployment as never, "latest")
+    }
+  })
+})

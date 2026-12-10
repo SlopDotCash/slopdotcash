@@ -1,0 +1,67 @@
+// spec/settlement/prizePots.md, "At most the 500 highest weights share the free balance"; spec/settlement/prizePots.md, "A window's weight sums the monthly weights of each project and month it touches"
+import type { EvmAddress } from "../chain/evm/abi.ts";
+import { prizeChunks } from "../chain/evm/prizeTypedData.ts";
+import { allocateAmounts } from "../../gen/settlement__allocation.ts";
+import { kept } from "../../gen/settlement__prizePots.ts";
+import { fromAmount, toAmount } from "../kernels/amounts.ts";
+import { splitSourceDigest } from "./record.ts";
+
+export interface SplitWeight {
+  readonly githubId: string;
+  readonly login: string;
+  readonly points: number;
+}
+
+export interface SplitEntry {
+  readonly actorId: string;
+  readonly login: string;
+  readonly gross: string;
+  readonly sourceDigest: string;
+}
+
+export interface SplitList {
+  readonly entries: ReadonlyArray<SplitEntry>;
+  readonly total: bigint;
+  readonly cut: number;
+}
+
+/** @throws {never} */
+export function rankedWeights(weights: ReadonlyArray<SplitWeight>, excluded: ReadonlySet<string>): ReadonlyArray<SplitWeight> {
+  return weights
+    .filter((weight) => weight.points > 0 && Number.isSafeInteger(weight.points) && /^[1-9][0-9]{0,19}$/u.test(weight.githubId) && !excluded.has(weight.githubId))
+    .sort((left, right) => right.points - left.points || (BigInt(left.githubId) < BigInt(right.githubId) ? -1 : BigInt(left.githubId) > BigInt(right.githubId) ? 1 : 0));
+}
+
+/** @throws {RangeError} */
+export function splitList(vault: EvmAddress, freeBalance: bigint, weights: ReadonlyArray<SplitWeight>, excluded: ReadonlySet<string>): SplitList | undefined {
+  const ranked = rankedWeights(weights, excluded);
+  const keep = ranked.slice(0, kept(ranked.length));
+  if (keep.length === 0 || freeBalance <= 0n) return undefined;
+  const logins = new Map(keep.map((weight) => [Number(weight.githubId), weight.login]));
+  const shares = allocateAmounts(toAmount(freeBalance), keep.map((weight) => ({ actor: Number(weight.githubId), weight: toAmount(BigInt(weight.points)) })));
+  const awards = shares
+    .map((share) => ({ actorId: BigInt(share.actor), gross: fromAmount(share.amount), login: logins.get(share.actor) ?? "" }))
+    .filter((award) => award.gross > 0n)
+    .map((award) => ({ ...award, sourceDigest: splitSourceDigest(vault, award.actorId).toLowerCase() as `0x${string}` }));
+  if (awards.length === 0) return undefined;
+  const ordered = prizeChunks(awards).flat();
+  const byDigest = new Map(awards.map((award) => [award.sourceDigest, award.login]));
+  const entries = ordered.map((award) => ({ actorId: award.actorId.toString(), login: byDigest.get(award.sourceDigest.toLowerCase() as `0x${string}`) ?? "", gross: award.gross.toString(), sourceDigest: award.sourceDigest.toLowerCase() }));
+  return { entries, total: ordered.reduce((sum, award) => sum + award.gross, 0n), cut: ranked.length - keep.length };
+}
+
+/** @throws {never} */
+export function estimateShare(statedAmount: string, points: number, total: number): string {
+  if (!/^[0-9]+$/u.test(statedAmount) || total <= 0 || points <= 0 || !Number.isSafeInteger(points) || !Number.isSafeInteger(total)) return "0";
+  return ((BigInt(statedAmount) * BigInt(points)) / BigInt(total)).toString();
+}
+
+/** @throws {never} */
+export function proposedOrder<T extends { readonly login: string; readonly amount: string }>(entries: ReadonlyArray<T>): T[] {
+  const whole = (text: string) => (/^[0-9]+$/u.test(text) ? BigInt(text) : 0n);
+  return [...entries].sort((left, right) => {
+    const a = whole(left.amount);
+    const b = whole(right.amount);
+    return a > b ? -1 : a < b ? 1 : left.login.localeCompare(right.login);
+  });
+}

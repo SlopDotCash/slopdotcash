@@ -407,6 +407,14 @@ describe("project CLI", () => {
     }
 
     for (const [argv, message] of [
+      [
+        ["deploy", "production", "--json"],
+        'Unexpected positional argument "production". Pass --stage <name> instead.',
+      ],
+      [
+        ["deploy", "--destroy", "production", "--json"],
+        'Unexpected positional argument "production". Pass --stage <name> instead.',
+      ],
       [["deploy", "--url", "https://example.invalid", "--json"], "--url only takes effect with --verify."],
       [["deploy", "--destroy", "--url", "https://example.invalid", "--json"], "--url cannot be combined with --destroy or --dry-run."],
       [["deploy", "--dry-run", "--url", "https://example.invalid", "--json"], "--url cannot be combined with --destroy or --dry-run."],
@@ -447,6 +455,18 @@ describe("project CLI", () => {
         io: missingUrl.io,
       }),
     ).toBe(2);
+
+    const manifestDirectory = createRecorder();
+    expect(
+      await runCli({
+        argv: ["verify-live", "--url", "https://example.invalid", "--manifest", templateRoot, "--json"],
+        commands,
+        rootDir: templateRoot,
+        cwd: templateRoot,
+        io: manifestDirectory.io,
+      }),
+    ).toBe(1);
+    expect(manifestDirectory.out()).toContain("Manifest path is not a file");
 
     for (const [flag, message] of [
       ["--stage=", "--stage must not be empty."],

@@ -174,12 +174,16 @@ export function rewardPromiseOf(reward: RewardFields | undefined) {
   return { monthlyPool: reward?.kind === "monthly-pool", monthlyAmount: amount, honor, share: shareOfReward(reward) }
 }
 
+function escrowVaults(manifest: Manifest) {
+  return (manifest.escrow?.deployments ?? []).filter((deployment) => deployment.kind !== "prize")
+}
+
 export function vaultsOf(manifest: Manifest) {
-  return { ordinary: (manifest.escrow?.deployments ?? []).length > 0, bounty: (manifest.securityBounty?.settlement?.deployments ?? []).length > 0 }
+  return { ordinary: escrowVaults(manifest).length > 0, bounty: (manifest.securityBounty?.settlement?.deployments ?? []).length > 0 }
 }
 
 export function fundedOf(manifest: Manifest): boolean {
-  return manifest.reward.fundingState === "committed" || /^[0-9]*[1-9][0-9]*$/u.test(manifest.reward.committedMinor) || manifest.reward.paymentMode === "enabled" || (manifest.escrow?.deployments ?? []).length > 0 || (manifest.funding.addresses ?? []).length > 0 || (manifest.funding.commitments ?? []).length > 0
+  return manifest.reward.fundingState === "committed" || /^[0-9]*[1-9][0-9]*$/u.test(manifest.reward.committedMinor) || manifest.reward.paymentMode === "enabled" || escrowVaults(manifest).length > 0 || (manifest.funding.addresses ?? []).length > 0 || (manifest.funding.commitments ?? []).length > 0
 }
 
 function sameJson(left: unknown, right: unknown) {
