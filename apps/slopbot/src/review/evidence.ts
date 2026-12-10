@@ -65,7 +65,19 @@ function closingTickEnd(text: string, from: number, run: number): number {
   return -1;
 }
 
-function stripHtmlComments(line: string, state: ScanState, rest: readonly string[]): { readonly text: string; readonly state: ScanState } {
+const paragraphBreak = /^(?:[ \t]*$| {0,3}(?:#{1,6}(?:[ \t]|$)|[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|`{3,}|~{3,}|>|([-*_])(?:[ \t]*\1){2,}[ \t]*$))/u;
+
+function paragraphEnds(lines: readonly string[]): number[] {
+  const ends: number[] = new Array<number>(lines.length);
+  let end = lines.length;
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    ends[index] = end;
+    if (paragraphBreak.test(lines[index] ?? "")) end = index;
+  }
+  return ends;
+}
+
+function stripHtmlComments(line: string, state: ScanState, lines: readonly string[], index: number, paragraphEnd: number): { readonly text: string; readonly state: ScanState } {
   let cursor = 0;
   let open = state.inComment;
   let codeRun = state.codeRun;
@@ -95,8 +107,8 @@ function stripHtmlComments(line: string, state: ScanState, rest: readonly string
         cursor = end;
         continue;
       }
-      const blank = rest.findIndex((later) => /^[ \t]*$/u.test(later));
-      const closesLater = rest.slice(0, blank === -1 ? undefined : blank).some((later) => closingTickEnd(later, 0, run) !== -1);
+      let closesLater = false;
+      for (let later = index + 1; later < paragraphEnd && !closesLater; later += 1) closesLater = closingTickEnd(lines[later] ?? "", 0, run) !== -1;
       if (closesLater) {
         return { text: visible + line.slice(cursor), state: { inComment: false, codeRun: run } };
       }
@@ -116,6 +128,7 @@ function visibleLines(markdown: string): string[] {
   let fence: string | undefined;
   let state: ScanState = { inComment: false, codeRun: 0 };
   const rawLines = markdown.split(/\r?\n/u);
+  const ends = paragraphEnds(rawLines);
   return rawLines.map((rawLine, index) => {
     const line = rawLine.trimEnd();
     if (fence !== undefined) {
@@ -131,7 +144,7 @@ function visibleLines(markdown: string): string[] {
         return "";
       }
     }
-    const stripped = stripHtmlComments(line, state, rawLines.slice(index + 1));
+    const stripped = stripHtmlComments(line, state, rawLines, index, ends[index] ?? rawLines.length);
     state = stripped.state;
     return stripped.text.trimEnd();
   });

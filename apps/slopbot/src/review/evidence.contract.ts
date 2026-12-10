@@ -55,6 +55,7 @@ export const theFindingNamesEachMissingFieldInDevelopmentsOrder = exactly<readon
   [[signed("- Change types: non-ui", tests, proof, logs), [guide]], null],
   [[`Fixed the \`<!--\` handling.\n\n## Evidence\n- Change types: non-ui\n${tests}\n${proof}\n${logs}\n\n${footer}`, [guide]], null],
   [[`Fixed the \`<!--\nhandling.\` done.\n\n## Evidence\n- Change types: non-ui\n${tests}\n${proof}\n${logs}\n\n${footer}`, [guide]], null],
+  [[`Fixed \`foo\n## Evidence\n- Change types: non-ui\n- Test results: \`pnpm test\` passed all forty cases\n${proof}\n${logs}\n\n${footer}`, [guide]], null],
   [[signed("- Change types: docs", tests, proof), [guide]], null],
   [[signed("- Change types: ui.", tests, proof, video), [screenshotGuide]], missing(".github/CONTRIBUTING.md", "UI screenshots")],
   [[signed("- Change types: ui.", tests, proof, video), [guide]], null],
