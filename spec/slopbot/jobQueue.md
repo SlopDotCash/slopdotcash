@@ -140,7 +140,7 @@ pure val fair_recordDispatch = "weak"
 
 ### A dead-lettered job stays visible and the operator replays it from the dead-letter queue
 
-Nothing consumes the dead-letter queue automatically. A review whose copies are all dead-lettered keeps its
+The worker automatically records deliveries from the dead-letter queue for operator inspection; recording does not requeue a job. A review whose copies are all dead-lettered keeps its
 failed review row and its public "could not complete" comment, which is
 the retryable-failure outcome; GitHub's next event for the item may start
 it again. The operator lists the queue at `GET /api/v1/operator/dlq`
@@ -154,8 +154,8 @@ worker holds no queue, so it forwards the replay through the
 `DlqReplayForwarder` to `POST /v1/operator/dlq/:id/replay` on the slopbot
 worker, which answers only its own origin. The dead-lettered copy itself
 stays terminal: replay queues a fresh copy of the stored job, it does not
-resurrect the dead-lettered one. Whether an automatic dead-letter consumer
-recovers these jobs is still an owner decision.
+resurrect the dead-lettered one. Whether recorded jobs should ever be automatically replayed is still
+an owner decision.
 
 ```quint
 pure def deadLettered(q: JobQueue): bool =
