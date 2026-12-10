@@ -81,11 +81,12 @@ total on its own, so the total a visitor adds from the rows is the total the
 receipt states.
 
 ```quint
-type ReceiptAmounts = { totalCents: int, rows: List[int] }
-pure def receiptTotalIsRowSum(receiptAmounts: ReceiptAmounts): bool =
-  receiptAmounts.totalCents == receiptAmounts.rows.foldl(0, (sum, c) => sum + c)
-pure val receiptAmountsValues = Set(
-  { totalCents: 14302, rows: List(11871, 934, 821, 338, 338) },
-  { totalCents: 100, rows: List(100) },
+pure def receiptTotalCents(rows: List[int]): int =
+  rows.foldl(0, (sum, c) => sum + c)
+pure def lawReceiptTotalIsRowSum(rows: List[int]): bool =
+  receiptTotalCents(rows) == rows.foldl(0, (sum, c) => sum + c)
+pure val rowsValues = Set(
+  List(11871, 934, 821, 338, 338),
+  List(100),
 )
 ```

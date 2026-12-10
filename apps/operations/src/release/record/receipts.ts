@@ -1,6 +1,7 @@
 // spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"; spec/frontend/recordPages.md, "A member's row shows their name only when they chose to be named, and every other row is unnamed and still counted"; spec/settlement/money.md, "Each fee rate is named once"
 import { isSignature } from "@repo/platform/chain/solanaWire";
 import { basisPointsScale, historicalFeeBasisPoints } from "../../../gen/settlement__money.ts";
+import { receiptTotalCents } from "../../../gen/operations__recordPublication.ts";
 import { TEAM_GITHUB_IDS } from "@repo/platform/team";
 import type { JsonFetcher } from "./agg.ts";
 
@@ -356,7 +357,7 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
       a.minor > b.minor ? -1 : a.minor < b.minor ? 1 : String(a.login).localeCompare(String(b.login)),
     );
     const recipientRows = people.map((r) => ({ ...r, cents: centsOf(r.minor, decimals) }));
-    const totalCents = recipientRows.reduce((sum, r) => sum + r.cents, 0n);
+    const totalCents = BigInt(receiptTotalCents(recipientRows.map((r) => Number(r.cents))));
     const feeMinor = finalPayments.reduce((sum, p) => sum + feeOn(p.net), 0n);
     const allPublic = publicByAsset.get(`${projectId}|${network}|${asset}`) ?? [];
     const publicNet = allPublic.reduce((sum, p) => sum + p.net, 0n);

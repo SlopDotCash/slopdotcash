@@ -18740,7 +18740,7 @@
     },
     {
       "path": "spec/operations/recordPublication.md",
-      "sha256": "b20feb9a360fb23e8862aa223c314d708f04bd869b051ae42c4039e1baeddbff",
+      "sha256": "7ca436b604d75adf31d3292f897fd5a9611132f44e409175cbb585032c1ec5b8",
       "module": "operations__recordPublication",
       "stories": [
         {
@@ -18782,9 +18782,9 @@
           "heading": "Story: Rebuild /data/record.json on every release while preserving prior records and receipts / A receipt's total is the sum of its recipients' amounts",
           "line": 74,
           "definitions": [
-            "ReceiptAmounts",
-            "receiptTotalIsRowSum",
-            "receiptAmountsValues"
+            "receiptTotalCents",
+            "lawReceiptTotalIsRowSum",
+            "rowsValues"
           ]
         }
       ],
