@@ -278,6 +278,7 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
   }
   const out: ReceiptItem[] = [];
   const anchors = new Set<string>();
+  const reservedAnchors = new Set(previous.map((r) => r.anchor).filter((a) => a !== ""));
   const keys = [...groups.keys()].sort((a, b) => {
     const fa = (groups.get(a) ?? []).map((p) => p.indexedAt).sort()[0] ?? "";
     const fb = (groups.get(b) ?? []).map((p) => p.indexedAt).sort()[0] ?? "";
@@ -357,11 +358,12 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
     const ownMinor = own.reduce((sum, p) => sum + p.net, 0n);
     let anchor = prev?.anchor;
     if (anchor === undefined || anchor === "" || anchors.has(anchor)) {
+      const taken = (candidate: string) => anchors.has(candidate) || reservedAnchors.has(candidate);
       anchor = `${projectId}-${month}`;
-      if (anchors.has(anchor)) anchor = `${projectId}-${month}-${network}`;
-      if (anchors.has(anchor)) anchor = `${projectId}-${month}-${network}-${symbol.toLowerCase()}`;
+      if (taken(anchor)) anchor = `${projectId}-${month}-${network}`;
+      if (taken(anchor)) anchor = `${projectId}-${month}-${network}-${symbol.toLowerCase()}`;
       let suffix = 2;
-      while (anchors.has(anchor)) {
+      while (taken(anchor)) {
         anchor = `${projectId}-${month}-${network}-${symbol.toLowerCase()}-${suffix}`;
         suffix += 1;
       }
