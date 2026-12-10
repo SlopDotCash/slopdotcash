@@ -281,14 +281,76 @@ function ensureSafeParent(realRoot: string, root: string, full: string, relPath:
   }
 }
 
-function assertSafeSymlinkTarget(realRoot: string, linkFull: string, target: string, relPath: string): void {
-  if (!target || path.isAbsolute(target)) {
-    throw new Error(`refusing symlink target outside worktree for ${JSON.stringify(relPath)}: ${JSON.stringify(target)}`);
+const MAX_SYMLINK_HOPS = 40;
+
+interface PendingSymlink {
+  readonly rel: string;
+  readonly full: string;
+  readonly target: string;
+}
+
+function symlinkTargetAt(candidate: string, batchSymlinks: ReadonlyMap<string, string>): string | undefined {
+  const pending = batchSymlinks.get(candidate);
+  if (pending !== undefined) return pending;
+  try {
+    return fs.lstatSync(candidate).isSymbolicLink() ? fs.readlinkSync(candidate) : undefined;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return undefined;
+    throw error;
   }
-  const realDir = fs.realpathSync(path.dirname(linkFull));
-  const resolved = path.resolve(realDir, target);
-  if (!isInsideRoot(realRoot, resolved)) {
-    throw new Error(`refusing symlink target outside worktree for ${JSON.stringify(relPath)}: ${JSON.stringify(target)}`);
+}
+
+function assertSafeSymlinkTarget(
+  realRoot: string,
+  canonicalLinkFull: string,
+  target: string,
+  relPath: string,
+  batchSymlinks: ReadonlyMap<string, string>,
+): void {
+  const outsideError = () => new Error(`refusing symlink target outside worktree for ${JSON.stringify(relPath)}: ${JSON.stringify(target)}`);
+  const innerParent = (value: string) => {
+    let named = false;
+    for (const part of value.split("/")) {
+      if (part === "" || part === ".") continue;
+      if (part !== "..") named = true;
+      else if (named) return true;
+    }
+    return false;
+  };
+  if (!target || target.includes("\0") || path.isAbsolute(target) || innerParent(target)) throw outsideError();
+  let cur = path.dirname(canonicalLinkFull);
+  const remaining = target.split("/");
+  let hops = 0;
+  while (remaining.length > 0) {
+    const part = remaining.shift()!;
+    if (part === "" || part === ".") continue;
+    if (part === "..") {
+      cur = path.dirname(cur);
+      if (!isInsideRoot(realRoot, cur)) throw outsideError();
+      continue;
+    }
+    if (part.toLowerCase() === ".git") {
+      throw new Error(`refusing symlink target into .git for ${JSON.stringify(relPath)}: ${JSON.stringify(target)}`);
+    }
+    cur = path.join(cur, part);
+    if (!isInsideRoot(realRoot, cur)) throw outsideError();
+    const nextTarget = symlinkTargetAt(cur, batchSymlinks);
+    if (nextTarget === undefined) continue;
+    hops += 1;
+    if (hops > MAX_SYMLINK_HOPS) {
+      throw new Error(`refusing cyclic symlink target for ${JSON.stringify(relPath)}: ${JSON.stringify(target)}`);
+    }
+    if (!nextTarget || nextTarget.includes("\0") || innerParent(nextTarget)) throw outsideError();
+    if (path.isAbsolute(nextTarget)) {
+      if (!isInsideRoot(realRoot, nextTarget)) throw outsideError();
+      const suffix = nextTarget.slice(realRoot.length).replace(/^[/\\]+/, "");
+      cur = realRoot;
+      if (suffix) remaining.unshift(...suffix.split("/"));
+    } else {
+      cur = path.dirname(cur);
+      remaining.unshift(...nextTarget.split("/"));
+    }
   }
 }
 
@@ -345,7 +407,7 @@ function commitWriteTarget(scratch: string, full: string) {
 const scratchPath = (full: string) => `${full}.vsr-${process.pid}-${randomBytes(4).toString("hex")}`;
 
 /** Streams blobs out of the object store in one `cat-file --batch` process directly to scratch files. */
-async function streamBlobs(worktree: string, root: string, realRoot: string, targetsByBlob: Map<Sha, BlobTargets>, keptContent: Map<string, Buffer>): Promise<void> {
+async function streamBlobs(worktree: string, root: string, realRoot: string, targetsByBlob: Map<Sha, BlobTargets>, keptContent: Map<string, Buffer>, pendingSymlinks: PendingSymlink[]): Promise<void> {
   const unique = [...targetsByBlob.keys()];
   if (!unique.length) return;
   await new Promise<void>((resolve, reject) => {
@@ -408,17 +470,7 @@ async function streamBlobs(worktree: string, root: string, realRoot: string, tar
       if (memChunks) {
         const body = memChunks.length === 1 ? memChunks[0]! : Buffer.concat(memChunks);
         for (const link of symlinks) {
-          ensureSafeParent(realRoot, root, link.full, link.rel);
-          const linkTarget = body.toString();
-          assertSafeSymlinkTarget(realRoot, link.full, linkTarget, link.rel);
-          const scratch = scratchPath(link.full);
-          try {
-            fs.symlinkSync(linkTarget, scratch);
-            commitWriteTarget(scratch, link.full);
-          } catch (error) {
-            fs.rmSync(scratch, { force: true });
-            throw error;
-          }
+          pendingSymlinks.push({ rel: link.rel, full: link.full, target: body.toString() });
         }
         for (const keptPath of keptPaths) keptContent.set(keptPath, body);
       }
@@ -563,7 +615,23 @@ export async function applyDelta(worktree: string, base: Sha, target: Sha, prior
     }
   }
   const keptContent = new Map<string, Buffer>();
-  await streamBlobs(worktree, root, realRoot, targetsByBlob, keptContent);
+  const pendingSymlinks: PendingSymlink[] = [];
+  await streamBlobs(worktree, root, realRoot, targetsByBlob, keptContent, pendingSymlinks);
+  const batchSymlinks = new Map(pendingSymlinks.map((link) => [path.join(realRoot, link.rel), link.target]));
+  for (const link of pendingSymlinks) {
+    assertSafeSymlinkTarget(realRoot, path.join(realRoot, link.rel), link.target, link.rel, batchSymlinks);
+  }
+  for (const link of pendingSymlinks) {
+    ensureSafeParent(realRoot, root, link.full, link.rel);
+    const scratch = scratchPath(link.full);
+    try {
+      fs.symlinkSync(link.target, scratch);
+      commitWriteTarget(scratch, link.full);
+    } catch (error) {
+      fs.rmSync(scratch, { force: true });
+      throw error;
+    }
+  }
   return { steps, keptContent };
 }
 
