@@ -5,7 +5,7 @@ import { SubmissionFeeRatesLive } from "@repo/backend/live"
 import type { D1Database, ExecutionContext, Fetcher } from "@repo/platform/bindings"
 import { millisOf } from "@repo/platform/clock"
 import { webCrypto } from "@repo/platform/crypto"
-import { D1, type Statement, d1, sql } from "@repo/platform/d1"
+import { D1, type Statement, d1, first, sql } from "@repo/platform/d1"
 import { rolesFrom } from "@repo/platform/roles"
 import { serve } from "@repo/platform/testing/chains"
 import { type SettableClock, settableClock } from "@repo/platform/testing/clock"
@@ -20,6 +20,7 @@ import { standingDepositApi, standingDepositPath, standingDepositWithdrawPath } 
 import { submissionFeeApi } from "../src/client/submissionFee.vibe"
 import { SubmissionFeeRoutes } from "../src/submissionFee/routes.vibe"
 import { StandingDepositRoutes } from "../src/submissionFee/standingRoutes.vibe"
+import { judgeStandingDeposits } from "../src/submissionFee/standing.vibe"
 import { STANDING_DEPOSIT_CONTRACT, STANDING_DEPOSIT_LEDGER, STANDING_DEPOSIT_NETWORK, standingDepositAmount, standingDepositItem } from "../src/submissionFee/standingTerms.ts"
 import { type SolanaPayEnv, type SolanaPayOverrides, solanaSubmissionFeeDeployment } from "../src/submissionFee/solanaPay.vibe"
 import { SOLANA_SUBMISSION_FEE_KEPT_TO, SOLANA_SUBMISSION_FEE_MINT, SOLANA_SUBMISSION_FEE_NETWORK, SOLANA_SUBMISSION_FEE_PROGRAM_ID, SOLANA_SUBMISSION_FEE_SWITCHED_ON, associatedUsdcAccount } from "../src/submissionFee/solanaProgram.ts"
@@ -35,6 +36,16 @@ interface Env {
 interface World {
   readonly db: D1Database
   readonly clock: SettableClock
+}
+
+schema RaceRow {
+  readonly paid_deposit_id: number | null
+  readonly slop_amount: string
+}
+
+schema RaceDeposit {
+  readonly accepted: number | null
+  readonly reject_reason: string | null
 }
 
 interface Read {
@@ -336,7 +347,7 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
     )
   }))
 
-  it.effect('Standing deposit routes gate on session, quote and ask round 1 from the active SLOP rate, update unpaid quotes in place, cancel unpaid rows, and request withdrawal once for paid rows (spec/fees/submissionFeeStandingDeposits.md, "Story: Take and settle standing deposits only as burned SLOP on the standing ledger")', () => Effect.scoped(effect {
+  it.effect('Standing deposit routes gate on session, quote and ask round 1 from the active SLOP rate, keep the first asked amount on re-ask, cancel unpaid rows, and request withdrawal once for paid rows (spec/fees/submissionFeeStandingDeposits.md, "Story: Take and settle standing deposits only as burned SLOP on the standing ledger")', () => Effect.scoped(effect {
     const world = try opened("fees-submission-fee-reads-standing")
     const contributor = "9500000011"
     const tokenOf = (githubId: string) => `fees-standing-session-${githubId}`.padEnd(48, "s")
@@ -410,6 +421,67 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
         paidRead: [200, 41, true],
         requestedWithdraw: [200, true],
         doubleWithdraw: [409, "already_requested"],
+      },
+    )
+  }))
+
+  it.effect('A deposit sent for the asked amount still pays after the rate rises and a re-ask, with no amount_below_due refund (spec/fees/submissionFeeStandingDeposits.md, "Re-asking an unpaid row keeps the first asked amount")', () => Effect.scoped(effect {
+    const world = try opened("fees-submission-fee-reads-standing-reask-race")
+    const contributor = "9500000012"
+    const tokenOf = (githubId: string) => `fees-standing-session-${githubId}`.padEnd(48, "s")
+    try Effect.provide(signedUp([contributor], { joinedAt: "2026-11-01T00:00:00.000Z", tokenOf }), Layer.mergeAll(d1(world.db), webCrypto))
+    effect function standingRequest(path: string, options: { readonly method?: string; readonly as?: string } = {}) {
+      const site = pages({
+        areas: [area({ name: "standing", api: standingDepositApi, routes: StandingDepositRoutes, provides: Layer.empty })],
+        services: (env: Env) => Layer.mergeAll(
+          Layer.provideMerge(Layer.mergeAll(CallerLive, SubmissionFeeRatesLive), Layer.mergeAll(d1(env.SLOP_DB), webCrypto, rolesFrom({ ADMIN_GITHUB_IDS: "", PROJECT_MODERATOR_GITHUB_IDS: "" }))),
+          world.clock.layer,
+        ),
+        assets: "ASSETS",
+      })
+      const method = options.method ?? "GET"
+      const headers: Record<string, string> = {
+        ...options.as === undefined ? {} : { cookie: `__Host-slop_points=${tokenOf(options.as)}` },
+        ...method === "POST" ? { "content-type": "application/json", origin } : {},
+      }
+      const request = try orDie(Effect.try(() => new WebRequest(`${origin}${path}`, { method, headers, ...method === "POST" ? { body: "{}" } : {} })))
+      const response = try promise(() => site.fetch(request as unknown as globalThis.Request, { SLOP_DB: world.db, ASSETS: assets }, context))
+      const text = try promise(() => response.text())
+      const body: unknown = text === "" ? null : try orDie(Effect.try(() => JSON.parse(text) as unknown))
+      return { status: response.status, body }
+    }
+    const askedAmount = standingDepositAmount("75") ?? ""
+    const item = standingDepositItem(Number(contributor), 1) ?? ""
+    const slop = way(STANDING_DEPOSIT_NETWORK, "SLOP", askedAmount).token
+    try seed(world, [rate("2026-12-04T00:00:00.000Z", "75")])
+    const askedFirst = try standingRequest(standingDepositPath, { method: "POST", as: contributor })
+    try seed(world, [
+      sql`INSERT INTO submission_fee_deposits (network, deposit_id, item, payer, token, amount, kept_to, tx_hash, block_number, block_time, finalized_at, accepted, state)
+        VALUES (${STANDING_DEPOSIT_LEDGER}, 51, ${item}, '0xpayer', ${slop}, ${askedAmount}, ${burnAddress}, '0xracetx', 200, '2026-12-05T12:00:00.000Z', '2026-12-05T12:00:00.000Z', NULL, 'open')`,
+    ])
+    try seed(world, [rate("2026-12-05T00:00:00.000Z", "80")])
+    const reasked = try standingRequest(standingDepositPath, { method: "POST", as: contributor })
+    const judged = try Effect.provide(judgeStandingDeposits(STANDING_DEPOSIT_LEDGER), Layer.mergeAll(d1(world.db), world.clock.layer))
+    const seen = try Effect.provide(effect {
+      const row = try first(RaceRow, sql`SELECT paid_deposit_id, slop_amount FROM standing_deposits WHERE item = ${item}`)
+      const deposit = try first(RaceDeposit, sql`SELECT accepted, reject_reason FROM submission_fee_deposits WHERE network = ${STANDING_DEPOSIT_LEDGER} AND deposit_id = 51`)
+      return { row, deposit }
+    }, d1(world.db))
+    const depositOf = (res: { readonly body: unknown }) => (res.body as { readonly deposit?: { readonly round: number; readonly amount: string } | null }).deposit
+    try same(
+      {
+        askedFirst: [askedFirst.status, depositOf(askedFirst)?.round, depositOf(askedFirst)?.amount],
+        reasked: [reasked.status, depositOf(reasked)?.round, depositOf(reasked)?.amount],
+        judged,
+        row: [seen.row?.paid_deposit_id, seen.row?.slop_amount],
+        deposit: [seen.deposit?.accepted, seen.deposit?.reject_reason],
+      },
+      {
+        askedFirst: [200, 1, askedAmount],
+        reasked: [200, 1, askedAmount],
+        judged: { judged: 1, paid: 1 },
+        row: [51, askedAmount],
+        deposit: [1, null],
       },
     )
   }))

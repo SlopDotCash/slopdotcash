@@ -153,13 +153,7 @@ effect function askDeposit(githubId: number) {
     throw new Refused({ status: 409, code: "no_rate", message: "Slop has no published SLOP rate yet, so a standing deposit cannot be asked. Try again later." })
   const current = try currentRow(githubId)
   if (current !== undefined && current.paid_at !== null) return
-  if (current !== undefined) {
-    if (try orDie(Effect.try(() => BigInt(priced.amount) < BigInt(current.slop_amount)))) {
-      try (try D1).run(sql`UPDATE standing_deposits SET slop_amount = ${priced.amount}, slop_per_usd = ${priced.rate.slopPerUsd}
-        WHERE id = ${current.id} AND paid_at IS NULL AND cancelled_at IS NULL`)
-    }
-    return
-  }
+  if (current !== undefined) return
   const last = try first(RoundRow, sql`SELECT COALESCE(MAX(round), 0) AS round FROM standing_deposits WHERE github_id = ${githubId}`)
   const round = (last?.round ?? 0) + 1
   const item = standingDepositItem(githubId, round)

@@ -130,12 +130,12 @@ type CoverSlot = { open: bool, covered: bool, closed: bool, merged: bool, labell
   closedInWindow: bool, seen: bool, windowOver: bool, graceOver: bool, cover: CoverKind, asked: bool }
 type StandingState = { row: StandingRowState, withdrawn: bool, expired: bool, waitOver: bool,
   accepted: bool, mergedBefore: bool, outcome: StandingOutcome, pr0: CoverSlot, pr1: CoverSlot,
-  keptSent: int, refundSent: int }
+  keptSent: int, refundSent: int, asked: int, firstAsked: int, priced: int }
 pure val emptySlot: CoverSlot = { open: false, covered: false, closed: false, merged: false, labelled: false, labelledInWindow: false,
   closedInWindow: false, seen: false, windowOver: false, graceOver: false, cover: Uncovered, asked: false }
 pure val initial: StandingState = { row: NoRow, withdrawn: false, expired: false, waitOver: false,
   accepted: true, mergedBefore: false, outcome: NoOutcome, pr0: emptySlot, pr1: emptySlot,
-  keptSent: 0, refundSent: 0 }
+  keptSent: 0, refundSent: 0, asked: 0, firstAsked: 0, priced: 100 }
 pure def slotOf(s: StandingState, slot: Slot): CoverSlot = if (slot == FirstSlot) s.pr0 else s.pr1
 pure def withSlot(slot: Slot, nextSlot: CoverSlot, s: StandingState): StandingState =
   if (slot == FirstSlot) { ...s, pr0: nextSlot } else { ...s, pr1: nextSlot }
@@ -164,7 +164,7 @@ pure def dueOutcomeOf(s: StandingState): StandingOutcome =
   else if (coverEnded(s) and s.waitOver and allCoveredClear(s)) RefundDue
   else NoOutcome
 pure def canPostRow(s: StandingState): bool = s.row == NoRow
-pure def postRow(s: StandingState): StandingState = { ...s, row: UnpaidRow }
+pure def postRow(s: StandingState): StandingState = { ...s, row: UnpaidRow, asked: s.priced, firstAsked: s.priced }
 pure def canCancelRow(s: StandingState): bool = s.row == UnpaidRow
 pure def cancelRow(s: StandingState): StandingState = { ...s, row: CancelledRow }
 pure def canPayRow(s: StandingState): bool = s.row == UnpaidRow
@@ -294,4 +294,27 @@ pure val eval_witness_sometimesExpiryRefunds = (
 pure val eval_witness_sometimesCancelledCoversNothing = ("postRow", "cancelRow")
 pure val slotValues = Set(FirstSlot, SecondSlot)
 pure val readableValues = Set(true, false)
+```
+
+### Re-asking an unpaid row keeps the first asked amount
+
+A re-ask never reprices an unpaid row: the row keeps the SLOP amount priced
+at the first ask, which PRD section 5 fixes as worth 10 US dollars at Slop's
+published SLOP rate when the contributor asks for it. A later rate move and a
+later re-ask change neither the asked amount nor the amount first priced, so
+a deposit sent for the asked amount is never below due because a re-ask moved
+the row, and re-asking cannot ratchet the row down to the lowest historical
+amount.
+
+```quint
+pure def canChangeRate(s: StandingState, pricedNext: int): bool = pricedNext > 0
+pure def changeRate(s: StandingState, pricedNext: int): StandingState = { ...s, priced: pricedNext }
+pure def canReaskRow(s: StandingState): bool = s.row == UnpaidRow
+pure def reaskRow(s: StandingState): StandingState = s
+pure def alwaysReaskKeepsFirstAsked(s: StandingState): bool =
+  s.row != NoRow implies s.asked == s.firstAsked
+pure def sometimesReaskAfterRateRiseStillPays(s: StandingState): bool =
+  s.row == PaidRow and s.asked == s.firstAsked and s.firstAsked > 0 and s.priced > s.firstAsked
+pure val eval_witness_sometimesReaskAfterRateRiseStillPays = ("postRow", ("changeRate", 150), "reaskRow", "payRow")
+pure val pricedNextValues = Set(100, 150)
 ```
