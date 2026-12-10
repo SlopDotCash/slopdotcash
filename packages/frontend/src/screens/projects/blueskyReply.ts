@@ -7,6 +7,7 @@ export type ReplyLength = { readonly graphemes: number; readonly bytes: number }
 const otherLineEnds = String.fromCodePoint(0x0b, 0x0c, 0x85, 0x2028, 0x2029);
 const lineEnds = new RegExp(`\\r\\n?|[${otherLineEnds}]`, "gu");
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const nothingVisible = /^[\p{M}\u200c\u200d\s]*$/u;
 
 const returns = new Map<string, BlueskyReturn>([
   ["connected", "ReturnConnected"],
@@ -18,6 +19,7 @@ const returns = new Map<string, BlueskyReturn>([
 /** @throws {never} */
 export function replyLength(text: string): ReplyLength {
   const sent = text.replace(lineEnds, "\n").replaceAll("\t", " ").trim();
+  if (nothingVisible.test(sent)) return { graphemes: 0, bytes: 0 };
   let count = 0;
   for (const _segment of graphemes.segment(sent)) count += 1;
   return { graphemes: count, bytes: new TextEncoder().encode(sent).length };
