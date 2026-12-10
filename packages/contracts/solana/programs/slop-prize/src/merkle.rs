@@ -7,8 +7,9 @@ use anchor_lang::prelude::*;
 use solana_sha256_hasher::hashv;
 
 #[cfg(test)]
-#[path = "../tests/common/tree.rs"]
-mod tree;
+mod tree {
+    include!("../tests/common/tree.rs");
+}
 
 /// Levels of the frontier; a frontier holds at most `2^LEVELS - 1` leaves.
 pub const LEVELS: usize = 9;
