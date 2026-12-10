@@ -1,0 +1,85 @@
+{
+  "origin": "journey \"Story: Award each underlying finding once, to its first qualifying report\" / \"One root cause holds at most one proposal or award obligation\"",
+  "seed": 1,
+  "trace": [
+    [
+      "project",
+      {
+        "type": "receive",
+        "id": 2,
+        "source": "SlopReceived",
+        "terms": {
+          "revision": 1,
+          "publishedAt": 1,
+          "receivedAt": 2,
+          "paidTerms": true,
+          "scoped": true,
+          "fundingPolicy": "AfterApproval",
+          "eligibility": "InScopeSecurity",
+          "offeredGross": [
+            100
+          ],
+          "split": "StandardSplit",
+          "asset": "usdc",
+          "excludedFindings": [
+            3
+          ]
+        },
+        "reportVersion": 1,
+        "by": 2
+      }
+    ],
+    [
+      "project",
+      {
+        "type": "claim",
+        "id": 1,
+        "by": 1
+      }
+    ],
+    [
+      "project",
+      {
+        "type": "observeAuthority",
+        "snapshot": {
+          "epoch": 1,
+          "technical": [
+            2,
+            3
+          ],
+          "financial": [
+            5
+          ],
+          "moderators": [
+            4,
+            7
+          ],
+          "banned": [],
+          "relatedParties": [],
+          "programRestricted": false
+        },
+        "by": 1
+      }
+    ],
+    [
+      "project",
+      {
+        "type": "decide",
+        "id": 2,
+        "by": 2,
+        "checkedEpoch": 1,
+        "version": 1,
+        "decision": {
+          "finding": "Duplicate",
+          "severity": "SeverityUnset",
+          "loss": "LossUnset",
+          "inScope": true,
+          "rootCause": 1,
+          "duplicateOf": 9,
+          "declareRelated": false,
+          "spam": false
+        }
+      }
+    ]
+  ]
+}

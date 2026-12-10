@@ -39,7 +39,7 @@ export const offers: ReadonlyArray<WalletOffer> = [
 
 const verifiedValue = { enabled: true, securityEnabled: false, enrollmentAvailable: true, pending: null, availability: "verified", email: "octocat@example.com", destinationVersion: "a".repeat(64) } as const;
 
-const panel = (state: EmailPanel["state"]): EmailPanel => ({ state, checking: false, busy: false, editing: false, problem: undefined });
+const panel = (state: EmailPanel["state"]): EmailPanel => ({ state, checking: false, busy: false, editing: false, cancelled: false, problem: undefined });
 
 export const email = {
   verified: panel({ status: "ready", actor: "583231", value: verifiedValue }),

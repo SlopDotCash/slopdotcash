@@ -1,0 +1,244 @@
+// spec/settlement/prizePots.md, "A list is written only once the window is over and its data is complete"
+import { assert, layer } from "@effect/vitest"
+import { Request as WebRequest } from "miniflare"
+import type { D1Database, ExecutionContext } from "@repo/platform/bindings"
+import type { ReviewedPrizeFactory } from "@repo/platform/chain/reviewed"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1, sql } from "@repo/platform/d1"
+import { Caller, Unauthenticated, outbound } from "@repo/platform/http"
+import { fileJournal } from "@repo/platform/journal"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { anvil } from "@repo/platform/testing/chains"
+import { settableClock } from "@repo/platform/testing/clock"
+import { frozenCopy } from "@repo/platform/testing/frozen"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { worker } from "@repo/platform/worker"
+import { type WindowWait, type WindowWeights, WindowLedger } from "@repo/ports/points"
+import type { EvmAddress, Hex } from "../src/chain/evm/abi.ts"
+import type { PrizeAward } from "../src/chain/evm/prizeTypedData.ts"
+import { reservedAwardFeedAccess } from "../src/operator/reservedAwards.vibe"
+import { PaymentNetworks } from "../src/owner/networks.vibe"
+import { PrizeChain, PrizeChainLive } from "../src/prizes/chainView.vibe"
+import { PrizeFactories } from "../src/prizes/pots.vibe"
+import { prizeRoutes } from "../src/prizes/publication.vibe"
+import { prizeIdOf, splitSourceDigest } from "../src/prizes/record.ts"
+import { PrizeSplitRoutes, prizeStandingsOf, scorePrizeSplits } from "../src/prizes/split.vibe"
+import { signReadyLists } from "../src/signer/prizeSigner.vibe"
+import { FEE_RECIPIENT, type PrizeStack, prizeStack } from "./support/evm/deploy.ts"
+
+const network = "base-mainnet"
+const DAY = 86_400n
+const funded = 5_000_000n
+const context: ExecutionContext = { waitUntil: () => undefined }
+let potCounter = 0
+let answer: WindowWeights | WindowWait = { kind: "wait", reason: "no_batch" }
+
+service Bench {
+  readonly prizes: PrizeStack
+  readonly review: ReviewedPrizeFactory
+  readonly db: D1Database
+  readonly journalPath: string
+  readonly pins: Array<Readonly<Record<string, unknown>>>
+  readonly clock: ReturnType<typeof settableClock>
+  readonly layer: Layer.Layer<D1 | Experimental.Crypto.Crypto | PrizeFactories | PrizeChain | WindowLedger>
+}
+
+function weights(count: number, provisional = false): WindowWeights {
+  return { kind: "weights", sha256: "a".repeat(64), provisionalIds: provisional ? ["1000"] : [], leftOut: 0, weights: Array.from({ length: count }, (_, index) => ({ githubId: String(1000 + index), login: `user${index}`, points: count - index })) }
+}
+
+const Started = Layer.effect(Bench, effect {
+  const chain = try acquireRelease(promise(() => anvil({ chainId: 8453 })), (started) => promise(() => started.close()))
+  const prizes = try acquireRelease(promise(() => prizeStack(chain)), (built) => promise(() => built.close()))
+  const start = try promise(() => prizes.now())
+  const probe = try promise(() => prizes.createPrize(prizes.roles.donor, { prizeId: `0x${"9".repeat(64)}` as Hex as never, windowStart: start, windowEnd: start + 600n, payoutDeadline: start + 600n + 30n * DAY, rule: 0, statedAmount: 1n }))
+  const review = try promise(() => prizes.review(probe, network))
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "settlement-prize-split" } })), (started) => promise(() => started.dispose()))
+  const applied = try promise(() => migrate(mf, "SLOP_DB", migrationsDir))
+  const broken = applied.find((file) => file.error !== undefined)
+  if (broken !== undefined) return try die(new Error(`migration ${broken.file} failed: ${broken.error}`))
+  const db = try promise(() => database(mf, "SLOP_DB"))
+  const scratch = try acquireRelease(Effect.try(() => frozenCopy([])), (copy) => orDie(Effect.try(() => copy.dispose())))
+  const networks = Layer.succeed(PaymentNetworks, { served: [], urls: () => Effect.succeed(Redacted.make([chain.url] as ReadonlyArray<string>)) })
+  const ledger = Layer.succeed(WindowLedger, { weights: () => Effect.succeed(answer) })
+  const services = Layer.mergeAll(ledger, Layer.succeed(PrizeFactories, { factories: [review] }), Layer.provide(PrizeChainLive, Layer.mergeAll(networks, FetchHttpClient.layer)))
+  return { prizes, review, db, journalPath: `${scratch.root}/prize-signer.sqlite`, pins: [], clock: settableClock(Number(start) * 1000), layer: Layer.mergeAll(services, d1(db), webCrypto) }
+})
+
+effect function splitPot(rule: 0 | 1, fund = true) {
+  const { prizes, review, pins, clock } = try Bench
+  potCounter += 1
+  const id = `p_split_${potCounter}`
+  const prizeId = prizeIdOf(id)
+  const now = try promise(() => prizes.now())
+  const windowEnd = now + 120n
+  const vault = try promise(() => prizes.createPrize(prizes.roles.owner, { prizeId: prizeId as never, windowStart: now, windowEnd, payoutDeadline: windowEnd + 30n * DAY, rule, statedAmount: funded }))
+  if (fund) try promise(() => prizes.fund(vault, funded, prizes.roles.donor.address))
+  const deployment = {
+    network, chain: "base", chainId: "8453", projectId: id, vault, asset: prizes.dollar, owner: prizes.roles.owner.address.toLowerCase(),
+    identityAuthority: review.identityAuthority, feeRecipient: FEE_RECIPIENT, deploymentTransaction: `0x${"1".repeat(64)}`, sourceCommit: review.sourceCommit,
+    codeSha256: review.vaultCodeSha256, factory: prizes.factory, factoryCodeSha256: review.factoryCodeSha256, registrar: review.registrar,
+    gasCeiling: "500000", bindingDelaySeconds: "0", kind: "prize", prizeId, splitSigner: review.splitSigner,
+  }
+  pins.push(deployment)
+  try (try D1).run(sql`INSERT INTO prize_pots (id, request_key, sponsor_github_id, sponsor_login, excluded_logins, excluded_actor_ids, title, description, repositories, network, token, rule, stated_amount, window_start, window_end, payout_deadline, prize_id, vault, owner, deployment, status, created_at, registered_at)
+    VALUES (${id}, ${`split-request-${potCounter}`}, 501, 'sponsor', '[]', '["501","1001"]', 'Merged work cup', 'A prize split by merged work after the window.', '[{"projectId":"widgets","fullName":"acme/widgets","githubId":"1"}]', ${network}, ${prizes.dollar}, ${rule === 1 ? "picks" : "split"}, ${String(funded)}, ${Number(now)}, ${Number(windowEnd)}, ${Number(windowEnd + 30n * DAY)}, ${prizeId}, ${vault}, ${prizes.roles.owner.address.toLowerCase()}, ${JSON.stringify(deployment)}, 'registered', '2026-12-08T00:00:00.000Z', '2026-12-08T00:00:00.000Z')`)
+  clock.set(Number(now) * 1000)
+  return { id, vault: vault as EvmAddress, windowEnd: Number(windowEnd) }
+}
+
+effect function closeWindow(windowEnd: number) {
+  const { prizes, clock } = try Bench
+  const after = try orDie(Effect.try(() => BigInt(windowEnd + 1)))
+  try promise(() => prizes.warpTo(after))
+  clock.set((windowEnd + 1) * 1000)
+}
+
+effect function outcomeOf(id: string) {
+  const runs = try scorePrizeSplits()
+  return runs.find((run) => run.id === id)?.outcome
+}
+
+effect function signerRun() {
+  const { prizes, db, journalPath, review, pins } = try Bench
+  prizes.chain.setFinalized(try promise(() => prizes.head()))
+  const env = {
+    PAYMENT_NETWORK: network,
+    PAYMENT_DEPLOYMENTS: try Effect.try(() => JSON.stringify(pins)),
+    PAYMENT_RPC_URLS: try Effect.try(() => JSON.stringify({ [network]: prizes.chain.url })),
+    SPLIT_SIGNER_PRIVATE_KEY: prizes.splitSigner.privateKey,
+  }
+  provide Layer.mergeAll(d1(db), fileJournal(journalPath), outbound) {
+    return try signReadyLists(env, [review])
+  }
+}
+
+const site = worker({ services: (env: { readonly DB: D1Database }) => Layer.mergeAll(d1(env.DB), Layer.succeed(Caller, { current: () => effect { throw new Unauthenticated() } })), routes: prizeRoutes })
+
+schema PublishedAward { readonly actorId: string; readonly gross: string; readonly sourceDigest: string }
+schema Published { readonly chunks: ReadonlyArray<ReadonlyArray<PublishedAward>>; readonly attestation: string }
+
+effect function published(vault: EvmAddress) {
+  const { db } = try Bench
+  const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test/api/v1/prizes/${vault}/attestation/${network}`, { method: "GET" })))
+  const response = try promise(() => site.fetch(request as unknown as globalThis.Request, { DB: db }, context))
+  return try Schema.decodeUnknownEffect(Schema.fromJsonString(Published))(try promise(() => response.text()))
+}
+
+effect function stored(vault: string) {
+  return try (try D1).all(sql`SELECT sequence, count, total, status, entries FROM prize_award_lists WHERE vault = ${vault} AND kind = 'split' ORDER BY sequence`)
+}
+
+layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
+  it.effect('a split is written once the window is over and its data complete, signed by the split signer and taken by the vault (spec/settlement/prizePots.md, "A list is written only once the window is over and its data is complete"; spec/settlement/prizePots.md, "At most the 500 highest weights share the free balance")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      const pot = try splitPot(0)
+      answer = weights(4)
+      const open = try outcomeOf(pot.id)
+      try closeWindow(pot.windowEnd)
+      answer = { kind: "wait", reason: "not_covered" }
+      const incomplete = try outcomeOf(pot.id)
+      answer = weights(4, true)
+      const ratings = try outcomeOf(pot.id)
+      answer = { ...weights(4), provisionalIds: ["1001"] }
+      const teamOnly = try outcomeOf(pot.id)
+      bench.clock.set((pot.windowEnd + 7 * 86_400 + 1) * 1000)
+      const written = try outcomeOf(pot.id)
+      const again = try outcomeOf(pot.id)
+      const rows = try stored(pot.vault)
+      const row = rows[0] as { readonly entries: string; readonly count: number; readonly total: string }
+      const entries = try orDie(Effect.try(() => JSON.parse(row.entries))) as ReadonlyArray<{ readonly actorId: string; readonly gross: string; readonly sourceDigest: string }>
+      const report = try signerRun()
+      const list = try published(pot.vault)
+      const awards: PrizeAward[][] = try orDie(Effect.try(() => list.chunks.map((chunk) => chunk.map((entry) => ({ actorId: BigInt(entry.actorId), gross: BigInt(entry.gross), sourceDigest: entry.sourceDigest as Hex })))))
+      const receipt = try promise(() => bench.prizes.proposeSplit(pot.vault, awards, list.attestation as Hex, bench.prizes.roles.donor.address))
+      const pending = try outcomeOf(pot.id)
+      const standings = try prizeStandingsOf(pot.id)
+      assert.deepStrictEqual({ open, incomplete, ratings, teamOnly, written, again }, { open: "window_open", incomplete: "waiting:not_covered", ratings: "waiting:ratings", teamOnly: "written", written: "exists", again: "exists" })
+      assert.equal(rows.length, 1)
+      assert.equal(row.count, 3)
+      assert.equal(row.total, String(funded))
+      assert.deepStrictEqual(entries.map((entry) => entry.actorId).sort(), ["1000", "1002", "1003"])
+      assert.ok(try orDie(Effect.try(() => entries.every((entry) => entry.sourceDigest === splitSourceDigest(pot.vault, BigInt(entry.actorId)).toLowerCase()))))
+      assert.equal(report.signed, 1)
+      assert.equal(receipt.status, "success")
+      assert.equal(pending, "split_pending")
+      assert.deepStrictEqual([standings.view, "round" in standings ? standings.round : 0, "status" in standings ? standings.status : "", standings.standings.length], ["proposed", 1, "signed", 3])
+    }
+  })
+
+  it.effect('an unfunded pot with incomplete data waits instead of reporting unfunded (spec/settlement/prizePots.md, "A list is written only once the window is over and its data is complete")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      const pot = try splitPot(0, false)
+      try closeWindow(pot.windowEnd)
+      answer = { kind: "wait", reason: "not_covered" }
+      const outcome = try outcomeOf(pot.id)
+      assert.equal(outcome, "waiting:not_covered")
+    }
+  })
+
+  it.effect('an objected round is scored again once as the next round (spec/settlement/prizePots.md, "An objected or voided round is scored again as the next round, and a missed pot waits for the backstop")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      const pot = try splitPot(0)
+      try closeWindow(pot.windowEnd)
+      answer = weights(3)
+      const first = try outcomeOf(pot.id)
+      try signerRun()
+      const list = try published(pot.vault)
+      const awards: PrizeAward[][] = try orDie(Effect.try(() => list.chunks.map((chunk) => chunk.map((entry) => ({ actorId: BigInt(entry.actorId), gross: BigInt(entry.gross), sourceDigest: entry.sourceDigest as Hex })))))
+      try promise(() => bench.prizes.proposeSplit(pot.vault, awards, list.attestation as Hex, bench.prizes.roles.donor.address))
+      try promise(() => bench.prizes.objectSplit(pot.vault))
+      const second = try outcomeOf(pot.id)
+      const third = try outcomeOf(pot.id)
+      const rounds = (try stored(pot.vault)).map((row) => (row as { readonly sequence: number }).sequence)
+      assert.deepStrictEqual({ first, second, third, rounds }, { first: "written", second: "written", third: "exists", rounds: [1, 2] })
+    }
+  })
+
+  it.effect('limits, missed pots and picks pots (spec/settlement/prizePots.md, "At most the 500 highest weights share the free balance"; spec/settlement/prizePots.md, "An objected or voided round is scored again as the next round, and a missed pot waits for the backstop")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      const wide = try splitPot(0)
+      try closeWindow(wide.windowEnd)
+      answer = weights(520)
+      const runs = try scorePrizeSplits()
+      const run = runs.find((entry) => entry.id === wide.id)
+      const [row] = try stored(wide.vault)
+      const entries = try orDie(Effect.try(() => JSON.parse((row as { readonly entries: string }).entries))) as ReadonlyArray<{ readonly actorId: string; readonly gross: string }>
+      const picks = try splitPot(1)
+      try closeWindow(picks.windowEnd)
+      const pickRuns = try scorePrizeSplits()
+      const late = try splitPot(0)
+      bench.clock.set((late.windowEnd + 90 * 86_400) * 1000)
+      const missed = try outcomeOf(late.id)
+      const afterMissed = try scorePrizeSplits()
+      const missedView = try prizeStandingsOf(late.id)
+      assert.deepStrictEqual([run?.outcome, run?.cut], ["written", 19])
+      assert.equal(entries.length, 500)
+      assert.ok(try orDie(Effect.try(() => entries.every((entry) => BigInt(entry.gross) > 0n && entry.actorId !== "1001"))))
+      assert.equal(pickRuns.some((entry) => entry.id === picks.id), false)
+      assert.equal(missed, "missed")
+      assert.equal(afterMissed.some((entry) => entry.id === late.id), false)
+      assert.equal(missedView.view, "missed")
+    }
+  })
+
+  it.effect('the operator route is not found without the key (spec/settlement/prizePots.md, "A list is written only once the window is over and its data is complete")', () => effect {
+    const bench = try Bench
+    const route = worker({ services: (env: { readonly DB: D1Database }) => Layer.mergeAll(d1(env.DB), bench.layer, reservedAwardFeedAccess("k".repeat(40))), routes: PrizeSplitRoutes })
+    const call = (authorization: string | undefined) => effect {
+      const request = try orDie(Effect.try(() => new WebRequest("https://slop.test/api/v1/operator/prize-splits", { method: "GET", headers: authorization === undefined ? {} : { authorization } })))
+      const response = try promise(() => route.fetch(request as unknown as globalThis.Request, { DB: bench.db }, context))
+      return response.status
+    }
+    provide bench.clock.layer {
+      const none = try call(undefined)
+      const wrong = try call(`Bearer ${"x".repeat(40)}`)
+      const right = try call(`Bearer ${"k".repeat(40)}`)
+      assert.deepStrictEqual([none, wrong, right], [404, 404, 200])
+    }
+  })
+})
