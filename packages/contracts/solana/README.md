@@ -850,8 +850,11 @@ split of merged work (proposed with the split signer's Ed25519 attestation, open
 one owner objection for 72 hours, then committed) or by the sponsor's own picks in
 attested batches of up to 50 entries. Award lists are streamed into a staging
 account whose Merkle root the program computes; each award is committed with a
-proof and paid to the actor's bound wallet, less 2%. It shares no state with
-`slop-escrow` and is not deployed.
+proof and paid to the actor's bound wallet, less 2%. It departs from the EVM
+vault in three stricter rules: an allowed mint must have 6 decimals, every owner
+cancel of a pending replacement binding counts toward the three-cancel cap, and
+`reclaim_award` is refused while frozen. It shares no state with `slop-escrow`
+and is not deployed.
 
 Two suites, both from `packages/contracts/solana`:
 

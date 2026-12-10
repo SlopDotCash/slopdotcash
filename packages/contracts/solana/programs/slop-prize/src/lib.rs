@@ -149,7 +149,8 @@ pub mod slop_prize {
         Ok(())
     }
 
-    /// The registrar freezes bindings, split proposals and commits, picks and payments.
+    /// The registrar freezes bindings, split proposals and commits, picks, payments and award
+    /// reclaims.
     pub fn freeze(ctx: Context<RegistrarOnly>) -> Result<()> {
         let c = &mut ctx.accounts.config;
         require!(!c.frozen, PrizeError::Frozen);

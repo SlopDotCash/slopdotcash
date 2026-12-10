@@ -47,6 +47,12 @@ The rest follows from those two and from Solana's account model:
   transaction itself instead of a typed message.
 - A payment goes to the associated token account of the binding's wallet,
   created at the caller's cost when missing.
+- Three rules are stricter than on EVM, chosen after the AI-assisted review
+  of December 2026 because the program becomes immutable (operator decision,
+  10 December 2026): an allowed mint must have 6 decimals; the owner's cancel
+  of a pending replacement binding counts toward the three-cancel cap even
+  while the binding before it is live, where the EVM vault never counts it;
+  and `reclaim_award` is refused while frozen, where the EVM vault allows it.
 - Refusals are the program's `PrizeError` codes, named as on EVM where the
   meaning is the same, with these departures: the EVM `VoidedSplit` is
   `SplitVoided`; `DuplicateAward` and `DuplicatePrize` do not exist, because a
@@ -57,7 +63,7 @@ The rest follows from those two and from Solana's account model:
   `NotUpgradeAuthority`, `NotFrozen`, `WrongMint`, `UnsupportedTokenExtension`,
   `MintNotAllowed`, `Arithmetic`, `SourceNotIncreasing`, `TooManyEntries`,
   `InvalidProof`, `SendMismatch`, `SplitNotCommitted`, `SplitReleased`,
-  `PicksReleased` and `WrongDestination` are Solana's own.
+  `PicksReleased`, `WrongDestination` and `WrongDecimals` are Solana's own.
 
 One state holds the program's Config and the first prize it serves; other
 prizes appear only as the owner-scoped prize IDs they take. Keys are strings
@@ -68,6 +74,28 @@ a Merkle proof is modeled by the award being an entry of its list. A failed or
 inexact token transfer fails the whole transaction. Off-chain scoring, consent
 and the attester stay in [settlement](../settlement/), and the deployment steps
 in `docs/solana-prize-deploy-runbook.md`.
+
+#### Accepted risks
+
+Recorded after the AI-assisted review of December 2026 and left in the
+program on purpose (operator decision, 10 December 2026); each matches the EVM
+prize:
+
+- A split proposed late can end with nothing awarded: the owner's one
+  objection near the end of the proposal window leaves no time for a second
+  round, and once the backstop passes the owner can withdraw before anyone
+  calls `commit_split`, after which the proposal can never commit. The
+  mitigation is operational: propose as soon as the window ends, commit as
+  soon as the review ends, and alert on a split that is proposed but not
+  committed.
+- While an identity authority rotation is pending, the owner's binding
+  cancels are not counted; the registrar keeps rotations short.
+- Tokens sent straight to a prize's vault instead of through `deposit` are
+  never credited and no instruction moves them.
+- An award's clock is its list's commit time, so an award committed late is
+  payable at once and ages toward the 365-day reclaim from the list's commit.
+- Rotating a Config key onto an existing prize's owner is not refused; the
+  registrar does not rotate onto a sponsor's wallet.
 
 ## Story: Pin the program's keys
 
@@ -158,13 +186,15 @@ pure def lawDefaultBuildPeriods(n: int): bool = splitReview == 259200 and minPay
 pure def sometimesImmutable(p: Prize): bool = p.configured and p.upgradeAuthority == ""
 ```
 
-### The registrar allows or disallows a mint for new prizes, and a mint it allows passes the token policy
+### The registrar allows or disallows a mint for new prizes, and a mint it allows passes the token policy and has 6 decimals
 
 `set_allowed_mint` is the registrar's; the registrar may also pay the
 account's rent, as a Squads vault does. A mint being allowed must pass the
 same admission policy as the escrow (a classic SPL mint, or a Token-2022 mint
-with no authorities and only metadata extensions); disallowing skips it. An
-existing prize keeps its mint.
+with no authorities and only metadata extensions) and have 6 decimals, the
+minor unit the site and settlement read amounts in; disallowing skips both
+checks. `admitted` is the chain adapter's reading of both. An existing prize
+keeps its mint.
 
 ```quint
 pure def canSetAllowedMint(p: Prize, mint: str, allowed: bool, admitted: bool, by: str): bool =
@@ -263,13 +293,15 @@ pure def sometimesSplitSignerRotated(p: Prize): bool = p.configured and p.splitS
 pure def sometimesRegistrarTransferred(p: Prize): bool = p.configured and p.registrar == "nextAttester"
 ```
 
-### The registrar freezes bindings, split proposals and commits, picks, award commits and payments, and lifts the freeze only with no rotation pending
+### The registrar freezes bindings, split proposals and commits, picks, award commits, payments and award reclaims, and lifts the freeze only with no rotation pending
 
 `freeze` stops `bind_wallet`, `propose_split`, `commit_split`,
-`commit_split_award`, `commit_picks`, `commit_pick_award` and `pay`; while
-frozen the registrar may void a pending split or an actor's bindings.
-Deposits, staging, objections, binding cancellations, withdrawals, reclaims,
-releases and fee claims still work, and every deadline keeps running.
+`commit_split_award`, `commit_picks`, `commit_pick_award`, `pay` and
+`reclaim_award`; while frozen the registrar may void a pending split or an
+actor's bindings. Deposits, staging, objections, binding cancellations,
+withdrawals, releases and fee claims still work, and every deadline keeps
+running. Stopping reclaims means a long freeze cannot hand the sponsor every
+unpaid award (operator decision, 10 December 2026).
 `unfreeze` is refused while an identity authority or split signer rotation
 is pending.
 
@@ -635,7 +667,9 @@ in the past; the wallet may not be the prize, its vault or the identity
 authority. A first binding is payable at once; a
 replacement waits three days, and until then the binding in force before it
 stays payable. The owner cancels a replacement that has not activated at any
-time: free while a live binding is behind it, counted otherwise. An active
+time, and the cancel is counted even while a live binding is behind it, so the
+owner cannot keep an actor on an old wallet by cancelling every replacement
+(operator decision, 10 December 2026). An active
 binding is cancelled only by the owner, only from the payout deadline, only for
 the latest unpaid uncancelled version, inside its review window (activation
 plus the binding delay) or the commit window of an award of this actor that
@@ -662,18 +696,17 @@ pure def bindWallet(p: Prize, actor: int, expectedVersion: int, walletSigned: bo
       prior: if (p.now < old.activatesAt) old.prior else if (old.cancelled) 0 else old.version }
   { ...p, bindings: withBinding(p.bindings, updated) }
 pure def pendingReplacement(p: Prize, b: Binding): bool = b.version > 0 and not(b.cancelled) and p.now < b.activatesAt
-pure def freeCancel(p: Prize, b: Binding): bool = pendingReplacement(p, b) and b.prior > 0
 pure def canCancelBinding(p: Prize, actor: int, expectedVersion: int, source: int, by: str): bool =
   val b = bindingFor(p.bindings, actor)
   val a = awardFor(p.awards, source)
   val countable = p.pendingIdentity != "" or b.cancels < maxCancels
   p.created and by == p.owner and b.version > 0 and b.version == expectedVersion and not(b.cancelled)
     and b.version != b.paidVersion and (source == 0 or a.actor == actor)
-    and (freeCancel(p, b) or (countable and (pendingReplacement(p, b) or (p.now >= p.payoutDeadline
-      and (p.now < b.activatesAt + p.bindingDelay or (source != 0 and p.now < a.committedAt + p.bindingDelay))))))
+    and countable and (pendingReplacement(p, b) or (p.now >= p.payoutDeadline
+      and (p.now < b.activatesAt + p.bindingDelay or (source != 0 and p.now < a.committedAt + p.bindingDelay))))
 pure def cancelBinding(p: Prize, actor: int, expectedVersion: int, source: int, by: str): Prize =
   val b = bindingFor(p.bindings, actor)
-  val cancels = if (freeCancel(p, b) or p.pendingIdentity != "") b.cancels else b.cancels + 1
+  val cancels = if (p.pendingIdentity != "") b.cancels else b.cancels + 1
   { ...p, bindings: withBinding(p.bindings, if (pendingReplacement(p, b))
     { ...b, cancelled: true, activatesAt: never, cancels: cancels } else { ...b, cancelled: true, cancels: cancels }) }
 pure def stepNoCancelWhileLocked(before: Prize, via: str, after: Prize): bool =
@@ -688,12 +721,12 @@ pure def alwaysBindingsWellFormed(p: Prize): bool = p.bindings.every(b =>
     and b.paidVersion >= 0 and b.paidVersion <= b.version and b.cancels >= 0 and b.cancels <= maxCancels
     and b.prior >= 0 and b.prior < b.version and (b.version == 1 implies b.prior == 0)
     and b.activatesAt > 0 and (b.activatesAt <= p.now + rebindDelay or (b.cancelled and b.activatesAt == never)))
-pure def stepUncoveredCancelCounts(before: Prize, via: str, after: Prize): bool =
+pure def stepEveryCancelCounts(before: Prize, via: str, after: Prize): bool =
   via == "cancelBinding" implies after.bindings.every(b =>
-    (b.cancelled and not(bindingFor(before.bindings, b.actor).cancelled) and before.pendingIdentity == ""
-      and not(freeCancel(before, bindingFor(before.bindings, b.actor))))
+    (b.cancelled and not(bindingFor(before.bindings, b.actor).cancelled) and before.pendingIdentity == "")
       implies b.cancels == bindingFor(before.bindings, b.actor).cancels + 1)
-pure def sometimesPendingCancelled(p: Prize): bool = p.bindings.some(b => b.activatesAt == never and b.prior > 0)
+pure def sometimesPendingCancelled(p: Prize): bool =
+  p.bindings.some(b => b.activatesAt == never and b.prior > 0 and b.cancels == 1)
 pure def sometimesUncoveredPendingCancelCounted(p: Prize): bool =
   p.bindings.some(b => b.activatesAt == never and b.prior == 0 and b.cancels > 1)
 pure def sometimesCancelledInCommitWindow(p: Prize): bool = p.bindingDelay > 0 and p.bindings.some(b =>
@@ -784,12 +817,12 @@ pure def sometimesWithdrawn(p: Prize): bool = p.grossWithdrawn > 0
 pure def sometimesWithdrawnAtBackstop(p: Prize): bool = p.grossWithdrawn > 0 and splitPending(p)
 ```
 
-### An award unpaid 365 days after its list's commit returns to free funds by the owner's call and is never paid
+### An award unpaid 365 days after its list's commit returns to free funds by the owner's call, never while frozen, and is never paid
 
 ```quint
 pure def canReclaimAward(p: Prize, source: int, by: str): bool =
   val a = awardFor(p.awards, source)
-  p.created and by == p.owner and a.actor != 0 and not(a.paid) and not(a.reclaimed)
+  p.created and not(p.frozen) and by == p.owner and a.actor != 0 and not(a.paid) and not(a.reclaimed)
     and p.now >= a.committedAt + unclaimedAfter
 pure def reclaimAward(p: Prize, source: int, by: str): Prize =
   val a = awardFor(p.awards, source)
@@ -798,6 +831,8 @@ pure def reclaimAward(p: Prize, source: int, by: str): Prize =
 pure def stepReclaimAfterAYear(before: Prize, after: Prize): bool = after.awards.every(a =>
   not(a.reclaimed) or awardFor(before.awards, a.source).reclaimed
     or (before.now >= a.committedAt + unclaimedAfter and not(a.paid)))
+pure def stepNoReclaimWhileFrozen(before: Prize, after: Prize): bool = before.frozen implies after.awards.every(a =>
+  not(a.reclaimed) or awardFor(before.awards, a.source).reclaimed)
 pure def stepReclaimedNeverPaid(before: Prize, after: Prize): bool = after.awards.every(a =>
   not(awardFor(before.awards, a.source).reclaimed) or (a.reclaimed and not(a.paid)))
 pure def sometimesReclaimed(p: Prize): bool = p.awards.some(a => a.reclaimed)

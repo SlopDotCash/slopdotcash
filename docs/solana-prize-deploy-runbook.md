@@ -77,7 +77,9 @@ attestation. On mainnet the planner refuses any other value; re-read it in
 **USDC mint.** Verify the address against a primary source at deploy time
 (Circle's own page for USDC on Solana); never copy it from this file or from
 any repository. Step 7 prints the mint's decimals, supply and authorities to
-compare. A classic SPL mint is the only kind the planner accepts. USDC has a
+compare. A classic SPL mint with 6 decimals is the only kind the planner
+accepts, and the program itself refuses to allow a mint of any other decimals
+(`WrongDecimals`). USDC has a
 freeze authority held by Circle, which can freeze any USDC account, a prize
 vault included; that is accepted, as for every USDC payout.
 
@@ -384,7 +386,8 @@ SLOP_SOLANA_RECENT_BLOCKHASH="$(blockhash)" \
   node scripts/prize-plan.mjs allow-mint prize-input.json > allow-mint-plan.json
 ```
 
-Check `allow-mint-plan.json`. `mintFacts` must match the primary source you
+Check `allow-mint-plan.json`. The planner refuses a mint whose decimals are
+not 6, and so does the program. `mintFacts` must match the primary source you
 used for the address: `decimals` `6`, `tokenProgram` the classic SPL Token
 program, `initialized` `true`, and the mint authority, freeze authority and
 supply as Circle's mint shows them in an explorer. `requiredSigners` is the
@@ -638,7 +641,11 @@ program is plan 2's.
 Before step 10: replace the program with a corrected build through the
 buffer procedure. After step 10 the program cannot be changed. The registrar
 (both Squads members) freezes the program, which stops bindings, split
-proposals and commits, picks, award commits and payments; while frozen it can
-void a pending split or a binding. Deposits, withdrawals of what the lock
-allows, objections, reclaims, releases and fee claims still work. New prizes
+proposals and commits, picks, award commits, payments and award reclaims;
+while frozen it can void a pending split or a binding. Deposits, withdrawals
+of what the lock allows, objections, releases and fee claims still work. If a
+contributor reports a stolen wallet, freeze and void that actor's binding:
+the owner can cancel a pending replacement at most three times between
+payments, so the old wallet cannot be kept payable for long, but only the
+registrar's void removes it at once. New prizes
 then go to a corrected program at a new address.

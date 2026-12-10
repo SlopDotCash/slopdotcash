@@ -1226,7 +1226,8 @@
     {
       "name": "freeze",
       "docs": [
-        "The registrar freezes bindings, split proposals and commits, picks and payments."
+        "The registrar freezes bindings, split proposals and commits, picks, payments and award",
+        "reclaims."
       ],
       "discriminator": [
         255,
