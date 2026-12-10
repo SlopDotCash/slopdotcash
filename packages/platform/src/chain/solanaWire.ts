@@ -840,9 +840,14 @@ export function transactionFromRpc(reply: typeof RpcTransaction.Type, signature:
 /** @throws {never} */
 export function simulationFromRpc(reply: typeof RpcSimulationReply.Type, expected: number): Decoded<Simulation, string> {
   return readable(() => {
-    const accounts = present(reply.value.accounts) ?? [];
-    if (accounts.length !== expected) throw new Unreadable("simulated account count differs from the request");
     const err = reply.value.err !== null && reply.value.err !== undefined;
+    const rawAccounts = present(reply.value.accounts);
+    if (rawAccounts === undefined) {
+      if (!err && expected > 0) throw new Unreadable("simulated account count differs from the request");
+    } else if (rawAccounts.length !== expected) {
+      throw new Unreadable("simulated account count differs from the request");
+    }
+    const accounts = rawAccounts ?? [];
     return {
       slot: count(reply.context.slot, "slot is not an exact integer"),
       err,

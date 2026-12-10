@@ -165,6 +165,15 @@ function boundedText(value: unknown, maximum: number): string | undefined {
   return typeof value === "string" && value.trim() !== "" && value.length <= maximum ? value : undefined;
 }
 
+function boundedItemId(value: unknown, maximum: number): string | undefined {
+  if (typeof value !== "string" || value.length === 0 || value.length > maximum) return undefined;
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code < 32 || code === 127) return undefined;
+  }
+  return value;
+}
+
 /** @throws {never} */
 export function preparedBundle(input: string, expected: string): EvidenceBundle | undefined {
   if (new TextEncoder().encode(input).byteLength > 1024 * 1024 || sha256Of(input) !== expected) return undefined;
@@ -180,7 +189,7 @@ export function preparedBundle(input: string, expected: string): EvidenceBundle 
   const items: BundleItem[] = [];
   for (const value of bundle.items) {
     const item = recordOf(value);
-    const id = boundedText(item?.id, 1100);
+    const id = boundedItemId(item?.id, 1100);
     const text = item?.text;
     if (id === undefined || typeof text !== "string" || text.length > 1024 * 1024 || ids.has(id) || item?.sha256 !== sha256Of(text)) return undefined;
     ids.add(id);
@@ -310,9 +319,11 @@ export function reviewedReply(evidence: ScannerEvidence, profile: ScannerProfile
   const coverageGaps: CoverageGap[] = [];
   for (const value of reasons) {
     const gap = recordOf(value);
-    const reference = boundedText(gap?.reference, 1100);
+    const rawReference = gap?.reference;
+    const exactSupplied = gap?.supplied === true && typeof rawReference === "string" && ids.has(rawReference);
+    const reference = exactSupplied ? rawReference : boundedText(rawReference, 1100)?.trim();
     if (gap === undefined || reference === undefined || !areas.has(gap.threat) || typeof gap.supplied !== "boolean") return failedWith(counted, "invalid-review");
-    coverageGaps.push({ threat: gap.threat as ScanArea, supplied: gap.supplied, reference: reference.trim() });
+    coverageGaps.push({ threat: gap.threat as ScanArea, supplied: gap.supplied, reference });
   }
   const covered = Object.fromEntries(SCAN_REVIEW_AREAS.map((area) => [area, String(coverage[area])])) as Coverage;
   return {

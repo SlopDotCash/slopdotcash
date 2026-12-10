@@ -426,6 +426,18 @@ describe("project CLI", () => {
       }),
     ).toBe(2);
 
+    const manifestDirectory = createRecorder();
+    expect(
+      await runCli({
+        argv: ["verify-live", "--url", "https://example.invalid", "--manifest", templateRoot, "--json"],
+        commands,
+        rootDir: templateRoot,
+        cwd: templateRoot,
+        io: manifestDirectory.io,
+      }),
+    ).toBe(1);
+    expect(manifestDirectory.out()).toContain("Manifest path is not a file");
+
     for (const [flag, message] of [
       ["--stage=", "--stage must not be empty."],
       ["--identity-url=", "--identity-url must not be empty."],
