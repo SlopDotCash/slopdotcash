@@ -89,7 +89,7 @@ REQUEST_NAMES = {"request", "req", "body", "payload", "headers", "query", "param
 CAP_TYPE_RE = re.compile(r"\b(?:Accepted|Proven|Receipt|Sender|Secret[A-Za-z0-9_]*|Valid[A-Za-z0-9_]*)\b")
 AUTH_FILE_RE = re.compile(r"(?:^|/)(?:auth|[^/]+[._]auth)\.py$")
 EGRESS_FILE_RE = re.compile(r"(?:^|/)(?:egress|[^/]+[._]egress)\.py$")
-TEST_FILE_RE = re.compile(r"(?:^|/)tests?/")
+TEST_FILE_RE = re.compile(r"(?:^|/)tests?/|(?:^|/)(?:test_[^/]+|[^/]+_test)\.py$")
 SUBPROCESS_FUNCS = {"run", "Popen", "call", "check_call", "check_output", "getoutput", "getstatusoutput"}
 OS_SHELL_FUNCS = {"system", "popen"}
 MARSHAL_FUNCS = {"load", "loads"}
@@ -1045,7 +1045,7 @@ function findRustStatementEnd(code: readonly RustToken[], startIdx: number, limi
 
 const RUST_CRATE_ROOT_RE = /(?:^|\/)src\/(?:lib|main)\.rs$|(?:^|\/)src\/bin\/[^/]+\.rs$/;
 const RUST_SRC_FILE_RE = /(?:^|\/)src\//;
-const RUST_TEST_FILE_RE = /(?:^|\/)tests\//;
+const RUST_TEST_FILE_RE = /(?:^|\/)tests\/|_test\.rs$/;
 const RUST_AUTH_FILE_RE = /(?:^|\/)(?:auth|[^/]+[._]auth)\.rs$/;
 const RUST_EGRESS_FILE_RE = /(?:^|\/)(?:egress|[^/]+[._]egress)\.rs$/;
 const RUST_DECLASSIFY_RE = /^declassify_to_[A-Za-z0-9_]+$/;
