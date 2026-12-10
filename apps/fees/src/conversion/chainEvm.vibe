@@ -33,6 +33,7 @@ import { spendableNative } from verified
 
 export error WalletMismatch { network: string; wallet: string }
 error Withdrawn
+error ReplacementWaiting { reason: string }
 
 export interface EvmConversionOptions {
   readonly epoch: number
@@ -378,7 +379,7 @@ effect function currentBaseFee() {
   }
 }
 
-effect function replacementOf(adapter: Adapter, send: OpenSend, observedAt: number) {
+effect function replacementOf(adapter: Adapter, send: OpenSend, observedAt: number, admit?: (networkFee: NetworkFeeObservation) => string | undefined) {
   const attempts = journaledBytes(send)
   if (attempts === undefined) return wait("the journaled bytes are not a replaceable EVM send")
   const original = parsedType2(attempts[0])
@@ -403,7 +404,16 @@ effect function replacementOf(adapter: Adapter, send: OpenSend, observedAt: numb
   const { maxFeePerGas, maxPriorityFeePerGas } = step.fees
   if (recorded.kind === "EvmClaimFees") try verifyEvmClaim(adapter.options.vaults, recorded.vault)
   const intent: FeeIntent = { kind: "EvmReplacement", network: adapter.network, recorded, attempts, maxFeePerGas, maxPriorityFeePerGas, valueMicro: wideNumber(send.valueMicro), preparation: [] }
-  const signed = try Effect.mapError(adapter.wallet.sign(intent, () => Effect.void), (error) => new SendRefused({ operation: "replacement", detail: error.issue }))
+  const signed = adapter.wallet.sign(intent, (ready) => effect {
+    if (ready.family !== "evm") throw new ReplacementWaiting({ reason: "an EVM replacement was not prepared as an EVM send" })
+    const networkFee = { maxFeeNeeded, observedAt, pricedFeeMicro: safeNumber(ready.pricedFeeMicro) ?? -1 } satisfies NetworkFeeObservation
+    const refused = admit?.(networkFee)
+    if (refused !== undefined) throw new ReplacementWaiting({ reason: refused })
+  }) catch effect (error) => {
+    if (error._tag === "ReplacementWaiting") return error
+    throw new SendRefused({ operation: "replacement", detail: error.issue })
+  }
+  if (signed instanceof ReplacementWaiting) return wait(signed.reason)
   if (signed.family !== "evm") throw new SendRefused({ operation: "replacement", detail: "an EVM replacement was not signed as an EVM send" })
   const networkFee = { maxFeeNeeded, observedAt, pricedFeeMicro: safeNumber(signed.prepared.pricedFeeMicro) ?? -1 } satisfies NetworkFeeObservation
   return {
@@ -431,7 +441,7 @@ export function evmConversionChain(options: EvmConversionOptions) {
       sign: (intent, reserved) => signOf(adapter, intent, reserved),
       broadcast: (rawTx) => provided(broadcastOf(rawTx), services),
       status: (send) => provided(Effect.mapError(statusOf(adapter, send), (error) => unavailable("status", error)), services),
-      replacement: (send, observedAt) => provided(Effect.mapError(replacementOf(adapter, send, observedAt), (error) => chainError("replacement", error)), services),
+      replacement: (send, observedAt, admit) => provided(Effect.mapError(replacementOf(adapter, send, observedAt, admit), (error) => chainError("replacement", error)), services),
     }
     return shape
   })
