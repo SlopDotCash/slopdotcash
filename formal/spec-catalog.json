@@ -40991,7 +40991,7 @@
     },
     {
       "path": "spec/slopbot/reviewLease.md",
-      "sha256": "531ba69de672a4449befbf66dcb90f4f0eecf1a527ad60b8fb58b940f4f056ca",
+      "sha256": "fbcb24a7c47f8e55891cdb155eb921bea29d4a0ec0a48964dbeb70b096dcc208",
       "module": "slopbot__reviewLease",
       "stories": [
         {
