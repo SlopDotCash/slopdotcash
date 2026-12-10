@@ -334,6 +334,8 @@ effect function feeModeKept(program: Program.Shape) {
   const administratorNewOnTop = try kept("program-admin-new", onTopTerms("open"))
   try storedRevisions(world, "program-on-top", [onTopTerms("draft"), onTopTerms("open")])
   const administratorOnTop = try kept("program-on-top", standardTerms("open"))
+  const administratorToDraft = try kept("program-on-top", onTopTerms("draft"))
+  const administratorNewDraft = try kept("program-admin-new", onTopTerms("draft"))
   const onTopHistory = try programOf("program-on-top")
   try storedRevisions(world, "program-switched", [standardTerms("draft"), onTopTerms("open")])
   const switched = Effect.map(programOf("program-switched"), () => "Read") catch effect (error) => {
@@ -341,7 +343,7 @@ effect function feeModeKept(program: Program.Shape) {
     throw error
   }
   try same({
-    administratorOnEarlier, administratorKeepsEarlier, administratorNewStandard, administratorNewOnTop, administratorOnTop,
+    administratorOnEarlier, administratorKeepsEarlier, administratorNewStandard, administratorNewOnTop, administratorOnTop, administratorToDraft, administratorNewDraft,
     onTop: { feeOnTop: onTopHistory.program.feeOnTop, split: onTopHistory.program.offer.split },
     switched,
   }, {
@@ -350,6 +352,8 @@ effect function feeModeKept(program: Program.Shape) {
     administratorNewStandard: "NewSplitRestricted",
     administratorNewOnTop: "Kept",
     administratorOnTop: "SplitRestricted",
+    administratorToDraft: "InvalidManifest",
+    administratorNewDraft: "Kept",
     onTop: { feeOnTop: true, split: "FeeOnTop" },
     switched: "changes whether the program charges the security fee on top",
   })
