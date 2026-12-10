@@ -161,10 +161,6 @@ export effect function loadInvoiceLedger(nowIso: string) {
   return try decodeState({ ...initial, now: maxSeconds, invoices })
 }
 
-// The model validates transitions at ledger.now, which loadInvoiceLedger
-// clamps to the latest stored timestamp. Persist that same instant so a
-// wall clock that moved backwards between requests cannot store a
-// paidAt/resolvedAt earlier than issuedAt and wedge every later decode.
 effect function effectiveNowIso(ledgerNowSeconds: number, nowIso: string) {
   return secondsOf(nowIso) < ledgerNowSeconds ? try isoAt(ledgerNowSeconds * 1000) : nowIso
 }
