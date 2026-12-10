@@ -515,6 +515,7 @@ pub fn reclaim_on(
     let ix = env.h.ix(
         accounts::ReclaimAward {
             owner: signer.pubkey(),
+            config: config_key(&env.h),
             prize: *prize,
             award: *award,
         },

@@ -268,6 +268,8 @@ test("allow-mint prints set_allowed_mint with the registrar as signer and rent p
   assert.ok(out.mintFacts.freezeAuthority);
   assert.equal(out.allowedNow, true);
   await assert.rejects(plan.allowMintPlan({ ...d.input, registrar: d.input.splitSigner }, d.runtime(), d.w.chain), /registrar is not/);
+  d.w.mint(new PublicKey(d.input.mint), { decimals: 9 });
+  await assert.rejects(plan.allowMintPlan(d.input, d.runtime(), d.w.chain), /6 decimals/);
   d.w.put(new PublicKey(d.input.mint), Keypair.generate().publicKey, Buffer.alloc(82));
   await assert.rejects(plan.allowMintPlan(d.input, d.runtime(), d.w.chain), /classic SPL Token mint/);
 });

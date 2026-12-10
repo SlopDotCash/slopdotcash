@@ -894,3 +894,22 @@ fn invariant() {
         }
     }
 }
+
+#[test]
+fn reclaim_refused_while_frozen() {
+    let (mut env, awards) = picks_awarded(0, &[(ALICE, 1_000_000)]);
+    let award = awards[0];
+    let prize = env.prize;
+    let owner = env.owner.insecure_clone();
+    let committed_at = env.h.account::<Award>(&award).committed_at;
+    env.h.set_time(committed_at + UNCLAIMED_AFTER);
+    set_frozen(&mut env, true).unwrap();
+    assert_eq!(
+        reclaim_on(&mut env, &prize, &owner, &award).map(|_| ()),
+        Err(code(PrizeError::Frozen))
+    );
+    assert!(!env.h.account::<Award>(&award).reclaimed);
+    set_frozen(&mut env, false).unwrap();
+    reclaim_on(&mut env, &prize, &owner, &award).unwrap();
+    assert!(env.h.account::<Award>(&award).reclaimed);
+}

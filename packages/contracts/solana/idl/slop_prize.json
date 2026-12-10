@@ -163,8 +163,8 @@
       "name": "cancel_binding",
       "docs": [
         "The owner cancels the actor's latest binding at `expected_version`. A replacement that",
-        "has not activated yet is cancelled at any time; while the binding before it is live,",
-        "that binding stays payable and the cancel is not counted. An active binding is cancelled",
+        "has not activated yet is cancelled at any time and the cancel is counted; while the",
+        "binding before it is live, that binding stays payable. An active binding is cancelled",
         "only from the payout deadline, during its wallet review window (activation plus the",
         "binding delay) or the commit window of the optional `award` to this actor (its commit",
         "time plus the binding delay). Counted cancels are limited to",
@@ -1920,8 +1920,9 @@
     {
       "name": "reclaim_award",
       "docs": [
-        "The owner returns an unpaid award to free funds from `UNCLAIMED_AFTER` after its commit",
-        "time. It can never be paid afterwards. The Award account stays."
+        "The owner returns an unpaid award to free funds, while not frozen, from",
+        "`UNCLAIMED_AFTER` after its commit time. It can never be paid afterwards. The Award",
+        "account stays."
       ],
       "discriminator": [
         25,
@@ -1940,6 +1941,24 @@
           "relations": [
             "prize"
           ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
         },
         {
           "name": "prize",
@@ -2073,7 +2092,8 @@
       "name": "set_allowed_mint",
       "docs": [
         "The registrar allows or disallows a mint for new prizes. A mint being allowed must pass",
-        "the token policy; disallowing skips it. Existing prizes are unaffected."
+        "the token policy and have 6 decimals; disallowing skips both checks. Existing prizes",
+        "are unaffected."
       ],
       "discriminator": [
         188,
@@ -3224,6 +3244,11 @@
       "code": 6034,
       "name": "WrongDestination",
       "msg": "The destination is not the wallet of the binding that pays"
+    },
+    {
+      "code": 6035,
+      "name": "WrongDecimals",
+      "msg": "An allowed mint must have 6 decimals"
     }
   ],
   "types": [

@@ -602,7 +602,7 @@ fn rebind_owner_cancels_pending_replacement_during_lock() {
     );
     env.h.warp(30 * DAY);
     assert_eq!(payable_now(&env, ALICE), Some((w.pubkey(), first)));
-    assert_eq!(binding(&env, ALICE).cancel_count, 0);
+    assert_eq!(binding(&env, ALICE).cancel_count, 1);
     assert_eq!(
         cancel(&mut env, ALICE, first),
         Err(code(PrizeError::InvalidBinding))
@@ -649,7 +649,7 @@ fn cancel_rules() {
     bind(&mut env, ALICE, &w);
     let second = bind(&mut env, ALICE, &evil());
     cancel(&mut env, ALICE, second).unwrap();
-    assert_eq!(binding(&env, ALICE).cancel_count, 0);
+    assert_eq!(binding(&env, ALICE).cancel_count, 1);
     let bob = bind(&mut env, BOB, &w);
 
     env.h.set_time(env.payout_deadline - 1);
@@ -797,4 +797,37 @@ fn void_binding_only_registrar_while_frozen() {
     env.h.warp(REBIND_DELAY);
     pay(&mut env, &award, &w.pubkey(), third).unwrap();
     assert_eq!(wallet_balance(&env, &w.pubkey()), 98 * E6);
+}
+
+#[test]
+fn replacement_cancels_count_while_prior_live_and_reset_on_payment() {
+    let mut env = base();
+    env.h.set_time(env.window_end);
+    let award = commit_award(&mut env, ALICE, 100 * E6);
+    let w = wallet();
+    let first = bind(&mut env, ALICE, &w);
+    for n in 1..=MAX_CANCELS_BETWEEN_PAYMENTS {
+        let replacement = bind(&mut env, ALICE, &evil());
+        cancel(&mut env, ALICE, replacement).unwrap();
+        let b = binding(&env, ALICE);
+        assert_eq!((b.prior.version, b.cancel_count), (first, n));
+    }
+    let fourth = bind(&mut env, ALICE, &evil());
+    assert_eq!(
+        cancel(&mut env, ALICE, fourth),
+        Err(code(PrizeError::CancelLimit))
+    );
+    assert!(!binding(&env, ALICE).latest.cancelled);
+    env.h.warp(BINDING_DELAY);
+    assert_eq!(payable_now(&env, ALICE), Some((w.pubkey(), first)));
+    pay(&mut env, &award, &w.pubkey(), first).unwrap();
+    assert_eq!(binding(&env, ALICE).cancel_count, 0);
+    cancel(&mut env, ALICE, fourth).unwrap();
+    assert_eq!(binding(&env, ALICE).cancel_count, 1);
+    let fifth = bind(&mut env, ALICE, &evil());
+    let bound_at = env.h.now();
+    env.h.set_time(bound_at + REBIND_DELAY - 1);
+    assert_eq!(payable_now(&env, ALICE), Some((w.pubkey(), first)));
+    env.h.set_time(bound_at + REBIND_DELAY);
+    assert_eq!(payable_now(&env, ALICE), Some((evil().pubkey(), fifth)));
 }
