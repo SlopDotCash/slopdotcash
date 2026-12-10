@@ -865,8 +865,8 @@ Two suites, both from `packages/contracts/solana`:
   fixtures the program's own Rust code writes
   (`programs/slop-prize/tests/js_fixtures.rs` fails when a committed fixture is
   stale; rerun it with `SLOP_PRIZE_WRITE_FIXTURES=1` to rewrite them). It then
-  builds the deployable program and its IDL, requires the IDL to equal
-  `idl/slop_prize.json`, and runs `integration/prize.e2e.mjs` on an isolated
+  builds the deployable program and its IDL with `scripts/build-prize-local.sh`,
+  requires the built IDL to equal `idl/slop_prize.json`, and runs `integration/prize.e2e.mjs` on an isolated
   loopback validator (RPC port 19099, `SLOP_PRIZE_RPC_PORT` to change it) with
   the real SPL Token, Associated Token and Ed25519 programs.
   `SLOP_SOLANA_VALIDATOR=host` (the default) uses the `solana-test-validator` on
@@ -880,7 +880,12 @@ CI builds the program in the pinned image beside the other two, keeps it with
 `slop-prize.manifest.json` in the `solana-verifiable` artifact, and the
 `solana-prize` job runs the unit script, then the validator script on those
 exact bytes (`SLOP_SOLANA_TEST_ARTIFACT`, checked by `scripts/prize-artifact.mjs`)
-with Agave 4.3.0. The generic `cargo test` of the workspace runs only the
+with Agave 4.3.0. CI does not rebuild the IDL, since its runtime jobs have no
+Anchor CLI: there the committed IDL is checked only for its address and, per
+instruction, its name, account count and discriminator against the program's
+Rust fixtures, not for argument types, account flags, account layouts, events or
+errors. The full IDL equality check runs only on a local run without
+`SLOP_SOLANA_TEST_ARTIFACT`. The generic `cargo test` of the workspace runs only the
 program's unit tests and the fixture check, since the LiteSVM files need the v2
 build the unit script makes. These suites are regression evidence, not a
 security review.

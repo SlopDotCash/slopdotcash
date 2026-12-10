@@ -81,15 +81,19 @@ function errorText(error) {
   return `${error?.message ?? error} ${logs.join("\n")}`;
 }
 
-async function refuses(call, pattern) {
+/** The call must fail with the program error `name`, as Anchor logs it. */
+async function refuses(call, name) {
   let failure;
   try {
     await call;
   } catch (error) {
     failure = error;
   }
-  assert.ok(failure, `expected a refusal matching ${pattern}`);
-  assert.match(errorText(failure), pattern);
+  assert.ok(failure, `expected a refusal with ${name}`);
+  assert.match(
+    errorText(failure),
+    new RegExp(`Error Code: ${name}\\. Error Number: \\d+\\.`, "u"),
+  );
 }
 
 async function chainTime() {
@@ -147,7 +151,7 @@ const total = (entries) =>
 
 /** Creates a prize of `rule` whose window ends `seconds` from the chain's clock and deposits
  * `deposit` from the owner in the same transaction. */
-async function newPrize(rule, deposit, seconds = 5) {
+async function newPrize(rule, deposit, seconds = 15) {
   const prizeId = randomBytes(32);
   const now = await chainTime();
   const terms = {
@@ -275,7 +279,7 @@ test("only the upgrade authority initializes the Config", async () => {
       [prize.initializeConfig({ authority: stranger.publicKey, ...keys })],
       [stranger],
     ),
-    /NotUpgradeAuthority/,
+    "NotUpgradeAuthority",
   );
   await send([
     prize.initializeConfig({ authority: payer.publicKey, ...keys }),
@@ -304,7 +308,7 @@ test("only the upgrade authority initializes the Config", async () => {
 test("a picks prize: deposit, bind, attested batch, three awards, one payment, fees", async () => {
   const deposited = 3_000_000n;
   const ownerBefore = await balance(ownerTokens);
-  const picks = await newPrize("sponsorPicks", deposited);
+  const picks = await newPrize("sponsorPicks", deposited, 30);
   const vault = prize.addresses.vault(picks.address);
   assert.equal(await balance(vault), deposited);
   assert.equal(await balance(ownerTokens), ownerBefore - deposited);
@@ -347,6 +351,10 @@ test("a picks prize: deposit, bind, attested batch, three awards, one payment, f
     await onChainStagedRoot(picks.address, owner.publicKey),
     tree.root,
   );
+  assert.ok(
+    (await chainTime()) < picks.windowEnd - 10,
+    "the window must still be open for the early commit",
+  );
   await refuses(
     send(
       [
@@ -364,7 +372,7 @@ test("a picks prize: deposit, bind, attested batch, three awards, one payment, f
       ],
       [owner],
     ),
-    /TooEarly/,
+    "TooEarly",
   );
   await waitForChainTime(picks.windowEnd);
   const message = prize.picksMessage({
@@ -383,7 +391,7 @@ test("a picks prize: deposit, bind, attested batch, three awards, one payment, f
       ],
       [owner],
     ),
-    /InvalidAttestation/,
+    "InvalidAttestation",
   );
   await send(
     [
@@ -470,7 +478,7 @@ test("a picks prize: deposit, bind, attested batch, three awards, one payment, f
         expectedVersion: 1,
       }),
     ]),
-    /InvalidInput/,
+    "InvalidInput",
   );
 
   const feeAccount = await createAssociatedTokenAccountIdempotent(
@@ -535,7 +543,7 @@ test("a split prize: 40 staged entries, a real attestation, objection, round 2, 
       [prize.objectSplit({ owner: stranger.publicKey, prize: split.address })],
       [stranger],
     ),
-    /Unauthorized/,
+    "Unauthorized",
   );
   await send(
     [prize.objectSplit({ owner: owner.publicKey, prize: split.address })],
@@ -548,7 +556,7 @@ test("a split prize: 40 staged entries, a real attestation, objection, round 2, 
   await stage(split.address, payer, entries);
   await refuses(
     send([attested(prize.splitMessage({ ...fields, round: 1 })), propose]),
-    /InvalidAttestation/,
+    "InvalidAttestation",
   );
   await send([attested(prize.splitMessage({ ...fields, round: 2 })), propose]);
   round = await read("split", prize.addresses.split(split.address));
@@ -556,7 +564,7 @@ test("a split prize: 40 staged entries, a real attestation, objection, round 2, 
   assert.equal(round.objected, false);
   await refuses(
     send([prize.commitSplit({ prize: split.address })]),
-    /SplitPending/,
+    "SplitPending",
   );
   const state = await read("prize", split.address);
   assert.equal(amount(state.free), total(entries) + 1_000n);
@@ -641,7 +649,7 @@ test("the JS tree and messages equal what the program computes and accepts for 1
         proof: tree.proofs[2],
       }),
     ]),
-    /InvalidProof/,
+    "InvalidProof",
   );
   const batch = await read("picksBatch", prize.addresses.batch(picks.address, 1));
   assert.equal(
