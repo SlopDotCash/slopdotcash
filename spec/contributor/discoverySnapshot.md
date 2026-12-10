@@ -16,11 +16,9 @@ decision, which [work and review](./workflow.md) uses as its blockers.
 ### A changed inventory retries the whole snapshot once and a failed read never publishes
 
 The open-item inventory is read first and the activity second, within a
-bounded command budget of three reads per attempt. Both GraphQL activity reads
-match each read item's number, identity, open state, update time and, for a
-pull request, head commit against the listing. If the inventory changed while
-activity was read, the whole snapshot is retried once. A second change fails
-closed. A transport failure, malformed response or exhausted command budget
+bounded command budget of three reads per attempt. If the inventory changed
+while activity was read, the whole snapshot is retried once; a second change
+fails closed. A transport failure, malformed response or exhausted command budget
 (`failRead`) fails without publishing an empty success. Every run of the command's own
 reads ends published or failed.
 
