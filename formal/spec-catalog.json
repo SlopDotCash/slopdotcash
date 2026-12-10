@@ -32752,7 +32752,7 @@
     },
     {
       "path": "spec/settlement/prizePots.md",
-      "sha256": "64b53d6dfc5e2d6d46d8165c0a8ddd2a454cbdea68eb61034fb7fc4609f3460a",
+      "sha256": "92bedf91603eee5389abc1f683844f14c2127f80445ac3ce8ebba20e68d8f037",
       "module": "settlement__prizePots",
       "stories": [
         {
@@ -32761,23 +32761,23 @@
         },
         {
           "heading": "Story: Register the vault of a prize pot",
-          "line": 70
+          "line": 91
         },
         {
           "heading": "Story: List funded prize pots",
-          "line": 156
+          "line": 177
         },
         {
           "heading": "Story: Sponsor picks name their source",
-          "line": 184
+          "line": 205
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list",
-          "line": 267
+          "line": 288
         },
         {
           "heading": "Story: Anyone sees a split pot's standings and its proposed split",
-          "line": 382
+          "line": 403
         }
       ],
       "rules": [
@@ -32785,8 +32785,8 @@
           "heading": "Story: Create a prize pot / A draft outside any bound is refused with one fixed code",
           "line": 20,
           "definitions": [
-            "minAmount",
-            "maxAmount",
+            "minWholeAmount",
+            "maxWholeAmount",
             "minPayoutDays",
             "maxPayoutDays",
             "amountOk",
@@ -32795,8 +32795,15 @@
           ]
         },
         {
+          "heading": "Story: Create a prize pot / A pot pays in the network's stablecoin or a reviewed project token",
+          "line": 48,
+          "definitions": [
+            "tokenOk"
+          ]
+        },
+        {
           "heading": "Story: Create a prize pot / A pot's repositories are all listed projects when it is created",
-          "line": 44,
+          "line": 65,
           "definitions": [
             "teamLogins",
             "repositoriesOk",
@@ -32805,14 +32812,14 @@
         },
         {
           "heading": "Story: Create a prize pot / A pot's identifier is derived from its record",
-          "line": 60,
+          "line": 81,
           "definitions": [
             "ruleCode"
           ]
         },
         {
           "heading": "Story: Register the vault of a prize pot / A record moves from draft to sent to registered, and only while prizes are open",
-          "line": 75,
+          "line": 96,
           "definitions": [
             "PotStatus",
             "nextStatus",
@@ -32823,7 +32830,7 @@
         },
         {
           "heading": "Story: Register the vault of a prize pot / Registration reads the creation at a finalized block and clears a mismatch back to draft",
-          "line": 104,
+          "line": 125,
           "definitions": [
             "Registration",
             "forgetSeconds",
@@ -32833,14 +32840,14 @@
         },
         {
           "heading": "Story: Register the vault of a prize pot / Registered deployments reach the attesters, binding consent and the keeper",
-          "line": 141,
+          "line": 162,
           "definitions": [
             "servedPrize"
           ]
         },
         {
           "heading": "Story: List funded prize pots / A pot is funded when it holds its stated amount",
-          "line": 161,
+          "line": 182,
           "definitions": [
             "listLimit",
             "funded",
@@ -32849,14 +32856,14 @@
         },
         {
           "heading": "Story: Sponsor picks name their source / A pick's source digest binds the vault, the batch and the winner",
-          "line": 189,
+          "line": 210,
           "definitions": [
             "pickBatchOk"
           ]
         },
         {
           "heading": "Story: Sponsor picks name their source / A picks batch is refused with one fixed code",
-          "line": 202,
+          "line": 223,
           "definitions": [
             "PicksCheck",
             "picksCheck",
@@ -32867,7 +32874,7 @@
         },
         {
           "heading": "Story: Sponsor picks name their source / The sponsor follows a picks list to its signature or its refusal",
-          "line": 251,
+          "line": 272,
           "definitions": [
             "PicksWait",
             "picksWait"
@@ -32875,7 +32882,7 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / A window's weight sums the monthly weights of each project and month it touches",
-          "line": 279,
+          "line": 300,
           "definitions": [
             "counted",
             "windowWeight",
@@ -32884,7 +32891,7 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / At most the 500 highest weights share the free balance",
-          "line": 300,
+          "line": 321,
           "definitions": [
             "maxRecipients",
             "kept",
@@ -32895,7 +32902,7 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / A list is written only once the window is over and its data is complete",
-          "line": 318,
+          "line": 339,
           "definitions": [
             "SplitStep",
             "ratingWaitSeconds",
@@ -32911,14 +32918,14 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / An objected or voided round is scored again as the next round, and a missed pot waits for the backstop",
-          "line": 369,
+          "line": 390,
           "definitions": [
             "lawMissedIsFinal"
           ]
         },
         {
           "heading": "Story: Anyone sees a split pot's standings and its proposed split / Standings are labelled not final, and a written list is shown as it is",
-          "line": 388,
+          "line": 409,
           "definitions": [
             "StandingsView",
             "standingsView"
