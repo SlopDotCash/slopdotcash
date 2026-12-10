@@ -11941,7 +11941,7 @@
     },
     {
       "path": "spec/fees/submissionFeeStandingDeposits.md",
-      "sha256": "62655dcb1249849b18ae9a35accf3bcf87f46731917dc9744f0d6ff84cd0b42a",
+      "sha256": "41bd6242eb114b89f65c6bf0f637f9d09a8a6824e437d8ce55e5ec4115e5ae75",
       "module": "fees__submissionFeeStandingDeposits",
       "stories": [
         {
@@ -12058,6 +12058,20 @@
             "eval_witness_sometimesCancelledCoversNothing",
             "slotValues",
             "readableValues"
+          ]
+        },
+        {
+          "heading": "Story: Take and settle standing deposits only as burned SLOP on the standing ledger / Re-asking an unpaid row keeps the first asked amount",
+          "line": 299,
+          "definitions": [
+            "canChangeRate",
+            "changeRate",
+            "canReaskRow",
+            "reaskRow",
+            "alwaysReaskKeepsFirstAsked",
+            "sometimesReaskAfterRateRiseStillPays",
+            "eval_witness_sometimesReaskAfterRateRiseStillPays",
+            "pricedNextValues"
           ]
         }
       ],
