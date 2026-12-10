@@ -31,6 +31,7 @@ export const qualificationMigrations = [
   "0068_vetting_storage_cycles.sql",
   "0107_vetting_content_addressed_evidence.sql",
   "0119_vetting_storage_generations.sql",
+  "0208_wallet_sign_in.sql",
 ] as const
 
 export const qualificationSchema = `CREATE TABLE vetting_assessments(id TEXT PRIMARY KEY, state TEXT, completed_at TEXT, result TEXT, result_sha256 TEXT);
