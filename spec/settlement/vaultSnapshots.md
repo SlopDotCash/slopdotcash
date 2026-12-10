@@ -635,6 +635,24 @@ pure val nowValues = Set(1, 1800, 1802, 172802, 200000)
 pure val refreshFailedValues = Set(true, false)
 ```
 
+### The public project vault lists only ordinary-purpose rows
+
+The public project-vault read lists only snapshot rows whose vault matches a
+reviewed ordinary deployment of the project's current manifest. A private
+security-bounty row is never listed, even when its deployment was removed
+from the current manifest, its vault was rotated to another address, or its
+policy cannot be read: the read includes ordinary rows instead of excluding
+bounty rows. A project with no manifest lists no rows. A manifest whose
+identity does not match the project, or an invalid ordinary policy, fails the
+read instead of serving rows.
+
+```quint
+pure def publicVaultRows(s: Snapshots): List[Observation] =
+  if (s.ordinary.observation.exists) List(s.ordinary.observation) else List()
+pure def lawPublicVaultListsOnlyOrdinary(s: Snapshots): bool =
+  publicVaultRows(s).every(o => o.purpose == Ordinary and o.identity == s.ordinary.registration.identity)
+```
+
 RPC truth, the encoding of compatible current policy, authenticated authority,
 absolute observation timestamps, and D1's atomic append and upsert require
 application and deployment conformance.

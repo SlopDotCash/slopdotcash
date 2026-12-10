@@ -1,4 +1,4 @@
-// spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"; spec/settlement/vaultSnapshots.md, "Story: Public vault totals show the last finalized value, never a fabricated zero"
+// spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"; spec/settlement/vaultSnapshots.md, "Story: Public vault totals show the last finalized value, never a fabricated zero"; spec/settlement/vaultSnapshots.md, "The public project vault lists only ordinary-purpose rows"
 import { millisOf, nowSeconds } from "@repo/platform/clock"
 import { D1, RowMismatch, rows, sql } from "@repo/platform/d1"
 import { type Network, RegistryManifests } from "@repo/ports/backend"
@@ -44,11 +44,12 @@ effect function chainOf(text: string) {
 
 export effect function projectVaultSnapshots(projectId: string) {
   const manifest = try (try RegistryManifests).project(projectId)
-  const bounty = manifest === undefined ? [] : (try projectDeployments(manifest, "security-bounty"))
-  const bountyKeys = new Set(bounty.map(vaultKeyOf))
+  if (manifest === undefined) return []
+  const ordinary = try projectDeployments(manifest, "ordinary")
+  const ordinaryKeys = new Set(ordinary.map(vaultKeyOf))
   const snapshots: VaultSnapshot[] = []
   for (const row of try snapshotRows(projectId)) {
-    if (bountyKeys.has(vaultKeyOf({ network: row.network, vault: row.vault, family: row.chain === "solana" ? "solana" : "evm" }))) continue
+    if (!ordinaryKeys.has(vaultKeyOf({ network: row.network, vault: row.vault, family: row.chain === "solana" ? "solana" : "evm" }))) continue
     snapshots.push({
       projectId: row.project_id,
       network: row.network,
