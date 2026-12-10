@@ -11,7 +11,8 @@ use slop_prize::events::*;
 use slop_prize::math::fee_for;
 use slop_prize::state::{Award, AwardRule, Entry, Prize, Split};
 use slop_prize::{
-    accounts, instruction, PrizeError, BACKSTOP, MIN_PAYOUT_PERIOD, SPLIT_REVIEW, UNCLAIMED_AFTER,
+    accounts, instruction, PrizeError, BACKSTOP, FROZEN_LONG_STOP, MIN_PAYOUT_PERIOD, SPLIT_REVIEW,
+    UNCLAIMED_AFTER,
 };
 use solana_keypair::Keypair;
 use solana_signer::Signer;
@@ -327,6 +328,7 @@ fn release(env: &mut Env, signer: &Keypair) -> Result<Vec<String>, u32> {
     let ix = env.h.ix(
         accounts::ReleaseUncommittedSplit {
             owner: signer.pubkey(),
+            config: config_key(&env.h),
             prize: env.prize,
             split: split_key(&env.h, &env.prize),
         },
@@ -1064,6 +1066,36 @@ fn release_uncommitted_split() {
         Err(code(PrizeError::SplitReleased))
     );
     assert_eq!(prize(&env).free, after.free);
+}
+
+#[test]
+fn release_uncommitted_split_refused_while_frozen_until_the_long_stop() {
+    let (mut env, list, _) = proposed();
+    let owner = env.owner.insecure_clone();
+    env.h.warp(SPLIT_REVIEW);
+    commit(&mut env).unwrap();
+    let committed_at = split(&env).committed_at;
+    env.h.set_time(committed_at + UNCLAIMED_AFTER);
+    set_frozen(&mut env, true);
+    assert_eq!(release(&mut env, &owner), Err(code(PrizeError::Frozen)));
+    env.h.set_time(committed_at + FROZEN_LONG_STOP - 1);
+    assert_eq!(release(&mut env, &owner), Err(code(PrizeError::Frozen)));
+    assert!(!split(&env).released);
+    assert_eq!(prize(&env).reserved_lists, total(&list));
+    env.h.set_time(committed_at + FROZEN_LONG_STOP);
+    let stranger = env.h.funded();
+    assert_eq!(
+        release(&mut env, &stranger),
+        Err(code(PrizeError::Unauthorized))
+    );
+    let before = prize(&env);
+    release(&mut env, &owner).unwrap();
+    let after = prize(&env);
+    assert!(split(&env).released);
+    assert_eq!(
+        (after.free, after.reserved_lists),
+        (before.free + total(&list), 0)
+    );
 }
 
 #[test]

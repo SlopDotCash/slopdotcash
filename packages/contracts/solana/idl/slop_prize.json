@@ -1226,8 +1226,9 @@
     {
       "name": "freeze",
       "docs": [
-        "The registrar freezes bindings, split proposals and commits, picks, payments and award",
-        "reclaims."
+        "The registrar freezes bindings, split proposals and commits, picks, payments, and until",
+        "`FROZEN_LONG_STOP` after their commit time award reclaims and releases of uncommitted",
+        "remainders."
       ],
       "discriminator": [
         255,
@@ -1921,9 +1922,9 @@
     {
       "name": "reclaim_award",
       "docs": [
-        "The owner returns an unpaid award to free funds, while not frozen, from",
-        "`UNCLAIMED_AFTER` after its commit time. It can never be paid afterwards. The Award",
-        "account stays."
+        "The owner returns an unpaid award to free funds, from `UNCLAIMED_AFTER` after its",
+        "commit time while not frozen, and from `FROZEN_LONG_STOP` after it even while frozen. It",
+        "can never be paid afterwards. The Award account stays."
       ],
       "discriminator": [
         25,
@@ -1976,8 +1977,9 @@
       "name": "release_uncommitted_picks",
       "docs": [
         "The owner takes back, once, the part of a picks batch whose awards were never committed,",
-        "from `UNCLAIMED_AFTER` after the batch's commit time. Later award commits of that batch",
-        "are refused."
+        "from `UNCLAIMED_AFTER` after the batch's commit time while not frozen, and from",
+        "`FROZEN_LONG_STOP` after it even while frozen. Later award commits of that batch are",
+        "refused."
       ],
       "discriminator": [
         82,
@@ -1996,6 +1998,24 @@
           "relations": [
             "prize"
           ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
         },
         {
           "name": "prize",
@@ -2039,8 +2059,9 @@
       "name": "release_uncommitted_split",
       "docs": [
         "The owner takes back, once, the part of a committed split whose awards were never",
-        "committed, from `UNCLAIMED_AFTER` after the split's commit time. Later award commits of",
-        "that split are refused."
+        "committed, from `UNCLAIMED_AFTER` after the split's commit time while not frozen, and",
+        "from `FROZEN_LONG_STOP` after it even while frozen. Later award commits of that split",
+        "are refused."
       ],
       "discriminator": [
         70,
@@ -2059,6 +2080,24 @@
           "relations": [
             "prize"
           ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
         },
         {
           "name": "prize",

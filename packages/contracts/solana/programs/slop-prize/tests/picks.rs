@@ -10,7 +10,8 @@ use slop_prize::events::*;
 use slop_prize::math::fee_for;
 use slop_prize::state::{Award, AwardRule, Entry, PicksBatch, Prize};
 use slop_prize::{
-    accounts, instruction, PrizeError, MAX_PICKS_ENTRIES, MIN_PAYOUT_PERIOD, UNCLAIMED_AFTER,
+    accounts, instruction, PrizeError, FROZEN_LONG_STOP, MAX_PICKS_ENTRIES, MIN_PAYOUT_PERIOD,
+    UNCLAIMED_AFTER,
 };
 use solana_keypair::Keypair;
 use solana_signer::Signer;
@@ -318,6 +319,7 @@ fn release(env: &mut Env, signer: &Keypair, batch: u32) -> Result<Vec<String>, u
     let ix = env.h.ix(
         accounts::ReleaseUncommittedPicks {
             owner: signer.pubkey(),
+            config: config_key(&env.h),
             prize: env.prize,
             picks_batch: batch_key(&env.h, &env.prize, batch),
         },
@@ -823,6 +825,34 @@ fn release_uncommitted_picks() {
         Err(code(PrizeError::PicksReleased))
     );
     assert_eq!(prize(&env).free, after.free);
+}
+
+#[test]
+fn release_uncommitted_picks_refused_while_frozen_until_the_long_stop() {
+    let (mut env, list, _) = committed();
+    let owner = env.owner.insecure_clone();
+    let committed_at = batch(&env, 1).committed_at;
+    env.h.set_time(committed_at + UNCLAIMED_AFTER);
+    set_frozen(&mut env, true);
+    assert_eq!(release(&mut env, &owner, 1), Err(code(PrizeError::Frozen)));
+    env.h.set_time(committed_at + FROZEN_LONG_STOP - 1);
+    assert_eq!(release(&mut env, &owner, 1), Err(code(PrizeError::Frozen)));
+    assert!(!batch(&env, 1).released);
+    assert_eq!(prize(&env).reserved_lists, total(&list));
+    env.h.set_time(committed_at + FROZEN_LONG_STOP);
+    let stranger = env.h.funded();
+    assert_eq!(
+        release(&mut env, &stranger, 1),
+        Err(code(PrizeError::Unauthorized))
+    );
+    let before = prize(&env);
+    release(&mut env, &owner, 1).unwrap();
+    let after = prize(&env);
+    assert!(batch(&env, 1).released);
+    assert_eq!(
+        (after.free, after.reserved_lists),
+        (before.free + total(&list), 0)
+    );
 }
 
 #[test]
