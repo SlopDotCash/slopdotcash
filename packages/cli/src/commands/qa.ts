@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { CliContext, CommandResult } from "../runner.ts";
 import { buildDelegatedArgs, runDelegatedTool } from "./delegate.ts";
 
@@ -18,6 +19,15 @@ export async function runQa(
   { flags, positionals }: { readonly flags: QaFlags; readonly positionals: readonly string[] },
   ctx: CliContext,
 ): Promise<CommandResult> {
+  if (positionals[0] !== undefined && positionals[0].trim() === "") {
+    return { ok: false, message: "Subcommand must not be empty.", exitCode: 2 };
+  }
+  if (positionals.length > 2) {
+    return { ok: false, message: `Unexpected positional argument "${positionals[2] ?? ""}".`, exitCode: 2 };
+  }
+  if (positionals[1] !== undefined && positionals[1].trim() === "") {
+    return { ok: false, message: "Target directory must not be empty.", exitCode: 2 };
+  }
   for (const [name, value] of [
     ["--base", flags.base],
     ["--story", flags.story],
@@ -30,9 +40,16 @@ export async function runQa(
       return { ok: false, message: `${name} must not be empty.`, exitCode: 2 };
     }
   }
+  if (flags.base !== undefined && flags.base.trim().startsWith("-")) {
+    return { ok: false, message: '--base must not start with "-".', exitCode: 2 };
+  }
+  const resolvedPositionals =
+    positionals[0] !== undefined && positionals[1] !== undefined
+      ? [positionals[0], path.resolve(ctx.cwd, positionals[1])]
+      : positionals;
   const { runQaCommand } = await import("vibestack/qa");
   const args = buildDelegatedArgs({
-    positionals,
+    positionals: resolvedPositionals,
     strings: [
       ["--base", flags.base],
       ["--story", flags.story],
@@ -49,5 +66,5 @@ export async function runQa(
     ],
     json: ctx.json,
   });
-  return runDelegatedTool("qa", positionals, args, ctx, runQaCommand);
+  return runDelegatedTool("qa", resolvedPositionals, args, ctx, runQaCommand);
 }

@@ -1,7 +1,7 @@
 // spec/contributor/traceServer.md, "Run creation is keyed by the authenticated actor and idempotency key"; spec/contributor/evaluationRun.md, "A run records its evaluation mark once, with the revision that accepted it"; spec/contributor/traceServer.md, "An upload intent is a five-minute one-time capability that only its exact retry renews"; spec/contributor/traceServer.md, "A capability upload reserves one permanent object before writing and attaches only while still allowed"; spec/contributor/traceServer.md, "Finalization needs an attached trace and freezes the run"; spec/contributor/traceServer.md, "Progress events are the owner's agent-source records, idempotent by key and refused once finalized"; spec/contributor/traceServer.md, "A banned owner starts nothing new and a different actor changes nothing"; spec/contributor/traceServer.md, "The clock, private-intake observation and ban state come from their owning services"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
-import { D1, type NonEmpty, type RowMismatch, type Statement, decoded, first, list, sql } from "@repo/platform/d1"
+import { type NonEmpty, type RowMismatch, type Statement, decoded, first, list, sql } from "@repo/platform/d1"
 import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import { type ReadFailure, Restrictions } from "@repo/ports/backend"
 import { IntakeHealth } from "@repo/ports/operations"
@@ -35,6 +35,7 @@ export interface Settled {
   readonly intent?: IntentRow
   readonly event?: EventRow
   readonly put?: Put
+  readonly termsConflict?: boolean
 }
 
 export interface RunRequest {
@@ -65,6 +66,7 @@ export interface CreateIntent {
   readonly byteCount: number
   readonly contentType: TraceContentType
   readonly tokenHash: string
+  readonly termsVersion?: TraceTermsVersion
 }
 
 export interface BeginPut {
@@ -120,14 +122,6 @@ schema Capability {
   readonly idempotency_key: string
 }
 
-schema TermsRow {
-  readonly terms_version: string | null
-}
-
-function participationBan(githubId: string): Statement {
-  return sql`SELECT 1 FROM project_maintainer_bans b JOIN project_enforcements e ON e.id = b.enforcement_id WHERE b.github_id = ${githubId} AND NOT EXISTS (SELECT 1 FROM project_account_reinstatements released WHERE released.ban_enforcement_id = b.enforcement_id AND released.github_id = b.github_id) LIMIT 1`
-}
-
 function nonEmpty<T>(values: ReadonlyArray<T>): values is NonEmpty<T> {
   return values.length > 0
 }
@@ -158,7 +152,7 @@ effect function aggregate(scope: Scope) {
   const otherEvents = sql`SELECT idempotency_key FROM run_progress_events WHERE github_user_id = ${owner} AND run_id IS NOT ${id}${focus(keys === "every" ? undefined : keys.event)} ORDER BY rowid`
   return {
     name: `trace run ${"runId" in scope.run ? scope.run.runId : `${scope.run.owner}/${scope.run.createKey}`}`,
-    version: sql`SELECT coalesce((SELECT id || ':' || state || ':' || coalesce(trace_sha256, '-') || ':' || coalesce(finalized_at, '-') FROM trace_runs WHERE ${where}), '-')
+    version: sql`SELECT coalesce((SELECT id || ':' || state || ':' || coalesce(trace_sha256, '-') || ':' || coalesce(finalized_at, '-') || ':' || coalesce(terms_version, '-') FROM trace_runs WHERE ${where}), '-')
       || '|' || coalesce((SELECT group_concat(token_hash || ':' || expires_at || ':' || coalesce(consumed_at, '-'), ',') FROM (SELECT token_hash, expires_at, consumed_at FROM trace_upload_intents WHERE run_id = ${id} ORDER BY rowid)), '')
       || '|' || coalesce((SELECT trace_sha256 FROM trace_write_reservations WHERE run_id = ${id}), '-')
       || '|' || coalesce((SELECT group_concat(sha256, ',') FROM (SELECT sha256 FROM trace_objects WHERE ${objects} ORDER BY rowid)), '')
@@ -167,7 +161,7 @@ effect function aggregate(scope: Scope) {
       || '|' || coalesce((SELECT group_concat(idempotency_key, ',') FROM (${otherEvents})), '')
       || '|' || ${intakeVersion} AS version`,
     reads: [
-      sql`SELECT id, client_run_id, github_user_id, github_login, project_id, repository, project_policy_revision, provider, model, client, client_version, state, trace_sha256, created_at, finalized_at, create_idempotency_key FROM trace_runs WHERE ${where}`,
+      sql`SELECT id, client_run_id, github_user_id, github_login, project_id, repository, project_policy_revision, provider, model, client, client_version, state, trace_sha256, created_at, finalized_at, create_idempotency_key, terms_version FROM trace_runs WHERE ${where}`,
       sql`SELECT token_hash, trace_sha256, size_bytes, content_type, idempotency_key, created_at, expires_at, consumed_at FROM trace_upload_intents WHERE run_id = ${id} ORDER BY rowid`,
       sql`SELECT trace_sha256, r2_key, size_bytes, content_type, created_at FROM trace_write_reservations WHERE run_id = ${id}`,
       sql`SELECT sha256, size_bytes, content_type FROM trace_objects WHERE ${objects} ORDER BY rowid`,
@@ -214,6 +208,7 @@ function patched(run: RunRow | undefined, next: TraceServer, at: string): RunRow
     state: next.state === "NoRun" ? run.state : runStates[next.state],
     trace_sha256: next.attached === "" ? null : next.attached,
     finalized_at: next.state === "Finalized" ? run.finalized_at ?? at : null,
+    terms_version: next.state === "Finalized" ? run.terms_version ?? "private-trace-v1" : run.terms_version,
   }
 }
 
@@ -269,6 +264,7 @@ export effect function createRun(input: CreateRun) {
       created_at: now,
       finalized_at: null,
       create_idempotency_key: input.key,
+      terms_version: null,
     }
     return {
       value: { state: next, run },
@@ -284,14 +280,32 @@ export effect function createIntent(input: CreateIntent) {
   return try settle(scopeOf(input.run, fallbackOwner(input.run, senderText(input.by)), { intent: input.key }), (loaded) => effect {
     const next = try apply(loaded.model, { type: "createIntent", key: input.key, digest: input.digest, byteCount: input.byteCount, contentType: contentTypeOf[input.contentType] }, signedIn(input.by))
     const prior = loaded.rows.intents.find((intent) => intent.idempotency_key === input.key)
-    if (next.reply !== "ReplyCreated" && next.reply !== "ReplyRenewed") return unchanged(loaded, next, prior === undefined ? {} : { intent: prior })
+    const accepted = next.reply === "ReplyCreated" || next.reply === "ReplyRenewed" || next.reply === "ReplyExisting"
+    if (!accepted) return unchanged(loaded, next, prior === undefined ? {} : { intent: prior })
     const run = try recorded(loaded)
+    const termsVersion = input.termsVersion
+    if (termsVersion !== undefined && run.terms_version !== null && run.terms_version !== termsVersion) {
+      return unchanged(loaded, next, { ...(prior === undefined ? {} : { intent: prior }), termsConflict: true })
+    }
+    const stampWrites = termsVersion !== undefined && run.terms_version === null
+      ? [sql`UPDATE trace_runs SET terms_version = ${termsVersion} WHERE id = ${run.id} AND github_user_id = ${loaded.owner} AND terms_version IS NULL AND state <> 'finalized'`]
+      : []
+    const stampedRun = stampWrites.length === 0 || termsVersion === undefined ? run : { ...run, terms_version: termsVersion }
+    if (next.reply === "ReplyExisting") {
+      return {
+        value: { state: next, run: stampedRun, ...(prior === undefined ? {} : { intent: prior }) },
+        writes: stampWrites,
+      } satisfies Decision<Settled>
+    }
     const now = try isoAt(next.now * 1000)
     const expiresAt = try isoAt((next.intents.find((intent) => intent.key === input.key)?.expiresAt ?? next.now) * 1000)
     if (prior !== undefined) {
       return {
-        value: { state: next, run, intent: { ...prior, expires_at: expiresAt } },
-        writes: [sql`UPDATE trace_upload_intents SET expires_at = ${expiresAt} WHERE token_hash = ${prior.token_hash} AND consumed_at IS NULL`],
+        value: { state: next, run: stampedRun, intent: { ...prior, expires_at: expiresAt } },
+        writes: [
+          ...stampWrites,
+          sql`UPDATE trace_upload_intents SET expires_at = ${expiresAt} WHERE token_hash = ${prior.token_hash} AND consumed_at IS NULL`,
+        ],
       } satisfies Decision<Settled>
     }
     const intent: IntentRow = {
@@ -305,8 +319,11 @@ export effect function createIntent(input: CreateIntent) {
       consumed_at: null,
     }
     return {
-      value: { state: next, run, intent },
-      writes: [sql`INSERT INTO trace_upload_intents (token_hash, run_id, github_user_id, trace_sha256, size_bytes, content_type, idempotency_key, created_at, expires_at, consumed_at) VALUES (${intent.token_hash}, ${run.id}, ${loaded.owner}, ${intent.trace_sha256}, ${intent.size_bytes}, ${intent.content_type}, ${intent.idempotency_key}, ${intent.created_at}, ${intent.expires_at}, NULL)`],
+      value: { state: next, run: stampedRun, intent },
+      writes: [
+        ...stampWrites,
+        sql`INSERT INTO trace_upload_intents (token_hash, run_id, github_user_id, trace_sha256, size_bytes, content_type, idempotency_key, created_at, expires_at, consumed_at) VALUES (${intent.token_hash}, ${run.id}, ${loaded.owner}, ${intent.trace_sha256}, ${intent.size_bytes}, ${intent.content_type}, ${intent.idempotency_key}, ${intent.created_at}, ${intent.expires_at}, NULL)`,
+      ],
     } satisfies Decision<Settled>
   })
 }
@@ -366,13 +383,6 @@ export effect function attachPut(input: AttachPut) {
       ],
     } satisfies Decision<Settled>
   })
-}
-
-export effect function stampTermsVersion(runId: string, githubId: string, version: TraceTermsVersion) {
-  const changes = try (try D1).run(sql`UPDATE trace_runs SET terms_version = ${version} WHERE id = ${runId} AND github_user_id = ${githubId} AND terms_version IS NULL AND state <> 'finalized' AND NOT EXISTS (${participationBan(githubId)})`)
-  if (changes === 1) return "set" as const
-  const found = try first(TermsRow, sql`SELECT terms_version FROM trace_runs WHERE id = ${runId} AND github_user_id = ${githubId}`)
-  return found?.terms_version === version ? ("same" as const) : ("conflict" as const)
 }
 
 export effect function finalize(input: Finalize) {

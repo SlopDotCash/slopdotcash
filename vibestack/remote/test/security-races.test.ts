@@ -93,6 +93,80 @@ describe("remote security and race fixes", () => {
     expect(safePath("a/../b")).toBe(false);
   });
 
+  it("refuses chained symlink escapes, external symlink hops, .git targets, and symlink cycles in applyDelta", async () => {
+    const wt = initRepo("symlink-chain");
+    const outside = path.join(root, "chain-outside");
+    fs.mkdirSync(outside, { recursive: true });
+    fs.writeFileSync(path.join(outside, "secret.txt"), "secret\n");
+    const base = git(wt, "rev-parse", "HEAD");
+
+    const commitSymlinks = (links: Record<string, string>) => {
+      for (const [rel, target] of Object.entries(links)) {
+        const full = path.join(wt, rel);
+        fs.mkdirSync(path.dirname(full), { recursive: true });
+        fs.rmSync(full, { force: true });
+        fs.symlinkSync(target, full);
+      }
+      git(wt, "add", "-A");
+      git(wt, "commit", "-qm", `links ${Object.keys(links).join(",")}`);
+      const sha = git(wt, "rev-parse", "HEAD");
+      git(wt, "reset", "--hard", base);
+      git(wt, "clean", "-fd");
+      return sha;
+    };
+
+    const sameCommitChain = commitSymlinks({
+      "a/b/up": "../..",
+      "a/b/escape": "up/../chain-outside/secret.txt",
+    });
+    const dotGitDirect = commitSymlinks({ "git-hook": ".git/hooks/post-checkout" });
+    const dotGitRelative = commitSymlinks({ "sub/git-cfg": "../.git/config" });
+    const cyclic = commitSymlinks({ "loop/a": "b", "loop/b": "a" });
+    const viaUntrackedExternal = commitSymlinks({ "sub/via-ext": "../ext/secret.txt" });
+    const safeChain = commitSymlinks({ "sub/dir-up": "..", "sub/to-seed": "dir-up/seed.txt", "sub/dangling": "../not-yet-created.txt" });
+
+    const lexists = (p: string) => { try { fs.lstatSync(p); return true; } catch { return false; } };
+
+    await expect(applyDelta(wt, base, sameCommitChain, "target-wins")).rejects.toThrow(/symlink target outside worktree/i);
+    expect(lexists(path.join(wt, "a/b/up"))).toBe(false);
+    expect(lexists(path.join(wt, "a/b/escape"))).toBe(false);
+
+    await expect(applyDelta(wt, base, dotGitDirect, "target-wins")).rejects.toThrow(/\.git/i);
+    expect(lexists(path.join(wt, "git-hook"))).toBe(false);
+    await expect(applyDelta(wt, base, dotGitRelative, "target-wins")).rejects.toThrow(/\.git/i);
+    expect(lexists(path.join(wt, "sub/git-cfg"))).toBe(false);
+    await expect(applyDelta(wt, base, cyclic, "target-wins")).rejects.toThrow(/cyclic symlink/i);
+    expect(lexists(path.join(wt, "loop/a"))).toBe(false);
+    expect(lexists(path.join(wt, "loop/b"))).toBe(false);
+
+    fs.symlinkSync(outside, path.join(wt, "ext"));
+    try {
+      await expect(applyDelta(wt, base, viaUntrackedExternal, "target-wins")).rejects.toThrow(/symlink target outside worktree/i);
+      expect(lexists(path.join(wt, "sub/via-ext"))).toBe(false);
+    } finally {
+      fs.rmSync(path.join(wt, "ext"), { force: true });
+    }
+
+    await applyDelta(wt, base, safeChain, "target-wins");
+    expect(fs.realpathSync(path.join(wt, "sub/to-seed"))).toBe(fs.realpathSync(path.join(wt, "seed.txt")));
+    expect(fs.readlinkSync(path.join(wt, "sub/dangling"))).toBe("../not-yet-created.txt");
+
+    // Cross-commit chain: sub/dir-up ("..") already exists on disk from safeChain; adding a second hop escaping via it is refused.
+    const crossCommitEscape = commitSymlinks({ "sub/dir-up": "..", "sub/cross-escape": "dir-up/../chain-outside/secret.txt" });
+    await expect(applyDelta(wt, safeChain, crossCommitEscape, "target-wins")).rejects.toThrow(/symlink target outside worktree/i);
+    expect(lexists(path.join(wt, "sub/cross-escape"))).toBe(false);
+
+    const reverseFirst = commitSymlinks({ x: "later/../chain-outside/secret.txt" });
+    const reverseSecond = commitSymlinks({ x: "later/../chain-outside/secret.txt", later: "." });
+    const reverseErrors: unknown[] = [];
+    for (const [from, to] of [[base, reverseFirst], [reverseFirst, reverseSecond]] as const) {
+      await applyDelta(wt, from, to, "target-wins").catch((error: unknown) => { reverseErrors.push(error); });
+    }
+    expect(reverseErrors).toHaveLength(1);
+    expect(String(reverseErrors[0])).toMatch(/symlink target outside worktree/i);
+    expect(lexists(path.join(wt, "x")) && lexists(path.join(wt, "later"))).toBe(false);
+  });
+
   it("restricts bootstrap.sh laptop_home regex to canonical /Users/<name> or /home/<name>", () => {
     const scriptPath = path.join(import.meta.dirname, "..", "bootstrap.sh");
     const script = fs.readFileSync(scriptPath, "utf8");

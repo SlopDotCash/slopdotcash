@@ -472,11 +472,15 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       revision += 1
     }
     const kept = (try stored(project.id)).manifest.links
-    try same({ refusals, storedAfterRefusals, accepted, kept }, {
+    const malformedRevision = try revise(steward, project.id, { manifest: withWebsite("https://example..org/docs"), expectedRevision: revision })
+    const keptAfterMalformedRevision = (try stored(project.id)).manifest.links
+    try same({ refusals, storedAfterRefusals, accepted, kept, malformedRevisionStatus: malformedRevision.status, keptAfterMalformedRevision }, {
       refusals: malformed.map((website) => [website, 422, "invalid_manifest", "project.links.website is not an allowed HTTPS URL"]),
       storedAfterRefusals: [],
       accepted: [["https://example.org", 201], ["https://example.org/", 200], ["https://EXAMPLE.org/path?q=1", 200], ["HTTPS://example.org", 200]],
       kept: { ...base.links, website: "HTTPS://example.org" },
+      malformedRevisionStatus: 422,
+      keptAfterMalformedRevision: { ...base.links, website: "HTTPS://example.org" },
     })
   })
 
