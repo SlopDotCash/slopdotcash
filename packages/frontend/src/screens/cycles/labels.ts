@@ -62,5 +62,10 @@ export function pointsText(thirds: number): string {
 
 /** @throws {never} */
 export function percentText(partsPerMillion: number | bigint): string {
-  return `${(Number(partsPerMillion) / 10_000).toFixed(2)}%`;
+  if (typeof partsPerMillion === "number" && !Number.isFinite(partsPerMillion)) return `${partsPerMillion}%`;
+  const ppm = typeof partsPerMillion === "bigint" ? partsPerMillion : BigInt(Math.round(partsPerMillion));
+  const hundredths = ppm >= 0n ? (ppm + 50n) / 100n : -((-ppm + 50n) / 100n);
+  const sign = hundredths < 0n ? "-" : "";
+  const absolute = hundredths < 0n ? -hundredths : hundredths;
+  return `${sign}${absolute / 100n}.${String(absolute % 100n).padStart(2, "0")}%`;
 }

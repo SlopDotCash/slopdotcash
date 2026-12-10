@@ -78,10 +78,17 @@ effect function prefix(response: HttpClientResponse.HttpClientResponse, limit: n
   let size = 0
   let ended = true
   try Stream.runDrain(Stream.takeUntil(Stream.map(response.stream, (chunk) => {
-    const kept = chunk.subarray(0, limit - size)
-    chunks.push(kept)
-    size += kept.byteLength
-    if (size >= limit) ended = false
+    const remaining = limit - size
+    if (chunk.byteLength > remaining) {
+      if (remaining > 0) {
+        chunks.push(chunk.subarray(0, remaining))
+        size = limit
+      }
+      ended = false
+    } else if (chunk.byteLength > 0) {
+      chunks.push(chunk)
+      size += chunk.byteLength
+    }
     return ended
   }), (more) => !more))
   const bytes = new Uint8Array(size)
