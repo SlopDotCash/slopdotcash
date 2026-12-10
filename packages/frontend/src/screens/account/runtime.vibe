@@ -73,6 +73,10 @@ export effect function editEmail() {
   try (try EmailPreferences).editAddress()
 }
 
+export effect function cancelEmailEdit() {
+  try (try EmailPreferences).cancelEdit()
+}
+
 export effect function requestEmailVerification(enrollment: Enrollment) {
   try (try EmailPreferences).requestVerification(enrollment)
 }
