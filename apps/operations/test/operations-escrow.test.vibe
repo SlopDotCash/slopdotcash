@@ -1,13 +1,13 @@
 // spec/operations/escrowQualification.md, "Story: Qualify escrow one network at a time with an explicitly approved scope"
 import * as NodeServices from "@effect/platform-node/NodeServices"
-import { assert, layer } from "@effect/vitest"
+import { assert, describe, it, layer } from "@effect/vitest"
 import { type Abi, encodeCall } from "@repo/platform/chain/evm"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { type Anvil, anvil, deploy, forgeBuild, forward, rpcFaults, serve } from "@repo/platform/testing/chains"
 import { qualify } from "../src/programs/qualify.vibe"
 import { tokenAbi } from "../src/qualification/escrow/contracts.ts"
 import { bytesHex, hexBytes } from "../src/qualification/escrow/envelope.ts"
-import { approvalMessage, loadLedger } from "../src/qualification/escrow/ledger.vibe"
+import { type Approval, approvalMessage, loadLedger, ownerSigned } from "../src/qualification/escrow/ledger.vibe"
 import type { Registry } from "../src/qualification/escrow/registry.ts"
 
 const usdc = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
@@ -316,5 +316,31 @@ layer(Layer.provideMerge(Started, Base), { excludeTestServices: true, timeout: "
       activated: "ok",
       afterActivation: state("AwaitingPlan", [], false, 5, { completed: 1, activated: 1 }),
     }))
+  })
+})
+
+describe('Solana owner approval (spec/operations/escrowQualification.md, "Qualification requires launch, exact network and vault evidence, a reviewed plan, and current owner authorization")', () => {
+  it.effect("A Solana owner signature over the approval message passes ownerSigned", () => effect {
+    const registry: Registry = {
+      evm: [],
+      solana: [{
+        network: "Solana",
+        program: "7E5ZRh5y6Xgg7k3kdS75CMiTE2efoq9PqNWR5fCVDavQ",
+        programSha256: "f250228d87493c024737de9dea4290ed0d28ed777eaddf17b874d493b77274a6",
+        programLength: 731_040,
+        authority: "2ZBznpzgyCqT4hN4pmWWXwn9GpUMEUy7E1kkGmbQ9Lro",
+      }],
+    }
+    const valid: Approval = { scheme: "solana", signer: "2ZBznpzgyCqT4hN4pmWWXwn9GpUMEUy7E1kkGmbQ9Lro", signature: "5RVL6npW6CgUQ3hC96ScPrC3VzCbe9A9R9MJojAA2peR8RXqCaRvq7gVQwkKwujLqzD1mXji1315AtXxPhQ2bsrj" }
+    const signed = (approval: Approval) => Effect.provide(ownerSigned(registry, "test-review", approval), webCrypto)
+    assert.deepStrictEqual(
+      {
+        valid: try signed(valid),
+        wrongSigner: try signed({ ...valid, signer: "H9bV95Kt62Qj8a2t7izEyfr4y6DhXyn9dcG5ZKXVxsi6" }),
+        wrongMessage: try signed({ ...valid, signature: "2xnecgB61o4QG2JYJSTdLwuq9C1aduE6F2kQtTMuFHY16QG28zFeoDpAfq2yojXkGHwitiJ4nqjK264ULABR34N3" }),
+        tampered: try signed({ ...valid, signature: "5RVL6npW6CgUQ3hC96ScPrC3VzCbe9A9R9MJojAA2peR8RXqCaRvq7gVQwkKwujLqzD1mXji1315AtXxPhQ2bsrk" }),
+      },
+      { valid: true, wrongSigner: false, wrongMessage: false, tampered: false },
+    )
   })
 })

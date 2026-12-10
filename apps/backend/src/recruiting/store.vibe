@@ -1,4 +1,4 @@
-// spec/backend/recruitingOptIn.md, "Recruiting opt-in starts off by default and never exposes a member's email"; spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"
+// spec/backend/recruitingOptIn.md, "Recruiting opt-in starts off by default and never exposes a member's email"; spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"; spec/backend/accounts.md, "Public reads show only public open members and never publish anything"
 import { isoAt } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
 import { D1, first, rows, sql } from "@repo/platform/d1"
@@ -183,13 +183,17 @@ export effect function queryDirectory(languageFilter: string | undefined, projec
   } satisfies RecruitingDirectoryAnswer
 }
 
+function soleHolderOf(login: string) {
+  return sql`(SELECT count(*) FROM points_members held WHERE lower(held.login) = lower(${login})) = 1`
+}
+
 export effect function readProfileStatus(login: string) {
   const row = try first(
     MemberTargetRow,
     sql`SELECT m.github_id, m.login, m.public, r.opted_in, r.languages_json, r.projects_json, r.note
       FROM points_members m
       LEFT JOIN recruiting_opt_in r ON r.github_id = m.github_id
-      WHERE lower(m.login) = lower(${login}) AND m.closed_at IS NULL
+      WHERE lower(m.login) = lower(${login}) AND m.closed_at IS NULL AND ${soleHolderOf(login)}
       LIMIT 1`,
   )
   if (row === undefined || row.public !== 1 || row.opted_in !== 1) {
@@ -210,7 +214,7 @@ export effect function findOptedInTarget(targetLogin: string) {
     sql`SELECT m.github_id, m.login, m.public, r.opted_in, r.languages_json, r.projects_json, r.note
       FROM points_members m
       JOIN recruiting_opt_in r ON r.github_id = m.github_id
-      WHERE lower(m.login) = lower(${targetLogin}) AND m.closed_at IS NULL AND m.public = 1 AND r.opted_in = 1
+      WHERE lower(m.login) = lower(${targetLogin}) AND m.closed_at IS NULL AND m.public = 1 AND r.opted_in = 1 AND ${soleHolderOf(targetLogin)}
       LIMIT 1`,
   )
 }

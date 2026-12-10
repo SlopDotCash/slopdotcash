@@ -1,0 +1,161 @@
+import { assert, it } from "@effect/vitest"
+import { Response } from "miniflare"
+import { TestClock } from "effect/testing"
+import { webCrypto } from "../src/crypto.vibe"
+import { GitHubApp, githubApp } from "../src/github/app.vibe"
+import { noRetry } from "../src/github/client.vibe"
+import { githubFake } from "../src/testing/github.ts"
+
+function jsonResponse(body: unknown, status = 200): globalThis.Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  }) as unknown as globalThis.Response
+}
+
+effect function makeTestAppKey() {
+  return try orDie(Effect.try(() => {
+    const fake = githubFake({ authority: "https://api.github.com", webhookSecret: "test-secret" })
+    fake.world.addApp({ id: "424242", slug: "slop-app-test", botId: 9001, webhookSecret: "test-secret" })
+    return Redacted.make(fake.app.privateKeyPem)
+  }))
+}
+
+it.effect('installationFor rejects dot path segments before contacting GitHub while accepting normal dotted names (spec/slopbot/reportingReadiness.md, "The repository-access route answers installation presence and a login\'s base permission and never returns a token")', () => effect {
+  const privateKey = try makeTestAppKey()
+  const seenPaths: string[] = []
+  const http = Layer.succeed(HttpClient.HttpClient, HttpClient.make((request) => effect {
+    seenPaths.push(URL.parse(request.url)?.pathname ?? request.url)
+    return HttpClientResponse.fromWeb(request, jsonResponse({ id: 77 }))
+  }))
+  const app = Layer.provide(
+    githubApp({ appId: "424242", privateKey, userAgent: "slop-test", retry: noRetry }),
+    Layer.merge(http, webCrypto),
+  )
+
+  let results = { dotOwner: "", dotDotOwner: "", dotRepo: "", dotDotRepo: "", validDotted: "" }
+  provide app {
+    const service = try GitHubApp
+    const dotOwner = service.installationFor(".", "tool-1") catch (error) => error._tag
+    const dotDotOwner = service.installationFor("..", "tool-1") catch (error) => error._tag
+    const dotRepo = service.installationFor("octo", ".") catch (error) => error._tag
+    const dotDotRepo = service.installationFor("octo", "..") catch (error) => error._tag
+    const validDotted = try service.installationFor("octo", "tool.v1")
+    results = { dotOwner, dotDotOwner, dotRepo, dotDotRepo, validDotted }
+  }
+
+  try Effect.try(() => assert.deepStrictEqual({ results, seenPaths }, {
+    results: {
+      dotOwner: "GitHubMalformed",
+      dotDotOwner: "GitHubMalformed",
+      dotRepo: "GitHubMalformed",
+      dotDotRepo: "GitHubMalformed",
+      validDotted: "77",
+    },
+    seenPaths: ["/repos/octo/tool.v1/installation"],
+  }))
+})
+
+it.effect('installationToken keeps omitted and empty scope fields distinct in cache and refuses cached tokens that expire during renewal (spec/slopbot/installation.md, "Every Slopbot effect requires an active installation")', () => effect {
+  const privateKey = try makeTestAppKey()
+  const bodies: Array<Record<string, unknown>> = []
+  let issuedCount = 0
+
+  const scopeHttp = Layer.succeed(HttpClient.HttpClient, HttpClient.make((request) => effect {
+    const bodyText = request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "{}"
+    bodies.push(try orDie(Effect.try(() => JSON.parse(bodyText) as Record<string, unknown>)))
+    issuedCount += 1
+    const expiresAt = new Date((try Clock.currentTimeMillis) + 3_600_000).toISOString()
+    return HttpClientResponse.fromWeb(request, jsonResponse({ token: `ghs_tok_${issuedCount}`, expires_at: expiresAt }, 201))
+  }))
+  const scopeApp = Layer.provide(
+    githubApp({ appId: "424242", privateKey, userAgent: "slop-test", retry: noRetry }),
+    Layer.merge(scopeHttp, webCrypto),
+  )
+
+  let scopedTokens = { unscoped: "", emptyObj: "", emptyRepos: "", emptyPerms: "", emptyBoth: "", repoAllPerms: "", repoNoPerms: "", reorderedA: "", reorderedB: "" }
+  provide scopeApp {
+    const service = try GitHubApp
+    const unscoped = Redacted.value(try service.installationToken("77"))
+    const emptyObj = Redacted.value(try service.installationToken("77", {}))
+    const emptyRepos = Redacted.value(try service.installationToken("77", { repositories: [] }))
+    const emptyPerms = Redacted.value(try service.installationToken("77", { permissions: {} }))
+    const emptyBoth = Redacted.value(try service.installationToken("77", { repositories: [], permissions: {} }))
+    const repoAllPerms = Redacted.value(try service.installationToken("77", { repositories: ["tool-1"] }))
+    const repoNoPerms = Redacted.value(try service.installationToken("77", { repositories: ["tool-1"], permissions: {} }))
+    const reorderedA = Redacted.value(try service.installationToken("77", { repositories: ["b", "a"], permissions: { contents: "read", actions: "write" } }))
+    const reorderedB = Redacted.value(try service.installationToken("77", { repositories: ["a", "b"], permissions: { actions: "write", contents: "read" } }))
+    scopedTokens = { unscoped, emptyObj, emptyRepos, emptyPerms, emptyBoth, repoAllPerms, repoNoPerms, reorderedA, reorderedB }
+  }
+
+  let expiryAttempts = 0
+  const expiryHttp = Layer.succeed(HttpClient.HttpClient, HttpClient.make((request) => effect {
+    expiryAttempts += 1
+    if (expiryAttempts === 1) {
+      const expiresAt = new Date((try Clock.currentTimeMillis) + 10_000).toISOString()
+      return HttpClientResponse.fromWeb(request, jsonResponse({ token: "ghs_initial_short", expires_at: expiresAt }, 201))
+    }
+    if (expiryAttempts === 2) {
+      try TestClock.adjust("1 second")
+      return HttpClientResponse.fromWeb(request, jsonResponse({ message: "bad gateway" }, 502))
+    }
+    try TestClock.adjust("5 seconds")
+    return HttpClientResponse.fromWeb(request, jsonResponse({ message: "bad gateway" }, 502))
+  }))
+  const expiryApp = Layer.provide(
+    githubApp({
+      appId: "424242",
+      privateKey,
+      userAgent: "slop-test",
+      refreshBeforeMillis: 4_000,
+      retry: noRetry,
+    }),
+    Layer.merge(expiryHttp, webCrypto),
+  )
+
+  let expiryOutcome = { first: "", fallbackWhileValid: "", failedAfterExpiry: "" }
+  provide expiryApp {
+    const service = try GitHubApp
+    const first = Redacted.value(try service.installationToken("88"))
+    try TestClock.adjust("7 seconds")
+    const fallbackWhileValid = Redacted.value(try service.installationToken("88"))
+    const failedAfterExpiry = Effect.map(service.installationToken("88"), Redacted.value) catch (error) => error._tag
+    expiryOutcome = { first, fallbackWhileValid, failedAfterExpiry }
+  }
+
+  try Effect.try(() => assert.deepStrictEqual({
+    scopedTokens,
+    mintedCount: bodies.length,
+    bodies,
+    expiryOutcome,
+    expiryAttempts,
+  }, {
+    scopedTokens: {
+      unscoped: "ghs_tok_1",
+      emptyObj: "ghs_tok_1",
+      emptyRepos: "ghs_tok_2",
+      emptyPerms: "ghs_tok_3",
+      emptyBoth: "ghs_tok_4",
+      repoAllPerms: "ghs_tok_5",
+      repoNoPerms: "ghs_tok_6",
+      reorderedA: "ghs_tok_7",
+      reorderedB: "ghs_tok_7",
+    },
+    mintedCount: 7,
+    bodies: [
+      {},
+      { repositories: [] },
+      { permissions: {} },
+      { repositories: [], permissions: {} },
+      { repositories: ["tool-1"] },
+      { repositories: ["tool-1"], permissions: {} },
+      { repositories: ["b", "a"], permissions: { contents: "read", actions: "write" } },
+    ],
+    expiryOutcome: {
+      first: "ghs_initial_short",
+      fallbackWhileValid: "ghs_initial_short",
+      failedAfterExpiry: "GitHubUnavailable",
+    },
+    expiryAttempts: 3,
+  }))
+})
