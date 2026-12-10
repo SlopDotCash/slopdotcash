@@ -1,52 +1,57 @@
 // spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
 import { buttonVariants } from "@repo/ui";
-import { prizesOpen } from "../../prizes/gate.ts";
-import type { TermsPage } from "./terms.ts";
+import { prizesOpen } from "./gate.ts";
 
-const contact = "mailto:hello@slop.cash?subject=Prize%20pot";
+export const prizesContact = "mailto:hello@slop.cash?subject=Prize";
 
-function StartPrizePot() {
+export const prizesStamp = "Updated 8 December 2026.";
+
+export function PrizesLead() {
   const open = prizesOpen();
   return (
     <>
+      <p>
+        <strong>
+          Put up a prize for work on the open-source repos you care about. Pick
+          the repos and the dates. Slop splits the prize by the work maintainers
+          merged, or pays the winners you name.
+        </strong>
+      </p>
       <p className="mt-3">
-        {open ? "Pick your repos and dates, then fund the pot from your wallet." : "Prize pots are opening to their first sponsors. Write to us to set one up."}
+        {open ? "Pick your repos and dates, then fund the prize from your wallet." : "Prizes are opening to their first sponsors. Write to us to set one up."}
       </p>
       <p className="mt-3 flex flex-wrap items-center gap-3">
         {open ? (
-          <a className={buttonVariants({ variant: "primary" })} href="/prizes/new">Start a prize pot</a>
+          <a className={buttonVariants({ variant: "primary" })} href="/prizes/new">Start a prize</a>
         ) : (
-          <a className={buttonVariants({ variant: "primary" })} href={contact}>Set up a prize pot</a>
+          <a className={buttonVariants({ variant: "primary" })} href={prizesContact}>Set up a prize</a>
         )}
-        <a href="/prizes">See open pots</a>
+        <a href="#open-prizes">See open prizes</a>
       </p>
     </>
   );
 }
 
-export const prizePots: TermsPage = {
-  title: "Prize pots for open-source work",
-  stamp: "Updated 7 December 2026.",
-  status: (
+export function PrizesExplainer() {
+  return (
     <>
+      <h2>Why prizes run through Slop</h2>
       <p>
-        <strong>
-          Put up a prize for work on the open-source repos you care about. Pick
-          the repos and the dates. Slop splits the pot by the work maintainers
-          merged, or pays the winners you name.
-        </strong>
+        Slop was built for monthly project pools: one project, an amount each
+        month, split among the contributors whose work got merged. Hackathon
+        tracks, research prizes and grant programs have a different shape: a
+        fixed amount, a start and end date, often several repos, and sometimes
+        winners picked by hand. They still belong on Slop, because the hard
+        part is the same: paying for work that maintainers actually merged,
+        not for submissions.
       </p>
-      <StartPrizePot />
-    </>
-  ),
-  body: (
-    <>
+
       <h2>Who it is for</h2>
       <p>
         Hackathon organisers who want a track for work on existing repos,
         sponsors of research prizes, grant programs with a fixed budget, and
         teams that want outside review before a launch. If you are paying for
-        open-source work over a fixed window, a prize pot fits.
+        open-source work over a fixed window, a prize fits.
       </p>
 
       <h2>How it works</h2>
@@ -56,15 +61,15 @@ export const prizePots: TermsPage = {
           listed on Slop Cash, so its maintainers have agreed to take part.
         </li>
         <li>
-          You fund the pot in USDC on Base or USDG on Robinhood Chain. The pot
-          is shown to contributors only once the full amount is in.
+          You fund the prize in USDC on Base or USDG on Robinhood Chain. The
+          prize is shown to contributors only once the full amount is in.
         </li>
         <li>
           Contributors work on the repos. Nobody claims a task, and nothing
           counts until a maintainer merges it.
         </li>
         <li>
-          When the window closes, the pot is paid out by the rule you chose
+          When the window closes, the prize is paid out by the rule you chose
           when you set it up.
         </li>
       </ol>
@@ -72,7 +77,7 @@ export const prizePots: TermsPage = {
       <h2>Two ways to award it</h2>
       <ul>
         <li>
-          <strong>Split by merged work.</strong> The pot is divided among the
+          <strong>Split by merged work.</strong> The prize is divided among the
           contributors whose work was merged on your repos during the window,
           with the same scoring Slop uses for project pools. The split is
           published for 72 hours before it can be paid, and you can object to
@@ -90,7 +95,7 @@ export const prizePots: TermsPage = {
 
       <h2>The money is locked</h2>
       <p>
-        Each pot is its own contract, and it cannot be upgraded. Once funded,
+        Each prize is its own contract, and it cannot be upgraded. Once funded,
         the money stays in it until the awards are made or the payout deadline
         passes. You cannot take it back during the window, so contributors can
         see the prize is real before they start. Slop does not hold the money.
@@ -98,29 +103,35 @@ export const prizePots: TermsPage = {
 
       <h2>What it costs</h2>
       <p>
-        Setting up a pot is free. Slop keeps 2% of each award paid. Money left
-        over after the payout deadline goes back to you, less 2%. An award a
-        contributor never collects goes back to you, less 2%, a year after it
+        Each event pays one flat fee, set by its total prize amount. The 2%
+        the prize contract keeps from each award counts toward that fee. Your
+        first event is free. Ask us for the fee at{" "}
+        <a href="mailto:hello@slop.cash">hello@slop.cash</a>. Money
+        left over after the payout deadline goes back to you, less 2%. An award
+        a contributor never collects goes back to you, less 2%, a year after it
         was made.
       </p>
 
       <h2>What Slop does not do</h2>
       <p>
-        Slop does not judge ideas or pick winners for you. A pot pays for work
+        Slop does not judge ideas or pick winners for you. A prize pays for work
         that maintainers merged, or for the winners you choose in public.
       </p>
 
       <h2>Questions</h2>
       <p>
-        Email <a href={contact}>hello@slop.cash</a>.
+        Email <a href={prizesContact}>hello@slop.cash</a>.
       </p>
     </>
-  ),
-  links: (
+  );
+}
+
+export function PrizesLinks() {
+  return (
     <>
       <a href="/">slop.cash</a> · <a href="/how-it-works">How it works</a> ·{" "}
       <a href="/sponsors">Fund a project</a> ·{" "}
       <a href="/projects/new">List your repo</a>
     </>
-  ),
-};
+  );
+}

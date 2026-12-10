@@ -1,4 +1,4 @@
-// spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"; spec/contracts/evmPrize.md, "The sponsor withdraws nothing while the pot is locked"; spec/contracts/evmPrize.md, "The sponsor objects to one split proposal per vault, during its 72-hour review, and an objection never releases the pot early"
+// spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"; spec/settlement/prizePots.md, "Standings are labelled not final, and a written list is shown as it is"; spec/contracts/evmPrize.md, "The sponsor withdraws nothing while the pot is locked"; spec/contracts/evmPrize.md, "The sponsor objects to one split proposal per vault, during its 72-hour review, and an objection never releases the pot early"
 import type { PrizePot } from "@repo/settlement/client";
 import { formatAssetAmount, networkLabel } from "../../kernels/assetText.ts";
 import { formatDate } from "../projects/summary.ts";
@@ -7,19 +7,23 @@ export const prizeDecimals = 6;
 const backstopSeconds = 90 * 86_400;
 
 export const prizeText = {
-  empty: "No prize pots are open yet.",
-  missing: "This prize pot does not exist.",
+  empty: "No prizes are open yet.",
+  missing: "This prize does not exist.",
   depositNote: "Deposits are not refunded. Unused money goes back to the sponsor after the payout deadline, less 2%.",
-  standings: "Standings will show here once scoring for prize windows is live.",
+  standings: "No merged work in this window yet.",
+  standingsLive: "Live standings, not final. Amounts are set when the window closes and the data for it is complete.",
+  standingsWaiting: "Standings update after the next data refresh.",
+  standingsPending: "The split is written once the data for the window is complete.",
+  standingsFailed: "Standings could not load.",
   waitingVault: "Waiting for the network to finalize the vault.",
   waitingSignature: "Waiting for Slop's signature.",
-  closed: "Prize pots are not open yet. Write to hello@slop.cash to be one of the first sponsors.",
-  notOpenHere: "Prize pots are not open on this network yet.",
-  endedDraft: "This window has ended; start a new pot",
+  closed: "Prizes are not open yet. Write to hello@slop.cash to be one of the first sponsors.",
+  notOpenHere: "Prizes are not open on this network yet.",
+  endedDraft: "This window has ended; start a new prize",
 } as const;
 
 const refusals: Readonly<Record<string, string>> = {
-  over_balance: "they add up to more than the pot's free balance",
+  over_balance: "they add up to more than the prize's free balance",
   excluded_actor: "a pick names an account that cannot receive an award",
   source_used: "a pick was already awarded",
   reason_missing: "a pick needs a reason of 20 to 500 characters",
@@ -66,3 +70,7 @@ export const inReview = (pot: PrizePot, now: number) => {
 export const withdrawable = (pot: PrizePot, now: number) =>
   pot.chain !== undefined && BigInt(pot.chain.freeBalance) > 0n
   && (now >= pot.windowEnd + backstopSeconds || (now >= pot.payoutDeadline && (pot.rule === "picks" || splitCommitted(pot))));
+
+export const missedText = (backstopAt: number) => `No split was proposed in time. The money stays locked until ${dateOf(backstopAt)}, then returns to the sponsor less 2%.`;
+
+export const cutText = (cut: number) => `${cut} more ${cut === 1 ? "account" : "accounts"} with merged work fell outside the 500 paid.`;
