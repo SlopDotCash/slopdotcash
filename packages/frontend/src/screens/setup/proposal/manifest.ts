@@ -15,6 +15,12 @@ export interface DraftManifest {
 
 const unset = "Describe the project in one sentence.";
 
+function repositoryDescription(p: Proposal): string {
+  if (p.headline.length >= 12) return p.headline;
+  const goal = p.goal.trim().slice(0, 500).trim();
+  return goal.length >= 12 ? goal : unset;
+}
+
 function signedAt(value: string): string {
   return value === "" || Number.isNaN(Date.parse(value)) ? "" : new Date(value).toISOString();
 }
@@ -92,17 +98,17 @@ function inbound(p: Proposal) {
   const known = p.inboundMode !== "unknown";
   return {
     mode: p.inboundMode,
-    termsUrl: known ? p.inboundTermsUrl : null,
+    termsUrl: known ? p.inboundTermsUrl.trim() : null,
     commitSha: known ? p.inboundCommit : null,
     fileSha256: known ? p.inboundDigest : null,
-    version: known ? p.inboundVersion : null,
-    acceptance: known ? p.inboundAcceptance : null,
+    version: known ? p.inboundVersion.trim() : null,
+    acceptance: known ? p.inboundAcceptance.trim() : null,
   };
 }
 
 function assignment(p: Proposal) {
   return p.copyrightModel === "sponsor-owned" || p.inboundMode === "assignment"
-    ? { assignee: p.assignmentAssignee, instrumentUrl: p.assignmentUrl, fileSha256: p.assignmentDigest, version: p.assignmentVersion, signedAt: signedAt(p.assignmentSignedAt) }
+    ? { assignee: p.assignmentAssignee.trim(), instrumentUrl: p.assignmentUrl.trim(), fileSha256: p.assignmentDigest, version: p.assignmentVersion.trim(), signedAt: signedAt(p.assignmentSignedAt) }
     : null;
 }
 
@@ -153,7 +159,7 @@ export function draftManifest({ proposal: p, actor, valid, now }: { proposal: Pr
       receiptPolicy: { state: "pending-authority-activation", activatedAt: null, bindings: [] },
       copyright: {
         model: p.copyrightModel,
-        claimedLegalHolder: p.copyrightModel === "sponsor-owned" ? p.legalHolder || null : null,
+        claimedLegalHolder: p.copyrightModel === "sponsor-owned" ? p.legalHolder.trim() || null : null,
         notice: null,
         legalCapacity: null,
         governanceResolution: null,
@@ -163,7 +169,7 @@ export function draftManifest({ proposal: p, actor, valid, now }: { proposal: Pr
       assignment: assignment(p),
       externalPrize: externalPrizeTerms(p, now),
     },
-    repositories: [{ id: repository, displayName: repository, githubUrl: `https://github.com/${repository}`, description: p.headline || unset, integrationBranch: p.integrationBranch }],
+    repositories: [{ id: repository, displayName: repository, githubUrl: `https://github.com/${repository}`, description: repositoryDescription(p), integrationBranch: p.integrationBranch }],
     skill: { id: `contribute-to-${slug}`, publishAtRoot: false, sourcePath: templatePaths.contributor, publicPath: `/projects/${slug}/skill.md` },
     reviewSkill: { id: `review-${slug}-contributions`, sourcePath: templatePaths.reviewer },
     contribution: {

@@ -266,7 +266,7 @@ pure def createPrize(p: Prize, prizeId: int, token: str, windowStart: int, windo
     token: token, windowStart: windowStart, windowEnd: windowEnd, payoutDeadline: payoutDeadline, rule: rule,
     stated: stated }
 pure def canCreateOtherPrize(p: Prize, prizeId: int, by: str): bool =
-  p.deployed and by != "" and prizeId > 0 and not(idTaken(p, prizeId, by))
+  p.deployed and by != "" and prizeId > 0 and not(idTaken(p, prizeId, by)) and p.allowedTokens.size() > 0
 pure def createOtherPrize(p: Prize, prizeId: int, by: str): Prize =
   { ...p, prizeIds: p.prizeIds.append({ owner: by, id: prizeId }) }
 pure def alwaysPrizeIdsPerOwner(p: Prize): bool =

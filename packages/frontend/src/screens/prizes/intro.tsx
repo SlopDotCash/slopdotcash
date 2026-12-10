@@ -103,7 +103,10 @@ export function PrizesExplainer() {
 
       <h2>What it costs</h2>
       <p>
-        Setting up a prize is free. Slop keeps 2% of each award paid. Money
+        Each event pays one flat fee, set by its total prize amount. The 2%
+        the prize contract keeps from each award counts toward that fee. Your
+        first event is free. Ask us for the fee at{" "}
+        <a href="mailto:hello@slop.cash">hello@slop.cash</a>. Money
         left over after the payout deadline goes back to you, less 2%. An award
         a contributor never collects goes back to you, less 2%, a year after it
         was made.
