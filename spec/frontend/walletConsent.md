@@ -128,7 +128,9 @@ pure def decideReplacement(c: Consent, replace: bool, by: int): Consent = { ...c
 ### The prepared and signed bytes must equal the server's message before posting
 
 The server prepares the binding message for the connected wallet: EIP-712
-typed data for an EVM network, the half-signed transaction for Solana. The
+typed data for an EVM network, the Solana transaction with its attester slot
+empty and the attester signature beside it, which the dialog verifies over
+the message before the wallet signs. The
 dialog rebuilds it from the claim, network, vault, version and expiry it
 expects and continues only when the two are identical byte for byte. The
 wallet signs exactly those bytes for the connected wallet and the server's

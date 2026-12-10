@@ -14,9 +14,10 @@ export const meta: ComponentMeta<IntakePanelProps> = {
       await expect(screen.getByText("Report form")).toBeTruthy();
       await expect(screen.getByRole("heading", { name: "Private report" })).toBeTruthy();
     },
-    // spec/security/reportingReadiness.md, "Only a fresh, enabled, verified observation is ready"
+    // spec/security/reportingReadiness.md, "The GitHub handoff link follows the last verified enabled observation"
     Stale: async () => {
       onCheck.mockClear();
+      await expect(screen.getByRole("link", { name: "Report on GitHub" })).toBeTruthy();
       await userEvent.click(screen.getByRole("button", { name: "Check again" }));
       await expect(onCheck).toHaveBeenCalled();
     },
