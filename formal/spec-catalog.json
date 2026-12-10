@@ -11941,7 +11941,7 @@
     },
     {
       "path": "spec/fees/submissionFeeStandingDeposits.md",
-      "sha256": "5d0576d6ad46d513417e07f7f3dbf4a29f180881c3f5ac806052ecee163529d4",
+      "sha256": "faa42cd5cf3ab14ba8ffb81daba1e666d1c73e86eeebdffca09ec2dab4ec0ee9",
       "module": "fees__submissionFeeStandingDeposits",
       "stories": [
         {

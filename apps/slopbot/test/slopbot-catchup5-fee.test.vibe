@@ -1231,4 +1231,28 @@ layer(World, { timeout: "240 seconds" })((it) => {
       },
     })
   })
+  it.effect('A standing deposit never covers a pull request that is already closed, while an open pull request by the same author is still covered (spec/fees/submissionFeeStandingDeposits.md, "Coverage respects the cap, prior merge, withdrawal wait, and irreversible strikes")', () => effect {
+    const { fees } = try FeeWorld
+    try Effect.promise(() => fees.db.batch([
+      fees.db.prepare(
+        `INSERT INTO standing_deposits (id, github_id, round, item, slop_amount, slop_per_usd, asked_at, paid_at, paid_network, paid_deposit_id)
+         VALUES ('sd_closed_cover_9701', 9701, 1, ?, '755000000000000000000', '75.4717', ?, ?, 'robinhood-standing', 9701)`,
+      ).bind(`0x${"9701".padStart(64, "0")}`, iso(t0 - day), iso(t0 - day)),
+      fees.db.prepare("INSERT INTO standing_deposit_merged_authors (project_id, github_id, checked_at) VALUES (?, 9701, ?)").bind(projectId, iso(t0 - 12 * hour)),
+    ]))
+    const author = { exemption: "NotExempt" as const, author: { id: 9701, login: "erin" }, openedAt: iso(t0 - 1000) }
+    const alreadyClosed = try opened("Closed before the gate first sees it", t0 - 1000)
+    try Effect.try(() => { fees.fake.world.pull(repo, alreadyClosed).state = "closed" })
+    try closed(alreadyClosed, t0 - 500, false)
+    try gated(alreadyClosed, t0, author)
+    const stillOpen = try opened("Open when the gate sees it", t0 - 1000)
+    const openWaits = try gated(stillOpen, t0 + 1000, author)
+    const covers = (try Effect.promise(() => fees.db.prepare("SELECT pull_number, state, pr_open FROM standing_deposit_covers WHERE deposit_id = 'sd_closed_cover_9701' ORDER BY pull_number").all())).results
+    try same({ openWaits, covers, closedLabels: (try seen(alreadyClosed)).labels, open: try seen(stillOpen) }, {
+      openWaits: false,
+      covers: [{ pull_number: stillOpen, state: "watch", pr_open: 1 }],
+      closedLabels: ["slopbot:fee-needed"],
+      open: { gate: "released", item: null, labels: ["slopbot:deposit-covered"], botComments: 1 },
+    })
+  })
 })

@@ -1,4 +1,4 @@
-// spec/slopbot/submissionFeeGate.md, "Only a live fee with a published contract asks, and only a new outside pull request of a project with the setting on"; spec/slopbot/submissionFeeGate.md, "An ask that stops applying is taken back and its unpaid item removed"
+// spec/slopbot/submissionFeeGate.md, "Only a live fee with a published contract asks, and only a new outside pull request of a project with the setting on"; spec/slopbot/submissionFeeGate.md, "An ask that stops applying is taken back and its unpaid item removed"; spec/fees/submissionFeeStandingDeposits.md, "Coverage respects the cap, prior merge, withdrawal wait, and irreversible strikes"
 import { keepFeeLabel } from "@repo/backend/client"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { D1, type Statement, allChunked, first, list, rows, sql } from "@repo/platform/d1"
@@ -156,6 +156,9 @@ export effect function coverByStandingDeposit(
   if (!standingDepositCovers({ ...facts, mergedOnProject: true })) return false
   if (!(try mergedOnProject(projectId, manifest.repositories, author, nowMillis, at))) return false
   if (!standingDepositCovers({ ...facts, mergedOnProject: true })) return false
+  const github = try GitHub
+  const live = github.json(`/repositories/${pull.repositoryId}/pulls/${pull.number}`, CoverPullRead) catch () => undefined
+  if (live === undefined || live.number !== pull.number || live.state !== "open" || live.merged === true) return false
   const openedMillis = millisOf(openedAt ?? "")
   const paidMillis = millisOf(deposit.paid_at)
   const openedIso = try isoAt(openedMillis)
