@@ -22,6 +22,15 @@ and the [Points journal](./journal.md).
 
 ### A window spans exactly 35 days and never moves back
 
+The window ends at the collection's exact cutoff instant, and its days are
+counted from that instant. A collection whose cutoff is earlier than the
+published window's exact end, even by a millisecond on the same day, is
+refused: once before it collects, and again just before its snapshot
+replaces the published file, which a newer collection may have published
+meanwhile. A cutoff equal to the published end publishes again. Only a
+missing leaderboard file is a first publication; a published file that
+cannot be read stops the collection.
+
 ```quint
 import census as C from "./census"
 type WindowPhase = Building | Published | Failed
@@ -40,6 +49,13 @@ pure def start(w: Window, upper: int): Window =
   { ...w, phase: Building, from: upper - windowDays, to: upper, records: List(), inventory: List(), censusTotal: -1 }
 pure def alwaysExactWindow(w: Window): bool = w.to - w.from == windowDays and w.publishedTo - w.publishedFrom == windowDays
 pure def alwaysBuildingAhead(w: Window): bool = w.phase == Building implies w.to >= w.publishedTo
+pure def cutoffNotEarlier(publishedToMs: int, toMs: int): bool = toMs >= publishedToMs
+pure def lawEarlierCutoffRefused(publishedToMs: int, toMs: int): bool =
+  toMs < publishedToMs implies not(cutoffNotEarlier(publishedToMs, toMs))
+pure def lawSameOrLaterCutoffAllowed(publishedToMs: int, toMs: int): bool =
+  toMs >= publishedToMs implies cutoffNotEarlier(publishedToMs, toMs)
+pure val publishedToMsValues = Set(1795262400000, 1795348800000)
+pure val toMsValues = Set(1795175999999, 1795262399999, 1795262400000, 1795348800000)
 ```
 
 ### Each permanent ID is recorded once with the reason it counts or not

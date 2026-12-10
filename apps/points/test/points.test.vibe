@@ -3768,6 +3768,59 @@ import { seededGithub, slopbotFake } from fakes
     })
     }
   })
+
+  it.live('A collection never replaces a published window that ends later, even by a millisecond or from an overlapping run (spec/points/window.md, "A window spans exactly 35 days and never moves back")', () => effect {
+    const world = try Effect.try(() => seeded())
+    const platform = Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world))
+    provide platform {
+    const fs = try FileSystem.FileSystem
+    try scoped(effect {
+      const directory = try fs.makeTempDirectoryScoped()
+      try fs.makeDirectory(`${directory}/data`, { recursive: true })
+      try fs.writeFileString(`${directory}/data/accepted-review-history.json`, acceptedReviewHistoryJson)
+      try fs.writeFileString(`${directory}/registry.json`, JSON.stringify(repositoryRegistry(world)))
+      const asked: Asked = { census: [], collections: [], assembled: [] }
+      const output = (name: string) => `${directory}/${name}/leaderboard.json`
+      const collect = (name: string, cutoffMs: number, onPhase?: (phase: string) => void!!) =>
+        Effect.provide(collectSnapshot({ registryPath: `${directory}/registry.json`, cutoffMs, dataRoot: directory, output: output(name), ...(onPhase === undefined ? {} : { onPhase }) }), layers(world, { name }, asked))
+      const refreshed = (name: string, cutoffMs: number, onPhase?: (phase: string) => void!!) => effect {
+        const result = collect(name, cutoffMs, onPhase) catch (error) => error._tag
+        const stored = try fs.readFileString(output(name))
+        const to = try Effect.try(() => (JSON.parse(stored) as LeaderboardSnapshot).window.to)
+        return { outcome: typeof result === "string" ? result : "Published", to }
+      }
+      try collect("past", start)
+      const past = try refreshed("past", start - day)
+      try collect("same-day", start)
+      const sameDay = try refreshed("same-day", start - 1)
+      try collect("equal", start)
+      const equal = try refreshed("equal", start)
+      let newerPublished = false
+      const overlap = try refreshed("overlap", start, (phase) => effect {
+        if (phase !== "assembling the snapshot" || newerPublished) return
+        newerPublished = true
+        try orDie(Effect.provide(collect("overlap", start + day), platform))
+      })
+      const overlapFiles = try fs.readDirectory(`${directory}/overlap`)
+      try fs.makeDirectory(`${directory}/unreadable`)
+      try fs.writeFileString(output("unreadable"), "not a leaderboard\n")
+      const unreadable = collect("unreadable", start) catch (error) => error._tag
+      try same({
+        past,
+        sameDay,
+        equal,
+        overlap: { ...overlap, newerPublished, files: overlapFiles },
+        unreadable: { outcome: unreadable, kept: try fs.readFileString(output("unreadable")) },
+      }, {
+        past: { outcome: "CollectDeferred", to: new Date(start).toISOString() },
+        sameDay: { outcome: "CollectDeferred", to: new Date(start).toISOString() },
+        equal: { outcome: "Published", to: new Date(start).toISOString() },
+        overlap: { outcome: "CollectDeferred", to: new Date(start + day).toISOString(), newerPublished: true, files: ["leaderboard.json"] },
+        unreadable: { outcome: "FileFailure", kept: "not a leaderboard\n" },
+      })
+    })
+    }
+  })
 }
 
 {

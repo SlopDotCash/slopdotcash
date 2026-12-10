@@ -28,11 +28,12 @@ export effect function readSnapshotFile(path: string) {
   return try readParts(root, (part) => boundedFile(files.join(directory, part.slice("/data/".length)), maxPartBytes))
 }
 
-export effect function atomicWrite(path: string, bytes: Uint8Array) {
+export effect function atomicWrite<E = never, R = never>(path: string, bytes: Uint8Array, beforeReplace: void!E!R = Effect.void) {
   const fs = try FileSystem.FileSystem
   const temporary = `${path}.${try randomId()}.tmp`
   const written = effect {
     try attempt(fs.writeFile(temporary, bytes, { flag: "wx" }), path, "Leaderboard file could not be written")
+    try beforeReplace
     try attempt(fs.rename(temporary, path), path, "Leaderboard file could not be replaced")
   }
   try ensuring(written, Effect.ignore(fs.remove(temporary, { force: true })))
