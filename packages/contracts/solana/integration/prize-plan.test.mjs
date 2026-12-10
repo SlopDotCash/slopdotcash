@@ -241,7 +241,13 @@ test("initialize refuses escrow keys, repeated keys, the upgrade authority and a
   await refuse({ network: "00".repeat(32) }, /not all zero/);
   d.w.genesis = plan.MAINNET_GENESIS;
   await assert.rejects(plan.initializePlan(d.input, { expectedGenesis: plan.MAINNET_GENESIS, recentBlockhash: BLOCKHASH }, d.w.chain), /reviewed Solana escrow domain/);
+  await assert.rejects(plan.initializePlan({ ...d.input, network: plan.MAINNET_NETWORK, feeRecipient: Keypair.generate().publicKey.toBase58() }, { expectedGenesis: plan.MAINNET_GENESIS, recentBlockhash: BLOCKHASH }, d.w.chain), /fee recipient must be 9G6ipHDL/);
+  d.w.genesis = DEVNET;
+  const devnet = await plan.initializePlan({ ...d.input, feeRecipient: Keypair.generate().publicKey.toBase58() }, d.runtime(), d.w.chain);
+  assert.notEqual(devnet.feeRecipient, plan.MAINNET_FEE_RECIPIENT);
+  d.w.genesis = plan.MAINNET_GENESIS;
   const out = await plan.initializePlan({ ...d.input, network: plan.MAINNET_NETWORK }, { expectedGenesis: plan.MAINNET_GENESIS, recentBlockhash: BLOCKHASH }, d.w.chain);
+  assert.equal(out.feeRecipient, plan.MAINNET_FEE_RECIPIENT);
   assert.equal(out.network, plan.MAINNET_NETWORK);
   await withConfig(d);
   await assert.rejects(plan.initializePlan({ ...d.input, network: plan.MAINNET_NETWORK }, { expectedGenesis: plan.MAINNET_GENESIS, recentBlockhash: BLOCKHASH }, d.w.chain), /already exists/);
@@ -465,5 +471,7 @@ test("the planner's pinned values are the reviewed record's and the program's", 
   const lib = readFileSync(fileURLToPath(new URL("../programs/slop-prize/src/lib.rs", import.meta.url)), "utf8");
   assert.ok(/pub const REHEARSAL_MARKER: &str =\s+"([^"]+)";/u.exec(lib)?.[1] === plan.REHEARSAL_MARKER);
   assert.equal(plan.BINDING_DELAY_SECONDS, 0);
+  const constant = (name) => Number(new RegExp(`#\\[cfg\\(not\\(feature = "rehearsal"\\)\\)\\]\\s*pub const ${name}: i64 = ([0-9_ *]+);`, "u").exec(lib)?.[1].replaceAll("_", "").split("*").reduce((a, b) => a * Number(b), 1));
+  assert.equal(constant("MIN_PAYOUT_PERIOD"), plan.MIN_PAYOUT_PERIOD);
   assert.deepEqual(Object.keys(plan.MODES), ["initialize", "allow-mint", "read-config", "smoke-create", "smoke-deposit", "smoke-bind", "smoke-stage", "smoke-picks", "smoke-pay", "smoke-read"]);
 });

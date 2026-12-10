@@ -56,7 +56,8 @@ the Solana escrow (`REVIEWED_SOLANA_PROGRAMS` in
 **Fee recipient**: `9G6ipHDLRPXpNWnBog6poarvZLjucXfwTBNtd1BGerAG`, the Solana
 account of the 0xbCA4 wallet, which already owns the fee deposit program.
 **Hard stop** if it is ever `9EyxVhhnCJH4QL5bDsRyukrkHFyitFMuf45UDdLxm4BY`, the
-Solana escrow's fee wallet: the planner refuses that address. The fee recipient
+Solana escrow's fee wallet: the planner refuses that address, and on mainnet
+it refuses any fee recipient other than `9G6ipHDL...erAG` above. The fee recipient
 can never change.
 
 **Binding delay**: 0, fixed by the planner, as on Base and Robinhood Chain. It
@@ -295,13 +296,16 @@ says `Finalized`).
 
 ## 6. Create the Config, once, with the upgrade authority
 
-Write `prize-input.json` in `packages/contracts/solana` (it holds no secret):
+Write `prize-input.json` in `packages/contracts/solana` (it holds no secret).
+`codeSha256` is `REVIEWED_SO_SHA256` from step 3, the CI-reviewed hash: step 5's
+hard stop made the deployed hash equal to it, and the reviewed hash is the anchor
+every later planner command checks the deployed bytes against.
 
 ```json
 {
   "programId": "<PROGRAM>",
   "upgradeAuthority": "<UPGRADE_AUTHORITY_PUBKEY>",
-  "codeSha256": "<DEPLOYED_CODE_SHA256>",
+  "codeSha256": "<REVIEWED_SO_SHA256>",
   "registrar": "<SQUADS_VAULT_ADDRESS>",
   "identityAuthority": "<IDENTITY_AUTHORITY>",
   "splitSigner": "<SPLIT_SIGNER>",
@@ -463,7 +467,14 @@ spl-token balance "$USDC" --owner 9G6ipHDLRPXpNWnBog6poarvZLjucXfwTBNtd1BGerAG -
 ```
 
 **Create and fund.** One transaction by the owner, with a window ending 120
-seconds after the cluster's time (`smokeWindowSeconds`, 60 to 600, changes it):
+seconds after the cluster's finalized time (`smokeWindowSeconds`, 60 to 600,
+changes it). The window is counted from the finalized clock read when the plan
+is printed, and the deposit in the same transaction is refused once the window
+has ended. Send `smoke-create` at once after printing it, with no finality wait
+or other step in between, and keep the window at 120 seconds or more; the
+optional `smoke-deposit` also needs 30 seconds of it left. The waits for
+finality before the bind, stage and picks steps may run past the window's end:
+those steps do not need it open.
 
 ```sh
 SLOP_SOLANA_RECENT_BLOCKHASH="$(blockhash)" \
