@@ -69,13 +69,17 @@ function resultOf(line: BurnLedgerLine, output: bigint): LedgerResult {
   }
 }
 
+function presentId(id: string | null): string | undefined {
+  return id === null || id.trim() === "" ? undefined : id;
+}
+
 /** @throws {RangeError} */
 function entryOf(line: BurnLedgerLine): LedgerEntry | undefined {
   const chain = chainOf(line.network);
   const input = parseBaseUnits(line.amountIn);
   const output = parseBaseUnits(line.amountOut);
   if (chain === undefined || input === undefined || output === undefined) return undefined;
-  const id = line.landedTxId ?? line.txId;
+  const id = presentId(line.landedTxId) ?? presentId(line.txId);
   return {
     id: line.id,
     kind: line.kind,
@@ -83,8 +87,8 @@ function entryOf(line: BurnLedgerLine): LedgerEntry | undefined {
     finalizedAt: line.finalizedAt,
     amount: tokenText(chain, line.token, input),
     result: resultOf(line, output),
-    order: line.kind === "bridge" ? (line.orderId ?? undefined) : undefined,
-    transaction: id === null ? undefined : { id, url: transactionUrl(MAINNETS[chain], id) },
+    order: line.kind === "bridge" ? presentId(line.orderId) : undefined,
+    transaction: id === undefined ? undefined : { id, url: transactionUrl(MAINNETS[chain], id) },
   };
 }
 
