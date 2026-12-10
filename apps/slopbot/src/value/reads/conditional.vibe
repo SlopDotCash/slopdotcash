@@ -1,0 +1,118 @@
+// spec/slopbot/valueRequests.md, "A value job's GitHub read reuses a stored answer only when GitHub confirms it unchanged"
+import { isoAt } from "@repo/platform/clock"
+import { D1, first, sql } from "@repo/platform/d1"
+import { replayedAnswer } from "./replayed.ts"
+
+export interface ReadTally {
+  readonly revalidated: number
+  readonly full: number
+}
+
+export const noReads: ReadTally = { revalidated: 0, full: 0 }
+
+const githubApi = "https://api.github.com"
+const storedLimitBytes = 262_144
+const unusedMillis = 14 * 24 * 60 * 60 * 1000
+const touchMillis = 24 * 60 * 60 * 1000
+const pruneBatch = 500
+const neverStored = /^\/(?:rate_limit|app(?:\/|$))|\/access_tokens(?:$|\/)/u
+
+schema StoredRead {
+  readonly etag: string | null
+  readonly last_modified: string | null
+  readonly link: string | null
+  readonly content_type: string | null
+  readonly body: string
+  readonly used_at: string
+}
+
+function opaqueTag(tag: string | null | undefined) {
+  return tag?.replace(/^W\//u, "")
+}
+
+function keyOf(installationId: number, request: HttpClientRequest.HttpClientRequest) {
+  if (request.method !== "GET") return undefined
+  const url = URL.parse(request.url)
+  if (url === null || url.origin !== githubApi || neverStored.test(url.pathname)) return undefined
+  return `${installationId} ${url.pathname}${url.search} ${request.headers.accept ?? ""}`
+}
+
+effect function stored(key: string) {
+  return first(StoredRead, sql`SELECT etag, last_modified, link, content_type, body, used_at FROM slopbot_github_reads WHERE read_key = ${key}`) catch () => undefined
+}
+
+effect function store(key: string, headers: Readonly<Record<string, string>>, bytes: Uint8Array) {
+  const etag = headers.etag ?? null
+  const lastModified = headers["last-modified"] ?? null
+  if ((etag === null && lastModified === null) || bytes.length > storedLimitBytes) return
+  const body = Effect.try(() => new TextDecoder("utf-8", { fatal: true }).decode(bytes)) catch () => undefined
+  if (body === undefined) return
+  const now = try isoAt(try Clock.currentTimeMillis)
+  const database = try D1
+  database.run(sql`INSERT OR REPLACE INTO slopbot_github_reads (read_key, etag, last_modified, link, content_type, body, stored_at, used_at)
+    VALUES (${key}, ${etag}, ${lastModified}, ${headers.link ?? null}, ${headers["content-type"] ?? null}, ${body}, ${now}, ${now})`) catch () => 0
+}
+
+effect function touched(key: string, row: StoredRead) {
+  const now = try Clock.currentTimeMillis
+  if (now - Date.parse(row.used_at) < touchMillis) return
+  const database = try D1
+  database.run(sql`UPDATE slopbot_github_reads SET used_at = ${try isoAt(now)} WHERE read_key = ${key}`) catch () => 0
+}
+
+effect function answered(request: HttpClientRequest.HttpClientRequest, headers: Readonly<Record<string, string>>, bytes: Uint8Array) {
+  return try orDie(Effect.try(() => replayedAnswer(request, 200, headers, bytes)))
+}
+
+effect function replayedFrom(request: HttpClientRequest.HttpClientRequest, row: StoredRead) {
+  const headers: Record<string, string> = { "content-type": row.content_type ?? "application/json; charset=utf-8" }
+  if (row.link !== null) headers.link = row.link
+  if (row.etag !== null) headers.etag = row.etag
+  if (row.last_modified !== null) headers["last-modified"] = row.last_modified
+  return try answered(request, headers, new TextEncoder().encode(row.body))
+}
+
+effect function fullRead(base: HttpClient.HttpClient, request: HttpClientRequest.HttpClientRequest, key: string, tally: Ref.Ref<ReadTally>) {
+  const response = try base.execute(request)
+  try Ref.update(tally, (current) => ({ ...current, full: current.full + 1 }))
+  if (response.status !== 200) return response
+  const bytes = new Uint8Array(try response.arrayBuffer)
+  try store(key, response.headers, bytes)
+  return try answered(request, response.headers, bytes)
+}
+
+effect function conditionalRead(base: HttpClient.HttpClient, request: HttpClientRequest.HttpClientRequest, key: string, tally: Ref.Ref<ReadTally>) {
+  const row = try stored(key)
+  if (row === undefined) return try fullRead(base, request, key, tally)
+  const byDate = row.last_modified !== null
+  const asked = byDate ? HttpClientRequest.setHeader(request, "if-modified-since", row.last_modified ?? "") : HttpClientRequest.setHeader(request, "if-none-match", row.etag ?? "")
+  const response = try base.execute(asked)
+  if (response.status !== 304) {
+    try Ref.update(tally, (current) => ({ ...current, full: current.full + 1 }))
+    if (response.status !== 200) return response
+    const bytes = new Uint8Array(try response.arrayBuffer)
+    try store(key, response.headers, bytes)
+    return try answered(request, response.headers, bytes)
+  }
+  if (!byDate && opaqueTag(response.headers.etag) !== opaqueTag(row.etag)) return try fullRead(base, request, key, tally)
+  try Ref.update(tally, (current) => ({ ...current, revalidated: current.revalidated + 1 }))
+  try touched(key, row)
+  return try replayedFrom(request, row)
+}
+
+export function conditionalReads(installationId: number, tally: Ref.Ref<ReadTally>) {
+  return Layer.effect(HttpClient.HttpClient, effect {
+    const base = try HttpClient.HttpClient
+    const database = try D1
+    return HttpClient.transform(base, (sent, request) => {
+      const key = keyOf(installationId, request)
+      return key === undefined ? sent : Effect.provideService(conditionalRead(base, request, key, tally), D1, database)
+    })
+  })
+}
+
+export effect function pruneGitHubReads(now: number) {
+  const before = try isoAt(now - unusedMillis)
+  const database = try D1
+  database.run(sql`DELETE FROM slopbot_github_reads WHERE read_key IN (SELECT read_key FROM slopbot_github_reads WHERE used_at < ${before} LIMIT ${pruneBatch})`) catch () => 0
+}

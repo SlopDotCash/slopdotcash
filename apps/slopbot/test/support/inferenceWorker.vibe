@@ -5,7 +5,7 @@ import { type Statement, sql } from "@repo/platform/d1"
 import { githubApp } from "@repo/platform/github/app"
 import { outboundVia } from "@repo/platform/http"
 import type { Handler } from "@repo/platform/testing"
-import { type GitHubFake, githubFake } from "@repo/platform/testing/github"
+import { type ConditionalGitHub, type GitHubFake, conditionalGitHub, githubFake } from "@repo/platform/testing/github"
 import { type ProviderFake, providerFake } from "@repo/platform/testing/providers"
 import { routeProviders } from "../../src/route/route.vibe"
 import { publicationChecks } from "../../src/value/inference/publish.vibe"
@@ -23,6 +23,7 @@ export const pulls = [1, 2, 3, 4, 5] as const
 
 export interface World {
   readonly github: GitHubFake
+  readonly conditional: ConditionalGitHub
   readonly providers: ProviderFake
   readonly base: string
   readonly heads: ReadonlyMap<number, string>
@@ -90,7 +91,8 @@ export effect function seeded() {
     const nodeId = typeof pull === "object" && pull !== null && "node_id" in pull && typeof pull.node_id === "string" ? pull.node_id : ""
     pullIds.set(number, nodeId)
   }
-  return { github, providers: providerFake(), base, heads, merges, pullIds, hooks: [] } satisfies World
+  const conditional = conditionalGitHub((request) => github.fetch(request), "Mon, 16 Nov 2026 12:00:00 GMT")
+  return { github, conditional, providers: providerFake(), base, heads, merges, pullIds, hooks: [] } satisfies World
 }
 
 function patched(number: number) {
@@ -168,7 +170,7 @@ function answered(world: World, request: globalThis.Request) {
 }
 
 function networkOf(world: World): Fetcher {
-  return { fetch: (request) => providerHosts.has(new URL(request.url).host) ? answered(world, request) : world.github.fetch(request) }
+  return { fetch: (request) => providerHosts.has(new URL(request.url).host) ? answered(world, request) : world.conditional.fetch(request) }
 }
 
 export function qualificationProviders(world: World, keys: { readonly ORBIO_API_KEY?: string; readonly SURPLUS_API_KEY?: string }) {

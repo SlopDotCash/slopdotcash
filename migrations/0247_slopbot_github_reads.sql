@@ -5,7 +5,7 @@ CREATE TABLE slopbot_github_reads (
  last_modified TEXT,
  link TEXT,
  content_type TEXT,
- body BLOB NOT NULL CHECK(length(body) <= 262144),
+ body TEXT NOT NULL CHECK(length(CAST(body AS BLOB)) <= 262144),
  stored_at TEXT NOT NULL,
  used_at TEXT NOT NULL,
  CHECK(etag IS NOT NULL OR last_modified IS NOT NULL)
