@@ -377,14 +377,11 @@ export function producerName(model: ProducerIdentity) {
   return model.requested === model.reported ? JSON.stringify([model.provider, model.requested]) : ""
 }
 
-export function producerRecognized(model: ProducerIdentity) {
-  return admittedProducers.includes(producerName(model))
-}
-
 export function producerIdentityName(model: unknown) {
   if (isSubscriptionProvenance(model)) return subscriptionProducer
   if (model === null || typeof model !== "object" || Array.isArray(model)) return ""
   const fields: Readonly<Record<string, unknown>> = { ...model }
+  if (Object.keys(fields).sort().join() !== "provider,reported,requested") return ""
   const provider = fields["provider"]
   const requested = fields["requested"]
   const reported = fields["reported"]
