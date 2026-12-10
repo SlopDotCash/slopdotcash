@@ -243,8 +243,8 @@ export function projectPrompt(project: Pick<ShownProject, "repositories">, origi
 
 /** @throws {never} */
 export function suggestedWork(queue: WorkQueue, project: Pick<ShownProject, "repositories">, wanted: ReadonlyArray<Pick<WantedIssue, "url">>): ReadonlyArray<WorkItem> {
-  const repositories = new Set(project.repositories.map(({ id }) => id));
-  const candidates = [queue.issues, queue.pullRequests].flatMap((items) => items.filter((item) => repositories.has(item.repository) && item.selection.status === "candidate"));
+  const repositories = new Set(project.repositories.flatMap((repository) => [...namesOf(repository)]));
+  const candidates = [queue.issues, queue.pullRequests].flatMap((items) => items.filter((item) => repositories.has(item.repository.toLowerCase()) && item.selection.status === "candidate"));
   const kept = new Set(suggestionsAfterWanted(candidates.map(({ url }) => url.toLowerCase()), wanted.map(({ url }) => url.toLowerCase())));
   return candidates.filter(({ url }) => kept.has(url.toLowerCase()));
 }

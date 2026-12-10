@@ -1,11 +1,12 @@
 // spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"
+import type { WorkItem } from "@repo/points/client";
 import { periodContaining } from "@repo/settlement/kernels/calendar";
 import { projectRewardSummaries, type RewardSummary } from "../../kernels/rewardSummary.ts";
 import { vectors } from "../../kernels/vectors.ts";
 import { listedThisMonth } from "../../../gen/frontend__poolListing.ts";
 import { bountyProject, project, unpromised } from "./fixtures.ts";
 import type { ShownProject } from "./project.schema.ts";
-import { projectFunding, projectListing, shownPool } from "./summary.ts";
+import { projectFunding, projectListing, shownPool, suggestedWork } from "./summary.ts";
 
 interface Case {
   readonly monthlyCapMinor: bigint;
@@ -57,3 +58,42 @@ export const theInstallPanelReadsAProgramPastItsCloseAsClosed = vectors<ShownPro
     networkPays: () => true,
     nowMs: decemberMs,
   })));
+
+const workItem = (repository: string): WorkItem => ({
+  id: `${repository}#1`,
+  kind: "issue",
+  number: 1,
+  title: "Work",
+  url: `https://github.com/${repository}/issues/1`,
+  repository,
+  author: null,
+  createdAt: "2026-12-01T00:00:00.000Z",
+  updatedAt: "2026-12-01T00:00:00.000Z",
+  labels: [],
+  priority: "normal",
+  actionability: "actionable",
+  isDraft: null,
+  reviewDecision: null,
+  activeReviewRequestCount: null,
+  commentCount: 0,
+  claim: { status: "unclaimed", source: "none", kind: null, actors: [], claimedAt: null },
+  selection: { status: "candidate", reasons: [] },
+  evidence: { status: "none", points: 0, maxPoints: 0, categories: [] },
+  model: { status: "none", identifiers: [], machineMarkerCount: 0, invalidMarkerCount: 0, eligibleSourceCount: 0, validSourceCount: 0, missingSourceCount: 0, invalidSourceCount: 0, humanOnlySourceCount: 0, provenance: "none" },
+});
+
+// spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"
+export const suggestedWorkNamesARepositoryByAnyOfItsNames = vectors<string, string[]>(
+  [
+    ["elizaOS/eliza", ["https://github.com/elizaOS/eliza/issues/1"]],
+    ["elizaos/eliza", ["https://github.com/elizaos/eliza/issues/1"]],
+    ["ElizaOS/Eliza-Old", ["https://github.com/ElizaOS/Eliza-Old/issues/1"]],
+    ["other/tool", []],
+  ],
+  (repository) =>
+    suggestedWork(
+      { issues: [workItem(repository)], pullRequests: [] },
+      { repositories: [{ id: "elizaOS/eliza", aliases: ["elizaos/eliza-old"], githubUrl: "https://github.com/elizaOS/eliza" }] },
+      [],
+    ).map(({ url }) => url),
+);
