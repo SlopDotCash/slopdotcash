@@ -4,8 +4,8 @@ import { D1, d1, sql } from "@repo/platform/d1";
 import { database, migrate, startWorker } from "@repo/platform/testing";
 import { migrationsDir } from "@repo/platform/testing/paths";
 import type { Driver, Options } from "../../gen/operations__intakeHealth.conformance.ts";
-import type { Machine, Rejected } from "../../gen/operations__intakeHealth.effect.vibe";
-import type { Event, Health, Renewer } from "../../gen/operations__intakeHealth.ts";
+import type { Machine } from "../../gen/operations__intakeHealth.effect.vibe";
+import type { Event, Renewer } from "../../gen/operations__intakeHealth.ts";
 import { advanceClock, failWrite, healthState, observedHealth, rejectToken, settleRenewal, startRead, watchHealth } from "../../src/intakeHealth/renewal.vibe";
 import { storedObservation } from "../../src/intakeHealth/store.vibe";
 
@@ -18,7 +18,7 @@ type Run = ManagedRuntime.ManagedRuntime<Machine | D1, never>;
 
 let run: Run = ManagedRuntime.make(Layer.mergeAll(healthState(), storage));
 
-const sent = (event: Event, by: Renewer): Effect.Effect<Health, Rejected, Machine | D1> => {
+const sent = (event: Event, by: Renewer) => {
   switch (event.type) {
     case "advanceClock":
       return advanceClock(event.now, by);
