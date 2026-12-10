@@ -10,6 +10,7 @@ const joiners = String.fromCodePoint(0x200c, 0x200d);
 const lineEnds = new RegExp(`\\r\\n?|[${otherLineEnds}]`, "gu");
 const hidden = new RegExp(`(?!\\n)\\p{Cc}|[\\p{Co}\\p{Cs}]|(?![${joiners}])\\p{Cf}`, "u");
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const nothingVisible = /^[\p{M}\u200c\u200d\s]*$/u;
 
 /** @throws {never} */
 function graphemeCount(text: string): number {
@@ -25,7 +26,7 @@ export function replyTextOf(input: unknown): ReplyText {
   const length = graphemeCount(text);
   const bytes = new TextEncoder().encode(text).length;
   const concealed = hidden.test(text);
-  if (replyTextAccepted(length, bytes, concealed)) return { kind: "accepted", text };
-  if (length === 0) return { kind: "refused", reason: "empty" };
+  if (!nothingVisible.test(text) && replyTextAccepted(length, bytes, concealed)) return { kind: "accepted", text };
+  if (nothingVisible.test(text)) return { kind: "refused", reason: "empty" };
   return { kind: "refused", reason: concealed ? "hidden" : "tooLong" };
 }

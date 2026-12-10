@@ -14,6 +14,7 @@ const edgeBlanks = /^ | $/gmu;
 const paragraphGaps = /\n{3,}/gu;
 const stackedMarks = /(\p{M}{4})\p{M}+/gu;
 const handleShape = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
+const nothingVisible = /^[\p{M}\u200c\u200d\s]*$/u;
 const longestHandle = 253;
 const cut = "\u2026";
 
@@ -25,7 +26,9 @@ export function cleanText(input: unknown, lines: Lines): string {
     .replace(hidden, (found) => (joiners.test(found) ? found : found === "\t" ? " " : ""))
     .replace(stackedMarks, "$1");
   const spaced = lines === "joined" ? visible.replace(anyBlank, " ") : visible.replace(blanks, " ").replace(edgeBlanks, "").replace(paragraphGaps, "\n\n");
-  const characters = Array.from(spaced.trim());
+  const trimmed = spaced.trim();
+  if (nothingVisible.test(trimmed)) return "";
+  const characters = Array.from(trimmed);
   return characters.length <= feedTextLimit ? characters.join("") : `${characters.slice(0, feedTextLimit - 1).join("").trimEnd()}${cut}`;
 }
 
