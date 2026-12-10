@@ -21,6 +21,7 @@ const SPLIT_SIGNER: [u8; 32] = [3; 32];
 const IDENTITY: [u8; 32] = [2; 32];
 const ACCOUNT_NOT_INITIALIZED: u32 = anchor_lang::error::ErrorCode::AccountNotInitialized as u32;
 const HOUR: i64 = 3_600;
+const CONSTRAINT_SEEDS: u32 = anchor_lang::error::ErrorCode::ConstraintSeeds as u32;
 
 struct Env {
     h: Harness,
@@ -736,6 +737,48 @@ fn awards_of_two_batches_keep_their_own_commit_times() {
         (batch(&env, 1).awarded, batch(&env, 2).awarded),
         (first[4].gross, second[0].gross)
     );
+}
+
+#[test]
+fn pick_award_refuses_another_prizes_batch() {
+    let mut env = setup();
+    let other = create_prize(&mut env, [8; 32], AwardRule::SponsorPicks);
+    deposit(&mut env, 1_000);
+    deposit_to(&mut env, &other, 1_000);
+    env.h.set_time(env.window_end);
+    let list = entries(1, 3);
+    let (attestation, proofs) = signed_picks(&mut env, &list, 1);
+    commit_picks(&mut env, &attestation, 1).unwrap();
+    let owner = env.owner.insecure_clone();
+    let other_list = entries(10, 2);
+    stage_on(&mut env, &other, &owner, &other_list);
+    let (root, _) = tree::build(&other_list);
+    let m = picks_message(&other, &root, total(&other_list), 2, 1);
+    let ix = commit_picks_on(&env, &other, &owner.pubkey(), 1);
+    env.h
+        .send(&[ed25519_ix(SPLIT_SIGNER, &m), ix], &[&owner])
+        .unwrap();
+    let ix = env.h.ix(
+        accounts::CommitPickAward {
+            payer: env.h.payer.pubkey(),
+            config: config_key(&env.h),
+            prize: env.prize,
+            picks_batch: batch_key(&env.h, &other, 1),
+            award: award_key(&env.h, &env.prize, &list[0].source_digest),
+            system_program: system_program::ID,
+        },
+        instruction::CommitPickAward {
+            batch: 1,
+            entry: list[0],
+            index: 0,
+            proof: proofs[0].clone(),
+        },
+    );
+    assert_eq!(env.h.send(&[ix], &[]), Err(CONSTRAINT_SEEDS));
+    assert!(!env
+        .h
+        .exists(&award_key(&env.h, &env.prize, &list[0].source_digest)));
+    commit_pick_award(&mut env, 1, &list[0], 0, &proofs[0]).unwrap();
 }
 
 #[test]

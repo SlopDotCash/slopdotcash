@@ -231,3 +231,52 @@ pub struct UncommittedPicksReleased {
     pub batch: u32,
     pub amount: u64,
 }
+
+/// The identity authority bound a wallet for an actor in a prize, accepted by the wallet's own
+/// signature. It is payable from `activates_at`.
+#[event]
+pub struct DestinationBound {
+    pub prize: Pubkey,
+    pub actor_id: u64,
+    pub destination: Pubkey,
+    pub version: u64,
+    pub claim_digest: [u8; 32],
+    pub activates_at: i64,
+}
+
+/// The owner cancelled an actor's binding.
+#[event]
+pub struct BindingCancelled {
+    pub prize: Pubkey,
+    pub actor_id: u64,
+    pub version: u64,
+}
+
+/// While frozen, the registrar voided an actor's latest binding and the one before it.
+#[event]
+pub struct BindingVoided {
+    pub prize: Pubkey,
+    pub actor_id: u64,
+    pub version: u64,
+}
+
+/// An award was paid to its actor's binding.
+#[event]
+pub struct Paid {
+    pub prize: Pubkey,
+    pub award: Pubkey,
+    pub actor_id: u64,
+    pub destination: Pubkey,
+    pub version: u64,
+    pub gross: u64,
+    pub net: u64,
+    pub fee: u64,
+}
+
+/// The owner returned an unpaid award to free funds.
+#[event]
+pub struct AwardReclaimed {
+    pub prize: Pubkey,
+    pub award: Pubkey,
+    pub gross: u64,
+}

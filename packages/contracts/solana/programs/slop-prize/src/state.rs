@@ -167,3 +167,15 @@ pub struct Entry {
     pub gross: u64,
     pub source_digest: [u8; 32],
 }
+
+/// The binding a payment to this actor would use at `now`, as `(destination, version)`: the
+/// latest binding once active and uncancelled, or while it waits to activate, the binding in
+/// force before it. `None` when that binding is missing or cancelled.
+pub fn payable(binding: &Binding, now: i64) -> Option<(Pubkey, u64)> {
+    let slot = if now < binding.latest.activates_at {
+        &binding.prior
+    } else {
+        &binding.latest
+    };
+    (slot.version != 0 && !slot.cancelled).then_some((slot.destination, slot.version))
+}
