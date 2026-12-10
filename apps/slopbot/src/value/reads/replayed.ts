@@ -31,7 +31,8 @@ export async function peeked(request: HttpClientRequest.HttpClientRequest, respo
   if (web._tag === "None") return undefined;
   const source = web.value;
   if (source.body === null) return { kind: "whole", bytes: new Uint8Array(0) };
-  const reader = source.body.getReader();
+  const body: ReadableStream<Uint8Array> = source.body;
+  const reader = body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
   for (;;) {
@@ -42,7 +43,7 @@ export async function peeked(request: HttpClientRequest.HttpClientRequest, respo
     if (total > limitBytes) break;
   }
   const head = [...chunks];
-  const body = new ReadableStream<Uint8Array>({
+  const rest = new ReadableStream<Uint8Array>({
     pull: async (controller) => {
       const queued = head.shift();
       if (queued !== undefined) return controller.enqueue(queued);
@@ -56,5 +57,5 @@ export async function peeked(request: HttpClientRequest.HttpClientRequest, respo
   source.headers.forEach((value, name) => {
     if (!encodingHeaders.has(name)) headers.push([name, value]);
   });
-  return { kind: "large", response: HttpClientResponse.fromWeb(request, new Response(body, { status: source.status, headers })) };
+  return { kind: "large", response: HttpClientResponse.fromWeb(request, new Response(rest, { status: source.status, headers })) };
 }
