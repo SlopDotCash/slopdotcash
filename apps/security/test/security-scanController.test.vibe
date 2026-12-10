@@ -32,6 +32,9 @@ layer(Layer.mergeAll(NodeServices.layer, systemGit), { excludeTestServices: true
       "import { Effect } from \"effect\"",
       "import\"../../../points/src/side-effect.vibe\"",
       "void import(`../../../points/src/dynamic.vibe`)",
+      "import { unrelated } from /* helper */ \"../../../points/src/unrelated.vibe\"",
+      "// example only: import { gone } from \"./gone.vibe\"",
+      "const example = \"from './also-gone'\"",
       "",
     ].join("\n"))))
     const files = try scannerInputs(resolved.path)
@@ -41,8 +44,8 @@ layer(Layer.mergeAll(NodeServices.layer, systemGit), { excludeTestServices: true
       imported: ["apps/security/src/programs/scan.vibe", "packages/platform/src/git/index.ts", "packages/platform/package.json", "apps/settlement/src/other/abi.ts", "apps/settlement/src/other/deep/abi.ts", "apps/settlement/src/multi/foo/foo.ts", "apps/settlement/package.json", "apps/points/src/side-effect.vibe", "apps/points/src/dynamic.vibe"].every((path) => files.includes(path)),
       generatedFromSpec: ["spec/security/scanController.md", "spec/security/kernel.md"].every((path) => files.includes(path)),
       notRun: ["apps/security/src/scanner/run/pass.test.vibe", "apps/security/src/scanner/run/README.md"].some((path) => files.includes(path)),
-      unrelated: files.includes("apps/points/src/unrelated.vibe"),
-    }, { sorted: true, entries: true, imported: true, generatedFromSpec: true, notRun: false, unrelated: false })
+      commentedImport: files.includes("apps/points/src/unrelated.vibe"),
+    }, { sorted: true, entries: true, imported: true, generatedFromSpec: true, notRun: false, commentedImport: true })
     const missing = try orDie(Effect.try(() => scannerRepository(space.root, "missing", "import { gone } from \"./gone.vibe\"\n")))
     const refusal = try exit(scannerInputs(missing.path))
     try same(Exit.isFailure(refusal) && String(Cause.squash(refusal.cause)).includes("Unresolved scanner import ./gone.vibe"), true)

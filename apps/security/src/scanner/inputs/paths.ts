@@ -72,9 +72,53 @@ export function followsImports(path: string): boolean {
   return !path.startsWith(GENERATOR_DIRECTORY) && (CODE.test(path) || path.endsWith(".md"));
 }
 
+const SPECIFIER_BEFORE = /(?:from|import|require\s*\(|import\s*\()\s*$/u;
+
+// Blank comments, regex literals and strings that cannot be an import
+// specifier, so example imports inside them are not followed and a comment
+// between `from`/`import` and its specifier does not hide a real import.
+/** @throws {never} */
+function maskNonCode(text: string): string {
+  let out = "";
+  let index = 0;
+  const blank = (chunk: string): string => chunk.replace(/[^\n]/gu, " ");
+  while (index < text.length) {
+    const char = text[index] ?? "";
+    const next = text[index + 1] ?? "";
+    if (char === "/" && (next === "/" || next === "*")) {
+      const end = next === "/" ? text.indexOf("\n", index) : text.indexOf("*/", index + 2);
+      const stop = end === -1 ? text.length : next === "/" ? end : end + 2;
+      out += blank(text.slice(index, stop));
+      index = stop;
+    } else if (char === '"' || char === "'" || char === "`") {
+      let stop = index + 1;
+      while (stop < text.length && text[stop] !== char && text[stop] !== "\n") stop += text[stop] === "\\" ? 2 : 1;
+      const chunk = text.slice(index, Math.min(stop + 1, text.length));
+      out += SPECIFIER_BEFORE.test(out) ? chunk : `${char}${blank(chunk.slice(1, -1))}${chunk.endsWith(char) && chunk.length > 1 ? char : ""}`;
+      index = Math.min(stop + 1, text.length);
+    } else if (char === "/" && (!/[\w$\])}"'`]/u.test(out.trimEnd().slice(-1)) || /\b(?:return|typeof|case|in|of|new|delete|void|yield|await|do|else)$/u.test(out.trimEnd()))) {
+      let stop = index + 1;
+      let inClass = false;
+      while (stop < text.length && text[stop] !== "\n") {
+        if (text[stop] === "\\") stop += 1;
+        else if (text[stop] === "[") inClass = true;
+        else if (text[stop] === "]") inClass = false;
+        else if (text[stop] === "/" && !inClass) break;
+        stop += 1;
+      }
+      out += blank(text.slice(index, Math.min(stop + 1, text.length)));
+      index = Math.min(stop + 1, text.length);
+    } else {
+      out += char;
+      index += 1;
+    }
+  }
+  return out;
+}
+
 /** @throws {never} */
 export function codeImports(text: string): string[] {
-  return [...text.matchAll(IMPORT)].map((match) => match[1] ?? match[2] ?? match[3] ?? "");
+  return [...maskNonCode(text).matchAll(IMPORT)].map((match) => match[1] ?? match[2] ?? match[3] ?? "");
 }
 
 /** @throws {never} */
