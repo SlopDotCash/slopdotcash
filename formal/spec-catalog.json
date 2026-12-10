@@ -39607,7 +39607,7 @@
     },
     {
       "path": "spec/slopbot/jobQueue.md",
-      "sha256": "5e24105cf883c1bd0432f462e5f38d22514bc333f82589fe2aa48c32ad63229d",
+      "sha256": "cce582a9770421a92e4d7c73b29c3b8c14fad5e1768d0423df3ab12d2a472a63",
       "module": "slopbot__jobQueue",
       "stories": [
         {
