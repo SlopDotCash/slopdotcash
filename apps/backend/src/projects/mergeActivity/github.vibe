@@ -201,7 +201,6 @@ effect function openPulls(owner: string, name: string, nowMillis: number) {
         bot,
         draft: node.isDraft,
         openedAt,
-        // An unread response is not evidence that the pull request is still waiting.
         maintainerResponded: waitingResponseExcluded(response.responded, response.capped),
       })
     }
