@@ -3,8 +3,12 @@ mod common;
 use anchor_lang::prelude::Pubkey;
 use anchor_lang::solana_program::program_pack::Pack;
 use anchor_lang::system_program;
-use anchor_spl::associated_token::get_associated_token_address;
+use anchor_spl::associated_token::{
+    self as associated_token, get_associated_token_address,
+    get_associated_token_address_with_program_id,
+};
 use anchor_spl::token::spl_token;
+use anchor_spl::token_2022;
 use common::prize_env::*;
 use common::*;
 use slop_prize::events::{AwardReclaimed, Paid};
@@ -14,6 +18,7 @@ use solana_keypair::Keypair;
 use solana_signer::Signer;
 
 const ALICE: u64 = 4242;
+const CONSTRAINT_TOKEN_MINT: u32 = anchor_lang::error::ErrorCode::ConstraintTokenMint as u32;
 const BINDING_DELAY: i64 = 2 * DAY;
 
 fn wallet() -> Keypair {
@@ -115,6 +120,10 @@ fn pay_refuses() {
     let others_ata = env.h.create_ata(&mint, &other.pubkey(), 0);
     let ix = pay_ix(&env, &prize, &award, &w.pubkey(), &others_ata, v);
     assert_eq!(env.h.send(&[ix], &[]), Err(CONSTRAINT_TOKEN_OWNER));
+    let other_mint = env.h.create_mint(6);
+    let wrong_mint_ata = env.h.create_ata(&other_mint, &w.pubkey(), 0);
+    let ix = pay_ix(&env, &prize, &award, &w.pubkey(), &wrong_mint_ata, v);
+    assert_eq!(env.h.send(&[ix], &[]), Err(CONSTRAINT_TOKEN_MINT));
 
     set_frozen(&mut env, true).unwrap();
     assert_eq!(
@@ -138,6 +147,134 @@ fn pay_refuses() {
         Err(code(PrizeError::InvalidInput))
     );
     assert_eq!(wallet_balance(&env, &w.pubkey()), 980_000);
+}
+
+/// The synthetic Token-2022 mint of `integration/fixtures/token-2022-mint.json`: metadata
+/// extensions only, no mint, freeze or update authority, 6 decimals.
+fn token_2022_mint(env: &mut Env) -> Pubkey {
+    let mint = anchor_lang::pubkey!("3qbR1eZRqXUWroWKKYhbDmR3FfqTHfqSU8zZSxtANzYh");
+    let bytes = include_bytes!("../../../integration/fixtures/token-2022-mint.bin");
+    env.h.put(mint, token_2022::ID, bytes.to_vec());
+    let registrar = env.registrar.insecure_clone();
+    let ix = env.h.ix(
+        accounts::SetAllowedMint {
+            registrar: registrar.pubkey(),
+            payer: env.h.payer.pubkey(),
+            config: config_key(&env.h),
+            mint,
+            allowed_mint: env.h.pda(&[b"mint", mint.as_ref()]),
+            system_program: system_program::ID,
+        },
+        instruction::SetAllowedMint { allowed: true },
+    );
+    env.h.send(&[ix], &[&registrar]).unwrap();
+    mint
+}
+
+fn token_2022_balance(env: &Env, account: &Pubkey) -> (Pubkey, Pubkey, u64) {
+    let stored = env.h.svm.get_account(account).unwrap();
+    assert_eq!(stored.owner, token_2022::ID);
+    let state = spl_token::state::Account::unpack_from_slice(&stored.data[..165]).unwrap();
+    (state.mint, state.owner, state.amount)
+}
+
+#[test]
+fn pay_through_an_admitted_token_2022_mint() {
+    let mut env = setup(0, AwardRule::SponsorPicks);
+    let mint = token_2022_mint(&mut env);
+    let owner = env.owner.insecure_clone();
+    let id = [0x22; 32];
+    let prize = env.h.pda(&[b"prize", owner.pubkey().as_ref(), &id]);
+    let vault = vault_key(&env.h, &prize);
+    let ix = env.h.ix(
+        accounts::CreatePrize {
+            owner: owner.pubkey(),
+            config: config_key(&env.h),
+            allowed_mint: env.h.pda(&[b"mint", mint.as_ref()]),
+            mint,
+            prize,
+            vault,
+            token_program: token_2022::ID,
+            system_program: system_program::ID,
+        },
+        instruction::CreatePrize {
+            prize_id: id,
+            window_start: env.h.now() - DAY,
+            window_end: env.window_end,
+            payout_deadline: env.payout_deadline,
+            rule: AwardRule::SponsorPicks,
+            stated_amount: 1_000,
+        },
+    );
+    env.h.send(&[ix], &[&owner]).unwrap();
+    let funder = env.h.funded();
+    let source = keypair(0xD1).pubkey();
+    let mut data = vec![0u8; spl_token::state::Account::LEN];
+    spl_token::state::Account::pack(
+        spl_token::state::Account {
+            mint,
+            owner: funder.pubkey(),
+            amount: 5_000_000,
+            state: spl_token::state::AccountState::Initialized,
+            ..Default::default()
+        },
+        &mut data,
+    )
+    .unwrap();
+    env.h.put(source, token_2022::ID, data);
+    let ix = env.h.ix(
+        accounts::Deposit {
+            depositor: funder.pubkey(),
+            prize,
+            mint,
+            source,
+            vault,
+            token_program: token_2022::ID,
+        },
+        instruction::Deposit { amount: 5_000_000 },
+    );
+    env.h.send(&[ix], &[&funder]).unwrap();
+    assert_eq!(token_2022_balance(&env, &vault).2, 5_000_000);
+
+    env.h.set_time(env.window_end);
+    let list = fresh_entries(&mut env, &[(ALICE, 1_000_000)]);
+    let proofs = commit_picks(&mut env, &prize, 1, &list).unwrap();
+    commit_pick_award(&mut env, &prize, 1, &list[0], 0, &proofs[0]).unwrap();
+    let award = award_key(&env.h, &prize, &list[0].source_digest);
+    let w = wallet();
+    let version = bind_on(&mut env, &prize, ALICE, &w).unwrap();
+    let ata = get_associated_token_address_with_program_id(&w.pubkey(), &mint, &token_2022::ID);
+    assert!(!env.h.exists(&ata));
+    let ix = env.h.ix(
+        accounts::Pay {
+            payer: env.h.payer.pubkey(),
+            config: config_key(&env.h),
+            prize,
+            award,
+            binding: binding_key(&env.h, &prize, ALICE),
+            mint,
+            vault,
+            destination: w.pubkey(),
+            destination_token: ata,
+            token_program: token_2022::ID,
+            associated_token_program: associated_token::ID,
+            system_program: system_program::ID,
+        },
+        instruction::Pay {
+            expected_version: version,
+        },
+    );
+    let logs = env.h.send_logs(&[ix], &[]).unwrap();
+    assert_eq!(token_2022_balance(&env, &ata), (mint, w.pubkey(), 980_000));
+    assert_eq!(token_2022_balance(&env, &vault).2, 5_000_000 - 980_000);
+    let p = prize_state(&env, &prize);
+    assert_eq!(
+        (p.total_paid, p.total_payout_fees, p.accrued_fees),
+        (980_000, 20_000, 20_000)
+    );
+    assert!(env.h.account::<Award>(&award).paid);
+    let e = &events::<Paid>(&logs)[0];
+    assert_eq!((e.destination, e.net, e.fee), (w.pubkey(), 980_000, 20_000));
 }
 
 #[test]
@@ -209,14 +346,18 @@ impl Rng {
 }
 
 struct Model {
-    prizes: [Pubkey; 2],
-    split_list: Option<(Vec<Entry>, Vec<Vec<[u8; 32]>>)>,
-    batches: Vec<(Vec<Entry>, Vec<Vec<[u8; 32]>>)>,
+    prizes: Vec<Pubkey>,
+    split_lists: Vec<Option<(Vec<Entry>, Vec<Vec<[u8; 32]>>)>>,
+    batches: Vec<Vec<(Vec<Entry>, Vec<Vec<[u8; 32]>>)>>,
     awards: Vec<(usize, Pubkey)>,
     wallets: Vec<Keypair>,
-    stray: [u64; 2],
-    claimed: [u64; 2],
+    stray: Vec<u64>,
+    claimed: Vec<u64>,
 }
+
+/// Indexes in `Model::prizes` of the split prizes and of the picks prizes.
+const SPLIT_PRIZES: [usize; 2] = [0, 2];
+const PICKS_PRIZES: [usize; 2] = [1, 3];
 
 fn propose_split(
     env: &mut Env,
@@ -415,54 +556,147 @@ fn check(env: &Env, model: &Model) {
     }
 }
 
-/// The earliest clock time of call `step`: the deposit window over calls 0 to 399, the picks
-/// window over 400 to 999, the rest of the split window over 1,000 to 1,399, then 400 more days
-/// over the last 600 calls, so reclaims and releases come due.
+const STEPS: i64 = 3_000;
+
+/// The earliest clock time of call `step`: the deposit window over the first fifth of the
+/// calls, the picks window over the next three tenths, the rest of the split window over the
+/// next fifth, then 400 more days over the last three tenths, so reclaims and releases come due.
 fn clock_target(env: &Env, step: i64) -> i64 {
     let start = env.window_end - 10 * DAY;
-    match step {
-        0..=399 => start + step * 10 * DAY / 400,
-        400..=999 => env.window_end + (step - 400) * 14 * DAY / 600,
-        1_000..=1_399 => env.payout_deadline + (step - 1_000) * 76 * DAY / 400,
-        _ => env.window_end + 90 * DAY + (step - 1_400) * 400 * DAY / 600,
+    let (a, b, c) = (STEPS / 5, STEPS / 2, STEPS * 7 / 10);
+    if step < a {
+        start + step * 10 * DAY / a
+    } else if step < b {
+        env.window_end + (step - a) * 14 * DAY / (b - a)
+    } else if step < c {
+        env.payout_deadline + (step - b) * 76 * DAY / (c - b)
+    } else {
+        env.window_end + 90 * DAY + (step - c) * 400 * DAY / (STEPS - c)
     }
 }
 
-#[test]
-fn invariant() {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Action {
+    Deposit,
+    Propose,
+    Object,
+    CommitSplit,
+    VoidSplit,
+    ReleaseSplit,
+    SplitAward,
+    Picks,
+    PickAward,
+    Bind,
+    Cancel,
+    Pay,
+    Withdraw,
+    Reclaim,
+    ReleasePicks,
+    ClaimFees,
+    Freeze,
+    Stray,
+    Warp,
+}
+
+/// Each action with its weight. Proposals, commits, releases and reclaims succeed only in narrow
+/// states, so they are drawn more often than their share of real traffic.
+const ACTIONS: [(Action, u64); 19] = [
+    (Action::Deposit, 8),
+    (Action::Propose, 10),
+    (Action::Object, 3),
+    (Action::CommitSplit, 6),
+    (Action::VoidSplit, 2),
+    (Action::ReleaseSplit, 5),
+    (Action::SplitAward, 8),
+    (Action::Picks, 6),
+    (Action::PickAward, 8),
+    (Action::Bind, 8),
+    (Action::Cancel, 4),
+    (Action::Pay, 10),
+    (Action::Withdraw, 4),
+    (Action::Reclaim, 7),
+    (Action::ReleasePicks, 5),
+    (Action::ClaimFees, 4),
+    (Action::Freeze, 4),
+    (Action::Stray, 3),
+    (Action::Warp, 4),
+];
+
+/// Fewest successful calls of an action every seed must reach.
+const MINIMUMS: [(Action, u32); 15] = [
+    (Action::Deposit, 5),
+    (Action::Propose, 3),
+    (Action::CommitSplit, 2),
+    (Action::ReleaseSplit, 2),
+    (Action::SplitAward, 3),
+    (Action::Picks, 3),
+    (Action::PickAward, 5),
+    (Action::Bind, 5),
+    (Action::Cancel, 2),
+    (Action::Pay, 5),
+    (Action::Withdraw, 3),
+    (Action::Reclaim, 3),
+    (Action::ReleasePicks, 3),
+    (Action::ClaimFees, 3),
+    (Action::Freeze, 2),
+];
+
+fn draw(rng: &mut Rng) -> Action {
+    let total: u64 = ACTIONS.iter().map(|(_, weight)| weight).sum();
+    let mut roll = rng.below(total);
+    for (action, weight) in ACTIONS {
+        if roll < weight {
+            return action;
+        }
+        roll -= weight;
+    }
+    unreachable!()
+}
+
+/// Runs `STEPS` random calls over two split prizes and two picks prizes, checking the
+/// accounting after every call. Returns the successful calls per action.
+fn campaign(seed: u64) -> Vec<u32> {
     let mut env = setup(DAY, AwardRule::Split);
-    let split_prize = env.prize;
-    let picks_prize = create_prize(&mut env, [8; 32], AwardRule::SponsorPicks);
+    let split_a = env.prize;
+    let picks_a = create_prize(&mut env, [8; 32], AwardRule::SponsorPicks);
+    let split_b = create_prize(&mut env, [10; 32], AwardRule::Split);
+    let picks_b = create_prize(&mut env, [11; 32], AwardRule::SponsorPicks);
     let mut model = Model {
-        prizes: [split_prize, picks_prize],
-        split_list: None,
-        batches: Vec::new(),
+        prizes: vec![split_a, picks_a, split_b, picks_b],
+        split_lists: vec![None; 4],
+        batches: vec![Vec::new(); 4],
         awards: Vec::new(),
         wallets: (0..4).map(|i| keypair(0xA0 + i)).collect(),
-        stray: [0; 2],
-        claimed: [0; 2],
+        stray: vec![0; 4],
+        claimed: vec![0; 4],
     };
-    let mut rng = Rng(0x5107_5eed_2026_1210);
-    let mut ok = [0u32; 20];
-    let mut calls = 0u32;
-    for step in 0..2_000i64 {
+    let mut rng = Rng(seed);
+    let mut ok = vec![0u32; ACTIONS.len()];
+    for step in 0..STEPS {
         let target = clock_target(&env, step);
         if env.h.now() < target {
             env.h.set_time(target);
         }
-        let kind = rng.below(20) as usize;
-        let which = rng.below(2) as usize;
+        let action = draw(&mut rng);
+        let which = rng.below(4) as usize;
         let prize = model.prizes[which];
-        let result: Result<(), u32> = match kind {
-            0 => deposit_to(&mut env, &prize, 1 + rng.below(2_000_000)),
-            1 => {
+        let s = SPLIT_PRIZES[rng.below(2) as usize];
+        let split_prize = model.prizes[s];
+        let k = PICKS_PRIZES[rng.below(2) as usize];
+        let picks_prize = model.prizes[k];
+        let result: Result<(), u32> = match action {
+            Action::Deposit => deposit_to(&mut env, &prize, 1 + rng.below(2_000_000)),
+            Action::Propose => {
                 let list = random_list(&mut env, &mut rng);
                 let round = split_round(&env, &split_prize) + if rng.chance(15) { 2 } else { 1 };
                 let r = propose_split(&mut env, &split_prize, &list, round);
-                r.map(|proofs| model.split_list = Some((list, proofs)))
+                r.map(|proofs| model.split_lists[s] = Some((list, proofs)))
             }
-            2 => split_call(&mut env, &split_prize, rng.below(4)),
-            3 => match model.split_list.clone() {
+            Action::Object => split_call(&mut env, &split_prize, 0),
+            Action::CommitSplit => split_call(&mut env, &split_prize, 1),
+            Action::VoidSplit => split_call(&mut env, &split_prize, 2),
+            Action::ReleaseSplit => split_call(&mut env, &split_prize, 3),
+            Action::SplitAward => match model.split_lists[s].clone() {
                 Some((list, proofs)) => {
                     let i = rng.below(list.len() as u64) as usize;
                     let index = if rng.chance(10) {
@@ -474,23 +708,23 @@ fn invariant() {
                     if r.is_ok() {
                         model
                             .awards
-                            .push((0, award_key(&env.h, &split_prize, &list[i].source_digest)));
+                            .push((s, award_key(&env.h, &split_prize, &list[i].source_digest)));
                     }
                     r
                 }
                 None => Err(u32::MAX),
             },
-            4 => {
+            Action::Picks => {
                 let list = random_list(&mut env, &mut rng);
                 let next = prize_state(&env, &picks_prize).picks_batches + 1;
                 let batch = if rng.chance(15) { next + 1 } else { next };
                 let r = commit_picks(&mut env, &picks_prize, batch, &list);
-                r.map(|proofs| model.batches.push((list, proofs)))
+                r.map(|proofs| model.batches[k].push((list, proofs)))
             }
-            5 if model.batches.is_empty() => Err(u32::MAX),
-            5 => {
-                let b = rng.below(model.batches.len() as u64) as usize;
-                let (list, proofs) = model.batches[b].clone();
+            Action::PickAward if model.batches[k].is_empty() => Err(u32::MAX),
+            Action::PickAward => {
+                let b = rng.below(model.batches[k].len() as u64) as usize;
+                let (list, proofs) = model.batches[k][b].clone();
                 let i = rng.below(list.len() as u64) as usize;
                 let r = commit_pick_award(
                     &mut env,
@@ -503,11 +737,11 @@ fn invariant() {
                 if r.is_ok() {
                     model
                         .awards
-                        .push((1, award_key(&env.h, &picks_prize, &list[i].source_digest)));
+                        .push((k, award_key(&env.h, &picks_prize, &list[i].source_digest)));
                 }
                 r
             }
-            6 | 7 => {
+            Action::Bind => {
                 let actor = 1 + rng.below(3);
                 let w = model.wallets[rng.below(4) as usize].insecure_clone();
                 let current = latest_version(&env, &prize, actor);
@@ -525,7 +759,7 @@ fn invariant() {
                 );
                 env.h.send(&[ix], &[&identity, &w])
             }
-            8 => {
+            Action::Cancel => {
                 let actor = 1 + rng.below(3);
                 let key = binding_key(&env.h, &prize, actor);
                 if !env.h.exists(&key) {
@@ -541,8 +775,8 @@ fn invariant() {
                     cancel_on(&mut env, &prize, &owner, actor, version, award).map(|_| ())
                 }
             }
-            9..=11 | 13 if model.awards.is_empty() => Err(u32::MAX),
-            9..=11 => {
+            Action::Pay | Action::Reclaim if model.awards.is_empty() => Err(u32::MAX),
+            Action::Pay => {
                 let (p, award) = model.awards[rng.below(model.awards.len() as u64) as usize];
                 let prize = model.prizes[p];
                 let a: Award = env.h.account(&award);
@@ -565,16 +799,19 @@ fn invariant() {
                     Err(ACCOUNT_NOT_INITIALIZED)
                 }
             }
-            12 => {
+            Action::Withdraw => {
                 let free = prize_state(&env, &prize).free;
                 withdraw_on(&mut env, &prize, 1 + rng.below(free + 10))
             }
-            13 => {
+            Action::Reclaim => {
                 let open: Vec<(usize, Pubkey)> = model
                     .awards
                     .iter()
                     .copied()
-                    .filter(|(_, a)| !env.h.account::<Award>(a).paid)
+                    .filter(|(_, a)| {
+                        let award = env.h.account::<Award>(a);
+                        !award.paid && !award.reclaimed
+                    })
                     .collect();
                 let pool = if open.is_empty() || rng.chance(30) {
                     &model.awards
@@ -585,11 +822,11 @@ fn invariant() {
                 let owner = env.owner.insecure_clone();
                 reclaim_on(&mut env, &model.prizes[p], &owner, &award).map(|_| ())
             }
-            14 => {
-                let batch = 1 + rng.below(model.batches.len() as u64 + 1) as u32;
+            Action::ReleasePicks => {
+                let batch = 1 + rng.below(model.batches[k].len() as u64 + 1) as u32;
                 release_picks(&mut env, &picks_prize, batch)
             }
-            15 => {
+            Action::ClaimFees => {
                 let accrued = prize_state(&env, &prize).accrued_fees;
                 let r = claim_fees_on(&mut env, &prize);
                 if r.is_ok() {
@@ -597,7 +834,7 @@ fn invariant() {
                 }
                 r
             }
-            16 => {
+            Action::Freeze => {
                 let frozen = env
                     .h
                     .account::<slop_prize::state::Config>(&config_key(&env.h))
@@ -616,13 +853,13 @@ fn invariant() {
                     set_frozen(&mut env, !frozen)
                 }
             }
-            17 => {
+            Action::Stray => {
                 let amount = 1 + rng.below(1_000);
                 stray_transfer(&mut env, &prize, amount);
                 model.stray[which] += amount;
                 Ok(())
             }
-            _ => {
+            Action::Warp => {
                 let seconds = if rng.chance(80) {
                     1 + rng.below(6 * HOUR as u64)
                 } else {
@@ -632,29 +869,28 @@ fn invariant() {
                 Ok(())
             }
         };
-        calls += 1;
         if result.is_ok() {
-            ok[kind] += 1;
+            ok[action as usize] += 1;
         }
         check(&env, &model);
     }
-    assert!(calls >= 2_000);
-    println!("successful calls by kind: {ok:?}");
-    for (kind, name) in [
-        (0, "deposit"),
-        (1, "propose"),
-        (3, "split award"),
-        (4, "picks"),
-        (5, "pick award"),
-        (8, "cancel"),
-        (12, "withdraw"),
-        (13, "reclaim"),
-        (14, "release picks"),
-        (15, "claim fees"),
-        (16, "freeze"),
+    ok
+}
+
+#[test]
+fn invariant() {
+    for seed in [
+        0x5107_5eed_2026_1210,
+        0x0dd5_eed0_1234_5678,
+        0x9e37_79b9_7f4a_7c15,
     ] {
-        assert!(ok[kind] > 0, "no successful {name}");
+        let ok = campaign(seed);
+        for (action, least) in MINIMUMS {
+            assert!(
+                ok[action as usize] >= least,
+                "seed {seed:#x}: {action:?} succeeded {} times, fewer than {least}",
+                ok[action as usize]
+            );
+        }
     }
-    assert!(ok[6] + ok[7] > 0, "no successful bind");
-    assert!(ok[9] + ok[10] + ok[11] > 0, "no successful pay");
 }

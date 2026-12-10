@@ -839,3 +839,48 @@ authority. For the runbook's smoke test it also builds a one-base-unit
 `deposit` (`smoke-deposit`) and the `resolve` that refunds it
 (`smoke-resolve`, which names the id stored in the record and refuses any
 deposit that is not that one-unit smoke deposit). It signs and sends nothing.
+
+## Prizes
+
+`programs/slop-prize` is a separate program for sponsor-funded prizes, the Solana
+counterpart of [`packages/contracts/evm/src/PrizeVault.sol`](../evm/src/PrizeVault.sol).
+A sponsor creates a prize with a mint the registrar allows, a window and a payout
+deadline, and anyone deposits into its vault. Money is awarded either by an attested
+split of merged work (proposed with the split signer's Ed25519 attestation, open to
+one owner objection for 72 hours, then committed) or by the sponsor's own picks in
+attested batches of up to 50 entries. Award lists are streamed into a staging
+account whose Merkle root the program computes; each award is committed with a
+proof and paid to the actor's bound wallet, less 2%. It shares no state with
+`slop-escrow` and is not deployed.
+
+Two suites, both from `packages/contracts/solana`:
+
+- `bash scripts/test-prize-unit.sh [file ...]` builds the deployable program
+  (`--arch v3 --tools-version v1.57`) and a `--arch v2` build of the same source
+  for LiteSVM 0.7.1, which cannot load the v3 bytes, then runs the program's unit
+  tests and the LiteSVM files in `programs/slop-prize/tests`.
+- `bash scripts/test-prize.sh` first checks `integration/prize.mjs` (addresses,
+  award tree, attestation messages and one builder per instruction, for
+  off-chain use) with `node --test integration/prize-bytes.test.mjs` against
+  fixtures the program's own Rust code writes
+  (`programs/slop-prize/tests/js_fixtures.rs` fails when a committed fixture is
+  stale; rerun it with `SLOP_PRIZE_WRITE_FIXTURES=1` to rewrite them). It then
+  builds the deployable program and its IDL, requires the IDL to equal
+  `idl/slop_prize.json`, and runs `integration/prize.e2e.mjs` on an isolated
+  loopback validator (RPC port 19099, `SLOP_PRIZE_RPC_PORT` to change it) with
+  the real SPL Token, Associated Token and Ed25519 programs.
+  `SLOP_SOLANA_VALIDATOR=host` (the default) uses the `solana-test-validator` on
+  `PATH`, which must load sBPFv3 programs built with platform tools v1.57: CI uses
+  Agave 4.3.0, as the escrow runtime job does; a local Agave 2.3.0 validator
+  answered "Program is not deployed". `container` uses the reviewed image of
+  `scripts/local-solana-validator.mjs`, whose Agave 2.1.21 is older still, so CI
+  does not use it for this program.
+
+CI builds the program in the pinned image beside the other two, keeps it with
+`slop-prize.manifest.json` in the `solana-verifiable` artifact, and the
+`solana-prize` job runs the unit script, then the validator script on those
+exact bytes (`SLOP_SOLANA_TEST_ARTIFACT`, checked by `scripts/prize-artifact.mjs`)
+with Agave 4.3.0. The generic `cargo test` of the workspace runs only the
+program's unit tests and the fixture check, since the LiteSVM files need the v2
+build the unit script makes. These suites are regression evidence, not a
+security review.
