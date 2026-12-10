@@ -510,6 +510,20 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
       romeoAfterNotice: ["automatic-off"],
       earlyOn: [409, "cut_notice_window"], settingsAfterEarlyOn: 1, lateOn: [200, { automatic: true }], settingsAfterLateOn: 2, triggers: 4,
     })
+    const unavailableDraft: Env = { SLOP_DB: {
+      prepare: (query) => {
+        if (query.startsWith("SELECT manifest, manifest_sha256, source_snapshot_sha256, cap_base")) throw new Error("draft read unavailable")
+        return env.SLOP_DB.prepare(query)
+      },
+      batch: (statements) => env.SLOP_DB.batch(statements),
+      exec: (query) => env.SLOP_DB.exec(query),
+    } }
+    const missingDraft = try ask(unavailableDraft, "/romeo/monthly/2026-11", { as: steward })
+    const optOut = try ask(unavailableDraft, "/romeo/monthly-settings", { as: steward, json: { automatic: false } })
+    const settingsAfterOptOut = try count(env, settingsRows)
+    try same({ draft: missingDraft.status, optOut: [optOut.status, optOut.body], settingsAdded: settingsAfterOptOut - settingsAfterLateOn }, {
+      draft: 503, optOut: [200, { automatic: false }], settingsAdded: 1,
+    })
   })
 
   it.effect(`Close ASI's November pool early (spec/settlement/asiNovemberCloseout.md, "Story: Close ASI's November pool early from one reviewed import"; spec/settlement/asiNovemberCloseout.md, "A month freezes before its calendar end only from a reviewed closeout base, and a written base never changes"; spec/settlement/monthly.md, "The reviewed ASI closeout proposes its month from the cutoff with its fixed pool and no change"; spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off")`, () => effect {
