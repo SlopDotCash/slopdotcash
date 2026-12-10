@@ -10,7 +10,7 @@ import { NETWORKS } from "../kernels/networks.ts"
 import { PrizeAttestation } from "../prizes/client.vibe"
 import { type PrizeVaultFacts, verifyPrizeDeployment } from "../vault/evmTotals.vibe"
 import type { EvmDeployment } from "../vault/policy.vibe"
-import { type KeeperScope, type SendContext, fingerprintOf, readAttempt, reasonOf, retireReverted, signNewAttempt } from "./attempts.vibe"
+import { type Attempt, type KeeperScope, type SendContext, fingerprintOf, readAttempt, reasonOf, retireReverted, signNewAttempt } from "./attempts.vibe"
 import { reconcileGas } from "./budget.vibe"
 import type { PrizeVaultEntry } from "./config.vibe"
 import type { KeeperResult } from "./diagnostics.vibe"
@@ -78,10 +78,19 @@ function deploymentOf(scope: KeeperScope, entry: PrizeVaultEntry, review: Review
   } satisfies EvmDeployment
 }
 
-effect function sent(context: SendContext, key: string, fingerprint: string, data: Hex) {
+effect function liveAttempt(context: SendContext, key: string) {
   const previous = try inTransaction((tx) => readAttempt(tx, key))
-  if (previous !== undefined && previous !== null && !(try retireReverted(key, previous, context.config.signer))) return try submitSigned(context, key, previous)
+  if (previous === undefined || previous === null || (try retireReverted(key, previous, context.config.signer))) return undefined
+  return previous
+}
+
+effect function sentAfter(context: SendContext, key: string, live: Attempt | undefined, fingerprint: string, data: Hex) {
+  if (live !== undefined) return try submitSigned(context, key, live)
   return try submitSigned(context, key, try signNewAttempt(context, { key, fingerprint, data }))
+}
+
+effect function sent(context: SendContext, key: string, fingerprint: string, data: Hex) {
+  return try sentAfter(context, key, try liveAttempt(context, key), fingerprint, data)
 }
 
 effect function splitState(vault: EvmAddress) {
@@ -128,12 +137,11 @@ effect function propose(context: SendContext, entry: PrizeVaultEntry, facts: Pri
   if (!execute) return { ...item, operation: "prize-split", state: "split_ready" } satisfies KeeperResult
   const data = try Effect.try({ try: () => proposeSplitCalldata(plan.chunks, attestation.attestation as Hex), catch: () => refused("Published prize attestation is invalid") })
   const prefix = `prize:${context.deployment.chainId}:${entry.vault}:${round}`
+  const key = `keeper:${prefix}:propose`
   const fingerprint = fingerprintOf([context.deployment.chainId.toString(), entry.vault, plan.digest])
-  const previous = try inTransaction((tx) => readAttempt(tx, `keeper:${prefix}:propose`))
-  if (previous === undefined || previous === null || previous.fingerprint === fingerprint
-    || (try retireReverted(`keeper:${prefix}:propose`, previous, context.config.signer)))
-    try inTransaction((tx) => keep(tx, `${prefix}:split`, stored(plan.chunks)))
-  const result = try sent(context, `keeper:${prefix}:propose`, fingerprint, data)
+  const live = try liveAttempt(context, key)
+  if (live === undefined || live.fingerprint === fingerprint) try inTransaction((tx) => keep(tx, `${prefix}:split`, stored(plan.chunks)))
+  const result = try sentAfter(context, key, live, fingerprint, data)
   return { ...item, operation: "prize-split", state: "split_proposed", transactionId: result.transactionId } satisfies KeeperResult
 }
 

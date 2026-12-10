@@ -302,6 +302,32 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     try Effect.try(() => assert.deepStrictEqual({ result: stateOf(run, "prize-split"), sent: later !== nonce, chunks: split.committedChunks }, { result: { state: "split_review", error: undefined }, sent: false, chunks: 0 }))
   })
 
+  it.effect('A re-signed list for the same round published while the proposal awaits finality still commits the proposed split (spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/contracts/evmPrize.md, "Anyone commits each chunk of the proposed split once, after its 72-hour review has passed without an objection")', () => effect {
+    const pot = try splitPot(0x9c01n)
+    try publishSplit(pot, entriesFrom(0x5c01n), 1)
+    const proposed = try keeperRun(pot, { journal: "revised" })
+    try publishSplit(pot, entriesFrom(0x5c11n), 1)
+    const revised = try keeperRun(pot, { journal: "revised" })
+    try finalize()
+    try warp(72n * HOUR)
+    const committing = try keeperRun(pot, { journal: "revised" })
+    try finalize()
+    const split = try splitOf(pot.vault)
+    try Effect.try(() => assert.deepStrictEqual({
+      proposed: stateOf(proposed, "prize-split"),
+      revised: stateOf(revised, "prize-split"),
+      resent: revised.results.find((result) => result.operation === "prize-split")?.transactionId === proposed.results.find((result) => result.operation === "prize-split")?.transactionId,
+      committing: stateOf(committing, "prize-split"),
+      committed: split.committed,
+    }, {
+      proposed: { state: "split_proposed", error: undefined },
+      revised: { state: "split_proposed", error: undefined },
+      resent: true,
+      committing: { state: "split_committing", error: undefined },
+      committed: true,
+    }))
+  })
+
   it.effect('The keeper stops on an objection and records split_objected (spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/contracts/evmPrize.md, "The sponsor objects to one split proposal per vault, during its 72-hour review, and an objection never releases the pot early")', () => effect {
     const { prizes } = try Bench
     const pot = try splitPot(0x9301n)
