@@ -40,4 +40,12 @@ pub enum PrizeError {
     InsufficientFreeBalance,
     #[msg("The token transfer did not move the exact amount")]
     TransferFailed,
+    #[msg("A source is not strictly greater than the one staged before it")]
+    SourceNotIncreasing,
+    #[msg("A list may hold at most 500 entries")]
+    TooManyEntries,
+    #[msg("The Merkle proof does not fit the tree")]
+    InvalidProof,
+    #[msg("The vault did not fall by exactly the amount sent")]
+    SendMismatch,
 }

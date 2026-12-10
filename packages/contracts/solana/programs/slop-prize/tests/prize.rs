@@ -16,6 +16,7 @@ use solana_signer::Signer;
 
 const NETWORK: [u8; 32] = [7; 32];
 const ID: [u8; 32] = [9; 32];
+const CONSTRAINT_TOKEN_OWNER: u32 = anchor_lang::error::ErrorCode::ConstraintTokenOwner as u32;
 
 struct Env {
     h: Harness,
@@ -648,7 +649,7 @@ fn only_owner_withdraws() {
     let foreign = env.h.create_token_account(&env.mint, &stranger.pubkey(), 0);
     let ix = withdraw_ix(&env, &key, &owner, &foreign, None, 10);
     let signer = env.owner.insecure_clone();
-    assert!(env.h.send(&[ix], &[&signer]).is_err());
+    assert_eq!(env.h.send(&[ix], &[&signer]), Err(CONSTRAINT_TOKEN_OWNER));
     assert_eq!(prize(&env, &key).free, 100);
 }
 

@@ -129,3 +129,30 @@ pub struct FeesClaimed {
     pub fee_account: Pubkey,
     pub amount: u64,
 }
+
+/// A stager opened a staging account for a prize.
+#[event]
+pub struct StagingOpened {
+    pub staging: Pubkey,
+    pub prize: Pubkey,
+    pub stager: Pubkey,
+}
+
+/// Entries were appended to a staging account; `count` and `total` are the new totals.
+#[event]
+pub struct EntriesStaged {
+    pub staging: Pubkey,
+    pub prize: Pubkey,
+    pub stager: Pubkey,
+    pub added: u32,
+    pub count: u32,
+    pub total: u64,
+}
+
+/// A staging account was closed and its rent returned to its stager.
+#[event]
+pub struct StagingClosed {
+    pub staging: Pubkey,
+    pub prize: Pubkey,
+    pub stager: Pubkey,
+}
