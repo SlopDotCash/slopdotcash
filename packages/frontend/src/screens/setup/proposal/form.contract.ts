@@ -267,3 +267,43 @@ export const externalPrizeDraftManifestRecordsTermsAndFounderPledge = vectors<Pr
     };
   },
 );
+
+const legalTermsProposal: Proposal = {
+  ...filled,
+  copyrightModel: "sponsor-owned",
+  legalHolder: "Acme Holdings",
+  inboundMode: "cla",
+  inboundTermsUrl: `https://github.com/${filled.repository}/blob/${filled.sourceCommit}/CLA.md`,
+  inboundCommit: filled.sourceCommit,
+  inboundDigest: "a".repeat(64),
+  inboundVersion: "v1",
+  inboundAcceptance: "Signed CLA",
+  assignmentAssignee: "Acme Holdings",
+  assignmentUrl: "https://example.org/assignment",
+  assignmentDigest: "b".repeat(64),
+  assignmentVersion: "v1",
+  assignmentSignedAt: "2026-11-01T00:00:00.000Z",
+};
+
+export const legalTermsAreCarriedTrimmedIntoTheManifest = vectors<Proposal, readonly [unknown, unknown, unknown, unknown, unknown, unknown, unknown]>(
+  [
+    [legalTermsProposal, ["Acme Holdings", legalTermsProposal.inboundTermsUrl, "v1", "Signed CLA", "Acme Holdings", "https://example.org/assignment", "v1"]],
+    [
+      { ...legalTermsProposal, legalHolder: `${"h".repeat(240)} `, inboundVersion: `${"v".repeat(80)} `, inboundAcceptance: `${"a".repeat(240)} `, assignmentAssignee: `${"a".repeat(240)} `, assignmentVersion: `${"v".repeat(80)} ` },
+      ["h".repeat(240), legalTermsProposal.inboundTermsUrl, "v".repeat(80), "a".repeat(240), "a".repeat(240), "https://example.org/assignment", "v".repeat(80)],
+    ],
+    [{ ...legalTermsProposal, legalHolder: " Acme Holdings " }, ["Acme Holdings", legalTermsProposal.inboundTermsUrl, "v1", "Signed CLA", "Acme Holdings", "https://example.org/assignment", "v1"]],
+    [
+      { ...legalTermsProposal, inboundTermsUrl: ` ${legalTermsProposal.inboundTermsUrl}`, assignmentUrl: " https://example.org/assignment " },
+      ["Acme Holdings", legalTermsProposal.inboundTermsUrl, "v1", "Signed CLA", "Acme Holdings", "https://example.org/assignment", "v1"],
+    ],
+  ],
+  (proposal) => {
+    const terms = draftManifest({ proposal, actor: undefined, valid: true, now }).manifest.terms as {
+      copyright: { claimedLegalHolder: unknown };
+      inbound: { termsUrl: unknown; version: unknown; acceptance: unknown };
+      assignment: { assignee: unknown; instrumentUrl: unknown; version: unknown } | null;
+    };
+    return [terms.copyright.claimedLegalHolder, terms.inbound.termsUrl, terms.inbound.version, terms.inbound.acceptance, terms.assignment?.assignee, terms.assignment?.instrumentUrl, terms.assignment?.version] as const;
+  },
+);
