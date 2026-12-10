@@ -568,6 +568,17 @@ function findTokenBalance(entries: unknown, position: number): JsonObject | unde
   return matches[0];
 }
 
+function closeAuthority(flat: ExecutedTx["flat"], keys: readonly string[], destination: string): string | undefined {
+  for (const entry of flat) {
+    const call = parseInstructionParts(entry.ix, keys);
+    if (call === undefined) continue;
+    if (call.program !== CLASSIC_TOKEN_PROGRAM || call.data.length < 1 || call.data[0] !== 9) continue;
+    if (call.accounts[0] !== destination) continue;
+    return call.accounts[2];
+  }
+  return undefined;
+}
+
 /** @throws {never} */
 export function submissionSettlement(transaction: unknown, programId: string, deposit: string, depositId: number): SettlementParseResult {
   const executed = parseExecutedTx(transaction);
@@ -615,8 +626,30 @@ export function submissionSettlement(transaction: unknown, programId: string, de
     const position = keys.indexOf(destination);
     const before = findTokenBalance(meta.preTokenBalances, position);
     const after = findTokenBalance(meta.postTokenBalances, position);
-    if (before === "invalid" || after === "invalid" || after === undefined)
+    if (before === "invalid" || after === "invalid")
       return { ok: false, issue: "Invalid transaction token balances" };
+    if (after === undefined) {
+      if (kind !== "reclaimed") return { ok: false, issue: "Invalid transaction token balances" };
+      const closedBy = closeAuthority(flat, keys, destination);
+      if (closedBy === undefined) return { ok: false, issue: "Invalid transaction token balances" };
+      if (before !== undefined && asString(before.mint) !== mint)
+        return { ok: false, issue: "The settlement destination holds another token" };
+      if (tokenBalanceUnits(before) === undefined)
+        return { ok: false, issue: "Invalid transaction token balance values" };
+      const owner = before === undefined ? closedBy : asString(before.owner);
+      if (owner === undefined) return { ok: false, issue: "Invalid transaction token balance values" };
+      return {
+        ok: true,
+        settlement: {
+          kind,
+          destination,
+          mint,
+          amount: amount.toString(),
+          destinationOwner: owner,
+          destinationRose: amount.toString(),
+        },
+      };
+    }
     if (asString(after.mint) !== mint) return { ok: false, issue: "The settlement destination holds another token" };
     const beforeUnits = tokenBalanceUnits(before);
     const afterUnits = tokenBalanceUnits(after);

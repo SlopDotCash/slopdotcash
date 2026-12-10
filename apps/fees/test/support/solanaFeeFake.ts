@@ -117,6 +117,8 @@ export function buildSettlementTransaction(params: {
   readonly kind: "refunded" | "kept" | "reclaimed";
   readonly slot: number;
   readonly blockTime: number;
+  readonly closeDestination?: boolean;
+  readonly drainDestination?: boolean;
 }): unknown {
   const { ledger, deposit, kind, slot, blockTime } = params;
   const depositAddr = depositAccountOf(ledger, deposit);
@@ -124,6 +126,7 @@ export function buildSettlementTransaction(params: {
   const vault = submissionVaultAddress(ledger.programId, mint) ?? "";
   const wallet = kind === "kept" ? (deposit.keptTo ?? ledger.feeWallet) : deposit.payer;
   const destination = associatedUsdcAccount(wallet, mint) ?? "";
+  const drainTarget = solanaAddressFromHex("44".repeat(32));
   const ix = kind === "reclaimed"
     ? reclaimInstruction({ programId: ledger.programId, payer: deposit.payer, deposit: depositAddr, mint, destination })
     : resolveInstruction({
@@ -137,25 +140,42 @@ export function buildSettlementTransaction(params: {
       expectedId: BigInt(deposit.id),
     });
   if (ix === undefined) return null;
-  const accountKeys = [...new Set([ix.programId, ...ix.keys.map((k) => k.pubkey)])];
+  const accountKeys = [...new Set([ix.programId, ...ix.keys.map((k) => k.pubkey), CLASSIC_TOKEN_PROGRAM, drainTarget])];
   const transferData = new Uint8Array(10);
   transferData[0] = 12;
   new DataView(transferData.buffer).setBigUint64(1, deposit.amount, true);
   transferData[9] = 6;
   const destIndex = accountKeys.indexOf(destination);
+  const payerIndex = accountKeys.indexOf(deposit.payer);
+  const tokenProgramIndex = accountKeys.indexOf(CLASSIC_TOKEN_PROGRAM);
+  const instructions: Record<string, unknown>[] = [
+    {
+      programIdIndex: accountKeys.indexOf(ix.programId),
+      accounts: ix.keys.map((k) => accountKeys.indexOf(k.pubkey)),
+      data: base58Encode(ix.data),
+    },
+  ];
+  if (params.closeDestination === true) {
+    instructions.push({
+      programIdIndex: tokenProgramIndex,
+      accounts: [destIndex, payerIndex, payerIndex],
+      data: base58Encode(new Uint8Array([9])),
+    });
+  }
+  if (params.drainDestination === true) {
+    instructions.push({
+      programIdIndex: tokenProgramIndex,
+      accounts: [destIndex, accountKeys.indexOf(mint), accountKeys.indexOf(drainTarget), payerIndex],
+      data: base58Encode(transferData),
+    });
+  }
   return {
     slot,
     blockTime,
     transaction: {
       message: {
         accountKeys,
-        instructions: [
-          {
-            programIdIndex: accountKeys.indexOf(ix.programId),
-            accounts: ix.keys.map((k) => accountKeys.indexOf(k.pubkey)),
-            data: base58Encode(ix.data),
-          },
-        ],
+        instructions,
       },
     },
     meta: {
@@ -174,7 +194,9 @@ export function buildSettlementTransaction(params: {
         },
       ],
       preTokenBalances: [{ accountIndex: destIndex, mint, owner: wallet, uiTokenAmount: { amount: "0" } }],
-      postTokenBalances: [{ accountIndex: destIndex, mint, owner: wallet, uiTokenAmount: { amount: deposit.amount.toString() } }],
+      postTokenBalances: params.closeDestination === true
+        ? []
+        : [{ accountIndex: destIndex, mint, owner: wallet, uiTokenAmount: { amount: params.drainDestination === true ? "0" : deposit.amount.toString() } }],
     },
   };
 }
