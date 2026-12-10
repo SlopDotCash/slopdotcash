@@ -211,3 +211,23 @@ pub struct UncommittedSplitReleased {
     pub round: u32,
     pub amount: u64,
 }
+
+/// The owner committed a batch of sponsor picks: its total moved from free funds into the
+/// batch's reservation.
+#[event]
+pub struct PicksCommitted {
+    pub prize: Pubkey,
+    pub batch: u32,
+    pub root: [u8; 32],
+    pub total: u64,
+    pub count: u32,
+    pub committed_at: i64,
+}
+
+/// The owner took back the part of a picks batch whose awards were never committed.
+#[event]
+pub struct UncommittedPicksReleased {
+    pub prize: Pubkey,
+    pub batch: u32,
+    pub amount: u64,
+}

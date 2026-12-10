@@ -22,6 +22,7 @@ const SPLIT_SIGNER: [u8; 32] = [3; 32];
 const IDENTITY: [u8; 32] = [2; 32];
 const ACCOUNT_NOT_INITIALIZED: u32 = anchor_lang::error::ErrorCode::AccountNotInitialized as u32;
 const HOUR: i64 = 3_600;
+const CONSTRAINT_SEEDS: u32 = anchor_lang::error::ErrorCode::ConstraintSeeds as u32;
 
 struct Env {
     h: Harness,
@@ -596,6 +597,25 @@ fn attestation_must_be_the_previous_instruction_with_one_signature() {
     }
     env.h.send(&[good, ix], &[&stager]).unwrap();
     assert_eq!(split(&env).round, 1);
+}
+
+#[test]
+fn proposer_cannot_use_another_stagers_staging() {
+    let mut env = setup();
+    deposit(&mut env, 1_000);
+    env.h.set_time(env.window_end);
+    let (a, b) = (env.h.funded(), env.h.funded());
+    let (attestation, _) = signed_split(&mut env, &b, &entries(1, 3), 1);
+    let mut ix = propose_ix(&env, &a.pubkey());
+    let theirs = staging_key(&env.h, &env.prize, &b.pubkey());
+    ix.accounts[3].pubkey = theirs;
+    assert_eq!(
+        env.h.send(&[attestation.clone(), ix], &[&a]),
+        Err(CONSTRAINT_SEEDS)
+    );
+    assert!(env.h.exists(&theirs));
+    assert!(!env.h.exists(&split_key(&env.h, &env.prize)));
+    propose(&mut env, &b, &attestation).unwrap();
 }
 
 #[test]

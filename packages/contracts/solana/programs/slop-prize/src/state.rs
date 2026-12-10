@@ -70,6 +70,7 @@ pub struct Prize {
 }
 
 /// A list of award entries being streamed in by one stager, folded into a Merkle frontier.
+/// `first_source` and `last_source` are the sources of the first and last entries staged.
 #[account]
 #[derive(InitSpace)]
 pub struct Staging {
@@ -77,6 +78,7 @@ pub struct Staging {
     pub stager: Pubkey,
     pub count: u32,
     pub total: u64,
+    pub first_source: [u8; 32],
     pub last_source: [u8; 32],
     pub frontier: [[u8; 32]; 9],
     pub bump: u8,
@@ -102,7 +104,8 @@ pub struct Split {
     pub bump: u8,
 }
 
-/// One committed batch of sponsor picks.
+/// One committed batch of sponsor picks. `released` is set once the owner has taken back the
+/// part of the batch whose awards were never committed.
 #[account]
 #[derive(InitSpace)]
 pub struct PicksBatch {
@@ -113,6 +116,7 @@ pub struct PicksBatch {
     pub count: u32,
     pub committed_at: i64,
     pub awarded: u64,
+    pub released: bool,
     pub bump: u8,
 }
 
