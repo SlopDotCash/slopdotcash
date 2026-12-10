@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
@@ -85,12 +86,19 @@ function logsDir(root: string): string {
   return path.join(path.resolve(root), EMULATE_STATE_DIR, "logs");
 }
 
+/** State-file stem that is injective over service names: distinct names that sanitize to the same slug (e.g. "svc.a" and "svc-a") must never share a pid or log file. */
+function stateFileStem(service: string): string {
+  const slug = sanitizeServiceSlug(service);
+  const digest = createHash("sha256").update(service, "utf8").digest("hex").slice(0, 8);
+  return `${slug}-${digest}`;
+}
+
 function pidFileFor(root: string, service: string): string {
-  return path.join(pidsDir(root), `${sanitizeServiceSlug(service)}.json`);
+  return path.join(pidsDir(root), `${stateFileStem(service)}.json`);
 }
 
 function logFileFor(root: string, service: string): string {
-  return path.join(logsDir(root), `${sanitizeServiceSlug(service)}.log`);
+  return path.join(logsDir(root), `${stateFileStem(service)}.log`);
 }
 
 export function parseEmulatorStartCommand(raw: string): ParsedEmulatorCommand | undefined {
@@ -259,6 +267,11 @@ async function startSingleEmulator(
   }
   const pidPath = pidFileFor(resolvedRoot, entry.service);
   const existing = readProcessRecord(pidPath);
+  if (existing && existing.service !== entry.service) {
+    throw new Error(
+      `Emulator state file for "${entry.service}" belongs to "${existing.service}"; refusing to reuse it`,
+    );
+  }
   if (existing && isPidAlive(existing.pid)) {
     const healthy = await probeReadiness(existing.port, existing.healthPath, fetchImpl);
     return { ...existing, running: true, healthy, alreadyRunning: true };
@@ -412,7 +425,7 @@ export async function stopEmulators(
   if (options?.service) {
     const pidPath = pidFileFor(resolvedRoot, options.service);
     const record = readProcessRecord(pidPath);
-    if (!record) {
+    if (!record || record.service !== options.service) {
       return [{ service: options.service, stopped: false, wasRunning: false }];
     }
     const alive = isPidAlive(record.pid);

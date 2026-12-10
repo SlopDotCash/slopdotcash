@@ -1068,6 +1068,69 @@ describe("emulate/cli", () => {
       }
     }
   });
+
+  it("keeps emulators whose names sanitize to the same slug on separate state files", async () => {
+    const root = makeTempDir("vs-emu-cli-slug-");
+    const sleeper = `${process.execPath} -e "setTimeout(()=>{},60000)"`;
+    saveManifest(root, {
+      version: 1,
+      entries: [
+        {
+          service: "svc.a",
+          kind: "http",
+          provider: "vibestack-custom",
+          baseUrlEnv: "SVC_A_BASE_URL",
+          files: [],
+          status: "unverified",
+          contractHash: "",
+          startCommand: sleeper,
+        },
+        {
+          service: "svc-a",
+          kind: "http",
+          provider: "vibestack-custom",
+          baseUrlEnv: "SVC_A_BASE_URL",
+          files: [],
+          status: "unverified",
+          contractHash: "",
+          startCommand: sleeper,
+        },
+      ],
+    });
+    try {
+      const first = await runCliAt(root, ["start", "svc.a", "--json"]);
+      expect(first.code).toBe(0);
+      const firstStarted = (JSON.parse(first.stdout) as { started: { service: string; pid: number; alreadyRunning: boolean }[] }).started;
+      expect(firstStarted).toHaveLength(1);
+      expect(firstStarted[0]!.service).toBe("svc.a");
+      expect(firstStarted[0]!.alreadyRunning).toBe(false);
+
+      const second = await runCliAt(root, ["start", "svc-a", "--json"]);
+      expect(second.code).toBe(0);
+      const secondStarted = (JSON.parse(second.stdout) as { started: { service: string; pid: number; alreadyRunning: boolean }[] }).started;
+      expect(secondStarted).toHaveLength(1);
+      expect(secondStarted[0]!.service).toBe("svc-a");
+      expect(secondStarted[0]!.alreadyRunning).toBe(false);
+      expect(secondStarted[0]!.pid).not.toBe(firstStarted[0]!.pid);
+
+      const listed = await runCliAt(root, ["ps", "--json"]);
+      expect(listed.code).toBe(0);
+      expect((JSON.parse(listed.stdout) as { running: { service: string }[] }).running.map((r) => r.service).sort()).toEqual([
+        "svc-a",
+        "svc.a",
+      ]);
+
+      const stopped = await runCliAt(root, ["stop", "svc-a", "--json"]);
+      expect(stopped.code).toBe(0);
+      const afterStop = await runCliAt(root, ["ps", "--json"]);
+      expect(afterStop.code).toBe(0);
+      expect((JSON.parse(afterStop.stdout) as { running: { service: string }[] }).running.map((r) => r.service)).toEqual([
+        "svc.a",
+      ]);
+    } finally {
+      await runCliAt(root, ["stop", "--json"]);
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------
