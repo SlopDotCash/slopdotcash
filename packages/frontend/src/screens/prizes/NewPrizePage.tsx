@@ -84,7 +84,7 @@ export function NewPrize({ runtime, open, onCreated }: { runtime: PageRuntime; o
     if (view.status !== "signedIn")
       return (
         <p>
-          <a className="text-primary underline underline-offset-4" href={loginHrefFor(shown, page)}>Sign in to start a prize pot</a>
+          <a className="text-primary underline underline-offset-4" href={loginHrefFor(shown, page)}>Sign in to start a prize</a>
         </p>
       );
     if (open.length === 0 || network === undefined) return <p>{prizeText.closed}</p>;
@@ -124,7 +124,7 @@ export function NewPrize({ runtime, open, onCreated }: { runtime: PageRuntime; o
         </Field>
         {boot.status === "done" ? <RepositoryPicker names={activeRepositories(boot.value)} picked={picked} onChange={setPicked} /> : <Skeleton shape="form" label="Loading listed repos" />}
         <RadioGroup legend="Network" value={network} onValueChange={(value) => setNetwork(open.find((entry) => entry === value))} options={open.map((entry) => ({ value: entry, label: networkLabel(entry) }))} />
-        <RadioGroup legend="How the pot pays" value={rule} onValueChange={(value) => setRule(value === "picks" ? "picks" : "split")} options={[{ value: "split", label: "Split by merged work" }, { value: "picks", label: "Sponsor picks winners" }]} />
+        <RadioGroup legend="How the prize pays" value={rule} onValueChange={(value) => setRule(value === "picks" ? "picks" : "split")} options={[{ value: "split", label: "Split by merged work" }, { value: "picks", label: "Sponsor picks winners" }]} />
         <Field label={`Amount (${knownAssetSymbol({ network, assetAddress: NETWORKS[network].assets[0].address, assetDecimals: prizeDecimals }) ?? "tokens"})`} hint="At least 100.">
           <Input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
         </Field>
@@ -144,14 +144,14 @@ export function NewPrize({ runtime, open, onCreated }: { runtime: PageRuntime; o
         </Field>
         {problem || error ? <Alert variant="destructive">{problem || error}</Alert> : null}
         <div>
-          <Button type="submit" loading={busy}>Create the pot</Button>
+          <Button type="submit" loading={busy}>Create the prize</Button>
         </div>
       </form>
     );
   };
   return (
     <PageShell width="md">
-      <PageHeader title="Start a prize pot" />
+      <PageHeader title="Start a prize" />
       {content()}
     </PageShell>
   );

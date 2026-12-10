@@ -150,14 +150,21 @@ effect function commitChunks(context: SendContext, entry: PrizeVaultEntry, state
   if (!commitsChunk(now, proposedAt, state.objected, state.voided, 0)) return { ...item, operation: "prize-split", state: "split_review" } satisfies KeeperResult
   const chunks = try chunksOfRound(context, entry, state.round)
   if (chunks === undefined) return { ...item, operation: "prize-split", state: "split_waiting" } satisfies KeeperResult
-  if (chunks.length !== state.chunks) throw refused("The proposed prize split has no matching signed list")
+  const unmatched = { ...item, operation: "prize-split", state: "split_unmatched" } satisfies KeeperResult
+  if (chunks.length !== state.chunks) return unmatched
+  const roots: string[] = []
+  for (const [index, chunk] of chunks.entries()) {
+    const onChain = decodeChunkRoot(try finalizedRead(entry.vault, splitChunkRootCall(index)))
+    if (onChain === undefined) throw refused("Malformed contract state")
+    if (onChain !== chunkRootOf(chunk)) return unmatched
+    roots.push(onChain)
+  }
   const transactionIds: string[] = []
   let touched = 0
   for (const [index, chunk] of chunks.entries()) {
     if (!commitsChunk(now, proposedAt, state.objected, state.voided, touched)) break
     if ((state.committedChunks & (1 << index)) !== 0) continue
-    const onChain = decodeChunkRoot(try finalizedRead(entry.vault, splitChunkRootCall(index)))
-    if (onChain === undefined || onChain !== chunkRootOf(chunk)) throw refused("The proposed prize split has no matching signed list")
+    const onChain = roots[index] ?? ""
     touched += 1
     if (!execute) continue
     const data = try Effect.try({ try: () => commitSplitChunkCalldata(index, chunk), catch: () => refused("Invalid prize chunk") })

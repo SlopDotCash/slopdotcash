@@ -542,13 +542,6 @@ effect function ownSolanaSettlements(network: string, limit: number) {
   return found.map((row) => ({ ...trackedOf(row), txId: row.tx_id }))
 }
 
-effect function acceptedSolanaDue(network: string, limit: number) {
-  const found = try rows(DepositIdRow, sql`SELECT deposit_id FROM submission_fee_deposits
-    WHERE network = ${network} AND accepted = 1 AND state IN ('refund_due', 'kept_due')
-    ORDER BY deposit_id LIMIT ${limit}`)
-  return new Set(found.map((row) => row.deposit_id))
-}
-
 effect function solanaFailedOnChain(network: string) {
   const found = try rows(FailedOnChainRow, sql`SELECT d.deposit_id, MAX(json_array_length(s.deposits) = 1) AS alone
     FROM submission_fee_solana_sends s, json_each(s.deposits) j
@@ -1194,10 +1187,16 @@ effect function judgeSolanaDeposits(config: SolanaLedgerConfig) {
   return { judged, paid }
 }
 
+interface PlannedSolanaResolutions {
+  readonly entries: ReadonlyArray<SendEntry>
+  readonly accepted: ReadonlySet<number>
+}
+
 effect function planSolanaResolutions(config: SolanaLedgerConfig) {
   const items = try SubmissionFeeItems
   const held = try parked(config.network)
   const entries: SendEntry[] = []
+  const accepted = new Set<number>()
   for (const deposit of try resolvable(config.network)) {
     if (deposit.accepted === 0 && neverResolvedReason(deposit.rejectReason)) continue
     let action: "refund" | "keep" | null = null
@@ -1212,9 +1211,12 @@ effect function planSolanaResolutions(config: SolanaLedgerConfig) {
     if (action === null) continue
     const nextState = action === "refund" ? "refund_due" : "kept_due"
     if (deposit.state === "Open") try (try D1).run(setDue(config.network, deposit.depositId, nextState))
-    if (!held.has(deposit.depositId)) entries.push({ id: deposit.depositId, refund: action === "refund" })
+    if (!held.has(deposit.depositId)) {
+      entries.push({ id: deposit.depositId, refund: action === "refund" })
+      if (deposit.accepted === 1) accepted.add(deposit.depositId)
+    }
   }
-  return entries.sort((left, right) => left.id - right.id)
+  return { entries: entries.sort((left, right) => left.id - right.id), accepted } satisfies PlannedSolanaResolutions
 }
 
 effect function recheckSolana(config: SolanaLedgerConfig, sendConfig: SendConfig, chain: SolanaChain) {
@@ -1286,20 +1288,20 @@ effect function reconcileSolana(config: SolanaLedgerConfig, sendConfig: SendConf
   }
 }
 
-effect function vetSolana(config: SolanaLedgerConfig, sendConfig: SendConfig, chain: SolanaChain, planned: ReadonlyArray<SendEntry>) {
-  const accepted = try acceptedSolanaDue(config.network, SOLANA_VETTED_PER_RUN)
+effect function vetSolana(config: SolanaLedgerConfig, sendConfig: SendConfig, chain: SolanaChain, planned: PlannedSolanaResolutions) {
+  const { entries: plannedEntries, accepted } = planned
   const spent = try solanaSpentToday(config.network)
   const courtesy = solanaCourtesyAllowed(config.mode === "live", spent, Number(config.maxLamportsPerDay))
-  if (!courtesy && planned.some((entry) => !accepted.has(entry.id)))
+  if (!courtesy && plannedEntries.some((entry) => !accepted.has(entry.id)))
     try Effect.logInfo("submission_fee_solana_courtesy_refunds_wait", { network: config.network })
   const failed = try solanaFailedOnChain(config.network)
-  if (!courtesy && planned.some((entry) => failed.alone.has(entry.id)))
+  if (!courtesy && plannedEntries.some((entry) => failed.alone.has(entry.id)))
     try Effect.logInfo("submission_fee_solana_failed_alone_waits", { network: config.network })
-  const rest = planned.filter((entry) => !failed.alone.has(entry.id))
+  const rest = plannedEntries.filter((entry) => !failed.alone.has(entry.id))
   const ordered = [
     ...rest.filter((entry) => accepted.has(entry.id)),
     ...courtesy
-      ? [...rest.filter((entry) => !accepted.has(entry.id)), ...planned.filter((entry) => failed.alone.has(entry.id))]
+      ? [...rest.filter((entry) => !accepted.has(entry.id)), ...plannedEntries.filter((entry) => failed.alone.has(entry.id))]
       : [],
   ].slice(0, SOLANA_VETTED_PER_RUN)
   const entries: SendEntry[] = []
@@ -1551,7 +1553,7 @@ export effect function runSolanaSubmissionFee(env: SolanaSubmissionFeeEnv, deplo
     return finish()
   }
   const planned = try runStep("plan", planSolanaResolutions(config))
-  if (planned === null || planned.length === 0) return finish()
+  if (planned === null || planned.entries.length === 0) return finish()
   const resolver = chain.address()
   if (config.mode === "live" && resolver !== null) {
     const onChainResolver = listing !== null
