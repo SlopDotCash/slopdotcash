@@ -1,7 +1,6 @@
-import fs from "node:fs";
-import path from "node:path";
 import { defineCommand } from "../runner.ts";
 import { inBatches, readJson } from "./publicRead.ts";
+import { readLocalFile } from "./seasonTable.ts";
 import { normalizeOrigin } from "./verifyLive.ts";
 
 function usd(microDollars: number): string {
@@ -36,19 +35,28 @@ export const treasuryReportCommand = defineCommand({
       description: "Read the treasury pool registry from this file instead of <origin>/treasury-pools.json",
     },
   },
-  run: async ({ flags }, ctx) => {
+  run: async ({ flags, positionals }, ctx) => {
+    if (positionals.length > 0) {
+      return { ok: false, message: `Unexpected positional argument "${positionals[0] ?? ""}". Pass --month <YYYY-MM> instead.`, exitCode: 2 };
+    }
     if (flags.registry !== undefined && flags.registry.trim() === "") return { ok: false, message: "--registry must not be empty.", exitCode: 2 };
     const origin = normalizeOrigin(flags.url ?? "https://slop.cash");
     if (origin === undefined) return { ok: false, message: `Invalid origin "${flags.url ?? ""}".`, exitCode: 2 };
-    const kernel = await import("@repo/settlement/kernels/treasuryReport");
     const calendar = await import("@repo/settlement/kernels/calendar");
     if (flags.month === undefined || calendar.parsePeriod(flags.month) === undefined) return { ok: false, message: "Pass --month as a month written YYYY-MM.", exitCode: 2 };
+    let localRegistryText: string | undefined;
+    if (flags.registry !== undefined) {
+      const read = readLocalFile(ctx.cwd, "--registry", flags.registry);
+      if (!read.ok) return read;
+      localRegistryText = read.text;
+    }
+    const kernel = await import("@repo/settlement/kernels/treasuryReport");
     try {
       const month = kernel.reportMonth(flags.month);
       const registry = kernel.parseTreasuryRegistry(
-        flags.registry === undefined
+        localRegistryText === undefined
           ? await readJson(origin, kernel.treasuryRegistryPath)
-          : (JSON.parse(fs.readFileSync(path.resolve(ctx.cwd, flags.registry), "utf8")) as unknown),
+          : (JSON.parse(localRegistryText) as unknown),
       );
       const projects = kernel.reportProjects(registry, await readJson(origin, kernel.poolFundingPath));
       const deposits = await inBatches(projects, (projectId) => kernel.walkDeposits({ registry, month, projectId, read: (pathname) => readJson(origin, pathname) }));

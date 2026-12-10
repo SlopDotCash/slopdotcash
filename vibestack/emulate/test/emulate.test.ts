@@ -1054,6 +1054,20 @@ describe("emulate/cli", () => {
     expect(badUrlErr.code).toBe(1);
     expect(badUrlErr.stdout).not.toContain("supersecret123");
   });
+
+  it("rejects non-integer --timeout values for start and stop with a usage error", async () => {
+    const root = makeTempDir("vs-emu-cli-timeout-");
+    for (const subcommand of ["start", "stop"]) {
+      for (const timeout of ["500ms", "1.5", "1e3", "0", "-5", ""]) {
+        const result = await runCliAt(root, [subcommand, "--service", "demo", "--timeout", timeout, "--json"]);
+        expect(result.code).toBe(2);
+        expect((JSON.parse(result.stdout) as { ok: boolean; error: string })).toEqual({
+          ok: false,
+          error: `--timeout must be a positive integer (got ${timeout})`,
+        });
+      }
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------
