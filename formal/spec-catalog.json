@@ -942,7 +942,7 @@
     },
     {
       "path": "spec/backend/bindingConsent.md",
-      "sha256": "4f2fc6d20ebcfcf115daad19d35c1fec0fffbf572b031307c3ebd0dd6a27e706",
+      "sha256": "79515b01bed3eaed86bda49dd7be6337bb181f43749ce53e917af3af70b529a3",
       "module": "backend__bindingConsent",
       "stories": [
         {
@@ -1040,7 +1040,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / A Solana prepare opens the obligation's first attempt for the current claim under a ready outbox",
-          "line": 301,
+          "line": 305,
           "definitions": [
             "canSolanaAdmitAttempt",
             "solanaAdmitAttempt",
@@ -1055,7 +1055,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / The wallet registries move underneath through their own guarded events",
-          "line": 350,
+          "line": 354,
           "definitions": [
             "canObserveTime",
             "observeTime",
@@ -1088,7 +1088,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / Renewal, replacement, expiry, private completion and a replaced Solana claim are reachable",
-          "line": 408,
+          "line": 412,
           "definitions": [
             "consumedSample",
             "authorizedSample",
@@ -1151,7 +1151,7 @@
         },
         {
           "target": "../settlement/paymentDispatch.md",
-          "line": 307
+          "line": 311
         }
       ]
     },
