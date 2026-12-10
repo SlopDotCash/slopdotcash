@@ -20,6 +20,7 @@
       "migrations_dir": "../../../migrations"
     }
   ],
+  "r2_buckets": [{ "binding": "SLOPBOT_READS", "bucket_name": "slop-github-reads" }],
   "services": [
     { "binding": "SLOP_NOTIFY", "service": "slop-notify" },
     { "binding": "VALUE_MERGE_VERIFIER", "service": "slop-vetting-sandbox", "entrypoint": "MergeVerifier" }
