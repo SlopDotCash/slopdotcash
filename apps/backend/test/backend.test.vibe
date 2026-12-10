@@ -1,7 +1,7 @@
 import { assert, layer } from "@effect/vitest"
 import type { D1Database, Fetcher } from "@repo/platform/bindings"
 import { deploymentOrigins } from "@repo/platform/config"
-import { base64Encode } from "@repo/platform/chain/solana"
+import { base58Encode, base64Encode, TOKEN_PROGRAM } from "@repo/platform/chain/solana"
 import { ed25519Sign, sha256Hex, utf8, webCrypto } from "@repo/platform/crypto"
 import { D1, d1, rows, sql } from "@repo/platform/d1"
 import { githubApp } from "@repo/platform/github/app"
@@ -178,6 +178,8 @@ const primaryId = 9001
 const appendedId = 9002
 const otherId = 9003
 const rpcUrl = "https://rpc.base.test"
+const solanaRpcUrl = "https://rpc.solana.test"
+const solanaRewardMint = base58Encode(new Uint8Array(32).fill(42))
 
 interface AccessScript {
   permission: string
@@ -209,6 +211,16 @@ function rpcAnswer(body: { readonly id: number; readonly method: string; readonl
   return new Response(JSON.stringify({ jsonrpc: "2.0", id: body.id, result }), { headers: { "content-type": "application/json" } })
 }
 
+function solanaRpcAnswer(body: { readonly id: number; readonly method: string; readonly params: ReadonlyArray<unknown> }) {
+  if (body.method === "getGenesisHash") return Response.json({ jsonrpc: "2.0", id: body.id, result: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d" })
+  if (body.method !== "getAccountInfo" || body.params[0] !== solanaRewardMint) return new Response("unexpected Solana RPC request", { status: 400 })
+  const mint = new Uint8Array(82)
+  mint[44] = 7
+  mint[45] = 1
+  const value = { owner: TOKEN_PROGRAM, lamports: 1, executable: false, data: [base64Encode(mint), "base64"] }
+  return Response.json({ jsonrpc: "2.0", id: body.id, result: { context: { slot: 42 }, value } })
+}
+
 const Built = Layer.effect(World, effect {
   const github = try orDie(Effect.try(() => githubFake()))
   try orDie(Effect.try(() => {
@@ -220,7 +232,10 @@ const Built = Layer.effect(World, effect {
   }))
   const access: AccessScript = { permission: "admin", missing: [], maintainers: [`member-${stewardId}`] }
   const slopbot = (request: Request) => new Response(JSON.stringify(repositoryAnswer(new URL(request.url), access)), { headers: { "content-type": "application/json" } })
-  const net = internet({ github: github.handler, rpc: { [rpcUrl]: async (request) => rpcAnswer(await request.json() as never) } })
+  const net = internet({ github: github.handler, rpc: {
+    [rpcUrl]: async (request) => rpcAnswer(await request.json() as never),
+    [solanaRpcUrl]: async (request) => solanaRpcAnswer(await request.json() as never),
+  } })
   return { github, net, access, slopbot }
 })
 
@@ -236,7 +251,7 @@ function backendAt(site: { readonly origin?: string; readonly vars?: Readonly<Re
       script,
       ...site.origin === undefined ? {} : { origin: site.origin },
       d1: { SLOP_DB: "slop-private" },
-      vars: { ADMIN_GITHUB_IDS: "7", PROJECT_MODERATOR_GITHUB_IDS: "", SLOP_GITHUB_READ_TOKEN: reader, REWARD_RPC_BASE: rpcUrl, ...site.vars },
+      vars: { ADMIN_GITHUB_IDS: "7", PROJECT_MODERATOR_GITHUB_IDS: "", SLOP_GITHUB_READ_TOKEN: reader, REWARD_RPC_BASE: rpcUrl, REWARD_RPC_SOLANA: solanaRpcUrl, ...site.vars },
       services: { SLOPBOT: (request) => world.slopbot(request), ASSETS: () => new Response("Not found", { status: 404 }) },
       internet: world.net,
     })
@@ -634,6 +649,39 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
       renamed: [409, "registry_conflict", true],
       taken: [409, "registry_conflict", "The project id open-registry is already used by another project. Choose a different project id."],
       projects: [{ id: "open-registry" }],
+      unexpected: [],
+      outboundErrors: [],
+    })
+  })
+
+  it.effect(`An owner corrects a Solana reward token symbol without rereading its mint (spec/backend/rewardAsset.md, "The reward asset's decimals come from one chain read when it is submitted or changed, never from the request"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision")`, () => effect {
+    const area = try Area
+    const world = try World
+    const steward = try member(stewardId)
+    const rewardProject = try listed("solana-reward-symbol", "tool", primaryId)
+    const asset = { network: "solana", kind: "token", address: solanaRewardMint, symbol: "BEFORE" }
+    const usesSolanaRpc = (request: { readonly url: string }) => request.url.startsWith(solanaRpcUrl)
+    const created = try area.request("/api/v1/projects", { json: { manifest: manifest(rewardProject, { rewardAsset: asset }), monthlyAmount: "0" }, as: steward })
+    const first = try stored(rewardProject.id)
+    const initialReads = world.net.requests.filter(usesSolanaRpc).length
+    try same([created.status, first.revision, field(first.manifest.rewardAsset, "symbol"), field(first.manifest.rewardAsset, "decimals"), initialReads > 0], [201, 1, "BEFORE", 7, true])
+
+    const revised = try revise(steward, rewardProject.id, { manifest: { ...first.manifest, rewardAsset: { ...(first.manifest.rewardAsset as Record<string, unknown>), symbol: "AFTER" } }, expectedRevision: first.revision, monthlyAmount: "0" })
+    const second = try stored(rewardProject.id)
+    try same({
+      revised: outcome(revised),
+      stored: [second.revision, field(second.manifest.rewardAsset, "symbol"), field(second.manifest.rewardAsset, "address"), field(second.manifest.rewardAsset, "decimals")],
+      verifiedAt: field(second.manifest.rewardAsset, "verifiedAt"),
+      display: [rewardOf(second.manifest).monthlyCapDisplay, rewardOf(second.manifest).monthlyCapMinor],
+      chainReads: world.net.requests.filter(usesSolanaRpc).length,
+      unexpected: world.net.unexpected,
+      outboundErrors: area.outboundErrors,
+    }, {
+      revised: [200, null],
+      stored: [2, "AFTER", solanaRewardMint, 7],
+      verifiedAt: field(first.manifest.rewardAsset, "verifiedAt"),
+      display: ["0 AFTER", "0"],
+      chainReads: initialReads,
       unexpected: [],
       outboundErrors: [],
     })
