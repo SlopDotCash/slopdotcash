@@ -42227,7 +42227,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "735d95e40c9087033c5034a2456222050427bb7d062a52e15b419c073fd4a278",
+      "sha256": "022f5084c5bad8c6937d1d3a6ba38d89149ee9229ac42b4c75ed28d5be8cec22",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -42236,15 +42236,15 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence",
-          "line": 276
+          "line": 325
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 542
+          "line": 591
         },
         {
           "heading": "Story: Show the operator what holds the queue",
-          "line": 743
+          "line": 792
         }
       ],
       "rules": [
@@ -42331,8 +42331,24 @@
           ]
         },
         {
+          "heading": "Story: Claim each due request alone for its pull request / A value job's GitHub read reuses a stored answer only when GitHub confirms it unchanged",
+          "line": 276,
+          "definitions": [
+            "storedLimitBytes",
+            "keptDays",
+            "storable",
+            "servesStored",
+            "lawStoredOnlyOnConfirmation",
+            "lawForeignTagIsAskedAgain",
+            "lawLargeAnswersAreNotStored",
+            "lawUnvalidatedAnswersAreNotStored",
+            "asksByDate",
+            "lawUnpinnedAnswersAreAskedByTag"
+          ]
+        },
+        {
           "heading": "Story: Decide one fixed outcome from current evidence / The outcome follows the consumer's checks in order",
-          "line": 278,
+          "line": 327,
           "definitions": [
             "PullRead",
             "Admission",
@@ -42352,7 +42368,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / Blocked and transient outcomes back off per pull request, final ones stop",
-          "line": 367,
+          "line": 416,
           "definitions": [
             "weekSeconds",
             "daySeconds",
@@ -42381,7 +42397,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A retry or incomplete source keeps one fixed reason code",
-          "line": 469,
+          "line": 518,
           "definitions": [
             "reasonOf",
             "lawReasonOnlyWhileRetryingOrIncomplete",
@@ -42390,7 +42406,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A parked request resumes when its repository is active again, checked in rotation",
-          "line": 504,
+          "line": 553,
           "definitions": [
             "targetOf",
             "parked",
@@ -42407,7 +42423,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 544,
+          "line": 593,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -42441,7 +42457,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 625,
+          "line": 674,
           "definitions": [
             "keyA",
             "keyValues",
@@ -42476,7 +42492,7 @@
         },
         {
           "heading": "Story: Show the operator what holds the queue / The queue counts open only for the operator secret and name no pull request",
-          "line": 749,
+          "line": 798,
           "definitions": [
             "QueueAnswer",
             "valueQueueSchema",
@@ -42511,15 +42527,15 @@
         },
         {
           "target": "./historicalImport.md",
-          "line": 294
+          "line": 343
         },
         {
           "target": "./valueInference.md",
-          "line": 299
+          "line": 348
         },
         {
           "target": "./valueInference.md",
-          "line": 309
+          "line": 358
         }
       ]
     },
