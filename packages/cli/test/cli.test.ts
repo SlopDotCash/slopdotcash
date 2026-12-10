@@ -434,6 +434,27 @@ describe("project CLI", () => {
       }),
     ).toBe(2);
 
+    for (const [argv, message] of [
+      [
+        ["verify-live", "production", "--json"],
+        'Unexpected positional argument "production". Pass --stage <name> instead.',
+      ],
+      [
+        ["verify-live", "--url", "https://example.invalid", "production", "--json"],
+        'Unexpected positional argument "production". Pass --stage <name> instead.',
+      ],
+    ] as const) {
+      const recorder = createRecorder();
+      expect(
+        await runCli({ argv: [...argv], commands, rootDir: templateRoot, cwd: templateRoot, io: recorder.io }),
+      ).toBe(2);
+      expect(parseJson(recorder.out())).toEqual({
+        ok: false,
+        command: "verify-live",
+        error: message,
+      });
+    }
+
     const manifestDirectory = createRecorder();
     expect(
       await runCli({

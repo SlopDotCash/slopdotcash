@@ -97,7 +97,10 @@ export const verifyLiveCommand = defineCommand({
       description: "Optional path to release-manifest.json to hash and attach to the receipt",
     },
   },
-  run: async ({ flags }, ctx) => {
+  run: async ({ flags, positionals }, ctx) => {
+    if (positionals.length > 0) {
+      return { ok: false, exitCode: 2, message: `Unexpected positional argument "${positionals[0] ?? ""}". Pass --stage <name> instead.` };
+    }
     for (const [name, value] of [
       ["--url", flags.url],
       ["--stage", flags.stage],
