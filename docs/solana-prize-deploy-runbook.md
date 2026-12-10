@@ -1,8 +1,12 @@
 # Prizes on Solana: mainnet deployment runbook
 
-Prepared on 10 December 2026. **Not run yet**, on any cluster. The devnet dress
-rehearsal (plan 1, task 10) runs these steps first with throwaway keys and a
-`rehearsal` build; record its results here before the mainnet run. Modelled on
+Prepared on 10 December 2026. **The steps below have not been run yet**, on any
+cluster. On 10 December 2026 a `rehearsal` build ran the whole split path on
+devnet with throwaway keys (120 staged entries, a real attestation, review, commit,
+ten award commits, three bindings, three payments, fee claim) and was closed
+again; what it found is in the cost paragraph of step 1 and the CLI check of
+step 5. The devnet run of these steps, ending with the authority removed, is still
+to come, on the final bytes; record its results here before the mainnet run. Modelled on
 the [submission deposits runbook](submission-deposits-solana-deploy-runbook.md),
 which was run on mainnet on 26 November 2026; its lessons are kept here (a
 signing tool for base64 transactions, the buffer written under the upgrade
@@ -186,11 +190,14 @@ Ask the cluster; do not rely on a figure here:
 solana rent "$(( $(wc -c < "$SO") + 45 ))" -u "$RPC"   # the program's data account
 ```
 
-For orientation: the local build of 10 December 2026 is 721,240 bytes, which at
-the 5,080 lamports a byte (128 bytes of overhead included) mainnet answered on
-25 November 2026 is about 3.66 SOL of rent for the program's data account, spent
-for good once step 10 is done, plus about 0.004 SOL of upload fees (one
-5,000-lamport transaction for about each kilobyte). Hold at least 4 SOL in `$PAYER`. The Config, the allow-list
+For orientation: the rehearsal build of 10 December 2026 (721,360 bytes) cost
+1,857,926,875 lamports of rent for its buffer on devnet, which became the program's
+data account's rent (about 2,576 lamports a byte; rent is the same on mainnet).
+The default build is about the same size, so expect about 1.86 SOL, spent for good
+once step 10 is done, plus about 0.004 SOL of upload fees (one 5,000-lamport
+transaction for each kilobyte) and 0.0011 SOL for the program account. Hold at
+least 2 SOL in `$PAYER`. (An earlier version of this paragraph said 3.66 SOL; that
+used a wrong rate.) The Config, the allow-list
 account, the smoke prize and its accounts cost well under 0.05 SOL together.
 
 Have ready, each tried beforehand: the signing tool; Docker running and
@@ -233,7 +240,7 @@ SO=packages/contracts/solana/docker-target/deploy/slop_prize.so
 readelf --file-header "$SO"                # e_flags must be 0x3
 sha256sum "$SO"                            # REVIEWED_SO_SHA256
 solana-verify get-executable-hash "$SO"    # REVIEWED_EXECUTABLE_HASH
-grep -c "slop-prize rehearsal build" "$SO" # must print 0
+LC_ALL=C grep -a -c "slop-prize rehearsal build" "$SO" # must print 0
 ```
 
 **Hard stop.** `REVIEWED_SO_SHA256` must equal the `sha256` in
@@ -241,7 +248,9 @@ grep -c "slop-prize rehearsal build" "$SO" # must print 0
 successful `.github/workflows/contracts.yml` run at `$COMMIT`, whose
 `solana-prize` job also passed (the LiteSVM suites and the validator suite on
 those bytes). That manifest's `command` must have no `--features` and its
-`cargoFeatures` must be `[]`; `grep -c` must print `0`. A rehearsal build, a
+`cargoFeatures` must be `[]`; `grep -a -c` must print `0` (`-a` makes grep read the
+binary file as text; a grep that skips binary files prints nothing, which is a stop,
+not a pass). A rehearsal build, a
 pull request's artifact, or any difference: stop.
 
 ## 4. Check the cluster and the address
@@ -256,6 +265,19 @@ commit it. Every command names its cluster and its keypair.
 
 ## 5. Deploy
 
+**Check the CLI first.** On 10 December 2026 neither solana-cli 2.3.0 nor 3.1.12
+could write or deploy this sBPFv3 build: without `--skip-feature-verify` they
+refuse it ("Detected sbpf_version required by the executable which are not
+enabled"), and with it they cannot parse it ("Failed to parse ELF file: invalid
+file header"). The devnet runtime (Agave 4.5.0-rc.1) accepted the same bytes when
+the buffer was written and `DeployWithMaxDataLen` was sent without the CLI, and it
+refused sBPFv0 and sBPFv2 builds of the program ("Detected sbpf_version required
+by the executable which are not enabled"). `solana feature status` of CLI 3.1.12
+lists the sBPFv3 gate as inactive on devnet and mainnet, so that listing is not
+evidence either way. Before mainnet, use a CLI release that parses sBPFv3 and run
+`write-buffer` and `deploy --buffer` with it against devnet once; stop if it
+cannot. Whether mainnet accepts sBPFv3 deployments has not been tried.
+
 ```sh
 solana program write-buffer "$SO" -u "$RPC" --keypair "$PAYER" \
   --buffer-authority "$UPGRADE_AUTHORITY"                         # prints BUFFER
@@ -268,7 +290,7 @@ solana program show "$PROGRAM" -u "$RPC"             # Authority: $UPGRADE_AUTHO
 solana program dump "$PROGRAM" deployed.so -u "$RPC"
 sha256sum deployed.so                                # DEPLOYED_CODE_SHA256
 solana-verify get-program-hash "$PROGRAM" -u "$RPC"  # must equal REVIEWED_EXECUTABLE_HASH
-grep -c "slop-prize rehearsal build" deployed.so     # must print 0
+LC_ALL=C grep -a -c "slop-prize rehearsal build" deployed.so     # must print 0
 ```
 
 `$PAYER` and `$UPGRADE_AUTHORITY` are signers (keypair paths or hardware wallet
