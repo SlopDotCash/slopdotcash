@@ -165,7 +165,7 @@ schema PublishedSnapshot {
 
 export const publishedSnapshotName = "leaderboard.json"
 
-const publishedBytesLimit = 25 * 1024 * 1024
+const publishedBytesLimit = 64 * 1024 * 1024
 const futureSkewMs = 5 * 60 * 1000
 const isoInstant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/u
 
