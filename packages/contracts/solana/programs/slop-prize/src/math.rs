@@ -30,6 +30,12 @@ pub fn add_i64(a: i64, b: i64) -> Result<i64> {
         .ok_or_else(|| error!(PrizeError::Arithmetic))
 }
 
+/// Checked `a - b` for timestamps and durations.
+pub fn sub_i64(a: i64, b: i64) -> Result<i64> {
+    a.checked_sub(b)
+        .ok_or_else(|| error!(PrizeError::Arithmetic))
+}
+
 /// Whether the owner may withdraw free funds at `now`: always from the window end plus
 /// `BACKSTOP`; before that, from the payout deadline for a sponsor-picks prize, and for a split
 /// prize only once its split is committed. Same rule as `withdrawableNow` on EVM.

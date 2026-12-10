@@ -252,6 +252,7 @@ fn put_split(env: &mut Env, prize: &Pubkey, committed: bool) -> Pubkey {
         objected: false,
         voided: false,
         committed,
+        released: false,
         bump: 255,
     };
     let mut data = Vec::new();
