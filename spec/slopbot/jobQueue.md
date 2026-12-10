@@ -138,16 +138,24 @@ pure val fair_redispatch = "weak"
 pure val fair_recordDispatch = "weak"
 ```
 
-### A dead-lettered job stays visible and has no recovery route until the owner decides one
+### A dead-lettered job stays visible and the operator replays it from the dead-letter queue
 
-Nothing consumes the dead-letter queue automatically, and no route
-requeues from it. A review whose copies are all dead-lettered keeps its
+Nothing consumes the dead-letter queue automatically. A review whose copies are all dead-lettered keeps its
 failed review row and its public "could not complete" comment, which is
 the retryable-failure outcome; GitHub's next event for the item may start
-it again. The development worker's comment promises operator recovery that
-has no implementation. Whether an administrator requeue, an automatic
-dead-letter consumer or another path recovers these jobs is an owner
-decision. Until it is recorded, a dead-lettered copy is terminal.
+it again. The operator lists the queue at `GET /api/v1/operator/dlq`
+under the operator secret (fifty rows by default, at most two hundred,
+`includeReplayed=1` shows rows already replayed) and replays one job at
+`POST /api/v1/operator/dlq/:id/replay`: the stored job is queued again
+on `SLOPBOT_QUEUE` and the row is marked replayed with its replay count
+raised by one. An unknown id answers 404, a stored job that no longer
+parses answers 422, and an unavailable queue answers 503. The slop.cash
+worker holds no queue, so it forwards the replay through the
+`DlqReplayForwarder` to `POST /v1/operator/dlq/:id/replay` on the slopbot
+worker, which answers only its own origin. The dead-lettered copy itself
+stays terminal: replay queues a fresh copy of the stored job, it does not
+resurrect the dead-lettered one. Whether an automatic dead-letter consumer
+recovers these jobs is still an owner decision.
 
 ```quint
 pure def deadLettered(q: JobQueue): bool =

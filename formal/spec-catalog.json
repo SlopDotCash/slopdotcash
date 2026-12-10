@@ -39607,7 +39607,7 @@
     },
     {
       "path": "spec/slopbot/jobQueue.md",
-      "sha256": "d455672bd2676e4e41e612ccc9c9124c321ed53a1fe97b80f3817381d98d9bc6",
+      "sha256": "5e24105cf883c1bd0432f462e5f38d22514bc333f82589fe2aa48c32ad63229d",
       "module": "slopbot__jobQueue",
       "stories": [
         {
@@ -39673,7 +39673,7 @@
           ]
         },
         {
-          "heading": "Story: Deliver a job at least once and stop after the retry limit / A dead-lettered job stays visible and has no recovery route until the owner decides one",
+          "heading": "Story: Deliver a job at least once and stop after the retry limit / A dead-lettered job stays visible and the operator replays it from the dead-letter queue",
           "line": 141,
           "definitions": [
             "deadLettered",
