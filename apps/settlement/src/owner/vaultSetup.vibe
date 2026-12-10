@@ -537,6 +537,8 @@ effect function evmRegister(projectId: string, input: VaultSetupInput, creator: 
   throw refused(rows.vaultSetupUnavailableVaultCreationIsUnavailableOnThisNetwork)
 }
 
+export const SOLANA_PLACEHOLDER_TRANSACTION = "1".repeat(64)
+
 interface SolanaResolved {
   readonly candidate: SolanaDeployment
   readonly record: Fields
@@ -575,7 +577,7 @@ effect function solanaPrepared(projectId: string, input: VaultSetupInput, creato
   if (planned.kind === "refused") throw new WalletActionRefused({ message: SOLANA_CREATION_REFUSALS[planned.issue] })
   const parsed = try reviewedDeployment(projectId, input.scope, "solana", {
     ...record, factory: null, factoryCodeSha256: null, registrar: null, projectPda: planned.plan.project, vault: planned.plan.vault, owner: creator.owner, asset: creator.asset,
-    deploymentTransaction: input.transactionId ?? "1".repeat(88),
+    deploymentTransaction: input.transactionId ?? SOLANA_PLACEHOLDER_TRANSACTION,
   })
   if (parsed.family !== "solana") throw new PolicyInvalid({ message: "Escrow program does not match the network" })
   return { candidate: parsed, record, creation, plan: planned.plan, decimals } satisfies SolanaResolved
