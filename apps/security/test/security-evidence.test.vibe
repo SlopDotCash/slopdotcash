@@ -54,6 +54,14 @@ effect function actions(world: World, id: string) {
   return found.map((row) => row.action)
 }
 
+effect function waitForEarlySecond() {
+  let second = Math.floor((try Clock.currentTimeMillis) / 1000) % 60
+  for (let polls = 0; polls < 60 && second > 30; polls += 1) {
+    try sleep("1000 millis")
+    second = Math.floor((try Clock.currentTimeMillis) / 1000) % 60
+  }
+}
+
 layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
   it.effect('Register, upload once and read small scanner evidence under a single-use fifteen-minute grant (spec/security/evidence.md, "References, permanent admission and pending uploads are separate"; spec/security/privacy.md, "A scanner evidence grant is redeemed once, and a download needs exactly one grant cookie, a same-origin GET and no range"; spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => effect {
     const world = (try Evidence).world
@@ -128,6 +136,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const granted = try grant(reader, "Inspect the boundary trace")
     const token = (granted.body as { readonly grant: string }).grant
     const read = (value: string) => promise(() => request(world, operatorPath(id, stored.sha, "body"), { method: "GET", as: reader, headers: { "x-vetting-read-grant": value } }))
+    try waitForEarlySecond()
     try promise(() => grantExpiresAtSecond59(world, token))
     const first = try read(token)
     const expiredGrant = try grant(reader, "Inspect the boundary trace again")
