@@ -146,7 +146,11 @@ mod tests {
                         Some(expected)
                     );
                 }
-                let wrong = [index ^ 1, index + 1, index.wrapping_sub(1), 0, count - 1];
+                let wrong: Vec<u32> = if n <= 64 {
+                    (0..count).collect()
+                } else {
+                    vec![index ^ 1, index + 1, index.wrapping_sub(1), 0, count - 1]
+                };
                 for other in wrong {
                     if other != index && other < count {
                         assert_ne!(

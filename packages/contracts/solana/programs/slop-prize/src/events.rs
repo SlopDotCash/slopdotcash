@@ -156,3 +156,58 @@ pub struct StagingClosed {
     pub prize: Pubkey,
     pub stager: Pubkey,
 }
+
+/// A split was proposed with the split signer's attestation.
+#[event]
+pub struct SplitProposed {
+    pub prize: Pubkey,
+    pub round: u32,
+    pub root: [u8; 32],
+    pub total: u64,
+    pub count: u32,
+    pub proposer: Pubkey,
+}
+
+/// The owner objected to the pending split; the prize's one objection is used.
+#[event]
+pub struct SplitObjectionRecorded {
+    pub prize: Pubkey,
+    pub round: u32,
+}
+
+/// The registrar voided the pending split while frozen.
+#[event]
+pub struct SplitVoided {
+    pub prize: Pubkey,
+    pub round: u32,
+}
+
+/// The split was committed: its total moved from free funds into its reservation.
+#[event]
+pub struct SplitCommitted {
+    pub prize: Pubkey,
+    pub round: u32,
+    pub root: [u8; 32],
+    pub total: u64,
+    pub committed_at: i64,
+}
+
+/// One award was committed from a split or a picks batch.
+#[event]
+pub struct AwardCommitted {
+    pub prize: Pubkey,
+    pub award: Pubkey,
+    pub source_digest: [u8; 32],
+    pub actor_id: u64,
+    pub gross: u64,
+    pub fee: u64,
+    pub committed_at: i64,
+}
+
+/// The owner took back the part of a committed split whose awards were never committed.
+#[event]
+pub struct UncommittedSplitReleased {
+    pub prize: Pubkey,
+    pub round: u32,
+    pub amount: u64,
+}

@@ -48,4 +48,20 @@ pub enum PrizeError {
     InvalidProof,
     #[msg("The vault did not fall by exactly the amount sent")]
     SendMismatch,
+    #[msg("The attestation is not one Ed25519 signature by the expected key over the expected message in the previous instruction")]
+    InvalidAttestation,
+    #[msg("Too early")]
+    TooEarly,
+    #[msg("A split proposal is pending or still in its review period")]
+    SplitPending,
+    #[msg("The prize's one objection has been used")]
+    ObjectionUsed,
+    #[msg("The split proposal was objected to")]
+    SplitObjected,
+    #[msg("The split proposal was voided")]
+    SplitVoided,
+    #[msg("The split is not committed")]
+    SplitNotCommitted,
+    #[msg("The split's uncommitted remainder was released")]
+    SplitReleased,
 }

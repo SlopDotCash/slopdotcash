@@ -82,7 +82,8 @@ pub struct Staging {
     pub bump: u8,
 }
 
-/// The current split round of a split prize.
+/// The current split round of a split prize. `released` is set once the owner has taken back
+/// the part of a committed split whose awards were never committed.
 #[account]
 #[derive(InitSpace)]
 pub struct Split {
@@ -97,6 +98,7 @@ pub struct Split {
     pub objected: bool,
     pub voided: bool,
     pub committed: bool,
+    pub released: bool,
     pub bump: u8,
 }
 

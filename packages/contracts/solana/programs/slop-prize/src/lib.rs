@@ -13,6 +13,7 @@ use anchor_spl::token_interface::{
     self as token, Mint, TokenAccount, TokenInterface, TransferChecked,
 };
 
+pub mod attest;
 pub mod errors;
 pub mod events;
 pub mod math;
@@ -23,7 +24,7 @@ pub mod token_policy;
 pub use errors::PrizeError;
 pub(crate) use errors::PrizeError as EscrowError;
 use events::*;
-use math::{add, add_i64, fee_for, held, sub, withdrawable_now};
+use math::{add, add_i64, fee_for, held, sub, sub_i64, withdrawable_now};
 use state::*;
 use token_policy::{admitted_mint, admitted_token_account};
 
@@ -41,6 +42,11 @@ pub const MAX_BINDING_DELAY: i64 = 14 * 86_400;
 pub const BACKSTOP: i64 = 90 * 86_400;
 /// Most entries a split's award list may hold.
 pub const MAX_SPLIT_ENTRIES: usize = 500;
+/// How long a proposed split waits for the owner's objection before anyone may commit it.
+pub const SPLIT_REVIEW: i64 = 72 * 3_600;
+/// From its split's or batch's commit time, how long an award stays reserved before the owner
+/// may take it, or the uncommitted rest, back.
+pub const UNCLAIMED_AFTER: i64 = 365 * 86_400;
 
 #[program]
 pub mod slop_prize {
@@ -468,10 +474,11 @@ pub mod slop_prize {
         Ok(())
     }
 
-    /// The stager appends entries to its list. Each needs a positive actor ID and gross and a
+    /// The stager appends at least one entry to its list. Each needs a positive actor ID and gross and a
     /// source strictly greater than the one before; the list holds at most 500 entries. The
     /// program folds each entry into the list's count, total and Merkle frontier.
     pub fn stage_entries(ctx: Context<StageEntries>, entries: Vec<Entry>) -> Result<()> {
+        require!(!entries.is_empty(), PrizeError::InvalidInput);
         let s = &mut ctx.accounts.staging;
         for e in &entries {
             require!(e.actor_id != 0 && e.gross != 0, PrizeError::InvalidInput);
@@ -511,6 +518,186 @@ pub mod slop_prize {
         Ok(())
     }
 
+    /// The signer proposes the list in its own staging account as the prize's split, with the
+    /// split signer's attestation of the list's root, total, count and next round in the
+    /// instruction just before this one. Allowed from the window end until `SPLIT_REVIEW` before
+    /// the backstop, while not frozen, when no proposal exists or the last one was objected or
+    /// voided, and never once a split is committed. The list must be non-empty and its total
+    /// within free funds. The staging account is closed to the proposer, who also pays the Split
+    /// account's rent the first time.
+    pub fn propose_split(ctx: Context<ProposeSplit>) -> Result<()> {
+        let config = &ctx.accounts.config;
+        let p = &ctx.accounts.prize;
+        require!(p.rule == AwardRule::Split, PrizeError::InvalidInput);
+        require!(!config.frozen, PrizeError::Frozen);
+        let now = Clock::get()?.unix_timestamp;
+        require!(now >= p.window_end, PrizeError::TooEarly);
+        let last = sub_i64(add_i64(p.window_end, BACKSTOP)?, SPLIT_REVIEW)?;
+        require!(now < last, PrizeError::WindowClosed);
+        let split = &ctx.accounts.split;
+        if split.round != 0 {
+            require!(!split.committed, PrizeError::InvalidInput);
+            require!(split.objected || split.voided, PrizeError::SplitPending);
+        }
+        let staging = &ctx.accounts.staging;
+        let root = merkle::root(&staging.frontier, staging.count)
+            .ok_or(error!(PrizeError::InvalidInput))?;
+        require!(staging.total <= p.free, PrizeError::InsufficientFreeBalance);
+        let round = split
+            .round
+            .checked_add(1)
+            .ok_or(error!(PrizeError::Arithmetic))?;
+        let prize = p.key();
+        let (total, count) = (staging.total, staging.count);
+        let message = attest::split_message(&prize, &config.network, &root, total, count, round);
+        attest::verify(&ctx.accounts.instructions, &config.split_signer, &message)?;
+        let s = &mut ctx.accounts.split;
+        s.prize = prize;
+        s.root = root;
+        s.total = total;
+        s.count = count;
+        s.round = round;
+        s.proposed_at = now;
+        s.committed_at = 0;
+        s.awarded = 0;
+        s.objected = false;
+        s.voided = false;
+        s.committed = false;
+        s.released = false;
+        s.bump = ctx.bumps.split;
+        emit!(SplitProposed {
+            prize,
+            round,
+            root,
+            total,
+            count,
+            proposer: ctx.accounts.proposer.key()
+        });
+        Ok(())
+    }
+
+    /// The owner objects to the pending split during its review period, once per prize. An
+    /// objection never opens the lock early. Allowed while frozen.
+    pub fn object_split(ctx: Context<ObjectSplit>) -> Result<()> {
+        let s = &mut ctx.accounts.split;
+        require!(
+            s.round != 0 && !s.objected && !s.committed && !s.voided,
+            PrizeError::InvalidInput
+        );
+        let p = &mut ctx.accounts.prize;
+        require!(!p.objection_used, PrizeError::ObjectionUsed);
+        require!(
+            Clock::get()?.unix_timestamp < add_i64(s.proposed_at, SPLIT_REVIEW)?,
+            PrizeError::WindowClosed
+        );
+        p.objection_used = true;
+        s.objected = true;
+        emit!(SplitObjectionRecorded {
+            prize: p.key(),
+            round: s.round
+        });
+        Ok(())
+    }
+
+    /// While frozen, the registrar voids the pending split before it is committed, so a new
+    /// round can be proposed once unfrozen. Voiding uses no objection and opens no lock.
+    pub fn void_split(ctx: Context<VoidSplit>) -> Result<()> {
+        require!(ctx.accounts.config.frozen, PrizeError::NotFrozen);
+        let s = &mut ctx.accounts.split;
+        require!(
+            s.round != 0 && !s.objected && !s.committed && !s.voided,
+            PrizeError::InvalidInput
+        );
+        s.voided = true;
+        emit!(SplitVoided {
+            prize: s.prize,
+            round: s.round
+        });
+        Ok(())
+    }
+
+    /// Anyone commits the pending split once its review period has passed without an objection
+    /// or a void, while not frozen. Its total moves from free funds into the split's
+    /// reservation, and the split's commit time is now.
+    pub fn commit_split(ctx: Context<CommitSplit>) -> Result<()> {
+        require!(!ctx.accounts.config.frozen, PrizeError::Frozen);
+        let s = &mut ctx.accounts.split;
+        require!(s.round != 0 && !s.committed, PrizeError::InvalidInput);
+        require!(!s.objected, PrizeError::SplitObjected);
+        require!(!s.voided, PrizeError::SplitVoided);
+        let now = Clock::get()?.unix_timestamp;
+        require!(
+            now >= add_i64(s.proposed_at, SPLIT_REVIEW)?,
+            PrizeError::SplitPending
+        );
+        let p = &mut ctx.accounts.prize;
+        require!(s.total <= p.free, PrizeError::InsufficientFreeBalance);
+        p.free = sub(p.free, s.total)?;
+        p.reserved_lists = add(p.reserved_lists, s.total)?;
+        s.committed = true;
+        s.committed_at = now;
+        emit!(SplitCommitted {
+            prize: p.key(),
+            round: s.round,
+            root: s.root,
+            total: s.total,
+            committed_at: now
+        });
+        Ok(())
+    }
+
+    /// Anyone commits one entry of the committed split, at `index` with its Merkle `proof`,
+    /// while not frozen and before the uncommitted remainder is released. The Award account at
+    /// the entry's source is created, paid for by the caller, so each source is awarded once.
+    pub fn commit_split_award(
+        ctx: Context<CommitSplitAward>,
+        entry: Entry,
+        index: u32,
+        proof: Vec<[u8; 32]>,
+    ) -> Result<()> {
+        require!(!ctx.accounts.config.frozen, PrizeError::Frozen);
+        let s = &mut ctx.accounts.split;
+        require!(s.committed, PrizeError::SplitNotCommitted);
+        require!(!s.released, PrizeError::SplitReleased);
+        require!(
+            merkle::root_from_proof(merkle::leaf(&entry), index, s.count, &proof)? == s.root,
+            PrizeError::InvalidProof
+        );
+        s.awarded = add(s.awarded, entry.gross)?;
+        require!(s.awarded <= s.total, PrizeError::Arithmetic);
+        commit_award(
+            &mut ctx.accounts.prize,
+            &mut ctx.accounts.award,
+            ctx.bumps.award,
+            &entry,
+            s.committed_at,
+        )
+    }
+
+    /// The owner takes back, once, the part of a committed split whose awards were never
+    /// committed, from `UNCLAIMED_AFTER` after the split's commit time. Later award commits of
+    /// that split are refused.
+    pub fn release_uncommitted_split(ctx: Context<ReleaseUncommittedSplit>) -> Result<()> {
+        let s = &mut ctx.accounts.split;
+        require!(s.committed, PrizeError::SplitNotCommitted);
+        require!(!s.released, PrizeError::SplitReleased);
+        require!(
+            Clock::get()?.unix_timestamp >= add_i64(s.committed_at, UNCLAIMED_AFTER)?,
+            PrizeError::TooEarly
+        );
+        let amount = sub(s.total, s.awarded)?;
+        let p = &mut ctx.accounts.prize;
+        p.reserved_lists = sub(p.reserved_lists, amount)?;
+        p.free = add(p.free, amount)?;
+        s.released = true;
+        emit!(UncommittedSplitReleased {
+            prize: p.key(),
+            round: s.round,
+            amount
+        });
+        Ok(())
+    }
+
     /// Anyone moves a prize's accrued fees to a token account the fee recipient owns.
     pub fn claim_fees(ctx: Context<ClaimFees>) -> Result<()> {
         let p = &ctx.accounts.prize;
@@ -546,6 +733,40 @@ fn split_committed(split: Option<&UncheckedAccount>, prize: &Pubkey) -> Result<b
     let data = account.try_borrow_data()?;
     let s = Split::try_deserialize(&mut &data[..])?;
     Ok(s.committed && s.prize == *prize)
+}
+
+/// Writes one award of `entry` committed at `committed_at` (its split's or batch's commit time)
+/// and moves its gross from the prize's reserved lists into reserved principal and fee.
+pub(crate) fn commit_award(
+    prize: &mut Account<Prize>,
+    award: &mut Account<Award>,
+    bump: u8,
+    entry: &Entry,
+    committed_at: i64,
+) -> Result<()> {
+    let fee = fee_for(entry.gross);
+    prize.reserved_lists = sub(prize.reserved_lists, entry.gross)?;
+    prize.reserved_principal = add(prize.reserved_principal, sub(entry.gross, fee)?)?;
+    prize.reserved_fees = add(prize.reserved_fees, fee)?;
+    award.prize = prize.key();
+    award.source_digest = entry.source_digest;
+    award.actor_id = entry.actor_id;
+    award.gross = entry.gross;
+    award.fee = fee;
+    award.committed_at = committed_at;
+    award.paid = false;
+    award.reclaimed = false;
+    award.bump = bump;
+    emit!(AwardCommitted {
+        prize: award.prize,
+        award: award.key(),
+        source_digest: entry.source_digest,
+        actor_id: entry.actor_id,
+        gross: entry.gross,
+        fee,
+        committed_at
+    });
+    Ok(())
 }
 
 /// Sends `amount` from a prize vault, signed by the prize, and requires the vault to fall by
@@ -752,4 +973,82 @@ pub struct CloseStaging<'info> {
     pub stager: Signer<'info>,
     #[account(mut,close=stager,seeds=[b"staging",staging.prize.as_ref(),staging.stager.as_ref()],bump=staging.bump,has_one=stager @ PrizeError::Unauthorized)]
     pub staging: Box<Account<'info, Staging>>,
+}
+
+/// Accounts of `propose_split`. `staging` is the proposer's own staging account for the prize,
+/// closed to the proposer. The proposer pays the Split rent the first time.
+#[derive(Accounts)]
+pub struct ProposeSplit<'info> {
+    #[account(mut)]
+    pub proposer: Signer<'info>,
+    #[account(seeds=[b"config"],bump=config.bump)]
+    pub config: Box<Account<'info, Config>>,
+    pub prize: Box<Account<'info, Prize>>,
+    #[account(mut,close=proposer,seeds=[b"staging",prize.key().as_ref(),proposer.key().as_ref()],bump=staging.bump)]
+    pub staging: Box<Account<'info, Staging>>,
+    #[account(init_if_needed,payer=proposer,space=8+Split::INIT_SPACE,seeds=[b"split",prize.key().as_ref()],bump)]
+    pub split: Box<Account<'info, Split>>,
+    /// CHECK: the instructions sysvar, read for the Ed25519 signature check.
+    #[account(address=anchor_lang::solana_program::sysvar::instructions::ID)]
+    pub instructions: UncheckedAccount<'info>,
+    pub system_program: Program<'info, System>,
+}
+
+/// Accounts of `object_split`. Only the prize's owner objects.
+#[derive(Accounts)]
+pub struct ObjectSplit<'info> {
+    pub owner: Signer<'info>,
+    #[account(mut,has_one=owner @ PrizeError::Unauthorized)]
+    pub prize: Box<Account<'info, Prize>>,
+    #[account(mut,seeds=[b"split",prize.key().as_ref()],bump=split.bump)]
+    pub split: Box<Account<'info, Split>>,
+}
+
+/// Accounts of `void_split`. Only the registrar voids.
+#[derive(Accounts)]
+pub struct VoidSplit<'info> {
+    pub registrar: Signer<'info>,
+    #[account(seeds=[b"config"],bump=config.bump,has_one=registrar @ PrizeError::Unauthorized)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut,seeds=[b"split",split.prize.as_ref()],bump=split.bump)]
+    pub split: Box<Account<'info, Split>>,
+}
+
+/// Accounts of `commit_split`. Anyone commits.
+#[derive(Accounts)]
+pub struct CommitSplit<'info> {
+    #[account(seeds=[b"config"],bump=config.bump)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut)]
+    pub prize: Box<Account<'info, Prize>>,
+    #[account(mut,seeds=[b"split",prize.key().as_ref()],bump=split.bump)]
+    pub split: Box<Account<'info, Split>>,
+}
+
+/// Accounts of `commit_split_award`. The payer creates the Award account at the entry's
+/// source.
+#[derive(Accounts)]
+#[instruction(entry: Entry)]
+pub struct CommitSplitAward<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    #[account(seeds=[b"config"],bump=config.bump)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut)]
+    pub prize: Box<Account<'info, Prize>>,
+    #[account(mut,seeds=[b"split",prize.key().as_ref()],bump=split.bump)]
+    pub split: Box<Account<'info, Split>>,
+    #[account(init,payer=payer,space=8+Award::INIT_SPACE,seeds=[b"award",prize.key().as_ref(),&entry.source_digest],bump)]
+    pub award: Box<Account<'info, Award>>,
+    pub system_program: Program<'info, System>,
+}
+
+/// Accounts of `release_uncommitted_split`. Only the prize's owner releases.
+#[derive(Accounts)]
+pub struct ReleaseUncommittedSplit<'info> {
+    pub owner: Signer<'info>,
+    #[account(mut,has_one=owner @ PrizeError::Unauthorized)]
+    pub prize: Box<Account<'info, Prize>>,
+    #[account(mut,seeds=[b"split",prize.key().as_ref()],bump=split.bump)]
+    pub split: Box<Account<'info, Split>>,
 }

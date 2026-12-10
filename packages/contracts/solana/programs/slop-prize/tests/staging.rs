@@ -263,6 +263,12 @@ fn stage_refuses() {
         );
     }
     env.h.warp(1);
+    assert_eq!(
+        stage(&mut env, &key, &stager, &[]),
+        Err(code(PrizeError::InvalidInput))
+    );
+    assert_eq!(staged(&env, &key).count, 3);
+    env.h.warp(1);
     let mut inside = entries(4, 3);
     inside[1].source_digest = source(4);
     assert_eq!(
