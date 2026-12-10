@@ -9,6 +9,7 @@
 //! it is proposed. Anyone executes an identity authority or split signer rotation; a registrar
 //! transfer must be accepted by the new registrar.
 use anchor_lang::prelude::*;
+use anchor_spl::associated_token::AssociatedToken;
 use anchor_spl::token_interface::{
     self as token, Mint, TokenAccount, TokenInterface, TransferChecked,
 };
@@ -49,6 +50,10 @@ pub const SPLIT_REVIEW: i64 = 72 * 3_600;
 /// From its split's or batch's commit time, how long an award stays reserved before the owner
 /// may take it, or the uncommitted rest, back.
 pub const UNCLAIMED_AFTER: i64 = 365 * 86_400;
+/// A replacement binding becomes payable this long after it is written.
+pub const REBIND_DELAY: i64 = 3 * 86_400;
+/// Most binding cancels the owner may make for one actor between two payments to that actor.
+pub const MAX_CANCELS_BETWEEN_PAYMENTS: u8 = 3;
 
 #[program]
 pub mod slop_prize {
@@ -824,6 +829,229 @@ pub mod slop_prize {
         Ok(())
     }
 
+    /// The identity authority binds `destination`, which signs this transaction too, as the
+    /// wallet of `actor_id` in this prize, while not frozen. `expected_version` must be the
+    /// actor's latest binding version (0 for none) and `expires_at` not in the past. An actor's
+    /// first binding is payable at once; a replacement becomes payable `REBIND_DELAY` later, and
+    /// until then the binding in force before it stays payable. The identity authority pays the
+    /// Binding account's rent the first time.
+    pub fn bind_wallet(
+        ctx: Context<BindWallet>,
+        actor_id: u64,
+        expected_version: u64,
+        claim_digest: [u8; 32],
+        expires_at: i64,
+    ) -> Result<()> {
+        require!(!ctx.accounts.config.frozen, PrizeError::Frozen);
+        let now = Clock::get()?.unix_timestamp;
+        let prize = &ctx.accounts.prize;
+        let prize_key = prize.key();
+        let vault = Pubkey::create_program_address(
+            &[b"vault", prize_key.as_ref(), &[prize.vault_bump]],
+            &crate::ID,
+        )
+        .map_err(|_| error!(PrizeError::InvalidInput))?;
+        let destination = ctx.accounts.destination.key();
+        let b = &mut ctx.accounts.binding;
+        require!(
+            actor_id != 0
+                && destination != Pubkey::default()
+                && destination != prize_key
+                && destination != vault
+                && destination != ctx.accounts.identity_authority.key()
+                && claim_digest != [0u8; 32]
+                && expires_at >= now
+                && b.latest.version == expected_version,
+            PrizeError::InvalidBinding
+        );
+        let version = expected_version
+            .checked_add(1)
+            .ok_or(error!(PrizeError::Arithmetic))?;
+        let mut activates_at = now;
+        if expected_version != 0 {
+            if now >= b.latest.activates_at {
+                b.prior = if b.latest.cancelled {
+                    BindingSlot::default()
+                } else {
+                    b.latest
+                };
+            }
+            activates_at = add_i64(now, REBIND_DELAY)?;
+        }
+        b.prize = prize_key;
+        b.actor_id = actor_id;
+        b.bump = ctx.bumps.binding;
+        b.latest = BindingSlot {
+            destination,
+            version,
+            claim_digest,
+            activates_at,
+            cancelled: false,
+        };
+        emit!(DestinationBound {
+            prize: prize_key,
+            actor_id,
+            destination,
+            version,
+            claim_digest,
+            activates_at
+        });
+        Ok(())
+    }
+
+    /// The owner cancels the actor's latest binding at `expected_version`. A replacement that
+    /// has not activated yet is cancelled at any time; while the binding before it is live,
+    /// that binding stays payable and the cancel is not counted. An active binding is cancelled
+    /// only from the payout deadline, during its wallet review window (activation plus the
+    /// binding delay) or the commit window of the optional `award` to this actor (its commit
+    /// time plus the binding delay). Counted cancels are limited to
+    /// `MAX_CANCELS_BETWEEN_PAYMENTS` between payments; none is counted while an identity
+    /// authority rotation is pending.
+    pub fn cancel_binding(
+        ctx: Context<CancelBinding>,
+        actor_id: u64,
+        expected_version: u64,
+    ) -> Result<()> {
+        let config = &ctx.accounts.config;
+        let now = Clock::get()?.unix_timestamp;
+        let payout_deadline = ctx.accounts.prize.payout_deadline;
+        let award_committed_at = ctx.accounts.award.as_ref().map(|a| a.committed_at);
+        let b = &mut ctx.accounts.binding;
+        require!(
+            b.latest.version != 0
+                && b.latest.version == expected_version
+                && !b.latest.cancelled
+                && b.latest.version != b.paid_version,
+            PrizeError::InvalidBinding
+        );
+        if now < b.latest.activates_at {
+            if b.prior.version == 0 || b.prior.cancelled {
+                count_cancel(config, b)?;
+            }
+            b.latest.cancelled = true;
+            b.latest.activates_at = i64::MAX;
+        } else {
+            require!(now >= payout_deadline, PrizeError::Locked);
+            let review = now < add_i64(b.latest.activates_at, config.binding_delay)?;
+            let commit = match award_committed_at {
+                Some(at) => now < add_i64(at, config.binding_delay)?,
+                None => false,
+            };
+            require!(review || commit, PrizeError::InvalidBinding);
+            count_cancel(config, b)?;
+            b.latest.cancelled = true;
+        }
+        emit!(BindingCancelled {
+            prize: b.prize,
+            actor_id,
+            version: expected_version
+        });
+        Ok(())
+    }
+
+    /// While frozen, the registrar voids the actor's latest binding, active or waiting, and the
+    /// binding in force before it, so nothing is payable to the actor until a new binding,
+    /// which is a replacement and activates `REBIND_DELAY` after it is written. Awards stay
+    /// committed and unpaid.
+    pub fn void_binding(ctx: Context<VoidBinding>, actor_id: u64) -> Result<()> {
+        require!(ctx.accounts.config.frozen, PrizeError::NotFrozen);
+        let b = &mut ctx.accounts.binding;
+        require!(
+            b.latest.version != 0 && !(b.latest.cancelled && b.prior.version == 0),
+            PrizeError::InvalidInput
+        );
+        b.latest.cancelled = true;
+        b.latest.activates_at = Clock::get()?.unix_timestamp;
+        b.prior = BindingSlot::default();
+        emit!(BindingVoided {
+            prize: b.prize,
+            actor_id,
+            version: b.latest.version
+        });
+        Ok(())
+    }
+
+    /// Anyone pays an award, while not frozen, once its commit time plus the binding delay has
+    /// passed, to the wallet of its actor's payable binding, which must be at
+    /// `expected_version`. The net amount goes to that wallet's associated token account for
+    /// the prize's mint, created at the caller's cost when missing; the fee accrues in the
+    /// vault until `claim_fees`.
+    pub fn pay(ctx: Context<Pay>, expected_version: u64) -> Result<()> {
+        require!(!ctx.accounts.config.frozen, PrizeError::Frozen);
+        let a = &ctx.accounts.award;
+        require!(!a.paid && !a.reclaimed, PrizeError::InvalidInput);
+        let now = Clock::get()?.unix_timestamp;
+        require!(
+            now >= add_i64(a.committed_at, ctx.accounts.config.binding_delay)?,
+            PrizeError::AwardPending
+        );
+        let (destination, version) =
+            payable(&ctx.accounts.binding, now).ok_or(error!(PrizeError::InvalidBinding))?;
+        require!(version == expected_version, PrizeError::InvalidBinding);
+        require!(
+            ctx.accounts.destination.key() == destination,
+            PrizeError::WrongDestination
+        );
+        require!(
+            admitted_token_account(&ctx.accounts.destination_token.to_account_info())?,
+            PrizeError::UnsupportedTokenExtension
+        );
+        let (gross, fee, actor_id) = (a.gross, a.fee, a.actor_id);
+        let net = sub(gross, fee)?;
+        send(
+            &ctx.accounts.token_program,
+            &mut ctx.accounts.vault,
+            &ctx.accounts.destination_token,
+            &ctx.accounts.mint,
+            &ctx.accounts.prize,
+            net,
+        )?;
+        let p = &mut ctx.accounts.prize;
+        p.reserved_principal = sub(p.reserved_principal, net)?;
+        p.reserved_fees = sub(p.reserved_fees, fee)?;
+        p.total_paid = add(p.total_paid, net)?;
+        p.total_payout_fees = add(p.total_payout_fees, fee)?;
+        p.accrued_fees = add(p.accrued_fees, fee)?;
+        let b = &mut ctx.accounts.binding;
+        b.paid_version = version;
+        b.cancel_count = 0;
+        ctx.accounts.award.paid = true;
+        emit!(Paid {
+            prize: p.key(),
+            award: ctx.accounts.award.key(),
+            actor_id,
+            destination,
+            version,
+            gross,
+            net,
+            fee
+        });
+        Ok(())
+    }
+
+    /// The owner returns an unpaid award to free funds from `UNCLAIMED_AFTER` after its commit
+    /// time. It can never be paid afterwards. The Award account stays.
+    pub fn reclaim_award(ctx: Context<ReclaimAward>) -> Result<()> {
+        let a = &ctx.accounts.award;
+        require!(!a.paid && !a.reclaimed, PrizeError::InvalidInput);
+        require!(
+            Clock::get()?.unix_timestamp >= add_i64(a.committed_at, UNCLAIMED_AFTER)?,
+            PrizeError::TooEarly
+        );
+        let (gross, fee) = (a.gross, a.fee);
+        let p = &mut ctx.accounts.prize;
+        p.reserved_principal = sub(p.reserved_principal, sub(gross, fee)?)?;
+        p.reserved_fees = sub(p.reserved_fees, fee)?;
+        p.free = add(p.free, gross)?;
+        ctx.accounts.award.reclaimed = true;
+        emit!(AwardReclaimed {
+            prize: p.key(),
+            award: ctx.accounts.award.key(),
+            gross
+        });
+        Ok(())
+    }
+
     /// Anyone moves a prize's accrued fees to a token account the fee recipient owns.
     pub fn claim_fees(ctx: Context<ClaimFees>) -> Result<()> {
         let p = &ctx.accounts.prize;
@@ -846,6 +1074,20 @@ pub mod slop_prize {
         });
         Ok(())
     }
+}
+
+/// Counts one owner cancel of an actor's binding, unless an identity authority rotation is
+/// pending; refused once `MAX_CANCELS_BETWEEN_PAYMENTS` have been counted since the last payment.
+fn count_cancel(config: &Config, binding: &mut Binding) -> Result<()> {
+    if config.pending_identity_authority != Pubkey::default() {
+        return Ok(());
+    }
+    require!(
+        binding.cancel_count < MAX_CANCELS_BETWEEN_PAYMENTS,
+        PrizeError::CancelLimit
+    );
+    binding.cancel_count += 1;
+    Ok(())
 }
 
 /// Whether the prize's Split account, if given and created, holds a committed split.
@@ -1226,4 +1468,85 @@ pub struct ReleaseUncommittedPicks<'info> {
     pub prize: Box<Account<'info, Prize>>,
     #[account(mut,seeds=[b"batch",prize.key().as_ref(),&batch.to_le_bytes()],bump=picks_batch.bump)]
     pub picks_batch: Box<Account<'info, PicksBatch>>,
+}
+
+/// Accounts of `bind_wallet`. The identity authority signs and pays the Binding rent the first
+/// time; the destination wallet signs to accept the binding.
+#[derive(Accounts)]
+#[instruction(actor_id: u64)]
+pub struct BindWallet<'info> {
+    #[account(mut)]
+    pub identity_authority: Signer<'info>,
+    pub destination: Signer<'info>,
+    #[account(seeds=[b"config"],bump=config.bump,has_one=identity_authority @ PrizeError::Unauthorized)]
+    pub config: Box<Account<'info, Config>>,
+    pub prize: Box<Account<'info, Prize>>,
+    #[account(init_if_needed,payer=identity_authority,space=8+Binding::INIT_SPACE,seeds=[b"binding",prize.key().as_ref(),&actor_id.to_le_bytes()],bump)]
+    pub binding: Box<Account<'info, Binding>>,
+    pub system_program: Program<'info, System>,
+}
+
+/// Accounts of `cancel_binding`. Only the prize's owner cancels. `award` is optional: an award
+/// of this prize to this actor, whose commit window may allow the cancel.
+#[derive(Accounts)]
+#[instruction(actor_id: u64)]
+pub struct CancelBinding<'info> {
+    pub owner: Signer<'info>,
+    #[account(seeds=[b"config"],bump=config.bump)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(has_one=owner @ PrizeError::Unauthorized)]
+    pub prize: Box<Account<'info, Prize>>,
+    #[account(mut,seeds=[b"binding",prize.key().as_ref(),&actor_id.to_le_bytes()],bump=binding.bump)]
+    pub binding: Box<Account<'info, Binding>>,
+    #[account(constraint=award.prize==prize.key() @ PrizeError::InvalidInput,constraint=award.actor_id==actor_id @ PrizeError::InvalidInput)]
+    pub award: Option<Box<Account<'info, Award>>>,
+}
+
+/// Accounts of `void_binding`. Only the registrar voids.
+#[derive(Accounts)]
+#[instruction(actor_id: u64)]
+pub struct VoidBinding<'info> {
+    pub registrar: Signer<'info>,
+    #[account(seeds=[b"config"],bump=config.bump,has_one=registrar @ PrizeError::Unauthorized)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut,seeds=[b"binding",binding.prize.as_ref(),&actor_id.to_le_bytes()],bump=binding.bump)]
+    pub binding: Box<Account<'info, Binding>>,
+}
+
+/// Accounts of `pay`. `destination` is the wallet of the actor's payable binding and
+/// `destination_token` its associated token account for the prize's mint under the mint's token
+/// program, created by `payer` when missing.
+#[derive(Accounts)]
+pub struct Pay<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    #[account(seeds=[b"config"],bump=config.bump)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut,has_one=mint @ PrizeError::WrongMint)]
+    pub prize: Box<Account<'info, Prize>>,
+    #[account(mut,seeds=[b"award",prize.key().as_ref(),&award.source_digest],bump=award.bump)]
+    pub award: Box<Account<'info, Award>>,
+    #[account(mut,seeds=[b"binding",prize.key().as_ref(),&award.actor_id.to_le_bytes()],bump=binding.bump)]
+    pub binding: Box<Account<'info, Binding>>,
+    #[account(constraint=*mint.to_account_info().owner==token_program.key() @ PrizeError::WrongMint)]
+    pub mint: Box<InterfaceAccount<'info, Mint>>,
+    #[account(mut,seeds=[b"vault",prize.key().as_ref()],bump=prize.vault_bump,token::mint=mint,token::authority=prize,token::token_program=token_program)]
+    pub vault: Box<InterfaceAccount<'info, TokenAccount>>,
+    /// CHECK: the wallet of the payable binding; the handler compares it to the binding.
+    pub destination: UncheckedAccount<'info>,
+    #[account(init_if_needed,payer=payer,associated_token::mint=mint,associated_token::authority=destination,associated_token::token_program=token_program)]
+    pub destination_token: Box<InterfaceAccount<'info, TokenAccount>>,
+    pub token_program: Interface<'info, TokenInterface>,
+    pub associated_token_program: Program<'info, AssociatedToken>,
+    pub system_program: Program<'info, System>,
+}
+
+/// Accounts of `reclaim_award`. Only the prize's owner reclaims.
+#[derive(Accounts)]
+pub struct ReclaimAward<'info> {
+    pub owner: Signer<'info>,
+    #[account(mut,has_one=owner @ PrizeError::Unauthorized)]
+    pub prize: Box<Account<'info, Prize>>,
+    #[account(mut,seeds=[b"award",prize.key().as_ref(),&award.source_digest],bump=award.bump)]
+    pub award: Box<Account<'info, Award>>,
 }

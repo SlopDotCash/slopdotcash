@@ -66,4 +66,12 @@ pub enum PrizeError {
     SplitReleased,
     #[msg("The batch's uncommitted remainder was released")]
     PicksReleased,
+    #[msg("The binding is missing, stale, cancelled or not accepted")]
+    InvalidBinding,
+    #[msg("The award's commit delay has not passed")]
+    AwardPending,
+    #[msg("The owner has cancelled the most bindings allowed between payments")]
+    CancelLimit,
+    #[msg("The destination is not the wallet of the binding that pays")]
+    WrongDestination,
 }

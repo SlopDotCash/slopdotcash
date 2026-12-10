@@ -20,6 +20,7 @@ use solana_signer::Signer;
 use solana_transaction::Transaction;
 use solana_transaction_error::TransactionError;
 
+pub mod prize_env;
 pub mod tree;
 
 /// Unix time the harness clock starts at.
