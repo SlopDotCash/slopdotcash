@@ -1,6 +1,6 @@
 import { assert, layer } from "@effect/vitest"
 import { utf8 } from "@repo/platform/crypto"
-import { type Answer, type World, agedClosure, assessment, backUp, digest, endSession, holdPartUntilSessionEnds, finish, legacyObject, overwrite, owner, partialDownload, reader, reportCase, request, revokeTriager, rows, signed, started } from "./support/evidence/harness.ts"
+import { type Answer, type World, agedClosure, assessment, backUp, digest, endSession, expireGrant, finish, grantExpiresAtSecond59, holdPartUntilSessionEnds, legacyObject, overwrite, owner, partialDownload, reader, reportCase, request, revokeTriager, rows, signed, started } from "./support/evidence/harness.ts"
 
 service Evidence { readonly world: World }
 
@@ -116,6 +116,33 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       second: refusal(403, "grant_invalid", "Read grant is expired, used or belongs to another operator or object"),
       borrowed: refusal(403, "grant_invalid", "Read grant is expired, used or belongs to another operator or object"),
       head: 403,
+      audits: ["register", "upload", "grant", "read-attempt", "read", "grant"],
+    })
+  })
+
+  it.effect('Read small scanner evidence fourteen minutes after a grant issued at second :59, while the grant is still inside its fifteen minutes, and refuse a grant at or after its expiry (spec/security/privacy.md, "A scanner evidence grant is redeemed once, and a download needs exactly one grant cookie, a same-origin GET and no range")', () => effect {
+    const world = (try Evidence).world
+    const id = vetting("a")
+    const stored = try small(world, id, "a", "harmless boundary scanner trace")
+    const grant = (as: string, reason: string) => promise(() => request(world, operatorPath(id, stored.sha, "grant"), { method: "POST", body: reasonBody(reason), as, json: true }))
+    const granted = try grant(reader, "Inspect the boundary trace")
+    const token = (granted.body as { readonly grant: string }).grant
+    const read = (value: string) => promise(() => request(world, operatorPath(id, stored.sha, "body"), { method: "GET", as: reader, headers: { "x-vetting-read-grant": value } }))
+    try promise(() => grantExpiresAtSecond59(world, token))
+    const first = try read(token)
+    const expiredGrant = try grant(reader, "Inspect the boundary trace again")
+    const expiredToken = (expiredGrant.body as { readonly grant: string }).grant
+    try promise(() => expireGrant(world, expiredToken))
+    const expired = try read(expiredToken)
+    try same({
+      granted: [granted.status, (granted.body as { readonly expiresInSeconds: number }).expiresInSeconds],
+      first: [first.status, new TextDecoder().decode(first.body as Uint8Array), first.headers["content-disposition"]],
+      expired: shown(expired),
+      audits: try actions(world, id),
+    }, {
+      granted: [201, 900],
+      first: [200, "harmless boundary scanner trace", `attachment; filename="${stored.sha}.bin"`],
+      expired: refusal(403, "grant_invalid", "Read grant is expired, used or belongs to another operator or object"),
       audits: ["register", "upload", "grant", "read-attempt", "read", "grant"],
     })
   })

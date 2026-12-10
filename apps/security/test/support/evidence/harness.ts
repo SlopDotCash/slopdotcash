@@ -75,6 +75,22 @@ export async function started(maintainers: ReadonlyArray<string>): Promise<World
 
 let issued = 0;
 
+export async function grantExpiresAtSecond59(world: World, token: string): Promise<void> {
+  for (;;) {
+    const now = Date.now();
+    if (new Date(now).getSeconds() <= 55) {
+      const minute = Math.floor(now / 60000) * 60000;
+      await world.db.prepare("UPDATE vetting_evidence_grants SET expires_at=? WHERE token_hash=?").bind(new Date(minute + 59000).toISOString(), await digest(token)).run();
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+
+export async function expireGrant(world: World, token: string): Promise<void> {
+  await world.db.prepare("UPDATE vetting_evidence_grants SET expires_at=? WHERE token_hash=?").bind(new Date(Date.now() - 1000).toISOString(), await digest(token)).run();
+}
+
 export async function session(world: World, githubId: string): Promise<string> {
   const known = tokens.get(githubId);
   if (known !== undefined) return known;
