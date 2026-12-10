@@ -14,11 +14,6 @@ export interface DelegatedArgsSpec {
 }
 
 export function buildDelegatedArgs(spec: DelegatedArgsSpec): string[] {
-  // The delegated tools read the subcommand from args[0] and parse the rest as
-  // flags, so it stays first. String values use the --flag=value form so a
-  // value that looks like a flag (for example --json) is never mistaken for
-  // one, and the remaining positionals go after -- so a positional that
-  // starts with a dash is not parsed as a flag either.
   const [subcommand, ...rest] = spec.positionals;
   const args: string[] = subcommand === undefined ? [] : [subcommand];
   for (const [flag, value] of spec.strings ?? []) {
