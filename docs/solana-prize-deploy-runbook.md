@@ -649,3 +649,13 @@ the owner can cancel a pending replacement at most three times between
 payments, so the old wallet cannot be kept payable for long, but only the
 registrar's void removes it at once. New prizes
 then go to a corrected program at a new address.
+
+Accepted risks to keep in mind while operating it (also in the spec):
+
+- Once three of the owner's cancels are counted between payments, the owner
+  cannot cancel a hostile pending rebind written by a compromised identity
+  authority; it becomes payable after 3 days unless the registrar proposes an
+  identity authority rotation (cancels then stop counting) or freezes the
+  program and voids the binding.
+- A registrar that freezes the program and never unfreezes it holds unpaid
+  awards for good, since `reclaim_award` is refused while frozen.
