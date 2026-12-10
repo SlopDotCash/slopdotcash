@@ -905,3 +905,24 @@ fn disallowing_a_mint_skips_the_mint_policy() {
         Err(code(PrizeError::UnsupportedTokenExtension))
     );
 }
+
+#[test]
+fn registrar_may_pay_its_own_allowed_mint_rent() {
+    let (mut h, k) = setup();
+    let mint = h.create_mint(6);
+    let registrar = k.registrar.pubkey();
+    let ix = h.ix(
+        accounts::SetAllowedMint {
+            registrar,
+            payer: registrar,
+            config: config_key(&h),
+            mint,
+            allowed_mint: h.pda(&[b"mint", mint.as_ref()]),
+            system_program: system_program::ID,
+        },
+        instruction::SetAllowedMint { allowed: true },
+    );
+    h.send(&[ix], &[&k.registrar]).unwrap();
+    let allowed: AllowedMint = h.account(&h.pda(&[b"mint", mint.as_ref()]));
+    assert!(allowed.allowed);
+}

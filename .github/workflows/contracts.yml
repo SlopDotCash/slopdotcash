@@ -149,6 +149,7 @@ jobs:
             --argjson sizeBytes "$prize_size" \
             '. + {
               command: "cargo build-sbf --manifest-path programs/slop-prize/Cargo.toml --arch v3 --tools-version v1.57 -- --locked",
+              cargoFeatures: [],
               file: "slop_prize.so",
               sha256: $sha256,
               sizeBytes: $sizeBytes

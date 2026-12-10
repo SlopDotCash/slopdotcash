@@ -15,6 +15,7 @@ idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
 custom-heap = []
 custom-panic = []
 anchor-debug = []
+rehearsal = []
 [dependencies]
 anchor-lang = { version = "=0.32.3", features = ["init-if-needed"] }
 anchor-spl = { version = "=0.32.3", features = ["token", "associated_token"] }

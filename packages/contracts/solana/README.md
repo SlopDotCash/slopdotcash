@@ -861,7 +861,9 @@ Two suites, both from `packages/contracts/solana`:
   tests and the LiteSVM files in `programs/slop-prize/tests`.
 - `bash scripts/test-prize.sh` first checks `integration/prize.mjs` (addresses,
   award tree, attestation messages and one builder per instruction, for
-  off-chain use) with `node --test integration/prize-bytes.test.mjs` against
+  off-chain use) with `node --test integration/prize-bytes.test.mjs`, and the
+  deployment planner `scripts/prize-plan.mjs` with
+  `integration/prize-plan.test.mjs`, against
   fixtures the program's own Rust code writes
   (`programs/slop-prize/tests/js_fixtures.rs` fails when a committed fixture is
   stale; rerun it with `SLOP_PRIZE_WRITE_FIXTURES=1` to rewrite them). It then
@@ -889,3 +891,11 @@ errors. The full IDL equality check runs only on a local run without
 program's unit tests and the fixture check, since the LiteSVM files need the v2
 build the unit script makes. These suites are regression evidence, not a
 security review.
+
+The `rehearsal` cargo feature shortens only the split review and the minimum
+payout period to 60 seconds, for the devnet dress rehearsal, and makes
+`initialize_config` log `REHEARSAL_MARKER`. The unit script refuses a default
+build whose bytes carry that marker, `scripts/prize-artifact.mjs` refuses an
+artifact that carries it or whose manifest names any cargo feature, and the
+planner refuses a deployed program that carries it. Deployment:
+[`docs/solana-prize-deploy-runbook.md`](../../../docs/solana-prize-deploy-runbook.md).
