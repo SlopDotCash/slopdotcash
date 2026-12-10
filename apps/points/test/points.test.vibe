@@ -4572,15 +4572,22 @@ import { seededGithub, slopbotFake } from fakes
     return restoring ? { authority, artifact: { repository: actionsRepository, head: mainHead, main: true, manual: true, collectorWorkflow: true, ancestorVerified: true } } : { authority }
   }
 
-  effect function collected(world: World, restoring: boolean) {
+  function noting(notes: string[]) {
+    return new Proxy({}, { get: (_, name) => (...args: ReadonlyArray<unknown>) => { notes.push(`${String(name)} ${args.join(" ")}`) } }) as Console.Console
+  }
+
+  effect function collected(world: World, restoring: boolean, resume = false, notes: string[] = []) {
     const options = { projects: [project], directory: world.directory, before: iso(start - 3_600_000) } satisfies CollectionOptions
     const services = Layer.provideMerge(
       collectionServices({ directory: world.directory, token: Redacted.make(world.token), limits: { started: world.clock.now(), budget: 1_000, durationMs: 180_000 } }),
       Layer.mergeAll(webCrypto, outboundVia(world.fetcher), NodeServices.layer),
     )
-    provide services, world.clock.layer {
+    provide services, world.clock.layer, Console.Console = noting(notes) {
       const inputs = try inputsOf(world)
-      return try resumeAcrossQuota(() => collectCorrections(options, inputs, provenanceOf(restoring), proveCandidates), (millis) => Effect.sleep(Duration.millis(millis)), false)
+      return try resumeAcrossQuota(() => collectCorrections(options, inputs, provenanceOf(restoring), proveCandidates), (millis) => effect {
+        notes.push(`sleep ${millis}`)
+        try Effect.sleep(Duration.millis(millis))
+      }, resume)
     }
   }
 
@@ -4599,7 +4606,7 @@ import { seededGithub, slopbotFake } from fakes
     try Effect.try(() => assert.deepStrictEqual(actual, expected))
   }
 
-  it.live('A recorded pull request the historical search omitted fences its accepted commit and an unavailable accepted object holds only the pools it affects (spec/points/corrections.md, "A recorded source omitted from the historical search is verified through a census supplement"; spec/points/corrections.md, "Preparation is the plan: it captures the current predecessor and never appends an allocation"; spec/points/quotaRecovery.md, "Each new request spends the invocation budget once and each response is retained")', () => effect {
+  it.live('A recorded pull request the historical search omitted fences its accepted commit and an unavailable accepted object holds only the pools it affects (spec/points/corrections.md, "A recorded source omitted from the historical search is verified through a census supplement"; spec/points/corrections.md, "Preparation is the plan: it captures the current predecessor and never appends an allocation"; spec/points/quotaRecovery.md, "Each new request spends the invocation budget once and each response is retained"; spec/points/quotaRecovery.md, "Resume requires progress or a bounded number of refusals before the deadline")', () => effect {
     const world = try Effect.try(() => supplementWorld())
     const { early, later, held, blocked } = world.sources
     const { earlyWork, earlySquash, laterWork } = world.shas
@@ -4635,6 +4642,23 @@ import { seededGithub, slopbotFake } from fakes
       requests: 0,
       censusDigest: first.receipt.censusDigest,
       manifestDigest: first.receipt.manifestDigest,
+    })
+
+    const blocking = `${world.directory}/manifest.json`
+    provide NodeServices.layer {
+      const fs = try FileSystem.FileSystem
+      try fs.remove(blocking)
+      try fs.makeDirectory(`${blocking}/held`, { recursive: true })
+    }
+    const notes: string[] = []
+    const unpublished = try exit(collected(world, true, true, notes))
+    const failure: unknown = Exit.isFailure(unpublished) ? Cause.squash(unpublished.cause) : undefined
+    try same({
+      failure: typeof failure === "object" && failure !== null && "_tag" in failure ? String(failure._tag) : String(failure),
+      notes,
+    }, {
+      failure: "PlatformError",
+      notes: [],
     })
   })
 }
