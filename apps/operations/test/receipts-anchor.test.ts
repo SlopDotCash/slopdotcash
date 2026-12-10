@@ -122,7 +122,7 @@ describe("receipt anchors", () => {
       ],
       assets.reward,
     );
-    const omitted = first[1]!;
+    const omitted = first[1];
     expect(omitted.anchor).toBe("feed-2026-10-base-mainnet-usdc-2");
 
     const current = build(
