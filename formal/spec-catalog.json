@@ -11368,7 +11368,7 @@
     },
     {
       "path": "spec/fees/submissionFeeDeposits.md",
-      "sha256": "1077288fb255fb8aa90280325faf00b41bb714dd0b2e2b8ed6a4bbf8de16ada0",
+      "sha256": "bdaf9a13cfdeb94a9ac936cd75c20ab87966374441ae7ffca8811d7436e8ceb2",
       "module": "fees__submissionFeeDeposits",
       "stories": [
         {
@@ -11473,7 +11473,7 @@
         },
         {
           "heading": "Story: Follow the chain, never ahead of it / Final states and fee income follow the contract's finalized events",
-          "line": 275,
+          "line": 276,
           "definitions": [
             "resolveFactsOf",
             "canMarkDue",
@@ -11534,11 +11534,11 @@
         },
         {
           "target": "./composition.md",
-          "line": 290
+          "line": 291
         },
         {
           "target": "./buybackPool.md",
-          "line": 290
+          "line": 291
         }
       ]
     },
