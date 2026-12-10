@@ -6,6 +6,7 @@ import { pending, pendingContracts, pendingKey, pendingSpecs, readReviewLock } f
 import { staticTestFindings } from "vibestack/testing/check";
 import { codeDirs, readSrc } from "vibestack/util";
 import { defineCommand } from "../runner.ts";
+import { workspaceDirs, workspaceGlobs } from "../workspace.ts";
 
 const KINDS = ["uncited", "generatedOnly", "dangling", "driverImport", "unformalized"] as const;
 type Kind = (typeof KINDS)[number];
@@ -61,21 +62,6 @@ const UNFORMALIZED = new Set(["story has no rules", "not formalized"]);
 
 const git = (cwd: string, args: readonly string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
-function workspaceGlobs(rootDir: string): readonly string[] {
-  const file = path.join(rootDir, "pnpm-workspace.yaml");
-  if (!fs.existsSync(file)) return [];
-  const lines = fs.readFileSync(file, "utf8").split("\n");
-  const start = lines.findIndex((line) => /^packages:\s*$/.test(line));
-  if (start < 0) return [];
-  const globs: string[] = [];
-  for (const line of lines.slice(start + 1)) {
-    const item = /^\s+-\s+["']?([^"'#\s]+)["']?\s*$/.exec(line);
-    if (item?.[1] !== undefined) globs.push(item[1]);
-    else if (/^\S/.test(line)) break;
-  }
-  return globs;
-}
-
 function checkScript(dir: string): string | undefined {
   const file = path.join(dir, "package.json");
   if (!fs.existsSync(file)) return undefined;
@@ -92,11 +78,7 @@ function checkScript(dir: string): string | undefined {
 }
 
 function specRoots(tree: string): readonly string[] {
-  const nested = workspaceGlobs(tree)
-    .flatMap((glob) => fs.globSync(glob, { cwd: tree }))
-    .filter((dir) => /spec\.ts check$/.test(checkScript(path.join(tree, dir)) ?? ""))
-    .map((dir) => dir.split(path.sep).join("/"))
-    .sort();
+  const nested = workspaceDirs(tree, workspaceGlobs(tree)).filter((dir) => /spec\.ts check$/.test(checkScript(path.join(tree, dir)) ?? ""));
   return [".", ...nested];
 }
 
@@ -140,7 +122,7 @@ function snapshot(tree: string, roots: readonly string[], rename: (file: string)
 }
 
 function linkInstalls(head: string, tree: string): void {
-  for (const dir of [".", ...workspaceGlobs(head).flatMap((glob) => fs.globSync(glob, { cwd: head }))]) {
+  for (const dir of [".", ...workspaceDirs(head, workspaceGlobs(head))]) {
     const installed = path.join(head, dir, "node_modules");
     const link = path.join(tree, dir, "node_modules");
     if (fs.existsSync(installed) && fs.existsSync(path.dirname(link)) && !fs.existsSync(link)) fs.symlinkSync(installed, link);
