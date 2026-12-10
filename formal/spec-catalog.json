@@ -942,7 +942,7 @@
     },
     {
       "path": "spec/backend/bindingConsent.md",
-      "sha256": "f2549397e977fb2328934c21051f8bb2363f36a5c1a1d205183b27318c6bc770",
+      "sha256": "79515b01bed3eaed86bda49dd7be6337bb181f43749ce53e917af3af70b529a3",
       "module": "backend__bindingConsent",
       "stories": [
         {
@@ -1040,7 +1040,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / A Solana prepare opens the obligation's first attempt for the current claim under a ready outbox",
-          "line": 293,
+          "line": 305,
           "definitions": [
             "canSolanaAdmitAttempt",
             "solanaAdmitAttempt",
@@ -1055,7 +1055,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / The wallet registries move underneath through their own guarded events",
-          "line": 342,
+          "line": 354,
           "definitions": [
             "canObserveTime",
             "observeTime",
@@ -1088,7 +1088,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / Renewal, replacement, expiry, private completion and a replaced Solana claim are reachable",
-          "line": 400,
+          "line": 412,
           "definitions": [
             "consumedSample",
             "authorizedSample",
@@ -1151,7 +1151,7 @@
         },
         {
           "target": "../settlement/paymentDispatch.md",
-          "line": 299
+          "line": 311
         }
       ]
     },
@@ -5093,7 +5093,7 @@
     },
     {
       "path": "spec/contracts/evmPrize.md",
-      "sha256": "6bbc81c4013fb8bc7141be897809bf8e3daa9c84c12bba18d93a284c1bcd7f0b",
+      "sha256": "db85902c05a2d17b47d29c08b3815f53132d57ab1e31ac534db2efc4e527908f",
       "module": "contracts__evmPrize",
       "stories": [
         {
@@ -16409,7 +16409,7 @@
     },
     {
       "path": "spec/frontend/walletConsent.md",
-      "sha256": "ba2a1620d5fc26276e50234c05fbf11ace6e407739aba7a7f36978cd2405167d",
+      "sha256": "3d5db08d5d9c863f52d664fa8c18f4b0806559a45686978cfa9adc2c24fdebff",
       "module": "frontend__walletConsent",
       "stories": [
         {
@@ -16422,7 +16422,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link",
-          "line": 301
+          "line": 303
         }
       ],
       "rules": [
@@ -16483,7 +16483,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / Posting names the expected account; a 401 asks to sign in again, and closing discards late replies",
-          "line": 181,
+          "line": 183,
           "definitions": [
             "PostResult",
             "canPost",
@@ -16496,7 +16496,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / Rules",
-          "line": 206,
+          "line": 208,
           "definitions": [
             "signedPhase",
             "alwaysSignatureMatchesPrepared",
@@ -16545,7 +16545,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / Payouts offers Claim on a reserved vault award while its network has no confirmed wallet",
-          "line": 323,
+          "line": 325,
           "definitions": [
             "ClaimableWallet",
             "sameFamily",
@@ -16559,7 +16559,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / A claim connects one wallet of the award's family and never replaces a confirmed address",
-          "line": 347,
+          "line": 349,
           "definitions": [
             "claimAccepts",
             "lawClaimKeepsConfirmedAddress",
@@ -16568,7 +16568,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / A claim signs the binding only for the address confirmed on the award's network",
-          "line": 368,
+          "line": 370,
           "definitions": [
             "claimReview",
             "lawClaimReviewsOnlyTheConfirmedAddress",
@@ -16577,7 +16577,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / Each claim attempt starts from the registry, so a retry never registers a network that confirmed the address",
-          "line": 386,
+          "line": 388,
           "definitions": [
             "claimRegisters",
             "lawRetryRegistersNoConfirmedNetwork"
@@ -16603,11 +16603,11 @@
         },
         {
           "target": "../backend/bindingConsent.md",
-          "line": 143
+          "line": 145
         },
         {
           "target": "../backend/wallets.md",
-          "line": 312
+          "line": 314
         }
       ]
     },
@@ -34337,7 +34337,7 @@
     },
     {
       "path": "spec/settlement/prizePots.md",
-      "sha256": "64b53d6dfc5e2d6d46d8165c0a8ddd2a454cbdea68eb61034fb7fc4609f3460a",
+      "sha256": "92bedf91603eee5389abc1f683844f14c2127f80445ac3ce8ebba20e68d8f037",
       "module": "settlement__prizePots",
       "stories": [
         {
@@ -34346,23 +34346,23 @@
         },
         {
           "heading": "Story: Register the vault of a prize pot",
-          "line": 70
+          "line": 91
         },
         {
           "heading": "Story: List funded prize pots",
-          "line": 156
+          "line": 177
         },
         {
           "heading": "Story: Sponsor picks name their source",
-          "line": 184
+          "line": 205
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list",
-          "line": 267
+          "line": 288
         },
         {
           "heading": "Story: Anyone sees a split pot's standings and its proposed split",
-          "line": 382
+          "line": 403
         }
       ],
       "rules": [
@@ -34370,8 +34370,8 @@
           "heading": "Story: Create a prize pot / A draft outside any bound is refused with one fixed code",
           "line": 20,
           "definitions": [
-            "minAmount",
-            "maxAmount",
+            "minWholeAmount",
+            "maxWholeAmount",
             "minPayoutDays",
             "maxPayoutDays",
             "amountOk",
@@ -34380,8 +34380,15 @@
           ]
         },
         {
+          "heading": "Story: Create a prize pot / A pot pays in the network's stablecoin or a reviewed project token",
+          "line": 48,
+          "definitions": [
+            "tokenOk"
+          ]
+        },
+        {
           "heading": "Story: Create a prize pot / A pot's repositories are all listed projects when it is created",
-          "line": 44,
+          "line": 65,
           "definitions": [
             "teamLogins",
             "repositoriesOk",
@@ -34390,14 +34397,14 @@
         },
         {
           "heading": "Story: Create a prize pot / A pot's identifier is derived from its record",
-          "line": 60,
+          "line": 81,
           "definitions": [
             "ruleCode"
           ]
         },
         {
           "heading": "Story: Register the vault of a prize pot / A record moves from draft to sent to registered, and only while prizes are open",
-          "line": 75,
+          "line": 96,
           "definitions": [
             "PotStatus",
             "nextStatus",
@@ -34408,7 +34415,7 @@
         },
         {
           "heading": "Story: Register the vault of a prize pot / Registration reads the creation at a finalized block and clears a mismatch back to draft",
-          "line": 104,
+          "line": 125,
           "definitions": [
             "Registration",
             "forgetSeconds",
@@ -34418,14 +34425,14 @@
         },
         {
           "heading": "Story: Register the vault of a prize pot / Registered deployments reach the attesters, binding consent and the keeper",
-          "line": 141,
+          "line": 162,
           "definitions": [
             "servedPrize"
           ]
         },
         {
           "heading": "Story: List funded prize pots / A pot is funded when it holds its stated amount",
-          "line": 161,
+          "line": 182,
           "definitions": [
             "listLimit",
             "funded",
@@ -34434,14 +34441,14 @@
         },
         {
           "heading": "Story: Sponsor picks name their source / A pick's source digest binds the vault, the batch and the winner",
-          "line": 189,
+          "line": 210,
           "definitions": [
             "pickBatchOk"
           ]
         },
         {
           "heading": "Story: Sponsor picks name their source / A picks batch is refused with one fixed code",
-          "line": 202,
+          "line": 223,
           "definitions": [
             "PicksCheck",
             "picksCheck",
@@ -34452,7 +34459,7 @@
         },
         {
           "heading": "Story: Sponsor picks name their source / The sponsor follows a picks list to its signature or its refusal",
-          "line": 251,
+          "line": 272,
           "definitions": [
             "PicksWait",
             "picksWait"
@@ -34460,7 +34467,7 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / A window's weight sums the monthly weights of each project and month it touches",
-          "line": 279,
+          "line": 300,
           "definitions": [
             "counted",
             "windowWeight",
@@ -34469,7 +34476,7 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / At most the 500 highest weights share the free balance",
-          "line": 300,
+          "line": 321,
           "definitions": [
             "maxRecipients",
             "kept",
@@ -34480,7 +34487,7 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / A list is written only once the window is over and its data is complete",
-          "line": 318,
+          "line": 339,
           "definitions": [
             "SplitStep",
             "ratingWaitSeconds",
@@ -34496,14 +34503,14 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / An objected or voided round is scored again as the next round, and a missed pot waits for the backstop",
-          "line": 369,
+          "line": 390,
           "definitions": [
             "lawMissedIsFinal"
           ]
         },
         {
           "heading": "Story: Anyone sees a split pot's standings and its proposed split / Standings are labelled not final, and a written list is shown as it is",
-          "line": 388,
+          "line": 409,
           "definitions": [
             "StandingsView",
             "standingsView"
@@ -34737,7 +34744,7 @@
     },
     {
       "path": "spec/settlement/referralAccrual.md",
-      "sha256": "80a8e211f03bb530d11b52096c05a82ffe3c4df1956a5b24a50f33392016cc8d",
+      "sha256": "4eb3ad6d1f20f939713d3187e85515a5d65433792ed4a268039843bcf82be12a",
       "module": "settlement__referralAccrual",
       "stories": [
         {
@@ -34830,7 +34837,7 @@
         },
         {
           "heading": "Story: File every closed month once at its historical rate / Filed records, first-use wallet pins and exact roots commit atomically",
-          "line": 223,
+          "line": 233,
           "definitions": [
             "alwaysConfigured",
             "alwaysUnconfiguredEmpty",
@@ -34861,7 +34868,7 @@
         },
         {
           "heading": "Story: File every closed month once at its historical rate / Simulation distinguishes eligible, excluded and repeated payout evidence",
-          "line": 286,
+          "line": 296,
           "definitions": [
             "leaseIdValues",
             "walletsValues",
@@ -42227,7 +42234,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "735d95e40c9087033c5034a2456222050427bb7d062a52e15b419c073fd4a278",
+      "sha256": "022f5084c5bad8c6937d1d3a6ba38d89149ee9229ac42b4c75ed28d5be8cec22",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -42236,15 +42243,15 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence",
-          "line": 276
+          "line": 325
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 542
+          "line": 591
         },
         {
           "heading": "Story: Show the operator what holds the queue",
-          "line": 743
+          "line": 792
         }
       ],
       "rules": [
@@ -42331,8 +42338,24 @@
           ]
         },
         {
+          "heading": "Story: Claim each due request alone for its pull request / A value job's GitHub read reuses a stored answer only when GitHub confirms it unchanged",
+          "line": 276,
+          "definitions": [
+            "storedLimitBytes",
+            "keptDays",
+            "storable",
+            "servesStored",
+            "lawStoredOnlyOnConfirmation",
+            "lawForeignTagIsAskedAgain",
+            "lawLargeAnswersAreNotStored",
+            "lawUnvalidatedAnswersAreNotStored",
+            "asksByDate",
+            "lawUnpinnedAnswersAreAskedByTag"
+          ]
+        },
+        {
           "heading": "Story: Decide one fixed outcome from current evidence / The outcome follows the consumer's checks in order",
-          "line": 278,
+          "line": 327,
           "definitions": [
             "PullRead",
             "Admission",
@@ -42352,7 +42375,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / Blocked and transient outcomes back off per pull request, final ones stop",
-          "line": 367,
+          "line": 416,
           "definitions": [
             "weekSeconds",
             "daySeconds",
@@ -42381,7 +42404,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A retry or incomplete source keeps one fixed reason code",
-          "line": 469,
+          "line": 518,
           "definitions": [
             "reasonOf",
             "lawReasonOnlyWhileRetryingOrIncomplete",
@@ -42390,7 +42413,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A parked request resumes when its repository is active again, checked in rotation",
-          "line": 504,
+          "line": 553,
           "definitions": [
             "targetOf",
             "parked",
@@ -42407,7 +42430,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 544,
+          "line": 593,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -42441,7 +42464,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 625,
+          "line": 674,
           "definitions": [
             "keyA",
             "keyValues",
@@ -42476,7 +42499,7 @@
         },
         {
           "heading": "Story: Show the operator what holds the queue / The queue counts open only for the operator secret and name no pull request",
-          "line": 749,
+          "line": 798,
           "definitions": [
             "QueueAnswer",
             "valueQueueSchema",
@@ -42511,15 +42534,15 @@
         },
         {
           "target": "./historicalImport.md",
-          "line": 294
+          "line": 343
         },
         {
           "target": "./valueInference.md",
-          "line": 299
+          "line": 348
         },
         {
           "target": "./valueInference.md",
-          "line": 309
+          "line": 358
         }
       ]
     },
