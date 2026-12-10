@@ -2224,7 +2224,7 @@
     },
     {
       "path": "spec/backend/mergeActivity.md",
-      "sha256": "986f40053a0b8edcd05c14030724d1e2ea9be04f1f9ef87ec3489e203776f3ab",
+      "sha256": "71766ab6ee30a322da242b4f06b0aae6272a2a17c39e782c432b8336fcbd85d3",
       "module": "backend__mergeActivity",
       "stories": [
         {
@@ -2280,8 +2280,11 @@
             "openPages",
             "mergedPageSize",
             "mergedPages",
+            "responsePages",
             "openReadCapped",
             "lawCapNeedsTheLastOpenPage",
+            "responseReadCapped",
+            "lawCapNeedsTheLastResponsePage",
             "countReadCapped",
             "maxCountedBeyond",
             "noSummary",
@@ -2301,7 +2304,7 @@
         },
         {
           "heading": "Story: Read each repository once a day and keep the last values on failure / A success replaces the values; a failure keeps them with their date",
-          "line": 164,
+          "line": 173,
           "definitions": [
             "readable",
             "canReadOther",
@@ -2315,7 +2318,7 @@
         },
         {
           "heading": "Story: Read each repository once a day and keep the last values on failure / Wanted issues are read with the activity and their label is created once",
-          "line": 201,
+          "line": 210,
           "definitions": [
             "LabelAttempt",
             "wantedLabelName",
@@ -2337,7 +2340,7 @@
         },
         {
           "heading": "Story: Read each repository once a day and keep the last values on failure / A path the project no longer lists is never read again and the next run deletes its row",
-          "line": 259,
+          "line": 268,
           "definitions": [
             "canUnlistPath",
             "unlistPath",
@@ -2352,7 +2355,7 @@
         },
         {
           "heading": "Story: Read each repository once a day and keep the last values on failure / Rules",
-          "line": 289,
+          "line": 298,
           "definitions": [
             "stepWritesOnlyMergeRows",
             "stepFailureKeepsLastValues",
