@@ -269,6 +269,18 @@ export const aSavedFractionalShareKeepsAnUnrelatedEditPublishable = vectors<read
   },
 );
 
+export const aSavedSubCentFeeKeepsAnUnrelatedEditPublishable = vectors<readonly [string, string], readonly [unknown, ReadonlyArray<string>, unknown]>(
+  [
+    [["1000001", "A faster engine for building open things."], [{ ...configured.slopbot, submissionFee: { enabled: true, amountMinor: "1000001" } }, [], "A faster engine for building open things."]],
+    [["9999999", "A faster engine for building open things."], [{ ...configured.slopbot, submissionFee: { enabled: true, amountMinor: "9999999" } }, [], "A faster engine for building open things."]],
+  ],
+  ([minor, headline]) => {
+    const base = { ...configured, slopbot: { ...configured.slopbot, submissionFee: { enabled: true, amountMinor: minor } } };
+    const review = edited({ headline }, base);
+    return [review?.next.slopbot, Object.keys(review?.errors ?? {}), review?.next.headline] as const;
+  },
+);
+
 export const theNewSettingsHaveTheirOwnRows = vectors<Partial<Record<UpdateField, string>>, unknown>(
   [[{ intakeCap: "40", submissionFee: "true", submissionFeeAmount: "2.5", wantedIssues: "true", reportDeposit: "false", maintainerShare: "10" }, settingsRows]],
   (fields) => edited(fields)?.rows.filter((row) => settingsRows.some(({ field }) => field === row.field)),
