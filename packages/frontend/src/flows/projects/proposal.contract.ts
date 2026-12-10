@@ -3,7 +3,7 @@ import { Schema } from "effect";
 import { contract } from "vibestack/testing";
 import { vectors } from "../../kernels/vectors.ts";
 import type { Chain } from "@repo/settlement/kernels/networks";
-import { type EscrowPolicy, type FundingChoice, type MonthlyPoolReward, type MonthlyPoolValue, type PoolToken, type RewardFields, emptyProposal, immutableProposalTermsUrl, maxProjectIdLength, monthlyPoolValue, normalizeRepositoryInput, projectImageProblem, proposalOf, rewardFields, slugify, validRepositoryPath } from "./proposal.ts";
+import { type EscrowPolicy, type FundingChoice, type MonthlyPoolReward, type MonthlyPoolValue, type PoolToken, type RewardFields, emptyProposal, immutableProposalTermsUrl, maxProjectIdLength, monthlyPoolValue, normalizeRepositoryInput, projectImageProblem, proposalOf, rewardFields, safeProposalHttpsUrl, slugify, validRepositoryPath } from "./proposal.ts";
 
 export const pastedRepositoryLinksBecomeOwnerAndName = vectors<string, string>([
   ["https://github.com/slop/tool", "slop/tool"],
@@ -56,6 +56,21 @@ export const termsLinksPinTheRepositoryCommit = vectors<string, boolean>([
   [`https://github.com/slop/tool/blob/${"a".repeat(40)}/TERMS.md?plain=1`, false],
   [`http://github.com/slop/tool/blob/${"a".repeat(40)}/TERMS.md`, false],
 ], (link) => immutableProposalTermsUrl(link, "slop/tool", "a".repeat(40)));
+
+export const proposalHttpsLinksNeedADottedHostWithoutEmptyLabels = vectors<string, boolean>([
+  ["https://example.org/hackathon-rules", true],
+  ["https://example.org./assignment", true],
+  ["https://github.com/slop/tool/blob/abc/TERMS.md", true],
+  ["https://localhost/rules", false],
+  ["https://intranet/rules", false],
+  ["https://.example.org/rules", false],
+  ["https://example..org/rules", false],
+  ["https://exa\tmple.org/rules", false],
+  ["https://example.org/ru les", false],
+  ["https://user:pass@example.org/rules", false],
+  ["https://example.org/rules#top", false],
+  ["http://example.org/rules", false],
+], safeProposalHttpsUrl);
 
 interface Pool {
   readonly value: string;
