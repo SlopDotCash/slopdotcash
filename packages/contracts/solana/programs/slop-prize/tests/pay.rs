@@ -13,7 +13,9 @@ use common::prize_env::*;
 use common::*;
 use slop_prize::events::{AwardReclaimed, Paid};
 use slop_prize::state::{payable, Award, AwardRule, Binding, Entry, Prize, Split};
-use slop_prize::{accounts, instruction, PrizeError, REBIND_DELAY, UNCLAIMED_AFTER};
+use slop_prize::{
+    accounts, instruction, PrizeError, FROZEN_LONG_STOP, REBIND_DELAY, UNCLAIMED_AFTER,
+};
 use solana_keypair::Keypair;
 use solana_signer::Signer;
 
@@ -445,6 +447,7 @@ fn split_call(env: &mut Env, prize: &Pubkey, kind: u64) -> Result<(), u32> {
             env.h.ix(
                 accounts::ReleaseUncommittedSplit {
                     owner: owner.pubkey(),
+                    config: config_key(&env.h),
                     prize: *prize,
                     split,
                 },
@@ -492,6 +495,7 @@ fn release_picks(env: &mut Env, prize: &Pubkey, batch: u32) -> Result<(), u32> {
     let ix = env.h.ix(
         accounts::ReleaseUncommittedPicks {
             owner: owner.pubkey(),
+            config: config_key(&env.h),
             prize: *prize,
             picks_batch: batch_key(&env.h, prize, batch),
         },
@@ -912,4 +916,33 @@ fn reclaim_refused_while_frozen() {
     set_frozen(&mut env, false).unwrap();
     reclaim_on(&mut env, &prize, &owner, &award).unwrap();
     assert!(env.h.account::<Award>(&award).reclaimed);
+}
+
+#[test]
+fn reclaim_allowed_while_frozen_from_the_long_stop() {
+    let (mut env, awards) = picks_awarded(0, &[(ALICE, 1_000_000)]);
+    let award = awards[0];
+    let prize = env.prize;
+    let owner = env.owner.insecure_clone();
+    let committed_at = env.h.account::<Award>(&award).committed_at;
+    env.h.set_time(committed_at + UNCLAIMED_AFTER);
+    set_frozen(&mut env, true).unwrap();
+    env.h.set_time(committed_at + FROZEN_LONG_STOP - 1);
+    assert_eq!(
+        reclaim_on(&mut env, &prize, &owner, &award).map(|_| ()),
+        Err(code(PrizeError::Frozen))
+    );
+    assert!(!env.h.account::<Award>(&award).reclaimed);
+    env.h.set_time(committed_at + FROZEN_LONG_STOP);
+    let stranger = env.h.funded();
+    assert_eq!(
+        reclaim_on(&mut env, &prize, &stranger, &award).map(|_| ()),
+        Err(code(PrizeError::Unauthorized))
+    );
+    let before = env.h.account::<Prize>(&prize);
+    reclaim_on(&mut env, &prize, &owner, &award).unwrap();
+    let after = env.h.account::<Prize>(&prize);
+    assert!(env.h.account::<Award>(&award).reclaimed);
+    assert_eq!(after.free, before.free + 1_000_000);
+    assert_eq!((after.reserved_principal, after.reserved_fees), (0, 0));
 }

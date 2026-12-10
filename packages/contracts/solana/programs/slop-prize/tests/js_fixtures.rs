@@ -630,6 +630,7 @@ fn instruction_fixture_is_current() {
         &owner_prize,
         accounts::ReleaseUncommittedSplit {
             owner,
+            config,
             prize,
             split,
         },
@@ -690,6 +691,7 @@ fn instruction_fixture_is_current() {
         ],
         accounts::ReleaseUncommittedPicks {
             owner,
+            config,
             prize,
             picks_batch,
         },

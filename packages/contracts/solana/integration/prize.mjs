@@ -491,6 +491,7 @@ export const commitSplitAward = ({ payer, prize, entry, index, proof }) =>
 export const releaseUncommittedSplit = ({ owner, prize }) =>
   instruction("release_uncommitted_split", [
     signer(owner),
+    config(),
     writable(prize),
     writable(addresses.split(prize)),
   ]);
@@ -531,7 +532,12 @@ export const commitPickAward = ({ payer, prize, batch, entry, index, proof }) =>
 export const releaseUncommittedPicks = ({ owner, prize, batch }) =>
   instruction(
     "release_uncommitted_picks",
-    [signer(owner), writable(prize), writable(addresses.batch(prize, batch))],
+    [
+      signer(owner),
+      config(),
+      writable(prize),
+      writable(addresses.batch(prize, batch)),
+    ],
     u32(batch),
   );
 

@@ -66,6 +66,9 @@ pub const SPLIT_REVIEW: i64 = 60;
 /// From its split's or batch's commit time, how long an award stays reserved before the owner
 /// may take it, or the uncommitted rest, back.
 pub const UNCLAIMED_AFTER: i64 = 365 * 86_400;
+/// From the same commit time, how long until the owner may take an unpaid award, or the
+/// uncommitted rest, back even while the program is frozen.
+pub const FROZEN_LONG_STOP: i64 = 2 * UNCLAIMED_AFTER;
 /// A replacement binding becomes payable this long after it is written.
 pub const REBIND_DELAY: i64 = 3 * 86_400;
 /// Most binding cancels the owner may make for one actor between two payments to that actor.
@@ -149,8 +152,9 @@ pub mod slop_prize {
         Ok(())
     }
 
-    /// The registrar freezes bindings, split proposals and commits, picks, payments and award
-    /// reclaims.
+    /// The registrar freezes bindings, split proposals and commits, picks, payments, and until
+    /// `FROZEN_LONG_STOP` after their commit time award reclaims and releases of uncommitted
+    /// remainders.
     pub fn freeze(ctx: Context<RegistrarOnly>) -> Result<()> {
         let c = &mut ctx.accounts.config;
         require!(!c.frozen, PrizeError::Frozen);
@@ -708,12 +712,14 @@ pub mod slop_prize {
     }
 
     /// The owner takes back, once, the part of a committed split whose awards were never
-    /// committed, from `UNCLAIMED_AFTER` after the split's commit time. Later award commits of
-    /// that split are refused.
+    /// committed, from `UNCLAIMED_AFTER` after the split's commit time while not frozen, and
+    /// from `FROZEN_LONG_STOP` after it even while frozen. Later award commits of that split
+    /// are refused.
     pub fn release_uncommitted_split(ctx: Context<ReleaseUncommittedSplit>) -> Result<()> {
         let s = &mut ctx.accounts.split;
         require!(s.committed, PrizeError::SplitNotCommitted);
         require!(!s.released, PrizeError::SplitReleased);
+        unfrozen_or_long_stopped(&ctx.accounts.config, s.committed_at)?;
         require!(
             Clock::get()?.unix_timestamp >= add_i64(s.committed_at, UNCLAIMED_AFTER)?,
             PrizeError::TooEarly
@@ -825,14 +831,16 @@ pub mod slop_prize {
     }
 
     /// The owner takes back, once, the part of a picks batch whose awards were never committed,
-    /// from `UNCLAIMED_AFTER` after the batch's commit time. Later award commits of that batch
-    /// are refused.
+    /// from `UNCLAIMED_AFTER` after the batch's commit time while not frozen, and from
+    /// `FROZEN_LONG_STOP` after it even while frozen. Later award commits of that batch are
+    /// refused.
     pub fn release_uncommitted_picks(
         ctx: Context<ReleaseUncommittedPicks>,
         batch: u32,
     ) -> Result<()> {
         let b = &mut ctx.accounts.picks_batch;
         require!(!b.released, PrizeError::PicksReleased);
+        unfrozen_or_long_stopped(&ctx.accounts.config, b.committed_at)?;
         require!(
             Clock::get()?.unix_timestamp >= add_i64(b.committed_at, UNCLAIMED_AFTER)?,
             PrizeError::TooEarly
@@ -1048,12 +1056,12 @@ pub mod slop_prize {
         Ok(())
     }
 
-    /// The owner returns an unpaid award to free funds, while not frozen, from
-    /// `UNCLAIMED_AFTER` after its commit time. It can never be paid afterwards. The Award
-    /// account stays.
+    /// The owner returns an unpaid award to free funds, from `UNCLAIMED_AFTER` after its
+    /// commit time while not frozen, and from `FROZEN_LONG_STOP` after it even while frozen. It
+    /// can never be paid afterwards. The Award account stays.
     pub fn reclaim_award(ctx: Context<ReclaimAward>) -> Result<()> {
-        require!(!ctx.accounts.config.frozen, PrizeError::Frozen);
         let a = &ctx.accounts.award;
+        unfrozen_or_long_stopped(&ctx.accounts.config, a.committed_at)?;
         require!(!a.paid && !a.reclaimed, PrizeError::InvalidInput);
         require!(
             Clock::get()?.unix_timestamp >= add_i64(a.committed_at, UNCLAIMED_AFTER)?,
@@ -1099,6 +1107,16 @@ pub mod slop_prize {
 
 /// Counts one owner cancel of an actor's binding, unless an identity authority rotation is
 /// pending; refused once `MAX_CANCELS_BETWEEN_PAYMENTS` have been counted since the last payment.
+fn unfrozen_or_long_stopped(config: &Config, committed_at: i64) -> Result<()> {
+    if config.frozen {
+        require!(
+            Clock::get()?.unix_timestamp >= add_i64(committed_at, FROZEN_LONG_STOP)?,
+            PrizeError::Frozen
+        );
+    }
+    Ok(())
+}
+
 fn count_cancel(config: &Config, binding: &mut Binding) -> Result<()> {
     if config.pending_identity_authority != Pubkey::default() {
         return Ok(());
@@ -1432,10 +1450,13 @@ pub struct CommitSplitAward<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Accounts of `release_uncommitted_split`. Only the prize's owner releases.
+/// Accounts of `release_uncommitted_split`. Only the prize's owner releases. `config` is read
+/// for the freeze.
 #[derive(Accounts)]
 pub struct ReleaseUncommittedSplit<'info> {
     pub owner: Signer<'info>,
+    #[account(seeds=[b"config"],bump=config.bump)]
+    pub config: Box<Account<'info, Config>>,
     #[account(mut,has_one=owner @ PrizeError::Unauthorized)]
     pub prize: Box<Account<'info, Prize>>,
     #[account(mut,seeds=[b"split",prize.key().as_ref()],bump=split.bump)]
@@ -1480,11 +1501,14 @@ pub struct CommitPickAward<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Accounts of `release_uncommitted_picks`. Only the prize's owner releases.
+/// Accounts of `release_uncommitted_picks`. Only the prize's owner releases. `config` is read
+/// for the freeze.
 #[derive(Accounts)]
 #[instruction(batch: u32)]
 pub struct ReleaseUncommittedPicks<'info> {
     pub owner: Signer<'info>,
+    #[account(seeds=[b"config"],bump=config.bump)]
+    pub config: Box<Account<'info, Config>>,
     #[account(mut,has_one=owner @ PrizeError::Unauthorized)]
     pub prize: Box<Account<'info, Prize>>,
     #[account(mut,seeds=[b"batch",prize.key().as_ref(),&batch.to_le_bytes()],bump=picks_batch.bump)]
@@ -1601,6 +1625,7 @@ mod build_tests {
         assert_eq!(MAX_BINDING_DELAY, 1_209_600);
         assert_eq!(BACKSTOP, 7_776_000);
         assert_eq!(UNCLAIMED_AFTER, 31_536_000);
+        assert_eq!(FROZEN_LONG_STOP, 63_072_000);
         assert_eq!(REBIND_DELAY, 259_200);
     }
 }
