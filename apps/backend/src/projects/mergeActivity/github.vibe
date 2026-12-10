@@ -3,7 +3,7 @@ import { isoAt, millisOf } from "@repo/platform/clock"
 import { GitHub, type GitHubFailure } from "@repo/platform/github"
 import { GitHubApp, type Scope } from "@repo/platform/github/app"
 import type { Association, MergedPull, OpenPull } from "../../../gen/backend__mergeActivity.ts"
-import { countPageSize, countPages, countReadCapped, medianWindowHours, mergedPageSize, mergedPages, openPageSize, openPages, openReadCapped, outsideAuthor, waitingHours, wantedIssuesStored, wantedTitleLength } from "../../../gen/backend__mergeActivity.effect.vibe"
+import { countPageSize, countPages, countReadCapped, medianWindowHours, mergedPageSize, mergedPages, openPageSize, openPages, openReadCapped, outsideAuthor, responsePages, responseReadCapped, waitingHours, wantedIssuesStored, wantedTitleLength } from "../../../gen/backend__mergeActivity.effect.vibe"
 import type { WantedIssue } from "../../client/projects.vibe"
 
 export const hourMillis = 3_600_000
@@ -157,19 +157,22 @@ effect function asked<S extends Schema.ConstraintDecoder<unknown>>(query: string
   }
 }
 
+// spec/backend/mergeActivity.md, "A bounded daily run reads due repositories of active projects"
 effect function maintainerResponded(owner: string, name: string, node: OpenNode) {
-  if (node.reviews.nodes.some(maintainer) || node.comments.nodes.some(maintainer)) return true
+  if (node.reviews.nodes.some(maintainer) || node.comments.nodes.some(maintainer)) return { responded: true, capped: false }
   let reviewsAfter = node.reviews.pageInfo.hasNextPage ? node.reviews.pageInfo.endCursor : null
   let commentsAfter = node.comments.pageInfo.hasNextPage ? node.comments.pageInfo.endCursor : null
-  while (reviewsAfter !== null || commentsAfter !== null) {
+  let page = 1
+  while (page < responsePages && (reviewsAfter !== null || commentsAfter !== null)) {
     const data: ResponseData = try asked(responseQuery, { owner, name, number: node.number, reviewsAfter, commentsAfter }, ResponseData)
     const pull = data.repository?.pullRequest
     if (pull === null || pull === undefined) throw new ReadFailed({ failure: "github-repository-missing" })
-    if (pull.reviews.nodes.some(maintainer) || pull.comments.nodes.some(maintainer)) return true
+    if (pull.reviews.nodes.some(maintainer) || pull.comments.nodes.some(maintainer)) return { responded: true, capped: false }
     reviewsAfter = reviewsAfter !== null && pull.reviews.pageInfo.hasNextPage ? pull.reviews.pageInfo.endCursor : null
     commentsAfter = commentsAfter !== null && pull.comments.pageInfo.hasNextPage ? pull.comments.pageInfo.endCursor : null
+    page = page + 1
   }
-  return false
+  return { responded: false, capped: responseReadCapped(page, reviewsAfter !== null || commentsAfter !== null) }
 }
 
 effect function openPulls(owner: string, name: string, nowMillis: number) {
@@ -191,12 +194,14 @@ effect function openPulls(owner: string, name: string, nowMillis: number) {
       const bot = botOf(node)
       const openedAt = hourOf(millisOf(node.createdAt))
       const waitingEligible = outsideAuthor(association, bot) && !node.isDraft && openedAt <= hourOf(nowMillis) - waitingHours
+      const response = waitingEligible ? try maintainerResponded(owner, name, node) : { responded: false, capped: false }
+      if (response.capped) capped = true
       open.push({
         association,
         bot,
         draft: node.isDraft,
         openedAt,
-        maintainerResponded: waitingEligible ? try maintainerResponded(owner, name, node) : false,
+        maintainerResponded: response.responded,
       })
     }
     const info: PageInfo = repository.pullRequests.pageInfo

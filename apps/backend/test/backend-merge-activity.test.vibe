@@ -57,6 +57,12 @@ effect function populate(fake: GitHubFake) {
     const answered = world.addPull({ repo, author: "bob", createdAt: iso(-240) })
     for (let index = 0; index < 60; index++) world.addComment(repo, answered, { author: "alice", body: "ping", createdAt: iso(-230 + index) })
     world.addComment(repo, answered, { author: "maint", body: "Looking at it.", createdAt: iso(-170) })
+    const reviewed = world.addPull({ repo, author: "alice", createdAt: iso(-240) })
+    const reviewers = ["alice", "bob", "carol"]
+    for (let index = 0; index < 41; index++) world.addReview(repo, reviewed, { author: reviewers[index % 3] ?? "alice", state: "COMMENTED", submittedAt: iso(-230 + index) })
+    world.addReview(repo, reviewed, { author: "maint", state: "COMMENTED", submittedAt: iso(-170) })
+    const capped = world.addPull({ repo, author: "bob", createdAt: iso(-240) })
+    for (let index = 0; index < 121; index++) world.addReview(repo, capped, { author: reviewers[index % 3] ?? "alice", state: "COMMENTED", submittedAt: iso(-230 + index) })
     const draft = world.addPull({ repo, author: "alice", draft: true, createdAt: iso(-240) })
     for (let index = 0; index < 121; index++) world.addComment(repo, draft, { author: "alice", body: "ping", createdAt: iso(-230 + index) })
     world.addPull({ repo, author: "helper[bot]", createdAt: iso(-240) })
@@ -126,7 +132,7 @@ effect function refreshed(advanceMillis: number) {
 }
 
 function alphaAt(repository: string, observedAt: string, lastAttemptFailed: boolean) {
-  return { repository, observedAt, lastAttemptFailed, lastMergedAt: latestMerge, waitingOutside: 1, waitingCapped: false, mergedOutsideLast30Days: 2, medianHoursToMerge: 36, openOutside: 3, openOutsideCapped: false }
+  return { repository, observedAt, lastAttemptFailed, lastMergedAt: latestMerge, waitingOutside: 2, waitingCapped: true, mergedOutsideLast30Days: 2, medianHoursToMerge: 36, openOutside: 5, openOutsideCapped: false }
 }
 
 function emptyAt(repository: string, observedAt: string) {
@@ -185,7 +191,7 @@ layer(Layer.provideMerge(Shell, Started), { excludeTestServices: true, timeout: 
       rest,
       restMany: listedOf(restServed),
     }, {
-      first: { read: 2, failed: 1, graphql: 5, beta: true },
+      first: { read: 2, failed: 1, graphql: 8, beta: true },
       firstServed: answerOf([
         { projectId: "alpha", repositories: [alphaAt(`${owner}/alpha`, t0, false)] },
         { projectId: "beta", repositories: [emptyAt(`${owner}/beta`, t0)] },
@@ -202,7 +208,7 @@ layer(Layer.provideMerge(Shell, Started), { excludeTestServices: true, timeout: 
         { project_id: "alpha", repository: `${owner}/alpha`, failure: "github-502" },
         { project_id: "noapp", repository: "elsewhere/noapp", failure: "app-not-installed" },
       ],
-      moved: { read: 1, failed: 1, graphql: 3, beta: false },
+      moved: { read: 1, failed: 1, graphql: 6, beta: false },
       movedServed: answerOf([
         { projectId: "alpha", repositories: [alphaAt(`${owner}/alpha-renamed`, t43, false)] },
         { projectId: "beta", repositories: [emptyAt(`${owner}/beta`, t21)] },
