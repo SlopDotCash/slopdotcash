@@ -1537,17 +1537,17 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
     })
   })
 
-  it.effect('A current owner adds and finishes wanted items by the old repository id, stored under the current path (spec/backend/wantedItems.md, "Only a current owner adds an item, to a repository the project lists, with a title and a description"; spec/backend/wantedItems.md, "An open item is finished once, as done or withdrawn, and then never changes"; spec/backend/wantedItems.md, "The public list serves a project\'s open items, newest first, at most 50")', () => effect {
+  it.effect(`A current owner adds and finishes wanted items by the old repository id, stored under the current path (spec/backend/wantedItems.md, "Only a current owner adds an item, to a repository the project lists, with a title and a description"; spec/backend/wantedItems.md, "An open item is finished once, as done or withdrawn, and then never changes"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50")`, () => effect {
     const area = try Area
     const steward = try member(stewardId)
-    const tool = try listed("wanted-alias", "tool", primaryId)
+    const tool = try listed("wanted-alias", "extra", appendedId)
     const id = tool.id
-    const current = `member-${stewardId}/tool`
-    const old = `member-${stewardId}/tool-old`
-    const created = try area.request("/api/v1/projects", { json: { manifest: manifest(tool, { repositories: [{ id: old, displayName: old, githubUrl: `https://github.com/${current}`, description: "Research tooling repository.", integrationBranch: "main", aliases: [old] }] }) }, as: steward })
+    const current = `member-${stewardId}/extra`
+    const old = `member-${stewardId}/extra-old`
+    const created = try area.request("/api/v1/projects", { json: { manifest: manifest(tool, { repositories: [{ id: old, displayName: old, githubUrl: `https://github.com/${current}`, description: "Research tooling repository.", integrationBranch: "main", aliases: [current] }] }) }, as: steward })
     const path = `/api/v1/projects/${id}/wanted`
     const add = (repository: string, title: string) => ({ action: "add", repository, title, description: "Add a usage example to the README." })
-    const byOldId = try area.request(path, { json: add(`Member-${stewardId}/Tool-Old`, "Document the CLI flags"), as: steward })
+    const byOldId = try area.request(path, { json: add(`Member-${stewardId}/Extra-Old`, "Document the CLI flags"), as: steward })
     const byCurrent = try area.request(path, { json: add(current, "Cover the parser with tests"), as: steward })
     const unlisted = try area.request(path, { json: add("someone/else", "Document the CLI flags"), as: steward })
     const done = try area.request(path, { json: { action: "done", number: 1 }, as: steward })
