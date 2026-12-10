@@ -2,7 +2,7 @@
 import { formatBaseUnits, parseBaseUnits } from "@repo/settlement/kernels/amounts";
 
 const stableDecimals = 6;
-const decimalPattern = /^(?<whole>\d+)(?:\.(?<fraction>\d{1,6}))?$/u;
+const decimalPattern = /^(?<whole>\d{1,3}(?:,\d{3})+|\d+)(?:\.(?<fraction>\d{1,6}))?$/u;
 
 export function formatMinorAsset(minor: string, asset: string): string {
   const parsed = parseBaseUnits(minor);
@@ -15,10 +15,10 @@ export function formatMinorInput(minor: string): string {
 }
 
 export function parseStableDisplayToMinor(raw: string): string | undefined {
-  const trimmed = raw.trim().replaceAll(",", "");
+  const trimmed = raw.trim();
   const matched = decimalPattern.exec(trimmed);
   if (matched?.groups === undefined) return undefined;
-  const whole = matched.groups.whole ?? "";
+  const whole = (matched.groups.whole ?? "").replaceAll(",", "");
   const fraction = (matched.groups.fraction ?? "").padEnd(stableDecimals, "0");
   const minor = BigInt(whole) * 1_000_000n + BigInt(fraction);
   return minor > 0n ? minor.toString() : undefined;

@@ -32,6 +32,7 @@ export interface EmailPanel {
   readonly checking: boolean
   readonly busy: boolean
   readonly editing: boolean
+  readonly cancelled: boolean
   readonly problem: string | undefined
 }
 
@@ -86,7 +87,7 @@ function halted(failure: CallFailure, refused: string): Halted {
   return new Halted({ message: failure._tag === "NetworkError" ? failure.message : refused })
 }
 
-const opened: EmailPanel = { state: { status: "loading" }, checking: true, busy: false, editing: false, problem: undefined }
+const opened: EmailPanel = { state: { status: "loading" }, checking: true, busy: false, editing: false, cancelled: false, problem: undefined }
 
 export service EmailPreferences {
   readonly changes: Stream.Stream<EmailPanel>
@@ -95,6 +96,7 @@ export service EmailPreferences {
   refresh(): EmailPanel!!HttpClient.HttpClient
   toggle(field: ConsentField): EmailPanel!!HttpClient.HttpClient
   editAddress(): (Enrollment | undefined)!!
+  cancelEdit(): EmailPanel!!
   requestVerification(enrollment: Enrollment): EmailPanel!!(HttpClient.HttpClient | Experimental.Crypto.Crypto)
 }
 
@@ -119,7 +121,7 @@ export const emailLayer = Layer.effect(EmailPreferences, effect {
   effect function resetIdentity() {
     actorHeld = null
     requestKey = undefined
-    try update((panel) => ({ ...panel, editing: false }))
+    try update((panel) => ({ ...panel, editing: false, cancelled: false }))
   }
 
   effect function publish(mine: number, lifetime: Lifetime, value: EmailView, actor: string) {
@@ -313,8 +315,12 @@ export const emailLayer = Layer.effect(EmailPreferences, effect {
       const panel = try SubscriptionRef.get(shown)
       if (panel.state.status !== "ready") return undefined
       requestKey = undefined
-      try update((shownPanel) => ({ ...shownPanel, editing: true, problem: undefined }))
+      try update((shownPanel) => ({ ...shownPanel, editing: true, cancelled: false, problem: undefined }))
       return enrollmentOf(panel.state.value)
+    },
+    effect cancelEdit() {
+      try update((shownPanel) => ({ ...shownPanel, editing: false, cancelled: true }))
+      return try SubscriptionRef.get(shown)
     },
     requestVerification,
   }
