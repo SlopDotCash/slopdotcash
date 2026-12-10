@@ -118,14 +118,10 @@ start_validator() {
   fi
   node scripts/airdrop-local.mjs
 }
-# CI runs the retained build of the pinned image; its IDL check is the fixture test above.
-# Local runs build the deployable program and its IDL here, and the committed IDL must match.
 if [[ -n "${SLOP_SOLANA_TEST_ARTIFACT:-}" ]]; then
   node scripts/prize-artifact.mjs "$SLOP_SOLANA_TEST_ARTIFACT"
 else
-  cargo build-sbf --manifest-path programs/slop-prize/Cargo.toml --arch v3 --tools-version v1.57 -- --locked
-  mkdir -p target/idl
-  anchor idl build -p "$program" --out "target/idl/$program.json"
+  bash scripts/build-prize-local.sh
   node -e 'const fs = require("node:fs"); const read = (path) => JSON.stringify(JSON.parse(fs.readFileSync(path, "utf8"))); if (read(process.argv[1]) !== read(process.argv[2])) { console.error("idl/" + process.argv[3] + ".json is stale: copy the built IDL over it."); process.exit(1); }' "target/idl/$program.json" "idl/$program.json" "$program"
 fi
 start_validator
