@@ -327,7 +327,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
     })
   })
 
-  it.effect(`Connect an X profile, refuse a reserved X ID and disconnect (spec/backend/xConnection.md, "A start replaces the member's earlier flows and binds the originating session"; spec/backend/xConnection.md, "The callback claims one live pending flow whose originating session is still live"; spec/backend/xConnection.md, "The verified X ID is reserved forever to the first GitHub identity that links it"; spec/backend/accounts.md, "The X flow is started by a live session and committed only while that session lives")`, () => effect {
+  it.effect(`Connect an X profile, refuse a reserved X ID and disconnect (spec/backend/xConnection.md, "A start replaces the member's earlier flows and binds the originating session"; spec/backend/xConnection.md, "The callback claims one live pending flow whose originating session is still live"; spec/backend/xConnection.md, "The verified X ID is reserved forever to the first GitHub identity that links it"; spec/backend/accounts.md, "Story: Connect an optional public X profile"; spec/backend/accounts.md, "The X flow is started by a live session and committed only while that session lives")`, () => effect {
     const area = try Area
     const hubot = try area.signIn("8", "hubot")
     const mona = try area.signIn("9", "mona")
