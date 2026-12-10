@@ -14,6 +14,11 @@ export interface RewardAmountAsset extends AssetTicker {
   readonly decimals: number;
 }
 
+export interface NamedRewardAsset extends RewardAmountAsset {
+  readonly network: Chain;
+  readonly address: string;
+}
+
 export interface PaymentAsset {
   readonly network: string;
   readonly assetAddress: string;
@@ -145,8 +150,16 @@ export function knownAssetSymbol(payment: PaymentAsset): string | undefined {
   return knownAsset(payment)?.symbol;
 }
 
+function sameAssetAddress(network: string, left: string, right: string): boolean {
+  return isNetworkKey(network) && NETWORKS[network].family === "evm" ? left.toLowerCase() === right.toLowerCase() : left === right;
+}
+
 /** @throws {RangeError} */
-export function formatAssetAmount(value: bigint, asset: PaymentAsset): string {
-  const label = knownAssetSymbol(asset) ?? `token ${asset.assetAddress.slice(0, 6)}…${asset.assetAddress.slice(-4)}`;
+export function formatAssetAmount(value: bigint, asset: PaymentAsset, named?: NamedRewardAsset): string {
+  const namedSymbol =
+    named !== undefined && MAINNETS[named.network] === asset.network && named.decimals === asset.assetDecimals && sameAssetAddress(asset.network, named.address, asset.assetAddress)
+      ? assetSymbol(named)
+      : undefined;
+  const label = knownAssetSymbol(asset) ?? namedSymbol ?? `token ${asset.assetAddress.slice(0, 6)}…${asset.assetAddress.slice(-4)}`;
   return `${formatBaseUnits({ value, decimals: asset.assetDecimals })} ${label}`;
 }

@@ -12,7 +12,7 @@ import type { PageRuntime } from "../../../app/runtime.vibe";
 import { useAddress } from "../../../app/useAddress.ts";
 import { loginHrefFor, useSession } from "../../../app/useSession.ts";
 import { viewActor } from "../../../session/session.vibe";
-import { CHAIN_NAMES, formatRewardMinor, type RewardAmountAsset } from "../../../kernels/assetText.ts";
+import { CHAIN_NAMES, formatRewardMinor, type NamedRewardAsset } from "../../../kernels/assetText.ts";
 import type { FundingVault } from "../../../kernels/poolFunding.ts";
 import { AutomaticMonthlyPayment } from "./AutomaticMonthlyPayment.tsx";
 import { type Connection, fundersRuntime, showFunders, type TotalsRuntime, type VaultTotals as TotalsRead, totalsRuntime } from "./funding.vibe";
@@ -38,7 +38,7 @@ export type EscrowFundingProps = {
 
 export type PublicListing = {
   active: boolean;
-  rewardAsset?: RewardAmountAsset;
+  rewardAsset?: NamedRewardAsset;
   networkPays: (network: string) => boolean;
 };
 
@@ -76,11 +76,11 @@ function PublicFunders({ projectId, revision }: { projectId: string; revision: n
   return <VaultFunders view={view} funders={(view === "FundersListed" || view === "FundersStale") && loaded.status === "done" ? loaded.value : undefined} onRetry={() => setAttempt((count) => count + 1)} />;
 }
 
-function FundingTotals({ runtime, projectId }: { runtime: TotalsRuntime; projectId: string }) {
+function FundingTotals({ runtime, projectId, asset }: { runtime: TotalsRuntime; projectId: string; asset?: NamedRewardAsset }) {
   const read = useRead(runtime);
   const totals = useTotals(runtime, projectId);
   const status = read.state?.status ?? "Loading";
-  const rows = totals?.snapshots.map((snapshot) => <VaultTotals key={`${snapshot.network}:${snapshot.vault}`} snapshot={snapshot} />);
+  const rows = totals?.snapshots.map((snapshot) => <VaultTotals key={`${snapshot.network}:${snapshot.vault}`} snapshot={snapshot} asset={asset} />);
   const empty = !rows?.length;
   if (status === "Loading" && empty) return <Skeleton shape="metrics" label="Loading vault totals" />;
   const pending = (
@@ -194,7 +194,7 @@ export function EscrowFunding({ runtime, project, listing, pool, vaults, reloadP
       ) : (
         <>
           {registrationNotice ? <Alert variant="info">{registrationNotice}</Alert> : null}
-          <FundingTotals runtime={totals} projectId={project.id} />
+          <FundingTotals runtime={totals} projectId={project.id} asset={listing?.rewardAsset} />
           {listing !== undefined && covered !== undefined ? (
             <p className="text-sm text-muted-foreground">
               {covered} at {formatRewardMinor(monthlyCapAt(project, now), listing.rewardAsset)} a month

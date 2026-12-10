@@ -1537,10 +1537,10 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
     })
   })
 
-  it.effect('Vault registration enforces purpose and feeMode agreement between bounty programs and vaults (spec/backend/projects.md, "A finalized owner vault registration appends one revision for the current maintainer")', () => effect {
+  it.effect('Vault registration enforces purpose and feeMode agreement between bounty programs and vaults (spec/backend/projects.md, "A finalized owner vault registration appends one revision for the current maintainer"; spec/security/program.md, "A program revision needs current owner authority and exact split rules")', () => effect {
     const memory = try acquireRelease(Effect.try(() => openMemoryD1(readMigrations())), (opened) => sync(() => opened.close()))
     const now = "2026-11-15T00:00:00.000Z"
-    const baseManifest = (id: string, split: { readonly researcherBasisPoints: number; readonly slopBasisPoints: number }) => ({
+    const baseManifest = (id: string, split: { readonly researcherBasisPoints: number; readonly slopBasisPoints: number }, repoId = "9001", repoPath = "owner/repo") => ({
       schemaVersion: "1",
       id,
       slug: id,
@@ -1551,16 +1551,16 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
       listingTier: "community",
       status: "paused",
       steward: { displayName: "owner", kind: "individual", github: { actorId: "41", nodeId: "U_41", login: "owner", type: "User", profileUrl: "https://github.com/owner" }, website: null },
-      authority: { state: "verified", role: "project-steward", repositoryId: "9001", repositoryNodeId: "R_9001", proof: null },
-      repositories: [{ id: "owner/repo", displayName: "owner/repo", githubUrl: "https://github.com/owner/repo", description: "Main repo.", githubId: "9001", nodeId: "R_9001", integrationBranch: "main" }],
+      authority: { state: "verified", role: "project-steward", repositoryId: repoId, repositoryNodeId: `R_${repoId}`, proof: null },
+      repositories: [{ id: repoPath, displayName: repoPath, githubUrl: `https://github.com/${repoPath}`, description: "Main repo.", githubId: repoId, nodeId: `R_${repoId}`, integrationBranch: "main" }],
       skill: { id: `contribute-to-${id}`, publishAtRoot: false, sourcePath: "skills/project-contributor-template", publicPath: `/projects/${id}/skill.md` },
       reviewSkill: { id: `review-${id}-contributions`, sourcePath: "skills/project-reviewer-template" },
       contribution: { approvedScope: "Security fixes.", contributionGuide: "One PR.", supportedTasks: "Repro tests.", requiredTests: "Run tests.", reviewExpectations: "Clean diff.", securityContact: "sec@example.org", closurePolicy: "Close dups.", maintainerNotes: "" },
       reward: { kind: "monthly-pool", currency: "USDC", chain: "base", rewardStartAt: now, cycle: "calendar-month-utc", monthlyCapMinor: "1000000000", monthlyCapDisplay: "$1,000", committedMinor: "0", paymentMode: "disabled", feeBasisPoints: 200, unusedFunds: "rollover-without-cap-increase", fundingState: "pledged" },
       funding: { mode: "direct-noncustodial", disclosure: "Noncustodial.", recordsPath: `funding/${id}`, addresses: [] },
       modelPolicy: { mode: "open-declared", disclosureRequired: true },
-      links: { repository: "https://github.com/owner/repo", issues: "https://github.com/owner/repo/issues" },
-      terms: { revision: "1", effectiveAt: now, paymentTransfersIp: false, retroactive: false, receiptPolicy: { state: "pending-authority-activation", activatedAt: null, bindings: [] }, copyright: { model: "unknown", claimedLegalHolder: null, notice: null, legalCapacity: null, governanceResolution: null }, repositoryLicense: { state: "verified", spdx: "MIT", url: "https://github.com/owner/repo/blob/main/LICENSE", commitSha: "a".repeat(40), fileSha256: "b".repeat(64) }, inbound: { mode: "unknown", termsUrl: null, commitSha: null, fileSha256: null, version: null, acceptance: null }, assignment: null, externalPrize: null },
+      links: { repository: `https://github.com/${repoPath}`, issues: `https://github.com/${repoPath}/issues` },
+      terms: { revision: "1", effectiveAt: now, paymentTransfersIp: false, retroactive: false, receiptPolicy: { state: "pending-authority-activation", activatedAt: null, bindings: [] }, copyright: { model: "unknown", claimedLegalHolder: null, notice: null, legalCapacity: null, governanceResolution: null }, repositoryLicense: { state: "verified", spdx: "MIT", url: `https://github.com/${repoPath}/blob/main/LICENSE`, commitSha: "a".repeat(40), fileSha256: "b".repeat(64) }, inbound: { mode: "unknown", termsUrl: null, commitSha: null, fileSha256: null, version: null, acceptance: null }, assignment: null, externalPrize: null },
       securityBounty: {
         status: "open",
         amount: { grossMinor: "1000000", currency: "USDC", decimals: 6, network: "base" },
@@ -1569,18 +1569,29 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
     })
     const onTopId = "vault-reg-ontop"
     const standardId = "vault-reg-standard"
+    const fullId = "vault-reg-full"
+    const fullBase = baseManifest(fullId, { researcherBasisPoints: 10000, slopBasisPoints: 0 }, "9002", "owner/full-repo")
     const onTopText = JSON.stringify(baseManifest(onTopId, { researcherBasisPoints: 10000, slopBasisPoints: 1500 }))
     const standardText = JSON.stringify(baseManifest(standardId, { researcherBasisPoints: 7500, slopBasisPoints: 2500 }))
+    const fullText = JSON.stringify({ ...fullBase, securityBounty: { ...fullBase.securityBounty, fundingPolicy: "after-approval" } })
     const onTopSha = try sha256Hex(onTopText)
     const standardSha = try sha256Hex(standardText)
+    const fullSha = try sha256Hex(fullText)
     try promise(() => memory.database.batch([
       memory.database.prepare("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, actor_github_id, actor_github_login, created_at) VALUES (?, 1, ?, ?, 'seed', '41', 'owner', ?)").bind(onTopId, onTopText, onTopSha, now),
       memory.database.prepare("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'paused', 1, ?, ?, ?, ?)").bind(onTopId, onTopText, onTopSha, now, now),
       memory.database.prepare("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, actor_github_id, actor_github_login, created_at) VALUES (?, 1, ?, ?, 'seed', '41', 'owner', ?)").bind(standardId, standardText, standardSha, now),
       memory.database.prepare("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'paused', 1, ?, ?, ?, ?)").bind(standardId, standardText, standardSha, now, now),
+      memory.database.prepare("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, actor_github_id, actor_github_login, created_at) VALUES (?, 1, ?, ?, 'seed', '41', 'owner', ?)").bind(fullId, fullText, fullSha, now),
+      memory.database.prepare("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'paused', 1, ?, ?, ?, ?)").bind(fullId, fullText, fullSha, now, now),
     ]))
     const slopbotFetcher = {
-      fetch: async () => new Response(JSON.stringify({ installation: "installed", installationId: 77, permission: "admin", roleName: null, repository: { id: 9001, node_id: "R_9001", full_name: "owner/repo", private: false, owner: { id: 41, node_id: "U_41", login: "owner", type: "User" } } }), { headers: { "content-type": "application/json" } }),
+      fetch: async (request: Request) => {
+        const url = new URL(request.url)
+        const id = Number(url.searchParams.get("repositoryId") ?? 9001)
+        const fullName = url.searchParams.get("repository") ?? "owner/repo"
+        return new Response(JSON.stringify({ installation: "installed", installationId: 77, permission: "admin", roleName: null, repository: { id, node_id: `R_${id}`, full_name: fullName, private: false, owner: { id: 41, node_id: "U_41", login: "owner", type: "User" } } }), { headers: { "content-type": "application/json" } })
+      },
     } as unknown as Fetcher
     const ports = Layer.mergeAll(
       d1(memory.database),
@@ -1590,7 +1601,10 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
       Layer.succeed(Restrictions, { account: () => succeed({ banned: false }), project: () => succeed({ restricted: false }), fence: () => succeed(sql`SELECT 1`), unbanned: () => succeed(sql`1`) }),
       Layer.succeed(EnforcementRows, {
         scope: () => succeed({ version: sql`'0'`, reads: [] }),
-        decode: (_id, _found, registry) => succeed({ ...initialEnforcement, revision: registry.revision, creator: 41, steward: 41, administrators: [], repositories: [9001], original: [9001] }),
+        decode: (_id, _found, registry) => {
+          const repo = _id === fullId ? 9002 : 9001
+          return succeed({ ...initialEnforcement, revision: registry.revision, creator: 41, steward: 41, administrators: [], repositories: [repo], original: [repo] })
+        },
         writes: () => succeed([]),
         generation: () => succeed(sql`0`),
         restrictions: () => succeed([]),
@@ -1602,17 +1616,31 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
     )
     const deployment = { network: "base-mainnet", vault: "0x00000000000000000000000000000000000000b1", deploymentTransaction: `0x${"1".repeat(64)}` }
     provide ports {
-      const wrongOnTop = registerOwnerVault({ projectId: onTopId, expectedRevision: 1, purpose: "security-bounty", feeMode: "deduct-from-gross", evidence: "finalized", path: "owner", actor: { githubId: "41", login: "owner" }, deployment }) catch (error) => error instanceof VaultRegistrationRefused ? error.code : "other"
-      const wrongStandard = registerOwnerVault({ projectId: standardId, expectedRevision: 1, purpose: "security-bounty", feeMode: "charged-on-top", evidence: "finalized", path: "owner", actor: { githubId: "41", login: "owner" }, deployment }) catch (error) => error instanceof VaultRegistrationRefused ? error.code : "other"
+      const wrongOnTop = registerOwnerVault({ projectId: onTopId, expectedRevision: 1, purpose: "security-bounty", feeMode: "deduct-from-gross", evidence: "finalized", path: "owner", actor: { githubId: "41", login: "owner" }, deployment }) catch (error) => error instanceof VaultRegistrationRefused ? error.code : String(error)
+      const wrongStandard = registerOwnerVault({ projectId: standardId, expectedRevision: 1, purpose: "security-bounty", feeMode: "charged-on-top", evidence: "finalized", path: "owner", actor: { githubId: "41", login: "owner" }, deployment }) catch (error) => error instanceof VaultRegistrationRefused ? error.code : String(error)
       const accepted = try registerOwnerVault({ projectId: onTopId, expectedRevision: 1, purpose: "security-bounty", feeMode: "charged-on-top", evidence: "finalized", path: "owner", actor: { githubId: "41", login: "owner" }, deployment })
+      const fullDeducted = (effect { try registerOwnerVault({ projectId: fullId, expectedRevision: 1, purpose: "security-bounty", feeMode: "deduct-from-gross", evidence: "finalized", path: "owner", actor: { githubId: "41", login: "owner" }, deployment }); return "registered" }) catch (error) => error instanceof VaultRegistrationRefused ? error.code : String(error)
+      const fullOnTop = (effect { try registerOwnerVault({ projectId: fullId, expectedRevision: 1, purpose: "security-bounty", feeMode: "charged-on-top", evidence: "finalized", path: "owner", actor: { githubId: "41", login: "owner" }, deployment }); return "registered" }) catch (error) => error instanceof VaultRegistrationRefused ? error.code : String(error)
+      const fullRows = try promise(() => memory.database.prepare("SELECT revision, manifest FROM projects WHERE id = ?").bind(fullId).all())
+      const fullRow = (fullRows.results[0] ?? {}) as { readonly revision?: unknown; readonly manifest?: unknown }
+      const fullManifestText = fullRow.manifest
+      const fullManifest = typeof fullManifestText !== "string" ? undefined : try Effect.try(() => JSON.parse(fullManifestText) as { readonly securityBounty?: { readonly settlement?: unknown } })
       const settlement = (accepted.manifest as { readonly securityBounty?: { readonly settlement?: { readonly feeMode?: unknown; readonly feeBasisPoints?: unknown } } }).securityBounty?.settlement
       try same({
         wrongOnTop,
         wrongStandard,
+        fullDeducted,
+        fullOnTop,
+        fullRevision: fullRow.revision,
+        fullSettlement: fullManifest?.securityBounty?.settlement,
         settlement: { feeMode: settlement?.feeMode, feeBasisPoints: settlement?.feeBasisPoints },
       }, {
         wrongOnTop: "vault_policy_changed",
         wrongStandard: "vault_policy_changed",
+        fullDeducted: "vault_setup_unavailable",
+        fullOnTop: "vault_setup_unavailable",
+        fullRevision: 1,
+        fullSettlement: undefined,
         settlement: { feeMode: "charged-on-top", feeBasisPoints: 1500 },
       })
     }

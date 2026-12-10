@@ -1678,6 +1678,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       attributions: [{ provider: "anthropic", model: "claude-sonnet-4-5", sourceId: "pr-1", artifactId: "pr-1", actor: { id: "1" }, run: { client: "claude-code" } }],
     }
     const models = try Effect.try(() => aggregateModels(lbSample))
+    const inheritedModels = try Effect.try(() => aggregateModels({ ledger: lbSample.ledger, attributions: [{ provider: "constructor", model: "gpt-5", sourceId: "pr-1", artifactId: "pr-1", actor: { id: "1" } }, { provider: "__proto__", model: "glm-5", sourceId: "pr-1", artifactId: "pr-1", actor: { id: "1" } }] }))
     const leaderboard = try Effect.try(() => aggregateLeaderboard(lbSample))
     const amountFormatting = try Effect.try(() => [amount(245000000n, 6), amount(382440000n, 6), amount(500000n, 6)])
 
@@ -1692,6 +1693,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       receipts: computedReceipts.map((r) => [r.anchor, r.total, r.fee, r.feeExact, r.contributors, r.url]),
       amountFormatting,
       leaderboardCounts: [leaderboard.contributors, leaderboard.mergedPullRequests, models.totals.mergedPullRequestsWithModel, models.top[0]?.key],
+      inheritedModelKeys: inheritedModels.top.map((row) => row.key).sort(),
     }, {
       skipped: ["skipped", 0, false, "record: skipped (SLOP_RECORD_BUILD is not 1)"],
       prev: ["previous", previous],
@@ -1706,6 +1708,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       receipts: [["feed-2026-10", "100", "2.04", true, 1, "https://slop.cash/receipts#feed-2026-10"]],
       amountFormatting: ["245", "382.44", "0.50"],
       leaderboardCounts: [1, 1, 1, "anthropic/claude-sonnet-4.5"],
+      inheritedModelKeys: ["__proto__/glm-5", "constructor/gpt-5"],
     })
   }))
 })
