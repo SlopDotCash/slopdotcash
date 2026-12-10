@@ -506,8 +506,8 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     const { escrow } = try Bench
     const returning = escrow.roles.authority
     const interim = escrow.chain.accounts[9] ?? escrow.roles.donor
-    const contributor = try claim(109, escrow.roles.recipient)
-    try award(contributor, 0xb109n, 900n)
+    const contributor = try claim(110, escrow.roles.recipient)
+    try award(contributor, 0xb110n, 900n)
     try consent(contributor, escrow.roles.recipient, 30 * 86_400)
     try finalize()
     const firstTerm = try signedThenRotated(contributor.actor, returning, interim)
