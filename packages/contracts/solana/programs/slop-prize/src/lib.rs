@@ -33,8 +33,20 @@ declare_id!("Cvp9JyLxb6SS4CNiMn389QxAJnGo9a2GB2oo5z5cwTej");
 
 /// A proposed key takes effect this long after it is proposed.
 pub const ROTATION_DELAY: i64 = 7 * 86_400;
+/// Whether this is a rehearsal build, made with the `rehearsal` cargo feature for a devnet dress
+/// rehearsal. It shortens only `SPLIT_REVIEW` and `MIN_PAYOUT_PERIOD` to 60 seconds and logs
+/// `REHEARSAL_MARKER` in `initialize_config`. Never deployed to mainnet.
+pub const REHEARSAL: bool = cfg!(feature = "rehearsal");
+/// The log line a rehearsal build writes in `initialize_config`. Its bytes are in a rehearsal
+/// build's ELF and in no default build, so a deployment check can refuse a rehearsal build.
+pub const REHEARSAL_MARKER: &str =
+    "slop-prize rehearsal build: 60-second review and payout periods";
 /// Shortest time between a prize's window end and its payout deadline.
+#[cfg(not(feature = "rehearsal"))]
 pub const MIN_PAYOUT_PERIOD: i64 = 14 * 86_400;
+/// Shortest time between a prize's window end and its payout deadline, in a rehearsal build.
+#[cfg(feature = "rehearsal")]
+pub const MIN_PAYOUT_PERIOD: i64 = 60;
 /// Longest time between a prize's window end and its payout deadline.
 pub const MAX_PAYOUT_PERIOD: i64 = 90 * 86_400;
 /// Longest binding delay `initialize_config` accepts.
@@ -46,7 +58,11 @@ pub const MAX_SPLIT_ENTRIES: usize = 500;
 /// Most entries one batch of sponsor picks may hold.
 pub const MAX_PICKS_ENTRIES: u32 = 50;
 /// How long a proposed split waits for the owner's objection before anyone may commit it.
+#[cfg(not(feature = "rehearsal"))]
 pub const SPLIT_REVIEW: i64 = 72 * 3_600;
+/// How long a proposed split waits for the owner's objection, in a rehearsal build.
+#[cfg(feature = "rehearsal")]
+pub const SPLIT_REVIEW: i64 = 60;
 /// From its split's or batch's commit time, how long an award stays reserved before the owner
 /// may take it, or the uncommitted rest, back.
 pub const UNCLAIMED_AFTER: i64 = 365 * 86_400;
@@ -83,6 +99,8 @@ pub mod slop_prize {
             PrizeError::InvalidDelay
         );
         require!(network != [0u8; 32], PrizeError::InvalidInput);
+        #[cfg(feature = "rehearsal")]
+        msg!(REHEARSAL_MARKER);
         let c = &mut ctx.accounts.config;
         c.registrar = registrar;
         c.identity_authority = identity_authority;
@@ -1549,4 +1567,35 @@ pub struct ReclaimAward<'info> {
     pub prize: Box<Account<'info, Prize>>,
     #[account(mut,seeds=[b"award",prize.key().as_ref(),&award.source_digest],bump=award.bump)]
     pub award: Box<Account<'info, Award>>,
+}
+
+#[cfg(test)]
+mod build_tests {
+    use super::*;
+
+    #[cfg(not(feature = "rehearsal"))]
+    #[test]
+    fn default_build_keeps_the_full_review_and_payout_periods() {
+        assert_eq!(SPLIT_REVIEW, 259_200);
+        assert_eq!(MIN_PAYOUT_PERIOD, 1_209_600);
+        assert!(!REHEARSAL);
+    }
+
+    #[cfg(feature = "rehearsal")]
+    #[test]
+    fn rehearsal_build_shortens_only_the_review_and_payout_periods() {
+        assert_eq!(SPLIT_REVIEW, 60);
+        assert_eq!(MIN_PAYOUT_PERIOD, 60);
+        assert!(REHEARSAL);
+    }
+
+    #[test]
+    fn every_other_period_is_the_same_in_both_builds() {
+        assert_eq!(ROTATION_DELAY, 604_800);
+        assert_eq!(MAX_PAYOUT_PERIOD, 7_776_000);
+        assert_eq!(MAX_BINDING_DELAY, 1_209_600);
+        assert_eq!(BACKSTOP, 7_776_000);
+        assert_eq!(UNCLAIMED_AFTER, 31_536_000);
+        assert_eq!(REBIND_DELAY, 259_200);
+    }
 }
