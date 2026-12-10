@@ -19,7 +19,7 @@ import { type FlagRow, jsonOf } from "./rows.vibe"
 import { flaggerStanding, maintainerOf } from "./standing.vibe"
 import { EnforcementRecord, type RecordDetails } from "@repo/ports/security"
 import { flagLifetimeMillis } from "./statements.vibe"
-import { type Loaded, loadEnforcement } from "./store.vibe"
+import { type Loaded, currentMirror, loadEnforcement } from "./store.vibe"
 
 interface Row {
   readonly status: number
@@ -151,6 +151,8 @@ effect function file(actor: Actor, projectId: string) {
   if (category === undefined) throw refused(rows.invalidRequestNoStore, `category must be one of ${categories.join(", ")}`)
   const evidence = try evidenceOf(body.evidence)
   const evidenceUrl = try evidenceUrlOf(body.evidenceUrl)
+  const current = try currentMirror(projectId)
+  if (current.found && current.mirror.repositoryGithubIds.length === 0) throw refused(rows.flaggerStandingUnavailable)
   const loaded = try projectOf(projectId, rows.notFoundProjectNotFound)
   const by = idOf(actor.githubId)
   if (by === loaded.state.steward) throw refused(rows.ownerCannotFlag)

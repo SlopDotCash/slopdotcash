@@ -1,5 +1,5 @@
 // spec/security/enforcement.md, "Clearance and restrictions are separate dimensions with their own records"; spec/security/enforcement.md, "Each repository clears on its own admission, exemption or retained clean scan"; spec/backend/projectComposition.md, "Flags, restrictions and reinstatement change the registry only through their revisions"
-import { RowMismatch, type Statement, decoded, sql } from "@repo/platform/d1"
+import { RowMismatch, type Statement, decoded, first, sql } from "@repo/platform/d1"
 import { Roles } from "@repo/platform/roles"
 import { type Aggregate, type Rows, load } from "@repo/platform/stored"
 import type { ReadFailure } from "@repo/ports/backend"
@@ -46,6 +46,11 @@ export effect function mirrorOf(project: CurrentProject | undefined) {
     repositoryGithubIds: listedOf(manifest).map((repository) => String(repository.githubId)),
     repositoryKeys: keysOf(manifest),
   } satisfies RegistryMirror
+}
+
+export effect function currentMirror(projectId: string) {
+  const found = try first(CurrentProject, currentProject(projectId))
+  return { found: found !== undefined, mirror: try mirrorOf(found) }
 }
 
 export interface Loaded {
