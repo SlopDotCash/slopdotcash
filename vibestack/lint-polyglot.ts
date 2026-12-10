@@ -1039,6 +1039,27 @@ function cfgTestRanges(code: readonly RustToken[]): Array<{ readonly start: numb
       j += 1;
       if (code[j]?.text === "(") j = findBalancedEnd(code, j, "(", ")") + 1;
     }
+    const itemStart = j;
+    for (;;) {
+      const q = code[j]?.text;
+      if (q === "async" || q === "unsafe") {
+        j += 1;
+        continue;
+      }
+      if (q === "const" && code[j + 1]?.text === "fn") {
+        j += 1;
+        continue;
+      }
+      if (q === "extern" && code[j + 1]?.kind === "string") {
+        j += 2;
+        continue;
+      }
+      if (q === "extern" && code[j + 1]?.text === "fn") {
+        j += 1;
+        continue;
+      }
+      break;
+    }
     const kind = code[j]?.text;
     if (kind === "mod" || kind === "fn" || kind === "struct" || kind === "enum" || kind === "impl" || kind === "trait" || kind === "union") {
       let braceIdx = -1;
@@ -1046,10 +1067,10 @@ function cfgTestRanges(code: readonly RustToken[]): Array<{ readonly start: numb
         if (code[k]!.text === "{") { braceIdx = k; break; }
         if (code[k]!.text === ";") break;
       }
-      if (braceIdx > 0) ranges.push({ start: braceIdx, end: findBalancedEnd(code, braceIdx, "{", "}") });
+      if (braceIdx > 0) ranges.push({ start: itemStart, end: findBalancedEnd(code, braceIdx, "{", "}") });
     } else if (kind === "use" || kind === "const" || kind === "static" || kind === "type") {
       for (let k = j + 1; k < code.length; k += 1) {
-        if (code[k]!.text === ";") { ranges.push({ start: j, end: k }); break; }
+        if (code[k]!.text === ";") { ranges.push({ start: itemStart, end: k }); break; }
       }
     }
   }

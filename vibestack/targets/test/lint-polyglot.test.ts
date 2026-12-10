@@ -379,6 +379,51 @@ describe("lintPolyglotOwner (Rust & Solana lexer linter)", () => {
     expect(byRule("rust/hygiene").map((i) => i.line)).toEqual([4]);
     expect(byRule("machine/own")).toEqual([]);
   });
+
+  it("treats qualified #[cfg(test)] functions (unsafe/async/const/extern fn) as test-only code", async () => {
+    const dir = makeProject("vs-lint-rs-cfgtest-qual-", {
+      "Cargo.toml": '[package]\nname = "demo-app"\nversion = "0.1.0"\n',
+      "src/lib.rs": [
+        "#![forbid(unsafe_code)]",
+        "pub fn prod_leak() {",
+        "    let _ = authenticated(Role::Admin);",
+        "    todo!();",
+        "}",
+        "#[cfg(test)]",
+        "unsafe fn unsafe_helper() {",
+        "    let _ = authenticated(Role::Admin);",
+        "    todo!();",
+        "}",
+        "#[cfg(test)]",
+        "async fn async_helper() {",
+        "    let _ = declassify_to_api(&tok);",
+        "    todo!();",
+        "}",
+        "#[cfg(test)]",
+        "const fn const_helper() {",
+        "    let _ = authenticated(Role::Admin);",
+        "    todo!();",
+        "}",
+        "#[cfg(test)]",
+        "extern \"C\" fn extern_helper() {",
+        "    let _ = authenticated(Role::Admin);",
+        "    todo!();",
+        "}",
+        "#[cfg(test)]",
+        "extern fn bare_extern_helper() {",
+        "    let _ = declassify_to_api(&tok);",
+        "    todo!();",
+        "}",
+      ].join("\n"),
+    });
+    const res = await lintPolyglotOwner(dir, "rust");
+    const byRule = (rule: string) => res.issues.filter((i) => i.rule === rule);
+    expect(byRule("machine/senders").map((i) => i.line)).toEqual([3]);
+    expect(byRule("machine/egress")).toEqual([]);
+    expect(byRule("rust/unsafe")).toEqual([]);
+    expect(byRule("rust/hygiene").map((i) => i.line)).toEqual([4]);
+    expect(byRule("machine/own")).toEqual([]);
+  });
 });
 
 describe("lintPolyglotOwner (Solidity linter)", () => {
