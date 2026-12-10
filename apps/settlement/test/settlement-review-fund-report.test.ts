@@ -82,7 +82,7 @@ const report = (
 };
 
 describe("review fund giving report verification", () => {
-  it('refuses one maintainer split across a non-canonical GitHub id spelling past the cap (spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer\'s payouts")', () => {
+  it('refuses one maintainer split across a non-canonical GitHub id spelling past the cap (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision")', () => {
     const split = verifyGivingReport(
       report([receipt(1, "101"), receipt(2, "101"), receipt(3, "0101")], [
         ["101", 2, "50000000"],
@@ -97,7 +97,7 @@ describe("review fund giving report verification", () => {
     ]);
   });
 
-  it('keeps a canonical report at the cap verified (spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer\'s payouts")', () => {
+  it('keeps a canonical report at the cap verified (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision")', () => {
     const canonical = verifyGivingReport(
       report([receipt(1, "101"), receipt(2, "101"), receipt(3, "102")], [
         ["101", 2, "50000000"],
