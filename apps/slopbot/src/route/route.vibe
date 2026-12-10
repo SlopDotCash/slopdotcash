@@ -116,7 +116,7 @@ export function routeProviders(keys: ProviderKeys) {
   const orbioBaseUrl = keys.ORBIO_BASE_URL?.trim()
   const surplusBaseUrl = keys.SURPLUS_BASE_URL?.trim()
   return providers({
-    ...(orbioOff || keys.ORBIO_API_KEY === undefined || keys.SLOPBOT_ORBIO_FALLBACK === "off"
+    ...(orbioOff || keys.ORBIO_API_KEY === undefined
       ? {}
       : { orbio: { apiKey: Redacted.make(keys.ORBIO_API_KEY), ...(orbioBaseUrl ? { baseUrl: orbioBaseUrl } : {}) } }),
     ...(keys.SURPLUS_API_KEY === undefined
