@@ -1,4 +1,4 @@
-// spec/security/remediation.md, "Verify remediation and approve exact disclosure independently"; spec/security/remediation.md, "Only separately approved exact redacted content is disclosed, with embargo history"
+// spec/security/remediation.md, "Story: Verify remediation and approve exact disclosure independently"; spec/security/remediation.md, "Only separately approved exact redacted content is disclosed, with embargo history"
 import { describe, expect, it } from "vitest";
 import { type ActionSpec, actionFields } from "../src/screens/security/cases/actionSpec.ts";
 
