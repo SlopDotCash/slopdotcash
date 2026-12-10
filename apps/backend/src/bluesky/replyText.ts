@@ -10,7 +10,7 @@ const joiners = String.fromCodePoint(0x200c, 0x200d);
 const lineEnds = new RegExp(`\\r\\n?|[${otherLineEnds}]`, "gu");
 const hidden = new RegExp(`(?!\\n)\\p{Cc}|[\\p{Co}\\p{Cs}]|(?![${joiners}])\\p{Cf}`, "u");
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-const nothingVisible = /^[\p{M}\u200c\u200d\s]*$/u;
+const nothingVisible = /^[\p{M}\u200c\u200d\u2800\u3164\uffa0\u115f\u1160\s]*$/u;
 
 /** @throws {never} */
 function graphemeCount(text: string): number {

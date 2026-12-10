@@ -14,7 +14,7 @@ const edgeBlanks = /^ | $/gmu;
 const paragraphGaps = /\n{3,}/gu;
 const stackedMarks = /(\p{M}{4})\p{M}+/gu;
 const handleShape = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
-const nothingVisible = /^[\p{M}\u200c\u200d\s]*$/u;
+const nothingVisible = /^[\p{M}\u200c\u200d\u2800\u3164\uffa0\u115f\u1160\s]*$/u;
 const longestHandle = 253;
 const cut = "\u2026";
 

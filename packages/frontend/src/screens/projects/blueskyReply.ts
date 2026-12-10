@@ -7,7 +7,7 @@ export type ReplyLength = { readonly graphemes: number; readonly bytes: number }
 const otherLineEnds = String.fromCodePoint(0x0b, 0x0c, 0x85, 0x2028, 0x2029);
 const lineEnds = new RegExp(`\\r\\n?|[${otherLineEnds}]`, "gu");
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-const nothingVisible = /^[\p{M}\u200c\u200d\s]*$/u;
+const nothingVisible = /^[\p{M}\u200c\u200d\u2800\u3164\uffa0\u115f\u1160\s]*$/u;
 
 const returns = new Map<string, BlueskyReturn>([
   ["connected", "ReturnConnected"],
