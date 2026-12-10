@@ -96,6 +96,13 @@ prize:
   payable at once and ages toward the 365-day reclaim from the list's commit.
 - Rotating a Config key onto an existing prize's owner is not refused; the
   registrar does not rotate onto a sponsor's wallet.
+- Once three of the owner's cancels are counted between payments, the owner
+  cannot cancel a hostile pending rebind written by a compromised identity
+  authority; it becomes payable after 3 days unless the registrar proposes an
+  identity authority rotation (cancels then stop counting) or freezes the
+  program and voids the binding.
+- A registrar that freezes the program and never unfreezes it holds unpaid
+  awards for good, since `reclaim_award` is refused while frozen.
 
 ## Story: Pin the program's keys
 
