@@ -30,6 +30,12 @@ effect function asked(cookie: string | undefined, expected?: string) {
   return [answer.status, answer.status === 200 ? "ok" : body?.error ?? ""] as const
 }
 
+effect function registered(cookie: string | undefined) {
+  const answer = try (try Area).request("/api/v1/payments/wallets/register", { json: {}, headers: cookie === undefined ? {} : { cookie: `__Host-slop_points=${cookie}` } })
+  const body = answer.body as { readonly error?: string } | undefined
+  return [answer.status, body?.error ?? ""] as const
+}
+
 layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "600 seconds" })((it) => {
   it.effect(`A session cookie names one open member until it expires, and the expected-actor header only narrows it (spec/backend/accounts.md, "Members are keyed by an immutable actor and numeric GitHub ID, and sessions by server-issued IDs"; spec/backend/accounts.md, "Sign-out ends only the caller's session and revocation never reaches another account"; spec/backend/accounts.md, "Confirmed closure ends every session, hides the membership, disconnects X and withdraws both email consents")`, () => effect {
     const area = try Area
@@ -63,6 +69,28 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
         expectedOtherWithoutSession: [401, "unauthorized"],
       },
       outbound: [],
+    }))
+  })
+
+  it.effect(`A dead GitHub session answers session_expired where the route declares it, and a live wallet session on a GitHub-only route stays signed out (spec/backend/accounts.md, "Sign-out ends only the caller's session and revocation never reaches another account"; spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch")`, () => effect {
+    const area = try Area
+    const wallet = "w".repeat(48)
+    try member("actor-register-expired", "52", "x".repeat(48), "2020-01-01T00:00:00.000Z")
+    try member("actor-register-closed", "53", "y".repeat(48), "2099-01-01T00:00:00.000Z")
+    try area.sql("UPDATE points_members SET closed_at = ?, public = 0 WHERE actor_id = ?", "2026-11-02T00:00:00.000Z", "actor-register-closed")
+    try member("actor-register-wallet", "54", "z".repeat(48), "2099-01-01T00:00:00.000Z")
+    try area.sql("INSERT INTO wallet_sessions (token_hash, actor_id, address, challenge_id, expires_at) VALUES (?, ?, ?, ?, ?)", try sha256Hex(wallet), "actor-register-wallet", "0x2222222222222222222222222222222222222222", "session-test-wallet-challenge", "2099-01-01T00:00:00.000Z")
+    const answers = {
+      none: try registered(undefined),
+      expired: try registered("x".repeat(48)),
+      closed: try registered("y".repeat(48)),
+      wallet: try registered(wallet),
+    }
+    try Effect.try(() => assert.deepStrictEqual(answers, {
+      none: [401, "not_signed_in"],
+      expired: [401, "session_expired"],
+      closed: [401, "session_expired"],
+      wallet: [401, "not_signed_in"],
     }))
   })
 })

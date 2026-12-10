@@ -9,8 +9,11 @@ const githubIdPattern = /^[1-9][0-9]{0,19}$/u
 
 effect function signedIn(route?: Pick<AnyRoute, "walletSignIn">) {
   const member = try sessionMember()
-  if (member !== undefined || route?.walletSignIn !== true) return member
-  return try walletSessionMember()
+  if (member !== undefined) return member
+  if (presentedToken((try HttpServerRequest.HttpServerRequest).cookies) === undefined) return undefined
+  const wallet = try walletSessionMember()
+  if (wallet === undefined) return "expired" as const
+  return route?.walletSignIn === true ? wallet : undefined
 }
 
 effect function current(route?: Pick<AnyRoute, "walletSignIn">) {
@@ -18,11 +21,8 @@ effect function current(route?: Pick<AnyRoute, "walletSignIn">) {
     if (error._tag === "RowMismatch") return try Effect.die(error)
     throw error
   }
-  if (member === undefined) {
-    const presented = presentedToken((try HttpServerRequest.HttpServerRequest).cookies)
-    if (presented !== undefined && (try walletSessionMember()) === undefined) throw new SessionExpired()
-    throw new Unauthenticated()
-  }
+  if (member === "expired") throw new SessionExpired()
+  if (member === undefined) throw new Unauthenticated()
   const expected = (try HttpServerRequest.HttpServerRequest).headers["x-slop-expected-github-id"]
   if (expected !== undefined) {
     const malformed = getProjectSetup.invalidExpectedActor

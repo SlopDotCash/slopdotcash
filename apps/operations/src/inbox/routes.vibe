@@ -47,7 +47,7 @@ function inside<B, A, X extends Access>(descriptor: Route<B, A, X>): Route<undef
 
 effect function member(walletSignIn?: true) {
   return (try Caller).current(walletSignIn === true ? { walletSignIn } : undefined) catch effect (error) => {
-    if (error._tag === "Unauthenticated") throw refused(refusals.notSignedIn)
+    if (error._tag === "Unauthenticated" || error._tag === "SessionExpired") throw refused(refusals.notSignedIn)
     if (error._tag === "ActorChanged") throw refused(refusals.actorChanged)
     if (error._tag === "Refused" && error.code === refusals.invalidExpectedActor.code) throw refused(refusals.invalidExpectedActor)
     throw error
