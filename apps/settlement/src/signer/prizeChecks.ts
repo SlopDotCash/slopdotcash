@@ -103,7 +103,7 @@ export function prizePrecheck(row: PrizeListRow, view: PrizeVaultView): PrizePre
   const excluded = excludedIds(row.excludedActorIds);
   if (parsed === undefined || excluded === undefined) return refused("bad_entries");
   if (row.kind === "picks") {
-    if (parsed.reasons.some((reason) => reason === undefined || reason.trim().length < REASON_MIN || reason.length > REASON_MAX)) return refused("reason_missing");
+    if (parsed.reasons.some((reason) => reason === undefined || Array.from(reason.trim()).length < REASON_MIN || Array.from(reason.trim()).length > REASON_MAX)) return refused("reason_missing");
     if (parsed.awards.length > PRIZE_CHUNK_MAX) return refused("too_many");
   }
   return { kind: "entries", awards: parsed.awards, excluded };
