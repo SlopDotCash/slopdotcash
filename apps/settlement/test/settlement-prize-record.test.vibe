@@ -73,9 +73,15 @@ layer(Layer.empty, { excludeTestServices: true })((it) => {
     assert.strictEqual(problem({ token: "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae" }), "token")
     assert.strictEqual(problem({ token: "0x5fc5360d0400a0fd4f2af552add042d716f1d168" }), "token")
     assert.strictEqual(problem({ token: "0x0000000000000000000000000000000000000001" }), "token")
-    assert.strictEqual(problem({ token: "0x833589FCD6EDB6E08F4C7C32D4F71B54BDA02913" }), "token")
+    assert.strictEqual(problem({ token: "0x833589FCD6EDB6E08F4C7C32D4F71B54BDA02913" }), null)
     })
   })
+it.effect("accepts a checksummed reviewed project token address", () => effect {
+try Effect.try(() => {
+assert.strictEqual(problem({ token: "0x833589FCD6EDB6E08F4C7C32D4F71B54BDA02913" }), null)
+assert.strictEqual(problem({ network: "robinhood-mainnet" as const, token: "0xFEB4E36FA4A2A494FF25AE4A63491E4C584A67AE", statedAmount: "100000000000000000000" }), null)
+  })
+ })
 
   it.effect("refuses an amount under 100 tokens or over 10,000,000", () => effect {
     try Effect.try(() => {
