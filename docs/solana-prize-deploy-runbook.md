@@ -1,12 +1,17 @@
 # Prizes on Solana: mainnet deployment runbook
 
-Prepared on 10 December 2026. **The steps below have not been run yet**, on any
-cluster. On 10 December 2026 a `rehearsal` build ran the whole split path on
-devnet with throwaway keys (120 staged entries, a real attestation, review, commit,
-ten award commits, three bindings, three payments, fee claim) and was closed
-again; what it found is in the cost paragraph of step 1 and the CLI check of
-step 5. The devnet run of these steps, ending with the authority removed, is still
-to come, on the final bytes; record its results here before the mainnet run. Modelled on
+Prepared on 10 December 2026. On 10 December 2026 a `rehearsal` build ran the whole
+split path on devnet with throwaway keys (120 staged entries, a real attestation,
+review, commit, ten award commits, three bindings, three payments, fee claim) and
+was closed again. The same day steps 3 to 10 were run as written on devnet, on the
+default build of the final source with a devnet program address
+(`3MLhgvKLBVyJDowZrzHx8XVu5wJ5FKh8tBPSVrTUuaUs`, now immutable), with throwaway keys,
+a stand-in 6-decimal mint and a plain keypair in place of the Squads vault: the
+Docker build, the 4.3.0 deploy, every read-back hard stop, the Config, the allowed
+mint (and an 8-decimal mint refused with `WrongDecimals`), the whole smoke test, a
+freeze refusing `reclaim_award`, and the authority's removal. Not rehearsed: the
+Squads vault transaction of step 7, `solana-verify` (steps 3, 5 and 11) and the
+mainnet values the planner pins. Modelled on
 the [submission deposits runbook](submission-deposits-solana-deploy-runbook.md),
 which was run on mainnet on 26 November 2026; its lessons are kept here (a
 signing tool for base64 transactions, the buffer written under the upgrade
@@ -182,7 +187,7 @@ JSON files or seed files), refuses any other set, and sends. A key file path is
 given to the tool only, never to the planner. The tool was tried on 10 December
 2026 for `new-seed`, `pubkey`, `sign-message` (the signature checked against
 the public key) and a `send` with `SLOP_DRY_RUN=1`, including the refusal of a
-wrong key; no real `send` has been run.
+wrong key; the devnet run of steps 6 to 9 sent every transaction with it.
 
 ### Costs
 
@@ -192,17 +197,17 @@ Ask the cluster; do not rely on a figure here:
 solana rent "$(( $(wc -c < "$SO") + 45 ))" -u "$RPC"   # the program's data account
 ```
 
-For orientation: the rehearsal build of 10 December 2026 (721,360 bytes) cost
-1,857,926,875 lamports of rent for its buffer on devnet, which became the program's
-data account's rent (about 2,576 lamports a byte; rent is the same on mainnet).
-The default build is about the same size, so expect about 1.86 SOL, spent for good
-once step 10 is done, plus about 0.004 SOL of upload fees (one 5,000-lamport
-transaction for each kilobyte) and 0.0011 SOL for the program account. Hold at
+For orientation: the default build of the final source (722,600 bytes) cost
+1,861,140,475 lamports of rent for its program data account on devnet on
+10 December 2026 (about 2,576 lamports a byte; rent is the same on mainnet), spent
+for good once step 10 is done. Writing the buffer and deploying cost 1.8695 SOL
+from `$PAYER` in all, upload fees and the program account included. Hold at
 least 2 SOL in `$PAYER`. (An earlier version of this paragraph said 3.66 SOL; that
 used a wrong rate.) The Config, the allow-list
 account, the smoke prize and its accounts cost well under 0.05 SOL together.
 
-Have ready, each tried beforehand: the signing tool; Docker running and
+Have ready, each tried beforehand: the Agave 4.3.0 CLI (`solana`, `spl-token`;
+see step 5), first on PATH; the signing tool; Docker running and
 `solana-verify` installed; `jq`, `node`, `spl-token`; the Squads app open on
 both member wallets.
 
@@ -245,6 +250,11 @@ solana-verify get-executable-hash "$SO"    # REVIEWED_EXECUTABLE_HASH
 LC_ALL=C grep -a -c "slop-prize rehearsal build" "$SO" # must print 0
 ```
 
+Build in this image even on a Mac: on 10 December 2026 the image under Docker
+Desktop on Apple silicon (`--platform linux/amd64`, about two minutes) gave the
+CI artifact's hash exactly, while `cargo build-sbf` 4.3.0 run natively on the
+Mac, same tools version and lockfile, gave different bytes.
+
 **Hard stop.** `REVIEWED_SO_SHA256` must equal the `sha256` in
 `slop-prize.manifest.json` of the `solana-verifiable-<COMMIT>` artifact of a
 successful `.github/workflows/contracts.yml` run at `$COMMIT`, whose
@@ -267,18 +277,19 @@ commit it. Every command names its cluster and its keypair.
 
 ## 5. Deploy
 
-**Check the CLI first.** On 10 December 2026 neither solana-cli 2.3.0 nor 3.1.12
-could write or deploy this sBPFv3 build: without `--skip-feature-verify` they
-refuse it ("Detected sbpf_version required by the executable which are not
-enabled"), and with it they cannot parse it ("Failed to parse ELF file: invalid
-file header"). The devnet runtime (Agave 4.5.0-rc.1) accepted the same bytes when
-the buffer was written and `DeployWithMaxDataLen` was sent without the CLI, and it
-refused sBPFv0 and sBPFv2 builds of the program ("Detected sbpf_version required
-by the executable which are not enabled"). `solana feature status` of CLI 3.1.12
-lists the sBPFv3 gate as inactive on devnet and mainnet, so that listing is not
-evidence either way. Before mainnet, use a CLI release that parses sBPFv3 and run
-`write-buffer` and `deploy --buffer` with it against devnet once; stop if it
-cannot. Whether mainnet accepts sBPFv3 deployments has not been tried.
+**Check the CLI first.** The build is sBPFv3, the only format either cluster
+deploys: `solana feature status --display-all` read on 10 December 2026 shows
+`5cC3foj77CWun58pC51ebHFUWavHWKarWyR5UUik7dnC` (SIMD-0178, enable sBPFv3) and
+`B8JJXCy5amZyWG9r7EnUYLwzXSXTxG7GZ1qZ1qggo83g` (SIMD-0500, disable deployment of
+sBPF v0, v1 and v2) active on mainnet and devnet. The required CLI is Agave 4.3.0,
+the version CI installs. Older CLIs refuse or cannot parse an sBPFv3 file
+(2.3.0 and 3.1.12 failed on 10 December 2026) and their feature lists name an
+older sBPFv3 gate that reads inactive.
+
+```sh
+solana --version   # must print "solana-cli 4.3.0 "; stop otherwise
+solana feature status 5cC3foj77CWun58pC51ebHFUWavHWKarWyR5UUik7dnC -u "$RPC"   # active
+```
 
 ```sh
 solana program write-buffer "$SO" -u "$RPC" --keypair "$PAYER" \
@@ -601,7 +612,12 @@ nobody could ever create the Config, and the rent is spent. Only then:
 solana program set-upgrade-authority "$PROGRAM" --final \
   --upgrade-authority "$UPGRADE_AUTHORITY" --keypair "$PAYER" -u "$RPC"
 solana program show "$PROGRAM" -u "$RPC"   # Authority: none
+solana transaction-history <PROGRAM_DATA_ADDRESS> -u "$RPC" --limit 1   # the removal's signature
 ```
+
+`set-upgrade-authority` prints no signature; the newest transaction of the
+program data account (the `ProgramData Address` that `program show` prints) is
+the removal, for the record of step 12.
 
 Set `"upgradeAuthority": null` in `prize-input.json` and run `read-config` again:
 `upgradeable` must be `false`, with the same Config. Run it once more with the old
