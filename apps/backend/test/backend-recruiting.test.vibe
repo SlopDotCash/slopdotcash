@@ -110,10 +110,17 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       origin: "https://elsewhere.example",
     }))
 
+    const maximumMessage = `${"We saw your Rust and TypeScript commits. ".repeat(23)}0123456789012345678901234567890123456789012345TAIL-MARKER`
     const introSent = try area.request("/api/v1/recruiting/introductions", {
-      json: { targetLogin: "alice-dev", company: "Acme", roleTitle: "Staff Engineer", message: `${"We saw your Rust and TypeScript commits. ".repeat(23)}0123456789012345678901234567890123456789012345TAIL-MARKER`, projectId: "slop" },
+      json: { targetLogin: "alice-dev", company: "Acme", roleTitle: "Staff Engineer", message: maximumMessage, projectId: "slop" },
       headers: { cookie: employer.cookie },
     })
+    const longMessage = `${"Your Go services look great. ".repeat(32)}🚀🚀🚀🚀🚀🚀🚀🚀🚀TAIL-MARKER`
+    const longIntroSent = (try area.request("/api/v1/recruiting/introductions", {
+      json: { targetLogin: "bob-dev", company: "Beta", roleTitle: "Engineer", message: longMessage },
+      headers: { cookie: employerTwo.cookie },
+    })).status
+    const bobInboxRows = try area.sql("SELECT subject, detail FROM notifications WHERE recipient_github_id = ? AND event_key GLOB 'recruiting-intro:*'", bob.githubId)
     const duplicateIntroRefused = shown(try area.request("/api/v1/recruiting/introductions", {
       json: { targetLogin: "alice-dev", company: "Acme", roleTitle: "Staff Engineer", message: "Second request should be refused." },
       headers: { cookie: employer.cookie },
@@ -185,7 +192,9 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       inboxCount: inboxRows.length,
       inboxSubject: inboxRows[0]?.subject,
       inboxActionPath: inboxRows[0]?.action_path,
-      inboxDetailTail: String(inboxRows[0]?.detail ?? "").endsWith("TAIL-MARKER"),
+      inboxDetail: inboxRows[0]?.detail,
+      longIntroSent,
+      bobInbox: bobInboxRows.map((row) => [row.subject, row.detail]),
       activityEmailsQueued: activityOutboxRows.length,
       securityEmailsQueued: securityOutboxRows.length,
       emailLeakedAnywhere: /secret\.invalid|email_ciphertext/iu.test(allPayloads),
@@ -226,7 +235,9 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       inboxCount: 1,
       inboxSubject: "@acme-hiring · Acme",
       inboxActionPath: "/account#recruiting",
-      inboxDetailTail: true,
+      inboxDetail: maximumMessage,
+      longIntroSent: 201,
+      bobInbox: [["@beta-hiring · Beta", `Recruiting introduction from @beta-hiring at Beta…: ${longMessage}`]],
       activityEmailsQueued: 0,
       securityEmailsQueued: 0,
       emailLeakedAnywhere: false,

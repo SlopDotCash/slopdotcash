@@ -115,7 +115,8 @@ never enqueues or sends any email (`emailsSent` remains zero). The Inbox
 notification subject always starts with the verified `@requesterLogin`
 followed by the self-declared company, so the recipient always sees the
 verified sender even when the message is at the 1,000-character maximum and
-the detail prefix is truncated to keep the detail within its bound.
+the detail prefix is shortened at a field boundary ending in `…: `, or
+dropped whole, to keep the detail within its bound.
 
 ```quint
 pure def mayReceiveIntro(r: RecruitingProfile, requesterId: str): bool =
