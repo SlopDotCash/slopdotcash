@@ -315,9 +315,6 @@ effect function deadlinePassed(adapter: Adapter, send: OpenSend) {
 effect function unlandedOf(adapter: Adapter, send: OpenSend, found: Unlanded) {
   const nonce = wideNumber(send.nonce)
   if (found.finalizedNonce > nonce || found.latestNonce > nonce) return { kind: "pending", mined: true } satisfies SendStatus
-  // A router deadline that passed on the finalized head expires the send
-  // whether or not an attempt is still visible in the mempool; otherwise a
-  // gas-spike swap wedges its token and every later nonce behind it.
   const expired = try expiredAt(adapter, send)
   if (expired !== undefined) return { kind: "expired", finalizedTime: expired } satisfies SendStatus
   if (found.latestSeen) return { kind: "pending", mined: false } satisfies SendStatus
