@@ -265,6 +265,45 @@ pure def lawPauseIsBounded(now: int, resetAt: int): bool =
   pauseUntil(now, resetAt) >= now + pauseFloorSeconds and pauseUntil(now, resetAt) <= now + pauseCeilSeconds
 ```
 
+### A value job's GitHub read reuses a stored answer only when GitHub confirms it unchanged
+
+Every REST read a value job sends to GitHub for its installation carries the
+validators of the answer last stored for the same installation, path and
+accept type: the date GitHub last gave for it, or else its tag. GitHub does
+not count an "unchanged" answer against the installation's hourly allowance.
+When GitHub answers "unchanged" to the date, or to a tag equal to the stored
+one, the job reads the stored answer. Any other "unchanged" answer is asked
+again without validators, so a tag from an earlier token is never trusted. A
+full answer that carries a validator and is at most 256 KiB replaces the
+stored one; a larger answer or one without a validator is read and not
+stored. Every other answer, refusals and rate limits included, reaches the
+job as GitHub sent it. Nothing stored is read without GitHub's confirmation
+in the same read, and a store that cannot be read or written leaves the read
+as it is today. A stored answer unused for fourteen days is deleted. Reads
+of the token, the allowance and the app itself are never stored. Operator
+decision, 10 December 2026: on 9 to 10 December the SlopDotCash installation
+spent about 190,000 GitHub requests in a day while 112 of its pull requests
+were assessed, because every request, retry and group member read the same
+unchanged evidence again; GitHub answered "unchanged" to these reads without
+counting them.
+
+```quint
+pure val storedLimitBytes = 262144
+pure val unusedDays = 14
+pure def storable(status: int, bytes: int, validated: bool): bool =
+  status == 200 and validated and bytes <= storedLimitBytes
+pure def servesStored(status: int, byDate: bool, sameTag: bool): bool =
+  status == 304 and (byDate or sameTag)
+pure def lawStoredOnlyOnConfirmation(status: int, byDate: bool, sameTag: bool): bool =
+  servesStored(status, byDate, sameTag) implies status == 304
+pure def lawForeignTagIsAskedAgain(byDate: bool, sameTag: bool): bool =
+  (not(byDate) and not(sameTag)) implies not(servesStored(304, byDate, sameTag))
+pure def lawLargeAnswersAreNotStored(bytes: int, validated: bool): bool =
+  bytes > storedLimitBytes implies not(storable(200, bytes, validated))
+pure def lawUnvalidatedAnswersAreNotStored(bytes: int): bool =
+  not(storable(200, bytes, false))
+```
+
 ## Story: Decide one fixed outcome from current evidence
 
 ### The outcome follows the consumer's checks in order
