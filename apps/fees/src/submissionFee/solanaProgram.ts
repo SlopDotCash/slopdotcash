@@ -591,10 +591,11 @@ export function submissionSettlement(transaction: unknown, programId: string, de
       if (readU64Le(call.data, 9) !== BigInt(depositId)) continue;
       kind = call.data[8] === 1 ? "refunded" : "kept";
     }
+    const payer = call.accounts[0];
     const mint = call.accounts[4];
     const vault = call.accounts[5];
     const destination = call.accounts[6];
-    if (mint === undefined || vault === undefined || destination === undefined)
+    if (mint === undefined || vault === undefined || destination === undefined || (kind === "reclaimed" && payer === undefined))
       return { ok: false, issue: "Malformed settlement accounts" };
     if (vault !== submissionVaultAddress(programId, mint))
       return { ok: false, issue: "The settlement names another vault" };
@@ -615,8 +616,23 @@ export function submissionSettlement(transaction: unknown, programId: string, de
     const position = keys.indexOf(destination);
     const before = findTokenBalance(meta.preTokenBalances, position);
     const after = findTokenBalance(meta.postTokenBalances, position);
-    if (before === "invalid" || after === "invalid" || after === undefined)
+    if (before === "invalid" || after === "invalid")
       return { ok: false, issue: "Invalid transaction token balances" };
+    if (after === undefined) {
+      if (kind !== "reclaimed" || payer === undefined)
+        return { ok: false, issue: "Invalid transaction token balances" };
+      return {
+        ok: true,
+        settlement: {
+          kind,
+          destination,
+          mint,
+          amount: amount.toString(),
+          destinationOwner: payer,
+          destinationRose: "0",
+        },
+      };
+    }
     if (asString(after.mint) !== mint) return { ok: false, issue: "The settlement destination holds another token" };
     const beforeUnits = tokenBalanceUnits(before);
     const afterUnits = tokenBalanceUnits(after);
