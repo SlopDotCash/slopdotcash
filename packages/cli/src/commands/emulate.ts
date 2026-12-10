@@ -25,10 +25,34 @@ function parsePositiveTimeout(raw: string): string | undefined {
   return Number.isSafeInteger(parsed) && parsed >= 1 ? String(parsed) : undefined;
 }
 
+const SERVICE_POSITIONAL_SUBCOMMANDS: ReadonlySet<string> = new Set(["start", "stop", "ps"]);
+const KNOWN_SUBCOMMANDS: ReadonlySet<string> = new Set([
+  "audit",
+  "status",
+  "capture",
+  "verify",
+  "start",
+  "stop",
+  "ps",
+]);
+
 export async function runEmulate(
   { flags, positionals }: { readonly flags: EmulateFlags; readonly positionals: readonly string[] },
   ctx: CliContext,
 ): Promise<CommandResult> {
+  const subcommand = positionals[0];
+  if (subcommand !== undefined && KNOWN_SUBCOMMANDS.has(subcommand)) {
+    if (SERVICE_POSITIONAL_SUBCOMMANDS.has(subcommand)) {
+      if (positionals.length > 2) {
+        return { ok: false, message: `Unexpected positional argument "${positionals[2] ?? ""}".`, exitCode: 2 };
+      }
+      if (positionals.length === 2 && flags.service !== undefined) {
+        return { ok: false, message: `Unexpected positional argument "${positionals[1] ?? ""}".`, exitCode: 2 };
+      }
+    } else if (positionals.length > 1) {
+      return { ok: false, message: `Unexpected positional argument "${positionals[1] ?? ""}".`, exitCode: 2 };
+    }
+  }
   for (const [name, value] of [
     ["--manifest", flags.manifest],
     ["--service", flags.service],
