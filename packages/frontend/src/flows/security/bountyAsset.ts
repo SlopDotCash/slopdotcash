@@ -19,8 +19,6 @@ export type BaseUnits =
 
 export const tokenDecimals = 36;
 
-const evmRouterNativeAsset = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
-
 const symbolPattern = /^[A-Za-z0-9$._-]{1,16}$/u;
 const evmAccount = /^0x[0-9a-f]{40}$/u;
 const base58Text = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/u;
@@ -65,7 +63,7 @@ export function rewardAssetChoice(choice: Pick<FundingChoice, "network" | "asset
     case "token": {
       const address = canonicalAssetAddress(network, choice.tokenAddress);
       if (address === undefined) return { kind: "invalid", message: network.family === "evm" ? "Enter a 0x address with 40 hex characters" : "Enter a base58 SPL mint address" };
-      if (isNativeAssetAddress(choice.network, address) || address === evmRouterNativeAsset) return { kind: "invalid", message: `Choose ${native.symbol} as the native coin` };
+      if (isNativeAssetAddress(choice.network, address)) return { kind: "invalid", message: `Choose ${native.symbol} as the native coin` };
       if (address === stablecoin.address) return { kind: "invalid", message: `That address is the network stablecoin; choose ${stablecoin.symbol}` };
       const symbol = choice.tokenSymbol.trim();
       if (!symbolPattern.test(symbol)) return { kind: "invalid", message: "Enter a symbol of 1-16 letters or digits" };
