@@ -5,6 +5,7 @@ import {
   CLASSIC_TOKEN_PROGRAM,
   SOLANA_SUBMISSION_FEE_MINT,
   SOLANA_SUBMISSION_FEE_PROGRAM_ID,
+  associatedUsdcAccount,
   submissionSettlement,
   submissionVaultAddress,
 } from "../src/submissionFee/solanaProgram.ts";
@@ -26,9 +27,11 @@ describe("submissionSettlement reclaim when the destination closes or drains in 
   const payer = "9EyxVhhnCJH4QL5bDsRyukrkHFyitFMuf45UDdLxm4BY";
   const config = "11111111111111111111111111111112";
   const deposit = "11111111111111111111111111111113";
-  const destination = "11111111111111111111111111111114";
+  const destination = associatedUsdcAccount(payer, mint) ?? "";
   const drainTarget = "11111111111111111111111111111115";
-  const accountKeys = [payer, config, deposit, mint, vault, destination, programId, CLASSIC_TOKEN_PROGRAM, drainTarget];
+  const delegate = "11111111111111111111111111111117";
+  const thirdParty = "11111111111111111111111111111118";
+  const accountKeys = [payer, config, deposit, mint, vault, destination, programId, CLASSIC_TOKEN_PROGRAM, drainTarget, delegate, thirdParty];
   const reclaimData = new Uint8Array([44, 177, 236, 249, 145, 109, 163, 186]);
   const transferCheckedData = new Uint8Array([12, ...u64Le(2_000_000n), 6]);
   const closeAccountData = new Uint8Array([9]);
@@ -39,29 +42,42 @@ describe("submissionSettlement reclaim when the destination closes or drains in 
     readonly preOwner?: string;
     readonly preMint?: string;
     readonly close?: boolean;
+    readonly closeAuthority?: string;
+    readonly malformedCloseFirst?: boolean;
+    readonly malformedCloseOnly?: boolean;
+    readonly destinationIndex?: number;
     readonly drain?: boolean;
     readonly refund?: boolean;
   }): unknown {
+    const destIndex = options.destinationIndex ?? 5;
+    const closeAuthorityIndex = accountKeys.indexOf(options.closeAuthority ?? payer);
     const instructions: Record<string, unknown>[] = [
       {
         programIdIndex: 6,
-        accounts: [0, 1, 2, 0, 3, 4, 5],
+        accounts: [0, 1, 2, 0, 3, 4, destIndex],
         data: base58Encode(options.refund === true
           ? new Uint8Array([246, 150, 236, 206, 108, 63, 58, 10, 1, ...u64Le(1n)])
           : reclaimData),
       },
     ];
+    if (options.malformedCloseFirst === true || options.malformedCloseOnly === true) {
+      instructions.push({
+        programIdIndex: 7,
+        accounts: [destIndex, 0],
+        data: base58Encode(closeAccountData),
+      });
+    }
     if (options.close === true) {
       instructions.push({
         programIdIndex: 7,
-        accounts: [5, 0, 0],
+        accounts: [destIndex, 0, closeAuthorityIndex],
         data: base58Encode(closeAccountData),
       });
     }
     if (options.drain === true) {
       instructions.push({
         programIdIndex: 7,
-        accounts: [5, 3, 8, 0],
+        accounts: [destIndex, 3, 8, 0],
         data: base58Encode(transferCheckedData),
       });
     }
@@ -78,14 +94,14 @@ describe("submissionSettlement reclaim when the destination closes or drains in 
         err: null,
         preTokenBalances: options.preAmount === undefined
           ? []
-          : [{ accountIndex: 5, mint: options.preMint ?? mint, owner: options.preOwner ?? payer, uiTokenAmount: { amount: options.preAmount } }],
+          : [{ accountIndex: destIndex, mint: options.preMint ?? mint, owner: options.preOwner ?? payer, uiTokenAmount: { amount: options.preAmount } }],
         postTokenBalances: options.postAmount === undefined || options.postAmount === null
           ? []
-          : [{ accountIndex: 5, mint, owner: payer, uiTokenAmount: { amount: options.postAmount } }],
+          : [{ accountIndex: destIndex, mint, owner: payer, uiTokenAmount: { amount: options.postAmount } }],
         innerInstructions: [
           {
             index: 0,
-            instructions: [{ programIdIndex: 7, accounts: [4, 3, 5, 1], data: base58Encode(transferCheckedData), stackHeight: 2 }],
+            instructions: [{ programIdIndex: 7, accounts: [4, 3, destIndex, 1], data: base58Encode(transferCheckedData), stackHeight: 2 }],
           },
         ],
       },
@@ -117,6 +133,48 @@ describe("submissionSettlement reclaim when the destination closes or drains in 
         destinationOwner: payer,
         destinationRose: "2000000",
       },
+    });
+  });
+
+  it("refuses a created-and-closed reclaim whose destination is not the payer's associated token account", () => {
+    expect(submissionSettlement(settlementTx({ close: true, destinationIndex: 10 }), programId, deposit, 1)).toEqual({
+      ok: false,
+      issue: "The settlement destination is not the payer's associated token account",
+    });
+  });
+
+  it("accepts a created-and-closed reclaim to the payer's ATA even when a delegate closes it", () => {
+    expect(submissionSettlement(settlementTx({ close: true, closeAuthority: delegate }), programId, deposit, 1)).toEqual({
+      ok: true,
+      settlement: {
+        kind: "reclaimed",
+        destination,
+        mint,
+        amount: "2000000",
+        destinationOwner: payer,
+        destinationRose: "2000000",
+      },
+    });
+  });
+
+  it("accepts a closed reclaim when a malformed close precedes the well-formed close", () => {
+    expect(submissionSettlement(settlementTx({ preAmount: "0", close: true, malformedCloseFirst: true }), programId, deposit, 1)).toEqual({
+      ok: true,
+      settlement: {
+        kind: "reclaimed",
+        destination,
+        mint,
+        amount: "2000000",
+        destinationOwner: payer,
+        destinationRose: "2000000",
+      },
+    });
+  });
+
+  it("still refuses a reclaim when the only close is malformed", () => {
+    expect(submissionSettlement(settlementTx({ preAmount: "0", malformedCloseOnly: true }), programId, deposit, 1)).toEqual({
+      ok: false,
+      issue: "Invalid transaction token balances",
     });
   });
 

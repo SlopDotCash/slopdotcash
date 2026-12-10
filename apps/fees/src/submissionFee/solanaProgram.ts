@@ -574,6 +574,7 @@ function closeAuthority(flat: ExecutedTx["flat"], keys: readonly string[], desti
     if (call === undefined) continue;
     if (call.program !== CLASSIC_TOKEN_PROGRAM || call.data.length < 1 || call.data[0] !== 9) continue;
     if (call.accounts[0] !== destination) continue;
+    if (call.accounts[2] === undefined) continue;
     return call.accounts[2];
   }
   return undefined;
@@ -636,7 +637,16 @@ export function submissionSettlement(transaction: unknown, programId: string, de
         return { ok: false, issue: "The settlement destination holds another token" };
       if (tokenBalanceUnits(before) === undefined)
         return { ok: false, issue: "Invalid transaction token balance values" };
-      const owner = before === undefined ? closedBy : asString(before.owner);
+      let owner: string | undefined;
+      if (before === undefined) {
+        const payer = call.accounts[0];
+        const expectedDestination = payer === undefined ? undefined : associatedUsdcAccount(payer, mint);
+        if (expectedDestination === undefined || destination !== expectedDestination)
+          return { ok: false, issue: "The settlement destination is not the payer's associated token account" };
+        owner = payer;
+      } else {
+        owner = asString(before.owner);
+      }
       if (owner === undefined) return { ok: false, issue: "Invalid transaction token balance values" };
       return {
         ok: true,
