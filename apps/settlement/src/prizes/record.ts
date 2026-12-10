@@ -36,7 +36,7 @@ function hasControl(text: string): boolean {
 }
 
 function plain(text: string, min: number, max: number, lines: boolean): boolean {
-  const length = text.trim().length;
+  const length = Array.from(text.trim()).length;
   return length >= min && length <= max && !hasControl(text) && (lines || !/[\r\n]/.test(text));
 }
 

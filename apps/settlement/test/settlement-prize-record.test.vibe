@@ -2,7 +2,7 @@
 import { assert, layer } from "@effect/vitest"
 import { encodePacked, keccak256 } from "viem"
 import { evmAddress } from "../src/chain/evm/abi.ts"
-import { type PrizeDraft, payoutDeadlineOf, pickSourceDigest, prizeDraftProblem, prizeIdOf } from "../src/prizes/record.ts"
+import { type PrizeDraft, payoutDeadlineOf, pickReasonOk, pickSourceDigest, prizeDraftProblem, prizeIdOf } from "../src/prizes/record.ts"
 
 const now = 1_800_000_000
 const DAY = 86_400
@@ -36,6 +36,10 @@ layer(Layer.empty, { excludeTestServices: true })((it) => {
     assert.strictEqual(problem({ title: "a".repeat(81) }), "title")
     assert.strictEqual(problem({ title: "abcd" }), null)
     assert.strictEqual(problem({ title: "a".repeat(80) }), null)
+    assert.strictEqual(problem({ title: "\u{1F600}".repeat(2) }), "title")
+    assert.strictEqual(problem({ title: "\u{1F600}".repeat(41) }), null)
+    assert.strictEqual(problem({ title: "\u{1F600}".repeat(80) }), null)
+    assert.strictEqual(problem({ title: "\u{1F600}".repeat(81) }), "title")
     })
   })
   it.effect("refuses a description outside 20 to 2,000 characters", () => effect {
@@ -44,6 +48,8 @@ layer(Layer.empty, { excludeTestServices: true })((it) => {
     assert.strictEqual(problem({ description: "a".repeat(2001) }), "description")
     assert.strictEqual(problem({ description: "a".repeat(20) }), null)
     assert.strictEqual(problem({ description: "a".repeat(2000) }), null)
+    assert.strictEqual(problem({ description: "\u{1F600}".repeat(10) }), "description")
+    assert.strictEqual(problem({ description: "\u{1F600}".repeat(1500) }), null)
     })
   })
   it.effect("refuses no repository, more than 20, a bad name or a duplicate", () => effect {
@@ -92,6 +98,14 @@ layer(Layer.empty, { excludeTestServices: true })((it) => {
     assert.strictEqual(problem({ excludedLogins: Array.from({ length: 11 }, (_, i) => `user${i}`) }), "excluded")
     assert.strictEqual(problem({ excludedLogins: Array.from({ length: 10 }, (_, i) => `user${i}`) }), null)
     assert.strictEqual(problem({ excludedLogins: ["bad login"] }), "excluded")
+    })
+  })
+  it.effect("counts pick reason characters, not UTF-16 units", () => effect {
+    try Effect.try(() => {
+    assert.strictEqual(pickReasonOk("\u{1F600}".repeat(10)), false)
+    assert.strictEqual(pickReasonOk("\u{1F600}".repeat(300)), true)
+    assert.strictEqual(pickReasonOk("a".repeat(19)), false)
+    assert.strictEqual(pickReasonOk("a".repeat(500)), true)
     })
   })
   it.effect("computes the payout deadline from the window end", () => effect {
