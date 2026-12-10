@@ -95,3 +95,12 @@ it('rejects NUL-joined field names in project.rewardAsset and project.repositori
     repositories: [{ "description\0displayName\0githubUrl\0id\0integrationBranch": "x" }],
   }, {})).toMatch(/project\.repositories\[0\] has unexpected or missing fields/);
 });
+
+it('rejects a project link whose host has an empty label, not only the website (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => {
+  const base = projectWithAlias(undefined);
+  const links = { repository: "https://github.com/owner/escrow-demo", issues: "https://github.com/owner/escrow-demo/issues" };
+  expect(definitionProblem({ ...base, links: { ...links, repository: "https://.example.com/owner/escrow-demo" } }, {})).toMatch(/project\.links\.repository is not an allowed HTTPS URL/);
+  expect(definitionProblem({ ...base, links: { ...links, issues: "https://example..com/issues" } }, {})).toMatch(/project\.links\.issues is not an allowed HTTPS URL/);
+  expect(definitionProblem({ ...base, links: { ...links, docs: "https://docs..example.com/guide" } }, {})).toMatch(/project\.links\.docs is not an allowed HTTPS URL/);
+  expect(definitionProblem({ ...base, links: { ...links, docs: "https://docs.example.com/guide", website: "https://example.com./" } }, {})).toBeUndefined();
+});
