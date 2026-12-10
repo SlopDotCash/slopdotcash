@@ -12,7 +12,7 @@ import { contributionLabels } from "../setup/fields/contribution.ts";
 import { RewardAssetFields } from "../setup/fields/RewardAssetFields.tsx";
 import { useRun } from "../setup/proposal/run.ts";
 import { ActivationClearance } from "./ActivationClearance.tsx";
-import { type AssetDraft, builtManifest, changedFields, changeLabel, detailFields, draftText, editorMessages, initialDraft, type ManifestDraft, projectFieldsOf, skillBound, skillErrors, withAsset, withProjectField } from "./editor.ts";
+import { type AssetDraft, builtManifest, changedFields, changeLabel, detailFields, draftText, editorMessages, initialDraft, type ManifestDraft, ownFieldValue, projectFieldsOf, skillBound, skillErrors, withAsset, withProjectField } from "./editor.ts";
 import { act, Chip, openWithin } from "./parts.tsx";
 import { type AdminProject, adminHref } from "./projects.ts";
 
@@ -184,7 +184,7 @@ function Editor({ runtime, project, actorId, onAccessLost, onSaved, onCancel, st
         ) : changed.length === 0 ? (
           <p className="text-sm">No changes.</p>
         ) : (
-          <CompareChange changes={changed.map((field) => ({ label: changeLabel(field), current: <ChangedValue value={project.raw[field]} empty="Not set" />, proposed: <ChangedValue value={built.manifest[field]} empty="Removed" /> }))} />
+          <CompareChange changes={changed.map((field) => ({ label: changeLabel(field), current: <ChangedValue value={ownFieldValue(project.raw, field)} empty="Not set" />, proposed: <ChangedValue value={ownFieldValue(built.manifest, field)} empty="Removed" /> }))} />
         )}
       </section>
       <Field

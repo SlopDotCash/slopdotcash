@@ -205,6 +205,11 @@ export function changedFields(current: JsonRecord, next: JsonRecord): ReadonlyAr
 }
 
 /** @throws {never} */
+export function ownFieldValue(record: JsonRecord, field: string): unknown {
+  return Object.hasOwn(record, field) ? record[field] : undefined;
+}
+
+/** @throws {never} */
 export function changeLabel(field: string): string {
   return Object.hasOwn(changeLabels, field) ? changeLabels[field] : field.replace(/([a-z])([A-Z])/gu, "$1 $2");
 }

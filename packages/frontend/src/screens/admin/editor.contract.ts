@@ -1,6 +1,6 @@
 // spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project"; spec/frontend/navigation.md, "Administration sections and project selection are parameters of the one Administration page"; spec/security/enforcement.md, "A moderator quarantines a clear project or bans it, and decides a service ban"; spec/fees/feeReport.md, "The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target"
 import { vectors } from "../../kernels/vectors.ts";
-import { builtManifest, changedFields, changeLabel, editorMessages, initialDraft, type ManifestDraft, withProjectField } from "./editor.ts";
+import { builtManifest, changedFields, changeLabel, editorMessages, initialDraft, type ManifestDraft, ownFieldValue, withProjectField } from "./editor.ts";
 import { availableActions } from "./enforcement.ts";
 import { networkConversions, wellFormedReport } from "./feeReport.ts";
 import { clearEnforcement, decisionEnforcement, feeReport, projects } from "./fixtures.ts";
@@ -49,10 +49,31 @@ export const addingOrRemovingAProtoFieldIsAChange = vectors<string, unknown>(
     ["custom added", ["customField"]],
   ],
   (name) => {
-    const before = JSON.parse(name === "removed" || name === "unchanged" ? '{"__proto__":{}}' : "{}") as Record<string, unknown>;
-    const after = JSON.parse(name === "added" || name === "unchanged" ? '{"__proto__":{}}' : name === "custom added" ? '{"customField":{}}' : "{}") as Record<string, unknown>;
-    return changedFields(before, after);
+    const fixture = projects.find((listed) => listed.id === "engine");
+    if (fixture === undefined) return "no fixture";
+    const project = name === "removed" || name === "unchanged" ? { ...fixture, raw: { ...fixture.raw, ...JSON.parse('{"__proto__":{}}') } } : fixture;
+    const draft = initialDraft(project, undefined);
+    const fields = JSON.parse(draft.text) as Record<string, unknown>;
+    let text = draft.text;
+    if (name === "added") text = withProjectField(fields, "__proto__", {});
+    if (name === "custom added") text = withProjectField(fields, "customField", {});
+    if (name === "removed") {
+      delete fields["__proto__"];
+      text = JSON.stringify(fields, null, 2);
+    }
+    const built = builtManifest(project, { ...draft, text });
+    return built.kind === "invalid" ? built.message : changedFields(project.raw, built.manifest);
   },
+);
+
+export const compareValuesReadOwnFieldsOnly = vectors<string, unknown>(
+  [
+    ["name", "Engine"],
+    ["constructor", undefined],
+    ["toString", undefined],
+    ["__proto__", undefined],
+  ],
+  (field) => ownFieldValue(JSON.parse('{"name":"Engine"}') as Record<string, unknown>, field),
 );
 
 export const theEditorChangesOnlyWhatTheAdministratorChanged = vectors<string, unknown>(
