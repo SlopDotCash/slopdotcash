@@ -1,6 +1,6 @@
 // spec/contributor/evidence.md, "A receipt verifies only under its exact published schema version, signing payload and Ed25519 device key"
 import { describe, expect, it } from "vitest";
-import { type ReceiptRegistry, parseRunReceipt } from "../src/client/receipts/receipt.ts";
+import { type ReceiptRegistry, parseRunMarker, parseRunReceipt } from "../src/client/receipts/receipt.ts";
 import { TRACE_AUTHORITY } from "../src/client/receipts/receipt.schema.ts";
 
 const SHA_A = "a".repeat(64);
@@ -115,5 +115,43 @@ describe("parseRunReceipt strict nested object validation", () => {
       const v1WithBadAck = parseRunReceipt(validV1Receipt({ policyAcknowledgement: bad }), REGISTRY);
       expect(v1WithBadAck.kind).toBe("invalid");
     }
+  });
+
+  it("rejects NUL-joined field names in run markers and nested receipt objects", () => {
+    expect(
+      parseRunMarker({ "client\0model\0provider\0run\0skill_revision": "x" }, REGISTRY),
+    ).toEqual({ kind: "invalid", reason: "run marker has unexpected or missing fields" });
+
+    expect(
+      parseRunReceipt(
+        validV1Receipt({
+          trajectorySha256: SHA_C,
+          traceUpload: { "authority\0objectId\0serverRunId\0sha256": "x" },
+        }),
+        REGISTRY,
+      ),
+    ).toEqual({ kind: "invalid", reason: "run receipt.traceUpload has unexpected or missing fields" });
+
+    expect(
+      parseRunReceipt(
+        validV1Receipt({
+          usage: {
+            "cacheCreationTokens\0cacheReadTokens\0confidence\0costMicroUsd\0inputTokens\0outputTokens\0sessionCount\0source\0totalTokens": "x",
+          },
+        }),
+        REGISTRY,
+      ),
+    ).toEqual({ kind: "invalid", reason: "run receipt.usage has unexpected or missing fields" });
+
+    expect(
+      parseRunReceipt(
+        validV2Receipt({
+          policyAcknowledgement: {
+            "acknowledgedAt\0inboundTermsSha256\0licenseSha256\0policyRevision\0prizeRulesSha256": "x",
+          },
+        }),
+        REGISTRY,
+      ),
+    ).toEqual({ kind: "invalid", reason: "run receipt.policyAcknowledgement has unexpected or missing fields" });
   });
 });

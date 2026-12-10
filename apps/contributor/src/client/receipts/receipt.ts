@@ -66,7 +66,11 @@ function isRecord(value: unknown): value is Fields {
 }
 
 function exactKeys(value: Fields, keys: ReadonlyArray<string>, field: string) {
-  if (Object.keys(value).sort().join("\0") !== [...keys].sort().join("\0")) refuse(`${field} has unexpected or missing fields`);
+  const actual = Object.keys(value).sort();
+  const expected = [...keys].sort();
+  if (actual.length !== expected.length || actual.some((key, index) => key !== expected[index])) {
+    refuse(`${field} has unexpected or missing fields`);
+  }
 }
 
 function checked<A>(schema: Schema.Schema<A>, value: unknown, reason: string): A {
