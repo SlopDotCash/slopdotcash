@@ -303,6 +303,17 @@ vault created on a fork of Base.
 
 #### Prize factory operations
 
+Adding a project token for prizes takes two steps, in this order. First the
+registrar Safe calls `setAllowedToken(token, true)` on that network's prize
+factory; read `allowedToken(token)` back. Then a pull request adds the token's
+address, symbol and decimals to `apps/settlement/src/kernels/prizeTokens.ts`
+and is released. The site offers only listed tokens and the factory refuses
+any token it does not allow, so a token listed before the Safe call would
+fail at vault creation. A token that takes a cut on transfer cannot be used:
+the vault's deposit and payout balance checks refuse it. First token: SLOP
+(`0xfeb4E36FA4a2A494FF25ae4a63491e4c584A67AE`, 18 decimals) on Robinhood
+Chain, factory `0x668933DF476F2eF370a76D607dd61689B61C4725`.
+
 Do these steps in order, once for Base and once for Robinhood Chain.
 
 1. Create a Safe on the network to act as the registrar. Record its address,
