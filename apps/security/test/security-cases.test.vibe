@@ -482,7 +482,7 @@ effect function currentVersionEvidence(cases: Cases.Shape) {
   })
 }
 
-type WebHandler =(request: globalThis.Request, context: Context.Context<Execution>) => Promise<globalThis.Response>
+type WebHandler = (request: globalThis.Request, context: Context.Context<Execution>) => Promise<globalThis.Response>
 
 interface AuthorityReads {
   readonly repositories: string[]
