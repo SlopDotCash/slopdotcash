@@ -343,6 +343,42 @@ describe("lintPolyglotOwner (Rust & Solana lexer linter)", () => {
     expect(res.ok).toBe(true);
     expect(res.issues).toEqual([]);
   });
+
+  it("treats #[cfg(test)] modules as test-only code, never shipped production code", async () => {
+    const dir = makeProject("vs-lint-rs-cfgtest-", {
+      "Cargo.toml": '[package]\nname = "demo-app"\nversion = "0.1.0"\n',
+      "src/lib.rs": [
+        "#![forbid(unsafe_code)]",
+        "pub fn prod_leak() {",
+        "    let _ = authenticated(Role::Admin);",
+        "    todo!();",
+        "}",
+        "#[cfg(test)]",
+        "mod tests {",
+        "    use super::*;",
+        "    #[allow(unsafe_code)]",
+        "    #[test]",
+        "    fn sender_and_egress_in_tests() {",
+        "        let _ = authenticated(Role::Admin);",
+        "        let _ = declassify_to_api(&tok);",
+        "        let _ = parse_sender(&req.headers);",
+        "        let _ = unsafe { std::mem::transmute::<u8, i8>(1) };",
+        "        todo!();",
+        "        dbg!(1);",
+        "        // " + "TO" + "DO: remove debug",
+        "    }",
+        "}",
+      ].join("\n"),
+    });
+    const res = await lintPolyglotOwner(dir, "rust");
+    const byRule = (rule: string) => res.issues.filter((i) => i.rule === rule);
+    expect(byRule("machine/senders").map((i) => i.line)).toEqual([3]);
+    expect(byRule("machine/egress")).toEqual([]);
+    expect(byRule("machine/requests")).toEqual([]);
+    expect(byRule("rust/unsafe")).toEqual([]);
+    expect(byRule("rust/hygiene").map((i) => i.line)).toEqual([4]);
+    expect(byRule("machine/own")).toEqual([]);
+  });
 });
 
 describe("lintPolyglotOwner (Solidity linter)", () => {

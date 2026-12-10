@@ -1019,6 +1019,43 @@ function findBalancedEnd(code: readonly RustToken[], openIdx: number, openChar: 
   return code.length - 1;
 }
 
+function cfgTestRanges(code: readonly RustToken[]): Array<{ readonly start: number; readonly end: number }> {
+  const ranges: Array<{ start: number; end: number }> = [];
+  for (let i = 0; i + 6 < code.length; i += 1) {
+    if (
+      code[i]!.text !== "#"
+      || code[i + 1]!.text !== "["
+      || code[i + 2]!.text !== "cfg"
+      || code[i + 3]!.text !== "("
+      || code[i + 4]!.text !== "test"
+      || code[i + 5]!.text !== ")"
+      || code[i + 6]!.text !== "]"
+    ) continue;
+    let j = i + 7;
+    while (code[j]?.text === "#" && code[j + 1]?.text === "[") {
+      j = findBalancedEnd(code, j + 1, "[", "]") + 1;
+    }
+    if (code[j]?.text === "pub") {
+      j += 1;
+      if (code[j]?.text === "(") j = findBalancedEnd(code, j, "(", ")") + 1;
+    }
+    const kind = code[j]?.text;
+    if (kind === "mod" || kind === "fn" || kind === "struct" || kind === "enum" || kind === "impl" || kind === "trait" || kind === "union") {
+      let braceIdx = -1;
+      for (let k = j + 1; k < code.length; k += 1) {
+        if (code[k]!.text === "{") { braceIdx = k; break; }
+        if (code[k]!.text === ";") break;
+      }
+      if (braceIdx > 0) ranges.push({ start: braceIdx, end: findBalancedEnd(code, braceIdx, "{", "}") });
+    } else if (kind === "use" || kind === "const" || kind === "static" || kind === "type") {
+      for (let k = j + 1; k < code.length; k += 1) {
+        if (code[k]!.text === ";") { ranges.push({ start: j, end: k }); break; }
+      }
+    }
+  }
+  return ranges;
+}
+
 function parseRustLetBinding(code: readonly RustToken[], letIdx: number, limit: number): { varName: string; eqIdx: number } | undefined {
   let varName: string | undefined;
   for (let k = letIdx + 1; k < limit; k += 1) {
@@ -1098,8 +1135,10 @@ function checkRustAttributes(
   comments: ReadonlyMap<number, string[]>,
   rel: string,
   issues: PolyglotLintIssue[],
+  isTestToken: (index: number) => boolean,
 ): void {
   for (let i = 0; i + 3 < code.length; i += 1) {
+    if (isTestToken(i)) continue;
     if (code[i]!.text !== "#") continue;
     const isInner = code[i + 1]!.text === "!";
     const bracketIdx = isInner ? i + 2 : i + 1;
@@ -1232,9 +1271,10 @@ function checkRustEgressFnBody(
   }
 }
 
-function checkRustRequests(code: readonly RustToken[], rel: string, issues: PolyglotLintIssue[]): void {
+function checkRustRequests(code: readonly RustToken[], rel: string, issues: PolyglotLintIssue[], isTestToken: (index: number) => boolean): void {
   const tainted = new Set<string>();
   for (let i = 0; i < code.length; i += 1) {
+    if (isTestToken(i)) continue;
     const tok = code[i]!;
     if (tok.kind === "ident" && RUST_REQ_EXTRACTORS.has(tok.text) && code[i + 1]?.text === "(" && code[i + 2]?.kind === "ident") {
       tainted.add(code[i + 2]!.text);
@@ -1285,6 +1325,10 @@ function lintRustFile(
   const allTokens = tokenizeRust(source);
   const comments = commentLinesByLine(allTokens);
   const code = allTokens.filter((t) => t.kind !== "comment");
+  const testRanges = cfgTestRanges(code);
+  const isTestToken = (index: number): boolean => testRanges.some((r) => index >= r.start && index <= r.end);
+  const testLineRanges = testRanges.map((r) => ({ start: code[r.start]!.line, end: code[r.end]!.line }));
+  const isTestLine = (line: number): boolean => testLineRanges.some((r) => line >= r.start && line <= r.end);
   const isSrc = RUST_SRC_FILE_RE.test(rel);
   const isTests = RUST_TEST_FILE_RE.test(rel);
   const isCrateRoot = RUST_CRATE_ROOT_RE.test(rel);
@@ -1302,7 +1346,7 @@ function lintRustFile(
 
   if (isSrc) {
     for (const tok of allTokens) {
-      if (tok.kind === "comment" && RUST_WARN_COMMENT_RE.test(tok.text)) {
+      if (tok.kind === "comment" && RUST_WARN_COMMENT_RE.test(tok.text) && !isTestLine(tok.line)) {
         issues.push({
           rule: "rust/hygiene",
           file: rel,
@@ -1311,11 +1355,12 @@ function lintRustFile(
         });
       }
     }
-    checkRustAttributes(code, comments, rel, issues);
+    checkRustAttributes(code, comments, rel, issues, isTestToken);
   }
 
   const localModules = new Set<string>();
   for (let i = 0; i + 1 < code.length; i += 1) {
+    if (isTestToken(i)) continue;
     if (code[i]!.text === "mod" && code[i + 1]?.kind === "ident") {
       localModules.add(code[i + 1]!.text);
     }
@@ -1327,6 +1372,7 @@ function lintRustFile(
   }
 
   for (let i = 0; i < code.length; i += 1) {
+    if (isTestToken(i)) continue;
     const tok = code[i]!;
 
     if (isSrc) {
@@ -1429,7 +1475,7 @@ function lintRustFile(
     }
   }
 
-  checkRustRequests(code, rel, issues);
+  checkRustRequests(code, rel, issues, isTestToken);
 }
 
 function lintRustOwner(ownerDir: string, lang: "rust" | "solana"): PolyglotLintResult {
