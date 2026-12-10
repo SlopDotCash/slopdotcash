@@ -104,3 +104,12 @@ it('rejects a project link whose host has an empty label, not only the website (
   expect(definitionProblem({ ...base, links: { ...links, docs: "https://docs..example.com/guide" } }, {})).toMatch(/project\.links\.docs is not an allowed HTTPS URL/);
   expect(definitionProblem({ ...base, links: { ...links, docs: "https://docs.example.com/guide", website: "https://example.com./" } }, {})).toBeUndefined();
 });
+
+it('refuses an empty host label in the steward website too (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => {
+  const p = projectWithAlias(undefined);
+  const withWebsite = (website: string) => ({ ...p, steward: { ...p.steward, website } });
+  expect(definitionProblem(withWebsite("https://example.org/"), {})).toBeUndefined();
+  expect(definitionProblem(withWebsite("https://example.org./"), {})).toBeUndefined();
+  expect(definitionProblem(withWebsite("https://.example.org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
+  expect(definitionProblem(withWebsite("https://example..org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
+});
