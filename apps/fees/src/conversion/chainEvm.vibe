@@ -379,7 +379,7 @@ effect function currentBaseFee() {
   }
 }
 
-effect function replacementOf(adapter: Adapter, send: OpenSend, observedAt: number, admit?: (networkFee: NetworkFeeObservation) => string | undefined) {
+effect function replacementOf(adapter: Adapter, send: OpenSend, observedAt: number, admit: (networkFee: NetworkFeeObservation) => string | undefined) {
   const attempts = journaledBytes(send)
   if (attempts === undefined) return wait("the journaled bytes are not a replaceable EVM send")
   const original = parsedType2(attempts[0])
@@ -407,7 +407,7 @@ effect function replacementOf(adapter: Adapter, send: OpenSend, observedAt: numb
   const signed = adapter.wallet.sign(intent, (ready) => effect {
     if (ready.family !== "evm") throw new ReplacementWaiting({ reason: "an EVM replacement was not prepared as an EVM send" })
     const networkFee = { maxFeeNeeded, observedAt, pricedFeeMicro: safeNumber(ready.pricedFeeMicro) ?? -1 } satisfies NetworkFeeObservation
-    const refused = admit?.(networkFee)
+    const refused = admit(networkFee)
     if (refused !== undefined) throw new ReplacementWaiting({ reason: refused })
   }) catch effect (error) => {
     if (error._tag === "ReplacementWaiting") return error

@@ -23,7 +23,16 @@ function replaceable(session: Session, row: Row) {
 }
 
 function unusedTx(fee: Fee) {
-  return Math.max(0, ...fee.rows.flatMap((row) => row.attempts.map((attempt) => attempt.tx)), ...fee.gas.map((entry) => entry.tx)) + 1
+  let highest = 0
+  for (const row of fee.rows) {
+    for (const attempt of row.attempts) {
+      if (attempt.tx > highest) highest = attempt.tx
+    }
+  }
+  for (const entry of fee.gas) {
+    if (entry.tx > highest) highest = entry.tx
+  }
+  return highest + 1
 }
 
 function replacementRefusal(session: Session, id: number, row: Row, networkFee: NetworkFeeObservation): string | undefined {
