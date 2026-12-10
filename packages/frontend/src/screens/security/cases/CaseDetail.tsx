@@ -6,6 +6,7 @@ import { formatDateTime } from "../../../app/format.ts";
 import { useView } from "../../account/useView.ts";
 import { run, useMounted } from "../program/hooks.ts";
 import type { Sent } from "./ActionForm.tsx";
+import { advisoryStateLabel } from "./advisoryState.ts";
 import { AnalysisPanel } from "./AnalysisPanel.tsx";
 import { AppealTriage } from "./AppealTriage.tsx";
 import type { SecurityCase } from "./case.schema.ts";
@@ -99,17 +100,10 @@ function WalletLink() {
   );
 }
 
-const advisoryStateLabels: Readonly<Record<string, string>> = {
-  triage: "Open, in triage",
-  draft: "Open, draft",
-  published: "Published",
-  closed: "Closed",
-};
-
 const closingReceipts = new Set(["duplicate", "out-of-scope", "rejected"]);
 
 function Receipt({ record }: { record: SecurityCase }) {
-  const advisoryState = record.advisory?.githubState ? advisoryStateLabels[record.advisory.githubState] : undefined;
+  const advisoryState = advisoryStateLabel(record.advisory?.githubState);
   const closeOnGithub =
     record.advisory !== null &&
     record.advisory !== undefined &&
