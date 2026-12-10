@@ -17,7 +17,7 @@ const zeroAmount = /^0(?:\.0+)?$/u;
 const repositoryPath = /^(?!\.{1,2}\/)[A-Za-z0-9_.-]+\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/u;
 const repositoryLink = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/\s?#]+)\/([^/\s?#]+?)(?:\.git)?(?:\/[^\s]*)?(?:[?#][^\s]*)?$/iu;
 const repositorySsh = /^(?:ssh:\/\/)?git@github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/iu;
-const repositoryBare = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/$/u;
+const repositoryBare = /^(?!(?:www\.)?github\.com\/)([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/$/iu;
 
 export const emptyProposal = Object.freeze({
   name: "",
