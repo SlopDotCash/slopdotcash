@@ -95,3 +95,21 @@ it('rejects NUL-joined field names in project.rewardAsset and project.repositori
     repositories: [{ "description\0displayName\0githubUrl\0id\0integrationBranch": "x" }],
   }, {})).toMatch(/project\.repositories\[0\] has unexpected or missing fields/);
 });
+
+it('applies proposal link rules to assignment manifests (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => {
+  const p = projectWithAlias(undefined);
+  const origin = new URL(p.links.repository).origin;
+  const check = (instrumentUrl: string) => definitionProblem({
+    ...p,
+    terms: { ...p.terms, assignment: {
+      instrumentUrl, assignee: "Project team", version: "1",
+      fileSha256: "a".repeat(64), signedAt: p.terms.effectiveAt,
+    } },
+  }, {});
+  const emptyLabel = new URL("/terms", origin);
+  emptyLabel.hostname = "." + emptyLabel.hostname;
+  expect(check(origin + "/signed%20terms")).toBeUndefined();
+  expect.soft(check(origin + "/signed terms")).toBeDefined();
+  expect.soft(check(emptyLabel.href)).toBeDefined();
+  expect.soft(check("https://intranet/terms")).toBeDefined();
+});

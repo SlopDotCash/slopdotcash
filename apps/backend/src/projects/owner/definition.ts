@@ -98,6 +98,13 @@ function url(value: unknown, field: string, expectedOrigin?: string): string {
   return result;
 }
 
+function proposalLink(value: unknown, field: string): string {
+  const result = url(value, field);
+  const hostname = URL.parse(result)?.hostname.replace(/\.$/u, "") ?? "";
+  if (/\s/u.test(result) || !hostname.includes(".") || hostname.split(".").some((label) => label === "")) fail(`${field} is not an allowed HTTPS URL`);
+  return result;
+}
+
 function pathOf(value: string): string {
   return URL.parse(value)?.pathname ?? "";
 }
@@ -434,9 +441,10 @@ function validateAuthority(value: unknown, repository: Json): Json {
 
 interface TermsOptions {
   readonly allowLegacyUnsupportedOwnershipClaim: boolean;
+  readonly historical: boolean;
 }
 
-function validateTerms(value: unknown, repository: Json, reward: Json, steward: Json, { allowLegacyUnsupportedOwnershipClaim }: TermsOptions): Json {
+function validateTerms(value: unknown, repository: Json, reward: Json, steward: Json, { allowLegacyUnsupportedOwnershipClaim, historical }: TermsOptions): Json {
   const field = "project.terms";
   const repositoryIds = repositoryIdentities(repository);
   const terms = record(value, field);
@@ -505,7 +513,7 @@ function validateTerms(value: unknown, repository: Json, reward: Json, steward: 
     exactKeys(assignment, ["assignee", "fileSha256", "instrumentUrl", "signedAt", "version"], `${field}.assignment`);
     text(assignment.assignee, `${field}.assignment.assignee`, { max: 240 });
     digest(assignment.fileSha256, `${field}.assignment.fileSha256`);
-    url(assignment.instrumentUrl, `${field}.assignment.instrumentUrl`);
+    if (historical) url(assignment.instrumentUrl, `${field}.assignment.instrumentUrl`); else proposalLink(assignment.instrumentUrl, `${field}.assignment.instrumentUrl`);
     timestamp(assignment.signedAt, `${field}.assignment.signedAt`);
     text(assignment.version, `${field}.assignment.version`, { max: 80 });
   }
@@ -516,7 +524,7 @@ function validateTerms(value: unknown, repository: Json, reward: Json, steward: 
     const prize = record(terms.externalPrize, `${field}.externalPrize`);
     exactKeys(prize, ["allocationAuthority", "defaultContributorAllocation", "eligibility", "ipTerms", "organizer", "rulesCapturedAt", "rulesSha256", "rulesUrl", "version"], `${field}.externalPrize`);
     text(prize.organizer, `${field}.externalPrize.organizer`, { max: 160 });
-    url(prize.rulesUrl, `${field}.externalPrize.rulesUrl`);
+    if (historical) url(prize.rulesUrl, `${field}.externalPrize.rulesUrl`); else proposalLink(prize.rulesUrl, `${field}.externalPrize.rulesUrl`);
     for (const name of ["allocationAuthority", "defaultContributorAllocation", "eligibility", "ipTerms", "version"]) text(prize[name], `${field}.externalPrize.${name}`, { max: 240 });
     if (prize.rulesSha256 === null || prize.rulesCapturedAt === null) {
       if (prize.rulesSha256 !== null || prize.rulesCapturedAt !== null || prize.version !== "unknown") fail(`${field}.externalPrize unverified rules are inconsistent`);
@@ -879,7 +887,7 @@ function validateProjectDefinition(value: unknown, { trusted, historical }: Defi
     seenGithubIds.add(githubId);
     seenNodeIds.add(nodeId);
   });
-  const terms = validateTerms(project.terms, primary, validReward, steward, { allowLegacyUnsupportedOwnershipClaim: historical });
+  const terms = validateTerms(project.terms, primary, validReward, steward, { allowLegacyUnsupportedOwnershipClaim: historical, historical });
   const receiptPolicy = record(terms.receiptPolicy, "project.terms.receiptPolicy");
   if (project.status === "active" && authority.state !== "verified" && (receiptPolicy.state !== "pending-authority-activation" || validReward.paymentMode !== "disabled")) fail("active projects without verified repository authority require pending receipts and disabled payments");
   if (project.status === "active" && authority.state === "verified" && (receiptPolicy.state !== "active" || receiptPolicy.activatedAt !== record(authority.proof, "project.authority.proof").verifiedAt)) fail("active projects require receipt cutover at the immutable authority activation");
