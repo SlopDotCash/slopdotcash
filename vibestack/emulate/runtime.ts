@@ -86,10 +86,10 @@ function logsDir(root: string): string {
   return path.join(path.resolve(root), EMULATE_STATE_DIR, "logs");
 }
 
-/** State-file stem that is injective over service names: distinct names that sanitize to the same slug (e.g. "svc.a" and "svc-a") must never share a pid or log file. */
+/** State-file stem that separates service names sharing a slug: the 64-bit digest prefix makes a stem collision between distinct names negligible, and the recorded-service checks fail closed if one ever occurs. */
 function stateFileStem(service: string): string {
   const slug = sanitizeServiceSlug(service);
-  const digest = createHash("sha256").update(service, "utf8").digest("hex").slice(0, 8);
+  const digest = createHash("sha256").update(service, "utf8").digest("hex").slice(0, 16);
   return `${slug}-${digest}`;
 }
 
@@ -99,6 +99,15 @@ function pidFileFor(root: string, service: string): string {
 
 function logFileFor(root: string, service: string): string {
   return path.join(logsDir(root), `${stateFileStem(service)}.log`);
+}
+
+/** Pre-rename slug-only state file, kept as a fallback so emulators started before the rename stay visible. */
+function legacyPidFileFor(root: string, service: string): string {
+  return path.join(pidsDir(root), `${sanitizeServiceSlug(service)}.json`);
+}
+
+function legacyLogFileFor(root: string, service: string): string {
+  return path.join(logsDir(root), `${sanitizeServiceSlug(service)}.log`);
 }
 
 export function parseEmulatorStartCommand(raw: string): ParsedEmulatorCommand | undefined {
@@ -243,6 +252,39 @@ function readProcessRecord(filePath: string): ManagedEmulatorProcess | undefined
   }
 }
 
+/** Move a pre-rename slug-only state file onto the new per-name path when its pid is still alive, or remove it when dead. Returns the migrated record when the emulator is still running. */
+function migrateLegacyProcessRecord(
+  resolvedRoot: string,
+  service: string,
+  pidPath: string,
+): ManagedEmulatorProcess | undefined {
+  const legacyPath = legacyPidFileFor(resolvedRoot, service);
+  const legacy = readProcessRecord(legacyPath);
+  if (!legacy) return undefined;
+  if (legacy.service !== service) {
+    throw new Error(
+      `Emulator state file for "${service}" belongs to "${legacy.service}"; refusing to reuse it`,
+    );
+  }
+  if (!isPidAlive(legacy.pid)) {
+    fs.rmSync(legacyPath, { force: true });
+    return undefined;
+  }
+  const legacyLogAbs = legacyLogFileFor(resolvedRoot, service);
+  const legacyLogRel = path.relative(resolvedRoot, legacyLogAbs).split(path.sep).join("/");
+  const newLogAbs = logFileFor(resolvedRoot, service);
+  let migrated: ManagedEmulatorProcess = legacy;
+  if (legacy.logFile === legacyLogRel) {
+    if (fs.existsSync(legacyLogAbs) && !fs.existsSync(newLogAbs)) {
+      fs.renameSync(legacyLogAbs, newLogAbs);
+    }
+    migrated = { ...legacy, logFile: path.relative(resolvedRoot, newLogAbs).split(path.sep).join("/") };
+  }
+  saveJsonAtomic(pidPath, migrated);
+  fs.rmSync(legacyPath, { force: true });
+  return migrated;
+}
+
 function loadAllRecords(root: string): Array<{ readonly filePath: string; readonly record: ManagedEmulatorProcess }> {
   const dir = pidsDir(root);
   if (!fs.existsSync(dir)) return [];
@@ -266,7 +308,10 @@ async function startSingleEmulator(
     throw new Error(`Emulator "${entry.service}" has no startCommand configured in emulators/manifest.json`);
   }
   const pidPath = pidFileFor(resolvedRoot, entry.service);
-  const existing = readProcessRecord(pidPath);
+  let existing = readProcessRecord(pidPath);
+  if (!existing) {
+    existing = migrateLegacyProcessRecord(resolvedRoot, entry.service, pidPath);
+  }
   if (existing && existing.service !== entry.service) {
     throw new Error(
       `Emulator state file for "${entry.service}" belongs to "${existing.service}"; refusing to reuse it`,
@@ -424,13 +469,22 @@ export async function stopEmulators(
 
   if (options?.service) {
     const pidPath = pidFileFor(resolvedRoot, options.service);
-    const record = readProcessRecord(pidPath);
+    let record = readProcessRecord(pidPath);
+    let filePath = pidPath;
+    if (!record) {
+      const legacyPath = legacyPidFileFor(resolvedRoot, options.service);
+      const legacy = readProcessRecord(legacyPath);
+      if (legacy && legacy.service === options.service) {
+        record = legacy;
+        filePath = legacyPath;
+      }
+    }
     if (!record || record.service !== options.service) {
       return [{ service: options.service, stopped: false, wasRunning: false }];
     }
     const alive = isPidAlive(record.pid);
     if (alive) await terminatePid(record.pid, timeoutMs);
-    fs.rmSync(pidPath, { force: true });
+    fs.rmSync(filePath, { force: true });
     return [{ service: record.service, pid: record.pid, stopped: true, wasRunning: alive }];
   }
 
