@@ -33,6 +33,7 @@ export interface SolanaNetwork extends NetworkCommon {
 export type Network = EvmNetwork | SolanaNetwork;
 
 export const EVM_NATIVE_ASSET = "0x0000000000000000000000000000000000000000";
+export const EVM_ROUTER_NATIVE_ASSET = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
 export const SOLANA_NATIVE_ASSET = "11111111111111111111111111111111";
 export const SECURITY_FEE_BASIS_POINTS = 2500;
 
@@ -111,7 +112,7 @@ export function maxBaseUnitsForChain(chain: Chain): bigint {
 
 /** @throws {never} */
 export function isNativeAssetAddress(chain: Chain, address: string): boolean {
-  return chain === "solana" ? address === SOLANA_NATIVE_ASSET : address === EVM_NATIVE_ASSET;
+  return chain === "solana" ? address === SOLANA_NATIVE_ASSET : address.toLowerCase() === EVM_NATIVE_ASSET || address.toLowerCase() === EVM_ROUTER_NATIVE_ASSET;
 }
 
 /** @throws {never} */
