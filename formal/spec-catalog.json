@@ -5096,7 +5096,7 @@
     },
     {
       "path": "spec/contracts/evmPrize.md",
-      "sha256": "6bbc81c4013fb8bc7141be897809bf8e3daa9c84c12bba18d93a284c1bcd7f0b",
+      "sha256": "db85902c05a2d17b47d29c08b3815f53132d57ab1e31ac534db2efc4e527908f",
       "module": "contracts__evmPrize",
       "stories": [
         {
