@@ -16,6 +16,7 @@ use anchor_spl::token_interface::{
 pub mod errors;
 pub mod events;
 pub mod math;
+pub mod merkle;
 pub mod state;
 pub mod token_policy;
 
@@ -38,6 +39,8 @@ pub const MAX_PAYOUT_PERIOD: i64 = 90 * 86_400;
 pub const MAX_BINDING_DELAY: i64 = 14 * 86_400;
 /// From a prize's window end plus this, its owner may withdraw free funds whatever its rule.
 pub const BACKSTOP: i64 = 90 * 86_400;
+/// Most entries a split's award list may hold.
+pub const MAX_SPLIT_ENTRIES: usize = 500;
 
 #[program]
 pub mod slop_prize {
@@ -423,7 +426,7 @@ pub mod slop_prize {
         let net = sub(gross, fee)?;
         send(
             &ctx.accounts.token_program,
-            &ctx.accounts.vault,
+            &mut ctx.accounts.vault,
             &ctx.accounts.destination,
             &ctx.accounts.mint,
             p,
@@ -444,6 +447,70 @@ pub mod slop_prize {
         Ok(())
     }
 
+    /// The signer opens its own staging account for an existing prize. One per prize and
+    /// stager, so nobody can spoil another's list.
+    pub fn open_staging(ctx: Context<OpenStaging>) -> Result<()> {
+        let prize = ctx.accounts.prize.key();
+        let stager = ctx.accounts.stager.key();
+        let s = &mut ctx.accounts.staging;
+        s.prize = prize;
+        s.stager = stager;
+        s.count = 0;
+        s.total = 0;
+        s.last_source = [0u8; 32];
+        s.frontier = [[0u8; 32]; merkle::LEVELS];
+        s.bump = ctx.bumps.staging;
+        emit!(StagingOpened {
+            staging: s.key(),
+            prize,
+            stager
+        });
+        Ok(())
+    }
+
+    /// The stager appends entries to its list. Each needs a positive actor ID and gross and a
+    /// source strictly greater than the one before; the list holds at most 500 entries. The
+    /// program folds each entry into the list's count, total and Merkle frontier.
+    pub fn stage_entries(ctx: Context<StageEntries>, entries: Vec<Entry>) -> Result<()> {
+        let s = &mut ctx.accounts.staging;
+        for e in &entries {
+            require!(e.actor_id != 0 && e.gross != 0, PrizeError::InvalidInput);
+            require!(
+                e.source_digest > s.last_source,
+                PrizeError::SourceNotIncreasing
+            );
+            require!(
+                (s.count as usize) < MAX_SPLIT_ENTRIES,
+                PrizeError::TooManyEntries
+            );
+            s.total = add(s.total, e.gross)?;
+            let count = s.count;
+            merkle::append(&mut s.frontier, count, merkle::leaf(e))?;
+            s.count = count + 1;
+            s.last_source = e.source_digest;
+        }
+        emit!(EntriesStaged {
+            staging: s.key(),
+            prize: s.prize,
+            stager: s.stager,
+            added: entries.len() as u32,
+            count: s.count,
+            total: s.total
+        });
+        Ok(())
+    }
+
+    /// The stager closes its staging account and takes back the rent.
+    pub fn close_staging(ctx: Context<CloseStaging>) -> Result<()> {
+        let s = &ctx.accounts.staging;
+        emit!(StagingClosed {
+            staging: s.key(),
+            prize: s.prize,
+            stager: s.stager
+        });
+        Ok(())
+    }
+
     /// Anyone moves a prize's accrued fees to a token account the fee recipient owns.
     pub fn claim_fees(ctx: Context<ClaimFees>) -> Result<()> {
         let p = &ctx.accounts.prize;
@@ -451,7 +518,7 @@ pub mod slop_prize {
         require!(amount > 0, PrizeError::InvalidInput);
         send(
             &ctx.accounts.token_program,
-            &ctx.accounts.vault,
+            &mut ctx.accounts.vault,
             &ctx.accounts.fee_account,
             &ctx.accounts.mint,
             p,
@@ -481,10 +548,11 @@ fn split_committed(split: Option<&UncheckedAccount>, prize: &Pubkey) -> Result<b
     Ok(s.committed && s.prize == *prize)
 }
 
-/// Sends `amount` from a prize vault, signed by the prize. A zero amount sends nothing.
+/// Sends `amount` from a prize vault, signed by the prize, and requires the vault to fall by
+/// exactly `amount`. A zero amount sends nothing.
 fn send<'info>(
     program: &Interface<'info, TokenInterface>,
-    vault: &InterfaceAccount<'info, TokenAccount>,
+    vault: &mut InterfaceAccount<'info, TokenAccount>,
     destination: &InterfaceAccount<'info, TokenAccount>,
     mint: &InterfaceAccount<'info, Mint>,
     prize: &Account<'info, Prize>,
@@ -493,6 +561,7 @@ fn send<'info>(
     if amount == 0 {
         return Ok(());
     }
+    let before = vault.amount;
     let bump = [prize.bump];
     let seeds: &[&[u8]] = &[b"prize", prize.owner.as_ref(), &prize.prize_id, &bump];
     token::transfer_checked(
@@ -508,7 +577,13 @@ fn send<'info>(
         ),
         amount,
         mint.decimals,
-    )
+    )?;
+    vault.reload()?;
+    require!(
+        vault.amount == sub(before, amount)?,
+        PrizeError::SendMismatch
+    );
+    Ok(())
 }
 
 /// Whether `next` may become a Config key: non-zero and equal to no key or pending key.
@@ -649,4 +724,32 @@ pub struct ClaimFees<'info> {
     #[account(mut,token::mint=mint,token::token_program=token_program,constraint=fee_account.owner==config.fee_recipient @ PrizeError::Unauthorized,constraint=fee_account.key()!=vault.key() @ PrizeError::InvalidInput,constraint=admitted_token_account(&fee_account.to_account_info())?)]
     pub fee_account: Box<InterfaceAccount<'info, TokenAccount>>,
     pub token_program: Interface<'info, TokenInterface>,
+}
+
+/// Accounts of `open_staging`. The stager pays the rent.
+#[derive(Accounts)]
+pub struct OpenStaging<'info> {
+    #[account(mut)]
+    pub stager: Signer<'info>,
+    pub prize: Box<Account<'info, Prize>>,
+    #[account(init,payer=stager,space=8+Staging::INIT_SPACE,seeds=[b"staging",prize.key().as_ref(),stager.key().as_ref()],bump)]
+    pub staging: Box<Account<'info, Staging>>,
+    pub system_program: Program<'info, System>,
+}
+
+/// Accounts of `stage_entries`. Only the staging account's own stager may append.
+#[derive(Accounts)]
+pub struct StageEntries<'info> {
+    pub stager: Signer<'info>,
+    #[account(mut,seeds=[b"staging",staging.prize.as_ref(),staging.stager.as_ref()],bump=staging.bump,has_one=stager @ PrizeError::Unauthorized)]
+    pub staging: Box<Account<'info, Staging>>,
+}
+
+/// Accounts of `close_staging`. The rent goes back to the stager.
+#[derive(Accounts)]
+pub struct CloseStaging<'info> {
+    #[account(mut)]
+    pub stager: Signer<'info>,
+    #[account(mut,close=stager,seeds=[b"staging",staging.prize.as_ref(),staging.stager.as_ref()],bump=staging.bump,has_one=stager @ PrizeError::Unauthorized)]
+    pub staging: Box<Account<'info, Staging>>,
 }

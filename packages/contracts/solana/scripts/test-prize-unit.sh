@@ -12,6 +12,7 @@ else
     files+=("$(basename "$path" .rs)")
   done
 fi
+cargo test --locked -p slop-prize --lib
 for file in "${files[@]}"; do
   cargo test --locked -p slop-prize --test "$file"
 done

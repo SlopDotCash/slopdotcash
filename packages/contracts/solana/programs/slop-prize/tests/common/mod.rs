@@ -12,12 +12,15 @@ use anchor_lang::{
 use anchor_spl::associated_token::get_associated_token_address;
 use anchor_spl::token::spl_token;
 use litesvm::LiteSVM;
+use slop_prize::state::Entry;
 use solana_account::Account;
 use solana_keypair::Keypair;
 use solana_message::Message;
 use solana_signer::Signer;
 use solana_transaction::Transaction;
 use solana_transaction_error::TransactionError;
+
+pub mod tree;
 
 /// Unix time the harness clock starts at.
 pub const START: i64 = 1_800_000_000;
