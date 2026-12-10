@@ -1,3 +1,4 @@
+use crate::state::AwardRule;
 use anchor_lang::prelude::*;
 
 /// The Config was written by the upgrade authority.
@@ -87,4 +88,44 @@ pub struct SplitSignerRotationCancelled {
 pub struct SplitSignerRotated {
     pub previous: Pubkey,
     pub next: Pubkey,
+}
+
+/// An owner created a prize and its token vault.
+#[event]
+pub struct PrizeCreated {
+    pub prize: Pubkey,
+    pub owner: Pubkey,
+    pub prize_id: [u8; 32],
+    pub mint: Pubkey,
+    pub window_start: i64,
+    pub window_end: i64,
+    pub payout_deadline: i64,
+    pub rule: AwardRule,
+    pub stated_amount: u64,
+}
+
+/// A funder deposited into a prize. Depositors get no refund right.
+#[event]
+pub struct Deposited {
+    pub prize: Pubkey,
+    pub depositor: Pubkey,
+    pub amount: u64,
+}
+
+/// The owner withdrew free funds; `fee` stays in the vault as accrued fees.
+#[event]
+pub struct UnusedWithdrawn {
+    pub prize: Pubkey,
+    pub destination: Pubkey,
+    pub gross: u64,
+    pub net: u64,
+    pub fee: u64,
+}
+
+/// Accrued fees moved to a token account of the fee recipient.
+#[event]
+pub struct FeesClaimed {
+    pub prize: Pubkey,
+    pub fee_account: Pubkey,
+    pub amount: u64,
 }
