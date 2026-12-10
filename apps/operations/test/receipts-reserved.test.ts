@@ -1,7 +1,7 @@
 // spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"
 import { describe, expect, it } from "vitest";
 import { keepPublished } from "../src/release/record/build.vibe";
-import { receiptsFrom, type VaultPayment } from "../src/release/record/receipts.ts";
+import { receiptsFrom, type ReceiptItem, type VaultPayment } from "../src/release/record/receipts.ts";
 
 const citation = 'spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"';
 const USDC_SOL = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
@@ -9,6 +9,22 @@ const USDC_SOL = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const pay = (id: string, month: string, net: bigint, tx: string, at: string): VaultPayment => ({
   id, projectId: "feed", network: "solana-mainnet", month, asset: USDC_SOL, decimals: 6, net, tx, indexedAt: at,
 });
+
+type MalformedPreviousReceipt = Omit<ReceiptItem, "assetAddress"> & { readonly assetAddress?: undefined };
+
+const novemberReceipt = (): ReceiptItem => {
+  const payments = [pay("p-nov", "2026-11", 375_840_000n, "sigNov", "2026-12-06T01:05:24.099Z")];
+  const [november] = receiptsFrom({
+    payments,
+    recipients: new Map([["p-nov", { actor: "222", login: "bob" }]]),
+    projects: new Map([["feed", { name: "Feed" }]]),
+    totals: new Map([[`feed|solana-mainnet|${USDC_SOL}`, { paid: 483_400_000n, fees: 9_865_000n, reserved: 102_326_112n }]]),
+    confirmed: new Set(payments.map((p) => `${p.network}:${p.tx}`)),
+    now: new Date("2026-12-07T01:48:02.661Z"),
+  });
+  if (november === undefined) throw new Error("November receipt missing");
+  return november;
+};
 
 describe("Release receipt reserved amount", () => {
   it(`shows the project-wide held amount only on the latest month receipt (${citation})`, () => {
@@ -65,16 +81,7 @@ describe("Release receipt reserved amount", () => {
   });
 
   it(`clears the held amount on a published receipt that is not regenerated once a later month exists (${citation})`, () => {
-    const payments = [pay("p-nov", "2026-11", 375_840_000n, "sigNov", "2026-12-06T01:05:24.099Z")];
-    const [november] = receiptsFrom({
-      payments,
-      recipients: new Map([["p-nov", { actor: "222", login: "bob" }]]),
-      projects: new Map([["feed", { name: "Feed" }]]),
-      totals: new Map([[`feed|solana-mainnet|${USDC_SOL}`, { paid: 483_400_000n, fees: 9_865_000n, reserved: 102_326_112n }]]),
-      confirmed: new Set(payments.map((p) => `${p.network}:${p.tx}`)),
-      now: new Date("2026-12-07T01:48:02.661Z"),
-    });
-    if (november === undefined) throw new Error("November receipt missing");
+    const november = novemberReceipt();
     const october = { ...november, anchor: "feed-2026-10-solana-usdc", month: "2026-10", total: "107.56", reserved: "102.33" };
     const items = keepPublished([october], [november]);
     expect(items.map((r) => [r.month, r.total, r.reserved])).toEqual([
@@ -84,24 +91,16 @@ describe("Release receipt reserved amount", () => {
   });
 
   it(`carries a malformed previous item forward unchanged instead of failing the rebuild (${citation})`, () => {
-    const payments = [pay("p-nov", "2026-11", 375_840_000n, "sigNov", "2026-12-06T01:05:24.099Z")];
-    const [november] = receiptsFrom({
-      payments,
-      recipients: new Map([["p-nov", { actor: "222", login: "bob" }]]),
-      projects: new Map([["feed", { name: "Feed" }]]),
-      totals: new Map([[`feed|solana-mainnet|${USDC_SOL}`, { paid: 483_400_000n, fees: 9_865_000n, reserved: 102_326_112n }]]),
-      confirmed: new Set(payments.map((p) => `${p.network}:${p.tx}`)),
-      now: new Date("2026-12-07T01:48:02.661Z"),
-    });
-    if (november === undefined) throw new Error("November receipt missing");
+    const november = novemberReceipt();
     const october = { ...november, anchor: "feed-2026-10-solana-usdc", month: "2026-10", total: "107.56", reserved: "102.33" };
-    const { assetAddress: _dropped, ...malformed } = {
+    const malformed: MalformedPreviousReceipt = {
       ...october,
       anchor: "feed-2026-09-base-usdc",
       month: "2026-09",
       network: "base-mainnet",
+      assetAddress: undefined,
     };
-    const items = keepPublished([malformed as never, october], [november]);
+    const items = keepPublished([malformed as unknown as ReceiptItem, october], [november]);
     expect(items.map((r) => [r.month, r.reserved])).toEqual([
       ["2026-11", "102.33"],
       ["2026-09", "102.33"],
