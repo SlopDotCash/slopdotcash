@@ -73,7 +73,9 @@ export const secureYourRepo: TermsPage = {
       <p>
         Listing, private reporting, screening and Slopbot review are free. If
         you choose to offer a reward for critical findings, you set the amount,
-        and Slop keeps 25% of any reward paid. A reward is optional.
+        and Slop keeps 25% of any reward paid. A reward is optional. Programs
+        that pay a monthly fee keep the whole reward for the researcher. Ask us
+        at <a href="mailto:hello@slop.cash">hello@slop.cash</a>.
       </p>
 
       <h2>How to set it up</h2>
