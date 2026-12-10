@@ -269,7 +269,11 @@ pure def lawPauseIsBounded(now: int, resetAt: int): bool =
 
 Every REST read a value job sends to GitHub for its installation carries the
 validators of the answer last stored for the same installation, path and
-accept type: the date GitHub last gave for it, or else its tag. GitHub does
+accept type. The date GitHub gave is used only for answers whose content is
+fixed by a commit or a merged pull request (a commit, a git object, a
+comparison of two commits, a pull request with its files and commits, and a
+file read at a commit); every other answer is asked by its tag, because its
+date need not move when it changes. GitHub does
 not count an "unchanged" answer against the installation's hourly allowance.
 When GitHub answers "unchanged" to the date, or to a tag equal to the stored
 one, the job reads the stored answer. Any other "unchanged" answer is asked
@@ -280,8 +284,9 @@ stored. Every other answer, refusals and rate limits included, reaches the
 job as GitHub sent it. Nothing stored is read without GitHub's confirmation
 in the same read, and a store that cannot be read or written leaves the read
 as it is today. A stored answer is deleted fourteen days after it was
-stored. Reads
-of the token, the allowance and the app itself are never stored. Operator
+stored. Reads of the token, the allowance, the app itself and the
+installation's repository list are never stored, and a job stops using the
+store after 400 store operations. Operator
 decision, 10 December 2026: on 9 to 10 December the SlopDotCash installation
 spent about 190,000 GitHub requests in a day while 112 of its pull requests
 were assessed, because every request, retry and group member read the same
@@ -303,6 +308,10 @@ pure def lawLargeAnswersAreNotStored(bytes: int, validated: bool): bool =
   bytes > storedLimitBytes implies not(storable(200, bytes, validated))
 pure def lawUnvalidatedAnswersAreNotStored(bytes: int): bool =
   not(storable(200, bytes, false))
+pure def asksByDate(contentPinned: bool, hasDate: bool): bool =
+  contentPinned and hasDate
+pure def lawUnpinnedAnswersAreAskedByTag(hasDate: bool): bool =
+  not(asksByDate(false, hasDate))
 ```
 
 ## Story: Decide one fixed outcome from current evidence
