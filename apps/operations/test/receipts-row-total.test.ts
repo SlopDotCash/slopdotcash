@@ -63,4 +63,36 @@ describe("Receipt total is the sum of its recipients' amounts", () => {
     expect(single.total).toBe("100");
     expect(single.recipients.map((r) => r.received)).toEqual(["100"]);
   });
+
+  it(`preserves cents when a row or its total exceeds the exact number range (${citation})`, () => {
+    const cases = [
+      { nets: ["90071992547409930000"], displayed: ["90,071,992,547,409.93"] },
+      { nets: ["90071992547409910000", "20000"], displayed: ["90,071,992,547,409.91", "0.02"] },
+    ];
+    for (const { nets, displayed } of cases) {
+      const rows = nets.map((netBase, index) => ({
+        id: `large-${index}`,
+        actor: String(11111 + index),
+        netBase,
+        tx: `0x${(index + 1).toString(16).padStart(64, "0")}`,
+      }));
+      const payments = rows.map((r) => payment(rawPayment(r.id, r.netBase, r.tx, "2026-11-02T00:00:00.000Z")))
+        .filter((p): p is NonNullable<typeof p> => p !== null);
+      expect(payments).toHaveLength(nets.length);
+      const fees = payments.reduce((sum, p) => sum + feeOn(p.net), 0n);
+      const paid = payments.reduce((sum, p) => sum + p.net, 0n);
+      const items = receiptsFrom({
+        payments,
+        recipients: new Map(rows.map((r) => [r.id, { actor: r.actor, login: null }])),
+        projects: new Map([["asi", PROJECT]]),
+        totals: new Map([[`asi|robinhood-mainnet|${USDG}`, { paid, fees, reserved: 0n }]]),
+        confirmed: new Set(rows.map((r) => `robinhood-mainnet:${r.tx}`)),
+        now: new Date("2026-11-02T01:00:00.000Z"),
+        teamIds: [],
+      });
+      expect(items).toHaveLength(1);
+      expect(items[0]?.recipients.map((r) => r.received)).toEqual(displayed);
+      expect(items[0]?.total).toBe("90,071,992,547,409.93");
+    }
+  });
 });

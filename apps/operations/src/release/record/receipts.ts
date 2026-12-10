@@ -357,7 +357,12 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
       a.minor > b.minor ? -1 : a.minor < b.minor ? 1 : String(a.login).localeCompare(String(b.login)),
     );
     const recipientRows = people.map((r) => ({ ...r, cents: centsOf(r.minor, decimals) }));
-    const totalCents = BigInt(receiptTotalCents(recipientRows.map((r) => Number(r.cents))));
+    const rowCents = recipientRows.map((row) => row.cents);
+    const numericRows = rowCents.map(Number);
+    const numericTotal = numericRows.every(Number.isSafeInteger) ? receiptTotalCents(numericRows) : undefined;
+    const totalCents = numericTotal !== undefined && Number.isSafeInteger(numericTotal)
+      ? BigInt(numericTotal)
+      : rowCents.reduce((sum, cents) => sum + cents, 0n);
     const feeMinor = finalPayments.reduce((sum, p) => sum + feeOn(p.net), 0n);
     const allPublic = publicByAsset.get(`${projectId}|${network}|${asset}`) ?? [];
     const publicNet = allPublic.reduce((sum, p) => sum + p.net, 0n);
