@@ -176,6 +176,7 @@ function maxBaseUnitsForChain(chain: unknown): bigint {
 }
 
 const evmNativeAsset = "0x0000000000000000000000000000000000000000";
+const evmRouterNativeAsset = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
 const solanaNativeAsset = "11111111111111111111111111111111";
 
 interface RewardNetwork {
@@ -196,7 +197,7 @@ const rewardNetworks: Readonly<Record<string, RewardNetwork>> = {
 };
 
 function isNativeAssetAddress(chain: unknown, address: unknown): boolean {
-  return chain === "solana" ? address === solanaNativeAsset : (chain === "base" || chain === "ethereum" || chain === "robinhood") && address === evmNativeAsset;
+  return chain === "solana" ? address === solanaNativeAsset : (chain === "base" || chain === "ethereum" || chain === "robinhood") && typeof address === "string" && (address.toLowerCase() === evmNativeAsset || address.toLowerCase() === evmRouterNativeAsset);
 }
 
 const base58Alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
