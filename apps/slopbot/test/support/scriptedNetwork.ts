@@ -1,4 +1,5 @@
 // spec/slopbot/valueRequests.md, "A value job's GitHub read reuses a stored answer only when GitHub confirms it unchanged"
+import type { R2Bucket } from "@repo/platform/bindings";
 
 export interface SentRead {
   readonly path: string;
@@ -28,4 +29,10 @@ export function scriptedNetwork(): ScriptedNetwork {
       return Promise.resolve(next === undefined ? new Response("{}", { status: 500 }) : next());
     },
   };
+}
+
+/** @throws {never} */
+export function failingBucket(): R2Bucket {
+  const down = () => Promise.reject(new Error("storage down"));
+  return { get: down, put: down, head: down };
 }

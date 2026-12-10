@@ -1,5 +1,5 @@
 // spec/slopbot/valueInference.md, "Story: Claim a complete immutable source group"; spec/slopbot/valueInference.md, "Story: Publish under the current exact authority"
-import type { D1Database, Fetcher } from "@repo/platform/bindings"
+import type { D1Database, Fetcher, R2Bucket } from "@repo/platform/bindings"
 import { sha256Hex } from "@repo/platform/crypto"
 import { type Statement, sql } from "@repo/platform/d1"
 import { githubApp } from "@repo/platform/github/app"
@@ -10,6 +10,7 @@ import { type ProviderFake, providerFake } from "@repo/platform/testing/provider
 import { routeProviders } from "../../src/route/route.vibe"
 import { publicationChecks } from "../../src/value/inference/publish.vibe"
 import { inferenceConfig } from "../../src/value/inference/settings.vibe"
+import { githubReads } from "../../src/value/reads/conditional.vibe"
 import { registryOver } from "./requestsWorker.vibe"
 import { rewriteNext, scriptCensus } from "./proofsWorker.vibe"
 import { acceptance, answerNext, noRetainedCopies } from "./workUnitsWorker.vibe"
@@ -177,12 +178,12 @@ export function qualificationProviders(world: World, keys: { readonly ORBIO_API_
   return Layer.provide(routeProviders(keys), outboundVia(networkOf(world)))
 }
 
-export function services(world: World, db: D1Database) {
+export function services(world: World, db: D1Database, reads: R2Bucket | undefined = undefined) {
   const http = outboundVia(networkOf(world))
   const app = Layer.provide(githubApp({ appId: world.github.app.id, privateKey: Redacted.make(world.github.app.privateKeyPem), userAgent: "slopbot" }), http)
   const models = Layer.provide(routeProviders({ ORBIO_API_KEY: "orbio-test-credential", SURPLUS_API_KEY: "surplus-test-credential" }), http)
   const config = inferenceConfig({ SLOPBOT_VALUE_MONTHLY_BUDGET_MICRO_USD: "alerts-only", SLOPBOT_PRODUCER_REVISION: producerRevision })
-  return Layer.provideMerge(publicationChecks, Layer.mergeAll(registryOver(db), http, app, models, config, acceptance, noRetainedCopies))
+  return Layer.provideMerge(publicationChecks, Layer.mergeAll(registryOver(db), http, app, models, config, acceptance, noRetainedCopies, githubReads(reads)))
 }
 
 export type ProjectStatus = "active" | "paused"

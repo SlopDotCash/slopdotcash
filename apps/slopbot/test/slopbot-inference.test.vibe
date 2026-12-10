@@ -1,8 +1,8 @@
 import { assert, layer } from "@effect/vitest"
-import type { D1Database } from "@repo/platform/bindings"
+import type { D1Database, R2Bucket } from "@repo/platform/bindings"
 import { webCrypto } from "@repo/platform/crypto"
-import { D1, DatabaseFailure, type Statement, d1, sql } from "@repo/platform/d1"
-import { bundle, database, migrate, startWorker } from "@repo/platform/testing"
+import { D1, type Statement, d1, sql } from "@repo/platform/d1"
+import { bundle, database, migrate, startWorker, storage } from "@repo/platform/testing"
 import { reply } from "@repo/platform/testing/github"
 import { migrationsDir, repoRoot } from "@repo/platform/testing/paths"
 import type { ProviderCall } from "@repo/platform/testing/providers"
@@ -12,9 +12,9 @@ import type { Handled } from "../src/jobs/retry.vibe"
 import { settle } from "../src/jobs/retry.vibe"
 import type { Job, ValueJob } from "../src/jobs/job.vibe"
 import { consumeValueJob } from "../src/value/inference/consumer.vibe"
-import { conditionalReads, noReads } from "../src/value/reads/conditional.vibe"
+import { conditionalReads, githubReads, noReads } from "../src/value/reads/conditional.vibe"
 import { outboundVia } from "@repo/platform/http"
-import { scriptedNetwork } from "./support/scriptedNetwork.ts"
+import { failingBucket, scriptedNetwork } from "./support/scriptedNetwork.ts"
 import { consumePendingValueRequests, dispatchedValueJobs } from "./support/valueJobs.vibe"
 import { type World, installed, qualificationProviders, repository, requested, revised, runOn, scripted, seeded, services, unresolvedVerdict } from "./support/inferenceWorker.vibe"
 
@@ -55,19 +55,21 @@ schema IsolatedSummary {
 service Journey {
   readonly world: World
   readonly db: D1Database
+  readonly reads: R2Bucket
 }
 
 const Started = Layer.unwrap(effect {
   const world = try seeded()
-  const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOPBOT_DB: "value-inference-journey" } })), (started) => promise(() => started.dispose()))
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOPBOT_DB: "value-inference-journey" }, r2: ["SLOPBOT_READS"] })), (started) => promise(() => started.dispose()))
   const applied = try promise(() => migrate(mf, "SLOPBOT_DB", migrationsDir))
   const broken = applied.find((file) => file.error !== undefined)
   if (broken !== undefined) return try die(new Error(`migration ${broken.file} failed: ${broken.error}`))
   const db = try promise(() => database(mf, "SLOPBOT_DB"))
+  const reads = try promise(() => storage(mf, "SLOPBOT_READS"))
   provide d1(db), webCrypto {
     try (try D1).batch([...try revised("active", "Created"), installed()])
   }
-  return Layer.mergeAll(Layer.provideMerge(services(world, db), webCrypto), Layer.succeed(Journey, { world, db }))
+  return Layer.mergeAll(Layer.provideMerge(services(world, db, reads), webCrypto), Layer.succeed(Journey, { world, db, reads }))
 })
 
 effect function same(actual: unknown, expected: unknown) {
@@ -389,11 +391,11 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
     })
   })
   it.effect('A stored GitHub answer is read only on GitHub\'s confirmation: a foreign tag is asked again, paging links survive, refusals pass through, large answers and a failing store leave the read as it was (spec/slopbot/valueRequests.md, "A value job\'s GitHub read reuses a stored answer only when GitHub confirms it unchanged")', () => effect {
-    const { db } = try Journey
+    const { reads } = try Journey
     const network = scriptedNetwork()
     effect function read(path: string, failingStore = false) {
       const tally = try Ref.make(noReads)
-      const store = failingStore ? Layer.succeed(D1, { all: () => Effect.fail(new DatabaseFailure({ operation: "all", message: "down" })), run: () => Effect.fail(new DatabaseFailure({ operation: "run", message: "down" })), batch: () => Effect.fail(new DatabaseFailure({ operation: "batch", message: "down" })) }) : d1(db)
+      const store = githubReads(failingStore ? failingBucket() : reads)
       provide Layer.provide(conditionalReads(77, tally), Layer.merge(outboundVia(network), store)) {
         const response = try (try HttpClient.HttpClient).get(`https://api.github.com${path}`)
         return { status: response.status, link: response.headers.link ?? null, body: response.status === 200 ? try response.text : "" }
@@ -409,7 +411,7 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
     try sync(() => network.answer(200, "{}", { "last-modified": "Mon, 16 Nov 2026 12:00:00 GMT" }))
     try sync(() => network.answer(404, '{"message":"Not Found"}', {}))
     const gone = [try read("/repos/ada/alpha/pulls/10"), try read("/repos/ada/alpha/pulls/10")]
-    const large = `"${"x".repeat(300_000)}"`
+    const large = `"${"x".repeat(1_100_000)}"`
     try sync(() => network.answer(200, large, { etag: '"L"' }))
     try sync(() => network.answer(200, large, { etag: '"L"' }))
     const big = [(try read("/repos/ada/alpha/pulls/11/files")).body.length, (try read("/repos/ada/alpha/pulls/11/files")).body.length]
@@ -419,7 +421,7 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
       tagged: [{ status: 200, link: null, body: '{"a":1}' }, { status: 200, link: null, body: '{"a":2}' }],
       paged: [{ status: 200, link: '<https://api.github.com/x?page=2>; rel="next"', body: "[1]" }, { status: 200, link: '<https://api.github.com/x?page=2>; rel="next"', body: "[1]" }],
       gone: [{ status: 200, link: null, body: "{}" }, { status: 404, link: null, body: "" }],
-      big: [300_002, 300_002],
+      big: [1_100_002, 1_100_002],
       failing: { status: 200, link: null, body: '{"b":1}' },
       sent: [
         ["/repos/ada/alpha/pulls/9/reviews", null, null],

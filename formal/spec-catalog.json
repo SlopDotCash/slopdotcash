@@ -39832,7 +39832,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "c3481b3ded13a7f1f6442cf15ab73e2dd42f080aee0837025825a697a64182a4",
+      "sha256": "57f193fd519213144cf93c518334a641009dcb4d473ef2ac34f8080e5d4a7b58",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -39841,15 +39841,15 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence",
-          "line": 307
+          "line": 308
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 567
+          "line": 568
         },
         {
           "heading": "Story: Show the operator what holds the queue",
-          "line": 768
+          "line": 769
         }
       ],
       "rules": [
@@ -39940,7 +39940,7 @@
           "line": 268,
           "definitions": [
             "storedLimitBytes",
-            "unusedDays",
+            "keptDays",
             "storable",
             "servesStored",
             "lawStoredOnlyOnConfirmation",
@@ -39951,7 +39951,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / The outcome follows the consumer's checks in order",
-          "line": 309,
+          "line": 310,
           "definitions": [
             "PullRead",
             "Admission",
@@ -39971,7 +39971,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / Blocked and transient outcomes back off per pull request, final ones stop",
-          "line": 398,
+          "line": 399,
           "definitions": [
             "weekSeconds",
             "daySeconds",
@@ -39999,7 +39999,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A retry or incomplete source keeps one fixed reason code",
-          "line": 494,
+          "line": 495,
           "definitions": [
             "reasonOf",
             "lawReasonOnlyWhileRetryingOrIncomplete",
@@ -40008,7 +40008,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A parked request resumes when its repository is active again, checked in rotation",
-          "line": 529,
+          "line": 530,
           "definitions": [
             "targetOf",
             "parked",
@@ -40025,7 +40025,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 569,
+          "line": 570,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -40059,7 +40059,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 650,
+          "line": 651,
           "definitions": [
             "keyA",
             "keyValues",
@@ -40094,7 +40094,7 @@
         },
         {
           "heading": "Story: Show the operator what holds the queue / The queue counts open only for the operator secret and name no pull request",
-          "line": 774,
+          "line": 775,
           "definitions": [
             "QueueAnswer",
             "valueQueueSchema",
@@ -40129,15 +40129,15 @@
         },
         {
           "target": "./historicalImport.md",
-          "line": 325
+          "line": 326
         },
         {
           "target": "./valueInference.md",
-          "line": 330
+          "line": 331
         },
         {
           "target": "./valueInference.md",
-          "line": 340
+          "line": 341
         }
       ]
     },

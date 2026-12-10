@@ -13,7 +13,7 @@ import { collectEvidence } from "../evidence/collect.vibe"
 import { type RegisteredRepository, findRepository } from "../evidence/types.vibe"
 import { type CurrentEvidence, decideCurrent, legacyHeads, readHistory, sourceKey } from "../history/store.vibe"
 import { allowancesOf, pauseForRefusal, pausedInstallations } from "../requests/allowance.vibe"
-import { type ReadTally, conditionalReads, noReads, pruneGitHubReads } from "../reads/conditional.vibe"
+import { type ReadTally, conditionalReads, noReads } from "../reads/conditional.vibe"
 import { leaseSources, ownsSources } from "../requests/leases.vibe"
 import { type Claim, type Gathered, type Run, type ValueRequest, abandonUnfinished, claimRequest, dueRequests, idle, ownsRequest, pickDue, pullOf, recordOutcome, startRequest, startRun } from "../requests/store.vibe"
 import { noChangePromotionDeferralOnly } from "../workUnits/acceptance.vibe"
@@ -359,7 +359,6 @@ export effect function consumeValueJob(job: ValueJob) {
 
 export effect function dispatchValueRequests() {
   const started = try Clock.currentTimeMillis
-  try pruneGitHubReads(started)
   let run = try startRun(idle)
   const due = try dueRequests(runRequests + abandonsPerRun, try pausedInstallations())
   const installations = [...new Set([...due.expired, ...due.fresh, ...due.oldest].map((request) => request.installationId))]

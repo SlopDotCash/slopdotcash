@@ -274,12 +274,13 @@ not count an "unchanged" answer against the installation's hourly allowance.
 When GitHub answers "unchanged" to the date, or to a tag equal to the stored
 one, the job reads the stored answer. Any other "unchanged" answer is asked
 again without validators, so a tag from an earlier token is never trusted. A
-full answer that carries a validator and is at most 256 KiB replaces the
+full answer that carries a validator and is at most 1 MiB replaces the
 stored one; a larger answer or one without a validator is read and not
 stored. Every other answer, refusals and rate limits included, reaches the
 job as GitHub sent it. Nothing stored is read without GitHub's confirmation
 in the same read, and a store that cannot be read or written leaves the read
-as it is today. A stored answer unused for fourteen days is deleted. Reads
+as it is today. A stored answer is deleted fourteen days after it was
+stored. Reads
 of the token, the allowance and the app itself are never stored. Operator
 decision, 10 December 2026: on 9 to 10 December the SlopDotCash installation
 spent about 190,000 GitHub requests in a day while 112 of its pull requests
@@ -288,8 +289,8 @@ unchanged evidence again; GitHub answered "unchanged" to these reads without
 counting them.
 
 ```quint
-pure val storedLimitBytes = 262144
-pure val unusedDays = 14
+pure val storedLimitBytes = 1048576
+pure val keptDays = 14
 pure def storable(status: int, bytes: int, validated: bool): bool =
   status == 200 and validated and bytes <= storedLimitBytes
 pure def servesStored(status: int, byDate: bool, sameTag: bool): bool =
