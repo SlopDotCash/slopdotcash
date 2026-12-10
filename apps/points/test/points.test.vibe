@@ -3805,18 +3805,24 @@ import { seededGithub, slopbotFake } from fakes
       try fs.makeDirectory(`${directory}/unreadable`)
       try fs.writeFileString(output("unreadable"), "not a leaderboard\n")
       const unreadable = collect("unreadable", start) catch (error) => error._tag
+      try fs.makeDirectory(`${directory}/missing-window`)
+      const missingWindowText = JSON.stringify({ ledger: [] })
+      try fs.writeFileString(output("missing-window"), missingWindowText)
+      const missingWindow = collect("missing-window", start) catch (error) => error._tag
       try same({
         past,
         sameDay,
         equal,
         overlap: { ...overlap, newerPublished, files: overlapFiles },
         unreadable: { outcome: unreadable, kept: try fs.readFileString(output("unreadable")) },
+        missingWindow: { outcome: missingWindow, kept: try fs.readFileString(output("missing-window")) },
       }, {
         past: { outcome: "CollectDeferred", to: new Date(start).toISOString() },
         sameDay: { outcome: "CollectDeferred", to: new Date(start).toISOString() },
         equal: { outcome: "Published", to: new Date(start).toISOString() },
         overlap: { outcome: "CollectDeferred", to: new Date(start + day).toISOString(), newerPublished: true, files: ["leaderboard.json"] },
-        unreadable: { outcome: "FileFailure", kept: "not a leaderboard\n" },
+        unreadable: { outcome: "PartsInvalid", kept: "not a leaderboard\n" },
+        missingWindow: { outcome: "FileFailure", kept: missingWindowText },
       })
     })
     }
