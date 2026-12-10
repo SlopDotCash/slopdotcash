@@ -8844,7 +8844,7 @@
     },
     {
       "path": "spec/contributor/traceServer.md",
-      "sha256": "7f0d077e7f3cccc5b43855e41b190b412411b0d543a8eda243dd8c123eab3387",
+      "sha256": "205429cb27b234695dea904d96c40575a58ee7aedd428495f552a481c4b74e9a",
       "module": "contributor__traceServer",
       "stories": [
         {
@@ -8983,7 +8983,7 @@
         },
         {
           "heading": "Story: Keep one permanent exact trace for a run without letting a ban or race attach new bytes / A banned owner starts nothing new and a different actor changes nothing",
-          "line": 328,
+          "line": 332,
           "definitions": [
             "stepBannedAddsNothing",
             "lawOtherActorAddsNoIntent",
@@ -8993,7 +8993,7 @@
         },
         {
           "heading": "Story: Keep one permanent exact trace for a run without letting a ban or race attach new bytes / The author's own pull_request_opened event is the only closure run evidence",
-          "line": 342,
+          "line": 346,
           "definitions": [
             "recordedSkillRun",
             "consistentRun",
@@ -9010,12 +9010,13 @@
             "sometimesTraceRequired",
             "sometimesFinalizedRefusesEvent",
             "sometimesCreateConflict",
+            "sometimesEventBodyConflict",
             "sometimesBannedCreate"
           ]
         },
         {
           "heading": "Story: Keep one permanent exact trace for a run without letting a ban or race attach new bytes / A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check",
-          "line": 375,
+          "line": 381,
           "definitions": [
             "openedNodes",
             "qualifyingTrace",
@@ -9024,7 +9025,7 @@
         },
         {
           "heading": "Story: Keep one permanent exact trace for a run without letting a ban or race attach new bytes / A pull request's merge or close reaches the runs that opened it from GitHub, never from the agent",
-          "line": 427,
+          "line": 433,
           "definitions": [
             "OutcomeKind",
             "PullOutcome",
@@ -9042,7 +9043,7 @@
         },
         {
           "heading": "Story: Keep one permanent exact trace for a run without letting a ban or race attach new bytes / Simulation samples cover both actors, both keys, both digests and the boundaries",
-          "line": 478,
+          "line": 484,
           "definitions": [
             "byValues",
             "actorValues",
@@ -9054,6 +9055,7 @@
             "verifiedAtValues",
             "occurredAtValues",
             "githubObjectValues",
+            "bodyValues",
             "requestA",
             "requestValues",
             "runningState",
@@ -9074,7 +9076,8 @@
             "weight_observeStanding",
             "weight_observeOtherRunKey",
             "weight_finalize",
-            "weight_appendEvent"
+            "weight_appendEvent",
+            "eval_witness_sometimesEventBodyConflict"
           ]
         }
       ],
@@ -9094,7 +9097,7 @@
         },
         {
           "target": "../points/journal.md",
-          "line": 381
+          "line": 387
         }
       ]
     },
