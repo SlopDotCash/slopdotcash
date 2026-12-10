@@ -356,11 +356,12 @@ effect function eventFor(state: Monthly, request: ChangeRequest, fact: Authority
   const amount = amountOf(gross)
   const cutting = belowProposal(state, target, amount)
   const reason = (request.reason ?? "").trim()
-  if (cutting && (reason.length < cutReasonMin || reason.length > cutReasonMax)) throw refused(changeRows.cutReasonRequired)
+  const reasonLength = Array.from(reason).length
+  if (cutting && (reasonLength < cutReasonMin || reasonLength > cutReasonMax)) throw refused(changeRows.cutReasonRequired)
   const event: Event = cutting
-    ? { type: "cut", actor: target, amount, reasonLength: reason.length, expectedSequence: request.expectedSequence, fact }
+    ? { type: "cut", actor: target, amount, reasonLength, expectedSequence: request.expectedSequence, fact }
     : { type: "adjust", actor: target, amount, expectedSequence: request.expectedSequence, fact }
-  const allowed = event.type === "cut" ? canCut(state, target, amount, reason.length, request.expectedSequence, fact) : canAdjust(state, target, amount, request.expectedSequence, fact)
+  const allowed = event.type === "cut" ? canCut(state, target, amount, reasonLength, request.expectedSequence, fact) : canAdjust(state, target, amount, request.expectedSequence, fact)
   if (!allowed) {
     const refusal = try changeRefusal(state, target, amount, cutting, request, fact)
     throw refusal

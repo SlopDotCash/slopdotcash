@@ -101,7 +101,7 @@ export function saveResultOf(failure: CallFailure): SaveResult {
 }
 
 export function trimmedLength(reason: string): number {
-  return reason.trim().length
+  return Array.from(reason.trim()).length
 }
 
 export effect function ownerMonthlyPage(storage: SlotStorage | undefined, keys: MonthlySlotKeys, projectId: string, period: string) {
