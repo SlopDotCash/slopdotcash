@@ -61,7 +61,7 @@ function CycleRecord({ cycle, name, nowMs }: { cycle: CycleIndexEntry; name: str
 }
 
 function Filters({ keys, options, filter, nameOf, total, shown }: { keys: ReadonlyArray<FilterKey>; options: Readonly<Record<FilterKey, ReadonlyArray<string>>>; filter: ReturnType<typeof requestedFilter>; nameOf: (projectId: string) => string; total: number; shown: number }) {
-  const labelOf = (key: FilterKey, value: string) => (key === "project" ? nameOf(value) : key === "month" ? formatMonth(value) : cycleStateLabel(value as CycleIndexEntry["state"]));
+  const labelOf = (key: FilterKey, value: string) => (key === "project" ? nameOf(value) : key === "month" ? formatMonth(value) : cycleStateLabel(value));
   return (
     <div className="my-4 flex flex-wrap items-end gap-4">
       {keys.map((key) => (
