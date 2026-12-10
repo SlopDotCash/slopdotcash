@@ -911,7 +911,7 @@ const GRAPHQL_COMMENT_FIELDS = `
   author { ${GRAPHQL_ACTOR_FIELDS} }
 `;
 const ISSUE_ACTIVITY_FIELDS = `
-  number
+  id number state updatedAt
   comments(first: 100) {
     totalCount
     nodes { ${GRAPHQL_COMMENT_FIELDS} }
@@ -919,6 +919,7 @@ const ISSUE_ACTIVITY_FIELDS = `
 `;
 const PULL_ACTIVITY_FIELDS = `
   ${ISSUE_ACTIVITY_FIELDS}
+  headRefOid
   reviews(first: 100) {
     totalCount
     nodes {
@@ -982,6 +983,32 @@ function excludedWithoutActivity(item, kind, referenceTime, closingPulls) {
   return claimReasons(item, [], kind, context, referenceTime).length > 0;
 }
 
+// spec/contributor/discoverySnapshot.md, "A changed inventory retries the whole snapshot once and a failed read never publishes"
+function matchOpenActivity(nodes, items) {
+  const byNumber = new Map(
+    nodes.map((value) => {
+      const node = asRecord(value, "open activity");
+      return [node.number, node];
+    }),
+  );
+  if (nodes.length !== items.length || byNumber.size !== items.length) {
+    throw new LiveInventoryChangedError();
+  }
+  for (const item of items) {
+    const node = byNumber.get(item.number);
+    if (
+      node === undefined ||
+      node.id !== item.node_id ||
+      node.state !== "OPEN" ||
+      Date.parse(node.updatedAt) !== Date.parse(item.updated_at) ||
+      (item.head !== undefined && node.headRefOid !== item.head.sha)
+    ) {
+      throw new LiveInventoryChangedError();
+    }
+  }
+  return byNumber;
+}
+
 function readSelectedActivity(repo, spawn, inventory) {
   const { issueItems, pullItems, referenceTime, openPullsByClosingIssue } =
     inventory;
@@ -1022,7 +1049,6 @@ function readSelectedActivity(repo, spawn, inventory) {
           throw new TypeError("Invalid live item number");
         const pull = kind === "pull request";
         return `${pull ? "p" : "i"}${item.number}: ${pull ? "pullRequest" : "issue"}(number: ${item.number}) {
-        id state updatedAt ${pull ? "headRefOid" : ""}
         ${pull ? PULL_ACTIVITY_FIELDS : ISSUE_ACTIVITY_FIELDS}
       }`;
       })
@@ -1037,26 +1063,13 @@ function readSelectedActivity(repo, spawn, inventory) {
       "selected open activity",
       false,
     );
-    if (nodes.length !== batch.length) throw new LiveInventoryChangedError();
-    const byNumber = new Map(
-      nodes.map((value) => {
-        const node = asRecord(value, "selected open activity");
-        return [node.number, node];
-      }),
+    const byNumber = matchOpenActivity(
+      nodes,
+      batch.map(({ item }) => item),
     );
-    if (byNumber.size !== batch.length) throw new LiveInventoryChangedError();
     for (const { kind, item } of batch) {
-      const node = byNumber.get(item.number);
-      if (!node) throw new LiveInventoryChangedError();
-      if (
-        node.id !== item.node_id ||
-        node.number !== item.number ||
-        node.state !== "OPEN" ||
-        Date.parse(node.updatedAt) !== Date.parse(item.updated_at) ||
-        (kind === "pull request" && node.headRefOid !== item.head.sha)
-      )
-        throw new LiveInventoryChangedError();
-      (kind === "issue" ? issueNodes : pullNodes).push(node);
+      const activity = byNumber.get(item.number);
+      (kind === "pull request" ? pullNodes : issueNodes).push(activity);
     }
   }
   return { issueNodes, pullNodes, skippedIssues, skippedPulls };
@@ -2573,6 +2586,10 @@ export function readGhOpenActivity(
     throw new RangeError(
       `Live discovery exceeds the ${MAX_OPEN_ITEMS}-item per-kind safety bound`,
     );
+  }
+  if (inventory !== null && selected === null) {
+    matchOpenActivity(issueNodes, inventory.issueItems);
+    matchOpenActivity(pullNodes, inventory.pullItems);
   }
   const issues = new Map();
   for (const [index, value] of issueNodes.entries()) {

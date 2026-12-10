@@ -280,7 +280,7 @@ interface LiveRun {
   readonly candidateIssues: ReadonlyArray<{ readonly number: number }>;
   readonly wantedIssues: ReadonlyArray<{ readonly number: number }>;
   readonly filtered: { readonly issuesWithOpenPullRequests: ReadonlyArray<{ readonly number: number; readonly closingPullRequests: ReadonlyArray<number> }> };
-  readonly selection: { readonly reviewEpoch: { readonly candidates: ReadonlyArray<{ readonly number: number }> } };
+  readonly selection: { readonly reviewEpoch: { readonly candidates: ReadonlyArray<{ readonly number: number; readonly headSha: string }> } };
 }
 
 const isLiveRun = (value: unknown): value is LiveRun => isRecord(value) && Array.isArray(value.candidateIssues) && Array.isArray(value.wantedIssues) && isRecord(value.filtered) && Array.isArray(value.filtered.issuesWithOpenPullRequests) && isRecord(value.selection) && isRecord(value.selection.reviewEpoch) && Array.isArray(value.selection.reviewEpoch.candidates);
@@ -329,6 +329,40 @@ export async function theLiveReportRunsThroughGhAndRetriesAChangedInventory(): P
     }).toEqual({ candidates: [free, wanted], wanted: [wanted], priority0: [wanted], priority1: [free], priority2: [foreignPull], own: [ownPull], epochCandidates: [foreignPull], blocked: [{ number: blocked, closingPullRequests: [blocking] }] });
     expect(report.filtered).toMatchObject({ ownPullRequests: [{ number: ownPull }] });
     expect(github.fake.requests.filter((request) => request.url.includes(`/repos/${liveRepo}/issues?state=open`)).length).toBe(2);
+  } finally {
+    await github.close();
+    removeRoot(f.root);
+  }
+}
+
+/** @throws {Error} */
+export async function aBulkActivityReadRetriesWhenThePullHeadChanges(): Promise<void> {
+  const liveRepo = "example/project";
+  const github = await serveGitHub();
+  const f = scriptRoot("bulk-head-change", liveRepo);
+  try {
+    const world = github.fake.world;
+    world.addOrg({ id: 9_001, login: "example" });
+    world.addUser({ id: 9_002, login: "ada" });
+    world.addUser({ id: 9_003, login: "runner" });
+    world.addRepo({ id: 9_100, owner: "example", name: "project" });
+    const at = "2026-11-01T00:00:00.000Z";
+    for (let number = 1; number <= 20; number += 1) {
+      world.addIssue({ repo: liveRepo, number, author: "ada", title: `Defect ${number}`, createdAt: at });
+    }
+    const pull = world.addPull({ repo: liveRepo, number: 21, author: "ada", title: "Fix 1", createdAt: at, headSha: "a".repeat(40) });
+    const headSha = "b".repeat(40);
+    github.fake.alterNext(`GET /repos/${liveRepo}/pulls?state=open`, (response) => {
+      Object.assign(world.item(liveRepo, pull), { headSha });
+      return response;
+    });
+    const ran = await nodeAsync([f.entry, "--json"], github.environment(f.bin, "runner"), { timeout: 60_000 });
+    expect(ran.status, ran.stderr).toBe(0);
+    expect(ran.stderr).toContain("open-item inventory changed during snapshot attempt 1; retrying one complete read");
+    expect(ran.stderr).toMatch(/activity source graphql\r?\n/u);
+    const report: unknown = JSON.parse(ran.stdout);
+    if (!isLiveRun(report)) throw new Error("live-report --json printed no report");
+    expect(report.selection.reviewEpoch.candidates).toMatchObject([{ number: pull, headSha }]);
   } finally {
     await github.close();
     removeRoot(f.root);

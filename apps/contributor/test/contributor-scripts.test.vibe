@@ -14,6 +14,7 @@ import {
 } from "./support/scripts/lock.ts"
 import { posix } from "./support/scripts/fixture.ts"
 import {
+  aBulkActivityReadRetriesWhenThePullHeadChanges,
   anOpenPullRequestWithAClosingKeywordIsNotFreeWork,
   discloseRefusesPlaceholderIdentityAndKeepsLegacyMarkers,
   termsPreflightAcknowledgesTheServedTerms,
@@ -64,6 +65,10 @@ it.effect('Ordinary disclosure refuses placeholder identity and keeps the legacy
 
 it.effect.skipIf(!posix)('live-report --json reads GitHub through gh, reports the closing-keyword blocker, puts an unclaimed slop-wanted issue under Priority 0, keeps the authenticated contributor\'s own pull request out of Priority 2 and the review epoch and retries one complete snapshot after the inventory changes mid-read (spec/contributor/workflow.md, "Work selection records blockers, the project projection and live observation epochs"; spec/contributor/workflow.md, "Reviewer advice records a recommendation without merge or platform authority"; spec/contributor/reviewEpoch.md, "Story: Dispose of every frozen head before any lower-tier outcome"; spec/contributor/discoverySnapshot.md, "A changed inventory retries the whole snapshot once and a failed read never publishes")', () => effect {
   try Effect.tryPromise(() => theLiveReportRunsThroughGhAndRetriesAChangedInventory())
+}, slow)
+
+it.effect.skipIf(!posix)('live-report --json retries bulk GraphQL activity when a pull request head moves during the snapshot (spec/contributor/discoverySnapshot.md, "A changed inventory retries the whole snapshot once and a failed read never publishes")', () => effect {
+  try Effect.tryPromise(() => aBulkActivityReadRetriesWhenThePullHeadChanges())
 }, slow)
 
 it.effect('The opened command validates the pull request, exchanges a fresh assertion and records one pull_request_opened event on its own reused run (spec/contributor/openedRun.md, "One invocation validates the PR, reuses its own run and records one exact event"; spec/contributor/sessionExchange.md, "Assertion consumption survives signing errors and a lost session reply")', () => effect {
