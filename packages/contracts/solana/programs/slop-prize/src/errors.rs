@@ -30,4 +30,14 @@ pub enum PrizeError {
     UnsupportedTokenExtension,
     #[msg("Arithmetic overflow")]
     Arithmetic,
+    #[msg("The mint is not allowed for new prizes")]
+    MintNotAllowed,
+    #[msg("The prize window has ended")]
+    WindowClosed,
+    #[msg("Free funds are locked until the payout deadline or the backstop")]
+    Locked,
+    #[msg("Not enough free funds, or the vault holds less than the prize accounts for")]
+    InsufficientFreeBalance,
+    #[msg("The token transfer did not move the exact amount")]
+    TransferFailed,
 }

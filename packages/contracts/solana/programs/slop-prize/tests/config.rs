@@ -823,3 +823,85 @@ fn unfreeze_refused_while_a_key_rotation_is_pending() {
     )
     .unwrap();
 }
+
+fn init_with(h: &Harness, program_data: Pubkey, network: [u8; 32]) -> Instruction {
+    let k = keys();
+    h.ix(
+        accounts::InitializeConfig {
+            authority: h.upgrade_authority.pubkey(),
+            config: config_key(h),
+            program: h.program_id,
+            program_data,
+            system_program: system_program::ID,
+        },
+        instruction::InitializeConfig {
+            registrar: k.registrar.pubkey(),
+            identity_authority: k.identity.pubkey(),
+            split_signer: k.split.pubkey(),
+            fee_recipient: k.fee,
+            network,
+            binding_delay: 0,
+        },
+    )
+}
+
+#[test]
+fn initialize_refuses_all_zero_network() {
+    let mut h = Harness::new();
+    let authority = h.upgrade_authority.insecure_clone();
+    let ix = init_with(&h, program_data_address(&h.program_id), [0; 32]);
+    assert_eq!(
+        h.send(&[ix], &[&authority]),
+        Err(code(PrizeError::InvalidInput))
+    );
+    let mut network = [0; 32];
+    network[31] = 1;
+    let ix = init_with(&h, program_data_address(&h.program_id), network);
+    h.send(&[ix], &[&authority]).unwrap();
+    assert_eq!(config(&h).network, network);
+}
+
+#[test]
+fn initialize_refuses_mismatched_program_data() {
+    let mut h = Harness::new();
+    let authority = h.upgrade_authority.insecure_clone();
+    let mut data = Vec::new();
+    data.extend_from_slice(&3u32.to_le_bytes());
+    data.extend_from_slice(&0u64.to_le_bytes());
+    data.push(1);
+    data.extend_from_slice(authority.pubkey().as_ref());
+    let decoy = keypair(50).pubkey();
+    h.put(
+        decoy,
+        anchor_lang::solana_program::bpf_loader_upgradeable::id(),
+        data,
+    );
+    let ix = init_with(&h, decoy, NETWORK);
+    assert_eq!(
+        h.send(&[ix], &[&authority]),
+        Err(code(PrizeError::NotUpgradeAuthority))
+    );
+    assert!(!h.exists(&config_key(&h)));
+}
+
+#[test]
+fn disallowing_a_mint_skips_the_mint_policy() {
+    let (mut h, k) = setup();
+    let classic = h.create_mint(6);
+    let mut state = h.mint_state(&classic);
+    state.mint_authority =
+        anchor_lang::solana_program::program_option::COption::Some(keypair(31).pubkey());
+    let mut data = vec![0u8; 82];
+    anchor_lang::solana_program::program_pack::Pack::pack(state, &mut data).unwrap();
+    let token_2022_mint = keypair(32).pubkey();
+    h.put(token_2022_mint, token_2022::ID, data);
+    let ix = set_mint_ix(&h, &k.registrar.pubkey(), &token_2022_mint, false);
+    h.send(&[ix], &[&k.registrar]).unwrap();
+    let a: AllowedMint = h.account(&h.pda(&[b"mint", token_2022_mint.as_ref()]));
+    assert_eq!((a.mint, a.allowed), (token_2022_mint, false));
+    let ix = set_mint_ix(&h, &k.registrar.pubkey(), &token_2022_mint, true);
+    assert_eq!(
+        h.send(&[ix], &[&k.registrar]),
+        Err(code(PrizeError::UnsupportedTokenExtension))
+    );
+}
