@@ -34744,7 +34744,7 @@
     },
     {
       "path": "spec/settlement/referralAccrual.md",
-      "sha256": "80a8e211f03bb530d11b52096c05a82ffe3c4df1956a5b24a50f33392016cc8d",
+      "sha256": "4eb3ad6d1f20f939713d3187e85515a5d65433792ed4a268039843bcf82be12a",
       "module": "settlement__referralAccrual",
       "stories": [
         {
@@ -34837,7 +34837,7 @@
         },
         {
           "heading": "Story: File every closed month once at its historical rate / Filed records, first-use wallet pins and exact roots commit atomically",
-          "line": 223,
+          "line": 233,
           "definitions": [
             "alwaysConfigured",
             "alwaysUnconfiguredEmpty",
@@ -34868,7 +34868,7 @@
         },
         {
           "heading": "Story: File every closed month once at its historical rate / Simulation distinguishes eligible, excluded and repeated payout evidence",
-          "line": 286,
+          "line": 296,
           "definitions": [
             "leaseIdValues",
             "walletsValues",
