@@ -63,7 +63,7 @@ export function prizeDraftProblem(draft: PrizeDraft, now: number): string | null
   if (draft.network !== "base-mainnet" && draft.network !== "robinhood-mainnet") return "network";
   if (draft.rule !== "split" && draft.rule !== "picks") return "rule";
   const token = prizeTokenOf(draft.network, draft.token);
-  if (token === undefined || token.address !== draft.token) return "token";
+  if (token === undefined || token.address !== draft.token.toLowerCase()) return "token";
   if (!/^[1-9][0-9]*$/.test(draft.statedAmount) || BigInt(draft.statedAmount) < wholePrizeTokens(MIN_WHOLE_AMOUNT, token.decimals) || BigInt(draft.statedAmount) > wholePrizeTokens(MAX_WHOLE_AMOUNT, token.decimals)) return "amount";
   const { windowStart, windowEnd } = draft;
   if (!Number.isSafeInteger(windowStart) || !Number.isSafeInteger(windowEnd) || windowStart < now - DAY || windowEnd <= windowStart || windowEnd > windowStart + 366 * DAY) return "window";
