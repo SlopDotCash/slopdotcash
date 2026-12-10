@@ -1069,6 +1069,10 @@ describe("project CLI", () => {
           ["emulate", "start", "--service", "svc-a", "svc-b", "--json"],
           'Unexpected positional argument "svc-b".',
         ],
+        [
+          ["emulate", "start", "--service", "svc-a", "svc-b", "svc-c", "--json"],
+          'Unexpected positional argument "svc-b".',
+        ],
       ] as const) {
         const recorder = createRecorder();
         expect(await runCli({ argv: [...argv], commands, rootDir: tmpRoot, cwd: tmpRoot, io: recorder.io })).toBe(2);
