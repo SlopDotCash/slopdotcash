@@ -1,4 +1,4 @@
-// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/projects.md, "An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/backlogRule.md, "A catch-up pause keeps a project in rotation for at most fourteen days"; spec/backend/projects.md, "A revision's reward records the named fee rate of its rail"; spec/backend/projects.md, "An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts"; spec/backend/projects.md, "An external prize keeps its event window and founder, and its pledge only rises once the event starts"; spec/points/seasons.md, "A project takes part in seasons only when its saved setting is exactly yes"
+// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/projects.md, "An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/backlogRule.md, "A catch-up pause keeps a project in rotation for at most fourteen days"; spec/backend/projects.md, "A revision's reward records the named fee rate of its rail"; spec/backend/projects.md, "An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts"; spec/backend/projects.md, "An external prize keeps its event window and founder, and its pledge only rises once the event starts"; spec/points/seasons.md, "A project takes part in seasons only when its saved setting is exactly yes"; spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"
 import { catchUpCanMove, catchUpCanStart } from "../../../gen/backend__backlogRule.ts";
 import { maxCap, minCap } from "../../../gen/backend__intakeCap.ts";
 import { honorSystemValid, maxShareBasisPoints, pledgeWithinLimits, type PrizeTerms, prizeRevisionAccepted, railFeeBasisPoints } from "../../../gen/backend__projects.ts";
@@ -331,6 +331,7 @@ function assertRewardAsset(value: unknown, field = "project.rewardAsset"): Json 
     if (value.address !== stablecoin.address || value.symbol !== stablecoin.symbol || value.decimals !== stablecoin.decimals) fail(`${field} is not the network stablecoin`);
   } else if (value.kind === "token") {
     if (value.address === stablecoin.address) fail(`${field} names the network stablecoin as a token`);
+    if (definition.family === "evm" && value.address === evmRouterNativeAsset) fail(`${field} names the network native coin as a token`);
   } else {
     fail(`${field}.kind is invalid`);
   }
@@ -893,6 +894,10 @@ function validateProjectDefinition(value: unknown, { trusted, historical }: Defi
   for (const [name, link] of Object.entries(links)) {
     text(name, "project link name", { max: 40, pattern: /^[a-z][a-z0-9-]*$/u });
     const checked = url(link, `project.links.${name}`, name === "x" ? "https://x.com" : undefined);
+    if (name === "website" && !historical) {
+      const hostname = URL.parse(checked)?.hostname.replace(/\.$/u, "") ?? "";
+      if (hostname.split(".").some((label) => label === "")) fail("project.links.website is not an allowed HTTPS URL");
+    }
     if (name === "x" && (URL.parse(checked)?.search !== "" || !/^\/[A-Za-z0-9_]{1,15}$/u.test(pathOf(checked)))) fail("project.links.x must be an X profile URL");
   }
   return project;
@@ -1032,17 +1037,30 @@ function deploymentKeyChanged(deployment: Json, successor: Json, key: string): b
   return Object.hasOwn(deployment, key) !== Object.hasOwn(successor, key) || canonical(deployment[key]) !== canonical(successor[key]);
 }
 
+function isPrizeDeployment(deployment: unknown): boolean {
+  return isRecord(deployment) && deployment.kind === "prize";
+}
+
+function sameDeploymentIdentity(left: Json, right: Json): boolean {
+  if (isPrizeDeployment(left) !== isPrizeDeployment(right) || left.network !== right.network) return false;
+  if (!isPrizeDeployment(left)) return true;
+  const leftVault = typeof left.vault === "string" ? left.vault.toLowerCase() : canonical(left.vault);
+  const rightVault = typeof right.vault === "string" ? right.vault.toLowerCase() : canonical(right.vault);
+  return leftVault === rightVault;
+}
+
 function assertEscrowTransition(previousValue: unknown, nextValue: unknown, allowUnfundedChange: boolean): void {
   const previous = isRecord(previousValue) ? previousValue : undefined;
   const next = isRecord(nextValue) ? nextValue : undefined;
   const before = list(previous?.deployments).filter(isRecord);
+  const beforeEscrow = before.filter((deployment) => !isPrizeDeployment(deployment));
   for (const deployment of list(next?.deployments).filter(isRecord))
-    if (isRecord(deployment.evmUpgrade) && deployment.evmUpgrade.history !== undefined && !before.some((candidate) => candidate.network === deployment.network)) fail("A new escrow deployment cannot carry reviewed EVM upgrade history");
+    if (isRecord(deployment.evmUpgrade) && deployment.evmUpgrade.history !== undefined && !beforeEscrow.some((candidate) => candidate.network === deployment.network)) fail("A new escrow deployment cannot carry reviewed EVM upgrade history");
   if (previous === undefined) return;
-  if (next === undefined || ((!allowUnfundedChange || before.length > 0) && (previous.chain !== next.chain || previous.effectiveCycle !== next.effectiveCycle)) || previous.feeMode !== next.feeMode || previous.feeBasisPoints !== next.feeBasisPoints || previous.withdrawalFeeBasisPoints !== next.withdrawalFeeBasisPoints) fail("An escrow project's settlement chain and fee policy cannot change");
+  if (next === undefined || ((!allowUnfundedChange || beforeEscrow.length > 0) && (previous.chain !== next.chain || previous.effectiveCycle !== next.effectiveCycle)) || previous.feeMode !== next.feeMode || previous.feeBasisPoints !== next.feeBasisPoints || previous.withdrawalFeeBasisPoints !== next.withdrawalFeeBasisPoints) fail("An escrow project's settlement chain and fee policy cannot change");
   const after = list(next.deployments).filter(isRecord);
   for (const deployment of before) {
-    const successor = after.find((candidate) => candidate.network === deployment.network);
+    const successor = after.find((candidate) => sameDeploymentIdentity(deployment, candidate));
     if (successor === undefined || isRecord(deployment.evmUpgrade) !== isRecord(successor.evmUpgrade) || [...new Set([...Object.keys(deployment), ...Object.keys(successor)])].some((key) => deploymentKeyChanged(deployment, successor, key))) fail("Historical escrow deployments are immutable");
     if (isRecord(deployment.evmUpgrade) && isRecord(successor.evmUpgrade)) assertEvmUpgradeHistory(deployment.evmUpgrade, successor.evmUpgrade);
   }
@@ -1063,7 +1081,7 @@ function assertPolicyTransition(previousValue: unknown, nextValue: unknown, trus
   const previousFunding = record(previous.funding, "project.funding");
   const nextFunding = record(next.funding, "project.funding");
   const previousReward = record(previous.reward, "project.reward");
-  const unfundedMonthly = previousReward.kind === "monthly-pool" && previousReward.fundingState !== "committed" && BigInt(String(previousReward.committedMinor)) === 0n && previousReward.paymentMode !== "enabled" && list(isRecord(previous.escrow) ? previous.escrow.deployments : undefined).length === 0 && list(previousFunding.addresses).length === 0 && list(previousFunding.commitments).length === 0;
+  const unfundedMonthly = previousReward.kind === "monthly-pool" && previousReward.fundingState !== "committed" && BigInt(String(previousReward.committedMinor)) === 0n && previousReward.paymentMode !== "enabled" && list(isRecord(previous.escrow) ? previous.escrow.deployments : undefined).filter((deployment) => !isPrizeDeployment(deployment)).length === 0 && list(previousFunding.addresses).length === 0 && list(previousFunding.commitments).length === 0;
   assertEscrowTransition(previous.escrow, next.escrow, unfundedMonthly);
   assertSecurityBountyTransition(previous.securityBounty, next.securityBounty);
   assertFundingRouteTransition(list(previousFunding.addresses).filter(isRecord), list(nextFunding.addresses).filter(isRecord));

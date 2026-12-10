@@ -160,6 +160,25 @@ export function withSignature(wire: Uint8Array, signer: Address, signature: Uint
 }
 
 /** @throws {never} */
+export function feePayerOf(wire: Uint8Array): Address | undefined {
+  const decoded = decodeTransaction(wire);
+  return decoded.kind === "malformed" ? undefined : requiredSigners(decoded.value.message)[0];
+}
+
+/** @throws {never} */
+export function signatureFor(wire: Uint8Array, signer: Address): Uint8Array | undefined {
+  const decoded = decodeTransaction(wire);
+  if (decoded.kind === "malformed") return undefined;
+  const slot = requiredSigners(decoded.value.message).indexOf(signer);
+  return slot < 0 ? undefined : decoded.value.signatures[slot];
+}
+
+/** @throws {never} */
+export function withoutSignature(wire: Uint8Array, signer: Address): Uint8Array | undefined {
+  return withSignature(wire, signer, new Uint8Array(SIGNATURE_BYTES));
+}
+
+/** @throws {never} */
 export function missingSigners(wire: Uint8Array): ReadonlyArray<Address> | undefined {
   const decoded = decodeTransaction(wire);
   if (decoded.kind === "malformed") return undefined;
