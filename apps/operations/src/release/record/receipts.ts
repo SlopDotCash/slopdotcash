@@ -395,7 +395,28 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
       merges: prev !== undefined ? (prev.merges ?? null) : mergeFigures(merges.get(projectId), nowIso),
     });
   }
-  return out;
+  return heldOnLatest(out);
+}
+
+export function heldOnLatest(items: ReadonlyArray<ReceiptItem>): ReadonlyArray<ReceiptItem> {
+  const heldKey = (item: ReceiptItem): string | null =>
+    typeof item.projectId === "string" &&
+    typeof item.network === "string" &&
+    typeof item.assetAddress === "string" &&
+    typeof item.month === "string"
+      ? `${item.projectId}|${assetKey(item.network, item.assetAddress)}`
+      : null;
+  const latestByAsset = new Map<string, ReceiptItem>();
+  for (const item of items) {
+    const key = heldKey(item);
+    if (key === null) continue;
+    const latest = latestByAsset.get(key);
+    if (latest === undefined || item.month > latest.month) latestByAsset.set(key, item);
+  }
+  return items.map((item) => {
+    const key = heldKey(item);
+    return key === null || latestByAsset.get(key) === item ? item : { ...item, reserved: null };
+  });
 }
 
 export async function walk(fetchJson: JsonFetcher, url: string): Promise<ReadonlyArray<unknown> | null> {

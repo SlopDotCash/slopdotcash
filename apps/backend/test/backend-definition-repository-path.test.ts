@@ -85,6 +85,14 @@ it('rejects an empty-string field in project.security (spec/backend/projects.md,
   expect(definitionProblem({ ...projectWithAlias(undefined), security: { "": true } }, {})).toMatch(/project\.security has unexpected or missing fields/);
 });
 
+it('rejects the EVM router native sentinel as a token reward asset (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")', () => {
+  const sentinel = { network: "ethereum", kind: "token", address: "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", symbol: "FAKE", decimals: 6, chainId: "1", cluster: null, verifiedAt: "2026-11-01T00:00:00.000Z" };
+  const project = projectWithAlias(undefined);
+  const reward = { ...project.reward, currency: "FAKE", monthlyCapDisplay: "1,000 FAKE" };
+  expect(definitionProblem({ ...project, reward, rewardAsset: sentinel }, {})).toMatch(/project\.rewardAsset names the network native coin as a token/);
+  expect(definitionProblem({ ...project, reward, rewardAsset: { ...sentinel, address: "0x1111111111111111111111111111111111111111" } }, {})).toBeUndefined();
+});
+
 it('rejects NUL-joined field names in project.rewardAsset and project.repositories (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")', () => {
   expect(definitionProblem({
     ...projectWithAlias(undefined),
