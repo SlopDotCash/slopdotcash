@@ -6,7 +6,7 @@ import { RegistryManifests } from "@repo/ports/backend"
 import { wantedLabelName } from "../../gen/backend__mergeActivity.effect.vibe"
 import { type ClosingIssue, type LabelEvent, type NamedItem, type WantedLink, invitedOf, keepMarkAt } from "../../gen/slopbot__submissionFeeGate.effect.vibe"
 import { requireScope } from "../publish/scope.vibe"
-import { type FeeTarget, scopedOf } from "./gate.vibe"
+import { type FeeTarget, parsedManifest, recordOf, scopedOf } from "./gate.vibe"
 import { type PullRef, secondsOf } from "./store.vibe"
 
 export const wantedQuery = `query($owner: String!, $repo: String!, $number: Int!, $before: String) {
@@ -96,10 +96,6 @@ function lastEventAt(nodes: ReadonlyArray<WantedEventRead>): number {
   return nodes.reduce((latest, event) => Math.max(latest, secondsOf(event.createdAt)), 0)
 }
 
-function recordOf(value: unknown) {
-  return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Readonly<Record<string, unknown>> : undefined
-}
-
 function repositoryIdentities(manifest: unknown): ReadonlyArray<ReadonlySet<string>> {
   const listed = recordOf(manifest)?.repositories
   if (!Array.isArray(listed)) return []
@@ -117,7 +113,7 @@ effect function namedItems(pull: PullRef, projectId: string, references: Readonl
   if (named.length === 0) return []
   const own = `${pull.owner}/${pull.repo}`.toLowerCase()
   const registered = try (try RegistryManifests).project(projectId)
-  const manifest = registered === undefined ? undefined : Effect.try(() => JSON.parse(registered.manifest) as unknown) catch () => undefined
+  const manifest = registered === undefined ? undefined : parsedManifest(registered.manifest) catch () => undefined
   const identities = repositoryIdentities(manifest)
   const items: NamedItem[] = []
   for (const reference of named) {
