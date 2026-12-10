@@ -1,6 +1,7 @@
 // spec/contributor/traceServer.md, "The run, its intents, reservation, objects and events are separate records"; spec/contributor/traceServer.md, "The clock, private-intake observation and ban state come from their owning services"
 import { type ContentType, type EventKind, type EventSource, type Put, type RunState, type TraceObject, intentLifetime, noRequest, decodeState } from "../../gen/contributor__traceServer.effect.vibe"
 import type { IntakeObservation } from "@repo/ports/operations"
+import { millisOf } from "@repo/platform/clock"
 import { intakeOf, secondsAt } from "./facts.vibe"
 
 export schema TraceContentType = "text/plain" | "application/x-ndjson"
@@ -153,6 +154,10 @@ export function sameBlob(a: TraceObject, b: TraceObject): boolean {
   return a.digest === b.digest && a.size === b.size && a.contentType === b.contentType
 }
 
+export function eventBody(occurredAt: string, githubUrl: string | null | undefined, headSha: string | null | undefined): string {
+  return JSON.stringify([millisOf(occurredAt), githubUrl ?? null, headSha ?? null])
+}
+
 function latestRecorded(rows: RunRows): number {
   const run = rows.run
   return Math.max(
@@ -210,6 +215,7 @@ export effect function modelOf(rows: RunRows, seen: Observations) {
       source: sourceOf[event.source],
       occurredAt: secondsAt(event.occurred_at),
       githubObject: event.github_object_id ?? "",
+      body: eventBody(event.occurred_at, event.github_url, event.head_sha),
       recordedAt: secondsAt(event.created_at),
     })),
     otherRunIntentKeys: rows.otherIntentKeys,

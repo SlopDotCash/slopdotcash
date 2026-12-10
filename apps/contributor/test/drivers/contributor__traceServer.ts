@@ -10,7 +10,7 @@ import { Restrictions } from "@repo/ports/backend";
 import { IntakeHealthLive } from "@repo/operations/live";
 import type { Driver, Options } from "../../gen/contributor__traceServer.conformance.ts";
 import type { ContentType, CreateRequest, Event, Put, Reply, TraceObject, TraceServer } from "../../gen/contributor__traceServer.ts";
-import { type RunRow, contentTypes, eventKinds, eventSources } from "../../src/traces/codec.vibe";
+import { type RunRow, contentTypes, eventBody, eventKinds, eventSources } from "../../src/traces/codec.vibe";
 import { type StoredTrace, TraceObjects, objectKey, traceObjects } from "../../src/traces/objects.vibe";
 import { type RunLocator, type Settled, appendEvent, attachPut, beginPut, createIntent, createRun, finalize, inspect, writeBytes } from "../../src/traces/store.vibe";
 
@@ -51,6 +51,7 @@ interface World {
   readonly actors: Map<number, number>;
   readonly digests: Map<string, Digest>;
   readonly names: Map<string, string>;
+  readonly bodies: Map<string, string>;
   runId: string | undefined;
   otherRun: string | undefined;
   epoch: number;
@@ -61,7 +62,7 @@ interface World {
 let generation = 0;
 let nextActor = 7_000_000;
 let nextContent = 1;
-const fresh = (): World => ({ actors: new Map(), digests: new Map(), names: new Map(), runId: undefined, otherRun: undefined, epoch: 0, puts: [], reply: "ReplyNone" });
+const fresh = (): World => ({ actors: new Map(), digests: new Map(), names: new Map(), bodies: new Map(), runId: undefined, otherRun: undefined, epoch: 0, puts: [], reply: "ReplyNone" });
 let world = fresh();
 
 const actorOf = (model: number) => {
@@ -93,6 +94,11 @@ const digestOf = (name: string, size: number): Digest => {
   return made;
 };
 const nameOf = (digest: string) => world.names.get(digest) ?? digest;
+const urlOf = (body: string, occurredAt: string) => {
+  const url = body === "" ? undefined : `https://github.com/o/r/pull/${hex(body).slice(0, 8)}`;
+  world.bodies.set(eventBody(occurredAt, url, undefined), body);
+  return url;
+};
 const named = (blob: TraceObject): TraceObject => ({ ...blob, digest: nameOf(blob.digest) });
 
 const locator = (createKey = ""): RunLocator => world.runId === undefined ? { owner: owner(), createKey } : { runId: world.runId };
@@ -139,6 +145,7 @@ const observed = async (): Promise<TraceServer> => {
     objects: model.objects.map(named),
     attached: nameOf(model.attached),
     puts: model.puts.map((put) => ({ ...put, blob: named(put.blob) })),
+    events: model.events.map((each) => ({ ...each, body: world.bodies.get(each.body) ?? each.body })),
     reply: world.reply,
   };
 };
@@ -277,7 +284,7 @@ const send = async (event: Event, by: number) => {
         source: eventSources[event.source],
         occurredAt: iso(event.occurredAt),
         githubObject: event.githubObject === "" ? undefined : event.githubObject,
-        githubUrl: undefined,
+        githubUrl: urlOf(event.body, iso(event.occurredAt)),
         headSha: undefined,
       }));
   }

@@ -52,7 +52,7 @@ type Put = { key: str, blob: TraceObject, authorizedAt: int, stage: PutStage }
 type EventKind = RunStarted | TaskSelected | WorkStarted | Checkpoint | PullRequestOpened
   | ReviewRequested | Merged | RunCompleted | RunFailed
 type EventSource = AgentSource | GitHubSource
-type RunEvent = { key: str, kind: EventKind, source: EventSource, occurredAt: int, githubObject: str, recordedAt: int }
+type RunEvent = { key: str, kind: EventKind, source: EventSource, occurredAt: int, githubObject: str, body: str, recordedAt: int }
 type Intake = { observed: bool, enabled: bool, verifiedAt: int }
 type Reply = ReplyNone | ReplyCreated | ReplyExisting | ReplyRenewed | ReplyConflict | ReplyNotFound
   | ReplyBanned | ReplyFinalized | ReplyTraceConflict | ReplyInvalid | ReplyCapabilityGone
@@ -302,22 +302,26 @@ than five minutes in the future. No write path for a GitHub-source progress
 event exists, so every recorded event is an agent event; what GitHub says of
 the pull request is the separate outcome record below. A retry with the same
 key and body returns the same event; a different body under that key is a
-conflict.
+conflict. The body is the kind, the pull request node and `body`, which the
+shell writes from the event time to the millisecond, the pull request URL and
+the head commit, so changing, adding or removing any of them under the same
+key is a conflict too.
 
 ```quint
 pure def canAppendEvent(s: TraceServer, by: int, key: str, occurredAt: int): bool = key != "" and occurredAt >= 0
-pure def appendEvent(s: TraceServer, by: int, key: str, kind: EventKind, source: EventSource, occurredAt: int, githubObject: str): TraceServer =
+pure def appendEvent(s: TraceServer, by: int, key: str, kind: EventKind, source: EventSource, occurredAt: int, githubObject: str, body: str): TraceServer =
   val found = s.events.select(e => e.key == key)
-  val prior = found.nthOr(0, { key: "", kind: RunStarted, source: AgentSource, occurredAt: 0, githubObject: "", recordedAt: 0 })
+  val prior = found.nthOr(0, { key: "", kind: RunStarted, source: AgentSource, occurredAt: 0, githubObject: "", body: "", recordedAt: 0 })
   if (s.banned) { ...s, reply: ReplyBanned }
   else if (not(owns(s, by))) { ...s, reply: ReplyNotFound }
   else if (s.state == Finalized) { ...s, reply: ReplyFinalized }
   else if (source != AgentSource or occurredAt > s.now + eventClockSkew) { ...s, reply: ReplyInvalid }
   else if (s.otherRunEventKeys.includes(key)) { ...s, reply: ReplyConflict }
   else if (s.events.some(e => e.key == key))
-    { ...s, reply: if (prior.kind == kind and prior.occurredAt == occurredAt and prior.githubObject == githubObject) ReplyExisting else ReplyConflict }
+    { ...s, reply: if (prior.kind == kind and prior.occurredAt == occurredAt and prior.githubObject == githubObject
+        and prior.body == body) ReplyExisting else ReplyConflict }
   else { ...s, events: s.events.append({ key: key, kind: kind, source: source, occurredAt: occurredAt,
-      githubObject: githubObject, recordedAt: s.now }), reply: ReplyCreated }
+      githubObject: githubObject, body: body, recordedAt: s.now }), reply: ReplyCreated }
 pure def alwaysAgentEvents(s: TraceServer): bool = s.events.every(e => e.source == AgentSource and e.key != ""
   and e.occurredAt <= e.recordedAt + eventClockSkew and e.recordedAt <= s.now
   and s.events.every(x => x.key == e.key implies x == e))
@@ -333,8 +337,8 @@ pure def stepBannedAddsNothing(before: TraceServer, after: TraceServer): bool = 
     and after.attached == before.attached and after.state == before.state and after.events == before.events
 pure def lawOtherActorAddsNoIntent(s: TraceServer, actor: int, key: str, digest: str, byteCount: int, contentType: ContentType): bool =
   actor != s.owner implies createIntent(s, actor, key, digest, byteCount, contentType).intents == s.intents
-pure def lawOtherActorAddsNoEvent(s: TraceServer, actor: int, key: str, kind: EventKind, source: EventSource, occurredAt: int, githubObject: str): bool =
-  actor != s.owner implies appendEvent(s, actor, key, kind, source, occurredAt, githubObject).events == s.events
+pure def lawOtherActorAddsNoEvent(s: TraceServer, actor: int, key: str, kind: EventKind, source: EventSource, occurredAt: int, githubObject: str, body: str): bool =
+  actor != s.owner implies appendEvent(s, actor, key, kind, source, occurredAt, githubObject, body).events == s.events
 pure def lawOtherActorCannotFinalize(s: TraceServer, actor: int, key: str): bool =
   actor != s.owner implies finalize(s, actor, key).state == s.state
 ```
@@ -369,6 +373,8 @@ pure def sometimesStorageFailedReservationKept(s: TraceServer): bool = s.reply =
 pure def sometimesTraceRequired(s: TraceServer): bool = s.reply == ReplyTraceRequired
 pure def sometimesFinalizedRefusesEvent(s: TraceServer): bool = s.state == Finalized and s.reply == ReplyFinalized
 pure def sometimesCreateConflict(s: TraceServer): bool = s.reply == ReplyConflict and s.state == AwaitingTrace
+pure def sometimesEventBodyConflict(s: TraceServer): bool = s.reply == ReplyConflict and s.otherRunEventKeys.length() == 0
+  and s.intents.length() == 0 and s.events.some(e => e.body != "")
 pure def sometimesBannedCreate(s: TraceServer): bool = s.reply == ReplyBanned and s.state == NoRun
 ```
 
@@ -490,6 +496,7 @@ pure val tValues = Set(0, 1, 301, 90000)
 pure val verifiedAtValues = Set(0, 700)
 pure val occurredAtValues = Set(0, 1000)
 pure val githubObjectValues = Set("", "PR_a")
+pure val bodyValues = Set("", "b1")
 pure val requestA: CreateRequest = { clientRun: "run-a", project: 1, repository: "o/r", policyRevision: "rev",
   provider: "p", model: "m", client: "c", clientVersion: "1" }
 pure val requestValues = Set(requestA, { ...requestA, clientRun: "run-b" })
@@ -498,7 +505,7 @@ pure val runningState: TraceServer = { ...initial, createKey: "k1", request: req
 pure val sValues = Set(initial, runningState, { ...runningState, banned: true },
   { ...runningState, state: TraceUploaded, attached: "d1", reservation: List({ digest: "d1", size: 2, contentType: Ndjson }),
     objects: List({ digest: "d1", size: 2, contentType: Ndjson }),
-    events: List({ key: "e1", kind: PullRequestOpened, source: AgentSource, occurredAt: 0, githubObject: "PR_a", recordedAt: 0 }) })
+    events: List({ key: "e1", kind: PullRequestOpened, source: AgentSource, occurredAt: 0, githubObject: "PR_a", body: "b1", recordedAt: 0 }) })
 pure val authorValues = Set(1, 2)
 pure val projectValues = Set(1, 2)
 pure val repositoryValues = Set("o/r", "x/y")
@@ -517,4 +524,7 @@ pure val weight_observeStanding = 1
 pure val weight_observeOtherRunKey = 2
 pure val weight_finalize = 6
 pure val weight_appendEvent = 8
+pure val eval_witness_sometimesEventBodyConflict = (("createRun", 1, "k1", requestA),
+  ("appendEvent", 1, "e1", PullRequestOpened, AgentSource, 0, "PR_a", "b1"),
+  ("appendEvent", 1, "e1", PullRequestOpened, AgentSource, 0, "PR_a", ""))
 ```

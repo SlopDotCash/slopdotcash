@@ -2479,6 +2479,8 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     const changed = try call(events, { json: { ...opened, githubObjectId: "PR_kwDOtraceOther8" }, headers: signed(token, eventKey) })
     const changedUrl = try call(events, { json: { ...opened, githubUrl: "https://github.com/slop-test/widget/pull/8" }, headers: signed(token, eventKey) })
     const changedMillis = try call(events, { json: { ...opened, occurredAt: new Date(Date.parse(opened.occurredAt) + 1).toISOString() }, headers: signed(token, eventKey) })
+    const addedSha = try call(events, { json: { ...opened, headSha: "a".repeat(40) }, headers: signed(token, eventKey) })
+    const removedUrl = try call(events, { json: { ...opened, githubUrl: undefined }, headers: signed(token, eventKey) })
     const foreign = try call(events, { json: opened, headers: signed(otherToken, "opened-event-key-0000002") })
     const webhookSourced = try call(events, { json: { ...opened, source: "github" }, headers: signed(token, "opened-event-key-0000003") })
     const future = try call(events, { json: { ...opened, occurredAt: try eventAt(10) }, headers: signed(token, "opened-event-key-0000004") })
@@ -2492,6 +2494,8 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       changed: refusalOf(changed),
       changedUrl: refusalOf(changedUrl),
       changedMillis: refusalOf(changedMillis),
+      addedSha: refusalOf(addedSha),
+      removedUrl: refusalOf(removedUrl),
       foreign: refusalOf(foreign),
       webhookSourced: refusalOf(webhookSourced),
       future: refusalOf(future),
@@ -2506,6 +2510,8 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       changed: [409, "idempotency_conflict", "Idempotency key was reused"],
       changedUrl: [409, "idempotency_conflict", "Idempotency key was reused"],
       changedMillis: [409, "idempotency_conflict", "Idempotency key was reused"],
+      addedSha: [409, "idempotency_conflict", "Idempotency key was reused"],
+      removedUrl: [409, "idempotency_conflict", "Idempotency key was reused"],
       foreign: [404, "not_found", "Run not found"],
       webhookSourced: [400, "invalid_request", "Invalid event source"],
       future: [400, "invalid_request", "Event time is too far in the future"],
