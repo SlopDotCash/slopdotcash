@@ -243,10 +243,19 @@ export function projectPrompt(project: Pick<ShownProject, "repositories">, origi
 
 /** @throws {never} */
 export function suggestedWork(queue: WorkQueue, project: Pick<ShownProject, "repositories">, wanted: ReadonlyArray<Pick<WantedIssue, "url">>): ReadonlyArray<WorkItem> {
-  const repositories = new Set(project.repositories.flatMap((repository) => [...namesOf(repository)]));
-  const candidates = [queue.issues, queue.pullRequests].flatMap((items) => items.filter((item) => repositories.has(item.repository.toLowerCase()) && item.selection.status === "candidate"));
-  const kept = new Set(suggestionsAfterWanted(candidates.map(({ url }) => url.toLowerCase()), wanted.map(({ url }) => url.toLowerCase())));
-  return candidates.filter(({ url }) => kept.has(url.toLowerCase()));
+  const canonical = new Map<string, string>();
+  for (const repository of project.repositories) for (const name of namesOf(repository)) if (!canonical.has(name)) canonical.set(name, repository.id.toLowerCase());
+  // A renamed repository's old issue URL redirects to the new one, so the wanted
+  // exclusion compares canonical repository + kind + number, not the raw URL:
+  // org/old/issues/42 and org/new/issues/42 are the same wanted issue.
+  const keyOf = (url: string): string => {
+    const [owner, repository, kind, number] = URL.parse(url)?.pathname.replace(/^\/|\/$/gu, "").split("/") ?? [];
+    const name = owner === undefined || repository === undefined ? undefined : canonical.get(`${owner}/${repository}`.toLowerCase());
+    return name !== undefined && (kind === "issues" || kind === "pull") && number !== undefined && /^\d+$/u.test(number) ? `${name}/${kind}/${number}` : url.toLowerCase();
+  };
+  const candidates = [queue.issues, queue.pullRequests].flatMap((items) => items.filter((item) => canonical.has(item.repository.toLowerCase()) && item.selection.status === "candidate"));
+  const kept = new Set(suggestionsAfterWanted(candidates.map(({ url }) => keyOf(url)), wanted.map(({ url }) => keyOf(url))));
+  return candidates.filter(({ url }) => kept.has(keyOf(url)));
 }
 
 /** @throws {never} */

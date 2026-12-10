@@ -97,3 +97,20 @@ export const suggestedWorkNamesARepositoryByAnyOfItsNames = vectors<string, stri
       [],
     ).map(({ url }) => url),
 );
+
+// spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"
+export const suggestedWorkDropsAWantedIssueNamedUnderAnotherAlias = vectors<readonly [string, string], string[]>(
+  [
+    [["org/old", "https://github.com/org/new/issues/1"], []],
+    [["org/new", "https://github.com/org/old/issues/1"], []],
+    [["Org/Old", "https://github.com/ORG/NEW/issues/1"], []],
+    [["org/old", "https://github.com/org/new/issues/2"], ["https://github.com/org/old/issues/1"]],
+    [["org/old", "https://github.com/other/tool/issues/1"], ["https://github.com/org/old/issues/1"]],
+  ],
+  ([repository, wantedUrl]) =>
+    suggestedWork(
+      { issues: [workItem(repository)], pullRequests: [] },
+      { repositories: [{ id: "org/new", aliases: ["org/old"], githubUrl: "https://github.com/org/new" }] },
+      [{ url: wantedUrl }],
+    ).map(({ url }) => url),
+);
