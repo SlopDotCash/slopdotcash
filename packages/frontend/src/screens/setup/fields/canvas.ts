@@ -2,9 +2,6 @@
 const accepted = new Set(["image/png", "image/jpeg", "image/webp"]);
 const side = 128;
 
-// A detailed image can still encode past the caller's length limit at the
-// first quality, so keep stepping quality and then size down until it fits
-// instead of handing back an image the caller must refuse.
 const attempts: ReadonlyArray<{ readonly side: number; readonly quality: number }> = [
   { side, quality: 0.8 },
   { side, quality: 0.5 },

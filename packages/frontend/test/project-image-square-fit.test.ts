@@ -13,7 +13,7 @@ function dataUrl(side: number, quality: number): string {
 
 function stubCanvas(): void {
   const globals = globalThis as Record<string, unknown>;
-  globals.createImageBitmap = async () => ({ width: 800, height: 600, close: () => undefined });
+  globals.createImageBitmap = () => ({ width: 800, height: 600, close: () => undefined });
   globals.document = {
     createElement: () => {
       const canvas = {
