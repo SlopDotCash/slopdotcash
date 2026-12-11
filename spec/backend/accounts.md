@@ -363,7 +363,9 @@ pure def lawEarlyJoinKeepsWelcome(t: int): bool =
 
 ### The X flow is started by a live session and committed only while that session lives
 
-Starting needs a live session and a configured X client; it replaces the
+Starting needs a live session, a configured X client and a public request;
+a start that asks for a private link is refused with
+`public_visibility_required` and changes nothing. It replaces the
 member's earlier flows. The callback claims the flow only while its
 originating session is live. The commit rechecks the session at the
 verification time, reserves the ID to this member if it is free, and writes
@@ -376,8 +378,8 @@ again. The member's live session may make an existing private link public,
 and nothing else changes; a link cannot be hidden.
 
 ```quint
-pure def canStartX(s: Accounts, by: int): bool = senderActor(s, by) > 0 and s.xConfigured
-pure def startX(s: Accounts, by: int): Accounts = { ...s, xRegistry: X::startX(s.xRegistry, s.now, senderActor(s, by), by) }
+pure def canStartX(s: Accounts, by: int, requestPublic: bool): bool = senderActor(s, by) > 0 and s.xConfigured and requestPublic
+pure def startX(s: Accounts, by: int, requestPublic: bool): Accounts = { ...s, xRegistry: X::startX(s.xRegistry, s.now, senderActor(s, by), by) }
 pure def canClaimXCallback(s: Accounts, flowId: int, browserCap: int): bool =
   val f = X::xFlowById(s.xRegistry, flowId)
   X::canClaimX(s.xRegistry, s.now, flowId, browserCap, liveSessionOf(s, f.session, f.actor))

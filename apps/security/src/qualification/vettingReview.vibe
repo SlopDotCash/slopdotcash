@@ -118,6 +118,7 @@ effect function scanned(profiles: Profiles, files: ReadonlyArray<ScanInputFile>,
     specialist: second,
     execution: null,
     executionEvidenceSha256s: [],
+    executionItemSha256s: [],
     sourceInventorySha256: inspection.inventorySha256,
   })))
   let composed = try compose(null)
