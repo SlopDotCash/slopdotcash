@@ -266,13 +266,38 @@ export function proposedProgram(project: EditorProject, form: EditorForm, actor:
   };
 }
 
+const listLimits: Partial<Record<TextField, { readonly minEntries: number; readonly maxEntries: number; readonly minLength: number; readonly maxLength: number }>> = {
+  includedAssets: { minEntries: 1, maxEntries: 50, minLength: 2, maxLength: 200 },
+  excludedDependencies: { minEntries: 0, maxEntries: 50, minLength: 2, maxLength: 200 },
+  excludedFindings: { minEntries: 0, maxEntries: 20, minLength: 3, maxLength: 300 },
+};
+
+function textProblem(form: EditorForm): string | undefined {
+  for (const [field, label] of textFields) {
+    const value = form.text[field];
+    const list = listLimits[field];
+    if (list !== undefined) {
+      const entries = lines(value);
+      const duplicated = field === "excludedFindings" && new Set(entries.map((entry) => entry.toLowerCase())).size !== entries.length;
+      if (entries.length < list.minEntries || entries.length > list.maxEntries || entries.some((entry) => entry.length < list.minLength || entry.length > list.maxLength) || duplicated)
+        return `Check the ${label.toLowerCase()} list.`;
+    } else {
+      const limits = textLimits(field);
+      const trimmed = value.trim();
+      if (trimmed.length < (limits.minLength ?? 0) || trimmed.length > limits.maxLength) return `Check the ${label.toLowerCase()} text.`;
+    }
+  }
+  return undefined;
+}
+
 /** @throws {never} */
 export function programProblem(project: EditorProject, form: EditorForm): string | undefined {
   const proposed = proposedAmount(project, form);
   if (proposed === undefined || amountPreview(project, form) === undefined) return "Check the award amount and asset.";
   const typed = assetBaseUnits(form.amount, proposed.decimals);
   if (typed.kind === "invalid") return typed.message;
-  return typed.minor === "0" ? "Enter an award greater than zero." : undefined;
+  if (typed.minor === "0") return "Enter an award greater than zero.";
+  return textProblem(form);
 }
 
 /** @throws {never} */

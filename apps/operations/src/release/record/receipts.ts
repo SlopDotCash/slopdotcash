@@ -278,6 +278,7 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
   }
   const out: ReceiptItem[] = [];
   const anchors = new Set<string>();
+  const reservedAnchors = new Set(previous.map((r) => r.anchor).filter((a) => a !== ""));
   const keys = [...groups.keys()].sort((a, b) => {
     const fa = (groups.get(a) ?? []).map((p) => p.indexedAt).sort()[0] ?? "";
     const fb = (groups.get(b) ?? []).map((p) => p.indexedAt).sort()[0] ?? "";
@@ -354,12 +355,19 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
     const publicFees = allPublic.reduce((sum, p) => sum + feeOn(p.net), 0n);
     const privateRecords = tot !== undefined ? tot.paid > publicNet : Boolean(prev?.privateRecords);
     const feeExact = tot !== undefined && !privateRecords && tot.fees === publicFees;
-    const ownMinor = own.reduce((sum, p) => sum + p.net, 0n);
+    const finalOwn = own.filter(isFinal);
+    const ownMinor = finalOwn.reduce((sum, p) => sum + p.net, 0n);
     let anchor = prev?.anchor;
     if (anchor === undefined || anchor === "" || anchors.has(anchor)) {
+      const taken = (candidate: string) => anchors.has(candidate) || reservedAnchors.has(candidate);
       anchor = `${projectId}-${month}`;
-      if (anchors.has(anchor)) anchor = `${projectId}-${month}-${network}`;
-      if (anchors.has(anchor)) anchor = `${projectId}-${month}-${network}-${symbol.toLowerCase()}`;
+      if (taken(anchor)) anchor = `${projectId}-${month}-${network}`;
+      if (taken(anchor)) anchor = `${projectId}-${month}-${network}-${symbol.toLowerCase()}`;
+      let suffix = 2;
+      while (taken(anchor)) {
+        anchor = `${projectId}-${month}-${network}-${symbol.toLowerCase()}-${suffix}`;
+        suffix += 1;
+      }
     }
     anchors.add(anchor);
     const projectName = asRecord(project)?.name;
@@ -386,7 +394,7 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
         received: amount(r.minor, decimals),
         transactions: r.txs.map((t) => ({ id: t, url: net.tx + t })),
       })),
-      own: own.length > 0 ? { payments: own.length, total: amount(ownMinor, decimals) } : null,
+      own: finalOwn.length > 0 ? { payments: finalOwn.length, total: amount(ownMinor, decimals) } : null,
       privateRecords,
       reserved: tot !== undefined ? (tot.reserved > 0n ? amount(tot.reserved, decimals) : null) : (prev?.reserved ?? null),
       firstSentAt: sortedTimes[0] ?? nowIso,
@@ -395,7 +403,28 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
       merges: prev !== undefined ? (prev.merges ?? null) : mergeFigures(merges.get(projectId), nowIso),
     });
   }
-  return out;
+  return heldOnLatest(out);
+}
+
+export function heldOnLatest(items: ReadonlyArray<ReceiptItem>): ReadonlyArray<ReceiptItem> {
+  const heldKey = (item: ReceiptItem): string | null =>
+    typeof item.projectId === "string" &&
+    typeof item.network === "string" &&
+    typeof item.assetAddress === "string" &&
+    typeof item.month === "string"
+      ? `${item.projectId}|${assetKey(item.network, item.assetAddress)}`
+      : null;
+  const latestByAsset = new Map<string, ReceiptItem>();
+  for (const item of items) {
+    const key = heldKey(item);
+    if (key === null) continue;
+    const latest = latestByAsset.get(key);
+    if (latest === undefined || item.month > latest.month) latestByAsset.set(key, item);
+  }
+  return items.map((item) => {
+    const key = heldKey(item);
+    return key === null || latestByAsset.get(key) === item ? item : { ...item, reserved: null };
+  });
 }
 
 export async function walk(fetchJson: JsonFetcher, url: string): Promise<ReadonlyArray<unknown> | null> {
