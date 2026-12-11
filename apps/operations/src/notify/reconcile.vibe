@@ -38,19 +38,9 @@ effect function deliveryRow(channel: Channel, deliveryId: string) {
     : sql`SELECT id, recipient_github_id FROM activity_notification_outbox WHERE id = ${deliveryId}`)
 }
 
-const EvidenceRow = Schema.Struct({ evidence_reference: Schema.String })
-
-effect function evidenceUsedElsewhere(channel: Channel, reference: string) {
-  const found = try first(EvidenceRow, channel === "security"
-    ? sql`SELECT evidence_reference FROM activity_notification_delivery_events WHERE evidence_reference = ${reference}`
-    : sql`SELECT evidence_reference FROM security_notification_delivery_events WHERE evidence_reference = ${reference}`)
-  return found !== undefined
-}
-
 export effect function reconcile(channel: Channel, request: Reconciliation, release: Release) {
   const row = try deliveryRow(channel, request.deliveryId)
   if (row === undefined) return false
-  if (try evidenceUsedElsewhere(channel, request.evidenceReference)) return false
   const found = try located(channel, row, release)
   const evidence = { reference: request.evidenceReference, attempt: request.attempt, digest: request.destinationDigest, finding: findings[request.outcome] }
   const settled = send(found.scope, { type: "reconcile", id: found.id, evidence }, "", release) catch effect (error) => match (error) {
@@ -58,8 +48,5 @@ export effect function reconcile(channel: Channel, request: Reconciliation, rele
     when ConstraintViolation: undefined;
     default: throw error;
   }
-  if (settled === undefined) return false
-  // The writes are conditional on the reference being unused on the other
-  // channel; if a concurrent reconcile there won, ours recorded nothing.
-  return !(try evidenceUsedElsewhere(channel, request.evidenceReference))
+  return settled !== undefined
 }

@@ -88,18 +88,27 @@ function consentRows(where: Statement, ids: ReadonlyArray<string>): Statement {
     ORDER BY i.place`
 }
 
+function referenceRows(): Statement {
+  return sql`SELECT evidence_reference FROM (
+      SELECT evidence_reference FROM security_notification_delivery_events WHERE evidence_reference IS NOT NULL
+      UNION SELECT evidence_reference FROM activity_notification_delivery_events WHERE evidence_reference IS NOT NULL
+    ) ORDER BY evidence_reference`
+}
+
 export function aggregate(scope: Scope, release: Release): Aggregate<Projection, RowMismatch | NotAState, never> {
   const notices = noticeRows(scope.where)
   const events = eventRows(scope.where)
   const consents = consentRows(scope.where, involved(scope, release))
+  const references = referenceRows()
   return {
     name: scope.name,
     version: sql`SELECT json_array(
         (SELECT json_group_array(json_array(event_key, recipient_github_id, read_at, outbox_id, state, attempts, next_attempt_at, claimed_at, destination_digest, destination_version, acknowledged_at, escalation_of)) FROM (${notices})),
         (SELECT json_group_array(json_array(channel, delivery_id, state, evidence_reference, attempt)) FROM (${events})),
-        (SELECT json_group_array(json_array(github_id, enabled, security_enabled, preference_version, revision, destination_version, verified_at)) FROM (${consents}))
+        (SELECT json_group_array(json_array(github_id, enabled, security_enabled, preference_version, revision, destination_version, verified_at)) FROM (${consents})),
+        (SELECT json_group_array(evidence_reference) FROM (${references}))
       ) AS version`,
-    reads: [notices, events, consents],
+    reads: [notices, events, consents, references],
     decode: (rows) => effect {
       return try projected(try loaded(rows), release, try Clock.currentTimeMillis)
     },
@@ -233,16 +242,9 @@ interface Recorded {
 
 function deliveryEvent(delivery: Delivery, recorded: Recorded): Statement {
   const values = sql`(${delivery.id}, ${recorded.state}, ${recorded.reference}, ${recorded.attempt}, ${recorded.digest}, ${recorded.at})`
-  if (recorded.reference === null) {
-    return delivery.channel === "security"
-      ? sql`INSERT INTO security_notification_delivery_events (delivery_id, state, evidence_reference, attempt, destination_digest, at) VALUES ${values}`
-      : sql`INSERT INTO activity_notification_delivery_events (delivery_id, state, evidence_reference, attempt, destination_digest, at) VALUES ${values}`
-  }
-  // The evidence claim is conditional on the other channel not holding the
-  // reference, so concurrent cross-channel reconciles cannot both record it.
   return delivery.channel === "security"
-    ? sql`INSERT INTO security_notification_delivery_events (delivery_id, state, evidence_reference, attempt, destination_digest, at) SELECT ${delivery.id}, ${recorded.state}, ${recorded.reference}, ${recorded.attempt}, ${recorded.digest}, ${recorded.at} WHERE NOT EXISTS (SELECT 1 FROM activity_notification_delivery_events WHERE evidence_reference = ${recorded.reference})`
-    : sql`INSERT INTO activity_notification_delivery_events (delivery_id, state, evidence_reference, attempt, destination_digest, at) SELECT ${delivery.id}, ${recorded.state}, ${recorded.reference}, ${recorded.attempt}, ${recorded.digest}, ${recorded.at} WHERE NOT EXISTS (SELECT 1 FROM security_notification_delivery_events WHERE evidence_reference = ${recorded.reference})`
+    ? sql`INSERT INTO security_notification_delivery_events (delivery_id, state, evidence_reference, attempt, destination_digest, at) VALUES ${values}`
+    : sql`INSERT INTO activity_notification_delivery_events (delivery_id, state, evidence_reference, attempt, destination_digest, at) VALUES ${values}`
 }
 
 effect function deliveryOf(projection: Projection, id: number) {
@@ -261,12 +263,10 @@ effect function transition(projection: Projection, after: Inbox, id: number, at:
   const state = notice.state === "NotQueued" ? "queued" : storedStates[notice.state]
   const digest = notice.digest === 0 ? null : digestText(projection, notice.digest)
   const recorded = { state: notice.prepared ? "prepared" : state, reference: evidence, attempt: notice.attempts, digest, at }
-  const update = outboxUpdate(delivery, sql`state = ${state}, updated_at = ${at}, next_attempt_at = ${try isoAt(notice.nextAt)}, destination_digest = ${digest}, provider_reference = coalesce(${evidence}, provider_reference)`)
-  if (evidence === null) return [update, deliveryEvent(delivery, recorded)]
-  const unusedElsewhere = delivery.channel === "security"
-    ? sql`NOT EXISTS (SELECT 1 FROM activity_notification_delivery_events WHERE evidence_reference = ${evidence})`
-    : sql`NOT EXISTS (SELECT 1 FROM security_notification_delivery_events WHERE evidence_reference = ${evidence})`
-  return [sql`${update} AND ${unusedElsewhere}`, deliveryEvent(delivery, recorded)]
+  return [
+    outboxUpdate(delivery, sql`state = ${state}, updated_at = ${at}, next_attempt_at = ${try isoAt(notice.nextAt)}, destination_digest = ${digest}, provider_reference = coalesce(${evidence}, provider_reference)`),
+    deliveryEvent(delivery, recorded),
+  ]
 }
 
 effect function writesFor(projection: Projection, change: Change, after: Inbox) {
