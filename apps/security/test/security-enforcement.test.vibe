@@ -127,18 +127,19 @@ effect function clearances(world: World) {
 layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
   it.effect('An administrator grants an owner-approved exemption with only a reason and a decision reference (spec/security/enforcement.md, "An administrator records an audited exemption only for a current authorized steward"; spec/security/enforcement.md, "Each repository clears on its own admission, exemption or retained clean scan")', () => effect {
     const { world } = try Enforcing
-    const decision = { projectId: project, revision: 1, reason: "Owner-approved fork of an audited upstream", decisionReference: "owner-decision-2026-10-27", confirmation: true }
+    const decision = { projectId: project, revision: 1, reason: "🔐".repeat(600), decisionReference: "🧾".repeat(300), confirmation: true }
     const invented = try posted(world, "/api/v1/admin/vetting/exemptions", { ...decision, branch: "main", head: commit }, "801")
     const unconfirmed = try posted(world, "/api/v1/admin/vetting/exemptions", { ...decision, confirmation: false }, "801")
+    const tooLong = try posted(world, "/api/v1/admin/vetting/exemptions", { ...decision, reason: "🔐".repeat(1001) }, "801")
     const granted = try posted(world, "/api/v1/admin/vetting/exemptions", decision, "801")
     const stored = try promise(() => rows(world, "SELECT revision, repository_id, repository_node_id, steward_id, granted_by_github_id, reason, decision_reference FROM vetting_admission_exemptions WHERE project_id = ?", project))
     const after = try clearances(world)
     try Effect.try(() => assert.deepStrictEqual({
-      answers: [invented, unconfirmed, granted].map((answer) => [answer.status, answer.error]),
+      answers: [invented, unconfirmed, tooLong, granted].map((answer) => [answer.status, answer.error]),
       stored,
       replayed: [after.status, after.states[project] !== null],
     }, {
-      answers: [[400, "invalid_request"], [400, "confirmation_required"], [201, null]],
+      answers: [[400, "invalid_request"], [400, "confirmation_required"], [400, "invalid_request"], [201, null]],
       stored: [{ revision: 1, repository_id: "4101", repository_node_id: "R_admission", steward_id: "900", granted_by_github_id: "801", reason: decision.reason, decision_reference: decision.decisionReference }],
       replayed: [200, true],
     }))
