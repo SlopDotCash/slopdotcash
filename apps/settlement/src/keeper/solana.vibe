@@ -81,6 +81,8 @@ const WORDING: Readonly<Record<RelayKind, RelayWording>> = {
   Prize: { collision: "Prize journal collision", unfinalized: "Prize failure is not finalized", journal: "Prize journal collision", disappeared: "Prize attempt disappeared", tooLarge: "Prize transaction too large", kept: "retired" },
 }
 
+export const PRIZE_SEND_FAILED = "prize_send_failed"
+
 export interface Relay<E, R> {
   readonly key: string
   readonly fingerprint: string
@@ -88,6 +90,7 @@ export interface Relay<E, R> {
   readonly retired?: string
   readonly fields?: { readonly obligationId: string; readonly network: string; readonly vault: string }
   readonly rentBytes?: number
+  readonly retries?: number
   renew(): void!E!R
 }
 
@@ -186,6 +189,7 @@ export effect function sendSolana<E, R>(context: SolanaScope, relay: Relay<E, R>
     const status = try statusOf(existing.transactionId)
     if (status !== undefined && !status.failed) return existing.transactionId
     if (status !== undefined && !status.finalized) throw refused(said.unfinalized)
+    if (status !== undefined && relay.retries !== undefined && existing.generation > relay.retries) throw refused(PRIZE_SEND_FAILED)
     if (status === undefined && (try rpc.blockHeight("finalized")) <= existing.lastValidBlockHeight) return try broadcastAttempt(context, existing)
     try relay.renew()
     expired = existing

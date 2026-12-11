@@ -181,24 +181,38 @@ signed list for the next round is published yet, when the published list is
 for another round, while the proposal's review is running, or when a proposal
 on chain matches no published signed list by its chunk count or chunk roots
 (reported `split_unmatched`; anyone may have proposed an old signed round, and
-the sponsor's objection or the registrar's void clears it). Anything else, an
-attestation that does not recover to the live split signer, an unreadable RPC
-answer or malformed retained state, is reported `unavailable` and fails the
-run, so a persistent fault pages the operator; payments still go on.
-Operator decision, 8 December 2026 (Drew). On Solana a proposal still neither
-committed, objected nor voided 24 hours after its review ended is reported
-`unavailable` with reason `split_uncommitted` once the run has tried to commit
-it, and fails the run; other prizes in the run are still served.
+the sponsor's objection or the registrar's void clears it). On Solana it also
+waits when the published list declares a signer that is not the live split
+signer, since the split signer signs that round again. Anything else, an
+attestation that does not recover to the live split signer (on Solana, a list
+that declares the live split signer with a signature that does not verify),
+an unreadable RPC answer or malformed retained state, is reported
+`unavailable` and fails the run, so a persistent fault pages the operator;
+payments still go on. Operator decision, 8 December 2026 (Drew). On Solana a
+proposal still neither committed, objected nor voided 24 hours after its
+review ended is reported `unavailable` with reason `split_uncommitted` once the
+run has tried to commit it, and fails the run; other prizes in the run are
+still served.
+
+On Solana the keeper retries a prize transaction that finalized as failed once,
+with the same instructions. When that retry also finalizes as failed, the key
+is reported `unavailable` with reason `prize_send_failed` and the step it
+names, the run fails, and nothing more is sent for that key; a later run sends
+again only when chain state changes the message it would send. Other prizes in
+the run are still served.
 
 ```quint
-type SplitFault = NoSignedList | OtherRound | InReview | WrongSigner | NoMatchingList | Unreadable
+type SplitFault = NoSignedList | OtherRound | InReview | WrongSigner | OtherDeclaredSigner | NoMatchingList | Unreadable | Uncommitted | SendFailedTwice
 pure def splitFaultFails(fault: SplitFault): bool =
   match fault {
     | NoSignedList => false
     | OtherRound => false
     | InReview => false
     | WrongSigner => true
+    | OtherDeclaredSigner => false
     | NoMatchingList => false
     | Unreadable => true
+    | Uncommitted => true
+    | SendFailedTwice => true
   }
 ```

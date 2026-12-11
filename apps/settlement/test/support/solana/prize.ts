@@ -5,9 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { type Address, SYSTEM_PROGRAM, TOKEN_PROGRAM, addressOf, base64Decode, base64Encode } from "@repo/platform/chain/solana";
-import { sbfBuild, solanaValidator } from "@repo/platform/testing/chains";
+import { type Served, sbfBuild, serve, solanaValidator } from "@repo/platform/testing/chains";
 import { repoRoot } from "@repo/platform/testing/paths";
 import { Effect, Schedule, type Scope } from "effect";
+import { Response, fetch } from "miniflare";
 import type { Bytes32 } from "../../../src/chain/evm/abi.ts";
 import { accountDiscriminator } from "../../../src/chain/solana/accounts.ts";
 import { type I64, concat, i64le, u32le, utf8 } from "../../../src/chain/solana/bytes.ts";
@@ -311,4 +312,13 @@ export async function accountData(chain: ValidatorChain, address: Address): Prom
 export function untilTime(chain: ValidatorChain, unix: bigint): Effect.Effect<void> {
   const reached = Effect.promise(() => finalizedTime(chain)).pipe(Effect.flatMap(({ time }) => (BigInt(time) >= unix ? Effect.void : Effect.fail(`The validator clock is before ${unix}`))));
   return reached.pipe(Effect.retry({ times: 600, schedule: Schedule.spaced("250 millis") }), Effect.orDie);
+}
+
+export function preflightSkippingProxy(url: string): Promise<Served> {
+  return serve(async (request) => {
+    const call = (await request.json()) as { readonly method?: string; readonly params?: ReadonlyArray<unknown> };
+    const forwarded = call.method === "sendTransaction" && call.params !== undefined ? { ...call, params: [call.params[0], { ...(call.params[1] as object), skipPreflight: true }] } : call;
+    const answer = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(forwarded) });
+    return new Response(await answer.text(), { headers: { "content-type": "application/json" } });
+  });
 }

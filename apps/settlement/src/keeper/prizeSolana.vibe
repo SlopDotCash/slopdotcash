@@ -18,14 +18,14 @@ import type { Instruction } from "../chain/solana/transactions.ts"
 import { NETWORKS } from "../kernels/networks.ts"
 import { PrizeSolanaAttestation } from "../prizes/client.vibe"
 import { type SolanaPrizeFacts, verifySolanaPrize } from "../vault/solanaPrize.vibe"
-import { reasonOf } from "./attempts.vibe"
+import { AttemptRefused, reasonOf } from "./attempts.vibe"
 import { widen } from "./units.ts"
 import { reconcileSolanaGas } from "./budget.vibe"
 import type { SolanaPrizeVaultEntry } from "./config.vibe"
 import type { KeeperResult } from "./diagnostics.vibe"
 import type { GasState } from "./prize.vibe"
 import { KeeperRefused, publicJson, siteOrigin } from "./registry.vibe"
-import { type SolanaScope, sendSolana } from "./solana.vibe"
+import { PRIZE_SEND_FAILED, type SolanaScope, sendSolana } from "./solana.vibe"
 
 const STAGE_ENTRIES = 15
 const STAGING_SIZE = 437
@@ -63,6 +63,10 @@ interface CommittedAward {
   readonly award: AwardAccount
 }
 
+export error PrizeSendFailed { reason: string }
+
+const PRIZE_RETRIES = 1
+
 function refused(message: string) {
   return new KeeperRefused({ message })
 }
@@ -93,6 +97,11 @@ effect function instruction(made: Built<Instruction>) {
   return made.value
 }
 
+effect function sendRefused(error: AttemptRefused, step: string): never!(AttemptRefused | PrizeSendFailed) {
+  if (error.reason === PRIZE_SEND_FAILED) throw new PrizeSendFailed({ reason: `${PRIZE_SEND_FAILED}:${step}` })
+  throw error
+}
+
 effect function act(served: Served, step: string, subject: string, instructions: ReadonlyArray<Instruction>) {
   const { scope, entry, program, budget } = served
   if (budget.planned >= scope.config.prizePerRun) return undefined
@@ -100,8 +109,11 @@ effect function act(served: Served, step: string, subject: string, instructions:
   if (!served.execute) return undefined
   const described = instructions.map((built) => ({ program: built.program, accounts: built.accounts, data: hex(built.data) }))
   const fingerprint = try sha256Hex(JSON.stringify([program, entry.prize, scope.config.signer, described]))
-  const key = `keeper:prize:solana:${entry.prize}:${step}:${subject}`
-  return try sendSolana(scope, { key, fingerprint, kind: "Prize", rentBytes: STAGING_SIZE, renew: unchanged }, instructions)
+  const key = `keeper:prize:solana:${entry.prize}:${step}:${subject}:${fingerprint}`
+  return sendSolana(scope, { key, fingerprint, kind: "Prize", rentBytes: STAGING_SIZE, retries: PRIZE_RETRIES, renew: unchanged }, instructions) catch effect (error) => match (error) {
+    when AttemptRefused: try sendRefused(error, step);
+    default: throw error;
+  }
 }
 
 effect function landed(signature: Signature) {
@@ -253,7 +265,15 @@ effect function commitAwards(served: Served, split: SplitAccount | undefined) {
       const leaf = { payer: scope.config.signer, prize: entry.prize, entry: award, index, proof }
       const made = list.kind === "split" ? commitSplitAward(at, leaf) : commitPickAward(at, { ...leaf, batch: list.sequence })
       const before = served.budget.planned
-      const id = try act(served, "award", award.sourceDigest, [try instruction(made)])
+      const sent = act(served, "award", award.sourceDigest, [try instruction(made)]) catch effect (error) => match (error) {
+        when PrizeSendFailed: ({ failed: error.reason });
+        default: throw error;
+      }
+      if (typeof sent === "object") {
+        results.push({ ...item, operation: `award:${award.sourceDigest}`, state: "unavailable", error: sent.failed })
+        continue
+      }
+      const id = sent
       if (served.budget.planned === before) break
       planned += 1
       if (id !== undefined) transactionIds.push(id)
@@ -282,7 +302,15 @@ effect function payAwards(served: Served, committed: ReadonlyArray<CommittedAwar
     }
     const pay = try instruction(prizePay(at, { payer: scope.config.signer, prize: entry.prize, sourceDigest: award.sourceDigest, actorId: award.actorId, mint: facts.mint, destination: payable.destination, expectedVersion: payable.version }))
     const before = served.budget.planned
-    const id = try act(served, "pay", `${award.sourceDigest}:${payable.version}`, [pay])
+    const sent = act(served, "pay", `${award.sourceDigest}:${payable.version}`, [pay]) catch effect (error) => match (error) {
+      when PrizeSendFailed: ({ failed: error.reason });
+      default: throw error;
+    }
+    if (typeof sent === "object") {
+      results.push({ ...item, operation, state: "unavailable", error: sent.failed })
+      continue
+    }
+    const id = sent
     if (served.budget.planned === before) break
     results.push(id === undefined ? { ...item, operation, state: "ready" } : { ...item, operation, state: "submitted", transactionId: id })
   }
