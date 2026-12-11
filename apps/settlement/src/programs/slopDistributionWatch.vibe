@@ -1,0 +1,90 @@
+// spec/settlement/slopDistribution.md, "The independent watcher runs apart from every key holder"; spec/settlement/slopDistribution.md, "The mode is off, dry run or live, and live is the referral program's Posting"
+import { type Deployment, DistributorMismatch, onDistributor, readDistributor } from "../referrals/distributor.vibe"
+import { decodeBinding, deploymentOf } from "../slopDistribution/binding.vibe"
+
+export error DistributionWatchFailed { message: string }
+
+export error DistributionWatchUsage { message: string }
+
+const usage = "usage: slop-distribution-watch [--config <wrangler jsonc>] [--rpc <https url>]"
+
+schema WranglerVars {
+  readonly vars: Readonly<Record<string, string>>
+}
+
+interface Options {
+  readonly config: string
+  readonly rpc: string | undefined
+}
+
+export type WatchReport =
+  | { readonly status: "inactive"; readonly reason: string }
+  | { readonly status: "healthy"; readonly mode: string; readonly finalizedBlock: string; readonly roots: number; readonly highWater: string; readonly balance: string; readonly claimed: string }
+
+effect function optionsOf(args: ReadonlyArray<string>) {
+  let options: Options = { config: "apps/fees/wrangler/feeConverter.production.jsonc", rpc: undefined }
+  for (let index = 0; index < args.length; index += 2) {
+    const flag = args[index]
+    const value = args[index + 1]
+    if (value === undefined) throw new DistributionWatchUsage({ message: usage })
+    if (flag === "--config") options = { ...options, config: value }
+    else if (flag === "--rpc") options = { ...options, rpc: value }
+    else throw new DistributionWatchUsage({ message: usage })
+  }
+  return options
+}
+
+effect function varsOf(path: string) {
+  const text = try (try FileSystem.FileSystem).readFileString(path)
+  const value = try Effect.try({ try: () => JSON.parse(text) as unknown, catch: () => new DistributionWatchUsage({ message: `${path} is not JSON` }) })
+  return (try Schema.decodeUnknownEffect(WranglerVars)(value)).vars
+}
+
+function failed(message: string) {
+  return new DistributionWatchFailed({ message })
+}
+
+export effect function watchDistributor(deployment: Deployment, mode: string) {
+  const chain = readDistributor(deployment) catch effect (error) => match (error) {
+    when DistributorMismatch: throw failed(`slop_distribution_mismatch: ${error.reason}`);
+    default: throw error;
+  }
+  if (chain.owner === deployment.poster) throw failed("slop_distribution_roles: the owner is the poster")
+  if (chain.poster !== deployment.poster) throw failed("slop_distribution_roles: the distributor's poster is not the pinned poster")
+  const live = chain.epochs.filter((epoch) => !epoch.voided)
+  if (mode !== "live" && chain.epochs.length > 0) throw failed("slop_distribution_unactivated_root: a root was posted before the owner's live activation")
+  let highWater = 0n
+  for (const epoch of live) if (epoch.total > highWater) highWater = epoch.total
+  if (chain.balance + chain.totalClaimed < highWater) throw failed("slop_distribution_unfunded: the latest root exceeds the distributor's balance and claims")
+  return { status: "healthy", mode, finalizedBlock: chain.head.number.toString(), roots: chain.epochs.length, highWater: highWater.toString(), balance: chain.balance.toString(), claimed: chain.totalClaimed.toString() } satisfies WatchReport
+}
+
+effect function watchOnce(options: Options) {
+  const vars = try varsOf(options.config)
+  const mode = (vars.SLOP_DISTRIBUTION_MODE ?? "off").trim()
+  const bound = try decodeBinding(vars.SLOP_DISTRIBUTION_BINDING)
+  if (bound === undefined) return { status: "inactive", reason: "The distributor binding is not recorded; this is not qualification." } satisfies WatchReport
+  const deployment = deploymentOf(bound, options.rpc)
+  return try onDistributor(deployment, watchDistributor(deployment, mode))
+}
+
+effect function summarize(text: string) {
+  const target = Option.getOrUndefined(try Config.option(Config.String("GITHUB_STEP_SUMMARY")))
+  if (target === undefined || target === "") return
+  try (try FileSystem.FileSystem).writeFileString(target, `${text}\n`, { flag: "a" })
+}
+
+export effect function slopDistributionWatch(args: ReadonlyArray<string>) {
+  const outcome = try exit(watchOnce(try optionsOf(args)))
+  if (Exit.isSuccess(outcome)) {
+    const line = try Effect.try({ try: () => JSON.stringify(outcome.value), catch: () => failed("slop_distribution_watch_unavailable") })
+    try Console.log(line)
+    try summarize(`SLOP distribution watch: ${line}`)
+    return
+  }
+  const error = Cause.squash(outcome.cause)
+  const code = error instanceof DistributionWatchFailed ? error.message : "slop_distribution_watch_unavailable"
+  try Console.error(`::error::${code}`)
+  summarize(`SLOP distribution watch failed: ${code}`) catch () => undefined
+  throw failed(code)
+}

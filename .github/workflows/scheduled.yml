@@ -5,12 +5,13 @@ on:
     - cron: "17 * * * *"
     - cron: "47 * * * *"
     - cron: "37 * * * *"
+    - cron: "53 * * * *"
   workflow_dispatch:
     inputs:
       operation:
         description: Scheduled operation to run now
         type: choice
-        options: [production-watch, intake-watch, referral-roots, security-queue]
+        options: [production-watch, intake-watch, referral-roots, slop-distribution-watch, security-queue]
         default: production-watch
 
 permissions:
@@ -93,6 +94,30 @@ jobs:
       - run: pnpm all build --filter=@repo/settlement
       - name: Rebuild public files and compare canonical roots
         run: node apps/settlement/dist/programs/main.js referral-roots
+
+  slop-distribution-watch:
+    name: SLOP distribution watch
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule == '53 * * * *') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.operation == 'slop-distribution-watch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    concurrency:
+      group: slop-distribution-watch
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'refs/heads/main' || github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          job: slop-distribution-watch
+          verification: "false"
+          publication: "true"
+      - run: pnpm all build --filter=@repo/settlement
+      - name: Read the pinned distributor at finality and check its roots, roles and funding
+        run: node apps/settlement/dist/programs/main.js slop-distribution-watch
 
   security-queue-dispatch:
     name: Start the private security report queue on main
