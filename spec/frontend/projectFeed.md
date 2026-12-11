@@ -86,7 +86,8 @@ pure def lawASignedOutVisitorIsOfferedSignIn(visitor: BlueskyVisitor): bool =
 ### A reply can be sent only with one to three hundred graphemes and at most three thousand bytes, and not while one is sending
 
 The page counts the text as the server will see it, line endings as line
-feeds, tabs as spaces and the ends trimmed, and shows the count against 300.
+feeds, tabs as spaces and the ends trimmed, and a text that shows nothing
+as no graphemes, and shows the count against 300.
 The send button is off while the text is empty or too long and while a reply
 from that card is on its way. A posted reply shows at once under its post,
 marked as just posted, with a note that it appears for everyone within a few

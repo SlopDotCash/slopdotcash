@@ -36,6 +36,9 @@ export const reviewFundCommand = defineCommand({
   },
   run: async ({ flags, positionals }) => {
     const action = positionals[0];
+    if (positionals.length > 1) {
+      return { ok: false, message: `Unexpected positional argument "${positionals[1] ?? ""}".`, exitCode: 2 };
+    }
     if (action !== "list" && action !== "report" && action !== "receipt") {
       return { ok: false, message: "Pass a subcommand: list, report, or receipt.", exitCode: 2 };
     }

@@ -129,14 +129,12 @@ function entryOf<A, E, R>(
     keyed.set(key, known);
     return known;
   }
-  if (keyed.size >= MAX_CACHE_ENTRIES) {
-    const oldest = keyed.keys().next().value;
-    if (oldest !== undefined) {
-      const evicted = keyed.get(oldest);
-      keyed.delete(oldest);
-      privateKeys.get(runtime)?.delete(oldest);
-      if (evicted !== undefined) evictEntry(evicted);
-    }
+  for (const [oldest, idle] of keyed) {
+    if (keyed.size < MAX_CACHE_ENTRIES) break;
+    if (!idle.started || idle.listeners.size > 0) continue;
+    keyed.delete(oldest);
+    privateKeys.get(runtime)?.delete(oldest);
+    evictEntry(idle);
   }
   const entry = newEntry(runtime, work, false, onSubscribe);
   keyed.set(key, entry);

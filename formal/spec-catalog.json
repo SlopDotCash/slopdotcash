@@ -1157,7 +1157,7 @@
     },
     {
       "path": "spec/backend/blueskyReply.md",
-      "sha256": "74dff817f690eeea7d4331810f564f215942af6b2973d73e1b27407bb2984217",
+      "sha256": "889624e224ef81aef094177135b58b4fc9db5493927935ea6836584553e84709",
       "module": "backend__blueskyReply",
       "stories": [
         {
@@ -1294,7 +1294,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / An account posts at most five replies in ten minutes and thirty in a day, and an address starts at most ten sign-ins in ten minutes",
-          "line": 264,
+          "line": 267,
           "definitions": [
             "replyBurstLimit",
             "replyBurstSeconds",
@@ -1314,7 +1314,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / A reply goes only to a top-level post now in a listed project's feed",
-          "line": 290,
+          "line": 293,
           "definitions": [
             "ReplyAnswer",
             "ReplyAsk",
@@ -1330,7 +1330,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / A reply never changes points, standings or pay, and Slop stores no reply text",
-          "line": 335,
+          "line": 338,
           "definitions": [
             "storedAccountFields",
             "pointsAfterReply",
@@ -2752,7 +2752,7 @@
     },
     {
       "path": "spec/backend/projectFeed.md",
-      "sha256": "a83f07c995a498c1b8dd436681a96f46867896eb5ce99c258e5d7869ebf03833",
+      "sha256": "916d401ea4184287b3fd0dea39bfd046d47d392906f4c2bea0729e8537bf2970",
       "module": "backend__projectFeed",
       "stories": [
         {
@@ -11840,7 +11840,7 @@
     },
     {
       "path": "spec/fees/submissionFeeDeposits.md",
-      "sha256": "1077288fb255fb8aa90280325faf00b41bb714dd0b2e2b8ed6a4bbf8de16ada0",
+      "sha256": "bdaf9a13cfdeb94a9ac936cd75c20ab87966374441ae7ffca8811d7436e8ceb2",
       "module": "fees__submissionFeeDeposits",
       "stories": [
         {
@@ -11945,7 +11945,7 @@
         },
         {
           "heading": "Story: Follow the chain, never ahead of it / Final states and fee income follow the contract's finalized events",
-          "line": 275,
+          "line": 276,
           "definitions": [
             "resolveFactsOf",
             "canMarkDue",
@@ -12006,11 +12006,11 @@
         },
         {
           "target": "./composition.md",
-          "line": 290
+          "line": 291
         },
         {
           "target": "./buybackPool.md",
-          "line": 290
+          "line": 291
         }
       ]
     },
@@ -12090,7 +12090,7 @@
     },
     {
       "path": "spec/fees/submissionFeeReportDeposits.md",
-      "sha256": "44bde6540c33dacf39cdb86f50354853869f19ad64e32c0e4533b57ee22d0dc0",
+      "sha256": "93ace2d11a608491cefe91cded9dec9ff7b046c89d955f4b4b2ec5d04c3eee2b",
       "module": "fees__submissionFeeReportDeposits",
       "stories": [
         {
@@ -14752,7 +14752,7 @@
     },
     {
       "path": "spec/frontend/projectFeed.md",
-      "sha256": "461129409a4fa241ee61705b660922a84e318b6f0dd2cfad49371175a63e7dde",
+      "sha256": "3c94bf42d0d8518186995ef41dc6e6f0c8294e4afb8fac18469c19d9f2432953",
       "module": "frontend__projectFeed",
       "stories": [
         {
@@ -14806,7 +14806,7 @@
         },
         {
           "heading": "Story: Reply to a project's post without leaving its page / A draft is kept through the sign-in, restored once after a connected return and then cleared",
-          "line": 108,
+          "line": 109,
           "definitions": [
             "BlueskyReturn",
             "draftRestored",
@@ -29948,7 +29948,7 @@
     },
     {
       "path": "spec/settlement/directBounty.md",
-      "sha256": "de8b8efffd9172423f13dfbe9f1c7ca9afc7fb7652cf9591a73bb4befd126093",
+      "sha256": "e8c20c63e4b1b189f7b09521bf35534284595203f528e633236c8593f75e071c",
       "module": "settlement__directBounty",
       "stories": [
         {
@@ -30023,7 +30023,7 @@
         },
         {
           "heading": "Story: Authorize and retain each exact transfer of an approved direct award / A recovered request changes only an unpaid leg after exact retirement",
-          "line": 192,
+          "line": 195,
           "definitions": [
             "sameResearcherLeg",
             "sameFeeLeg",
@@ -30035,7 +30035,7 @@
         },
         {
           "heading": "Story: Authorize and retain each exact transfer of an approved direct award / Paid legs and prior intent generations remain permanent",
-          "line": 244,
+          "line": 247,
           "definitions": [
             "alwaysUnadmittedEmpty",
             "alwaysAdmittedTerms",
@@ -30060,7 +30060,7 @@
         },
         {
           "heading": "Story: Authorize and retain each exact transfer of an approved direct award / Simulation covers both payment shapes and conflicting evidence",
-          "line": 294,
+          "line": 297,
           "definitions": [
             "payerOne",
             "reporterOne",
@@ -41116,7 +41116,7 @@
     },
     {
       "path": "spec/slopbot/review.md",
-      "sha256": "b44938a7ceb98e19de2134fbcfa69e7ae989a055d3cfe13c275f3aec6a47d63e",
+      "sha256": "fec98d95391ebcd2f15d9b7f14682cae216d4b6180a11ecefedb39b43602f718",
       "module": "slopbot__review",
       "stories": [
         {
@@ -41470,7 +41470,7 @@
     },
     {
       "path": "spec/slopbot/reviewLease.md",
-      "sha256": "531ba69de672a4449befbf66dcb90f4f0eecf1a527ad60b8fb58b940f4f056ca",
+      "sha256": "e95139317eecd05ec695ccd4d1f0d5951b40a873f704118ae9c6a2f838413154",
       "module": "slopbot__reviewLease",
       "stories": [
         {
@@ -41504,7 +41504,7 @@
         },
         {
           "heading": "Story: Claim a review and allow only its current owner to finish / A late worker cannot publish a failed, skipped or complete review",
-          "line": 65,
+          "line": 67,
           "definitions": [
             "canFinish",
             "finish",

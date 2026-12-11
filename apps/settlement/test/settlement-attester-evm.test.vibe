@@ -10,8 +10,8 @@ import { type Account, anvil, forward, refuseMainnet, rpcFaults, serve } from "@
 import { frozenCopy } from "@repo/platform/testing/frozen"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import { isoAt, isoNow } from "@repo/platform/clock"
-import { encodeFunctionData, parseAbi, stringToHex } from "viem"
-import { type Bytes32, type EvmAddress, IMPLEMENTATION_SLOT, awardId, evmAddress, escrowGetter } from "../src/chain/evm/abi.ts"
+import { type Hex, encodeFunctionData, parseAbi, stringToHex } from "viem"
+import { type Bytes32, type EvmAddress, IMPLEMENTATION_SLOT, awardId, evmAddress, escrowGetter, factoryAbi } from "../src/chain/evm/abi.ts"
 import { commitAwardCalldata, payCalldata } from "../src/chain/evm/actions.ts"
 import { decodeEscrowLogs } from "../src/chain/evm/events.ts"
 import { bindingTypedData } from "../src/chain/evm/typedData.ts"
@@ -20,7 +20,7 @@ import { type Entries, createJournal, journaled, ordinaryScope } from "../src/jo
 import { securityFeeOnTopBase, sponsoredReservedBase } from "../src/kernels/fees.ts"
 import { attesterPlan } from "../src/programs/deployments.vibe"
 import { bindDestinations, failureKind, ordinaryTables, paymentWalletMessage } from "../src/signer/binding.vibe"
-import { AttesterConfig, activation, attesterConfig } from "../src/signer/evm.vibe"
+import { Attempt, AttesterConfig, activation, attesterConfig } from "../src/signer/evm.vibe"
 import { type EscrowStack, FEE_RECIPIENT, escrowStack, word } from "./support/evm/deploy.ts"
 
 service Bench {
@@ -115,9 +115,9 @@ const Started = Layer.effect(Bench, effect {
   return { escrow, db, journalPath, vault, project, pins: try Effect.try(() => JSON.stringify([pin])) }
 })
 
-effect function configured(stack: string, rpcUrl: string, pins: string) {
+effect function configured(stack: string, rpcUrl: string, pins: string, signer?: Account) {
   const { escrow } = try Bench
-  const key = escrow.roles.authority.privateKey
+  const key = (signer ?? escrow.roles.authority).privateKey
   const urls = try Effect.try(() => JSON.stringify({ [network]: rpcUrl, "robinhood-mainnet": rpcUrl, "base-sepolia": rpcUrl }))
   return try attesterConfig({ SIGNER_STACK: stack, PAYMENT_RPC_URLS: urls, SIGNER_PRIVATE_KEY: key, TEST_SIGNER_PRIVATE_KEY: key }, pins)
 }
@@ -223,6 +223,37 @@ effect function mined() {
   const { escrow } = try Bench
   try promise(() => escrow.chain.mine())
   try finalize()
+}
+
+effect function runAs(authority: Account) {
+  const { escrow, pins } = try Bench
+  const identityAuthority = try lower(authority)
+  const reviewed = try Effect.try(() => JSON.parse(pins) as ReadonlyArray<Readonly<Record<string, unknown>>>)
+  const pinned = try Effect.try(() => JSON.stringify(reviewed.map((pin) => ({ ...pin, identityAuthority }))))
+  const config = try configured("production", escrow.chain.url, pinned, authority)
+  return try attested(config, bindDestinations(ordinaryScope, ordinaryTables))
+}
+
+effect function rotateTo(next: Account) {
+  const { escrow } = try Bench
+  const propose = try Effect.try(() => encodeFunctionData({ abi: factoryAbi, functionName: "proposeIdentityAuthority", args: [next.address] }))
+  try promise(() => escrow.send(escrow.roles.registrar.address, escrow.factory, propose))
+  const execute = try Effect.try(() => encodeFunctionData({ abi: factoryAbi, functionName: "executeIdentityAuthorityRotation" }))
+  try promise(() => escrow.send(escrow.roles.donor.address, escrow.factory, execute))
+}
+
+effect function signedThenRotated(actor: string, signer: Account, next: Account) {
+  const { escrow } = try Bench
+  try automine(false)
+  try runAs(signer)
+  const [signed] = try bindingsOf(actor)
+  const attempt = try Schema.decodeUnknownEffect(Attempt)(try attemptOf(signed?.key ?? ""))
+  try promise(() => escrow.chain.rpc("anvil_dropTransaction", [attempt.transactionId]))
+  try automine(true)
+  try rotateTo(next)
+  const landed = try promise(() => escrow.sendRaw(attempt.rawTransaction as Hex))
+  try finalize()
+  return landed.status
 }
 
 effect function same(actual: unknown, expected: unknown) {
@@ -469,6 +500,32 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
       submitted: 1,
       failed: 0,
     })
+  })
+
+  it.effect(`An identity authority rotated out and back signs the binding again under its new term (spec/settlement/signer.md, "Only the identity authority in force signs; a rotated-out authority cannot sign or cancel"; spec/settlement/signer.md, "A bind transaction retires only after its revert is finalized at the canonical block")`, () => effect {
+    const { escrow } = try Bench
+    const returning = escrow.roles.authority
+    const interim = escrow.chain.accounts[9] ?? escrow.roles.donor
+    const contributor = try claim(110, escrow.roles.recipient)
+    try award(contributor, 0xb110n, 900n)
+    try consent(contributor, escrow.roles.recipient, 30 * 86_400)
+    try finalize()
+    const firstTerm = try signedThenRotated(contributor.actor, returning, interim)
+    const interimTerm = try signedThenRotated(contributor.actor, interim, returning)
+    try run()
+    const [restored] = try bindingsOf(contributor.actor)
+    try finalize()
+    try run()
+    const [settled] = try bindingsOf(contributor.actor)
+    const first = try lower(returning)
+    const second = try lower(interim)
+    try same({
+      reverted: [firstTerm, interimTerm],
+      authorities: restored?.record.authorities,
+      authority: restored?.record.state.authority,
+      signedAuthority: restored?.record.state.signedAuthority,
+      settled: settled?.record.state.phase,
+    }, { reverted: ["reverted", "reverted"], authorities: [first, second, first], authority: 3, signedAuthority: 3, settled: "Bound" })
   })
 
   it.effect(`A sponsored bounty vault pinned by the release attester plan from the registry keeps its charged-on-top fee mode, so its 15%-on-top award binds (spec/settlement/escrow.md, "A sponsored bounty award reserves the accepted award plus the security fee on top"; spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester")`, () => effect {

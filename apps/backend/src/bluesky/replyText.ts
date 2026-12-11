@@ -1,5 +1,6 @@
 // spec/backend/blueskyReply.md, "Reply text is one to three hundred graphemes and at most three thousand bytes, with no control or direction characters"
 import { replyTextAccepted } from "../../gen/backend__blueskyReply.ts";
+import { showsNothing } from "../client/visibleText.ts";
 
 export type ReplyTextRefusal = "empty" | "tooLong" | "hidden";
 
@@ -13,6 +14,7 @@ const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** @throws {never} */
 function graphemeCount(text: string): number {
+  if (showsNothing(text)) return 0;
   let count = 0;
   for (const _segment of graphemes.segment(text)) count += 1;
   return count;
