@@ -85,6 +85,29 @@ pure def sometimesInterrupted(p: Publication): bool = p.phase == Interrupted
 pure def sometimesStale(p: Publication): bool = p.phase == Staged and p.preparedAt < p.revision and not(canPublish(p))
 ```
 
+### Directed witnesses exercise the exact-prefix and publication race guards
+
+```quint
+pure val snapshotValues = Set(List(firstRecord), List(firstRecord, secondRecord), List(firstRecord, secondRecord, thirdRecord), List(secondRecord))
+pure val candidateValues = Set(List(firstRecord), List(firstRecord, secondRecord),
+  List(secondRecord, firstRecord), List(firstRecord, thirdRecord), List(firstRecord, firstRecord),
+  List({ id: 1, digest: "changed" }, secondRecord))
+pure def lawRejectReorder(recordId: int): bool = (recordId > 0 and recordId != firstRecord.id) implies
+  not(admissiblePublication(initial, List({ id: recordId, digest: "other" }, firstRecord)))
+pure def lawRejectDuplicate(digest: str): bool = not(admissiblePublication(initial,
+  List(firstRecord, { id: firstRecord.id, digest: digest })))
+pure def lawRejectChanged(digest: str): bool = digest != firstRecord.digest implies
+  not(admissiblePublication(initial, List({ id: firstRecord.id, digest: digest }, secondRecord)))
+pure def lawStalePrepared(recordId: int): bool = recordId == secondRecord.id implies
+  not(canPublish(publishConcurrent(stage(observeCanonical(initial, List(firstRecord, secondRecord), true),
+    List(firstRecord), C::ReadyForPublication, false), List(firstRecord, secondRecord))))
+pure def lawRejectUncommitted(recordId: int): bool = recordId == secondRecord.id implies
+  not(admissiblePublication(initial, List(firstRecord, secondRecord)))
+pure val recordIdValues = Set(1, 2, 3)
+pure val historicalHoldValues = Set(false, true)
+pure val weight_stage = 4
+```
+
 ## Story: See when the published Points last took in new work
 
 > As a contributor, I want the standings to say how recent the work they
@@ -133,27 +156,4 @@ pure def lawUnknownPointsAreStale(ageMillis: int): bool = pointsStale(false, age
 pure def lawPointsStaleOnlyPastTheLimit(ageMillis: int): bool =
   pointsStale(true, ageMillis) == (ageMillis > pointsStaleMillis)
 pure val ageMillisValues = Set(0, 129600000, 129600001)
-```
-
-### Directed witnesses exercise the exact-prefix and publication race guards
-
-```quint
-pure val snapshotValues = Set(List(firstRecord), List(firstRecord, secondRecord), List(firstRecord, secondRecord, thirdRecord), List(secondRecord))
-pure val candidateValues = Set(List(firstRecord), List(firstRecord, secondRecord),
-  List(secondRecord, firstRecord), List(firstRecord, thirdRecord), List(firstRecord, firstRecord),
-  List({ id: 1, digest: "changed" }, secondRecord))
-pure def lawRejectReorder(recordId: int): bool = (recordId > 0 and recordId != firstRecord.id) implies
-  not(admissiblePublication(initial, List({ id: recordId, digest: "other" }, firstRecord)))
-pure def lawRejectDuplicate(digest: str): bool = not(admissiblePublication(initial,
-  List(firstRecord, { id: firstRecord.id, digest: digest })))
-pure def lawRejectChanged(digest: str): bool = digest != firstRecord.digest implies
-  not(admissiblePublication(initial, List({ id: firstRecord.id, digest: digest }, secondRecord)))
-pure def lawStalePrepared(recordId: int): bool = recordId == secondRecord.id implies
-  not(canPublish(publishConcurrent(stage(observeCanonical(initial, List(firstRecord, secondRecord), true),
-    List(firstRecord), C::ReadyForPublication, false), List(firstRecord, secondRecord))))
-pure def lawRejectUncommitted(recordId: int): bool = recordId == secondRecord.id implies
-  not(admissiblePublication(initial, List(firstRecord, secondRecord)))
-pure val recordIdValues = Set(1, 2, 3)
-pure val historicalHoldValues = Set(false, true)
-pure val weight_stage = 4
 ```

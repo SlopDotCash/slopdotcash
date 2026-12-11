@@ -20963,7 +20963,7 @@
     },
     {
       "path": "spec/points/collectionMemo.md",
-      "sha256": "bc3f90de4d23cdf92c4931fbde28865e9dd750674ac0a8a95cc88e9bde16094a",
+      "sha256": "13d001dc50e51c6e0c607ae8d32d5f04285f9c37737133611d36c88e1a8face6",
       "module": "points__collectionMemo",
       "stories": [
         {
@@ -21091,7 +21091,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach",
-          "line": 332,
+          "line": 334,
           "definitions": [
             "carriedPrior",
             "partialMemo",
@@ -21104,7 +21104,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / Simulation samples include a matching, a changed-rules, a changed-code, an expired and a future memo, and a held earlier answer",
-          "line": 371,
+          "line": 373,
           "definitions": [
             "matchingMemo",
             "expiredMemo",
@@ -23437,12 +23437,16 @@
     },
     {
       "path": "spec/points/publication.md",
-      "sha256": "8ada45f4db849a8303ee54b32edfe62c229587086beefa1f615b3f2467fe87fc",
+      "sha256": "4dc67ebdd814c6fc8fdaaefcda59142c5b6b4072ae3a6ca715feb96ecfe5ba10",
       "module": "points__publication",
       "stories": [
         {
           "heading": "Story: Keep published history stable when imports race or fail",
           "line": 16
+        },
+        {
+          "heading": "Story: See when the published Points last took in new work",
+          "line": 111
         }
       ],
       "rules": [
@@ -23511,6 +23515,29 @@
             "recordIdValues",
             "historicalHoldValues",
             "weight_stage"
+          ]
+        },
+        {
+          "heading": "Story: See when the published Points last took in new work / The published Points name the newest instant their collected work reaches",
+          "line": 117,
+          "definitions": [
+            "collectedThrough",
+            "lawNoEndIsAfterCollectedThrough",
+            "lawRepublishKeepsCollectedThrough",
+            "lawNewerCollectionMovesCollectedThrough",
+            "coverageEndsValues",
+            "endValues"
+          ]
+        },
+        {
+          "heading": "Story: See when the published Points last took in new work / Points whose work ends more than 36 hours ago are stale",
+          "line": 144,
+          "definitions": [
+            "pointsStaleMillis",
+            "pointsStale",
+            "lawUnknownPointsAreStale",
+            "lawPointsStaleOnlyPastTheLimit",
+            "ageMillisValues"
           ]
         }
       ],
@@ -23832,7 +23859,7 @@
     },
     {
       "path": "spec/points/referenceDiscussion.md",
-      "sha256": "eb2ed332a1b07ccd16555bb015da444c646ef89f6d8dadbf930609a3e19ebbc9",
+      "sha256": "2c57ce02a556d993009e96833ab6d03d6bf4fe98cb818e7851b7b94e016e2ba3",
       "module": "points__referenceDiscussion",
       "stories": [
         {
@@ -23851,7 +23878,9 @@
             "DiscussionVerdict",
             "attributionSourceUnchanged",
             "discussionVerdict",
+            "discussionHeld",
             "lawChangedSourceNeverCounts",
+            "lawChangedSourceIsHeld",
             "lawCountedRouteChangesNothingElse",
             "lawMissingCommentsAreALimitation",
             "censusSource",
@@ -23865,6 +23894,10 @@
         {
           "target": "./authorship.md",
           "line": 6
+        },
+        {
+          "target": "./window.md#a-pull-request-held-because-its-source-changed-keeps-its-month-open",
+          "line": 21
         }
       ]
     },
@@ -24998,7 +25031,7 @@
     },
     {
       "path": "spec/points/window.md",
-      "sha256": "f5d23b34efebb68b2776185773491727f5b240e6e0918533d770e2e137cba312",
+      "sha256": "fdd9a145f4bffcfcaafb1c41d294c0c09799b48747ef69725deff0ffce17cca8",
       "module": "points__window",
       "stories": [
         {
@@ -25108,8 +25141,17 @@
           ]
         },
         {
-          "heading": "Story: Publish one complete window with exact counts / Simulation samples include duplicates and every exclusion",
+          "heading": "Story: Publish one complete window with exact counts / A pull request held because its source changed keeps its month open",
           "line": 236,
+          "definitions": [
+            "holdKeepsMonthOpen",
+            "lawChangedSourceKeepsMonthOpen",
+            "lawOtherHoldsNeverKeepMonthOpen"
+          ]
+        },
+        {
+          "heading": "Story: Publish one complete window with exact counts / Simulation samples include duplicates and every exclusion",
+          "line": 253,
           "definitions": [
             "base",
             "eValues",
@@ -25136,6 +25178,10 @@
         {
           "target": "./journal.md",
           "line": 19
+        },
+        {
+          "target": "./referenceDiscussion.md",
+          "line": 239
         }
       ]
     },
@@ -32242,7 +32288,7 @@
     },
     {
       "path": "spec/settlement/monthly.md",
-      "sha256": "e7e664c98dffbe1abacebd3405928d8a967291a3b9cc6de957daa8a4f14c28ff",
+      "sha256": "afe2e93dc65b0ce3e829b655495c756512e5052f07254770380e329569eea937",
       "module": "settlement__monthly",
       "stories": [
         {
@@ -32251,23 +32297,23 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public",
-          "line": 368
+          "line": 370
         },
         {
           "heading": "Story: Freeze exactly one execution snapshot",
-          "line": 489
+          "line": 491
         },
         {
           "heading": "Story: Create obligations only when the whole month is covered",
-          "line": 572
+          "line": 574
         },
         {
           "heading": "Story: Know when a month is due to be paid",
-          "line": 658
+          "line": 660
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact",
-          "line": 693
+          "line": 695
         }
       ],
       "rules": [
@@ -32376,7 +32422,7 @@
         },
         {
           "heading": "Story: Propose one month once from accepted work / A month proposed neither in its window nor late gets no proposal",
-          "line": 339,
+          "line": 341,
           "definitions": [
             "skipReason",
             "proposalClosesAt",
@@ -32387,7 +32433,7 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public / Only a current owner, steward or repository administrator changes another recipient's amount",
-          "line": 370,
+          "line": 372,
           "definitions": [
             "manages",
             "replaceShare",
@@ -32404,7 +32450,7 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public / A change below the proposed amount is a public cut with a reason and one Inbox notice",
-          "line": 432,
+          "line": 434,
           "definitions": [
             "proposedFor",
             "cutWindowOpen",
@@ -32415,7 +32461,7 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public / Turning the automatic default on never locks a cut with less than 24 hours of notice",
-          "line": 467,
+          "line": 469,
           "definitions": [
             "lateCutNoticeAt",
             "cutNoticeOutlastsCutoff",
@@ -32425,7 +32471,7 @@
         },
         {
           "heading": "Story: Freeze exactly one execution snapshot / The owner may finalize early; the coordinator freezes at the cutoff unless the default is off",
-          "line": 491,
+          "line": 493,
           "definitions": [
             "financialTermsSame",
             "cutNoticeElapsed",
@@ -32442,7 +32488,7 @@
         },
         {
           "heading": "Story: Freeze exactly one execution snapshot / A stored pledge in the vault that pays the month freezes it at the cutoff, never for a retired project",
-          "line": 539,
+          "line": 541,
           "definitions": [
             "canObservePledge",
             "observePledge",
@@ -32454,7 +32500,7 @@
         },
         {
           "heading": "Story: Create obligations only when the whole month is covered / Fresh finalized free funds must cover this month and every earlier unreserved obligation",
-          "line": 574,
+          "line": 576,
           "definitions": [
             "VaultObservation",
             "banFor",
@@ -32472,7 +32518,7 @@
         },
         {
           "heading": "Story: Create obligations only when the whole month is covered / A finalized award reserves an obligation and a ledger payment pays it",
-          "line": 615,
+          "line": 617,
           "definitions": [
             "AwardFact",
             "obligationFor",
@@ -32492,7 +32538,7 @@
         },
         {
           "heading": "Story: Know when a month is due to be paid / A month's pay day is one fixed day of the following UTC month, after its cutoff and on a day every month has",
-          "line": 663,
+          "line": 665,
           "definitions": [
             "payDayOfMonth",
             "shortestMonthDays",
@@ -32502,7 +32548,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / The allocation is conserved within the month's pool",
-          "line": 695,
+          "line": 697,
           "definitions": [
             "alwaysAllocationConserved",
             "proposedPhase",
@@ -32513,21 +32559,21 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Every cut keeps its reason bounds, its change and exactly one Inbox notice",
-          "line": 735,
+          "line": 737,
           "definitions": [
             "alwaysCutsRecorded"
           ]
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / The public cut list is exactly each contributor's latest change when that change is a cut",
-          "line": 750,
+          "line": 752,
           "definitions": [
             "alwaysPublicCutsCurrent"
           ]
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / A month with a cut freezes no earlier than 24 hours after the latest cut, unless its pledge freezes it at the cutoff",
-          "line": 760,
+          "line": 762,
           "definitions": [
             "alwaysAutomaticHonoursCutNotice",
             "alwaysFreezeAfterCutNotice",
@@ -32536,7 +32582,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Obligations follow the frozen shares exactly, excluding only banned accounts",
-          "line": 779,
+          "line": 781,
           "definitions": [
             "alwaysObligationsMatchShares",
             "alwaysEveryPayableShareAccounted",
@@ -32547,7 +32593,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Frozen amounts, recorded triggers and obligation progress never move backwards",
-          "line": 794,
+          "line": 796,
           "definitions": [
             "frozenPhase",
             "stepFrozenStable",
@@ -32562,7 +32608,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Proposals, changes, cuts, freezes, exclusions and payments are reachable",
-          "line": 831,
+          "line": 833,
           "definitions": [
             "sometimesWalletlessReserve",
             "sometimesCompleted",
@@ -32679,23 +32725,23 @@
         },
         {
           "target": "./monthlySettings.md",
-          "line": 474
+          "line": 476
         },
         {
           "target": "./monthPledges.md",
-          "line": 543
+          "line": 545
         },
         {
           "target": "./monthPledges.md",
-          "line": 582
+          "line": 584
         },
         {
           "target": "./monthlyCommitment.md",
-          "line": 671
+          "line": 673
         },
         {
           "target": "./octoberImport.md",
-          "line": 697
+          "line": 699
         }
       ]
     },
