@@ -45,6 +45,7 @@ export function slotKeeper<T extends string>(storage: SlotStorage | undefined, k
       seen.set(target, text)
       const found = slotOfText(text)
       if (found.kind === "owned") plans.set(target, found.slot.plan)
+      else plans.delete(target)
       return found
     },
     write: effect (target, flow) => {
@@ -79,6 +80,8 @@ export function slotKeeper<T extends string>(storage: SlotStorage | undefined, k
       const found = slotOfText(text)
       if (found.kind !== "unreadable" || !compareAndWrite(storage, keys[target], found.text, null)) return false
       seen.set(target, null)
+      plans.delete(target)
+      proposed.delete(target)
       return true
     },
   }

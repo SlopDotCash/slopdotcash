@@ -176,8 +176,7 @@ effect function stateOf(key: JournalKey, rows: JournalRows, context: JournalCont
   if (context.family === "EvmV2") {
     for (const [index, row] of rows.attempts.entries()) {
       const parsed = try authorizationOf(row.authorization)
-      const root = parsed.plan.evmReservation?.allocationRoot ?? parsed.plan.allocationRoot
-      attempts.push(try attemptOf(observed?.attemptIds?.get(root) ?? index + 1, parsed, row.published_at, context))
+      attempts.push(try attemptOf(observed?.attemptIds?.get(`evm:${row.source_sequence}`) ?? index + 1, parsed, row.published_at, context))
     }
   }
   const latest = attempts.at(-1)
