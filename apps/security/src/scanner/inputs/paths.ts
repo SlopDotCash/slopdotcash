@@ -74,9 +74,6 @@ export function followsImports(path: string): boolean {
 
 const SPECIFIER_BEFORE = /(?:from|import|require\s*\(|import\s*\()\s*$/u;
 
-// Blank comments, regex literals and strings that cannot be an import
-// specifier, so example imports inside them are not followed and a comment
-// between `from`/`import` and its specifier does not hide a real import.
 /** @throws {never} */
 function maskNonCode(text: string): string {
   let out = "";
