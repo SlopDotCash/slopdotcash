@@ -37371,7 +37371,7 @@
     },
     {
       "path": "spec/settlement/vaultSnapshots.md",
-      "sha256": "1a279cd5f39f6464d8e0a68b79af43982274dc1396559c909c18e36a932cd24a",
+      "sha256": "ef5cffeeb8195f666cec65c7a06aaa04b9ea2f5d60084c33dea581dbfadf83e7",
       "module": "settlement__vaultSnapshots",
       "stories": [
         {
@@ -37626,14 +37626,6 @@
             "lawNullIsNotZero",
             "nowValues",
             "refreshFailedValues"
-          ]
-        },
-        {
-          "heading": "Story: Public vault totals show the last finalized value, never a fabricated zero / The public project vault lists only ordinary-purpose rows",
-          "line": 638,
-          "definitions": [
-            "publicVaultRows",
-            "lawPublicVaultListsOnlyOrdinary"
           ]
         }
       ],

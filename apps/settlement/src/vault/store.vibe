@@ -363,7 +363,8 @@ export effect function noteSavedCreation(id: string, code: string) {
 }
 
 export effect function stateOf(scope: SnapshotScope, registry: RegistryPart, requests: ReadonlyArray<RequestRow>, repeats: ReadonlyMap<string, number> = new Map(), monthPledges?: SessionPledges) {
-  const found = try rows(SnapshotRow, sql`SELECT network, chain, vault, asset_address, asset_decimals, total_deposited, total_paid, total_payout_fees, total_gross_withdrawn, total_withdrawal_fees, total_service_fees, free_balance, reserved_principal, reserved_fees, accrued_fees, reserved, block_number, block_time, observed_at, open_pledged_gross FROM vault_snapshots WHERE project_id = ${scope.projectId}`)
+  const openPledgedGross = registered(registry.ordinary) ? sql`open_pledged_gross` : sql`NULL AS open_pledged_gross`
+  const found = try rows(SnapshotRow, sql`SELECT network, chain, vault, asset_address, asset_decimals, total_deposited, total_paid, total_payout_fees, total_gross_withdrawn, total_withdrawal_fees, total_service_fees, free_balance, reserved_principal, reserved_fees, accrued_fees, reserved, block_number, block_time, observed_at, ${openPledgedGross} FROM vault_snapshots WHERE project_id = ${scope.projectId}`)
   const starts = try rows(MonthStartRow, sql`SELECT network, vault, period, free_balance, total_gross_withdrawn, block_time FROM vault_month_starts WHERE project_id = ${scope.projectId} ORDER BY rowid`)
   const monthStarts: MonthStart[] = []
   for (const row of starts) monthStarts.push(try monthStartOfRow(row))

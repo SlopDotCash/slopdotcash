@@ -635,28 +635,6 @@ pure val nowValues = Set(1, 1800, 1802, 172802, 200000)
 pure val refreshFailedValues = Set(true, false)
 ```
 
-### The public project vault lists only ordinary-purpose rows
-
-The public project-vault read lists only snapshot rows whose vault key
-(network and vault) is a key of a reviewed ordinary deployment of the
-project's current manifest. A private
-security-bounty row is never listed, even when its deployment was removed
-from the current manifest, its vault was rotated to another address, or its
-policy cannot be read: the read includes ordinary rows instead of excluding
-bounty rows. A project with no manifest lists no rows. A manifest whose
-identity does not match the project, or an invalid ordinary policy, fails the
-read instead of serving rows.
-
-```quint
-pure def publicVaultRows(rowKeys: List[str], ordinaryKeys: Set[str]): List[str] =
-  rowKeys.select(key => ordinaryKeys.contains(key))
-pure def lawPublicVaultListsOnlyOrdinary(rowKeys: List[str], ordinaryKeys: Set[str]): bool =
-  publicVaultRows(rowKeys, ordinaryKeys).every(key => ordinaryKeys.contains(key))
-pure val rowKeysValues = Set(List(), List("base-mainnet:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), List("base-mainnet:0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "base-mainnet:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
-  List("solana:9WzDXwBbmkg8ZTbNMqUoT8v7r2A3FvKk8xJ7H2mNpQ5", "base-mainnet:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base-mainnet:0xcccccccccccccccccccccccccccccccccccccccc"))
-pure val ordinaryKeysValues = Set(Set(), Set("base-mainnet:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), Set("base-mainnet:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "solana:9WzDXwBbmkg8ZTbNMqUoT8v7r2A3FvKk8xJ7H2mNpQ5"))
-```
-
 RPC truth, the encoding of compatible current policy, authenticated authority,
 absolute observation timestamps, and D1's atomic append and upsert require
 application and deployment conformance.

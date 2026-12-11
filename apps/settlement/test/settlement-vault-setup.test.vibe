@@ -259,6 +259,10 @@ effect function savedRows(projectId: string) {
   return try (try D1).all(sql`SELECT state, attempts, last_code FROM saved_vault_creations WHERE project_id = ${projectId} ORDER BY rowid`)
 }
 
+effect function privateSnapshots(projectId: string) {
+  return try (try D1).all(sql`SELECT vault, free_balance FROM security_vault_snapshots WHERE project_id = ${projectId}`)
+}
+
 effect function snapshotCount(projectId: string) {
   return (try (try D1).all(sql`SELECT vault FROM vault_snapshots WHERE project_id = ${projectId}`)).length
 }
@@ -382,7 +386,7 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     }
   })
 
-  it.effect('A bounty that charges its sponsor the fee on top creates and registers a purpose-2 sponsored bounty vault (spec/backend/projects.md, "A finalized owner vault registration appends one revision for the current maintainer"; spec/contracts/evmEscrow.md, "Story: Create one vault per owner, project, token and purpose")', () => effect {
+  it.effect(`A bounty that charges its sponsor the fee on top creates and registers a purpose-2 sponsored bounty vault (spec/backend/projects.md, "A finalized owner vault registration appends one revision for the current maintainer"; spec/contracts/evmEscrow.md, "Story: Create one vault per owner, project, token and purpose"; spec/frontend/ownerMonthly.md, "Story: Read the private bounty vault's funds under current authority")`, () => effect {
     const world = try World
     provide world.clock.layer, world.layer {
       const baseUsdc = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
@@ -410,10 +414,14 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
         reviewFeeMode: reviewed.review.feeMode,
         purpose,
         recorded,
+        publicSnapshots: try snapshotCount(project),
+        privateSnapshots: try privateSnapshots(project),
       }, {
         reviewFeeMode: "charged-on-top",
         purpose: 2n,
         recorded: [{ projectId: project, path: "owner", purpose: "security-bounty", feeMode: "charged-on-top" }],
+        publicSnapshots: 0,
+        privateSnapshots: [{ vault: createdVault, free_balance: "0" }],
       })
     }
   })

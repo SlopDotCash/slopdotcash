@@ -21,6 +21,7 @@ import { type VaultSetupBody, projectVaultRead, projectVaultSetup } from "../cli
 import { parseBaseUnits } from "../kernels/amounts.ts"
 import { type Chain, type NetworkKey, EVM_NATIVE_ASSET, NETWORKS, defaultAsset, isNetworkKey } from "../kernels/networks.ts"
 import { readMint } from "../kernels/token2022.ts"
+import { PrivateLedger } from "../securityScope/engine.vibe"
 import { type RegisteredDeployment, projectDeployments, registryDeployments } from "../vault/deployments.vibe"
 import { DeploymentMismatch, verifyEvmDeployment, verifyEvmFactory } from "../vault/evmTotals.vibe"
 import { type EvmDeployment, PolicyInvalid, type PolicyScope, type ReviewedDeployment, type SolanaDeployment } from "../vault/policy.vibe"
@@ -764,8 +765,14 @@ effect function closeSaved(session: VaultSession, network: string, tx: string) {
   if (canCloseRegisteredCreation(state, saved.id)) try session.send({ type: "closeRegisteredCreation", savedId: saved.id })
 }
 
+effect function refreshPrivately(deployment: RegisteredDeployment) {
+  provide PrivateLedger {
+    return try refreshDeployment(deployment)
+  }
+}
+
 effect function observe(deployment: RegisteredDeployment) {
-  const refreshed = refreshDeployment(deployment) catch () => undefined
+  const refreshed = (deployment.scope === "security-bounty" ? refreshPrivately(deployment) : refreshDeployment(deployment)) catch () => undefined
   if (refreshed === undefined || (refreshed.result !== "ObservationStored" && refreshed.result !== "ObservationOlder")) throw refused(rows.vaultSnapshotUnavailable)
 }
 
