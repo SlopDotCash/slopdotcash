@@ -124,6 +124,7 @@ const splitSignerConfig = { ...attesterConfig, name: splitSignerName, main: "../
 const attesterPlan = [
   { network: "base-mainnet", enabled: true, ordinary: [{ projectId: "journey", network: "base-mainnet", chain: "base", vault: `0x${"ab".repeat(20)}`, sourceCommit: "c".repeat(5_200) }], security: [], prize: [], secrets: attesterSecrets },
   { network: "ethereum", enabled: true, ordinary: [], security: [], prize: [], secrets: attesterSecrets },
+  { network: "robinhood-mainnet", enabled: false, ordinary: [], security: [], prize: [], secrets: attesterSecrets },
 ]
 
 const privateSite = { ...siteConfig, d1_databases: [{ binding: "SLOP_DB", database_name: "slop-private", database_id: productionDatabase }] }
@@ -370,7 +371,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
         pins: pins.map((binding) => binding.name).sort(),
         framed: pins.some((binding) => binding.name === "PAYMENT_DEPLOYMENTS" && /^pins:v1:2:[1-9][0-9]*:[a-f0-9]{64}$/u.test(String(binding.text ?? ""))),
         schedules: [...api.state.schedules[attesterName] ?? []],
-        unpinnedUploads: (api.state.versions["slop-payments-ethereum-attester"] ?? []).length,
+        unpinnedUploads: (api.state.versions["slop-payments-robinhood-mainnet-attester"] ?? []).length,
       }
       const [ethereumServing] = api.state.deployments[ethereumAttesterName]?.at(-1)?.versions ?? []
       const ethereumVersion = (api.state.versions[ethereumAttesterName] ?? []).find((candidate) => candidate.id === ethereumServing?.versionId)
@@ -386,18 +387,6 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
       api.loseNext({ method: "POST", path: `/accounts/${accountId}/pages/projects/${siteProject}/deployments` })
       try settled(publishing.site(target))
       const lost = api.calls.filter((call) => call.lost).map((call) => `${call.method} ${call.path}`)
-      const tmpRoot = files.dirname(directory)
-      const siteServices: Array<{ readonly binding: string; readonly service: string; readonly entrypoint?: string }> = []
-      for (const workspace of (try fs.readDirectory(tmpRoot)).filter((name) => name.startsWith("slop-release-"))) {
-        const pageDirs = fs.readDirectory(files.join(tmpRoot, workspace)) catch () => []
-        for (const page of pageDirs.filter((name) => name.startsWith("pages-"))) {
-          const text = fs.readFileString(files.join(tmpRoot, workspace, page, "wrangler.json")) catch () => undefined
-          if (text === undefined) continue
-          const parsed = Effect.try(() => JSON.parse(text) as { services?: ReadonlyArray<{ binding: string; service: string; entrypoint?: string }> }) catch () => undefined
-          const services = parsed?.services ?? []
-          if (services.some((entry) => entry.service === ethereumAttesterName)) siteServices.push(...services)
-        }
-      }
       const pages = api.state.pagesDeployments[siteProject] ?? []
       const paymentNetworks = api.state.pagesProjects[siteProject]?.production.PAYMENT_NETWORKS
       const listed = publishing.deployments(target, since) catch () => []
@@ -572,7 +561,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
         paymentNetworks,
         lost,
         published: pages.map((entry) => ({ branch: entry.branch, commitHash: entry.commitHash, commitDirty: entry.commitDirty, worker: entry.worker !== undefined })),
-        siteServices,
+        siteServices: pages.map((entry) => entry.services),
         reconciled: reconciled.length,
         honest: typeof honest === "object" ? { matches: honest.artifactSha256 === target.manifestSha256, environment: honest.environment, dnsTlsHeaders: honest.dnsTlsHeaders, problems: honest.problems } : honest,
         deploymentData: typeof deploymentData === "object" ? { matches: deploymentData.artifactSha256 === target.manifestSha256, served: deploymentData.artifactSha256.startsWith("served:"), problems: deploymentData.problems.map(deploymentNamed) } : deploymentData,
@@ -607,7 +596,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
       strayUploads: 0,
       tag: sourceSha,
       serving: { percentage: 100, tag: sourceSha },
-      attester: { tag: sourceSha, pins: ["PAYMENT_DEPLOYMENTS", "PAYMENT_DEPLOYMENTS_PART_1", "PAYMENT_DEPLOYMENTS_PART_2"], framed: true, schedules: ["*/5 * * * *"], unpinnedUploads: 4 },
+      attester: { tag: sourceSha, pins: ["PAYMENT_DEPLOYMENTS", "PAYMENT_DEPLOYMENTS_PART_1", "PAYMENT_DEPLOYMENTS_PART_2"], framed: true, schedules: ["*/5 * * * *"], unpinnedUploads: 0 },
       ethereumAttester: { tag: sourceSha, pins: ["PAYMENT_DEPLOYMENTS"], framed: false, schedules: [], uploads: 4 },
       prizeWorkers: {
         [prizeAttesterName]: { tag: sourceSha, pins: [["PAYMENT_DEPLOYMENTS", "[]"]], schedules: [] },
@@ -616,12 +605,12 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
       paymentNetworks: { type: "plain_text", value: "[\"base-mainnet\",\"ethereum\"]" },
       lost: [`POST /accounts/${accountId}/pages/projects/${siteProject}/deployments`],
       published: [{ branch: "main", commitHash: sourceSha, commitDirty: false, worker: true }],
-      siteServices: [
+      siteServices: [[
         { binding: "BINDING_RECOVERY", service: attesterName, entrypoint: "BindingRecovery" },
         { binding: "MONTHLY_RELEASE_BASE", service: attesterName, entrypoint: "MonthlyReserveRelease" },
         { binding: "BINDING_RECOVERY_ETHEREUM", service: ethereumAttesterName, entrypoint: "BindingRecovery" },
         { binding: "MONTHLY_RELEASE_ETHEREUM", service: ethereumAttesterName, entrypoint: "MonthlyReserveRelease" },
-      ],
+      ]],
       reconciled: 1,
       honest: { matches: true, environment: "Production", dnsTlsHeaders: true, problems: [] },
       deploymentData: { matches: true, served: false, problems: [] },

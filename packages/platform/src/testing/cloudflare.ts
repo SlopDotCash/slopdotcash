@@ -52,6 +52,7 @@ export interface PagesDeployment {
   readonly commitDirty: boolean;
   readonly manifest: Readonly<Record<string, string>>;
   readonly worker: string | undefined;
+  readonly services: ReadonlyArray<{ readonly binding: string; readonly service: string; readonly entrypoint?: string }>;
 }
 
 export interface CloudflareState {
@@ -259,8 +260,9 @@ function pagesApi({ next, createdOn }: Sequence) {
       const branch = text(form.get("branch")) ?? "main";
       const worker = form.get("_worker.bundle") ?? form.get("_worker.js");
       const environment = branch === configured.productionBranch ? "production" : "preview";
-      if (worker !== null && typeof worker !== "string" && text(form.get("wrangler_config_hash")) !== undefined) {
-        const vars = Object.fromEntries((await bundleBindings(worker)).flatMap((binding) => binding.type === "plain_text" && typeof binding.text === "string" ? [[binding.name, { type: "plain_text", value: binding.text } satisfies EnvVar]] : []));
+      const bindings = worker !== null && typeof worker !== "string" && text(form.get("wrangler_config_hash")) !== undefined ? await bundleBindings(worker) : undefined;
+      if (bindings !== undefined) {
+        const vars = Object.fromEntries(bindings.flatMap((binding) => binding.type === "plain_text" && typeof binding.text === "string" ? [[binding.name, { type: "plain_text", value: binding.text } satisfies EnvVar]] : []));
         const current = projectOf(project);
         pagesProjects[project] = { ...current, [environment]: { ...current[environment], ...vars } };
       }
@@ -273,6 +275,7 @@ function pagesApi({ next, createdOn }: Sequence) {
         commitDirty: text(form.get("commit_dirty")) === "true",
         manifest: Schema.decodeUnknownSync(Manifest)(JSON.parse(text(form.get("manifest")) ?? "{}")),
         worker: worker === null || typeof worker === "string" ? undefined : sha256(new Uint8Array(await worker.arrayBuffer())),
+        services: (bindings ?? []).flatMap((binding) => binding.type === "service" && typeof binding.service === "string" ? [{ binding: binding.name, service: binding.service, ...typeof binding.entrypoint === "string" ? { entrypoint: binding.entrypoint } : {} }] : []),
       };
       (pagesDeployments[project] ??= []).push(deployment);
       return envelope(pagesView(project, deployment));
