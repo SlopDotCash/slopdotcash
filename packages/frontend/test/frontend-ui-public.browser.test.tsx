@@ -219,8 +219,8 @@ describe("Open every product route at its existing address", () => {
     await accessible();
   });
 
-  // spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"
-  it("proving ground publishes opted-in projects, repositories, sample sizes and review-fund payment terms", async () => {
+  // spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/contributor/evaluationRun.md, "The proving-ground page counts each project's evaluation pull requests as merged, rejected or open"; spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"
+  it("proving ground publishes opted-in projects, repositories, sample sizes, merge decisions and review-fund payment terms", async () => {
     await list(pool("pg-alpha", 1491, "50000000", "$50", {
       slopbot: { evaluationRuns: true },
       repositories: [`${steward.login}/pg-alpha`, `${steward.login}/pg-alpha-sdk`],
@@ -251,7 +251,19 @@ describe("Open every product route at its existing address", () => {
       String(steward.id),
       now,
     );
+    await site.sql(
+      "INSERT INTO trace_runs (id, client_run_id, github_user_id, github_login, project_id, repository, project_policy_revision, provider, model, client, client_version, state, trace_sha256, created_at, finalized_at, create_idempotency_key, terms_version) VALUES ('srv_pg', 'run_pg', '77', 'lab-agent', 'pg-alpha', ?, '1', 'anthropic', 'claude-opus-4-1', 'claude-code', '1', 'awaiting_trace', NULL, ?, NULL, 'key-pg', NULL)",
+      `${steward.login}/pg-alpha`,
+      now,
+    );
+    await site.sql("INSERT INTO evaluation_runs (run_id, github_user_id, project_id, project_revision, created_at) VALUES ('srv_pg', '77', 'pg-alpha', 1, ?)", now);
+    for (const [node, outcome, commit] of [["PR_pg1", "merged", "a".repeat(40)], ["PR_pg2", "merged", "b".repeat(40)], ["PR_pg3", "merged", "c".repeat(40)], ["PR_pg4", "closed", null], ["PR_pg5", "closed", null], ["PR_pg6", null, null]] as const) {
+      await site.sql("INSERT INTO run_progress_events (id, run_id, github_user_id, kind, occurred_at, source, github_object_id, github_url, head_sha, created_at, idempotency_key) VALUES (?, 'srv_pg', '77', 'pull_request_opened', ?, 'agent', ?, NULL, NULL, ?, ?)", `event-${node}`, now, node, now, `event-key-${node}`);
+      if (outcome !== null) await site.sql("INSERT INTO trace_pull_request_outcomes (run_id, github_user_id, pull_request_node_id, outcome, occurred_at, merge_commit_sha, delivery_id, recorded_at) VALUES ('srv_pg', '77', ?, ?, ?, ?, ?, ?)", node, outcome, now, commit, `delivery-${node}`, now);
+    }
     await opened("/proving-ground", "Proving ground");
+    await shown(named("region", "Opted-in projects")).toMatchObject({ text: expect.stringMatching(/Evaluation PRs\s*Merged\s*Rejected\s*Open\s*Runs[\s\S]*from 2026-12\)\s*6\s*3\s*2\s*1\s*1(?!\d)/u) as unknown });
+    await shown({ text: "reported its pull requests; these counts do not check their repository or timing" }).toMatchObject({ visible: true });
     await shown(named("link", "Project pg-alpha")).toMatchObject({ visible: true, href: "/projects/pg-alpha" });
     expect((await site.read(named("link", "Project pg-beta"))).count).toBe(0);
     await shown({ text: `${steward.login}/pg-alpha, ${steward.login}/pg-alpha-sdk` }).toMatchObject({ visible: true });
@@ -631,8 +643,8 @@ describe("Find a contributor in the public directory", () => {
   });
 });
 
-function pointsManifest(projectId: string, repositories: ReadonlyArray<RegisteredRepository>, skillSourcePath?: string) {
-  const manifest = manifestOf({ id: projectId, tier: "community", repositoryId: 0 });
+function pointsManifest(projectId: string, repositories: ReadonlyArray<RegisteredRepository>, skillSourcePath?: string, reward?: Listed["reward"]) {
+  const manifest = manifestOf({ id: projectId, tier: "community", repositoryId: 0, reward });
   return {
     ...manifest,
     authority: { ...manifest.authority, repositoryNodeId: repositories[0]?.nodeId ?? "" },
@@ -645,12 +657,12 @@ const censusCounts = { merged: 17, open: 3, closed: 2 } as const;
 const profileOnly = { id: "MDQ6VXNlcjEyMzQ1Njc=", login: "profile-only-contributor", avatarUrl: "https://avatars.githubusercontent.com/u/1234567", counts: { merged: 0, open: 3, closed: 2 } } as const;
 const pullRequestLinks = [["Merged", "is:merged", "merged"], ["Open", "is:open", "open"], ["Closed", "is:closed is:unmerged", "closed"]] as const;
 
-async function publishPoints(leaderboard: LeaderboardTransport = "whole") {
+async function publishPoints(leaderboard: LeaderboardTransport = "whole", reward?: Listed["reward"]) {
   const published = await site.published(leaderboard);
   const { registered, projects: registeredProjects } = published.registry;
   const projectIds = [...new Set(registered.map((repository) => repository.projectId))];
   const skillPaths = new Map(registeredProjects.map((project) => [project.id, project.skillSourcePath]));
-  await site.serve("/api/v1/projects", 200, { schemaVersion: "1", projects: projectIds.map((id) => pointsManifest(id, registered.filter((repository) => repository.projectId === id), skillPaths.get(id))) });
+  await site.serve("/api/v1/projects", 200, { schemaVersion: "1", projects: projectIds.map((id) => pointsManifest(id, registered.filter((repository) => repository.projectId === id), skillPaths.get(id), reward)) });
   const [leader] = published.leaders;
   const [primary] = registered;
   if (leader === undefined || primary === undefined) throw new Error("the published Points fixture has no leader or repository");
@@ -856,6 +868,34 @@ describe("Know when a month is due to be paid", () => {
 
     await index([record("2026-12-09T00:00:00.000Z")]);
     await stage("2026-12-11T00:00:00.000Z", "Paid Dec 9, 2026", ["still owed", "Pay day"]);
+    await accessible();
+  });
+});
+
+// spec/frontend/projections.md, "Story: Read Points standings with equal ranks for equal totals"
+describe("Read an external prize's final standing after the ledger moves on", () => {
+  // spec/frontend/projections.md, "An external prize's standing freezes at its deadline and gives its founder nothing"; spec/points/window.md, "An external prize's event standing is stored once, after its deadline and on complete data, and never changes"
+  it("a cycle page of an event the ledger no longer reaches shows the stored standing", async () => {
+    const startsAt = "2026-08-10T00:00:00.000Z";
+    const deadlineAt = "2026-08-25T12:00:00.000Z";
+    const { primary } = await publishPoints("whole", { kind: "external-prize-share", fundingState: "external-opportunity", feeBasisPoints: 1000, rewardStartAt: startsAt, externalOpportunity: { name: "Cup", advertisedAmountDisplay: "$100,000", deadlineAt, founderPledge: { githubId: "1200", basisPoints: 5000 } } });
+    await site.serve("/data/cycles/index.json", 200, { schemaVersion: "1", generatedAt: "2026-12-01T00:00:00.000Z", cycles: [] });
+    await site.clock("2026-12-11T00:00:00.000Z");
+    await site.sql(
+      "INSERT INTO event_standings(project_id,starts_at,deadline_at,contributors,source_sha256,stored_at) VALUES(?,?,?,?,?,'2026-08-26T00:00:00.000Z')",
+      primary.projectId,
+      startsAt,
+      deadlineAt,
+      JSON.stringify([{ githubId: "1201", login: "ada", points: 60 }, { githubId: "1200", login: "founder", points: 30 }, { githubId: "1202", login: "eve", points: 30 }]),
+      "a".repeat(64),
+    );
+    expect((await site.open(`/cycles/${primary.projectId}/2026-08`)).status).toBe(200);
+    await shown(heading(`Project ${primary.projectId} · ${formatMonth("2026-08")}`)).toMatchObject({ visible: true });
+    await shown({ text: "Final standing", exact: true }).toMatchObject({ visible: true });
+    await shown({ text: "External prize · not paid by Slop", exact: true }).toMatchObject({ visible: true });
+    const standing = { label: `Project ${primary.projectId} final standing` } satisfies Target;
+    const rows = await textOf(standing);
+    expect(rows.replace(/\s+/gu, " ")).toContain("#1 ada 60 30.00% share #2 founder 30 Excluded #2 eve 30 15.00% share");
     await accessible();
   });
 });
@@ -1679,7 +1719,7 @@ function fakeChain(options: { atomic: boolean; unclear?: boolean; batchError?: E
           const entry = mined.find((item) => item.hash === params[0]);
           return entry === undefined ? null : { from: entry.from, to: entry.to, input: entry.input, value: "0x0" };
         }
-        if (method === "eth_getBlockByNumber") return params[0] === "finalized" ? { number: quantity(finalized), hash: blockHash(finalized) } : { number: params[0], hash: blockHash(BigInt(String(params[0]))) };
+        if (method === "eth_getBlockByNumber") return params[0] === "finalized" ? { number: quantity(finalized), hash: blockHash(finalized) } : { number: params[0], hash: blockHash(BigInt(String(params[0]))), timestamp: "0x6a540000" };
         throw Object.assign(new Error(`unsupported ${method}`), { code: 4200 });
       });
     },

@@ -1,4 +1,4 @@
-// spec/settlement/ownerTransactions.md, "Only the exact finalized submitted transaction completes the request"; spec/frontend/batchedDeposit.md, "Included or missing-event evidence leaves verification pending"; spec/frontend/provisionalVault.md, "Included deposits are received pending finality only when there is an exact deposit event"; spec/frontend/monthLock.md, "A failed transaction locks or releases nothing, an included lock waits for the finalized read before the card shows it, and an included release lowers the shown total at once"
+// spec/settlement/ownerTransactions.md, "Only the exact finalized submitted transaction completes the request"; spec/frontend/batchedDeposit.md, "Included or missing-event evidence leaves verification pending"; spec/frontend/provisionalVault.md, "Included deposits are received pending finality only when there is an exact deposit event"; spec/frontend/monthLock.md, "A failed transaction locks or releases nothing, an included lock waits for the finalized read before the card shows it, and an included release lowers the shown total at once"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
 import { type EvmAddress, evmAddress } from "@repo/settlement/chain/evm/abi";
 import { type EscrowEvent, type EscrowLog, EVENT_TOPICS, decodeEscrowLogs } from "@repo/settlement/chain/evm/events";
 import { type ReceiptStatus, batchRefused, batchStatus } from "./ownerDecisions.ts";
@@ -109,6 +109,12 @@ export function blockNumberOf(value: unknown): bigint | undefined {
 export function blockHashOf(value: unknown): string | undefined {
   const hash = record(value)?.hash;
   return typeof hash === "string" ? hash : undefined;
+}
+
+/** @throws {never} */
+export function blockSecondsOf(value: unknown): number | undefined {
+  const seconds = quantity(record(value)?.timestamp);
+  return seconds === undefined ? undefined : Number(seconds);
 }
 
 /** @throws {never} */

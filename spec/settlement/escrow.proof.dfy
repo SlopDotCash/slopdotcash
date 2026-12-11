@@ -652,17 +652,17 @@ lemma EscClosePledge(e: Escrow, q: int)
 // ---- Commit an owner award ----
 
 // The fee splits a valid gross: the remainder after it and the fee add back to the gross.
-lemma EscFeeSplit(purpose: VaultPurpose, g: seq<int>)
+lemma EscFeeSplit(purpose: VaultPurpose, source: SourceKey, g: seq<int>)
   requires settlement__money_validAmount(g) && (purpose.OrdinaryPurpose? || settlement__money_privateSplitPossible(g))
-  ensures settlement__money_validAmount(feeFor(purpose, g)) && settlement__money_compareAmounts(g, feeFor(purpose, g)) >= 0
-  ensures settlement__money_validAmount(settlement__money_subtractAmounts(g, feeFor(purpose, g)))
-  ensures settlement__money_equalAmounts(settlement__money_addAmounts(settlement__money_subtractAmounts(g, feeFor(purpose, g)), feeFor(purpose, g)), g)
+  ensures settlement__money_validAmount(feeFor(purpose, source, g)) && settlement__money_compareAmounts(g, feeFor(purpose, source, g)) >= 0
+  ensures settlement__money_validAmount(settlement__money_subtractAmounts(g, feeFor(purpose, source, g)))
+  ensures settlement__money_equalAmounts(settlement__money_addAmounts(settlement__money_subtractAmounts(g, feeFor(purpose, source, g)), feeFor(purpose, source, g)), g)
 {
-  var f := feeFor(purpose, g);
+  var f := feeFor(purpose, source, g);
   if purpose.OrdinaryPurpose? {
-    settlement__money_lawOrdinaryAmountsValid_ensures(g);
-    settlement__money_lawFullOrdinaryConservation_ensures(g);
-    var n := settlement__money_ordinaryNetAmount(g);
+    settlement__money_lawPoolAmountsValid_ensures(source.period, g);
+    settlement__money_lawPoolConservation_ensures(source.period, g);
+    var n := settlement__money_poolNetAmount(source.period, g);
     settlement__money_lawAddMonotone_ensures(f, n);
     settlement__money_lawEqualOrder_ensures(settlement__money_addAmounts(f, n), g, f);
   } else {
@@ -676,8 +676,8 @@ lemma EscFeeSplit(purpose: VaultPurpose, g: seq<int>)
   settlement__money_lawSubtractionReconstructs_ensures(g, f);
 }
 
-lemma EscSplitFacts(purpose: VaultPurpose, g: seq<int>, f: seq<int>)
-  requires settlement__money_validAmount(g) && feeSplits(purpose, g, f)
+lemma EscSplitFacts(purpose: VaultPurpose, source: SourceKey, g: seq<int>, f: seq<int>)
+  requires settlement__money_validAmount(g) && feeSplits(purpose, source, g, f)
   ensures settlement__money_validAmount(f) && settlement__money_compareAmounts(g, f) >= 0
   ensures settlement__money_validAmount(settlement__money_subtractAmounts(g, f))
   ensures settlement__money_equalAmounts(settlement__money_addAmounts(settlement__money_subtractAmounts(g, f), f), g)
@@ -686,14 +686,14 @@ lemma EscSplitFacts(purpose: VaultPurpose, g: seq<int>, f: seq<int>)
     settlement__money_lawSubtractionValid_ensures(g, f);
     settlement__money_lawSubtractionReconstructs_ensures(g, f);
   } else {
-    EscFeeSplit(purpose, g);
+    EscFeeSplit(purpose, source, g);
   }
 }
 
-lemma EscSponsoredTerms(award: seq<int>)
+lemma EscSponsoredTerms(source: SourceKey, award: seq<int>)
   requires settlement__money_validAmount(award) && settlement__money_positiveAmount(award)
   ensures settlement__money_validAmount(settlement__money_sponsoredReservedAmount(award))
-  ensures feeSplits(VaultPurpose.SponsoredBountyPurpose, settlement__money_sponsoredReservedAmount(award), settlement__money_securityFeeOnTopAmount(award))
+  ensures feeSplits(VaultPurpose.SponsoredBountyPurpose, source, settlement__money_sponsoredReservedAmount(award), settlement__money_securityFeeOnTopAmount(award))
 {
   settlement__money_lawFullSponsoredConservation_ensures(award);
   settlement__money_lawSponsoredSplitHolds_ensures(award);
@@ -744,8 +744,8 @@ lemma EscCommitCounters(e: Escrow, source: SourceKey, actor: int, gross: seq<int
   ensures settlement__money_compareAmounts(commitAward(e, source, actor, gross, ev, by_).free, e.pledged) >= 0
 {
   var a := commitAward(e, source, actor, gross, ev, by_);
-  var f := feeFor(e.purpose, gross);
-  EscFeeSplit(e.purpose, gross);
+  var f := feeFor(e.purpose, source, gross);
+  EscFeeSplit(e.purpose, source, gross);
   // held = (free - g) + (committed + g); committed + g = pending + (reserved + g)
   settlement__money_lawAddCommutative_ensures(e.free, e.committed);
   EscMove(e.held, e.free, e.committed, gross);
@@ -785,7 +785,7 @@ lemma EscCommitHistory(e: Escrow, source: SourceKey, actor: int, gross: seq<int>
   hide *;
   reveal canCommitAward, commitAward, advance, withAward, validAwardTerms, positiveInRange, sourceFree, alwaysEvmReleaseWhole, alwaysTouchedMonthsShrink, alwaysReleaseWhole, alwaysWithdrawalFees, alwaysMonths, alwaysAwards, alwaysReleasedLeavesAdmitted, stepAwardsRetained, stepMonthsRetained, stepWithdrawalsRetained, stepOneRootPerPeriod, sameAwardTerms, sameMonthTerms, validAward, feeSplits, hasMonth, leafTouched, ProofLib.Filter;
   var a := commitAward(e, source, actor, gross, ev, by_);
-  var award := Award(source, actor, gross, feeFor(e.purpose, gross), AwardOrigin.ManualAward, 0, -1, ev.time, false, "", 0, "");
+  var award := Award(source, actor, gross, feeFor(e.purpose, source, gross), AwardOrigin.ManualAward, 0, -1, ev.time, false, "", 0, "");
   assert a.awards == e.awards + [award];
   assert a.months == e.months && a.releasedLeaves == e.releasedLeaves && a.withdrawals == e.withdrawals;
   assert a.asset == e.asset && a.purpose == e.purpose;
@@ -835,8 +835,8 @@ lemma EscCommitSponsoredCounters(e: Escrow, source: SourceKey, actor: int, accep
   var a := commitSponsoredAward(e, source, actor, accepted, ev, by_);
   var gross := settlement__money_sponsoredReservedAmount(accepted);
   var f := settlement__money_securityFeeOnTopAmount(accepted);
-  EscSponsoredTerms(accepted);
-  EscSplitFacts(e.purpose, gross, f);
+  EscSponsoredTerms(source, accepted);
+  EscSplitFacts(e.purpose, source, gross, f);
   settlement__money_lawAddCommutative_ensures(e.free, e.committed);
   EscMove(e.held, e.free, e.committed, gross);
   EscAddLeft(e.committed, e.pending, e.reserved, gross);
@@ -873,7 +873,7 @@ lemma EscCommitSponsoredHistory(e: Escrow, source: SourceKey, actor: int, accept
   hide *;
   reveal canCommitSponsoredAward, commitSponsoredAward, advance, withAward, positiveInRange, sourceFree, alwaysEvmReleaseWhole, alwaysTouchedMonthsShrink, alwaysReleaseWhole, alwaysWithdrawalFees, alwaysMonths, alwaysAwards, alwaysReleasedLeavesAdmitted, stepAwardsRetained, stepMonthsRetained, stepWithdrawalsRetained, stepOneRootPerPeriod, sameAwardTerms, sameMonthTerms, validAward, feeSplits, hasMonth, leafTouched, ProofLib.Filter;
   var a := commitSponsoredAward(e, source, actor, accepted, ev, by_);
-  EscSponsoredTerms(accepted);
+  EscSponsoredTerms(source, accepted);
   var w := Award(source, actor, settlement__money_sponsoredReservedAmount(accepted), settlement__money_securityFeeOnTopAmount(accepted), AwardOrigin.ManualAward, 0, -1, ev.time, false, "", 0, "");
   assert a.awards == e.awards + [w];
   assert a.months == e.months && a.releasedLeaves == e.releasedLeaves && a.withdrawals == e.withdrawals;
@@ -973,7 +973,7 @@ lemma EscMaterializeMonths(e: Escrow, proof: LeafProof, ev: ChainEvent)
   EscStrictlyLess(m0.remaining, g);
   settlement__money_lawNumericOrderTransitive_ensures(r1, m0.remaining, m0.admittedGross);
   var up := m0.(remaining := r1);
-  var award := Award(proof.source, proof.actor, g, feeFor(e.purpose, g), AwardOrigin.MonthlyLeaf, p, proof.index, ev.time, false, "", 0, "");
+  var award := Award(proof.source, proof.actor, g, feeFor(e.purpose, proof.source, g), AwardOrigin.MonthlyLeaf, p, proof.index, ev.time, false, "", 0, "");
   assert after.awards == e.awards + [award];
   assert after.releasedLeaves == e.releasedLeaves && after.asset == e.asset;
   assert |after.months| == |e.months|;
@@ -1030,8 +1030,8 @@ lemma EscMaterializeCounters(e: Escrow, proof: LeafProof, ev: ChainEvent)
   ensures materialize(e, proof, ev).free == e.free
 {
   var g := proof.gross;
-  var f := feeFor(e.purpose, g);
-  EscFeeSplit(e.purpose, g);
+  var f := feeFor(e.purpose, proof.source, g);
+  EscFeeSplit(e.purpose, proof.source, g);
   // committed = (pending - g) + (reserved + g)
   EscMove(e.committed, e.pending, e.reserved, g);
   EscAddSplit(e.reserved, e.reservedPrincipal, e.reservedFees, g, f);
@@ -1059,7 +1059,7 @@ lemma EscMaterializeAwards(e: Escrow, proof: LeafProof, ev: ChainEvent)
   ensures stepOneRootPerPeriod(e, "materialize", materialize(e, proof, ev))
 {
   var a := materialize(e, proof, ev);
-  var award := Award(proof.source, proof.actor, proof.gross, feeFor(e.purpose, proof.gross), AwardOrigin.MonthlyLeaf, proof.period, proof.index, ev.time, false, "", 0, "");
+  var award := Award(proof.source, proof.actor, proof.gross, feeFor(e.purpose, proof.source, proof.gross), AwardOrigin.MonthlyLeaf, proof.period, proof.index, ev.time, false, "", 0, "");
   assert a.awards == e.awards + [award];
   assert a.withdrawals == e.withdrawals && a.purpose == e.purpose && a.releasedLeaves == e.releasedLeaves;
   EscMonthFor(e, proof.period);
@@ -1359,8 +1359,9 @@ lemma EscWithdrawCounters(e: Escrow, gross: seq<int>, ev: ChainEvent, by_: strin
   ensures settlement__money_compareAmounts(withdraw(e, gross, ev, by_).free, e.pledged) >= 0
 {
   var g := gross;
-  var f := settlement__money_ordinaryFeeAmount(g);
-  settlement__money_lawOrdinaryAmountsValid_ensures(g);
+  var month := withdrawalFeeMonth(e.purpose, ev.time);
+  var f := settlement__money_poolFeeAmount(month, g);
+  settlement__money_lawPoolAmountsValid_ensures(month, g);
   // deposited = (held - g) + (spent + g); held - g = (free - g) + committed; spent + g = paid + (withdrawn + g)
   EscMove(e.deposited, e.held, e.spent, g);
   EscSubLeft(e.held, e.free, e.committed, g);
@@ -1397,10 +1398,10 @@ lemma EscWithdrawFees(e: Escrow, gross: seq<int>, ev: ChainEvent, by_: string)
   ensures stepWithdrawalsRetained(e, withdraw(e, gross, ev, by_))
 {
   var a := withdraw(e, gross, ev, by_);
-  var w := Withdrawal(ev.transaction, gross, settlement__money_ordinaryFeeAmount(gross), settlement__money_positiveAmount(e.pending));
+  var w := Withdrawal(ev.transaction, gross, settlement__money_poolFeeAmount(withdrawalFeeMonth(e.purpose, ev.time), gross), withdrawalFeeMonth(e.purpose, ev.time), settlement__money_positiveAmount(e.pending));
   assert a.withdrawals == e.withdrawals + [w];
   forall x | x in a.withdrawals ensures settlement__money_validAmount(x.gross) && settlement__money_positiveAmount(x.gross)
-    && x.fee == settlement__money_ordinaryFeeAmount(x.gross) && x.transaction != "" {
+    && x.fee == settlement__money_poolFeeAmount(x.feeMonth, x.gross) && x.transaction != "" {
     if x != w { assert x in e.withdrawals; }
   }
 }
@@ -1833,7 +1834,7 @@ lemma EscPayCounters(e: Escrow, source: SourceKey, binding: PayableBinding, ev: 
   EscAwardFor(e, source);
   var g := w.gross;
   var f := w.fee;
-  EscSplitFacts(e.purpose, g, f);
+  EscSplitFacts(e.purpose, w.source, g, f);
   var n := settlement__money_subtractAmounts(g, f);
   EscSym(settlement__money_addAmounts(n, f), g);
   // deposited = (held - g) + (spent + g); held - g = free + (committed - g); committed - g = pending + (reserved - g)
@@ -3257,8 +3258,8 @@ lemma EscLegacyOneStep(e0: Escrow, period: int, time: int, acc: LegacyFold, x0: 
   var nv := legacyStep(period, time, acc, x0).vault;
   if sourceFree(v, x0.source) {
     var aw := legacyAward(v, x0, period, acc.index, time);
-    var f := feeFor(v.purpose, x0.gross);
-    EscFeeSplit(v.purpose, x0.gross);
+    var f := feeFor(v.purpose, x0.source, x0.gross);
+    EscFeeSplit(v.purpose, x0.source, x0.gross);
     EscAddSplit(v.reserved, v.reservedPrincipal, v.reservedFees, x0.gross, f);
     settlement__money_lawAdditionValid_ensures(v.reserved, x0.gross);
     settlement__money_lawAdditionValid_ensures(v.reservedPrincipal, settlement__money_subtractAmounts(x0.gross, f));

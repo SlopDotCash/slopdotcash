@@ -272,8 +272,9 @@ type FeeAmount = { readonly kind: "amount"; readonly minor: string } | { readonl
 
 /** @throws {never} */
 export function feeAmountOf(text: string): FeeAmount {
-  const typed = text.trim().replace(/^\$/u, "").trim();
-  if (typed === "") return { kind: "amount", minor: String(defaultMinor) };
+  const trimmed = text.trim();
+  if (trimmed === "") return { kind: "amount", minor: String(defaultMinor) };
+  const typed = trimmed.replace(/^\$/u, "").trim();
   const match = feeAmountPattern.exec(typed);
   const minor = match === null ? undefined : BigInt(match[1] ?? "0") * stableUnit + BigInt((match[2] ?? "").padEnd(stableDecimals, "0"));
   return minor !== undefined && minor >= BigInt(minMinor) && minor <= BigInt(maxMinor)

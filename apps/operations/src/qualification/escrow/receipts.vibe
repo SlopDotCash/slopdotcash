@@ -27,9 +27,9 @@ export service QualificationChain {
   executed(call: PlanCall, transaction: string, signer: string | undefined): boolean!ChainRefused
 }
 
-const upgradeableLoader = "BPFLoaderUpgradeab1e11111111111111111111111"
+export const upgradeableLoader = "BPFLoaderUpgradeab1e11111111111111111111111"
 const computeBudget = "ComputeBudget111111111111111111111111111111"
-const programDataHeader = 45
+export const programDataHeader = 45
 const baseFeeLamports = 5_000n
 const defaultComputeUnits = 200_000n
 const evmHash = /^0x[0-9a-f]{64}$/u
@@ -223,7 +223,7 @@ effect function evmChain(registry: Registry) {
   } satisfies QualificationChain.Shape
 }
 
-function readLittle(bytes: Uint8Array, at: number, size: number) {
+export function readLittle(bytes: Uint8Array, at: number, size: number) {
   let value = 0n
   for (let index = size - 1; index >= 0; index -= 1) value = value * 256n + units(bytes[at + index] ?? 0)
   return value

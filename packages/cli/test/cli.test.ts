@@ -1497,7 +1497,7 @@ describe("project CLI", () => {
 
   test('review-fund inspects and cryptographically verifies public giving reports and receipts (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer\'s payouts")', async () => {
     const kernel = await import("@repo/settlement/kernels/reviewFundReport");
-    const { ordinaryFeeBase } = await import("@repo/settlement/kernels/fees");
+    const { poolFeeBase } = await import("@repo/settlement/kernels/fees");
     const fund = {
       fundId: "pilot-fund",
       projectId: "demo",
@@ -1537,7 +1537,7 @@ describe("project CLI", () => {
       payouts: [],
     };
     const reportSha256 = kernel.computeReportSha256(baseReport);
-    const aliceFee = ordinaryFeeBase(50000000n);
+    const aliceFee = poolFeeBase(50000000n, 202701);
     const payouts = [{
       githubUserId: "101",
       githubLogin: "alice",

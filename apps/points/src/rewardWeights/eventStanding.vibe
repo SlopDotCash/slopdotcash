@@ -1,0 +1,65 @@
+// spec/points/window.md, "An external prize's event standing is stored once, after its deadline and on complete data, and never changes"
+import { isoAt, isoNow, nowSeconds } from "@repo/platform/clock"
+import { D1, first, rows, sql } from "@repo/platform/d1"
+import { handle, refuse } from "@repo/platform/http"
+import { type RegistryManifest, RegistryManifests } from "@repo/ports/backend"
+import { EventContributor, eventStanding } from "../client/eventStandings.vibe"
+import { standingStep } from "../../gen/points__window.effect.vibe"
+import { windowWeights } from "./window.vibe"
+
+schema EventRepository { readonly id: string }
+schema EventPledge { readonly githubId: string }
+schema EventOpportunity { readonly deadlineAt?: string; readonly founderPledge?: EventPledge }
+schema EventReward { readonly kind?: string; readonly rewardStartAt?: string; readonly externalOpportunity?: EventOpportunity }
+schema EventManifest { readonly reward?: EventReward; readonly repositories: ReadonlyArray<EventRepository> }
+schema StoredRow { readonly project_id: string }
+schema StandingRow { readonly project_id: string; readonly starts_at: string; readonly deadline_at: string; readonly contributors: string; readonly stored_at: string }
+
+const StoredContributors = Schema.fromJsonString(Schema.Array(EventContributor))
+
+effect function eventOf(project: RegistryManifest) {
+  const { reward, repositories } = try Schema.decodeUnknownEffect(Schema.fromJsonString(EventManifest))(project.manifest)
+  const opportunity = reward?.externalOpportunity
+  if (reward?.kind !== "external-prize-share" || reward.rewardStartAt === undefined || opportunity?.deadlineAt === undefined || opportunity.founderPledge === undefined) return undefined
+  return {
+    from: try isoAt(Date.parse(reward.rewardStartAt)),
+    until: try isoAt(Date.parse(opportunity.deadlineAt)),
+    deadline: Math.floor(Date.parse(opportunity.deadlineAt) / 1000),
+    repositories: repositories.map((repository) => ({ projectId: project.projectId, fullName: repository.id })),
+  }
+}
+
+effect function storeStanding(project: RegistryManifest) {
+  const event = try eventOf(project)
+  if (event === undefined) return undefined
+  const now = try nowSeconds()
+  const { from, until, deadline, repositories } = event
+  const waiting = standingStep(now, deadline, false, true, false)
+  if (waiting !== "StoreStanding") return { projectId: project.projectId, outcome: waiting as string }
+  const window = try windowWeights({ repositories, from, until, complete: true })
+  if (window.kind === "wait") return { projectId: project.projectId, outcome: `${standingStep(now, deadline, false, false, false)}: ${window.reason}` }
+  const step = standingStep(now, deadline, false, true, window.provisionalIds.length > 0)
+  if (step !== "StoreStanding") return { projectId: project.projectId, outcome: step as string }
+  const contributors = window.weights.map(({ githubId, login, points }) => ({ githubId, login, points })).sort((left, right) => right.points - left.points || Number(left.githubId) - Number(right.githubId))
+  try (try D1).run(sql`INSERT INTO event_standings (project_id, starts_at, deadline_at, contributors, source_sha256, stored_at) VALUES (${project.projectId}, ${from}, ${until}, ${JSON.stringify(contributors)}, ${window.sha256}, ${try isoNow()}) ON CONFLICT (project_id) DO NOTHING`)
+  return { projectId: project.projectId, outcome: step as string }
+}
+
+export effect function storeEventStandings() {
+  const stored = new Set((try rows(StoredRow, sql`SELECT project_id FROM event_standings`)).map((row) => row.project_id))
+  const outcomes: Array<{ readonly projectId: string; readonly outcome: string }> = []
+  for (const project of try (try RegistryManifests).current()) {
+    if (stored.has(project.projectId)) continue
+    const outcome = storeStanding(project) catch (error) => ({ projectId: project.projectId, outcome: `failed: ${error._tag}` })
+    if (outcome !== undefined) outcomes.push(outcome)
+  }
+  return outcomes
+}
+
+export effect function eventStandingOf(projectId: string) {
+  const row = try first(StandingRow, sql`SELECT project_id, starts_at, deadline_at, contributors, stored_at FROM event_standings WHERE project_id = ${projectId}`)
+  if (row === undefined) throw refuse(404, "not_found", "This project has no stored event standing.")
+  return { projectId: row.project_id, startsAt: row.starts_at, deadlineAt: row.deadline_at, storedAt: row.stored_at, contributors: try Schema.decodeUnknownEffect(StoredContributors)(row.contributors) }
+}
+
+export const eventStandingRoutes = handle(eventStanding, (input) => eventStandingOf(input.params.project ?? ""))

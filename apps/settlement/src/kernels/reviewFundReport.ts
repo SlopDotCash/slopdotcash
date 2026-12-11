@@ -1,10 +1,10 @@
-// spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/settlement/reviewFund.md, "Every qualifying outside pull request decision earns the same fixed flat fee regardless of verdict"; spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts"
+// spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/settlement/reviewFund.md, "Every qualifying outside pull request decision earns the same fixed flat fee regardless of verdict"; spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { Schema } from "effect";
 import { formatBaseUnits, parseBaseUnits } from "./amounts.ts";
-import { parsePeriod } from "./calendar.ts";
-import { ordinaryFeeBase } from "./fees.ts";
+import { feeMonthOf, parsePeriod } from "./calendar.ts";
+import { poolFeeBase } from "./fees.ts";
 import { isChain, isNetworkKey, maxBaseUnitsForChain } from "./networks.ts";
 
 const encoder = new TextEncoder();
@@ -530,7 +530,7 @@ export function verifyGivingReport(
       continue;
     }
     payoutGrossSum += gross;
-    const expectedFee = ordinaryFeeBase(gross);
+    const expectedFee = poolFeeBase(gross, feeMonthOf(report.period));
     if (payoutFee !== expectedFee || net !== gross - expectedFee) {
       payoutsOk = false;
       violations.push(`Payout for ${payout.githubUserId} fails fee/net conservation`);

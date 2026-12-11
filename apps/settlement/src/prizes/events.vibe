@@ -1,0 +1,36 @@
+// spec/settlement/prizePots.md, "A pot's repositories are all listed projects when it is created"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"
+import { list, rows, sql } from "@repo/platform/d1"
+
+schema FounderPledge { readonly githubId: string }
+schema Opportunity { readonly deadlineAt?: string; readonly founderPledge?: FounderPledge }
+schema EventReward { readonly kind?: string; readonly rewardStartAt?: string; readonly externalOpportunity?: Opportunity }
+schema EventManifest { readonly reward?: EventReward }
+schema ManifestRow { readonly manifest: string }
+
+const StoredManifest = Schema.fromJsonString(EventManifest)
+
+export interface PrizeEvent {
+  readonly start: number
+  readonly deadline: number
+}
+
+effect function rewardsOf(projectIds: ReadonlyArray<string>) {
+  const [head, ...rest] = [...new Set(projectIds)]
+  if (head === undefined) return []
+  const rewards: EventReward[] = []
+  for (const row of try rows(ManifestRow, sql`SELECT manifest FROM projects WHERE id IN ${list([head, ...rest])}`)) {
+    const { reward } = try Schema.decodeUnknownEffect(StoredManifest)(row.manifest)
+    if (reward?.kind === "external-prize-share") rewards.push(reward)
+  }
+  return rewards
+}
+
+export effect function prizeFounders(projectIds: ReadonlyArray<string>) {
+  return (try rewardsOf(projectIds)).flatMap((reward) => reward.externalOpportunity?.founderPledge?.githubId ?? [])
+}
+
+export effect function prizeEvent(projectId: string) {
+  const [reward] = try rewardsOf([projectId])
+  if (reward?.rewardStartAt === undefined || reward.externalOpportunity?.deadlineAt === undefined || reward.externalOpportunity.founderPledge === undefined) return undefined
+  return { start: Math.floor(Date.parse(reward.rewardStartAt) / 1000), deadline: Math.floor(Date.parse(reward.externalOpportunity.deadlineAt) / 1000) } satisfies PrizeEvent
+}

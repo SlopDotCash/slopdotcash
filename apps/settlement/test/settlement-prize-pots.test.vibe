@@ -11,7 +11,7 @@ import { migrationsDir } from "@repo/platform/testing/paths"
 import { createPrizeCalldata } from "../src/chain/evm/prizeFactory.ts"
 import type { PrizeChainView, PrizeDraftBody } from "../src/prizes/client.vibe"
 import { PrizeChain, PrizeChainUnavailable } from "../src/prizes/chainView.vibe"
-import { PrizeFactories, createPrizePotFor, prizePotList, prizePotRead } from "../src/prizes/pots.vibe"
+import { PrizeFactories, createPrizePotFor, eventPoolList, prizePotList, prizePotRead } from "../src/prizes/pots.vibe"
 import { prizeIdOf } from "../src/prizes/record.ts"
 
 const now = 1_800_000_000
@@ -63,8 +63,13 @@ function draft(change: Partial<PrizeDraftBody>): PrizeDraftBody {
 }
 
 function manifestOf(id: string, status: string) {
+  const reward = id !== "event" ? undefined : {
+    kind: "external-prize-share", rewardStartAt: new Date(now * 1000).toISOString(),
+    externalOpportunity: { deadlineAt: new Date((now + 30 * DAY) * 1000).toISOString(), founderPledge: { githubId: "777", basisPoints: 5000 } },
+  }
   return JSON.stringify({
     id,
+    reward,
     status,
     listingTier: "community",
     authority: { repositoryId: 101, repositoryNodeId: "R_101" },
@@ -363,6 +368,37 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       const listed = try prizePotList(false)
       try same({ first: listed.pots.slice(0, 2).map((pot) => pot.id), ended: listed.pots.some((pot) => pot.id === "p_page_ended"), reads: world.reads.count - before }, {
         first: ["p_page_newest", "p_page_newer"], ended: false, reads: 100,
+      })
+    }
+  })
+
+  it.effect(`an external prize's founder is excluded whoever sponsors the pot, and only a funded split pot over its repos and its event is its contributor pool (spec/settlement/prizePots.md, "A pot's repositories are all listed projects when it is created"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event")`, () => effect {
+    const world = try World
+    provide world.clock.layer, world.layer {
+      try seedProject("event", "active", ["event/thing"])
+      const repositories = ["event/thing"]
+      const made = (key: string, change: Partial<PrizeDraftBody>) => effect { return (try createPrizePotFor(SPONSOR, draft({ requestKey: `event-pool-${key}`, repositories, ...change }))).pot.id }
+      const pool = try made("split", {})
+      const unfunded = try made("empty", {})
+      const others = [
+        try made("picks", { rule: "picks" }),
+        try made("late", { windowEnd: now + 31 * DAY }),
+        try made("early", { windowStart: now - 1 }),
+        try made("wider", { repositories: ["event/thing", "acme/gadget"] }),
+        try made("elsewhere", { repositories: ["acme/gadget"] }),
+      ]
+      const draftPool = try made("draft", {})
+      for (const [index, id] of [pool, ...others, unfunded].entries()) {
+        const vault = `0x${(0xf000 + index).toString(16).padStart(40, "0")}`
+        try register(id, vault)
+        world.chain.set(vault, view(id === unfunded ? "100" : "500000000"))
+      }
+      const excluded = try (try D1).all(sql`SELECT excluded_actor_ids FROM prize_pots WHERE id = ${pool}`)
+      const pools = try eventPoolList("event")
+      const none = try eventPoolList("acme")
+      const unknown = try eventPoolList("nothing")
+      try same({ excluded, pools: pools.pots.map((pot) => pot.id), vault: pools.pots[0]?.vault !== undefined, none, unknown, draftPool: draftPool.startsWith("p_") }, {
+        excluded: [{ excluded_actor_ids: JSON.stringify(["501", "601", "777"]) }], pools: [pool], vault: true, none: { pots: [] }, unknown: { pots: [] }, draftPool: true,
       })
     }
   })
