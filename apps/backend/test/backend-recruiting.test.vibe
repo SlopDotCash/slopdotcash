@@ -377,4 +377,17 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       deliveredAfter: ["701"],
     })
   })
+
+  it.effect(`recruitingMaximumCharacterIntroductionFitsByteBudget: a 100-character company, 100-character role and 1000-character message of non-BMP characters are accepted (${storyIntro}; ${ruleZeroEmail})`, () => effect {
+    const area = try Area
+    const sender = try member("901", "max-hiring")
+    const target = try member("902", "max-dev")
+    const opt = try area.request("/api/v1/recruiting/opt-in", { json: { optedIn: true }, headers: { cookie: target.cookie } })
+    try same(opt.status, 200)
+    const answer = try area.request("/api/v1/recruiting/introductions", {
+      json: { targetLogin: target.login, company: "🚀".repeat(100), roleTitle: "🚀".repeat(100), message: "🚀".repeat(1000) },
+      headers: { cookie: sender.cookie },
+    })
+    try same([answer.status, fields(answer).error ?? null], [201, null])
+  })
 })

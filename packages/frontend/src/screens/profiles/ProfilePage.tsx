@@ -16,6 +16,7 @@ import { findHistoricalProject, findProjectByRepositoryId, Registry, type Regist
 import type { Tier } from "../../platform/config.vibe";
 import type { MemberLookup } from "../../reads/points.vibe";
 import { readRecruitingProfile, requestRecruitingIntro } from "../account/recruitingApi.vibe";
+import { capCharacters } from "../account/recruitingText.ts";
 import type { Watch } from "../account/useView.ts";
 import type { Shown } from "../home/listing.ts";
 import { useShownRead } from "../projects/hooks.ts";
@@ -460,10 +461,10 @@ function RecruitingCard({ runtime, login, signedIn, isOwn }: { runtime: PageRunt
           <Disclosure summary="Request introduction via Slop Inbox">
             <form className="flex flex-col gap-3 pt-2" onSubmit={submit}>
               <Field label="Company">
-                <Input value={company} maxLength={100} placeholder="Acme" onChange={(event) => setCompany(event.target.value)} />
+                <Input value={company} placeholder="Acme" onChange={(event) => setCompany(capCharacters(event.target.value, 100))} />
               </Field>
               <Field label="Role">
-                <Input value={roleTitle} maxLength={100} placeholder="Staff Engineer" onChange={(event) => setRoleTitle(event.target.value)} />
+                <Input value={roleTitle} placeholder="Staff Engineer" onChange={(event) => setRoleTitle(capCharacters(event.target.value, 100))} />
               </Field>
               {status.projects.length > 0 ? (
                 <Field label="Project (optional)">
@@ -476,7 +477,7 @@ function RecruitingCard({ runtime, login, signedIn, isOwn }: { runtime: PageRunt
                 </Field>
               ) : null}
               <Field label="Message">
-                <Textarea value={message} maxLength={1000} rows={3} placeholder="Introduce your team and role. Delivered strictly to their Slop Inbox." onChange={(event) => setMessage(event.target.value)} />
+                <Textarea value={message} rows={3} placeholder="Introduce your team and role. Delivered strictly to their Slop Inbox." onChange={(event) => setMessage(capCharacters(event.target.value, 1000))} />
               </Field>
               {notice ? <p role="status" className="text-sm text-foreground">{notice}</p> : null}
               {error ? <Alert variant="destructive">{error}</Alert> : null}
