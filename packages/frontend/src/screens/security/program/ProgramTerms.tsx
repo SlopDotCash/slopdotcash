@@ -32,12 +32,12 @@ function critical(terms: ProgramTerms): boolean {
 
 function TermsDetails({ id, summary, children }: { id: string; summary: string; children: ReactNode }) {
   const [open, setOpen] = useState(() => location.hash === `#${id}`);
-    const [seenHash, setSeenHash] = useState(() => (typeof location === "undefined" ? "" : location.hash));
-    const hash = new URL(useAddress(), "https://slop.invalid").hash;
-    if (hash !== seenHash) {
-      setSeenHash(hash);
-      if (hash === `#${id}`) setOpen(true);
-    }
+  const [seenHash, setSeenHash] = useState(() => (typeof location === "undefined" ? "" : location.hash));
+  const hash = new URL(useAddress(), "https://slop.invalid").hash;
+  if (hash !== seenHash) {
+    setSeenHash(hash);
+    if (hash === `#${id}`) setOpen(true);
+  }
   return (
     <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)} className="group flex flex-col gap-2">
       <summary id={id} className={cn(focusRing, target, "inline-flex cursor-pointer list-none items-center gap-1 self-start rounded-sm text-lg font-semibold text-foreground hover:text-primary [&::-webkit-details-marker]:hidden")}>
