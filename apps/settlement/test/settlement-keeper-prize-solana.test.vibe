@@ -268,7 +268,8 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
       const data = try account(chain.addresses.award(pot.prize, entry.sourceDigest))
       return data === undefined ? undefined : decodeAward(data)?.actorId
     }))
-    const last = runs.at(-1) ?? remaining
+    const settledRun = try step([pot], { journal: "main" })
+    const unbound = entries.filter((entry) => entry.actorId !== 1001n && entry.actorId !== 1002n).map((entry) => `award:${entry.sourceDigest}`).sort()
     try same({
       dry: stateOf(dry, "prize-split"),
       staged: stateOf(staged, "prize-split"),
@@ -281,8 +282,9 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
       awards: awards.filter((actor) => actor !== undefined).length,
       committedSplit: (try splitOf(pot))?.committed,
       paid: [try balanceOf(winner), try balanceOf(runner)],
-      unbound: last.results.filter((result) => result.state === "awaiting-wallet").length,
-      failed: [staged, proposed, committed, awarded, remaining, ...runs].some((run) => hasFailures(run.results)),
+      waiting: settledRun.results.filter((result) => result.state === "awaiting-wallet").map((result) => result.operation).sort(),
+      settledSent: sentBy(settledRun).length,
+      failed: [staged, proposed, committed, awarded, remaining, ...runs, settledRun].some((run) => hasFailures(run.results)),
     }, {
       dry: { state: "split_ready", error: undefined, sent: 0 },
       staged: { state: "split_staging", error: undefined, sent: 3 },
@@ -295,7 +297,8 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
       awards: 40,
       committedSplit: true,
       paid: [98_000n, 98_000n],
-      unbound: 38,
+      waiting: unbound,
+      settledSent: 0,
       failed: false,
     })
   }, TIMEOUT)
