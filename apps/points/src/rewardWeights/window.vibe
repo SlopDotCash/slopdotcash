@@ -1,4 +1,4 @@
-// spec/settlement/prizePots.md, "A window's weight sums the monthly weights of each project and month it touches"; spec/settlement/prizePots.md, "A list is written only once the window is over and its data is complete"; spec/points/rewardWeights.md, "Payout exclusions cover whole months and leave every other weight unchanged"
+// spec/settlement/prizePots.md, "A window's weight sums the monthly weights of each project and month it touches"; spec/settlement/prizePots.md, "A list is written only once the window is over and its data is complete"; spec/points/rewardWeights.md, "Payout exclusions cover whole months and leave every other weight unchanged"; spec/points/rewardWeights.md, "A month's net weight is its accepted-work credit less its applied debits"
 import { isoNow } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { D1, RowMismatch, rows, sql } from "@repo/platform/d1"
@@ -7,7 +7,10 @@ import { type PointWeight, type PointsWindow, WindowLedger } from "@repo/ports/p
 import type { Revision as Row } from "../kernels/records/canonical.ts"
 import { instantOf } from "../kernels/records/instants.ts"
 import type { RegistryRepository } from "../census/projects.vibe"
+import { categoryOf } from "../journal/ledger.vibe"
+import { acceptedWork } from "../../gen/points__journal.effect.vibe"
 import { periodOf } from "../../gen/points__periods.effect.vibe"
+import { excluded } from "../../gen/points__rewardWeights.effect.vibe"
 import { MonthlyRepositories, PayloadRow, coversWindow, currentPointsBatch, heldIn, revisionOf } from "./live.vibe"
 import { exclusionsOf, monthWeights, projectionOf } from "./weights.vibe"
 
@@ -81,7 +84,6 @@ export effect function windowWeights(window: PointsWindow) {
   const groups = new Map<string, { project: string; period: number; revisions: Row[] }>()
   const counted: string[] = []
   let leftOut = 0
-  const provisional = new Set<string>()
   for (const row of stored) {
     const revision = try revisionOf(row.payload)
     const project = scoped.get(revision.award.projectId)
@@ -100,11 +102,11 @@ export effect function windowWeights(window: PointsWindow) {
     group.revisions.push(revision)
     groups.set(key, group)
     counted.push(row.payload)
-    if (revision.award.provisional) provisional.add(String(githubUserIdFromNodeId(revision.award.actor.id)))
   }
   if ((try currentPointsBatch())?.digest !== batch.digest) return { kind: "wait" as const, reason: "no_batch" as const }
   const totals = new Map<number, number>()
   const logins = new Map<number, string>()
+  const provisional = new Set<number>()
   const openPeriod = periodOf(today)
   for (const group of [...groups.values()].sort((a, b) => a.project.localeCompare(b.project) || a.period - b.period)) {
     const project = scoped.get(group.project)
@@ -117,9 +119,15 @@ export effect function windowWeights(window: PointsWindow) {
       const login = projection.logins.get(weight.actor)
       if (login !== undefined) logins.set(weight.actor, login)
     }
+    for (const revision of group.revisions) {
+      if (!revision.award.provisional || !acceptedWork(categoryOf(revision.award.category))) continue
+      const actor = Number(githubUserIdFromNodeId(revision.award.actor.id))
+      if (!excluded(exclusions, group.period, actor)) provisional.add(actor)
+    }
   }
   const weights = [...totals].filter(([, points]) => points > 0).sort(([a], [b]) => a - b).map(([actor, points]) => ({ githubId: String(actor), login: logins.get(actor) ?? "", points }) satisfies PointWeight)
-  return { kind: "weights" as const, sha256: try sha256Hex(counted.join("\n")), weights, provisionalIds: weights.filter((weight) => provisional.has(weight.githubId)).map((weight) => weight.githubId), leftOut }
+  const provisionalIds = [...provisional].sort((a, b) => a - b).map((actor) => String(actor))
+  return { kind: "weights" as const, sha256: try sha256Hex(counted.join("\n")), weights, provisionalIds, leftOut }
 }
 
 export const WindowLedgerLive = Layer.effect(WindowLedger, effect {

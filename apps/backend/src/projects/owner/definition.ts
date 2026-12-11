@@ -90,11 +90,12 @@ function text(value: unknown, field: string, { min = 1, max = 500, pattern }: Bo
 
 const httpsAddress = /^https:\/\/[^/\\\s]/iu;
 
-function url(value: unknown, field: string, expectedOrigin?: string): string {
+function url(value: unknown, field: string, expectedOrigin?: string, allowEmptyLabelHost = false): string {
   const result = text(value, field, { max: 500 });
   const parsed = URL.parse(result);
   if (parsed === null) fail(`${field} is not a URL`);
-  if (!httpsAddress.test(result) || parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || (expectedOrigin !== undefined && parsed.origin !== expectedOrigin)) fail(`${field} is not an allowed HTTPS URL`);
+  const hostname = parsed.hostname.replace(/\.$/u, "");
+  if (!httpsAddress.test(result) || parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || (expectedOrigin !== undefined && parsed.origin !== expectedOrigin) || (!allowEmptyLabelHost && hostname.split(".").some((label) => label === ""))) fail(`${field} is not an allowed HTTPS URL`);
   return result;
 }
 
@@ -176,6 +177,7 @@ function maxBaseUnitsForChain(chain: unknown): bigint {
 }
 
 const evmNativeAsset = "0x0000000000000000000000000000000000000000";
+const evmRouterNativeAsset = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
 const solanaNativeAsset = "11111111111111111111111111111111";
 
 interface RewardNetwork {
@@ -330,6 +332,7 @@ function assertRewardAsset(value: unknown, field = "project.rewardAsset"): Json 
     if (value.address !== stablecoin.address || value.symbol !== stablecoin.symbol || value.decimals !== stablecoin.decimals) fail(`${field} is not the network stablecoin`);
   } else if (value.kind === "token") {
     if (value.address === stablecoin.address) fail(`${field} names the network stablecoin as a token`);
+    if (definition.family === "evm" && value.address === evmRouterNativeAsset) fail(`${field} names the network native coin as a token`);
   } else {
     fail(`${field}.kind is invalid`);
   }
@@ -392,7 +395,7 @@ function immutableGithubCommitUrl(value: unknown, field: string, repositoryIds: 
   if (!repositoryIds.some((repositoryId) => pathname.startsWith(`/${repositoryId}/blob/${commitSha}/`) && pathname.length > `/${repositoryId}/blob/${commitSha}/`.length)) fail(`${field} must bind its repository, commit, and non-empty path`);
 }
 
-function validateSteward(value: unknown): Json {
+function validateSteward(value: unknown, historical: boolean): Json {
   const field = "project.steward";
   const steward = record(value, field);
   exactKeys(steward, ["displayName", "github", "kind", "website"], field);
@@ -406,7 +409,7 @@ function validateSteward(value: unknown): Json {
   if (github.type !== "User" && github.type !== "Organization") fail(`${field}.github.type is invalid`);
   const profileUrl = url(github.profileUrl, `${field}.github.profileUrl`, "https://github.com");
   if (pathOf(profileUrl).toLowerCase() !== `/${login}`.toLowerCase()) fail(`${field}.github.profileUrl does not match its login`);
-  nullable(steward.website, `${field}.website`, (entry, name) => url(entry, name));
+  nullable(steward.website, `${field}.website`, (entry, name) => url(entry, name, undefined, historical));
   return steward;
 }
 
@@ -434,9 +437,10 @@ function validateAuthority(value: unknown, repository: Json): Json {
 
 interface TermsOptions {
   readonly allowLegacyUnsupportedOwnershipClaim: boolean;
+  readonly historical: boolean;
 }
 
-function validateTerms(value: unknown, repository: Json, reward: Json, steward: Json, { allowLegacyUnsupportedOwnershipClaim }: TermsOptions): Json {
+function validateTerms(value: unknown, repository: Json, reward: Json, steward: Json, { allowLegacyUnsupportedOwnershipClaim, historical }: TermsOptions): Json {
   const field = "project.terms";
   const repositoryIds = repositoryIdentities(repository);
   const terms = record(value, field);
@@ -473,7 +477,7 @@ function validateTerms(value: unknown, repository: Json, reward: Json, steward: 
     const resolution = record(copyright.governanceResolution, `${field}.copyright.governanceResolution`);
     exactKeys(resolution, ["fileSha256", "url", "version"], `${field}.copyright.governanceResolution`);
     digest(resolution.fileSha256, `${field}.copyright.governanceResolution.fileSha256`);
-    url(resolution.url, `${field}.copyright.governanceResolution.url`);
+    url(resolution.url, `${field}.copyright.governanceResolution.url`, undefined, historical);
     text(resolution.version, `${field}.copyright.governanceResolution.version`, { max: 80 });
   }
   const license = record(terms.repositoryLicense, `${field}.repositoryLicense`);
@@ -505,7 +509,7 @@ function validateTerms(value: unknown, repository: Json, reward: Json, steward: 
     exactKeys(assignment, ["assignee", "fileSha256", "instrumentUrl", "signedAt", "version"], `${field}.assignment`);
     text(assignment.assignee, `${field}.assignment.assignee`, { max: 240 });
     digest(assignment.fileSha256, `${field}.assignment.fileSha256`);
-    url(assignment.instrumentUrl, `${field}.assignment.instrumentUrl`);
+    url(assignment.instrumentUrl, `${field}.assignment.instrumentUrl`, undefined, historical);
     timestamp(assignment.signedAt, `${field}.assignment.signedAt`);
     text(assignment.version, `${field}.assignment.version`, { max: 80 });
   }
@@ -516,7 +520,7 @@ function validateTerms(value: unknown, repository: Json, reward: Json, steward: 
     const prize = record(terms.externalPrize, `${field}.externalPrize`);
     exactKeys(prize, ["allocationAuthority", "defaultContributorAllocation", "eligibility", "ipTerms", "organizer", "rulesCapturedAt", "rulesSha256", "rulesUrl", "version"], `${field}.externalPrize`);
     text(prize.organizer, `${field}.externalPrize.organizer`, { max: 160 });
-    url(prize.rulesUrl, `${field}.externalPrize.rulesUrl`);
+    url(prize.rulesUrl, `${field}.externalPrize.rulesUrl`, undefined, historical);
     for (const name of ["allocationAuthority", "defaultContributorAllocation", "eligibility", "ipTerms", "version"]) text(prize[name], `${field}.externalPrize.${name}`, { max: 240 });
     if (prize.rulesSha256 === null || prize.rulesCapturedAt === null) {
       if (prize.rulesSha256 !== null || prize.rulesCapturedAt !== null || prize.version !== "unknown") fail(`${field}.externalPrize unverified rules are inconsistent`);
@@ -717,7 +721,7 @@ function validateReward(value: unknown, field: string, { allowLegacyExternalPriz
     exactKeys(external, ["advertisedAmountDisplay", "name", "url", ...event], `${field}.externalOpportunity`);
     text(external.name, `${field}.externalOpportunity.name`, { max: 160 });
     text(external.advertisedAmountDisplay, `${field}.externalOpportunity.advertisedAmountDisplay`, { max: 80 });
-    url(external.url, `${field}.externalOpportunity.url`);
+    url(external.url, `${field}.externalOpportunity.url`, undefined, allowLegacyExternalPrizeFee);
     if (event.length === 1) fail(`${field}.externalOpportunity records its deadline and the founder's pledge together`);
     if (event.length === 2) {
       if (Date.parse(timestamp(external.deadlineAt, `${field}.externalOpportunity.deadlineAt`)) <= Date.parse(String(reward.rewardStartAt))) fail(`${field}.externalOpportunity.deadlineAt must be later than the event start`);
@@ -865,7 +869,7 @@ function validateProjectDefinition(value: unknown, { trusted, historical }: Defi
     if (list(escrow?.deployments).filter(isRecord).some((ordinary) => ordinary.network === privateVault.network && (privateVault.programId ? ordinary.vault === privateVault.vault : String(ordinary.vault).toLowerCase() === String(privateVault.vault).toLowerCase())))
       fail("Private bounties must use a separate vault so public totals reveal no private payments");
   if (validReward.fundingState === "committed" || (isRecord(validReward.reviewBudget) && validReward.reviewBudget.fundingState === "committed")) fail("project.reward committed funding is unsupported; fund the project escrow");
-  const steward = validateSteward(project.steward);
+  const steward = validateSteward(project.steward, historical);
   const primary = repositories[0] ?? fail("project.repositories must contain 1 to 20 repositories");
   const authority = validateAuthority(project.authority, primary);
   const seenGithubIds = new Set([String(authority.repositoryId)]);
@@ -879,7 +883,7 @@ function validateProjectDefinition(value: unknown, { trusted, historical }: Defi
     seenGithubIds.add(githubId);
     seenNodeIds.add(nodeId);
   });
-  const terms = validateTerms(project.terms, primary, validReward, steward, { allowLegacyUnsupportedOwnershipClaim: historical });
+  const terms = validateTerms(project.terms, primary, validReward, steward, { allowLegacyUnsupportedOwnershipClaim: historical, historical });
   const receiptPolicy = record(terms.receiptPolicy, "project.terms.receiptPolicy");
   if (project.status === "active" && authority.state !== "verified" && (receiptPolicy.state !== "pending-authority-activation" || validReward.paymentMode !== "disabled")) fail("active projects without verified repository authority require pending receipts and disabled payments");
   if (project.status === "active" && authority.state === "verified" && (receiptPolicy.state !== "active" || receiptPolicy.activatedAt !== record(authority.proof, "project.authority.proof").verifiedAt)) fail("active projects require receipt cutover at the immutable authority activation");
@@ -891,7 +895,7 @@ function validateProjectDefinition(value: unknown, { trusted, historical }: Defi
   if (!Object.hasOwn(links, "repository") || !Object.hasOwn(links, "issues")) fail("project.links must include repository and issues");
   for (const [name, link] of Object.entries(links)) {
     text(name, "project link name", { max: 40, pattern: /^[a-z][a-z0-9-]*$/u });
-    const checked = url(link, `project.links.${name}`, name === "x" ? "https://x.com" : undefined);
+    const checked = url(link, `project.links.${name}`, name === "x" ? "https://x.com" : undefined, historical);
     if (name === "x" && (URL.parse(checked)?.search !== "" || !/^\/[A-Za-z0-9_]{1,15}$/u.test(pathOf(checked)))) fail("project.links.x must be an X profile URL");
   }
   return project;

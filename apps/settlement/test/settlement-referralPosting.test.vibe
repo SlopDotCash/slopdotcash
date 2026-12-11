@@ -345,7 +345,7 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
     })
   }, 180_000)
 
-  it.effect(`A filed root is never sent in DryRun, and a root whose broadcast is lost in Posting is resent from its journalled bytes, finalizes and is claimed (spec/settlement/referrals.md, "Posting requires every recorded activation fact"; spec/settlement/referralPublication.md, "Every signed root reserves gas and journals its exact identity first"; spec/settlement/referralPublication.md, "Only exact finalized evidence makes a root claimable"; spec/settlement/referralPublication.md, "A claim uses the active root's pinned wallet and cumulative amount")`, () => effect {
+  it.effect(`A filed root is never sent in DryRun, a DryRun reconcile neither resends a lost root nor broadcasts a journaled one, and a root whose broadcast is lost in Posting is resent from its journalled bytes, finalizes and is claimed (spec/settlement/referrals.md, "Posting requires every recorded activation fact"; spec/settlement/referrals.md, "Program configuration starts off and posting requires independent activation"; spec/settlement/referralPublication.md, "Every signed root reserves gas and journals its exact identity first"; spec/settlement/referralPublication.md, "Only exact finalized evidence makes a root claimable"; spec/settlement/referralPublication.md, "A claim uses the active root's pinned wallet and cumulative amount")`, () => effect {
     const { chain, clock } = try Bench
     try payRange(31)
     const filed = try file()
@@ -355,6 +355,13 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
     const lossy = try served([{ method: "eth_sendRawTransaction", fault: "http500" }])
     const lost = try post({ url: lossy.url })
     const [journaled] = try rows("SELECT p.state, p.reason IS NOT NULL AS reasoned, p.raw_tx, p.tx_id, p.evm_nonce, g.maximum_wei > 0 AS reserved, g.actual_wei FROM referral_root_posts p JOIN referral_post_gas g ON g.post_id = p.id")
+    const dryUncertain = try served([])
+    const unresent = try reconcileOnce({ mode: "DryRun", url: dryUncertain.url })
+    const uncertainPhase = (try ledger()).phase
+    try rows("UPDATE referral_root_posts SET reason = NULL WHERE state = 'unknown'")
+    const dryJournaled = try served([])
+    const unbroadcast = try reconcileOnce({ mode: "DryRun", url: dryJournaled.url })
+    const journaledPhase = (try ledger()).phase
     const resent = try reconcileOnce()
     const finalized = try reconcileOnce()
     const txId = String(journaled?.tx_id ?? "")
@@ -374,6 +381,8 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
       lost,
       journaled: { state: journaled?.state, reasoned: journaled?.reasoned, nonce: journaled?.evm_nonce, reserved: journaled?.reserved, actual: journaled?.actual_wei },
       fired: [...new Set(lossy.fired.map((entry) => `${entry.method}:${entry.fault}`))],
+      dryUncertain: { unresent, sent: dryUncertain.methods.filter((method) => method === "eth_sendRawTransaction").length, phase: uncertainPhase },
+      dryJournaled: { unbroadcast, sent: dryJournaled.methods.filter((method) => method === "eth_sendRawTransaction").length, phase: journaledPhase },
       resent,
       finalized,
       onChain: onChain === journaled?.raw_tx,
@@ -389,6 +398,8 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
       lost: { status: "in_flight" },
       journaled: { state: "unknown", reasoned: 1, nonce: 0, reserved: 1, actual: null },
       fired: ["eth_sendRawTransaction:http500"],
+      dryUncertain: { unresent: { status: "in_flight" }, sent: 0, phase: "Uncertain" },
+      dryJournaled: { unbroadcast: { status: "in_flight" }, sent: 0, phase: "Journaled" },
       resent: { status: "in_flight" },
       finalized: { status: "nothing_to_post" },
       onChain: true,

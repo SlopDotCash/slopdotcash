@@ -272,8 +272,7 @@ function commitOf(outcome: MergedOutcome, commit: OutcomeCommit, retained: Reado
   }
 }
 
-function rewrittenCommits(outcome: MergedOutcome, record: ReviewRecord | undefined, commits: ReadonlyArray<Commit>): ReadonlyArray<Commit> {
-  const author = outcome.author
+function rewrittenCommits(author: Actor | null, record: ReviewRecord | undefined, commits: ReadonlyArray<Commit>): ReadonlyArray<Commit> {
   const merger = record?.mergedBy ?? null
   if (author === null || merger === null || record?.forcePushedBy === undefined) return commits
   const rewriter = rewrittenBy(author.id, merger.id, record.forcePushedBy.some((actor) => actor.id === merger.id), commits.some((commit) => commit.author?.id === author.id))
@@ -288,6 +287,11 @@ function evidenceActor(actor: EvidenceActor | null, valueActors: ReadonlyMap<str
 function evidenceCommits(commits: ReadonlyArray<JointCommit> | undefined, valueActors: ReadonlyMap<string, Actor>): ReadonlyArray<Commit> | null {
   if (commits === undefined) return null
   return commits.map((commit) => ({ oid: commit.oid, parentCount: commit.parentCount, author: evidenceActor(commit.author, valueActors), retained: null, additions: commit.additions, deletions: commit.deletions, attributions: commit.attributions, resolutions: commit.resolutions }))
+}
+
+function rewrittenContextCommits(record: ReviewRecord, commits: ReadonlyArray<JointCommit> | undefined, valueActors: ReadonlyMap<string, Actor>): ReadonlyArray<Commit> | null {
+  const evidence = evidenceCommits(commits, valueActors)
+  return evidence === null ? null : rewrittenCommits(record.author, record, evidence)
 }
 
 effect function jointReads(joint: ReadonlyMap<string, ValueDecision>, rows: Collection["value"]["jointValueDecisions"]) {
@@ -591,7 +595,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
       const body = pullRequestBodySource(outcome)
       bodies.set(outcome.id, body)
       pullSources.set(outcome.id, bySource)
-      const commits = outcome.commits === null ? null : rewrittenCommits(outcome, record, outcome.commits.map((commit) => commitOf(outcome, commit, retained, evidence?.find((candidate) => candidate.oid === commit.oid))))
+      const commits = outcome.commits === null ? null : rewrittenCommits(outcome.author, record, outcome.commits.map((commit) => commitOf(outcome, commit, retained, evidence?.find((candidate) => candidate.oid === commit.oid))))
       const pullActors: ReadonlyArray<Actor | null> = [
         outcome.author,
         ...(commits ?? []).flatMap((commit) => [commit.author, commit.retained?.actor ?? null, ...(commit.coAuthors ?? []), ...verifiedCoAuthors(commit, commit.author, knownActors)]),
@@ -647,7 +651,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
     if (mode === "historical" && !work.collections.some((collected) => collected.target.id === repository)) throw new AssemblyRefused({ message: historicalOutside })
     const endedAt = record.mergedAt ?? (record.closedAt === undefined ? pull.closed_at : record.closedAt)
     const evaluatedRun = endedAt !== null && evaluationOf({ id: record.id, author: record.author, project, createdAt: record.createdAt, endedAt }, evaluationRuns)
-    const common = { id: record.id, number: record.number, repository, project, url: record.url, title: record.title, author: record.author, headRefOid: record.headRefOid, commits: evidenceCommits(jointCommits.get(record.id), valueActors), reviews: reviewsOf(record.reviews, untraced), assessment: null, reviewValues: [], externalPrize: prizes.has(project), ...(evaluatedRun ? { evaluationRun: true } : {}) }
+    const common = { id: record.id, number: record.number, repository, project, url: record.url, title: record.title, author: record.author, headRefOid: record.headRefOid, commits: rewrittenContextCommits(record, jointCommits.get(record.id), valueActors), reviews: reviewsOf(record.reviews, untraced), assessment: null, reviewValues: [], externalPrize: prizes.has(project), ...(evaluatedRun ? { evaluationRun: true } : {}) }
     if (record.mergedAt !== null) {
       const contextActors: ReadonlyArray<Actor | null> = [
         record.author,
