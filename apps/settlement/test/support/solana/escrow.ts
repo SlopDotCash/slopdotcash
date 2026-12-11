@@ -6,7 +6,7 @@ import { type Account, type Address, type Blockhash, type FetchedTransaction, ty
 import { PRE_PLEDGE_PROJECT_SIZE, PROJECT_SIZE, type ProjectAccount, decodeAward, decodeBinding, decodeMarker, decodeMonth, decodeMonthPledgePresence, decodeOrigin, decodeProject, decodeVault, isInitialized } from "../../../src/chain/solana/accounts.ts";
 import { type MonthlyEntry, solanaAllocationRoot } from "../../../src/chain/solana/allocationRoot.ts";
 import { type Digest, type I64, type U64, digestBytes, digestOf, i64le, u32le, u64le, utf8 } from "../../../src/chain/solana/bytes.ts";
-import { type EscrowCall, type LeafArguments, type PayAsset, type WalletBindingTerms, anchorData, bindWallet, commitAward, commitMonthlyAward, decodeEscrowCall, escrowInvocations, meta, payAward, releaseMonthlyAward, sameInstruction, setMonthlyCommitment } from "../../../src/chain/solana/instructions.ts";
+import { type EscrowCall, type LeafArguments, type PayAsset, type WalletBindingTerms, anchorData, bindWallet, bindingInstructions, commitAward, commitMonthlyAward, decodeEscrowCall, escrowInvocations, meta, payAward, releaseMonthlyAward, sameInstruction, setMonthlyCommitment } from "../../../src/chain/solana/instructions.ts";
 import { type MonthlyAttestation, admitMonth, bindingMessage, solanaMonthlyMessage } from "../../../src/chain/solana/messages.ts";
 import { type Purpose, type TokenProgram, PURPOSE_BYTE, awardAddress, awardId, bindingAddress, configAddress, keyBytes, monthAddress, monthPledgeAddress, monthlySourceAddress, originAddress, programDataAddress, projectAddress, settledAddress, tokenAccountAddress, vaultAddress } from "../../../src/chain/solana/pda.ts";
 import { type Instruction, completesPrepared, missingSigners, resolveInstruction, unsignedTransaction, withSignature } from "../../../src/chain/solana/transactions.ts";
@@ -190,7 +190,7 @@ class Journal {
     const prepared = empty && withSignature(empty, terms.identityAuthority, ed25519.sign(compiled.bytes, this.deployment.identity.seed));
     const cosigned = prepared && withSignature(prepared, wallet.address, ed25519.sign(compiled.bytes, wallet.seed));
     if (prepared === undefined || cosigned === undefined) throw new Error("The binding signatures did not encode");
-    await this.wire("bind", cosigned, [built(bindWallet(terms))]);
+    await this.wire("bind", cosigned, bindingInstructions(built(bindWallet(terms))));
     return { waiting: missingSigners(prepared), completes: completesPrepared(prepared, cosigned, wallet.address) };
   }
 }
