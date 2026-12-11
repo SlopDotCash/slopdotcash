@@ -4,7 +4,9 @@ import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { anvil, refuseMainnet } from "@repo/platform/testing/chains"
 import { type EvmAddress } from "../src/chain/evm/abi.ts"
 import { maskedCode } from "../src/chain/evm/prizeFactory.ts"
+import { NETWORKS } from "../src/kernels/networks.ts"
 import { prizeTokenOf, prizeTokensOf } from "../src/kernels/prizeTokens.ts"
+import { attesterPlan } from "../src/programs/deployments.vibe"
 import { type PrizeStack, prizeStack, word } from "./support/evm/deploy.ts"
 
 service Bench {
@@ -39,6 +41,63 @@ it.effect('No Solana prize program is reviewed yet, and a Solana prize pays only
   assert.deepStrictEqual({ reviewed: REVIEWED_SOLANA_PRIZE_PROGRAMS.length, found: reviewedSolanaPrizeProgram("solana-mainnet") }, { reviewed: 0, found: undefined })
   assert.deepStrictEqual(prizeTokensOf("solana-mainnet"), [{ address: usdc, symbol: "USDC", decimals: 6, stablecoin: true }])
   assert.deepStrictEqual([prizeTokenOf("solana-mainnet", usdc)?.symbol, prizeTokenOf("solana-mainnet", usdc.toLowerCase()), prizeTokenOf("base-mainnet", "0x833589FCD6EDB6E08F4C7C32D4F71B54BDA02913")?.symbol, prizeTokenOf("solana-devnet", usdc)], ["USDC", undefined, "USDC", undefined])
+})
+
+const solanaKey = (label: string) => `${label}${"1".repeat(44 - label.length)}`
+const escrowIdentity = "Eq6tYrPnkhj3hLmSZUL9xUWjkZ3Y5j3naBAJyQyKMYzS"
+const solanaProgram = { network: "solana-mainnet", sourceCommit: "a".repeat(40), programId: solanaKey("Prog"), codeSha256: "b".repeat(64), registrar: solanaKey("Reg"), identityAuthority: solanaKey("Ident"), splitSigner: solanaKey("Split"), feeRecipient: solanaKey("Fee"), networkDomain: "c".repeat(64), bindingDelaySeconds: 0n } as const
+const solanaPrize = { chain: "solana", kind: "prize", network: "solana-mainnet", programId: solanaProgram.programId, prize: solanaKey("Prize"), owner: solanaKey("Owner"), prizeId: "d".repeat(64), mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", networkDomain: solanaProgram.networkDomain, genesisHash: NETWORKS["solana-mainnet"].genesisHash, splitSigner: solanaProgram.splitSigner }
+const solanaEscrow = { network: "solana-mainnet", vault: solanaKey("Vault"), asset: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", owner: solanaKey("EscOwn"), identityAuthority: escrowIdentity, feeRecipient: solanaKey("EscFee"), programId: solanaKey("EscProg"), projectPda: solanaKey("Pda"), networkDomain: "e".repeat(64), upgradeAuthority: null, rotationAuthority: solanaKey("Rot"), rotationDelaySeconds: "0", bindingDelaySeconds: "0", deploymentTransaction: "f".repeat(88), sourceCommit: "a".repeat(40), codeSha256: "b".repeat(64), factory: null, factoryCodeSha256: null, registrar: null }
+
+function solanaRegistry(prize: Record<string, unknown> | undefined) {
+  return { projects: [{ id: "journey", escrow: { deployments: [solanaEscrow] } }], prizes: prize === undefined ? [] : [{ id: "pot-1", deployment: prize }] }
+}
+
+function plannedFor(snapshot: unknown, testnet: boolean, programs: ReadonlyArray<typeof solanaProgram>) {
+  return attesterPlan(snapshot, testnet, REVIEWED_PRIZE_FACTORIES, programs).pipe(Effect.map((plan) => plan as ReadonlyArray<{ readonly network: string; readonly family: string; readonly ordinary: ReadonlyArray<unknown>; readonly prize: ReadonlyArray<unknown> }>))
+}
+
+function refusalOf(snapshot: unknown, programs: ReadonlyArray<typeof solanaProgram>) {
+  return attesterPlan(snapshot, false, REVIEWED_PRIZE_FACTORIES, programs).pipe(Effect.match({ onFailure: (error) => error.message, onSuccess: () => "planned" }))
+}
+
+it.effect('A registered Solana prize becomes a prize pin for solana-mainnet only, and only under a reviewed program; the escrow Solana attester keeps exactly its escrow pins (spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled")', () => effect {
+  const before = try plannedFor(solanaRegistry(undefined), false, [])
+  const planned = try plannedFor(solanaRegistry(solanaPrize), false, [solanaProgram])
+  const solana = planned.find((entry) => entry.network === "solana-mainnet")
+  const bare = before.find((entry) => entry.network === "solana-mainnet")
+  assert.deepStrictEqual({ family: solana?.family, prize: solana?.prize, ordinary: solana?.ordinary, others: planned.filter((entry) => entry.network !== "solana-mainnet").flatMap((entry) => entry.prize), base: planned.find((entry) => entry.network === "base-mainnet")?.family }, { family: "solana", prize: [solanaPrize], ordinary: bare?.ordinary, others: [], base: "evm" })
+  assert.deepStrictEqual(solana?.ordinary.map((pin) => (pin as { readonly kind?: string }).kind), [undefined])
+  const testnet = try plannedFor({ projects: [], prizes: [{ id: "pot-1", deployment: solanaPrize }] }, true, [solanaProgram])
+  assert.deepStrictEqual(testnet.flatMap((entry) => entry.prize), [])
+  const label = `prize ${solanaPrize.prizeId} solana-mainnet`
+  assert.deepStrictEqual({
+    unreviewed: try refusalOf(solanaRegistry(solanaPrize), []),
+    otherProgram: try refusalOf(solanaRegistry(solanaPrize), [{ ...solanaProgram, programId: solanaKey("Other") }]),
+    devnet: try refusalOf(solanaRegistry({ ...solanaPrize, genesisHash: NETWORKS["solana-devnet"].genesisHash }), [solanaProgram]),
+    extraKey: try refusalOf(solanaRegistry({ ...solanaPrize, vault: solanaPrize.prize }), [solanaProgram]),
+  }, {
+    unreviewed: `${label}: deployment names no reviewed prize program`,
+    otherProgram: `${label}: deployment names no reviewed prize program`,
+    devnet: `${label}: deployment record is not a prize of Solana mainnet`,
+    extraKey: `${label}: deployment record is incomplete`,
+  })
+})
+
+it.effect('The plan is refused when the Solana prize identity authority, the split signer and the escrow identity authority are not three different keys, or one of them is the registrar or fee recipient (spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled")', () => effect {
+  const label = `Solana prize program ${solanaProgram.programId} solana-mainnet`
+  const identity = `${label}: its identity authority is also an escrow identity authority; the two must be different keys`
+  const signer = `${label}: its split signer is also an identity authority; the escrow identity authority, the prize identity authority and the split signer must be three different keys`
+  const reserved = `${label}: its identity authority or split signer is also the registrar or fee recipient; each must be its own key`
+  assert.deepStrictEqual({
+    distinct: try refusalOf(solanaRegistry(solanaPrize), [solanaProgram]),
+    escrowIdentity: try refusalOf(solanaRegistry(undefined), [{ ...solanaProgram, identityAuthority: escrowIdentity }]),
+    signerIsIdentity: try refusalOf(solanaRegistry(undefined), [{ ...solanaProgram, splitSigner: solanaProgram.identityAuthority }]),
+    signerIsEscrow: try refusalOf(solanaRegistry(undefined), [{ ...solanaProgram, splitSigner: escrowIdentity }]),
+    pinnedSignerIsIdentity: try refusalOf(solanaRegistry({ ...solanaPrize, splitSigner: solanaProgram.identityAuthority }), [solanaProgram]),
+    signerIsRegistrar: try refusalOf(solanaRegistry(undefined), [{ ...solanaProgram, splitSigner: solanaProgram.registrar }]),
+    identityIsFee: try refusalOf(solanaRegistry(undefined), [{ ...solanaProgram, identityAuthority: solanaProgram.feeRecipient }]),
+  }, { distinct: "planned", escrowIdentity: identity, signerIsIdentity: signer, signerIsEscrow: signer, pinnedSignerIsIdentity: signer, signerIsRegistrar: reserved, identityIsFee: reserved })
 })
 
 layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {

@@ -19327,7 +19327,7 @@
     },
     {
       "path": "spec/operations/release.md",
-      "sha256": "fe7050e89831be89aa7dcdac398d1c523f84fb0465b25f033fd92ef7680669c6",
+      "sha256": "f9abe6733cbdafa18f280d91f1728f207134cc21074cae6a36da7f4eba6d9e02",
       "module": "operations__release",
       "stories": [
         {
@@ -19530,7 +19530,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The submission-fee Worker publishes only its reviewed private configuration, and live mode only with every contract and the resolver key",
-          "line": 537,
+          "line": 542,
           "definitions": [
             "FeeMode",
             "SubmissionFeeConfig",
@@ -19544,7 +19544,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / A production fee-converter release keeps the RPC rotation of every active version",
-          "line": 591,
+          "line": 596,
           "definitions": [
             "FeeVersion",
             "FeeVersions",
@@ -19559,7 +19559,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The static site publishes last and a lost response is reconciled from the provider",
-          "line": 633,
+          "line": 638,
           "definitions": [
             "ListedDeployment",
             "DeploymentListing",
@@ -19579,7 +19579,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Served bytes are verified against the deployment's own source",
-          "line": 668,
+          "line": 673,
           "definitions": [
             "ServedObservation",
             "canVerifyServed",
@@ -19594,7 +19594,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Simulation samples exercise admitted and refused runs and conflicting evidence",
-          "line": 698,
+          "line": 703,
           "definitions": [
             "goodRef",
             "refValues",
@@ -19691,7 +19691,7 @@
         },
         {
           "target": "../points/retainedFreshness.md",
-          "line": 676
+          "line": 681
         }
       ]
     },

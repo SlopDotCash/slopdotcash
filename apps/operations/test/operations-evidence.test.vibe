@@ -688,7 +688,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
       pushed: { outcome: "Use manual main rotation with the expected active version and the fee-converter release enabled.", rpc: [], cloudflare: [], end: unwritten, writes: 0 },
       disabled: { outcome: "Use manual main rotation with the expected active version and the fee-converter release enabled.", rpc: [], cloudflare: [], end: unwritten, writes: 0 },
       contradicted: { outcome: "The independent Robinhood RPC did not verify the candidate block.", rpc: qualifiedRpc, cloudflare: qualifyingReads(qualifyingPin), end: unwritten, writes: 0 },
-      qualified: { outcome: "Fee-converter deployment or upload history is unavailable.", rpc: [], cloudflare: [`GET ${worker}/deployments`, `GET ${worker}/versions`], end: unwritten, writes: 0 },
+      qualified: { outcome: "Fee-converter version metadata is unavailable.", rpc: [], cloudflare: [`GET ${worker}/deployments`, `GET ${worker}/versions`], end: unwritten, writes: 0 },
       unpublished: { outcome: "First publish this main revision without a rotation input.", rpc: [], cloudflare: [`GET ${worker}/deployments`, `GET ${worker}/versions`, `GET ${worker}/versions/${unpublishedPin}`], end: unwritten, writes: 0 },
       notOnlyActive: { outcome: "The pinned fee-converter deployment or latest upload changed.", rpc: [], cloudflare: [`GET ${worker}/deployments`, `GET ${worker}/versions`], end: unwritten, writes: 0 },
     }))
