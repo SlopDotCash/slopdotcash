@@ -64,7 +64,7 @@ export schema SolanaAttempt {
   readonly generation: number
 }
 
-export type RelayKind = "Payment" | "Monthly"
+export type RelayKind = "Payment" | "Monthly" | "Prize"
 
 interface RelayWording {
   readonly collision: string
@@ -78,6 +78,7 @@ interface RelayWording {
 const WORDING: Readonly<Record<RelayKind, RelayWording>> = {
   Payment: { collision: "Idempotency collision", unfinalized: "Existing transaction failed; reconcile before retry", journal: "Journal collision", disappeared: "Expired attempt disappeared from durable journal", tooLarge: "Transaction too large", kept: "expired" },
   Monthly: { collision: "Monthly journal collision", unfinalized: "Monthly failure is not finalized", journal: "Monthly journal collision", disappeared: "Monthly attempt disappeared", tooLarge: "Monthly transaction too large", kept: "retired" },
+  Prize: { collision: "Prize journal collision", unfinalized: "Prize failure is not finalized", journal: "Prize journal collision", disappeared: "Prize attempt disappeared", tooLarge: "Prize transaction too large", kept: "retired" },
 }
 
 export interface Relay<E, R> {
@@ -86,6 +87,7 @@ export interface Relay<E, R> {
   readonly kind: RelayKind
   readonly retired?: string
   readonly fields?: { readonly obligationId: string; readonly network: string; readonly vault: string }
+  readonly rentBytes?: number
   renew(): void!E!R
 }
 
@@ -112,6 +114,13 @@ export effect function observedSolanaChain(config: SolanaKeeperConfig, deploymen
   const raw = try jsonRpc({ urls: solanaUrls(config), timeoutMs: 20_000, maxBytes: 1024 })
   const genesis = try raw.call("getGenesisHash", [], Schema.String)
   if (genesis !== config.genesis || genesis !== deployment.genesisHash) throw new KeeperRefused({ message: "Wrong Solana RPC genesis" })
+  return chainOfGenesis(genesis) ?? config.chain
+}
+
+export effect function observedSolanaPrizeChain(config: SolanaKeeperConfig) {
+  const raw = try jsonRpc({ urls: solanaUrls(config), timeoutMs: 20_000, maxBytes: 1024 })
+  const genesis = try raw.call("getGenesisHash", [], Schema.String)
+  if (genesis !== config.genesis) throw new KeeperRefused({ message: "Wrong Solana RPC genesis" })
   return chainOfGenesis(genesis) ?? config.chain
 }
 
@@ -151,7 +160,7 @@ effect function readSolanaAttempt(tx: SqlTx, key: string) {
   return Schema.decodeUnknownEffect(SolanaAttempt)(found) catch effect () => { throw new RecordInvalid({ key }) }
 }
 
-effect function broadcastAttempt(context: SolanaContext, attempt: SolanaAttempt) {
+effect function broadcastAttempt(context: SolanaScope, attempt: SolanaAttempt) {
   const raw = base64Decode(attempt.raw)
   if (raw === undefined || raw[0] !== 1) throw refused("Journaled transaction is malformed")
   const group = solanaReservationId(raw.subarray(65))
@@ -166,7 +175,7 @@ effect function broadcastAttempt(context: SolanaContext, attempt: SolanaAttempt)
   return try broadcastSolana(attempt, announce)
 }
 
-export effect function sendSolana<E, R>(context: SolanaContext, relay: Relay<E, R>, instructions: ReadonlyArray<Instruction>) {
+export effect function sendSolana<E, R>(context: SolanaScope, relay: Relay<E, R>, instructions: ReadonlyArray<Instruction>) {
   const said = WORDING[relay.kind]
   const signer = context.config.signer
   const rpc = try SolanaRpc
@@ -187,7 +196,7 @@ export effect function sendSolana<E, R>(context: SolanaContext, relay: Relay<E, 
   if (compiled.kind !== "compiled" || unsigned === undefined) throw refused(said.tooLarge)
   const message = compiled.bytes
   const group = solanaReservationId(message)
-  const maximum = try solanaMaximum(message, signer)
+  const maximum = try solanaMaximum(message, signer, relay.rentBytes)
   const millis = try Clock.currentTimeMillis
   const retired = expired
   const attempt = try withGroup(context.core, group, Math.floor(millis / 1000), 1, (state, found, tx) => effect {

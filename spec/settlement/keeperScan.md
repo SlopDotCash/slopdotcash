@@ -129,7 +129,10 @@ fails verification is reported unavailable and nothing is sent. A network with
 no reviewed prize factory yet, and a frozen factory, each skip the vault with
 one log line and the run ends ok. The keeper
 refuses a vault whose live identity authority, split signer, owner, registrar
-or fee recipient is its own key.
+or fee recipient is its own key. On Solana the prize (network, prize account,
+owner, prize ID) is verified at the finalized slot against the reviewed
+`slop-prize` program, which takes the factory's place: a network with no
+reviewed program, and a frozen program Config, each skip it the same way.
 
 ```quint
 pure def prizeServed(mapped: bool, frozen: bool, signerHoldsRole: bool): bool =
@@ -151,7 +154,16 @@ come only from that vault's `AwardCommitted` events, read in bounded pages from
 the window start; only sends count toward the per-run bound, so unbound winners
 never hide later ones. A prize award is paid to the vault's payable binding for
 its actor, read at the finalized block like the award itself, once its commit
-delay has passed.
+delay has passed. On Solana the keeper writes the next round's signed list
+into its own staging account, 15 entries a call, resuming from the staged
+count and closing a staging account that is not a prefix of that list, and
+proposes it with the Ed25519 attestation only once the staged root, total and
+count read at the finalized slot equal the signed ones; a list signed by a key
+that is not the live split signer is not proposed. It commits the split once
+its review has passed and then each entry of the committed split, or of each
+committed picks batch, with its proof, from the published signed list whose
+root equals the one on chain. It sends at most the prize per-run bound of
+transactions for each prize, and every step resumes from chain state.
 
 ```quint
 pure val prizeSplitReviewSeconds = 259200
@@ -173,7 +185,10 @@ the sponsor's objection or the registrar's void clears it). Anything else, an
 attestation that does not recover to the live split signer, an unreadable RPC
 answer or malformed retained state, is reported `unavailable` and fails the
 run, so a persistent fault pages the operator; payments still go on.
-Operator decision, 8 December 2026 (Drew).
+Operator decision, 8 December 2026 (Drew). On Solana a proposal still neither
+committed, objected nor voided 24 hours after its review ended is reported
+`unavailable` with reason `split_uncommitted` once the run has tried to commit
+it, and fails the run; other prizes in the run are still served.
 
 ```quint
 type SplitFault = NoSignedList | OtherRound | InReview | WrongSigner | NoMatchingList | Unreadable

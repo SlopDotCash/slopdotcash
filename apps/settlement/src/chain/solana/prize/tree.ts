@@ -70,6 +70,15 @@ export function prizeRoot(entries: ReadonlyArray<PrizeEntry>): Bytes32 {
 }
 
 /** @throws {RangeError} */
+export function prizeFrontierRoot(frontier: ReadonlyArray<Bytes32>, count: number): Bytes32 | undefined {
+  let root: Uint8Array | undefined;
+  frontier.forEach((pending, level) => {
+    if (Math.floor(count / 2 ** level) % 2 === 1) root = root === undefined ? bytes32Bytes(pending) : node(bytes32Bytes(pending), root);
+  });
+  return root === undefined ? undefined : bytes32Of(root);
+}
+
+/** @throws {RangeError} */
 export function prizeProof(entries: ReadonlyArray<PrizeEntry>, index: number): ReadonlyArray<Bytes32> {
   if (!Number.isSafeInteger(index) || index < 0 || index >= entries.length) throw new RangeError("No entry at that index");
   const proof: Bytes32[] = [];

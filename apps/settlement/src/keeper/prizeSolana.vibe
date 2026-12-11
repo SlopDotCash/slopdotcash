@@ -1,0 +1,330 @@
+// spec/settlement/keeperScan.md, "Story: Carry a prize vault from its signed split to payment"; spec/settlement/keeperScan.md, "A prize vault is served only while its reviewed factory maps it and is not frozen"; spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/settlement/keeperScan.md, "Only an expected wait in the split step is waiting; any other fault fails the run"; spec/contracts/solanaPrize.md, "Anyone proposes its own staged list, with the split signer's attestation, as the split once the window has ended and at least 72 hours before the backstop"; spec/contracts/solanaPrize.md, "Anyone commits each entry of a committed list once, with its proof, and the award's clock is its list's commit time"; spec/contracts/solanaPrize.md, "Anyone pays a committed award to the wallet of its actor's payable binding, at the version the caller names"
+import { ed25519 } from "@noble/curves/ed25519.js"
+import { hexToBytes } from "@noble/hashes/utils.js"
+import type { ReviewedSolanaPrizeProgram } from "@repo/platform/chain/reviewed"
+import { type Account, type Address, type Signature, SolanaRpc, address } from "@repo/platform/chain/solana"
+import { sha256Hex } from "@repo/platform/crypto"
+import type { Bytes32 } from "../chain/evm/abi.ts"
+import { attestedEntries } from "../chain/evm/prizeState.ts"
+import { hex } from "../chain/solana/bytes.ts"
+import { type Built, ed25519Verification } from "../chain/solana/instructions.ts"
+import { keyBytes } from "../chain/solana/pda.ts"
+import { type AwardAccount, type SplitAccount, type StagingAccount, decodeAward, decodeBinding, decodePicksBatch, decodePrize, decodeSplit, decodeStaging, payableBinding } from "../chain/solana/prize/accounts.ts"
+import { type PrizeAddresses, prizeAddresses } from "../chain/solana/prize/addresses.ts"
+import { closeStaging, commitPickAward, commitSplit, commitSplitAward, openStaging, prizePay, proposeSplit, stageEntries } from "../chain/solana/prize/instructions.ts"
+import { prizeSplitMessage } from "../chain/solana/prize/messages.ts"
+import { type PrizeEntry, prizeFrontierRoot, prizeProof, prizeRoot } from "../chain/solana/prize/tree.ts"
+import type { Instruction } from "../chain/solana/transactions.ts"
+import { NETWORKS } from "../kernels/networks.ts"
+import { PrizeSolanaAttestation } from "../prizes/client.vibe"
+import { type SolanaPrizeFacts, verifySolanaPrize } from "../vault/solanaPrize.vibe"
+import { reasonOf } from "./attempts.vibe"
+import { widen } from "./units.ts"
+import { reconcileSolanaGas } from "./budget.vibe"
+import type { SolanaPrizeVaultEntry } from "./config.vibe"
+import type { KeeperResult } from "./diagnostics.vibe"
+import type { GasState } from "./prize.vibe"
+import { KeeperRefused, publicJson, siteOrigin } from "./registry.vibe"
+import { type SolanaScope, sendSolana } from "./solana.vibe"
+
+const STAGE_ENTRIES = 15
+const STAGING_SIZE = 437
+const BACKSTOP_SECONDS = 7_776_000n
+const ACCOUNTS_PER_READ = 100
+const LANDING_POLLS = 60
+
+interface Item {
+  readonly projectId: string
+  readonly vault: string
+}
+
+interface Served {
+  readonly scope: SolanaScope
+  readonly entry: SolanaPrizeVaultEntry
+  readonly review: ReviewedSolanaPrizeProgram
+  readonly facts: SolanaPrizeFacts
+  readonly at: PrizeAddresses
+  readonly program: Address
+  readonly execute: boolean
+  readonly item: Item
+  readonly budget: { planned: number }
+}
+
+interface SignedList {
+  readonly entries: ReadonlyArray<PrizeEntry>
+  readonly root: Bytes32
+  readonly total: bigint
+  readonly signature: Uint8Array
+  readonly signer: string
+}
+
+interface CommittedAward {
+  readonly entry: PrizeEntry
+  readonly award: AwardAccount
+}
+
+function refused(message: string) {
+  return new KeeperRefused({ message })
+}
+
+const unchanged = () => effect {}
+
+effect function finalizedNow() {
+  const rpc = try SolanaRpc
+  const time = try rpc.blockTime(try rpc.slot("finalized"))
+  if (time === undefined || !Number.isSafeInteger(time)) throw refused("Finalized block time unavailable")
+  return widen(time)
+}
+
+effect function finalizedRead(addresses: ReadonlyArray<Address>) {
+  const rpc = try SolanaRpc
+  const values: Array<Account | undefined> = []
+  for (let index = 0; index < addresses.length; index += ACCOUNTS_PER_READ) values.push(...(try rpc.accounts(addresses.slice(index, index + ACCOUNTS_PER_READ), "finalized")).value)
+  if (values.length !== addresses.length) throw refused("Malformed account response")
+  return values
+}
+
+function owned<A>(served: Served, account: Account | undefined, decode: (data: Uint8Array) => A | undefined): A | undefined {
+  return account === undefined || account.owner !== served.program ? undefined : decode(account.data)
+}
+
+effect function instruction(made: Built<Instruction>) {
+  if (made.kind === "refused") throw refused(`Prize instruction refused: ${made.issue}`)
+  return made.value
+}
+
+effect function act(served: Served, step: string, subject: string, instructions: ReadonlyArray<Instruction>) {
+  const { scope, entry, program, budget } = served
+  if (budget.planned >= scope.config.prizePerRun) return undefined
+  budget.planned += 1
+  if (!served.execute) return undefined
+  const described = instructions.map((built) => ({ program: built.program, accounts: built.accounts, data: hex(built.data) }))
+  const fingerprint = try sha256Hex(JSON.stringify([program, entry.prize, scope.config.signer, described]))
+  const key = `keeper:prize:solana:${entry.prize}:${step}:${subject}`
+  return try sendSolana(scope, { key, fingerprint, kind: "Prize", rentBytes: STAGING_SIZE, renew: unchanged }, instructions)
+}
+
+effect function landed(signature: Signature) {
+  const rpc = try SolanaRpc
+  for (let poll = 0; poll < LANDING_POLLS; poll += 1) {
+    const [status] = try rpc.signatureStatuses([signature])
+    if (status?.err === true) throw refused("Prize staging transaction failed")
+    if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") return true
+    try sleep("500 millis")
+  }
+  return false
+}
+
+effect function published(served: Served, kind: "split" | "picks", sequence: number) {
+  const { scope, entry } = served
+  const origin = siteOrigin(scope.config.apiOrigin)
+  const answer = try publicJson(`${origin}/api/v1/prizes/${entry.prize}/attestation/${entry.network}?sequence=${sequence}`, origin, () => refused("Prize attestation publication unavailable"))
+  if (answer === null) return undefined
+  const list = Schema.decodeUnknownEffect(PrizeSolanaAttestation)(answer) catch effect () => { throw refused("Published prize attestation is invalid") }
+  if (list.kind !== kind || list.sequence !== sequence) return undefined
+  const awards = attestedEntries([list.entries])
+  const entries = awards?.map((award) => ({ actorId: award.actorId, gross: award.gross, sourceDigest: award.sourceDigest as Bytes32 }) satisfies PrizeEntry)
+  const total = entries?.reduce((sum, item) => sum + item.gross, 0n)
+  const root = entries === undefined ? undefined : Effect.try(() => prizeRoot(entries)) catch () => undefined
+  if (entries === undefined || root === undefined || root !== list.root || list.count !== entries.length || total?.toString() !== list.total || !/^[0-9a-f]{128}$/u.test(list.attestation))
+    throw refused("Published prize attestation is invalid")
+  const signature = try Effect.try({ try: () => hexToBytes(list.attestation), catch: () => refused("Published prize attestation is invalid") })
+  return { entries, root, total: total ?? 0n, signature, signer: list.signer } satisfies SignedList
+}
+
+effect function splitMessage(served: Served, list: SignedList, round: number) {
+  return try Effect.try({ try: () => prizeSplitMessage({ programId: served.program, prize: served.entry.prize, networkDomain: `0x${served.review.networkDomain}` as Bytes32, root: list.root, total: list.total, count: list.entries.length, round }), catch: () => refused("Published prize attestation is invalid") })
+}
+
+effect function signedBySplitSigner(served: Served, list: SignedList, message: Uint8Array) {
+  const valid = Effect.try(() => ed25519.verify(list.signature, message, keyBytes(served.facts.splitSigner), { zip215: false })) catch () => false
+  if (!valid) throw refused("Published prize attestation is not the split signer's")
+}
+
+effect function isPrefix(staging: StagingAccount, entries: ReadonlyArray<PrizeEntry>) {
+  if (staging.count > entries.length) return false
+  if (staging.count === 0) return staging.total === 0n
+  const prefix = entries.slice(0, staging.count)
+  const total = prefix.reduce((sum, item) => sum + item.gross, 0n)
+  const staged = Effect.try(() => prizeFrontierRoot(staging.frontier, staging.count)) catch () => undefined
+  const expected = Effect.try(() => prizeRoot(prefix)) catch () => undefined
+  return staging.total === total && staging.firstSource === prefix[0]?.sourceDigest && staging.lastSource === prefix.at(-1)?.sourceDigest && staged !== undefined && staged === expected
+}
+
+effect function staged(served: Served, list: SignedList, round: number, from: number, open: boolean) {
+  const { at, scope, entry } = served
+  const transactionIds: string[] = []
+  for (let offset = from; offset < list.entries.length; offset += STAGE_ENTRIES) {
+    const stage = try instruction(stageEntries(at, { stager: scope.config.signer, prize: entry.prize, entries: list.entries.slice(offset, offset + STAGE_ENTRIES) }))
+    const instructions = open && offset === from ? [try instruction(openStaging(at, { stager: scope.config.signer, prize: entry.prize })), stage] : [stage]
+    const id = try act(served, "stage", `${round}:${list.root}:${offset}`, instructions)
+    if (id === undefined) break
+    transactionIds.push(id)
+    if (!(try landed(id as Signature))) break
+  }
+  return { ...served.item, operation: "prize-split", state: served.execute ? "split_staging" : "split_ready", transactionIds } satisfies KeeperResult
+}
+
+effect function propose(served: Served, split: SplitAccount | undefined, staging: StagingAccount | undefined, now: bigint) {
+  const { scope, facts, at, entry, item } = served
+  const halted = { ...item, operation: "prize-split", state: split?.objected === true ? "split_objected" : split?.voided === true ? "split_voided" : "split_waiting" } satisfies KeeperResult
+  const round = (split?.round ?? 0) + 1
+  if (now < facts.windowEnd || now >= facts.windowEnd + BACKSTOP_SECONDS - scope.config.prizeReviewSeconds) return halted
+  const list = try published(served, "split", round)
+  if (list === undefined || list.signer !== facts.splitSigner) return halted
+  const message = try splitMessage(served, list, round)
+  try signedBySplitSigner(served, list, message)
+  if (staging === undefined) return try staged(served, list, round, 0, true)
+  if (!(try isPrefix(staging, list.entries))) {
+    const id = try act(served, "close", `${round}:${staging.count}:${staging.lastSource}`, [try instruction(closeStaging(at, { stager: scope.config.signer, prize: entry.prize }))])
+    return { ...item, operation: "prize-split", state: served.execute ? "split_restaging" : "split_ready", transactionIds: id === undefined ? [] : [id] } satisfies KeeperResult
+  }
+  if (staging.count < list.entries.length) return try staged(served, list, round, staging.count, false)
+  const proposal = [ed25519Verification(facts.splitSigner, list.signature, message), try instruction(proposeSplit(at, { proposer: scope.config.signer, prize: entry.prize }))]
+  const id = try act(served, "propose", `${round}:${list.root}`, proposal)
+  return { ...item, operation: "prize-split", state: served.execute ? "split_proposed" : "split_ready", ...id === undefined ? {} : { transactionId: id } } satisfies KeeperResult
+}
+
+effect function commit(served: Served, split: SplitAccount, now: bigint) {
+  const { scope, at, entry, item } = served
+  const reviewed = split.proposedAt + scope.config.prizeReviewSeconds
+  if (now < reviewed) return { ...item, operation: "prize-split", state: "split_review" } satisfies KeeperResult
+  const id = try act(served, "commit", `${split.round}`, [try instruction(commitSplit(at, { prize: entry.prize }))])
+  const sent = id === undefined ? {} : { transactionId: id }
+  if (now >= reviewed + scope.config.prizeCommitGraceSeconds) return { ...item, operation: "prize-split", state: "unavailable", error: "split_uncommitted", ...sent } satisfies KeeperResult
+  return { ...item, operation: "prize-split", state: served.execute ? "split_committing" : "split_ready", ...sent } satisfies KeeperResult
+}
+
+effect function serveSplit(served: Served, now: bigint) {
+  const { at, scope, entry } = served
+  const [splitAccount, stagingAccount] = try finalizedRead([at.split(entry.prize), at.staging(entry.prize, scope.config.signer)])
+  const split = owned(served, splitAccount, decodeSplit)
+  const staging = owned(served, stagingAccount, decodeStaging)
+  if (splitAccount !== undefined && split === undefined) throw refused("Malformed prize split")
+  if (split?.committed === true) return { split, result: undefined }
+  if (split !== undefined && split.round !== 0 && !split.objected && !split.voided) return { split, result: try commit(served, split, now) }
+  return { split, result: try propose(served, split, staging, now) }
+}
+
+interface CommittedList {
+  readonly kind: "split" | "picks"
+  readonly sequence: number
+  readonly root: Bytes32
+  readonly total: bigint
+  readonly count: number
+}
+
+effect function committedLists(served: Served, split: SplitAccount | undefined) {
+  const { facts, at, entry } = served
+  if (facts.rule === "split") return split?.committed === true ? [{ kind: "split", sequence: split.round, root: split.root, total: split.total, count: split.count }] satisfies CommittedList[] : []
+  const numbers = Array.from({ length: facts.picksBatches }, (_, index) => index + 1)
+  const accounts = try finalizedRead(try Effect.try({ try: () => numbers.map((batch) => at.batch(entry.prize, batch)), catch: () => refused("Invalid prize batch") }))
+  return numbers.map((batch, index) => {
+    const read = owned(served, accounts[index], decodePicksBatch)
+    if (read === undefined) return undefined
+    return { kind: "picks", sequence: batch, root: read.root, total: read.total, count: read.count } satisfies CommittedList
+  }).filter((list) => list !== undefined)
+}
+
+effect function commitAwards(served: Served, split: SplitAccount | undefined) {
+  const { at, scope, entry, item } = served
+  const lists = try committedLists(served, split)
+  const results: KeeperResult[] = []
+  const committed: CommittedAward[] = []
+  const transactionIds: string[] = []
+  let planned = 0
+  for (const list of lists) {
+    const signed = try published(served, list.kind, list.sequence)
+    if (signed === undefined) {
+      results.push({ ...item, operation: `prize-awards:${list.kind}:${list.sequence}`, state: "awards_waiting" })
+      continue
+    }
+    if (signed.root !== list.root || signed.total !== list.total || signed.entries.length !== list.count) throw refused("Published prize list does not match the chain")
+    const accounts = try finalizedRead(signed.entries.map((item) => at.award(entry.prize, item.sourceDigest)))
+    for (const [index, award] of signed.entries.entries()) {
+      const account = accounts[index]
+      const decoded = owned(served, account, decodeAward)
+      if (decoded !== undefined) {
+        committed.push({ entry: award, award: decoded })
+        continue
+      }
+      if (account !== undefined && account.owner === served.program) throw refused("Malformed prize award")
+      const proof = try Effect.try({ try: () => prizeProof(signed.entries, index), catch: () => refused("Published prize attestation is invalid") })
+      const leaf = { payer: scope.config.signer, prize: entry.prize, entry: award, index, proof }
+      const made = list.kind === "split" ? commitSplitAward(at, leaf) : commitPickAward(at, { ...leaf, batch: list.sequence })
+      const before = served.budget.planned
+      const id = try act(served, "award", award.sourceDigest, [try instruction(made)])
+      if (served.budget.planned === before) break
+      planned += 1
+      if (id !== undefined) transactionIds.push(id)
+    }
+  }
+  if (planned > 0) results.push({ ...item, operation: "prize-awards", state: served.execute ? "awards_committing" : "awards_ready", transactionIds })
+  return { results, committed }
+}
+
+effect function payAwards(served: Served, committed: ReadonlyArray<CommittedAward>, now: bigint) {
+  const { at, scope, entry, facts, item, review } = served
+  const due = committed.filter(({ award }) => !award.paid && !award.reclaimed)
+  const bindings = try finalizedRead(try Effect.try({ try: () => due.map(({ award }) => at.binding(entry.prize, award.actorId)), catch: () => refused("Invalid prize actor") }))
+  const results: KeeperResult[] = []
+  for (const [index, { award }] of due.entries()) {
+    const operation = `award:${award.sourceDigest}`
+    if (now < award.committedAt + review.bindingDelaySeconds) {
+      results.push({ ...item, operation, state: "maturing" })
+      continue
+    }
+    const binding = owned(served, bindings[index], decodeBinding)
+    const payable = binding === undefined || binding.actorId !== award.actorId ? undefined : payableBinding(binding, now)
+    if (payable === undefined) {
+      results.push({ ...item, operation, state: "awaiting-wallet" })
+      continue
+    }
+    const pay = try instruction(prizePay(at, { payer: scope.config.signer, prize: entry.prize, sourceDigest: award.sourceDigest, actorId: award.actorId, mint: facts.mint, destination: payable.destination, expectedVersion: payable.version }))
+    const before = served.budget.planned
+    const id = try act(served, "pay", `${award.sourceDigest}:${payable.version}`, [pay])
+    if (served.budget.planned === before) break
+    results.push(id === undefined ? { ...item, operation, state: "ready" } : { ...item, operation, state: "submitted", transactionId: id })
+  }
+  return results
+}
+
+effect function verified(scope: SolanaScope, entry: SolanaPrizeVaultEntry, review: ReviewedSolanaPrizeProgram, program: Address) {
+  const account = try (try SolanaRpc).account(entry.prize, "finalized")
+  const state = account === undefined || account.owner !== program ? undefined : decodePrize(account.data)
+  if (state === undefined) throw refused("Prize account differs from the pin")
+  const pin = {
+    chain: "solana", kind: "prize", network: entry.network, programId: review.programId, prize: entry.prize, owner: entry.owner, prizeId: entry.prizeId,
+    mint: state.mint, networkDomain: review.networkDomain, genesisHash: NETWORKS[entry.network].genesisHash, splitSigner: review.splitSigner,
+  } as const
+  return try verifySolanaPrize(pin, scope.config.prizeReviews)
+}
+
+export effect function serveSolanaPrize(scope: SolanaScope, entry: SolanaPrizeVaultEntry, gas: GasState) {
+  const item = { projectId: entry.prizeId, vault: entry.prize }
+  const review = scope.config.prizeReviews.find((candidate) => candidate.network === entry.network)
+  const program = review === undefined ? undefined : address(review.programId)
+  if (review === undefined || program === undefined) {
+    try Effect.logInfo("operator_keeper_prize_unreviewed", { network: entry.network, vault: entry.prize })
+    return [{ ...item, operation: "prize", state: "not-reviewed" }] satisfies KeeperResult[]
+  }
+  const facts = try verified(scope, entry, review, program)
+  if (facts.frozen) {
+    try Effect.logInfo("operator_keeper_prize_frozen", { network: entry.network, vault: entry.prize })
+    return [{ ...item, operation: "prize", state: "frozen" }] satisfies KeeperResult[]
+  }
+  const roles = [facts.identityAuthority, facts.splitSigner, facts.owner, review.registrar, review.feeRecipient]
+  if (roles.includes(scope.config.signer)) throw refused("Keeper signer must have no vault role")
+  if (!gas.gasReconciled) {
+    try reconcileSolanaGas(scope)
+    gas.gasReconciled = true
+  }
+  const served = { scope, entry, review, facts, at: prizeAddresses(program), program, execute: scope.mode === "Execute", item, budget: { planned: 0 } } satisfies Served
+  const now = try finalizedNow()
+  const step = facts.rule === "split"
+    ? serveSplit(served, now) catch effect (error) => ({ split: undefined, result: { ...item, operation: "prize-split", state: "unavailable", error: reasonOf(error) } satisfies KeeperResult })
+    : { split: undefined, result: undefined }
+  const awards = try commitAwards(served, step.split)
+  const paid = try payAwards(served, awards.committed, now)
+  return [...step.result === undefined ? [] : [step.result], ...awards.results, ...paid]
+}

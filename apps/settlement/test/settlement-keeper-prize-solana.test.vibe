@@ -1,0 +1,419 @@
+import { assert, layer } from "@effect/vitest"
+import { ed25519 } from "@noble/curves/ed25519.js"
+import { bytesToHex } from "@noble/hashes/utils.js"
+import type { ReviewedSolanaPrizeProgram } from "@repo/platform/chain/reviewed"
+import { type Address, TOKEN_PROGRAM } from "@repo/platform/chain/solana"
+import { decodeTokenAccount } from "@repo/platform/chain/solanaWire"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { outbound } from "@repo/platform/http"
+import { fileJournal } from "@repo/platform/journal"
+import { serve } from "@repo/platform/testing/chains"
+import { frozenCopy } from "@repo/platform/testing/frozen"
+import { Response } from "miniflare"
+import type { Bytes32 } from "../src/chain/evm/abi.ts"
+import { ed25519Verification } from "../src/chain/solana/instructions.ts"
+import { tokenAccountAddress } from "../src/chain/solana/pda.ts"
+import { decodeAward, decodeSplit, decodeStaging } from "../src/chain/solana/prize/accounts.ts"
+import { openStaging, prizeBindWallet, stageEntries } from "../src/chain/solana/prize/instructions.ts"
+import { prizePicksMessage, prizeSplitMessage } from "../src/chain/solana/prize/messages.ts"
+import { type PrizeEntry, pickSourceDigestSolana, prizeRoot, splitSourceDigestSolana } from "../src/chain/solana/prize/tree.ts"
+import { journalRegistry, keeperConfig, modelConfiguration } from "../src/keeper/config.vibe"
+import { hasFailures } from "../src/keeper/diagnostics.vibe"
+import { configuredStart, keeperCore } from "../src/keeper/lifecycle.vibe"
+import { type KeeperRun, keeperTick } from "../src/keeper/run.vibe"
+import { operatorKey } from "../src/keeper/signer.vibe"
+import { operatorSolanaSeed } from "../src/keeper/solana.vibe"
+import { IDENTITY_KEY, openKeeperStore, recordOf } from "../src/keeper/store.vibe"
+import { NETWORKS } from "../src/kernels/networks.ts"
+import { type PrizeChain, accountData, commitPicks, createPrize, deposit, freeze, objectSplit, prizeChain, removeUpgradeAuthority, sortedEntries, unfreeze, unwrap, untilTime, voidSplit, word } from "./support/solana/prize.ts"
+import { type Keypair, finalizedTime, keypair, submit } from "./support/solana/program.ts"
+
+const network = "solana-mainnet"
+const USDC = NETWORKS[network].assets[0].address as Address
+const DAY = 86_400n
+const REVIEW = 60n
+const funded = 5_000_000n
+const TIMEOUT = 900_000
+
+type PotName = "main" | "late" | "halt" | "voided" | "stale" | "foreign" | "picks"
+
+interface Pot {
+  readonly prize: Address
+  readonly prizeId: Bytes32
+}
+
+service Bench {
+  readonly chain: PrizeChain
+  readonly review: ReviewedSolanaPrizeProgram
+  readonly operator: Keypair
+  readonly published: Map<string, string>
+  readonly registry: string
+  readonly scratch: string
+  readonly pots: Readonly<Record<PotName, Pot>>
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try sync(() => assert.deepStrictEqual(actual, expected))
+}
+
+const Started = Layer.effect(Bench, effect {
+  const chain = try prizeChain({ mint: USDC, rehearsal: true, bindingDelay: 0n })
+  const { addresses, keys } = chain
+  try promise(() => submit(chain, keys.authority, [removeUpgradeAuthority(addresses, { authority: keys.authority.address })]))
+  const programData = try promise(() => accountData(chain, addresses.programData()))
+  if (programData === undefined) return try die(new Error("No program data"))
+  const review = {
+    network,
+    sourceCommit: "0".repeat(40),
+    programId: chain.programId,
+    codeSha256: try sha256Hex(programData.slice(45)),
+    registrar: keys.registrar.address,
+    identityAuthority: keys.identityAuthority.address,
+    splitSigner: keys.splitSigner.address,
+    feeRecipient: keys.feeRecipient.address,
+    networkDomain: chain.config.network.slice(2),
+    bindingDelaySeconds: chain.config.bindingDelay,
+  } satisfies ReviewedSolanaPrizeProgram
+  const operator = try Effect.try(() => keypair())
+  try promise(() => chain.validator.airdrop(operator.address, 10_000_000_000n))
+  const time = (try promise(() => finalizedTime(chain))).time
+  const now = try Effect.try(() => BigInt(time))
+  const windowEnd = now + 40n
+  const sponsor = keys.sponsor.address
+  const names: ReadonlyArray<readonly [PotName, string, "split" | "sponsorPicks"]> = [
+    ["main", "81", "split"], ["late", "82", "split"], ["halt", "83", "split"], ["voided", "84", "split"], ["stale", "85", "split"], ["foreign", "86", "split"], ["picks", "87", "sponsorPicks"],
+  ]
+  const created = try Effect.all(names.map<(readonly [PotName, Pot])!!>(([name, fill, rule]) => effect {
+    const prizeId = word(fill.repeat(32))
+    const prize = addresses.prize(sponsor, prizeId)
+    try promise(() => submit(chain, keys.sponsor, [
+      createPrize(addresses, { owner: sponsor, mint: chain.mint, prizeId, windowStart: now - 10n, windowEnd, payoutDeadline: windowEnd + 15n * DAY, rule, statedAmount: funded }),
+      deposit(addresses, { depositor: sponsor, prize, mint: chain.mint, source: chain.sponsorTokens, amount: funded }),
+    ]))
+    return [name, { prize, prizeId }] as const
+  }), { concurrency: "unbounded" })
+  const published = new Map<string, string>()
+  const served = try acquireRelease(promise(() => serve(async (request) => {
+    const url = new URL(request.url)
+    const answer = published.get(`${url.pathname}${url.search}`)
+    return answer === undefined ? new Response("missing", { status: 404 }) : new Response(answer, { headers: { "content-type": "application/json" } })
+  })), (server) => promise(() => server.close()))
+  const scratch = try acquireRelease(Effect.try(() => frozenCopy([])), (copy) => orDie(Effect.try(() => copy.dispose())))
+  try untilTime(chain, windowEnd)
+  return { chain, review, operator, published, registry: new URL(served.url).origin, scratch: scratch.root, pots: Object.fromEntries(created) as Bench["pots"] }
+})
+
+effect function splitEntries(prize: Address, first: bigint, count: number, gross: bigint) {
+  return try Effect.try(() => sortedEntries(Array.from({ length: count }, (_, index) => ({ actorId: first + BigInt(index), gross, sourceDigest: splitSourceDigestSolana(prize, first + BigInt(index)) }))))
+}
+
+effect function publish(pot: Pot, kind: "split" | "picks", sequence: number, entries: ReadonlyArray<PrizeEntry>, signer?: Keypair) {
+  const { chain, published } = try Bench
+  const key = signer ?? chain.keys.splitSigner
+  const total = entries.reduce((sum, item) => sum + item.gross, 0n)
+  const root = try Effect.try(() => prizeRoot(entries))
+  const fields = { programId: chain.programId, prize: pot.prize, networkDomain: chain.config.network, root, total, count: entries.length }
+  const message = try Effect.try(() => kind === "split" ? prizeSplitMessage({ ...fields, round: sequence }) : prizePicksMessage({ ...fields, batch: sequence }))
+  const signature = try Effect.try(() => ed25519.sign(message, key.seed))
+  const body = {
+    kind, sequence, total: total.toString(), count: entries.length, root, attestation: try Effect.try(() => bytesToHex(signature)), signer: key.address,
+    entries: try Effect.try(() => entries.map((item) => ({ actorId: item.actorId.toString(), gross: item.gross.toString(), sourceDigest: item.sourceDigest, reason: "merged work" }))),
+  }
+  published.set(`/api/v1/prizes/${pot.prize}/attestation/${network}?sequence=${sequence}`, try Effect.try(() => JSON.stringify(body)))
+  return { message, signature }
+}
+
+interface Options {
+  readonly journal: string
+  readonly execute?: boolean
+  readonly prizePerRun?: number
+  readonly grace?: bigint
+  readonly reviews?: ReadonlyArray<ReviewedSolanaPrizeProgram>
+}
+
+effect function keeperRun(pots: ReadonlyArray<Pot>, options: Options) {
+  const { chain, review, operator, registry, scratch } = try Bench
+  const mode = options.execute === false ? "DryRun" as const : "Execute" as const
+  const text = try Effect.try(() => JSON.stringify({
+    apiOrigin: registry, network, projectIds: [], signer: operator.address, rpcUrl: chain.validator.url, perRun: 10, prizePerRun: options.prizePerRun ?? 25,
+    gas: { perTransaction: "100000000", perDay: "100000000000", additionalFeeReserve: "0" },
+    prizeVaults: pots.map((pot) => ({ network, vault: pot.prize, owner: chain.keys.sponsor.address, prizeId: pot.prizeId })),
+  }))
+  provide Layer.mergeAll(fileJournal(`${scratch}/${options.journal}.sqlite`), outbound, operatorKey(() => undefined), operatorSolanaSeed(() => bytesToHex(operator.seed))) {
+    try openKeeperStore()
+    const parsed = try keeperConfig(text, undefined)
+    const config = parsed.family === "solana"
+      ? { ...parsed, genesis: chain.validator.genesis, prizeReviews: options.reviews ?? [review], prizeReviewSeconds: REVIEW, prizeCommitGraceSeconds: options.grace ?? DAY }
+      : parsed
+    const core = try keeperCore(try configuredStart(modelConfiguration(mode, config, 0), journalRegistry(try recordOf(IDENTITY_KEY), config)))
+    try core.admit(1, "InternalTick")
+    const started = try core.begin(1)
+    return try orDie(keeperTick(core, started.runId, config, mode))
+  }
+}
+
+function sentBy(run: KeeperRun) {
+  return run.results.flatMap((result) => [...result.transactionId === undefined || result.transactionId === null ? [] : [result.transactionId], ...result.transactionIds ?? []])
+}
+
+schema Statuses {
+  readonly value: ReadonlyArray<{ readonly err: Schema.Unknown; readonly confirmationStatus: string } | null>
+}
+
+effect function settled(run: KeeperRun) {
+  const { chain } = try Bench
+  const ids = sentBy(run)
+  if (ids.length === 0) return
+  const check = effect {
+    const answer = try Schema.decodeUnknownEffect(Statuses)(try promise(() => chain.validator.rpc("getSignatureStatuses", [ids, { searchTransactionHistory: true }])))
+    if (answer.value.some((status) => status !== null && status.err !== null)) return try die(new Error(`a keeper transaction failed: ${JSON.stringify(answer.value)}`))
+    if (!answer.value.every((status) => status?.confirmationStatus === "finalized")) throw new Error("not finalized yet")
+  }
+  try check.pipe(Effect.retry({ times: 600, schedule: Schedule.spaced("250 millis") }), Effect.orDie)
+}
+
+effect function step(pots: ReadonlyArray<Pot>, options: Options) {
+  const run = try keeperRun(pots, options)
+  try settled(run)
+  return run
+}
+
+function stateOf(run: KeeperRun, operation: string, pot?: Pot) {
+  const found = run.results.find((result) => result.operation === operation && (pot === undefined || result.vault === pot.prize))
+  return found === undefined ? undefined : { state: found.state, error: found.error, sent: (found.transactionIds?.length ?? 0) + (found.transactionId === undefined || found.transactionId === null ? 0 : 1) }
+}
+
+effect function account(at: Address) {
+  const { chain } = try Bench
+  return try promise(() => accountData(chain, at))
+}
+
+effect function splitOf(pot: Pot) {
+  const { chain } = try Bench
+  const data = try account(chain.addresses.split(pot.prize))
+  return data === undefined ? undefined : decodeSplit(data)
+}
+
+effect function proposedAt(pot: Pot) {
+  const split = try splitOf(pot)
+  if (split === undefined) return try die(new Error("no split proposed"))
+  return split.proposedAt
+}
+
+effect function balanceOf(wallet: Keypair) {
+  const { chain } = try Bench
+  const data = try account(tokenAccountAddress(wallet.address, chain.mint, TOKEN_PROGRAM))
+  if (data === undefined) return undefined
+  const decoded = decodeTokenAccount(data)
+  return decoded.kind === "decoded" ? decoded.value.amount : undefined
+}
+
+effect function bind(pot: Pot, actorId: bigint, wallet: Keypair, expectedVersion = 0n) {
+  const { chain } = try Bench
+  const terms = { identityAuthority: chain.keys.identityAuthority.address, destination: wallet.address, prize: pot.prize, actorId, expectedVersion, claimDigest: word((actorId + expectedVersion + 0xc1n).toString(16).padStart(64, "0")), expiresAt: 4_102_444_800n }
+  const made = try Effect.try(() => unwrap(prizeBindWallet(chain.addresses, terms)))
+  try promise(() => submit(chain, chain.keys.identityAuthority, [made], [wallet]))
+}
+
+effect function proposedBy(pot: Pot, journal: string, entries: ReadonlyArray<PrizeEntry>) {
+  try publish(pot, "split", 1, entries)
+  const staging = try step([pot], { journal })
+  const proposal = try step([pot], { journal })
+  return { staging: stateOf(staging, "prize-split"), proposal: stateOf(proposal, "prize-split") }
+}
+
+layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeout: "900 seconds" })((it) => {
+  it.effect('the keeper stages and proposes a signed split, waits out the review, commits it, commits every award and pays bound winners (spec/settlement/keeperScan.md, "Story: Carry a prize vault from its signed split to payment"; spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review")', () => effect {
+    const { chain, pots } = try Bench
+    const pot = pots.main
+    const entries = try splitEntries(pot.prize, 1001n, 40, 100_000n)
+    const [winner, runner] = [try Effect.try(() => keypair()), try Effect.try(() => keypair())]
+    try bind(pot, 1001n, winner)
+    try bind(pot, 1002n, runner)
+    try publish(pot, "split", 1, entries)
+    const dry = try keeperRun([pot], { journal: "main", execute: false })
+    const staged = try step([pot], { journal: "main" })
+    const staging = decodeStaging((try account(chain.addresses.staging(pot.prize, (try Bench).operator.address))) ?? new Uint8Array())
+    const proposed = try step([pot], { journal: "main" })
+    const split = try splitOf(pot)
+    try untilTime(chain, (try proposedAt(pot)) + REVIEW)
+    const committed = try step([pot], { journal: "main" })
+    const awarded = try step([pot], { journal: "main" })
+    const remaining = try step([pot], { journal: "main" })
+    const runs: KeeperRun[] = []
+    for (let round = 0; round < 4 && ((try balanceOf(winner)) === undefined || (try balanceOf(runner)) === undefined); round += 1) runs.push(try step([pot], { journal: "main" }))
+    const awards = try Effect.all(entries.map<(bigint | undefined)!!Bench>((entry) => effect {
+      const data = try account(chain.addresses.award(pot.prize, entry.sourceDigest))
+      return data === undefined ? undefined : decodeAward(data)?.actorId
+    }))
+    const last = runs.at(-1) ?? remaining
+    try same({
+      dry: stateOf(dry, "prize-split"),
+      staged: stateOf(staged, "prize-split"),
+      staging: { count: staging?.count, total: staging?.total },
+      proposed: stateOf(proposed, "prize-split"),
+      split: { round: split?.round, root: split?.root, count: split?.count, total: split?.total },
+      committed: stateOf(committed, "prize-split"),
+      awarded: stateOf(awarded, "prize-awards"),
+      remaining: stateOf(remaining, "prize-awards"),
+      awards: awards.filter((actor) => actor !== undefined).length,
+      committedSplit: (try splitOf(pot))?.committed,
+      paid: [try balanceOf(winner), try balanceOf(runner)],
+      unbound: last.results.filter((result) => result.state === "awaiting-wallet").length,
+      failed: [staged, proposed, committed, awarded, remaining, ...runs].some((run) => hasFailures(run.results)),
+    }, {
+      dry: { state: "split_ready", error: undefined, sent: 0 },
+      staged: { state: "split_staging", error: undefined, sent: 3 },
+      staging: { count: 40, total: 4_000_000n },
+      proposed: { state: "split_proposed", error: undefined, sent: 1 },
+      split: { round: 1, root: try Effect.try(() => prizeRoot(entries)), count: 40, total: 4_000_000n },
+      committed: { state: "split_committing", error: undefined, sent: 1 },
+      awarded: { state: "awards_committing", error: undefined, sent: 25 },
+      remaining: { state: "awards_committing", error: undefined, sent: 15 },
+      awards: 40,
+      committedSplit: true,
+      paid: [98_000n, 98_000n],
+      unbound: 38,
+      failed: false,
+    })
+  }, TIMEOUT)
+
+  it.effect('the keeper does not commit before the review ends (spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review")', () => effect {
+    const { pots } = try Bench
+    const pot = pots.late
+    const proposal = try proposedBy(pot, "late", try splitEntries(pot.prize, 2001n, 2, 500_000n))
+    const early = try keeperRun([pot], { journal: "late" })
+    try same({ proposal, early: stateOf(early, "prize-split"), committed: (try splitOf(pot))?.committed }, {
+      proposal: { staging: { state: "split_staging", error: undefined, sent: 1 }, proposal: { state: "split_proposed", error: undefined, sent: 1 } },
+      early: { state: "split_review", error: undefined, sent: 0 },
+      committed: false,
+    })
+  }, TIMEOUT)
+
+  it.effect('a split uncommitted a day after its review fails the run, and other prizes in the run are still served (spec/settlement/keeperScan.md, "Only an expected wait in the split step is waiting; any other fault fails the run")', () => effect {
+    const { chain, pots } = try Bench
+    try untilTime(chain, (try proposedAt(pots.late)) + REVIEW)
+    const run = try step([pots.late, pots.main], { journal: "late", grace: 0n })
+    try same({
+      late: stateOf(run, "prize-split", pots.late),
+      failed: hasFailures(run.results),
+      served: run.results.some((result) => result.vault === pots.main.prize && result.state === "awaiting-wallet"),
+      committed: (try splitOf(pots.late))?.committed,
+    }, { late: { state: "unavailable", error: "split_uncommitted", sent: 1 }, failed: true, served: true, committed: true })
+  }, TIMEOUT)
+
+  it.effect('the keeper stops on an objection and on a void, and records why (spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/contracts/solanaPrize.md, "The owner objects to one split proposal per prize, during its 72-hour review, and an objection never opens the lock"; spec/contracts/solanaPrize.md, "While frozen, the registrar voids a pending split before it is committed")', () => effect {
+    const { chain, pots } = try Bench
+    const { keys, addresses } = chain
+    try publish(pots.halt, "split", 1, try splitEntries(pots.halt.prize, 3001n, 2, 400_000n))
+    try publish(pots.voided, "split", 1, try splitEntries(pots.voided.prize, 3101n, 2, 400_000n))
+    try step([pots.halt, pots.voided], { journal: "halt" })
+    try step([pots.halt, pots.voided], { journal: "halt" })
+    try promise(() => submit(chain, keys.sponsor, [objectSplit(addresses, { owner: keys.sponsor.address, prize: pots.halt.prize })]))
+    try promise(() => submit(chain, keys.authority, [freeze(addresses, { registrar: keys.registrar.address }), voidSplit(addresses, { registrar: keys.registrar.address, prize: pots.voided.prize }), unfreeze(addresses, { registrar: keys.registrar.address })], [keys.registrar]))
+    try untilTime(chain, (try proposedAt(pots.halt)) + REVIEW)
+    const run = try keeperRun([pots.halt, pots.voided], { journal: "halt" })
+    try same({
+      halt: stateOf(run, "prize-split", pots.halt),
+      voided: stateOf(run, "prize-split", pots.voided),
+      failed: hasFailures(run.results),
+      splits: [(try splitOf(pots.halt))?.committed, (try splitOf(pots.voided))?.committed],
+    }, {
+      halt: { state: "split_objected", error: undefined, sent: 0 },
+      voided: { state: "split_voided", error: undefined, sent: 0 },
+      failed: false,
+      splits: [false, false],
+    })
+  }, TIMEOUT)
+
+  it.effect('a stale staging account is closed and staged again (spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review")', () => effect {
+    const { chain, pots, operator } = try Bench
+    const pot = pots.stale
+    const other = try splitEntries(pot.prize, 4001n, 2, 300_000n)
+    const made = try Effect.try(() => [unwrap(openStaging(chain.addresses, { stager: operator.address, prize: pot.prize })), unwrap(stageEntries(chain.addresses, { stager: operator.address, prize: pot.prize, entries: other }))])
+    try promise(() => submit(chain, operator, made))
+    const entries = try splitEntries(pot.prize, 4101n, 3, 300_000n)
+    try publish(pot, "split", 1, entries)
+    const closed = try step([pot], { journal: "stale" })
+    const gone = try account(chain.addresses.staging(pot.prize, operator.address))
+    const restaged = try step([pot], { journal: "stale" })
+    const staging = decodeStaging((try account(chain.addresses.staging(pot.prize, operator.address))) ?? new Uint8Array())
+    const proposed = try step([pot], { journal: "stale" })
+    try same({
+      closed: stateOf(closed, "prize-split"),
+      gone: gone === undefined,
+      restaged: stateOf(restaged, "prize-split"),
+      staging: staging?.count,
+      proposed: stateOf(proposed, "prize-split"),
+      root: (try splitOf(pot))?.root,
+    }, {
+      closed: { state: "split_restaging", error: undefined, sent: 1 },
+      gone: true,
+      restaged: { state: "split_staging", error: undefined, sent: 1 },
+      staging: 3,
+      proposed: { state: "split_proposed", error: undefined, sent: 1 },
+      root: try Effect.try(() => prizeRoot(entries)),
+    })
+  }, TIMEOUT)
+
+  it.effect('a list signed by a key that is not the live split signer is not proposed (spec/settlement/keeperScan.md, "Only an expected wait in the split step is waiting; any other fault fails the run")', () => effect {
+    const { chain, pots, operator } = try Bench
+    const pot = pots.foreign
+    try publish(pot, "split", 1, try splitEntries(pot.prize, 5001n, 2, 300_000n), try Effect.try(() => keypair()))
+    const run = try keeperRun([pot], { journal: "foreign" })
+    try same({
+      split: stateOf(run, "prize-split"),
+      failed: hasFailures(run.results),
+      staging: (try account(chain.addresses.staging(pot.prize, operator.address))) === undefined,
+    }, { split: { state: "split_waiting", error: undefined, sent: 0 }, failed: false, staging: true })
+  }, TIMEOUT)
+
+  it.effect(`a committed picks batch has its awards committed and paid; payable binding is prior until the replacement activates and a missing token account is created by the keeper (spec/settlement/keeperScan.md, "Story: Carry a prize vault from its signed split to payment"; spec/contracts/solanaPrize.md, "The identity authority binds a wallet that co-signed the binding, a replacement waits three days, and the owner cannot cancel an active binding before the payout deadline"; spec/contracts/solanaPrize.md, "Anyone pays a committed award to the wallet of its actor's payable binding, at the version the caller names")`, () => effect {
+    const { chain, pots } = try Bench
+    const { keys, addresses } = chain
+    const pot = pots.picks
+    const sponsor = keys.sponsor
+    const picks = try Effect.try(() => sortedEntries([6001n, 6002n].map((actorId) => ({ actorId, gross: 600_000n, sourceDigest: pickSourceDigestSolana(pot.prize, 1, actorId) }))))
+    const { message, signature } = try publish(pot, "picks", 1, picks)
+    try promise(() => submit(chain, sponsor, [unwrap(openStaging(addresses, { stager: sponsor.address, prize: pot.prize })), unwrap(stageEntries(addresses, { stager: sponsor.address, prize: pot.prize, entries: picks }))]))
+    try promise(() => submit(chain, sponsor, [ed25519Verification(keys.splitSigner.address, signature, message), commitPicks(addresses, { owner: sponsor.address, prize: pot.prize, batch: 1 })]))
+    const [first, replacement, second] = [try Effect.try(() => keypair()), try Effect.try(() => keypair()), try Effect.try(() => keypair())]
+    try bind(pot, 6001n, first)
+    try bind(pot, 6001n, replacement, 1n)
+    try bind(pot, 6002n, second)
+    const before = try balanceOf(second)
+    const committed = try step([pot], { journal: "picks" })
+    const paid = try step([pot], { journal: "picks" })
+    try same({
+      committed: stateOf(committed, "prize-awards"),
+      paid: paid.results.filter((result) => result.state === "submitted").length,
+      before,
+      balances: [try balanceOf(first), try balanceOf(replacement), try balanceOf(second)],
+      failed: hasFailures(paid.results),
+    }, {
+      committed: { state: "awards_committing", error: undefined, sent: 2 },
+      paid: 2,
+      before: undefined,
+      balances: [588_000n, undefined, 588_000n],
+      failed: false,
+    })
+  }, TIMEOUT)
+
+  it.effect('a frozen program sends nothing and the run ends ok, and an unreviewed program is skipped (spec/settlement/keeperScan.md, "A prize vault is served only while its reviewed factory maps it and is not frozen")', () => effect {
+    const { chain, pots } = try Bench
+    const { keys, addresses } = chain
+    const unreviewed = try keeperRun([pots.foreign], { journal: "frozen", reviews: [] })
+    try promise(() => submit(chain, keys.authority, [freeze(addresses, { registrar: keys.registrar.address })], [keys.registrar]))
+    const frozen = try keeperRun([pots.foreign, pots.main], { journal: "frozen" })
+    try promise(() => submit(chain, keys.authority, [unfreeze(addresses, { registrar: keys.registrar.address })], [keys.registrar]))
+    try same({
+      unreviewed: unreviewed.results.map((result) => ({ operation: result.operation, state: result.state })),
+      frozen: frozen.results.map((result) => ({ operation: result.operation, state: result.state, sent: sentBy({ mode: "execute", results: [result] }).length })),
+      failed: hasFailures(frozen.results),
+    }, {
+      unreviewed: [{ operation: "prize", state: "not-reviewed" }],
+      frozen: [{ operation: "prize", state: "frozen", sent: 0 }, { operation: "prize", state: "frozen", sent: 0 }],
+      failed: false,
+    })
+  }, TIMEOUT)
+})
