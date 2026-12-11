@@ -1,5 +1,7 @@
-// spec/frontend/presentation.md, "Only production slop.cash loads the approved first-party Cloudflare beacon"; spec/frontend/presentation.md, "A blocked or failed beacon cannot block the page or its actions"; spec/frontend/presentation.md, "The wordmark and footer domain follow the serving host"; spec/points/retainedFreshness.md, "The site serves each data file from the live generation, and otherwise from its own release"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
-import type { Fetcher, R2Bucket } from "@repo/platform/bindings"
+// spec/frontend/presentation.md, "Only production slop.cash loads the approved first-party Cloudflare beacon"; spec/backend/blog.md, "A video post shares its video, and any other post shares its title"; spec/backend/blog.md, "oEmbed answers a published post's address with a player no larger than the consumer asked for"; spec/frontend/presentation.md, "A blocked or failed beacon cannot block the page or its actions"; spec/frontend/presentation.md, "The wordmark and footer domain follow the serving host"; spec/points/retainedFreshness.md, "The site serves each data file from the live generation, and otherwise from its own release"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
+import { type BlogPostHead, blogPostHead } from "@repo/backend/live"
+import type { D1Database, Fetcher, R2Bucket } from "@repo/platform/bindings"
+import { d1 } from "@repo/platform/d1"
 import { liveDataResponse } from "@repo/points/live"
 import { boundedBytes } from "@repo/platform/browser"
 import { type Tier, productionBeaconTag, tierOf } from "@repo/platform/config"
@@ -21,6 +23,8 @@ module subtle {
 import { fetcherOf } from subtle
 
 type Replacement = readonly [source: string, replacement: string, expected: number]
+
+export type BlogHeads = (slug: string) => (BlogPostHead | undefined)!!
 
 export error ShellChanged { source: string; expected: number; found: number }
 
@@ -88,6 +92,51 @@ function addressHead(pathname: string, search: string) {
   return base
 }
 
+function attribute(value: string) {
+  return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+}
+
+function blogSlugOf(pathname: string) {
+  const segments = segmentsOf(pathname)
+  const route = segments === undefined ? undefined : extraRouteOf(`/${segments.join("/")}`)
+  return route?.kind === "Blog" && route.target.view === "BlogPost" ? route.target.slug : undefined
+}
+
+function blogHead(head: BlogPostHead): ReadonlyArray<Replacement> {
+  const title = attribute(head.title)
+  const address = attribute(head.address)
+  const video = head.video
+  const tags = [`<link rel="alternate" type="application/json+oembed" href="${attribute(head.oembed)}" title="${title}" />`]
+  if (video !== undefined) {
+    tags.push(
+      `<meta name="twitter:player" content="${attribute(video.player)}" />`,
+      `<meta name="twitter:player:width" content="${video.width}" />`,
+      `<meta name="twitter:player:height" content="${video.height}" />`,
+      `<meta name="twitter:player:stream" content="${attribute(video.url)}" />`,
+      `<meta name="twitter:player:stream:content_type" content="${attribute(video.contentType)}" />`,
+      `<meta property="og:video" content="${attribute(video.url)}" />`,
+      `<meta property="og:video:secure_url" content="${attribute(video.url)}" />`,
+      `<meta property="og:video:type" content="${attribute(video.contentType)}" />`,
+      `<meta property="og:video:width" content="${video.width}" />`,
+      `<meta property="og:video:height" content="${video.height}" />`,
+    )
+  }
+  return [
+    ["<title>Slop: ship and maintain open source</title>", `<title>${title} · Slop</title>`, 1],
+    ['content="Slop: ship and maintain open source"', `content="${title}"`, 2],
+    ['content="Contribute to open source or maintain your project with your coding agent."', `content="${attribute(head.summary)}"`, 3],
+    ['content="MAKE MONEY SHIPPING OPEN SOURCE."', `content="${title}"`, 2],
+    ['content="https://slop.cash/og-slop-cash.png"', `content="${attribute(head.image.url)}"`, 2],
+    ['<meta property="og:image:width" content="1200" />', `<meta property="og:image:width" content="${head.image.width}" />`, 1],
+    ['<meta property="og:image:height" content="630" />', `<meta property="og:image:height" content="${head.image.height}" />`, 1],
+    ['<meta property="og:type" content="website" />', `<meta property="og:type" content="${video === undefined ? "article" : "video.other"}" />`, 1],
+    ['<meta name="twitter:card" content="summary_large_image" />', `<meta name="twitter:card" content="${head.card === "PlayerCard" ? "player" : "summary_large_image"}" />`, 1],
+    ['href="https://slop.cash/"', `href="${address}"`, 1],
+    ['content="https://slop.cash/"', `content="${address}"`, 1],
+    ['<link rel="manifest"', `${tags.join("\n    ")}\n    <link rel="manifest"`, 1],
+  ]
+}
+
 effect function replacedExactly(contents: string, replacements: ReadonlyArray<Replacement>) {
   let html = contents
   for (const [source, replacement, expected] of replacements) {
@@ -113,7 +162,7 @@ effect function htmlOf(request: globalThis.Request, response: globalThis.Respons
   return new TextDecoder().decode(bytes)
 }
 
-effect function served(assets: Fetcher, environment: string | undefined, data: R2Bucket | undefined, request: globalThis.Request) {
+effect function served(assets: Fetcher, environment: string | undefined, data: R2Bucket | undefined, blogHeads: BlogHeads, request: globalThis.Request) {
   const live = try liveDataResponse(data, request)
   if (live !== undefined) return live
   const response = try orDie(tryPromise(() => assets.fetch(request)))
@@ -123,7 +172,9 @@ effect function served(assets: Fetcher, environment: string | undefined, data: R
   const host = hostOf(hostname)
   const cash = domainOf(host) === cashDomain
   const sponsor = cash && sponsorPage(pathname)
-  const head = cash && !sponsor ? addressHead(pathname, search) : undefined
+  const slug = cash && request.method === "GET" ? blogSlugOf(pathname) : undefined
+  const post = slug === undefined ? undefined : try blogHeads(slug)
+  const head = post !== undefined ? blogHead(post) : cash && !sponsor ? addressHead(pathname, search) : undefined
   const rewrite = (html: string) => sponsor ? withHead(html, sponsorHead) : head === undefined ? html : withHead(html, head)
   const headers = documentHeaders(response, !cash)
   if (request.method === "HEAD") return document(response, headers)
@@ -138,6 +189,12 @@ effect function served(assets: Fetcher, environment: string | undefined, data: R
   return document(response, headers, try replacedExactly(try htmlOf(request, response), techShell))
 }
 
-export function documents(assets: Fetcher, environment: string | undefined, data: R2Bucket | undefined) {
-  return fetcherOf((request) => served(assets, environment, data, request))
+export function blogHeadsOf(db: D1Database): BlogHeads {
+  return effect (slug: string) => {
+    return Effect.provide(blogPostHead(slug), d1(db)) catch () => undefined
+  }
+}
+
+export function documents(assets: Fetcher, environment: string | undefined, data: R2Bucket | undefined, blogHeads: BlogHeads) {
+  return fetcherOf((request) => served(assets, environment, data, blogHeads, request))
 }

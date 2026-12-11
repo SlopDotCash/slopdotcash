@@ -95,6 +95,7 @@ export function App({ runtime, hostname, content, account, registry }: AppProps)
         )}
       </div>
       <SiteFooter compact={!home} brand={<Logo variant="inverse" size={home ? "xl" : "lg"} />}>
+        <a href="/blog">Blog</a>
         <a href="/sloperator">Sloperator</a>
         <ExternalLink href={SOURCE_REPOSITORY}>GitHub</ExternalLink>
         <ExternalLink href="https://x.com/SlopCash">X</ExternalLink>

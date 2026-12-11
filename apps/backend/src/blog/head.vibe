@@ -1,0 +1,45 @@
+// spec/backend/blog.md, "A video post shares its video, and any other post shares its title"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
+import { type ShareCard, playerWidth, shareCardOf } from "../../gen/backend__blog.effect.vibe"
+import { validSlug } from "./body.ts"
+import { publishedPost } from "./store.vibe"
+
+const siteOrigin = "https://slop.cash"
+
+export interface BlogImage {
+  readonly url: string
+  readonly width: number
+  readonly height: number
+}
+
+export interface BlogPostHead {
+  readonly address: string
+  readonly title: string
+  readonly summary: string
+  readonly card: ShareCard
+  readonly image: BlogImage
+  readonly video: (BlogImage & { readonly contentType: string; readonly player: string }) | undefined
+  readonly oembed: string
+}
+
+const siteImage: BlogImage = { url: `${siteOrigin}/og-slop-cash.png`, width: 1200, height: 630 }
+
+export effect function blogPostHead(slug: string) {
+  if (!validSlug(slug)) return undefined
+  const post = try publishedPost(slug)
+  if (post === undefined) return undefined
+  const address = `${siteOrigin}/blog/${slug}`
+  const image = post.cover === null ? siteImage : { url: `${siteOrigin}${post.cover.url}`, width: post.cover.width, height: post.cover.height }
+  const video = post.video === null
+    ? undefined
+    : { url: `${siteOrigin}${post.video.url}`, width: playerWidth, height: (playerWidth * 9) / 16, contentType: post.video.contentType, player: `${siteOrigin}/api/v1/blog/posts/${slug}/player` }
+  const head: BlogPostHead = {
+    address,
+    title: post.title,
+    summary: post.summary,
+    card: shareCardOf(post.video !== null, post.cover !== null),
+    image,
+    video,
+    oembed: `${siteOrigin}/api/v1/oembed?${new URLSearchParams({ url: address, format: "json" }).toString()}`,
+  }
+  return head
+}

@@ -1,0 +1,254 @@
+// spec/backend/blog.md, "Only an administrator creates, edits, renames, publishes, withdraws or attaches media to a post"; spec/backend/blog.md, "A post is published only with a title, a summary and a body, and stays complete while it is live"; spec/backend/blog.md, "A post's address never changes once it has been published"; spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"
+import { D1, type Statement, decodedJson, first, list, rows, sql } from "@repo/platform/d1"
+import type { Post } from "../../gen/backend__blog.effect.vibe"
+import { initial } from "../../gen/backend__blog.effect.vibe"
+import { BlogBlock, type BlogMedia, BlogMediaKind, BlogMediaType, type BlogPost, type BlogPostFields, BlogPostStatus, type BlogPostSummary } from "../client/blog.vibe"
+import { titled } from "./body.ts"
+
+schema PostRow {
+  readonly id: string
+  readonly slug: string
+  readonly title: string
+  readonly summary: string
+  readonly author_name: string
+  readonly body_json: string
+  readonly block_count: number
+  readonly cover_media_id: string | null
+  readonly video_media_id: string | null
+  readonly status: BlogPostStatus
+  readonly ever_published: number
+  readonly revision: number
+  readonly created_at: string
+  readonly updated_at: string
+  readonly published_at: string | null
+}
+
+schema MediaRow {
+  readonly id: string
+  readonly kind: BlogMediaKind
+  readonly content_type: BlogMediaType
+  readonly size_bytes: number
+  readonly width: number
+  readonly height: number
+  readonly part_count: number
+  readonly object_key: string
+  readonly upload_id: string
+  readonly status: "uploading" | "stored" | "abandoned"
+  readonly post_id: string
+  readonly created_at: string
+}
+
+schema PartRow {
+  readonly part_number: number
+  readonly etag: string
+}
+
+schema CountRow { readonly parts: number }
+
+const Body = Schema.Array(BlogBlock)
+
+export type StoredPost = PostRow
+export type StoredMedia = MediaRow
+
+const postColumns = sql`id, slug, title, summary, author_name, body_json, block_count, cover_media_id, video_media_id, status, ever_published, revision, created_at, updated_at, published_at`
+const mediaColumns = sql`id, kind, content_type, size_bytes, width, height, part_count, object_key, upload_id, status, post_id, created_at`
+
+export function mediaUrl(id: string): string {
+  return `/api/v1/blog/media/${id}`
+}
+
+function mediaOf(row: MediaRow): BlogMedia {
+  return { id: row.id, kind: row.kind, contentType: row.content_type, sizeBytes: row.size_bytes, width: row.width, height: row.height, url: mediaUrl(row.id) }
+}
+
+effect function mediaById(ids: ReadonlyArray<string>) {
+  const wanted = [...new Set(ids)]
+  const [head, ...rest] = wanted
+  if (head === undefined) return new Map<string, BlogMedia>()
+  const found = try rows(MediaRow, sql`SELECT ${mediaColumns} FROM blog_media WHERE status = 'stored' AND id IN ${list([head, ...rest])}`)
+  return new Map(found.map((row) => [row.id, mediaOf(row)]))
+}
+
+function attached(row: PostRow): ReadonlyArray<string> {
+  return [row.cover_media_id, row.video_media_id].filter((id): id is string => id !== null)
+}
+
+function summaryOf(row: PostRow, media: ReadonlyMap<string, BlogMedia>): BlogPostSummary {
+  return {
+    id: row.id,
+    slug: row.slug,
+    title: row.title,
+    summary: row.summary,
+    authorName: row.author_name,
+    publishedAt: row.published_at,
+    updatedAt: row.updated_at,
+    status: row.status,
+    cover: row.cover_media_id === null ? null : media.get(row.cover_media_id) ?? null,
+    video: row.video_media_id === null ? null : media.get(row.video_media_id) ?? null,
+  }
+}
+
+effect function postOf(row: PostRow) {
+  const body = try decodedJson(Body, row.body_json, `blog post ${row.id}`)
+  const media = try mediaById(attached(row))
+  const post: BlogPost = {
+    ...summaryOf(row, media),
+    body,
+    everPublished: row.ever_published === 1,
+    revision: row.revision,
+  }
+  return post
+}
+
+effect function summaries(found: ReadonlyArray<PostRow>) {
+  const media = try mediaById(found.flatMap(attached))
+  return found.map((row) => summaryOf(row, media))
+}
+
+export effect function publishedPosts() {
+  return try summaries(try rows(PostRow, sql`SELECT ${postColumns} FROM blog_posts WHERE status = 'published' ORDER BY published_at DESC, id ASC LIMIT 200`))
+}
+
+export effect function everyPost() {
+  return try summaries(try rows(PostRow, sql`SELECT ${postColumns} FROM blog_posts ORDER BY updated_at DESC, id ASC LIMIT 500`))
+}
+
+export effect function publishedRow(slug: string) {
+  return try first(PostRow, sql`SELECT ${postColumns} FROM blog_posts WHERE slug = ${slug} AND status = 'published'`)
+}
+
+export effect function publishedPost(slug: string) {
+  const row = try publishedRow(slug)
+  return row === undefined ? undefined : try postOf(row)
+}
+
+export effect function postRow(id: string) {
+  return try first(PostRow, sql`SELECT ${postColumns} FROM blog_posts WHERE id = ${id}`)
+}
+
+export effect function storedPost(id: string) {
+  const row = try postRow(id)
+  return row === undefined ? undefined : try postOf(row)
+}
+
+export effect function storedMedia(id: string) {
+  return try first(MediaRow, sql`SELECT ${mediaColumns} FROM blog_media WHERE id = ${id}`)
+}
+
+export effect function openUpload(postId: string) {
+  return try first(MediaRow, sql`SELECT ${mediaColumns} FROM blog_media WHERE post_id = ${postId} AND status = 'uploading'`)
+}
+
+export effect function uploadByCapability(capabilitySha256: string) {
+  return try first(MediaRow, sql`SELECT ${mediaColumns} FROM blog_media WHERE capability_sha256 = ${capabilitySha256} AND status = 'uploading'`)
+}
+
+export effect function storedParts(mediaId: string) {
+  return try rows(PartRow, sql`SELECT part_number, etag FROM blog_media_parts WHERE media_id = ${mediaId} ORDER BY part_number ASC`)
+}
+
+export effect function storedPartCount(mediaId: string) {
+  return (try first(CountRow, sql`SELECT COUNT(*) AS parts FROM blog_media_parts WHERE media_id = ${mediaId}`))?.parts ?? 0
+}
+
+export effect function storedMediaOfKind(ids: ReadonlyArray<string>, kind: BlogMediaKind) {
+  const found = try mediaById(ids)
+  return ids.every((id) => found.get(id)?.kind === kind)
+}
+
+export function modelOf(row: PostRow | undefined, upload: MediaRow | undefined, uploadedParts: number): Post {
+  if (row === undefined) return initial
+  return {
+    status: row.status === "draft" ? "Draft" : row.status === "published" ? "Published" : "Withdrawn",
+    slug: row.slug,
+    titled: titled(row),
+    blocks: row.block_count,
+    revision: row.revision,
+    everPublished: row.ever_published === 1,
+    hasVideo: row.video_media_id !== null,
+    videoParts: row.video_media_id === null ? 0 : 1,
+    upload: upload === undefined ? "NoUpload" : upload.status === "uploading" ? "Uploading" : upload.status === "stored" ? "Stored" : "NoUpload",
+    uploadKind: upload?.kind === "image" ? "ImageMedia" : "VideoMedia",
+    declaredParts: upload === undefined || upload.status === "abandoned" ? 0 : upload.part_count,
+    storedParts: upload === undefined || upload.status === "abandoned" ? 0 : uploadedParts,
+  }
+}
+
+function revisionOf(id: string, revision: number, editedBy: string, at: string): Statement {
+  return sql`INSERT INTO blog_post_revisions (post_id, slug, revision, status, title, summary, author_name, body_json, cover_media_id, video_media_id, edited_by, edited_at)
+    SELECT id, slug, revision, status, title, summary, author_name, body_json, cover_media_id, video_media_id, ${editedBy}, ${at}
+    FROM blog_posts WHERE id = ${id} AND revision = ${revision}`
+}
+
+export effect function insertPost(id: string, fields: BlogPostFields, createdBy: string, at: string) {
+  try (try D1).batch([
+    sql`INSERT INTO blog_posts (id, slug, title, summary, author_name, body_json, block_count, cover_media_id, video_media_id, status, ever_published, revision, created_by, created_at, updated_at, published_at)
+      VALUES (${id}, ${fields.slug}, ${fields.title.trim()}, ${fields.summary.trim()}, ${fields.authorName.trim()}, ${JSON.stringify(fields.body)}, ${fields.body.length}, ${fields.coverMediaId}, NULL, 'draft', 0, 1, ${createdBy}, ${at}, ${at}, NULL)`,
+    revisionOf(id, 1, createdBy, at),
+  ])
+}
+
+effect function revised(id: string, revision: number, change: Statement, editedBy: string, at: string) {
+  const outcomes = try (try D1).batch([change, revisionOf(id, revision + 1, editedBy, at)])
+  return (outcomes[0]?.changes ?? 0) === 1
+}
+
+export effect function updatePost(row: PostRow, fields: BlogPostFields, editedBy: string, at: string) {
+  return try revised(row.id, row.revision, sql`UPDATE blog_posts SET slug = ${fields.slug}, title = ${fields.title.trim()}, summary = ${fields.summary.trim()},
+      author_name = ${fields.authorName.trim()}, body_json = ${JSON.stringify(fields.body)}, block_count = ${fields.body.length},
+      cover_media_id = ${fields.coverMediaId}, revision = revision + 1, updated_at = ${at}
+    WHERE id = ${row.id} AND revision = ${row.revision}`, editedBy, at)
+}
+
+export effect function publishPost(row: PostRow, editedBy: string, at: string) {
+  return try revised(row.id, row.revision, sql`UPDATE blog_posts SET status = 'published', ever_published = 1, published_at = COALESCE(published_at, ${at}),
+      revision = revision + 1, updated_at = ${at}
+    WHERE id = ${row.id} AND revision = ${row.revision}`, editedBy, at)
+}
+
+export effect function withdrawPost(row: PostRow, editedBy: string, at: string) {
+  return try revised(row.id, row.revision, sql`UPDATE blog_posts SET status = 'withdrawn', revision = revision + 1, updated_at = ${at}
+    WHERE id = ${row.id} AND revision = ${row.revision}`, editedBy, at)
+}
+
+export effect function setVideo(row: PostRow, mediaId: string | null, editedBy: string, at: string) {
+  return try revised(row.id, row.revision, sql`UPDATE blog_posts SET video_media_id = ${mediaId}, revision = revision + 1, updated_at = ${at}
+    WHERE id = ${row.id} AND revision = ${row.revision}`, editedBy, at)
+}
+
+export interface Reservation {
+  readonly id: string
+  readonly kind: BlogMediaKind
+  readonly contentType: BlogMediaType
+  readonly sizeBytes: number
+  readonly width: number
+  readonly height: number
+  readonly parts: number
+  readonly objectKey: string
+  readonly uploadId: string
+  readonly capabilitySha256: string
+  readonly postId: string
+}
+
+export effect function abandonUploads(postId: string) {
+  try (try D1).run(sql`UPDATE blog_media SET status = 'abandoned', capability_sha256 = NULL WHERE post_id = ${postId} AND status = 'uploading'`)
+}
+
+export effect function insertReservation(reservation: Reservation, createdBy: string, at: string) {
+  try (try D1).run(sql`INSERT INTO blog_media (id, kind, content_type, size_bytes, width, height, part_count, object_key, upload_id, capability_sha256, status, post_id, created_by, created_at, stored_at)
+    VALUES (${reservation.id}, ${reservation.kind}, ${reservation.contentType}, ${reservation.sizeBytes}, ${reservation.width}, ${reservation.height}, ${reservation.parts},
+      ${reservation.objectKey}, ${reservation.uploadId}, ${reservation.capabilitySha256}, 'uploading', ${reservation.postId}, ${createdBy}, ${at}, NULL)`)
+}
+
+export effect function recordPart(mediaId: string, partNumber: number, etag: string, sizeBytes: number, at: string) {
+  try (try D1).run(sql`INSERT INTO blog_media_parts (media_id, part_number, etag, size_bytes, stored_at) VALUES (${mediaId}, ${partNumber}, ${etag}, ${sizeBytes}, ${at})
+    ON CONFLICT (media_id, part_number) DO UPDATE SET etag = excluded.etag, size_bytes = excluded.size_bytes, stored_at = excluded.stored_at`)
+}
+
+export effect function markStored(mediaId: string, at: string) {
+  return (try (try D1).run(sql`UPDATE blog_media SET status = 'stored', capability_sha256 = NULL, stored_at = ${at} WHERE id = ${mediaId} AND status = 'uploading'`)) === 1
+}
+
+export function mediaAnswer(row: MediaRow): BlogMedia {
+  return mediaOf(row)
+}

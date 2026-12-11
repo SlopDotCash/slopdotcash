@@ -78,8 +78,11 @@ Fund a project (`/sponsors`), Cycle archive (`/cycles`), Contributors (`/points`
 (`/projects/new`) and Requested repos (`/requested`) (development
 `src/lib/site-routes.ts` at `f3f2725e0`), alongside the shell-unknown public pages
 `/record`, `/receipts`, `/earnings-board`, `/deposit`, `/seasons`, `/proving-ground`,
-`/sponsor-programmes` (and `/sponsor-programmes/<id>`), `/recruiting`, and the
-terms pages. The
+`/sponsor-programmes` (and `/sponsor-programmes/<id>`), `/recruiting`, the
+terms pages, the blog (`/blog`, titled "Blog") and each published post
+(`/blog/<slug>`, titled with the post's title). The blog's publishing tools
+under `/blog/manage` are titled "Manage blog" and "Edit post", and are never
+indexed and have no canonical. The
 two pay pages are titled "Submission fee" (`/fee/<owner>/<repo>/<number>`)
 and "Report deposit" (`/fee/report/<case>`), one page per pull request or
 report, and are never indexed and have no canonical (development
@@ -94,7 +97,8 @@ is rendered as hoisted React elements, without an effect hook. The production Pa
 served `/sponsors` head with its own share title ("Fund a project · Slop"),
 headline, description, canonical and share image, names the canonical
 address of each other indexed route whose head needs no registry in the
-canonical link and share URL of the shell it serves on slop.cash, and
+canonical link and share URL of the shell it serves on slop.cash, rewrites a
+published post's head with the share card its [blog page](./blog.md) names, and
 serves the shell unchanged when it no longer matches (development
 `functions/index.ts`). The
 route is

@@ -1,7 +1,10 @@
-import { assert, it } from "@effect/vitest"
+import { assert, layer } from "@effect/vitest"
+import type { D1Database } from "@repo/platform/bindings"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { migrationsDir } from "@repo/platform/testing/paths"
 import { openingOf, pathTo } from "../src/address.ts"
 import { current, opened, routes } from "../src/routes.vibe"
-import { documents } from "../src/worker/document.vibe"
+import { blogHeadsOf, documents } from "../src/worker/document.vibe"
 import { pageRequest, shellAssets, shellSource } from "./support/served.ts"
 
 effect function load(path: string, search: string, hash: string) {
@@ -11,8 +14,45 @@ effect function load(path: string, search: string, hash: string) {
   }
 }
 
+class Blog extends Context.Service<Blog, { readonly db: D1Database }>()("app/test/Blog") {}
+
+const Started = Layer.effect(Blog, effect {
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "app-blog-heads" } })), (started) => promise(() => started.dispose()))
+  const failed = (try promise(() => migrate(mf, "SLOP_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed: ${failed.error}`))
+  return { db: try promise(() => database(mf, "SLOP_DB")) }
+})
+
 const bare = { projectId: "", cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "" }
 
+effect function servedShell(path: string, environment: string) {
+  const { db } = try Blog
+  const response = try Effect.promise(() => documents(shellAssets(), environment, undefined, blogHeadsOf(db)).fetch(pageRequest(path)))
+  return try Effect.promise(() => response.text())
+}
+
+function count(html: string, part: string) {
+  return html.split(part).length - 1
+}
+
+function methodLine(response: Response) {
+  return `${response.status} ${response.headers.get("allow") ?? ""} ${response.headers.get("content-type") ?? ""}`
+}
+
+effect function seedBlog() {
+  const { db } = try Blog
+  const run = (statement: string, ...values: ReadonlyArray<string | number | null>) => promise(() => db.prepare(statement).bind(...values).run())
+  const media = "INSERT INTO blog_media (id, kind, content_type, size_bytes, width, height, part_count, object_key, upload_id, capability_sha256, status, post_id, created_by, created_at, stored_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, 'u', NULL, 'stored', ?, 'actor-7', ?, ?)"
+  const post = "INSERT INTO blog_posts (id, slug, title, summary, author_name, body_json, block_count, cover_media_id, video_media_id, status, ever_published, revision, created_by, created_at, updated_at, published_at) VALUES (?, ?, ?, ?, 'Slop', ?, 1, ?, ?, 'published', 1, 2, 'actor-7', ?, ?, ?)"
+  const at = "2026-12-06T09:00:00.000Z"
+  const body = JSON.stringify([{ kind: "paragraph", text: "Hello." }])
+  try run(media, "c".repeat(32), "image", "image/png", 2048, 1600, 900, "blog/cover", "a".repeat(32), at, at)
+  try run(media, "d".repeat(32), "video", "video/mp4", 4096, 1920, 1080, "blog/video", "a".repeat(32), at, at)
+  try run(post, "a".repeat(32), "how-slop-works", 'How "Slop" works', "Points for accepted work & more.", body, "c".repeat(32), "d".repeat(32), at, at, at)
+  try run(post, "b".repeat(32), "plain-post", "A plain post", "No video here.", body, null, null, at, at, at)
+}
+
+layer(Started, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
 it.effect('Open a page by its address (spec/app/index.md, "Story: Open a page by its address")', () => effect {
   // spec/app/index.md, "Each address names exactly one route kind, and an address that names none is unknown"
   const profile = try load(try Effect.try(() => pathTo(["contributors", "a/b c"])), "", "")
@@ -36,15 +76,6 @@ it.effect('Open a page by its address (spec/app/index.md, "Story: Open a page by
       { ...bare, kind: "FeeReport", caseId: "sc_abcdefgh" }, "Unknown", "Unknown"],
   ))
 })
-
-effect function servedShell(path: string, environment: string) {
-  const response = try Effect.promise(() => documents(shellAssets(), environment, undefined).fetch(pageRequest(path)))
-  return try Effect.promise(() => response.text())
-}
-
-function count(html: string, part: string) {
-  return html.split(part).length - 1
-}
 
 it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier")', () => effect {
   const points = try servedShell("/points", "local")
@@ -87,12 +118,8 @@ it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Ea
   ))
 })
 
-function methodLine(response: Response) {
-  return `${response.status} ${response.headers.get("allow") ?? ""} ${response.headers.get("content-type") ?? ""}`
-}
-
 it.effect('Refuse a method other than GET or HEAD on a data file, naming the allowed methods (spec/points/retainedFreshness.md, "The site serves each data file from the live generation, and otherwise from its own release")', () => effect {
-  const site = documents(shellAssets(), "production", undefined)
+  const site = documents(shellAssets(), "production", undefined, blogHeadsOf((try Blog).db))
   const posted = try Effect.promise(() => site.fetch(pageRequest("/data/points.json", { method: "POST", body: "x" })))
   const options = try Effect.promise(() => site.fetch(pageRequest("/data/points.json", { method: "OPTIONS" })))
   const read = try Effect.promise(() => site.fetch(pageRequest("/data/points.json")))
@@ -101,4 +128,35 @@ it.effect('Refuse a method other than GET or HEAD on a data file, naming the all
     [methodLine(posted), methodLine(options), postedBody, methodLine(read), read.headers.get("allow")],
     ["405 GET, HEAD application/json; charset=utf-8", "405 GET, HEAD application/json; charset=utf-8", '{"error":"method_not_allowed"}', "200  text/html; charset=utf-8", null],
   ))
+})
+
+it.effect('Share a post on X and embed it elsewhere (spec/backend/blog.md, "Story: Share a post on X and embed it elsewhere")', () => effect {
+  try seedBlog()
+  // spec/backend/blog.md, "A video post shares its video, and any other post shares its title"
+  const video = try servedShell("/blog/how-slop-works", "local")
+  const plain = try servedShell("/blog/plain-post/", "local")
+  const missing = try servedShell("/blog/no-such-post", "local")
+  const manage = try servedShell("/blog/manage", "local")
+  const index = try servedShell("/blog", "local")
+  // spec/backend/blog.md, "oEmbed answers a published post's address with a player no larger than the consumer asked for"
+  const discovery = '<link rel="alternate" type="application/json+oembed" href="https://slop.cash/api/v1/oembed?url=https%3A%2F%2Fslop.cash%2Fblog%2Fhow-slop-works&amp;format=json" title="How &quot;Slop&quot; works" />'
+  try Effect.try(() => assert.deepStrictEqual(
+    [video.includes("<title>How &quot;Slop&quot; works · Slop</title>"), count(video, 'content="How &quot;Slop&quot; works"'), count(video, 'content="Points for accepted work &amp; more."'),
+      video.includes('<meta name="twitter:card" content="player" />'), video.includes('<meta name="twitter:player" content="https://slop.cash/api/v1/blog/posts/how-slop-works/player" />'),
+      video.includes('<meta name="twitter:player:width" content="1280" />'), video.includes('<meta name="twitter:player:height" content="720" />'),
+      video.includes('<meta property="og:video" content="https://slop.cash/api/v1/blog/media/dddddddddddddddddddddddddddddddd" />'), video.includes('<meta property="og:type" content="video.other" />'),
+      count(video, 'content="https://slop.cash/api/v1/blog/media/cccccccccccccccccccccccccccccccc"'), video.includes('<meta property="og:image:width" content="1600" />'),
+      count(video, 'href="https://slop.cash/blog/how-slop-works"'), video.includes(discovery),
+      plain.includes('<meta name="twitter:card" content="summary_large_image" />'), plain.includes("twitter:player"), plain.includes('<meta property="og:type" content="article" />'),
+      count(plain, 'content="https://slop.cash/og-slop-cash.png"'), plain.includes("<title>A plain post · Slop</title>"), count(plain, 'href="https://slop.cash/blog/plain-post"'),
+      missing.includes("<title>Blog · Slop</title>"), missing.includes("json+oembed"),
+      manage.includes('href="https://slop.cash/blog/manage"'), manage.includes("<title>Slop: ship and maintain open source</title>"),
+      index.includes("<title>Blog · Slop</title>"), count(index, 'href="https://slop.cash/blog"')],
+    [true, 4, 3, true, true, true, true, true, true, 2, true, 1, true,
+      true, false, true, 2, true, 1,
+      true, false,
+      false, true,
+      true, 1],
+  ))
+})
 })

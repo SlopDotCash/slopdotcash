@@ -1,0 +1,389 @@
+// spec/backend/blog.md, "Only an administrator creates, edits, renames, publishes, withdraws or attaches media to a post"; spec/backend/blog.md, "A post is published only with a title, a summary and a body, and stays complete while it is live"; spec/backend/blog.md, "A post's address never changes once it has been published"; spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"; spec/backend/blog.md, "A post shows a video only once its upload is stored, and a new video replaces it only after the old one is detached"; spec/frontend/blog.md, "oEmbed answers a published post's address with a player no larger than the consumer asked for"; spec/frontend/blog.md, "A video post shares its video, and any other post shares its title"
+import { isoAt } from "@repo/platform/clock"
+import { randomToken, sha256Hex } from "@repo/platform/crypto"
+import { ConstraintViolation, DatabaseFailure, databaseTemporarilyUnavailable } from "@repo/platform/d1"
+import { type Actor, Refused, bytesBody, handle, handleRaw, json } from "@repo/platform/http"
+import { Roles } from "@repo/platform/roles"
+import { cacheControl } from "@repo/platform/route"
+import {
+  type BlogActor,
+  type MediaKind,
+  canAbandonUpload,
+  canAttachVideo,
+  canComplete,
+  canCreate,
+  canDetachVideo,
+  canEdit,
+  canPublish,
+  canRename,
+  canReserve,
+  canStorePart,
+  canWithdraw,
+  embedFits,
+  embedHeight,
+  embedKindOf,
+  embedWidth,
+  initial,
+  maxBlocks,
+  writer,
+} from "../../gen/backend__blog.effect.vibe"
+import {
+  type BlogMediaKind,
+  type BlogMediaType,
+  type BlogPostFields,
+  type OembedAnswer,
+  actOnBlogPost,
+  attachBlogVideo,
+  blogOembed,
+  blogPartBytes,
+  blogPlayer,
+  completeBlogMedia,
+  createBlogPost,
+  getBlogDraft,
+  getBlogMedia,
+  getBlogPost,
+  listBlogDrafts,
+  listBlogPosts,
+  reserveBlogMedia,
+  saveBlogPost,
+  uploadBlogPart,
+} from "../client/blog.vibe"
+import { escapedHtml, expectedPartBytes, fieldsProblem, mediaIdPattern, parsedRange, partsFor, referencedMedia, titled, validSlug } from "./body.ts"
+import { BlogMedia } from "./media.vibe"
+import {
+  type StoredMedia,
+  type StoredPost,
+  abandonUploads,
+  everyPost,
+  insertPost,
+  insertReservation,
+  markStored,
+  mediaAnswer,
+  mediaUrl,
+  modelOf,
+  openUpload,
+  postRow,
+  publishPost,
+  publishedPost,
+  publishedPosts,
+  publishedRow,
+  recordPart,
+  setVideo,
+  storedMedia,
+  storedMediaOfKind,
+  storedPartCount,
+  storedParts,
+  storedPost,
+  updatePost,
+  uploadByCapability,
+  withdrawPost,
+} from "./store.vibe"
+
+export const siteOrigin = "https://slop.cash"
+const siteImage = { url: `${siteOrigin}/og-slop-cash.png`, width: 1200, height: 630 }
+const capabilityPattern = /^[0-9a-f]{64}$/u
+const maxRangeBytes = 8 * 1024 * 1024
+const privateHeaders = { "cache-control": cacheControl(createBlogPost.cache) }
+
+const kindOf: Readonly<Record<BlogMediaKind, MediaKind>> = { video: "VideoMedia", image: "ImageMedia" }
+const typesOf: Readonly<Record<BlogMediaKind, ReadonlyArray<BlogMediaType>>> = {
+  video: ["video/mp4", "video/webm"],
+  image: ["image/png", "image/jpeg", "image/webp"],
+}
+
+function refused(status: number, code: string, message: string, headers: Readonly<Record<string, string>> = privateHeaders) {
+  return new Refused({ status, code, message, headers })
+}
+
+const notFound = () => refused(404, "not_found", "This post does not exist or is not published.", { "cache-control": "no-store" })
+const stale = () => refused(409, "stale_revision", "This post changed since you opened it. Reload to see the latest.")
+
+effect function writerOf(actor: Actor) {
+  const by: BlogActor = (try (try Roles).has(actor.githubId, "administrator")) ? "Administrator" : "Member"
+  if (!writer(by)) throw refused(403, "admin_required", "Only Slop administrators can manage the blog.")
+  return by
+}
+
+effect function requiredRow(id: string) {
+  const row = mediaIdPattern.test(id) ? try postRow(id) : undefined
+  if (row === undefined) throw refused(404, "post_not_found", "This post does not exist.")
+  return row
+}
+
+effect function guarded<A, E, R>(program: A!E!R) {
+  return program catch effect (error) => {
+    if (error instanceof Refused) throw error
+    if (error instanceof ConstraintViolation) throw refused(409, "conflict", "Another post already uses this slug, or the post changed. Reload and retry.")
+    if (error instanceof DatabaseFailure && databaseTemporarilyUnavailable(error)) throw refused(503, "temporarily_unavailable", "Temporarily unavailable. Try again.")
+    try Effect.logError("blog API failure")
+    throw refused(500, "internal_error", "Internal error")
+  }
+}
+
+effect function checkedMedia(fields: BlogPostFields) {
+  const problem = fieldsProblem(fields, maxBlocks)
+  if (problem !== undefined) throw refused(400, "invalid_post", problem)
+  const media = referencedMedia(fields)
+  if (!(try storedMediaOfKind(media.images, "image"))) throw refused(400, "invalid_post", "Every image must be an uploaded image.")
+  if (!(try storedMediaOfKind(media.videos, "video"))) throw refused(400, "invalid_post", "Every video block must name an uploaded video.")
+}
+
+effect function created(fields: BlogPostFields, actor: Actor) {
+  const by = try writerOf(actor)
+  try checkedMedia(fields)
+  if (!canCreate(initial, fields.slug, titled(fields), fields.body.length, by)) throw refused(400, "invalid_post", "The post cannot be created.")
+  const id = try randomToken(16)
+  try insertPost(id, fields, actor.githubId, try isoAt(try Clock.currentTimeMillis))
+  const post = try storedPost(id)
+  if (post === undefined) throw refused(500, "internal_error", "Internal error")
+  return { post }
+}
+
+effect function saved(id: string, fields: BlogPostFields, revision: number, actor: Actor) {
+  const by = try writerOf(actor)
+  const row = try requiredRow(id)
+  if (row.revision !== revision) throw stale()
+  try checkedMedia(fields)
+  const model = modelOf(row, undefined, 0)
+  if (fields.slug !== row.slug && !canRename(model, fields.slug, by)) throw refused(409, "slug_fixed", "A post keeps its address once it has been published.")
+  if (!canEdit(model, titled(fields), fields.body.length, by)) throw refused(400, "invalid_post", "A published post needs a title, a summary and at least one block.")
+  if (!(try updatePost(row, fields, actor.githubId, try isoAt(try Clock.currentTimeMillis)))) throw stale()
+  return { post: try storedPost(id) ?? try Effect.die("saved post vanished") }
+}
+
+effect function acted(id: string, action: "publish" | "withdraw" | "detachVideo", revision: number, actor: Actor) {
+  const by = try writerOf(actor)
+  const row = try requiredRow(id)
+  if (row.revision !== revision) throw stale()
+  const model = modelOf(row, undefined, 0)
+  const at = try isoAt(try Clock.currentTimeMillis)
+  let done: boolean
+  if (action === "publish") {
+    if (!canPublish(model, by)) throw refused(400, "not_publishable", "Publishing needs a title, a summary and at least one block.")
+    done = try publishPost(row, actor.githubId, at)
+  } else if (action === "withdraw") {
+    if (!canWithdraw(model, by)) throw refused(409, "not_published", "Only a published post can be withdrawn.")
+    done = try withdrawPost(row, actor.githubId, at)
+  } else {
+    if (!canDetachVideo(model, by)) throw refused(409, "no_video", "This post has no video.")
+    done = try setVideo(row, null, actor.githubId, at)
+  }
+  if (!done) throw stale()
+  return { post: try storedPost(id) ?? try Effect.die("acted post vanished") }
+}
+
+effect function videoAttached(id: string, mediaId: string, revision: number, actor: Actor) {
+  const by = try writerOf(actor)
+  const row = try requiredRow(id)
+  if (row.revision !== revision) throw stale()
+  const media = mediaIdPattern.test(mediaId) ? try storedMedia(mediaId) : undefined
+  if (media === undefined || media.post_id !== row.id) throw refused(404, "media_not_found", "This video was not uploaded for this post.")
+  const model = modelOf(row, media, media.part_count)
+  if (!canAttachVideo(model, by)) throw refused(409, "video_not_attachable", row.video_media_id === null ? "Only a stored video can be attached." : "Detach the current video first.")
+  if (!(try setVideo(row, media.id, actor.githubId, try isoAt(try Clock.currentTimeMillis)))) throw stale()
+  return { post: try storedPost(id) ?? try Effect.die("attached post vanished") }
+}
+
+effect function reserved(postId: string, kind: BlogMediaKind, contentType: BlogMediaType, sizeBytes: number, width: number, height: number, actor: Actor) {
+  const by = try writerOf(actor)
+  const row = try requiredRow(postId)
+  if (!typesOf[kind].includes(contentType)) throw refused(400, "invalid_media", kind === "video" ? "A video must be MP4 or WebM." : "An image must be PNG, JPEG or WebP.")
+  if (!Number.isSafeInteger(sizeBytes) || sizeBytes <= 0) throw refused(400, "invalid_media", "The file is empty.")
+  if (![width, height].every((side) => Number.isSafeInteger(side) && side >= 1 && side <= 10000)) throw refused(400, "invalid_media", "The file's dimensions are not readable.")
+  const parts = partsFor(sizeBytes, blogPartBytes)
+  const open = try openUpload(row.id)
+  if (open !== undefined) {
+    if (!canAbandonUpload(modelOf(row, open, 0), by)) throw refused(409, "upload_in_progress", "Another upload is in progress.")
+    try abandonUploads(row.id)
+  }
+  if (!canReserve(modelOf(row, undefined, 0), kindOf[kind], parts, by)) {
+    throw refused(413, "media_too_large", kind === "video" ? "A video can be at most 512 MiB." : "An image can be at most 8 MiB.")
+  }
+  const id = try randomToken(16)
+  const capability = try randomToken(32)
+  const objectKey = `blog/${row.id}/${id}`
+  const media = try BlogMedia
+  const uploadId = media.begin(objectKey, contentType) catch effect () => { throw refused(503, "media_unavailable", "Media storage is unavailable. Try again.") }
+  try insertReservation({ id, kind, contentType, sizeBytes, width, height, parts, objectKey, uploadId, capabilitySha256: try sha256Hex(capability), postId: row.id }, actor.githubId, try isoAt(try Clock.currentTimeMillis))
+  return {
+    media: { id, kind, contentType, sizeBytes, width, height, url: mediaUrl(id) },
+    uploadPath: `/api/v1/blog-uploads/${capability}`,
+    partBytes: blogPartBytes,
+    parts,
+  }
+}
+
+effect function partStored(capability: string, partText: string) {
+  if (!capabilityPattern.test(capability)) throw refused(404, "upload_not_found", "This upload address is not open.", { "cache-control": "no-store" })
+  const media = try uploadByCapabilityOf(capability)
+  const partNumber = /^[1-9]\d{0,1}$/u.test(partText) ? Number(partText) : 0
+  if (partNumber < 1 || partNumber > media.part_count) throw refused(400, "invalid_part", "The part number is out of range.", { "cache-control": "no-store" })
+  const uploaded = try storedPartCount(media.id)
+  if (!canStorePart({ ...modelOf(undefined, undefined, 0), status: "Draft", upload: "Uploading", uploadKind: kindOf[media.kind], declaredParts: media.part_count, storedParts: Math.min(uploaded, media.part_count - 1) }, "Administrator")) {
+    throw refused(409, "upload_complete", "Every part is already stored.", { "cache-control": "no-store" })
+  }
+  const bytes = try bytesBody(blogPartBytes, [media.content_type])
+  if (bytes.length !== expectedPartBytes(media.size_bytes, blogPartBytes, partNumber)) throw refused(400, "invalid_part", "The part is not the size its number needs.", { "cache-control": "no-store" })
+  const objects = try BlogMedia
+  const etag = objects.part(media.object_key, media.upload_id, partNumber, bytes) catch effect () => { throw refused(503, "media_unavailable", "Media storage is unavailable. Try again.", { "cache-control": "no-store" }) }
+  try recordPart(media.id, partNumber, etag, bytes.length, try isoAt(try Clock.currentTimeMillis))
+  return { partNumber, storedParts: try storedPartCount(media.id) }
+}
+
+effect function uploadByCapabilityOf(capability: string) {
+  const media = try uploadByCapability(try sha256Hex(capability))
+  if (media === undefined) throw refused(404, "upload_not_found", "This upload address is not open.", { "cache-control": "no-store" })
+  return media
+}
+
+effect function completed(mediaId: string, actor: Actor) {
+  const by = try writerOf(actor)
+  const media = mediaIdPattern.test(mediaId) ? try storedMedia(mediaId) : undefined
+  if (media === undefined || media.status !== "uploading") throw refused(404, "upload_not_found", "This upload is not open.")
+  const parts = try storedParts(media.id)
+  const row = try requiredRow(media.post_id)
+  if (!canComplete(modelOf(row, media, parts.length), by)) throw refused(409, "upload_incomplete", `${parts.length} of ${media.part_count} parts are stored.`)
+  const objects = try BlogMedia
+  const size = objects.finish(media.object_key, media.upload_id, parts.map((part) => ({ partNumber: part.part_number, etag: part.etag }))) catch effect () => {
+    throw refused(503, "media_unavailable", "Media storage is unavailable. Try again.")
+  }
+  if (size !== media.size_bytes) throw refused(409, "upload_size_mismatch", "The stored file is not the size that was reserved.")
+  if (!(try markStored(media.id, try isoAt(try Clock.currentTimeMillis)))) throw refused(409, "upload_not_found", "This upload is not open.")
+  return { media: mediaAnswer({ ...media, status: "stored" }) }
+}
+
+function absolute(path: string): string {
+  return `${siteOrigin}${path}`
+}
+
+export function playerHtml(title: string, video: string, poster: string | undefined, nonce: string): string {
+  const posterAttribute = poster === undefined ? "" : ` poster="${escapedHtml(poster)}"`
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapedHtml(title)}</title><style nonce="${nonce}">html,body{margin:0;height:100%;background:#0f0e0c}video{display:block;width:100%;height:100%;object-fit:contain;background:#0f0e0c}</style></head><body><video controls playsinline preload="metadata" src="${escapedHtml(video)}"${posterAttribute} aria-label="${escapedHtml(title)}"></video></body></html>`
+}
+
+effect function player(slug: string) {
+  const row = validSlug(slug) ? try publishedRow(slug) : undefined
+  if (row === undefined || row.video_media_id === null) throw notFound()
+  const nonce = try randomToken(16)
+  const html = playerHtml(row.title, absolute(mediaUrl(row.video_media_id)), row.cover_media_id === null ? undefined : absolute(mediaUrl(row.cover_media_id)), nonce)
+  return HttpServerResponse.text(html, {
+    contentType: "text/html; charset=utf-8",
+    headers: {
+      "cache-control": cacheControl(blogPlayer.cache),
+      "content-security-policy": `default-src 'none'; media-src 'self'; img-src 'self'; style-src 'nonce-${nonce}'; frame-ancestors *; base-uri 'none'`,
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "strict-origin-when-cross-origin",
+    },
+  })
+}
+
+function numberParam(query: URLSearchParams, name: string): number | undefined {
+  const raw = query.get(name)
+  if (raw === null || raw === "") return 0
+  return /^[1-9]\d{0,5}$/u.test(raw) ? Number(raw) : undefined
+}
+
+export function postSlugOf(address: string): string | undefined {
+  const parsed = URL.parse(address)
+  if (parsed === null || parsed.protocol !== "https:" || (parsed.hostname !== "slop.cash" && parsed.hostname !== "www.slop.cash")) return undefined
+  const match = /^\/blog\/([a-z0-9-]{3,80})\/?$/u.exec(parsed.pathname)
+  return match?.[1]
+}
+
+effect function oembed(query: URLSearchParams) {
+  const format = query.get("format") ?? "json"
+  if (format === "xml") return json({ error: "not_implemented", message: "Only JSON oEmbed is served." }, 501, { "cache-control": "no-store" })
+  if (format !== "json") return json({ error: "not_implemented", message: "Only JSON oEmbed is served." }, 501, { "cache-control": "no-store" })
+  const slug = postSlugOf(query.get("url") ?? "")
+  const maxwidth = numberParam(query, "maxwidth")
+  const maxheight = numberParam(query, "maxheight")
+  if (slug === undefined || maxwidth === undefined || maxheight === undefined || !validSlug(slug)) throw notFound()
+  const post = try publishedPost(slug)
+  if (post === undefined) throw notFound()
+  const thumbnail = post.cover === null ? siteImage : { url: absolute(post.cover.url), width: post.cover.width, height: post.cover.height }
+  const base: OembedAnswer = {
+    version: "1.0",
+    type: "link",
+    title: post.title,
+    author_name: post.authorName,
+    author_url: `${siteOrigin}/blog`,
+    provider_name: "Slop",
+    provider_url: siteOrigin,
+    cache_age: 300,
+    thumbnail_url: thumbnail.url,
+    thumbnail_width: thumbnail.width,
+    thumbnail_height: thumbnail.height,
+  }
+  if (embedKindOf(post.video !== null) === "LinkEmbed") return json(base, 200, { "cache-control": cacheControl(blogOembed.cache) })
+  if (!embedFits(maxwidth, maxheight)) throw notFound()
+  const width = embedWidth(maxwidth, maxheight)
+  const height = embedHeight(maxwidth, maxheight)
+  const src = absolute(`/api/v1/blog/posts/${post.slug}/player`)
+  const html = `<iframe src="${escapedHtml(src)}" width="${width}" height="${height}" title="${escapedHtml(post.title)}" frameborder="0" allow="fullscreen; picture-in-picture" allowfullscreen></iframe>`
+  return json({ ...base, type: "video", html, width, height }, 200, { "cache-control": cacheControl(blogOembed.cache) })
+}
+
+effect function served(id: string, rangeHeader: string | undefined) {
+  const media = mediaIdPattern.test(id) ? try storedMedia(id) : undefined
+  if (media === undefined || media.status !== "stored") throw refused(404, "not_found", "Media not found.", { "cache-control": "no-store" })
+  const range = parsedRange(rangeHeader, media.size_bytes, maxRangeBytes)
+  const headers = {
+    "accept-ranges": "bytes",
+    "cache-control": cacheControl(getBlogMedia.cache),
+    "x-content-type-options": "nosniff",
+    "cross-origin-resource-policy": "cross-origin",
+    "content-security-policy": "default-src 'none'; sandbox",
+  }
+  if (range === "unsatisfiable") {
+    return HttpServerResponse.empty({ status: 416, headers: { ...headers, "cache-control": "no-store", "content-range": `bytes */${media.size_bytes}` } })
+  }
+  const objects = try BlogMedia
+  const opened = objects.open(media.object_key, range) catch effect () => { throw refused(503, "media_unavailable", "Media storage is unavailable. Try again.", { "cache-control": "no-store" }) }
+  if (opened === undefined) throw refused(404, "not_found", "Media not found.", { "cache-control": "no-store" })
+  if (range === undefined) {
+    return HttpServerResponse.raw(opened.body, { headers, contentType: media.content_type, contentLength: media.size_bytes })
+  }
+  return HttpServerResponse.raw(opened.body, {
+    status: 206,
+    headers: { ...headers, "content-range": `bytes ${range.offset}-${range.offset + range.length - 1}/${media.size_bytes}` },
+    contentType: media.content_type,
+    contentLength: range.length,
+  })
+}
+
+effect function header(name: string) {
+  return (try HttpServerRequest.HttpServerRequest).headers[name]
+}
+
+export const BlogRoutes = Layer.mergeAll(
+  handle(listBlogPosts, () => guarded(effect { return { posts: try publishedPosts() } })),
+  handle(getBlogPost, (input) => guarded(effect {
+    const slug = input.params.slug ?? ""
+    const post = validSlug(slug) ? try publishedPost(slug) : undefined
+    if (post === undefined) throw notFound()
+    return { post }
+  })),
+  handleRaw(blogPlayer, (input) => guarded(player(input.params.slug ?? ""))),
+  handleRaw(blogOembed, (input) => guarded(oembed(input.query))),
+  handleRaw(getBlogMedia, (input) => guarded(effect { return try served(input.params.id ?? "", try header("range")) })),
+  handle(listBlogDrafts, (input) => guarded(effect {
+    try writerOf(input.actor)
+    return { posts: try everyPost() }
+  })),
+  handle(getBlogDraft, (input) => guarded(effect {
+    try writerOf(input.actor)
+    const id = input.params.id ?? ""
+    const post = mediaIdPattern.test(id) ? try storedPost(id) : undefined
+    if (post === undefined) throw refused(404, "post_not_found", "This post does not exist.")
+    return { post }
+  })),
+  handle(createBlogPost, (input) => guarded(created(input.body.post, input.actor))),
+  handle(saveBlogPost, (input) => guarded(saved(input.params.id ?? "", input.body.post, input.body.revision, input.actor))),
+  handle(actOnBlogPost, (input) => guarded(acted(input.params.id ?? "", input.body.action, input.body.revision, input.actor))),
+  handle(attachBlogVideo, (input) => guarded(videoAttached(input.params.id ?? "", input.body.mediaId, input.body.revision, input.actor))),
+  handle(reserveBlogMedia, (input) => guarded(reserved(input.body.postId, input.body.kind, input.body.contentType, input.body.sizeBytes, input.body.width, input.body.height, input.actor))),
+  handle(completeBlogMedia, (input) => guarded(completed(input.params.id ?? "", input.actor))),
+  handle(uploadBlogPart, (input) => guarded(partStored(input.params.capability ?? "", input.params.part ?? ""))),
+)
+
+export type { StoredMedia, StoredPost }
