@@ -40403,7 +40403,7 @@
     },
     {
       "path": "spec/slopbot/review.md",
-      "sha256": "b44938a7ceb98e19de2134fbcfa69e7ae989a055d3cfe13c275f3aec6a47d63e",
+      "sha256": "fec98d95391ebcd2f15d9b7f14682cae216d4b6180a11ecefedb39b43602f718",
       "module": "slopbot__review",
       "stories": [
         {
