@@ -118,7 +118,7 @@ function iso(millis: number) {
 }
 
 function settingOn(on: boolean) {
-  return JSON.stringify({ id: projectId, repositories: [{ githubUrl: `https://github.com/${repo}` }], slopbot: on ? { submissionFee: { enabled: true, amountMinor: "2000000" }, readyLabel } : { readyLabel } })
+  return JSON.stringify({ id: projectId, repositories: [{ id: "ada/widgets-old", aliases: [repo], githubUrl: `https://github.com/${repo}` }], slopbot: on ? { submissionFee: { enabled: true, amountMinor: "2000000" }, readyLabel } : { readyLabel } })
 }
 
 function viewOf(): ProjectView {
@@ -738,6 +738,7 @@ layer(World, { timeout: "240 seconds" })((it) => {
     try item(projectId, 4, repo, t0 - day, { state: "done", at: t0 - 2000 })
     try item(projectId, 5, repo, t0 - day, { state: "withdrawn", at: t0 - 2000 })
     try item("another-project", 6, repo, t0 - day, null)
+    try item(projectId, 7, "ada/widgets-old", t0 - day, null)
     const link = (owner: string, number: number) => `Fixes the thing.\n\nSlop-Wanted: https://slop.cash/projects/${owner}#wanted-${number}`
     const named = try opened("Names an open item", t0 - 1000, link(projectId, 1))
     const other = try opened("Names another repository's item", t0 - 1000, link(projectId, 2))
@@ -746,7 +747,8 @@ layer(World, { timeout: "240 seconds" })((it) => {
     const withdrawn = try opened("Names a withdrawn item", t0 - 1000, link(projectId, 5))
     const foreign = try opened("Names another project's item", t0 - 1000, link("another-project", 6))
     const unknown = try opened("Names no item", t0 - 1000, link(projectId, 99))
-    const pulls = [named, other, later, finished, withdrawn, foreign, unknown]
+    const aliased = try opened("Names an item from before the repository move", t0 - 1000, link(projectId, 7))
+    const pulls = [named, other, later, finished, withdrawn, foreign, unknown, aliased]
     for (const number of pulls) try gated(number, t0)
     for (const number of pulls) try paidBy(number, t0 + 1000)
     for (const number of pulls) try refreshed(number, t0 + 3000)
@@ -754,7 +756,7 @@ layer(World, { timeout: "240 seconds" })((it) => {
     for (const number of pulls) try refreshed(number, t0 + 4000 + 7 * day)
     const outcomes = []
     for (const number of pulls) outcomes.push([(try seen(number)).item?.outcome ?? null, (try gateOf(number))?.reason ?? null])
-    try same(outcomes, [["refund_due", "refund_due: wanted"], ...Array.from({ length: 6 }, () => ["kept_due", "kept_due: closed"])])
+    try same(outcomes, [["refund_due", "refund_due: wanted"], ...Array.from({ length: 6 }, () => ["kept_due", "kept_due: closed"]), ["refund_due", "refund_due: wanted"]])
     const namedBody = try Effect.try(() => fees.fake.world.pull(repo, named).comments.find((comment) => comment.author.login === fees.fake.app.bot.login)?.body ?? "")
     try same({
       mergedRule: namedBody.includes("This pull request is merged: the deposit goes back"),

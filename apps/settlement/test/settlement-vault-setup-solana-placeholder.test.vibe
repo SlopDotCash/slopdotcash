@@ -1,0 +1,41 @@
+import { assert, layer } from "@effect/vitest"
+import { REVIEWED_SOLANA_PROGRAMS } from "@repo/platform/chain/reviewed"
+import { TOKEN_PROGRAM, address } from "@repo/platform/chain/solana"
+import { digest, u64 } from "../src/chain/solana/bytes.ts"
+import { type SolanaCreationAsset, initializeVault } from "../src/chain/solana/creation.ts"
+import { registryProjectDigest } from "../src/owner/ownerInstructions.ts"
+import { reviewedDeployment } from "../src/owner/solanaDeployment.vibe"
+import { SOLANA_PLACEHOLDER_TRANSACTION } from "../src/owner/vaultSetup.vibe"
+
+const OWNER = "CSXvrnL6SpDCaecwjiC98cgC31JcVh9Shfxm1pKojnRc"
+const MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+
+effect function absent(name: string) {
+  return try die(new Error(`${name} is missing`))
+}
+
+layer(Layer.empty, { excludeTestServices: true })((it) => {
+  it.effect('A Solana creation review of every reviewed program passes the deployment record check before any transaction exists (spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan")', () => effect {
+    assert.isAbove(REVIEWED_SOLANA_PROGRAMS.length, 0)
+    for (const program of REVIEWED_SOLANA_PROGRAMS) {
+      const owner = address(OWNER) ?? try absent("owner")
+      const mint = address(MINT) ?? try absent("mint")
+      const planned = initializeVault({
+        program: address(program.programId) ?? try absent("program"), owner, asset: { kind: "Token", mint, tokenProgram: TOKEN_PROGRAM } as SolanaCreationAsset,
+        projectDigest: registryProjectDigest("example"), networkDomain: digest(program.networkDomain) ?? try absent("domain"),
+        identityAuthority: address(program.identityAuthority) ?? try absent("identity"), feeRecipient: address(program.feeRecipient) ?? try absent("fee"),
+        bindingDelay: u64(program.bindingDelaySeconds) ?? try absent("binding"), rotationDelay: u64(program.rotationDelaySeconds) ?? try absent("rotation"),
+        purpose: "Ordinary", monthly: { cap: u64(200000000n) ?? try absent("cap"), enabled: true },
+      })
+      if (planned.kind === "refused") return try absent("plan")
+      const reviewed = try reviewedDeployment("example", "ordinary", "solana", {
+        network: program.network, sourceCommit: program.sourceCommit, programId: program.programId, networkDomain: program.networkDomain, codeSha256: program.codeSha256,
+        upgradeAuthority: program.upgradeAuthority, identityAuthority: program.identityAuthority, feeRecipient: program.feeRecipient, rotationAuthority: program.rotationAuthority,
+        bindingDelaySeconds: program.bindingDelaySeconds.toString(), rotationDelaySeconds: program.rotationDelaySeconds.toString(),
+        factory: null, factoryCodeSha256: null, registrar: null, projectPda: planned.plan.project, vault: planned.plan.vault, owner: OWNER, asset: MINT,
+        deploymentTransaction: SOLANA_PLACEHOLDER_TRANSACTION,
+      })
+      assert.strictEqual(reviewed.family, "solana")
+    }
+  })
+})
