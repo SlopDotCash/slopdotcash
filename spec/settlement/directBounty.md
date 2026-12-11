@@ -133,7 +133,8 @@ success and exact transfers. EVM records the receiving leg separately, using
 its retained nonce and minimum height. A Solana signature matches the exact
 retained message and proves the complete transfer bundle. A Solana direct plan
 carries its own compute-budget instructions, so the signing wallet leaves the
-prepared message as issued. An exact transfer to
+prepared message as issued; a plan issued before it carried them stays
+verifiable. An exact transfer to
 the original reporter remains verifiable after that reporter changes wallet.
 The storage operation checks the current case revision and journal generation
 and consumes an unused canonical transaction identity in the same commit. EVM

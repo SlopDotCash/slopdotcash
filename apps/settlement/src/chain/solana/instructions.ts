@@ -9,8 +9,8 @@ import { type AccountMeta, type Instruction, type ResolvedInstruction, resolveIn
 
 export const ED25519_PROGRAM = "Ed25519SigVerify111111111111111111111111111" as Address;
 export const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111" as Address;
-export const BINDING_COMPUTE_UNITS = 200_000;
-export const BINDING_UNIT_PRICE_MICROLAMPORTS = 1n;
+export const WALLET_COMPUTE_UNITS = 200_000;
+export const WALLET_UNIT_PRICE_MICROLAMPORTS = 1n;
 export const INSTRUCTIONS_SYSVAR = "Sysvar1nstructions1111111111111111111111111" as Address;
 
 const NO_INSTRUCTION = 0xffff;
@@ -262,16 +262,13 @@ export function computeUnitPrice(microLamports: bigint): Instruction {
 }
 
 /** @throws {never} */
-export function bindingInstructions(bind: Instruction): ReadonlyArray<Instruction> {
-  return [computeUnitLimit(BINDING_COMPUTE_UNITS), computeUnitPrice(BINDING_UNIT_PRICE_MICROLAMPORTS), bind];
+export function withComputeBudget(instructions: ReadonlyArray<Instruction>): ReadonlyArray<Instruction> {
+  return [computeUnitLimit(WALLET_COMPUTE_UNITS), computeUnitPrice(WALLET_UNIT_PRICE_MICROLAMPORTS), ...instructions];
 }
 
-export const DIRECT_COMPUTE_UNITS = 200_000;
-export const DIRECT_UNIT_PRICE_MICROLAMPORTS = 1n;
-
 /** @throws {never} */
-export function directTransferInstructions(instructions: ReadonlyArray<Instruction>): ReadonlyArray<Instruction> {
-  return [computeUnitLimit(DIRECT_COMPUTE_UNITS), computeUnitPrice(DIRECT_UNIT_PRICE_MICROLAMPORTS), ...instructions];
+export function bindingInstructions(bind: Instruction): ReadonlyArray<Instruction> {
+  return withComputeBudget([bind]);
 }
 
 /** @throws {never} */
