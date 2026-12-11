@@ -33,7 +33,6 @@ const shown = (facts: PoolFacts): Shown => ({
 const vault = (fields: Partial<FactsVault>): FactsVault => ({ network: "base-sepolia", vault: VAULT.toLowerCase(), freeBalance: cap, ...fields });
 
 const firstRead = { period: december, freeBalance: cap, totalGrossWithdrawn: 0n, blockTime: seconds("2026-12-01T00:04:00Z") };
-const novemberRead = { period: periodContaining(seconds("2026-11-15T00:00:00Z")), freeBalance: cap, totalGrossWithdrawn: 0n, blockTime: seconds("2026-11-15T13:00:00Z") };
 
 const cases: ReadonlyArray<readonly [ReadonlyArray<FactsVault>, Shown]> = [
   [
@@ -45,7 +44,7 @@ const cases: ReadonlyArray<readonly [ReadonlyArray<FactsVault>, Shown]> = [
     { freeNow: cap, monthStartRead: true, freeAtStart: cap, withdrawnSince: false, pledgeSupport: false, pledged: 0n },
   ],
   [
-    [vault({ freeBalance: cap - 1n, totalGrossWithdrawn: 1n, monthStarts: [novemberRead, firstRead] })],
+    [vault({ freeBalance: cap - 1n, totalGrossWithdrawn: 1n, monthStarts: [firstRead] })],
     { freeNow: cap - 1n, monthStartRead: true, freeAtStart: cap, withdrawnSince: true, pledgeSupport: false, pledged: 0n },
   ],
   [
@@ -91,6 +90,7 @@ const run = (vaults: ReadonlyArray<FactsVault>) =>
 const same = (left: Shown, right: Shown) => (Object.keys(left) as Array<keyof Shown>).every((key) => left[key] === right[key]);
 
 const lateRead = { period: december, freeBalance: cap, totalGrossWithdrawn: 0n, blockTime: seconds("2026-12-01T14:27:00Z") };
+const novemberRead = { period: periodContaining(seconds("2026-11-15T00:00:00Z")), freeBalance: cap, totalGrossWithdrawn: 0n, blockTime: seconds("2026-11-15T13:00:00Z") };
 
 const startOf = (vaults: ReadonlyArray<FactsVault>) => {
   const facts = poolFacts({
