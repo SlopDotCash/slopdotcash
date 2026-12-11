@@ -1,5 +1,5 @@
 // spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"
-import { Button, PageHeader } from "@repo/ui";
+import { Button, initialOf, PageHeader } from "@repo/ui";
 import { FolderGit2 } from "lucide-react";
 import { useState } from "react";
 import { projectImage } from "../../../gen/frontend__presentation.ts";
@@ -23,7 +23,7 @@ function ProjectImage({ project }: ProjectHeaderProps) {
   if (src === undefined) {
     return (
       <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-md bg-muted text-xl font-medium text-muted-foreground">
-        {project.name.slice(0, 1)}
+        {initialOf(project.name)}
       </span>
     );
   }

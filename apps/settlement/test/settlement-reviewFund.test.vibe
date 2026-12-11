@@ -226,6 +226,21 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
     })
     try same(zeroVault.status, 400)
 
+    const retroactiveCreate = try ask("/api/v1/operator/review-funds", "POST", { origin: "https://slop.test" }, {
+      fundId: "retroactive-fund",
+      projectId: "demo",
+      sponsorName: "Acme Foundation",
+      network: "base-sepolia",
+      vault: vaultMixed,
+      assetAddress: usdcMixed,
+      assetDecimals: 6,
+      feePerDecisionBase: "25000000",
+      maintainerCapBase: "50000000",
+      monthlyBudgetBase: "75000000",
+      effectiveFromPeriod: "2026-12",
+    })
+    try same(retroactiveCreate.status, 409)
+
     const createdViaHttp = try ask("/api/v1/operator/review-funds", "POST", { origin: "https://slop.test" }, {
       fundId: "pilot-fund",
       projectId: "demo",

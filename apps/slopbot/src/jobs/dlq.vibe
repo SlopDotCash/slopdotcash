@@ -1,4 +1,4 @@
-// spec/slopbot/jobQueue.md, "A dead-lettered job stays visible and has no recovery route until the owner decides one"
+// spec/slopbot/jobQueue.md, "A dead-lettered job stays visible and the operator replays it from the dead-letter queue"
 import type { Fetcher, QueueMessage } from "@repo/platform/bindings"
 import { serviceClient } from "@repo/platform/binding"
 import { isoNow } from "@repo/platform/clock"
