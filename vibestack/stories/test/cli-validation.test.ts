@@ -153,7 +153,7 @@ test("preserves valid gen --watch and gen --watch --check startup and generation
 
     const catalog = join(cleanDir, "generated", "stories", "catalog.json");
     const deadline = Date.now() + 15_000;
-    while (Date.now() < deadline && !existsSync(catalog) && child.exitCode === null) {
+    while (Date.now() < deadline && !(existsSync(catalog) && stdout.includes("components")) && child.exitCode === null) {
       await new Promise((done) => setTimeout(done, 50));
     }
 
