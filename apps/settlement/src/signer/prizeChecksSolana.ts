@@ -12,7 +12,7 @@ import { prizePicksMessage, prizeSplitMessage } from "../chain/solana/prize/mess
 import { type PrizeEntry, prizeRoot } from "../chain/solana/prize/tree.ts";
 import { type PrizeListRow, type PrizeRefusal, type PrizeTimingView, refused } from "./prizeChecks.ts";
 
-export const SOLANA_SPLIT_MAX = 500;
+const SOLANA_SPLIT_MAX = 500;
 
 export interface SolanaPrizeView extends PrizeTimingView {
   readonly programId: Address;

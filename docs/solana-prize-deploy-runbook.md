@@ -111,12 +111,13 @@ The signing tool below makes each key as a 64-hex-digit seed in a private
 folder and prints only the public key; the seed goes into the Worker's secret
 from the file and is never displayed. The two seed files are the only local
 copies; they are used once more, in step 9's smoke test, and deleted in step 10.
-Confirm the Worker and secret names against plan 2's release check
-(`spec/operations/release.md`) before running; the names below are plan 2's
-(`SOLANA_SIGNER_SEED` is the name the Solana attester already reads). A Worker
+The Worker and secret names below are the ones the release checks
+(`apps/settlement/wrangler/attester-prize.solana-mainnet.production.jsonc` and
+`prize-signer.solana-mainnet.production.jsonc`). A Worker
 created by `wrangler secret put` needs one plain placeholder deploy holding its
 Durable Object class before the release can upload it (the 8 December lesson);
-that is plan 2's step.
+`packages/contracts/DEPLOY-MAINNET.md`, "Solana prize program operations",
+step 2, says how.
 
 ```sh
 umask 077 && mkdir -p ~/slop-prize-keys
@@ -674,8 +675,11 @@ the read-backs of steps 8 and 10; the registrar (vault address, multisig
 address, members, threshold), identity authority, split signer, fee recipient,
 network domain and binding delay; the USDC mint and the primary source it was
 checked against. The authority removal is recorded by its read-back
-("Authority: none"). The reviewed record that lets Slop services read the
-program is plan 2's.
+("Authority: none"). Then follow `packages/contracts/DEPLOY-MAINNET.md`,
+"Solana prize program operations": the placeholder deploy of both Workers, the
+SOL each holds, the reviewed-record pull request (`REVIEWED_SOLANA_PRIZE_PROGRAMS`
+with a test that its `codeSha256` equals the CI artifact's hash) and the keeper
+lines for toonbox.
 
 ## If something is wrong after deployment
 

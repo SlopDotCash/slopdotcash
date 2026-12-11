@@ -549,7 +549,7 @@ export effect function completeSolanaBinding(scope: SignerScope, request: Bindin
   })
 }
 
-export effect function reviewedSolanaPrize(network: string, vault: string) {
+effect function reviewedSolanaPrize(network: string, vault: string) {
   const { stack, prizePins } = try SolanaAttesterConfig
   const decided = activation(stack, network, "SolanaBindingHalf")
   if (decided.kind === "NotActivated") throw new NotActivated({ network, intent: "SolanaBindingHalf" })
@@ -567,14 +567,14 @@ export effect function onVerifiedSolanaPrize<A, E, R>(pin: SolanaPrizePin, progr
   }
 }
 
-export effect function onSolanaPrize<A, E, R>(pin: SolanaPrizePin, program: (facts: SolanaPrizeFacts) => A!E!R) {
+effect function onSolanaPrize<A, E, R>(pin: SolanaPrizePin, program: (facts: SolanaPrizeFacts) => A!E!R) {
   return try onVerifiedSolanaPrize(pin, (facts) => effect {
     if (facts.frozen) throw held("Solana prize program is frozen")
     return try program(facts)
   })
 }
 
-export interface PrizeBindingContext {
+interface PrizeBindingContext {
   readonly pin: SolanaPrizePin
   readonly award: PrizeAward
   readonly binding: PrizeBinding | undefined
@@ -594,7 +594,7 @@ effect function prizeAccount<A>(pin: SolanaPrizePin, at: Address, decode: (data:
   return decoded
 }
 
-export effect function authorizedPrizeBinding(tables: PaymentTables, pin: SolanaPrizePin, request: BindingRequest) {
+effect function authorizedPrizeBinding(tables: PaymentTables, pin: SolanaPrizePin, request: BindingRequest) {
   const checked = try checkedRequest(request)
   const authorization = try solanaAuthorization(tables, request)
   if (!SOURCE_DIGEST.test(authorization.sourceDigest)) throw held("Finalized award differs from authorized ledger")
