@@ -1,4 +1,4 @@
-// spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "A record moves from draft to sent to registered, and only while prizes are open"; spec/settlement/prizePots.md, "Registration reads the creation at a finalized block and clears a mismatch back to draft"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/settlement/prizePots.md, "A picks batch is refused with one fixed code"; spec/settlement/prizePots.md, "The sponsor follows a picks list to its signature or its refusal"; spec/settlement/prizeSigner.md, "A refused list its writer corrects is decided again"
+// spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "A pot's repositories are all listed projects when it is created"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"; spec/settlement/prizePots.md, "A record moves from draft to sent to registered, and only while prizes are open"; spec/settlement/prizePots.md, "Registration reads the creation at a finalized block and clears a mismatch back to draft"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/settlement/prizePots.md, "A picks batch is refused with one fixed code"; spec/settlement/prizePots.md, "The sponsor follows a picks list to its signature or its refusal"; spec/settlement/prizeSigner.md, "A refused list its writer corrects is decided again"
 import { REVIEWED_PRIZE_FACTORIES, type ReviewedPrizeFactory } from "@repo/platform/chain/reviewed"
 import { EvmRpc, evmRpc } from "@repo/platform/chain/evm"
 import { nowSeconds } from "@repo/platform/clock"
@@ -8,6 +8,7 @@ import { GitHub } from "@repo/platform/github"
 import { Caller, Refused, body, handle, handleRaw, json } from "@repo/platform/http"
 import { TEAM_GITHUB_IDS } from "@repo/platform/team"
 import { type Bytes32, type EvmAddress, U128_MAX, decodeUint } from "../chain/evm/abi.ts"
+import { eventPool } from "../../gen/settlement__prizePots.effect.vibe"
 import { createPrizeCalldata, prizeCreatedIn, prizeVaultGetter } from "../chain/evm/prizeFactory.ts"
 import { NETWORKS } from "../kernels/networks.ts"
 import { PaymentNetworks } from "../owner/networks.vibe"
@@ -15,6 +16,7 @@ import { DeploymentMismatch, verifyPrizeDeployment } from "../vault/evmTotals.vi
 import type { PinnedDeployment } from "../vault/pins.vibe"
 import { PrizeChain } from "./chainView.vibe"
 import { PrizeDeploymentFields, PrizeDraftBody, type PrizePick, PrizePicksBody, PrizePot, PrizeRegistration, PrizeRegistrationBody, createPrizePot, prizePicksList, prizePot, prizePots, registerPrizeVault, submitPrizePicks } from "./client.vibe"
+import { prizeEvent, prizeFounders } from "./events.vibe"
 import { PICKS_MAX, isGitHubLogin, listedRepositoryIn, payoutDeadlineOf, pickReasonOk, pickSourceDigest, prizeDraftProblem, prizeIdOf } from "./record.ts"
 
 export service PrizeFactories {
@@ -231,6 +233,7 @@ export effect function createPrizePotFor(actor: { readonly githubId: string; rea
   if (new Set(repositories.map((repository) => repository.githubId)).size !== repositories.length) throw refusal(422, "repositories", "The prize repositories is not valid.")
   const excludedIds = [actor.githubId]
   for (const login of draft.excludedLogins) excludedIds.push(try actorIdOf(login))
+  for (const founder of try prizeFounders(repositories.map((repository) => repository.projectId))) if (!excludedIds.includes(founder)) excludedIds.push(founder)
   const id = `p_${(try randomId()).replaceAll("-", "")}`
   const token = draft.token
   const createdAt = new Date(now * 1000).toISOString()
@@ -252,11 +255,25 @@ export effect function prizePotList(all: boolean) {
   const found = try rows(PotRow, all
     ? sql`SELECT ${potColumns} FROM prize_pots WHERE status = 'registered' ORDER BY window_end ASC, id ASC`
     : sql`SELECT ${potColumns} FROM prize_pots WHERE status = 'registered' AND window_end > ${now} ORDER BY registered_at DESC, id DESC LIMIT ${listLimit}`)
-  const projectIds: string[] = []
-  const stored = new Map<string, ReadonlyArray<StoredRepository>>()
+  return try listedPots(found, all)
+}
+
+export effect function eventPoolList(projectId: string) {
+  const event = try prizeEvent(projectId)
+  if (event === undefined) return { pots: [] }
+  const found = try rows(PotRow, sql`SELECT ${potColumns} FROM prize_pots WHERE status = 'registered' AND window_start = ${event.start} AND window_end = ${event.deadline} ORDER BY registered_at, id`)
+  const pools: PotRow[] = []
   for (const row of found) {
     const repositories = try Schema.decodeUnknownEffect(StoredRepositories)(row.repositories)
-    stored.set(row.id, repositories)
+    if (eventPool("Registered", row.rule, row.window_start, row.window_end, event.start, event.deadline, repositories.length > 0 && repositories.every((repository) => repository.projectId === projectId))) pools.push(row)
+  }
+  return try listedPots(pools.slice(0, listLimit), false)
+}
+
+effect function listedPots(found: ReadonlyArray<PotRow>, all: boolean) {
+  const projectIds: string[] = []
+  for (const row of found) {
+    const repositories = try Schema.decodeUnknownEffect(StoredRepositories)(row.repositories)
     for (const repository of repositories) projectIds.push(repository.projectId)
   }
   const statuses = try statusesOf(projectIds)
@@ -267,7 +284,6 @@ export effect function prizePotList(all: boolean) {
   }
   return { pots }
 }
-
 
 type Creation = { readonly kind: "pending" } | { readonly kind: "mismatch" } | { readonly kind: "forgotten" } | { readonly kind: "matched"; readonly vault: string; readonly owner: string; readonly deployment: typeof PinnedDeployment.Type }
 
@@ -421,9 +437,10 @@ export effect function submitPrizePicksFor(actor: { readonly githubId: string; r
   for (const pick of input.picks) actors.push(try pickActor(pick.login))
   const actorIds = actors.map((entry) => entry.actorId)
   const stored = try first(ExcludedRow, sql`SELECT excluded_actor_ids FROM prize_pots WHERE id = ${id}`)
-  const recordExcluded = try Schema.decodeUnknownEffect(ExcludedIds)(stored?.excluded_actor_ids ?? "[]")
+  const repositories = try Schema.decodeUnknownEffect(StoredRepositories)(row.repositories)
+  const recordExcluded = [...new Set([...(try Schema.decodeUnknownEffect(ExcludedIds)(stored?.excluded_actor_ids ?? "[]")), ...(try prizeFounders(repositories.map((repository) => repository.projectId)))])]
   const excluded = new Set<string>([...recordExcluded, ...TEAM_GITHUB_IDS])
-  if (actorIds.some((actorId) => excluded.has(actorId))) throw refusal(422, "excluded_actor", "The sponsor, a sponsor-listed account and the team cannot be picked.")
+  if (actorIds.some((actorId) => excluded.has(actorId))) throw refusal(422, "excluded_actor", "The sponsor, a sponsor-listed account, a prize founder and the team cannot be picked.")
   if (new Set(actorIds).size !== actorIds.length) throw refusal(422, "duplicate", "An account is picked more than once.")
   const amounts = try Effect.try(() => input.picks.map((pick) => BigInt(pick.amount)))
   const total = amounts.reduce((sum, amount) => sum + amount, 0n)
@@ -482,7 +499,10 @@ export const prizePotRoutes = Layer.mergeAll(
     return json({ listId: answer.listId, status: answer.status }, answer.created ? 201 : 200)
   }),
   handle(prizePicksList, (input) => prizePicksStatusFor({ githubId: input.actor.githubId }, input.params.id ?? "", Number(input.params.batch ?? ""))),
-  handle(prizePots, (input) => prizePotList(input.query.get("all") === "1")),
+  handle(prizePots, (input) => {
+    const project = input.query.get("project")
+    return project === null ? prizePotList(input.query.get("all") === "1") : eventPoolList(project)
+  }),
   handle(prizePot, (input) => effect {
     const viewer = (try Caller).current() catch () => undefined
     return try prizePotRead(input.params.id ?? "", viewer?.githubId)

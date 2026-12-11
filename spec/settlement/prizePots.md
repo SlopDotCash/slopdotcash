@@ -70,12 +70,54 @@ resolve to the same GitHub repository, an alias included, are refused as
 `repositories`. The sponsor's
 account, up to 10 further logins the sponsor lists, and the team accounts
 `drew-dot-com` and `lalalune` are excluded from every split and every pick.
+So is the founder named by the pledge of an external prize on any of the
+pot's projects ([projects](../backend/projects.md)), whoever sponsors the
+pot: the record stores the founders at creation, and each split, each
+standing and each batch of picks also reads them from the projects as they
+then stand, so a project that became a prize after the pot was made bars its
+founder too. A project that cannot be read stops the split or the batch.
 
 ```quint
 pure val teamLogins = Set("drew-dot-com", "lalalune")
 pure def repositoriesOk(count: int, distinctGithubIds: int, allActiveListed: bool): bool =
   allActiveListed and distinctGithubIds == count
-pure def excludedLogins(sponsor: str, listed: Set[str]): Set[str] = listed.union(Set(sponsor)).union(teamLogins)
+pure def excludedLogins(sponsor: str, listed: Set[str], founders: Set[str]): Set[str] =
+  listed.union(Set(sponsor)).union(teamLogins).union(founders)
+pure def lawAPrizeFounderIsExcluded(sponsor: str, listed: Set[str], founder: str): bool =
+  excludedLogins(sponsor, listed, Set(founder)).contains(founder)
+```
+
+### A pot is an external prize's contributor pool when it splits that project's work over its event
+
+A pot is the contributor pool of an external prize that records its event
+([projects](../backend/projects.md)) when it is a registered split pot, every
+repository it stores belongs to that project, and its window is the event's:
+it starts at the event's start and ends at its deadline, each taken to the
+whole second. Nothing is stored for this, so a pot never becomes the pool of
+a second event and a project without an event has none. Several pots may be
+pools of one event. `GET /api/v1/prizes?project=<id>` answers the pools of
+that project that are funded, the first registered first and at most 100; a
+pool that is not funded, or whose vault cannot be read, is left out, so
+nobody can put an unfunded amount on a project's page. The project and cycle
+pages name each with its amount, its window, where its split stands, its own
+page with the frozen list, and its vault on the network's explorer, which
+shows every deposit and payment.
+
+While the event has not ended, and until a pot for it can no longer be
+created, the project's page links to `/prizes/new?project=<id>`. That form
+starts a split pot with the project's repositories, at most 20, and the
+event's window already chosen and fixed. A project that is not an active
+external prize with an event opens the ordinary form.
+
+```quint
+pure def eventPool(status: PotStatus, rule: str, windowStart: int, windowEnd: int, eventStart: int, deadline: int, onlyThisProject: bool): bool =
+  status == Registered and rule == "split" and onlyThisProject and windowStart == eventStart and windowEnd == deadline
+pure def poolStartable(now: int, eventStart: int, deadline: int): bool = windowOk(now, eventStart, deadline) and now < deadline
+pure def lawAnotherWindowIsNoPool(windowStart: int, windowEnd: int, eventStart: int, deadline: int): bool =
+  (windowStart != eventStart or windowEnd != deadline) implies
+    not(eventPool(Registered, "split", windowStart, windowEnd, eventStart, deadline, true))
+pure def lawPicksAreNoPool(status: PotStatus, eventStart: int, deadline: int): bool =
+  not(eventPool(status, "picks", eventStart, deadline, eventStart, deadline, true))
 ```
 
 ### A pot's identifier is derived from its record
@@ -231,8 +273,8 @@ one line (`reason_missing`); an amount is not a positive whole number of minor
 units (`over_balance`); the batch is not a whole number from 1 to 2^32 - 1
 equal to the vault's `picksBatches() + 1`, read fresh from the chain
 (`wrong_batch`); a login is not a GitHub account (`unknown_account`); a
-pick names the sponsor, a sponsor-listed account or a team account
-(`excluded_actor`); one account is picked twice (`duplicate`); or the amounts
+pick names the sponsor, a sponsor-listed account, a team account
+or a prize founder (`excluded_actor`); one account is picked twice (`duplicate`); or the amounts
 add up to more than the vault's live free balance (`over_balance`). The checks
 of the request alone come before the chain is read. A valid batch becomes one
 `ready` picks list for that sequence, each entry carrying the pick's GitHub
@@ -306,7 +348,7 @@ registry alias of one, compared without case. The counted revisions are
 grouped by project and by the calendar month of their award; each group goes
 through the same monthly weight rule as a monthly pool, and an account's
 window weight is the sum of its group weights. Team accounts, the pot's
-excluded accounts and each project's payout exclusions for a month the window
+excluded accounts, its prize founders and each project's payout exclusions for a month the window
 touches get no weight. A window equal to one closed calendar month over all of
 a project's repositories gives that month's weights.
 

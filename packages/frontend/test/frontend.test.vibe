@@ -59,7 +59,7 @@ import { type BrowserStore, LocalStore, SessionStore, storeOver } from "../src/p
 import { publishedShare } from "../src/projections/maintainerShare.ts"
 import { type ProfileActorSource, resolveProfileActor } from "../src/projections/profile.ts"
 import { summarizeModelOutcomes, summarizeMonthlyOutcomeRates } from "../src/projections/statistics.ts"
-import { allocateByWeight, projectActivityCollected, projectCycleHasOpened, projectCycleView, type ProjectTerms } from "../src/projections/projectView.ts"
+import { allocateByWeight, eventStandingRows, projectActivityCollected, projectCycleHasOpened, projectCycleView, type ProjectTerms } from "../src/projections/projectView.ts"
 import { globalStandings, reviewerStandings, standingHistory, standingsFor } from "../src/projections/standings.ts"
 import { snapshotStandings } from "../src/screens/profiles/profile.ts"
 import { loadPoolFunding } from "../src/reads/funding.vibe"
@@ -2438,6 +2438,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         sharedPool,
         prize: prizeView.kind === "external-prize-share" ? { cycle: prizeView.cycle, ledger: prizeView.ledger.length, leaders: prizeView.leaders.map((entry) => [entry.actor.login, entry.points, entry.penaltyPoints, entry.weight, entry.payoutExclusion, entry.projectedSharePartsPerMillion]), reward: prizeView.reward } : undefined,
         prizeOneStanding: [standingOf(prizeSeptember), standingOf(prizeCurrent)].map((shown) => JSON.stringify(shown, (_, value) => typeof value === "bigint" ? String(value) : value) === JSON.stringify(standingOf(prizeView), (_, value) => typeof value === "bigint" ? String(value) : value)),
+        prizeFinalStanding: try Effect.try(() => [prizeTerms, terms].map((project) => eventStandingRows(project, [{ githubId: "1001", login: "alice", points: 60 }, { githubId: "1002", login: "bob", points: 30 }, { githubId: "1003", login: "dan", points: 30 }]).map((row) => [row.login, row.rank, row.points, row.earns, row.sharePartsPerMillion]))),
         prizeOutsideTheEvent: outsideTheEvent,
         prizeStartBeforeTheCollection: startBeforeTheCollection,
         prizeAppendedRepository: [appendedLedger(extendedSeptember), appendedLedger(extendedOctober)],
@@ -2473,6 +2474,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
           reward: { kind: "external-prize-share", opportunityName: "External opportunity", advertisedAmountDisplay: "Undisclosed", totalSharePartsPerMillion: 450_000n, platformSharePartsPerMillion: 50_000, status: "provisional-share-only" },
         },
         prizeOneStanding: [true, true],
+        prizeFinalStanding: [[["alice", 1, 60, true, 300_000n], ["bob", 2, 30, false, 0n], ["dan", 2, 30, true, 150_000n]], []],
         prizeOutsideTheEvent: false,
         prizeStartBeforeTheCollection: false,
         prizeAppendedRepository: [["PR_8:merged:alice"], ["PR_8:merged:alice"]],

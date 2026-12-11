@@ -1,6 +1,6 @@
 // spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/settlement/allocation.md, "The largest remainders receive the remaining units exactly once"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/frontend/projections.md, "A contributor's projected amount leaves out the month's published maintainer share"; spec/settlement/money.md, "Each fee rate is named once"; spec/frontend/projections.md, "An external prize's standing freezes at its deadline and gives its founder nothing"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"
 import { githubUserIdFromNodeId } from "@repo/backend/nodeId";
-import { eventThirds, type GitHubActor, type LeaderboardSnapshot, type ModelAttribution, penaltyDeductions, pointsOf, type RepositoryRegistry, registryOf, type RunReceipt, type ScoreEvent, type ScoreOpportunity, scoreCaps, type WorkItem } from "@repo/points/client";
+import { type EventContributor, eventThirds, type GitHubActor, type LeaderboardSnapshot, type ModelAttribution, penaltyDeductions, pointsOf, type RepositoryRegistry, registryOf, type RunReceipt, type ScoreEvent, type ScoreOpportunity, scoreCaps, type WorkItem } from "@repo/points/client";
 import { allocate } from "@repo/settlement/kernels/allocate";
 import { fromAmount, toAmount } from "@repo/settlement/kernels/amounts";
 import { parsePeriod, periodEndSeconds, periodStartSeconds } from "@repo/settlement/kernels/calendar";
@@ -152,6 +152,17 @@ export type RewardedLeaders =
   | { readonly kind: "monthly-pool"; readonly reward: MonthlyPoolProjection; readonly leaders: ReadonlyArray<PoolContributor> }
   | { readonly kind: "external-prize-share"; readonly reward: ExternalPrizeProjection; readonly leaders: ReadonlyArray<PrizeContributor> };
 
+interface WeightedLeader {
+  readonly actor: Pick<GitHubActor, "id" | "login">;
+  readonly weight: bigint;
+}
+
+export interface EventStandingRow extends EventContributor {
+  readonly rank: number;
+  readonly earns: boolean;
+  readonly sharePartsPerMillion: bigint;
+}
+
 export interface CycleWindow {
   readonly id: string;
   readonly from: string;
@@ -229,6 +240,13 @@ function prizeLimitsOf(project: ProjectTerms): PrizeLimits | undefined {
   return event === undefined ? undefined : { startsAt: Date.parse(project.rewardStartAt), deadline: Date.parse(event.deadlineAt), founder: event.founderGithubId };
 }
 
+/** @throws {RangeError} */
+export function prizeEventIn(project: ProjectTerms, cycleId: string): PrizeLimits | undefined {
+  const prize = prizeLimitsOf(project);
+  const calendar = cycleBounds(cycleId);
+  return prize !== undefined && prizeShownIn(prize, calendar.from, calendar.to) ? prize : undefined;
+}
+
 function windowOf(snapshot: LeaderboardSnapshot, project: ProjectTerms, requested: string | undefined): Bounds {
   const cycleId = requested ?? snapshot.window.to.slice(0, 7);
   const calendar = cycleBounds(cycleId);
@@ -284,7 +302,7 @@ export function capFor(terms: MonthlyPoolTerms, cycleId: string): bigint {
 }
 
 /** @throws {RangeError} */
-export function allocateByWeight(total: bigint, leaders: ReadonlyArray<Pick<ProjectContributor, "actor" | "weight">>): ReadonlyArray<bigint> {
+export function allocateByWeight(total: bigint, leaders: ReadonlyArray<WeightedLeader>): ReadonlyArray<bigint> {
   const amounts = leaders.map(() => 0n);
   const weighted = leaders.flatMap((leader, index) => (leader.weight > 0n ? [{ index, leader }] : [])).sort((left, right) => compareActors(left.leader.actor, right.leader.actor));
   if (total <= 0n || weighted.length === 0) return amounts;
@@ -475,12 +493,26 @@ export function shareBasisPoints(terms: Pick<MonthlyPoolTerms, "maintainerShare"
   return monthShareOf([...terms.maintainerShare.history], terms.maintainerShare.setting, period);
 }
 
+function prizeSharesOf(terms: ExternalPrizeTerms, leaders: ReadonlyArray<WeightedLeader>): { readonly platformSharePartsPerMillion: number; readonly shares: ReadonlyArray<bigint> } {
+  const pool = terms.event === undefined ? sharePartsPerMillion : pledgedPoolParts(terms.event.pledgeBasisPoints);
+  const platformSharePartsPerMillion = (pool * terms.feeBasisPoints) / 10_000;
+  return { platformSharePartsPerMillion, shares: allocateByWeight(BigInt(pool - platformSharePartsPerMillion), leaders) };
+}
+
+/** @throws {RangeError} */
+export function eventStandingRows(project: ProjectTerms, contributors: ReadonlyArray<EventContributor>): ReadonlyArray<EventStandingRow> {
+  const prize = prizeLimitsOf(project);
+  if (project.reward.kind !== "external-prize-share" || prize === undefined) return [];
+  const rows = contributors.map((contributor) => ({ ...contributor, earns: earnsFromPrize(prize, contributor.githubId) }));
+  const { shares } = prizeSharesOf(project.reward, rows.map((row) => ({ actor: { id: row.githubId, login: row.login }, weight: row.earns ? BigInt(row.points) : 0n })));
+  const totals = rows.map((row) => row.points);
+  return rows.map((row, index) => ({ ...row, rank: rankAt(totals, row.points), sharePartsPerMillion: shares[index] }));
+}
+
 function rewardOf(project: ProjectTerms, cycleId: string, funding: FundingBasis | undefined, leaders: ReadonlyArray<ProjectContributor>): RewardedLeaders {
   const terms = project.reward;
   if (terms.kind === "external-prize-share") {
-    const pool = terms.event === undefined ? sharePartsPerMillion : pledgedPoolParts(terms.event.pledgeBasisPoints);
-    const platformSharePartsPerMillion = (pool * terms.feeBasisPoints) / 10_000;
-    const shares = allocateByWeight(BigInt(pool - platformSharePartsPerMillion), leaders);
+    const { platformSharePartsPerMillion, shares } = prizeSharesOf(terms, leaders);
     return {
       kind: "external-prize-share",
       leaders: leaders.map((leader, index) => ({ ...leader, projectedSharePartsPerMillion: shares[index] })),
