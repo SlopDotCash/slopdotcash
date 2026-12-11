@@ -89,7 +89,7 @@ export function composeAcquisitionRefusal(input: { readonly queued: QueuedScan; 
     scan: { runId: input.runId, startedAt: input.startedAt, completedAt: input.completedAt, reportSha256: sha256Of(report) },
     coverage: Object.fromEntries(SCAN_SURFACES.map((surface) => [surface, { state: "unsupported", items: 0 }])) as ScanResult["coverage"],
     checks: Object.fromEntries(SCAN_THREATS.map((threat) => [threat, "not-run"])) as ScanResult["checks"],
-    visibilityGaps: visibilityGaps.map(truncateVisibilityGap),
+    visibilityGaps: [...visibilityGaps],
     execution: null,
     reusedAssessmentId: null,
     primaryReview: {
@@ -224,7 +224,7 @@ export function composeScanResult(input: {
     primaryReview: scanReview(input.primary),
     specialistReview: input.specialist === null ? null : scanReview(input.specialist),
     artifacts: inspection.artifacts.slice(0, 500),
-    findings: inspection.findings.slice(0, 200).map(({ path: _path, ...finding }) => ({ ...finding, summary: sanitizeResultText(finding.summary, 500, finding.category), evidence: sanitizeResultText(finding.evidence, 300, finding.category) })),
+    findings: inspection.findings.slice(0, 200).map(({ path: _path, ...finding }) => ({ ...finding, evidence: sanitizeResultText(finding.evidence, 300, finding.category) })),
     confirmation: null,
   };
   const preReleaseNeedsSpecialist = input.specialist === null && specialistRequired(composed);

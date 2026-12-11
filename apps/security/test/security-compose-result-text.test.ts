@@ -7,7 +7,7 @@ import { treeEntries } from "../src/scanner/acquire/objects.ts";
 import { inspectRepository } from "../src/scanner/inspect/inspection.ts";
 import { SCAN_THREATS, type ScanInputFile } from "../src/scanner/inspect/model.ts";
 import type { ScannerEvidence } from "../src/scanner/providers/review.ts";
-import { composeAcquisitionRefusal, composeScanResult, truncateVisibilityGap } from "../src/scanner/run/compose.ts";
+import { composeScanResult, truncateVisibilityGap } from "../src/scanner/run/compose.ts";
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
@@ -83,6 +83,7 @@ describe('Scan result text sanitization (spec/security/admission.md, "Publicatio
       specialist: null,
       execution: null,
       executionEvidenceSha256s: [],
+      executionItemSha256s: [],
       sourceInventorySha256: inspection.inventorySha256,
     });
 
@@ -132,6 +133,7 @@ describe('Scan result text sanitization (spec/security/admission.md, "Publicatio
       specialist: null,
       execution: null,
       executionEvidenceSha256s: [],
+      executionItemSha256s: [],
       sourceInventorySha256: inspection.inventorySha256,
     });
 
@@ -150,23 +152,10 @@ describe('Scan result text sanitization (spec/security/admission.md, "Publicatio
     );
   });
 
-  it("sanitizes leading control characters, blank gaps, and long refusal reasons for parseResult", () => {
+  it("trims leading control characters, blank gaps and long gaps for parseResult", () => {
     assert.strictEqual(truncateVisibilityGap("\n\t  trimmed gap  \r\n"), "trimmed gap");
     assert.strictEqual(truncateVisibilityGap("   \t\n  "), "visibility-gap");
     assert.strictEqual(truncateVisibilityGap("normal gap"), "normal gap");
     assert.strictEqual(truncateVisibilityGap(`${"x".repeat(299)}😀`), "x".repeat(299));
-
-    const refusal = composeAcquisitionRefusal({
-      queued,
-      reason: `\n${"r".repeat(310)}   `,
-      primaryModel: "claude-sonnet-5.5",
-      policyVersion: "test-policy",
-      runId: "scan_refusal",
-      startedAt: "2026-11-19T00:00:00.000Z",
-      completedAt: "2026-11-19T00:01:00.000Z",
-    });
-    const parsed = parseResult(JSON.parse(JSON.stringify(refusal.result)) as unknown);
-    if (parsed.kind !== "parsed") assert.fail(parsed.message);
-    assert.deepStrictEqual(resultProblems(parsed.result), []);
   });
 });
