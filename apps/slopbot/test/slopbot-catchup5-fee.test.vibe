@@ -395,10 +395,17 @@ layer(World, { timeout: "240 seconds" })((it) => {
     fees.manifest = settingOn(true)
     const covered = try opened("Covered by the standing deposit", t0 - 1000)
     const coveredWaits = try gated(covered, t0 + 3000, depositor(t0 - 1000))
+    const coveredReads = fees.fake.requests.filter((entry) => entry.method === "GET" && new URL(entry.url).pathname === `/repositories/${repositoryId}/pulls/${covered}`).length
     const covers = try coveredPulls()
     try closed(covered, t0 + day, true)
     const cleared = try at(t0 + 2 * day, checkStandingDeposits())
-    try same({ waits, again, asked, solanaChecks, failed, retried, flaky: try seen(flaky), olderWaits, older: try seen(older), unreadWaits, unread: try seen(unread), recordWaits, recorded: try seen(recorded), releasedWaits, released: try seen(first), releasedWhy: (try gateOf(first))?.reason, coveredWaits, covered: try seen(covered), covers, cleared, clearedCovers: try coveredPulls() }, {
+    const askedAgain = try opened("Asked then the setting turns off", t0 - 1000)
+    const askedAgainWaits = try gated(askedAgain, t0 + 4000)
+    fees.manifest = settingOn(false)
+    try Effect.try(() => fees.fake.alterNext(new RegExp(`^GET /repositories/${repositoryId}/pulls/${askedAgain}$`, "u"), () => new globalThis.Response("{\"message\":\"unavailable\"}", { status: 500, headers: { "content-type": "application/json" } })))
+    const unreadReleaseWaits = try gated(askedAgain, t0 + 5000, depositor(t0 - 1000))
+    fees.manifest = settingOn(true)
+    try same({ waits, again, asked, solanaChecks, failed, retried, flaky: try seen(flaky), olderWaits, older: try seen(older), unreadWaits, unread: try seen(unread), recordWaits, recorded: try seen(recorded), releasedWaits, released: try seen(first), releasedWhy: (try gateOf(first))?.reason, coveredWaits, coveredReads, covered: try seen(covered), covers, cleared, clearedCovers: try coveredPulls(), askedAgainWaits, unreadReleaseWaits, unreadReleased: try seen(askedAgain), unreadReleasedWhy: (try gateOf(askedAgain))?.reason }, {
       waits: true,
       again: true,
       asked: { gate: "asked", item: { stableMinor: "2000000", paid: false, outcome: null }, labels: ["slopbot:fee-needed"], botComments: 1 },
@@ -416,10 +423,15 @@ layer(World, { timeout: "240 seconds" })((it) => {
       released: { gate: "released", item: null, labels: [], botComments: 1 },
       releasedWhy: "setting-off",
       coveredWaits: false,
+      coveredReads: 1,
       covered: { gate: "released", item: null, labels: ["slopbot:deposit-covered"], botComments: 1 },
       covers: [{ pull_number: covered, state: "watch", pr_open: 1 }],
       cleared: { read: 1, decided: 0 },
       clearedCovers: [{ pull_number: covered, state: "clear", pr_open: 0 }],
+      askedAgainWaits: true,
+      unreadReleaseWaits: false,
+      unreadReleased: { gate: "released", item: null, labels: [], botComments: 1 },
+      unreadReleasedWhy: "setting-off",
     })
   })
 

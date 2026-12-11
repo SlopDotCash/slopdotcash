@@ -232,7 +232,7 @@ export effect function gateSubmissionFee(ask: FeeAsk) {
   const item = try itemByPull(feePullOf(pull))
   const gate = try gateRow(pull)
   if (mode === "FeeLive" && item !== null && item.paidAt !== null) return false
-  const live = try readFeePull(pull)
+  const live = readFeePull(pull) catch () => undefined
   if (live !== undefined && live.state !== "open") return false
   const facts = try feeFacts(ask, mode, live)
   const model = gateModel(gate, item, nowMillis)
@@ -245,7 +245,7 @@ export effect function gateSubmissionFee(ask: FeeAsk) {
     const firstSight = gate === undefined || gate.state === "recorded" || gate.state === "released"
     if (
       (askStands(model) || (firstSight && ask.mayAsk)) &&
-      (try coverByStandingDeposit(pull, ask.target.projectId, ask.author, ask.openedAt, nowMillis, at))
+      (try coverByStandingDeposit(pull, live, ask.target.projectId, ask.author, ask.openedAt, nowMillis, at))
     ) {
       try finishStandingCover(ask.target, gate, model, facts, at)
       return false
