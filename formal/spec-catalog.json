@@ -32701,7 +32701,7 @@
     },
     {
       "path": "spec/settlement/monthlyCommitment.md",
-      "sha256": "d6d1583cbfb52a5501aec96938ed8428d65b1ccc0d9fe4b4d92203e1017ee7a6",
+      "sha256": "0fbb7feb8908523e940fd25dc384f2498b658e70556a110590015b7a5521db91",
       "module": "settlement__monthlyCommitment",
       "stories": [
         {
