@@ -14411,7 +14411,7 @@
     },
     {
       "path": "spec/frontend/presentation.md",
-      "sha256": "4db8cfd3937f552bb3b50af75a2f71eb677f0e62c88d785272427403078e288b",
+      "sha256": "44c74fc3aee740771277df10e3dd80e3d530fcc81b317615f019107a431002c5",
       "module": "frontend__presentation",
       "stories": [
         {
@@ -14423,36 +14423,40 @@
           "line": 107
         },
         {
-          "heading": "Story: Complete project setup with explicit independent readiness",
+          "heading": "Story: Read the Inbox like an email inbox",
           "line": 157
         },
         {
+          "heading": "Story: Complete project setup with explicit independent readiness",
+          "line": 358
+        },
+        {
           "heading": "Story: Use the approved page-view beacon without exposing private navigation",
-          "line": 314
+          "line": 515
         },
         {
           "heading": "Story: Read token tickers without mistaking them for a dollar valuation",
-          "line": 360
+          "line": 561
         },
         {
           "heading": "Story: Read exact amounts in their own asset",
-          "line": 416
+          "line": 617
         },
         {
           "heading": "Story: See the site under the name it was reached by",
-          "line": 467
+          "line": 668
         },
         {
           "heading": "Story: Hand the contribution prompt to an agent",
-          "line": 491
+          "line": 692
         },
         {
           "heading": "Story: Choose the contributor or maintainer journey on Home",
-          "line": 548
+          "line": 749
         },
         {
           "heading": "Story: See who is contributing now on Home",
-          "line": 592
+          "line": 793
         }
       ],
       "rules": [
@@ -14524,8 +14528,96 @@
           ]
         },
         {
+          "heading": "Story: Read the Inbox like an email inbox / Each notice kind belongs to one of three Inbox categories",
+          "line": 174,
+          "definitions": [
+            "NoticeCategory",
+            "InboxFilter",
+            "InboxRow",
+            "moneyKinds",
+            "reviewKinds",
+            "noticeCategory",
+            "inboxShows",
+            "shownCount",
+            "lawEveryNoticePassesOneCategoryFilter",
+            "lawUnreadFilterShowsOnlyUnread",
+            "lawAllFilterShowsEveryNotice",
+            "lawCaseNoticesAreReviews",
+            "noticeKindValues",
+            "rowValues",
+            "inboxFilterValues"
+          ]
+        },
+        {
+          "heading": "Story: Read the Inbox like an email inbox / Rows fall into Today, Yesterday, This week and Earlier sections by the reader's calendar day, keeping the store's order",
+          "line": 217,
+          "definitions": [
+            "DaySection",
+            "InboxSection",
+            "minutesPerDay",
+            "daySections",
+            "daysBack",
+            "daySection",
+            "sectionRank",
+            "sectionRows",
+            "inboxSections",
+            "lawOlderNoticeNeverSitsInANewerSection",
+            "lawSameDayIsToday",
+            "lawFutureNoticeIsToday",
+            "lawSectionBundlesKeepTheSectionRows",
+            "dayValues",
+            "nowMinuteValues",
+            "atMinuteValues",
+            "earlierMinuteValues",
+            "rowsValues"
+          ]
+        },
+        {
+          "heading": "Story: Read the Inbox like an email inbox / A run of rows from one sender with one subject inside a section reads as one bundle",
+          "line": 276,
+          "definitions": [
+            "NoticeBundle",
+            "BundleRun",
+            "noBundle",
+            "unreadMark",
+            "newBundle",
+            "joinRun",
+            "bundleRun",
+            "bundleKeys",
+            "bundleUnread",
+            "rowsUnread",
+            "lawBundlesKeepEveryRowInOrder",
+            "lawBundlesKeepEveryUnreadMark",
+            "lawNoBundleIsEmpty",
+            "lawAwaitingNoticeStartsItsOwnRow",
+            "lawAwaitingNoticeStandsAlone",
+            "sofarValues"
+          ]
+        },
+        {
+          "heading": "Story: Read the Inbox like an email inbox / A row's age reads as now, minutes or hours for a day and then as its date",
+          "line": 319,
+          "definitions": [
+            "AgeUnit",
+            "NoticeAge",
+            "noticeAge",
+            "lawAgeIsNeverNegative",
+            "lawRecentAgeIsWithinADay"
+          ]
+        },
+        {
+          "heading": "Story: Read the Inbox like an email inbox / Opening an unread row marks only that notice read and never acknowledges it",
+          "line": 342,
+          "definitions": [
+            "readOnOpen",
+            "lawOpeningMarksOnlyThatNotice",
+            "lawOpeningAReadRowWritesNothing",
+            "lawOpeningAnUnreadRowReadsIt"
+          ]
+        },
+        {
           "heading": "Story: Complete project setup with explicit independent readiness / Setup presents Project, Rewards and Review with both skill previews",
-          "line": 159,
+          "line": 360,
           "definitions": [
             "SetupPresentation",
             "honorSystemDefault",
@@ -14570,7 +14662,7 @@
         },
         {
           "heading": "Story: Complete project setup with explicit independent readiness / Setup readiness shows authority, Slopbot, security and funding separately",
-          "line": 275,
+          "line": 476,
           "definitions": [
             "SetupStatus",
             "SetupAction",
@@ -14586,7 +14678,7 @@
         },
         {
           "heading": "Story: Use the approved page-view beacon without exposing private navigation / Only production slop.cash loads the approved first-party Cloudflare beacon",
-          "line": 316,
+          "line": 517,
           "definitions": [
             "SiteEnvironment",
             "BeaconEvidence",
@@ -14597,7 +14689,7 @@
         },
         {
           "heading": "Story: Use the approved page-view beacon without exposing private navigation / A blocked or failed beacon cannot block the page or its actions",
-          "line": 342,
+          "line": 543,
           "definitions": [
             "BeaconStatus",
             "pageMayProceed",
@@ -14608,7 +14700,7 @@
         },
         {
           "heading": "Story: Read token tickers without mistaking them for a dollar valuation / Project tokens have one dollar prefix while native and approved stablecoin tickers have none",
-          "line": 362,
+          "line": 563,
           "definitions": [
             "TickerKind",
             "DecodedTicker",
@@ -14625,7 +14717,7 @@
         },
         {
           "heading": "Story: Read exact amounts in their own asset / Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros",
-          "line": 422,
+          "line": 623,
           "definitions": [
             "ShownAmount",
             "decimalPlaces",
@@ -14644,7 +14736,7 @@
         },
         {
           "heading": "Story: See the site under the name it was reached by / The wordmark and footer domain follow the serving host",
-          "line": 472,
+          "line": 673,
           "definitions": [
             "PublicDomain",
             "publicDomain",
@@ -14654,7 +14746,7 @@
         },
         {
           "heading": "Story: Hand the contribution prompt to an agent / Agent shortcuts sit beside the generic agent setup and opening one also copies the prompt",
-          "line": 496,
+          "line": 697,
           "definitions": [
             "AgentTarget",
             "AgentPayload",
@@ -14674,7 +14766,7 @@
         },
         {
           "heading": "Story: Choose the contributor or maintainer journey on Home / Home offers a Contributor / Maintainer switch whose journey sets the heading, the prompt and every agent's skill address together",
-          "line": 553,
+          "line": 754,
           "definitions": [
             "HomeAudience",
             "CopyFeedback",
@@ -14693,7 +14785,7 @@
         },
         {
           "heading": "Story: See who is contributing now on Home / Home shows the top ten public contributors only while the standings were collected within the last 36 hours",
-          "line": 599,
+          "line": 800,
           "definitions": [
             "UpdatedAgo",
             "HomeStandingsView",
@@ -14729,28 +14821,36 @@
       ],
       "references": [
         {
+          "target": "../operations/notifications.md",
+          "line": 163
+        },
+        {
+          "target": "../operations/notifications.md",
+          "line": 345
+        },
+        {
           "target": "./projections.md",
-          "line": 166
+          "line": 367
         },
         {
           "target": "../backend/closureConsent.md",
-          "line": 179
+          "line": 380
         },
         {
           "target": "../backend/intakeCap.md",
-          "line": 184
+          "line": 385
         },
         {
           "target": "../settlement/maintainerShare.md",
-          "line": 186
+          "line": 387
         },
         {
           "target": "./projections.md#a-public-ranking-leaves-out-the-owner-accounts-and-ranks-everyone-else-among-themselves",
-          "line": 612
+          "line": 813
         },
         {
           "target": "./projections.md#monthly-and-lifetime-standings-sum-the-same-accepted-work-history",
-          "line": 622
+          "line": 823
         }
       ]
     },
