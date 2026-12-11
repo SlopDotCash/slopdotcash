@@ -3,7 +3,7 @@ import { sha256Hex } from "@repo/platform/crypto"
 import { D1, rows, sql } from "@repo/platform/d1"
 import { isoNow } from "@repo/platform/clock"
 import { type JsonRpc } from "@repo/platform/chain/rpc"
-import { base58Decode, base58Encode, base64Decode, base64Encode, hostedSolanaOperator, publicKey } from "@repo/platform/chain/solana"
+import { base58Decode, base58Encode, base64Decode, base64Encode, decodeMessage, hostedSolanaOperator, publicKey } from "@repo/platform/chain/solana"
 import { signedBy } from "../chain/solana/transactions.ts"
 import { type IssuedPlan, type SolanaDirectRail, SolanaDirectInvalid, loopbackRpc, rawSolana } from "./solana.vibe"
 
@@ -269,7 +269,55 @@ effect function proveExpiry(txId: string, plan: IssuedPlan, providers: ReadonlyA
   return { messageId: plan.messageId ?? "", txId, blockhash: plan.blockhash, blockhashSlot: anchorSlot, providers: observations } satisfies ExpiryProof
 }
 
-effect function finalizedFailure(provider: Provider, signature: string, expected: Uint8Array, anchorSlot: number) {
+const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111"
+
+function computeBudgetKind(data: Uint8Array): number | undefined {
+  return (data[0] === 2 && data.length === 5) || (data[0] === 3 && data.length === 9) ? data[0] : undefined
+}
+
+function transfersMatch(actualBytes: Uint8Array, retainedBytes: Uint8Array, payer: string): boolean {
+  const actual = decodeMessage(actualBytes)
+  const retained = decodeMessage(retainedBytes)
+  if (actual.kind !== "decoded" || retained.kind !== "decoded") return false
+  const sent = actual.value
+  const kept = retained.value
+  if (sent.version !== "legacy" || kept.version !== "legacy") return false
+  if (sent.header.requiredSignatures !== 1 || kept.header.requiredSignatures !== 1 || sent.header.readonlySigned !== 0 || kept.header.readonlySigned !== 0) return false
+  if (sent.accountKeys[0] !== payer || kept.accountKeys[0] !== payer || sent.recentBlockhash !== kept.recentBlockhash) return false
+  if (new Set(sent.accountKeys).size !== sent.accountKeys.length || new Set(kept.accountKeys).size !== kept.accountKeys.length) return false
+  let start = 0
+  const kinds = new Set<number>()
+  for (let next = sent.instructions[start]; next !== undefined; next = sent.instructions[start]) {
+    if (sent.accountKeys[next.programIndex] !== COMPUTE_BUDGET_PROGRAM || next.accounts.length !== 0) break
+    const kind = computeBudgetKind(next.data)
+    if (kind === undefined || kinds.has(kind)) return false
+    kinds.add(kind)
+    start++
+  }
+  if (kinds.size === 0 || sent.instructions.length !== start + kept.instructions.length) return false
+  return kept.instructions.every((wanted, index) => {
+    const got = sent.instructions[start + index]
+    if (got === undefined) return false
+    return sent.accountKeys[got.programIndex] === kept.accountKeys[wanted.programIndex]
+      && got.accounts.length === wanted.accounts.length
+      && got.accounts.every((at, position) => sent.accountKeys[at] === kept.accountKeys[wanted.accounts[position] ?? -1])
+      && sameBytes(got.data, wanted.data)
+  })
+}
+
+effect function paidMessage(providers: ReadonlyArray<Provider>, signature: string) {
+  for (const provider of providers) {
+    const receipt = provider.rpc.call("getTransaction", [signature, { commitment: "finalized", encoding: "base64", maxSupportedTransactionVersion: 0 }], RawTransaction) catch () => undefined
+    if (receipt === undefined || receipt === null) continue
+    if (receipt.transaction[1] !== "base64") return undefined
+    const wire = base64Decode(receipt.transaction[0] ?? "") ?? new Uint8Array()
+    if (wire.length < 66 || wire[0] !== 1) return undefined
+    return wire.slice(65)
+  }
+  return undefined
+}
+
+effect function finalizedFailure(provider: Provider, signature: string, expected: Uint8Array, anchorSlot: number, payer: string) {
   const status = try provider.rpc.call("getSignatureStatuses", [[signature], { searchTransactionHistory: true }], Statuses)
   if (!slot(status.context.slot) || status.context.slot < anchorSlot || status.value.length !== 1) return try unproven()
   const seen = status.value[0] ?? null
@@ -281,17 +329,23 @@ effect function finalizedFailure(provider: Provider, signature: string, expected
     || receipt.slot !== seen.slot || JSON.stringify(receiptError) !== JSON.stringify(statusError) || receipt.transaction[1] !== "base64") return { kind: "found" as const }
   const wire = base64Decode(receipt.transaction[0] ?? "") ?? new Uint8Array()
   const block = try provider.rpc.call("getBlock", [seen.slot, blockSignatures], HistoryBlock)
-  if (wire[0] !== 1 || base58Encode(wire.slice(1, 65)) !== signature || !sameBytes(wire.slice(65), expected) || block === null || !block.signatures.includes(signature)) return try unproven()
+  if (wire[0] !== 1 || base58Encode(wire.slice(1, 65)) !== signature || (!sameBytes(wire.slice(65), expected) && !transfersMatch(wire.slice(65), expected, payer)) || block === null || !block.signatures.includes(signature)) return try unproven()
   return { kind: "failed" as const, operator: provider.operator, slot: seen.slot, blockhash: block.blockhash, error: JSON.stringify(statusError) }
 }
 
-effect function verifiedSignatures(input: RetirementInput, messages: ReadonlyMap<string, Uint8Array>) {
+effect function verifiedSignatures(input: RetirementInput, messages: ReadonlyMap<string, Uint8Array>, providers: ReadonlyArray<Provider>) {
   const payer = input.payer as Parameters<typeof signedBy>[2]
   const signed = new Map<string, string>()
   for (const entry of input.signatures) {
     const bytes = messages.get(entry.messageId)
     const signature = entry.signature.length > 88 ? undefined : base58Decode(entry.signature)
-    if (bytes === undefined || signed.has(entry.messageId) || signature === undefined || signature.length !== 64 || base58Encode(signature) !== entry.signature || !signedBy(bytes, signature, payer)) throw new RecoverySignatureInvalid()
+    if (bytes === undefined || signed.has(entry.messageId) || signature === undefined || signature.length !== 64 || base58Encode(signature) !== entry.signature) throw new RecoverySignatureInvalid()
+    if (signedBy(bytes, signature, payer)) {
+      signed.set(entry.messageId, entry.signature)
+      continue
+    }
+    const paid = try paidMessage(providers, entry.signature)
+    if (paid === undefined || !signedBy(paid, signature, payer) || !transfersMatch(paid, bytes, input.payer)) throw new RecoverySignatureInvalid()
     signed.set(entry.messageId, entry.signature)
   }
   return signed
@@ -307,7 +361,7 @@ effect function retiredHistory(input: RetirementInput, providers: ReadonlyArray<
     const expected = messages.get(plan.messageId ?? "") ?? new Uint8Array()
     const failures: Array<FailedProof["failed"][number]> = []
     for (const provider of providers) {
-      const outcome = try finalizedFailure(provider, signature, expected, plan.blockhashSlot ?? 0)
+      const outcome = try finalizedFailure(provider, signature, expected, plan.blockhashSlot ?? 0, input.payer)
       if (outcome.kind === "found") found.add(signature)
       else if (outcome.kind === "failed") failures.push({ operator: outcome.operator, slot: outcome.slot, blockhash: outcome.blockhash, error: outcome.error })
     }
@@ -349,7 +403,7 @@ export effect function retireSolanaPlans(input: RetirementInput) {
   const providers = [first, second]
   const window = expiry(providers, input.rail.genesis, input.plans) catch () => "history-check" as const
   if (window !== "expired") return { state: window } satisfies Retirement
-  const signed = try verifiedSignatures(input, messages)
+  const signed = try verifiedSignatures(input, messages, providers)
   const missing = input.plans.filter((plan) => !signed.has(plan.messageId ?? ""))
   if (missing.length > 0) return { state: "signature-required", challenges: missing.map((plan) => ({ messageId: plan.messageId ?? "", message: base64Encode(messages.get(plan.messageId ?? "") ?? new Uint8Array()) })) } satisfies Retirement
   return retiredHistory(input, providers, messages, signed) catch () => ({ state: "history-check" }) satisfies Retirement

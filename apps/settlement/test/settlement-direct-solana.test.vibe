@@ -25,7 +25,8 @@ import { paymentRpc } from "../src/vault/rpc.vibe"
 module helpers {
   import { ed25519 } from "@noble/curves/ed25519.js"
   import type { Fetcher } from "@repo/platform/bindings"
-  import { base58Encode, base64Decode, base64Encode } from "@repo/platform/chain/solana"
+  import { base58Encode, base64Decode, base64Encode, decodeMessage, encodeMessage } from "@repo/platform/chain/solana"
+  import { COMPUTE_BUDGET_PROGRAM } from "../src/chain/solana/instructions.ts"
   /** @throws {never} */
   export function big(value: unknown): bigint {
     try {
@@ -57,6 +58,30 @@ module helpers {
     return base58Encode(ed25519.sign(base64Decode(message) ?? new Uint8Array(), secretKey.slice(0, 32)))
   }
   /** @throws {never} */
+  export function mutatedWire(unsigned: string, secretKey: Uint8Array): { readonly wire: string; readonly signature: string } | undefined {
+    const wire = new Uint8Array(base64Decode(unsigned) ?? new Uint8Array())
+    const decoded = decodeMessage(wire.slice(65))
+    if (decoded.kind !== "decoded" || decoded.value.version !== "legacy") return undefined
+    const keys = decoded.value.accountKeys
+    const budget = keys.length
+    const mutated = encodeMessage({
+      ...decoded.value,
+      header: { ...decoded.value.header, readonlyUnsigned: decoded.value.header.readonlyUnsigned + 1 },
+      accountKeys: [...keys, COMPUTE_BUDGET_PROGRAM],
+      instructions: [
+        { programIndex: budget, accounts: [], data: new Uint8Array([2, 0x40, 0x0d, 0x03, 0x00]) },
+        { programIndex: budget, accounts: [], data: new Uint8Array([3, 1, 0, 0, 0, 0, 0, 0, 0]) },
+        ...decoded.value.instructions,
+      ],
+    })
+    if (mutated === undefined) return undefined
+    const signed = new Uint8Array(1 + 64 + mutated.length)
+    signed[0] = 1
+    signed.set(ed25519.sign(mutated, secretKey.slice(0, 32)), 1)
+    signed.set(mutated, 65)
+    return { wire: base64Encode(signed), signature: base58Encode(signed.slice(1, 65)) }
+  }
+  /** @throws {never} */
   export function finalizedStatus(reply: unknown): boolean {
     const value = typeof reply === "object" && reply !== null && "value" in reply && Array.isArray(reply.value) ? reply.value[0] : undefined
     return typeof value === "object" && value !== null && "confirmationStatus" in value && value.confirmationStatus === "finalized"
@@ -79,7 +104,7 @@ module helpers {
     return typeof reply === "object" && reply !== null && "value" in reply && reply.value === true
   }
 }
-import { big, finalizedStatus, keyOfSeed, lamportsOf, parsedJson, recordingFetcher, signedMessage, signedWire, stillValid } from helpers
+import { big, finalizedStatus, keyOfSeed, lamportsOf, mutatedWire, parsedJson, recordingFetcher, signedMessage, signedWire, stillValid } from helpers
 
 error MigrationFailed { file: string }
 
@@ -381,6 +406,43 @@ layer(ChainsStarted, { excludeTestServices: true, timeout: "900 seconds" })((it)
         operators: 2,
         revisions: [{ generation: 1, kind: "solana-expired" }],
         legs: [["Researcher", "PaidExact", (gross * 3n / 4n).toString()], ["Fee", "PaidExact", (gross / 4n).toString()]],
+      })
+    }
+  }, 300_000)
+
+  it.effect('A wallet-mutated Solana payment is discovered by its own signature instead of retiring as unpaid (spec/settlement/directBounty.md, "A recovered request changes only an unpaid leg after exact retirement"; spec/settlement/directBounty.md, "Each finalized transaction belongs to one ledger and one exact request")', () => effect {
+    const { db } = try Ledger
+    const chains = try Chains
+    const validator = chains.solana
+    const caseId = "sc_solana_mutated_found"
+    const gross = 4_000_000_000n
+    const reporter = keyOfSeed(41)
+    try promise(() => validator.airdrop(validator.payer.address, 20_000_000_000n))
+    try seedCase(db, caseId, "solana-mutated-project", "242", gross.toString())
+    awards.set(caseId, approved(caseId, "solana-mutated-project", gross.toString(), "Solana", SOLANA_NATIVE_ASSET))
+    wallets.set(walletKey("242", "Solana"), { address: reporter, claimId: "claim-solana-mutated", digest: "4".repeat(64) })
+    wallets.set(walletKey("131", "Solana"), { address: validator.payer.address, claimId: "claim-solana-payer", digest: "2".repeat(64) })
+    const reporterCtx = (revision: number): CaseContext => ({ caseId, revision, reporterGithubId: "242", actorGithubId: "242" })
+    const payer = (revision: number): CaseContext => ({ caseId, revision, reporterGithubId: "242", actorGithubId: "131" })
+    provide Layer.mergeAll(d1(db), outbound, webCrypto, railsOf(chains), fakePorts) {
+      try directActions["consent-payment"](reporterCtx(3), { network: "solana-mainnet", confirmation: true }, nothing)
+      try directActions["prepare-payment"](payer(4), { network: "solana-mainnet", confirmation: true }, nothing)
+      const original = try issuedPlanOf(db, caseId)
+      const mutated = mutatedWire(original.transaction, validator.payer.secretKey)
+      if (mutated === undefined) return try die(new Error("the mutated Solana payment did not encode"))
+      const sent = try sendSolana(validator, mutated.wire)
+      if (sent !== mutated.signature) return try die(new Error("the mutated Solana payment returned another signature"))
+      const unverified = try reasonOf(directActions["verify-payment"](payer(5), { transactionIds: [sent], confirmation: true }, nothing))
+      try expired(validator, original.blockhash)
+      const found = try recoverPayment(payer(6), { confirmation: true, signatures: [{ messageId: original.messageId ?? "", signature: sent }] } satisfies RecoverPaymentBody, nothing)
+      try same({
+        unverified,
+        found,
+        revisions: (try rowsOf(db, "SELECT generation FROM security_direct_payment_revisions WHERE case_id = ?", caseId)).length,
+      }, {
+        unverified: "paymentUnverified",
+        found: { generation: 0, targetId: "claim-solana-mutated", state: "payment-found", signatures: [{ messageId: original.messageId ?? "", signature: sent }], transactionIds: [sent] },
+        revisions: 0,
       })
     }
   }, 300_000)

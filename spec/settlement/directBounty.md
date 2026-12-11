@@ -201,7 +201,14 @@ that nonce. A renewed claim for the same address can retain the exact EVM
 request when the source decides that no retirement is required. Older wallet
 claims do not authorize presenting a new send. A Solana replacement retires
 all issued messages of the old generation. Finalized absence requires both
-trusted histories and the old payer's exact-message signatures. Missing
+trusted histories and the old payer's exact-message signatures. A finalized
+Solana payment whose message carries the retained transfers with only
+compute-budget instructions added is discovered by its own transaction
+signature: the old payer's signature over that transaction's message proves
+the payment when the message's transfers match the retained message apart
+from the added compute-budget instructions, so the old request ends as
+payment-found instead of retiring as unpaid. Payment verification still
+requires the exact retained message. Missing
 evidence, an unexpired message or a discovered payment cannot retire an old
 request. Retirement attached to a different generation is refused.
 
