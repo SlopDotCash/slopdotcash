@@ -7,7 +7,7 @@ import { current, opened, routes } from "../src/routes.vibe"
 import { documentHead } from "../src/head.ts"
 import { blogReadsOf, documents } from "../src/worker/document.vibe"
 import pagesWorker, { type PagesEnv } from "../src/worker/pages.vibe"
-import { pageRequest, postings, publicFile, shellAssets, shellSource, stubCaches, xmlOf } from "./support/served.ts"
+import { pageRequest, postings, publicFile, redirectOf, shellAssets, shellSource, stubCaches, xmlOf } from "./support/served.ts"
 
 effect function load(path: string, search: string, hash: string) {
   provide routes {
@@ -106,6 +106,11 @@ it.effect('Open a page by its address (spec/app/index.md, "Story: Open a page by
       { ...bare, kind: "FeeReport", caseId: "sc_abcdefgh" }, "Unknown", "Unknown",
       "Prizes", "PrizeNew", { ...bare, kind: "Prize", prizeId: "pz_1" }, "Unknown", "Unknown"],
   ))
+  // spec/app/index.md, "The record, receipts, earnings board, deposit, seasons, proving ground, sponsor programmes, recruiting and terms addresses are unknown to the shell"
+  try Effect.try(() => assert.deepStrictEqual(
+    ["/prize-pots", "/prize-pots/", "/sloperator", "/sloperator/"].map(redirectOf),
+    ["/prizes 301", "/prizes 301", "https://app.slop.cash/ 301", "https://app.slop.cash/ 301"],
+  ))
 })
 
 it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier")', () => effect {
@@ -142,10 +147,10 @@ it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Ea
       count(referrals, 'href="https://slop.cash/referrals"'), count(buyback, 'href="https://slop.cash/buyback"'),
       count(october, 'href="https://slop.cash/october-allocation"'), count(sponsored, 'href="https://slop.cash/sponsored-pools"'),
       count(privacy, 'href="https://slop.cash/privacy"'),
-      count(sloperator, 'href="https://slop.cash/sloperator"'), sloperator.includes("<title>Sloperator for macOS · Slop</title>"),
+      sloperator === source,
       count(sponsorProgrammes, 'href="https://slop.cash/sponsor-programmes"'), sponsorProgrammes.includes("<title>Sponsor programmes · Slop</title>"),
       count(sponsorProgrammeDetail, 'href="https://slop.cash/sponsor-programmes/acme-alpha-q1"'), sponsorProgrammeDetail.includes("<title>Sponsor programme · Slop</title>")],
-    [0, 1, 1, 1, true, 1, true, 0, 1, 1, 1, 1, true, true, true, true, 1, 1, true, 2, true, 1, 1, 1, 1, 1, 1, 1, 1, true, 1, true, 1, true],
+    [0, 1, 1, 1, true, 1, true, 0, 1, 1, 1, 1, true, true, true, true, 1, 1, true, 2, true, 1, 1, 1, 1, 1, 1, 1, true, 1, true, 1, true],
   ))
 })
 

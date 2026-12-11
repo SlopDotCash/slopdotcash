@@ -181,14 +181,14 @@ function sameTarget(alias: string, target: Target): Statement {
 const parkedRepresentatives = sql`SELECT min(pr.delivery_id) FROM slopbot_value_requests pr JOIN slopbot_value_processing pp ON pp.delivery_id = pr.delivery_id
   WHERE pp.state = 'waiting' AND pp.outcome = 'parked' AND pp.retry_at IS NULL GROUP BY pr.repository_id, pr.owner, pr.repo`
 
-function parkedScope(target: Target): Scope {
+export function parkedScope(target: Target): Scope {
   return {
     name: `parked value requests of ${target.owner}/${target.repo}`,
     deliveries: sql`${parkedRow} AND ((${sameTarget("r", target)}) OR r.delivery_id IN (${parkedRepresentatives}))`,
     installation: sql`0`,
     groups: sql`0`,
-    checks: sql`(${sameTarget("c", target)}) OR EXISTS (SELECT 1 FROM slopbot_value_requests pr JOIN slopbot_value_processing pp ON pp.delivery_id = pr.delivery_id
-      WHERE pp.state = 'waiting' AND pp.outcome = 'parked' AND pp.retry_at IS NULL AND pr.repository_id = c.repository_id AND pr.owner = c.owner AND pr.repo = c.repo)`,
+    checks: sql`(${sameTarget("c", target)}) OR (c.repository_id, c.owner, c.repo) IN (SELECT pr.repository_id, pr.owner, pr.repo FROM slopbot_value_processing pp
+      JOIN slopbot_value_requests pr ON pr.delivery_id = pp.delivery_id WHERE pp.outcome = 'parked' AND pp.state = 'waiting' AND pp.retry_at IS NULL)`,
   }
 }
 

@@ -213,9 +213,9 @@ it.effect(`Ledger charges ceil(gross / 50) for ordinary awards and withdrawals a
     assert.equal(privateSplitPossibleBase(101n), false)
     assert.equal(bountyFeeBase(100n), 25n)
     assert.equal(bountyResearcherBase(100n), 75n)
-    assert.equal(payoutFeeAccepted(100n, 25n, true), true)
-    assert.equal(payoutFeeAccepted(100n, 2n, false), true)
-    assert.equal(payoutFeeAccepted(100n, 1n, false), false)
+    assert.equal(payoutFeeAccepted(100n, 25n, true, 202611), true)
+    assert.equal(payoutFeeAccepted(100n, 2n, false, 202611), true)
+    assert.equal(payoutFeeAccepted(100n, 1n, false, 202611), false)
   })
 })
 

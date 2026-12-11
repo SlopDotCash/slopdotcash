@@ -1,5 +1,6 @@
 import { assert, layer } from "@effect/vitest"
 import type { D1Database } from "@repo/platform/bindings"
+import { SYSTEM_PROGRAM, base64Decode, base64Encode, decodeMessage } from "@repo/platform/chain/solana"
 import { webCrypto } from "@repo/platform/crypto"
 import { d1, sql } from "@repo/platform/d1"
 import { outbound } from "@repo/platform/http"
@@ -11,13 +12,16 @@ import { Notices } from "@repo/ports/operations"
 import { type ApprovedAward, ApprovedAwards } from "@repo/ports/security"
 import { type CaseContext, DirectBounty, DirectRefused, RecoveryRefused } from "@repo/ports/settlement"
 import { reviewedFactory } from "../src/chain/evm/factories.ts"
+import { concat, u32le } from "../src/chain/solana/bytes.ts"
+import { meta } from "../src/chain/solana/instructions.ts"
+import { compileLegacy } from "../src/chain/solana/transactions.ts"
 import { DirectIntent } from "../src/client/direct.vibe"
 import { SOLANA_NATIVE_ASSET } from "../src/kernels/networks.ts"
 import { evmDirectRails } from "../src/direct/evm.vibe"
 import { nothing } from "../src/direct/journal.vibe"
 import { DirectBountyLive } from "../src/direct/port.vibe"
 import { type RecoverPaymentBody, directActions, recoverPayment, recoveryView } from "../src/direct/recovery.vibe"
-import { IssuedPlan, solanaDirectRails } from "../src/direct/solana.vibe"
+import { IssuedPlan, SolanaDirectRails, solanaDirectRails, verifySolanaDirect } from "../src/direct/solana.vibe"
 import type { ExecutorBindings } from "../src/payments/dispatch.vibe"
 import { SecurityPaymentsFailed, runSecurityPayments } from "../src/securityScope/engine.vibe"
 import { paymentRpc } from "../src/vault/rpc.vibe"
@@ -381,6 +385,62 @@ layer(ChainsStarted, { excludeTestServices: true, timeout: "900 seconds" })((it)
         operators: 2,
         revisions: [{ generation: 1, kind: "solana-expired" }],
         legs: [["Researcher", "PaidExact", (gross * 3n / 4n).toString()], ["Fee", "PaidExact", (gross / 4n).toString()]],
+      })
+    }
+  }, 300_000)
+
+  it.effect('A Solana direct plan carries its own compute-budget instructions, so the signing wallet leaves the prepared message as issued, and a plan issued without them still verifies (spec/settlement/directBounty.md, "Each finalized transaction belongs to one ledger and one exact request")', () => effect {
+    const { db } = try Ledger
+    const chains = try Chains
+    const validator = chains.solana
+    const caseId = "sc_solana_direct_budget"
+    const gross = 4_000_000_000n
+    const reporterAddress = keyOfSeed(33)
+    try seedCase(db, caseId, "solana-direct-budget-project", "233", gross.toString())
+    awards.set(caseId, approved(caseId, "solana-direct-budget-project", gross.toString(), "Solana", SOLANA_NATIVE_ASSET))
+    wallets.set(walletKey("233", "Solana"), { address: reporterAddress, claimId: "claim-solana-budget-reporter", digest: "1".repeat(64) })
+    wallets.set(walletKey("132", "Solana"), { address: validator.payer.address, claimId: "claim-solana-budget-payer", digest: "2".repeat(64) })
+    const reporter = (revision: number): CaseContext => ({ caseId, revision, reporterGithubId: "233", actorGithubId: "233" })
+    const payer = (revision: number): CaseContext => ({ caseId, revision, reporterGithubId: "233", actorGithubId: "132" })
+    provide Layer.mergeAll(d1(db), outbound, webCrypto, railsOf(chains), fakePorts) {
+      const consented = try directActions["consent-payment"](reporter(3), { network: "solana-mainnet", confirmation: true }, nothing)
+      const prepared = try directActions["prepare-payment"](payer(4), { network: "solana-mainnet", confirmation: true }, nothing)
+      const issued = try issuedPlanOf(db, caseId)
+      const wire = base64Decode(issued.transaction) ?? new Uint8Array()
+      const decoded = decodeMessage(wire.slice(65))
+      if (decoded.kind !== "decoded") return try die(new Error("the issued Solana plan did not decode"))
+      const keys = decoded.value.accountKeys
+      const instructions = decoded.value.instructions
+      const programOf = (index: number) => keys[instructions[index]?.programIndex ?? -1] ?? ""
+      const dataOf = (index: number) => [...(instructions[index]?.data ?? new Uint8Array())]
+      const intent = try currentIntentOf(db, caseId)
+      const keyOf = (index: number | undefined) => keys[index ?? -1] ?? SYSTEM_PROGRAM
+      const earlier = compileLegacy({
+        payer: keyOf(0),
+        blockhash: decoded.value.recentBlockhash,
+        instructions: instructions.slice(2).map(({ accounts, data }) => ({ program: SYSTEM_PROGRAM, accounts: [meta(keyOf(0), true, true), meta(keyOf(accounts[1]), true)], data })),
+      })
+      const rail = try (try SolanaDirectRails).rail("solana-mainnet")
+      if (earlier.kind === "refused" || rail === undefined) return try die(new Error("the earlier Solana plan did not compile"))
+      const unbudgeted = base64Encode(concat(Uint8Array.of(1), new Uint8Array(64), earlier.bytes))
+      const sent = try sendSolana(validator, unbudgeted)
+      const proof = try verifySolanaDirect(rail, { payer: intent.payer.address, asset: intent.asset, transfers: intent.transfers, transactionId: sent, afterSlot: intent.afterBlock, allowedMessages: [issued.transaction, unbudgeted] })
+      try same({
+        consented,
+        prepared,
+        count: instructions.length,
+        programs: [programOf(0), programOf(1), programOf(2), programOf(3)],
+        limit: dataOf(0),
+        price: dataOf(1),
+        earlier: [proof.transactionId, proof.message],
+      }, {
+        consented: { network: "solana-mainnet", publicChainVisibilityAccepted: true },
+        prepared: { network: "solana-mainnet", rail: "direct" },
+        count: 4,
+        programs: ["ComputeBudget111111111111111111111111111111", "ComputeBudget111111111111111111111111111111", SYSTEM_PROGRAM, SYSTEM_PROGRAM],
+        limit: [2, ...u32le(200_000)],
+        price: [3, 1, 0, 0, 0, 0, 0, 0, 0],
+        earlier: [sent, unbudgeted],
       })
     }
   }, 300_000)

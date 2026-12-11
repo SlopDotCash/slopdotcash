@@ -35,7 +35,7 @@ export const meta: ComponentMeta<ProjectLinksProps> = {
     },
     // spec/frontend/projectLinks.md, "The project page names each vault network once, with its asset only when every vault on it agrees, and shows the website and X account only when present"
     Networks: async () => {
-      await expect([screen.getByText(/^Chain:/u).textContent, screen.queryByRole("link")]).toEqual(["Chain: Robinhood Chain (TOON), Solana", null]);
+      await expect([screen.getByText(/^Chain:/u).textContent, screen.queryByRole("link")]).toEqual(["Chain: Robinhood Chain ($TOON), Solana", null]);
     },
     // spec/frontend/projectLinks.md, "The project page names each vault network once, with its asset only when every vault on it agrees, and shows the website and X account only when present"
     WebsiteOnly: async () => {

@@ -19,7 +19,7 @@ import { readRecruitingProfile, requestRecruitingIntro } from "../account/recrui
 import type { Watch } from "../account/useView.ts";
 import type { Shown } from "../home/listing.ts";
 import { useShownRead } from "../projects/hooks.ts";
-import { formatMonth, projectName } from "../projects/index.ts";
+import { formatMonth, projectAsset, projectName } from "../projects/index.ts";
 import { loadRead, loadWork, type ProjectReads, type ProjectRuntime, projectReads, projectRuntime, type RepositoryRegistryOf, type ShownRead, type Work } from "../projects/reads.vibe";
 import { messageOf, retryOnce, type Settled, useAction, useOnce } from "../../app/hooks.ts";
 import { useBoundaryTime } from "../cycles/boundary.ts";
@@ -344,7 +344,7 @@ function Payments({ board, githubId, shares, cycles }: { board: Board; githubId:
   const scope = `actor:${githubId}`;
   const direct = useShownRead(board.section.direct, scope);
   const vault = useShownRead(board.reads.vault, scope);
-  return <ProfilePayments cycles={cycles ? shares : undefined} githubId={githubId} direct={direct} vault={vault} nameOf={(id) => projectName(board.boot, id)} nowMs={board.nowMs} tier={board.tier} />;
+  return <ProfilePayments cycles={cycles ? shares : undefined} githubId={githubId} direct={direct} vault={vault} nameOf={(id) => projectName(board.boot, id)} assetOf={(id) => projectAsset(board.boot, id)} nowMs={board.nowMs} tier={board.tier} />;
 }
 
 export function Projects({ boot, standings, actor }: Pick<Board, "boot" | "standings"> & { actor: ProfileActor }) {

@@ -1,7 +1,7 @@
-// spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"; spec/settlement/evmScan.md, "A reviewed deployment record fixes the chain, page size and origin"; spec/settlement/money.md, "Each fee rate is named once"; spec/settlement/escrow.md, "A sponsored bounty award reserves the accepted award plus the security fee on top"
+// spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"; spec/settlement/evmScan.md, "A reviewed deployment record fixes the chain, page size and origin"; spec/settlement/money.md, "Each fee rate is named once"; spec/settlement/escrow.md, "A sponsored bounty award reserves the accepted award plus the security fee on top"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
 import { base58Decode } from "@repo/platform/chain/solana"
 import { parseBaseUnits, parseNativeCostLimit } from "../kernels/amounts.ts"
-import { payoutFeeBasisPoints, securityFeeOnTopBasisPoints, withdrawalFeeBasisPoints } from "../../gen/settlement__money.ts"
+import { payoutFeeBasisPoints, poolFeeRaisedFrom, securityFeeOnTopBasisPoints, withdrawalFeeBasisPoints } from "../../gen/settlement__money.ts"
 import { modeFeeAccepted } from "../kernels/fees.ts"
 import { type Chain, type NetworkKey, NETWORKS, SECURITY_FEE_BASIS_POINTS, chainFamily, isChain, isNativeAssetAddress, isNetworkKey } from "../kernels/networks.ts"
 
@@ -258,8 +258,9 @@ export effect function reviewedPolicy(projectId: string, value: unknown, scope: 
   return (try reviewedEntries(projectId, value, scope)).filter((deployment) => deployment.family !== "evm" || deployment.kind !== "prize")
 }
 
-export function awardFeeAccepted(deployment: { readonly scope: PolicyScope; readonly feeMode?: "charged-on-top" }, gross: bigint, fee: bigint): boolean {
-  return modeFeeAccepted(deployment.feeMode === "charged-on-top", deployment.scope === "security-bounty", gross, fee)
+export function awardFeeAccepted(deployment: { readonly scope: PolicyScope; readonly feeMode?: "charged-on-top"; readonly kind?: "prize" }, gross: bigint, fee: bigint): boolean {
+  const accepted = (month: number) => modeFeeAccepted(deployment.feeMode === "charged-on-top", deployment.scope === "security-bounty", gross, fee, month)
+  return accepted(0) || deployment.kind !== "prize" && accepted(poolFeeRaisedFrom)
 }
 
 export function vaultKeyOf(deployment: { readonly network: string; readonly vault: string; readonly family: "evm" | "solana" }): string {

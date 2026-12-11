@@ -1,13 +1,14 @@
-// spec/operations/escrowQualification.md, "Story: Qualify escrow one network at a time with an explicitly approved scope"; spec/operations/escrowQualification.md, "Qualification requires launch, exact network and vault evidence, a reviewed plan, and current owner authorization"; spec/operations/backup.md, "Restoration verifies the whole chain and reads back the exact bytes, never over live evidence"
+// spec/operations/escrowQualification.md, "Story: Qualify escrow one network at a time with an explicitly approved scope"; spec/operations/escrowQualification.md, "Qualification requires launch, exact network and vault evidence, a reviewed plan, and current owner authorization"; spec/operations/backup.md, "Restoration verifies the whole chain and reads back the exact bytes, never over live evidence"; spec/operations/upgradeVerification.md, "Story: Plan the upgrade of the live vaults for the owner to sign, and verify each vault afterwards"
 import { escrow } from "../qualification/escrow/escrow.vibe"
 import { type Registry, reviewedRegistry } from "../qualification/escrow/registry.ts"
 import { checkTestFunding } from "../qualification/escrow/testFunding.vibe"
+import { upgrade } from "../qualification/escrow/vaultUpgrade.vibe"
 import { productionRestore } from "../qualification/recovery/productionRestore.vibe"
 import { recovery } from "../qualification/recovery/recovery.vibe"
 
 export error QualifyUsage { message: string }
 
-const usage = "usage: qualify escrow <command> … | qualify funding <network> <address> [https-rpc-url] | qualify recovery [--mode plan|execute] | qualify production-restore <command> …"
+const usage = "usage: qualify escrow <command> … | qualify upgrade plan|verify … | qualify funding <network> <address> [https-rpc-url] | qualify recovery [--mode plan|execute] | qualify production-restore <command> …"
 
 export effect function qualify(args: ReadonlyArray<string>, registry: Registry = reviewedRegistry) {
   const [scope, ...rest] = args
@@ -16,10 +17,11 @@ export effect function qualify(args: ReadonlyArray<string>, registry: Registry =
     try Console.log(JSON.stringify(try checkTestFunding(network, holder, endpoint), null, 2))
     return
   }
-  if (scope === "escrow") {
+  if (scope === "escrow" || scope === "upgrade") {
     const endpoints = Redacted.value(try Config.withDefault(Config.Redacted("QUALIFICATION_RPC_URLS"), Redacted.make("")))
     const urls = Redacted.make(endpoints.split(",").map((url) => url.trim()).filter((url) => url !== "") as ReadonlyArray<string>)
-    try escrow(rest, { urls, registry })
+    if (scope === "escrow") try escrow(rest, { urls, registry })
+    else try upgrade(rest, { urls, registry })
     return
   }
   if (scope === "production-restore") {

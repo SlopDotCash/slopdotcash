@@ -528,6 +528,7 @@ effect function directCase(row: SubmissionRow, facts: AdvisoryFacts, nowMs: numb
     throw error
   }
   if (results === undefined) return failedTransition("already-recorded", "verify-failed", at)
+  if (results.at(-2)?.changes !== 1) return failedTransition("already-recorded", "verify-failed", at)
   try scheduleReceiptAnalysis(caseId)
   return undefined
 }

@@ -10,10 +10,12 @@ import { downloadBounded, fetchBounded } from "../../platform/bounded.vibe"
 import { type PoolFundingIndex, fundingLimitBytes, fundingMessages, mergeActivityPath, poolFundingReads } from "../../reads/funding.vibe"
 import { directTransferReads } from "../../reads/payments.vibe"
 import { type ProjectFeedAnswer, projectFeedReads } from "../../reads/projectFeed.vibe"
-import { type RegistryBoot, findProject, registryLayer } from "../../reads/registry.vibe"
+import { type RegistryBoot, findHistoricalProject, findProject, registryLayer } from "../../reads/registry.vibe"
 import { type Resource, Unreadable, resource } from "../../reads/resource.vibe"
 import { type Leaderboard, leaderboard } from "../../reads/snapshot.vibe"
 import { stale } from "../../reads/snapshotCache.vibe"
+import type { RewardAsset } from "../../kernels/rewardSummary.ts"
+import { projectOf } from "./project.schema.ts"
 import { type MergeIndex, indexValid, mergeIndexValid } from "./summary.ts"
 
 export const discoveryPath = "/.well-known/slop/projects.json"
@@ -130,6 +132,10 @@ export function projectRuntime(page: PageRuntime): ProjectRuntime {
 export function projectName(boot: RegistryBoot, projectId: string): string | undefined {
   const name = findProject(boot, projectId)?.name
   return typeof name === "string" ? name : undefined
+}
+
+export function projectAsset(boot: RegistryBoot, projectId: string): RewardAsset | undefined {
+  return projectOf(findHistoricalProject(boot, projectId))?.rewardAsset
 }
 
 export effect function projectReads() {

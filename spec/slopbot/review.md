@@ -347,9 +347,9 @@ again at Surplus Sol and keeps every earlier call row; a row Surplus was
 asked for Claude Sonnet 5.5 before 4 December reads as a Surplus Sol call. The review counts
 the budget blocks it has met, so a review completed after a blocked
 attempt is told apart from one Orbio served after a denial. Limited and complete
-reviews are final for their revision and policy. A dead-lettered job has no
-recovery route yet: the review stays a visible retryable failure until
-GitHub's next event.
+reviews are final for their revision and policy. A review whose job
+was dead-lettered stays a visible retryable failure until GitHub's next event
+or the operator's [replay](./jobQueue.md).
 
 ```quint
 pure def canRetry(r: Review): bool =
@@ -618,8 +618,9 @@ the route step (or "deterministic pre-filter (no model)"), and names the
 served model as unverified. Every piece of model or repository text echoed
 into it is neutralized: each `@` is followed by a zero-width space, `<`
 becomes `&lt;`, `](` and `]:` gain a space after the bracket, `://`
-becomes `:` with a zero-width space before `//`, and the result is cut to
-1,500 characters.
+becomes `:` with a zero-width space before `//`, `www.` gains a
+zero-width space before the dot, and the result is cut to 1,500
+characters.
 
 ```quint
 type IssueComment = { commentId: int, botAuthor: bool, authorId: int, startsWithMarker: bool }

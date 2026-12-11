@@ -152,7 +152,9 @@ pure def lawAcceptedRunSurvivesOptOut(s: EvaluationRuns, serverRun: str, project
 `GET /api/v1/evaluation-pull-requests` lists, for every run marked as
 evaluation, each of its own agent `pull_request_opened` events: the run, the
 author's GitHub user ID, the project, the repository, the pull request
-node and the server-recorded mark and opened-event timestamps, in the
+node, the server-recorded mark and opened-event timestamps, and the
+[merge or close GitHub reported](./traceServer.md) for that pull request on
+that run, if any, in the
 order the events were recorded, a page at a time. Slopbot's
 label already makes the same fact public. The feed lists closed and banned
 accounts too, since the mark keeps a pull request out of ordinary Points
@@ -167,4 +169,62 @@ pure def listed(s: EvaluationRuns, opened: PO::OpenedRun): List[FeedRow] =
 pure def lawFeedListsEveryEvaluationPull(s: EvaluationRuns, opened: PO::OpenedRun): bool =
   evaluationPullRequest(s, opened, opened.actor, opened.project, opened.repository, opened.prNode) implies listed(s, opened).length() == 1
 pure def lawOrdinaryRunsListNothing(opened: PO::OpenedRun): bool = listed(initial, opened) == List()
+```
+
+## Story: Publish the proving-ground method and results
+
+> As a lab or a maintainer, I want the pilot's projects, sample sizes,
+> payment terms and merge decisions on one public page, so that I can read
+> the result with the method that produced it.
+
+### The proving-ground page counts each project's evaluation pull requests as merged, rejected or open
+
+`/proving-ground` shows every listed project whose current revision
+saved Yes, whether or not it has a run, with its repositories, its
+[review fund](../settlement/reviewFund.md) payment terms and its counts from
+the public evaluation feed. GitHub's recorded outcome decides a pull
+request's result: a merge counts as merged, a close without a merge counts as
+rejected whoever closed it, and anything else, a reopened pull request
+included, counts as open. A pull request listed more than once counts once,
+as merged if any listing is, else as rejected if any is. The three
+counts add up to the project's evaluation pull requests. When the feed
+cannot be read, or answers without outcomes, the results show as
+unavailable and never as zero. The counts are the feed's own, and the page
+says so: each run's author reported the pull request, and the page checks
+neither its repository nor the timing that the Points scoring checks against
+GitHub.
+
+```quint
+type EvaluationResult = ResultMerged | ResultRejected | ResultOpen
+type ResultCounts = { merged: int, rejected: int, open: int }
+pure val noResults: ResultCounts = { merged: 0, rejected: 0, open: 0 }
+pure def evaluationResult(recorded: str): EvaluationResult =
+  if (recorded == "merged") ResultMerged else if (recorded == "closed") ResultRejected else ResultOpen
+pure def joinedResult(left: EvaluationResult, right: EvaluationResult): EvaluationResult =
+  if (left == ResultMerged or right == ResultMerged) ResultMerged
+  else if (left == ResultRejected or right == ResultRejected) ResultRejected
+  else ResultOpen
+pure def countResult(counts: ResultCounts, result: EvaluationResult): ResultCounts =
+  match result {
+    | ResultMerged => { ...counts, merged: counts.merged + 1 }
+    | ResultRejected => { ...counts, rejected: counts.rejected + 1 }
+    | ResultOpen => { ...counts, open: counts.open + 1 }
+  }
+pure def resultTotal(counts: ResultCounts): int = counts.merged + counts.rejected + counts.open
+pure def lawEachPullCountsOnce(counts: ResultCounts, result: EvaluationResult): bool =
+  val counted = countResult(counts, result)
+  resultTotal(counted) == resultTotal(counts) + 1
+    and counted.merged == counts.merged + (if (result == ResultMerged) 1 else 0)
+    and counted.rejected == counts.rejected + (if (result == ResultRejected) 1 else 0)
+pure def lawRepeatedListingKeepsResult(left: EvaluationResult, right: EvaluationResult): bool =
+  joinedResult(left, left) == left and joinedResult(left, right) == joinedResult(right, left)
+    and joinedResult(ResultMerged, right) == ResultMerged and joinedResult(ResultOpen, right) == right
+pure def lawOnlyARecordedMergeOrCloseEndsIt(recorded: str): bool =
+  ((evaluationResult(recorded) == ResultMerged) iff recorded == "merged")
+    and ((evaluationResult(recorded) == ResultRejected) iff recorded == "closed")
+pure val recordedValues = Set("merged", "closed", "reopened", "")
+pure val leftValues = Set(ResultMerged, ResultRejected, ResultOpen)
+pure val rightValues = leftValues
+pure val resultValues = leftValues
+pure val countsValues = Set(noResults, { merged: 2, rejected: 1, open: 3 })
 ```

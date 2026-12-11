@@ -1,0 +1,78 @@
+// spec/operations/upgradeVerification.md, "A vault upgrade step is offered unsigned only when the proxy, its authority and the reviewed code are confirmed and the step would succeed"; spec/operations/upgradeVerification.md, "A live vault is verified only when it runs the reviewed code after exactly the planned step, with its storage unchanged and its month pledges readable"
+import type { UpgradeNeed } from "../../../gen/operations__upgradeVerification.effect.vibe"
+
+export error VaultUpgradeRefused { message: string }
+
+export schema EvmUpgradeTarget {
+  readonly network: "Base" | "Robinhood" | "Ethereum"
+  readonly sourceCommit: string
+  readonly vaultImplementation: string
+  readonly vaultImplementationCodeSha256: string
+  readonly factoryImplementation: string
+  readonly factoryImplementationCodeSha256: string
+  readonly from: ReadonlyArray<string>
+}
+
+export schema SolanaUpgradeTarget {
+  readonly network: "Solana"
+  readonly sourceCommit: string
+  readonly codeSha256: string
+  readonly buffer: string
+  readonly payer: string
+  readonly projectSize: number
+  readonly monthSize: number
+  readonly from: ReadonlyArray<string>
+  readonly fromProjectSizes: ReadonlyArray<number>
+}
+
+export const UpgradeTarget = Schema.Union([EvmUpgradeTarget, SolanaUpgradeTarget])
+
+export schema UpgradeStep {
+  readonly key: string
+  readonly signer: string
+  readonly to: string
+  readonly value: "0"
+  readonly data: string
+}
+
+schema PlannedVault {
+  readonly key: string
+  readonly contract: string
+  readonly running: string
+  readonly kept: string
+  readonly planned: boolean
+}
+
+export const UpgradePlan = Schema.Struct({
+  schema: Schema.Literal("slop-vault-upgrade-plan:v1"),
+  target: UpgradeTarget,
+  block: Schema.Number,
+  vaults: Schema.Array(PlannedVault),
+  steps: Schema.Array(UpgradeStep),
+})
+
+export schema PoolFunding {
+  readonly schema: "slop-pool-funding-v1"
+  readonly projects: ReadonlyArray<{ readonly projectId: string; readonly vaults: ReadonlyArray<{ readonly network: string; readonly vault: string }> }>
+}
+
+export interface LiveVault {
+  readonly projectId: string
+  readonly vault: string
+}
+
+export interface VaultRow {
+  readonly key: string
+  readonly contract: string
+  readonly running: string
+  readonly kept: string
+  readonly onTarget: boolean
+  readonly pledgesReadable: boolean
+  readonly need: UpgradeNeed
+  readonly step: UpgradeStep | undefined
+}
+
+export interface VaultRead {
+  readonly block: number
+  readonly rows: ReadonlyArray<VaultRow>
+}

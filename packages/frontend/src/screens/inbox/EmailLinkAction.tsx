@@ -29,7 +29,7 @@ export function EmailLinkAction({ link, step, error, busy = false, signInHref, o
     <section aria-label={verb} className="flex items-start gap-3 rounded-md border border-border bg-card p-4 text-card-foreground">
       <div className="flex min-w-0 flex-1 flex-col items-start gap-3">
         {step === "invalid" ? (
-          <Alert variant="destructive">Invalid link</Alert>
+          <Alert variant="destructive">This email link is invalid.</Alert>
         ) : step === "done" ? (
           <p role="status">
             <Status presentation={{ tone: "Positive", icon: "Check", label: link === "verify" ? "Verified" : "Unsubscribed" }} />

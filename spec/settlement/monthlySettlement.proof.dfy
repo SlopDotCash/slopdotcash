@@ -2187,7 +2187,7 @@ lemma CommitObligationMatchVault(s: MonthlySettlement, actor: int, ev: settlemen
   requires settlement__monthly_inv(commitObligation(s, actor, ev, by_).month) && settlement__escrow_inv(commitObligation(s, actor, ev, by_).escrow)
   ensures alwaysObligationsMatchVault(commitObligation(s, actor, ev, by_))
 {
-  hide alwaysChildInvariants, alwaysChildRules, alwaysChildLifecycle, settlement__monthly_inv, settlement__escrow_inv;
+  hide alwaysChildInvariants, alwaysChildRules, alwaysChildLifecycle, settlement__monthly_inv, settlement__escrow_inv, settlement__escrow_feeFor, settlement__escrow_unpledgedCovers, settlement__escrow_later, settlement__escrow_openInWindowPledge, settlement__money_addAmounts, settlement__money_subtractAmounts, settlement__money_compareAmounts;
   var after := commitObligation(s, actor, ev, by_);
   MsObligationsMatchInv(s);
   MsMonthlyObligationsMatch(after.month);

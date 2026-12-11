@@ -324,7 +324,7 @@ pure def admittedMonth(s: MonthlySettlement): E::MonthReserve = E::monthFor(s.es
 pure def leafMatches(s: MonthlySettlement, proof: E::LeafProof): bool =
   val award = E::awardFor(s.escrow, proof.source)
   not(E::sourceFree(s.escrow, proof.source)) and award.actor == proof.actor and M::equalAmounts(award.gross, proof.gross)
-    and award.fee == E::feeFor(s.escrow.purpose, proof.gross)
+    and award.fee == E::feeFor(s.escrow.purpose, proof.source, proof.gross)
 pure def leafConflicts(s: MonthlySettlement, proof: E::LeafProof): bool =
   not(E::sourceFree(s.escrow, proof.source)) and not(leafMatches(s, proof))
 pure def treeLeaf(s: MonthlySettlement, proof: E::LeafProof): bool =

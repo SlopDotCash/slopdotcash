@@ -3,7 +3,7 @@ import { sha256Of } from "@repo/platform/git/bytes";
 import type { PrimaryOutcome, SpecialistOutcome } from "../../../gen/security__admission.ts";
 import { type Execution, type ScanResult, type ScanReview, resultProblems, scanSchema, specialistRequired } from "../../admission/result.ts";
 import { refusalInventory } from "../inspect/inspection.ts";
-import { SCAN_SURFACES, SCAN_THREATS, type RepositoryInspection } from "../inspect/model.ts";
+import { SCAN_SURFACES, SCAN_THREATS, type RepositoryInspection, sanitizeResultText } from "../inspect/model.ts";
 import { SCAN_PROMPT_REVISION, SCAN_REVIEW_AREAS, type ScannerEvidence } from "../providers/review.ts";
 
 export interface QueuedScan {
@@ -68,9 +68,7 @@ export function specialistOutcome(review: ScanReview): SpecialistOutcome {
 
 /** @throws {never} */
 export function truncateVisibilityGap(gap: string): string {
-  const printable = gap.replace(/\p{Cc}/gu, " ");
-  const truncated = printable.slice(0, 300);
-  return (/[\uD800-\uDBFF]$/u.test(truncated) ? truncated.slice(0, -1) : truncated).trimEnd();
+  return sanitizeResultText(gap, 300, "visibility-gap");
 }
 
 /** @throws {never} */
@@ -215,7 +213,7 @@ export function composeScanResult(input: {
       templateSha256: input.queued.templateSha256,
       inputManifestSha256: inspection.inventorySha256,
       sourceInventorySha256: input.sourceInventorySha256,
-      dependencyLocks: inspection.dependencyLocks.slice(0, 200),
+      dependencyLocks: inspection.dependencyLocks.slice(0, 200).map((lock) => ({ ...lock, path: sanitizeResultText(lock.path, 500, lock.sha256) })),
     },
     scan: { runId: input.runId, startedAt: input.startedAt, completedAt: input.completedAt, reportSha256: sha256Of(report) },
     coverage: inspection.coverage,
@@ -226,7 +224,7 @@ export function composeScanResult(input: {
     primaryReview: scanReview(input.primary),
     specialistReview: input.specialist === null ? null : scanReview(input.specialist),
     artifacts: inspection.artifacts.slice(0, 500),
-    findings: inspection.findings.slice(0, 200).map(({ path: _path, ...finding }) => finding),
+    findings: inspection.findings.slice(0, 200).map(({ path: _path, ...finding }) => ({ ...finding, evidence: sanitizeResultText(finding.evidence, 300, finding.category) })),
     confirmation: null,
   };
   const preReleaseNeedsSpecialist = input.specialist === null && specialistRequired(composed);

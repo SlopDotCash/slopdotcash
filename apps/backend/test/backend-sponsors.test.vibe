@@ -1,8 +1,12 @@
 // spec/backend/sponsorProgrammes.md, "Story: Set up and fund a sponsor programme under recorded rules"; spec/backend/sponsorProgrammes.md, "Story: Reallocate or refund unspent funds when a project falls out of rotation"
 import { assert, layer } from "@effect/vitest"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { D1, d1, sql } from "@repo/platform/d1"
+import { database, migrate, startWorker } from "@repo/platform/testing"
 import { type Answer, Area, areaLayer } from "@repo/platform/testing/area"
+import { migrationsDir } from "@repo/platform/testing/paths"
 import { Response } from "miniflare"
+import { listReceipts, loadProgrammeRow, syncRotationState } from "../src/sponsors/store.vibe"
 import { SPONSOR_PROGRAMME_TERMS } from "../src/sponsors/terms.ts"
 
 const origin = "http://localhost:8787"
@@ -423,6 +427,78 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
         "refund_intent",
         "refund_executed",
       ],
+    })
+  })
+
+  it.effect(`sponsorTextCountsCharactersNotUtf16Units: a 61-character sponsor name and 251-character deposit note of non-BMP characters are accepted, a 1-character name is refused (${storySetup})`, () => effect {
+    const area = try Area
+    const owner = try member("111", "emoji-owner")
+    const sponsor = try member("222", "emoji-sponsor")
+    try seedProject("proj-emoji", owner.githubId, owner.login)
+    const payload = {
+      id: "emoji-alpha-q1",
+      projectId: "proj-emoji",
+      sponsorName: "🚀".repeat(61),
+      startMonth: "2026-12",
+      months: 3,
+      monthlyBudgetMinor: "5000000000",
+      asset: "USDC",
+      network: "base",
+      rulesUrl: "https://acme.example/sponsor-rules-v1.md",
+      rulesSha256: sampleRulesSha,
+      termsVersion: SPONSOR_PROGRAMME_TERMS.version,
+      termsSha256: SPONSOR_PROGRAMME_TERMS.sha256,
+    }
+    const shortNameRefused = shown(try area.request("/api/v1/sponsor-programmes", {
+      json: { ...payload, id: "emoji-short-q1", sponsorName: "🚀" },
+      headers: { cookie: sponsor.cookie },
+    }))
+    const created = try area.request("/api/v1/sponsor-programmes", { json: payload, headers: { cookie: sponsor.cookie } })
+    const deposited = try area.request("/api/v1/sponsor-programmes/emoji-alpha-q1/deposits", {
+      json: { amountMinor: "12000000000", month: "2026-12", note: "🚀".repeat(251) },
+      headers: { cookie: sponsor.cookie },
+    })
+    try same(
+      { shortNameRefused, createdStatus: created.status, depositedStatus: deposited.status },
+      { shortNameRefused: [400, "invalid_request"], createdStatus: 201, depositedStatus: 201 },
+    )
+  })
+})
+
+const DirectDb = Layer.effect(D1, effect {
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "sponsors-rotation-race" } })), (running) => promise(() => running.dispose()))
+  const applied = try promise(() => migrate(mf, "SLOP_DB", migrationsDir))
+  const broken = applied.find((file) => file.error !== undefined)
+  if (broken !== undefined) return try die(new Error(`migration ${broken.file} failed: ${broken.error}`))
+  const db = try promise(() => database(mf, "SLOP_DB"))
+  return try Layer.build(d1(db)).pipe(Effect.map((context) => Context.get(context, D1)))
+})
+
+layer(Layer.merge(DirectDb, webCrypto), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
+  it.effect(`syncRotationState records at most one out_of_rotation receipt when concurrent reads observe the same 0 -> 1 transition (${ruleOwner})`, () => effect {
+    const db = try D1
+    const manifest = JSON.stringify({
+      id: "proj-race",
+      status: "active",
+      listingTier: "community",
+      reward: { kind: "monthly-pool", monthlyCapMinor: "1000000000" },
+      repositories: [{ id: "owner/proj-race", githubUrl: "https://github.com/owner/proj-race" }],
+    })
+    const digest = "b".repeat(64)
+    const nowMs = Date.parse("2026-12-08T12:00:00.000Z")
+    const nowIso = "2026-12-08T12:00:00.000Z"
+    try db.run(sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('proj-race', 1, ${manifest}, ${digest}, 'Registered', ${nowIso})`)
+    try db.run(sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('proj-race', 'active', 1, ${manifest}, ${digest}, ${nowIso}, ${nowIso})`)
+    try db.run(sql`INSERT INTO sponsor_programmes (id, project_id, sponsor_github_id, sponsor_login, sponsor_name, sponsor_website, start_month, months, monthly_budget_minor, asset, network, rules_url, rules_sha256, terms_version, terms_sha256, terms_accepted_at, fee_basis_points, deposited_minor, spent_minor, reallocated_minor, refunded_minor, out_of_rotation, created_at, updated_at) VALUES ('prog-race', 'proj-race', '200', 'sponsor-200', 'Acme', NULL, '2026-12', 3, '1000000', 'USDC', 'base', 'https://acme.example/rules', ${digest}, '2026-12-01', ${digest}, ${nowIso}, 1000, '1000000', '0', '0', '0', 0, ${nowIso}, ${nowIso})`)
+    const initial = try loadProgrammeRow("prog-race", nowMs)
+    if (initial === undefined) return try die(new Error("programme not found"))
+    try db.run(sql`INSERT INTO repository_merge_activity (project_id, repository, observed_at, attempted_at, failure, waiting_outside, waiting_capped, merged_outside_30d, last_merged_at) VALUES ('proj-race', 'owner/proj-race', ${nowIso}, ${nowIso}, NULL, 55, 0, 0, NULL)`)
+    const [first, second] = try Effect.all([syncRotationState(initial, nowMs), syncRotationState(initial, nowMs)], { concurrency: "unbounded" })
+    const receipts = try listReceipts("prog-race")
+    try same({ firstOut: first.out_of_rotation, secondOut: second.out_of_rotation, kinds: receipts.map((entry) => entry.kind) }, {
+      firstOut: 1,
+      secondOut: 1,
+      kinds: ["out_of_rotation"],
     })
   })
 })

@@ -23,6 +23,7 @@ export interface VerifiedDeployment {
   readonly owner: Address
   readonly asset: FundingAsset
   readonly decimals: number
+  readonly scope: PolicyScope
 }
 
 export interface FundsRead {
@@ -113,7 +114,7 @@ export effect function verifiedDeployment(deployment: SolanaDeployment, executed
     || state.owner !== deployment.owner || state.feeRecipient !== deployment.feeRecipient || state.mint !== deployment.asset || state.network !== digest(deployment.networkDomain))
     throw unverified("Reviewed project authorities or asset mismatch")
   const { asset, decimals } = try assetOf(deployment.asset)
-  return { program, project, vault, owner, asset, decimals } satisfies VerifiedDeployment
+  return { program, project, vault, owner, asset, decimals, scope: deployment.scope } satisfies VerifiedDeployment
 }
 
 export effect function finalizedFunds(verified: VerifiedDeployment) {

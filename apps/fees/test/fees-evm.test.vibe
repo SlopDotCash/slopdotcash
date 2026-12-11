@@ -8,7 +8,7 @@ import { internet } from "@repo/platform/testing/internet"
 import { asFetch, kyberNative, parsedJson, quotesFake } from "@repo/platform/testing/quotes"
 import { type Fee, type Row, initial, lockMs, maximumSafeValue, noRow } from "../gen/fees__conversion.effect.vibe"
 import type { Runtime } from "../gen/fees__runtime.effect.vibe"
-import { approveCalldata, decodedApproval, parsedType2, unsignedType2 } from "../src/evm/abi.ts"
+import { approveCalldata, decodedApproval, parsedType2, transactionId, unsignedType2 } from "../src/evm/abi.ts"
 import { approvalSettled } from "../src/evm/approval.vibe"
 import { type FeeChain, attemptStatus, broadcast, credited, dataOperatorFee, feeChain } from "../src/evm/client.vibe"
 import { kyberRouterAbi } from "@repo/platform/chain/kyberswap"
@@ -18,9 +18,22 @@ import { FeeWallet, type Prepared, evmFeeWallet, modelSend } from "../src/signer
 import { evmKey } from "../src/signer/evmKey.ts"
 import type { EvmNetwork } from "../src/evm/abi.ts"
 import type { FeeIntent } from "../src/signer/intents.ts"
-import { circleUsdc, kyberswap } from "../src/runtime/pins.ts"
+import { webCrypto } from "@repo/platform/crypto"
+import { d1, rows, sql } from "@repo/platform/d1"
+import { settableClock } from "@repo/platform/testing/clock"
+import { evmVaultDeployments } from "../src/claims/deployments.vibe"
+import { evmConversionChain } from "../src/conversion/chainEvm.vibe"
+import { reconcile } from "../src/conversion/reconcile.vibe"
+import type { Session } from "../src/conversion/session.vibe"
+import { ExpiryOperators } from "../src/expiry/operators.vibe"
+import type { Instance } from "../src/journal/codec.vibe"
+import { send as sendJournal } from "../src/journal/store.vibe"
+import { circleUsdc, kyberswap, solanaGenesis } from "../src/runtime/pins.ts"
 import type { NativeLimits } from "../src/runtime/config.vibe"
-import { same } from "./support/checks.vibe"
+import { logged, same } from "./support/checks.vibe"
+import { generationInstance, generationNames, journalDatabase } from "./support/journal.ts"
+
+schema CountRow { readonly count: number }
 
 type Tamper = "none" | "receiver" | "router" | "feeReceiver"
 
@@ -364,6 +377,121 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       fits: token,
       reserved: 1,
       over: { tag: "SignRefused", issue: "Base data/operator fees exceed the configured allowance" },
+    })
+  })
+
+  it.effect('Reconcile never signs an EVM replacement when the daily native ceiling is exhausted (spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/fees/conversion.md, "A same-nonce EVM replacement changes only its fees, in bounded steps")', () => effect {
+    const chains = try Chains
+    const { chain, token } = chains.ethereum
+    const owner = chain.accounts[1]
+    if (owner === undefined) return try die(new Error("anvil has too few accounts"))
+    const key = evmKey(owner.privateKey)
+    if (key === undefined) return try die(new Error("the anvil key is malformed"))
+    const nonce = Number(try promise(() => chain.rpc("eth_getTransactionCount", [owner.address, "pending"])))
+    try promise(() => chain.setNextBaseFee(10_000_000_000n))
+    try promise(() => chain.mine(1))
+    const amount = 7n * unit
+    const runCase = (generation: number, exhaustDaily: boolean) => effect {
+      const stuckNonce = exhaustDaily ? nonce + 10 : nonce
+      const stuck = unsignedType2({ chainId: 1, nonce: stuckNonce, to: token, data: approveCalldata(router, amount), value: 0n, gas: 100_000n, maxFeePerGas: 4_000_000_000n, maxPriorityFeePerGas: 2_000_000_000n })
+      const raw = try promise(() => key.sign(stuck.transaction))
+      const txId = transactionId(raw)
+      const opened = try acquireRelease(promise(() => journalDatabase(`fees-evm-replace-${generation}`)), (db) => promise(() => db[Symbol.asyncDispose]()))
+      const made = generationInstance(generation, "Ethereum")
+      const base: Instance = {
+        ...made,
+        held: { ...made.held, runtime: live, wallets: [owner.address.toLowerCase()] },
+        tokens: [{ address: token, asset: "ProjectToken", scale: 1n, received: 0, topUps: 0, balance: 0, vault: "", vaultObserved: 0 }],
+      }
+      const names = generationNames(generation)
+      const clock = settableClock(base.epoch)
+      const chainLayer = feeChain({ network: "Ethereum", wallet: owner.address, urls: Redacted.make([chain.url]), timeoutMs: 10_000 })
+      const walletLayer = Layer.provideMerge(evmFeeWallet({
+        network: "Ethereum",
+        wallet: owner.address,
+        key: Redacted.make(owner.privateKey),
+        runtime: live,
+        limits: limitsOf.Ethereum,
+        gasMultiple: 10n,
+        kyber: { clientId: kyberswap.clientId, buyback: undefined },
+      }), chainLayer)
+      const conversionLayer = Layer.provideMerge(
+        evmConversionChain({ epoch: base.epoch, limits: limitsOf.Ethereum, maxSlippageBps: 100, kyber: { clientId: kyberswap.clientId, buyback: undefined }, vaults: [] }),
+        Layer.provideMerge(evmVaultDeployments, walletLayer),
+      )
+      const httpLayer = Layer.merge(Layer.provide(FetchHttpClient.layer, Layer.succeed(FetchHttpClient.Fetch, chains.fetch)), webCrypto)
+      const env = Layer.mergeAll(
+        d1(opened.db),
+        webCrypto,
+        clock.layer,
+        Layer.provide(conversionLayer, httpLayer),
+        Layer.succeed(ExpiryOperators, { genesis: solanaGenesis, providers: [] }),
+      )
+      provide env {
+        let current: Instance = base
+        const push = (event: Parameters<typeof sendJournal>[2], facts: Parameters<typeof sendJournal>[4] = {}) => effect {
+          const next = try sendJournal(current, names, event, "Worker", facts)
+          current = next.instance
+          return next.state
+        }
+        try push({ type: "acquireLease", runId: 1, trigger: "Recovery" })
+        try push({ type: "observeBalance", token: 1, balance: 7 })
+        if (exhaustDaily) {
+          for (let index = 0; index < 10; index++) {
+            const priorNonce = nonce + index
+            const prior = unsignedType2({ chainId: 1, nonce: priorNonce, to: token, data: approveCalldata(router, amount), value: 0n, gas: 100_000n, maxFeePerGas: 9_550_000_000n, maxPriorityFeePerGas: 2_000_000_000n })
+            const priorRaw = try promise(() => key.sign(prior.transaction))
+            const priorTxId = transactionId(priorRaw)
+            const priorTx = names.number("tx", priorTxId)
+            try push({ type: "evaluate", runId: 1, quote: { token: 1, route: "Found", amountIn: 7, output: 500_000_000, minimumOutput: 500_000_000, gasValue: 1, impactBps: 0 } }, { targetToken: chains.ethereum.usdc, route: "kyberswap", summary: "{}", targetBalanceBefore: "0" })
+            try push({ type: "reserveGas", runId: 1, nonce: priorNonce, maximum: 955_000_000 }, { intentHash: prior.intentHash })
+            const signedState = try push({
+              type: "sign",
+              runId: 1,
+              send: {
+                kind: "Approval", tx: priorTx, nonce: priorNonce, gasLimit: 100_000,
+                fees: { maxFee: 9550, priority: 2000 }, inspection: "Inspected", outputToFeeWallet: true,
+                minimumOutput: 0, deadline: maximumSafeValue, blockhashSlot: 0, toPinnedRouter: true,
+                approvedAmount: 7, allowance: 0, pricedFeeMicro: 0,
+              },
+            }, { txId: priorTxId, rawTx: priorRaw, intentHash: prior.intentHash })
+            try push({
+              type: "finalizeSend",
+              runId: 1,
+              id: signedState.rows.length,
+              receipt: { tx: priorTx, succeeded: true, output: 0, actualNative: 955_000_000, finalized: true, roleFree: true, allowanceAtBlock: 7 },
+            }, { actualWei: "955000000000000", blockHash: `0x${(index + 1).toString(16).padStart(2, "0").repeat(32)}` })
+          }
+        }
+        try push({ type: "evaluate", runId: 1, quote: { token: 1, route: "Found", amountIn: 7, output: 500_000_000, minimumOutput: 500_000_000, gasValue: 1, impactBps: 0 } }, { targetToken: chains.ethereum.usdc, route: "kyberswap", summary: "{}", targetBalanceBefore: "0" })
+        try push({ type: "reserveGas", runId: 1, nonce: stuckNonce, maximum: 400_000_000 }, { intentHash: stuck.intentHash })
+        try push({
+          type: "sign",
+          runId: 1,
+          send: {
+            kind: "Approval", tx: names.number("tx", txId), nonce: stuckNonce, gasLimit: 100_000,
+            fees: { maxFee: 4000, priority: 2000 }, inspection: "Inspected", outputToFeeWallet: true,
+            minimumOutput: 0, deadline: maximumSafeValue, blockhashSlot: 0, toPinnedRouter: true,
+            approvedAmount: 7, allowance: 0, pricedFeeMicro: 0,
+          },
+        }, { txId, rawTx: raw, intentHash: stuck.intentHash })
+        clock.set(base.epoch + 180_000)
+        const renewed = try push({ type: "renewLease", runId: 1 })
+        const session: Session = { instance: current, state: renewed, renewedAt: base.epoch + 180_000, leased: true, names, runId: 1 }
+        const captured = try logged(reconcile(session))
+        const replacements = try rows(CountRow, sql`SELECT COUNT(*) AS count FROM fee_send_replacements`)
+        return {
+          signedCount: captured.events.filter((entry) => entry.event === "fee_wallet_signed").length,
+          waitingCount: captured.events.filter((entry) => entry.event === "fee_send_waiting").length,
+          replacements: replacements[0]?.count ?? 0,
+        }
+      }
+    }
+    const dailyFull = try runCase(91, true)
+    const admitted = try runCase(93, false)
+    try same({ dailyFull, admitted }, {
+      dailyFull: { signedCount: 0, waitingCount: 1, replacements: 0 },
+      admitted: { signedCount: 1, waitingCount: 0, replacements: 1 },
     })
   })
 })

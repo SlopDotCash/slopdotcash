@@ -1688,6 +1688,13 @@ include pending monthly funds. Record both block numbers and hashes on the
 network release issue. Then complete section 3's separate first-payout and
 reconciliation gates.
 
+For the remaining live vaults on any network, `qualify upgrade plan
+<target.json> <pool-funding.json> <plan.json>` in `apps/operations` writes the
+unsigned steps, and `qualify upgrade verify <plan.json> <pool-funding.json>
+<report.json>` checks every vault after the owner signs. Both only read. The
+target file, the checks and the Solana order are in
+[upgradeVerification.md](../../spec/operations/upgradeVerification.md).
+
 ### 4.10 Recovery
 
 Do not use the earlier kit's generic rollback calls. The old implementation

@@ -30,6 +30,7 @@ service Bench {
   readonly clock: ReturnType<typeof settableClock>
   readonly beforeRead: { run: (() => Promise<unknown>) | undefined }
   readonly replace: (id: string, hash: string) => Promise<unknown>
+  readonly markRegistered: (id: string, vault: string, owner: string) => Promise<unknown>
   readonly layer: Layer.Layer<D1 | Experimental.Crypto.Crypto | GitHub | PrizeFactories | PrizeChain | PaymentNetworks | HttpClient.HttpClient>
 }
 
@@ -67,7 +68,12 @@ const Started = Layer.effect(Bench, effect {
     }),
     FetchHttpClient.layer,
   )
-  return { prizes, review, factories, start, beforeRead, replace: (id: string, hash: string) => db.prepare("UPDATE prize_pots SET creation_tx = ? WHERE id = ?").bind(hash, id).run(), clock: settableClock(start * 1000), layer: Layer.mergeAll(services, d1(db), webCrypto) }
+  return {
+    prizes, review, factories, start, beforeRead,
+    replace: (id: string, hash: string) => db.prepare("UPDATE prize_pots SET creation_tx = ? WHERE id = ?").bind(hash, id).run(),
+    markRegistered: (id: string, vault: string, owner: string) => db.prepare("UPDATE prize_pots SET status = 'registered', vault = ?, owner = ?, registered_at = '2026-12-07T00:00:00.000Z' WHERE id = ?").bind(vault, owner, id).run(),
+    clock: settableClock(start * 1000), layer: Layer.mergeAll(services, d1(db), webCrypto),
+  }
 })
 
 effect function seedProject() {
@@ -217,7 +223,39 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       bench.beforeRead.run = () => bench.replace(pot.id, other)
       const raced = try registration(SPONSOR, pot.id, sent.transactionHash)
       const row = try (try D1).all(sql`SELECT status, creation_tx, vault FROM prize_pots WHERE id = ${pot.id}`)
-      try same({ raced, row }, { raced: "202 sent", row: [{ status: "sent", creation_tx: other, vault: null }] })
+
+      const badPot = try draftPot("register-0004-mismatch")
+      const badTerms = try termsOf(badPot)
+      const badSent = try promise(() => bench.prizes.sendCreatePrize(bench.prizes.roles.owner, { ...badTerms, statedAmount: badTerms.statedAmount + 1n }))
+      try finalize()
+      bench.beforeRead.run = () => bench.replace(badPot.id, other)
+      const racedMismatch = try registration(SPONSOR, badPot.id, badSent.transactionHash)
+      const badRow = try (try D1).all(sql`SELECT status, creation_tx, vault FROM prize_pots WHERE id = ${badPot.id}`)
+
+      const lostPot = try draftPot("register-0004-forgotten")
+      const lost = `0x${"c".repeat(64)}`
+      try registration(SPONSOR, lostPot.id, lost)
+      bench.clock.advance(11 * 60 * 1000)
+      bench.beforeRead.run = () => bench.replace(lostPot.id, other)
+      const racedForgotten = try registration(SPONSOR, lostPot.id, undefined)
+      const lostRow = try (try D1).all(sql`SELECT status, creation_tx, vault FROM prize_pots WHERE id = ${lostPot.id}`)
+      bench.clock.set(bench.start * 1000)
+
+      const pendPot = try draftPot("register-0004-pending")
+      const pendTerms = try termsOf(pendPot)
+      const pendSent = try promise(() => bench.prizes.sendCreatePrize(bench.prizes.roles.owner, pendTerms))
+      bench.beforeRead.run = () => bench.markRegistered(pendPot.id, "0x00000000000000000000000000000000000000f1", bench.prizes.roles.owner.address.toLowerCase())
+      const racedPending = try registration(SPONSOR, pendPot.id, pendSent.transactionHash)
+
+      try same({ raced, row, racedMismatch, badRow, racedForgotten, lostRow, racedPending }, {
+        raced: "202 sent",
+        row: [{ status: "sent", creation_tx: other, vault: null }],
+        racedMismatch: "202 sent",
+        badRow: [{ status: "sent", creation_tx: other, vault: null }],
+        racedForgotten: "202 sent",
+        lostRow: [{ status: "sent", creation_tx: other, vault: null }],
+        racedPending: "200 registered",
+      })
     }
   })
 

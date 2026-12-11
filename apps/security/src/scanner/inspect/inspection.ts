@@ -20,6 +20,7 @@ import {
   type ScanInputFile,
   type ScanSurface,
   type VettingArtifact,
+  sanitizeResultText,
 } from "./model.ts";
 import { DOWNLOAD, OBFUSCATION, RULE_POLICY_SHA256, checkText, installHookCommands, signalExcerpt, xmlAttributeRuleText } from "./rules.ts";
 import { ANT_BUILD_XML, ARCHIVES, MSBUILD_RECIPE, bulkClass, knownScanPath, opaqueArtifact, surfacesOf } from "./surfaces.ts";
@@ -68,7 +69,7 @@ function quarantined(file: ScanInputFile, digest: string, type: VettingArtifact[
     sha256: digest,
     parentSha256: file.parentArtifactSha256 ?? null,
     origin: file.parentArtifactSha256 ? "archive" : "repository",
-    path: file.path.slice(0, 500),
+    path: sanitizeResultText(file.path, 500, digest),
     type,
     state: "quarantined",
     analysis: "pending",

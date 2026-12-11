@@ -187,12 +187,13 @@ export effect function syncRotationState(row: ProgrammeRow, nowMs: number) {
   if (out) {
     const receiptId = `rcpt-${try randomId()}`
     try db.batch([
-      sql`UPDATE sponsor_programmes SET out_of_rotation = 1, updated_at = ${at} WHERE id = ${row.id}`,
+      sql`UPDATE sponsor_programmes SET out_of_rotation = 1, updated_at = ${at} WHERE id = ${row.id} AND out_of_rotation = 0`,
       sql`INSERT INTO sponsor_programme_receipts (id, programme_id, kind, month, amount_minor, target_project_id, tx_hash, note, recorded_at)
-        VALUES (${receiptId}, ${row.id}, 'out_of_rotation', NULL, '0', NULL, NULL, 'Project fell out of rotation under the backlog rule.', ${at})`,
+        SELECT ${receiptId}, ${row.id}, 'out_of_rotation', NULL, '0', NULL, NULL, 'Project fell out of rotation under the backlog rule.', ${at}
+        WHERE changes() = 1`,
     ])
   } else {
-    try db.run(sql`UPDATE sponsor_programmes SET out_of_rotation = 0, updated_at = ${at} WHERE id = ${row.id}`)
+    try db.run(sql`UPDATE sponsor_programmes SET out_of_rotation = 0, updated_at = ${at} WHERE id = ${row.id} AND out_of_rotation = 1`)
   }
   const refreshed = try first(ProgrammeRow, sql`SELECT ${programmeColumns} FROM sponsor_programmes WHERE id = ${row.id}`)
   return refreshed ?? row
