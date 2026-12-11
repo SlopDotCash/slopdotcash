@@ -11,7 +11,7 @@ export function nextAddressChange(signal: AbortSignal): Promise<void> {
     const stop = () => {
       window.removeEventListener("hashchange", settle);
       window.removeEventListener("popstate", settle);
-      signal.removeEventListener("abort", stop);
+      signal.removeEventListener("abort", settle);
     };
     function settle() {
       stop();
@@ -19,7 +19,7 @@ export function nextAddressChange(signal: AbortSignal): Promise<void> {
     }
     window.addEventListener("hashchange", settle);
     window.addEventListener("popstate", settle);
-    signal.addEventListener("abort", stop, { once: true });
+    signal.addEventListener("abort", settle, { once: true });
   });
 }
 
