@@ -113,11 +113,15 @@ from the file and is never displayed. The two seed files are the only local
 copies; they are used once more, in step 9's smoke test, and deleted in step 10.
 The Worker and secret names below are the ones the release checks
 (`apps/settlement/wrangler/attester-prize.solana-mainnet.production.jsonc` and
-`prize-signer.solana-mainnet.production.jsonc`). A Worker
-created by `wrangler secret put` needs one plain placeholder deploy holding its
-Durable Object class before the release can upload it (the 8 December lesson);
-`packages/contracts/DEPLOY-MAINNET.md`, "Solana prize program operations",
-step 2, says how.
+`prize-signer.solana-mainnet.production.jsonc`). Immediately after each
+`wrangler secret put` below, in the same sitting and before any further release
+of `main`, run the one plain placeholder `wrangler deploy` that declares that
+Worker's Durable Object class (`packages/contracts/DEPLOY-MAINNET.md`, "Solana
+prize program operations", step 2, says how): `secret put` creates the Worker,
+from then on every release publishes it unpinned as a versioned upload, and
+Cloudflare refuses that upload (code 10211) until the Durable Object class
+exists, which fails the attester publication and the static site (the
+8 December lesson).
 
 ```sh
 umask 077 && mkdir -p ~/slop-prize-keys
