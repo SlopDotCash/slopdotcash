@@ -8,15 +8,15 @@ import type { PageProps } from "../../app/pages.ts";
 import { PageShell } from "../../app/PageShell.tsx";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import { useSession } from "../../app/useSession.ts";
-import { knownAssetSymbol } from "../../kernels/assetText.ts";
 import { useView } from "../account/useView.ts";
 import { watchOffers } from "../funding/vault/funding.vibe";
 import { PrizeFacts } from "./PrizesPage.tsx";
 import { PrizeSponsorControls, type Wallet } from "./PrizeSponsorControls.tsx";
 import { connectWallet, fundPot, loadPot, loadStandings, potKey, prizeFollowMs, prizeRuntime, standingsKey } from "./reads.vibe";
-import { amountOf, cutText, fundingText, missedText, prizeDecimals, prizeText, splitText } from "./text.ts";
+import { amountOf, cutText, decimalsOf, fundingText, missedText, prizeText, splitText, symbolOf } from "./text.ts";
 
-export const symbolOf = (pot: PrizePot) => knownAssetSymbol({ network: pot.network, assetAddress: pot.token, assetDecimals: prizeDecimals }) ?? "tokens";
+export { symbolOf };
+
 
 const heading = "text-xl font-semibold text-foreground";
 
@@ -61,7 +61,8 @@ function Standings({ runtime, pot }: { runtime: PageRuntime; pot: PrizePot }) {
 
 function Settled({ runtime, pot }: { runtime: PageRuntime; pot: PrizePot }) {
   if (pot.rule === "picks") {
-    const batches = pot.chain?.picksBatches ?? 0;
+    const batches = pot.chain?.picksBatches;
+    if (batches === undefined) return null;
     return <p>Committed picks: {batches} {batches === 1 ? "batch" : "batches"}</p>;
   }
   const chain = splitText(pot);
@@ -113,7 +114,7 @@ export function PrizeView({ runtime, route, followMs }: PageProps & { followMs: 
   const funding = fundingText(pot);
   const fundOpen = pot.status === "registered" && pot.vault !== undefined && now < pot.windowEnd;
   const fund = () => {
-    const parsed = parseDecimalAmount({ text: amount.trim(), decimals: prizeDecimals });
+    const parsed = parseDecimalAmount({ text: amount.trim(), decimals: decimalsOf(pot) });
     if (parsed.kind === "Refused" || wallet === undefined) return setProblem("Enter a positive amount using digits and a decimal point.");
     setProblem("");
     act(fundPot(wallet.id, pot, parsed.amount), (sent) => {

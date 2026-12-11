@@ -1,7 +1,7 @@
 // spec/settlement/usdInvoices.md, "Each invoice moves strictly forward across Issued, PaidAwaitingFunding, VaultFunded, RefundRequested, Refunded or Voided"; spec/settlement/usdInvoices.md, "Public attribution lists only VaultFunded invoices and omits all secret payment references"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
-import { D1, first, rows, sql } from "@repo/platform/d1"
+import { ConstraintViolation, D1, first, rows, sql } from "@repo/platform/d1"
 import {
   type DepositLink,
   type Event,
@@ -184,25 +184,27 @@ export effect function issueUsdInvoice(input: {
   if (input.funderUrl !== null && !validHttpsUrl(input.funderUrl)) throw new UsdInvoiceInputInvalid({ issue: "funderUrl must be a valid https URL" })
 
   const current = try loadInvoiceLedger(input.nowIso)
-  const next = try apply(
-    current,
-    {
-      type: "issueInvoice",
-      id: input.id,
-      project: input.projectId,
-      programme: programmeKind,
-      funderName,
-      amountCents: input.amountCents,
-      gapLimit: input.gapLimitSeconds,
-    },
-    signedIn("OperatorSender"),
-  )
-  try (try D1).batch([
+  const event: Event = {
+    type: "issueInvoice",
+    id: input.id,
+    project: input.projectId,
+    programme: programmeKind,
+    funderName,
+    amountCents: input.amountCents,
+    gapLimit: input.gapLimitSeconds,
+  }
+  const sender = signedIn("OperatorSender")
+  const next = try apply(current, event, sender)
+  const db = try D1
+  db.batch([
     sql`INSERT INTO usd_invoices (id, invoice_number, project_id, programme_kind, funder_name, funder_url, amount_cents, currency, gap_limit_seconds, status, issued_by_github_id, issued_at)
       VALUES (${input.id}, ${invoiceNumber}, ${input.projectId}, ${programmeKind}, ${funderName}, ${input.funderUrl}, ${input.amountCents}, 'USD', ${input.gapLimitSeconds}, 'issued', ${input.operatorGithubId}, ${input.nowIso})`,
     sql`INSERT INTO usd_invoice_events (invoice_id, event_type, actor_github_id, occurred_at)
       VALUES (${input.id}, 'issued', ${input.operatorGithubId}, ${input.nowIso})`,
-  ])
+  ]) catch effect (error) => {
+    if (error instanceof ConstraintViolation) throw new Rejected({ event, state: current, by: sender })
+    throw error
+  }
   return { id: input.id, invoiceNumber, status: "Issued" as const, state: next }
 }
 
@@ -354,13 +356,17 @@ export effect function linkVaultFunding(input: {
   }
   const event: Event = { type: "recordVaultFunding", id: input.id, deposit: canonicalDeposit }
   const next = try apply(current, event, sender)
-  const [updated] = try (try D1).batch([
+  const db = try D1
+  const [updated] = db.batch([
     sql`UPDATE usd_invoices SET status = 'vault_funded', deposit_network = ${canonicalDeposit.network}, deposit_vault = ${canonicalDeposit.vault},
         deposit_transaction_id = ${canonicalDeposit.txId}, deposit_event_index = ${canonicalDeposit.eventIndex}, resolved_at = ${input.nowIso}
       WHERE id = ${input.id} AND status = 'paid_awaiting_funding'`,
     sql`INSERT INTO usd_invoice_events (invoice_id, event_type, actor_github_id, occurred_at)
       SELECT ${input.id}, 'vault_funded', ${input.operatorGithubId}, ${input.nowIso} WHERE changes() = 1`,
-  ])
+  ]) catch effect (error) => {
+    if (error instanceof ConstraintViolation) throw new Rejected({ event, state: current, by: sender })
+    throw error
+  }
   if ((updated?.changes ?? 0) !== 1) throw new Rejected({ event, state: current, by: sender })
   return { id: input.id, status: "VaultFunded" as const, deposit: canonicalDeposit, state: next }
 }

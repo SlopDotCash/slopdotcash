@@ -68,14 +68,19 @@ pure def lawFreePlanAlwaysPermitted(accountType: AccountKind, activeInstalls: in
 `purchased` and `changed` activate the named plan (clearing cancellation and
 any pending change) only when the event's GitHub effective time is strictly
 later than the stored effective time, the plan is not `NoPlan`, and a paid
-organization plan names an organization account. `cancelled` clears the active
+organization plan names an organization account. The one tied exception is a
+`changed` delivery naming the recorded pending plan at its scheduled effective
+time on a subscription that is not cancelled: that is the scheduled change
+taking effect, not a stale delivery. `cancelled` clears the active
 and pending plans and marks the subscription cancelled when its effective time
 is newer, or at an equal time if not already cancelled, so cancellation wins a
 tie. `pending_change` records a scheduled future plan change while keeping the
 current active plan untouched (only on an active subscription at an equal or
 later effective time, and only with a plan permitted for the account type).
-`pending_change_cancelled` clears a pending change while keeping the current
-active plan untouched. A delivery missing an account completes without
+A delayed `pending_change` naming the plan already active at that same
+effective time records nothing: the scheduled change has already taken
+effect, whichever delivery arrived first. `pending_change_cancelled` clears
+a pending change while keeping the current active plan untouched. A delivery missing an account completes without
 modifying the subscription. A delivery whose effective time is missing or
 invalid fails without marking the delivery processed, so GitHub's redelivery
 may retry it.
@@ -87,11 +92,13 @@ pure def planFitsAccount(plan: RS::MarketplacePlan, accountType: AccountKind): b
   plan != RS::NoPlan and (plan != RS::PaidOrgPlan or accountType == OrgAccount)
 pure def applies(s: Subscription, e: PurchaseEvent): bool =
   if (e.kind == Purchased or e.kind == Changed)
-    newer(s, e) and planFitsAccount(e.plan, e.accountType)
+    (newer(s, e) or (e.kind == Changed and tie(s, e) and not(s.cancelled) and s.pendingPlan == e.plan))
+      and planFitsAccount(e.plan, e.accountType)
   else if (e.kind == Cancelled)
     newer(s, e) or (tie(s, e) and not(s.cancelled))
   else if (e.kind == PendingChange)
     s.known and not(s.cancelled) and e.effectiveAt >= s.effectiveAt and planFitsAccount(e.pendingPlan, s.accountType)
+      and not(tie(s, e) and s.activePlan == e.pendingPlan)
   else if (e.kind == PendingChangeCancelled)
     s.known and not(s.cancelled) and e.effectiveAt >= s.effectiveAt and s.pendingPlan != RS::NoPlan
   else false
