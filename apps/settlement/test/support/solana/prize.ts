@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sha256 } from "@noble/hashes/sha2.js";
-import { type Address, SYSTEM_PROGRAM, TOKEN_PROGRAM, addressOf, base64Decode, base64Encode } from "@repo/platform/chain/solana";
+import { type Address, SYSTEM_PROGRAM, TOKEN_PROGRAM, addressOf, base58Encode, base64Decode, base64Encode } from "@repo/platform/chain/solana";
 import { type Served, sbfBuild, serve, solanaValidator } from "@repo/platform/testing/chains";
 import { repoRoot } from "@repo/platform/testing/paths";
 import { Effect, Schedule, type Scope } from "effect";
@@ -314,11 +314,20 @@ export function untilTime(chain: ValidatorChain, unix: bigint): Effect.Effect<vo
   return reached.pipe(Effect.retry({ times: 600, schedule: Schedule.spaced("250 millis") }), Effect.orDie);
 }
 
-export function preflightSkippingProxy(url: string): Promise<Served> {
+export interface ProxyControl {
+  dropping: boolean;
+}
+
+export function preflightSkippingProxy(url: string, control: ProxyControl = { dropping: false }): Promise<Served> {
   return serve(async (request) => {
-    const call = (await request.json()) as { readonly method?: string; readonly params?: ReadonlyArray<unknown> };
+    const call = (await request.json()) as { readonly id?: unknown; readonly method?: string; readonly params?: ReadonlyArray<unknown> };
+    const raw = call.method === "sendTransaction" && typeof call.params?.[0] === "string" ? base64Decode(call.params[0]) : undefined;
+    if (control.dropping && raw !== undefined) return Response.json({ jsonrpc: "2.0", id: call.id, result: base58Encode(raw.subarray(1, 65)) });
     const forwarded = call.method === "sendTransaction" && call.params !== undefined ? { ...call, params: [call.params[0], { ...(call.params[1] as object), skipPreflight: true }] } : call;
     const answer = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(forwarded) });
-    return new Response(await answer.text(), { headers: { "content-type": "application/json" } });
+    const text = await answer.text();
+    if (!control.dropping || call.method !== "getLatestBlockhash") return new Response(text, { headers: { "content-type": "application/json" } });
+    const reply = JSON.parse(text) as { readonly result: { readonly value: object } };
+    return Response.json({ ...reply, result: { ...reply.result, value: { ...reply.result.value, lastValidBlockHeight: 0 } } });
   });
 }

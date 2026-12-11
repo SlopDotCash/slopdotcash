@@ -25,7 +25,7 @@ import { operatorKey } from "../src/keeper/signer.vibe"
 import { operatorSolanaSeed } from "../src/keeper/solana.vibe"
 import { IDENTITY_KEY, openKeeperStore, recordOf } from "../src/keeper/store.vibe"
 import { NETWORKS } from "../src/kernels/networks.ts"
-import { type PrizeChain, accountData, preflightSkippingProxy, commitPicks, createPrize, deposit, freeze, objectSplit, prizeChain, removeUpgradeAuthority, sortedEntries, unfreeze, unwrap, untilTime, voidSplit, word } from "./support/solana/prize.ts"
+import { type PrizeChain, type ProxyControl, accountData, preflightSkippingProxy, commitPicks, createPrize, deposit, freeze, objectSplit, prizeChain, removeUpgradeAuthority, sortedEntries, unfreeze, unwrap, untilTime, voidSplit, word } from "./support/solana/prize.ts"
 import { type Keypair, finalizedTime, keypair, submit } from "./support/solana/program.ts"
 
 const network = "solana-mainnet"
@@ -35,7 +35,7 @@ const REVIEW = 60n
 const funded = 5_000_000n
 const TIMEOUT = 900_000
 
-type PotName = "main" | "late" | "halt" | "voided" | "stale" | "foreign" | "picks" | "failing"
+type PotName = "main" | "late" | "halt" | "voided" | "stale" | "foreign" | "picks" | "failing" | "expiring"
 
 interface Pot {
   readonly prize: Address
@@ -49,6 +49,7 @@ service Bench {
   readonly published: Map<string, string>
   readonly registry: string
   readonly proxy: string
+  readonly control: ProxyControl
   readonly scratch: string
   readonly pots: Readonly<Record<PotName, Pot>>
 }
@@ -82,7 +83,7 @@ const Started = Layer.effect(Bench, effect {
   const windowEnd = now + 40n
   const sponsor = keys.sponsor.address
   const names: ReadonlyArray<readonly [PotName, string, "split" | "sponsorPicks"]> = [
-    ["main", "81", "split"], ["late", "82", "split"], ["halt", "83", "split"], ["voided", "84", "split"], ["stale", "85", "split"], ["foreign", "86", "split"], ["picks", "87", "sponsorPicks"], ["failing", "88", "split"],
+    ["main", "81", "split"], ["late", "82", "split"], ["halt", "83", "split"], ["voided", "84", "split"], ["stale", "85", "split"], ["foreign", "86", "split"], ["picks", "87", "sponsorPicks"], ["failing", "88", "split"], ["expiring", "89", "split"],
   ]
   const created = try Effect.all(names.map<(readonly [PotName, Pot])!!>(([name, fill, rule]) => effect {
     const prizeId = word(fill.repeat(32))
@@ -99,10 +100,11 @@ const Started = Layer.effect(Bench, effect {
     const answer = published.get(`${url.pathname}${url.search}`)
     return answer === undefined ? new Response("missing", { status: 404 }) : new Response(answer, { headers: { "content-type": "application/json" } })
   })), (server) => promise(() => server.close()))
-  const proxy = try acquireRelease(promise(() => preflightSkippingProxy(chain.validator.url)), (server) => promise(() => server.close()))
+  const control: ProxyControl = { dropping: false }
+  const proxy = try acquireRelease(promise(() => preflightSkippingProxy(chain.validator.url, control)), (server) => promise(() => server.close()))
   const scratch = try acquireRelease(Effect.try(() => frozenCopy([])), (copy) => orDie(Effect.try(() => copy.dispose())))
   try untilTime(chain, windowEnd)
-  return { chain, review, operator, published, registry: new URL(served.url).origin, proxy: proxy.url, scratch: scratch.root, pots: Object.fromEntries(created) as Bench["pots"] }
+  return { chain, review, operator, published, registry: new URL(served.url).origin, proxy: proxy.url, control, scratch: scratch.root, pots: Object.fromEntries(created) as Bench["pots"] }
 })
 
 effect function splitEntries(prize: Address, first: bigint, count: number, gross: bigint) {
@@ -217,6 +219,22 @@ effect function bind(pot: Pot, actorId: bigint, wallet: Keypair, expectedVersion
   const terms = { identityAuthority: chain.keys.identityAuthority.address, destination: wallet.address, prize: pot.prize, actorId, expectedVersion, claimDigest: word((actorId + expectedVersion + 0xc1n).toString(16).padStart(64, "0")), expiresAt: 4_102_444_800n }
   const made = try Effect.try(() => unwrap(prizeBindWallet(chain.addresses, terms)))
   try promise(() => submit(chain, chain.keys.identityAuthority, [made], [wallet]))
+}
+
+schema Blockhash {
+  readonly value: { readonly blockhash: string }
+}
+
+effect function newerBlockhash() {
+  const { chain } = try Bench
+  const read = effect {
+    return (try Schema.decodeUnknownEffect(Blockhash)(try promise(() => chain.validator.rpc("getLatestBlockhash", [{ commitment: "finalized" }])))).value.blockhash
+  }
+  const seen = try orDie(read)
+  const moved = effect {
+    if ((try orDie(read)) === seen) throw new Error("finalized blockhash has not moved yet")
+  }
+  try moved.pipe(Effect.retry({ times: 600, schedule: Schedule.spaced("250 millis") }), Effect.orDie)
 }
 
 effect function proposedBy(pot: Pot, journal: string, entries: ReadonlyArray<PrizeEntry>) {
@@ -427,6 +445,41 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
       third: { state: "unavailable", error: "prize_send_failed:commit", sent: 0 },
       distinct: 2,
       failedOnChain: [true, true],
+      failed: true,
+      committed: false,
+    })
+  }, TIMEOUT)
+
+  it.effect('a prize send that expired once and then failed on chain once is sent again, and refused only after a second on-chain failure (spec/settlement/keeperScan.md, "Only an expected wait in the split step is waiting; any other fault fails the run")', () => effect {
+    const { chain, pots, proxy, control } = try Bench
+    const pot = pots.expiring
+    try proposedBy(pot, "expiring", try splitEntries(pot.prize, 8001n, 2, 300_000n))
+    const early = { journal: "expiring", rpcUrl: proxy, reviewSeconds: 0n }
+    control.dropping = true
+    const dropped = try keeperRun([pot], early)
+    control.dropping = false
+    try newerBlockhash()
+    const first = try step([pot], early, true)
+    const retried = try step([pot], early, true)
+    const refused = try keeperRun([pot], early)
+    const ids = [...sentBy(first), ...sentBy(retried)]
+    const statuses = try Schema.decodeUnknownEffect(Statuses)(try promise(() => chain.validator.rpc("getSignatureStatuses", [[...sentBy(dropped), ...ids], { searchTransactionHistory: true }])))
+    try same({
+      dropped: stateOf(dropped, "prize-split"),
+      first: stateOf(first, "prize-split"),
+      retried: stateOf(retried, "prize-split"),
+      refused: stateOf(refused, "prize-split"),
+      distinct: new Set([...sentBy(dropped), ...ids]).size,
+      onChain: statuses.value.map((status) => status === null ? "never" : status.err !== null ? "failed" : "landed"),
+      failed: hasFailures(refused.results),
+      committed: (try splitOf(pot))?.committed,
+    }, {
+      dropped: { state: "split_committing", error: undefined, sent: 1 },
+      first: { state: "split_committing", error: undefined, sent: 1 },
+      retried: { state: "split_committing", error: undefined, sent: 1 },
+      refused: { state: "unavailable", error: "prize_send_failed:commit", sent: 0 },
+      distinct: 3,
+      onChain: ["never", "failed", "failed"],
       failed: true,
       committed: false,
     })

@@ -62,6 +62,7 @@ export schema SolanaAttempt {
   readonly transactionId: string
   readonly lastValidBlockHeight: number
   readonly generation: number
+  readonly failures?: number
 }
 
 export type RelayKind = "Payment" | "Monthly" | "Prize"
@@ -184,12 +185,14 @@ export effect function sendSolana<E, R>(context: SolanaScope, relay: Relay<E, R>
   const rpc = try SolanaRpc
   const existing = try inTransaction((tx) => readSolanaAttempt(tx, relay.key))
   let expired: SolanaAttempt | undefined = undefined
+  let failures = existing?.failures ?? 0
   if (existing !== undefined) {
     if (existing.fingerprint !== relay.fingerprint) throw refused(said.collision)
     const status = try statusOf(existing.transactionId)
     if (status !== undefined && !status.failed) return existing.transactionId
     if (status !== undefined && !status.finalized) throw refused(said.unfinalized)
-    if (status !== undefined && relay.retries !== undefined && existing.generation > relay.retries) throw refused(PRIZE_SEND_FAILED)
+    if (status !== undefined) failures += 1
+    if (relay.retries !== undefined && failures > relay.retries) throw refused(PRIZE_SEND_FAILED)
     if (status === undefined && (try rpc.blockHeight("finalized")) <= existing.lastValidBlockHeight) return try broadcastAttempt(context, existing)
     try relay.renew()
     expired = existing
@@ -203,6 +206,7 @@ export effect function sendSolana<E, R>(context: SolanaScope, relay: Relay<E, R>
   const maximum = try solanaMaximum(message, signer, relay.rentBytes)
   const millis = try Clock.currentTimeMillis
   const retired = expired
+  const failed = failures
   const attempt = try withGroup(context.core, group, Math.floor(millis / 1000), 1, (state, found, tx) => effect {
     if (relay.retired !== undefined && (try record(tx, relay.retired)) !== undefined) throw refused("Attempt retired before signing")
     const current = try readSolanaAttempt(tx, relay.key)
@@ -218,7 +222,8 @@ export effect function sendSolana<E, R>(context: SolanaScope, relay: Relay<E, R>
     if (raw === undefined || id === undefined || raw.length > MAX_TRANSACTION_BYTES) throw refused(said.tooLarge)
     const next = try reserveSolanaSend(tx, state, context, group, maximum, id, millis)
     const generation = relay.kind === "Payment" ? latest.lastValidBlockHeight : (current?.generation ?? 0) + 1
-    const candidate = { ...relay.fields, fingerprint: relay.fingerprint, raw: base64Encode(raw), transactionId: id, lastValidBlockHeight: latest.lastValidBlockHeight, generation } satisfies SolanaAttempt
+    const counted = relay.retries === undefined ? {} : { failures: current === undefined ? 0 : failed }
+    const candidate = { ...relay.fields, ...counted, fingerprint: relay.fingerprint, raw: base64Encode(raw), transactionId: id, lastValidBlockHeight: latest.lastValidBlockHeight, generation } satisfies SolanaAttempt
     try keep(tx, relay.key, candidate)
     return { state: next, hashes: [id], value: candidate } satisfies GroupWork<SolanaAttempt>
   })
