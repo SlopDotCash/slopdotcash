@@ -279,6 +279,14 @@ effect function parsedTerms(chain: string, feeText: string, capText: string, bud
   return { fee, cap, budget, terms }
 }
 
+effect function openMonthBefore(effective: Period) {
+  const nowSec = try nowSeconds()
+  const currentPeriod = try orDie(Effect.try(() => periodContaining(nowSec)))
+  const earliestAllowed = try orDie(Effect.try(() => shiftPeriod(currentPeriod, 1)))
+  if (effective < earliestAllowed) throw refuse("retroactive_terms", "Review fund terms take effect no earlier than the next UTC month")
+  return currentPeriod
+}
+
 export effect function createReviewFund(input: CreateReviewFundInput) {
   if (!slugPattern.test(input.fundId)) throw refuse("invalid_fund_id", "Review fund id must be lowercase letters, digits and hyphens")
   if (!slugPattern.test(input.projectId)) throw refuse("invalid_project_id", "Project id is invalid")
@@ -294,10 +302,7 @@ export effect function createReviewFund(input: CreateReviewFundInput) {
   if (!actorPattern.test(input.actorId)) throw refuse("invalid_actor", "Operator actor id is invalid")
   const effective = parsePeriod(input.effectiveFromPeriod)
   if (effective === undefined) throw refuse("invalid_period", "Effective period must be YYYY-MM")
-  const nowSec = try nowSeconds()
-  const currentPeriod = try orDie(Effect.try(() => periodContaining(nowSec)))
-  const earliestAllowed = try orDie(Effect.try(() => shiftPeriod(currentPeriod, 1)))
-  if (effective < earliestAllowed) throw refuse("retroactive_terms", "Term changes take effect no earlier than the next UTC month")
+  try openMonthBefore(effective)
   const checked = try parsedTerms(chain, input.feePerDecisionBase, input.maintainerCapBase, input.monthlyBudgetBase)
   const priorPeriod = try orDie(Effect.try(() => shiftPeriod(effective, -1)))
   const machine = try fundMonth({ ...initial, period: priorPeriod })
@@ -344,10 +349,7 @@ export effect function updateReviewFundTerms(input: UpdateReviewFundTermsInput) 
   if (effective === undefined) throw refuse("invalid_period", "Effective period must be YYYY-MM")
   const fund = try first(FundRow, sql`SELECT id, project_id, sponsor_name, network, chain, vault, asset_address, asset_decimals, created_at FROM review_funds WHERE id = ${input.fundId}`)
   if (fund === undefined) throw refuse("fund_not_found", "Review fund not found")
-  const nowSec = try nowSeconds()
-  const currentPeriod = try orDie(Effect.try(() => periodContaining(nowSec)))
-  const earliestAllowed = try orDie(Effect.try(() => shiftPeriod(currentPeriod, 1)))
-  if (effective < earliestAllowed) throw refuse("retroactive_terms", "Term changes take effect no earlier than the next UTC month")
+  const currentPeriod = try openMonthBefore(effective)
   const latestSettled = try first(LatestPeriodRow, sql`SELECT max(period) AS period FROM review_fund_months WHERE fund_id = ${input.fundId}`)
   const effectiveText = formatPeriod(effective)
   if (latestSettled?.period !== null && latestSettled?.period !== undefined && effectiveText <= latestSettled.period) {

@@ -184,6 +184,8 @@ layer(Layer.mergeAll(NodeServices.layer, Layer.provide(pinnedGit, Layer.merge(No
     const counted = (patch: string) => resolution === undefined ? null : mergeResolutionLineCounts({ ...resolution, patch, patchSha256: sha256Of(patch) }, commitOf(input))
     const patch = resolution?.patch ?? ""
     const hunk = patch.slice(patch.indexOf("@@ "))
+    const header = patch.slice(0, patch.indexOf("@@ "))
+    const context = hunk.split("\n").slice(1).filter((line) => line !== "").map((line) => ` ${line.slice(1)}`)
     try same(
       { paths: resolution?.paths, counts: resolution === undefined ? null : mergeResolutionLineCounts(resolution, commitOf(input)) },
       { paths: ["café.ts"], counts: [{ path: "café.ts", additions: 1, deletions: 5 }] },
@@ -195,10 +197,12 @@ layer(Layer.mergeAll(NodeServices.layer, Layer.provide(pinnedGit, Layer.merge(No
         wrongSideMinus: counted(sideSwapped(resolution?.patch ?? "", "---")),
         wrongSidePlus: counted(sideSwapped(resolution?.patch ?? "", "+++")),
         overlappingHunk: counted(patch + hunk),
+        contextOnly: counted(`${header}@@ -1,${context.length} +1,${context.length} @@\n${context.join("\n")}\n`),
+        emptyHunk: counted(`${header}@@ -1,0 +1,0 @@\n`),
         unterminatedQuote: ['"a\\"', '"\\"', '"a\\\\\\"'].map(decodeGitQuotedPath),
         escapedQuote: decodeGitQuotedPath('"a\\""'),
       },
-      { tabAddedMinus: null, tabAddedPlus: null, wrongSideMinus: null, wrongSidePlus: null, overlappingHunk: null, unterminatedQuote: [null, null, null], escapedQuote: 'a"' },
+      { tabAddedMinus: null, tabAddedPlus: null, wrongSideMinus: null, wrongSidePlus: null, overlappingHunk: null, contextOnly: null, emptyHunk: null, unterminatedQuote: [null, null, null], escapedQuote: 'a"' },
     )
   }))
 

@@ -85,7 +85,9 @@ left out when Bluesky attached any label to it or to its author, or when no
 text remains after cleaning. The project's own posts are served whatever
 labels its account carries. Cleaning removes control, formatting and
 direction characters, collapses white space, limits stacked combining marks
-and cuts the text at 600 characters. A handle that is not a plain domain name
+and cuts the text at 600 characters. Text that shows nothing, only white
+space, joiners, combining marks, variation selectors and blank fillers such
+as the blank Braille pattern and the Hangul fillers, leaves no text. A handle that is not a plain domain name
 is served as "someone". Text is served as plain text; the page never renders
 it as markup or as a link.
 
