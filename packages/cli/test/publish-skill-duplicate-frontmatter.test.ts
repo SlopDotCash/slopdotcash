@@ -78,4 +78,18 @@ describe("publish-skill duplicate frontmatter keys", () => {
     expect(result.code).toBe(0);
     expect(result.out).toContain('"name": "slop-contributor"');
   });
+
+  test("compares decoded metadata keys, so quoted duplicates fail and colon keys pass", async () => {
+    const quotedDuplicate = await validate(
+      '---\nname: slop-contributor\ndescription: Valid skill\nmetadata:\n  author: first\n  "author": second\n---\n',
+    );
+    expect(quotedDuplicate.code).toBe(1);
+    expect(quotedDuplicate.out).toContain("Duplicate metadata key in SKILL.md frontmatter: author.");
+
+    const colonKeys = await validate(
+      '---\nname: slop-contributor\ndescription: Valid skill\nmetadata:\n  "build:one": first\n  "build:two": second\n---\n',
+    );
+    expect(colonKeys.code).toBe(0);
+    expect(colonKeys.out).toContain('"name": "slop-contributor"');
+  });
 });
