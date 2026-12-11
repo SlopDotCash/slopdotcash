@@ -15,7 +15,7 @@ import {
   submitSponsorProgramme,
 } from "../../reads/sponsorProgrammes.vibe";
 import { defaultStartMonth, parseStableDisplayToMinor } from "./sponsorProgrammeAmounts.ts";
-import { capCharacters } from "./sponsorText.ts";
+import { capInsertedCharacters } from "./sponsorText.ts";
 
 const link = "text-primary underline underline-offset-4";
 const networks: ReadonlyArray<{ readonly value: SponsorNetwork; readonly label: string }> = [
@@ -177,7 +177,7 @@ function SponsorProgrammeSetupForm({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Sponsor name">
-              <Input value={sponsorName} placeholder="Acme Foundation" required onChange={(event) => setSponsorName(capCharacters(event.target.value, 120))} />
+              <Input value={sponsorName} placeholder="Acme Foundation" required onChange={(event) => setSponsorName(capInsertedCharacters(sponsorName, event.target.value, 120))} />
             </Field>
             <Field label="Sponsor website (optional)">
               <Input value={sponsorWebsite} type="url" placeholder="https://acme.example" onChange={(event) => setSponsorWebsite(event.target.value)} />
