@@ -33,4 +33,25 @@ describe("aborting a wait already in progress", () => {
     expect(removeEventListener).toHaveBeenCalledWith("visibilitychange", expect.any(Function));
     expect(removeEventListener).toHaveBeenCalledWith("pageshow", expect.any(Function));
   }, 1000);
+
+  it("nextAddressChange resolves at once when the signal is already aborted", async () => {
+    const addEventListener = vi.fn();
+    const removeEventListener = vi.fn();
+    vi.stubGlobal("window", { addEventListener, removeEventListener });
+    const controller = new AbortController();
+    controller.abort();
+    await nextAddressChange(controller.signal);
+    expect(addEventListener).not.toHaveBeenCalled();
+  }, 1000);
+
+  it("nextRevalidation resolves at once when the signal is already aborted", async () => {
+    const addEventListener = vi.fn();
+    const removeEventListener = vi.fn();
+    vi.stubGlobal("window", { addEventListener, removeEventListener });
+    vi.stubGlobal("document", { addEventListener, removeEventListener, visibilityState: "hidden" });
+    const controller = new AbortController();
+    controller.abort();
+    await nextRevalidation(controller.signal);
+    expect(addEventListener).not.toHaveBeenCalled();
+  }, 1000);
 });

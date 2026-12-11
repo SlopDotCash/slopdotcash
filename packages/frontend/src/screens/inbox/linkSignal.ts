@@ -3,6 +3,10 @@
 /** @throws {never} */
 export function nextAddressChange(signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
     if (typeof window === "undefined") return;
     const stop = () => {
       window.removeEventListener("hashchange", settle);
