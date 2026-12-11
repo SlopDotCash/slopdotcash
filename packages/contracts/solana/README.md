@@ -865,9 +865,9 @@ Two suites, both from `packages/contracts/solana`:
   tests and the LiteSVM files in `programs/slop-prize/tests`.
 - `bash scripts/test-prize.sh` first checks `integration/prize.mjs` (addresses,
   award tree, attestation messages and one builder per instruction, for
-  off-chain use) with `node --test integration/prize-bytes.test.mjs`, and the
+  off-chain use) with `node --test integration/prize-bytes.unit.mjs`, and the
   deployment planner `scripts/prize-plan.mjs` with
-  `integration/prize-plan.test.mjs`, against
+  `integration/prize-plan.unit.mjs`, against
   fixtures the program's own Rust code writes
   (`programs/slop-prize/tests/js_fixtures.rs` fails when a committed fixture is
   stale; rerun it with `SLOP_PRIZE_WRITE_FIXTURES=1` to rewrite them). It then

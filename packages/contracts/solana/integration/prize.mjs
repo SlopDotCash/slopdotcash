@@ -2,7 +2,7 @@
  * and one instruction builder per instruction. Pure: nothing here opens a connection or reads a
  * file, so off-chain services and the validator suite share it. Account order, signer and
  * writable flags, and data bytes are checked against the program's own Anchor client by
- * integration/prize-bytes.test.mjs.
+ * integration/prize-bytes.unit.mjs.
  */
 import { createHash, createPrivateKey, sign } from "node:crypto";
 import {
