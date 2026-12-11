@@ -283,6 +283,8 @@ lemma InboxBundleFold(rows: seq<InboxRow>)
   ensures forall each :: each in Std.Collections.Seq.FoldLeft((sofar: BundleRun, row: InboxRow) => joinRun(sofar, row), BundleRun([], noBundle), rows).closed ==> |each.eventKeys| > 0
   ensures |Std.Collections.Seq.FoldLeft((sofar: BundleRun, row: InboxRow) => joinRun(sofar, row), BundleRun([], noBundle), rows).open.eventKeys| == 0
     ==> Std.Collections.Seq.FoldLeft((sofar: BundleRun, row: InboxRow) => joinRun(sofar, row), BundleRun([], noBundle), rows).open.unread == 0
+  ensures forall each :: each in Std.Collections.Seq.FoldLeft((sofar: BundleRun, row: InboxRow) => joinRun(sofar, row), BundleRun([], noBundle), rows).closed && each.awaiting ==> |each.eventKeys| == 1
+  ensures Std.Collections.Seq.FoldLeft((sofar: BundleRun, row: InboxRow) => joinRun(sofar, row), BundleRun([], noBundle), rows).open.awaiting ==> |Std.Collections.Seq.FoldLeft((sofar: BundleRun, row: InboxRow) => joinRun(sofar, row), BundleRun([], noBundle), rows).open.eventKeys| == 1
   decreases |rows|
 {
   if |rows| == 0 {
@@ -308,6 +310,7 @@ lemma InboxBundleRun(rows: seq<InboxRow>)
   ensures bundleKeys(bundleRun(rows)) == seq(|rows|, i_map requires 0 <= i_map < |rows| => var row := rows[i_map]; row.key)
   ensures bundleUnread(bundleRun(rows)) == rowsUnread(rows)
   ensures forall each :: each in bundleRun(rows) ==> |each.eventKeys| > 0
+  ensures forall each :: each in bundleRun(rows) && each.awaiting ==> |each.eventKeys| == 1
 {
   InboxBundleFold(rows);
   var st := Std.Collections.Seq.FoldLeft((sofar: BundleRun, row: InboxRow) => joinRun(sofar, row), BundleRun([], noBundle), rows);
@@ -332,6 +335,12 @@ lemma lawBundlesKeepEveryUnreadMark_ensures(rows: seq<InboxRow>)
 
 lemma lawNoBundleIsEmpty_ensures(rows: seq<InboxRow>)
   ensures (lawNoBundleIsEmpty(rows) == true)
+{
+  InboxBundleRun(rows);
+}
+
+lemma lawAwaitingNoticeStandsAlone_ensures(rows: seq<InboxRow>)
+  ensures (lawAwaitingNoticeStandsAlone(rows) == true)
 {
   InboxBundleRun(rows);
 }

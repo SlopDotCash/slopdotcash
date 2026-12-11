@@ -173,8 +173,8 @@ overview without reordering anything.
 
 ### Each notice kind belongs to one of three Inbox categories
 
-Money (awards, payments, payout holds and exceptions, wallets and the trace
-offer), Projects (applications, scans, settings, enforcement and
+Money (awards, payments, payout holds and exceptions, wallets and the
+retired trace-licensing notices), Projects (applications, scans, settings, enforcement and
 reinstatement) and Reviews (security cases and receipts, Slopbot appeals,
 disputes and scam reviews, and reinstatement reviews). A kind the Inbox does
 not name is a project notice. The filter shows every notice, the unread ones
@@ -185,7 +185,7 @@ changes, so reading a notice never pulls it out from under the reader.
 ```quint
 type NoticeCategory = MoneyCategory | ProjectCategory | ReviewCategory
 type InboxFilter = AllNotices | UnreadNotices | MoneyNotices | ProjectNotices | ReviewNotices
-type InboxRow = { key: str, noticeKind: str, bundle: str, unread: bool, openedHere: bool, atMinute: int }
+type InboxRow = { key: str, noticeKind: str, bundle: str, unread: bool, openedHere: bool, awaiting: bool, atMinute: int }
 pure val moneyKinds = Set("award_reserved", "payment_paid", "payout_held", "payout_exception", "wallet_changed",
   "trace_licensing_available")
 pure val reviewKinds = Set("security_case", "security_report_received", "slopbot_appeal_review", "slopbot_appeal_resolved",
@@ -207,10 +207,10 @@ pure def lawCaseNoticesAreReviews(row: InboxRow): bool =
   (row.noticeKind == "security_case" or row.noticeKind == "security_report_received") implies inboxShows(ReviewNotices, row)
 pure val noticeKindValues = Set("payment_paid", "security_case", "slopbot_appeal_resolved", "project_revision", "unnamed_kind")
 pure val rowValues = Set(
-  { key: "payment-paid:a", noticeKind: "payment_paid", bundle: "a|Payment paid", unread: true, openedHere: false, atMinute: 29000000 },
-  { key: "security-case:b", noticeKind: "security_case", bundle: "Security|Case b", unread: false, openedHere: false, atMinute: 28998000 },
-  { key: "project-revision:c", noticeKind: "project_revision", bundle: "c|Settings changed", unread: true, openedHere: false, atMinute: 28990000 },
-  { key: "slopbot-d", noticeKind: "slopbot_appeal_review", bundle: "Slopbot|Appeal to decide", unread: false, openedHere: true, atMinute: 28900000 })
+  { key: "payment-paid:a", noticeKind: "payment_paid", bundle: "a|Payment paid", unread: true, openedHere: false, awaiting: false, atMinute: 29000000 },
+  { key: "security-case:b", noticeKind: "security_case", bundle: "Security|Case b", unread: false, openedHere: false, awaiting: true, atMinute: 28998000 },
+  { key: "project-revision:c", noticeKind: "project_revision", bundle: "c|Settings changed", unread: true, openedHere: false, awaiting: false, atMinute: 28990000 },
+  { key: "slopbot-d", noticeKind: "slopbot_appeal_review", bundle: "Slopbot|Appeal to decide", unread: false, openedHere: true, awaiting: false, atMinute: 28900000 })
 pure val inboxFilterValues = Set(AllNotices, UnreadNotices, MoneyNotices, ProjectNotices, ReviewNotices)
 ```
 
@@ -247,7 +247,7 @@ pure def inboxSections(rows: List[InboxRow], inboxFilter: InboxFilter, nowMinute
     else shown.append({ day: day, bundles: bundleRun(sectionRows(rows, inboxFilter, nowMinute, day)) }))
 pure def lawOlderNoticeNeverSitsInANewerSection(nowMinute: int, atMinute: int, earlierMinute: int): bool =
   earlierMinute <= atMinute implies sectionRank(daySection(nowMinute, earlierMinute)) >= sectionRank(daySection(nowMinute, atMinute))
-pure def lawSameUtcDayIsToday(nowMinute: int, atMinute: int): bool =
+pure def lawSameDayIsToday(nowMinute: int, atMinute: int): bool =
   (atMinute <= nowMinute and nowMinute / minutesPerDay == atMinute / minutesPerDay) implies daySection(nowMinute, atMinute) == NoticedToday
 pure def lawFutureNoticeIsToday(nowMinute: int, atMinute: int): bool =
   atMinute >= nowMinute implies daySection(nowMinute, atMinute) == NoticedToday
@@ -259,14 +259,18 @@ pure val nowMinuteValues = Set(29000000, 29001439)
 pure val atMinuteValues = Set(29001440, 29000000, 28999000, 28998000, 28995000, 28990000)
 pure val earlierMinuteValues = Set(28999999, 28990000, 28000000)
 pure val rowsValues = Set(List(), List(
-  { key: "payment-paid:a", noticeKind: "payment_paid", bundle: "a|Payment paid", unread: true, openedHere: false, atMinute: 29000000 },
-  { key: "security-case:b", noticeKind: "security_case", bundle: "Security|Case b", unread: false, openedHere: false, atMinute: 28998000 },
-  { key: "project-revision:c", noticeKind: "project_revision", bundle: "c|Settings changed", unread: true, openedHere: false, atMinute: 28990000 }),
+  { key: "payment-paid:a", noticeKind: "payment_paid", bundle: "a|Payment paid", unread: true, openedHere: false, awaiting: false, atMinute: 29000000 },
+  { key: "security-case:b", noticeKind: "security_case", bundle: "Security|Case b", unread: false, openedHere: false, awaiting: true, atMinute: 28998000 },
+  { key: "project-revision:c", noticeKind: "project_revision", bundle: "c|Settings changed", unread: true, openedHere: false, awaiting: false, atMinute: 28990000 }),
   List(
-  { key: "payout-exception:d", noticeKind: "payout_exception", bundle: "d|Payout held", unread: true, openedHere: false, atMinute: 29000000 },
-  { key: "payout-exception:e", noticeKind: "payout_exception", bundle: "d|Payout held", unread: false, openedHere: false, atMinute: 29000000 },
-  { key: "payment-paid:a", noticeKind: "payment_paid", bundle: "a|Payment paid", unread: true, openedHere: false, atMinute: 28999000 },
-  { key: "payout-exception:f", noticeKind: "payout_exception", bundle: "d|Payout held", unread: true, openedHere: false, atMinute: 28999000 }))
+  { key: "payout-exception:d", noticeKind: "payout_exception", bundle: "d|Payout held", unread: true, openedHere: false, awaiting: false, atMinute: 29000000 },
+  { key: "payout-exception:e", noticeKind: "payout_exception", bundle: "d|Payout held", unread: false, openedHere: false, awaiting: false, atMinute: 29000000 },
+  { key: "payment-paid:a", noticeKind: "payment_paid", bundle: "a|Payment paid", unread: true, openedHere: false, awaiting: false, atMinute: 28999000 },
+  { key: "payout-exception:f", noticeKind: "payout_exception", bundle: "d|Payout held", unread: true, openedHere: false, awaiting: false, atMinute: 28999000 }),
+  List(
+  { key: "security-case:b", noticeKind: "security_case", bundle: "Security|Case b", unread: true, openedHere: false, awaiting: false, atMinute: 29000000 },
+  { key: "security-case:c", noticeKind: "security_case", bundle: "Security|Case b", unread: false, openedHere: false, awaiting: true, atMinute: 29000000 },
+  { key: "security-case:d", noticeKind: "security_case", bundle: "Security|Case b", unread: true, openedHere: false, awaiting: false, atMinute: 29000000 }))
 ```
 
 ### A run of rows from one sender with one subject inside a section reads as one bundle
@@ -279,19 +283,22 @@ section that share a sender and subject collapse into one bundle row that
 names how many notices it holds and how many are unread; opening it lists
 them. Bundling joins only neighbours inside one section of one page, so it
 never reorders, hides or crosses a section or page, and it keeps every
-notice and every unread mark.
+notice and every unread mark. A case notice that still awaits
+acknowledgment keeps its own row, so a closed bundle never covers its
+Acknowledge button.
 
 ```quint
-type NoticeBundle = { bundle: str, eventKeys: List[str], unread: int }
+type NoticeBundle = { bundle: str, eventKeys: List[str], unread: int, awaiting: bool }
 type BundleRun = { closed: List[NoticeBundle], open: NoticeBundle }
-pure val noBundle: NoticeBundle = { bundle: "", eventKeys: List(), unread: 0 }
+pure val noBundle: NoticeBundle = { bundle: "", eventKeys: List(), unread: 0, awaiting: false }
 pure def unreadMark(row: InboxRow): int = if (row.unread) 1 else 0
+pure def newBundle(row: InboxRow): NoticeBundle =
+  { bundle: row.bundle, eventKeys: List(row.key), unread: unreadMark(row), awaiting: row.awaiting }
 pure def joinRun(sofar: BundleRun, row: InboxRow): BundleRun =
-  if (sofar.open.eventKeys.length() > 0 and sofar.open.bundle == row.bundle)
+  if (sofar.open.eventKeys.length() == 0) { ...sofar, open: newBundle(row) }
+  else if (sofar.open.bundle == row.bundle and not(sofar.open.awaiting) and not(row.awaiting))
     { ...sofar, open: { ...sofar.open, eventKeys: sofar.open.eventKeys.append(row.key), unread: sofar.open.unread + unreadMark(row) } }
-  else if (sofar.open.eventKeys.length() > 0)
-    { closed: sofar.closed.append(sofar.open), open: { bundle: row.bundle, eventKeys: List(row.key), unread: unreadMark(row) } }
-  else { ...sofar, open: { bundle: row.bundle, eventKeys: List(row.key), unread: unreadMark(row) } }
+  else { closed: sofar.closed.append(sofar.open), open: newBundle(row) }
 pure def bundleRun(rows: List[InboxRow]): List[NoticeBundle] =
   val built = rows.foldl({ closed: List(), open: noBundle }, (sofar, row) => joinRun(sofar, row))
   if (built.open.eventKeys.length() > 0) built.closed.append(built.open) else built.closed
@@ -301,6 +308,12 @@ pure def rowsUnread(rows: List[InboxRow]): int = rows.foldl(0, (unread, row) => 
 pure def lawBundlesKeepEveryRowInOrder(rows: List[InboxRow]): bool = bundleKeys(bundleRun(rows)) == rows.listMap(row => row.key)
 pure def lawBundlesKeepEveryUnreadMark(rows: List[InboxRow]): bool = bundleUnread(bundleRun(rows)) == rowsUnread(rows)
 pure def lawNoBundleIsEmpty(rows: List[InboxRow]): bool = bundleRun(rows).every(each => each.eventKeys.length() > 0)
+pure def lawAwaitingNoticeStartsItsOwnRow(sofar: BundleRun, row: InboxRow): bool =
+  row.awaiting implies joinRun(sofar, row).open == newBundle(row)
+pure def lawAwaitingNoticeStandsAlone(rows: List[InboxRow]): bool =
+  bundleRun(rows).every(each => each.awaiting implies each.eventKeys.length() == 1)
+pure val sofarValues = Set({ closed: List(), open: noBundle }, { closed: List(noBundle),
+  open: { bundle: "Security|Case b", eventKeys: List("security-case:a"), unread: 1, awaiting: false } })
 ```
 
 ### A row's age reads as now, minutes or hours for a day and then as its date

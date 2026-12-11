@@ -33,7 +33,7 @@ const labelOf = (look: NoticePresentation) => `${look.sender}: ${look.title}`;
 
 function rowOf(notice: InboxNotice, openedHere = false): InboxRow {
   const look = noticePresentation(notice);
-  return { key: notice.eventKey, noticeKind: notice.kind, bundle: `${look.sender}|${look.title}`, unread: notice.readAt === null, openedHere, atMinute: minuteOf(notice.sourceAt) };
+  return { key: notice.eventKey, noticeKind: notice.kind, bundle: `${look.sender}|${look.title}`, unread: notice.readAt === null, openedHere, awaiting: awaitsAcknowledgment(notice), atMinute: minuteOf(notice.sourceAt) };
 }
 
 function UnreadMark({ unread }: { unread: boolean }) {
@@ -143,7 +143,7 @@ export function InboxItem({ notice, readAtMs, busy = false, onOpen, onAcknowledg
         ) : null}
       </div>
       {opened ? (
-        <div id={id} className="flex flex-col gap-3 px-2 pb-4 pl-7 text-sm">
+        <div id={id} className="flex flex-col gap-3 px-2 pt-2 pb-4 pl-7 text-sm">
           {notice.detail ? <p className="wrap-anywhere whitespace-pre-line text-foreground">{notice.detail}</p> : null}
           <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
             <time dateTime={notice.sourceAt}>{formatDateTime(notice.sourceAt)}</time>
