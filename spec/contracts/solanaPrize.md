@@ -935,6 +935,31 @@ pure val weight_commitPickAward = 5
 pure val weight_bindWallet = 4
 pure val weight_pay = 5
 pure val weight_tick = 3
+pure val eval_witness_sometimesPicksCommitted = (
+  ("initializeConfig", "registrar", "attester", "signer", "fees", 7, 0, "deployer"),
+  ("setAllowedMint", "usdc", true, true, "registrar"),
+  ("createPrize", 1, "usdc", 1, 1000, 1210600, SponsorPicks, 100, "sponsor"),
+  ("deposit", 100, true, "other"),
+  ("openStaging", "sponsor"),
+  ("stageEntries", List({ actor: 1, gross: 50, source: 10 }), "sponsor"),
+  ("tick", 1000, "other"),
+  ("commitPicks", 1, true, "sponsor"))
+pure val eval_witness_sometimesSplitProposed = (
+  ("initializeConfig", "registrar", "attester", "signer", "fees", 7, 0, "deployer"),
+  ("setAllowedMint", "usdc", true, true, "registrar"),
+  ("createPrize", 1, "usdc", 1, 1000, 1210600, Split, 100, "sponsor"),
+  ("deposit", 100, true, "other"),
+  ("openStaging", "keeper"),
+  ("stageEntries", List({ actor: 1, gross: 50, source: 10 }, { actor: 2, gross: 4, source: 11 }), "keeper"),
+  ("tick", 1000, "other"),
+  ("proposeSplit", true, "keeper"))
+pure val eval_witness_sometimesWithdrawn = (
+  ("initializeConfig", "registrar", "attester", "signer", "fees", 7, 0, "deployer"),
+  ("setAllowedMint", "usdc", true, true, "registrar"),
+  ("createPrize", 1, "usdc", 1, 1000, 1210600, SponsorPicks, 100, "sponsor"),
+  ("deposit", 100, true, "other"),
+  ("tick", 1210600, "other"),
+  ("withdrawUnused", 46, "sponsor"))
 pure val eval_witness_sometimesSplitCommitted = (
   ("initializeConfig", "registrar", "attester", "signer", "fees", 7, 0, "deployer"),
   ("setAllowedMint", "usdc", true, true, "registrar"),
