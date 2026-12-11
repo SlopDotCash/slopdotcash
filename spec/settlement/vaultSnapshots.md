@@ -652,9 +652,9 @@ pure def publicVaultRows(rowKeys: List[str], ordinaryKeys: Set[str]): List[str] 
   rowKeys.select(key => ordinaryKeys.contains(key))
 pure def lawPublicVaultListsOnlyOrdinary(rowKeys: List[str], ordinaryKeys: Set[str]): bool =
   publicVaultRows(rowKeys, ordinaryKeys).every(key => ordinaryKeys.contains(key))
-pure val rowKeysValues = Set(List(), List("Base:0xordinary"), List("Base:0xbounty", "Base:0xordinary"),
-  List("Solana:Bounty", "Base:0xordinary", "Base:0xrotated"))
-pure val ordinaryKeysValues = Set(Set(), Set("Base:0xordinary"), Set("Base:0xordinary", "Solana:Ordinary"))
+pure val rowKeysValues = Set(List(), List("base-mainnet:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), List("base-mainnet:0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "base-mainnet:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+  List("solana:9WzDXwBbmkg8ZTbNMqUoT8v7r2A3FvKk8xJ7H2mNpQ5", "base-mainnet:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base-mainnet:0xcccccccccccccccccccccccccccccccccccccccc"))
+pure val ordinaryKeysValues = Set(Set(), Set("base-mainnet:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), Set("base-mainnet:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "solana:9WzDXwBbmkg8ZTbNMqUoT8v7r2A3FvKk8xJ7H2mNpQ5"))
 ```
 
 RPC truth, the encoding of compatible current policy, authenticated authority,
