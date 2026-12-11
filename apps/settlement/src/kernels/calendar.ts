@@ -1,4 +1,5 @@
-// spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"; spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded project with a registered vault"; spec/settlement/monthly.md, "A month's pay day is one fixed day of the following UTC month, after its cutoff and on a day every month has"
+// spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"; spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded project with a registered vault"; spec/settlement/monthly.md, "A month's pay day is one fixed day of the following UTC month, after its cutoff and on a day every month has"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
+import { utcPeriod } from "../../gen/settlement__calendar.ts";
 import { cutoffSeconds, firstAutomaticPeriod, monthEnd, monthStart, payDayAt, proposalWindowSeconds, validPeriod } from "../../gen/settlement__monthly.ts";
 
 export type Period = number & { readonly __brand: "Period" };
@@ -23,6 +24,16 @@ export function parsePeriod(text: string): Period | undefined {
   const match = PERIOD_TEXT.exec(text);
   const value = match ? Number(match[1]) * 100 + Number(match[2]) : 0;
   return isPeriod(value) ? value : undefined;
+}
+
+/** @throws {never} */
+export function feeMonthOf(text: string): number {
+  return parsePeriod(text) ?? 0;
+}
+
+/** @throws {never} */
+export function feeMonthAt(epochSeconds: number): number {
+  return utcPeriod(epochSeconds);
 }
 
 /** @throws {never} */

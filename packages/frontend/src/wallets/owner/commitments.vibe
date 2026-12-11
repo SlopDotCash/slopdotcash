@@ -1,9 +1,10 @@
-// spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"; spec/settlement/ownerTransactions.md, "Only the exact finalized submitted transaction completes the request"; spec/settlement/monthlySettings.md, "The default starts on, and each change appends the next sequence"; spec/frontend/ownerMonthly.md, "Commitment, automatic-payment setting and reserve release each keep one recoverable attempt"; spec/frontend/ownerMonthly.md, "An October award batch preserves every reviewed source and requires an exact finalized receipt"; spec/settlement/escrow.md, "The owner turns monthly commitments on with a positive cap or off"; spec/settlement/escrow.md, "A vault starts empty with an immutable network, asset, purpose, owner and fee recipient"
+// spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"; spec/settlement/ownerTransactions.md, "Only the exact finalized submitted transaction completes the request"; spec/settlement/monthlySettings.md, "The default starts on, and each change appends the next sequence"; spec/frontend/ownerMonthly.md, "Commitment, automatic-payment setting and reserve release each keep one recoverable attempt"; spec/frontend/ownerMonthly.md, "An October award batch preserves every reviewed source and requires an exact finalized receipt"; spec/settlement/escrow.md, "The owner turns monthly commitments on with a positive cap or off"; spec/settlement/escrow.md, "A vault starts empty with an immutable network, asset, purpose, owner and fee recipient"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
 import { address } from "@repo/platform/chain/solana"
 import type { VaultPurpose } from "@repo/settlement/chain/evm/abi"
 import { u64 } from "@repo/settlement/chain/solana/bytes"
 import { setMonthlyCommitment } from "@repo/settlement/chain/solana/instructions"
 import { type CommitmentPlan, type CommitmentReview, type MonthlyCommitmentState, type MonthlySettingAction, type MonthlySettingPlan, type SolanaCommitmentAction, type SolanaCommitmentReviewed, monthlyCommitment, monthlySolanaCommitment, paymentsSolanaMonthlyCommitment } from "@repo/settlement/client"
+import { feeMonthOf } from "@repo/settlement/kernels/calendar"
 import { payoutFeeAccepted } from "@repo/settlement/kernels/fees"
 import { NETWORKS, chainFamily, isNetworkKey, maxBaseUnitsForChain } from "@repo/settlement/kernels/networks"
 import { awardReservationsMatch } from "../../../gen/frontend__ownerMonthly.ts"
@@ -80,7 +81,7 @@ export effect function requestCommitment(projectId: string, period: string, revi
   const fee = baseUnits(plan.award.fee, false)
   const network = isNetworkKey(deployment.network) ? NETWORKS[deployment.network] : undefined
   if (gross === undefined) throw refused(commitmentMessages.differs)
-  if (network === undefined || fee === undefined || gross > maxBaseUnitsForChain(network.chain) || !payoutFeeAccepted(gross, fee, false) || plan.award.net !== (gross - fee).toString()) throw refused(commitmentMessages.amounts)
+  if (network === undefined || fee === undefined || gross > maxBaseUnitsForChain(network.chain) || !payoutFeeAccepted(gross, fee, false, feeMonthOf(plan.cycleId)) || plan.award.net !== (gross - fee).toString()) throw refused(commitmentMessages.amounts)
   return { plan, deployment, gross } satisfies VerifiedCommitment
 }
 
@@ -126,7 +127,7 @@ export effect function checkEvmCommitment(connection: EvmConnection, vault: EvmV
   const [found] = events
   if (events.length !== 1 || found === undefined) throw refused(commitmentMessages.notRequest)
   const event = found.event
-  if (event.name !== "AwardCommitted" || !payoutFeeAccepted(event.gross, event.fee, false)) throw refused(commitmentMessages.finalDiffers)
+  if (event.name !== "AwardCommitted" || !payoutFeeAccepted(event.gross, event.fee, false, feeMonthOf(verified.plan.cycleId))) throw refused(commitmentMessages.finalDiffers)
   const reviewed = { id: commitment.id, actor: verified.plan.award.githubUserId, source: `0x${verified.plan.award.sourceDigest}`, gross: verified.gross.toString(), fee: event.fee.toString() }
   if (!awardReservationsMatch([reviewed], [awardReservationOf(event)])) throw refused(commitmentMessages.finalDiffers)
   return "finalized" satisfies ChainStatus

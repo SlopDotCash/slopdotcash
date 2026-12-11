@@ -1,10 +1,10 @@
-// spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/settlement/allocation.md, "The largest remainders receive the remaining units exactly once"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/frontend/projections.md, "A contributor's projected amount leaves out the month's published maintainer share"; spec/settlement/money.md, "Each fee rate is named once"; spec/frontend/projections.md, "An external prize's standing freezes at its deadline and gives its founder nothing"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"
+// spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/settlement/allocation.md, "The largest remainders receive the remaining units exactly once"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/frontend/projections.md, "A contributor's projected amount leaves out the month's published maintainer share"; spec/settlement/money.md, "Each fee rate is named once"; spec/frontend/projections.md, "An external prize's standing freezes at its deadline and gives its founder nothing"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
 import { githubUserIdFromNodeId } from "@repo/backend/nodeId";
 import { eventThirds, type GitHubActor, type LeaderboardSnapshot, type ModelAttribution, penaltyDeductions, pointsOf, type RepositoryRegistry, registryOf, type RunReceipt, type ScoreEvent, type ScoreOpportunity, scoreCaps, type WorkItem } from "@repo/points/client";
 import { allocate } from "@repo/settlement/kernels/allocate";
 import { fromAmount, toAmount } from "@repo/settlement/kernels/amounts";
-import { parsePeriod, periodEndSeconds, periodStartSeconds } from "@repo/settlement/kernels/calendar";
-import { ordinaryFeeBase } from "@repo/settlement/kernels/fees";
+import { feeMonthOf, parsePeriod, periodEndSeconds, periodStartSeconds } from "@repo/settlement/kernels/calendar";
+import { poolFeeBase } from "@repo/settlement/kernels/fees";
 import { monthShareOf, type ShareEntry } from "../../gen/backend__projects.ts";
 import { contributorPool, countsForPrize, earnsFromPrize, type PrizeLimits, pledgedPoolParts, prizeShownIn, rankAt } from "../../gen/frontend__projections.ts";
 import { unvaultedPoolFeeBasisPoints } from "../../gen/settlement__money.ts";
@@ -497,7 +497,8 @@ function rewardOf(project: ProjectTerms, cycleId: string, funding: FundingBasis 
   const capMinor = funding?.monthlyCapMinor ?? capFor(terms, cycleId);
   const funded = fundedMinor(funding ?? { fundingState: terms.fundingState, committedMinor: 0n, monthlyCapMinor: capMinor });
   const escrow = terms.escrow !== undefined && cycleId >= terms.escrow.effectiveCycle ? terms.escrow : undefined;
-  const recipient = (gross: bigint) => (escrow === undefined ? gross : gross - ordinaryFeeBase(gross));
+  const feeMonth = feeMonthOf(cycleId);
+  const recipient = (gross: bigint) => (escrow === undefined ? gross : gross - poolFeeBase(gross, feeMonth));
   const basisPoints = shareBasisPoints(terms, cycleId);
   const afterShare = (amount: bigint) => fromAmount(contributorPool(toAmount(amount), basisPoints));
   const projected = allocateByWeight(afterShare(funded), leaders);
@@ -511,7 +512,7 @@ function rewardOf(project: ProjectTerms, cycleId: string, funding: FundingBasis 
       chain: escrow?.chain ?? terms.chain,
       capMinor,
       projectedPrincipalMinor: projected.reduce((total, amount) => total + recipient(amount), 0n),
-      platformFeeMinor: escrow === undefined ? (funded * BigInt(terms.escrow === undefined ? terms.feeBasisPoints : unvaultedPoolFeeBasisPoints)) / 10_000n : projected.reduce((total, amount) => total + ordinaryFeeBase(amount), 0n),
+      platformFeeMinor: escrow === undefined ? (funded * BigInt(terms.escrow === undefined ? terms.feeBasisPoints : unvaultedPoolFeeBasisPoints)) / 10_000n : projected.reduce((total, amount) => total + poolFeeBase(amount, feeMonth), 0n),
       status: "simulation",
     },
   };

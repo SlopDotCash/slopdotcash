@@ -14,7 +14,7 @@ import { migrationsDir } from "@repo/platform/testing/paths"
 import { worker } from "@repo/platform/worker"
 import { RegistryManifests } from "@repo/ports/backend"
 import { parsePeriod } from "../src/kernels/calendar.ts"
-import { ordinaryFeeBase } from "../src/kernels/fees.ts"
+import { poolFeeBase } from "../src/kernels/fees.ts"
 import { parseDecisionReceipt, verifyDecisionReceipt, verifyGivingReport, walkGivingReport } from "../src/kernels/reviewFundReport.ts"
 import { maintainerDecisions } from "../src/monthly/maintainerDecisions.vibe"
 import { settleReviewFundsWithReader } from "../src/programs/settleReviewFunds.vibe"
@@ -346,8 +346,8 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
 
       const aliceGross = 50000000n
       const bobGross = 25000000n
-      const aliceFee = ordinaryFeeBase(aliceGross)
-      const bobFee = ordinaryFeeBase(bobGross)
+      const aliceFee = poolFeeBase(aliceGross, 202701)
+      const bobFee = poolFeeBase(bobGross, 202701)
       try same(settledReport.payouts.map((entry) => ({
         githubUserId: entry.githubUserId,
         githubLogin: entry.githubLogin,

@@ -1,4 +1,4 @@
-// spec/settlement/monthlyCommitment.md, "Solana signs one freeze time and refuses a month whose source is already consumed"; spec/settlement/monthlyCommitment.md, "The attester re-reads the signing facts at the same finalized height and refuses without signing"; spec/settlement/monthlyCommitment.md, "Every attempt is within the frozen allocation and the cap"; spec/settlement/escrow.md, "On Solana an uncommittable leaf returns to free funds and a later hand commit strands it"
+// spec/settlement/monthlyCommitment.md, "Solana signs one freeze time and refuses a month whose source is already consumed"; spec/settlement/monthlyCommitment.md, "The attester re-reads the signing facts at the same finalized height and refuses without signing"; spec/settlement/monthlyCommitment.md, "Every attempt is within the frozen allocation and the cap"; spec/settlement/escrow.md, "On Solana an uncommittable leaf returns to free funds and a later hand commit strands it"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js"
 import { type Account, type Address, SolanaRpc } from "@repo/platform/chain/solana"
 import { type ChainView, canSignSolana, signSolana } from "../../gen/settlement__monthlyCommitment.effect.vibe"
@@ -6,7 +6,7 @@ import { decodeAward, decodeMonth, decodeOrigin, isInitialized } from "../chain/
 import { type Digest, digest } from "../chain/solana/bytes.ts"
 import { monthAddress, monthlySourceAddress, originAddress } from "../chain/solana/pda.ts"
 import { SolanaReadRefused, finalizedAccount, finalizedAccounts as finalizedAccountsRaw } from "../chain/solana/reads.vibe"
-import type { Period } from "../kernels/calendar.ts"
+import { type Period, feeMonthOf } from "../kernels/calendar.ts"
 import { payoutFeeAccepted } from "../kernels/fees.ts"
 import { ordinaryScope, within } from "../journal/journal.vibe"
 import { type AttestationPlan, type AttestationRequest, type PlanOptions, preparePlan } from "../monthlyCommitment/plan.vibe"
@@ -53,15 +53,16 @@ effect function sourcesOf(plan: AttestationPlan) {
   return sources
 }
 
-effect function identicalAward(verified: VerifiedDeployment, origin: Account | undefined, planned: PlannedSource) {
+effect function identicalAward(verified: VerifiedDeployment, origin: Account | undefined, planned: PlannedSource, month: number) {
   const pointer = decodeOrigin(origin, verified.program)
   if (pointer.kind !== "decoded") return false
   const award = decodeAward(try finalizedAccount(pointer.value.obligation), verified.program)
-  return award.kind === "decoded" && award.value.actor === planned.actor && award.value.gross === planned.gross && payoutFeeAccepted(award.value.gross, award.value.fee, false)
+  return award.kind === "decoded" && award.value.actor === planned.actor && award.value.gross === planned.gross && payoutFeeAccepted(award.value.gross, award.value.fee, false, month)
 }
 
 export effect function freezeMonth(verified: VerifiedDeployment, plan: AttestationPlan) {
   const sources = try sourcesOf(plan)
+  const month = feeMonthOf(plan.request.period)
   const addresses = sources.flatMap((planned) => [originAddress(verified.program, verified.project, planned.source), monthlySourceAddress(verified.program, verified.project, planned.source)])
   const read = try finalizedAccounts(addresses)
   const consumed: string[] = []
@@ -70,7 +71,7 @@ export effect function freezeMonth(verified: VerifiedDeployment, plan: Attestati
     const origin = read.values[index * 2]
     const marker = read.values[index * 2 + 1]
     if (isInitialized(marker, verified.program)) otherMonthSources.push(planned.source)
-    else if (isInitialized(origin, verified.program) && !(try identicalAward(verified, origin, planned))) consumed.push(planned.source)
+    else if (isInitialized(origin, verified.program) && !(try identicalAward(verified, origin, planned, month))) consumed.push(planned.source)
   }
   const time = try (try SolanaRpc).blockTime(read.slot)
   if (time === undefined || !Number.isSafeInteger(time) || time <= 0) throw refusedMonth("Invalid finalized block time")

@@ -1,10 +1,12 @@
-// spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"; spec/settlement/ownerTransactions.md, "Only the exact finalized submitted transaction completes the request"; spec/frontend/batchedDeposit.md, "Capabilities that require a wallet upgrade use the separate-signature path"; spec/frontend/batchedDeposit.md, "A separate approval proceeds at canonical inclusion and never counts as funding"; spec/frontend/batchedDeposit.md, "Included or missing-event evidence leaves verification pending"; spec/frontend/provisionalVault.md, "Included deposits are received pending finality only when there is an exact deposit event"; spec/frontend/vaultLocks.md, "A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard applies only to a vault without them"; spec/frontend/vaultLocks.md, "A lock review refuses a count other than 1, 3, 6 or 12, another wallet, an amount below the monthly amount, a lowered month, short free funds and an unbatchable deposit, in that order"; spec/settlement/money.md, "Each fee rate is named once"
+// spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"; spec/settlement/ownerTransactions.md, "Only the exact finalized submitted transaction completes the request"; spec/frontend/batchedDeposit.md, "Capabilities that require a wallet upgrade use the separate-signature path"; spec/frontend/batchedDeposit.md, "A separate approval proceeds at canonical inclusion and never counts as funding"; spec/frontend/batchedDeposit.md, "Included or missing-event evidence leaves verification pending"; spec/frontend/provisionalVault.md, "Included deposits are received pending finality only when there is an exact deposit event"; spec/frontend/vaultLocks.md, "A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard applies only to a vault without them"; spec/frontend/vaultLocks.md, "A lock review refuses a count other than 1, 3, 6 or 12, another wallet, an amount below the monthly amount, a lowered month, short free funds and an unbatchable deposit, in that order"; spec/settlement/money.md, "Each fee rate is named once"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
 import { IMPLEMENTATION_SLOT, U256_MAX, addressWord, bytes32, decodeUint, escrowGetter, evmAddress, factoryGetter } from "@repo/settlement/chain/evm/abi"
 import { vaultKey, vaultsCall } from "@repo/settlement/chain/evm/factories"
 import { sha256Hex } from "@repo/platform/crypto"
 import { DECIMALS_CALL, PENDING_MONTHLY_CALL, TOKEN_CALL, TOTALS_CALL, conservedTotals, needsPendingMonthly, readTotals, totalsRefusalMessage } from "@repo/settlement/chain/evm/totals"
 import { parseDecimalAmount } from "@repo/settlement/kernels/amounts"
-import { ordinaryFeeBase, payoutFeeAccepted } from "@repo/settlement/kernels/fees"
+import { nowSeconds } from "@repo/platform/clock"
+import { feeMonthAt } from "@repo/settlement/kernels/calendar"
+import { payoutFeeAccepted, poolFeeBase } from "@repo/settlement/kernels/fees"
 import { EVM_NATIVE_ASSET } from "@repo/settlement/kernels/networks"
 import { type ApprovalEvidence, approvalSettled } from "../../../gen/frontend__batchedDeposit.ts"
 import { networkLabel } from "../../kernels/assetText.ts"
@@ -12,7 +14,7 @@ import { WalletFailed } from "../core/discovery.vibe"
 import { type EvmConnection, evmChainId, evmRequest, offChainMessage, reachChain, requireSelected, sendTransaction } from "../core/evm.vibe"
 import { failureOf } from "../core/injected.ts"
 import { type Call, type Operation, type Step, type VaultCallTerms, type VaultReview, allowanceData, balanceOfData, batchCalls, batchPlan, callPlan, codeBytes, coversApproval, hexQuantity, quantityValue, samePlannedCall, transferCall, wordValue } from "./evmCalls.ts"
-import { type BatchReport, type ExpectedCall, type WalletReceipt, atomicSupported, batchReferenceOf, batchRefusedCode, batchReport, blockHashOf, blockNumberOf, canonicalReceipt, canonicalReceiptAtIndex, expectedOf, isTransactionHash, matchesCall, receiptOf, receiptStatus, transactionOf, vaultEvents } from "./evmEvidence.ts"
+import { type BatchReport, type ExpectedCall, type WalletReceipt, atomicSupported, batchReferenceOf, batchRefusedCode, batchReport, blockHashOf, blockNumberOf, blockSecondsOf, canonicalReceipt, canonicalReceiptAtIndex, expectedOf, isTransactionHash, matchesCall, receiptOf, receiptStatus, transactionOf, vaultEvents } from "./evmEvidence.ts"
 import { type DeploymentCheck, deploymentCheck, settled } from "./ownerDecisions.ts"
 import { pledgedFundsRefusal } from "./pledgeRefusals.ts"
 import type { EvmBatchPlan, EvmCallPlan, OwnerPlan } from "./ownerPlans.schema.ts"
@@ -225,6 +227,10 @@ effect function walletBalance(connection: EvmConnection, vault: EvmVault, native
   return held
 }
 
+function withdrawalMonth(vault: EvmVault, seconds: number) {
+  return vault.review.purpose === "OrdinaryPurpose" ? feeMonthAt(seconds) : 0
+}
+
 export effect function reviewTransfer(connection: EvmConnection, vault: EvmVault, operation: Operation, amount: string, evidence: Evidence, extraCall: boolean = false) {
   try enterVaultWallet(connection, vault)
   const terms = termsOf(vault)
@@ -246,7 +252,7 @@ export effect function reviewTransfer(connection: EvmConnection, vault: EvmVault
       allowance = current
     }
   }
-  const fee = operation === "withdraw" ? ordinaryFeeBase(gross) : 0n
+  const fee = operation === "withdraw" ? poolFeeBase(gross, withdrawalMonth(vault, try nowSeconds())) : 0n
   const approvalNeeded = operation === "deposit" && !terms.native && allowance < gross
   const batched = operation === "deposit" && (approvalNeeded || extraCall)
   const capabilities: unknown = batched ? evmRequest(connection, "wallet_getCapabilities", [connection.address, [hexQuantity(vault.chainId)]]) catch () => undefined : undefined
@@ -362,8 +368,10 @@ export effect function checkTransfer(connection: EvmConnection, vault: EvmVault,
   if (read.status === "included") return (events.length === 1 ? "received" : "pending") satisfies TransferCheck
   if (events.length === 0 && (try vaultAbsent(connection, vault, read.receipt))) return "noVault" satisfies TransferCheck
   const [found] = events
+  const seconds = blockSecondsOf(try evmRequest(connection, "eth_getBlockByNumber", [hexQuantity(read.receipt.blockNumber), false]))
+  if (seconds === undefined) throw new WalletFailed({ message: "Your wallet returned an invalid block." })
   if (events.length !== 1 || found === undefined || found.event.name !== "UnusedWithdrawn" || found.event.gross !== gross || !same(found.event.destination, vault.owner)
-    || !payoutFeeAccepted(gross, found.event.fee, false) || found.event.net !== gross - found.event.fee) throw refused(evmVaultMessages.notRequest)
+    || !payoutFeeAccepted(gross, found.event.fee, false, withdrawalMonth(vault, seconds)) || found.event.net !== gross - found.event.fee) throw refused(evmVaultMessages.notRequest)
   return "finalized" satisfies TransferCheck
 }
 

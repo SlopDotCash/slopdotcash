@@ -2373,11 +2373,17 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
   const Browser = Layer.mergeAll(FetchHttpClient.layer, webCrypto, deployment, settableClock(generatedMs).layer)
 
   layer(Browser, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
-    it.effect(`A visitor reads the published leaderboard and sees project, reviewer and cross-project standings with equal ranks for equal totals, as a profile does (spec/frontend/projections.md, "Story: Read Points standings with equal ranks for equal totals"; spec/frontend/views.md, "Story: Read a contributor's profile"; spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/settlement/allocation.md, "The largest remainders receive the remaining units exactly once"; spec/settlement/allocation.md, "Equal weights favour the lower actor ID"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/frontend/projections.md, "An external prize's standing freezes at its deadline and gives its founder nothing")`, () => Effect.provideService(effect {
+    it.effect(`A visitor reads the published leaderboard and sees project, reviewer and cross-project standings with equal ranks for equal totals, as a profile does (spec/frontend/projections.md, "Story: Read Points standings with equal ranks for equal totals"; spec/frontend/views.md, "Story: Read a contributor's profile"; spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/settlement/allocation.md, "The largest remainders receive the remaining units exactly once"; spec/settlement/allocation.md, "Equal weights favour the lower actor ID"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"; spec/frontend/projections.md, "An external prize's standing freezes at its deadline and gives its founder nothing")`, () => Effect.provideService(effect {
       const { cache } = try leaderboard()
       const read = try cache.read(cache.consumer(), registry, false)
       const payment = try validatePaymentSnapshot(read.snapshot, registry)
       const view = try Effect.try(() => projectCycleView({ snapshot: read.snapshot, payment, registry, project: terms, cycleId: "2026-10" }))
+      const netsOf = (month: string, next: string) => Effect.try(() => {
+        const shifted = { ...JSON.parse(JSON.stringify(read.snapshot).replaceAll("2026-10-", `${month}-`).replaceAll("2026-11-", `${next}-`)), paymentReviewBasis: undefined }
+        const shown = projectCycleView({ snapshot: shifted, registry, project: terms, cycleId: month })
+        return shown.kind === "monthly-pool" ? shown.leaders.map((entry) => [entry.actor.login, entry.simulatedMinor]) : []
+      })
+      const monthNets = [try netsOf("2026-12", "2027-01"), try netsOf("2027-01", "2027-02")]
       const publication = { snapshot: read.snapshot, registry, projects: [terms], views: [view], cycles: [september] }
       const prizeEvent = (rewardStartAt: string, deadlineAt: string): ProjectTerms => ({ ...terms, rewardStartAt, reward: { kind: "external-prize-share", feeBasisPoints: 1000, event: { deadlineAt, founderGithubId: "1002", pledgeBasisPoints: 5000 } } })
       const prizeTerms = prizeEvent("2026-09-28T00:00:00.000Z", "2026-10-20T12:00:00.000Z")
@@ -2429,6 +2435,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         ledger: view.ledger.map((event) => event.id),
         leaders: view.kind === "monthly-pool" ? view.leaders.map((entry) => [entry.actor.login, entry.rank, entry.points, entry.penaltyPoints, entry.weight, entry.simulatedMinor, entry.projectedMinor, entry.categoryPoints["merged-pull-request"], entry.capUsage.substantiveReviews]) : [],
         reward: view.reward,
+        monthNets,
         reviewers: reviewers.map((entry) => [entry.actor.login, entry.rank, entry.reviewPoints, entry.reviewEventCount]),
         global: global.map((entry) => [entry.actor.login, entry.actor.avatarUrl, entry.rank, entry.points, entry.paidMinor, entry.projects, entry.cycles]),
         profile: profile?.global.map((entry) => [entry.actor.login, entry.rank, entry.points]),
@@ -2452,6 +2459,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
           ["bob", 2, 270, 0, 0n, 0n, 0n, 0, { used: 3, cap: 10 }],
         ],
         reward: { kind: "monthly-pool", currency: "USDC", chain: "base", capMinor: 1_000_000n, projectedPrincipalMinor: 0n, platformFeeMinor: 0n, status: "simulation" },
+        monthNets: [[["alice", 596_522n], ["bob", 383_477n]], [["alice", 547_826n], ["bob", 352_173n]]],
         reviewers: [["bob", 1, 270, 3]],
         global: [
           ["alice", alice.avatarUrl, 1, 420, 0n, 1, 1],
