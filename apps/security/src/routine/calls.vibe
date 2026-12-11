@@ -34,7 +34,7 @@ function audit(state: CallAudit["state"]): CallAudit {
 effect function earlierReports(caseId: string) {
   const found = try rows(Earlier, sql`SELECT c.id, (SELECT a.summary FROM security_case_analyses a
       LEFT JOIN security_submission_intake i ON i.case_id = a.case_id
-      WHERE a.case_id = c.id AND a.state = 'complete' AND a.report_version IS i.report_version
+      WHERE a.case_id = c.id AND a.state = 'complete' AND COALESCE(a.report_version, 1) = COALESCE(i.report_version, 1)
       ORDER BY a.attempt DESC LIMIT 1) AS summary
     FROM security_cases c, security_cases r
     WHERE r.id = ${caseId} AND c.project_id = r.project_id AND c.id <> r.id
