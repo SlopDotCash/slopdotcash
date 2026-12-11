@@ -32,7 +32,7 @@ interface Feed {
   readonly records?: ReadonlyArray<unknown>
 }
 
-type InputOptions = Partial<Pick<ValueInputsOptions, "repositories" | "historicalScope">>
+type InputOptions = Partial<Pick<ValueInputsOptions, "repositories" | "historicalScope">> & { readonly record?: Readonly<Record<string, unknown>> }
 
 effect function same(actual: unknown, expected: unknown) {
   try Effect.try(() => assert.deepStrictEqual(actual, expected))
@@ -60,7 +60,7 @@ function emptyHistory(feed: Feed): Handler {
   }
 }
 
-function inputsOver(world: Seeded, feed: Feed, handler?: Handler, options: InputOptions = {}) {
+function inputsOver(world: Seeded, feed: Feed, handler?: Handler, { record: _record, ...options }: InputOptions = {}) {
   const net = internet({ github: handler ?? world.fake.handler, hosts: { [feedHost]: emptyHistory(feed) } })
   const outbound = outboundVia({ fetch: async (request) => asFetch(net.handler)(request) })
   const reads = Layer.mergeAll(Layer.provide(github({ token: Redacted.make(world.token), userAgent: "slopbot-evidence" }), outbound), Layer.provide(graphqlClient({ token: Redacted.make(world.token) }), outbound), acceptanceRecorder().layer)
@@ -199,14 +199,14 @@ effect function seededOmittedPatch(world: Seeded) {
   return { base, head, merge, nodeId: (try Effect.try(() => git.pull(repository, 5))).nodeId } satisfies NegotiatedSource
 }
 
-effect function digestThrough(world: Seeded, handler: Handler, negotiate: boolean, policy = policyOf(world)) {
+effect function digestThrough(world: Seeded, handler: Handler, negotiate: boolean, policy: RegisteredRepository = policyOf(world)) {
   const outbound = outboundVia({ fetch: async (request) => asFetch(handler)(request) })
   provide Layer.provide(github({ token: Redacted.make(world.token), userAgent: "slopbot-evidence" }), outbound), acceptanceRecorder().layer, webCrypto {
     const evidence = try collectEvidence({ repository, number: 5, policy, negotiatedDiff: negotiate })
     try same(evidence.limitations, [])
     const file = evidence.files.find((item) => item.filename === omittedPath)
     try same([file?.fullComparison !== undefined, file?.patch !== undefined], [!negotiate, negotiate])
-    return try sourceDigestOf(evidence, try loadValuePolicy(evidence.repositoryDatabaseId, evidence.pull.base.sha))
+    return try sourceDigestOf(evidence, try loadValuePolicy(evidence.repositoryDatabaseId, evidence.pull.base.sha, policy.contribution))
   }
 }
 
@@ -217,6 +217,7 @@ effect function loadRetainedDecision(world: Seeded, source: NegotiatedSource, ha
     sourceDigest: digest, rubricVersion: valueRubricVersion, assessedAt: "2026-11-11T00:00:00Z", producerRevision: "c".repeat(40),
     model: typeof model === "string" ? { provider: "surplus", requested: model, reported: model } : model, supersedes: null, revisionReason: null,
     assessment: { status: "unresolved", tier: null, rationale: "No separate value evidence", dimensions: { alignment: "unknown", impact: "unknown", complexity: "unknown", verification: "unknown", maintenance: "unknown", overlap: "unknown" }, evidenceUrls: [], relatedPullRequests: [], limitations: ["Value not established"], reviews: [] },
+    ...options.record,
   }
   const json = JSON.stringify(record)
   provide webCrypto {
@@ -246,6 +247,47 @@ it.live('retained assessment reads bind the ordinary and negotiated evidence for
   const subscription = { channel: "chatgpt-subscription", provider: "openai", model: "subagent", client: "chatgpt", exactVariant: null, identityEvidence: "self-reported", apiReceipt: null }
   try same(try loadRetainedDecision(world, source, ordinary, ordinaryDigest, subscription), "unresolved")
   try same(try loadRetainedDecision(world, source, ordinary, ordinaryDigest, { ...subscription, provider: "anthropic" }), ["ValueEvidenceRefused", "Current value record has invalid producer identity"])
+}, 90_000)
+
+const assessedWork = {
+  status: "assessed", tier: "micro", rationale: "A narrow correction", dimensions: { alignment: "stated", impact: "narrow", complexity: "one line", verification: "read", maintenance: "none", overlap: "none" },
+  evidenceUrls: [`https://github.com/${repository}/pull/5`], relatedPullRequests: [], limitations: [], reviews: [],
+}
+
+it.live(`a record the publisher keeps as current is counted by the collector, whatever form its registration was recorded in (spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way")`, () => effect {
+  const world = try seeded()
+  const source = try seededOmittedPatch(world)
+  const handler = omittedPatchReads(world, source, false)
+  const pinned = policyOf(world)
+  const open: RegisteredRepository = { ...pinned, expectedNodeId: null }
+  const guided: RegisteredRepository = { ...open, contribution: { approvedScope: "Core fixes" } }
+  const reads = (digest: string, read: RegisteredRepository, record: Readonly<Record<string, unknown>> = {}) =>
+    loadRetainedDecision(world, source, handler, digest, "gpt-6.1-sol", { repositories: [read], record })
+  const published = try digestThrough(world, handler, false, { ...pinned, contribution: { approvedScope: "Docs only" } })
+  const bare = try digestThrough(world, handler, false, open)
+  const foreign = try digestThrough(world, handler, false, { ...open, expectedNodeId: null, projectId: "other" })
+  const replaced = "f".repeat(64)
+  try same({
+    publisherPinnedCollectorOpen: try reads(published, guided),
+    recordedOpenCollectorPinned: try reads(bare, pinned),
+    otherRegistration: try reads(foreign, guided),
+    mergedAssessmentAfterActivity: try reads(replaced, guided, { assessment: assessedWork }),
+    unresolvedAfterActivity: try reads(replaced, guided),
+    otherHead: try reads(replaced, guided, { assessment: assessedWork, headSha: source.base }),
+    otherRubric: try reads(replaced, guided, { assessment: assessedWork, rubricVersion: "slop-value-2026-01-01" }),
+    assessmentNoLongerValid: try reads(replaced, guided, { assessment: { ...assessedWork, evidenceUrls: ["https://example.com/elsewhere"] } }),
+    unadmittedProducer: try reads(replaced, guided, { assessment: assessedWork, model: { provider: "surplus", requested: "unknown-model", reported: "unknown-model" } }),
+  }, {
+    publisherPinnedCollectorOpen: "unresolved",
+    recordedOpenCollectorPinned: "unresolved",
+    otherRegistration: "stale",
+    mergedAssessmentAfterActivity: "assessed",
+    unresolvedAfterActivity: "stale",
+    otherHead: "stale",
+    otherRubric: "stale",
+    assessmentNoLongerValid: "stale",
+    unadmittedProducer: "stale",
+  })
 }, 90_000)
 
 it.live('Historical replay uses the audited repository ID without changing retained evidence (spec/points/assessmentAudit.md, "A replay qualifies only an exact merged scope, and its private review is staged only on request after exact readback")', () => effect {

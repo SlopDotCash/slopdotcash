@@ -1,5 +1,6 @@
-// spec/points/census.md, "Collection starts only for a collected project and never moves its window back"
+// spec/points/census.md, "Collection starts only for a collected project and never moves its window back"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way"
 import { boundedBytes } from "@repo/platform/browser"
+import { ProjectContribution } from "@repo/ports/backend"
 import { type ProjectView, collected } from "../../gen/points__census.effect.vibe"
 import type { Reward } from "./ranking.ts"
 
@@ -37,6 +38,7 @@ export schema RegistryProject {
   readonly authority: { readonly repositoryNodeId?: string }
   readonly reward: { readonly committedMinor: string; readonly monthlyCapMinor: string }
   readonly skill: { readonly publishAtRoot?: boolean }
+  readonly contribution?: ProjectContribution
   readonly repositories: ReadonlyArray<RegistryRepository>
 }
 
@@ -63,6 +65,15 @@ export interface RecordedRepository {
   readonly owner: string
   readonly name: string
   readonly recordedNodeId: string | null
+}
+
+export interface ValueRepository {
+  readonly id: string
+  readonly projectId: string
+  readonly integrationBranch: string
+  readonly expectedNodeId: string | null
+  readonly aliases: ReadonlyArray<string>
+  readonly contribution?: ProjectContribution
 }
 
 export interface CollectedTarget {
@@ -128,6 +139,7 @@ export effect function registeredProjects(answer: RegistryAnswer) {
 
 interface ListedRepository extends RecordedRepository {
   readonly projectId: string
+  readonly contribution: ProjectContribution | undefined
   readonly repository: RegistryRepository
 }
 
@@ -146,7 +158,7 @@ effect function listedRepositories(registered: ReadonlyArray<RegisteredProject>)
       const [owner, name] = url === null ? [] : url.pathname.split("/").filter((part) => part !== "")
       if (owner === undefined || name === undefined) throw new RegistryMalformed({ message: `${repository.id} has no GitHub repository URL` })
       const nodeId = index === 0 ? project.authority.repositoryNodeId : repository.nodeId
-      listed.push({ projectId: project.id, repository, id: repository.id, owner, name, recordedNodeId: nodeId === undefined || nodeId === "" ? null : nodeId })
+      listed.push({ projectId: project.id, contribution: project.contribution, repository, id: repository.id, owner, name, recordedNodeId: nodeId === undefined || nodeId === "" ? null : nodeId })
     }
   }
   return listed
@@ -176,6 +188,23 @@ export effect function collectedTargets(registered: ReadonlyArray<RegisteredProj
 
 export effect function recordedRepositories(registered: ReadonlyArray<RegisteredProject>) {
   return (try listedRepositories(registered)).map(({ id, owner, name, recordedNodeId }) => ({ id, owner, name, recordedNodeId }) satisfies RecordedRepository)
+}
+
+export effect function valueRepositories(registered: ReadonlyArray<RegisteredProject>) {
+  const repositories: ValueRepository[] = []
+  for (const listed of try listedRepositories(registered)) {
+    const { id, repository, contribution } = listed
+    const current = `${listed.owner}/${listed.name}`
+    repositories.push({
+      id: current,
+      projectId: listed.projectId,
+      integrationBranch: repository.integrationBranch,
+      expectedNodeId: try expectedNodeId(listed),
+      aliases: [id, ...repository.aliases ?? []].filter((name) => name !== current),
+      ...(contribution === undefined ? {} : { contribution }),
+    })
+  }
+  return repositories
 }
 
 export effect function fetchRegistry(origin: string = defaultRegistryOrigin) {

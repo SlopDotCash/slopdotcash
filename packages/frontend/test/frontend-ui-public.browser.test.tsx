@@ -202,7 +202,6 @@ describe("Open every product route at its existing address", () => {
       ["/cycles", "Payment cycles"],
       ["/points", "Contributors"],
       ["/login", "Log in"],
-      ["/sloperator", "Sloperator for macOS"],
       ["/referrals", "Project referral program"],
       ["/prizes", "Prizes for open-source work"],
       ["/prizes/new", "Start a prize"],
@@ -211,13 +210,7 @@ describe("Open every product route at its existing address", () => {
     for (const [path, title] of pages) {
       await opened(path, title);
       await accessible();
-      if (path === "/sloperator") {
-        await shown(named("link", "Download for macOS")).toMatchObject({
-          visible: true,
-          href: "https://github.com/SlopDotCash/sloperator/releases/latest/download/Sloperator.dmg",
-        });
-        await shown(named("link", "Sloperator")).toMatchObject({ visible: true, href: "/sloperator" });
-      }
+      await shown(named("link", "Sloperator")).toMatchObject({ visible: true, href: "https://app.slop.cash/" });
       // spec/settlement/referralAccrual.md, "A complete immutable source snapshot is filed in ordinal-month order"
       if (path === "/referrals") await shown({ text: "Payouts from a treasury-funded pool" }).toMatchObject({ visible: true });
     }
