@@ -473,13 +473,20 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     }
     const kept = (try stored(project.id)).manifest.links
     const malformedRevision = try revise(steward, project.id, { manifest: withWebsite("https://example..org/docs"), expectedRevision: revision })
+    const labelRefused = ["https://exa_mple.example.org", "https://-example.example.org", `https://${"a".repeat(64)}.org`, `https://${["a".repeat(63), "b".repeat(63), "c".repeat(63), "d".repeat(62)].join(".")}`]
+    const labelRefusals: unknown[] = []
+    for (const website of labelRefused) {
+      const answer = try revise(steward, project.id, { manifest: withWebsite(website), expectedRevision: revision })
+      labelRefusals.push([website, answer.status])
+    }
     const keptAfterMalformedRevision = (try stored(project.id)).manifest.links
-    try same({ refusals, storedAfterRefusals, accepted, kept, malformedRevisionStatus: malformedRevision.status, keptAfterMalformedRevision }, {
+    try same({ refusals, storedAfterRefusals, accepted, kept, malformedRevisionStatus: malformedRevision.status, labelRefusals, keptAfterMalformedRevision }, {
       refusals: malformed.map((website) => [website, 422, "invalid_manifest", "project.links.website is not an allowed HTTPS URL"]),
       storedAfterRefusals: [],
       accepted: [["https://example.org", 201], ["https://example.org/", 200], ["https://EXAMPLE.org/path?q=1", 200], ["HTTPS://example.org", 200]],
       kept: { ...base.links, website: "HTTPS://example.org" },
       malformedRevisionStatus: 422,
+      labelRefusals: labelRefused.map((website) => [website, 422]),
       keptAfterMalformedRevision: { ...base.links, website: "HTTPS://example.org" },
     })
   })

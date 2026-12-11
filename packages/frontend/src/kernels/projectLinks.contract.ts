@@ -46,6 +46,8 @@ export const aStoredXLinkShowsAsItsHandle = vectors<string | undefined, readonly
 
 export const aWebsiteIsAnHttpsAddressAndABareDomainGainsHttps = vectors<string, LinkInput>([
   ["https://ntwrk.party", { ok: true, value: "https://ntwrk.party" }],
+  [`https://${"a".repeat(63)}.org`, { ok: true, value: `https://${"a".repeat(63)}.org` }],
+  [`https://${["a".repeat(63), "b".repeat(63), "c".repeat(63), "d".repeat(61)].join(".")}`, { ok: true, value: `https://${["a".repeat(63), "b".repeat(63), "c".repeat(63), "d".repeat(61)].join(".")}` }],
   [" example.org/docs?lang=en ", { ok: true, value: "https://example.org/docs?lang=en" }],
   ["example.org:8443/docs", { ok: true, value: "https://example.org:8443/docs" }],
   ["", none],
@@ -64,6 +66,12 @@ export const otherSchemesCredentialsSectionsAndLongAddressesAreRefused = vectors
   ["https://user:pass@example.org", false],
   ["https://example.org/#about", false],
   ["https://localhost", false],
+  ["https://exa_mple.example.org", false],
+  [`https://${"a".repeat(64)}.org`, false],
+  [`https://${["a".repeat(63), "b".repeat(63), "c".repeat(63), "d".repeat(62)].join(".")}`, false],
+  ["https://-example.example.org", false],
+  ["https://example-.example.org", false],
+  ["https://[::1]", false],
   [".example.org", false],
   ["example..org", false],
   ["https://.example.org/docs", false],

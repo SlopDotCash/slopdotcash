@@ -896,6 +896,11 @@ function validateProjectDefinition(value: unknown, { trusted, historical }: Defi
   for (const [name, link] of Object.entries(links)) {
     text(name, "project link name", { max: 40, pattern: /^[a-z][a-z0-9-]*$/u });
     const checked = url(link, `project.links.${name}`, name === "x" ? "https://x.com" : undefined, historical);
+    if (name === "website" && !historical) {
+      const hostname = URL.parse(checked)?.hostname.replace(/\.$/u, "") ?? "";
+      const labels = hostname.split(".");
+      if (hostname.length > 253 || labels.length < 2 || labels.some((label) => label.length > 63 || !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/u.test(label))) fail("project.links.website is not an allowed HTTPS URL");
+    }
     if (name === "x" && (URL.parse(checked)?.search !== "" || !/^\/[A-Za-z0-9_]{1,15}$/u.test(pathOf(checked)))) fail("project.links.x must be an X profile URL");
   }
   return project;
