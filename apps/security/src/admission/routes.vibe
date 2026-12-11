@@ -191,7 +191,7 @@ effect function queueRequest(actor: Actor) {
   const revision = body.revision
   if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1) throw refused(queueRows.invalidRequestInvalidRevision)
   const reason = typeof body.reason === "string" ? body.reason.trim() : ""
-  if (reason.length < 1 || reason.length > 1000) throw refused(queueRows.invalidRequestReasonMustBe1To1000Characters)
+  if ([...reason].length < 1 || [...reason].length > 1000) throw refused(queueRows.invalidRequestReasonMustBe1To1000Characters)
   if (!(try serviceAvailable())) throw refused(queueRows.vettingUnavailableTheVettingServiceIs)
   const view = try (try Registry).project(projectId)
   if (view === undefined) throw refused(queueRows.notFoundProjectNotFound)
