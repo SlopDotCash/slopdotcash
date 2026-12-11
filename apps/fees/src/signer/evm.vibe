@@ -1,4 +1,4 @@
-// spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"; spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/fees/conversion.md, "A same-nonce EVM replacement changes only its fees, in bounded steps"
+// spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"; spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/fees/conversion.md, "A same-nonce EVM replacement changes only its fees, in bounded steps"; spec/fees/buybackPool.md, "A quarter of all acquired SLOP is the contributor share, the treasury holds the rest, and no burn is decided or signed after the release that ends burns"
 import type { Address, Hex } from "@repo/platform/chain/evm"
 import { nextReplacement } from "@repo/settlement/kernels/feeReplacement"
 import { replacementCeiling } from "../replacement/ceiling.vibe"
@@ -12,14 +12,13 @@ import {
   dlnOrderCalldata,
   fixedNativeFeeCalldata,
   parsedType2,
-  pausedCalldata,
   sameFields,
   signerOf,
   transferCalldata,
   wholeBig,
 } from "../evm/abi.ts"
 import { allowanceCovers, approvalAllowance, boundedApproval, isNative } from "../evm/approval.vibe"
-import { freeNonce, nonceAtLeast, readWord, simulated, tokenBalance } from "../evm/client.vibe"
+import { freeNonce, nonceAtLeast, readWord, simulated } from "../evm/client.vibe"
 import { type BuybackSigning, type KyberSettings, builtSwap, nativeValue, swapMatches } from "../kyber/route.vibe"
 import { decodedSwap, returnAmountOf } from "../kyber/swap.ts"
 import type { EvmNetwork } from "../evm/abi.ts"
@@ -143,16 +142,7 @@ export effect function derivedCall(intent: FirstEvmIntent, wallet: Address, sett
       if (answer.toLowerCase() !== order.orderId.toLowerCase()) return try refuse("facts", "the order simulation does not return the proposed order id")
       return { to: dln.source as Address, data, value: order.nativeFee, nonce, deadline: undefined, minimumOutput: 0n, allowance } satisfies EvmCall
     }
-    case "SlopBurn": {
-      if (intent.network !== "Robinhood") return try refuse("facts", "SLOP burns only on Robinhood Chain")
-      const slop = slopToken as Address
-      if ((try readWord(slop, pausedCalldata, "latest")) !== 0n) return try refuse("facts", "the SLOP token is paused")
-      if ((try tokenBalance(slop, "latest")) < intent.amount) return try refuse("facts", "the burn exceeds the fee wallet's SLOP balance")
-      const data = transferCalldata(burnAddress as Address, intent.amount)
-      const nonce = try freeNonce(intent.nonceFloor)
-      try simulated(slop, data, 0n)
-      return { to: slop, data, value: 0n, nonce, deadline: undefined, minimumOutput: 0n, allowance: 0n } satisfies EvmCall
-    }
+    case "SlopBurn": return try refuse("facts", "the fee wallet no longer signs a SLOP burn; the burn share is kept for contributors")
     default: {
       const _exhaustive: never = intent
       return _exhaustive

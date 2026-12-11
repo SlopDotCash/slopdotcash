@@ -1355,6 +1355,64 @@
       ]
     },
     {
+      "path": "spec/backend/checkerOptIn.md",
+      "sha256": "dc3238e590cb7fd408049b3d35ba70d2b2dcb39da98dcea914ccb868a8187875",
+      "module": "backend__checkerOptIn",
+      "stories": [
+        {
+          "heading": "Story: Opt in to take paid checks",
+          "line": 14
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Opt in to take paid checks / The opt-in starts off and only its member changes it from a signed-in browser session",
+          "line": 20,
+          "definitions": [
+            "CheckKind",
+            "SignInChannel",
+            "CheckerOptIn",
+            "allCheckKinds",
+            "initial",
+            "personChannel",
+            "canOptIn",
+            "optIn",
+            "canOptOut",
+            "optOut",
+            "alwaysOptedInNamesKinds",
+            "stepEveryChangeCounted",
+            "lawInitialIsOff",
+            "lawAgentNeverChangesOptIn",
+            "lawOnlyTheMemberChangesOptIn",
+            "sometimesTakesHandsOnKinds",
+            "sometimesOptedOutAfterOptIn",
+            "byValues",
+            "kindsValues",
+            "eval_witness_sometimesTakesHandsOnKinds",
+            "eval_witness_sometimesOptedOutAfterOptIn"
+          ]
+        },
+        {
+          "heading": "Story: Opt in to take paid checks / A member takes their chosen kinds only while opted in, and reads only their own opt-in",
+          "line": 74,
+          "definitions": [
+            "takenKinds",
+            "takesKind",
+            "mayReadOptIn",
+            "lawOnlyTheMemberReadsOptIn",
+            "lawOptInTakesOnlyChosenKinds"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": [
+        {
+          "target": "../slopbot/humanChecks.md",
+          "line": 77
+        }
+      ]
+    },
+    {
       "path": "spec/backend/closureConsent.md",
       "sha256": "0ee57254bfd0afa0c80eb206cb270714267a3e027c321411a23ab6fc3a3e7330",
       "module": "backend__closureConsent",
@@ -1809,7 +1867,7 @@
     },
     {
       "path": "spec/backend/index.md",
-      "sha256": "2238e8fb1d73c0dbdebc78e3ec931884c068f16ef298c003035781349574961d",
+      "sha256": "bb719a5bea3e138345b9462b588f113d92a717ca2927c2fe1abf610d2e4f3193",
       "module": "backend",
       "stories": [],
       "rules": [],
@@ -1946,6 +2004,10 @@
         {
           "target": "./recruitingOptIn.md",
           "line": 39
+        },
+        {
+          "target": "./checkerOptIn.md",
+          "line": 40
         }
       ]
     },
@@ -6588,6 +6650,102 @@
       ]
     },
     {
+      "path": "spec/contributor/agentKey.md",
+      "sha256": "6ec948888913645cb666fb3953bad0066fca8eed1ea9f711e989aec2907f268f",
+      "module": "contributor__agentKey",
+      "stories": [
+        {
+          "heading": "Story: Connect an agent with a personal read key",
+          "line": 15
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Connect an agent with a personal read key / An account holds at most one agent key in use, and creating one revokes the previous",
+          "line": 21,
+          "definitions": [
+            "KeyRoute",
+            "KeyAnswer",
+            "AgentKeys",
+            "initial",
+            "retired",
+            "canCreateKey",
+            "createKey",
+            "canRevokeKey",
+            "revokeKey",
+            "alwaysRevokedKeyNeverInUse",
+            "alwaysKeyInUseWasIssued",
+            "alwaysRevokedWereIssued",
+            "stepRevokedStaysRevoked",
+            "sometimesRotated"
+          ]
+        },
+        {
+          "heading": "Story: Connect an agent with a personal read key / A key is accepted only on an MCP read tool, only while in use, and only for an open, unrestricted account",
+          "line": 60,
+          "definitions": [
+            "agentKeyAccepted",
+            "canPresent",
+            "present",
+            "canCloseAccount",
+            "closeAccount",
+            "canRestrictAccount",
+            "restrictAccount",
+            "stepAcceptedOnlyInUse",
+            "alwaysKeyActsOnlyAsItsOwner",
+            "lawKeyOnlyOnMcpReadTools",
+            "lawRevokedKeyNeverAccepted",
+            "lawClosedOrRestrictedAccountRefused",
+            "sometimesAccepted",
+            "sometimesAcceptedWhileAnotherIsNamed",
+            "sometimesRevokedKeyRefused",
+            "sometimesClosedAccountRefused"
+          ]
+        },
+        {
+          "heading": "Story: Connect an agent with a personal read key / An agent key that fails never falls back to the session cookie, and the refusal says where to get one",
+          "line": 110,
+          "definitions": [
+            "presentedHeader",
+            "lawRefusedKeyNeverFallsBackToCookie",
+            "lawAcceptedKeyIsItsOwnCaller"
+          ]
+        },
+        {
+          "heading": "Story: Connect an agent with a personal read key / Simulation samples",
+          "line": 130,
+          "definitions": [
+            "presentedValues",
+            "routeValues",
+            "namedValues",
+            "sValues",
+            "eval_witness_sometimesRotated",
+            "eval_witness_sometimesAccepted",
+            "eval_witness_sometimesAcceptedWhileAnotherIsNamed",
+            "eval_witness_sometimesRevokedKeyRefused",
+            "eval_witness_sometimesClosedAccountRefused"
+          ]
+        }
+      ],
+      "imports": [
+        "contributor__mcpServer"
+      ],
+      "references": [
+        {
+          "target": "./sessionExchange.md",
+          "line": 7
+        },
+        {
+          "target": "./mcpServer.md",
+          "line": 10
+        },
+        {
+          "target": "../security/privacy.md",
+          "line": 11
+        }
+      ]
+    },
+    {
       "path": "spec/contributor/artifactTransport.md",
       "sha256": "b4327c8f11581fcf031c27ccc4700ebcd97758780e69025c8fbe214d6ae7acea",
       "module": "contributor__artifactTransport",
@@ -7201,7 +7359,7 @@
     },
     {
       "path": "spec/contributor/index.md",
-      "sha256": "73b3f43e8a2dfe2cf2a89f144dd4412d3eff5fc30a591c5bbb4b6847b26e21e0",
+      "sha256": "a04cb6ebc42319d9c8bb20272ec354867ded2417c4337a71ca7c3b822541c844",
       "module": "contributor",
       "stories": [],
       "rules": [],
@@ -7260,68 +7418,72 @@
           "line": 29
         },
         {
-          "target": "./skillAuthority.md",
+          "target": "./agentKey.md",
           "line": 30
         },
         {
-          "target": "./skillValidation.md",
+          "target": "./skillAuthority.md",
           "line": 31
         },
         {
-          "target": "./installation.md",
+          "target": "./skillValidation.md",
           "line": 32
         },
         {
-          "target": "./workflow.md",
+          "target": "./installation.md",
           "line": 33
         },
         {
-          "target": "./maintainerWorkflow.md",
+          "target": "./workflow.md",
           "line": 34
         },
         {
-          "target": "./artifactTransport.md",
+          "target": "./maintainerWorkflow.md",
           "line": 35
         },
         {
-          "target": "./evidence.md",
+          "target": "./artifactTransport.md",
           "line": 36
         },
         {
-          "target": "./localReceipt.md",
+          "target": "./evidence.md",
           "line": 37
         },
         {
-          "target": "./runEvidence.md",
+          "target": "./localReceipt.md",
           "line": 38
         },
         {
-          "target": "./sessionExchange.md",
+          "target": "./runEvidence.md",
           "line": 39
         },
         {
-          "target": "./traceServer.md",
+          "target": "./sessionExchange.md",
           "line": 40
         },
         {
-          "target": "./traceLicensing.md",
+          "target": "./traceServer.md",
           "line": 41
         },
         {
-          "target": "./sessionCleaner.md",
+          "target": "./traceLicensing.md",
           "line": 42
         },
         {
-          "target": "./openedRun.md",
+          "target": "./sessionCleaner.md",
           "line": 43
         },
         {
-          "target": "./prOpened.md",
+          "target": "./openedRun.md",
           "line": 44
         },
         {
-          "target": "./evaluationRun.md",
+          "target": "./prOpened.md",
           "line": 45
+        },
+        {
+          "target": "./evaluationRun.md",
+          "line": 46
         }
       ]
     },
@@ -7886,18 +8048,22 @@
     },
     {
       "path": "spec/contributor/mcpServer.md",
-      "sha256": "a472184e76e37c04377cf3f49038f2a23405e2486b507d44b414f14fdff5a193",
+      "sha256": "7e9a73bdeca4b18c2264920231e156a99bdbc7ee5ba841a3211af15dc2d7ed2c",
       "module": "contributor__mcpServer",
       "stories": [
         {
           "heading": "Story: Serve funded work, project skills, and authenticated earnings over MCP",
-          "line": 13
+          "line": 14
+        },
+        {
+          "heading": "Story: Answer a member's Points questions from inside the agent",
+          "line": 160
         }
       ],
       "rules": [
         {
           "heading": "Story: Serve funded work, project skills, and authenticated earnings over MCP / Only POST JSON requests reach the MCP server and every response is uncached",
-          "line": 19,
+          "line": 20,
           "definitions": [
             "McpHttpMethod",
             "McpMediaType",
@@ -7912,7 +8078,7 @@
         },
         {
           "heading": "Story: Serve funded work, project skills, and authenticated earnings over MCP / Public tools read only public data and check_earnings requires an authenticated contributor",
-          "line": 59,
+          "line": 60,
           "definitions": [
             "McpTool",
             "McpAuthHeader",
@@ -7921,6 +8087,8 @@
             "McpToolDecision",
             "toolRequiresAuth",
             "toolKnown",
+            "toolReadOnly",
+            "toolAdmitsWalletSession",
             "resolveCallerAuth",
             "isAuthenticated",
             "toolDecision",
@@ -7930,17 +8098,40 @@
             "lawInvalidBearerNeverFallsBackToCookie",
             "lawPublicToolsNeverNeedAuth",
             "lawUnknownToolAlwaysRefused",
-            "lawAuthenticatedResponsesArePrivateNoStore"
+            "lawAuthenticatedResponsesArePrivateNoStore",
+            "lawCheckPointsRequiresAuthentication",
+            "lawAgentKeyReachesOnlyReadOnlyTools",
+            "lawWalletSessionReadsOnlyEarnings"
           ]
         },
         {
           "heading": "Story: Serve funded work, project skills, and authenticated earnings over MCP / Project skill and discovery reads through MCP obey the exact publication gate",
-          "line": 107,
+          "line": 137,
           "definitions": [
             "mcpSkillServed",
             "lawMcpSkillMatchesPublicationGate",
             "lawMcpSkillRequiresClearanceAndVerifiedTemplate",
             "lawMcpDiscoveryMatchesPublicationDiscovery"
+          ]
+        },
+        {
+          "heading": "Story: Answer a member's Points questions from inside the agent / check_points answers only the caller's own reward weights, this month provisional and one closed month as its verified ledger shows it",
+          "line": 166,
+          "definitions": [
+            "PointsMonthStatus",
+            "ClosedMonthChoice",
+            "currentMonthStatus",
+            "closedMonthStatus",
+            "closedMonthFor",
+            "projectPointsTotal",
+            "lawChosenMonthIsClosed",
+            "lawCurrentOrLaterMonthRefused",
+            "lawUnverifiedProjectMakesMonthIncomplete",
+            "lawClosedMonthIsNeverProvisional",
+            "periodValues",
+            "nowPeriodValues",
+            "namedValues",
+            "unverifiedValues"
           ]
         }
       ],
@@ -7950,11 +8141,27 @@
       "references": [
         {
           "target": "./publication.md",
-          "line": 7
+          "line": 8
+        },
+        {
+          "target": "./agentKey.md",
+          "line": 10
+        },
+        {
+          "target": "./agentKey.md",
+          "line": 70
+        },
+        {
+          "target": "../backend/walletSignIn.md",
+          "line": 75
         },
         {
           "target": "./publication.md",
-          "line": 110
+          "line": 140
+        },
+        {
+          "target": "../points/rewardWeights.md",
+          "line": 176
         }
       ]
     },
@@ -8137,7 +8344,7 @@
     },
     {
       "path": "spec/contributor/publication.md",
-      "sha256": "3b9df5abb37a90bb0aeb82fb8e09e88ad65a96b77ae6ea65bec12a1ba83448ed",
+      "sha256": "273172b65c87d6017f10fa463b00243170e1436f1c656441188dbac280e30e1b",
       "module": "contributor__publication",
       "stories": [
         {
@@ -8146,15 +8353,15 @@
         },
         {
           "heading": "Story: Publish the build's template index with exact provenance",
-          "line": 317
+          "line": 322
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source",
-          "line": 429
+          "line": 434
         },
         {
           "heading": "Story: Publish the sitemap from the route list, the registry and the cycle index",
-          "line": 672
+          "line": 677
         }
       ],
       "rules": [
@@ -8212,7 +8419,7 @@
         },
         {
           "heading": "Story: Serve a project's skills only while it is listed and cleared / Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing",
-          "line": 166,
+          "line": 171,
           "definitions": [
             "MonthListing",
             "IntakeListing",
@@ -8231,7 +8438,7 @@
         },
         {
           "heading": "Story: Serve a project's skills only while it is listed and cleared / The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state",
-          "line": 235,
+          "line": 240,
           "definitions": [
             "IndexPoolState",
             "indexPoolState",
@@ -8246,7 +8453,7 @@
         },
         {
           "heading": "Story: Serve a project's skills only while it is listed and cleared / Every artifact response is uncached, cross-origin readable, framed nowhere and has no body on HEAD",
-          "line": 286,
+          "line": 291,
           "definitions": [
             "ArtifactResponse",
             "handled",
@@ -8258,7 +8465,7 @@
         },
         {
           "heading": "Story: Publish the build's template index with exact provenance / The template index binds templateSha256 to the template, renderer and accepted-revision digests",
-          "line": 328,
+          "line": 333,
           "definitions": [
             "RevisionStatus",
             "SourceFile",
@@ -8279,7 +8486,7 @@
         },
         {
           "heading": "Story: Publish the build's template index with exact provenance / Only bytes equal to the build commit's tracked tree are labelled committed",
-          "line": 377,
+          "line": 382,
           "definitions": [
             "sourceStatus",
             "groupStatus",
@@ -8291,7 +8498,7 @@
         },
         {
           "heading": "Story: Publish the build's template index with exact provenance / The server renders only template files whose bytes match the index digest",
-          "line": 405,
+          "line": 410,
           "definitions": [
             "ServedTemplateFile",
             "maxTemplateFileBytes",
@@ -8302,7 +8509,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / Each global skill, its discovery copy, its index entry and llms.txt carry the same digest",
-          "line": 436,
+          "line": 441,
           "definitions": [
             "GlobalRole",
             "GlobalSource",
@@ -8331,7 +8538,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / llms.txt and skill-manifest.json state the build commit and its committed or working-tree status",
-          "line": 518,
+          "line": 523,
           "definitions": [
             "manifestStatus",
             "lawGlobalStatusIsExact",
@@ -8340,7 +8547,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / The bootstrap's renderer contract names files that exist byte-identical at the build commit",
-          "line": 543,
+          "line": 548,
           "definitions": [
             "guideRendererPaths",
             "globalSetPublishable",
@@ -8352,7 +8559,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / Protocol documents are generated from their one maintained source and historical protocol links stay immutable",
-          "line": 573,
+          "line": 578,
           "definitions": [
             "ProtocolDocument",
             "DocumentSource",
@@ -8367,7 +8574,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / Simulation samples cover listed, paused, restricted and unverified projects and committed and working-tree builds",
-          "line": 620,
+          "line": 625,
           "definitions": [
             "servedFacts",
             "knownValues",
@@ -8399,7 +8606,7 @@
         },
         {
           "heading": "Story: Publish the sitemap from the route list, the registry and the cycle index / The sitemap lists every fixed indexed page, each listed project and each published cycle, and no private route",
-          "line": 681,
+          "line": 686,
           "definitions": [
             "SitemapProject",
             "PublishedCycle",
@@ -8450,39 +8657,39 @@
         },
         {
           "target": "./skillAuthority.md",
-          "line": 142
+          "line": 147
         },
         {
           "target": "../frontend/poolListing.md",
-          "line": 171
+          "line": 176
         },
         {
           "target": "../frontend/projections.md",
-          "line": 175
+          "line": 180
         },
         {
           "target": "../backend/mergeActivity.md",
-          "line": 183
+          "line": 188
         },
         {
           "target": "../backend/intakeCap.md",
-          "line": 184
+          "line": 189
         },
         {
           "target": "../backend/backlogRule.md",
-          "line": 187
+          "line": 192
         },
         {
           "target": "./skillAuthority.md",
-          "line": 385
+          "line": 390
         },
         {
           "target": "../app/index.md",
-          "line": 689
+          "line": 694
         },
         {
           "target": "../frontend/routes.md",
-          "line": 690
+          "line": 695
         }
       ]
     },
@@ -10277,31 +10484,150 @@
       ]
     },
     {
+      "path": "spec/fees/buybackDistribution.md",
+      "sha256": "4568f60c3075bb6712824be7a6ab23bf1dcf4022e362ff37b6f3648eeddc5ebc",
+      "module": "fees__buybackDistribution",
+      "stories": [
+        {
+          "heading": "Story: Share the month's contributor SLOP across projects and their members",
+          "line": 35
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Share the month's contributor SLOP across projects and their members / The month's amount is split across projects by weight, and no project receives more than the cap",
+          "line": 41,
+          "definitions": [
+            "ProjectMonth",
+            "capBasisPoints",
+            "capOf",
+            "projectWeight",
+            "distinctWeights",
+            "validMonth",
+            "totalWeight",
+            "uncappedOf",
+            "restAfterCaps",
+            "fillRound",
+            "cappedProjects",
+            "Part",
+            "projectParts",
+            "partIn",
+            "partOf"
+          ]
+        },
+        {
+          "heading": "Story: Share the month's contributor SLOP across projects and their members / Inside a project, maintainers take a quarter when a decision counted, and contributors share the rest by accepted work",
+          "line": 106,
+          "definitions": [
+            "Role",
+            "Entry",
+            "maintainerBasisPoints",
+            "eligible",
+            "maintainerPart",
+            "entriesOf",
+            "projectEntries"
+          ]
+        },
+        {
+          "heading": "Story: Share the month's contributor SLOP across projects and their members / The month's distribution places every unit once or carries it to the next month",
+          "line": 145,
+          "definitions": [
+            "ProjectShare",
+            "Distribution",
+            "entriesTotal",
+            "placedIn",
+            "distribute",
+            "outstanding"
+          ]
+        },
+        {
+          "heading": "Story: Share the month's contributor SLOP across projects and their members / Laws of the month's distribution",
+          "line": 176,
+          "definitions": [
+            "maintainedIn",
+            "reversed",
+            "sameEntries",
+            "raised",
+            "lawDistributionConserves",
+            "lawNoProjectAboveCap",
+            "lawMaintainersWithinAQuarter",
+            "lawZeroWeightReceivesNothing",
+            "lawExcludedReceivesNothing",
+            "lawRaisingWeightNeverLowersPart",
+            "lawOrderIndependent",
+            "lawAmountsWhole",
+            "lawPlacedWithinShare"
+          ]
+        },
+        {
+          "heading": "Story: Share the month's contributor SLOP across projects and their members / Simulation samples",
+          "line": 231,
+          "definitions": [
+            "sampleOwner",
+            "funded",
+            "periodValues",
+            "totalValues",
+            "extraValues",
+            "shareValues",
+            "placedBeforeValues",
+            "projectsValues"
+          ]
+        }
+      ],
+      "imports": [
+        "settlement__money",
+        "settlement__allocation",
+        "settlement__payoutExclusions"
+      ],
+      "references": [
+        {
+          "target": "../settlement/monthly.md",
+          "line": 18
+        },
+        {
+          "target": "../settlement/payoutExclusions.md",
+          "line": 19
+        },
+        {
+          "target": "../settlement/money.md",
+          "line": 22
+        },
+        {
+          "target": "../settlement/publicRecords.md",
+          "line": 26
+        },
+        {
+          "target": "../settlement/allocation.md",
+          "line": 116
+        }
+      ]
+    },
+    {
       "path": "spec/fees/buybackPool.md",
-      "sha256": "0eb1cddf533df3c216f8c15b201ec9283246fbe823fbe8d33bafa344c3e1eaae",
+      "sha256": "bab35c8a0ec5147815ad9ec5f8020b907d7f9da5e3d780e96b259b7d369e6894",
       "module": "fees__buybackPool",
       "stories": [
         {
           "heading": "Story: Credit each proven arrival and each Robinhood share once",
-          "line": 25
+          "line": 28
         },
         {
           "heading": "Story: Buy SLOP only within one set of caps and only from receipts",
-          "line": 125
+          "line": 128
         },
         {
-          "heading": "Story: Burn a quarter of everything acquired, once",
-          "line": 277
+          "heading": "Story: Keep a quarter of everything acquired for contributors",
+          "line": 280
         },
         {
           "heading": "Story: Keep the pool's totals within their shares",
-          "line": 338
+          "line": 427
         }
       ],
       "rules": [
         {
           "heading": "Story: Credit each proven arrival and each Robinhood share once / The pool combines proven arrivals and the Robinhood fee share",
-          "line": 27,
+          "line": 30,
           "definitions": [
             "ArrivalCredit",
             "RobinhoodFee",
@@ -10338,7 +10664,7 @@
         },
         {
           "heading": "Story: Credit each proven arrival and each Robinhood share once / The Worker configuration is a published component",
-          "line": 111,
+          "line": 114,
           "definitions": [
             "canPublishWorker",
             "publishWorker",
@@ -10352,7 +10678,7 @@
         },
         {
           "heading": "Story: Buy SLOP only within one set of caps and only from receipts / Each purchase evaluation records why it waits, in the pinned order",
-          "line": 127,
+          "line": 130,
           "definitions": [
             "RouteResult",
             "PurchaseQuote",
@@ -10379,7 +10705,7 @@
         },
         {
           "heading": "Story: Buy SLOP only within one set of caps and only from receipts / An order at the bridge minimum clears the purchase minimum after the largest allowed bridge cost",
-          "line": 218,
+          "line": 221,
           "definitions": [
             "lawMinimumBridgeOrderClearsPurchaseMinimum",
             "takeAmountValues"
@@ -10387,7 +10713,7 @@
         },
         {
           "heading": "Story: Buy SLOP only within one set of caps and only from receipts / A purchase never spends more than the Robinhood fee wallet's finalized USDG balance",
-          "line": 237,
+          "line": 240,
           "definitions": [
             "withinUsdgBalance",
             "sometimesPurchaseBelowCredit"
@@ -10395,7 +10721,7 @@
         },
         {
           "heading": "Story: Buy SLOP only within one set of caps and only from receipts / Acquired SLOP is credited only from the finalized swap receipt",
-          "line": 252,
+          "line": 255,
           "definitions": [
             "SwapReceipt",
             "SendReceipt",
@@ -10408,8 +10734,8 @@
           ]
         },
         {
-          "heading": "Story: Burn a quarter of everything acquired, once / A quarter of all acquired SLOP is burned, the treasury holds the rest as SLOP, and a failed burn retries the same share",
-          "line": 279,
+          "heading": "Story: Keep a quarter of everything acquired for contributors / A quarter of all acquired SLOP is the contributor share, the treasury holds the rest, and no burn is decided or signed after the release that ends burns",
+          "line": 282,
           "definitions": [
             "BurnRequest",
             "canReceiveSlopFee",
@@ -10417,6 +10743,8 @@
             "quarter",
             "treasuryHeld",
             "burnDue",
+            "unburnedQuarter",
+            "contributorShare",
             "burnDecision",
             "canDecideBurn",
             "decideBurn",
@@ -10426,12 +10754,30 @@
             "settleBurn",
             "sometimesBurned",
             "sometimesBurnRetried",
-            "sometimesBurnPending"
+            "sometimesBurnPending",
+            "canEndBurns",
+            "endBurns",
+            "stepBurnsStayEnded",
+            "sometimesContributorShareKept",
+            "sometimesBurnSettledAfterEnd"
           ]
         },
         {
-          "heading": "Story: Keep the pool's totals within their shares / One run cap, one rolling cap and one burn share bound the whole pool",
-          "line": 340,
+          "heading": "Story: Keep a quarter of everything acquired for contributors / Burns committed beyond the quarter reduce the contributor share to zero",
+          "line": 371,
+          "definitions": [
+            "lawContributorShareSaturates",
+            "excessOver",
+            "excessBurned",
+            "lawExcessBurnedChargesShare",
+            "totalValues",
+            "committedValues",
+            "stepBurnsWithinQuarter"
+          ]
+        },
+        {
+          "heading": "Story: Keep the pool's totals within their shares / One run cap, one rolling cap and one contributor share bound the whole pool",
+          "line": 429,
           "definitions": [
             "alwaysPoolBounded",
             "alwaysBurnBounded",
@@ -10443,7 +10789,7 @@
         },
         {
           "heading": "Story: Keep the pool's totals within their shares / Simulation samples exercise matching, refused and failed evidence",
-          "line": 375,
+          "line": 470,
           "definitions": [
             "nowValues",
             "arrivalValues",
@@ -10469,6 +10815,8 @@
             "weight_settleBurn",
             "eval_witness_sometimesOtherAssetPurchased",
             "eval_witness_sometimesBurnPending",
+            "eval_witness_sometimesContributorShareKept",
+            "eval_witness_sometimesBurnSettledAfterEnd",
             "eval_witness_sometimesBurnRetried"
           ]
         }
@@ -10482,19 +10830,19 @@
       "references": [
         {
           "target": "./buyback.md",
-          "line": 7
+          "line": 10
         },
         {
           "target": "./conversion.md",
-          "line": 22
+          "line": 25
         },
         {
           "target": "./buybackBinding.md",
-          "line": 23
+          "line": 26
         },
         {
           "target": "./buyback.md",
-          "line": 223
+          "line": 226
         }
       ]
     },
@@ -11409,7 +11757,7 @@
     },
     {
       "path": "spec/fees/feeReport.md",
-      "sha256": "3cad37957b41b41d72898d509db703f88102205b89f7b82669083ab35a98410a",
+      "sha256": "1dee2882bd622cf4f4407848b5e8d19355217c0d2c553ad3e5f1e77a4dae8f47",
       "module": "fees__feeReport",
       "stories": [
         {
@@ -11524,7 +11872,7 @@
         },
         {
           "heading": "Story: Publish the burn ledger / SLOP in the fee wallet names its verified finalized Robinhood block",
-          "line": 257,
+          "line": 262,
           "definitions": [
             "maxFeeWalletBlockAgeMs",
             "freshFeeWalletBlock"
@@ -11551,12 +11899,16 @@
         {
           "target": "./runtime.md",
           "line": 11
+        },
+        {
+          "target": "./buybackPool.md",
+          "line": 231
         }
       ]
     },
     {
       "path": "spec/fees/index.md",
-      "sha256": "43573bba88c5ee223857b0e960c01e0b515ccf61ff968f4280680beb786a8448",
+      "sha256": "3c290a30b612840b693bc1f1566238a189d2ca53f783f9373c67cdd757beea83",
       "module": "fees",
       "stories": [],
       "rules": [],
@@ -11591,44 +11943,48 @@
           "line": 11
         },
         {
-          "target": "./buybackRpc.md",
+          "target": "./buybackDistribution.md",
           "line": 12
         },
         {
-          "target": "./composition.md",
+          "target": "./buybackRpc.md",
           "line": 13
         },
         {
-          "target": "./buybackBinding.md",
+          "target": "./composition.md",
           "line": 14
         },
         {
-          "target": "./feeReport.md",
+          "target": "./buybackBinding.md",
           "line": 15
         },
         {
-          "target": "./submissionFeeDeposits.md",
+          "target": "./feeReport.md",
           "line": 16
         },
         {
-          "target": "./submissionFeeReportDeposits.md",
+          "target": "./submissionFeeDeposits.md",
           "line": 17
         },
         {
-          "target": "./submissionFeeSends.md",
+          "target": "./submissionFeeReportDeposits.md",
           "line": 18
         },
         {
-          "target": "./submissionFeeRate.md",
+          "target": "./submissionFeeSends.md",
           "line": 19
         },
         {
-          "target": "./submissionFeeStandingDeposits.md",
+          "target": "./submissionFeeRate.md",
           "line": 20
         },
         {
-          "target": "../settlement/",
+          "target": "./submissionFeeStandingDeposits.md",
           "line": 21
+        },
+        {
+          "target": "../settlement/",
+          "line": 22
         }
       ]
     },
@@ -36669,7 +37025,7 @@
     },
     {
       "path": "spec/settlement/signer.md",
-      "sha256": "fb4ca0f84d1e85f2362f9805112d3fb46bf6cd1e3acf145bfa08bd5b3655ac5c",
+      "sha256": "013bf86cd667518b3dd9c993590a69000383ae597e1ab654105330ec9dc15eaa",
       "module": "settlement__signer",
       "stories": [
         {
@@ -36782,13 +37138,14 @@
             "moneyMovement",
             "lawServiceKeysNeverMoveFunds",
             "lawOnlyAttesterSignsRoots",
+            "lawNoServiceKeyBurns",
             "signerValues",
             "operationValues"
           ]
         },
         {
           "heading": "Story: Restrict every service operation / Every attester EVM transaction stays under its deployment gas ceiling, a 10 gwei fee cap and its frozen native-cost cap",
-          "line": 249,
+          "line": 254,
           "definitions": [
             "AttesterTransaction",
             "attesterFeeCap",
@@ -36800,7 +37157,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / A cancellation is one 21,000-gas transaction whose fee rises by at least one eighth and stays under 10 gwei",
-          "line": 281,
+          "line": 286,
           "definitions": [
             "CancellationFees",
             "cancellationGas",
@@ -36816,7 +37173,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / One binding consent spends at most one nonce per vault and actor",
-          "line": 316,
+          "line": 321,
           "definitions": [
             "ConsentBudget",
             "consentHistoryBound",
@@ -36831,7 +37188,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Each attester run tries at most ten bindings, least recently checked first, then by first reserved obligation, actor and claim",
-          "line": 348,
+          "line": 353,
           "definitions": [
             "BindingCandidate",
             "CandidateOrder",
@@ -36843,7 +37200,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester",
-          "line": 377,
+          "line": 382,
           "definitions": [
             "Stack",
             "ServiceNetwork",
@@ -36868,7 +37225,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 429,
+          "line": 434,
           "definitions": [
             "actorValues",
             "attemptValues",
@@ -36900,6 +37257,10 @@
         {
           "target": "./executorJournal.md",
           "line": 177
+        },
+        {
+          "target": "../fees/buybackPool.md",
+          "line": 221
         }
       ]
     },
@@ -39884,30 +40245,34 @@
     },
     {
       "path": "spec/slopbot/humanChecks.md",
-      "sha256": "e763d8a267c73a923b205d919b1880e1d5c0b542aba33d5ad1109ad3c6d7b1c9",
+      "sha256": "5a127ccc7e70f04ec2fea4b011d3472f7b81e3e3995cc9262e7d4f3d62056e15",
       "module": "slopbot__humanChecks",
       "stories": [
         {
           "heading": "Story: Only an independent, eligible human checker claims a check",
-          "line": 15
+          "line": 28
+        },
+        {
+          "heading": "Story: Ask for a hands-on check that only a person can do",
+          "line": 98
         },
         {
           "heading": "Story: A checker sees only the bounded, secret-free change package",
-          "line": 46
+          "line": 178
         },
         {
           "heading": "Story: Hold the check fee in escrow and release 80 to 85 percent on accepted completion",
-          "line": 74
+          "line": 206
         },
         {
           "heading": "Story: An independent arbiter resolves a disputed check once",
-          "line": 164
+          "line": 307
         }
       ],
       "rules": [
         {
           "heading": "Story: Only an independent, eligible human checker claims a check / Eligibility requires a standing verified human account, no restriction, no strike freeze and an identity distinct from the requester",
-          "line": 21,
+          "line": 34,
           "definitions": [
             "CheckerProfile",
             "maxAllowedStrikes",
@@ -39918,8 +40283,60 @@
           ]
         },
         {
+          "heading": "Story: Only an independent, eligible human checker claims a check / Only a member who takes the request's kind is offered it open, and the requester sees no checker before a claim",
+          "line": 63,
+          "definitions": [
+            "offeredOpen",
+            "shownChecker",
+            "lawMemberNotTakingKindIsNotOffered",
+            "lawOfferedMemberClaimsFromBrowser",
+            "lawClaimNeedsTheClaimersOwnOptIn",
+            "lawNeverOptedInOrOptedOutNeverClaims",
+            "lawClaimRecordsNoOptIn",
+            "alwaysRequesterSeesNoCheckerBeforeClaim"
+          ]
+        },
+        {
+          "heading": "Story: Ask for a hands-on check that only a person can do / A request fixes its kind, its written steps or question, and the named environment of a device test",
+          "line": 105,
+          "definitions": [
+            "CheckRequest",
+            "changeReviewRequest",
+            "handsOn",
+            "validRequest",
+            "alwaysRequestFixedAndValid",
+            "stepRequestNeverChangesOnceOpen",
+            "lawHandsOnRequestStatesSteps",
+            "lawDeviceTestNamesEnvironment"
+          ]
+        },
+        {
+          "heading": "Story: Ask for a hands-on check that only a person can do / A hands-on check is delivered only with a bounded evidence digest beside the verdict and notes",
+          "line": 131,
+          "definitions": [
+            "Evidence",
+            "maxEvidenceBytes",
+            "noEvidence",
+            "validEvidence",
+            "evidenceFits",
+            "alwaysDeliveredHandsOnCarriesEvidence",
+            "lawHandsOnWithoutEvidenceRefused",
+            "lawChangeReviewKeepsTodaysDelivery"
+          ]
+        },
+        {
+          "heading": "Story: Ask for a hands-on check that only a person can do / Only the checker's own signed-in browser session claims or delivers a check",
+          "line": 157,
+          "definitions": [
+            "lawAgentNeverClaims",
+            "lawAgentNeverDelivers",
+            "sometimesHandsOnReleasedWithEvidence",
+            "sometimesDeviceTestDelivered"
+          ]
+        },
+        {
           "heading": "Story: A checker sees only the bounded, secret-free change package / The checker view is a bounded, redacted pre-submission package with no credentials",
-          "line": 52,
+          "line": 184,
           "definitions": [
             "ReviewPackage",
             "maxPackageBytes",
@@ -39930,7 +40347,7 @@
         },
         {
           "heading": "Story: Hold the check fee in escrow and release 80 to 85 percent on accepted completion / Escrow locks the full bounded fee and splits payouts strictly within 80 to 85 percent",
-          "line": 81,
+          "line": 213,
           "definitions": [
             "CheckPhase",
             "CheckVerdict",
@@ -39972,7 +40389,7 @@
         },
         {
           "heading": "Story: An independent arbiter resolves a disputed check once / A dispute freezes escrow within the 72-hour window and is decided once by a moderator who is neither requester nor checker",
-          "line": 171,
+          "line": 314,
           "definitions": [
             "canOpenDispute",
             "openDispute",
@@ -39992,8 +40409,15 @@
             "sometimesCancelledByRequester",
             "validPkg",
             "pkgValues",
+            "checkerOptedIn",
             "goodProfile",
             "profileValues",
+            "otherProfileValues",
+            "deviceTestRequest",
+            "manualQaRequest",
+            "requestValues",
+            "recordingEvidence",
+            "evidenceValues",
             "byValues",
             "requesterValues",
             "feeMinorValues",
@@ -40008,12 +40432,21 @@
             "eval_witness_sometimesDisputeRejectedRelease",
             "eval_witness_sometimesExpiredRefund",
             "eval_witness_sometimesCancelledByRequester",
-            "eval_witness_canReclaimAbandoned"
+            "eval_witness_canReclaimAbandoned",
+            "eval_witness_sometimesHandsOnReleasedWithEvidence",
+            "eval_witness_sometimesDeviceTestDelivered"
           ]
         }
       ],
-      "imports": [],
-      "references": []
+      "imports": [
+        "backend__checkerOptIn"
+      ],
+      "references": [
+        {
+          "target": "../backend/checkerOptIn.md",
+          "line": 13
+        }
+      ]
     },
     {
       "path": "spec/slopbot/index.md",

@@ -27,6 +27,7 @@ obligation.
 - [Skill template substitution and refusals](./rendering.md)
 - [Project skill publication and site discovery files](./publication.md)
 - [Model Context Protocol server](./mcpServer.md)
+- [Personal agent key](./agentKey.md)
 - [Commit and registry authority for skill bytes](./skillAuthority.md)
 - [Skill package validation runtime](./skillValidation.md)
 - [Skill installation](./installation.md)

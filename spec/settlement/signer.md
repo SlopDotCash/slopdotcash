@@ -216,8 +216,12 @@ pure def sometimesRetiredThenRebound(b: Binding): bool = b.phase == Bound and b.
 
 The identity attester binds, cancels its own obsolete binding transaction,
 signs monthly roots and approves whole-reserve release. Each fee-wallet key
-claims and converts fees and runs the buyback inside its own wallet. The
-referral poster posts roots. Payments, withdrawals, deposits, release
+claims and converts fees and runs the buyback purchases inside its own
+wallet. Under the repository owner's request of 6 December 2026 no service
+key signs a SLOP burn: the [purchase pool](../fees/buybackPool.md) keeps the
+burn share for contributors, and a burn the fee wallet signed earlier keeps
+only its same-nonce fee replacement, with unchanged content. The referral
+poster posts roots. Payments, withdrawals, deposits, release
 submission and upgrades belong to the owner or to anyone the contract
 permits, never to a Slop service key.
 
@@ -229,7 +233,7 @@ type Signer = IdentityAttester | FeeWallet | ReferralPoster | ProjectOwner | Any
 pure def permittedOperation(signer: Signer, operation: Operation): bool =
   if (signer == IdentityAttester) operation == Bind or operation == CancelOwnBinding or operation == MonthlyRoot or operation == ReserveReleaseApproval
   else if (signer == FeeWallet) operation == FeeClaim or operation == FeeConversion or operation == FeeReplacement
-    or operation == BuybackBridge or operation == BuybackPurchase or operation == BuybackBurn
+    or operation == BuybackBridge or operation == BuybackPurchase
   else if (signer == ReferralPoster) operation == ReferralRoot
   else if (signer == ProjectOwner) operation == Withdraw or operation == ReleaseSubmission or operation == Upgrade
     or operation == ManualAward or operation == Deposit or operation == Pay or operation == MonthlyRoot
@@ -241,6 +245,7 @@ pure def lawServiceKeysNeverMoveFunds(signer: Signer, operation: Operation): boo
   (serviceSigner(signer) and moneyMovement(operation)) implies not(permittedOperation(signer, operation))
 pure def lawOnlyAttesterSignsRoots(signer: Signer): bool =
   (serviceSigner(signer) and permittedOperation(signer, MonthlyRoot)) implies signer == IdentityAttester
+pure def lawNoServiceKeyBurns(signer: Signer): bool = serviceSigner(signer) implies not(permittedOperation(signer, BuybackBurn))
 pure val signerValues = Set(IdentityAttester, FeeWallet, ReferralPoster, ProjectOwner, Anyone)
 pure val operationValues = Set(Bind, CancelOwnBinding, MonthlyRoot, ReserveReleaseApproval, FeeClaim, FeeConversion,
   FeeReplacement, BuybackBridge, BuybackPurchase, BuybackBurn, ReferralRoot, Pay, Withdraw, Deposit, ReleaseSubmission, Upgrade, ManualAward)

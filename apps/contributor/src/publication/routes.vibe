@@ -415,6 +415,7 @@ export effect function discoveryData(origin: string) {
     if (discoverable(known)) {
       const fields = try discoveryFieldsOf(project.projectId, manifest)
       const repositories = fields.repositories.map((repository) => ({ id: repository.id, lastAlias: repository.aliases?.at(-1) ?? "" }))
+      const pool = projectPoolSummary(funding, project, manifest, now)
       listed.push({
         position,
         rows: discoveryRows(known, project.projectId, repositories).map((row) => ({
@@ -426,6 +427,8 @@ export effect function discoveryData(origin: string) {
           skill: fields.skill.id,
           skill_source: fields.skill.sourcePath,
           wanted: `${publicSiteOrigin}/api/v1/projects/${row.projectId}/wanted`,
+          pool_state: pool.stateLabel,
+          monthly_pool: pool.vaultFunded ? pool.monthlyCapDisplay : null,
         })),
       })
     }

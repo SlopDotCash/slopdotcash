@@ -46,6 +46,8 @@ export schema DiscoveryRow {
   readonly skill: string
   readonly skill_source: string
   readonly wanted: string
+  readonly pool_state: "funded" | "funding-unverified" | "external-prize" | "security-bounty-only" | "points-only"
+  readonly monthly_pool: string | null
 }
 
 export schema ProjectDiscovery {
