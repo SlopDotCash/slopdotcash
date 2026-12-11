@@ -23519,7 +23519,7 @@
     },
     {
       "path": "spec/points/publication.md",
-      "sha256": "37b09767e4ea650531a55afb43a6120bc90b2f8ddd12f0b059400630c4e00934",
+      "sha256": "63b356c094d5d465ffcb22a8d10c649fbbfdc0eb36acd45e6c8da8dc2d16bd43",
       "module": "points__publication",
       "stories": [
         {
@@ -23609,19 +23609,6 @@
             "lawNewerCollectionMovesCollectedThrough",
             "coverageEndsValues",
             "endValues"
-          ]
-        },
-        {
-          "heading": "Story: See when the published Points last took in new work / Points whose work ends more than 36 hours ago are stale",
-          "line": 144,
-          "definitions": [
-            "pointsStaleMillis",
-            "pointsClockSkewMillis",
-            "pointsStale",
-            "lawUnknownPointsAreStale",
-            "lawPointsStaleOnlyOutsideTheLimits",
-            "lawPointsFromTheFutureAreStale",
-            "ageMillisValues"
           ]
         }
       ],
