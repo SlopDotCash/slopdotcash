@@ -3,7 +3,7 @@ import { systemGit } from "@repo/platform/git"
 import { github } from "@repo/platform/github"
 import { releaseCoverage, writeOutputs } from "../release/coverage/options.vibe"
 import { pullRequestScope } from "../release/coverage/scope.vibe"
-import { DailyCollectionFailed, dailyAccess, followUpDaily, startDaily, startNext } from "../release/daily/controller.vibe"
+import { DailyCollectionFailed, dailyAccess, followUpDaily, startDaily } from "../release/daily/controller.vibe"
 import { bundleSite, createPagesManifest, verifyPagesManifest } from "../release/manifest/pages.vibe"
 import { type EnvironmentName, createReleaseManifest, verifyBundle } from "../release/manifest/release.vibe"
 import { collect, snapshotRegistry } from "../release/run/collect.vibe"
@@ -27,7 +27,6 @@ const usage = [
   "release verify-bundle <bundle>",
   "release publish production|staging <bundle> <receipts> [root]",
   "release daily start",
-  "release daily next",
   "release daily follow-up <run id>",
 ].join(" | ")
 
@@ -55,12 +54,11 @@ effect function dispatchApp() {
   return { clientId, installation, privateKey }
 }
 
-effect function daily(command: string, follow: string | undefined) {
+effect function daily(follow: string | undefined) {
   const repository = (try trimmed("GITHUB_REPOSITORY")) ?? ""
   if (!repositoryName.test(repository)) throw new DailyCollectionFailed({ message: "GITHUB_REPOSITORY is required" })
   provide dailyAccess({ repository, fallback: try githubToken(), app: try dispatchApp() }) {
-    if (command === "start") try startDaily(repository)
-    else if (command === "next") try startNext(repository)
+    if (follow === undefined) try startDaily(repository)
     else try followUpDaily(repository, Number(follow))
   }
 }
@@ -122,8 +120,8 @@ export effect function release(args: ReadonlyArray<string>) {
     try Console.log(describeRecordBuild(result))
     return
   }
-  if (command === "daily" && (((first === "start" || first === "next") && second === undefined) || (first === "follow-up" && runId.test(second ?? ""))) && third === undefined) {
-    try daily(first, second)
+  if (command === "daily" && ((first === "start" && second === undefined) || (first === "follow-up" && runId.test(second ?? ""))) && third === undefined) {
+    try daily(first === "start" ? undefined : second)
     return
   }
   if (command === "manifest" && name !== undefined && second !== undefined && third === undefined) {

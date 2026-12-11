@@ -120,10 +120,10 @@ pure val endValues = Set(1, 6)
 
 ### Points whose work ends more than 36 hours ago are stale
 
-A collection reaches the site about twelve hours after the instant its work
-ends, and the next one starts after that, so current Points are up to a day
-old in ordinary operation. Points with no known end, or whose end is more
-than 36 hours ago, are stale. This one age is the limit wherever stale
+Collections run daily, and one reaches the site about twelve hours after the
+instant its work ends, so in ordinary operation the Points on the site are at
+most about 36 hours old. Points with no known end, or whose end is more than
+36 hours ago, are stale. This one age is the limit wherever stale
 Points are reported or hidden.
 
 ```quint

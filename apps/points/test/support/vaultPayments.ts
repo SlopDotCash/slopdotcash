@@ -23,10 +23,6 @@ export function page(body: Page) {
   return Response.json(body);
 }
 
-export function missingPaymentPage() {
-  return new Response("Missing", { status: 404 });
-}
-
 export function unavailablePaymentPage() {
   return new Response("Unavailable", { status: 503 });
 }

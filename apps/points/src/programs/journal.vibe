@@ -201,7 +201,7 @@ effect function build(args: ReadonlyArray<string>) {
   }
   try applySnapshots(store, repositories, snapshots, recordedAt, parsed.freshSnapshot)
   const heldAfterSnapshots = try heldIn(store, holding)
-  const vaults = parsed.online ? try loadVaultPayouts(store.revisions.map((row) => row.award.actor), origin, waitFor) : []
+  const vaults = parsed.online ? try loadVaultPayouts(store.revisions.map((row) => row.award.actor), origin) : []
   const recognizedAt = try isoNow()
   try recognizePayouts(store, try textFile(files.join(parsed.directory, "cycles", "index.json"), maxCycleIndexBytes), recognizedAt, vaults)
   const admitted = try admittedOffline(try evaluationInputs(files.resolve(".")), repositories, parsed.snapshot)
