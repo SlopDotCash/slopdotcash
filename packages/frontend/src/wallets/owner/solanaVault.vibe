@@ -1,8 +1,10 @@
-// spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"; spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"; spec/settlement/ownerTransactions.md, "Only the exact finalized submitted transaction completes the request"; spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"; spec/settlement/money.md, "Each fee rate is named once"
+// spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"; spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"; spec/settlement/ownerTransactions.md, "Only the exact finalized submitted transaction completes the request"; spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"; spec/settlement/money.md, "Each fee rate is named once"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
 import { base58Encode, publicKey, verifyMessageSignature } from "@repo/platform/chain/solana"
 import { type FundingAction, type FundingPlan, paymentsSolanaFunding, projectVaultSolanaFunding } from "@repo/settlement/client"
 import { parseDecimalAmount } from "@repo/settlement/kernels/amounts"
-import { ordinaryFeeBase } from "@repo/settlement/kernels/fees"
+import { nowSeconds } from "@repo/platform/clock"
+import { feeMonthAt } from "@repo/settlement/kernels/calendar"
+import { poolFeeBase } from "@repo/settlement/kernels/fees"
 import { call } from "../../platform/api.vibe"
 import { WalletFailed } from "../core/discovery.vibe"
 import { type SolanaConnection, solanaSignAndSend } from "../core/solana.vibe"
@@ -75,7 +77,7 @@ export effect function reviewFunding(vault: SolanaVault, connection: SolanaConne
     || !/^[1-9][0-9]{0,19}$/u.test(plan.gross) || (plan.freeBalance !== null && !canonical.test(plan.freeBalance)) || !canonical.test(plan.networkFeeLamports)) throw refused(solanaFundingMessages.invalid)
   const parsed = parseDecimalAmount({ text: amount, decimals: plan.decimals })
   if (parsed.kind === "Refused") throw refused(solanaFundingMessages.differs)
-  const fee = operation === "withdraw" ? ordinaryFeeBase(parsed.amount) : 0n
+  const fee = operation === "withdraw" ? poolFeeBase(parsed.amount, vault.purpose === "security-bounty" ? 0 : feeMonthAt(try nowSeconds())) : 0n
   if (plan.gross !== parsed.amount.toString() || plan.fee !== fee.toString() || plan.net !== (parsed.amount - fee).toString()) throw refused(solanaFundingMessages.differs)
   const wire = fundingWire(vault.terms, operation, parsed.amount, plan.tokenProgram, { payer: connection.address, blockhash: plan.blockhash, transaction: plan.transaction })
   if (wire === "unsupportedProgram") throw refused(solanaFundingMessages.program)

@@ -14,15 +14,16 @@ import type { Binding, Dispatch, DispatchRequest, Receipt, Target } from "../../
 import type { Vault } from "../../gen/settlement__vault.ts";
 import type { Bytes32, EvmAddress } from "../../src/chain/evm/abi.ts";
 import { fromAmount, toAmount } from "../../src/kernels/amounts.ts";
-import { bountyFeeBase, bountyResearcherBase, ordinaryFeeBase, ordinaryNetBase, privateSplitPossibleBase, securityFeeOnTopBase } from "../../src/kernels/fees.ts";
+import { bountyFeeBase, bountyResearcherBase, ordinaryFeeBase, poolFeeBase, privateSplitPossibleBase, securityFeeOnTopBase } from "../../src/kernels/fees.ts";
 import { type Leased, acquire, ambiguous, capture, prepare, recordSuccess, releaseAuthorized } from "../../src/payments/dispatch.vibe";
 import { indexPaymentEvent, obligationState } from "../../src/payments/ledger.vibe";
 import { ownToken } from "../../src/payments/obligation.vibe";
 import { EvidenceRefused } from "../../src/payments/terms.vibe";
-import { createEvmFixture, hexAddress, hexHash, insertWalletAuthorization, paymentPorts, routedFetcher, seedApprovedBounty, seedVaultSnapshot } from "../support/payments/rpc.ts";
+import { createEvmFixture, hexAddress, hexHash, insertWalletAuthorization, paymentPorts, routedFetcher, seedApprovedBounty, seedRewardMonth, seedVaultSnapshot } from "../support/payments/rpc.ts";
 
 type Outcome = "accepted" | "refused";
 
+const RAISED_MONTH = 202701;
 const PROJECT = "composition-conformance";
 const NETWORK = "base-mainnet" as const;
 const CHAIN = "base" as const;
@@ -221,6 +222,10 @@ function sameBinding(left: Binding, right: Binding): boolean {
   return left.claim === right.claim && left.digest === right.digest && left.address === right.address;
 }
 
+function ordinaryPoolFee(gross: bigint): bigint {
+  return poolFeeBase(gross, world.purpose === "RaisedOrdinary" ? RAISED_MONTH : 0);
+}
+
 function fixture() {
   if (world.rail === "SponsoredBountyVault") return sponsoredFixture;
   return world.rail === "StandardBountyVault" ? bountyFixture : ordinaryFixture;
@@ -262,7 +267,7 @@ async function dispatched(event: Event): Promise<Outcome> {
     if (!validAmount(event.gross)) return "refused";
     const gross = fromAmount(event.gross);
     if (gross <= 0n || !validTarget(event.target) || event.target.vault !== "vault" || event.target.asset !== "asset") return "refused";
-    const ordinaryMatch = event.purpose === "Ordinary" && event.rail === "OrdinaryVault";
+    const ordinaryMatch = (event.purpose === "Ordinary" || event.purpose === "RaisedOrdinary" && poolFeeBase(gross, RAISED_MONTH) !== ordinaryFeeBase(gross)) && event.rail === "OrdinaryVault";
     const bountyMatch = event.purpose === "PrivateStandard" && event.rail === "StandardBountyVault" && privateSplitPossibleBase(gross);
     const sponsoredMatch = event.purpose === "PrivateSponsored" && event.rail === "SponsoredBountyVault" && sponsoredSplitPossibleBase(gross);
     if (!ordinaryMatch && !bountyMatch && !sponsoredMatch) return "refused";
@@ -280,7 +285,7 @@ async function dispatched(event: Event): Promise<Outcome> {
     if (world.deposited < gross || world.target.actor <= 0 || world.target.obligation <= 0) return "refused";
     const active = fixture();
     const isBounty = world.rail === "StandardBountyVault" || world.rail === "SponsoredBountyVault";
-    const fee = world.rail === "SponsoredBountyVault" ? sponsoredFeeFromGrossBase(gross) : world.rail === "StandardBountyVault" ? bountyFeeBase(gross) : ordinaryFeeBase(gross);
+    const fee = world.rail === "SponsoredBountyVault" ? sponsoredFeeFromGrossBase(gross) : world.rail === "StandardBountyVault" ? bountyFeeBase(gross) : ordinaryPoolFee(gross);
     const obligationId = hexHash(`composition:obligation:${world.target.obligation}:${world.target.scope}`);
     const sourceDigest = hexHash(`composition:source:${world.target.sourceDigest}:${world.target.obligation}`);
     const reserveTx = hexHash(`composition:reserve:${world.target.obligation}`);
@@ -301,6 +306,7 @@ async function dispatched(event: Event): Promise<Outcome> {
         at: AT,
       });
     }
+    if (world.purpose === "RaisedOrdinary") await seedRewardMonth(db, { projectId: PROJECT, period: "2027-01", network: NETWORK, vault: VAULT, sourceDigest: sourceDigest.slice(2), actor: String(world.target.actor), gross, fee, at: AT });
     active.addCommitted({ txHash: reserveTx, blockNumber: 1n, logIndex: 0, obligationId, actor: BigInt(world.target.actor), gross, fee, sourceDigest });
     const exit = await runtime.runPromiseExit(indexPaymentEvent(active.deployment, { kind: "reserved", transactionId: reserveTx, eventIndex: 0, obligationId }));
     if (Exit.isFailure(exit)) {
@@ -462,8 +468,8 @@ async function observed(): Promise<Settlement> {
     };
     if (!world.configured) return { vault, payment: INITIAL_PAYMENT, delivery: INITIAL_DISPATCH };
     const gross = fromAmount(world.gross);
-    const fee = toAmount(world.rail === "SponsoredBountyVault" ? sponsoredFeeFromGrossBase(gross) : world.rail === "StandardBountyVault" ? bountyFeeBase(gross) : ordinaryFeeBase(gross));
-    const principal = toAmount(world.rail === "SponsoredBountyVault" ? sponsoredPrincipalBase(gross) : world.rail === "StandardBountyVault" ? bountyResearcherBase(gross) : ordinaryNetBase(gross));
+    const fee = toAmount(world.rail === "SponsoredBountyVault" ? sponsoredFeeFromGrossBase(gross) : world.rail === "StandardBountyVault" ? bountyFeeBase(gross) : ordinaryPoolFee(gross));
+    const principal = toAmount(world.rail === "SponsoredBountyVault" ? sponsoredPrincipalBase(gross) : world.rail === "StandardBountyVault" ? bountyResearcherBase(gross) : gross - ordinaryPoolFee(gross));
     return {
       vault,
       payment: {

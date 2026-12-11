@@ -1,4 +1,4 @@
-// spec/settlement/monthlySettlement.md, "On EVM each monthly call examines at most 16 proven leaves from a cursor that passes a leaf only once it is finalized"; spec/settlement/monthlySettlement.md, "The executor's cursor passes a leaf only on a matching finalized award, or once the reserve is exhausted"; spec/settlement/executorJournal.md, "Story: Keep one exact-byte attempt per monthly step until finalized evidence settles or retires it"; spec/settlement/monthlyCommitment.md, "A retained V1 authorization of the same frozen month may win on EVM"; spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes"; spec/settlement/monthlyCommitment.md, "The first authorization, signed attempts and freeze time are immutable"
+// spec/settlement/monthlySettlement.md, "On EVM each monthly call examines at most 16 proven leaves from a cursor that passes a leaf only once it is finalized"; spec/settlement/monthlySettlement.md, "The executor's cursor passes a leaf only on a matching finalized award, or once the reserve is exhausted"; spec/settlement/executorJournal.md, "Story: Keep one exact-byte attempt per monthly step until finalized evidence settles or retires it"; spec/settlement/monthlyCommitment.md, "A retained V1 authorization of the same frozen month may win on EVM"; spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes"; spec/settlement/monthlyCommitment.md, "The first authorization, signed attempts and freeze time are immutable"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
 import { EvmRpc, type Hex, recoverDigest } from "@repo/platform/chain/evm"
 import type { SqlTx } from "@repo/platform/journal"
 import { type Journal, initial as journalInitial, machineOver as journalMachineOver } from "../../gen/settlement__executorJournal.effect.vibe"
@@ -307,7 +307,7 @@ effect function submitReserve(context: SendContext, authorization: Authorization
     const award = decodeAward(try vaultRead(context, awardCall(id)))
     if (award === undefined) throw refused("Malformed contract state")
     const found: LeafAward = award.actor === 0n ? "LeafAwardMissing"
-      : award.actor === entry.actor && award.gross === entry.gross && payoutFeeAccepted(award.gross, award.fee, false) ? "LeafAwardMatching" : "LeafAwardConflicting"
+      : award.actor === entry.actor && award.gross === entry.gross && payoutFeeAccepted(award.gross, award.fee, false, period) ? "LeafAwardMatching" : "LeafAwardConflicting"
     const settled = found === "LeafAwardMatching" && (try sendJournaledUntilFinalized(context, leafKey))
     const step = pooledLeafStep(found, settled)
     if (step === "HaltLeaf") throw refused("Admitted monthly source conflicts with a funded award")

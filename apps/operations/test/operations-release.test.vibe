@@ -1680,7 +1680,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       transactionId: txHash,
       indexedAt: "2026-11-02T00:00:00.000Z",
     }))
-    const fee = try Effect.try(() => feeOn(100000000n))
+    const fee = try Effect.try(() => feeOn(100000000n, "2026-10"))
     const computedReceipts = parsedPayment === null ? [] : try Effect.try(() => receiptsFrom({
       payments: [parsedPayment],
       recipients: new Map([["pay-1", { actor: "55555", login: "alice" }]]),
@@ -1707,7 +1707,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       payments: ownPayments.flatMap((p) => p === null ? [] : [p]),
       recipients: new Map([["pay-1", { actor: "55555", login: "alice" }], ["pay-2", { actor: "99999", login: "steward" }], ["pay-3", { actor: "99999", login: "steward" }]]),
       projects: new Map([["feed", { id: "feed", name: "Feed", steward: { github: { type: "User", actorId: "99999" } } }]]),
-      totals: new Map([["feed|base-mainnet|0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", { paid: 180000000n, fees: fee + feeOn(30000000n) + feeOn(50000000n), reserved: 0n }]]),
+      totals: new Map([["feed|base-mainnet|0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", { paid: 180000000n, fees: fee + feeOn(30000000n, "2026-10") + feeOn(50000000n, "2026-10"), reserved: 0n }]]),
       confirmed: new Set([`base-mainnet:${txHash}`, `base-mainnet:${ownTx}`]),
       now: new Date("2026-11-02T01:00:00.000Z"),
     }))

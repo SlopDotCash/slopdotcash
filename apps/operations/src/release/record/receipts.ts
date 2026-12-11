@@ -1,6 +1,6 @@
-// spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"; spec/frontend/recordPages.md, "A member's row shows their name only when they chose to be named, and every other row is unnamed and still counted"; spec/settlement/money.md, "Each fee rate is named once"
+// spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"; spec/frontend/recordPages.md, "A member's row shows their name only when they chose to be named, and every other row is unnamed and still counted"; spec/settlement/money.md, "Each fee rate is named once"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
 import { isSignature } from "@repo/platform/chain/solanaWire";
-import { basisPointsScale, historicalFeeBasisPoints } from "../../../gen/settlement__money.ts";
+import { basisPointsScale, poolFeeBasisPoints } from "../../../gen/settlement__money.ts";
 import { TEAM_GITHUB_IDS } from "@repo/platform/team";
 import type { JsonFetcher } from "./agg.ts";
 
@@ -93,8 +93,8 @@ export function amount(minorUnits: bigint | number | string, decimals: number): 
   return frac === "00" ? whole : `${whole}.${frac}`;
 }
 
-export function feeOn(net: bigint | number | string): bigint {
-  const rate = BigInt(historicalFeeBasisPoints);
+export function feeOn(net: bigint | number | string, month: string | null): bigint {
+  const rate = BigInt(poolFeeBasisPoints(Number(month?.replace("-", "") ?? 0)));
   const kept = BigInt(basisPointsScale) - rate;
   return (BigInt(net) * rate + kept - 1n) / kept;
 }
@@ -349,10 +349,10 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
       a.minor > b.minor ? -1 : a.minor < b.minor ? 1 : String(a.login).localeCompare(String(b.login)),
     );
     const totalMinor = finalPayments.reduce((sum, p) => sum + p.net, 0n);
-    const feeMinor = finalPayments.reduce((sum, p) => sum + feeOn(p.net), 0n);
+    const feeMinor = finalPayments.reduce((sum, p) => sum + feeOn(p.net, p.month), 0n);
     const allPublic = publicByAsset.get(`${projectId}|${network}|${asset}`) ?? [];
     const publicNet = allPublic.reduce((sum, p) => sum + p.net, 0n);
-    const publicFees = allPublic.reduce((sum, p) => sum + feeOn(p.net), 0n);
+    const publicFees = allPublic.reduce((sum, p) => sum + feeOn(p.net, p.month), 0n);
     const privateRecords = tot !== undefined ? tot.paid > publicNet : Boolean(prev?.privateRecords);
     const feeExact = tot !== undefined && !privateRecords && tot.fees === publicFees;
     const finalOwn = own.filter(isFinal);

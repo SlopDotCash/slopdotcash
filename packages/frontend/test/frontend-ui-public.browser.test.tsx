@@ -1672,7 +1672,7 @@ function fakeChain(options: { atomic: boolean; unclear?: boolean; batchError?: E
           const entry = mined.find((item) => item.hash === params[0]);
           return entry === undefined ? null : { from: entry.from, to: entry.to, input: entry.input, value: "0x0" };
         }
-        if (method === "eth_getBlockByNumber") return params[0] === "finalized" ? { number: quantity(finalized), hash: blockHash(finalized) } : { number: params[0], hash: blockHash(BigInt(String(params[0]))) };
+        if (method === "eth_getBlockByNumber") return params[0] === "finalized" ? { number: quantity(finalized), hash: blockHash(finalized) } : { number: params[0], hash: blockHash(BigInt(String(params[0]))), timestamp: "0x6a540000" };
         throw Object.assign(new Error(`unsupported ${method}`), { code: 4200 });
       });
     },

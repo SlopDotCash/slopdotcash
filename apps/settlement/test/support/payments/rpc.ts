@@ -623,6 +623,25 @@ export async function seedVaultSnapshot(db: D1Database, deployment: PaymentDeplo
     .bind(deployment.projectId, deployment.network, deployment.chain, deployment.vault, asset.address, asset.decimals, at, at).run();
 }
 
+export async function seedRewardMonth(db: D1Database, input: {
+  readonly projectId: string;
+  readonly period: string;
+  readonly network: string;
+  readonly vault: string;
+  readonly sourceDigest: string;
+  readonly actor: string;
+  readonly gross: bigint;
+  readonly fee: bigint;
+  readonly at: string;
+}): Promise<void> {
+  const sha = "0".repeat(64);
+  await db.batch([
+    db.prepare("INSERT INTO monthly_reward_bases (project_id, period, manifest, manifest_sha256, source_snapshot_sha256, cap_base, recipient_count, created_at) VALUES (?, ?, '{}', ?, ?, ?, 1, ?) ON CONFLICT DO NOTHING").bind(input.projectId, input.period, sha, sha, input.gross.toString(), input.at),
+    db.prepare("INSERT INTO monthly_payment_runs (project_id, period, trigger, actor_id, allocation_sequence, snapshot, snapshot_sha256, network, vault, total_gross_base, frozen_at, obligations_created_at) VALUES (?, ?, 'automatic', NULL, 0, '{}', ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING").bind(input.projectId, input.period, sha, input.network, input.vault, input.gross.toString(), input.at, input.at),
+    db.prepare("INSERT INTO monthly_payment_obligations (project_id, period, github_user_id, github_login, gross_base, fee_base, source_digest, network, vault, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(input.projectId, input.period, input.actor, `member-${input.actor}`, input.gross.toString(), input.fee.toString(), input.sourceDigest, input.network, input.vault, input.at),
+  ]);
+}
+
 export async function seedApprovedBounty(db: D1Database, input: {
   readonly caseId: string;
   readonly projectId: string;

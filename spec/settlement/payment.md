@@ -6,12 +6,12 @@ PRD sections 3, 6, 8 and 10 require exact reconciliation before paid. One instan
 
 ### An approved obligation retains its immutable amount and purpose
 
-The sponsor approval that creates an obligation is modeled in private-case specifications. A purpose binds its permitted payment rail. Full-award cases use DirectFull and cannot use a standard bounty vault. Discovered by the proof: before admission, its empty state contains no amount, destination or signed attempt, so it cannot be held or resumed as an approved obligation. Configuring the obligation supplies the approved amount and purpose, and binds its target: the award actor, obligation, project, vault and asset the approval names, with the scope its rail implies. Ordinary amounts use the fixed 2% fee. Private standard awards use the exact 75/25 split. Private sponsored awards charge the 15% security fee on top of the researcher's award and use the sponsored bounty vault (`SponsoredBountyVault`), reserving `award + securityFeeOnTopAmount(award)` as gross so the researcher receives the full award and Slop receives the fee on top. The standard bounty vault is the private-standard rail owned here. The [direct standard award journal](./directBounty.md) owns independent EVM payment legs and the atomic Solana transfer. An approved full-award case requires its separately released payment rail. No full-award payment path exists yet. Only the platform owner releases it, with a recorded owner decision, the reviewed revision that implements it and its qualification run; a project owner cannot. Until then the full-award obligation cannot be journaled or paid. Slop's own security program follows the operator decision of 20 November 2026 (SECURITY.md; PRD section 8, "Slop payout code"), which replaces the offer of 28 October 2026: it opens only if the Slop Cash decision market of 24 November 2026 passes, offers no paid award for Slop's own code until then, and pays each approved award directly from the Slop Cash S.P., with no Slop vault or payment rail.
+The sponsor approval that creates an obligation is modeled in private-case specifications. A purpose binds its permitted payment rail. Full-award cases use DirectFull and cannot use a standard bounty vault. Discovered by the proof: before admission, its empty state contains no amount, destination or signed attempt, so it cannot be held or resumed as an approved obligation. Configuring the obligation supplies the approved amount and purpose, and binds its target: the award actor, obligation, project, vault and asset the approval names, with the scope its rail implies. Ordinary amounts use the 2% fee of the reward months through December 2026, and raised ordinary amounts (`RaisedOrdinary`) the 10% fee of the later months that [the project pool fee](./money.md) names, on the same vault; an amount whose fee both rates set the same is ordinary. Private standard awards use the exact 75/25 split. Private sponsored awards charge the 15% security fee on top of the researcher's award and use the sponsored bounty vault (`SponsoredBountyVault`), reserving `award + securityFeeOnTopAmount(award)` as gross so the researcher receives the full award and Slop receives the fee on top. The standard bounty vault is the private-standard rail owned here. The [direct standard award journal](./directBounty.md) owns independent EVM payment legs and the atomic Solana transfer. An approved full-award case requires its separately released payment rail. No full-award payment path exists yet. Only the platform owner releases it, with a recorded owner decision, the reviewed revision that implements it and its qualification run; a project owner cannot. Until then the full-award obligation cannot be journaled or paid. Slop's own security program follows the operator decision of 20 November 2026 (SECURITY.md; PRD section 8, "Slop payout code"), which replaces the offer of 28 October 2026: it opens only if the Slop Cash decision market of 24 November 2026 passes, offers no paid award for Slop's own code until then, and pays each approved award directly from the Slop Cash S.P., with no Slop vault or payment rail.
 
 ```quint
 import money as M from "./money"
 import paymentDispatch as D from "./paymentDispatch"
-type Purpose = Ordinary | PrivateStandard | PrivateSponsored | PrivateFull
+type Purpose = Ordinary | RaisedOrdinary | PrivateStandard | PrivateSponsored | PrivateFull
 type PaymentRail = OrdinaryVault | StandardBountyVault | SponsoredBountyVault | DirectStandard | DirectFull
 type PaymentEvidence = { attempt: int, obligation: int, source: str, asset: str, recipient: str,
   feeRecipient: str, principal: M::Amount, fee: M::Amount, height: int, finalized: bool, succeeded: bool }
@@ -32,15 +32,18 @@ pure val targetValues = Set(initial.target, { ...initial.target, actor: 8, oblig
 pure def canConfigure(p: Payment, purpose: Purpose, rail: PaymentRail, gross: M::Amount, target: D::Target): bool =
   p.phase == AwaitingWallet and not(p.configured) and M::validAmount(gross) and M::positiveAmount(gross) and D::validTarget(target)
     and rail != DirectStandard
+    and (purpose != RaisedOrdinary or M::raisedFeeAmount(gross) != M::ordinaryFeeAmount(gross))
     and (purpose != PrivateStandard or M::privateSplitPossible(gross))
     and (purpose != PrivateSponsored or M::sponsoredSplitPossible(gross))
     and railMatchesPurpose(purpose, rail)
 pure def configure(p: Payment, purpose: Purpose, rail: PaymentRail, gross: M::Amount, target: D::Target): Payment =
   val fee = if (purpose == Ordinary) M::ordinaryFeeAmount(gross)
+    else if (purpose == RaisedOrdinary) M::raisedFeeAmount(gross)
     else if (purpose == PrivateStandard) M::privateFeeAmount(gross)
     else if (purpose == PrivateSponsored) M::sponsoredFeeFromGross(gross)
     else M::zero
   val principal = if (purpose == Ordinary) M::ordinaryNetAmount(gross)
+    else if (purpose == RaisedOrdinary) M::poolNetAmount(M::poolFeeRaisedFrom, gross)
     else if (purpose == PrivateStandard) M::privateResearcherAmount(gross)
     else if (purpose == PrivateSponsored) M::sponsoredPrincipalAmount(gross)
     else gross
@@ -206,6 +209,7 @@ pure def validSplit(purpose: Purpose, gross: M::Amount, principal: M::Amount, fe
   M::validAmount(gross) and M::validAmount(principal) and M::validAmount(fee) and M::positiveAmount(gross)
     and M::equalAmounts(gross, M::addAmounts(principal, fee)) and
     (if (purpose == Ordinary) M::equalAmounts(fee, M::ordinaryFeeAmount(gross))
+     else if (purpose == RaisedOrdinary) M::equalAmounts(fee, M::raisedFeeAmount(gross))
      else if (purpose == PrivateStandard) M::privateSplitPossible(gross)
        and M::equalAmounts(principal, M::privateResearcherAmount(gross)) and M::equalAmounts(fee, M::privateFeeAmount(gross))
      else if (purpose == PrivateSponsored) M::sponsoredSplitPossible(gross)
@@ -213,7 +217,7 @@ pure def validSplit(purpose: Purpose, gross: M::Amount, principal: M::Amount, fe
      else M::equalAmounts(principal, gross) and M::equalAmounts(fee, M::zero))
 
 pure def railMatchesPurpose(purpose: Purpose, rail: PaymentRail): bool =
-  if (purpose == Ordinary) rail == OrdinaryVault
+  if (purpose == Ordinary or purpose == RaisedOrdinary) rail == OrdinaryVault
   else if (purpose == PrivateStandard) rail == StandardBountyVault or rail == DirectStandard
   else if (purpose == PrivateSponsored) rail == SponsoredBountyVault
   else rail == DirectFull

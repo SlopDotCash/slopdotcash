@@ -363,7 +363,7 @@ function fakeChain(options: {
         const block = params[0] === "latest" ? mined.at(-1)?.block ?? 9n : params[0] === "finalized" ? finalized : BigInt(String(params[0]));
         const transactions = mined.filter((entry) => entry.block === block).map((entry) =>
           options.lockBatch === "wrongMembership" && entry.input.startsWith(selector("deposit")) ? hash("f") : entry.hash);
-        return Promise.resolve({ number: quantity(block), hash: blockHash(block), transactions });
+        return Promise.resolve({ number: quantity(block), hash: blockHash(block), timestamp: "0x6a540000", transactions });
       }
       if (method === "eth_getCode") {
         if (params[0] === factory) return Promise.resolve(options.factoryObservation?.code ?? runtimeCode);

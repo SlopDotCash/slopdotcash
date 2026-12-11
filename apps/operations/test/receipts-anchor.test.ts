@@ -72,7 +72,7 @@ function build(payments: VaultPayment[], prevItems: ReceiptItem[], rewardAsset: 
     totals: new Map(
       payments.map((row) => [
         `feed|base-mainnet|${row.asset}`,
-        { paid: 100_000_000n, fees: feeOn(100_000_000n), reserved: 0n },
+        { paid: 100_000_000n, fees: feeOn(100_000_000n, "2026-10"), reserved: 0n },
       ]),
     ),
     confirmed: new Set(payments.map((row) => `base-mainnet:${row.tx}`)),

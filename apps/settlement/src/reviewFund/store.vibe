@@ -1,4 +1,4 @@
-// spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/settlement/reviewFund.md, "Every qualifying outside pull request decision earns the same fixed flat fee regardless of verdict"; spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts"; spec/settlement/reviewFund.md, "Term changes start with the next UTC month, and a month settles once from a complete read"
+// spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/settlement/reviewFund.md, "Every qualifying outside pull request decision earns the same fixed flat fee regardless of verdict"; spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts"; spec/settlement/reviewFund.md, "Term changes start with the next UTC month, and a month settles once from a complete read"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
 import { isoNow, nowSeconds } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { ConstraintViolation, D1, type Statement, first, rows, sql } from "@repo/platform/d1"
@@ -6,8 +6,8 @@ import type { DecisionRecord } from "../../gen/settlement__maintainerShare.ts"
 import type { Exclusion } from "../../gen/settlement__payoutExclusions.ts"
 import { type Event, type FundTerms, type ReceiptStatus, type ReviewFundMonth, activeTerms, clock, initial, machineOver, operator, validTerms, workflow } from "../../gen/settlement__reviewFund.effect.vibe"
 import { fromAmount, parseBaseUnits } from "../kernels/amounts.ts"
-import { type Period, formatPeriod, parsePeriod, periodContaining, shiftPeriod } from "../kernels/calendar.ts"
-import { ordinaryFeeBase } from "../kernels/fees.ts"
+import { type Period, feeMonthOf, formatPeriod, parsePeriod, periodContaining, shiftPeriod } from "../kernels/calendar.ts"
+import { poolFeeBase } from "../kernels/fees.ts"
 import { EVM_NATIVE_ASSET, NETWORKS, SOLANA_NATIVE_ASSET, type Chain, isChain, isNetworkKey, maxBaseUnitsForChain } from "../kernels/networks.ts"
 import { type CountedRepository, type MaintainerDecision, MaintainerDecisions } from "../monthly/maintainerDecisions.vibe"
 import { signedIn } from "../sender.auth.vibe"
@@ -523,7 +523,7 @@ export effect function settleReviewFundMonth(input: SettleReviewFundInput) {
   const payouts: ReviewFundPayoutView[] = []
   for (const payout of [...settled.payouts].sort((left, right) => left.actor - right.actor)) {
     const gross = fromAmount(payout.amount)
-    const fee = ordinaryFeeBase(gross)
+    const fee = poolFeeBase(gross, feeMonthOf(periodText))
     const net = gross - fee
     const githubUserId = String(payout.actor)
     const githubLogin = newestLogin(ordered, payout.actor)
