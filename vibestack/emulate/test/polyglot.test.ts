@@ -273,6 +273,23 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect(() => assertNoSecrets(redactUrl(alchemyUrl))).not.toThrow();
     expect(() => assertNoSecrets(redactUrl(infuraUrl))).not.toThrow();
     expect(() => assertNoSecrets(redactUrl(heliusUrl))).not.toThrow();
+
+    const ankrKey = "f00dcafe".repeat(8);
+    const ankrUrls = [
+      `https://rpc.ankr.com/eth/${ankrKey}`,
+      `wss://rpc.ankr.com/base/${ankrKey}`,
+      `wss://rpc.ankr.com/eth/ws/${ankrKey}`,
+      `wss://rpc.ankr.com/premium-ws/eth/${ankrKey}`,
+      `https://rpc.ankr.com/premium-http/gnosis_beacon/${ankrKey}/eth/v1/node/version`,
+    ];
+    for (const ankrUrl of ankrUrls) {
+      expect(redactUrl(ankrUrl)).not.toContain(ankrKey);
+      expect(redactStringSecrets(`rpc ${ankrUrl} end`)).not.toContain(ankrKey);
+      expect(findSecrets(ankrUrl).some((m) => m.reason === "rpc-provider-url-key")).toBe(true);
+      expect(() => assertNoSecrets(redactUrl(ankrUrl))).not.toThrow();
+    }
+    expect(redactUrl("https://rpc.ankr.com/eth")).toBe("https://rpc.ankr.com/eth");
+    expect(redactUrl("https://rpc.ankr.com/eth/a1b2c3d4")).toBe("https://rpc.ankr.com/eth/a1b2c3d4");
   });
 
   it("redacts contextual EVM private keys, Solana 64-byte keypairs, and Web3 headers without false positives", () => {
@@ -328,6 +345,30 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect(hdrs["x-helius-api-key"]).toBe(REDACTED);
     expect(hdrs["x-alchemy-token"]).toBe(REDACTED);
     expect(hdrs["x-custom"]).toBe(`endpoint https://eth-mainnet.g.alchemy.com/v2/${REDACTED}`);
+  });
+
+  it("redacts and detects mnemonic, seed-phrase, recovery-phrase, and passphrase fields", () => {
+    const phrase = "legal winner thank year wave sausage worth useful legal winner thank yellow";
+    const raw = {
+      mnemonic: phrase,
+      seedPhrase: phrase,
+      recovery_phrase: phrase,
+      wallet: { passphrase: "correct horse battery staple" },
+      label: "seeded-a",
+      seed: "seeded-a",
+    };
+    const scrubbed = redactPayload(raw);
+    expect(scrubbed.mnemonic).toBe(REDACTED);
+    expect(scrubbed.seedPhrase).toBe(REDACTED);
+    expect(scrubbed.recovery_phrase).toBe(REDACTED);
+    expect(scrubbed.wallet.passphrase).toBe(REDACTED);
+    expect(scrubbed.label).toBe("seeded-a");
+    expect(scrubbed.seed).toBe("seeded-a");
+    expect(findSecrets(raw).map((m) => m.path)).toEqual(
+      expect.arrayContaining(["$.mnemonic", "$.seedPhrase", "$.recovery_phrase", "$.wallet.passphrase"]),
+    );
+    expect(() => assertNoSecrets(scrubbed)).not.toThrow();
+    expect(() => assertNoSecrets(raw)).toThrow(SecretLeakError);
   });
 
   it("scrubs Web3/polyglot secrets through captureExchange and verifyEmulatorParity", async () => {
