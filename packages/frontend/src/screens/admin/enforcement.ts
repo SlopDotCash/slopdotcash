@@ -40,17 +40,17 @@ export function actionLabel(action: string, decision: boolean): string {
 
 /** @throws {never} */
 export function resultLabel(result: string): string {
-  return resultLabels[result] ?? result;
+  return Object.hasOwn(resultLabels, result) ? resultLabels[result] : result;
 }
 
 /** @throws {never} */
 export function appealLabel(appeal: string): string {
-  return appealLabels[appeal] ?? appeal;
+  return Object.hasOwn(appealLabels, appeal) ? appealLabels[appeal] : appeal;
 }
 
 /** @throws {never} */
 export function stateLabel(state: string): string {
-  return state === "clear" ? "No restriction" : state === "quarantined" ? "Quarantined" : "Banned";
+  return state === "clear" ? "No restriction" : state === "quarantined" ? "Quarantined" : state === "banned" ? "Banned" : state;
 }
 
 /** @throws {never} */

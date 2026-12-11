@@ -61,7 +61,8 @@ export function PrizesExplainer() {
           listed on Slop Cash, so its maintainers have agreed to take part.
         </li>
         <li>
-          You fund the prize in USDC on Base or USDG on Robinhood Chain. The
+          You fund the prize in USDC on Base or USDG on Robinhood Chain, or in a
+          project token Slop has reviewed for that network. The
           prize is shown to contributors only once the full amount is in.
         </li>
         <li>

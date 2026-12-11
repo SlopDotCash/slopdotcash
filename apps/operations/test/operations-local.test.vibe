@@ -212,7 +212,9 @@ layer(Services, { excludeTestServices: true, timeout: "900 seconds" })((it) => {
     try privateDirectory(data)
     const modes = [try modeOf(data), try modeOf(path.join(data, "local-secrets.json")), try modeOf(path.join(data, "mail-capture")), try modeOf(path.join(data, "mail-capture", "old", "note.json"))]
     const backend = path.join(repoRoot, "apps", "backend")
-    const [siteScript, identityScript] = try promise(() => Promise.all([bundle(backend, { entry: "worker" }), bundle(backend, { entry: "identity" })]))
+    const [siteScript, identityScript, notifyScript] = try promise(() => Promise.all([bundle(backend, { entry: "worker" }), bundle(backend, { entry: "identity" }), bundle(path.join(repoRoot, "apps", "app"), { entry: "notify" })]))
+    const notify: Deployable = { name: "notify", config: path.join(repoRoot, "apps", "operations", "wrangler", "notify.staging.jsonc"), script: notifyScript }
+    const stagingInbox = (try Schema.decodeUnknownEffect(Schema.Struct({ vars: Schema.Struct({ NOTIFY_INBOX_URL: Schema.String }) }))(try parsed(try fs.readFileString(notify.config)))).vars.NOTIFY_INBOX_URL
     const identity: Deployable = { name: "identity", config: path.join(backend, "wrangler", "identity.staging.jsonc"), script: identityScript }
     const site: Deployable = { name: "site", config: try siteConfig(path.join(scratch, "site.jsonc"), "slop-staging"), script: siteScript }
     const stray: Deployable = { ...site, config: try siteConfig(path.join(scratch, "stray.jsonc"), "slop-other") }
@@ -226,7 +228,7 @@ layer(Services, { excludeTestServices: true, timeout: "900 seconds" })((it) => {
         try: () => startLocal({ deployables: [stray, identity], vars, persistence, sink: mailSink(mailDesk(path.join(scratch, "stray-mail"))), assertions }),
         catch: (cause) => cause instanceof Error ? cause.message : String(cause),
       }) catch (reason) => reason
-      const workers = try acquireRelease(promise(() => startLocal({ deployables: [site, identity], vars, persistence, sink: mailSink(desk), assertions })), (started) => promise(() => stopLocal(started.mf)))
+      const workers = try acquireRelease(promise(() => startLocal({ deployables: [site, notify, identity], vars, persistence, sink: mailSink(desk), assertions })), (started) => promise(() => stopLocal(started.mf)))
       provide Layer.provideMerge(CallerLive, d1(workers.database)) {
         const db = try D1
         const applied = try migrated(migrationsDir)
@@ -253,13 +255,17 @@ layer(Services, { excludeTestServices: true, timeout: "900 seconds" })((it) => {
         handoff.returnOrigin = "http://localhost:4466"
         const restarted = try Schema.decodeUnknownEffect(Handed)(try parsed((try asked("/v1/oauth/start", { method: "POST", headers: { origin }, json: { audience } })).text))
         const foreignReturn = try asked("/v1/oauth/poll", { method: "POST", headers: { origin }, json: { flowId: restarted.flowId, pollCapability: restarted.pollCapability, audience } })
-        try db.run(sql`INSERT INTO notification_email_verifications (id, github_id, request_key, email, address_key, token_hash, activity_enabled, security_enabled, created_at, expires_at)
-          VALUES ('n1', '7', 'request-n1', 'seven@example.test', 'address-n1', ${"a".repeat(64)}, 1, 1, '2026-11-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z')`)
         const mime = (id: string, to: string) => `From: notifications@slop.cash\r\nTo: ${to}\r\nMessage-ID: <slop-notice-${id}-1@slop.cash>\r\n\r\nOpen ${origin}/inbox or https://evil.example/inbox`
         const sink = mailSink(desk)
         const sent = (from: string, to: string, raw: string) => promise(async () => sink({ from, to, raw }))
         const early = try sent("notifications@slop.cash", "seven@example.test", mime("n1", "seven@example.test"))
         desk.services = try Effect.context<D1 | FileSystem.FileSystem | Path.Path | Experimental.Crypto.Crypto>()
+        const cookie = { cookie: `__Host-slop_points=${session}` }
+        const enrolling = ["enrol", "example.test"].join("@")
+        const verification = try asked("/api/v1/notifications/email/verification", { method: "POST", headers: { origin, ...cookie }, json: { email: enrolling, enabled: true, securityEnabled: true, idempotencyKey: "local-journey-0001" } })
+        const enrolled = try asked("/__dev/mail", { headers: cookie })
+        try db.run(sql`INSERT INTO notification_email_verifications (id, github_id, request_key, email, address_key, token_hash, activity_enabled, security_enabled, created_at, expires_at)
+          VALUES ('n1', '7', 'request-n1', 'seven@example.test', 'address-n1', ${"a".repeat(64)}, 1, 1, '2026-11-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z')`)
         const unnamed = try sent("a@slop.cash", "b@example.test", "Message-ID: <admin@slop.cash>\r\n\r\nhi")
         const unowned = try sent("notifications@slop.cash", "b@example.test", mime("n9", "b@example.test"))
         const owned = try sent("notifications@slop.cash", "seven@example.test", mime("n1", "seven@example.test"))
@@ -268,7 +274,6 @@ layer(Services, { excludeTestServices: true, timeout: "900 seconds" })((it) => {
         const captured = (try fs.readDirectory(mail)).filter((name) => name.endsWith(".json"))
         const fileModes = new Set<number>()
         for (const name of captured) fileModes.add(try modeOf(path.join(mail, name)))
-        const cookie = { cookie: `__Host-slop_points=${session}` }
         const health = try asked("/__dev/health")
         const posted = try asked("/__dev/mail", { method: "POST" })
         const anonymous = try asked("/__dev/mail")
@@ -297,6 +302,7 @@ layer(Services, { excludeTestServices: true, timeout: "900 seconds" })((it) => {
           ],
           mail: [[early, unnamed, unowned, owned], invalid, captured.length, [...fileModes], try modeOf(mail)],
           health: [health.status, try parsed(health.text), misdirected.status],
+          enrollment: [verification.status, enrolled.status, enrolled.text.includes(enrolling), enrolled.text.includes(`href="${origin}/inbox#verify-email=`), enrolled.text.includes(`${stagingInbox}#verify-email=`)],
           view: [posted.status, anonymous.status, own.status, own.cache, own.robots, own.text.includes("seven@example.test"), own.text.includes("eight@example.test"), own.text.includes(`href="${origin}/inbox"`), own.text.includes("href=\"https://evil.example")],
           bridge: [[foreign.status, try parsed(foreign.text)], [wrongAudience.status, try parsed(wrongAudience.text)], [unknownFlow.status, try parsed(unknownFlow.text)], missing.status],
           privacy: try devRouteHolders(),
@@ -316,8 +322,9 @@ layer(Services, { excludeTestServices: true, timeout: "900 seconds" })((it) => {
             [502, { error: "invalid_identity_response" }],
             [`POST ${productionIdentity}/v1/local/start`, `POST ${productionIdentity}/v1/local/poll`, `POST ${productionIdentity}/v1/local/start`, `POST ${productionIdentity}/v1/local/poll`],
           ],
-          mail: [["Local mail capture is not ready", "Local capture message has no delivery identity", "Local capture message has ambiguous ownership", undefined], "MailRefused", 2, [0o600], 0o700],
+          mail: [["Local mail capture is not ready", "Local capture message has no delivery identity", "Local capture message has ambiguous ownership", undefined], "MailRefused", 3, [0o600], 0o700],
           health: [200, { origin, privateIntake: true, email: "local-capture" }, 421],
+          enrollment: [202, 200, true, true, false],
           view: [405, 401, 200, "private, no-store", "noindex", true, false, true, false],
           bridge: [[403, { error: "origin_forbidden" }], [400, { error: "invalid_audience" }], [410, { error: "flow_expired" }], 404],
           privacy: ["apps/operations/src/local/dev/serve.vibe"],

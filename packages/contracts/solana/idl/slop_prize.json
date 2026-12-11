@@ -1,0 +1,4740 @@
+{
+  "address": "Cvp9JyLxb6SS4CNiMn389QxAJnGo9a2GB2oo5z5cwTej",
+  "metadata": {
+    "name": "slop_prize",
+    "version": "0.1.0",
+    "spec": "0.1.0"
+  },
+  "instructions": [
+    {
+      "name": "accept_registrar",
+      "docs": [
+        "The proposed registrar takes over, signing itself, once the delay has passed."
+      ],
+      "discriminator": [
+        182,
+        204,
+        86,
+        10,
+        121,
+        92,
+        227,
+        241
+      ],
+      "accounts": [
+        {
+          "name": "next",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "bind_wallet",
+      "docs": [
+        "The identity authority binds `destination`, which signs this transaction too, as the",
+        "wallet of `actor_id` in this prize, while not frozen. `expected_version` must be the",
+        "actor's latest binding version (0 for none) and `expires_at` not in the past. An actor's",
+        "first binding is payable at once; a replacement becomes payable `REBIND_DELAY` later, and",
+        "until then the binding in force before it stays payable. The identity authority pays the",
+        "Binding account's rent the first time."
+      ],
+      "discriminator": [
+        156,
+        226,
+        250,
+        174,
+        87,
+        6,
+        18,
+        131
+      ],
+      "accounts": [
+        {
+          "name": "identity_authority",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "destination",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "prize"
+        },
+        {
+          "name": "binding",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  105,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "prize"
+              },
+              {
+                "kind": "arg",
+                "path": "actor_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "actor_id",
+          "type": "u64"
+        },
+        {
+          "name": "expected_version",
+          "type": "u64"
+        },
+        {
+          "name": "claim_digest",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "expires_at",
+          "type": "i64"
+        }
+      ]
+    },
+    {
+      "name": "cancel_binding",
+      "docs": [
+        "The owner cancels the actor's latest binding at `expected_version`. A replacement that",
+        "has not activated yet is cancelled at any time and the cancel is counted; while the",
+        "binding before it is live, that binding stays payable. An active binding is cancelled",
+        "only from the payout deadline, during its wallet review window (activation plus the",
+        "binding delay) or the commit window of the optional `award` to this actor (its commit",
+        "time plus the binding delay). Counted cancels are limited to",
+        "`MAX_CANCELS_BETWEEN_PAYMENTS` between payments; none is counted while an identity",
+        "authority rotation is pending."
+      ],
+      "discriminator": [
+        214,
+        70,
+        51,
+        39,
+        184,
+        214,
+        237,
+        52
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "prize"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "prize"
+        },
+        {
+          "name": "binding",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  105,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "prize"
+              },
+              {
+                "kind": "arg",
+                "path": "actor_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "award",
+          "optional": true
+        }
+      ],
+      "args": [
+        {
+          "name": "actor_id",
+          "type": "u64"
+        },
+        {
+          "name": "expected_version",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "cancel_identity_authority",
+      "docs": [
+        "The registrar withdraws its pending identity authority."
+      ],
+      "discriminator": [
+        74,
+        101,
+        229,
+        218,
+        226,
+        109,
+        10,
+        151
+      ],
+      "accounts": [
+        {
+          "name": "registrar",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "cancel_registrar",
+      "docs": [
+        "The registrar withdraws its pending successor."
+      ],
+      "discriminator": [
+        113,
+        217,
+        119,
+        216,
+        175,
+        127,
+        219,
+        58
+      ],
+      "accounts": [
+        {
+          "name": "registrar",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "cancel_split_signer",
+      "docs": [
+        "The registrar withdraws its pending split signer."
+      ],
+      "discriminator": [
+        7,
+        174,
+        127,
+        159,
+        179,
+        160,
+        65,
+        47
+      ],
+      "accounts": [
+        {
+          "name": "registrar",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "claim_fees",
+      "docs": [
+        "Anyone moves a prize's accrued fees to a token account the fee recipient owns."
+      ],
+      "discriminator": [
+        82,
+        251,
+        233,
+        156,
+        12,
+        52,
+        184,
+        202
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "prize",
+          "writable": true
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "prize"
+          ]
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "prize"
+              }
+            ]
+          }
+        },
+        {
+          "name": "fee_account",
+          "writable": true
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "close_staging",
+      "docs": [
+        "The stager closes its staging account and takes back the rent."
+      ],
+      "discriminator": [
+        115,
+        56,
+        62,
+        251,
+        180,
+        145,
+        18,
+        14
+      ],
+      "accounts": [
+        {
+          "name": "stager",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "staging"
+          ]
+        },
+        {
+          "name": "staging",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  116,
+                  97,
+                  103,
+                  105,
+                  110,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "staging.prize",
+                "account": "Staging"
+              },
+              {
+                "kind": "account",
+                "path": "staging.stager",
+                "account": "Staging"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "commit_pick_award",
+      "docs": [
+        "Anyone commits one entry of a committed picks batch, at `index` with its Merkle `proof`,",
+        "while not frozen and before the batch's uncommitted remainder is released. The Award",
+        "account at the entry's source is created, paid for by the caller."
+      ],
+      "discriminator": [
+        15,
+        53,
+        81,
+        173,
+        183,
+        165,
+        56,
+        1
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "prize",
+          "writable": true
+        },
+        {
+          "name": "picks_batch",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  116,
+                  99,
+                  104
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "prize"
+              },
+              {
+                "kind": "arg",
+                "path": "batch"
+              }
+            ]
+          }
+        },
+        {
+          "name": "award",
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "batch",
+          "type": "u32"
+        },
+        {
+          "name": "entry",
+          "type": {
+            "defined": {
+              "name": "Entry"
+            }
+          }
+        },
+        {
+          "name": "index",
+          "type": "u32"
+        },
+        {
+          "name": "proof",
+          "type": {
+            "vec": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "commit_picks",
+      "docs": [
+        "The owner commits the list in its own staging account as the next batch of sponsor picks,",
+        "with the split signer's attestation of the list's root, total, count and batch number in",
+        "the instruction just before this one. Allowed for a sponsor-picks prize from the window",
+        "end until the payout deadline, while not frozen. Batches are numbered from 1 in order;",
+        "a batch holds 1 to 50 entries, its total within free funds, and its first source above",
+        "every source of earlier batches. The total moves from free funds into the batch's",
+        "reservation at once; the staging account is closed to the owner, who pays the batch",
+        "account's rent."
+      ],
+      "discriminator": [
+        87,
+        56,
+        144,
+        111,
+        214,
+        67,
+        109,
+        234
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "prize"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "prize",
+          "writable": true
+        },
+        {
+          "name": "staging",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  116,
+                  97,
+                  103,
+                  105,
+                  110,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "prize"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "picks_batch",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  116,
+                  99,
+                  104
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "prize"
+              },
+              {
+                "kind": "arg",
+                "path": "batch"
+              }
+            ]
+          }
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "batch",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "commit_split",
+      "docs": [
+        "Anyone commits the pending split once its review period has passed without an objection",
+        "or a void, while not frozen. Its total moves from free funds into the split's",
+        "reservation, and the split's commit time is now."
+      ],
+      "discriminator": [
+        110,
+        105,
+        136,
+        23,
+        76,
+        140,
+        74,
+        111
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "prize",
+          "writable": true
+        },
+        {
+          "name": "split",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  112,
+                  108,
+                  105,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "prize"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "commit_split_award",
+      "docs": [
+        "Anyone commits one entry of the committed split, at `index` with its Merkle `proof`,",
+        "while not frozen and before the uncommitted remainder is released. The Award account at",
+        "the entry's source is created, paid for by the caller, so each source is awarded once."
+      ],
+      "discriminator": [
+        226,
+        245,
+        157,
+        203,
+        247,
+        94,
+        48,
+        189
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "prize",
+          "writable": true
+        },
+        {
+          "name": "split",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  112,
+                  108,
+                  105,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "prize"
+              }
+            ]
+          }
+        },
+        {
+          "name": "award",
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "entry",
+          "type": {
+            "defined": {
+              "name": "Entry"
+            }
+          }
+        },
+        {
+          "name": "index",
+          "type": "u32"
+        },
+        {
+          "name": "proof",
+          "type": {
+            "vec": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "create_prize",
+      "docs": [
+        "The signer becomes the owner of a new prize and its token vault. Prize IDs are per",
+        "owner. The mint must be allowed now; the window end must be in the future and after the",
+        "window start; the payout deadline 14 to 90 days after the window end; the stated amount",
+        "positive. The owner may not be any Config key."
+      ],
+      "discriminator": [
+        99,
+        199,
+        164,
+        48,
+        227,
+        32,
+        187,
+        171
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "allowed_mint",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "prize",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  105,
+                  122,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              },
+              {
+                "kind": "arg",
+                "path": "prize_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "prize"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "prize_id",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "window_start",
+          "type": "i64"
+        },
+        {
+          "name": "window_end",
+          "type": "i64"
+        },
+        {
+          "name": "payout_deadline",
+          "type": "i64"
+        },
+        {
+          "name": "rule",
+          "type": {
+            "defined": {
+              "name": "AwardRule"
+            }
+          }
+        },
+        {
+          "name": "stated_amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "deposit",
+      "docs": [
+        "Anyone deposits into a prize until its window ends. Only this instruction credits free",
+        "funds; a plain transfer to the vault is never counted. Depositors get no refund right."
+      ],
+      "discriminator": [
+        242,
+        35,
+        198,
+        137,
+        82,
+        225,
+        242,
+        182
+      ],
+      "accounts": [
+        {
+          "name": "depositor",
+          "signer": true
+        },
+        {
+          "name": "prize",
+          "writable": true
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "prize"
+          ]
+        },
+        {
+          "name": "source",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "prize"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "execute_identity_authority",
+      "docs": [
+        "Anyone executes a pending identity authority rotation once its delay has passed."
+      ],
+      "discriminator": [
+        251,
+        120,
+        197,
+        212,
+        94,
+        155,
+        51,
+        112
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "execute_split_signer",
+      "docs": [
+        "Anyone executes a pending split signer rotation once its delay has passed."
+      ],
+      "discriminator": [
+        141,
+        178,
+        176,
+        230,
+        211,
+        106,
+        110,
+        3
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "freeze",
+      "docs": [
+        "The registrar freezes bindings, split proposals and commits, picks, payments, and until",
+        "`FROZEN_LONG_STOP` after their commit time award reclaims and releases of uncommitted",
+        "remainders."
+      ],
+      "discriminator": [
+        255,
+        91,
+        207,
+        84,
+        251,
+        194,
+        254,
+        63
+      ],
+      "accounts": [
+        {
+          "name": "registrar",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "initialize_config",
+      "docs": [
+        "Writes the four keys, the network domain and the binding delay once. Only the program's",
+        "upgrade authority can sign it, so it must run before the upgrade authority is removed.",
+        "The four keys must be non-zero and pairwise distinct; the network non-zero; the binding",
+        "delay 0 to 14 days."
+      ],
+      "discriminator": [
+        208,
+        127,
+        21,
+        1,
+        194,
+        190,
+        196,
+        70
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "program",
+          "address": "Cvp9JyLxb6SS4CNiMn389QxAJnGo9a2GB2oo5z5cwTej"
+        },
+        {
+          "name": "program_data"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "registrar",
+          "type": "pubkey"
+        },
+        {
+          "name": "identity_authority",
+          "type": "pubkey"
+        },
+        {
+          "name": "split_signer",
+          "type": "pubkey"
+        },
+        {
+          "name": "fee_recipient",
+          "type": "pubkey"
+        },
+        {
+          "name": "network",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "binding_delay",
+          "type": "i64"
+        }
+      ]
+    },
+    {
+      "name": "object_split",
+      "docs": [
+        "The owner objects to the pending split during its review period, once per prize. An",
+        "objection never opens the lock early. Allowed while frozen."
+      ],
+      "discriminator": [
+        237,
+        185,
+        239,
+        106,
+        243,
+        44,
+        152,
+        178
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "prize"
+          ]
+        },
+        {
+          "name": "prize",
+          "writable": true
+        },
+        {
+          "name": "split",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  112,
+                  108,
+                  105,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "prize"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "open_staging",
+      "docs": [
+        "The signer opens its own staging account for an existing prize. One per prize and",
+        "stager, so nobody can spoil another's list."
+      ],
+      "discriminator": [
+        229,
+        80,
+        53,
+        43,
+        98,
+        52,
+        22,
+        7
+      ],
+      "accounts": [
+        {
+          "name": "stager",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "prize"
+        },
+        {
+          "name": "staging",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  116,
+                  97,
+                  103,
+                  105,
+                  110,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "prize"
+              },
+              {
+                "kind": "account",
+                "path": "stager"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "pay",
+      "docs": [
+        "Anyone pays an award, while not frozen, once its commit time plus the binding delay has",
+        "passed, to the wallet of its actor's payable binding, which must be at",
+        "`expected_version`. The net amount goes to that wallet's associated token account for",
+        "the prize's mint, created at the caller's cost when missing; the fee accrues in the",
+        "vault until `claim_fees`."
+      ],
+      "discriminator": [
+        119,
+        18,
+        216,
+        65,
+        192,
+        117,
+        122,
+        220
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "prize",
+          "writable": true
+        },
+        {
+          "name": "award",
+          "writable": true
+        },
+        {
+          "name": "binding",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  105,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "prize"
+              },
+              {
+                "kind": "account",
+                "path": "award.actor_id",
+                "account": "Award"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "prize"
+          ]
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "prize"
+              }
+            ]
+          }
+        },
+        {
+          "name": "destination"
+        },
+        {
+          "name": "destination_token",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "destination"
+              },
+              {
+                "kind": "account",
+                "path": "token_program"
+              },
+              {
+                "kind": "account",
+                "path": "mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "expected_version",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "propose_identity_authority",
+      "docs": [
+        "The registrar proposes a new identity authority, distinct from every key and pending",
+        "key. One proposal at a time."
+      ],
+      "discriminator": [
+        198,
+        29,
+        218,
+        123,
+        230,
+        44,
+        136,
+        171
+      ],
+      "accounts": [
+        {
+          "name": "registrar",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "next",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "propose_registrar",
+      "docs": [
+        "The registrar proposes its successor, distinct from every key and pending key. One",
+        "proposal at a time."
+      ],
+      "discriminator": [
+        151,
+        22,
+        205,
+        32,
+        244,
+        145,
+        245,
+        195
+      ],
+      "accounts": [
+        {
+          "name": "registrar",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "next",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "propose_split",
+      "docs": [
+        "The signer proposes the list in its own staging account as the prize's split, with the",
+        "split signer's attestation of the list's root, total, count and next round in the",
+        "instruction just before this one. Allowed from the window end until `SPLIT_REVIEW` before",
+        "the backstop, while not frozen, when no proposal exists or the last one was objected or",
+        "voided, and never once a split is committed. The list must be non-empty and its total",
+        "within free funds. The staging account is closed to the proposer, who also pays the Split",
+        "account's rent the first time."
+      ],
+      "discriminator": [
+        38,
+        104,
+        30,
+        96,
+        107,
+        245,
+        76,
+        252
+      ],
+      "accounts": [
+        {
+          "name": "proposer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "prize"
+        },
+        {
+          "name": "staging",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  116,
+                  97,
+                  103,
+                  105,
+                  110,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "prize"
+              },
+              {
+                "kind": "account",
+                "path": "proposer"
+              }
+            ]
+          }
+        },
+        {
+          "name": "split",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  112,
+                  108,
+                  105,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "prize"
+              }
+            ]
+          }
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "propose_split_signer",
+      "docs": [
+        "The registrar proposes a new split signer, distinct from every key and pending key. One",
+        "proposal at a time."
+      ],
+      "discriminator": [
+        10,
+        227,
+        161,
+        17,
+        179,
+        134,
+        239,
+        148
+      ],
+      "accounts": [
+        {
+          "name": "registrar",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "next",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "reclaim_award",
+      "docs": [
+        "The owner returns an unpaid award to free funds, from `UNCLAIMED_AFTER` after its",
+        "commit time while not frozen, and from `FROZEN_LONG_STOP` after it even while frozen. It",
+        "can never be paid afterwards. The Award account stays."
+      ],
+      "discriminator": [
+        25,
+        155,
+        134,
+        33,
+        123,
+        190,
+        208,
+        73
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "prize"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "prize",
+          "writable": true
+        },
+        {
+          "name": "award",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "release_uncommitted_picks",
+      "docs": [
+        "The owner takes back, once, the part of a picks batch whose awards were never committed,",
+        "from `UNCLAIMED_AFTER` after the batch's commit time while not frozen, and from",
+        "`FROZEN_LONG_STOP` after it even while frozen. Later award commits of that batch are",
+        "refused."
+      ],
+      "discriminator": [
+        82,
+        117,
+        180,
+        148,
+        13,
+        95,
+        44,
+        45
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "prize"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "prize",
+          "writable": true
+        },
+        {
+          "name": "picks_batch",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  116,
+                  99,
+                  104
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "prize"
+              },
+              {
+                "kind": "arg",
+                "path": "batch"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "batch",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "release_uncommitted_split",
+      "docs": [
+        "The owner takes back, once, the part of a committed split whose awards were never",
+        "committed, from `UNCLAIMED_AFTER` after the split's commit time while not frozen, and",
+        "from `FROZEN_LONG_STOP` after it even while frozen. Later award commits of that split",
+        "are refused."
+      ],
+      "discriminator": [
+        70,
+        229,
+        182,
+        163,
+        239,
+        212,
+        87,
+        65
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "prize"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "prize",
+          "writable": true
+        },
+        {
+          "name": "split",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  112,
+                  108,
+                  105,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "prize"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "set_allowed_mint",
+      "docs": [
+        "The registrar allows or disallows a mint for new prizes. A mint being allowed must pass",
+        "the token policy and have 6 decimals; disallowing skips both checks. Existing prizes",
+        "are unaffected."
+      ],
+      "discriminator": [
+        188,
+        9,
+        189,
+        141,
+        102,
+        91,
+        227,
+        254
+      ],
+      "accounts": [
+        {
+          "name": "registrar",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "allowed_mint",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "allowed",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "stage_entries",
+      "docs": [
+        "The stager appends at least one entry to its list. Each needs a positive actor ID and",
+        "gross and a source strictly greater than the one before; the list holds at most 500",
+        "entries. The program folds each entry into the list's count, total and Merkle frontier,",
+        "and keeps the first entry's source."
+      ],
+      "discriminator": [
+        19,
+        92,
+        255,
+        22,
+        28,
+        142,
+        36,
+        71
+      ],
+      "accounts": [
+        {
+          "name": "stager",
+          "signer": true,
+          "relations": [
+            "staging"
+          ]
+        },
+        {
+          "name": "staging",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  116,
+                  97,
+                  103,
+                  105,
+                  110,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "staging.prize",
+                "account": "Staging"
+              },
+              {
+                "kind": "account",
+                "path": "staging.stager",
+                "account": "Staging"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "entries",
+          "type": {
+            "vec": {
+              "defined": {
+                "name": "Entry"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "unfreeze",
+      "docs": [
+        "The registrar lifts a freeze, only once no identity authority or split signer rotation",
+        "is pending."
+      ],
+      "discriminator": [
+        133,
+        160,
+        68,
+        253,
+        80,
+        232,
+        218,
+        247
+      ],
+      "accounts": [
+        {
+          "name": "registrar",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "void_binding",
+      "docs": [
+        "While frozen, the registrar voids the actor's latest binding, active or waiting, and the",
+        "binding in force before it, so nothing is payable to the actor until a new binding,",
+        "which is a replacement and activates `REBIND_DELAY` after it is written. Awards stay",
+        "committed and unpaid."
+      ],
+      "discriminator": [
+        229,
+        163,
+        174,
+        173,
+        206,
+        126,
+        116,
+        119
+      ],
+      "accounts": [
+        {
+          "name": "registrar",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "binding",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  105,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "binding.prize",
+                "account": "Binding"
+              },
+              {
+                "kind": "arg",
+                "path": "actor_id"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "actor_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "void_split",
+      "docs": [
+        "While frozen, the registrar voids the pending split before it is committed, so a new",
+        "round can be proposed once unfrozen. Voiding uses no objection and opens no lock."
+      ],
+      "discriminator": [
+        2,
+        9,
+        229,
+        82,
+        200,
+        51,
+        172,
+        198
+      ],
+      "accounts": [
+        {
+          "name": "registrar",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "split",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  112,
+                  108,
+                  105,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "split.prize",
+                "account": "Split"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "withdraw_unused",
+      "docs": [
+        "The owner withdraws `gross` of free funds less the 2% fee, rounded up, once the lock",
+        "allows it. The optional `split` account is the prize's Split; absent or not created",
+        "means no split is committed."
+      ],
+      "discriminator": [
+        51,
+        218,
+        244,
+        36,
+        251,
+        4,
+        43,
+        27
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "prize"
+          ]
+        },
+        {
+          "name": "prize",
+          "writable": true
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "prize"
+          ]
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "prize"
+              }
+            ]
+          }
+        },
+        {
+          "name": "destination",
+          "writable": true
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "split",
+          "optional": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  112,
+                  108,
+                  105,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "prize"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "gross",
+          "type": "u64"
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "AllowedMint",
+      "discriminator": [
+        173,
+        229,
+        179,
+        46,
+        121,
+        164,
+        247,
+        6
+      ]
+    },
+    {
+      "name": "Award",
+      "discriminator": [
+        189,
+        239,
+        181,
+        244,
+        124,
+        28,
+        66,
+        194
+      ]
+    },
+    {
+      "name": "Binding",
+      "discriminator": [
+        148,
+        194,
+        179,
+        54,
+        81,
+        210,
+        85,
+        178
+      ]
+    },
+    {
+      "name": "Config",
+      "discriminator": [
+        155,
+        12,
+        170,
+        224,
+        30,
+        250,
+        204,
+        130
+      ]
+    },
+    {
+      "name": "PicksBatch",
+      "discriminator": [
+        239,
+        16,
+        251,
+        250,
+        228,
+        222,
+        110,
+        198
+      ]
+    },
+    {
+      "name": "Prize",
+      "discriminator": [
+        207,
+        94,
+        143,
+        55,
+        253,
+        127,
+        70,
+        211
+      ]
+    },
+    {
+      "name": "Split",
+      "discriminator": [
+        166,
+        254,
+        141,
+        46,
+        23,
+        221,
+        129,
+        195
+      ]
+    },
+    {
+      "name": "Staging",
+      "discriminator": [
+        140,
+        219,
+        147,
+        0,
+        67,
+        177,
+        247,
+        235
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "AwardCommitted",
+      "discriminator": [
+        20,
+        15,
+        203,
+        164,
+        118,
+        172,
+        208,
+        203
+      ]
+    },
+    {
+      "name": "AwardReclaimed",
+      "discriminator": [
+        98,
+        244,
+        173,
+        240,
+        189,
+        61,
+        12,
+        197
+      ]
+    },
+    {
+      "name": "BindingCancelled",
+      "discriminator": [
+        160,
+        162,
+        6,
+        205,
+        231,
+        191,
+        87,
+        245
+      ]
+    },
+    {
+      "name": "BindingVoided",
+      "discriminator": [
+        96,
+        58,
+        118,
+        141,
+        14,
+        196,
+        253,
+        30
+      ]
+    },
+    {
+      "name": "ConfigInitialized",
+      "discriminator": [
+        181,
+        49,
+        200,
+        156,
+        19,
+        167,
+        178,
+        91
+      ]
+    },
+    {
+      "name": "Deposited",
+      "discriminator": [
+        111,
+        141,
+        26,
+        45,
+        161,
+        35,
+        100,
+        57
+      ]
+    },
+    {
+      "name": "DestinationBound",
+      "discriminator": [
+        24,
+        0,
+        155,
+        136,
+        234,
+        144,
+        19,
+        217
+      ]
+    },
+    {
+      "name": "EntriesStaged",
+      "discriminator": [
+        214,
+        137,
+        72,
+        33,
+        64,
+        194,
+        142,
+        64
+      ]
+    },
+    {
+      "name": "FeesClaimed",
+      "discriminator": [
+        22,
+        104,
+        110,
+        222,
+        38,
+        157,
+        14,
+        62
+      ]
+    },
+    {
+      "name": "IdentityAuthorityRotated",
+      "discriminator": [
+        127,
+        250,
+        54,
+        164,
+        63,
+        130,
+        138,
+        146
+      ]
+    },
+    {
+      "name": "IdentityAuthorityRotationCancelled",
+      "discriminator": [
+        6,
+        57,
+        151,
+        87,
+        25,
+        236,
+        249,
+        177
+      ]
+    },
+    {
+      "name": "IdentityAuthorityRotationProposed",
+      "discriminator": [
+        212,
+        194,
+        58,
+        110,
+        142,
+        18,
+        217,
+        15
+      ]
+    },
+    {
+      "name": "MintAllowed",
+      "discriminator": [
+        80,
+        212,
+        130,
+        120,
+        125,
+        216,
+        111,
+        240
+      ]
+    },
+    {
+      "name": "Paid",
+      "discriminator": [
+        240,
+        193,
+        17,
+        238,
+        238,
+        210,
+        129,
+        235
+      ]
+    },
+    {
+      "name": "PicksCommitted",
+      "discriminator": [
+        135,
+        183,
+        76,
+        187,
+        63,
+        140,
+        40,
+        143
+      ]
+    },
+    {
+      "name": "PrizeCreated",
+      "discriminator": [
+        151,
+        245,
+        170,
+        216,
+        110,
+        102,
+        9,
+        70
+      ]
+    },
+    {
+      "name": "ProgramFrozen",
+      "discriminator": [
+        173,
+        128,
+        53,
+        239,
+        15,
+        38,
+        235,
+        203
+      ]
+    },
+    {
+      "name": "ProgramUnfrozen",
+      "discriminator": [
+        208,
+        31,
+        36,
+        192,
+        73,
+        19,
+        12,
+        53
+      ]
+    },
+    {
+      "name": "RegistrarTransferCancelled",
+      "discriminator": [
+        53,
+        28,
+        71,
+        44,
+        153,
+        148,
+        210,
+        90
+      ]
+    },
+    {
+      "name": "RegistrarTransferProposed",
+      "discriminator": [
+        191,
+        209,
+        173,
+        202,
+        148,
+        9,
+        30,
+        214
+      ]
+    },
+    {
+      "name": "RegistrarTransferred",
+      "discriminator": [
+        237,
+        111,
+        138,
+        139,
+        143,
+        99,
+        36,
+        240
+      ]
+    },
+    {
+      "name": "SplitCommitted",
+      "discriminator": [
+        82,
+        190,
+        101,
+        241,
+        64,
+        153,
+        173,
+        75
+      ]
+    },
+    {
+      "name": "SplitObjectionRecorded",
+      "discriminator": [
+        113,
+        243,
+        184,
+        33,
+        182,
+        125,
+        35,
+        45
+      ]
+    },
+    {
+      "name": "SplitProposed",
+      "discriminator": [
+        79,
+        18,
+        65,
+        165,
+        147,
+        244,
+        179,
+        235
+      ]
+    },
+    {
+      "name": "SplitSignerRotated",
+      "discriminator": [
+        60,
+        116,
+        202,
+        115,
+        200,
+        29,
+        24,
+        214
+      ]
+    },
+    {
+      "name": "SplitSignerRotationCancelled",
+      "discriminator": [
+        234,
+        99,
+        20,
+        133,
+        55,
+        208,
+        210,
+        102
+      ]
+    },
+    {
+      "name": "SplitSignerRotationProposed",
+      "discriminator": [
+        82,
+        246,
+        25,
+        193,
+        46,
+        104,
+        13,
+        245
+      ]
+    },
+    {
+      "name": "SplitVoided",
+      "discriminator": [
+        120,
+        16,
+        74,
+        249,
+        21,
+        71,
+        178,
+        207
+      ]
+    },
+    {
+      "name": "StagingClosed",
+      "discriminator": [
+        205,
+        240,
+        198,
+        231,
+        101,
+        109,
+        222,
+        25
+      ]
+    },
+    {
+      "name": "StagingOpened",
+      "discriminator": [
+        60,
+        57,
+        135,
+        205,
+        0,
+        233,
+        2,
+        232
+      ]
+    },
+    {
+      "name": "UncommittedPicksReleased",
+      "discriminator": [
+        255,
+        53,
+        54,
+        155,
+        199,
+        166,
+        244,
+        241
+      ]
+    },
+    {
+      "name": "UncommittedSplitReleased",
+      "discriminator": [
+        2,
+        25,
+        238,
+        46,
+        160,
+        64,
+        16,
+        62
+      ]
+    },
+    {
+      "name": "UnusedWithdrawn",
+      "discriminator": [
+        158,
+        175,
+        215,
+        198,
+        157,
+        135,
+        114,
+        234
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "Unauthorized",
+      "msg": "The signer is not allowed to do this"
+    },
+    {
+      "code": 6001,
+      "name": "InvalidInput",
+      "msg": "An input is outside what the program accepts"
+    },
+    {
+      "code": 6002,
+      "name": "InvalidKey",
+      "msg": "A key is zero or equal to another Config key"
+    },
+    {
+      "code": 6003,
+      "name": "InvalidDelay",
+      "msg": "The binding delay must be 0 to 14 days"
+    },
+    {
+      "code": 6004,
+      "name": "NotUpgradeAuthority",
+      "msg": "Only the program upgrade authority can initialize the Config"
+    },
+    {
+      "code": 6005,
+      "name": "RotationPending",
+      "msg": "A rotation of this key is already proposed"
+    },
+    {
+      "code": 6006,
+      "name": "NoRotationPending",
+      "msg": "No rotation of this key is proposed"
+    },
+    {
+      "code": 6007,
+      "name": "RotationNotReady",
+      "msg": "The rotation delay has not passed"
+    },
+    {
+      "code": 6008,
+      "name": "Frozen",
+      "msg": "The program is frozen"
+    },
+    {
+      "code": 6009,
+      "name": "NotFrozen",
+      "msg": "The program is not frozen"
+    },
+    {
+      "code": 6010,
+      "name": "WrongMint",
+      "msg": "Mint or token program is not supported"
+    },
+    {
+      "code": 6011,
+      "name": "UnsupportedTokenExtension",
+      "msg": "Token extension or authority is outside the approved metadata-only policy"
+    },
+    {
+      "code": 6012,
+      "name": "Arithmetic",
+      "msg": "Arithmetic overflow"
+    },
+    {
+      "code": 6013,
+      "name": "MintNotAllowed",
+      "msg": "The mint is not allowed for new prizes"
+    },
+    {
+      "code": 6014,
+      "name": "WindowClosed",
+      "msg": "The prize window has ended"
+    },
+    {
+      "code": 6015,
+      "name": "Locked",
+      "msg": "Free funds are locked until the payout deadline or the backstop"
+    },
+    {
+      "code": 6016,
+      "name": "InsufficientFreeBalance",
+      "msg": "Not enough free funds, or the vault holds less than the prize accounts for"
+    },
+    {
+      "code": 6017,
+      "name": "TransferFailed",
+      "msg": "The token transfer did not move the exact amount"
+    },
+    {
+      "code": 6018,
+      "name": "SourceNotIncreasing",
+      "msg": "A source is not strictly greater than the one staged before it"
+    },
+    {
+      "code": 6019,
+      "name": "TooManyEntries",
+      "msg": "A list may hold at most 500 entries"
+    },
+    {
+      "code": 6020,
+      "name": "InvalidProof",
+      "msg": "The Merkle proof does not fit the tree"
+    },
+    {
+      "code": 6021,
+      "name": "SendMismatch",
+      "msg": "The vault did not fall by exactly the amount sent"
+    },
+    {
+      "code": 6022,
+      "name": "InvalidAttestation",
+      "msg": "The attestation is not one Ed25519 signature by the expected key over the expected message in the previous instruction"
+    },
+    {
+      "code": 6023,
+      "name": "TooEarly",
+      "msg": "Too early"
+    },
+    {
+      "code": 6024,
+      "name": "SplitPending",
+      "msg": "A split proposal is pending or still in its review period"
+    },
+    {
+      "code": 6025,
+      "name": "ObjectionUsed",
+      "msg": "The prize's one objection has been used"
+    },
+    {
+      "code": 6026,
+      "name": "SplitObjected",
+      "msg": "The split proposal was objected to"
+    },
+    {
+      "code": 6027,
+      "name": "SplitVoided",
+      "msg": "The split proposal was voided"
+    },
+    {
+      "code": 6028,
+      "name": "SplitNotCommitted",
+      "msg": "The split is not committed"
+    },
+    {
+      "code": 6029,
+      "name": "SplitReleased",
+      "msg": "The split's uncommitted remainder was released"
+    },
+    {
+      "code": 6030,
+      "name": "PicksReleased",
+      "msg": "The batch's uncommitted remainder was released"
+    },
+    {
+      "code": 6031,
+      "name": "InvalidBinding",
+      "msg": "The binding is missing, stale, cancelled or not accepted"
+    },
+    {
+      "code": 6032,
+      "name": "AwardPending",
+      "msg": "The award's commit delay has not passed"
+    },
+    {
+      "code": 6033,
+      "name": "CancelLimit",
+      "msg": "The owner has cancelled the most bindings allowed between payments"
+    },
+    {
+      "code": 6034,
+      "name": "WrongDestination",
+      "msg": "The destination is not the wallet of the binding that pays"
+    },
+    {
+      "code": 6035,
+      "name": "WrongDecimals",
+      "msg": "An allowed mint must have 6 decimals"
+    }
+  ],
+  "types": [
+    {
+      "name": "AllowedMint",
+      "docs": [
+        "Whether new prizes may use `mint`. Set and cleared by the registrar; existing prizes are",
+        "unaffected by a change."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "allowed",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Award",
+      "docs": [
+        "One award to one actor for one source. `committed_at` is that of its Split or PicksBatch."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "prize",
+            "type": "pubkey"
+          },
+          {
+            "name": "source_digest",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "actor_id",
+            "type": "u64"
+          },
+          {
+            "name": "gross",
+            "type": "u64"
+          },
+          {
+            "name": "fee",
+            "type": "u64"
+          },
+          {
+            "name": "committed_at",
+            "type": "i64"
+          },
+          {
+            "name": "paid",
+            "type": "bool"
+          },
+          {
+            "name": "reclaimed",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "AwardCommitted",
+      "docs": [
+        "One award was committed from a split or a picks batch."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "prize",
+            "type": "pubkey"
+          },
+          {
+            "name": "award",
+            "type": "pubkey"
+          },
+          {
+            "name": "source_digest",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "actor_id",
+            "type": "u64"
+          },
+          {
+            "name": "gross",
+            "type": "u64"
+          },
+          {
+            "name": "fee",
+            "type": "u64"
+          },
+          {
+            "name": "committed_at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "AwardReclaimed",
+      "docs": [
+        "The owner returned an unpaid award to free funds."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "prize",
+            "type": "pubkey"
+          },
+          {
+            "name": "award",
+            "type": "pubkey"
+          },
+          {
+            "name": "gross",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "AwardRule",
+      "docs": [
+        "How a prize's money is awarded: an attested merged-work split, or the sponsor's own picks."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Split"
+          },
+          {
+            "name": "SponsorPicks"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Binding",
+      "docs": [
+        "An actor's wallet in one prize: the latest binding and the one in force before it."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "prize",
+            "type": "pubkey"
+          },
+          {
+            "name": "actor_id",
+            "type": "u64"
+          },
+          {
+            "name": "latest",
+            "type": {
+              "defined": {
+                "name": "BindingSlot"
+              }
+            }
+          },
+          {
+            "name": "prior",
+            "type": {
+              "defined": {
+                "name": "BindingSlot"
+              }
+            }
+          },
+          {
+            "name": "paid_version",
+            "type": "u64"
+          },
+          {
+            "name": "cancel_count",
+            "type": "u8"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BindingCancelled",
+      "docs": [
+        "The owner cancelled an actor's binding."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "prize",
+            "type": "pubkey"
+          },
+          {
+            "name": "actor_id",
+            "type": "u64"
+          },
+          {
+            "name": "version",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BindingSlot",
+      "docs": [
+        "One wallet binding of an actor."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "destination",
+            "type": "pubkey"
+          },
+          {
+            "name": "version",
+            "type": "u64"
+          },
+          {
+            "name": "claim_digest",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "activates_at",
+            "type": "i64"
+          },
+          {
+            "name": "cancelled",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BindingVoided",
+      "docs": [
+        "While frozen, the registrar voided an actor's latest binding and the one before it."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "prize",
+            "type": "pubkey"
+          },
+          {
+            "name": "actor_id",
+            "type": "u64"
+          },
+          {
+            "name": "version",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Config",
+      "docs": [
+        "The program's one set of keys, created once by the upgrade authority. The four keys are",
+        "pairwise distinct and never zero; the fee recipient, network and binding delay never change.",
+        "Each of registrar, identity authority and split signer has at most one pending replacement,",
+        "zero when none, effective at the matching `_at` time."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "registrar",
+            "type": "pubkey"
+          },
+          {
+            "name": "identity_authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "split_signer",
+            "type": "pubkey"
+          },
+          {
+            "name": "fee_recipient",
+            "type": "pubkey"
+          },
+          {
+            "name": "network",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "binding_delay",
+            "type": "i64"
+          },
+          {
+            "name": "frozen",
+            "type": "bool"
+          },
+          {
+            "name": "pending_registrar",
+            "type": "pubkey"
+          },
+          {
+            "name": "pending_identity_authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "pending_split_signer",
+            "type": "pubkey"
+          },
+          {
+            "name": "registrar_at",
+            "type": "i64"
+          },
+          {
+            "name": "identity_authority_at",
+            "type": "i64"
+          },
+          {
+            "name": "split_signer_at",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ConfigInitialized",
+      "docs": [
+        "The Config was written by the upgrade authority."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "registrar",
+            "type": "pubkey"
+          },
+          {
+            "name": "identity_authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "split_signer",
+            "type": "pubkey"
+          },
+          {
+            "name": "fee_recipient",
+            "type": "pubkey"
+          },
+          {
+            "name": "network",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "binding_delay",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Deposited",
+      "docs": [
+        "A funder deposited into a prize. Depositors get no refund right."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "prize",
+            "type": "pubkey"
+          },
+          {
+            "name": "depositor",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "DestinationBound",
+      "docs": [
+        "The identity authority bound a wallet for an actor in a prize, accepted by the wallet's own",
+        "signature. It is payable from `activates_at`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "prize",
+            "type": "pubkey"
+          },
+          {
+            "name": "actor_id",
+            "type": "u64"
+          },
+          {
+            "name": "destination",
+            "type": "pubkey"
+          },
+          {
+            "name": "version",
+            "type": "u64"
+          },
+          {
+            "name": "claim_digest",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "activates_at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "EntriesStaged",
+      "docs": [
+        "Entries were appended to a staging account; `count` and `total` are the new totals."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "staging",
+            "type": "pubkey"
+          },
+          {
+            "name": "prize",
+            "type": "pubkey"
+          },
+          {
+            "name": "stager",
+            "type": "pubkey"
+          },
+          {
+            "name": "added",
+            "type": "u32"
+          },
+          {
+            "name": "count",
+            "type": "u32"
+          },
+          {
+            "name": "total",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Entry",
+      "docs": [
+        "One award entry of a split or a picks batch."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "actor_id",
+            "type": "u64"
+          },
+          {
+            "name": "gross",
+            "type": "u64"
+          },
+          {
+            "name": "source_digest",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "FeesClaimed",
+      "docs": [
+        "Accrued fees moved to a token account of the fee recipient."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "prize",
+            "type": "pubkey"
+          },
+          {
+            "name": "fee_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "IdentityAuthorityRotated",
+      "docs": [
+        "The identity authority changed."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "previous",
+            "type": "pubkey"
+          },
+          {
+            "name": "next",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "IdentityAuthorityRotationCancelled",
+      "docs": [
+        "The registrar withdrew its pending identity authority."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "proposed",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "IdentityAuthorityRotationProposed",
+      "docs": [
+        "The registrar proposed a new identity authority."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "current",
+            "type": "pubkey"
+          },
+          {
+            "name": "proposed",
+            "type": "pubkey"
+          },
+          {
+            "name": "effective_at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MintAllowed",
+      "docs": [
+        "The registrar allowed or disallowed a mint for new prizes."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "allowed",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Paid",
+      "docs": [
+        "An award was paid to its actor's binding."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "prize",
+            "type": "pubkey"
+          },
+          {
+            "name": "award",
+            "type": "pubkey"
+          },
+          {
+            "name": "actor_id",
+            "type": "u64"
+          },
+          {
+            "name": "destination",
+            "type": "pubkey"
+          },
+          {
+            "name": "version",
+            "type": "u64"
+          },
+          {
+            "name": "gross",
+            "type": "u64"
+          },
+          {
+            "name": "net",
+            "type": "u64"
+          },
+          {
+            "name": "fee",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PicksBatch",
+      "docs": [
+        "One committed batch of sponsor picks. `released` is set once the owner has taken back the",
+        "part of the batch whose awards were never committed."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "prize",
+            "type": "pubkey"
+          },
+          {
+            "name": "batch",
+            "type": "u32"
+          },
+          {
+            "name": "root",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "total",
+            "type": "u64"
+          },
+          {
+            "name": "count",
+            "type": "u32"
+          },
+          {
+            "name": "committed_at",
+            "type": "i64"
+          },
+          {
+            "name": "awarded",
+            "type": "u64"
+          },
+          {
+            "name": "released",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PicksCommitted",
+      "docs": [
+        "The owner committed a batch of sponsor picks: its total moved from free funds into the",
+        "batch's reservation."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "prize",
+            "type": "pubkey"
+          },
+          {
+            "name": "batch",
+            "type": "u32"
+          },
+          {
+            "name": "root",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "total",
+            "type": "u64"
+          },
+          {
+            "name": "count",
+            "type": "u32"
+          },
+          {
+            "name": "committed_at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Prize",
+      "docs": [
+        "One prize and its accounting. Facts above `free` are fixed at creation."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "prize_id",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "rule",
+            "type": {
+              "defined": {
+                "name": "AwardRule"
+              }
+            }
+          },
+          {
+            "name": "window_start",
+            "type": "i64"
+          },
+          {
+            "name": "window_end",
+            "type": "i64"
+          },
+          {
+            "name": "payout_deadline",
+            "type": "i64"
+          },
+          {
+            "name": "stated_amount",
+            "type": "u64"
+          },
+          {
+            "name": "free",
+            "type": "u64"
+          },
+          {
+            "name": "reserved_lists",
+            "type": "u64"
+          },
+          {
+            "name": "reserved_principal",
+            "type": "u64"
+          },
+          {
+            "name": "reserved_fees",
+            "type": "u64"
+          },
+          {
+            "name": "accrued_fees",
+            "type": "u64"
+          },
+          {
+            "name": "total_deposited",
+            "type": "u64"
+          },
+          {
+            "name": "total_paid",
+            "type": "u64"
+          },
+          {
+            "name": "total_payout_fees",
+            "type": "u64"
+          },
+          {
+            "name": "total_withdrawn",
+            "type": "u64"
+          },
+          {
+            "name": "total_withdrawal_fees",
+            "type": "u64"
+          },
+          {
+            "name": "picks_batches",
+            "type": "u32"
+          },
+          {
+            "name": "last_pick_source",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "objection_used",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "vault_bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PrizeCreated",
+      "docs": [
+        "An owner created a prize and its token vault."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "prize",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "prize_id",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "window_start",
+            "type": "i64"
+          },
+          {
+            "name": "window_end",
+            "type": "i64"
+          },
+          {
+            "name": "payout_deadline",
+            "type": "i64"
+          },
+          {
+            "name": "rule",
+            "type": {
+              "defined": {
+                "name": "AwardRule"
+              }
+            }
+          },
+          {
+            "name": "stated_amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ProgramFrozen",
+      "docs": [
+        "The registrar froze the program."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": []
+      }
+    },
+    {
+      "name": "ProgramUnfrozen",
+      "docs": [
+        "The registrar lifted the freeze."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": []
+      }
+    },
+    {
+      "name": "RegistrarTransferCancelled",
+      "docs": [
+        "The registrar withdrew its pending successor."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "proposed",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RegistrarTransferProposed",
+      "docs": [
+        "The registrar proposed its successor."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "current",
+            "type": "pubkey"
+          },
+          {
+            "name": "proposed",
+            "type": "pubkey"
+          },
+          {
+            "name": "effective_at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RegistrarTransferred",
+      "docs": [
+        "The proposed registrar accepted."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "previous",
+            "type": "pubkey"
+          },
+          {
+            "name": "next",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Split",
+      "docs": [
+        "The current split round of a split prize. `released` is set once the owner has taken back",
+        "the part of a committed split whose awards were never committed."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "prize",
+            "type": "pubkey"
+          },
+          {
+            "name": "root",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "total",
+            "type": "u64"
+          },
+          {
+            "name": "count",
+            "type": "u32"
+          },
+          {
+            "name": "round",
+            "type": "u32"
+          },
+          {
+            "name": "proposed_at",
+            "type": "i64"
+          },
+          {
+            "name": "committed_at",
+            "type": "i64"
+          },
+          {
+            "name": "awarded",
+            "type": "u64"
+          },
+          {
+            "name": "objected",
+            "type": "bool"
+          },
+          {
+            "name": "voided",
+            "type": "bool"
+          },
+          {
+            "name": "committed",
+            "type": "bool"
+          },
+          {
+            "name": "released",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SplitCommitted",
+      "docs": [
+        "The split was committed: its total moved from free funds into its reservation."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "prize",
+            "type": "pubkey"
+          },
+          {
+            "name": "round",
+            "type": "u32"
+          },
+          {
+            "name": "root",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "total",
+            "type": "u64"
+          },
+          {
+            "name": "committed_at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SplitObjectionRecorded",
+      "docs": [
+        "The owner objected to the pending split; the prize's one objection is used."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "prize",
+            "type": "pubkey"
+          },
+          {
+            "name": "round",
+            "type": "u32"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SplitProposed",
+      "docs": [
+        "A split was proposed with the split signer's attestation."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "prize",
+            "type": "pubkey"
+          },
+          {
+            "name": "round",
+            "type": "u32"
+          },
+          {
+            "name": "root",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "total",
+            "type": "u64"
+          },
+          {
+            "name": "count",
+            "type": "u32"
+          },
+          {
+            "name": "proposer",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SplitSignerRotated",
+      "docs": [
+        "The split signer changed."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "previous",
+            "type": "pubkey"
+          },
+          {
+            "name": "next",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SplitSignerRotationCancelled",
+      "docs": [
+        "The registrar withdrew its pending split signer."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "proposed",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SplitSignerRotationProposed",
+      "docs": [
+        "The registrar proposed a new split signer."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "current",
+            "type": "pubkey"
+          },
+          {
+            "name": "proposed",
+            "type": "pubkey"
+          },
+          {
+            "name": "effective_at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SplitVoided",
+      "docs": [
+        "The registrar voided the pending split while frozen."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "prize",
+            "type": "pubkey"
+          },
+          {
+            "name": "round",
+            "type": "u32"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Staging",
+      "docs": [
+        "A list of award entries being streamed in by one stager, folded into a Merkle frontier.",
+        "`first_source` and `last_source` are the sources of the first and last entries staged."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "prize",
+            "type": "pubkey"
+          },
+          {
+            "name": "stager",
+            "type": "pubkey"
+          },
+          {
+            "name": "count",
+            "type": "u32"
+          },
+          {
+            "name": "total",
+            "type": "u64"
+          },
+          {
+            "name": "first_source",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "last_source",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "frontier",
+            "type": {
+              "array": [
+                {
+                  "array": [
+                    "u8",
+                    32
+                  ]
+                },
+                9
+              ]
+            }
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "StagingClosed",
+      "docs": [
+        "A staging account was closed and its rent returned to its stager."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "staging",
+            "type": "pubkey"
+          },
+          {
+            "name": "prize",
+            "type": "pubkey"
+          },
+          {
+            "name": "stager",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "StagingOpened",
+      "docs": [
+        "A stager opened a staging account for a prize."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "staging",
+            "type": "pubkey"
+          },
+          {
+            "name": "prize",
+            "type": "pubkey"
+          },
+          {
+            "name": "stager",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "UncommittedPicksReleased",
+      "docs": [
+        "The owner took back the part of a picks batch whose awards were never committed."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "prize",
+            "type": "pubkey"
+          },
+          {
+            "name": "batch",
+            "type": "u32"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "UncommittedSplitReleased",
+      "docs": [
+        "The owner took back the part of a committed split whose awards were never committed."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "prize",
+            "type": "pubkey"
+          },
+          {
+            "name": "round",
+            "type": "u32"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "UnusedWithdrawn",
+      "docs": [
+        "The owner withdrew free funds; `fee` stays in the vault as accrued fees."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "prize",
+            "type": "pubkey"
+          },
+          {
+            "name": "destination",
+            "type": "pubkey"
+          },
+          {
+            "name": "gross",
+            "type": "u64"
+          },
+          {
+            "name": "net",
+            "type": "u64"
+          },
+          {
+            "name": "fee",
+            "type": "u64"
+          }
+        ]
+      }
+    }
+  ]
+}
