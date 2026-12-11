@@ -111,7 +111,12 @@ Only an authenticated employer distinct from the contributor may request an
 introduction, and only while the contributor is opted in with an open public
 account and has not already received a recent request from the same requester.
 Delivery writes strictly to Slop Inbox (`inboxIntros` increments by one) and
-never enqueues or sends any email (`emailsSent` remains zero).
+never enqueues or sends any email (`emailsSent` remains zero). The Inbox
+notification subject always starts with the verified `@requesterLogin`
+followed by the self-declared company, so the recipient always sees the
+verified sender even when the message is at the 1,000-character maximum and
+the detail prefix is shortened at a field boundary ending in `…: `, or
+dropped whole, to keep the detail within its bound.
 
 ```quint
 pure def mayReceiveIntro(r: RecruitingProfile, requesterId: str): bool =
