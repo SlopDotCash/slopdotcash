@@ -592,11 +592,10 @@ export function verifyReleaseManifest(
   const sourceSha = isRecord(parsed) && typeof parsed.sourceSha === "string" ? parsed.sourceSha : undefined;
   if (
     expectedEnvironment &&
-    environment !== undefined &&
-    environment.trim().toLowerCase() !== expectedEnvironment.toLowerCase()
+    environment?.trim().toLowerCase() !== expectedEnvironment.toLowerCase()
   ) {
     throw new Error(
-      `Release manifest environment mismatch: expected "${expectedEnvironment}", got "${environment}"`,
+      `Release manifest environment mismatch: expected "${expectedEnvironment}", got "${environment ?? "missing"}"`,
     );
   }
   return {

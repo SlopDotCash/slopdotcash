@@ -327,12 +327,13 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
     })
   })
 
-  it.effect(`Connect an X profile, refuse a reserved X ID and disconnect (spec/backend/xConnection.md, "A start replaces the member's earlier flows and binds the originating session"; spec/backend/xConnection.md, "The callback claims one live pending flow whose originating session is still live"; spec/backend/xConnection.md, "The verified X ID is reserved forever to the first GitHub identity that links it"; spec/backend/accounts.md, "The X flow is started by a live session and committed only while that session lives")`, () => effect {
+  it.effect(`Connect an X profile, refuse a reserved X ID and disconnect (spec/backend/xConnection.md, "A start replaces the member's earlier flows and binds the originating session"; spec/backend/xConnection.md, "The callback claims one live pending flow whose originating session is still live"; spec/backend/xConnection.md, "The verified X ID is reserved forever to the first GitHub identity that links it"; spec/backend/accounts.md, "Story: Connect an optional public X profile"; spec/backend/accounts.md, "The X flow is started by a live session and committed only while that session lives")`, () => effect {
     const area = try Area
     const hubot = try area.signIn("8", "hubot")
     const mona = try area.signIn("9", "mona")
     const signedOut = shown(try get("/api/v1/points/x/me"))
     const before = fields(try get("/api/v1/points/x/me", hubot))
+    const privateStart = shown(try post(at.x, "/api/v1/points/x/start", { public: false }, hubot))
     const started = try post(at.x, "/api/v1/points/x/start", { public: true }, hubot)
     const flow = flowOf(started)
     const connected = try callback(flow.state, flow.capability, "code=good-code")
@@ -354,6 +355,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
     const flows = try area.sql("SELECT actor_id FROM points_x_flows WHERE actor_id IN (?, ?)", "U_hubot", "U_mona")
     try same({
       signedOut,
+      privateStart,
       before,
       started: [started.status, flow.url.origin + flow.url.pathname, flow.url.searchParams.get("redirect_uri"), flow.url.searchParams.get("scope"), flow.state.length, flow.capability.length],
       connected,
@@ -374,6 +376,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
       calls: xWorld.calls,
     }, {
       signedOut: [401, "not_signed_in"],
+      privateStart: [409, "public_visibility_required"],
       before: { configured: true, account: null },
       started: [200, "https://x.com/i/oauth2/authorize", `${origin}/api/v1/points/x/callback`, "tweet.read users.read", 43, 43],
       connected: [303, "/points?x=connected", true],
