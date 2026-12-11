@@ -1,9 +1,11 @@
 // spec/operations/notifications.md, "Preparation rechecks authority, consent and destination before any provider call"; spec/operations/notifications.md, "A failed or overdue case notice escalates once to a backup with current access"
+import { localDevelopmentOrigin } from "@repo/platform/config"
 import { sha256Hex } from "@repo/platform/crypto"
 import { AdminRecipients, EmailAddress, SenderAddress } from "../notifications/contracts.schema.vibe"
 import type { Channel, Release } from "../notifications/rows.vibe"
 
 export interface NotifyVars {
+  readonly SLOP_ENVIRONMENT?: string
   readonly NOTIFY_FROM_ADDRESS: string
   readonly NOTIFY_INBOX_URL?: string
   readonly NOTIFY_GENERAL_EMAIL_ENABLED?: string
@@ -48,9 +50,9 @@ const SecurityDestination = Schema.Struct({ email: EmailAddress, verifiedAt: Exa
 const ActivityDestination = Schema.Struct({ email: EmailAddress, verifiedAt: ExactInstant, evidenceReference: NonBlank })
 const PilotFile = Schema.Struct({ inboxUrl: Schema.String, recipients: Schema.Record(Schema.String, Schema.Unknown) })
 
-effect function inboxUrlValid(text: string) {
+effect function inboxUrlValid(text: string, local: boolean) {
   const url = Effect.try(() => new URL(text)) catch () => undefined
-  return url !== undefined && url.protocol === "https:" && url.pathname === "/inbox" && url.search === "" && url.hash === "" && url.username === "" && url.password === ""
+  return url !== undefined && (url.protocol === "https:" || (local && localDevelopmentOrigin(url.origin))) && url.pathname === "/inbox" && url.search === "" && url.hash === "" && url.username === "" && url.password === ""
 }
 
 effect function destinationOf(id: string, raw: unknown, backup: boolean) {
@@ -66,10 +68,10 @@ effect function destinationOf(id: string, raw: unknown, backup: boolean) {
   return { email: found.email, verifiedAt: found.verifiedAt, digest: try sha256Hex(JSON.stringify(raw)), backupGithubId: undefined } satisfies PilotDestination
 }
 
-effect function pilotRecipients(text: string, backup: boolean) {
+effect function pilotRecipients(text: string, backup: boolean, local: boolean) {
   const raw: unknown = Effect.try(() => JSON.parse(text)) catch () => undefined
   const file = Schema.decodeUnknownEffect(PilotFile)(raw, { onExcessProperty: "error" }) catch () => undefined
-  if (file === undefined || !(try inboxUrlValid(file.inboxUrl))) return undefined
+  if (file === undefined || !(try inboxUrlValid(file.inboxUrl, local))) return undefined
   const recipients = new Map<string, PilotDestination>()
   for (const [id, value] of Object.entries(file.recipients)) {
     const destination = try destinationOf(id, value, backup)
@@ -89,7 +91,7 @@ effect function pilotOf(vars: NotifyVars, raw: string | undefined, backup: boole
   const key = vars.NOTIFY_UNSUBSCRIBE_KEY
   const keyValid = key !== undefined && unsubscribeKey.test(key)
   if (generalEmail && (!keyValid || !Schema.is(SenderAddress)(vars.NOTIFY_FROM_ADDRESS))) return { kind: "misconfigured" } satisfies Pilot
-  const parsed = try pilotRecipients(raw === undefined || raw === "" ? JSON.stringify({ inboxUrl: vars.NOTIFY_INBOX_URL, recipients: {} }) : raw, backup)
+  const parsed = try pilotRecipients(raw === undefined || raw === "" ? JSON.stringify({ inboxUrl: vars.NOTIFY_INBOX_URL, recipients: {} }) : raw, backup, vars.SLOP_ENVIRONMENT === "local")
   if (parsed === undefined || parsed.inboxUrl !== vars.NOTIFY_INBOX_URL) return { kind: "misconfigured" } satisfies Pilot
   return {
     kind: "on",

@@ -199,13 +199,19 @@ effect function runOf(repository: string, id: number) {
   return try read(`/repos/${repository}/actions/runs/${id}`, WorkflowRun)
 }
 
+const runningStatuses = ["requested", "pending", "waiting", "queued", "in_progress"]
+
 export effect function collectionRunning(repository: string) {
-  const monthly = try runsOf(repository, monthlyWorkflow, "branch=main&per_page=20")
-  if (monthly.some((run) => run.status !== "completed")) return "the monthly close"
-  for (const run of try runsOf(repository, deployWorkflow, "branch=main&per_page=30")) {
-    if (run.status === "completed" || !trustedMainRelease(followedOf(run), repository)) continue
-    const prepare = (try jobsOf(repository, run.id)).find((job) => job.name === prepareJob)
-    if (prepare?.status !== "completed") return `release ${run.id}`
+  for (const status of runningStatuses) {
+    const monthly = try runsOf(repository, monthlyWorkflow, `branch=main&status=${status}&per_page=100`)
+    if (monthly.length > 0) return "the monthly close"
+  }
+  for (const status of runningStatuses) {
+    for (const run of try runsOf(repository, deployWorkflow, `branch=main&status=${status}&per_page=100`)) {
+      if (!trustedMainRelease(followedOf(run), repository)) continue
+      const prepare = (try jobsOf(repository, run.id)).find((job) => job.name === prepareJob)
+      if (prepare?.status !== "completed") return `release ${run.id}`
+    }
   }
   return undefined
 }

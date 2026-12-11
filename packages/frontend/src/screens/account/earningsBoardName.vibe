@@ -1,16 +1,21 @@
-// spec/settlement/publicRecords.md, "A member is named on the earnings board only while their own saved choice is yes and their account is open and public"
+// spec/settlement/publicRecords.md, "A member is named on the earnings board only while their own saved choice is yes and their account is open and public"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
 import { type EarningsBoardName, earningsBoardName, earningsBoardNameChange } from "@repo/settlement/client"
 import { call } from "../../platform/api.vibe"
 
 export type { EarningsBoardName }
 
-const limits = { limitBytes: 4096 }
+const limitBytes = 4096
 
-export effect function watchEarningsBoardName(show: (state: EarningsBoardName | null) => void!!) {
-  const state = call(earningsBoardName, {}, limits) catch effect () => null
-  try show(state)
+export error EarningsBoardNameUiError {
+  readonly message: string
 }
 
-export effect function changeEarningsBoardName(shown: boolean) {
-  return try call(earningsBoardNameChange, { body: { shown } }, limits)
+export effect function readEarningsBoardName(expectedActor: string) {
+  return call(earningsBoardName, {}, { limitBytes, expectedActor }) catch effect () => {
+    throw new EarningsBoardNameUiError({ message: "The earnings board setting could not load. Try again." })
+  }
+}
+
+export effect function changeEarningsBoardName(shown: boolean, expectedActor: string) {
+  return try call(earningsBoardNameChange, { body: { shown } }, { limitBytes, expectedActor })
 }

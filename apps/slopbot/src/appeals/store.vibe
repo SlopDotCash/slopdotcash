@@ -67,6 +67,7 @@ export interface Loaded {
   readonly sibling: SiblingStatus
   readonly moderators: ReadonlyArray<number>
   readonly fenceHeld: boolean
+  readonly reopened: boolean
   readonly at: string
   readonly millis: number
 }
@@ -200,6 +201,11 @@ export effect function appealedFinding(itemNodeId: string, covered: Covered) {
   return newest.revision === covered.revision || (newest.at !== null && newest.at <= covered.occurredAt) ? newest.category : undefined
 }
 
+export effect function maintainerReopened(appealKey: string) {
+  const row = try first(ReopenRow, reopenRead(appealKey))
+  return row?.reopened === 1
+}
+
 export effect function latestAppealKey(itemNodeId: string) {
   const found: typeof KeyRow.Type | undefined = try first(KeyRow, sql`SELECT appeal_key FROM slopbot_appeals WHERE item_node_id = ${itemNodeId} AND appeal_key NOT LIKE 'value-appeal:%'
     ORDER BY opened_at DESC, appeal_key DESC LIMIT 1`)
@@ -329,7 +335,7 @@ effect function stateOf(appealKey: string, options: AppealOptions, liveModerator
   const banned = (ban?.banned ?? 0) === 1
   const sibling = siblingStatusOf(siblings)
   const moderators = liveModerators.length > 0 ? [...liveModerators] : [...slopModerators]
-  if (row === undefined) return { appeal: { ...initial, now, moderators }, row, candidate, banned, sibling, moderators: liveModerators, fenceHeld, at, millis } satisfies Loaded
+  if (row === undefined) return { appeal: { ...initial, now, moderators }, row, candidate, banned, sibling, moderators: liveModerators, fenceHeld, reopened: (reopen?.reopened ?? 0) === 1, at, millis } satisfies Loaded
   const openedAt = seconds(row.opened_at)
   const queuedAt = row.queued_at === null ? 0 : seconds(row.queued_at)
   if (openedAt > now || queuedAt > now) throw new AppealClockBehind({ appealKey })
@@ -360,7 +366,7 @@ effect function stateOf(appealKey: string, options: AppealOptions, liveModerator
     journal: journalOf(row, posted, resolvedBy),
     sibling: "SiblingUnknown",
   } satisfies Appeal)
-  return { appeal, row, candidate, banned, sibling, moderators: liveModerators, fenceHeld, at, millis } satisfies Loaded
+  return { appeal, row, candidate, banned, sibling, moderators: liveModerators, fenceHeld, reopened: (reopen?.reopened ?? 0) === 1, at, millis } satisfies Loaded
 }
 
 effect function appellantOf(appealKey: string, options: AppealOptions) {
@@ -477,6 +483,7 @@ effect function writesFor(appealKey: string, options: AppealOptions, loaded: Loa
 export interface Committed {
   readonly appeal: Appeal
   readonly applied: ReadonlyArray<Event["type"]>
+  readonly reopened: boolean
 }
 
 export effect function loadAppeal(appealKey: string, options: AppealOptions = {}) {
@@ -495,7 +502,7 @@ export effect function commitAppeal(appealKey: string, options: AppealOptions, s
       applied.push(step.event.type)
       appeal = next
     }
-    return { value: { appeal, applied } satisfies Committed, writes } satisfies Decision<Committed>
+    return { value: { appeal, applied, reopened: loaded.reopened } satisfies Committed, writes } satisfies Decision<Committed>
   })
 }
 
