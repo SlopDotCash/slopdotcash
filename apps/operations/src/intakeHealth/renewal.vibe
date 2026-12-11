@@ -129,11 +129,9 @@ export effect function renewIntake(by: Renewer, token: Redacted.Redacted<string>
     const anonymousRetry = (refusal: TokenRefusal) => provideService(refused(refusal, by), Machine, health)
     const verdict = try intakeVerdict(token, anonymousRetry)
     const settled = try settleRenewal(verdict.answer, now, by)
-    const stored = try storedObservation()
-    const stale = settled.last.tag === "Renewed" && stored.tag === "Observed" && stored.verifiedAt > observedAt(settled)
     return try reported({
-      result: stale ? { tag: "OlderThanStored" } : settled.last,
-      observation: stale ? stored : settled.observation,
+      result: settled.last,
+      observation: settled.observation,
       tokenRejected: settled.tokenRejected,
       failed: settled.failedInvocations > start.failedInvocations,
       ...verdict.httpStatus === undefined ? {} : { httpStatus: verdict.httpStatus },
