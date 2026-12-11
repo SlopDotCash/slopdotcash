@@ -2,7 +2,7 @@
 import type { Address, Blockhash } from "@repo/platform/chain/solanaWire";
 import type { Period } from "../../kernels/calendar.ts";
 import { type Digest, type I64, type U64, concat, digestBytes, i64le, u32le, u64le, utf8 } from "./bytes.ts";
-import { type Built, type WalletBindingTerms, bindWallet, commitMonthly, ed25519Verification, releaseReserve } from "./instructions.ts";
+import { type Built, type WalletBindingTerms, bindWallet, bindingInstructions, commitMonthly, ed25519Verification, releaseReserve } from "./instructions.ts";
 import { keyBytes } from "./pda.ts";
 import { type Compiled, type Instruction, compileLegacy, signedBy } from "./transactions.ts";
 
@@ -84,5 +84,5 @@ export function releaseMonthlyReserve(input: { readonly owner: Address; readonly
 export function bindingMessage(terms: WalletBindingTerms & { readonly blockhash: Blockhash }): Built<Compiled> {
   const instruction = bindWallet(terms);
   if (instruction.kind === "refused") return instruction;
-  return { kind: "built", value: compileLegacy({ payer: terms.payer, blockhash: terms.blockhash, instructions: [instruction.value] }) };
+  return { kind: "built", value: compileLegacy({ payer: terms.payer, blockhash: terms.blockhash, instructions: bindingInstructions(instruction.value) }) };
 }

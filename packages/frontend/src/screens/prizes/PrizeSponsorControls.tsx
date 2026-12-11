@@ -7,7 +7,7 @@ import type { Effect } from "effect";
 import { type ReactNode, useState } from "react";
 import { useMounted } from "../../app/hooks.ts";
 import { commitPicks, createVault, followRegistration, objectSplit, type PrizeRuntime, type PrizeServices, registerVault, submitPicks, waitPicks, withdrawUnused } from "./reads.vibe";
-import { amountOf, inReview, prizeDecimals, prizeText, refusedText, withdrawable } from "./text.ts";
+import { amountOf, decimalsOf, inReview, prizeText, refusedText, withdrawable } from "./text.ts";
 
 export interface Wallet {
   readonly id: number;
@@ -97,7 +97,7 @@ function PicksForm(props: Controls) {
   const submit = () => {
     const picks: PrizePick[] = [];
     for (const row of rows) {
-      const parsed = parseDecimalAmount({ text: row.amount.trim(), decimals: prizeDecimals });
+      const parsed = parseDecimalAmount({ text: row.amount.trim(), decimals: decimalsOf(pot) });
       if (parsed.kind === "Refused") return setProblem("Enter each amount as a positive number.");
       picks.push({ login: row.login.trim(), amount: parsed.amount.toString(), reason: row.reason.trim() });
     }
