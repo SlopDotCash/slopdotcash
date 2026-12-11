@@ -2224,7 +2224,7 @@
     },
     {
       "path": "spec/backend/mergeActivity.md",
-      "sha256": "986f40053a0b8edcd05c14030724d1e2ea9be04f1f9ef87ec3489e203776f3ab",
+      "sha256": "12948dca7181fa41d9d6725b9ba70e526229511ae9f2160545a2f197975d3a77",
       "module": "backend__mergeActivity",
       "stories": [
         {
@@ -2280,8 +2280,12 @@
             "openPages",
             "mergedPageSize",
             "mergedPages",
+            "responsePages",
             "openReadCapped",
             "lawCapNeedsTheLastOpenPage",
+            "responseReadCapped",
+            "waitingResponseExcluded",
+            "lawCappedResponseKeepsWaitingMinimum",
             "countReadCapped",
             "maxCountedBeyond",
             "noSummary",
@@ -2301,7 +2305,7 @@
         },
         {
           "heading": "Story: Read each repository once a day and keep the last values on failure / A success replaces the values; a failure keeps them with their date",
-          "line": 164,
+          "line": 179,
           "definitions": [
             "readable",
             "canReadOther",
@@ -2315,7 +2319,7 @@
         },
         {
           "heading": "Story: Read each repository once a day and keep the last values on failure / Wanted issues are read with the activity and their label is created once",
-          "line": 201,
+          "line": 216,
           "definitions": [
             "LabelAttempt",
             "wantedLabelName",
@@ -2337,7 +2341,7 @@
         },
         {
           "heading": "Story: Read each repository once a day and keep the last values on failure / A path the project no longer lists is never read again and the next run deletes its row",
-          "line": 259,
+          "line": 274,
           "definitions": [
             "canUnlistPath",
             "unlistPath",
@@ -2352,7 +2356,7 @@
         },
         {
           "heading": "Story: Read each repository once a day and keep the last values on failure / Rules",
-          "line": 289,
+          "line": 304,
           "definitions": [
             "stepWritesOnlyMergeRows",
             "stepFailureKeepsLastValues",
