@@ -248,25 +248,38 @@ export interface NewIntroduction {
   readonly projectId: string | null
 }
 
-export effect function deliverInboxIntroduction(input: NewIntroduction, nowMs: number) {
+export effect function deliverInboxIntroduction(input: NewIntroduction, nowMs: number, dailyLimit: number) {
   const at = try isoAt(nowMs)
+  const daySince = try isoAt(nowMs - dayMs)
+  const pairSince = try isoAt(nowMs - duplicateWindowMs)
   const id = `intro-${try randomId()}`
   const eventKey = `recruiting-intro:${id}`
-  const subject = input.company.slice(0, 80)
+  const subject = [...`@${input.requesterLogin} · ${input.company}`].slice(0, 80).join("")
   const projectSuffix = input.projectId === null ? "" : ` (project: ${input.projectId})`
-  const detail = `Recruiting introduction from @${input.requesterLogin} at ${input.company} for ${input.roleTitle}${projectSuffix}: ${input.message}`.slice(0, 1000)
+  const room = 1000 - [...input.message].length
+  const prefix = [
+    `Recruiting introduction from @${input.requesterLogin} at ${input.company} for ${input.roleTitle}${projectSuffix}: `,
+    `Recruiting introduction from @${input.requesterLogin} at ${input.company}…: `,
+    `Recruiting introduction from @${input.requesterLogin}…: `,
+  ].find((candidate) => [...candidate].length <= room) ?? ""
+  const detail = `${prefix}${input.message}`
   const db = try D1
-  try db.batch([
+  const results = try db.batch([
     sql`INSERT INTO recruiting_introductions (
       id, requester_github_id, requester_login, target_github_id, target_login,
       company, role_title, message, project_id, event_key, created_at
-    ) VALUES (
+    ) SELECT
       ${id}, ${input.requesterGithubId}, ${input.requesterLogin}, ${input.targetGithubId}, ${input.targetLogin},
       ${input.company}, ${input.roleTitle}, ${input.message}, ${input.projectId}, ${eventKey}, ${at}
-    )`,
+    WHERE NOT EXISTS (SELECT 1 FROM recruiting_introductions
+        WHERE requester_github_id = ${input.requesterGithubId} AND target_github_id = ${input.targetGithubId} AND created_at >= ${pairSince})
+      AND (SELECT count(*) FROM recruiting_introductions
+        WHERE requester_github_id = ${input.requesterGithubId} AND created_at >= ${daySince}) < ${dailyLimit}`,
     sql`INSERT INTO notifications (event_key, recipient_github_id, kind, subject, detail, action_path, source_at, created_at)
-      VALUES (${eventKey}, ${input.targetGithubId}, 'project_revision', ${subject}, ${detail}, '/account#recruiting', ${at}, ${at})`,
+      SELECT ${eventKey}, ${input.targetGithubId}, 'project_revision', ${subject}, ${detail}, '/account#recruiting', ${at}, ${at}
+      WHERE changes() = 1`,
   ])
+  if (results[0]?.changes !== 1 || results[1]?.changes !== 1) return undefined
   return {
     id,
     targetLogin: input.targetLogin,

@@ -699,8 +699,8 @@ describe("Recruiting opt-in, directory filtering, and Inbox presentation", () =>
               notice={{
                 eventKey: "recruiting-intro:intro-1",
                 kind: "project_revision",
-                subject: "Acme",
-                detail: "Recruiting introduction from @acme-hiring at Acme for Staff Engineer: Loved your Rust work.",
+                subject: "@acme-hiring · Acme",
+                detail: "Recruiting introduction from @acme-hiring at Acme for Staff Engineer (project: slop): Loved your Rust work.",
                 actionPath: "/account#recruiting",
                 sourceAt: "2026-12-06T12:00:00.000Z",
                 createdAt: "2026-12-06T12:00:00.000Z",
@@ -713,7 +713,7 @@ describe("Recruiting opt-in, directory filtering, and Inbox presentation", () =>
         ),
       ),
     );
-    expect(noticeHost.textContent).toContain("Recruiting introduction from Acme");
+    expect(noticeHost.textContent).toContain("Recruiting introduction from @acme-hiring · Acme");
     expect(noticeHost.textContent).not.toContain("settings changed");
     expect(noticeHost.querySelector('a[href="/account#recruiting"]')?.getAttribute("aria-label")).toContain("Manage recruiting settings");
   });
