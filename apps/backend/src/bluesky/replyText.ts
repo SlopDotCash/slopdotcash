@@ -1,5 +1,6 @@
 // spec/backend/blueskyReply.md, "Reply text is one to three hundred graphemes and at most three thousand bytes, with no control or direction characters"
 import { replyTextAccepted } from "../../gen/backend__blueskyReply.ts";
+import { showsNothing } from "../client/visibleText.ts";
 
 export type ReplyTextRefusal = "empty" | "tooLong" | "hidden";
 
@@ -10,10 +11,10 @@ const joiners = String.fromCodePoint(0x200c, 0x200d);
 const lineEnds = new RegExp(`\\r\\n?|[${otherLineEnds}]`, "gu");
 const hidden = new RegExp(`(?!\\n)\\p{Cc}|[\\p{Co}\\p{Cs}]|(?![${joiners}])\\p{Cf}`, "u");
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-const nothingVisible = /^(?:[\p{M}\u2800\u3164\uffa0\s]|\u200c|\u200d|\u115f|\u1160)*$/u;
 
 /** @throws {never} */
 function graphemeCount(text: string): number {
+  if (showsNothing(text)) return 0;
   let count = 0;
   for (const _segment of graphemes.segment(text)) count += 1;
   return count;
@@ -26,7 +27,7 @@ export function replyTextOf(input: unknown): ReplyText {
   const length = graphemeCount(text);
   const bytes = new TextEncoder().encode(text).length;
   const concealed = hidden.test(text);
-  if (!nothingVisible.test(text) && replyTextAccepted(length, bytes, concealed)) return { kind: "accepted", text };
-  if (nothingVisible.test(text)) return { kind: "refused", reason: "empty" };
+  if (replyTextAccepted(length, bytes, concealed)) return { kind: "accepted", text };
+  if (length === 0) return { kind: "refused", reason: "empty" };
   return { kind: "refused", reason: concealed ? "hidden" : "tooLong" };
 }
