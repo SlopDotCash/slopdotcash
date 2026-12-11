@@ -13,6 +13,7 @@ const appendedId = 9002
 const otherId = 9003
 const vaultedId = 9005
 const prizeOwnerId = 9006
+const reasonId = 9007
 const rpcUrl = "https://rpc.base.test"
 
 interface AccessScript {
@@ -54,6 +55,7 @@ const Built = Layer.effect(World, effect {
     github.world.addRepo({ id: otherId, nodeId: `R_${otherId}`, owner: `member-${stewardId}`, name: "other", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: vaultedId, nodeId: `R_${vaultedId}`, owner: `member-${stewardId}`, name: "vaulted", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: prizeOwnerId, nodeId: `R_${prizeOwnerId}`, owner: `member-${stewardId}`, name: "prize-owner", defaultBranch: "main", license: { spdx: "MIT" } })
+  github.world.addRepo({ id: reasonId, nodeId: `R_${reasonId}`, owner: `member-${stewardId}`, name: "reason", defaultBranch: "main", license: { spdx: "MIT" } })
   }))
   const access: AccessScript = { permission: "admin", missing: [] }
   const slopbot = (request: Request) => new Response(JSON.stringify(repositoryAnswer(new URL(request.url), access)), { headers: { "content-type": "application/json" } })
@@ -346,7 +348,46 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
     })
   })
 
-  it.effect(`Owner revisions ignore prize vaults when checking funded status and matching historical escrow deployments (spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision")`, () => effect {
+  it.effect(`An owner revision reason counts characters, not UTF-16 units (spec/backend/projects.md)`, effect {
+  const area = try Area
+  const world = try World
+  const steward = try member(stewardId)
+  const base = manifest(try listed("reason-length", "reason", reasonId))
+  const created = try area.request("/api/v1/projects", { json: { manifest: base }, as: steward })
+  const fresh = try stored("reason-length")
+  const accepted = try revise(steward, "reason-length", {
+    manifest: { ...fresh.manifest, headline: "A reason counted in characters." },
+    expectedRevision: fresh.revision,
+    reason: "🔐".repeat(300),
+  })
+  const after = try stored("reason-length")
+  const revisions = try area.sql("SELECT revision, reason FROM project_revisions WHERE project_id = ? ORDER BY revision", "reason-length")
+  const rejected = try revise(steward, "reason-length", {
+    manifest: { ...after.manifest, headline: "A reason over the character limit." },
+    expectedRevision: after.revision,
+    reason: "🔐".repeat(501),
+  })
+  const unchanged = try stored("reason-length")
+  try same({
+    created: [created.status, fresh.revision],
+    accepted: [accepted.status, after.revision],
+    storedReason: String(revisions[revisions.length - 1]?.reason ?? "").includes("🔐".repeat(300)),
+    rejected: outcome(rejected),
+    unchanged: unchanged.revision,
+    unexpected: world.net.unexpected,
+    outboundErrors: area.outboundErrors,
+  }, {
+    created: [201, 1],
+    accepted: [200, 2],
+    storedReason: true,
+    rejected: [400, "invalid_request"],
+    unchanged: 2,
+    unexpected: [],
+    outboundErrors: [],
+  })
+})
+
+it.effect(`Owner revisions ignore prize vaults when checking funded status and matching historical escrow deployments (spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision")`, () => effect {
     const area = try Area
     const world = try World
     const steward = try member(stewardId)
