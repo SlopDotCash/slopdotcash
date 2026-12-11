@@ -177,7 +177,7 @@ function SponsorProgrammeSetupForm({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Sponsor name">
-              <Input value={sponsorName} placeholder="Acme Foundation" required onChange={(event) => setSponsorName(capInsertedCharacters(sponsorName, event.target.value, 120))} />
+              <Input value={sponsorName} placeholder="Acme Foundation" required minLength={2} onChange={(event) => setSponsorName(capInsertedCharacters(sponsorName, event.target.value, 120))} />
             </Field>
             <Field label="Sponsor website (optional)">
               <Input value={sponsorWebsite} type="url" placeholder="https://acme.example" onChange={(event) => setSponsorWebsite(event.target.value)} />
