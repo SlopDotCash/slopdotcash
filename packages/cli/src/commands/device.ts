@@ -368,7 +368,7 @@ function resolveAppDir(rootDir: string, requested: string | undefined): { readon
   const realRoot = fs.realpathSync(rootDir);
   const realAbs = fs.realpathSync(abs);
   const relative = path.relative(realRoot, realAbs);
-  if (relative.startsWith("..") || path.isAbsolute(relative)) {
+  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
     return { ok: false, message: `App path "${rel}" must stay inside the workspace root.`, exitCode: 1 };
   }
   if (!fs.existsSync(path.join(realAbs, "package.json"))) {
