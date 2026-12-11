@@ -5557,7 +5557,7 @@
     },
     {
       "path": "spec/contracts/humanCheckDeposits.md",
-      "sha256": "5a6a6487694e3a7ac5b98ce90ee89368cc993fd7142122dc54de6039dcb317ec",
+      "sha256": "57393008b5a22d5ea0ae2c172c6275f0995d33a52aef521b37af790043f76ae8",
       "module": "contracts__humanCheckDeposits",
       "stories": [
         {
@@ -5626,7 +5626,7 @@
         },
         {
           "heading": "Story: Hold one requester's fee and pay it only to the requester, the assigned checker or the fee wallet / A payout lands with its payee, or is credited to that payee when the token refuses it",
-          "line": 148,
+          "line": 149,
           "definitions": [
             "checkerShare",
             "platformShare",
@@ -5645,7 +5645,7 @@
         },
         {
           "heading": "Story: Hold one requester's fee and pay it only to the requester, the assigned checker or the fee wallet / Before delivery the requester assigns a checker and may revoke at once for the whole fee",
-          "line": 196,
+          "line": 197,
           "definitions": [
             "held",
             "canAssignChecker",
@@ -5663,7 +5663,7 @@
         },
         {
           "heading": "Story: Hold one requester's fee and pay it only to the requester, the assigned checker or the fee wallet / After delivery the requester releases or disputes within 72 hours, and with no dispute anyone collects the split",
-          "line": 226,
+          "line": 227,
           "definitions": [
             "canRelease",
             "release",
@@ -5677,7 +5677,7 @@
         },
         {
           "heading": "Story: Hold one requester's fee and pay it only to the requester, the assigned checker or the fee wallet / The resolver settles only a disputed deposit, and only to a whole refund or the fixed split",
-          "line": 248,
+          "line": 249,
           "definitions": [
             "canResolve",
             "resolve",
@@ -5689,7 +5689,7 @@
         },
         {
           "heading": "Story: Hold one requester's fee and pay it only to the requester, the assigned checker or the fee wallet / Every token stays accounted for and each deposit ends once",
-          "line": 279,
+          "line": 280,
           "definitions": [
             "heldAmount",
             "refunded",
@@ -5711,7 +5711,7 @@
         },
         {
           "heading": "Story: Hold one requester's fee and pay it only to the requester, the assigned checker or the fee wallet / Simulation samples cover the roles, the bounds and refused tokens",
-          "line": 325,
+          "line": 326,
           "definitions": [
             "byValues",
             "tokenValues",
@@ -40446,7 +40446,7 @@
     },
     {
       "path": "spec/slopbot/humanChecks.md",
-      "sha256": "43ac42bf591b4c43344e2e46c178c7308ceaf389a2bf0a1bfc9122050809d833",
+      "sha256": "0a6b0c8ba30355d17d6430fdb79a8d6cdd376bd4f9ea02fb3600cd279aeb9b1f",
       "module": "slopbot__humanChecks",
       "stories": [
         {
@@ -40701,6 +40701,8 @@
             "alwaysStrikeOnlyOnUpheldDispute",
             "alwaysDecisionRecordedWithItsSource",
             "alwaysClockPositive",
+            "alwaysNoArbiterBeforeDispute",
+            "alwaysBrowserDeliveryOnlyByTheChecker",
             "stepTerminalIsIrreversible",
             "sometimesAcceptedRelease",
             "sometimesAutoReleased",
@@ -40717,7 +40719,7 @@
         },
         {
           "heading": "Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision / Simulation samples exercise matching and mismatched chain events, wallets and readings",
-          "line": 669,
+          "line": 678,
           "definitions": [
             "validPkg",
             "pkgValues",
