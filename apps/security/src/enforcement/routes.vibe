@@ -122,7 +122,7 @@ function refusalOf(state: Enforcement, by: number, standing: FlagStanding) {
 
 effect function standingOf(loaded: Loaded, actor: Actor) {
   const rows = postProjectFlagsById
-  const flagger = { githubId: actor.githubId, primaryRepositoryId: loaded.mirror.repositoryGithubIds[0] ?? "", revision: loaded.mirror.revision }
+  const flagger = { githubId: actor.githubId, repositoryIds: loaded.mirror.repositoryGithubIds, revision: loaded.mirror.revision }
   const maintainer = try maintainerOf(flagger)
   if (maintainer === "ReadYes") throw refused(rows.maintainerCannotFlag)
   if (maintainer === "ReadUnavailable") throw refused(rows.flaggerStandingUnavailable)
