@@ -314,7 +314,7 @@ effect function noteOf(value: unknown) {
   if (value === undefined || value === "") return null
   if (typeof value !== "string") throw refusal(putProjectsById.invalidRequestInvalidReason)
   const trimmed = value.trim()
-  if (trimmed.length < 1 || trimmed.length > 500) throw refusal(putProjectsById.invalidRequestReasonMustBe1)
+  if ([...trimmed].length < 1 || [...trimmed].length > 500) throw refusal(putProjectsById.invalidRequestReasonMustBe1)
   return trimmed
 }
 
