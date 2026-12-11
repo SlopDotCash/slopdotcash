@@ -425,4 +425,38 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       ],
     })
   })
+
+  it.effect(`sponsorTextCountsCharactersNotUtf16Units: a 61-character sponsor name and 251-character deposit note of non-BMP characters are accepted, a 1-character name is refused (${storySetup})`, () => effect {
+    const area = try Area
+    const owner = try member("111", "emoji-owner")
+    const sponsor = try member("222", "emoji-sponsor")
+    try seedProject("proj-emoji", owner.githubId, owner.login)
+    const payload = {
+      id: "emoji-alpha-q1",
+      projectId: "proj-emoji",
+      sponsorName: "🚀".repeat(61),
+      startMonth: "2026-12",
+      months: 3,
+      monthlyBudgetMinor: "5000000000",
+      asset: "USDC",
+      network: "base",
+      rulesUrl: "https://acme.example/sponsor-rules-v1.md",
+      rulesSha256: sampleRulesSha,
+      termsVersion: SPONSOR_PROGRAMME_TERMS.version,
+      termsSha256: SPONSOR_PROGRAMME_TERMS.sha256,
+    }
+    const shortNameRefused = shown(try area.request("/api/v1/sponsor-programmes", {
+      json: { ...payload, id: "emoji-short-q1", sponsorName: "🚀" },
+      headers: { cookie: sponsor.cookie },
+    }))
+    const created = try area.request("/api/v1/sponsor-programmes", { json: payload, headers: { cookie: sponsor.cookie } })
+    const deposited = try area.request("/api/v1/sponsor-programmes/emoji-alpha-q1/deposits", {
+      json: { amountMinor: "12000000000", month: "2026-12", note: "🚀".repeat(251) },
+      headers: { cookie: sponsor.cookie },
+    })
+    try same(
+      { shortNameRefused, createdStatus: created.status, depositedStatus: deposited.status },
+      { shortNameRefused: [400, "invalid_request"], createdStatus: 201, depositedStatus: 201 },
+    )
+  })
 })
