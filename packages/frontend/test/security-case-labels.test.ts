@@ -1,3 +1,4 @@
+// spec/security/cases.md, "Story: Obtain a human decision on every report the routine pass leaves open"
 import { describe, expect, it } from "vitest";
 import { clearanceStateLabel } from "../src/screens/admin/vetting.ts";
 import { caseOf } from "../src/screens/security/cases/case.schema.ts";
