@@ -29,13 +29,15 @@ export type PendingCheckProps = {
   onConfirmUnsent?: () => void;
 };
 
+const settlesSoon = "Most finish within 20 minutes, and you can leave this page.";
+
 /** A saved wallet request that must be verified before another is sent, with its recovery controls. */
 export function PendingCheck({ action, status, amount, hash, explorerUrl, solana = false, canCheck, busy = false, referenceLabel, checkLabel = "Check transaction", onCheck, onEnterHash, onConfirmUnsent }: PendingCheckProps) {
   const [candidate, setCandidate] = useState("");
   const label = referenceLabel ?? (solana ? "Transaction signature" : "Transaction hash");
   return (
     <TransactionStatus
-      presentation={status === undefined ? { tone: "Notice", icon: "Clock", label: `${action} awaiting verification. Do not send it again.` } : { tone: "Notice", icon: "Spinner", label: status }}
+      presentation={status === undefined ? { tone: "Notice", icon: "Clock", label: `${action} awaiting verification. Do not send it again. ${settlesSoon}` } : { tone: "Notice", icon: "Spinner", label: `${status}. ${settlesSoon}` }}
       hash={hash || undefined}
       hashLabel={label}
       explorerUrl={explorerUrl}
