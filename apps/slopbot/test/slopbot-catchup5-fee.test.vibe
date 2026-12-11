@@ -407,8 +407,15 @@ layer(World, { timeout: "240 seconds" })((it) => {
     fees.manifest = settingOn(false)
     try Effect.try(() => failPullReadOnce(fees.fake, repositoryId, askedAgain))
     const unreadReleaseWaits = try gated(askedAgain, t0 + 5000, depositor(t0 - 1000))
+    const unreadHeld = try seen(askedAgain)
+    const retriedReleaseWaits = try gated(askedAgain, t0 + 6000, depositor(t0 - 1000))
     fees.manifest = settingOn(true)
-    try same({ waits, again, asked, solanaChecks, failed, retried, flaky: try seen(flaky), olderWaits, older: try seen(older), unreadWaits, unread: try seen(unread), recordWaits, recorded: try seen(recorded), releasedWaits, released: try seen(first), releasedWhy: (try gateOf(first))?.reason, coveredWaits, coveredReads, covered: try seen(covered), covers, cleared, clearedCovers: try coveredPulls(), askedAgainWaits, unreadReleaseWaits, unreadReleased: try seen(askedAgain), unreadReleasedWhy: (try gateOf(askedAgain))?.reason }, {
+    const unreadOn = try opened("Pull read fails with the setting on", t0 - 1000)
+    try Effect.try(() => failPullReadOnce(fees.fake, repositoryId, unreadOn))
+    const unreadOnWaits = try gated(unreadOn, t0 + 7000)
+    const unreadOnHeld = try seen(unreadOn)
+    const unreadOnRetried = try gated(unreadOn, t0 + 8000)
+    try same({ waits, again, asked, solanaChecks, failed, retried, flaky: try seen(flaky), olderWaits, older: try seen(older), unreadWaits, unread: try seen(unread), recordWaits, recorded: try seen(recorded), releasedWaits, released: try seen(first), releasedWhy: (try gateOf(first))?.reason, coveredWaits, coveredReads, covered: try seen(covered), covers, cleared, clearedCovers: try coveredPulls(), askedAgainWaits, unreadReleaseWaits, unreadHeld, retriedReleaseWaits, unreadReleased: try seen(askedAgain), unreadReleasedWhy: (try gateOf(askedAgain))?.reason, unreadOnWaits, unreadOnHeld, unreadOnRetried, unreadOnAsked: try seen(unreadOn) }, {
       waits: true,
       again: true,
       asked: { gate: "asked", item: { stableMinor: "2000000", paid: false, outcome: null }, labels: ["slopbot:fee-needed"], botComments: 1 },
@@ -432,9 +439,15 @@ layer(World, { timeout: "240 seconds" })((it) => {
       cleared: { read: 1, decided: 0 },
       clearedCovers: [{ pull_number: covered, state: "clear", pr_open: 0 }],
       askedAgainWaits: true,
-      unreadReleaseWaits: false,
+      unreadReleaseWaits: "failed",
+      unreadHeld: { gate: "asked", item: { stableMinor: "2000000", paid: false, outcome: null }, labels: ["slopbot:fee-needed"], botComments: 1 },
+      retriedReleaseWaits: false,
       unreadReleased: { gate: "released", item: null, labels: [], botComments: 1 },
       unreadReleasedWhy: "setting-off",
+      unreadOnWaits: "failed",
+      unreadOnHeld: { gate: null, item: null, labels: [], botComments: 0 },
+      unreadOnRetried: true,
+      unreadOnAsked: { gate: "asked", item: { stableMinor: "2000000", paid: false, outcome: null }, labels: ["slopbot:fee-needed"], botComments: 1 },
     })
   })
 

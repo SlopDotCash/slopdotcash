@@ -232,7 +232,7 @@ export effect function gateSubmissionFee(ask: FeeAsk) {
   const item = try itemByPull(feePullOf(pull))
   const gate = try gateRow(pull)
   if (mode === "FeeLive" && item !== null && item.paidAt !== null) return false
-  const live = readFeePull(pull) catch () => undefined
+  const live = try readFeePull(pull)
   if (live !== undefined && live.state !== "open") return false
   const facts = try feeFacts(ask, mode, live)
   const model = gateModel(gate, item, nowMillis)
