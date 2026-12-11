@@ -1,6 +1,6 @@
 // spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"
 import { type CycleSnapshotCounts, type JsonFetcher, type RecordSources, SOURCES, assembleLeaderboardManifest, discover, loadAll } from "./agg.ts"
-import { RECEIPTS_PAGE, type ReceiptItem, type ReceiptsBundle, type RpcCaller, loadReceipts } from "./receipts.ts"
+import { RECEIPTS_PAGE, type ReceiptItem, type ReceiptsBundle, type RpcCaller, heldOnLatest, loadReceipts } from "./receipts.ts"
 
 export const recordFile = "data/record.json"
 export const leaderboardFile = "data/leaderboard.json"
@@ -46,7 +46,7 @@ export function keepPublished(
   const kept = (Array.isArray(previousItems) ? previousItems : []).filter(
     (item) => typeof item.anchor === "string" && !anchors.has(item.anchor),
   )
-  return [...items, ...kept].map((item) => ({
+  return heldOnLatest([...items, ...kept]).map((item) => ({
     ...item,
     url: `${page}#${item.anchor}`,
   }))
