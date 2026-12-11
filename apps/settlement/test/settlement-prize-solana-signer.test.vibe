@@ -312,7 +312,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     })
   })
 
-  it.effect('a frozen program leaves rows ready, the identity authority signs nothing, and a key that is not the live split signer refuses (spec/settlement/prizeSigner.md, "A frozen factory leaves every list ready"; spec/settlement/prizeSigner.md, "Only the live split signer signs, and never with the identity authority\'s key")', () => effect {
+  it.effect(`a frozen program leaves rows ready, the identity authority signs nothing, and a key that is not the live split signer refuses (spec/settlement/prizeSigner.md, "A frozen factory leaves every list ready"; spec/settlement/prizeSigner.md, "Only the live split signer signs, and never with the identity authority's key")`, () => effect {
     const { chain, pots } = try Bench
     const { prize } = pots.refusals
     const id = try listed(prize, "split", 2, [entry(2501n, 1_000n, hex("d1"))])

@@ -163,7 +163,7 @@ effect function published(path: string) {
 }
 
 layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeout: "600 seconds" })((it) => {
-  it.effect('a Solana draft is refused while no program is reviewed and accepted once one is (spec/settlement/prizePots.md, "A record moves from draft to sent to registered, and only while prizes are open"; spec/settlement/prizePots.md, "A pot pays in the network\'s stablecoin or a reviewed project token")', () => effect {
+  it.effect(`a Solana draft is refused while no program is reviewed and accepted once one is (spec/settlement/prizePots.md, "A record moves from draft to sent to registered, and only while prizes are open"; spec/settlement/prizePots.md, "A pot pays in the network's stablecoin or a reviewed project token")`, () => effect {
     const bench = try Bench
     provide bench.clock.layer, bench.layer {
       try seedSponsor()
@@ -284,7 +284,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     }
   })
 
-  it.effect('the migration keeps every existing row and accepts a Solana row (spec/settlement/prizePots.md, "A pot pays in the network\'s stablecoin or a reviewed project token"; spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault")', () => effect {
+  it.effect(`the migration keeps every existing row and accepts a Solana row (spec/settlement/prizePots.md, "A pot pays in the network's stablecoin or a reviewed project token"; spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault")`, () => effect {
     const split = try acquireRelease(promise(() => migrationsSplitAt("0250_prize_solana.sql")), (made) => promise(() => made.close()))
     const mf = try acquireRelease(sync(() => startWorker({ d1: { OLD_DB: "settlement-prize-solana-migration" } })), (started) => promise(() => started.dispose()))
     const before = try promise(() => migrate(mf, "OLD_DB", split.before))
