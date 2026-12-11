@@ -80,6 +80,7 @@ effect function pendingOutcome(session: Session, control: Referral) {
   const row = openRow(session)
   if (row === undefined) return session
   if (session.state.phase === "Journaled") {
+    if (control.mode !== "Posting") return session
     const sent = broadcast(row) catch effect (error) => `broadcast failed: ${error._tag}`
     if (typeof sent === "string") return try commit(session, [{ event: { type: "submit", control }, by: "poster" }, { event: { type: "loseObservation" }, by: "poster", evidence: { reason: sent } }])
     return try commit(session, [{ event: { type: "submit", control }, by: "poster" }])
@@ -89,6 +90,7 @@ effect function pendingOutcome(session: Session, control: Referral) {
   if (receipt !== undefined) return try settle(session, row, receipt)
   if ((try rpc.receipt(row.tx_id as Hex)) !== undefined || (try rpc.transaction(row.tx_id as Hex)) !== undefined) return session
   if ((try rpc.nonce(row.poster as Hex, "finalized")) > (try wide(row.evm_nonce))) return session
+  if (control.mode !== "Posting") return session
   return try resend(session, row, control, session.state.phase === "Uncertain")
 }
 
