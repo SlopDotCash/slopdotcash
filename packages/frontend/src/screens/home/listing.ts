@@ -165,10 +165,20 @@ export function cardLines(project: ListedProject): ReadonlyArray<string> {
   return [cardNote(project), cardShare(project)].filter((line) => line !== undefined);
 }
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
 /** @throws {never} */
 export function homeDescription(description: string): string {
-  const characters = Array.from(description);
-  return characters.length > homeDescriptionLimit ? `${characters.slice(0, homeDescriptionLimit).join("").trimEnd()}...` : description;
+  if (Array.from(description).length <= homeDescriptionLimit) return description;
+  let kept = "";
+  let used = 0;
+  for (const { segment } of graphemes.segment(description)) {
+    const width = Array.from(segment).length;
+    if (used + width > homeDescriptionLimit) break;
+    kept += segment;
+    used += width;
+  }
+  return `${kept.trimEnd()}...`;
 }
 
 /** @throws {RangeError} */

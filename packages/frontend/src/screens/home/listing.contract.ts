@@ -176,6 +176,9 @@ export const homeCutsADescriptionAtFiveHundredCodePoints = vectors<string, strin
   ["a".repeat(501), `${"a".repeat(500)}...`],
   [`${"a".repeat(499)} b`, `${"a".repeat(499)}...`],
   ["\u{1F600}".repeat(501), `${"\u{1F600}".repeat(500)}...`],
+  [`${"a".repeat(499)}\u{1F1FA}\u{1F1F8}b`, `${"a".repeat(499)}...`],
+  [`${"a".repeat(498)}\u{1F468}\u200d\u{1F469}\u200d\u{1F467}b`, `${"a".repeat(498)}...`],
+  [`${"a".repeat(498)}\u{1F1FA}\u{1F1F8}bb`, `${"a".repeat(498)}\u{1F1FA}\u{1F1F8}...`],
 ], homeDescription);
 
 // spec/security/program.md, "Receipt terms come only from the open published revision"
