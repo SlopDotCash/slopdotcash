@@ -613,4 +613,118 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
     const resolved = try provided(rows(ResolvedRow, sql`SELECT state, resolve_tx FROM submission_fee_deposits WHERE network = ${SOLANA_SUBMISSION_FEE_NETWORK} AND deposit_id = 4`))
     try Effect.try(() => assert.deepStrictEqual(resolved, [{ state: "refunded", resolve_tx: ownSig }]))
   })
+
+  it.effect(`Parked and failed-alone Solana deposits never hide accepted deposits behind the vetting cap (spec/fees/submissionFeeSends.md, "A deposit whose payout the token refuses is parked and never holds up the rest"; spec/fees/submissionFeeSends.md, "A Solana deposit whose send landed and failed goes alone, and a failed single send is parked and sent last")`, () => effect {
+    const world = try World
+    const { solana } = world
+    const solanaPayerNoAta = solanaAddressFromHex("55".repeat(32))
+    try nextDay()
+    nextSolanaBlockhash(solana, 20)
+    const depositedAt = Math.floor(start / 1000)
+    const created: {
+      readonly id: number
+      readonly payer: string
+      readonly nonce: bigint
+      readonly item: string
+      readonly amount: bigint
+      readonly depositedAt: number
+      open: boolean
+    }[] = []
+    for (let id = 5; id <= 21; id += 1) {
+      const n = 200 + id
+      try ask(n, n)
+      const nonce = try orDie(Effect.try(() => BigInt(id)))
+      const dep = {
+        id,
+        payer: id <= 19 ? solanaPayerNoAta : solanaPayerY,
+        nonce,
+        item: item(n),
+        amount: 2_000_000n,
+        depositedAt,
+        open: true,
+      }
+      solana.deposits.set(id, dep)
+      created.push(dep)
+    }
+    const solanaEnv = (mode: "dry_run" | "live", maxPerDay = "10000"): SubmissionFeeWorkerEnv => ({
+      SUBMISSION_FEE_MODE: "off",
+      SUBMISSION_FEE_SOLANA_MODE: mode,
+      RPC_URL_SUBMISSION_FEE_SOLANA: world.solanaUrl,
+      SUBMISSION_FEE_SOLANA_MAX_LAMPORTS_PER_TX: "10000",
+      SUBMISSION_FEE_SOLANA_MAX_LAMPORTS_PER_DAY: maxPerDay,
+      ...mode === "live" ? { SUBMISSION_FEE_SOLANA_RESOLVER_SEED: solanaResolverSeed } : {},
+    })
+    try provided(depositPass(solanaEnv("dry_run"), feeNetworks))
+    for (let id = 5; id <= 19; id += 1) try decide(200 + id, "refund_due")
+    const parkRuns = [
+      try provided(depositPass(solanaEnv("live", "10000"), feeNetworks)),
+      try provided(depositPass(solanaEnv("live", "10000"), feeNetworks)),
+      try provided(depositPass(solanaEnv("live", "10000"), feeNetworks)),
+    ]
+    try decide(220, "refund_due")
+    nextSolanaBlockhash(solana, 21)
+    try provided(depositPass(solanaEnv("live", "10000"), feeNetworks))
+    const sig20 = solana.sent[solana.sent.length - 1]?.sig ?? ""
+    const dep20 = created[20 - 5]
+    if (dep20 !== undefined) {
+      dep20.open = false
+      solana.slot += 10
+      solana.statuses.set(sig20, { slot: solana.slot, confirmationStatus: "finalized", err: null })
+      solana.transactions.set(sig20, buildSettlementTransaction({ ledger: solana, deposit: dep20, kind: "refunded", slot: solana.slot, blockTime: depositedAt + 400 }))
+    }
+    nextSolanaBlockhash(solana, 22)
+    try decide(221, "refund_due")
+    const beyondParkedAtHalfBudget = try provided(depositPass(solanaEnv("live", "10000"), feeNetworks))
+    const latestLiveRow = () => provided(rows(SendSeen, sql`SELECT deposits, mode, state, reason, raw_tx FROM submission_fee_solana_sends WHERE mode = 'live' ORDER BY rowid DESC LIMIT 1`))
+    const halfBudgetRow = (try latestLiveRow())[0]
+    const solRes = (run: DepositRun) => entryOf(run, SOLANA_SUBMISSION_FEE_NETWORK) as SolanaRunResult
+    if (solRes(beyondParkedAtHalfBudget).send === "sent") {
+      const sig21 = solana.sent[solana.sent.length - 1]?.sig ?? ""
+      const dep21 = created[21 - 5]
+      if (dep21 !== undefined) {
+        dep21.open = false
+        solana.slot += 10
+        solana.statuses.set(sig21, { slot: solana.slot, confirmationStatus: "finalized", err: null })
+        solana.transactions.set(sig21, buildSettlementTransaction({ ledger: solana, deposit: dep21, kind: "refunded", slot: solana.slot, blockTime: depositedAt + 500 }))
+      }
+      nextSolanaBlockhash(solana, 23)
+      try provided(depositPass(solanaEnv("live", "10000"), feeNetworks))
+    }
+    for (let id = 22; id <= 26; id += 1) {
+      const nonce = try orDie(Effect.try(() => BigInt(id)))
+      solana.deposits.set(id, {
+        id,
+        payer: solanaPayerY,
+        nonce,
+        item: item(220),
+        amount: 2_000_000n,
+        depositedAt,
+        open: true,
+      })
+    }
+    try ask(227, 227)
+    solana.deposits.set(27, {
+      id: 27,
+      payer: solanaPayerY,
+      nonce: 27n,
+      item: item(227),
+      amount: 2_000_000n,
+      depositedAt,
+      open: true,
+    })
+    try provided(depositPass(solanaEnv("dry_run", "2000000"), feeNetworks))
+    try decide(227, "refund_due")
+    nextSolanaBlockhash(solana, 24)
+    const prioritized = try provided(depositPass(solanaEnv("live", "2000000"), feeNetworks))
+    const prioritizedRow = (try latestLiveRow())[0]
+    try Effect.try(() => assert.deepStrictEqual({
+      parked: parkRuns.map((run) => solRes(run).parked),
+      halfBudget: [solRes(beyondParkedAtHalfBudget).send, JSON.parse(halfBudgetRow?.deposits ?? "[]")],
+      prioritized: [solRes(prioritized).send, JSON.parse(prioritizedRow?.deposits ?? "[]")],
+    }, {
+      parked: [5, 5, 5],
+      halfBudget: ["sent", [{ id: 21, refund: true }]],
+      prioritized: ["sent", [{ id: 27, refund: true }, { id: 22, refund: true }, { id: 23, refund: true }, { id: 24, refund: true }, { id: 25, refund: true }]],
+    }))
+  })
 })

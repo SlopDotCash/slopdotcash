@@ -1,7 +1,7 @@
 // spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project"; spec/frontend/navigation.md, "Administration sections and project selection are parameters of the one Administration page"; spec/security/enforcement.md, "A moderator quarantines a clear project or bans it, and decides a service ban"; spec/fees/feeReport.md, "The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target"
 import { vectors } from "../../kernels/vectors.ts";
 import { builtManifest, changedFields, editorMessages, initialDraft, type ManifestDraft, withProjectField } from "./editor.ts";
-import { availableActions } from "./enforcement.ts";
+import { appealLabel, availableActions, resultLabel, stateLabel } from "./enforcement.ts";
 import { networkConversions, wellFormedReport } from "./feeReport.ts";
 import { clearEnforcement, decisionEnforcement, feeReport, projects } from "./fixtures.ts";
 import { adminAddressOf } from "./projects.ts";
@@ -103,4 +103,18 @@ export const feeTotalsShowExactAmountsAndRobinhoodIsNotConverted = vectors<strin
     if (name === "leading zero" && total) return wellFormedReport({ ...feeReport, totals: [{ ...total, amountIn: "01" }] });
     return networkConversions(feeReport).map((network) => [network.name, network.target, network.totals, network.none]);
   },
+);
+
+export const enforcementLabelsNameOnlyKnownStates = vectors<string, string>(
+  [
+    ["clear", "No restriction"],
+    ["quarantined", "Quarantined"],
+    ["banned", "Banned"],
+    ["suspended", "suspended"],
+    ["result:revision_appended", "Revision appended"],
+    ["result:constructor", "constructor"],
+    ["appeal:requested", "Reinstatement requested"],
+    ["appeal:toString", "toString"],
+  ],
+  (name) => name.startsWith("result:") ? resultLabel(name.slice(7)) : name.startsWith("appeal:") ? appealLabel(name.slice(7)) : stateLabel(name),
 );
