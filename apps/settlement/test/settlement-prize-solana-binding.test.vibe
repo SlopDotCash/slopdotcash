@@ -1,0 +1,292 @@
+import { assert, layer } from "@effect/vitest"
+import { ed25519 } from "@noble/curves/ed25519.js"
+import { bytesToHex } from "@noble/hashes/utils.js"
+import type { D1Database } from "@repo/platform/bindings"
+import type { ReviewedSolanaPrizeProgram } from "@repo/platform/chain/reviewed"
+import { type Address, TOKEN_PROGRAM, base64Decode, base64Encode } from "@repo/platform/chain/solana"
+import { decodeTokenAccount, decodeTransaction } from "@repo/platform/chain/solanaWire"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { d1 } from "@repo/platform/d1"
+import { outbound } from "@repo/platform/http"
+import { fileJournal } from "@repo/platform/journal"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { frozenCopy } from "@repo/platform/testing/frozen"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import type { Bytes32 } from "../src/chain/evm/abi.ts"
+import { COMPUTE_BUDGET_PROGRAM, anchorDiscriminator, ed25519Verification } from "../src/chain/solana/instructions.ts"
+import { tokenAccountAddress } from "../src/chain/solana/pda.ts"
+import { decodeBinding } from "../src/chain/solana/prize/accounts.ts"
+import { commitPickAward, openStaging, prizePay, stageEntries } from "../src/chain/solana/prize/instructions.ts"
+import { prizePicksMessage } from "../src/chain/solana/prize/messages.ts"
+import { pickSourceDigestSolana, prizeProof, prizeRoot } from "../src/chain/solana/prize/tree.ts"
+import { resolveInstruction, withSignature } from "../src/chain/solana/transactions.ts"
+import { createJournal, ordinaryScope, within } from "../src/journal/journal.vibe"
+import { NETWORKS } from "../src/kernels/networks.ts"
+import { attesterNetwork } from "../src/signer/attester.vibe"
+import { paymentWalletMessage } from "../src/signer/binding.vibe"
+import { ORDINARY_SCOPE } from "../src/signer/privateScope.vibe"
+import { type BindingRequest, type PreparedBinding, SolanaAttesterConfig, completeSolanaPrizeBinding, prepareSolanaBinding, prepareSolanaPrizeBinding, solanaAttesterConfig } from "../src/signer/solana.vibe"
+import { type PrizeChain, accountData, commitPicks, createPrize, deposit, freeze, prizeChain, removeUpgradeAuthority, unwrap, untilTime, word } from "./support/solana/prize.ts"
+import { type Keypair, finalizedTime, keypair, submit } from "./support/solana/program.ts"
+
+const network = "solana-mainnet"
+const USDC = NETWORKS[network].assets[0].address as Address
+const DAY = 86_400n
+const actor = 601n
+const githubUserId = actor.toString()
+const at = "2026-12-11T00:00:00.000Z"
+const expiresAt = "2099-01-01T00:00:00.000Z"
+const claimId = "claim-prize-601"
+const claimDigest = "c1".repeat(32)
+const idempotencyKey = "prize-attempt-1"
+const attemptKey = `solana:attester:${network}:${idempotencyKey}`
+const BIND_WALLET = "bind_wallet"
+
+service Bench {
+  readonly chain: PrizeChain
+  readonly review: ReviewedSolanaPrizeProgram
+  readonly db: D1Database
+  readonly journalPath: string
+  readonly wallet: Keypair
+  readonly prize: Address
+  readonly pin: Readonly<Record<string, string>>
+  readonly request: BindingRequest
+  readonly source: Bytes32
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try sync(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function seeded(db: D1Database, text: string, ...params: ReadonlyArray<string | number | null>) {
+  try promise(() => db.prepare(text).bind(...params).run())
+}
+
+const Started = Layer.effect(Bench, effect {
+  const chain = try prizeChain({ mint: USDC, bindingDelay: 0n })
+  const { addresses, keys } = chain
+  const unlock = try Effect.try(() => removeUpgradeAuthority(addresses, { authority: keys.authority.address }))
+  try promise(() => submit(chain, keys.authority, [unlock]))
+  const programData = try promise(() => accountData(chain, addresses.programData()))
+  if (programData === undefined) return try die(new Error("No program data"))
+  const review = {
+    network,
+    sourceCommit: "0".repeat(40),
+    programId: chain.programId,
+    codeSha256: try sha256Hex(programData.slice(45)),
+    registrar: keys.registrar.address,
+    identityAuthority: keys.identityAuthority.address,
+    splitSigner: keys.splitSigner.address,
+    feeRecipient: keys.feeRecipient.address,
+    networkDomain: chain.config.network.slice(2),
+    bindingDelaySeconds: chain.config.bindingDelay,
+  } satisfies ReviewedSolanaPrizeProgram
+  const time = (try promise(() => finalizedTime(chain))).time
+  const now = try Effect.try(() => BigInt(time))
+  const windowEnd = now + 60n
+  const sponsor = keys.sponsor.address
+  const prizeId = word("61".repeat(32))
+  const prize = addresses.prize(sponsor, prizeId)
+  try promise(() => submit(chain, keys.sponsor, [
+    createPrize(addresses, { owner: sponsor, mint: chain.mint, prizeId, windowStart: now - 10n, windowEnd, payoutDeadline: windowEnd + 15n * DAY, rule: "sponsorPicks", statedAmount: 3_000_000n }),
+    deposit(addresses, { depositor: sponsor, prize, mint: chain.mint, source: chain.sponsorTokens, amount: 3_000_000n }),
+  ]))
+  try untilTime(chain, windowEnd)
+  const pick = try Effect.try(() => ({ actorId: actor, gross: 700_000n, sourceDigest: pickSourceDigestSolana(prize, 1, actor) }))
+  const message = try Effect.try(() => prizePicksMessage({ programId: chain.programId, prize, networkDomain: chain.config.network, root: prizeRoot([pick]), total: pick.gross, count: 1, batch: 1 }))
+  const staged = try Effect.try(() => [unwrap(openStaging(addresses, { stager: sponsor, prize })), unwrap(stageEntries(addresses, { stager: sponsor, prize, entries: [pick] }))])
+  try promise(() => submit(chain, keys.sponsor, staged))
+  const committed = try Effect.try(() => [
+    ed25519Verification(keys.splitSigner.address, ed25519.sign(message, keys.splitSigner.seed), message),
+    commitPicks(addresses, { owner: sponsor, prize, batch: 1 }),
+    unwrap(commitPickAward(addresses, { payer: sponsor, prize, batch: 1, entry: pick, index: 0, proof: prizeProof([pick], 0) })),
+  ])
+  try promise(() => submit(chain, keys.sponsor, committed))
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { PAYMENTS_DB: "prize-solana-binding" } })), (started) => promise(() => started.dispose()))
+  const failed = (try promise(() => migrate(mf, "PAYMENTS_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed`))
+  const db = try promise(() => database(mf, "PAYMENTS_DB"))
+  const wallet = try Effect.try(() => keypair())
+  const walletSignature = try Effect.try(() => base64Encode(ed25519.sign(new TextEncoder().encode(paymentWalletMessage({ actorId: githubUserId, chain: "solana", address: wallet.address, claimId, claimDigest, nonce: `challenge-${claimId}`, expiresAt })), wallet.seed)))
+  const walletMessage = paymentWalletMessage({ actorId: githubUserId, chain: "solana", address: wallet.address, claimId, claimDigest, nonce: `challenge-${claimId}`, expiresAt })
+  const obligationId = try sha256Hex(`prize-obligation:${pick.sourceDigest}`)
+  try seeded(db, "INSERT INTO wallet_claims (id, github_user_id, github_login, wallet_address, source, source_body_sha256, observed_at, record_sha256, supersedes_claim_id, created_at, chain) VALUES (?, ?, 'prize-member', ?, 'd1_registry', ?, ?, ?, NULL, ?, 'solana')", claimId, githubUserId, wallet.address, "b".repeat(64), at, claimDigest, at)
+  try seeded(db, "INSERT INTO payment_wallet_challenges (id, claim_id, github_user_id, message, expires_at, consumed_at) VALUES (?, ?, ?, ?, ?, ?)", `challenge-${claimId}`, claimId, githubUserId, walletMessage, expiresAt, at)
+  try seeded(db, "INSERT INTO payment_wallet_authorizations (claim_id, github_user_id, authorized_at, challenge_id, signature) VALUES (?, ?, ?, ?, ?)", claimId, githubUserId, at, `challenge-${claimId}`, walletSignature)
+  try seeded(db, "INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction) VALUES (?, 'p_solana_prize', ?, ?, 'solana', ?, ?, 6, '700000', '14000', ?, 'reserved', ?, NULL)", obligationId, githubUserId, network, prize, USDC, pick.sourceDigest.slice(2), at)
+  try seeded(db, "INSERT INTO payment_attempts (id, obligation_id, claim_id, created_at, transaction_id, state) VALUES (?, ?, ?, ?, NULL, 'prepared')", idempotencyKey, obligationId, claimId, at)
+  const pin = { chain: "solana", kind: "prize", network, programId: chain.programId, prize, owner: sponsor, prizeId, mint: USDC, networkDomain: review.networkDomain, genesisHash: NETWORKS[network].genesisHash, splitSigner: keys.splitSigner.address }
+  const scratch = try acquireRelease(Effect.try(() => frozenCopy([])), (copy) => orDie(Effect.try(() => copy.dispose())))
+  const request: BindingRequest = { obligationId, network, vault: prize, githubUserId, claimId, claimDigest, destination: wallet.address, idempotencyKey }
+  return { chain, review, db, journalPath: `${scratch.root}/prize-attester.sqlite`, wallet, prize, pin, request, source: pick.sourceDigest }
+})
+
+effect function attester(options: { readonly stack?: string; readonly seed?: Uint8Array; readonly pins?: ReadonlyArray<unknown> } = {}) {
+  const { chain, review, db, journalPath, pin } = try Bench
+  const urls = try Effect.try(() => JSON.stringify({ [network]: chain.validator.url }))
+  const seed = try Effect.try(() => bytesToHex(options.seed ?? chain.keys.identityAuthority.seed))
+  const base = try solanaAttesterConfig({ SIGNER_STACK: options.stack ?? "prize", PAYMENT_RPC_URLS: urls, SOLANA_SIGNER_SEED: seed }, try Effect.try(() => JSON.stringify(options.pins ?? [pin])))
+  return Layer.mergeAll(d1(db), fileJournal(journalPath), webCrypto, outbound, Layer.succeed(SolanaAttesterConfig, { ...base, prizeReviews: [review], prizeGenesis: chain.validator.genesis }))
+}
+
+function why(error: unknown) {
+  if (typeof error === "object" && error !== null && "reason" in error) return String(error.reason)
+  return typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : String(error)
+}
+
+effect function inside<A, E, R>(options: Parameters<typeof attester>[0], run: () => A!E!R) {
+  provide try attester(options) {
+    try createJournal()
+    return try run()
+  }
+}
+
+effect function attempted<A, E, R>(options: Parameters<typeof attester>[0], run: () => A!E!R) {
+  return inside(options, run) catch (error) => why(error)
+}
+
+effect function journalled() {
+  provide try attester() {
+    try createJournal()
+    return try within(ordinaryScope, (entries) => entries.get(attemptKey))
+  }
+}
+
+effect function preparedNow() {
+  const { request } = try Bench
+  const answer = try attempted({}, () => prepareSolanaPrizeBinding(ORDINARY_SCOPE, request))
+  if (typeof answer === "string" || answer.transaction === undefined || answer.attesterSignature === undefined) return try die(new Error(`no prepared binding: ${JSON.stringify(answer)}`))
+  const handed = base64Decode(answer.transaction)
+  if (handed === undefined) return try die(new Error("unreadable prepared transaction"))
+  return { answer, handed }
+}
+
+function walletSigned(handed: Uint8Array, wallet: Keypair, message = handed.slice(129)) {
+  return withSignature(handed, wallet.address, ed25519.sign(message, wallet.seed))
+}
+
+effect function finalizedBinding() {
+  const { chain, prize } = try Bench
+  const address = try Effect.try(() => chain.addresses.binding(prize, actor))
+  const read = effect {
+    const data = try promise(() => accountData(chain, address))
+    if (data === undefined) throw new Error("binding not finalized yet")
+    return data
+  }
+  return decodeBinding(try read.pipe(Effect.retry({ times: 600, schedule: Schedule.spaced("250 millis") }), Effect.orDie))
+}
+
+layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "900 seconds" })((it) => {
+  it.effect('a seed that is not the live identity authority prepares nothing (spec/settlement/signer.md, "Only the identity authority in force signs; a rotated-out authority cannot sign or cancel")', () => effect {
+    const { request, chain } = try Bench
+    const refused = try attempted({ seed: chain.keys.splitSigner.seed }, () => prepareSolanaPrizeBinding(ORDINARY_SCOPE, request))
+    try same({ refused, journal: try journalled() }, { refused: "Signer is not identity authority", journal: undefined })
+  })
+
+  it.effect('a prize binding is refused by the escrow stack and the reverse (spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester")', () => effect {
+    const { request, pin, chain } = try Bench
+    const escrowPin = {
+      network, chain: "solana", projectId: "escrow-project", vault: chain.keys.registrar.address, asset: USDC, owner: chain.keys.sponsor.address, identityAuthority: chain.keys.identityAuthority.address,
+      feeRecipient: chain.keys.feeRecipient.address, programId: chain.programId, projectPda: chain.keys.registrar.address, networkDomain: pin.networkDomain, upgradeAuthority: null,
+      rotationAuthority: chain.keys.registrar.address, rotationDelaySeconds: "172800", bindingDelaySeconds: "0", deploymentTransaction: "escrow", sourceCommit: "0".repeat(40), codeSha256: "0".repeat(64), genesisHash: pin.genesisHash,
+    }
+    const escrowRequest = { ...request, vault: escrowPin.vault }
+    const prizeStackPins = try attempted({ pins: [escrowPin, pin] }, () => effect { return (try SolanaAttesterConfig).prizePins.map((entry) => entry.prize) })
+    try same({
+      escrowStackPrize: try attempted({ stack: "production", pins: [] }, () => prepareSolanaBinding(ORDINARY_SCOPE, request)),
+      escrowStackPrizeRoute: try attempted({ stack: "production", pins: [] }, () => prepareSolanaPrizeBinding(ORDINARY_SCOPE, request)),
+      escrowStackPrizePin: try attempted({ stack: "production" }, () => prepareSolanaBinding(ORDINARY_SCOPE, request)),
+      prizeStackEscrow: try attempted({ pins: [escrowPin, pin] }, () => prepareSolanaBinding(ORDINARY_SCOPE, escrowRequest)),
+      prizeStackEscrowRoute: try attempted({ pins: [escrowPin, pin] }, () => prepareSolanaPrizeBinding(ORDINARY_SCOPE, escrowRequest)),
+      prizeStackPins,
+      networks: [
+        try attesterNetwork({ SIGNER_STACK: "prize", PAYMENT_NETWORK: "solana-mainnet" }),
+        attesterNetwork({ SIGNER_STACK: "prize", PAYMENT_NETWORK: "solana-devnet" }) catch (error) => why(error),
+      ],
+      journal: try journalled(),
+    }, {
+      escrowStackPrize: "Ambiguous Solana deployment",
+      escrowStackPrizeRoute: "Ambiguous Solana prize",
+      escrowStackPrizePin: "ConfigInvalid",
+      prizeStackEscrow: "Ambiguous Solana deployment",
+      prizeStackEscrowRoute: "Ambiguous Solana prize",
+      prizeStackPins: [pin.prize],
+      networks: ["solana-mainnet", "ConfigInvalid"],
+      journal: undefined,
+    })
+  })
+
+  it.effect('the prepared transaction starts with the compute unit limit and price (spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes")', () => effect {
+    const { chain } = try Bench
+    const { answer, handed } = try preparedNow()
+    const decoded = decodeTransaction(handed)
+    if (decoded.kind !== "decoded") return try die(new Error("the prepared transaction does not decode"))
+    const message = decoded.value.message
+    const resolved = message.instructions.map((compiled) => resolveInstruction(compiled, message.accountKeys))
+    const bind = resolved[2]
+    const hex = (bytes: Uint8Array | undefined) => Effect.try(() => bytesToHex(bytes ?? new Uint8Array()))
+    const budget = [try hex(resolved[0]?.data), try hex(resolved[1]?.data)]
+    const bindName = try hex(bind?.data.slice(0, 8))
+    const expectedName = try hex(anchorDiscriminator(BIND_WALLET))
+    try same({
+      programs: resolved.map((instruction) => instruction?.program),
+      budget,
+      bindName,
+      payer: message.accountKeys[0],
+      signers: message.accountKeys.slice(0, message.header.requiredSignatures),
+      blankAuthority: handed.slice(1, 65).every((byte) => byte === 0),
+      attesterSignature: typeof answer.attesterSignature,
+    }, {
+      programs: [COMPUTE_BUDGET_PROGRAM, COMPUTE_BUDGET_PROGRAM, chain.programId],
+      budget: ["02400d0300", "030100000000000000"],
+      bindName: expectedName,
+      payer: chain.keys.identityAuthority.address,
+      signers: [chain.keys.identityAuthority.address, (try Bench).wallet.address],
+      blankAuthority: true,
+      attesterSignature: "string",
+    })
+  })
+
+  it.effect('a completed transaction whose message differs by one byte is refused (spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes")', () => effect {
+    const { request, wallet } = try Bench
+    const { handed } = try preparedNow()
+    const altered = handed.slice()
+    altered[altered.length - 1] ^= 1
+    const forged = walletSigned(altered, wallet, altered.slice(129))
+    const refused = forged === undefined ? "unsigned" : try attempted({}, () => completeSolanaPrizeBinding(ORDINARY_SCOPE, request, base64Encode(forged)))
+    const entry = try journalled()
+    try same({ refused, stillHalfSigned: typeof entry === "object" && entry !== null && "cosigner" in entry }, { refused: "Destination wallet signature rejected", stillHalfSigned: true })
+  })
+
+  it.effect('the prize attester prepares a bind the wallet completes, and the binding account names the wallet (spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"; spec/contracts/solanaPrize.md, "The identity authority binds a wallet that co-signed the binding, a replacement waits three days, and the owner cannot cancel an active binding before the payout deadline"; spec/contracts/solanaPrize.md, "Anyone pays a committed award to the wallet of its actor\'s payable binding, at the version the caller names")', () => effect {
+    const { request, wallet, chain, prize, source } = try Bench
+    const { answer, handed } = try preparedNow()
+    const signed = walletSigned(handed, wallet)
+    if (signed === undefined) return try die(new Error("the wallet could not sign"))
+    const finished = try attempted({}, () => completeSolanaPrizeBinding(ORDINARY_SCOPE, request, base64Encode(signed)))
+    const binding = try finalizedBinding()
+    const third = try Effect.try(() => keypair())
+    try promise(() => chain.validator.airdrop(third.address, 1_000_000_000n))
+    try promise(() => submit(chain, third, [unwrap(prizePay(chain.addresses, { payer: third.address, prize, sourceDigest: source, actorId: actor, mint: chain.mint, destination: wallet.address, expectedVersion: 1n }))]))
+    const tokens = try promise(() => accountData(chain, tokenAccountAddress(wallet.address, chain.mint, TOKEN_PROGRAM)))
+    const received = tokens === undefined ? undefined : decodeTokenAccount(tokens)
+    try same({
+      finished: typeof finished === "string" ? finished : (finished satisfies PreparedBinding).transactionId,
+      latest: binding?.latest === undefined ? undefined : { destination: binding.latest.destination, version: binding.latest.version, claimDigest: binding.latest.claimDigest, cancelled: binding.latest.cancelled },
+      received: received?.kind === "decoded" ? received.value.amount : undefined,
+    }, {
+      finished: answer.transactionId,
+      latest: { destination: wallet.address, version: 1n, claimDigest: `0x${claimDigest}`, cancelled: false },
+      received: 686_000n,
+    })
+  })
+
+  it.effect('a frozen program prepares nothing (spec/contracts/solanaPrize.md, "The registrar freezes bindings, split proposals and commits, picks, award commits, payments, award reclaims and releases, and lifts the freeze only with no rotation pending")', () => effect {
+    const { request, chain } = try Bench
+    try promise(() => submit(chain, chain.keys.authority, [freeze(chain.addresses, { registrar: chain.keys.registrar.address })], [chain.keys.registrar]))
+    const before = try journalled()
+    const refused = try attempted({}, () => prepareSolanaPrizeBinding(ORDINARY_SCOPE, { ...request, idempotencyKey: "prize-attempt-frozen" }))
+    const frozenEntry = try attempted({}, () => within(ordinaryScope, (entries) => entries.get(`solana:attester:${network}:prize-attempt-frozen`)))
+    try same({ refused, frozenEntry, unchanged: JSON.stringify(try journalled()) === JSON.stringify(before) }, { refused: "Solana prize program is frozen", frozenEntry: undefined, unchanged: true })
+  })
+})

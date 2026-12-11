@@ -61,11 +61,13 @@ export service BindingVersions {
 export service SolanaAttesters {
   readonly ordinary: Fetcher | undefined
   readonly privateScope: Fetcher | undefined
+  readonly prize: Fetcher | undefined
 }
 
 schema ProjectManifestRow { id: string; manifest: string }
 schema PrizeDeploymentRow { deployment: string }
 schema DeploymentEntry { network: string; vault: string; programId?: string | null; projectPda?: string | null; networkDomain?: string | null; kind?: "escrow" | "prize" }
+schema SolanaPrizeEntry { chain: "solana"; kind: "prize"; network: string; programId: string; prize: string; networkDomain: string }
 const Policy = Schema.Struct({ deployments: Schema.Array(Schema.Unknown) })
 const EscrowManifest = Schema.Struct({
   id: Schema.String,
@@ -110,7 +112,7 @@ effect function entriesOf(policy: typeof Policy.Type | undefined) {
   return found
 }
 
-function recordOf(entry: DeploymentEntry): PaymentDeployment | undefined {
+function recordOf(entry: DeploymentEntry, fromPrizePot: boolean): PaymentDeployment | undefined {
   const identity = Object.hasOwn(networks, entry.network) ? networks[entry.network] : undefined
   const chain = chainOf(identity?.chain)
   if (identity === undefined || chain === undefined) return undefined
@@ -124,8 +126,15 @@ function recordOf(entry: DeploymentEntry): PaymentDeployment | undefined {
     programId: entry.programId ?? null,
     projectPda: entry.projectPda ?? null,
     networkDomain: entry.networkDomain ?? null,
-    kind: !solana && entry.kind === "prize" ? "prize" : "escrow",
+    kind: entry.kind === "prize" && (!solana || fromPrizePot) ? "prize" : "escrow",
   }
+}
+
+effect function prizeEntryOf(value: unknown) {
+  const solana = Schema.decodeUnknownEffect(SolanaPrizeEntry)(value) catch () => undefined
+  if (solana !== undefined) return { network: solana.network, vault: solana.prize, programId: solana.programId, projectPda: solana.prize, networkDomain: solana.networkDomain, kind: "prize" } satisfies DeploymentEntry
+  const evm = Schema.decodeUnknownEffect(DeploymentEntry)(value) catch () => undefined
+  return evm === undefined || evm.programId ? undefined : evm
 }
 
 effect function registryDeployments(selected: ReadonlySet<string>) {
@@ -143,7 +152,7 @@ effect function registryDeployments(selected: ReadonlySet<string>) {
         const key = `${entry.network}:${entry.programId ? entry.vault : entry.vault.toLowerCase()}`
         if (vaults.has(key)) throw new DeploymentsUnavailable({ reason: "a payment vault cannot be shared between registry programs" })
         vaults.add(key)
-        const record = recordOf(entry)
+        const record = recordOf(entry, false)
         if (record !== undefined && selected.has(record.network)) served.push(record)
       }
     }
@@ -152,12 +161,12 @@ effect function registryDeployments(selected: ReadonlySet<string>) {
     throw new DeploymentsUnavailable({ reason: "the prize pots could not be read" })
   }
   for (const prize of prizes) {
-    const entry = Schema.decodeUnknownEffect(DeploymentEntry)(try parsed(prize.deployment)) catch () => undefined
+    const entry = try prizeEntryOf(try parsed(prize.deployment))
     if (entry === undefined || entry.kind !== "prize") continue
-    const key = `${entry.network}:${entry.vault.toLowerCase()}`
+    const key = `${entry.network}:${entry.programId ? entry.vault : entry.vault.toLowerCase()}`
     if (vaults.has(key)) throw new DeploymentsUnavailable({ reason: "a payment vault cannot be shared between registry programs" })
     vaults.add(key)
-    const record = recordOf(entry)
+    const record = recordOf(entry, true)
     if (record !== undefined && record.kind === "prize" && selected.has(record.network)) served.push(record)
   }
   return served
@@ -232,12 +241,13 @@ export interface BindingEnv {
   readonly PAYMENT_RPC_URLS?: string
   readonly SOLANA_IDENTITY_ATTESTER?: Fetcher
   readonly SECURITY_SOLANA_IDENTITY_ATTESTER?: Fetcher
+  readonly PRIZE_SOLANA_IDENTITY_ATTESTER?: Fetcher
 }
 
 export function bindingServices(env: BindingEnv) {
   return Layer.mergeAll(
     paymentDeployments(env.PAYMENT_NETWORKS),
     bindingVersions(env.PAYMENT_RPC_URLS),
-    Layer.succeed(SolanaAttesters, { ordinary: env.SOLANA_IDENTITY_ATTESTER, privateScope: env.SECURITY_SOLANA_IDENTITY_ATTESTER }),
+    Layer.succeed(SolanaAttesters, { ordinary: env.SOLANA_IDENTITY_ATTESTER, privateScope: env.SECURITY_SOLANA_IDENTITY_ATTESTER, prize: env.PRIZE_SOLANA_IDENTITY_ATTESTER }),
   )
 }
