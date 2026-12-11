@@ -1577,7 +1577,7 @@ export async function createEmulatorServer<S>(config: EmulatorServerConfig<S>): 
   const resetNamespaceNoSave = (ns?: string): void => {
     const safeNs = safeNamespaceOrDefault(ns, defaultNamespace);
     putState(safeNs, config.createInitial(safeNs));
-    faults.clear(safeNs, { includeUnscoped: true });
+    faults.clear(safeNs);
     requests.clear(safeNs);
   };
 
