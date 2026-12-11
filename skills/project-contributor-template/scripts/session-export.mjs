@@ -149,7 +149,7 @@ function runDepth(gap, depth) {
 const URL_CREDENTIALS =
   /((?<![a-z0-9+.-])[a-z][a-z0-9+.-]{0,30}:\/\/)(?:[^\s/@:]*:[^\s/@]+|[^\s/@:]{16,})@/gi;
 const RPC_URL_KEY =
-  /\b(?:(alchemy\.com\/v2\/)[A-Za-z0-9_-]{32}|(rpc\.ankr\.com\/(?:premium-http\/)?[a-z0-9_-]+\/)[0-9a-fA-F]{64})(?![A-Za-z0-9_-])/gi;
+  /\b(?:(alchemy\.com\/v2\/)[A-Za-z0-9_-]{32}|(rpc\.ankr\.com\/(?:premium-(?:http|ws)\/)?[a-z0-9_-]+\/(?:ws\/)?)[0-9a-fA-F]{64})(?![A-Za-z0-9_-])/gi;
 const INCOMING_WEBHOOK_URL =
   /\b((?:hooks\.slack\.com\/(?:actions|services|triggers|workflows)|(?:discord|discordapp)\.com\/api(?:\/v\d+)?\/webhooks|hooks\.zapier\.com\/hooks\/catch)\/)[A-Za-z0-9/_-]+/gi;
 

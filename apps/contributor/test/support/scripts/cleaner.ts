@@ -132,7 +132,7 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
     { kind: "tool_call", tool: "shell", args: { command: `AZURE_STORAGE_CONNECTION_STRING="DefaultEndpointsProtocol=https;AccountName=st;AccountKey=${azureAccountKey};EndpointSuffix=core.windows.net"` } },
     { kind: "tool_call", tool: "shell", args: { command: `az storage container list --account-key ${azureAccountKey}` } },
     { kind: "tool_result", tool: "shell", text: `rpc ${alchemyUrlWithoutKey} ${alchemyShortSegment} ${alchemyLongSegment} https://eth-mainnet.g.alchemy.com/v2/${alchemyDefaultKey} https://g.alchemy.com/v2/${alchemyHexKey}` },
-    { kind: "tool_result", tool: "shell", text: `rpc https://rpc.ankr.com/eth/${ankrKey} wss://rpc.ankr.com/base/${ankrKey} https://rpc.ankr.com/premium-http/gnosis_beacon/${ankrKey}/eth/v1/node/version ${ankrPublic} ${ankrShortSegment} ${ankrLongSegment}` },
+    { kind: "tool_result", tool: "shell", text: `rpc https://rpc.ankr.com/eth/${ankrKey} wss://rpc.ankr.com/base/${ankrKey} wss://rpc.ankr.com/eth/ws/${ankrKey} wss://rpc.ankr.com/premium-ws/eth/${ankrKey} https://rpc.ankr.com/premium-http/gnosis_beacon/${ankrKey}/eth/v1/node/version ${ankrPublic} ${ankrShortSegment} ${ankrLongSegment}` },
     { kind: "tool_result", tool: "shell", text: `build 0123456789abcdef0123456789abcdef.ZYXWVUTSRQPONMLKQ` },
     { kind: "assistant", text: `wallet ${extendedPrivateKey} watches ${extendedPublicKey}` },
     { kind: "tool_result", tool: "shell", text: `bitcoin-cli listdescriptors true\nwpkh(${testnetExtendedPrivateKey}/84h/1h/0h/0/*) ${segwitExtendedPrivateKey}` },
@@ -147,7 +147,7 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
     expect(serialized).not.toContain(secret);
   }
   for (const kept of [publicKey, digest, publishableKey, txHash, txHash2, txHash3, blockHash, blockHash2, domainSeparator, signature, signature2, "[1, 2, 3]", neitherSeedNorKeypair, aboveByteRange, oneAboveByte, commitStamp, "AccountName=st", "EndpointSuffix=core.windows.net", alchemyUrlWithoutKey, alchemyShortSegment, alchemyLongSegment, ankrPublic, ankrShortSegment, ankrLongSegment, "0123456789abcdef0123456789abcdef.ZYXWVUTSRQPONMLKQ", extendedPublicKey, ageRecipient, "tskey-auth-xxxxx"]) expect(serialized).toContain(kept);
-  expect(counts).toEqual({ CREDENTIAL: 65 });
+  expect(counts).toEqual({ CREDENTIAL: 67 });
 }
 
 export async function theSessionCleanerScansALongDottedRunInBoundedTime(): Promise<void> {
