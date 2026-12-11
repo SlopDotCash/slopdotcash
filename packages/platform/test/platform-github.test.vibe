@@ -394,7 +394,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     }))
   })
 
-  it.effect('Transient GET 502, 503 and bounded 429 retry with jitter while writes and long rate limits fail immediately (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
+  it.effect('Transient GET 502 and 503 and bounded Retry-After hints retry with jitter while writes, long hints and unhinted one-minute rate limits fail immediately (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
     const harness = try Harness
     const token = try orDie(Effect.try(() => harness.fake.tokens.user("octo")))
     const retry = { maxRetries: 2, baseDelayMs: 5, maxDelayMs: 25, maxRetryAfterSeconds: 1 } as const
@@ -408,11 +408,22 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     })
     const recoveredGateway = try runWithFake(effect { return (try (try GitHub).json("/users/octo", Login)).login })
 
+    const beforeUnhinted = sentTo(harness.fake, "/users/octo")
     try sync(() => harness.fake.failNext(/\/users\/octo(?:$|\?)/u, { status: 429 }))
-    const recovered429 = try runWithFake(effect { return (try (try GitHub).json("/users/octo", Login)).login })
+    const unhinted429 = runWithFake(effect { return (try (try GitHub).json("/users/octo", Login)).login }) catch (error) => failureOf(error)
+    try sync(() => harness.fake.failNext(/\/users\/octo(?:$|\?)/u, { status: 403, message: secondaryLimitMessages[0] }))
+    const unhintedSecondary = runWithFake(effect { return (try (try GitHub).json("/users/octo", Login)).login }) catch (error) => failureOf(error)
+    const unhintedSent = sentTo(harness.fake, "/users/octo") - beforeUnhinted
 
     try sync(() => harness.fake.failNext(/\/users\/octo(?:$|\?)/u, { rateLimit: { secondary: true, retryAfterSeconds: 0 } }))
+    const shortLimitStart = try Clock.currentTimeMillis
     const recoveredShortLimit = try runWithFake(effect { return (try (try GitHub).json("/users/octo", Login)).login })
+    const shortLimitElapsed = (try Clock.currentTimeMillis) - shortLimitStart
+
+    try sync(() => harness.fake.failNext(/\/users\/octo(?:$|\?)/u, { rateLimit: { secondary: true, retryAfterSeconds: 1 } }))
+    const hintedLimitStart = try Clock.currentTimeMillis
+    const recoveredHintedLimit = try runWithFake(effect { return (try (try GitHub).json("/users/octo", Login)).login })
+    const hintedLimitElapsed = (try Clock.currentTimeMillis) - hintedLimitStart
 
     const beforeLong = sentTo(harness.fake, "/users/octo")
     try sync(() => harness.fake.failNext(/\/users\/octo(?:$|\?)/u, { rateLimit: { secondary: true, retryAfterSeconds: 30 } }))
@@ -427,8 +438,34 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const writeSent = sentTo(harness.fake, writePath) - beforeWrite
 
     try Effect.try(() => assert.deepStrictEqual(
-      { recoveredGateway, recovered429, recoveredShortLimit, longLimit, longLimitSent, writeFailure, writeSent },
-      { recoveredGateway: "octo", recovered429: "octo", recoveredShortLimit: "octo", longLimit: "RateLimited", longLimitSent: 1, writeFailure: "GitHubUnavailable", writeSent: 1 },
+      {
+        recoveredGateway,
+        unhinted429,
+        unhintedSecondary,
+        unhintedSent,
+        recoveredShortLimit,
+        zeroHintFast: shortLimitElapsed < 1_000,
+        recoveredHintedLimit,
+        oneSecondHintRange: hintedLimitElapsed >= 1_000 && hintedLimitElapsed < 2_000,
+        longLimit,
+        longLimitSent,
+        writeFailure,
+        writeSent,
+      },
+      {
+        recoveredGateway: "octo",
+        unhinted429: { failure: "RateLimited", status: 429, wait: 60_000, retryAfterSeconds: null, secondary: true },
+        unhintedSecondary: { failure: "RateLimited", status: 403, wait: 60_000, retryAfterSeconds: null, secondary: true },
+        unhintedSent: 2,
+        recoveredShortLimit: "octo",
+        zeroHintFast: true,
+        recoveredHintedLimit: "octo",
+        oneSecondHintRange: true,
+        longLimit: "RateLimited",
+        longLimitSent: 1,
+        writeFailure: "GitHubUnavailable",
+        writeSent: 1,
+      },
     ))
   })
 
@@ -450,12 +487,28 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       mutation: isReadOnlyGraphQLQuery("mutation { addComment(input: {}) { clientMutationId } }"),
       mixedMutation: isReadOnlyGraphQLQuery("query Q { viewer { login } } mutation M { addComment(input: {}) { clientMutationId } }"),
       subscription: isReadOnlyGraphQLQuery("subscription { ping }"),
+      crMutation: isReadOnlyGraphQLQuery("# comment\rmutation\n{ addComment(input: {}) { clientMutationId } }"),
+      crMixedMutation: isReadOnlyGraphQLQuery("query Q { viewer { login } }\r# note\rmutation M { addComment(input: {}) { clientMutationId } }"),
+      crMixedSubscription: isReadOnlyGraphQLQuery("query Q { viewer { login } }\r# note\rsubscription S { ping }"),
+      crQuery: isReadOnlyGraphQLQuery("# mutation in comment\rquery { viewer { login } }"),
+      unterminatedString: isReadOnlyGraphQLQuery('query { viewer { login } } "unterminated'),
+      unterminatedBlockString: isReadOnlyGraphQLQuery('query { viewer { login } } """unterminated'),
+      newlineBrokenString: isReadOnlyGraphQLQuery('query { viewer { login } } "\nmutation { deleteAll { id } }"'),
+      escapedString: isReadOnlyGraphQLQuery('query { search(query: "say \\"mutation\\"\\\\", type: ISSUE) { issueCount } }'),
+      blockStringWithMutation: isReadOnlyGraphQLQuery('query { search(query: """\nmutation { nope }\n\\""" still string\n""", type: ISSUE) { issueCount } }'),
+      fragmentOnly: isReadOnlyGraphQLQuery("fragment F on User { login }"),
+      fragmentWithDirectiveOnly: isReadOnlyGraphQLQuery('fragment F on User @dir(x: { k: "v" }) { login }'),
+      fragmentThenDanglingQuery: isReadOnlyGraphQLQuery("fragment F on User { login } query"),
+      fragmentBeforeQuery: isReadOnlyGraphQLQuery("fragment F on User { login } query { viewer { ...F } }"),
+      fragmentTypedQuery: isReadOnlyGraphQLQuery("query { viewer { ...F } } fragment F on query { id }"),
+      queryNamedFragment: isReadOnlyGraphQLQuery("query fragment { viewer { login } }"),
+      directiveObjectOnQuery: isReadOnlyGraphQLQuery('query ($a: Int = 1) @dir(x: { k: "v" }) { viewer { login } } fragment F on User { login }'),
     }
 
     let gqlQueryCalls = 0
     const gqlQueryFetch: typeof globalThis.fetch = async () => {
       gqlQueryCalls += 1
-      if (gqlQueryCalls === 1) return new Response("bad gateway", { status: 502 }) as unknown as globalThis.Response
+      if (gqlQueryCalls % 2 === 1) return new Response("bad gateway", { status: 502 }) as unknown as globalThis.Response
       return new Response(JSON.stringify({ data: { viewer: { login: "octo" } } }), {
         status: 200,
         headers: { "content-type": "application/json" },
@@ -463,6 +516,9 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     }
     const recoveredGraphQL = try runWithFake(effect {
       return (try (try GitHub).graphql("query { viewer { login } }", {}, Viewer)).viewer.login
+    }, gqlQueryFetch)
+    const recoveredCrCommentGraphQL = try runWithFake(effect {
+      return (try (try GitHub).graphql("# mutation in comment\rquery { viewer { login } }", {}, Viewer)).viewer.login
     }, gqlQueryFetch)
 
     let prefixedGqlCalls = 0
@@ -490,6 +546,9 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     }
     const mutationError = runWithFake(effect {
       return (try (try GitHub).graphql("mutation { addComment(input: {}) { clientMutationId } }", {}, Schema.Unknown))
+    }, gqlMutationFetch) catch (error) => error._tag
+    const crMutationError = runWithFake(effect {
+      return (try (try GitHub).graphql("# comment\rmutation\n{ addComment(input: {}) { clientMutationId } }", {}, Schema.Unknown))
     }, gqlMutationFetch) catch (error) => error._tag
 
     let netCalls = 0
@@ -541,10 +600,12 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     try Effect.try(() => assert.deepStrictEqual({
       classifications,
       recoveredGraphQL,
+      recoveredCrCommentGraphQL,
       gqlQueryCalls,
       recoveredPrefixedGraphQL,
       prefixedGqlCalls,
       mutationError,
+      crMutationError,
       gqlMutationCalls,
       recoveredNetwork,
       netCalls,
@@ -562,13 +623,31 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
         mutation: false,
         mixedMutation: false,
         subscription: false,
+        crMutation: false,
+        crMixedMutation: false,
+        crMixedSubscription: false,
+        crQuery: true,
+        unterminatedString: false,
+        unterminatedBlockString: false,
+        newlineBrokenString: false,
+        escapedString: true,
+        blockStringWithMutation: true,
+        fragmentOnly: false,
+        fragmentWithDirectiveOnly: false,
+        fragmentThenDanglingQuery: false,
+        fragmentBeforeQuery: true,
+        fragmentTypedQuery: true,
+        queryNamedFragment: true,
+        directiveObjectOnQuery: true,
       },
       recoveredGraphQL: "octo",
-      gqlQueryCalls: 2,
+      recoveredCrCommentGraphQL: "octo",
+      gqlQueryCalls: 4,
       recoveredPrefixedGraphQL: "octo",
       prefixedGqlCalls: 2,
       mutationError: "GitHubUnavailable",
-      gqlMutationCalls: 1,
+      crMutationError: "GitHubUnavailable",
+      gqlMutationCalls: 2,
       recoveredNetwork: "octo",
       netCalls: 2,
       defaultAppRecovered: "77",

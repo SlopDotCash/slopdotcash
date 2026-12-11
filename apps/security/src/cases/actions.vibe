@@ -207,9 +207,9 @@ effect function rootCauseFree(projectId: string, caseId: string, rootCauseKey: s
   if (taken !== undefined) throw refused(rows.rootCauseReserved)
 }
 
-effect function evidenceDigestOf(body: Body, caseId: string) {
+effect function evidenceDigestOf(body: Body, caseId: string, reportVersion: number) {
   if (body.evidenceDigest !== undefined) return try stringField(body, "evidenceDigest", sha256, rows.invalidRequestInvalidEvidenceDigest)
-  const latest = try first(Analysis, sql`SELECT state, advisory_digest FROM security_case_analyses WHERE case_id = ${caseId} ORDER BY attempt DESC LIMIT 1`)
+  const latest = try first(Analysis, sql`SELECT state, advisory_digest FROM security_case_analyses WHERE case_id = ${caseId} AND COALESCE(report_version, 1) = ${reportVersion} ORDER BY attempt DESC LIMIT 1`)
   return latest?.state === "complete" ? latest.advisory_digest : null
 }
 
@@ -234,7 +234,7 @@ effect function decide(plan: Plan) {
   const text = try reason(body)
   const evidenceReference = try optionalText(body, "evidenceReference", 500, rows.invalidRequestInvalidEvidenceReference, rows.invalidRequestEvidenceReferenceMustBe1)
   const rootCauseKey = body.rootCauseKey === undefined ? null : try stringField(body, "rootCauseKey", rootCausePattern, rows.invalidRequestInvalidRootCauseKey)
-  const evidenceDigest = try evidenceDigestOf(body, row.id)
+  const evidenceDigest = try evidenceDigestOf(body, row.id, observed.model.reportVersion)
   let duplicateOf: string | null = null
   if (outcome === "duplicate") {
     duplicateOf = try stringField(body, "duplicateOf", casePattern, rows.invalidRequestInvalidDuplicateOf)

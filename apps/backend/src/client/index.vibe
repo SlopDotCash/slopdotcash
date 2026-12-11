@@ -31,6 +31,7 @@ export * from "./wantedItems.vibe"
 export * from "./submissionFee.vibe"
 export * from "./submissionFeeKernels.ts"
 export * from "./tangled.vibe"
+export * from "./visibleText.ts"
 export * from "./wallets.vibe"
 
 export const api: ReadonlyArray<AnyRoute> = [...accounts, ...email, ...projectSetup, ...projects, ...admin, ...wallets, ...binding, ...referrals, ...repoRequests, ...wantedItems, ...bluesky, ...tangled, ...sponsors, ...recruiting]

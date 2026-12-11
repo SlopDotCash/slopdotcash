@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { defineCommand } from "../runner.ts";
+import { workspaceDirs, workspaceGlobs } from "../workspace.ts";
 
 interface PackageSummary {
   readonly name: string;
@@ -44,29 +45,39 @@ function listSpecs(rootDir: string): readonly string[] {
 }
 
 function listWorkspacePackages(rootDir: string): readonly PackageSummary[] {
+  const globs = workspaceGlobs(rootDir);
   const results: PackageSummary[] = [];
-  for (const container of ["apps", "packages"] as const) {
-    const containerDir = path.join(rootDir, container);
-    if (!fs.existsSync(containerDir)) continue;
-    const entries = fs
-      .readdirSync(containerDir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .sort((a, b) => a.name.localeCompare(b.name));
-    for (const entry of entries) {
-      const pkgDir = path.join(containerDir, entry.name);
-      const manifest = readJsonRecord(path.join(pkgDir, "package.json"));
-      if (!manifest) continue;
-      const relPath = `${container}/${entry.name}`;
-      const name = typeof manifest.name === "string" && manifest.name.length > 0 ? manifest.name : relPath;
-      results.push({
-        name,
-        path: relPath,
-        scripts: readScriptNames(manifest),
-        hasGen: fs.existsSync(path.join(pkgDir, "gen")),
-      });
-    }
+  for (const relPath of workspaceDirs(rootDir, globs.length > 0 ? globs : ["apps/*", "packages/*"])) {
+    const pkgDir = path.join(rootDir, relPath);
+    const manifest = readJsonRecord(path.join(pkgDir, "package.json"));
+    if (!manifest) continue;
+    const name = typeof manifest.name === "string" && manifest.name.length > 0 ? manifest.name : relPath;
+    results.push({
+      name,
+      path: relPath,
+      scripts: readScriptNames(manifest),
+      hasGen: fs.existsSync(path.join(pkgDir, "gen")),
+    });
   }
   return results;
+}
+
+function normalizePackagePath(baseDir: string, rootDir: string, rawPath: string): string {
+  const resolved = path.resolve(baseDir, rawPath.replaceAll("\\", "/"));
+  return path.relative(rootDir, resolved).split(path.sep).join("/");
+}
+
+function filterPackages(
+  allPackages: readonly PackageSummary[],
+  requested: string,
+  rootDir: string,
+  cwd: string,
+): readonly PackageSummary[] {
+  const fromRoot = normalizePackagePath(rootDir, rootDir, requested);
+  const direct = allPackages.filter((pkg) => pkg.name === requested || pkg.path === fromRoot);
+  if (direct.length > 0 || cwd === rootDir) return direct;
+  const fromCwd = normalizePackagePath(cwd, rootDir, requested);
+  return allPackages.filter((pkg) => pkg.path === fromCwd);
 }
 
 function formatStatus(status: WorkspaceStatus): readonly string[] {
@@ -93,22 +104,24 @@ export const statusCommand = defineCommand({
       description: "Filter to one workspace package by name or relative path",
     },
   },
-  run: ({ flags }, ctx) => {
-    if (flags.package !== undefined && flags.package.trim() === "") {
+  run: ({ flags, positionals }, ctx) => {
+    if (positionals.length > 0) {
+      return { ok: false, message: `Unexpected positional argument "${positionals[0] ?? ""}". Pass --package <name|path> instead.`, exitCode: 2 };
+    }
+    const requested = flags.package?.trim();
+    if (flags.package !== undefined && !requested) {
       return { ok: false, message: "--package must not be empty.", exitCode: 2 };
     }
     const rootManifest = readJsonRecord(path.join(ctx.rootDir, "package.json"));
     const project = typeof rootManifest?.name === "string" ? rootManifest.name : path.basename(ctx.rootDir);
     const allPackages = listWorkspacePackages(ctx.rootDir);
-    const packages = flags.package
-      ? allPackages.filter((pkg) => pkg.name === flags.package || pkg.path === flags.package)
-      : allPackages;
+    const packages = requested !== undefined ? filterPackages(allPackages, requested, ctx.rootDir, ctx.cwd) : allPackages;
 
-    if (flags.package && packages.length === 0) {
+    if (requested !== undefined && packages.length === 0) {
       const available = allPackages.map((pkg) => pkg.name).join(", ") || "none";
       return {
         ok: false,
-        message: `Unknown workspace package "${flags.package}". Available: ${available}.`,
+        message: `Unknown workspace package "${requested}". Available: ${available}.`,
       };
     }
 

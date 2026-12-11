@@ -224,6 +224,16 @@ const seed = [
     VALUES ('s2', 'solana-proj', '103', 'solana-mainnet', 'solana', 'SolanaVault11111111111111111111111111111111', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 6, '1000000', '20000', ${digest("2")}, 'reserved', '2026-11-01T00:00:00.000Z', NULL)`,
   sql`INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction)
     VALUES ('s3', 'solana-proj', '103', 'solana-mainnet', 'solana', 'SolanaVault11111111111111111111111111111111', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 6, '1000000', '20000', ${digest("3")}, 'reserved', '2026-11-01T00:00:00.000Z', NULL)`,
+  sql`INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction)
+    VALUES ('s4', 'solana-proj', '103', 'solana-mainnet', 'solana', 'SolanaVault11111111111111111111111111111111', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 6, '1000000', '20000', ${digest("4")}, 'reserved', '2026-11-01T00:00:00.000Z', NULL)`,
+  sql`INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction)
+    VALUES ('s5', 'solana-proj', '103', 'solana-mainnet', 'solana', 'SolanaVault11111111111111111111111111111111', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 6, '1000000', '20000', ${digest("5")}, 'reserved', '2026-11-01T00:00:00.000Z', NULL)`,
+  sql`INSERT INTO payment_outbox (obligation_id, state, lease_token, lease_until, updated_at) VALUES ('s4', 'ready', NULL, NULL, '2026-11-01T00:00:00.000Z')`,
+  sql`INSERT INTO payment_outbox (obligation_id, state, lease_token, lease_until, updated_at) VALUES ('s5', 'ready', NULL, NULL, '2026-11-01T00:00:00.000Z')`,
+  sql`INSERT INTO payment_attempts (id, obligation_id, claim_id, created_at, transaction_id, state) VALUES ('a4', 's4', 'claim-103-solana', '2026-11-17T11:50:00.000Z', NULL, 'prepared')`,
+  sql`INSERT INTO payment_attempts (id, obligation_id, claim_id, created_at, transaction_id, state) VALUES ('a5', 's5', 'claim-103-solana', '2026-11-17T11:00:00.000Z', NULL, 'prepared')`,
+  sql`INSERT INTO payment_solana_bind_submissions (obligation_id, transaction_id, recorded_at) VALUES ('s4', 'sig-bind-4', '2026-11-17T11:50:00.000Z')`,
+  sql`INSERT INTO payment_solana_bind_submissions (obligation_id, transaction_id, recorded_at) VALUES ('s5', 'sig-bind-5', '2026-11-17T11:40:00.000Z')`,
   sql`INSERT INTO payment_outbox (obligation_id, state, lease_token, lease_until, updated_at) VALUES ('s1', 'submitted', NULL, NULL, '2026-11-01T00:00:00.000Z')`,
   sql`INSERT INTO payment_outbox (obligation_id, state, lease_token, lease_until, updated_at) VALUES ('s2', 'ready', NULL, NULL, '2026-11-01T00:00:00.000Z')`,
   sql`INSERT INTO payment_outbox (obligation_id, state, lease_token, lease_until, updated_at) VALUES ('s3', 'ready', NULL, NULL, '2026-11-01T00:00:00.000Z')`,
@@ -491,7 +501,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     try same([accountMonths(linkedAccounts.floor.body), accountMonths(linkedAccounts.mismatch.body)], [[["m5", "2026-11"]], [["m6", null]]])
     const solanaAccount = try site.read("production", "/api/v1/payments/me", { "x-test-github-id": "103" })
     const solanaPayments = (solanaAccount.body as { readonly payments: ReadonlyArray<{ readonly id: string; readonly bindingStatus?: string; readonly deliveryState: string }> }).payments
-    try same([...solanaPayments].sort((left, right) => left.id.localeCompare(right.id)).map((payment) => [payment.id, payment.bindingStatus ?? null, payment.deliveryState]), [["s1", "pending", "submitted"], ["s2", "finalized", "ready"], ["s3", null, "ready"]])
+    try same([...solanaPayments].sort((left, right) => left.id.localeCompare(right.id)).map((payment) => [payment.id, payment.bindingStatus ?? null, payment.deliveryState]), [["s1", "pending", "submitted"], ["s2", "finalized", "ready"], ["s3", null, "ready"], ["s4", "pending", "ready"], ["s5", null, "ready"]])
     const shown = reads.vault.body as { snapshots: ReadonlyArray<{ network: string; freeBalance: string | null }>; staleAfterMs: number; servedAt: string }
     try same([shown.snapshots.map((row) => [row.network, row.freeBalance]), shown.staleAfterMs, shown.servedAt], [[["base-mainnet", "7000000"]], 1_800_000, "2026-11-17T12:00:00.000Z"])
     const fundingPut = try site.otherMethod("PUT", "/api/v1/pool-funding")
