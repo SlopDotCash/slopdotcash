@@ -795,8 +795,8 @@ function makeSolanaReader(transport: SolanaTransport) {
     const rose = decimal(settled.destinationRose)
     const needed = decimal(row.amount)
     if (settled.mint !== row.token || settled.amount !== row.amount || settled.destinationOwner !== wallet
-      || rose === undefined || needed === undefined
-      || (settled.kind !== "reclaimed" && (rose < needed || settled.destination !== expectedAta)))
+      || rose === undefined || needed === undefined || rose < needed
+      || (settled.kind !== "reclaimed" && settled.destination !== expectedAta))
       throw refused("A settlement does not prove the deposit's transfer")
     const blockTime = typeof tx === "object" && tx !== null && "blockTime" in tx ? (tx as { readonly blockTime: unknown }).blockTime : undefined
     if (typeof blockTime !== "number" || !Number.isSafeInteger(blockTime) || blockTime <= 0)

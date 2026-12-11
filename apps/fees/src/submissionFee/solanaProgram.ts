@@ -568,18 +568,6 @@ function findTokenBalance(entries: unknown, position: number): JsonObject | unde
   return matches[0];
 }
 
-function closeAuthority(flat: ExecutedTx["flat"], keys: readonly string[], destination: string): string | undefined {
-  for (const entry of flat) {
-    const call = parseInstructionParts(entry.ix, keys);
-    if (call === undefined) continue;
-    if (call.program !== CLASSIC_TOKEN_PROGRAM || call.data.length < 1 || call.data[0] !== 9) continue;
-    if (call.accounts[0] !== destination) continue;
-    if (call.accounts[2] === undefined) continue;
-    return call.accounts[2];
-  }
-  return undefined;
-}
-
 /** @throws {never} */
 export function submissionSettlement(transaction: unknown, programId: string, deposit: string, depositId: number): SettlementParseResult {
   const executed = parseExecutedTx(transaction);
@@ -606,7 +594,8 @@ export function submissionSettlement(transaction: unknown, programId: string, de
     const mint = call.accounts[4];
     const vault = call.accounts[5];
     const destination = call.accounts[6];
-    if (mint === undefined || vault === undefined || destination === undefined)
+    const payer = call.accounts[0];
+    if (mint === undefined || vault === undefined || destination === undefined || payer === undefined)
       return { ok: false, issue: "Malformed settlement accounts" };
     if (vault !== submissionVaultAddress(programId, mint))
       return { ok: false, issue: "The settlement names another vault" };
@@ -624,42 +613,13 @@ export function submissionSettlement(transaction: unknown, programId: string, de
       }
     }
     if (amount === null || amount <= 0n) return { ok: false, issue: "The settlement shows no token transfer" };
+    if (kind === "reclaimed")
+      return { ok: true, settlement: { kind, destination, mint, amount: amount.toString(), destinationOwner: payer, destinationRose: amount.toString() } };
     const position = keys.indexOf(destination);
     const before = findTokenBalance(meta.preTokenBalances, position);
     const after = findTokenBalance(meta.postTokenBalances, position);
-    if (before === "invalid" || after === "invalid")
+    if (before === "invalid" || after === "invalid" || after === undefined)
       return { ok: false, issue: "Invalid transaction token balances" };
-    if (after === undefined) {
-      if (kind !== "reclaimed") return { ok: false, issue: "Invalid transaction token balances" };
-      const closedBy = closeAuthority(flat, keys, destination);
-      if (closedBy === undefined) return { ok: false, issue: "Invalid transaction token balances" };
-      if (before !== undefined && asString(before.mint) !== mint)
-        return { ok: false, issue: "The settlement destination holds another token" };
-      if (tokenBalanceUnits(before) === undefined)
-        return { ok: false, issue: "Invalid transaction token balance values" };
-      let owner: string | undefined;
-      if (before === undefined) {
-        const payer = call.accounts[0];
-        const expectedDestination = payer === undefined ? undefined : associatedUsdcAccount(payer, mint);
-        if (expectedDestination === undefined || destination !== expectedDestination)
-          return { ok: false, issue: "The settlement destination is not the payer's associated token account" };
-        owner = payer;
-      } else {
-        owner = asString(before.owner);
-      }
-      if (owner === undefined) return { ok: false, issue: "Invalid transaction token balance values" };
-      return {
-        ok: true,
-        settlement: {
-          kind,
-          destination,
-          mint,
-          amount: amount.toString(),
-          destinationOwner: owner,
-          destinationRose: amount.toString(),
-        },
-      };
-    }
     if (asString(after.mint) !== mint) return { ok: false, issue: "The settlement destination holds another token" };
     const beforeUnits = tokenBalanceUnits(before);
     const afterUnits = tokenBalanceUnits(after);

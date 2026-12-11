@@ -5,11 +5,7 @@ import { askItem } from "@repo/slopbot/fee/items"
 import { feeNetworks } from "../gen/backend__submissionFeeTerms.ts"
 import { type DepositRun, type SubmissionFeeWorkerEnv, depositPass } from "../src/submissionFee/run.vibe"
 import { type SolanaRunResult } from "../src/submissionFee/solanaWorker.vibe"
-import {
-  SOLANA_SUBMISSION_FEE_MINT,
-  SOLANA_SUBMISSION_FEE_NETWORK,
-  associatedUsdcAccount,
-} from "../src/submissionFee/solanaProgram.ts"
+import { SOLANA_SUBMISSION_FEE_NETWORK, submissionSettlement } from "../src/submissionFee/solanaProgram.ts"
 import { type FakeSolanaLedger, buildSettlementTransaction, createFakeSolanaLedger, depositAccountOf, solanaAddressFromHex, solanaFeeRpc } from "./support/solanaFeeFake.ts"
 import { type FeePorts, type FeeWorld, startedFeeWorld, withFeePorts } from "./support/submissionFee.vibe"
 
@@ -54,10 +50,6 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
   it.effect(`A Solana reclaim settles when its destination closes or drains in the same tx (spec/fees/submissionFeeDeposits.md, "Final states and fee income follow the contract's finalized events")`, () => effect {
     const world = try World
     const { solana } = world
-    const ataX = associatedUsdcAccount(solanaPayerX, SOLANA_SUBMISSION_FEE_MINT) ?? ""
-    const ataY = associatedUsdcAccount(solanaPayerY, SOLANA_SUBMISSION_FEE_MINT) ?? ""
-    solana.tokenAccounts.set(ataX, { mint: SOLANA_SUBMISSION_FEE_MINT, owner: solanaPayerX, amount: 0n, state: 1 })
-    solana.tokenAccounts.set(ataY, { mint: SOLANA_SUBMISSION_FEE_MINT, owner: solanaPayerY, amount: 0n, state: 1 })
     try ask(131, 131)
     try ask(132, 132)
     const depositedAt = Math.floor(start / 1000)
@@ -76,32 +68,31 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
     const first = try provided(depositPass(env, feeNetworks))
     const solRes = (run: DepositRun) => run.status === "ran" ? run.networks.find((entry) => entry.network === SOLANA_SUBMISSION_FEE_NETWORK) as SolanaRunResult | undefined : undefined
     depW.open = false
-    solana.slot += 10
-    const closeReclaimSig = "8".repeat(87)
-    solana.signaturesByAddress.set(depositAccountOf(solana, depW), [{ signature: closeReclaimSig, slot: solana.slot - 1, err: null, blockTime: depositedAt + 300 }])
-    solana.transactions.set(closeReclaimSig, buildSettlementTransaction({ ledger: solana, deposit: depW, kind: "reclaimed", slot: solana.slot - 1, blockTime: depositedAt + 300, closeDestination: true }))
-    const afterClose = try provided(depositPass(env, feeNetworks))
     depV.open = false
     solana.slot += 10
-    const drainReclaimSig = "9".repeat(87)
-    solana.signaturesByAddress.set(depositAccountOf(solana, depV), [{ signature: drainReclaimSig, slot: solana.slot - 1, err: null, blockTime: depositedAt + 400 }])
-    solana.transactions.set(drainReclaimSig, buildSettlementTransaction({ ledger: solana, deposit: depV, kind: "reclaimed", slot: solana.slot - 1, blockTime: depositedAt + 400, drainDestination: true }))
-    const afterDrain = try provided(depositPass(env, feeNetworks))
+    const blockTime = depositedAt + 300
+    const reclaims = [{ deposit: depW, signature: "8".repeat(87), destinationAfter: "closed" }, { deposit: depV, signature: "9".repeat(87), destinationAfter: "drained" }] as const
+    for (const { deposit, signature, destinationAfter } of reclaims) {
+      solana.signaturesByAddress.set(depositAccountOf(solana, deposit), [{ signature, slot: solana.slot - 1, err: null, blockTime }])
+      solana.transactions.set(signature, buildSettlementTransaction({ ledger: solana, deposit, kind: "reclaimed", slot: solana.slot - 1, blockTime, destinationAfter }))
+    }
+    const second = try provided(depositPass(env, feeNetworks))
+    const closedRefund = submissionSettlement(buildSettlementTransaction({ ledger: solana, deposit: depW, kind: "refunded", slot: solana.slot, blockTime, destinationAfter: "closed" }), solana.programId, depositAccountOf(solana, depW), depW.id)
     schema ResolvedRow { readonly deposit_id: number; readonly state: string; readonly resolve_tx: string | null }
     const resolved = try provided(rows(ResolvedRow, sql`SELECT deposit_id, state, resolve_tx FROM submission_fee_deposits WHERE network = ${SOLANA_SUBMISSION_FEE_NETWORK} AND deposit_id IN (31, 32) ORDER BY deposit_id`))
     try Effect.try(() => assert.deepStrictEqual({
       recorded: [solRes(first)?.recorded, solRes(first)?.paid],
-      closeResolved: solRes(afterClose)?.resolved,
-      drainResolved: solRes(afterDrain)?.resolved,
+      settled: solRes(second)?.resolved,
       resolved,
+      closedRefund: closedRefund.ok,
     }, {
       recorded: [2, 2],
-      closeResolved: 1,
-      drainResolved: 1,
+      settled: 2,
       resolved: [
-        { deposit_id: 31, state: "reclaimed", resolve_tx: closeReclaimSig },
-        { deposit_id: 32, state: "reclaimed", resolve_tx: drainReclaimSig },
+        { deposit_id: 31, state: "reclaimed", resolve_tx: reclaims[0].signature },
+        { deposit_id: 32, state: "reclaimed", resolve_tx: reclaims[1].signature },
       ],
+      closedRefund: false,
     }))
   })
 })
