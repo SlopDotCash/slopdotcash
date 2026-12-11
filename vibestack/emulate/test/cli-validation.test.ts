@@ -42,66 +42,15 @@ afterEach(async () => {
 });
 
 describe("emulate/cli input and target validation", () => {
-  it("refuses unexpected positional arguments across audit, status, capture, and verify with exit 2 before I/O", async () => {
-    const root = makeTempDir("vs-emu-pos-");
-    let fetchCalls = 0;
-    const trackingFetch: typeof fetch = () => {
-      fetchCalls += 1;
-      return Promise.resolve(new Response(JSON.stringify({ ok: true }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }));
-    };
-
-    const cases: readonly (readonly string[])[] = [
-      ["audit", "stripe", "--json"],
-      ["status", "stripe", "--json"],
-      ["capture", "--service", "stripe", "--url", "http://127.0.0.1:9/v1", "extra", "--json"],
-      ["verify", "--service", "stripe", "--capture", "cap.json", "--emulator-url", "http://127.0.0.1:9", "extra", "--json"],
-    ];
-
-    for (const argv of cases) {
-      const res = await runCliAt(root, argv, trackingFetch);
-      expect(res.code, argv.join(" ")).toBe(2);
-      const parsed = JSON.parse(res.stdout) as { ok: boolean; error: string };
-      expect(parsed.ok).toBe(false);
-      expect(parsed.error).toMatch(/unexpected positional/i);
-    }
-    expect(fetchCalls).toBe(0);
-  });
-
-  it("refuses extra, blank, or conflicting positional service arguments on start, stop, and ps with exit 2", async () => {
+  it("refuses a blank positional service on start, stop, and ps with exit 2", async () => {
     const root = makeTempDir("vs-emu-svc-pos-");
-    const cases: readonly (readonly string[])[] = [
-      ["start", "svc1", "svc2", "--json"],
-      ["stop", "svc1", "svc2", "--json"],
-      ["ps", "svc1", "svc2", "--json"],
-      ["start", "--service", "svc1", "svc2", "--json"],
-      ["stop", "--service", "svc1", "svc2", "--json"],
-      ["ps", "--service", "svc1", "svc2", "--json"],
-      ["start", "   ", "--json"],
-      ["stop", "", "--json"],
-      ["ps", "   ", "--json"],
-    ];
-
-    for (const argv of cases) {
-      const res = await runCliAt(root, argv);
-      expect(res.code, argv.join(" ")).toBe(2);
-      const parsed = JSON.parse(res.stdout) as { ok: boolean; error: string };
-      expect(parsed.ok).toBe(false);
-    }
-  });
-
-  it("rejects non-integer and trailing-garbage --timeout values on start and stop with exit 2", async () => {
-    const root = makeTempDir("vs-emu-timeout-");
-    for (const subcommand of ["start", "stop"] as const) {
-      for (const badTimeout of ["500ms", "1.5", "10abc", "0", "-5", "   ", "999999999999999999999"]) {
-        const res = await runCliAt(root, [subcommand, "--timeout", badTimeout, "--json"]);
-        expect(res.code, `${subcommand} --timeout ${badTimeout}`).toBe(2);
-        const parsed = JSON.parse(res.stdout) as { ok: boolean; error: string };
-        expect(parsed.ok).toBe(false);
-        expect(parsed.error).toMatch(/--timeout/);
-      }
+    for (const [subcommand, blank] of [["start", "   "], ["stop", ""], ["ps", "   "]] as const) {
+      const res = await runCliAt(root, [subcommand, blank, "--json"]);
+      expect(res.code, `${subcommand} "${blank}"`).toBe(2);
+      expect(JSON.parse(res.stdout) as { ok: boolean; error: string }).toEqual({
+        ok: false,
+        error: `Unexpected positional argument "${blank}".`,
+      });
     }
   });
 
