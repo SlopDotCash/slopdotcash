@@ -117,7 +117,7 @@ export const eachRecordedVaultNetworkIsNamedOnceWithItsAgreedAsset = vectors<Cha
       rewardAsset: { network: "robinhood", address: token, symbol: "TOON" },
       escrow: { deployments: [{ network: "robinhood-mainnet", asset: token }, { network: "solana-mainnet", asset: "So11111111111111111111111111111111111111112" }] },
     },
-    [{ name: "Robinhood Chain", symbol: "TOON" }, { name: "Solana", symbol: null }],
+    [{ name: "Robinhood Chain", symbol: "$TOON" }, { name: "Solana", symbol: null }],
   ],
   [{ escrow: { deployments: [{ network: "base-mainnet", asset: usdcBase }, { network: "base-mainnet", asset: token }] } }, [{ name: "Base", symbol: null }]],
   [{ escrow: { deployments: [{ network: "base-sepolia", asset: "0x036cbd53842c5426634e7929541ec2318f3dcf7e" }] } }, [{ name: "Base testnet", symbol: "USDC" }]],

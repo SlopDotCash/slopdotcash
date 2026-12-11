@@ -1,7 +1,7 @@
-// spec/frontend/projectLinks.md, "The project page names each vault network once, with its asset only when every vault on it agrees, and shows the website and X account only when present"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"
+// spec/frontend/projectLinks.md, "The project page names each vault network once, with its asset only when every vault on it agrees, and shows the website and X account only when present"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/frontend/presentation.md, "Project tokens have one dollar prefix while native and approved stablecoin tickers have none"
 import { EVM_NATIVE_ASSET, isNetworkKey, NETWORKS, SOLANA_NATIVE_ASSET } from "@repo/settlement/kernels/networks";
 import { projectNetworks, type VaultNetwork } from "../../gen/frontend__projectLinks.ts";
-import { CHAIN_NAMES } from "./assetText.ts";
+import { assetSymbol, CHAIN_NAMES } from "./assetText.ts";
 
 export type LinkInput = { readonly ok: true; readonly value: string | null } | { readonly ok: false; readonly error: string };
 
@@ -128,7 +128,7 @@ function vaultNetwork(project: ChainProject, deployment: VaultDeployment): Vault
     ? ""
     : ((sameAddress(network.family, asset, native.address) ? native.symbol : undefined) ??
       network.assets.find((entry) => sameAddress(network.family, entry.address, asset))?.symbol ??
-      (own !== undefined && own.network === network.chain && sameAddress(network.family, own.address, asset) ? own.symbol : ""));
+      (own !== undefined && own.network === network.chain && sameAddress(network.family, own.address, asset) ? (assetSymbol({ kind: "token", symbol: own.symbol }) ?? "") : ""));
   return [{ network: network.testnet ? `${CHAIN_NAMES[network.chain]} testnet` : CHAIN_NAMES[network.chain], symbol }];
 }
 
