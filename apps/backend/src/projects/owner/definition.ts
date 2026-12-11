@@ -197,7 +197,7 @@ const rewardNetworks: Readonly<Record<string, RewardNetwork>> = {
 };
 
 function isNativeAssetAddress(chain: unknown, address: unknown): boolean {
-  return chain === "solana" ? address === solanaNativeAsset : (chain === "base" || chain === "ethereum" || chain === "robinhood") && typeof address === "string" && (address.toLowerCase() === evmNativeAsset || address.toLowerCase() === evmRouterNativeAsset);
+  return chain === "solana" ? address === solanaNativeAsset : (chain === "base" || chain === "ethereum" || chain === "robinhood") && address === evmNativeAsset;
 }
 
 const base58Alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";

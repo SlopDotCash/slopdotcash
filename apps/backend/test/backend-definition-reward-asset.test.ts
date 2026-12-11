@@ -46,6 +46,7 @@ function project() {
       approvedScope: "Bug fixes and documented features in the toolkit.",
       contributionGuide: "Branch from main and keep one change per pull request.",
       supportedTasks: "Reproduced bugs with a failing test.",
+      requiredTests: "A failing test that reproduces the bug.",
       reviewExpectations: "The failing test fails on the base and passes on the head.",
       securityContact: "security@example.org",
       closurePolicy: "Maintainers close duplicates.",
@@ -65,12 +66,12 @@ it('refuses the EVM router native sentinel as a token reward asset (spec/securit
   expect(definitionProblem({
     ...project(),
     rewardAsset: { network: "base", kind: "token", address: sentinel, symbol: "ETH", decimals: 36, chainId: "8453", cluster: null, verifiedAt: "2026-11-01T00:00:00.000Z" },
-  }, {})).toMatch(/rewardAsset\.address is not a canonical address/);
+  }, {})).toMatch(/rewardAsset names the network native coin as a token/);
 });
 
 it('refuses the EVM router native sentinel as the native reward asset (spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset")', () => {
   expect(definitionProblem({
     ...project(),
     rewardAsset: { network: "base", kind: "native", address: sentinel, symbol: "ETH", decimals: 18, chainId: "8453", cluster: null, verifiedAt: "2026-11-01T00:00:00.000Z" },
-  }, {})).toMatch(/rewardAsset is not the network native coin/);
+  }, {})).toMatch(/rewardAsset\.address is not a canonical address/);
 });
