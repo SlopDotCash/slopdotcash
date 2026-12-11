@@ -1,6 +1,7 @@
-// spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"
+// spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/settlement/prizePots.md, "At most the 500 highest weights share the free balance"
 import { encodePacked, keccak256 } from "viem";
 import type { EvmAddress } from "../chain/evm/abi.ts";
+import { prizeTokenOf, wholePrizeTokens } from "../kernels/prizeTokens.ts";
 
 export type Hex = `0x${string}`;
 
@@ -10,6 +11,7 @@ export type PrizeDraft = {
   readonly repositories: readonly string[];
   readonly network: "base-mainnet" | "robinhood-mainnet";
   readonly rule: "split" | "picks";
+  readonly token: string;
   readonly statedAmount: string;
   readonly windowStart: number;
   readonly windowEnd: number;
@@ -19,8 +21,8 @@ export type PrizeDraft = {
 
 export const MIN_PAYOUT_DAYS = 14;
 export const MAX_PAYOUT_DAYS = 90;
-export const MIN_AMOUNT = 100_000_000n;
-export const MAX_AMOUNT = 10_000_000_000_000n;
+export const MIN_WHOLE_AMOUNT = 100n;
+export const MAX_WHOLE_AMOUNT = 10_000_000n;
 export const MAX_REPOSITORIES = 20;
 export const MAX_EXCLUDED = 10;
 
@@ -35,8 +37,13 @@ function hasControl(text: string): boolean {
   return false;
 }
 
+/** @throws {never} */
+export function trimmedCharacters(text: string): number {
+  return Array.from(text.trim()).length;
+}
+
 function plain(text: string, min: number, max: number, lines: boolean): boolean {
-  const length = text.trim().length;
+  const length = trimmedCharacters(text);
   return length >= min && length <= max && !hasControl(text) && (lines || !/[\r\n]/.test(text));
 }
 
@@ -60,7 +67,9 @@ export function prizeDraftProblem(draft: PrizeDraft, now: number): string | null
   if (names.length < 1 || names.length > MAX_REPOSITORIES || names.some((name) => !repositoryName.test(name)) || new Set(names).size !== names.length) return "repositories";
   if (draft.network !== "base-mainnet" && draft.network !== "robinhood-mainnet") return "network";
   if (draft.rule !== "split" && draft.rule !== "picks") return "rule";
-  if (!/^[1-9][0-9]*$/.test(draft.statedAmount) || BigInt(draft.statedAmount) < MIN_AMOUNT || BigInt(draft.statedAmount) > MAX_AMOUNT) return "amount";
+  const token = prizeTokenOf(draft.network, draft.token);
+  if (token === undefined || token.address !== draft.token) return "token";
+  if (!/^[1-9][0-9]*$/.test(draft.statedAmount) || BigInt(draft.statedAmount) < wholePrizeTokens(MIN_WHOLE_AMOUNT, token.decimals) || BigInt(draft.statedAmount) > wholePrizeTokens(MAX_WHOLE_AMOUNT, token.decimals)) return "amount";
   const { windowStart, windowEnd } = draft;
   if (!Number.isSafeInteger(windowStart) || !Number.isSafeInteger(windowEnd) || windowStart < now - DAY || windowEnd <= windowStart || windowEnd > windowStart + 366 * DAY) return "window";
   if (!Number.isInteger(draft.payoutDays) || draft.payoutDays < MIN_PAYOUT_DAYS || draft.payoutDays > MAX_PAYOUT_DAYS) return "payout_days";
@@ -81,6 +90,11 @@ export function prizeIdOf(recordId: string): Hex {
 /** @throws {never} */
 export function pickSourceDigest(vault: EvmAddress, batch: number, actorId: bigint): Hex {
   return keccak256(encodePacked(["string", "address", "uint32", "uint64"], ["slop-prize-pick-v1", vault, batch, actorId]));
+}
+
+/** @throws {never} */
+export function splitSourceDigest(vault: EvmAddress, actorId: bigint): Hex {
+  return keccak256(encodePacked(["string", "address", "uint64"], ["slop-prize-split-v1", vault, actorId]));
 }
 
 export type ListedRepository = { readonly fullName: string; readonly githubId: string };

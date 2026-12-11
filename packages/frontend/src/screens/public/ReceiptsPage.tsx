@@ -3,7 +3,9 @@ import { Alert, Button, ExternalLink, PageHeader, Skeleton, Table, TableBody, Ta
 import { PageShell } from "../../app/PageShell.tsx";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import type { Receipt } from "../../reads/record.vibe";
+import { recordProjectHref, useRegistryBoot } from "./recordProjectLink.ts";
 import { usePublicRecord } from "./usePublicRecord.ts";
+import type { RegistryBoot } from "../../reads/registry.vibe";
 
 const safeUrl = (u: string) => (/^https:\/\/[^\s"'<>]+$/u.test(u) ? u : null);
 const monthName = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -22,7 +24,7 @@ function mergeLine(m: Receipt["merges"]): string {
   return `In the ${m.windowDays} days to ${day(m.asOf)}, the day this receipt was published: ${parts.join("; ")}. The site keeps a rolling ${m.windowDays}-day figure, not one per calendar month.`;
 }
 
-function ReceiptSection({ r }: { r: Receipt }) {
+function ReceiptSection({ r, boot }: { r: Receipt; boot: RegistryBoot | undefined }) {
   const notes: string[] = [];
   if (r.own) {
     notes.push(
@@ -49,7 +51,7 @@ function ReceiptSection({ r }: { r: Receipt }) {
         </div>
         <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[minmax(11rem,auto)_minmax(0,1fr)]">
           <dt className="text-muted-foreground">Project</dt>
-          <dd><a href={`/projects/${encodeURIComponent(r.projectId)}`} className="text-primary underline underline-offset-4">{r.project}</a></dd>
+          <dd><a href={recordProjectHref(boot, r.projectId)} className="text-primary underline underline-offset-4">{r.project}</a></dd>
           <dt className="text-muted-foreground">For work merged in</dt>
           <dd>{monthName(r.month)}</dd>
           <dt className="text-muted-foreground">Asset and network</dt>
@@ -111,6 +113,7 @@ const EMPTY = "The first receipt appears here when a project pays an outside con
 
 export function ReceiptsPage({ runtime }: { runtime: PageRuntime }) {
   const { state, retry } = usePublicRecord(runtime);
+  const boot = useRegistryBoot(runtime);
   return (
     <PageShell width="lg" gap="6">
       <PageHeader title="Receipts" />
@@ -134,7 +137,7 @@ export function ReceiptsPage({ runtime }: { runtime: PageRuntime }) {
               Each receipt below is one month in which a project on Slop Cash sent money from its own vault to people outside the project for work the project merged. It names who received what and links every transaction.
             </p>
             <div className="flex flex-col gap-6">
-              {newestFirst.map((r) => <ReceiptSection key={r.anchor} r={r} />)}
+              {newestFirst.map((r) => <ReceiptSection key={r.anchor} r={r} boot={boot} />)}
             </div>
             <section className="flex flex-col gap-2 text-sm text-muted-foreground">
               <h2 className="text-base font-semibold text-foreground">When a month gets a receipt</h2>

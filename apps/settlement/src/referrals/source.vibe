@@ -49,6 +49,10 @@ schema FirstPaid {
   readonly first: string | null
 }
 
+schema TreasuryDeposit {
+  readonly found: number
+}
+
 schema HoldRow {
   readonly id: string
   readonly reason: string
@@ -61,6 +65,14 @@ export function eligibleSymbol(network: string, assetAddress: string, assetDecim
   const asset = definition.assets.find((entry) => (definition.family === "evm" ? entry.address.toLowerCase() : entry.address) === wanted)
   return asset !== undefined && asset.decimals === 6 && assetDecimals === 6 ? asset.symbol : undefined
 }
+
+export const TREASURY_DEPOSITORS: ReadonlyArray<string> = [
+  "0xbca4736f59d03f07cfac9415a5936fecb06b2ea7",
+  "0x96028de971a9d37404f5030f6284b40640e2d1a2",
+  "9G6ipHDLRPXpNWnBog6poarvZLjucXfwTBNtd1BGerAG",
+]
+
+export const treasuryReason = "treasury-funded pool: the paying vault received a deposit from the Slop Cash S.P. treasury"
 
 export function holdDetail(id: string, reason: string): string {
   return `${id}: ${reason}`.slice(0, 500)
@@ -87,6 +99,15 @@ effect function activeHold(projectId: string) {
   return row === undefined ? undefined : holdDetail(row.id, row.reason)
 }
 
+effect function treasuryFunded(row: PaidRow) {
+  const found = try first(TreasuryDeposit, sql`SELECT 1 AS found FROM payment_obligations o JOIN vault_deposits d ON d.project_id = o.project_id AND d.network = o.network
+    AND ((d.chain = 'solana' AND d.vault = o.vault) OR (d.chain != 'solana' AND lower(d.vault) = lower(o.vault)))
+    WHERE o.id = ${row.obligation_id} AND d.block_time <= ${row.paid_observed_at}
+      AND (CASE WHEN d.chain = 'solana' THEN d.depositor ELSE lower(d.depositor) END) IN (SELECT value FROM json_each(${JSON.stringify(TREASURY_DEPOSITORS)}))
+    LIMIT 1`)
+  return found !== undefined
+}
+
 export effect function freezeMonth(period: Period, excluded: ReadonlySet<string>) {
   const { start, end } = try orDie(Effect.try(() => periodBounds(period)))
   const paid = try rows(PaidRow, sql`SELECT o.id AS obligation_id, o.project_id, o.network, o.asset_address, o.asset_decimals, o.gross_base, o.paid_transaction, e.observed_at AS paid_observed_at FROM payment_obligations o JOIN payment_events e ON e.network = o.network AND e.transaction_id = o.paid_transaction AND e.obligation_id = o.id AND e.kind = 'paid' WHERE o.state = 'paid' AND e.observed_at >= ${start} AND e.observed_at < ${end} AND NOT EXISTS (SELECT 1 FROM referral_accruals a WHERE a.obligation_id = o.id) ORDER BY e.observed_at, o.id`)
@@ -98,7 +119,9 @@ export effect function freezeMonth(period: Period, excluded: ReadonlySet<string>
   const holds = new Map<string, string | undefined>()
   const bans = new Map<string, boolean>()
   const teams = new Map<string, boolean>()
+  const treasury = new Map<string, boolean>()
   for (const row of referred) {
+    treasury.set(row.obligation_id, try treasuryFunded(row))
     const referrer = attributions.get(row.project_id)?.referrerGithubId ?? ""
     if (!firstPaid.has(row.project_id)) firstPaid.set(row.project_id, try firstPaidAt(row.project_id))
     if (!holds.has(row.project_id)) holds.set(row.project_id, try activeHold(row.project_id))
@@ -125,7 +148,7 @@ export effect function freezeMonth(period: Period, excluded: ReadonlySet<string>
       stablecoin: symbol !== undefined,
       team: teams.get(referrer) ?? true,
       banned: bans.get(referrer) ?? true,
-      hold: holds.get(row.project_id),
+      hold: holds.get(row.project_id) ?? (treasury.get(row.obligation_id) === true ? treasuryReason : undefined),
     } satisfies SourceRow
   })
   return try snapshotOf(period, found, found.every((row) => row.referrerGithubId !== "" && row.referrerGithubLogin !== ""))

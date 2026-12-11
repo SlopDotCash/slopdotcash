@@ -1,5 +1,5 @@
 // spec/frontend/projectFeed.md, "A reply can be sent only with one to three hundred graphemes and at most three thousand bytes, and not while one is sending"; spec/frontend/projectFeed.md, "A draft is kept through the sign-in, restored once after a connected return and then cleared"
-import { blueskyOutcomeParameter } from "@repo/backend/client";
+import { blueskyOutcomeParameter, showsNothing } from "@repo/backend/client";
 import type { BlueskyReturn } from "../../../gen/frontend__projectFeed.ts";
 
 export type ReplyLength = { readonly graphemes: number; readonly bytes: number };
@@ -18,6 +18,7 @@ const returns = new Map<string, BlueskyReturn>([
 /** @throws {never} */
 export function replyLength(text: string): ReplyLength {
   const sent = text.replace(lineEnds, "\n").replaceAll("\t", " ").trim();
+  if (showsNothing(sent)) return { graphemes: 0, bytes: 0 };
   let count = 0;
   for (const _segment of graphemes.segment(sent)) count += 1;
   return { graphemes: count, bytes: new TextEncoder().encode(sent).length };

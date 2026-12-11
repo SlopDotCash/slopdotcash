@@ -390,7 +390,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     }))
   })
 
-  it.effect(`A split step refusal never stops payments, is reported as a failure, and only sends count toward the per-run bound (spec/settlement/keeperScan.md, "Only an expected wait in the split step is waiting; any other fault fails the run"; spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding")`, () => effect {
+  it.effect(`A proposed round that matches no published signed list waits without failing the run, never stops payments, and only sends count toward the per-run bound (spec/settlement/keeperScan.md, "Only an expected wait in the split step is waiting; any other fault fails the run"; spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding")`, () => effect {
     const { prizes } = try Bench
     const pot = try splitPot(0x9601n)
     const entries: PrizeAward[] = []
@@ -408,10 +408,10 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
       first: stateOf(run, `award:${first}`),
       failed: hasFailures(run.results),
     }, {
-      split: { state: "unavailable", error: "The proposed prize split has no matching signed list" },
+      split: { state: "split_unmatched", error: undefined },
       last: { state: "submitted", error: undefined },
       first: { state: "awaiting-wallet", error: undefined },
-      failed: true,
+      failed: false,
     }))
   })
 

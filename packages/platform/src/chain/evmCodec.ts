@@ -112,8 +112,9 @@ export function personalMessageDigest(message: string): Hex {
 
 /** @throws {never} */
 export function recoverDigest(digest: Hex, signature: string): Address | undefined {
-  if (!SIGNATURE.test(signature) || !HASH.test(digest)) return undefined;
-  const bytes = hexToBytes(signature as Hex);
+  const canonical = canonicalSignature(signature);
+  if (canonical === undefined || !HASH.test(digest)) return undefined;
+  const bytes = hexToBytes(canonical);
   const v = bytes[64] ?? 0;
   const recovery = v >= 27 ? v - 27 : v;
   if (recovery !== 0 && recovery !== 1) return undefined;

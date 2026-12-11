@@ -1,7 +1,7 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { gunzipSync, inflateRawSync } from "node:zlib";
 import { hexOf, sha256Of } from "@repo/platform/git/bytes";
-import type { ScanInputFile, VettingArtifact } from "./model.ts";
+import { type ScanInputFile, type VettingArtifact, sanitizeResultText } from "./model.ts";
 
 interface Inflated {
   readonly buffer: Uint8Array;
@@ -67,15 +67,17 @@ function gzipHeader(bytes: Uint8Array, archiveSha256: string, sourcePath: string
   return { text: JSON.stringify(fields), length: at };
 }
 
+const MAX_EXPANDED_GZIP_BYTES = 32 * 1024 * 1024;
+
 /** @throws {Error} */
-function members(bytes: Uint8Array, digest: string, path: string): { payload: Uint8Array; headers: string[] } {
-  const decoded: unknown = gunzipSync(bytes, { info: true });
+function members(bytes: Uint8Array, digest: string, path: string, limit: number): { payload: Uint8Array; headers: string[] } {
+  const decoded: unknown = gunzipSync(bytes, { info: true, maxOutputLength: Math.max(1, limit) });
   if (!isInflated(decoded) || decoded.engine.bytesWritten !== bytes.byteLength) throw new Error("Unconsumed compressed-object bytes");
   const headers: string[] = [];
   let offset = 0;
   while (offset < bytes.length) {
     const header = gzipHeader(bytes.subarray(offset), digest, path, headers.length + 1, offset);
-    const member: unknown = inflateRawSync(bytes.subarray(offset + header.length), { info: true });
+    const member: unknown = inflateRawSync(bytes.subarray(offset + header.length), { info: true, maxOutputLength: Math.max(1, limit) });
     if (!isInflated(member)) throw new Error("Invalid gzip member");
     offset += header.length + member.engine.bytesWritten + 8;
     if (offset > bytes.length) throw new Error("Truncated gzip member");
@@ -85,10 +87,11 @@ function members(bytes: Uint8Array, digest: string, path: string): { payload: Ui
 }
 
 /** @throws {never} */
-function readMembers(bytes: Uint8Array, digest: string, path: string, ancestors: ReadonlySet<string>): { payload: Uint8Array; headers: string[] } | null {
+function readMembers(bytes: Uint8Array, digest: string, path: string, ancestors: ReadonlySet<string>, limit: number): { payload: Uint8Array; headers: string[] } | null {
   if (ancestors.has(digest)) return null;
   try {
-    return members(bytes, digest, path);
+    const read = members(bytes, digest, path, limit);
+    return read.payload.byteLength <= limit ? read : null;
   } catch {
     return null;
   }
@@ -101,13 +104,55 @@ export interface ExpandedInputs {
   readonly gaps: string[];
 }
 
+const MAX_DERIVED_PATH = 1024;
+
+/** @throws {never} */
+function byInputPath(left: ScanInputFile, right: ScanInputFile): number {
+  return left.path < right.path ? -1 : left.path > right.path ? 1 : 0;
+}
+
+/** @throws {never} */
+function derivedTail(name: string, maxLength: number): string {
+  const trimmed = name.replace(/^\/+/u, "");
+  if (trimmed.length === 0) return "payload.bin";
+  if (trimmed.length <= maxLength) return trimmed;
+  let start = trimmed.length - maxLength;
+  const code = trimmed.charCodeAt(start);
+  if (code >= 0xdc00 && code <= 0xdfff) start += 1;
+  const slash = trimmed.indexOf("/", start);
+  const sliced = (slash >= 0 && slash + 1 < trimmed.length ? trimmed.slice(slash + 1) : trimmed.slice(start)).replace(/^\/+/u, "");
+  return sliced.length > 0 ? sliced : "payload.bin";
+}
+
+/** @throws {never} */
+function derivedGzipPath(digest: string, sourcePath: string, name: string, usedPaths: Set<string>): string {
+  const direct = `/slop-scan/gzip/${digest}/${name}`;
+  if (direct.length <= MAX_DERIVED_PATH && !usedPaths.has(direct)) {
+    usedPaths.add(direct);
+    return direct;
+  }
+  const sourceHash = sha256Of(sourcePath);
+  for (let attempt = 0; ; attempt += 1) {
+    const tag = attempt === 0 ? sourceHash : `${sourceHash}-${attempt}`;
+    const prefix = `/slop-scan/gzip-path/${digest}/${tag}/`;
+    const candidate = `${prefix}${derivedTail(name, MAX_DERIVED_PATH - prefix.length)}`;
+    if (!usedPaths.has(candidate)) {
+      usedPaths.add(candidate);
+      return candidate;
+    }
+  }
+}
+
 /** @throws {never} */
 export function expandGzipInputs(input: ReadonlyArray<ScanInputFile>, knownPath: (path: string) => boolean): ExpandedInputs {
   const files: ScanInputFile[] = [];
   const derivedFiles: ScanInputFile[] = [];
   const archives: VettingArtifact[] = [];
   const gaps: string[] = [];
-  const pending: Array<{ readonly file: ScanInputFile; readonly ancestors: ReadonlySet<string> }> = input.map((file) => ({ file, ancestors: new Set<string>() }));
+  const ordered = [...input].sort(byInputPath);
+  const usedPaths = new Set<string>(ordered.map((file) => file.path));
+  const pending: Array<{ readonly file: ScanInputFile; readonly ancestors: ReadonlySet<string> }> = ordered.map((file) => ({ file, ancestors: new Set<string>() }));
+  let expandedBytes = 0;
   for (let index = 0; index < pending.length; index++) {
     const next = pending[index];
     if (next === undefined) continue;
@@ -117,7 +162,7 @@ export function expandGzipInputs(input: ReadonlyArray<ScanInputFile>, knownPath:
       continue;
     }
     const digest = sha256Of(file.bytes);
-    const read = readMembers(file.bytes, digest, file.path, ancestors);
+    const read = readMembers(file.bytes, digest, file.path, ancestors, MAX_EXPANDED_GZIP_BYTES - expandedBytes);
     if (read === null) {
       files.push(file);
       gaps.push(`Gzip payload could not be read completely: ${file.path}`);
@@ -133,17 +178,18 @@ export function expandGzipInputs(input: ReadonlyArray<ScanInputFile>, knownPath:
     });
     const logicalPath = (file.logicalPath ?? file.path).replace(/\.gz$/iu, "");
     const name = knownPath(logicalPath) ? logicalPath : `${logicalPath}.bin`;
-    const child: ScanInputFile = { path: `/slop-scan/gzip/${digest}/${name}`, logicalPath: name, bytes: read.payload, parentArtifactSha256: digest };
+    const child: ScanInputFile = { path: derivedGzipPath(digest, file.path, name, usedPaths), logicalPath: name, bytes: read.payload, parentArtifactSha256: digest };
     archives.push({
       sha256: digest,
       parentSha256: file.parentArtifactSha256 ?? null,
       origin: file.parentArtifactSha256 ? "archive" : "repository",
-      path: file.path.slice(0, 500),
+      path: sanitizeResultText(file.path, 500, digest),
       type: "archive",
       state: "released",
       analysis: "static-clean",
       requestedExecution: false,
     });
+    expandedBytes += read.payload.byteLength;
     derivedFiles.push(child);
     pending.push({ file: child, ancestors: new Set([...ancestors, digest]) });
   }

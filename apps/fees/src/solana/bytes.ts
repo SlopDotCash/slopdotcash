@@ -102,12 +102,21 @@ export function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
 /** @throws {never} */
 export function decimalBps(value: unknown): number | undefined {
   if (typeof value !== "string" && typeof value !== "number") return undefined;
-  const match = /^(\d+)(?:\.(\d+))?$/u.exec(String(value));
+  const match = /^(-?)(\d+)(?:\.(\d+))?(?:e-(\d+))?$/u.exec(String(value));
   if (match === null) return undefined;
-  const fraction = (match[2] ?? "").padEnd(4, "0");
-  const whole = BigInt(match[1] ?? "0") * 10_000n + BigInt(fraction.slice(0, 4));
-  const rest = /[1-9]/u.test(fraction.slice(4)) ? 1n : 0n;
-  const bps = whole + rest;
+  if (match[1] === "-") return 0;
+  const fraction = match[3] ?? "";
+  const digits = (match[2] ?? "") + fraction;
+  const exponent = match[4] === undefined ? 0 : Number(match[4]);
+  const shift = fraction.length + exponent - 4;
+  let bps: bigint;
+  if (!/[1-9]/u.test(digits)) bps = 0n;
+  else if (shift <= 0) bps = BigInt(digits) * 10n ** BigInt(-shift);
+  else if (shift >= digits.length) bps = 1n;
+  else {
+    const divisor = 10n ** BigInt(shift);
+    bps = (BigInt(digits) + divisor - 1n) / divisor;
+  }
   return bps > BigInt(Number.MAX_SAFE_INTEGER) ? undefined : Number(bps);
 }
 

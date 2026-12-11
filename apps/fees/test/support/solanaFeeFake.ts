@@ -117,8 +117,9 @@ export function buildSettlementTransaction(params: {
   readonly kind: "refunded" | "kept" | "reclaimed";
   readonly slot: number;
   readonly blockTime: number;
+  readonly destinationAfter?: "closed" | "drained";
 }): unknown {
-  const { ledger, deposit, kind, slot, blockTime } = params;
+  const { ledger, deposit, kind, slot, blockTime, destinationAfter } = params;
   const depositAddr = depositAccountOf(ledger, deposit);
   const mint = deposit.mint ?? ledger.mint;
   const vault = submissionVaultAddress(ledger.programId, mint) ?? "";
@@ -174,7 +175,9 @@ export function buildSettlementTransaction(params: {
         },
       ],
       preTokenBalances: [{ accountIndex: destIndex, mint, owner: wallet, uiTokenAmount: { amount: "0" } }],
-      postTokenBalances: [{ accountIndex: destIndex, mint, owner: wallet, uiTokenAmount: { amount: deposit.amount.toString() } }],
+      postTokenBalances: destinationAfter === "closed"
+        ? []
+        : [{ accountIndex: destIndex, mint, owner: wallet, uiTokenAmount: { amount: destinationAfter === "drained" ? "0" : deposit.amount.toString() } }],
     },
   };
 }

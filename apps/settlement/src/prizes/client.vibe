@@ -1,4 +1,4 @@
-// spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault"; spec/settlement/prizePots.md, "Story: Register the vault of a prize pot"; spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"
+// spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault"; spec/settlement/prizePots.md, "Standings are labelled not final, and a written list is shown as it is"; spec/settlement/prizePots.md, "Story: Register the vault of a prize pot"; spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"
 import { route } from "@repo/platform/route"
 
 export schema PrizeAward {
@@ -34,6 +34,7 @@ export schema PrizeDraftBody {
   readonly repositories: ReadonlyArray<string>
   readonly network: "base-mainnet" | "robinhood-mainnet"
   readonly rule: "split" | "picks"
+  readonly token?: string
   readonly statedAmount: string
   readonly windowStart: number
   readonly windowEnd: number
@@ -219,4 +220,31 @@ export const prizePicksList = route({
   cache: "private",
 })
 
-export const prizeApi = [prizeAttestation, createPrizePot, prizePots, prizePot, registerPrizeVault, submitPrizePicks, prizePicksList]
+export schema PrizeStanding {
+  readonly login: string
+  readonly points: number
+  readonly amount: string
+}
+
+export schema PrizeStandings {
+  readonly view: "live" | "proposed" | "missed" | "not_scored"
+  readonly standings: ReadonlyArray<PrizeStanding>
+  readonly waiting?: string
+  readonly round?: number
+  readonly status?: "ready" | "signed" | "refused"
+  readonly cut?: number
+  readonly backstopAt: number
+}
+
+export const prizeStandings = route({
+  method: "GET",
+  path: "/api/v1/prizes/:id/standings",
+  access: "public",
+  limitKib: 1,
+  request: undefined,
+  answer: PrizeStandings,
+  rejected: "not_found",
+  cache: { browserSeconds: 0, edgeSeconds: 300 },
+})
+
+export const prizeApi = [prizeAttestation, createPrizePot, prizePots, prizePot, registerPrizeVault, submitPrizePicks, prizePicksList, prizeStandings]
