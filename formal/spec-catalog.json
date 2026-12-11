@@ -16554,7 +16554,7 @@
     },
     {
       "path": "spec/frontend/views.md",
-      "sha256": "ebd68b98509fafff124defb5e65f97d610bc1e3c7279e2aa3d423a5d408f296e",
+      "sha256": "f6979d5ac74c722bf3702a9a8d7a62f8c62ad8416aa100fae734a495b20dc41e",
       "module": "frontend__views",
       "stories": [
         {
@@ -16563,11 +16563,11 @@
         },
         {
           "heading": "Story: Read a contributor's profile",
-          "line": 298
+          "line": 300
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores",
-          "line": 373
+          "line": 375
         }
       ],
       "rules": [
@@ -16637,7 +16637,7 @@
         },
         {
           "heading": "Story: Read a project's rewards and activity at a glance / A cycle reminds viewers to check funding from seven days before close only for an unsettled monthly pool with a non-zero cap",
-          "line": 171,
+          "line": 173,
           "definitions": [
             "ReminderLifecycle",
             "ReminderInput",
@@ -16650,7 +16650,7 @@
         },
         {
           "heading": "Story: Read a project's rewards and activity at a glance / A cycle page publishes the month's pay day, and reads late only when a published record shows the month unsettled after it",
-          "line": 203,
+          "line": 205,
           "definitions": [
             "PaymentStage",
             "PaymentSettlement",
@@ -16666,7 +16666,7 @@
         },
         {
           "heading": "Story: Read a project's rewards and activity at a glance / Cycle archive filters keep only selections that a published cycle supports",
-          "line": 256,
+          "line": 258,
           "definitions": [
             "CycleRecord",
             "ArchiveFilter",
@@ -16683,7 +16683,7 @@
         },
         {
           "heading": "Story: Read a contributor's profile / A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login",
-          "line": 309,
+          "line": 311,
           "definitions": [
             "ProfileSource",
             "MemberRecord",
@@ -16710,7 +16710,7 @@
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores / Who-builds counts come only from the committed 2026-09-17 snapshot pinned by its digest",
-          "line": 378,
+          "line": 380,
           "definitions": [
             "whoBuildsDate",
             "whoBuildsSha256",
@@ -16721,7 +16721,7 @@
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores / Model outcome statistics aggregate self-reported identities against accepted outcomes and never change a score",
-          "line": 398,
+          "line": 400,
           "definitions": [
             "ModelDeclaration",
             "declarationCounts",
@@ -16732,7 +16732,7 @@
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores / Merge rate tables count opened, merged and closed pull requests per model and per client for a chosen month and hide rows below the sample minimum",
-          "line": 427,
+          "line": 429,
           "definitions": [
             "PullOutcome",
             "minOutcomeSample",
@@ -16782,7 +16782,7 @@
         },
         {
           "target": "../points/modelAttribution.md",
-          "line": 410
+          "line": 412
         }
       ]
     },
