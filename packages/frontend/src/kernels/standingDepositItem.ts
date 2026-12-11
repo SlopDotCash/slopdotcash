@@ -3,8 +3,6 @@ import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 import { keccak256 } from "viem";
 
 export const STANDING_DEPOSIT_SLOP_DECIMALS = 18;
-// BigInt alone accepts non-canonical text as a different amount: BigInt("") === 0n and BigInt("0x10") === 16n.
-// A recorded amount is only formatted when it is a canonical base-unit count; otherwise the raw text is kept.
 const CANONICAL_AMOUNT = /^(?:0|[1-9][0-9]*)$/u;
 function recordedAmount(amount: string): bigint {
   if (!CANONICAL_AMOUNT.test(amount)) throw new RangeError("not a canonical base-unit amount");
