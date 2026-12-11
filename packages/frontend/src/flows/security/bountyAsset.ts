@@ -1,5 +1,5 @@
 // spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"
-import { type Chain, EVM_NATIVE_ASSET, type Network, NETWORKS, SOLANA_NATIVE_ASSET, isNativeAssetAddress } from "@repo/settlement/kernels/networks";
+import { type Chain, EVM_NATIVE_ASSET, EVM_ROUTER_NATIVE_ASSET, type Network, NETWORKS, SOLANA_NATIVE_ASSET, isNativeAssetAddress } from "@repo/settlement/kernels/networks";
 import type { FundingChoice, RewardAssetKind } from "../projects/proposal.ts";
 
 export interface RewardAsset {
@@ -63,7 +63,7 @@ export function rewardAssetChoice(choice: Pick<FundingChoice, "network" | "asset
     case "token": {
       const address = canonicalAssetAddress(network, choice.tokenAddress);
       if (address === undefined) return { kind: "invalid", message: network.family === "evm" ? "Enter a 0x address with 40 hex characters" : "Enter a base58 SPL mint address" };
-      if (isNativeAssetAddress(choice.network, address)) return { kind: "invalid", message: `Choose ${native.symbol} as the native coin` };
+      if (isNativeAssetAddress(choice.network, address) || (network.family === "evm" && address === EVM_ROUTER_NATIVE_ASSET)) return { kind: "invalid", message: `Choose ${native.symbol} as the native coin` };
       if (address === stablecoin.address) return { kind: "invalid", message: `That address is the network stablecoin; choose ${stablecoin.symbol}` };
       const symbol = choice.tokenSymbol.trim();
       if (!symbolPattern.test(symbol)) return { kind: "invalid", message: "Enter a symbol of 1-16 letters or digits" };

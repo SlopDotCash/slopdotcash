@@ -385,6 +385,14 @@ describe("project CLI", () => {
     }
 
     for (const [argv, message] of [
+      [
+        ["deploy", "production", "--json"],
+        'Unexpected positional argument "production". Pass --stage <name> instead.',
+      ],
+      [
+        ["deploy", "--destroy", "production", "--json"],
+        'Unexpected positional argument "production". Pass --stage <name> instead.',
+      ],
       [["deploy", "--url", "https://example.invalid", "--json"], "--url only takes effect with --verify."],
       [["deploy", "--destroy", "--url", "https://example.invalid", "--json"], "--url cannot be combined with --destroy or --dry-run."],
       [["deploy", "--dry-run", "--url", "https://example.invalid", "--json"], "--url cannot be combined with --destroy or --dry-run."],

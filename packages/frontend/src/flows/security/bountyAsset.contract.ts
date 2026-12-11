@@ -20,6 +20,7 @@ export const rewardAssetsAreTheReviewedCoinOrAValidToken = vectors<Choice, Asset
   [token("ethereum", "0x0000000000000000000000000000000000000000", "ETH"), { kind: "invalid", message: "Enter a 0x address with 40 hex characters" }],
   [token("solana", "0xabcdefabcdef0123456789012345678901234567", "TOK"), { kind: "invalid", message: "Enter a base58 SPL mint address" }],
   [token("solana", "11111111111111111111111111111111", "SOL"), { kind: "invalid", message: "Choose SOL as the native coin" }],
+  [token("base", "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE", "ETH"), { kind: "invalid", message: "Choose ETH as the native coin" }],
   [token("base", "0x833589FCD6EDB6E08F4C7C32D4F71B54BDA02913", "USDC"), { kind: "invalid", message: "That address is the network stablecoin; choose USDC" }],
   [token("solana", "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "USDC"), { kind: "invalid", message: "That address is the network stablecoin; choose USDC" }],
   [token("base", "0xabcdefabcdef0123456789012345678901234567", "  "), { kind: "invalid", message: "Enter a symbol of 1-16 letters or digits" }],
