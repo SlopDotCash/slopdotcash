@@ -1,0 +1,163 @@
+{
+  "origin": "model path \"receive -> claim -> advanceClock -> settleClaim -> observeRoute -> observeAuthority -> decide -> decide -> decideAward\"",
+  "seed": 1,
+  "trace": [
+    [
+      "project",
+      {
+        "type": "receive",
+        "id": 2,
+        "source": "SlopReceived",
+        "terms": {
+          "revision": 1,
+          "publishedAt": 1,
+          "receivedAt": 2,
+          "paidTerms": true,
+          "scoped": true,
+          "fundingPolicy": "AfterApproval",
+          "eligibility": "InScopeSecurity",
+          "offeredGross": [
+            101
+          ],
+          "split": "FullAward",
+          "asset": "usdc",
+          "excludedFindings": [
+            3
+          ]
+        },
+        "reportVersion": 1,
+        "by": 4
+      }
+    ],
+    [
+      "project",
+      {
+        "type": "claim",
+        "id": 1,
+        "by": 1
+      }
+    ],
+    [
+      "project",
+      {
+        "type": "advanceClock",
+        "nowMs": 1800003,
+        "by": 1
+      }
+    ],
+    [
+      "project",
+      {
+        "type": "settleClaim",
+        "id": 1,
+        "by": -1,
+        "listed": true,
+        "terms": {
+          "revision": 1,
+          "publishedAt": 1,
+          "receivedAt": 2,
+          "paidTerms": true,
+          "scoped": true,
+          "fundingPolicy": "AfterApproval",
+          "eligibility": "InScopeSecurity",
+          "offeredGross": [
+            100
+          ],
+          "split": "StandardSplit",
+          "asset": "usdc",
+          "excludedFindings": [
+            3
+          ]
+        }
+      }
+    ],
+    [
+      "project",
+      {
+        "type": "observeRoute",
+        "route": {
+          "asset": "usdc",
+          "qualified": true,
+          "observedAt": 2
+        },
+        "by": 4
+      }
+    ],
+    [
+      "project",
+      {
+        "type": "observeAuthority",
+        "snapshot": {
+          "epoch": 1,
+          "technical": [
+            2,
+            3
+          ],
+          "financial": [
+            5
+          ],
+          "moderators": [
+            4,
+            7
+          ],
+          "banned": [],
+          "relatedParties": [],
+          "programRestricted": false
+        },
+        "by": 1
+      }
+    ],
+    [
+      "project",
+      {
+        "type": "decide",
+        "id": 2,
+        "by": 2,
+        "checkedEpoch": 1,
+        "version": 1,
+        "decision": {
+          "finding": "Confirmed",
+          "severity": "High",
+          "loss": "NotVerified",
+          "inScope": true,
+          "rootCause": 1,
+          "duplicateOf": 0,
+          "declareRelated": true,
+          "spam": false
+        }
+      }
+    ],
+    [
+      "project",
+      {
+        "type": "decide",
+        "id": 1,
+        "by": 2,
+        "checkedEpoch": 1,
+        "version": 1,
+        "decision": {
+          "finding": "Confirmed",
+          "severity": "High",
+          "loss": "NotVerified",
+          "inScope": true,
+          "rootCause": 1,
+          "duplicateOf": 0,
+          "declareRelated": true,
+          "spam": false
+        }
+      }
+    ],
+    [
+      "project",
+      {
+        "type": "decideAward",
+        "id": 1,
+        "by": 2,
+        "checkedEpoch": 1,
+        "amount": [
+          100
+        ]
+      }
+    ]
+  ]
+}

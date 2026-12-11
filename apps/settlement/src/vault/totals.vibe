@@ -3,7 +3,7 @@ import { millisOf, nowSeconds } from "@repo/platform/clock"
 import { D1, RowMismatch, rows, sql } from "@repo/platform/d1"
 import { type Network, RegistryManifests } from "@repo/ports/backend"
 import { VaultTotals, type VaultPurpose, type VaultTotalsView } from "@repo/ports/settlement"
-import { noObservation, publicTotals } from "../../gen/settlement__vaultSnapshots.effect.vibe"
+import { noObservation, publicTotals, publicVaultRows } from "../../gen/settlement__vaultSnapshots.effect.vibe"
 import { type Chain, isChain } from "../kernels/networks.ts"
 import type { VaultSnapshot } from "../client/vault.vibe"
 import { projectDeployments } from "./deployments.vibe"
@@ -46,10 +46,12 @@ export effect function projectVaultSnapshots(projectId: string) {
   const manifest = try (try RegistryManifests).project(projectId)
   if (manifest === undefined) return []
   const ordinary = try projectDeployments(manifest, "ordinary")
-  const ordinaryKeys = new Set(ordinary.map(vaultKeyOf))
+  const stored = try snapshotRows(projectId)
+  const keyOf = (row: SnapshotRow) => vaultKeyOf({ network: row.network, vault: row.vault, family: row.chain === "solana" ? "solana" : "evm" })
+  const listed = new Set(publicVaultRows(stored.map(keyOf), ordinary.map(vaultKeyOf)))
   const snapshots: VaultSnapshot[] = []
-  for (const row of try snapshotRows(projectId)) {
-    if (!ordinaryKeys.has(vaultKeyOf({ network: row.network, vault: row.vault, family: row.chain === "solana" ? "solana" : "evm" }))) continue
+  for (const row of stored) {
+    if (!listed.has(keyOf(row))) continue
     snapshots.push({
       projectId: row.project_id,
       network: row.network,
