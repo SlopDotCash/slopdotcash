@@ -702,6 +702,13 @@ async function dispatched(event: Event, by: number): Promise<Outcome> {
 
   if (event.type === "adminRevise") {
     if (current.project.revision === 0 || base === undefined) return "refused";
+    const matchedReads: RegistryRead[] = [];
+    for (const appended of event.exception.appended) {
+      const read = event.appendReads.find((entry) => entry.repository === appended.repositoryId);
+      if (read === undefined) return "refused";
+      matchedReads.push(read);
+    }
+    await syncRegistryReads(matchedReads);
     const manifest = adminReviseManifest(base, event.exception, event.exclusions);
     const result = await runAction({
       projectId: PROJECT,

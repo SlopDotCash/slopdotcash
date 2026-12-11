@@ -1,0 +1,252 @@
+// spec/backend/projectComposition.md, "Activation needs current clearance and no restriction, and owner writes need a clear project"; spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project"
+import { assert, it } from "@effect/vitest";
+import { sha256Hex, webCrypto } from "@repo/platform/crypto";
+import { D1, d1, sql } from "@repo/platform/d1";
+import { rolesFrom } from "@repo/platform/roles";
+import { openMemoryD1 } from "@repo/platform/sqliteD1";
+import { settableClock } from "@repo/platform/testing/clock";
+import { readMigrations } from "@repo/platform/testing/paths";
+import { Notices } from "@repo/ports/operations";
+import { EnforcementRows } from "@repo/ports/security";
+import type { Event, RegistryRead } from "../gen/backend__projectComposition.ts";
+import type { Enforcement } from "../gen/security__enforcement.ts";
+import { repositoryKeysOf } from "../src/projects/store/codec.vibe";
+import type { Manifest } from "../src/projects/store/rows.vibe";
+import { type Action, type Recorded, send } from "../src/projects/store/store.vibe";
+
+const ADMINS = [5, 6, 7];
+const EPOCH = Date.UTC(2026, 10, 1);
+const AT = new Date(EPOCH).toISOString();
+const ADMIN = 5;
+
+const baseSecurity = (): Enforcement => ({
+  projectId: 1,
+  repositories: [1],
+  original: [1],
+  frozen: [],
+  identities: {},
+  creator: ADMIN,
+  steward: 1,
+  revision: 1,
+  administrators: ADMINS,
+  moderators: [5, 6],
+  restriction: "Clear",
+  epoch: 0,
+  restrictedBy: [],
+  appeal: "NoAppeal",
+  appellants: [],
+  revisionPending: false,
+  findings: [],
+  reviewedFindings: [],
+  accountBans: [],
+  liveBans: [],
+  seq: 0,
+  assessmentIds: [],
+  latest: {},
+  recorded: [],
+  unverified: [],
+  pinReads: [],
+  flags: [],
+  withdrawn: [],
+  resolved: [],
+  clockDay: 0,
+  grants: [],
+  activeGrant: {},
+  exempt: [],
+  revocations: [],
+  journal: [],
+  notices: [],
+});
+
+function layerFor(db: ReturnType<typeof openMemoryD1>["database"], states: Map<string, Enforcement>) {
+  return Layer.mergeAll(
+    d1(db),
+    webCrypto,
+    settableClock(EPOCH).layer,
+    Layer.orDie(rolesFrom({ ADMIN_GITHUB_IDS: ADMINS.join(","), PROJECT_MODERATOR_GITHUB_IDS: "5,6" })),
+    Layer.succeed(EnforcementRows, {
+      scope: (_projectId) => Effect.succeed({ version: sql`'0'`, reads: [] }),
+      decode: (projectId, _found) => Effect.sync(() => states.get(projectId) ?? baseSecurity()),
+      writes: (change) => Effect.sync(() => {
+        states.set(change.projectId, change.after as Enforcement);
+        return [];
+      }),
+      generation: () => Effect.succeed(sql`'0'`),
+      restrictions: () => Effect.succeed([]),
+      recordedAt: () => Effect.succeed(undefined),
+      reinstatement: () => Effect.succeed({ pins: [], evidence: [] }),
+    }),
+    Layer.succeed(Notices, {
+      statements: () => Effect.succeed([]),
+      fanout: () => Effect.succeed([]),
+      payoutRecipient: () => Effect.succeed(""),
+    }),
+  );
+}
+
+effect function sha256(text: string) {
+  return try sha256Hex(text);
+}
+
+interface RepoInput {
+  readonly id: number;
+  readonly path?: string;
+  readonly branch?: string;
+  readonly countsFrom?: string;
+}
+
+function manifestOf(id: string, repositories: ReadonlyArray<RepoInput>): Manifest {
+  const primary = repositories[0]?.id ?? 1;
+  return {
+    id,
+    status: "paused",
+    listingTier: "community",
+    participation: { state: "open" },
+    steward: { github: { actorId: "1", nodeId: "U_1", login: "member-1" } },
+    authority: { repositoryId: String(primary), repositoryNodeId: `R_${primary}` },
+    terms: {
+      repositoryLicense: {
+        state: "verified",
+        spdx: "MIT",
+        url: `https://github.com/owner/repo-${primary}/blob/${"a".repeat(40)}/LICENSE`,
+        commitSha: "a".repeat(40),
+        fileSha256: "b".repeat(64),
+      },
+    },
+    contribution: {
+      approvedScope: "Bug fixes and documented features.",
+      contributionGuide: "One pull request per change.",
+      supportedTasks: "Reproducible fixes.",
+      requiredTests: "Run tests.",
+      reviewExpectations: "Keep diffs small.",
+      securityContact: "security@example.org",
+      closurePolicy: "Close duplicates.",
+      maintainerNotes: "",
+    },
+    repositories: repositories.map((entry, idx) => ({
+      id: entry.path ?? `owner/repo-${entry.id}`,
+      githubId: String(entry.id),
+      nodeId: `R_${entry.id}`,
+      ...(idx === 0 && entry.branch !== undefined ? { integrationBranch: entry.branch } : {}),
+      ...(entry.countsFrom !== undefined ? { countsFrom: entry.countsFrom } : {}),
+    })),
+    reward: {
+      kind: "monthly-pool",
+      chain: "base",
+      fundingState: "pledged",
+      committedMinor: "0",
+      monthlyCapMinor: "1000000",
+      paymentMode: "disabled",
+      maintainerShare: 0,
+      maintainerShareHistory: [],
+      payoutExclusions: [],
+    },
+    funding: {},
+  };
+}
+
+effect function seedProject(projectId: string, manifest: Manifest) {
+  const db = try D1;
+  const text = JSON.stringify(manifest);
+  const digest = try sha256(text);
+  try db.batch([
+    sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, actor_github_id, actor_github_login, created_at) VALUES (${projectId}, 1, ${text}, ${digest}, 'seed', ${String(ADMIN)}, 'member-5', ${AT})`,
+    sql`INSERT INTO project_revision_kinds (project_id, revision, kind) VALUES (${projectId}, 1, 'Created')`,
+    sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (${projectId}, 'paused', 1, ${text}, ${digest}, ${AT}, ${AT})`,
+    ...repositoryKeysOf(manifest).map((key) => sql`INSERT INTO project_repositories (repository_key, project_id) VALUES (${key}, ${projectId})`),
+  ]);
+}
+
+function adminAppendEvent(appendReads: ReadonlyArray<RegistryRead>): Event {
+  return {
+    type: "adminRevise",
+    exception: {
+      expectedRevision: 1,
+      reason: 1,
+      status: "Paused",
+      tier: "Community",
+      steward: 1,
+      participation: "OpenParticipation",
+      fieldsComplete: true,
+      network: 1,
+      asset: 1,
+      financial: false,
+      executable: true,
+      otherFields: false,
+      funded: false,
+      vaults: { ordinary: false, bounty: false },
+      reward: { monthlyPool: true, monthlyAmount: 1, honor: "HonorOmitted", share: 0 },
+      clearance: "ClearanceMissing",
+      license: { terms: "SpdxLicense", url: 1, commit: 1, digest: 1 },
+      consent: "Absent",
+      appended: [{ repositoryId: 2, month: 202612 }],
+      shareHistory: [],
+    },
+    exclusions: [],
+    appendReads: [...appendReads],
+  } satisfies Event;
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected));
+}
+
+effect function revisionOf(projectId: string) {
+  const db = try D1;
+  const [row] = try db.all(sql`SELECT revision FROM projects WHERE id = ${projectId}`);
+  return Number(row?.revision ?? 0);
+}
+
+effect function keyHeld(projectId: string, key: string) {
+  const db = try D1;
+  const [row] = try db.all(sql`SELECT COUNT(*) AS n FROM project_repositories WHERE project_id = ${projectId} AND repository_key = ${key}`);
+  return Number(row?.n ?? 0) > 0;
+}
+
+it.effect('An administrator append of a free repository lands one revision and registers its key (spec/backend/projectComposition.md, "Activation needs current clearance and no restriction, and owner writes need a clear project"; spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project")', () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()));
+  try ensuring(
+    effect {
+      provide layerFor(memory.database, new Map([["race-project", baseSecurity()]])) {
+        const projectId = "race-project";
+        const current = manifestOf(projectId, [{ id: 1, branch: "main" }]);
+        try seedProject(projectId, current);
+        const next = manifestOf(projectId, [{ id: 1, branch: "main" }, { id: 2, path: "owner/other", countsFrom: "2026-12-01" }]);
+        const revision: Recorded = { manifestText: JSON.stringify(next), reason: "Administrator exception", actor: { githubId: String(ADMIN), login: "member-5" } };
+        const staleFree: ReadonlyArray<RegistryRead> = [{ repository: 2, listedBy: 0, restricted: false }];
+        const sent = try send({ projectId, event: adminAppendEvent(staleFree), by: ADMIN, revision } satisfies Action);
+        try same([sent.after.project.revision, sent.after.project.repositories], [2, [1, 2]]);
+        const revisionNow = try revisionOf(projectId);
+        const held = try keyHeld(projectId, "owner/other");
+        try same([revisionNow, held], [2, true]);
+      }
+    },
+    effect { memory.close() },
+  );
+});
+
+it.effect('An administrator append is refused when another project claims the repository after the route-time read (spec/backend/projectComposition.md, "Activation needs current clearance and no restriction, and owner writes need a clear project"; spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project")', () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()));
+  try ensuring(
+    effect {
+      provide layerFor(memory.database, new Map([["race-project", baseSecurity()]])) {
+        const projectId = "race-project";
+        const current = manifestOf(projectId, [{ id: 1, branch: "main" }]);
+        try seedProject(projectId, current);
+        try seedProject("race-other", manifestOf("race-other", [{ id: 2, path: "owner/shared", branch: "main" }]));
+        const next = manifestOf(projectId, [{ id: 1, branch: "main" }, { id: 2, path: "owner/other", countsFrom: "2026-12-01" }]);
+        const revision: Recorded = { manifestText: JSON.stringify(next), reason: "Administrator exception", actor: { githubId: String(ADMIN), login: "member-5" } };
+        const staleFree: ReadonlyArray<RegistryRead> = [{ repository: 2, listedBy: 0, restricted: false }];
+        const ended = try exit(send({ projectId, event: adminAppendEvent(staleFree), by: ADMIN, revision } satisfies Action));
+        try same(Exit.isSuccess(ended), false);
+        const error = Exit.isFailure(ended) ? Cause.squash(ended.cause) : undefined;
+        const tag = typeof error === "object" && error !== null && "_tag" in error ? String((error as { readonly _tag: unknown })._tag) : "";
+        try same(tag, "Rejected");
+        const revisionNow = try revisionOf(projectId);
+        const held = try keyHeld(projectId, "owner/other");
+        try same([revisionNow, held], [1, false]);
+      }
+    },
+    effect { memory.close() },
+  );
+});
