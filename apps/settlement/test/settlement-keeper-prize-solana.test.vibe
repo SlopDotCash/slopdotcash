@@ -25,7 +25,7 @@ import { operatorKey } from "../src/keeper/signer.vibe"
 import { operatorSolanaSeed } from "../src/keeper/solana.vibe"
 import { IDENTITY_KEY, openKeeperStore, recordOf } from "../src/keeper/store.vibe"
 import { NETWORKS } from "../src/kernels/networks.ts"
-import { type PrizeChain, accountData, commitPicks, createPrize, deposit, freeze, objectSplit, prizeChain, removeUpgradeAuthority, sortedEntries, unfreeze, unwrap, untilTime, voidSplit, word } from "./support/solana/prize.ts"
+import { type PrizeChain, accountData, preflightSkippingProxy, commitPicks, createPrize, deposit, freeze, objectSplit, prizeChain, removeUpgradeAuthority, sortedEntries, unfreeze, unwrap, untilTime, voidSplit, word } from "./support/solana/prize.ts"
 import { type Keypair, finalizedTime, keypair, submit } from "./support/solana/program.ts"
 
 const network = "solana-mainnet"
@@ -35,7 +35,7 @@ const REVIEW = 60n
 const funded = 5_000_000n
 const TIMEOUT = 900_000
 
-type PotName = "main" | "late" | "halt" | "voided" | "stale" | "foreign" | "picks"
+type PotName = "main" | "late" | "halt" | "voided" | "stale" | "foreign" | "picks" | "failing"
 
 interface Pot {
   readonly prize: Address
@@ -48,6 +48,7 @@ service Bench {
   readonly operator: Keypair
   readonly published: Map<string, string>
   readonly registry: string
+  readonly proxy: string
   readonly scratch: string
   readonly pots: Readonly<Record<PotName, Pot>>
 }
@@ -81,7 +82,7 @@ const Started = Layer.effect(Bench, effect {
   const windowEnd = now + 40n
   const sponsor = keys.sponsor.address
   const names: ReadonlyArray<readonly [PotName, string, "split" | "sponsorPicks"]> = [
-    ["main", "81", "split"], ["late", "82", "split"], ["halt", "83", "split"], ["voided", "84", "split"], ["stale", "85", "split"], ["foreign", "86", "split"], ["picks", "87", "sponsorPicks"],
+    ["main", "81", "split"], ["late", "82", "split"], ["halt", "83", "split"], ["voided", "84", "split"], ["stale", "85", "split"], ["foreign", "86", "split"], ["picks", "87", "sponsorPicks"], ["failing", "88", "split"],
   ]
   const created = try Effect.all(names.map<(readonly [PotName, Pot])!!>(([name, fill, rule]) => effect {
     const prizeId = word(fill.repeat(32))
@@ -98,9 +99,10 @@ const Started = Layer.effect(Bench, effect {
     const answer = published.get(`${url.pathname}${url.search}`)
     return answer === undefined ? new Response("missing", { status: 404 }) : new Response(answer, { headers: { "content-type": "application/json" } })
   })), (server) => promise(() => server.close()))
+  const proxy = try acquireRelease(promise(() => preflightSkippingProxy(chain.validator.url)), (server) => promise(() => server.close()))
   const scratch = try acquireRelease(Effect.try(() => frozenCopy([])), (copy) => orDie(Effect.try(() => copy.dispose())))
   try untilTime(chain, windowEnd)
-  return { chain, review, operator, published, registry: new URL(served.url).origin, scratch: scratch.root, pots: Object.fromEntries(created) as Bench["pots"] }
+  return { chain, review, operator, published, registry: new URL(served.url).origin, proxy: proxy.url, scratch: scratch.root, pots: Object.fromEntries(created) as Bench["pots"] }
 })
 
 effect function splitEntries(prize: Address, first: bigint, count: number, gross: bigint) {
@@ -129,13 +131,15 @@ interface Options {
   readonly prizePerRun?: number
   readonly grace?: bigint
   readonly reviews?: ReadonlyArray<ReviewedSolanaPrizeProgram>
+  readonly rpcUrl?: string
+  readonly reviewSeconds?: bigint
 }
 
 effect function keeperRun(pots: ReadonlyArray<Pot>, options: Options) {
   const { chain, review, operator, registry, scratch } = try Bench
   const mode = options.execute === false ? "DryRun" as const : "Execute" as const
   const text = try Effect.try(() => JSON.stringify({
-    apiOrigin: registry, network, projectIds: [], signer: operator.address, rpcUrl: chain.validator.url, perRun: 10, prizePerRun: options.prizePerRun ?? 25,
+    apiOrigin: registry, network, projectIds: [], signer: operator.address, rpcUrl: options.rpcUrl ?? chain.validator.url, perRun: 10, prizePerRun: options.prizePerRun ?? 25,
     gas: { perTransaction: "100000000", perDay: "100000000000", additionalFeeReserve: "0" },
     prizeVaults: pots.map((pot) => ({ network, vault: pot.prize, owner: chain.keys.sponsor.address, prizeId: pot.prizeId })),
   }))
@@ -143,7 +147,7 @@ effect function keeperRun(pots: ReadonlyArray<Pot>, options: Options) {
     try openKeeperStore()
     const parsed = try keeperConfig(text, undefined)
     const config = parsed.family === "solana"
-      ? { ...parsed, genesis: chain.validator.genesis, prizeReviews: options.reviews ?? [review], prizeReviewSeconds: REVIEW, prizeCommitGraceSeconds: options.grace ?? DAY }
+      ? { ...parsed, genesis: chain.validator.genesis, prizeReviews: options.reviews ?? [review], prizeReviewSeconds: options.reviewSeconds ?? REVIEW, prizeCommitGraceSeconds: options.grace ?? DAY }
       : parsed
     const core = try keeperCore(try configuredStart(modelConfiguration(mode, config, 0), journalRegistry(try recordOf(IDENTITY_KEY), config)))
     try core.admit(1, "InternalTick")
@@ -160,21 +164,21 @@ schema Statuses {
   readonly value: ReadonlyArray<{ readonly err: Schema.Unknown; readonly confirmationStatus: string } | null>
 }
 
-effect function settled(run: KeeperRun) {
+effect function settled(run: KeeperRun, failing = false) {
   const { chain } = try Bench
   const ids = sentBy(run)
   if (ids.length === 0) return
   const check = effect {
     const answer = try Schema.decodeUnknownEffect(Statuses)(try promise(() => chain.validator.rpc("getSignatureStatuses", [ids, { searchTransactionHistory: true }])))
-    if (answer.value.some((status) => status !== null && status.err !== null)) return try die(new Error(`a keeper transaction failed: ${JSON.stringify(answer.value)}`))
+    if (!failing && answer.value.some((status) => status !== null && status.err !== null)) return try die(new Error(`a keeper transaction failed: ${JSON.stringify(answer.value)}`))
     if (!answer.value.every((status) => status?.confirmationStatus === "finalized")) throw new Error("not finalized yet")
   }
   try check.pipe(Effect.retry({ times: 600, schedule: Schedule.spaced("250 millis") }), Effect.orDie)
 }
 
-effect function step(pots: ReadonlyArray<Pot>, options: Options) {
+effect function step(pots: ReadonlyArray<Pot>, options: Options, failing = false) {
   const run = try keeperRun(pots, options)
-  try settled(run)
+  try settled(run, failing)
   return run
 }
 
@@ -396,6 +400,35 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
       before: undefined,
       balances: [588_000n, undefined, 588_000n],
       failed: false,
+    })
+  }, TIMEOUT)
+
+  it.effect('a prize send that fails on chain twice fails the run and is not sent a third time (spec/settlement/keeperScan.md, "Only an expected wait in the split step is waiting; any other fault fails the run")', () => effect {
+    const { chain, pots, proxy } = try Bench
+    const pot = pots.failing
+    try proposedBy(pot, "failing", try splitEntries(pot.prize, 7001n, 2, 300_000n))
+    const early = { journal: "failing", rpcUrl: proxy, reviewSeconds: 0n }
+    const first = try step([pot], early, true)
+    const second = try step([pot], early, true)
+    const third = try keeperRun([pot], early)
+    const ids = [...sentBy(first), ...sentBy(second)]
+    const statuses = try Schema.decodeUnknownEffect(Statuses)(try promise(() => chain.validator.rpc("getSignatureStatuses", [ids, { searchTransactionHistory: true }])))
+    try same({
+      first: stateOf(first, "prize-split"),
+      second: stateOf(second, "prize-split"),
+      third: stateOf(third, "prize-split"),
+      distinct: new Set(ids).size,
+      failedOnChain: statuses.value.map((status) => status !== null && status.err !== null),
+      failed: hasFailures(third.results),
+      committed: (try splitOf(pot))?.committed,
+    }, {
+      first: { state: "split_committing", error: undefined, sent: 1 },
+      second: { state: "split_committing", error: undefined, sent: 1 },
+      third: { state: "unavailable", error: "prize_send_failed:commit", sent: 0 },
+      distinct: 2,
+      failedOnChain: [true, true],
+      failed: true,
+      committed: false,
     })
   }, TIMEOUT)
 
