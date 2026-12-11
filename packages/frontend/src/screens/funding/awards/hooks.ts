@@ -60,6 +60,7 @@ export function useAwardOffers(runtime: AwardsRuntime): ReadonlyArray<WalletOffe
 
 interface Following {
   account: number | undefined;
+  generation: number;
   shown: Settled<MonthlyOwnerView | undefined>;
   readonly listeners: Set<() => void>;
   readonly subscribers: Map<number, (notify: () => void) => () => void>;
@@ -70,7 +71,7 @@ const following = new WeakMap<AwardsRuntime, Following>();
 function followingOf(runtime: AwardsRuntime): Following {
   const known = following.get(runtime);
   if (known) return known;
-  const made: Following = { account: undefined, shown: { status: "running" }, listeners: new Set(), subscribers: new Map() };
+  const made: Following = { account: undefined, generation: 0, shown: { status: "running" }, listeners: new Set(), subscribers: new Map() };
   following.set(runtime, made);
   return made;
 }
@@ -87,12 +88,20 @@ function subscriberFor(runtime: AwardsRuntime, entry: Following, account: number
     entry.listeners.add(notify);
     if (entry.account !== account) {
       entry.account = account;
+      entry.generation += 1;
+      const mine = entry.generation;
       publish(entry, { status: "running" });
       void run(runtime, followAwards(account, githubId)).then((done) => {
-        if (entry.account === account) publish(entry, done.ok ? { status: "done", value: done.value } : { status: "failed", message: done.message });
+        if (entry.account === account && entry.generation === mine) publish(entry, done.ok ? { status: "done", value: done.value } : { status: "failed", message: done.message });
       });
     }
-    return () => entry.listeners.delete(notify);
+    return () => {
+      entry.listeners.delete(notify);
+      if (entry.listeners.size === 0) {
+        entry.account = undefined;
+        entry.generation += 1;
+      }
+    };
   };
   entry.subscribers.set(account, subscribe);
   return subscribe;
