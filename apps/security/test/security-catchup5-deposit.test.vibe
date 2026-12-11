@@ -60,7 +60,7 @@ const linkedReporter = "53205"
 const grantKey = `${"D".repeat(42)}A`
 
 type OwnerRead = "read" | "unavailable" | "not-installed" | "retired"
-const owners: { read: OwnerRead } = { read: "read" }
+const owners: { read: OwnerRead; failAuthorityOnce: boolean } = { read: "read", failAuthorityOnce: false }
 
 function fixture(projectId: string): ProjectView {
   return {
@@ -91,9 +91,15 @@ function portsOf(clock: SettableClock) {
       fence: () => succeed(sql`1`),
     } satisfies Registry.Shape),
     Layer.succeed(Authority, {
-      repository: (read) => succeed(owners.read === "unavailable"
-        ? { ...read, permission: "PermissionUnavailable" as const, installation: "InstallationUnavailable" as const }
-        : { ...read, permission: read.actorGithubId === "53990" ? "PermissionVerified" as const : "PermissionDenied" as const, installation: owners.read === "read" ? "Installed" as const : "InstallationMissing" as const }),
+      repository: (read) => {
+        if (owners.failAuthorityOnce) {
+          owners.failAuthorityOnce = false
+          return Effect.fail(new Error("the GitHub read failed"))
+        }
+        return succeed(owners.read === "unavailable"
+          ? { ...read, permission: "PermissionUnavailable" as const, installation: "InstallationUnavailable" as const }
+          : { ...read, permission: read.actorGithubId === "53990" ? "PermissionVerified" as const : "PermissionDenied" as const, installation: owners.read === "read" ? "Installed" as const : "InstallationMissing" as const })
+      },
     } satisfies Authority.Shape),
     Layer.succeed(Restrictions, {
       account: () => succeed({ banned: false }),
@@ -589,6 +595,17 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     try same(
       { decidedFirst: first.decided, landed, racedAppeal: raced?.appeal, late },
       { decidedFirst: 2, landed: [200], racedAppeal: "open", late: { [acknowledged]: ["refund_due", "responded"], [silent]: ["refund_due", "silent"], [noProof]: ["refund_due", "responded"], [spam]: ["kept_due", "spam"], [appealed]: [null, null], [racing]: [null, null] } },
+    )
+  })
+
+  it.effect('An exemption read that fails still asks the deposit instead of asking nobody (spec/security/reportDeposit.md, "A deposit is asked only with a new case, at a rate in force, from a reporter who is not exempt")', () => effect {
+    const deposits = try Deposits
+    const { world } = deposits
+    owners.failAuthorityOnce = true
+    const held = try claim(deposits, deposits.live, "53040")
+    try same(
+      try depositRow(world, held),
+      { mode: "asked", amount: (1975n * slop).toString(), itemLength: 66, paid: 0, outcome: null, reason: null },
     )
   })
 })
