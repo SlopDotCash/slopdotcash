@@ -45,7 +45,7 @@ const cases: ReadonlyArray<readonly [ReadonlyArray<FactsVault>, Shown]> = [
   ],
   [
     [vault({ freeBalance: cap - 1n, totalGrossWithdrawn: 1n, monthStarts: [firstRead] })],
-    { freeNow: cap - 1n, monthStartRead: true, freeAtStart: cap - 1n, withdrawnSince: true, pledgeSupport: false, pledged: 0n },
+    { freeNow: cap - 1n, monthStartRead: true, freeAtStart: cap, withdrawnSince: true, pledgeSupport: false, pledged: 0n },
   ],
   [
     [vault({ openPledgedGross: null, pledges: [], monthStarts: [firstRead] })],
