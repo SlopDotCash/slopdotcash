@@ -1042,14 +1042,14 @@ describe("Wallet sign-in setting account isolation", () => {
     expect(host.textContent).not.toContain("Off.");
   });
 });
- 
+
 describe("project page successor links", () => {
   it.each(["retired", "community"])("links a %s successor from the project page to its destination", async (listingTier) => {
     const prior = {
-       ...archivedProject,
+      ...archivedProject,
       status: "paused",
       links: { repository: archivedProject.repositoryUrl },
-      reward: { ...archivedProject.reward, monthlyCapMinor:   "0" },
+      reward: { ...archivedProject.reward, monthlyCapMinor: "0" },
     };
     const next = {
       ...prior,
