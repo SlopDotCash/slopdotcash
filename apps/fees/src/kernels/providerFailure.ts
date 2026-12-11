@@ -34,6 +34,7 @@ const providerMethods = {
     "getBlocks",
     "getFirstAvailableBlock",
     "isBlockhashValid",
+    "getMinimumBalanceForRentExemption",
     "sendTransaction",
   ],
   jupiter: ["quote", "swap"],

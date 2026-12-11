@@ -46,8 +46,8 @@ describe("providerFailure network normalization and HTTP status bounds", () => {
     });
   });
 
-  it("keeps the Solana epoch, program-account, block-range and blockhash-validity methods fees itself calls, and still drops an unlisted method", () => {
-    for (const method of ["getEpochInfo", "getProgramAccounts", "getBlocks", "getFirstAvailableBlock", "isBlockhashValid"]) {
+  it("keeps the Solana epoch, program-account, block-range, blockhash-validity and rent-exemption methods fees itself calls, and still drops an unlisted method", () => {
+    for (const method of ["getEpochInfo", "getProgramAccounts", "getBlocks", "getFirstAvailableBlock", "isBlockhashValid", "getMinimumBalanceForRentExemption"]) {
       expect(providerFailureOf({ _tag: "RpcUnavailable", method, message: "RPC HTTP failure: 429" }, "solana-rpc")).toEqual({
         provider: "solana-rpc",
         stage: "rpc-response",
