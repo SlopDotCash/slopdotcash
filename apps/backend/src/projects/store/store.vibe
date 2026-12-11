@@ -11,6 +11,7 @@ import { registryReadOf, repositoryClaim } from "../../projectRegistry/claims.vi
 import { type ProjectFacts, assetKeyIn, assetOf, byOf, clockStart, exclusionsOf, fieldsCompleteOf, fundedOf, idOf, licenseOf, mismatchOf, monthOf, networkOf, participationOf, projectState, repositoryIdsOf, repositoryKeysOf, rewardPromiseOf, sameExclusions, shareHistoryOf, statusOf, statusText, tierOf, tierText, vaultsOf } from "./codec.vibe"
 import { EnforcementRows, type EnforcementScope, type RegistryMirror } from "@repo/ports/security"
 import { accountStanding } from "./facts.vibe"
+import { triagerRevocations } from "./triagers.vibe"
 import { type ApplicationRow, type Manifest, type ProjectRows, manifestOf, projectReads, projectRows, projectVersion } from "./rows.vibe"
 import { signedIn } from "../../sender.auth.vibe"
 
@@ -329,6 +330,7 @@ effect function appended(current: Loaded, after: Registry, action: Action, at: s
         ? [sql`UPDATE project_applications SET status = 'approved', decided_at = ${at}, decided_by_github_id = ${pendingUpdate.applicant_github_id}, decided_by_github_login = ${pendingUpdate.applicant_github_login}, decision_reason = ${reason} WHERE id = ${pendingUpdate.id} AND status = 'pending' AND expected_revision = ${expected}`]
         : [],
       ...keyWrites(projectId, stamped.manifest),
+      ...triagerRevocations(projectId, next, current.rows.project?.manifest, stamped.text, actor?.githubId, at, sql`EXISTS (SELECT 1 FROM project_revisions WHERE project_id = ${projectId} AND revision = ${next} AND manifest_sha256 = ${stamped.sha256} AND created_at = ${at})`),
       ...notices,
     ],
   } satisfies Written
