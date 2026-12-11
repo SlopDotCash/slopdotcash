@@ -145,7 +145,7 @@ export function caseTitle(record: Pick<SecurityCase, "id" | "advisory">): string
 
 /** @throws {never} */
 export function receiptPresentation(state: string): Presentation {
-  return badge(receiptLabels[state] ?? state, receiptTones[state] ?? "Neutral");
+  return badge(Object.hasOwn(receiptLabels, state) ? receiptLabels[state] : state, Object.hasOwn(receiptTones, state) ? receiptTones[state] : "Neutral");
 }
 
 /** @throws {never} */
@@ -157,27 +157,27 @@ export function ownerResponsePresentation(record: Pick<SecurityCase, "submission
 /** @throws {never} */
 export function submissionPresentation(record: Pick<SecurityCase, "submissionState" | "receivedAtSource">): Presentation {
   if (record.receivedAtSource === "slop-received") return badge("Slop received", record.submissionState === "verified" ? "Positive" : "Caution", "Check");
-  const [label, tone] = submissionLabels[record.submissionState] ?? [record.submissionState, "Neutral"];
+  const [label, tone] = Object.hasOwn(submissionLabels, record.submissionState) ? submissionLabels[record.submissionState] : [record.submissionState, "Neutral"];
   return badge(label, tone, tone === "Positive" ? "Check" : "Clock");
 }
 
 /** @throws {never} */
 export function listPresentation(record: SecurityCase): Presentation {
-  const submission = submissionLabels[record.submissionState];
+  const submission = Object.hasOwn(submissionLabels, record.submissionState) ? submissionLabels[record.submissionState] : undefined;
   if ((record.submissionState === "claimed" || record.submissionState === "link-rejected") && submission !== undefined) return badge(submission[0], submission[1]);
   if (record.receiptState) return receiptPresentation(record.receiptState);
-  return badge(submissionLabels[record.submissionState]?.[0] ?? record.submissionState, "Neutral");
+  return badge(submission?.[0] ?? record.submissionState, "Neutral");
 }
 
 /** @throws {never} */
 export function relatedPartyPresentation(review: string): Presentation {
-  const [label, tone] = relatedPartyLabels[review] ?? [review, "Neutral"];
+  const [label, tone] = Object.hasOwn(relatedPartyLabels, review) ? relatedPartyLabels[review] : [review, "Neutral"];
   return badge(label, tone);
 }
 
 /** @throws {never} */
 export function severityPresentation(severity: string): Presentation {
-  return badge(severity, severityTones[severity] ?? "Neutral");
+  return badge(severity, Object.hasOwn(severityTones, severity) ? severityTones[severity] : "Neutral");
 }
 
 /** @throws {never} */
@@ -196,7 +196,7 @@ export function awardPending(record: SecurityCase): string | null {
 /** @throws {never} */
 export function awardText(record: SecurityCase): string {
   const amount = awardAmounts(record);
-  if (amount === null) return record.paymentRail === "direct" && record.awardState === "approved" ? "Approved" : (awardLabels[record.awardState] ?? record.awardState);
+  if (amount === null) return record.paymentRail === "direct" && record.awardState === "approved" ? "Approved" : (Object.hasOwn(awardLabels, record.awardState) ? awardLabels[record.awardState] : record.awardState);
   const pending = awardPending(record);
   return pending ? `${pending} · ${amount}` : amount;
 }
@@ -217,7 +217,7 @@ export function paymentLabel(record: SecurityCase): string {
   }
   if (record.paymentRail === "direct" && record.paymentState === "awaiting-owner-commitment") return "Payer";
   if (record.paymentState === "not-applicable" && record.award !== null) return "Pending";
-  return paymentLabels[record.paymentState] ?? record.paymentState;
+  return Object.hasOwn(paymentLabels, record.paymentState) ? paymentLabels[record.paymentState] : record.paymentState;
 }
 
 /** @throws {never} */
@@ -228,7 +228,7 @@ export function payoutPresentation(record: SecurityCase): Presentation {
 
 /** @throws {never} */
 export function eventLabel(kind: string): string {
-  return eventLabels[kind] ?? kind;
+  return Object.hasOwn(eventLabels, kind) ? eventLabels[kind] : kind;
 }
 
 /** @throws {never} */
