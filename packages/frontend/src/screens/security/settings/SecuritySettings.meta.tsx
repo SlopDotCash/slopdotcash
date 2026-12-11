@@ -1,5 +1,7 @@
 import { deploymentOrigins } from "@repo/platform/config";
 import { Effect, Layer, ManagedRuntime, Stream } from "effect";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import { expect, fn, screen, userEvent, waitFor } from "storybook/test";
 import type { ComponentMeta } from "vibestack/stories";
 import type { PageRuntime } from "../../../app/runtime.vibe";
@@ -27,6 +29,17 @@ const runtime = ManagedRuntime.make(
       refresh: () => Effect.succeed({ view, current: true }),
       clear: () => Effect.void,
     }),
+    Layer.succeed(
+      HttpClient.HttpClient,
+      HttpClient.make((request) =>
+        Effect.succeed(
+          HttpClientResponse.fromWeb(
+            request,
+            new Response(JSON.stringify({ viewer: { githubId: view.session.githubId }, canManageBounty: false }), { status: 200, headers: { "content-type": "application/json" } }),
+          ),
+        ),
+      ),
+    ),
   ),
 ) as unknown as PageRuntime;
 const onPublished = fn();
@@ -44,6 +57,7 @@ export const meta: ComponentMeta<SecuritySettingsProps> = {
       try {
         window.location.hash = "security-settings";
         await waitFor(() => expect(toggle).toHaveAttribute("aria-expanded", "true"));
+        await expect(await screen.findByText("Only the current project steward or a repository administrator can manage this bounty.")).toBeVisible();
       } finally {
         window.history.replaceState(null, "", window.location.pathname + window.location.search);
       }
