@@ -370,6 +370,33 @@ pure val journalValues = Set(JournalPending, JournalLoaded({ entries: List({ id:
 pure val memberIdValues = Set(1, 4)
 ```
 
+### A People row shows the member login, and links only when no census or member entry conflicts
+
+A People row for a member shows the member's current login, never the census
+login recorded with their accepted work; a census-only row shows its census
+login. The row links to `/contributors/<login>` only when that login resolves
+to the row's own actor: no census or member entry may hold the row's ID under
+a different login, or the row's login under a different ID (logins compared
+lowercased). When such an entry exists — a renamed member whose census entry
+still holds the previous login, or a different census entry that already
+holds the member's new login — the row shows the login as plain text instead
+of a link the profile resolver would veto or send to another actor.
+
+```quint
+type PeopleRowSource = { id: int, login: str }
+pure def peopleRowConflicts(row: PeopleRowSource, sources: List[PeopleRowSource]): bool =
+  sources.some(s => (s.id == row.id and s.login != row.login) or (s.id != row.id and s.login == row.login))
+pure def peopleRowLinkable(row: PeopleRowSource, census: List[PeopleRowSource], members: List[PeopleRowSource]): bool =
+  not(peopleRowConflicts(row, census)) and not(peopleRowConflicts(row, members))
+pure def lawLinkableRowHasNoConflictingEntry(row: PeopleRowSource, census: List[PeopleRowSource], members: List[PeopleRowSource]): bool =
+  peopleRowLinkable(row, census, members) implies not(peopleRowConflicts(row, census)) and not(peopleRowConflicts(row, members))
+pure def lawRenamedMemberRowIsPlainText(census: List[PeopleRowSource], members: List[PeopleRowSource]): bool =
+  census.some(p => p.id == 1 and p.login == "old-login") implies not(peopleRowLinkable({ id: 1, login: "new-login" }, census, members))
+pure val peopleRowValues = Set({ id: 1, login: "new-login" }, { id: 2, login: "census-only" })
+pure val peopleCensusValues = Set(List(), List({ id: 1, login: "old-login" }), List({ id: 2, login: "new-login" }))
+pure val peopleMemberValues = Set(List(), List({ id: 1, login: "new-login" }), List({ id: 3, login: "member-only" }))
+```
+
 ## Story: Read the sponsor statistics without mistaking them for scores
 
 > As a sponsor, I want to see where Slop's contributors work and which models
