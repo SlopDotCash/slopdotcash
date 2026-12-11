@@ -111,13 +111,13 @@ export effect function readFeePull(pull: PullRef) {
   return try absentOn404(github.json(`/repositories/${pull.repositoryId}/pulls/${pull.number}`, FeePullRead))
 }
 
-effect function feeFacts(ask: FeeAsk, mode: FeeMode) {
+effect function feeFacts(ask: FeeAsk, mode: FeeMode, live: typeof FeePullRead.Type | undefined) {
   const { target } = ask
   const feeSetting = try storedFeeSetting(target.projectId)
   let since: string | null = null
   let opened: string | undefined
   if (feeSettingOn(feeSetting)) since = try (try SubmissionFeeSetting).since(target.projectId)
-  if (since !== null) opened = (try readFeePull(target.pull))?.created_at
+  if (since !== null) opened = live?.created_at
   return { mode, contractPublished: true, feeSetting, settingSince: secondsOf(since), openedAt: secondsOf(opened), exemption: ask.exemption, mayAsk: ask.mayAsk } satisfies FeeFacts
 }
 
@@ -232,7 +232,9 @@ export effect function gateSubmissionFee(ask: FeeAsk) {
   const item = try itemByPull(feePullOf(pull))
   const gate = try gateRow(pull)
   if (mode === "FeeLive" && item !== null && item.paidAt !== null) return false
-  const facts = try feeFacts(ask, mode)
+  const live = try readFeePull(pull)
+  if (live !== undefined && live.state !== "open") return false
+  const facts = try feeFacts(ask, mode, live)
   const model = gateModel(gate, item, nowMillis)
   if (mode === "FeeLive" && applies(facts)) {
     if (try hasStandingCover(pull)) {

@@ -1244,14 +1244,15 @@ layer(World, { timeout: "240 seconds" })((it) => {
     const alreadyClosed = try opened("Closed before the gate first sees it", t0 - 1000)
     try Effect.try(() => { fees.fake.world.pull(repo, alreadyClosed).state = "closed" })
     try closed(alreadyClosed, t0 - 500, false)
-    try gated(alreadyClosed, t0, author)
+    const closedWaits = try gated(alreadyClosed, t0, author)
     const stillOpen = try opened("Open when the gate sees it", t0 - 1000)
     const openWaits = try gated(stillOpen, t0 + 1000, author)
     const covers = (try Effect.promise(() => fees.db.prepare("SELECT pull_number, state, pr_open FROM standing_deposit_covers WHERE deposit_id = 'sd_closed_cover_9701' ORDER BY pull_number").all())).results
-    try same({ openWaits, covers, closedLabels: (try seen(alreadyClosed)).labels, open: try seen(stillOpen) }, {
+    try same({ closedWaits, openWaits, covers, closed: try seen(alreadyClosed), open: try seen(stillOpen) }, {
+      closedWaits: false,
       openWaits: false,
       covers: [{ pull_number: stillOpen, state: "watch", pr_open: 1 }],
-      closedLabels: ["slopbot:fee-needed"],
+      closed: { gate: null, item: null, labels: [], botComments: 0 },
       open: { gate: "released", item: null, labels: ["slopbot:deposit-covered"], botComments: 1 },
     })
   })
