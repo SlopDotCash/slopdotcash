@@ -405,10 +405,13 @@ function formatLines(summary: DeviceSummary): readonly string[] {
 }
 
 export async function runDeviceWith(
-  { flags }: { readonly flags: DeviceFlags },
+  { flags, positionals }: { readonly flags: DeviceFlags; readonly positionals?: readonly string[] },
   ctx: CliContext,
   ops: DeviceOps = defaultDeviceOps,
 ): Promise<CommandResult> {
+  if (positionals !== undefined && positionals.length > 0) {
+    return { ok: false, message: `Unexpected positional argument "${positionals[0] ?? ""}". Pass --app <dir> instead.`, exitCode: 2 };
+  }
   if (flags.https && (flags.ios || flags.android)) {
     return { ok: false, message: "--https cannot be combined with --ios or --android.", exitCode: 2 };
   }

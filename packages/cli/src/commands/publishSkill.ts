@@ -109,7 +109,29 @@ const ALLOWED_FRONTMATTER_KEYS: ReadonlySet<string> = new Set(["name", "descript
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/u;
 const ENV_NAME_PATTERN = /^[A-Z][A-Z0-9_]*$/u;
 const HYPHEN_NAME_PATTERN = /^[a-z0-9-]+$/u;
-const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
+
+function isLoopbackHostname(rawHostname: string): boolean {
+  const host = rawHostname.toLowerCase().replace(/\.$/u, "");
+  if (host === "localhost" || host === "::1" || host === "[::1]") return true;
+  if (/^127(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}$/u.test(host)) return true;
+  if (host.startsWith("[::ffff:7f") && host.endsWith("]")) {
+    const tail = host.slice(8, -1);
+    return /^7f[0-9a-f]{2}:[0-9a-f]{1,4}$/u.test(tail);
+  }
+  return false;
+}
+
+function hasInvalidBearerTokenByte(token: string): boolean {
+  for (let i = 0; i < token.length; i += 1) {
+    const code = token.charCodeAt(i);
+    if (code <= 0x20 || code >= 0x7f) return true;
+  }
+  return false;
+}
+
+function redactUrlForDisplay(parsed: URL): string {
+  return `${parsed.origin}${parsed.pathname}`;
+}
 
 const GLOBAL_SKILLS: readonly SkillRoleSpec[] = [
   { name: "slop", sourcePath: "skills/slop/SKILL.md", publicPath: "SKILL.md", label: "Slop entry skill" },
@@ -162,20 +184,23 @@ function sha256Hex(bytes: Uint8Array): string {
 
 function parseScalar(raw: string): string | undefined {
   const trimmed = raw.trim();
-  if (trimmed.length === 0) return "";
+  if (trimmed.length === 0 || /^\s+#/u.test(raw)) return "";
   if (trimmed.startsWith('"')) {
+    const match = /^"((?:\\.|[^"\\])*)"(?:\s+#.*)?$/u.exec(trimmed);
+    if (!match) return undefined;
     try {
-      const parsed: unknown = JSON.parse(trimmed);
+      const parsed: unknown = JSON.parse(`"${match[1] ?? ""}"`);
       return typeof parsed === "string" ? parsed : undefined;
     } catch {
       return undefined;
     }
   }
   if (trimmed.startsWith("'")) {
-    if (trimmed.length < 2 || !trimmed.endsWith("'")) return undefined;
-    return trimmed.slice(1, -1).replaceAll("''", "'");
+    const match = /^'((?:''|[^'])*)'(?:\s+#.*)?$/u.exec(trimmed);
+    if (match?.[1] === undefined) return undefined;
+    return match[1].replaceAll("''", "'");
   }
-  return trimmed;
+  return trimmed.replace(/\s+#.*$/u, "").trim();
 }
 
 interface ParsedFrontmatter {
@@ -189,7 +214,8 @@ type FrontmatterResult =
   | { readonly ok: true; readonly frontmatter: ParsedFrontmatter }
   | { readonly ok: false; readonly message: string };
 
-function parseFrontmatter(content: string): FrontmatterResult {
+function parseFrontmatter(rawContent: string): FrontmatterResult {
+  const content = rawContent.startsWith("\uFEFF") ? rawContent.slice(1) : rawContent;
   let openLength = 0;
   if (content.startsWith("---\r\n")) openLength = 5;
   else if (content.startsWith("---\n")) openLength = 4;
@@ -229,9 +255,9 @@ function parseFrontmatter(content: string): FrontmatterResult {
         message: `Unexpected key in SKILL.md frontmatter: ${key}. Allowed properties are: ${[...ALLOWED_FRONTMATTER_KEYS].sort().join(", ")}.`,
       };
     }
-    const rest = rawLine.slice(sep + 1).trim();
+    const rest = rawLine.slice(sep + 1);
     if (key === "metadata") {
-      if (rest !== "") return { ok: false, message: "Frontmatter metadata must be a YAML mapping." };
+      if (rest.trim() !== "" && !/^\s+#/u.test(rest)) return { ok: false, message: "Frontmatter metadata must be a YAML mapping." };
       inMetadata = true;
       continue;
     }
@@ -400,18 +426,22 @@ function resolveRegistry(
     try {
       parsedBase = new URL(rawBase);
     } catch {
-      return { ok: false, message: `Invalid ${preset.baseUrlEnv} URL "${rawBase}".` };
+      return { ok: false, message: `Invalid ${preset.baseUrlEnv} URL.` };
     }
     if (parsedBase.username !== "" || parsedBase.password !== "") {
       return { ok: false, message: `Refusing registry URL with embedded credentials in ${preset.baseUrlEnv}.` };
     }
-    if (parsedBase.protocol === "http:" && !LOOPBACK_HOSTS.has(parsedBase.hostname.toLowerCase())) {
-      return { ok: false, message: `Refusing insecure HTTP URL in ${preset.baseUrlEnv}: "${rawBase}".` };
+    if (parsedBase.search !== "" || parsedBase.hash !== "") {
+      return { ok: false, message: `Refusing registry URL with query or fragment in ${preset.baseUrlEnv}.` };
+    }
+    if (parsedBase.protocol === "http:" && !isLoopbackHostname(parsedBase.hostname)) {
+      return { ok: false, message: `Refusing insecure HTTP URL in ${preset.baseUrlEnv}: "${redactUrlForDisplay(parsedBase)}".` };
     }
     if (parsedBase.protocol !== "https:" && parsedBase.protocol !== "http:") {
       return { ok: false, message: `Unsupported URL protocol in ${preset.baseUrlEnv}: "${parsedBase.protocol}".` };
     }
-    const endpoint = new URL(preset.path, parsedBase.origin).toString();
+    const basePath = parsedBase.pathname.replace(/\/+$/u, "");
+    const endpoint = `${parsedBase.origin}${basePath}${preset.path}`;
     return {
       ok: true,
       registry: {
@@ -426,16 +456,20 @@ function resolveRegistry(
   try {
     parsed = new URL(selected);
   } catch {
+    const redactedInput = selected.replace(/[?#].*$/u, "").replace(/\/\/[^/@]*@/u, "//");
     return {
       ok: false,
-      message: `Unknown registry "${selected}". Use one of: ${Object.keys(REGISTRY_PRESETS).join(", ")}, or pass an HTTPS registry URL.`,
+      message: `Unknown registry "${redactedInput}". Use one of: ${Object.keys(REGISTRY_PRESETS).join(", ")}, or pass an HTTPS registry URL.`,
     };
   }
   if (parsed.username !== "" || parsed.password !== "") {
     return { ok: false, message: "Refusing registry URL with embedded credentials. Pass the token via --token-env instead." };
   }
-  if (parsed.protocol === "http:" && !LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())) {
-    return { ok: false, message: `Refusing insecure HTTP registry URL "${selected}". Use HTTPS (HTTP is allowed only for loopback).` };
+  if (parsed.search !== "" || parsed.hash !== "") {
+    return { ok: false, message: "Refusing registry URL with query or fragment. Pass the token via --token-env instead." };
+  }
+  if (parsed.protocol === "http:" && !isLoopbackHostname(parsed.hostname)) {
+    return { ok: false, message: `Refusing insecure HTTP registry URL "${redactUrlForDisplay(parsed)}". Use HTTPS (HTTP is allowed only for loopback).` };
   }
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
     return { ok: false, message: `Unsupported registry URL protocol "${parsed.protocol}". Use HTTPS.` };
@@ -715,6 +749,14 @@ export const publishSkillCommand = defineCommand({
           tokenEnv: registry.tokenEnv,
           tokenPresent: false,
         },
+      };
+    }
+
+    if (hasInvalidBearerTokenByte(token)) {
+      return {
+        ok: false,
+        message: `Invalid registry token in environment variable ${registry.tokenEnv}: token must not contain whitespace, control, or non-ASCII characters.`,
+        exitCode: 2,
       };
     }
 

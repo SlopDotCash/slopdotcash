@@ -240,7 +240,7 @@ layer(Layer.mergeAll(Started, outbound, webCrypto), { excludeTestServices: true,
     })
   }), 300_000)
 
-  it.effect('A finalized transaction with other signed bytes or an unreviewed instruction before the plan is refused, and only a compute-budget prefix is accepted (spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"; spec/settlement/ownerTransactions.md, "Only the exact finalized submitted transaction completes the request")', () => onChain(effect {
+  it.effect('A finalized transaction with other signed bytes or an unreviewed instruction before the plan is refused, and only a compute-budget prefix is accepted, on a deposit and on a withdrawal (spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"; spec/settlement/ownerTransactions.md, "Only the exact finalized submitted transaction completes the request")', () => onChain(effect {
     const { verified, owner } = try opened("owner-funding-refusals")
     const deposit = intentOf("deposit", owner, try amount(1_000_000n))
     const plan = try reviewFunding(verified, deposit, capture, depositFacts)
@@ -255,9 +255,14 @@ layer(Layer.mergeAll(Started, outbound, webCrypto), { excludeTestServices: true,
     const prefixed = try sentOwn(owner, blockhash, [transfer, ...instructionsOf(verified, deposit)])
     const prefixedCheck = try refusalOf(checkFunding(verified, deposit, plan.blockhash, prefixed, capture, depositFacts))
     const malformedId = try refusalOf(checkFunding(verified, deposit, plan.blockhash, "not-a-signature", capture, depositFacts))
-    try same({ otherBytes, budgetedCheck, prefixedCheck, malformedId }, {
+    const withdrawal = intentOf("withdraw", owner, try amount(500_000n))
+    const withdrawalPlan = try reviewFunding(verified, withdrawal, capture, ownerFacts)
+    const budgetedWithdrawal = try sentOwn(owner, withdrawalPlan.blockhash as Blockhash, [price, ...instructionsOf(verified, withdrawal)])
+    const budgetedWithdrawalCheck = try checkFunding(verified, withdrawal, withdrawalPlan.blockhash, budgetedWithdrawal, capture, ownerFacts)
+    try same({ otherBytes, budgetedCheck, budgetedWithdrawalCheck, prefixedCheck, malformedId }, {
       otherBytes: mismatch,
       budgetedCheck: "finalized",
+      budgetedWithdrawalCheck: "finalized",
       prefixedCheck: mismatch,
       malformedId: "WalletActionRefused: Enter a Solana transaction signature from your wallet.",
     })
