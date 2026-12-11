@@ -657,12 +657,12 @@ jobs:
               if [ -n "${SLOP_COLLECTION_MEMO_OUT:-}" ] && [ -f "$SLOP_COLLECTION_MEMO_OUT" ]; then
                 export SLOP_COLLECTION_MEMO="$SLOP_COLLECTION_MEMO_OUT"
               fi
-              echo "::warning::Hosted value feed unavailable; retrying in 60 seconds."
+              echo "::warning::Collection deferred (value feed unavailable, checkpoint deadline or newer published window); retrying in 60 seconds."
               sleep 60
             fi
           done
           if [ "$feed_status" -eq 75 ]; then
-            echo "::warning::Hosted value feed still unavailable; keeping the last published leaderboard snapshot."
+            echo "::warning::Collection still deferred; keeping the last published leaderboard snapshot."
             node apps/points/dist/programs/main.js snapshot restore "$SLOP_DATA_ORIGIN/data/leaderboard.json" "$BUNDLE/github/leaderboard.json"
             test -s "$BUNDLE/github/leaderboard.json"
           elif [ "$feed_status" -ne 0 ]; then

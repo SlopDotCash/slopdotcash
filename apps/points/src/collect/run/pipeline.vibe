@@ -469,18 +469,14 @@ effect function generation(request: CollectRequest, bounds: WindowBounds, regist
   return { censuses, collection, raw }
 }
 
-const PublishedSnapshot = Schema.Struct({ window: Schema.Struct({ from: Schema.String, to: Schema.String }), ledger: Schema.Array(Schema.Unknown) })
+const decodePublished = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Struct({ window: Schema.Struct({ from: Schema.String, to: Schema.String }), ledger: Schema.Array(Schema.Unknown) })))
 
 effect function publishedWindow(output: string) {
   const fs = try FileSystem.FileSystem
   if (!(try attempt(fs.exists(output), output, "Leaderboard file is unavailable"))) return undefined
   const bytes = try readSnapshotFile(output)
-  const unreadable = new FileFailure({ path: output, message: "Published leaderboard has no readable window" })
-  const value: unknown = Effect.try(() => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown) catch effect () => {
-    throw unreadable
-  }
-  const published = Schema.decodeUnknownEffect(PublishedSnapshot)(value) catch effect () => {
-    throw unreadable
+  const published = decodePublished(new TextDecoder().decode(bytes)) catch effect () => {
+    throw new FileFailure({ path: output, message: "Published leaderboard has no readable window" })
   }
   return { from: published.window.from, to: published.window.to, count: published.ledger.length } satisfies PublishedWindow
 }

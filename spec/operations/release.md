@@ -166,6 +166,20 @@ that digest against the exact reconstructed leaderboard before using any
 first-time [out-of-window review credits](../points/journal.md). Only a
 verified fresh producer receipt establishes that authority after restore.
 
+Every release that collects first restores its environment's published
+leaderboard to the collector's output file, so the collection starts from
+the [published window](../points/window.md). A published leaderboard that
+cannot be restored stops the release before it collects, an environment's
+first release included: such an environment needs a leaderboard published at
+its origin before a release can collect. The collector defers, exiting 75,
+when a hosted value feed stays unavailable, when its discussion checkpoint
+deadline passes, or when the restored window ends after its cutoff (only
+when the runner's clock is behind the publisher's, since nothing else writes
+the output file during the run). After a deferral the release collects once
+more 60 seconds later, with a later cutoff, unless a main collection's
+deadline leaves no time; a second deferral, or one with no time left, ships the published leaderboard
+restored again, with no fresh digest, so the newer window stays live.
+
 ```quint
 pure def canCollectData(r: Release, environment: Environment, registryDigest: int, githubDigest: int, recordedAt: int): bool =
   r.phase == Candidate and r.configured and environment == r.environment and registryDigest > 0 and githubDigest > 0 and recordedAt > 0
