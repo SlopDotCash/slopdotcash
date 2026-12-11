@@ -160,7 +160,7 @@ effect function validActorId(githubUserId: string, label: string) {
 
 effect function validReason(reason: string) {
   const trimmed = reason.trim()
-  if (trimmed.length < 1 || trimmed.length > 1000) throw new IdentityHoldInputInvalid({ issue: "reason must be 1 to 1000 characters" })
+  if ([...trimmed].length < 1 || [...trimmed].length > 1000) throw new IdentityHoldInputInvalid({ issue: "reason must be 1 to 1000 characters" })
   return trimmed
 }
 
