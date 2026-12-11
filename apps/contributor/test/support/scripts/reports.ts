@@ -268,6 +268,20 @@ export async function discloseRefusesPlaceholderIdentityAndKeepsLegacyMarkers():
       expect(refused.stderr).toContain(`${field} must be an exact non-placeholder identifier`);
       expect(refused.stdout).toBe("");
     }
+    for (const [provider, model, message] of [
+      ["openai", "openai/gpt", "--model must be an exact non-placeholder identifier"],
+      ["OpenAI", "openai/TBD", "--model must be an exact non-placeholder identifier"],
+      ["openai", "openai/unavailable", "--model unavailable takes no provider prefix"],
+      ["openai", "OpenAI", "--model must name the exact model, not the provider"],
+      ["openai", "openai/openai", "--model must name the exact model, not the provider"],
+    ] as const) {
+      const refused = disclose(current.root, provider, model, "codex");
+      expect(refused.status).toBe(1);
+      expect(refused.stderr).toContain(message);
+      expect(refused.stdout).toBe("");
+    }
+    const prefixed = disclose(current.root, "openai", "openai/gpt-5.1-codex", "codex");
+    expect(prefixed.status, prefixed.stderr).toBe(0);
     const receipts = (await import(pathToFileURL(join(current.scripts, "run-receipt.mjs")).href)) as Receipts;
     expect(() => receipts.declaredIdentity("unavailable", "--model", "model")).toThrow("is valid only with disclose");
   } finally {

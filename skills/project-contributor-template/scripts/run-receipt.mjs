@@ -366,6 +366,23 @@ export function disclosedModel(value, field) {
   return declaredIdentity(value, field, "model");
 }
 
+function publishableModel(provider, model, field) {
+  const prefix = `${provider.toLowerCase()}/`;
+  const named = model.toLowerCase().startsWith(prefix)
+    ? model.slice(prefix.length)
+    : model;
+  if (named !== model) {
+    if (named.toLowerCase() === UNAVAILABLE_MODEL) {
+      fail(`${field} ${UNAVAILABLE_MODEL} takes no provider prefix`);
+    }
+    declaredIdentity(named, field, "model");
+  }
+  if (named.toLowerCase() === provider.toLowerCase()) {
+    fail(`${field} must name the exact model, not the provider`);
+  }
+  return model;
+}
+
 function normalizePath(value) {
   return resolve(value).replaceAll("\\", "/").replace(/\/$/u, "");
 }
@@ -2765,6 +2782,7 @@ function parseArguments(args) {
     } else {
       declaredIdentity(options.model, "--model", "model");
     }
+    publishableModel(options.provider, options.model, "--model");
   }
   if (["finish", "start"].includes(options.action)) {
     if (

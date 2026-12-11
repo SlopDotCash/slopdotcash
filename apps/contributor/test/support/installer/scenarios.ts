@@ -768,7 +768,7 @@ export function tamperedInstallationsAndCheckoutsAreNotAuthorized(): void {
   spawnSync("git", ["-C", checkout, "add", "."]);
   spawnSync("git", ["-C", checkout, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--quiet", "-m", "Local source"]);
   const checkoutScript = join(checkout, "scripts", "run-receipt.mjs");
-  for (const args of [["authorize", "--json"], ["start", ...declaredRun("fixture", checkout, "fixture")]]) refused(invoke(checkoutScript, args), "a local checkout is not installation provenance");
+  for (const args of [["authorize", "--json"], ["start", ...declaredRun("fixture", checkout)]]) refused(invoke(checkoutScript, args), "a local checkout is not installation provenance");
 }
 
 /** @throws {Error} */

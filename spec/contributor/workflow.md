@@ -432,7 +432,12 @@ vendor or family name is not an exact model; a client also refuses `agent`,
 `latest` and `version`. A model that cannot be established may be declared
 `unavailable` (exactly that word, in any letter case) in ordinary disclosure
 only; any other model whose normalized form is `unavailable`, such as
-`un-available`, is refused, and a signed receipt needs the exact model.
+`un-available`, is refused, and a signed receipt needs the exact model. A
+model may carry its provider as a prefix, as in `openai/gpt-5.1-codex`: the
+part after the prefix is judged as the model, so a placeholder behind a
+prefix, `unavailable` behind a prefix, and the provider's own name are all
+refused, because the [published model attribution
+assessment](../points/modelAttribution.md) refuses them.
 
 ```quint
 import modelAttribution as MA from "../points/modelAttribution"
@@ -458,6 +463,11 @@ pure def lawPlaceholderIdentityRefused(normalized: str, lowered: str, shaped: bo
   disclosure: DisclosureKind): bool =
   (commonPlaceholders.contains(normalized) or fieldPlaceholders(identityField).contains(normalized)) implies
     not(exactIdentity(normalized, lowered, shaped, identityField, disclosure))
+pure def exactPrefixedModel(namedNormalized: str, namedLowered: str, shaped: bool, namesProvider: bool): bool =
+  namedNormalized != "unavailable" and not(namesProvider) and exactIdentity(namedNormalized, namedLowered, shaped, ModelField, OrdinaryDisclosure)
+pure def lawPrefixedPlaceholderModelRefused(namedNormalized: str, namedLowered: str, shaped: bool, namesProvider: bool): bool =
+  (commonPlaceholders.contains(namedNormalized) or fieldPlaceholders(ModelField).contains(namedNormalized) or namedNormalized == "unavailable" or namesProvider) implies
+    not(exactPrefixedModel(namedNormalized, namedLowered, shaped, namesProvider))
 pure def lawSignedReceiptNeedsExactModel(lowered: str, shaped: bool): bool =
   not(exactIdentity("unavailable", lowered, shaped, ModelField, SignedDisclosure))
 pure def lawOnlyTheExactUnavailableWordDeclares(lowered: str, shaped: bool): bool =
