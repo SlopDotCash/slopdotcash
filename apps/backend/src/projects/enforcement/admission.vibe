@@ -3,6 +3,7 @@ import { first, sql } from "@repo/platform/d1"
 import { type Actor, Refused } from "@repo/platform/http"
 import { Roles } from "@repo/platform/roles"
 import { postAdminProjectsByIdEnforcement } from "../../client/refusals.vibe"
+import { boundedTextOf } from "./text.ts"
 
 export interface Row {
   readonly status: number
@@ -40,10 +41,10 @@ export effect function positiveInteger(value: unknown, invalid: Row) {
 }
 
 export effect function boundedText(value: unknown, invalid: Row, outOfRange: Row, max: number) {
-  if (typeof value !== "string") throw refused(invalid)
-  const trimmed = value.trim()
-  if (trimmed.length < 1 || trimmed.length > max) throw refused(outOfRange)
-  return trimmed
+  const bounded = try Effect.try(() => boundedTextOf(value, max))
+  if (bounded.kind === "invalid") throw refused(invalid)
+  if (bounded.kind === "outOfRange") throw refused(outOfRange)
+  return bounded.text
 }
 
 export schema ProjectRow {

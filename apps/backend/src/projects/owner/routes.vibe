@@ -15,6 +15,7 @@ import { checkedIn, editedConsent, fundingChoiceOf, newProjectManifest, savedCon
 import { CheckRequest, CreateRequest, EmptyRequest, RemoveRequest, type RepositoryLicense, ReviseRequest, cancelApplication, checkSetup, createProject, listSetup, myApplications, ownedRepositories, publishApplication, removeProject, repositoryFacts, reviseProject, setupViewer } from "../../client/projectSetup.vibe"
 import { getProjectGithubOwnedRepositories, getProjectSetupById, postProjectApplicationsByIdCancel, postProjectApplicationsByIdPublish, postProjectSetupByIdCheck, postProjects, postProjectsByIdRemove, putProjectsById } from "../../client/refusals.vibe"
 import { listedById } from "../../projectRegistry/claims.vibe"
+import { boundedTextOf } from "../enforcement/text.ts"
 import { factsByPath, githubLogin, lookupActor, lookupRepository, ownedRepositories as ownedOf, readIntegrationBranchAuthority, validRepositoryPath } from "../github/lookup.vibe"
 import { idOf, nextMonth, rewardPromiseOf } from "../store/codec.vibe"
 import { accountStanding } from "../store/facts.vibe"
@@ -312,10 +313,10 @@ function positiveInteger(value: unknown): number | undefined {
 
 effect function noteOf(value: unknown) {
   if (value === undefined || value === "") return null
-  if (typeof value !== "string") throw refusal(putProjectsById.invalidRequestInvalidReason)
-  const trimmed = value.trim()
-  if (trimmed.length < 1 || trimmed.length > 500) throw refusal(putProjectsById.invalidRequestReasonMustBe1)
-  return trimmed
+  const bounded = boundedTextOf(value, 500)
+  if (bounded.kind === "invalid") throw refusal(putProjectsById.invalidRequestInvalidReason)
+  if (bounded.kind === "outOfRange") throw refusal(putProjectsById.invalidRequestReasonMustBe1)
+  return bounded.text
 }
 
 export interface Revision {
