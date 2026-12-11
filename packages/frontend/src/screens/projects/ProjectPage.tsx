@@ -219,7 +219,17 @@ function ProjectOverview({ section, ...found }: Found & { section: ProjectRuntim
   const { runtime, project, boot, reads, networkPays, repositoryRegistry } = found;
   const nowMs = useNow();
   const active = project.status === "active";
-  const successor = project.participation?.state === "archived" ? projectName(boot, project.participation.successorProjectId) : undefined;
+  const successorId =
+    project.participation?.state === "archived" ? project.participation.successorProjectId : undefined;
+  const successor = successorId === undefined ? undefined : projectName(boot, successorId);
+  const listedSuccessor = successorId === undefined ? undefined : findProject(boot, successorId);
+  const successorSlug = typeof listedSuccessor?.slug === "string" ? listedSuccessor.slug : successorId;
+  const successorHref =
+    successorId === undefined
+      ? undefined
+      : listedSuccessor === undefined
+        ? `/cycles?project=${encodeURIComponent(successorId)}`
+        : `/projects/${successorSlug}`;
   const budget = project.reward.reviewBudget;
   return (
     <main className={pageClass} data-ui-reveal="">
@@ -233,7 +243,7 @@ function ProjectOverview({ section, ...found }: Found & { section: ProjectRuntim
             <FundedMeter label="Reviews" fundedMinor={budget.committedMinor} funded={formatRewardMinor(budget.committedMinor)} cap={budget.monthlyCapDisplay} />
           </p>
         ) : null}
-        <Participation project={project} successorName={successor} install={<Install runtime={runtime} project={project} reads={reads} networkPays={networkPays} nowMs={nowMs} />} />
+        <Participation project={project} successorName={successor} successorHref={successorHref} install={<Install runtime={runtime} project={project} reads={reads} networkPays={networkPays} nowMs={nowMs} />} />
       </section>
       {feedRequested(project.id) ? <Feed runtime={runtime} project={project} reads={reads} /> : null}
       {active ? <SuggestedWork section={section} project={project} boot={boot} reads={reads} repositoryRegistry={repositoryRegistry} /> : null}
