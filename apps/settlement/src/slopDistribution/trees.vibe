@@ -85,7 +85,7 @@ export effect function configured(setup: DistributionSetup) {
   return program
 }
 
-effect function storedTrees() {
+export effect function storedTrees() {
   const found = try rows(TreeRow, sql`SELECT id, period, live, total_base, entries, digest, finalized_block FROM slop_distribution_trees ORDER BY id`)
   const trees: Tree[] = []
   for (const row of found) {
@@ -100,7 +100,7 @@ effect function storedTrees() {
   return trees
 }
 
-effect function storedPins() {
+export effect function storedPins() {
   const found = try rows(PinRow, sql`SELECT github_id, wallet, block FROM slop_distribution_pins ORDER BY block, github_id`)
   return found.map((row): Pin => ({ actor: Number(row.github_id), wallet: row.wallet, block: row.block }))
 }
