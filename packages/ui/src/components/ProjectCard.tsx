@@ -2,6 +2,7 @@ import { type ReactElement, type ReactNode, isValidElement, useState } from "rea
 import { Slottable } from "@radix-ui/react-slot";
 import { ArrowRight } from "lucide-react";
 import { cn, focusRing } from "../lib/cn.ts";
+import { initialOf } from "../lib/initial.ts";
 import { Card, CardTitle } from "./Card.tsx";
 
 export type ProjectCardProps = {
@@ -53,7 +54,7 @@ export function ProjectCard({ children, name, image, icon, lazy = false, descrip
         {image && failed !== image ? (
           <img src={image} alt="" aria-hidden width={56} height={56} decoding="async" loading={lazy ? "lazy" : undefined} onError={() => setFailed(image)} className={cn(avatar, "object-cover")} />
         ) : (
-          <span aria-hidden className={cn(avatar, "grid place-items-center text-2xl font-extrabold")}>{name.slice(0, 1)}</span>
+          <span aria-hidden className={cn(avatar, "grid place-items-center text-2xl font-extrabold")}>{initialOf(name)}</span>
         )}
         <CardTitle className="min-w-0 flex-1 text-name leading-none font-extrabold tracking-tight break-words uppercase lg:text-2xl xl:text-3xl [&_svg]:inline-block [&_svg]:align-baseline [&_svg]:text-primary-hover">
           {icon ? <>{icon}{" "}</> : null}
