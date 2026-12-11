@@ -370,8 +370,10 @@ everyone.
 This is a display decision only. Points accrual, the journal, allocation,
 monthly shares, payouts, frozen months, a cycle's payout record, the profile
 census and a person's own profile are unchanged and still count and show
-the owners' Points. No [public Slopbot feed](../slopbot/publicFeeds.md)
-ranks contributors, so none changes.
+the owners' Points. A [prize pot](../settlement/prizePots.md)'s standings and
+proposed split divide money by that pot's own exclusions, so they are
+unchanged too. No [public Slopbot feed](../slopbot/publicFeeds.md) ranks
+contributors, so none changes.
 
 ```quint
 type LoginKey = str
