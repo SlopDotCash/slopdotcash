@@ -86,5 +86,5 @@ export effect function checkMonthlySetting(input: { readonly verified: VerifiedD
   const message = try walletMessage(intent.wallet, input.blockhash, [instruction])
   const text = base64Encode(message.bytes)
   const request = try reviewed(capture, settingKind, settingFacts(capture), text)
-  return try completedCheck(request, text, input.transactionId, try checkWalletTransaction(intent.wallet, message, input.transactionId, false))
+  return try completedCheck(request, text, input.transactionId, try checkWalletTransaction(intent.wallet, message, input.transactionId))
 }

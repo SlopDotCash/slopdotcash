@@ -101,13 +101,54 @@ export interface ExpandedInputs {
   readonly gaps: string[];
 }
 
+const MAX_DERIVED_PATH = 1024;
+
+/** @throws {never} */
+function byInputPath(left: ScanInputFile, right: ScanInputFile): number {
+  return left.path < right.path ? -1 : left.path > right.path ? 1 : 0;
+}
+
+/** @throws {never} */
+function derivedTail(name: string, maxLength: number): string {
+  const trimmed = name.replace(/^\/+/u, "");
+  if (trimmed.length === 0) return "payload.bin";
+  if (trimmed.length <= maxLength) return trimmed;
+  let start = trimmed.length - maxLength;
+  const code = trimmed.charCodeAt(start);
+  if (code >= 0xdc00 && code <= 0xdfff) start += 1;
+  const slash = trimmed.indexOf("/", start);
+  const sliced = (slash >= 0 && slash + 1 < trimmed.length ? trimmed.slice(slash + 1) : trimmed.slice(start)).replace(/^\/+/u, "");
+  return sliced.length > 0 ? sliced : "payload.bin";
+}
+
+/** @throws {never} */
+function derivedGzipPath(digest: string, sourcePath: string, name: string, usedPaths: Set<string>): string {
+  const direct = `/slop-scan/gzip/${digest}/${name}`;
+  if (direct.length <= MAX_DERIVED_PATH && !usedPaths.has(direct)) {
+    usedPaths.add(direct);
+    return direct;
+  }
+  const sourceHash = sha256Of(sourcePath);
+  for (let attempt = 0; ; attempt += 1) {
+    const tag = attempt === 0 ? sourceHash : `${sourceHash}-${attempt}`;
+    const prefix = `/slop-scan/gzip-path/${digest}/${tag}/`;
+    const candidate = `${prefix}${derivedTail(name, MAX_DERIVED_PATH - prefix.length)}`;
+    if (!usedPaths.has(candidate)) {
+      usedPaths.add(candidate);
+      return candidate;
+    }
+  }
+}
+
 /** @throws {never} */
 export function expandGzipInputs(input: ReadonlyArray<ScanInputFile>, knownPath: (path: string) => boolean): ExpandedInputs {
   const files: ScanInputFile[] = [];
   const derivedFiles: ScanInputFile[] = [];
   const archives: VettingArtifact[] = [];
   const gaps: string[] = [];
-  const pending: Array<{ readonly file: ScanInputFile; readonly ancestors: ReadonlySet<string> }> = input.map((file) => ({ file, ancestors: new Set<string>() }));
+  const ordered = [...input].sort(byInputPath);
+  const usedPaths = new Set<string>(ordered.map((file) => file.path));
+  const pending: Array<{ readonly file: ScanInputFile; readonly ancestors: ReadonlySet<string> }> = ordered.map((file) => ({ file, ancestors: new Set<string>() }));
   for (let index = 0; index < pending.length; index++) {
     const next = pending[index];
     if (next === undefined) continue;
@@ -133,7 +174,7 @@ export function expandGzipInputs(input: ReadonlyArray<ScanInputFile>, knownPath:
     });
     const logicalPath = (file.logicalPath ?? file.path).replace(/\.gz$/iu, "");
     const name = knownPath(logicalPath) ? logicalPath : `${logicalPath}.bin`;
-    const child: ScanInputFile = { path: `/slop-scan/gzip/${digest}/${name}`, logicalPath: name, bytes: read.payload, parentArtifactSha256: digest };
+    const child: ScanInputFile = { path: derivedGzipPath(digest, file.path, name, usedPaths), logicalPath: name, bytes: read.payload, parentArtifactSha256: digest };
     archives.push({
       sha256: digest,
       parentSha256: file.parentArtifactSha256 ?? null,

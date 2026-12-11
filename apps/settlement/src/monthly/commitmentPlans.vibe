@@ -249,7 +249,7 @@ effect function solanaCheck(projectId: string, periodText: string, actor: Actor,
       when ReviewRejected: throw refused(facts.steward ? planRows.projectChanged : authorityRefusals.ownerRequired);
       default: throw error;
     }
-    const checked = try checkWalletTransaction(step.wallet, message, step.transactionId, false)
+    const checked = try checkWalletTransaction(step.wallet, message, step.transactionId)
     if (checked.status === "finalized") {
       const event = verifyFinalized(payment, { kind: "reserved", transactionId: step.transactionId, eventIndex: 0, obligationId: awardId(verified.project, step.source) }, step.sourceDigest) catch effect (error) => match (error) {
         when EvidenceRefused: throw walletRefused("The finalized commitment differs from the approved award.");

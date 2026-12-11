@@ -1,0 +1,135 @@
+// spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"
+import { assert, layer } from "@effect/vitest"
+import { encodePacked, keccak256 } from "viem"
+import { evmAddress } from "../src/chain/evm/abi.ts"
+import { type PrizeDraft, payoutDeadlineOf, pickSourceDigest, prizeDraftProblem, prizeIdOf } from "../src/prizes/record.ts"
+
+const now = 1_800_000_000
+const DAY = 86_400
+
+const good: PrizeDraft = {
+  title: "Agent contributors cup",
+  description: "A prize for the contributors whose work the maintainers merged during the window.",
+  repositories: ["SlopDotCash/slopdotcash", "elizaOS/eliza"],
+  network: "base-mainnet",
+  rule: "split",
+  token: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+  statedAmount: "100000000",
+  windowStart: now,
+  windowEnd: now + 30 * DAY,
+  payoutDays: 14,
+  excludedLogins: ["someone"],
+}
+
+const problem = (change: Partial<PrizeDraft>) => prizeDraftProblem({ ...good, ...change }, now)
+
+layer(Layer.empty, { excludeTestServices: true })((it) => {
+  it.effect("accepts a draft inside every bound", () => effect {
+    try Effect.try(() => {
+    assert.strictEqual(prizeDraftProblem(good, now), null)
+    assert.strictEqual(problem({ payoutDays: 90 }), null)
+    assert.strictEqual(problem({ rule: "picks", network: "robinhood-mainnet", token: "0x5fc5360d0400a0fd4f2af552add042d716f1d168" }), null)
+    })
+  })
+  it.effect("refuses a title outside 4 to 80 characters", () => effect {
+    try Effect.try(() => {
+    assert.strictEqual(problem({ title: "abc" }), "title")
+    assert.strictEqual(problem({ title: "a".repeat(81) }), "title")
+    assert.strictEqual(problem({ title: "abcd" }), null)
+    assert.strictEqual(problem({ title: "a".repeat(80) }), null)
+    })
+  })
+  it.effect("refuses a description outside 20 to 2,000 characters", () => effect {
+    try Effect.try(() => {
+    assert.strictEqual(problem({ description: "a".repeat(19) }), "description")
+    assert.strictEqual(problem({ description: "a".repeat(2001) }), "description")
+    assert.strictEqual(problem({ description: "a".repeat(20) }), null)
+    assert.strictEqual(problem({ description: "a".repeat(2000) }), null)
+    })
+  })
+  it.effect("refuses no repository, more than 20, a bad name or a duplicate", () => effect {
+    try Effect.try(() => {
+    assert.strictEqual(problem({ repositories: [] }), "repositories")
+    assert.strictEqual(problem({ repositories: Array.from({ length: 21 }, (_, i) => `o/r${i}`) }), "repositories")
+    assert.strictEqual(problem({ repositories: Array.from({ length: 20 }, (_, i) => `o/r${i}`) }), null)
+    assert.strictEqual(problem({ repositories: ["noslash"] }), "repositories")
+    assert.strictEqual(problem({ repositories: ["a/b", "A/B"] }), "repositories")
+    })
+  })
+  it.effect("refuses a network or rule outside the two", () => effect {
+    try Effect.try(() => {
+    assert.strictEqual(problem({ network: "ethereum-mainnet" as never }), "network")
+    assert.strictEqual(problem({ rule: "pick" as never }), "rule")
+    })
+  })
+  it.effect("accepts a reviewed project token and scales the amount bounds by its decimals", () => effect {
+    try Effect.try(() => {
+    const slop = { network: "robinhood-mainnet" as const, token: "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae" }
+    assert.strictEqual(problem({ ...slop, statedAmount: "100000000000000000000" }), null)
+    assert.strictEqual(problem({ ...slop, statedAmount: "99999999999999999999" }), "amount")
+    assert.strictEqual(problem({ ...slop, statedAmount: "10000000000000000000000000" }), null)
+    assert.strictEqual(problem({ ...slop, statedAmount: "10000000000000000000000001" }), "amount")
+    assert.strictEqual(problem({ ...slop, statedAmount: "100000000" }), "amount")
+    assert.strictEqual(problem({ token: "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae" }), "token")
+    assert.strictEqual(problem({ token: "0x5fc5360d0400a0fd4f2af552add042d716f1d168" }), "token")
+    assert.strictEqual(problem({ token: "0x0000000000000000000000000000000000000001" }), "token")
+    assert.strictEqual(problem({ token: "0x833589FCD6EDB6E08F4C7C32D4F71B54BDA02913" }), "token")
+    })
+  })
+
+  it.effect("refuses an amount under 100 tokens or over 10,000,000", () => effect {
+    try Effect.try(() => {
+    assert.strictEqual(problem({ statedAmount: "99999999" }), "amount")
+    assert.strictEqual(problem({ statedAmount: "10000000000001" }), "amount")
+    assert.strictEqual(problem({ statedAmount: "10000000000000" }), null)
+    assert.strictEqual(problem({ statedAmount: "1e9" }), "amount")
+    assert.strictEqual(problem({ statedAmount: "0100000000" }), "amount")
+    })
+  })
+  it.effect("refuses a window that starts over a day ago, is empty or runs over 366 days", () => effect {
+    try Effect.try(() => {
+    assert.strictEqual(problem({ windowStart: now - DAY - 1, windowEnd: now + DAY }), "window")
+    assert.strictEqual(problem({ windowStart: now - DAY, windowEnd: now + DAY }), null)
+    assert.strictEqual(problem({ windowEnd: now }), "window")
+    assert.strictEqual(problem({ windowEnd: now + 366 * DAY }), null)
+    assert.strictEqual(problem({ windowEnd: now + 366 * DAY + 1 }), "window")
+    })
+  })
+  it.effect("refuses payout days outside 14 to 90", () => effect {
+    try Effect.try(() => {
+    assert.strictEqual(problem({ payoutDays: 13 }), "payout_days")
+    assert.strictEqual(problem({ payoutDays: 91 }), "payout_days")
+    assert.strictEqual(problem({ payoutDays: 14 }), null)
+    assert.strictEqual(problem({ payoutDays: 14.5 }), "payout_days")
+    })
+  })
+  it.effect("refuses more than 10 excluded logins or a bad login", () => effect {
+    try Effect.try(() => {
+    assert.strictEqual(problem({ excludedLogins: Array.from({ length: 11 }, (_, i) => `user${i}`) }), "excluded")
+    assert.strictEqual(problem({ excludedLogins: Array.from({ length: 10 }, (_, i) => `user${i}`) }), null)
+    assert.strictEqual(problem({ excludedLogins: ["bad login"] }), "excluded")
+    })
+  })
+  it.effect("computes the payout deadline from the window end", () => effect {
+    try Effect.try(() => {
+    assert.strictEqual(payoutDeadlineOf(good), good.windowEnd + 14 * DAY)
+    })
+  })
+})
+
+layer(Layer.empty, { excludeTestServices: true })((it) => {
+  it.effect("hashes the record id the way the factory expects", () => effect {
+    try Effect.try(() => {
+    assert.strictEqual(prizeIdOf("p_abc"), keccak256(encodePacked(["string", "string"], ["slop-prize-v1", "p_abc"])))
+    })
+  })
+  it.effect("hashes a pick source from vault, batch and actor", () => effect {
+    try Effect.try(() => {
+    const vault = evmAddress("0x1111111111111111111111111111111111111111")!
+    assert.strictEqual(
+      pickSourceDigest(vault, 3, 42n),
+      keccak256(encodePacked(["string", "address", "uint32", "uint64"], ["slop-prize-pick-v1", vault, 3, 42n])),
+    )
+    })
+  })
+})

@@ -1,4 +1,4 @@
-// spec/backend/sponsorProgrammes.md, "Story: Set up and fund a sponsor programme under recorded rules"; spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"
+// spec/backend/sponsorProgrammes.md, "Story: Set up and fund a sponsor programme under recorded rules"; spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"; spec/frontend/composition.md, "Account changes erase drafts and preserve every child invariant"
 import { Alert, Button, Checkbox, Disclosure, Field, Input, Label, Select, Textarea } from "@repo/ui";
 import { FileSignature } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
@@ -15,6 +15,7 @@ import {
   submitSponsorProgramme,
 } from "../../reads/sponsorProgrammes.vibe";
 import { defaultStartMonth, parseStableDisplayToMinor } from "./sponsorProgrammeAmounts.ts";
+import { parseProgrammeMonths } from "./sponsorProgrammeMonths.ts";
 
 const link = "text-primary underline underline-offset-4";
 const networks: ReadonlyArray<{ readonly value: SponsorNetwork; readonly label: string }> = [
@@ -24,7 +25,7 @@ const networks: ReadonlyArray<{ readonly value: SponsorNetwork; readonly label: 
   { value: "ethereum", label: "Ethereum (USDC)" },
 ];
 
-export function SponsorProgrammeSetup({
+function SponsorProgrammeSetupForm({
   runtime,
   onCreated,
 }: {
@@ -84,8 +85,8 @@ export function SponsorProgrammeSetup({
       setValidationError("Choose or enter an active registered project you do not own.");
       return;
     }
-    const parsedMonths = Number.parseInt(months, 10);
-    if (!Number.isSafeInteger(parsedMonths) || parsedMonths < 1 || parsedMonths > 36) {
+    const parsedMonths = parseProgrammeMonths(months);
+    if (parsedMonths === undefined) {
       setValidationError("Duration must be between 1 and 36 months.");
       return;
     }
@@ -267,4 +268,16 @@ export function SponsorProgrammeSetup({
       )}
     </section>
   );
+}
+
+export function SponsorProgrammeSetup({
+  runtime,
+  onCreated,
+}: {
+  runtime: PageRuntime;
+  onCreated: (programme: SponsorProgrammeSummary) => void;
+}) {
+  const shown = useSession(runtime);
+  const accountKey = shown?.view.status === "signedIn" ? shown.view.session.githubId : "signed-out";
+  return <SponsorProgrammeSetupForm key={accountKey} runtime={runtime} onCreated={onCreated} />;
 }
