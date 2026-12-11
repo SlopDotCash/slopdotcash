@@ -223,19 +223,19 @@ describe('Recover complete history at a fixed sequence boundary (spec/slopbot/va
         groupDigestNotItsSources: "stale",
         unadmittedProducer: "stale",
       })
-      const readNow = (recorded: WorkUnitRecord) => effect {
+      const readNow = (recorded: WorkUnitRecord, registration: RegisteredRepository = open) => effect {
         const kept: Feed = { joint: new Map([[5, try journalRows([recorded])]]), single: new Map() }
-        const read = try collected(world, kept, { value: [try outcomeOf(world, 5)], attribution: [] }, ordinaryCountHandler(world, head, merge, false), open)
+        const read = try collected(world, kept, { value: [try outcomeOf(world, 5)], attribution: [] }, ordinaryCountHandler(world, head, merge, false), registration)
         if (read.kind !== "loaded") return [read.kind, read.message]
         const decision = read.inputs.jointValueDecisions[0]?.decision as { readonly status: string; readonly record?: WorkUnitRecord; readonly evidence?: WorkUnitEvidence } | undefined
         return [decision?.status, decision?.record?.units, decision?.evidence?.sources.map((source) => source.evidence.reviews.length)]
       }
       const matched: WorkUnitRecord = { ...record, units }
       const kept: WorkUnitRecord = { ...changed, units }
-      const before = [try readNow(matched), try readNow(kept)]
+      const before = [try readNow(matched, policyOf(world)), try readNow(kept)]
       const reviewed = (submittedAt: string) => Effect.try(() => git.addReview(repository, 5, { author: "carol", state: "APPROVED", body: "Seen after the merge.", submittedAt }))
       const late = try reviewed("2026-11-11T09:00:00Z")
-      const after = [try readNow(matched), try readNow(kept)]
+      const after = [try readNow(matched, policyOf(world)), try readNow(kept)]
       const url = `https://github.com/${repository}/pull/5`
       const naming = (tier: string): WorkUnitRecord => ({ ...kept, units: kept.units.map((unit) => {
         const reviews = [{ sourceId: `PRR_kwDO${late.toString(36)}`, duplicateOf: null, tier, finding: "Read", outcome: "None", evidenceUrls: [`${url}#pullrequestreview-${late}`, url] }]
