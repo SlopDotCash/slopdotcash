@@ -21,6 +21,7 @@ import { dispatchFeeChecks } from "../fee/dispatch.vibe"
 import { checkStandingDeposits } from "../fee/standing.vibe"
 import { submissionFeeMode } from "../fee/store.vibe"
 import { type HumanChecksVars, humanChecksRpc, humanChecksSettings } from "../humanChecks/config.vibe"
+import { adjudicateDisputes, noticeModerators } from "../humanChecks/adjudicate.vibe"
 import { humanChecksPass } from "../humanChecks/scan.vibe"
 import { eventLogRoutes } from "../events/routes.vibe"
 import { feedRoutes } from "../feeds/routes.vibe"
@@ -92,6 +93,8 @@ const scheduled = byCron<Layer.Success<ReturnType<typeof services>>>({
     { name: "slopbot submission fees", run: () => Effect.asVoid(dispatchFeeChecks()) },
     { name: "slopbot standing deposits", run: () => Effect.asVoid(checkStandingDeposits()) },
     { name: "slopbot human checks", run: () => Effect.asVoid(humanChecksPass()) },
+    { name: "slopbot human check disputes", run: () => Effect.asVoid(adjudicateDisputes()) },
+    { name: "slopbot human check moderator notices", run: () => Effect.asVoid(noticeModerators()) },
     { name: "slopbot points disputes", run: () => Effect.asVoid(enqueuePendingPointsDisputes()) },
     { name: "slopbot parked value requests", run: () => Effect.asVoid(resumeParked()) },
     { name: "slopbot value requests", run: () => Effect.asVoid(dispatchValueRequests()) },

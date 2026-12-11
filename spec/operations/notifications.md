@@ -48,14 +48,16 @@ queues history. The `TraceLicensingAvailable` kind keeps the notices
 sent once before paid trace licensing ended (owner decision, 30 November
 2026); no source change writes it any more (the shell's `NoticeKind` port
 excludes it, while the model keeps `TraceLicensingAvailable` in `Kind` for
-historical notices).
+historical notices). A `HumanCheckDisputeReview` notice asks each moderator
+to decide a paid human check dispute that Slopbot escalated (owner decision,
+11 December 2026); it is ordinary activity mail with a link to the Inbox.
 
 ```quint
 import email as E from "../backend/email"
 type Kind = ApplicationApproved | ApplicationRejected | ProjectRevision | AwardReserved | PaymentPaid | PayoutHeld
   | WalletChanged | ProjectQuarantined | ProjectBanned | ReinstatementRequested | ProjectReinstated | ReinstatementDenied
   | ReinstatementReview | PayoutException | SecurityCase | ProjectReady | ProjectScanFailed | ProjectInstallationLost
-  | SecurityReportReceived | SlopbotAppealReview | SlopbotScamReview | TraceLicensingAvailable
+  | SecurityReportReceived | SlopbotAppealReview | SlopbotScamReview | TraceLicensingAvailable | HumanCheckDisputeReview
 type Channel = NoEmail | SecurityOutbox | ActivityOutbox
 type Template = CaseTemplate | ReceiptTemplate | ActivityTemplate
 type DeliveryState = NotQueued | Queued | Retrying | Sending | ProviderAccepted | Delivered | Bounced | Suppressed

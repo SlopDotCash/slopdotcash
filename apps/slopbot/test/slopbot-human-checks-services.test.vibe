@@ -4,7 +4,9 @@ import { FetchHttpClient, HttpRouter } from "effect/http"
 import { Request as WebRequest } from "miniflare"
 import { type Abi, encodeCall } from "@repo/platform/chain/evm"
 import { webCrypto } from "@repo/platform/crypto"
-import { D1, d1, first, sql } from "@repo/platform/d1"
+import { outbound } from "@repo/platform/http"
+import { noticePorts } from "@repo/operations/live"
+import { D1, d1, first, rows, sql } from "@repo/platform/d1"
 import { type Actor, Caller, Unauthenticated } from "@repo/platform/http"
 import { Roles } from "@repo/platform/roles"
 import { database, migrate, startWorker } from "@repo/platform/testing"
@@ -15,6 +17,9 @@ import type { CheckTerms, HumanChecksMode } from "../gen/slopbot__humanChecks.ef
 import { HumanChecksRpc, HumanChecksSettings } from "../src/humanChecks/config.vibe"
 import { humanCheckRoutes } from "../src/humanChecks/routes.vibe"
 import { humanChecksPass } from "../src/humanChecks/scan.vibe"
+import { adjudicateDisputes } from "../src/humanChecks/adjudicate.vibe"
+import { type ProviderKeys, routeProviders } from "../src/route/route.vibe"
+import { hasRealProviderKey, realProviderKeys } from "./support/realProviderKeys.ts"
 
 const contracts = new URL("../../../packages/contracts/evm", import.meta.url).pathname
 const origin = "https://slop.cash"
@@ -153,7 +158,9 @@ const CallerStub = Layer.succeed(Caller, {
   current: () => currentActor === undefined ? Effect.fail(new Unauthenticated()) : Effect.succeed(currentActor),
 })
 
-const Services = Layer.provideMerge(Layer.mergeAll(Settings, Rpc, Ports, CallerStub), Layer.mergeAll(ChainStarted, DirectDb, webCrypto, FetchHttpClient.layer))
+const Base = Layer.mergeAll(ChainStarted, DirectDb, webCrypto, FetchHttpClient.layer)
+const Services = Layer.provideMerge(Layer.mergeAll(Settings, Rpc, Ports, CallerStub, noticePorts), Base)
+
 
 function actor(githubId: string): Actor {
   return { actorId: `actor-${githubId}`, githubId, login: `member-${githubId}` }
@@ -204,10 +211,40 @@ function openBody(wallet: string) {
 }
 
 schema PhaseRow { readonly phase: string }
+schema NoticeRow { readonly recipient_github_id: string; readonly kind: string; readonly action_path: string }
+schema ReadingRow { readonly available: number; readonly model: string; readonly provider: string; readonly evidence_digest: string; readonly confidence_hundredths: number; readonly uphold: number; readonly obvious: string }
+schema DecisionRow { readonly uphold: number; readonly by_bot: number; readonly moderator_github_id: string | null; readonly model: string }
 
 effect function phaseOf(checkId: string) {
   const row = try first(PhaseRow, sql`SELECT phase FROM human_checks WHERE check_id = ${checkId}`)
   return row?.phase
+}
+
+effect function adjudicatedWith(keys: ProviderKeys) {
+  provide Layer.provide(routeProviders(keys), Layer.merge(outbound, webCrypto)) {
+    return try adjudicateDisputes()
+  }
+}
+
+effect function disputed(bench: Bench, notes: string) {
+  wallets.set(requesterId, bench.requester.toLowerCase())
+  wallets.set(checkerId, bench.checker.toLowerCase())
+  try optedIn(checkerId)
+  const opened = try call(requesterId, "POST", "/api/v1/human-checks", openBody(bench.requester.toLowerCase()))
+  const checkId = String(opened.body.checkId) as `0x${string}`
+  const depositId = String(opened.body.depositId) as `0x${string}`
+  try send(bench.chain, bench.requester, bench.deposits, try encodeCall(bench.abi, "deposit", [checkId, fee, 8500]))
+  try scanned(bench)
+  try call(checkerId, "POST", `/api/v1/human-checks/${checkId}/claim`)
+  try send(bench.chain, bench.requester, bench.deposits, try encodeCall(bench.abi, "assignChecker", [depositId, bench.checker]))
+  try scanned(bench)
+  const delivered = try call(checkerId, "POST", `/api/v1/human-checks/${checkId}/deliver`, { verdict: "ReadyToSubmit", notes })
+  try send(bench.chain, bench.checker, bench.deposits, try encodeCall(bench.abi, "deliver", [depositId, String(delivered.body.reportDigest) as `0x${string}`]))
+  try scanned(bench)
+  const reason = try call(requesterId, "POST", `/api/v1/human-checks/${checkId}/dispute-reason`, { reason: "The checker delivered nothing about my change." })
+  try send(bench.chain, bench.requester, bench.deposits, try encodeCall(bench.abi, "dispute", [depositId, String(reason.body.reasonDigest) as `0x${string}`]))
+  try scanned(bench)
+  return { checkId, depositId }
 }
 
 effect function optedIn(githubId: string) {
@@ -317,5 +354,44 @@ layer(Services, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const first = try scanned(bench)
     const again = try humanChecksPass()
     assert.deepStrictEqual({ phase: try phaseOf(checkId), applied: first.applied >= 1, again: again.recorded }, { phase: "Cancelled", applied: true, again: 0 })
+  })
+
+  it.effect("An unavailable reading escalates the dispute, emails each moderator who is not a party once, and only such a moderator decides it", () => effect {
+    const bench = try Chain
+    const check = try disputed(bench, "Reviewed the diff and the tests; the change is ready.")
+    const report = try adjudicatedWith({})
+    const again = try adjudicatedWith({})
+    const notices = try rows(NoticeRow, sql`SELECT recipient_github_id, kind, action_path FROM notifications WHERE event_key = ${`human-check-dispute:${check.checkId}:escalated`}`)
+    const readings = try rows(ReadingRow, sql`SELECT available, model, provider, evidence_digest, confidence_hundredths, uphold, obvious FROM human_check_readings WHERE check_id = ${check.checkId}`)
+    const byRequester = try call(requesterId, "POST", `/api/v1/human-checks/${check.checkId}/decision`, { uphold: true })
+    const byModerator = try call(moderatorId, "POST", `/api/v1/human-checks/${check.checkId}/decision`, { uphold: false })
+    const twice = try call(moderatorId, "POST", `/api/v1/human-checks/${check.checkId}/decision`, { uphold: true })
+    const decisions = try rows(DecisionRow, sql`SELECT uphold, by_bot, moderator_github_id, model FROM human_check_decisions WHERE check_id = ${check.checkId}`)
+    assert.deepStrictEqual(
+      { report, again, notices, readings: readings.map((row) => [row.available, row.model, row.provider]), byRequester: byRequester.status, byModerator: [byModerator.status, (byModerator.body.decision as { uphold?: boolean } | null)?.uphold], twice: twice.status, decisions },
+      {
+        report: { decided: 0, escalated: 1, skipped: 0 },
+        again: { decided: 0, escalated: 0, skipped: 0 },
+        notices: [{ recipient_github_id: moderatorId, kind: "human_check_dispute_review", action_path: `/api/v1/human-checks/${check.checkId}` }],
+        readings: [[0, "", ""]],
+        byRequester: 409,
+        byModerator: [200, false],
+        twice: 409,
+        decisions: [{ uphold: 0, by_bot: 0, moderator_github_id: moderatorId, model: "" }],
+      },
+    )
+  })
+
+  it.effect.skipIf(!hasRealProviderKey)("A real model call decides an obvious non-delivery for the requester and records its model, provider, evidence digest and confidence", () => effect {
+    const bench = try Chain
+    const check = try disputed(bench, "x")
+    const report = try adjudicatedWith(realProviderKeys)
+    const readings = try rows(ReadingRow, sql`SELECT available, model, provider, evidence_digest, confidence_hundredths, uphold, obvious FROM human_check_readings WHERE check_id = ${check.checkId}`)
+    const decisions = try rows(DecisionRow, sql`SELECT uphold, by_bot, moderator_github_id, model FROM human_check_decisions WHERE check_id = ${check.checkId}`)
+    const reading = readings[0]
+    assert.deepStrictEqual(
+      { report, available: reading?.available, recorded: reading !== undefined && reading.model !== "" && reading.provider !== "" && /^[0-9a-f]{64}$/u.test(reading.evidence_digest), decisions: decisions.map((row) => [row.uphold, row.by_bot, row.model === reading?.model]) },
+      { report: { decided: 1, escalated: 0, skipped: 0 }, available: 1, recorded: true, decisions: [[1, 1, true]] },
+    )
   })
 })

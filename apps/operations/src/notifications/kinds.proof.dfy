@@ -9,6 +9,7 @@ lemma storedKindsReadBackAsThemselves()
   ensures isStoredKind("wallet_changed") && storedKind(kindOfStored("wallet_changed")) == "wallet_changed"
   ensures isStoredKind("slopbot_scam_review") && storedKind(kindOfStored("slopbot_scam_review")) == "slopbot_scam_review"
   ensures isStoredKind("trace_licensing_available") && storedKind(kindOfStored("trace_licensing_available")) == "trace_licensing_available"
+  ensures isStoredKind("human_check_dispute_review") && storedKind(kindOfStored("human_check_dispute_review")) == "human_check_dispute_review"
   ensures !isStoredKind("admin_application") && !isStoredKind("")
 {
 }

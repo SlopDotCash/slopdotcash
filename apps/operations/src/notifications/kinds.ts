@@ -10,7 +10,8 @@ export function isStoredKind(stored: string): boolean {
     || stored === "project_reinstated" || stored === "reinstatement_denied" || stored === "reinstatement_review"
     || stored === "payout_exception" || stored === "security_case" || stored === "project_ready"
     || stored === "project_scan_failed" || stored === "project_installation_lost" || stored === "security_report_received"
-    || stored === "slopbot_appeal_review" || stored === "slopbot_scam_review" || stored === "trace_licensing_available";
+    || stored === "slopbot_appeal_review" || stored === "slopbot_scam_review" || stored === "trace_licensing_available"
+    || stored === "human_check_dispute_review";
 }
 
 //@ pure
@@ -37,6 +38,7 @@ export function storedKind(kind: Kind): string {
   if (kind === "SecurityReportReceived") return "security_report_received";
   if (kind === "SlopbotAppealReview") return "slopbot_appeal_review";
   if (kind === "SlopbotScamReview") return "slopbot_scam_review";
+  if (kind === "HumanCheckDisputeReview") return "human_check_dispute_review";
   return "trace_licensing_available";
 }
 
@@ -65,5 +67,6 @@ export function kindOfStored(stored: string): Kind {
   if (stored === "security_report_received") return "SecurityReportReceived";
   if (stored === "slopbot_appeal_review") return "SlopbotAppealReview";
   if (stored === "slopbot_scam_review") return "SlopbotScamReview";
+  if (stored === "human_check_dispute_review") return "HumanCheckDisputeReview";
   return "TraceLicensingAvailable";
 }
