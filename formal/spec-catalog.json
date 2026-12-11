@@ -42706,7 +42706,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "022f5084c5bad8c6937d1d3a6ba38d89149ee9229ac42b4c75ed28d5be8cec22",
+      "sha256": "467fa5a66f22f7aa4580e6c70a8b1db717b1d7c4f6a18394fa6239640ae50ea5",
       "module": "slopbot__valueRequests",
       "stories": [
         {
