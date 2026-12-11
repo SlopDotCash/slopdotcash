@@ -265,11 +265,7 @@ Owed now is this month's amount plus last month's until last month's cutoff
 was funded on the 1st: the vaults' first finalized read of the month, within
 an hour of 00:00 UTC, held this month's amount plus last month's. A vault
 with no month start before this month was not there on the 1st, so once its
-first read of the month exists it counts by what it holds now plus what was
-withdrawn from it since that read (never less than that read held; the
-reads keep no peak balance, so money withdrawn and deposited again counts each
-time, and such a vault can show Withdrawn instead of points only, both of which
-leave the pool unlisted), and last
+first read of the month exists it counts by what it holds now, and last
 month's amount is owed only when some counted vault has a month start before
 this month (operator decisions, 2 December 2026: a pool whose vault is
 created mid-month is promised once it is funded; 11 December 2026: a deposit
