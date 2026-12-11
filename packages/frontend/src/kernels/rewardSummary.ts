@@ -60,11 +60,34 @@ function compactWhole(value: string): string {
   return /^[\d,]+$/u.test(value) ? compact.format(BigInt(value.replaceAll(",", ""))).toLowerCase() : value;
 }
 
+const closeInstantPattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{3}))?(Z|[+-]\d{2}:\d{2})$/u;
+
+function closeInstantMs(text: string): number | undefined {
+  const match = closeInstantPattern.exec(text);
+  if (match === null) return undefined;
+  const [year, month, day, hour, minute, second] = match.slice(1, 7).map(Number);
+  const millisecond = match[7] === undefined ? 0 : Number(match[7]);
+  const zone = match[8];
+  const offsetMinutes = zone === "Z" ? 0 : (zone.startsWith("-") ? -1 : 1) * (Number(zone.slice(1, 3)) * 60 + Number(zone.slice(4, 6)));
+  if (Math.abs(offsetMinutes) > 14 * 60 || (zone !== "Z" && Number(zone.slice(4, 6)) > 59)) return undefined;
+  const fields = new Date(0);
+  fields.setUTCFullYear(year, month - 1, day);
+  fields.setUTCHours(hour, minute, second, millisecond);
+  const exact =
+    fields.getUTCFullYear() === year &&
+    fields.getUTCMonth() === month - 1 &&
+    fields.getUTCDate() === day &&
+    fields.getUTCHours() === hour &&
+    fields.getUTCMinutes() === minute &&
+    fields.getUTCSeconds() === second;
+  return exact ? fields.getTime() - offsetMinutes * 60_000 : undefined;
+}
+
 /** @throws {never} */
 export function securityBountyStatusAt(bounty: Pick<SecurityBounty, "status" | "closesAt">, nowMs: number = Date.now()): SecurityProgramStatus {
   if (bounty.status !== "open" || bounty.closesAt == null) return bounty.status;
-  const closesAtMs = Date.parse(bounty.closesAt);
-  return Number.isFinite(closesAtMs) && closesAtMs <= nowMs ? "closed" : bounty.status;
+  const closesAtMs = closeInstantMs(bounty.closesAt);
+  return closesAtMs === undefined || closesAtMs <= nowMs ? "closed" : bounty.status;
 }
 
 /** @throws {never} */
