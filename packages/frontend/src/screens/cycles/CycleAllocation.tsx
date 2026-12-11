@@ -116,6 +116,7 @@ export function CycleAllocation({ view, updatedAt, project, committedMinor, fund
           </p>
         ) : null}
       </div>
+      {note === "" ? null : <p className="text-sm text-muted-foreground">{note}</p>}
       {leaders.length === 0 ? (
         <EmptyState title={emptyLeaderboardText(everyone.length)} />
       ) : (
@@ -170,7 +171,6 @@ export function CycleAllocation({ view, updatedAt, project, committedMinor, fund
           </TableBody>
         </Table>
       )}
-      {note === "" ? null : <p className="text-sm text-muted-foreground">{note}</p>}
     </section>
   );
 }
