@@ -230,7 +230,6 @@ function fenceBody(block: string): string | null {
   return lines.slice(1, closed ? -1 : undefined).join("\n");
 }
 
-
 /** Markdown, as far as specs use it: paragraphs, quotes, lists, code and tables kept as written. */
 export const Markdown = memo(function Markdown({ text, file, className }: { text: string; file: string; className?: string }) {
   useStudioSelector(structureVersion);
