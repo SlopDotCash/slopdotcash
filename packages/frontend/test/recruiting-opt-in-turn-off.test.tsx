@@ -80,7 +80,7 @@ async function openForm() {
     host,
     bodies,
     close: async () => {
-      await act(async () => root.unmount());
+      await act(() => Promise.resolve(root.unmount()));
       host.remove();
       await runtime.dispose();
     },
