@@ -63,7 +63,7 @@ export function githubSubmissionStatus(submission: SubmissionView, nowMs: number
     case "receipt-verified":
       return `GitHub receipt · ${utc(submission.githubCreatedAt)}.`;
     case "failed":
-      return failureLabels[submission.failureCode ?? ""] ?? "GitHub did not accept the report.";
+      return Object.hasOwn(failureLabels, submission.failureCode ?? "") ? failureLabels[submission.failureCode ?? ""] : "GitHub did not accept the report.";
     case "abandoned":
       return "Expired";
     default:
@@ -77,7 +77,7 @@ export function submissionStatus(submission: SubmissionView, nowMs: number): str
   if (intake === null) return githubSubmissionStatus(submission, nowMs);
   if (intake.canForward && intake.routingState === "pending") return "Cleared · notifying owner";
   if (intake.canForward && intake.reviewedAt !== null) return "Cleared · no award yet";
-  return screeningLabels[intake.state] ?? screeningLabels.unavailable;
+  return Object.hasOwn(screeningLabels, intake.state) ? screeningLabels[intake.state] : screeningLabels.unavailable;
 }
 
 /** @throws {never} */
