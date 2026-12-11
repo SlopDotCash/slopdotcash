@@ -1074,7 +1074,7 @@ describe("project page successor links", () => {
             route={route}
             runtime={runtime}
             networkPays={() => false}
-            repositoryRegistry={repositoryRegistryOf()}
+            repositoryRegistry={repositoryRegistryOf}
           />,
         ),
       ),
