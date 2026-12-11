@@ -77,11 +77,11 @@ function Access({ runtime, projectId, actor, onPublished, onRetry }: EditorProps
 function Settings({ runtime, projectId, actor, onPublished }: Omit<EditorProps, "onRetry">) {
   const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState(() => location.hash === "#security-settings");
-    const [seenHash, setSeenHash] = useState(() => (typeof location === "undefined" ? "" : location.hash));
-    const hash = new URL(useAddress(), "https://slop.invalid").hash;
-    if (hash !== seenHash) {
-          setSeenHash(hash);
-      if (hash === "#security-settings") setOpen(true);
+  const [seenHash, setSeenHash] = useState(() => (typeof location === "undefined" ? "" : location.hash));
+  const hash = new URL(useAddress(), "https://slop.invalid").hash;
+  if (hash !== seenHash) {
+    setSeenHash(hash);
+    if (hash === "#security-settings") setOpen(true);
     }
   return (
     <section id="security-settings" className="flex flex-col gap-2">
