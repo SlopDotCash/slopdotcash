@@ -1,5 +1,8 @@
 // spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"; spec/security/terms.md, "Exclusions are frozen with the terms and stay advice"; spec/security/program.md, "Receipt terms come only from the open published revision"
+import { exactUtcMillis, exactUtcPattern } from "@repo/platform/times";
 import { Result, Schema } from "effect";
+
+export const ExactUtc = Schema.String.check(Schema.isPattern(exactUtcPattern)).check(Schema.makeFilter((text: string) => exactUtcMillis(text) !== undefined, { expected: "an exact UTC instant" }));
 
 const Person = Schema.Struct({ githubLogin: Schema.String });
 
@@ -35,7 +38,7 @@ export const ProgramTerms = Schema.Struct({
   split: Schema.Struct({ researcherBasisPoints: Schema.Number, slopBasisPoints: Schema.Number }),
   amount: ProgramAmount,
   funding: ProgramFunding,
-  capacity: Schema.Struct({ awards: Schema.NullOr(Schema.Number), closesAt: Schema.NullOr(Schema.String), exhaustionRule: Schema.String }),
+  capacity: Schema.Struct({ awards: Schema.NullOr(Schema.Number), closesAt: Schema.NullOr(ExactUtc), exhaustionRule: Schema.String }),
   scope: ProgramScope,
   sponsor: Schema.Struct({ name: Schema.String }),
   intake: Schema.Struct({ repository: Schema.String }),

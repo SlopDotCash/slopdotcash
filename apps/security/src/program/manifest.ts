@@ -1,4 +1,5 @@
 // spec/security/program.md, "A program revision needs current owner authority and exact split rules"; spec/security/terms.md, "Exclusions are frozen with the terms and stay advice"; spec/security/program.md, "Receipt terms come only from the open published revision"; spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"
+import { exactUtcMillis } from "@repo/platform/times";
 import type { Network } from "@repo/ports/backend";
 import type { Offer, ProgramStatus } from "../../gen/security__program.ts";
 import type { AwardSplit, Eligibility, FundingPolicy } from "../../gen/security__terms.ts";
@@ -71,7 +72,6 @@ const maxLegacyGrossMinor = 1_000_000_000_000_000n;
 const githubIdPattern = /^[1-9]\d{0,19}$/u;
 const githubLoginPattern = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u;
 const symbolPattern = /^[A-Za-z0-9$._-]{1,16}$/u;
-const exactUtc = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
 const baseUnits = /^(?:0|[1-9][0-9]*)$/u;
 const base58Alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
@@ -117,7 +117,7 @@ function integer(value: unknown, field: string, min: number, max: number): numbe
 
 /** @throws {never} */
 function isExactUtc(value: unknown): boolean {
-  return typeof value === "string" && exactUtc.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
+  return exactUtcMillis(value) !== undefined;
 }
 
 /** @throws {ManifestProblem} */

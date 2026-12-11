@@ -1,6 +1,7 @@
 // spec/security/journey.md, "The receipt creates the case and the first screening version under the program's terms"; spec/security/terms.md, "Exclusions are frozen with the terms and stay advice"; spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"
 import { D1, RowMismatch, type Statement, first, sql } from "@repo/platform/d1"
 import { millisOf } from "@repo/platform/clock"
+import { exactUtcMillis } from "@repo/platform/times"
 import type { Json, ReadFailure } from "@repo/ports/backend"
 import type { Amount } from "../../gen/settlement__money.ts"
 import type { AwardSplit, ReceiptTerms } from "../../gen/security__terms.ts"
@@ -150,7 +151,7 @@ effect function atReceipt(read: { readonly projectId: string; readonly receivedA
   const published = member(raw, "securityBounty")
   const scoped = bounty !== undefined && programStatus(published) !== "Unpublished" && member(published, "scope") !== undefined
   const scope = { revision: row.revision, publishedAt: row.created_at, scoped, excludedFindings: scoped ? exclusionLengths(scopeExclusions(published)) : [] }
-  const open = bounty !== undefined && bounty.status === "open" && (bounty.capacity.closesAt === null || !(millisOf(bounty.capacity.closesAt) <= millisOf(read.receivedAt)))
+  const open = bounty !== undefined && bounty.status === "open" && (bounty.capacity.closesAt === null || (exactUtcMillis(bounty.capacity.closesAt) ?? -Infinity) > millisOf(read.receivedAt))
   if (!open) return { ...scope, terms: undefined } satisfies ProgramAtReceipt
   return { ...scope, terms: try frozenTerms(bounty, raw) } satisfies ProgramAtReceipt
 }

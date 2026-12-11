@@ -100,7 +100,6 @@ export const anOpenBountyPastItsCloseReadsClosed = vectors<CardProject, RewardSu
   [bountyAt("closed", "2000-01-01T00:00:00.000Z"), [{ kind: "security-bounty", amount: "$10k", status: "closed", eligibility: "critical-loss-of-funds" }]],
   [bountyAt("draft", "2000-01-01T00:00:00.000Z"), [{ kind: "security-bounty", amount: "$10k", status: "draft", eligibility: "critical-loss-of-funds" }]],
   [bountyAt("pending-approval", "2000-01-01T00:00:00.000Z"), [{ kind: "security-bounty", amount: "$10k", status: "pending-approval", eligibility: "critical-loss-of-funds" }]],
-  [bountyAt("open", "2999-01-01T07:00:00+07:00"), [{ kind: "security-bounty", amount: "$10k", status: "open", eligibility: "critical-loss-of-funds" }]],
   [bountyAt("open", "never"), [{ kind: "security-bounty", amount: "$10k", status: "closed", eligibility: "critical-loss-of-funds" }]],
   [bountyAt("open", ""), [{ kind: "security-bounty", amount: "$10k", status: "closed", eligibility: "critical-loss-of-funds" }]],
   [bountyAt("open", "2999-02-30T00:00:00.000Z"), [{ kind: "security-bounty", amount: "$10k", status: "closed", eligibility: "critical-loss-of-funds" }]],

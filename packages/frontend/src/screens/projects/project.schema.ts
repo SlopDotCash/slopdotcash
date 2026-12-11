@@ -3,6 +3,7 @@ import { parseBaseUnits } from "@repo/settlement/kernels/amounts";
 import { Result, Schema } from "effect";
 import type { PoolCommitment } from "../../kernels/assetText.ts";
 import type { CardProject, RewardAsset, SecurityBounty } from "../../kernels/rewardSummary.ts";
+import { ExactUtc } from "../security/program/terms.schema.ts";
 
 const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String) });
 
@@ -37,7 +38,7 @@ const Bounty = Schema.Struct({
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
   funding: Schema.Struct({ state: Schema.String }),
-  capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
+  capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(ExactUtc) })),
 });
 
 const Participation = Schema.Union([

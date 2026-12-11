@@ -2,6 +2,7 @@
 import { EdgeCache, cacheKey } from "@repo/platform/cache"
 import { millisOf } from "@repo/platform/clock"
 import { json, refuse } from "@repo/platform/http"
+import { exactUtcMillis } from "@repo/platform/times"
 import { cacheControl } from "@repo/platform/route"
 import { type ProjectView, Registry } from "@repo/ports/backend"
 import { ReportingReadiness, type ReportingReadinessRead } from "@repo/ports/slopbot"
@@ -100,7 +101,7 @@ export effect function readiness(id: string) {
   const stale = !known || !fresh(observation, nowMs)
   const ready = readyFor(cache, target, nowMs)
   const remaining = stale || !known ? 0 : Math.max(0, Math.floor((maxAgeMs - (nowMs - observation.verifiedAt)) / 1000))
-  const closed = program.closesAt !== undefined && millisOf(program.closesAt) <= nowMs
+  const closed = program.closesAt !== undefined && !((exactUtcMillis(program.closesAt) ?? -Infinity) > nowMs)
   return {
     projectId: id,
     repository: program.repository,
