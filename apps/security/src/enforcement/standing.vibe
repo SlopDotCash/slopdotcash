@@ -18,7 +18,7 @@ const listBytes = 4 * 1024 * 1024
 
 export interface Flagger {
   readonly githubId: string
-  readonly primaryRepositoryId: string
+  readonly repositoryIds: ReadonlyArray<string>
   readonly revision: number
 }
 
@@ -73,7 +73,13 @@ effect function banRead(githubId: string) {
 }
 
 export effect function maintainerOf(flagger: Flagger) {
-  return try maintainerRead(flagger.githubId, flagger.primaryRepositoryId)
+  let unavailable = flagger.repositoryIds.length === 0
+  for (const repositoryId of flagger.repositoryIds) {
+    const read = try maintainerRead(flagger.githubId, repositoryId)
+    if (read === "ReadYes") return read
+    if (read === "ReadUnavailable") unavailable = true
+  }
+  return (unavailable ? "ReadUnavailable" : "ReadNo") satisfies StandingRead
 }
 
 export effect function flaggerStanding(flagger: Flagger, maintainer: StandingRead) {

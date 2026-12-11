@@ -16,6 +16,7 @@ import { idOf } from "../store/codec.vibe"
 import { accountStanding } from "../store/facts.vibe"
 import { loadProject } from "../store/store.vibe"
 import { type ItemRow, addItem, finishItem, openCount, openItems } from "./store.vibe"
+import { characterCount } from "./text.ts"
 
 interface Row {
   readonly status: number
@@ -110,7 +111,9 @@ effect function added(projectId: string, actor: Actor, owned: { readonly paths: 
   const title = trimmed(write.title)
   const description = trimmed(write.description)
   const open = try openCount(projectId)
-  if (!titleFits(title.length) || !descriptionFits(description.length) || !mayAdd(true, owned.paths.includes(repository), title.length, description.length, open)) throw refused(writeRows.invalidItem)
+  const titleCharacters = try Effect.try(() => characterCount(title))
+  const descriptionCharacters = try Effect.try(() => characterCount(description))
+  if (!titleFits(titleCharacters) || !descriptionFits(descriptionCharacters) || !mayAdd(true, owned.paths.includes(repository), titleCharacters, descriptionCharacters, open)) throw refused(writeRows.invalidItem)
   const row = try addItem({ projectId, repository: canonicalRepositoryPath(owned.manifest, repository) ?? repository, title, description, by: actor.githubId }, try Clock.currentTimeMillis)
   if (row === undefined) throw refused(writeRows.invalidItem)
   return json(itemOf(row, try originOf()), 201, privateAnswer)
