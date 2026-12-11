@@ -65,7 +65,7 @@ function closingTickEnd(text: string, from: number, run: number): number {
   return -1;
 }
 
-const paragraphBreak = /^(?:[ \t]*$| {0,3}(?:#{1,6}(?:[ \t]|$)|[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|`{3,}|~{3,}|>|([-*_])(?:[ \t]*\1){2,}[ \t]*$))/u;
+const paragraphBreak = /^(?:[ \t]*$| {0,3}(?:#{1,6}(?:[ \t]|$)|[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|`{3,}|~{3,}|>|<!--|([-*_])(?:[ \t]*\1){2,}[ \t]*$))/u;
 
 function paragraphEnds(lines: readonly string[]): number[] {
   const ends: number[] = new Array<number>(lines.length);

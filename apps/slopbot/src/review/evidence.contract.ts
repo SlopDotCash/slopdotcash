@@ -46,6 +46,7 @@ export const theFooterCountsOnlyWhenVisible = exactly<string, boolean>([
   [`Work \`<!--\n\` quoted\n\n${footer}`, true],
   [`Work \`\`<!--\n\` still code\n\`\` quoted\n\n${footer}`, true],
   [`Work \` stray\n<!-- ${footer} -->`, false],
+  [`Work \`x\n<!--\n\`\n${footer}\n-->`, false],
   [`Work\n\`\`\`\n${footer}\n\`\`\``, false],
   [`Work ${footer}`, false],
 ], hasSlopParticipationFooter);
