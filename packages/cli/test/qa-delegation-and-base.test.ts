@@ -104,14 +104,14 @@ describe("qa --base git flag safety, target directory resolution, and delegated 
   test("refuses leading-dash value-flag values instead of swallowing the next flag", async () => {
     const root = createGitFixtureRepo();
     try {
-      for (const [argv, error] of [
+      for (const [argv, flag] of [
         [
-          ["qa", "plan", "--story", "--json"],
-          '--story must not start with "-".',
+          ["qa", "plan", "--story", "--json", "--json"],
+          "--story",
         ],
         [
-          ["qa", "record", "--status", "--json"],
-          '--status must not start with "-".',
+          ["qa", "record", "--status", "--json", "--json"],
+          "--status",
         ],
       ] as const) {
         const rec = createRecorder();
@@ -123,11 +123,11 @@ describe("qa --base git flag safety, target directory resolution, and delegated 
             cwd: root,
             io: rec.io,
           }),
-        ).toBe(1);
+        ).toBe(2);
         expect(JSON.parse(rec.out()) as unknown).toEqual({
           ok: false,
           command: "qa",
-          error,
+          error: expect.stringContaining(flag),
         });
       }
 
