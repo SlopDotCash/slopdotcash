@@ -4,7 +4,6 @@ import { type FormEvent, useState } from "react";
 import { retryOnce, useAction, usePrivateOnce } from "../../app/hooks.ts";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import { type RecruitingOptInState, readRecruitingOptIn, saveRecruitingOptIn } from "./recruitingApi.vibe";
-import { capCharacters } from "./recruitingText.ts";
 
 function parseList(raw: string): ReadonlyArray<string> {
   return raw
@@ -49,7 +48,7 @@ function RecruitingForm({
         <Input value={projects} placeholder="slop, vibestack" onChange={(event) => setProjects(event.target.value)} />
       </Field>
       <Field label="Short note" className="w-full max-w-md">
-        <Input value={note} placeholder="Open to compiler or protocol roles" onChange={(event) => setNote(capCharacters(event.target.value, 160))} />
+        <Input value={note} maxLength={160} placeholder="Open to compiler or protocol roles" onChange={(event) => setNote(event.target.value)} />
       </Field>
       {notice ? <p role="status" className="text-sm text-foreground">{notice}</p> : null}
       {error ? <Alert variant="destructive">{error}</Alert> : null}
