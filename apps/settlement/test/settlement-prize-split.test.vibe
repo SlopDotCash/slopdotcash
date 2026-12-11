@@ -65,7 +65,7 @@ const Started = Layer.effect(Bench, effect {
   return { prizes, review, db, journalPath: `${scratch.root}/prize-signer.sqlite`, pins: [], clock: settableClock(Number(start) * 1000), layer: Layer.mergeAll(services, d1(db), webCrypto) }
 })
 
-effect function splitPot(rule: 0 | 1) {
+effect function splitPot(rule: 0 | 1, fund = true) {
   const { prizes, review, pins, clock } = try Bench
   potCounter += 1
   const id = `p_split_${potCounter}`
@@ -73,7 +73,7 @@ effect function splitPot(rule: 0 | 1) {
   const now = try promise(() => prizes.now())
   const windowEnd = now + 120n
   const vault = try promise(() => prizes.createPrize(prizes.roles.owner, { prizeId: prizeId as never, windowStart: now, windowEnd, payoutDeadline: windowEnd + 30n * DAY, rule, statedAmount: funded }))
-  try promise(() => prizes.fund(vault, funded, prizes.roles.donor.address))
+  if (fund) try promise(() => prizes.fund(vault, funded, prizes.roles.donor.address))
   const deployment = {
     network, chain: "base", chainId: "8453", projectId: id, vault, asset: prizes.dollar, owner: prizes.roles.owner.address.toLowerCase(),
     identityAuthority: review.identityAuthority, feeRecipient: FEE_RECIPIENT, deploymentTransaction: `0x${"1".repeat(64)}`, sourceCommit: review.sourceCommit,
@@ -168,6 +168,17 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     }
   })
 
+  it.effect('an unfunded pot with incomplete data waits instead of reporting unfunded (spec/settlement/prizePots.md, "A list is written only once the window is over and its data is complete")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      const pot = try splitPot(0, false)
+      try closeWindow(pot.windowEnd)
+      answer = { kind: "wait", reason: "not_covered" }
+      const outcome = try outcomeOf(pot.id)
+      assert.equal(outcome, "waiting:not_covered")
+    }
+  })
+
   it.effect('an objected round is scored again once as the next round (spec/settlement/prizePots.md, "An objected or voided round is scored again as the next round, and a missed pot waits for the backstop")', () => effect {
     const bench = try Bench
     provide bench.clock.layer, bench.layer {
@@ -197,6 +208,8 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       const run = runs.find((entry) => entry.id === wide.id)
       const [row] = try stored(wide.vault)
       const entries = try orDie(Effect.try(() => JSON.parse((row as { readonly entries: string }).entries))) as ReadonlyArray<{ readonly actorId: string; readonly gross: string }>
+      try scorePrizeSplits()
+      const wideView = try prizeStandingsOf(wide.id)
       const picks = try splitPot(1)
       try closeWindow(picks.windowEnd)
       const pickRuns = try scorePrizeSplits()
@@ -206,6 +219,7 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       const afterMissed = try scorePrizeSplits()
       const missedView = try prizeStandingsOf(late.id)
       assert.deepStrictEqual([run?.outcome, run?.cut], ["written", 19])
+      assert.equal(wideView.view === "proposed" ? wideView.cut : undefined, 19)
       assert.equal(entries.length, 500)
       assert.ok(try orDie(Effect.try(() => entries.every((entry) => BigInt(entry.gross) > 0n && entry.actorId !== "1001"))))
       assert.equal(pickRuns.some((entry) => entry.id === picks.id), false)

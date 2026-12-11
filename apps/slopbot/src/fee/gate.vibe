@@ -86,7 +86,7 @@ export effect function stepped(model: FeeGate, event: Event) {
   return try orDie(apply(model, event))
 }
 
-function recordOf(value: unknown) {
+export function recordOf(value: unknown) {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Readonly<Record<string, unknown>> : undefined
 }
 
