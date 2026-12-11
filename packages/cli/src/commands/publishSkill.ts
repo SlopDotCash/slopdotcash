@@ -465,6 +465,9 @@ function resolveRegistry(
   if (parsed.username !== "" || parsed.password !== "") {
     return { ok: false, message: "Refusing registry URL with embedded credentials. Pass the token via --token-env instead." };
   }
+  if (parsed.search !== "" || parsed.hash !== "") {
+    return { ok: false, message: "Refusing registry URL with query or fragment. Pass the token via --token-env instead." };
+  }
   if (parsed.protocol === "http:" && !isLoopbackHostname(parsed.hostname)) {
     return { ok: false, message: `Refusing insecure HTTP registry URL "${redactUrlForDisplay(parsed)}". Use HTTPS (HTTP is allowed only for loopback).` };
   }

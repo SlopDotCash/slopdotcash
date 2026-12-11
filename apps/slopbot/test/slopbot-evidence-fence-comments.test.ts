@@ -123,6 +123,15 @@ describe("evidence markdown visibility with fenced code blocks and HTML comments
       "",
       "Made via @slopdotcash",
     ].join("\n");
+    const privateLinks = [
+      "## Evidence",
+      "- Change types: ui",
+      "- Test results: pnpm test passed all forty retry cases",
+      "- Proof of change: https://example.com./proof/1",
+      "- UI video: https://172.16.0.1/clip",
+      "",
+      "Made via @slopdotcash",
+    ].join("\n");
 
     expect(missingSubmissionEvidence(repeatedWords, [guide])?.fields).toEqual([
       "Test results",
@@ -130,6 +139,10 @@ describe("evidence markdown visibility with fenced code blocks and HTML comments
       "Runtime logs",
     ]);
     expect(missingSubmissionEvidence(dummyLinks, [guide])?.fields).toEqual([
+      "Proof of change",
+      "UI video",
+    ]);
+    expect(missingSubmissionEvidence(privateLinks, [guide])?.fields).toEqual([
       "Proof of change",
       "UI video",
     ]);
