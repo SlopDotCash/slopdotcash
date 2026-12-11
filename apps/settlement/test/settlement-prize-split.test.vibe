@@ -175,7 +175,7 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       const manifest = JSON.stringify({ id: "founded", reward: { kind: "external-prize-share", externalOpportunity: { founderPledge: { githubId: "1000", basisPoints: 5000 } } } })
       const pot = try splitPot(0)
       try db.run(sql`UPDATE prize_pots SET repositories = '[{"projectId":"founded","fullName":"acme/founded","githubId":"102"}]' WHERE id = ${pot.id}`)
-      answer = weights(4, true)
+      answer = weights(4)
       const before = (try prizeStandingsOf(pot.id)).standings.map((row) => row.login)
       try db.run(sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('founded', 1, ${manifest}, ${"a".repeat(64)}, 'seed', '2026-08-01T00:00:00.000Z')`)
       try db.run(sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('founded', 'active', 1, ${manifest}, ${"a".repeat(64)}, '2026-08-01T00:00:00.000Z', '2026-08-01T00:00:00.000Z')`)
