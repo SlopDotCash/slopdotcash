@@ -185,9 +185,10 @@ export function AutomaticMonthlyPayment({ project, deployment, period, account, 
                 />
                 <Label htmlFor={authorizeId}>Auto-pay monthly</Label>
                 <Button variant="secondary" loading={busy} onClick={() => settingAct(reviewSetting(wallet, wanted, reward), setReview)}>
-                  Review
+                  Check or change
                 </Button>
               </div>
+              <p className="text-sm text-muted-foreground">The vault keeps the setting you chose when you created it. Nothing needs saving; check or change it here only if you want to.</p>
               {review ? (
                 <section aria-label="Review monthly payment setting" className="flex flex-col gap-3">
                   <p className="flex flex-wrap items-center gap-1 text-sm text-foreground">

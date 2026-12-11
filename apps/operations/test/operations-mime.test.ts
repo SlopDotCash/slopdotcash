@@ -35,4 +35,39 @@ describe("inboxMime", () => {
       expect(code === 10 || code === 13 || (code >= 32 && code <= 126)).toBe(true);
     }
   });
+
+  it("encodes an ASCII subject that itself looks like an RFC 2047 encoded-word", () => {
+    const subject = "New Slop project application: =?UTF-8?B?U2xvcCBhcHByb3ZlZA==?=";
+    const raw = inboxMime({
+      from: "notify@slop.cash",
+      to: "admin@slop.cash",
+      subject,
+      date: "Sat, 05 Dec 2026 00:00:00 +0000",
+      deliveryId: "del-2",
+      attempt: 1,
+      text: "Hello",
+      unsubscribeUrl: "",
+    });
+
+    const [headers] = raw.split("\r\n\r\n");
+    expect(headers).toBeDefined();
+    expect(headers).not.toContain("=?UTF-8?B?U2xvcCBhcHByb3ZlZA==?=");
+    const words = [...(headers ?? "").matchAll(/=\?UTF-8\?B\?([A-Za-z0-9+/=]+)\?=/gu)].map((match) => match[1] ?? "");
+    expect(words.length).toBeGreaterThan(0);
+    expect(words.map((word) => Buffer.from(word, "base64").toString("utf8")).join("")).toBe(subject);
+  });
+
+  it("leaves a plain ASCII subject untouched", () => {
+    const raw = inboxMime({
+      from: "notify@slop.cash",
+      to: "admin@slop.cash",
+      subject: "Slopbot: Surplus request failed",
+      date: "Sat, 05 Dec 2026 00:00:00 +0000",
+      deliveryId: "del-3",
+      attempt: 1,
+      text: "Hello",
+      unsubscribeUrl: "",
+    });
+    expect(raw).toContain("Subject: Slopbot: Surplus request failed\r\n");
+  });
 });
