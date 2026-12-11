@@ -1,8 +1,6 @@
 import { layer } from "@effect/vitest"
 import { Response } from "miniflare"
 import type { D1Database } from "@repo/platform/bindings"
-import { type Address, type Block, EvmRpc, type Hex, type Transaction } from "@repo/platform/chain/evm"
-import { RpcMalformed } from "@repo/platform/chain/rpc"
 import { webCrypto } from "@repo/platform/crypto"
 import { d1, rows, sql } from "@repo/platform/d1"
 import type { Handler } from "@repo/platform/testing"
@@ -18,7 +16,7 @@ import { evmConversionChain } from "../src/conversion/chainEvm.vibe"
 import { solanaConversionChain } from "../src/conversion/chainSolana.vibe"
 import { type Claims, runNetwork } from "../src/conversion/run.vibe"
 import { triggerAt } from "../src/conversion/trigger.vibe"
-import { FeeChain } from "../src/evm/client.vibe"
+import { feeChain } from "../src/evm/client.vibe"
 import { ExpiryOperators } from "../src/expiry/operators.vibe"
 import type { Instance } from "../src/journal/codec.vibe"
 import { type JupiterSettings, quoteRead } from "../src/jupiter/quote.vibe"
@@ -160,42 +158,33 @@ effect function run(world: World, trigger: "Receipts" | "Recovery", claims?: Cla
   return try Effect.provide(runNetwork({ network: world.network, base: world.base, trigger, tokens: world.tokens, income: world.income }, claims), Layer.mergeAll(d1(world.db), webCrypto, world.clock.layer, chainStand(world.stand, world.base), Layer.succeed(ExpiryOperators, { genesis: solanaGenesis, providers: [] })))
 }
 
-function fakeRpc(wallet: string, finalizedTimestamp: number) {
-  const zero = `0x${"00".repeat(32)}` as Hex
-  const block = (timestamp: number): Block => ({ number: 100n, hash: `0x${"cd".repeat(32)}` as Hex, parentHash: `0x${"ab".repeat(32)}` as Hex, timestamp, transactions: [], baseFeePerGas: 1n })
-  const txBase = { from: wallet as Address, to: undefined, nonce: 0n, input: "0x" as Hex, value: 0n, gas: 300000n, blockNumber: undefined, blockHash: undefined, transactionIndex: undefined }
-  return Layer.succeed(EvmRpc, {
-    chainId: () => effect { return 8453n },
-    head: (_tag) => effect { return block(finalizedTimestamp) },
-    blockByNumber: (_number) => effect { return undefined },
-    receipt: (_hash) => effect { return undefined },
-    finalizedReceipt: (_hash) => effect { return undefined },
-    transaction: (hash) => effect { return { ...txBase, hash } satisfies Transaction },
-    logs: (_filter) => effect { return [] },
-    call: (_request) => effect { return zero },
-    balance: (_address, _block) => effect { return 0n },
-    nonce: (_address, _block) => effect { return 0n },
-    code: (_address, _block) => effect { return "0x" as Hex },
-    storageAt: (_address, _slot, _block) => effect { return zero },
-    estimateGas: (_request) => effect { return 300000n },
-    gasPrice: () => effect { return 1n },
-    feeHistory: (_blocks, _percentiles) => effect { return { oldestBlock: 0n, baseFeePerGas: [1n], gasUsedRatio: [0], reward: [] } },
-    maxPriorityFee: () => effect { return 1n },
-    sendRaw: (_bytes) => effect { return zero },
-  })
+const baseRpcUrl = "https://base-rpc.invalid/"
+
+function mempoolRpc(wallet: string, finalizedTimestamp: number, unexpected: Array<string>): Handler {
+  return async (request) => {
+    const { method, params } = JSON.parse(await request.text()) as { readonly method: string; readonly params: ReadonlyArray<unknown> }
+    const answered = (result: unknown) => Response.json({ jsonrpc: "2.0", id: 1, result })
+    switch (method) {
+      case "eth_chainId": return answered(`0x${(definitions.Base.chainId ?? 0).toString(16)}`)
+      case "eth_getBlockByNumber": return params[0] === "finalized"
+        ? answered({ number: "0x64", hash: `0x${"cd".repeat(32)}`, parentHash: `0x${"ab".repeat(32)}`, timestamp: `0x${finalizedTimestamp.toString(16)}`, transactions: [], baseFeePerGas: "0x1" })
+        : answered(null)
+      case "eth_getTransactionReceipt": return answered(null)
+      case "eth_getTransactionByHash": return answered({ hash: String(params[0]).toLowerCase(), from: wallet.toLowerCase(), to: null, nonce: "0x0", input: "0x", value: "0x0", gas: "0x493e0", blockNumber: null, blockHash: null, transactionIndex: null })
+      case "eth_getTransactionCount": return answered("0x0")
+      default: {
+        unexpected.push(method)
+        return Response.json({ jsonrpc: "2.0", id: 1, error: { code: -32601, message: `unexpected ${method}` } })
+      }
+    }
+  }
 }
 
-effect function runEvm(world: World, rpc: ReturnType<typeof fakeRpc>, trigger: "Receipts" | "Recovery") {
+effect function runEvm(world: World, finalizedTimestamp: number, trigger: "Receipts" | "Recovery") {
   const wallet = world.base.held.wallets[0] ?? ""
-  const chain = Layer.succeed(FeeChain, {
-    network: "Base",
-    chainId: 8453n,
-    wallet: wallet.toLowerCase() as Address,
-    raw: {
-      endpoints: 1,
-      call: () => effect { throw new RpcMalformed({ method: "unused", issue: "raw JsonRpc is unused in this journey" }) },
-    },
-  })
+  const unexpected: Array<string> = []
+  const chain = feeChain({ network: "Base", wallet, urls: Redacted.make([baseRpcUrl]), timeoutMs: 10_000 })
+  const net = internet({ quotes: () => new Response("null", { status: 404 }), rpc: { [baseRpcUrl]: mempoolRpc(wallet, finalizedTimestamp, unexpected) } })
   const feeWallet = Layer.succeed(FeeWallet, {
     network: "Base",
     address: wallet,
@@ -205,18 +194,16 @@ effect function runEvm(world: World, rpc: ReturnType<typeof fakeRpc>, trigger: "
     evm: () => effect { throw new DeploymentRefused({ message: "vault deployments are unused in this journey" }) },
     solana: () => effect { throw new DeploymentRefused({ message: "vault deployments are unused in this journey" }) },
   })
-  const http = Layer.provide(FetchHttpClient.layer, Layer.succeed(FetchHttpClient.Fetch, providerFetch({ status: 404, body: "null", methods: [] })))
   const conversion = Layer.provideMerge(
-    Layer.provideMerge(
-      evmConversionChain({ epoch: world.base.epoch, limits: nativeLimits, maxSlippageBps: 100, kyber: kyberSettings, vaults: [] }),
-      Layer.mergeAll(rpc, http, deployments),
-    ),
-    Layer.mergeAll(chain, feeWallet),
+    evmConversionChain({ epoch: world.base.epoch, limits: nativeLimits, maxSlippageBps: 100, kyber: kyberSettings, vaults: [] }),
+    Layer.mergeAll(chain, feeWallet, deployments),
   )
-  return try Effect.provide(
+  const program = Effect.provide(
     runNetwork({ network: world.network, base: world.base, trigger, tokens: world.tokens, income: world.income }),
     Layer.mergeAll(d1(world.db), webCrypto, world.clock.layer, conversion, Layer.succeed(ExpiryOperators, { genesis: solanaGenesis, providers: [] })),
   )
+  const ran = try fetched(asFetch(net.handler), program)
+  return { ...ran, unexpected }
 }
 
 schema Recorded { token: string; state: string; mode: string; amount_in: string; reason: string | null }
@@ -407,35 +394,27 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const expired = try opened(115, "Live")
     expired.tokens = [{ address: tokenA, asset: "ProjectToken" }]
     const sent = try run(expired, "Recovery")
-    try Effect.logInfo("4609-stage", { stage: "expired-sent", status: sent.status, records: sent.records })
     const afterSent = try states(expired)
-    try Effect.logInfo("4609-stage", { stage: "expired-after-sent", rows: afterSent })
     const pastFinalized = Math.ceil((deadline + expired.base.epoch) / 1000) + 60
-    const expiredRun = try runEvm(expired, fakeRpc(expired.base.held.wallets[0] ?? "", pastFinalized), "Receipts")
-    try Effect.logInfo("4609-stage", { stage: "expired-reconciled", status: expiredRun.status, reconciled: expiredRun.reconciled, records: expiredRun.records })
+    const expiredRun = try runEvm(expired, pastFinalized, "Receipts")
     const expiredRows = try recorded(expired)
-    try Effect.logInfo("4609-stage", { stage: "expired-rows", rows: expiredRows })
     const kept = try opened(116, "Live")
     kept.tokens = [{ address: tokenB, asset: "ProjectToken" }]
     const keptSent = try run(kept, "Recovery")
-    try Effect.logInfo("4609-stage", { stage: "kept-sent", status: keptSent.status, records: keptSent.records })
     const keptAfterSent = try states(kept)
-    try Effect.logInfo("4609-stage", { stage: "kept-after-sent", rows: keptAfterSent })
     const beforeFinalized = Math.ceil((deadline + kept.base.epoch) / 1000) - 60
-    const keptRun = try runEvm(kept, fakeRpc(kept.base.held.wallets[0] ?? "", beforeFinalized), "Receipts")
-    try Effect.logInfo("4609-stage", { stage: "kept-reconciled", status: keptRun.status, reconciled: keptRun.reconciled, records: keptRun.records })
+    const keptRun = try runEvm(kept, beforeFinalized, "Receipts")
     const keptRows = try recorded(kept)
-    try Effect.logInfo("4609-stage", { stage: "kept-rows", rows: keptRows })
     try same({
       sent: [sent.status, sent.records, afterSent],
-      expired: [expiredRun.status, expiredRun.reconciled, expiredRun.records, expiredRows],
+      expired: [expiredRun.status, expiredRun.reconciled, expiredRun.records, expiredRows, expiredRun.unexpected],
       keptSent: [keptSent.status, keptSent.records, keptAfterSent],
-      kept: [keptRun.status, keptRun.reconciled, keptRun.records, keptRows],
+      kept: [keptRun.status, keptRun.reconciled, keptRun.records, keptRows, keptRun.unexpected],
     }, {
       sent: ["ran", { ...none, Submitted: 1 }, ["A submitted live"]],
-      expired: ["ran", 1, none, ["A failed live 1960000000 router deadline passed before inclusion"]],
+      expired: ["ran", 1, none, ["A failed live 1960000000 router deadline passed before inclusion"], []],
       keptSent: ["ran", { ...none, Submitted: 1 }, ["B submitted live"]],
-      kept: ["ran", 0, none, ["B submitted live 1960000000 -"]],
+      kept: ["ran", 0, none, ["B submitted live 1960000000 -"], []],
     })
   })
 
