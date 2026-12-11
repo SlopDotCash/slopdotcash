@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Route } from "../gen/app.ts";
 import { type PageRuntime, pageServices } from "../src/app/runtime.vibe";
 import { fundersValid } from "../src/reads/funders.vibe";
+import { repositoryRegistryOf } from "../src/reads/registryTerms.ts";
 import { SPONSOR_PROGRAMME_TERMS } from "../src/reads/sponsorProgrammes.vibe";
 import { EarningsBoardSetting } from "../src/screens/account/EarningsBoardSetting.tsx";
 import { RecruitingOptIn } from "../src/screens/account/RecruitingOptIn.tsx";
@@ -17,6 +18,8 @@ import { TraceCollection } from "../src/screens/account/TraceCollection.tsx";
 import { WalletSignInSetting } from "../src/screens/account/WalletSignInSetting.tsx";
 import { VaultFunders } from "../src/screens/funding/vault/VaultFunders.tsx";
 import { InboxItem } from "../src/screens/inbox/InboxItem.tsx";
+import { archivedProject } from "../src/screens/projects/fixtures.ts";
+import { ProjectPage } from "../src/screens/projects/ProjectPage.tsx";
 import { ReceiptsPage } from "../src/screens/public/ReceiptsPage.tsx";
 import { RecordPage } from "../src/screens/public/RecordPage.tsx";
 import { RecruitingDirectoryPage } from "../src/screens/public/RecruitingDirectoryPage.tsx";
@@ -1037,5 +1040,51 @@ describe("Wallet sign-in setting account isolation", () => {
     expect(retry).toBeDefined();
     expect(host.textContent).not.toContain("On.");
     expect(host.textContent).not.toContain("Off.");
+  });
+});
+ 
+describe("project page successor links", () => {
+  it.each(["retired", "community"])("links a %s successor from the project page to its destination", async (listingTier) => {
+    const prior = {
+       ...archivedProject,
+      status: "paused",
+      links: { repository: archivedProject.repositoryUrl },
+      reward: { ...archivedProject.reward, monthlyCapMinor:   "0" },
+    };
+    const next = {
+      ...prior,
+      id: "slop-next",
+      slug: "slop-next",
+      name: "Slop Next",
+      listingTier,
+      participation: undefined,
+    };
+    const route: Route = { ...unknownRoute, kind: "Project", projectId: prior.id };
+    const runtime = makeRuntime(route, async (input) =>
+      new URL(new Request(input).url).pathname === "/api/v1/projects"
+        ? jsonResponse(200, { schemaVersion: "1", projects: [prior, next] })
+        : jsonResponse(404, {}),
+    );
+    const root = createRoot(document.body.appendChild(document.createElement("div")));
+    opened.push({ root, runtime });
+    await act(() =>
+      Promise.resolve(
+        root.render(
+          <ProjectPage
+            route={route}
+            runtime={runtime}
+            networkPays={() => false}
+            repositoryRegistry={repositoryRegistryOf()}
+          />,
+        ),
+      ),
+    );
+    await flush();
+    const link = document.querySelector("#start a");
+    expect([link?.textContent, link?.getAttribute("href")]).toEqual(
+      listingTier === "retired"
+        ? ["slop-next", "/cycles?project=slop-next"]
+        : ["Slop Next", "/projects/slop-next"],
+    );
   });
 });
