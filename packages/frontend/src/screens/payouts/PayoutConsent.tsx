@@ -22,6 +22,8 @@ export type PayoutConsentProps = {
 
 const consentFailed = "Payout consent failed. Your award stays reserved.";
 
+export const noWalletFound = "No wallet found in this browser. To authorize, open this page in the browser where your payout wallet is installed and unlocked.";
+
 type ConsentControlProps = PayoutConsentProps & { readonly claim: AccountWallet | undefined };
 
 const bindingPresentation = {
@@ -91,11 +93,7 @@ function ConsentControl({ runtime, account, payment, claim, onAccessLost, onRefr
   return (
     <>
       {claim && wallets.length === 0 ? (
-        <Button asChild variant="secondary" size="sm">
-          <a href="/account#wallets" aria-label={label}>
-            Authorize
-          </a>
-        </Button>
+        <p className="text-sm text-muted-foreground">{noWalletFound}</p>
       ) : (
         <Button ref={triggerRef} variant={claim ? "secondary" : "primary"} size="sm" aria-label={label} onClick={begin}>
           {claim ? "Authorize" : "Claim"}
