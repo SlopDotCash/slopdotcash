@@ -37,8 +37,6 @@ export function readLocalFile(
       if (!stats.isFile()) {
         return { ok: false, message: `${flag} path "${file}" is not a file.`, exitCode: 2 };
       }
-      // A local copy stands in for the capped public read, so it carries the
-      // same byte limit instead of loading an unbounded file into memory.
       const tooLarge = {
         ok: false,
         message: `${flag} path "${file}" is larger than ${String(maxBytes)} bytes.`,
