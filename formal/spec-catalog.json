@@ -5556,8 +5556,203 @@
       ]
     },
     {
+      "path": "spec/contracts/humanCheckDeposits.md",
+      "sha256": "5a6a6487694e3a7ac5b98ce90ee89368cc993fd7142122dc54de6039dcb317ec",
+      "module": "contracts__humanCheckDeposits",
+      "stories": [
+        {
+          "heading": "Story: Deploy paused with the fee wallet and the dispute resolver fixed apart from the owner",
+          "line": 32
+        },
+        {
+          "heading": "Story: Hold one requester's fee and pay it only to the requester, the assigned checker or the fee wallet",
+          "line": 109
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Deploy paused with the fee wallet and the dispute resolver fixed apart from the owner / Deployment fixes the token and fee wallet, names a resolver apart from the owner, and starts with deposits paused",
+          "line": 34,
+          "definitions": [
+            "DepositState",
+            "Deposits",
+            "minFee",
+            "maxFee",
+            "minShareBps",
+            "maxShareBps",
+            "bpsScale",
+            "expiryDelay",
+            "deliveryWindow",
+            "disputeWindow",
+            "initial",
+            "canDeploy",
+            "deploy",
+            "canTick",
+            "tick",
+            "alwaysClockStarted",
+            "alwaysStartsPaused",
+            "lawDeployedPaused"
+          ]
+        },
+        {
+          "heading": "Story: Deploy paused with the fee wallet and the dispute resolver fixed apart from the owner / Only the owner pauses and unpauses new deposits, rotates the resolver and hands over ownership, and none of these moves a deposit",
+          "line": 77,
+          "definitions": [
+            "canSetDepositsPaused",
+            "setDepositsPaused",
+            "canSetResolver",
+            "setResolver",
+            "canTransferOwnership",
+            "transferOwnership",
+            "canAcceptOwnership",
+            "acceptOwnership",
+            "alwaysRolesApart",
+            "stepOwnerMovesNoMoney"
+          ]
+        },
+        {
+          "heading": "Story: Hold one requester's fee and pay it only to the requester, the assigned checker or the fee wallet / A deposit is the requester's exact amount within the fee and share bounds, and only while deposits are unpaused",
+          "line": 111,
+          "definitions": [
+            "allowanceAfterPermit",
+            "canDeposit",
+            "deposit",
+            "canDepositWithPermit",
+            "depositWithPermit",
+            "lawPausedRefusesDeposits",
+            "lawInexactDepositRefused",
+            "lawCopiedPermitStillDeposits"
+          ]
+        },
+        {
+          "heading": "Story: Hold one requester's fee and pay it only to the requester, the assigned checker or the fee wallet / A payout lands with its payee, or is credited to that payee when the token refuses it",
+          "line": 148,
+          "definitions": [
+            "checkerShare",
+            "platformShare",
+            "refundRequester",
+            "payChecker",
+            "payPlatform",
+            "splitPaid",
+            "lawSplitConservesAmount",
+            "canSetBlocked",
+            "setBlocked",
+            "canWithdrawCredit",
+            "withdrawCredit",
+            "canSweepFees",
+            "sweepFees"
+          ]
+        },
+        {
+          "heading": "Story: Hold one requester's fee and pay it only to the requester, the assigned checker or the fee wallet / Before delivery the requester assigns a checker and may revoke at once for the whole fee",
+          "line": 196,
+          "definitions": [
+            "held",
+            "canAssignChecker",
+            "assignChecker",
+            "canReopen",
+            "reopen",
+            "canRevoke",
+            "revoke",
+            "canExpire",
+            "expire",
+            "canDeliver",
+            "deliver",
+            "alwaysRevocableOnlyBeforeDelivery"
+          ]
+        },
+        {
+          "heading": "Story: Hold one requester's fee and pay it only to the requester, the assigned checker or the fee wallet / After delivery the requester releases or disputes within 72 hours, and with no dispute anyone collects the split",
+          "line": 226,
+          "definitions": [
+            "canRelease",
+            "release",
+            "canDispute",
+            "dispute",
+            "canCollect",
+            "collect",
+            "lawDisputeOnlyInWindowByRequester",
+            "lawCollectOnlyAfterUndisputedWindow"
+          ]
+        },
+        {
+          "heading": "Story: Hold one requester's fee and pay it only to the requester, the assigned checker or the fee wallet / The resolver settles only a disputed deposit, and only to a whole refund or the fixed split",
+          "line": 248,
+          "definitions": [
+            "canResolve",
+            "resolve",
+            "lawResolverTouchesOnlyDisputed",
+            "lawOnlyResolverResolves",
+            "lawResolverHasNoOtherPower",
+            "lawResolutionIsOneOfTwoOutcomes"
+          ]
+        },
+        {
+          "heading": "Story: Hold one requester's fee and pay it only to the requester, the assigned checker or the fee wallet / Every token stays accounted for and each deposit ends once",
+          "line": 279,
+          "definitions": [
+            "heldAmount",
+            "refunded",
+            "splitState",
+            "terminal",
+            "alwaysBalanceCovered",
+            "alwaysAmountsMatchState",
+            "alwaysCheckerAssignedFromAssignment",
+            "stepTerminalIsFinal",
+            "sometimesReleased",
+            "sometimesCollectedAfterWindow",
+            "sometimesDisputeRefunded",
+            "sometimesDisputeSplit",
+            "sometimesRevokedAfterAssignment",
+            "sometimesExpiredToRequester",
+            "sometimesBlockedCheckerWithdraws",
+            "sometimesOwedFeeSwept"
+          ]
+        },
+        {
+          "heading": "Story: Hold one requester's fee and pay it only to the requester, the assigned checker or the fee wallet / Simulation samples cover the roles, the bounds and refused tokens",
+          "line": 325,
+          "definitions": [
+            "byValues",
+            "tokenValues",
+            "feeWalletValues",
+            "ownerValues",
+            "resolverValues",
+            "newOwnerValues",
+            "checkIdValues",
+            "amountValues",
+            "shareBpsValues",
+            "allowanceValues",
+            "receivedValues",
+            "checkerValues",
+            "reportDigestValues",
+            "reasonDigestValues",
+            "payeeValues",
+            "whoValues",
+            "timestampValues",
+            "eval_witness_sometimesReleased",
+            "eval_witness_sometimesCollectedAfterWindow",
+            "eval_witness_sometimesDisputeRefunded",
+            "eval_witness_sometimesDisputeSplit",
+            "eval_witness_sometimesRevokedAfterAssignment",
+            "eval_witness_sometimesExpiredToRequester",
+            "eval_witness_sometimesBlockedCheckerWithdraws",
+            "eval_witness_sometimesOwedFeeSwept",
+            "eval_witness_canReopen"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": [
+        {
+          "target": "../slopbot/humanChecks.md",
+          "line": 5
+        }
+      ]
+    },
+    {
       "path": "spec/contracts/index.md",
-      "sha256": "3384758e3f0edfd19c02c46e3d047745455623a4413a56cf52be2b65c72ffddd",
+      "sha256": "2a635152959bb223e61db4e88c8a9e93149cbe291355657b816ae8893595fbaf",
       "module": "contracts",
       "stories": [],
       "rules": [],
@@ -5584,12 +5779,16 @@
           "line": 12
         },
         {
-          "target": "./solanaEscrow.md",
+          "target": "./humanCheckDeposits.md",
           "line": 13
         },
         {
-          "target": "./solanaPrize.md",
+          "target": "./solanaEscrow.md",
           "line": 14
+        },
+        {
+          "target": "./solanaPrize.md",
+          "line": 15
         }
       ]
     },
@@ -37013,22 +37212,22 @@
     },
     {
       "path": "spec/settlement/signer.md",
-      "sha256": "013bf86cd667518b3dd9c993590a69000383ae597e1ab654105330ec9dc15eaa",
+      "sha256": "b453cf7ef74341b365685151fb0181d28ab66a3bb40ac86f4681dac58534a06e",
       "module": "settlement__signer",
       "stories": [
         {
           "heading": "Story: Journal one binding intent and keep both possible winners",
-          "line": 19
+          "line": 23
         },
         {
           "heading": "Story: Restrict every service operation",
-          "line": 213
+          "line": 217
         }
       ],
       "rules": [
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / A binding needs the account's current intent and the wallet's own signature",
-          "line": 21,
+          "line": 25,
           "definitions": [
             "BindingPhase",
             "WalletSignature",
@@ -37043,7 +37242,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / Only the identity authority in force signs; a rotated-out authority cannot sign or cancel",
-          "line": 48,
+          "line": 52,
           "definitions": [
             "canObserveAuthority",
             "observeAuthority",
@@ -37056,7 +37255,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / Cancellation of an obsolete intent uses the same nonce and an empty zero-value self-transfer",
-          "line": 63,
+          "line": 67,
           "definitions": [
             "canCancelBinding",
             "cancelBinding",
@@ -37068,7 +37267,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / A pending binding is obsolete only when a newer intent or a successor claim replaced it, or finalized chain time passed its consent expiry",
-          "line": 87,
+          "line": 91,
           "definitions": [
             "canObserveFinalizedTime",
             "observeFinalizedTime",
@@ -37079,7 +37278,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / An operator reconciles an externally recovered binding winner only through an audited request that cannot choose the outcome",
-          "line": 110,
+          "line": 114,
           "definitions": [
             "ReconcileRequest",
             "WinnerEvidence",
@@ -37094,7 +37293,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / A bind transaction retires only after its revert is finalized at the canonical block",
-          "line": 161,
+          "line": 165,
           "definitions": [
             "canRetireReverted",
             "retireReverted"
@@ -37102,7 +37301,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / Both possible winners stay retained",
-          "line": 191,
+          "line": 195,
           "definitions": [
             "alwaysCanonicalRetained",
             "stepRetainSignedBinding",
@@ -37117,7 +37316,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Each service key permits only its named operations and none can pay, withdraw or upgrade",
-          "line": 215,
+          "line": 219,
           "definitions": [
             "Operation",
             "Signer",
@@ -37127,13 +37326,15 @@
             "lawServiceKeysNeverMoveFunds",
             "lawOnlyAttesterSignsRoots",
             "lawNoServiceKeyBurns",
+            "lawOnlyTheDisputeResolverResolvesChecks",
+            "lawDisputeResolverHasNoOtherPower",
             "signerValues",
             "operationValues"
           ]
         },
         {
           "heading": "Story: Restrict every service operation / Every attester EVM transaction stays under its deployment gas ceiling, a 10 gwei fee cap and its frozen native-cost cap",
-          "line": 254,
+          "line": 273,
           "definitions": [
             "AttesterTransaction",
             "attesterFeeCap",
@@ -37145,7 +37346,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / A cancellation is one 21,000-gas transaction whose fee rises by at least one eighth and stays under 10 gwei",
-          "line": 286,
+          "line": 305,
           "definitions": [
             "CancellationFees",
             "cancellationGas",
@@ -37161,7 +37362,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / One binding consent spends at most one nonce per vault and actor",
-          "line": 321,
+          "line": 340,
           "definitions": [
             "ConsentBudget",
             "consentHistoryBound",
@@ -37176,7 +37377,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Each attester run tries at most ten bindings, least recently checked first, then by first reserved obligation, actor and claim",
-          "line": 353,
+          "line": 372,
           "definitions": [
             "BindingCandidate",
             "CandidateOrder",
@@ -37188,7 +37389,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester",
-          "line": 382,
+          "line": 401,
           "definitions": [
             "Stack",
             "ServiceNetwork",
@@ -37213,7 +37414,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 434,
+          "line": 453,
           "definitions": [
             "actorValues",
             "attemptValues",
@@ -37239,16 +37440,28 @@
       ],
       "references": [
         {
+          "target": "../fees/submissionFeeSends.md",
+          "line": 9
+        },
+        {
           "target": "./bindingAuthority.md",
-          "line": 15
+          "line": 19
         },
         {
           "target": "./executorJournal.md",
-          "line": 177
+          "line": 181
         },
         {
           "target": "../fees/buybackPool.md",
-          "line": 221
+          "line": 225
+        },
+        {
+          "target": "../contracts/humanCheckDeposits.md",
+          "line": 229
+        },
+        {
+          "target": "../slopbot/humanChecks.md",
+          "line": 232
         }
       ]
     },
@@ -40233,46 +40446,51 @@
     },
     {
       "path": "spec/slopbot/humanChecks.md",
-      "sha256": "5a127ccc7e70f04ec2fea4b011d3472f7b81e3e3995cc9262e7d4f3d62056e15",
+      "sha256": "43ac42bf591b4c43344e2e46c178c7308ceaf389a2bf0a1bfc9122050809d833",
       "module": "slopbot__humanChecks",
       "stories": [
         {
           "heading": "Story: Only an independent, eligible human checker claims a check",
-          "line": 28
+          "line": 42
         },
         {
           "heading": "Story: Ask for a hands-on check that only a person can do",
-          "line": 98
+          "line": 122
         },
         {
           "heading": "Story: A checker sees only the bounded, secret-free change package",
-          "line": 178
+          "line": 202
         },
         {
-          "heading": "Story: Hold the check fee in escrow and release 80 to 85 percent on accepted completion",
-          "line": 206
+          "heading": "Story: Open a request only where a paused-until-activated contract is published and the mode is live",
+          "line": 231
         },
         {
-          "heading": "Story: An independent arbiter resolves a disputed check once",
-          "line": 307
+          "heading": "Story: Hold the check fee in the requester's own deposit and release 80 to 85 percent on accepted or undisputed completion",
+          "line": 283
+        },
+        {
+          "heading": "Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision",
+          "line": 509
         }
       ],
       "rules": [
         {
-          "heading": "Story: Only an independent, eligible human checker claims a check / Eligibility requires a standing verified human account, no restriction, no strike freeze and an identity distinct from the requester",
-          "line": 34,
+          "heading": "Story: Only an independent, eligible human checker claims a check / Eligibility requires a standing verified human account, no restriction, no strike freeze, a Base payout wallet and an identity distinct from the requester",
+          "line": 48,
           "definitions": [
             "CheckerProfile",
             "maxAllowedStrikes",
             "eligibleChecker",
             "lawRequesterNeverChecksOwnWork",
             "lawRestrictedOrStruckCheckerRefused",
-            "lawUnverifiedOrUnqualifiedCheckerRefused"
+            "lawUnverifiedOrUnqualifiedCheckerRefused",
+            "lawCheckerWithoutBaseWalletRefused"
           ]
         },
         {
           "heading": "Story: Only an independent, eligible human checker claims a check / Only a member who takes the request's kind is offered it open, and the requester sees no checker before a claim",
-          "line": 63,
+          "line": 83,
           "definitions": [
             "offeredOpen",
             "shownChecker",
@@ -40286,7 +40504,7 @@
         },
         {
           "heading": "Story: Ask for a hands-on check that only a person can do / A request fixes its kind, its written steps or question, and the named environment of a device test",
-          "line": 105,
+          "line": 129,
           "definitions": [
             "CheckRequest",
             "changeReviewRequest",
@@ -40300,7 +40518,7 @@
         },
         {
           "heading": "Story: Ask for a hands-on check that only a person can do / A hands-on check is delivered only with a bounded evidence digest beside the verdict and notes",
-          "line": 131,
+          "line": 155,
           "definitions": [
             "Evidence",
             "maxEvidenceBytes",
@@ -40314,7 +40532,7 @@
         },
         {
           "heading": "Story: Ask for a hands-on check that only a person can do / Only the checker's own signed-in browser session claims or delivers a check",
-          "line": 157,
+          "line": 181,
           "definitions": [
             "lawAgentNeverClaims",
             "lawAgentNeverDelivers",
@@ -40324,7 +40542,7 @@
         },
         {
           "heading": "Story: A checker sees only the bounded, secret-free change package / The checker view is a bounded, redacted pre-submission package with no credentials",
-          "line": 184,
+          "line": 208,
           "definitions": [
             "ReviewPackage",
             "maxPackageBytes",
@@ -40334,12 +40552,36 @@
           ]
         },
         {
-          "heading": "Story: Hold the check fee in escrow and release 80 to 85 percent on accepted completion / Escrow locks the full bounded fee and splits payouts strictly within 80 to 85 percent",
-          "line": 213,
+          "heading": "Story: Open a request only where a paused-until-activated contract is published and the mode is live / The terms name each network's contract, token and fee wallet, and only `live` with a deployed contract opens a request",
+          "line": 237,
+          "definitions": [
+            "HumanChecksMode",
+            "CheckTerms",
+            "defaultCheckerShareBps",
+            "baseMainnetTerms",
+            "baseSepoliaTerms",
+            "productionMode",
+            "stagingMode",
+            "deployedTerms",
+            "requestsOpen",
+            "readsChain",
+            "lawProductionOffAndStagingOffWithoutTestDeployment",
+            "lawTestnetNeverUsesTheProductionFeeWallet",
+            "lawOnlyLiveWithDeployedTermsOpensRequests",
+            "lawOffReadsNothing"
+          ]
+        },
+        {
+          "heading": "Story: Hold the check fee in the requester's own deposit and release 80 to 85 percent on accepted or undisputed completion / A request binds the requester's wallet and opens only when that wallet's exact deposit is finalized",
+          "line": 290,
           "definitions": [
             "CheckPhase",
             "CheckVerdict",
             "DisputeResolution",
+            "ReleaseRoute",
+            "CheckNotice",
+            "DisputeDecision",
+            "ChainDeposit",
             "HumanCheck",
             "minFeeMinor",
             "maxFeeMinor",
@@ -40347,46 +40589,117 @@
             "maxCheckerShareBps",
             "bpsScale",
             "claimExpirySeconds",
+            "assignWindowSeconds",
             "deliveryWindowSeconds",
             "disputeWindowSeconds",
+            "noTerms",
+            "noDecision",
             "initial",
             "checkerPayout",
             "platformFee",
             "terminal",
+            "heldPhase",
+            "fresh",
             "canElapse",
             "elapse",
             "canOpenCheck",
             "openCheck",
-            "canCancelUnclaimed",
-            "cancelUnclaimed",
-            "canExpireUnclaimed",
-            "expireUnclaimed",
-            "canClaimCheck",
-            "claimCheck",
-            "canReclaimAbandoned",
-            "reclaimAbandoned",
-            "canDeliverCheck",
-            "deliverCheck",
-            "releaseEscrow",
-            "canAcceptCheck",
-            "acceptCheck",
-            "canAutoRelease",
-            "autoRelease",
+            "admitted",
+            "canObserveDeposit",
+            "observeDeposit",
+            "lawNoRequestUnlessLive",
+            "lawMismatchedDepositNeverOpensRequest",
+            "lawStrangersDepositNeverAdmitted",
+            "lawChainEventCountsOnce",
             "lawSplitConservesGrossFee"
           ]
         },
         {
-          "heading": "Story: An independent arbiter resolves a disputed check once / A dispute freezes escrow within the 72-hour window and is decided once by a moderator who is neither requester nor checker",
-          "line": 314,
+          "heading": "Story: Hold the check fee in the requester's own deposit and release 80 to 85 percent on accepted or undisputed completion / A claim waits 24 hours for the requester to assign the claimer's wallet on chain, and the record follows only the chain",
+          "line": 390,
           "definitions": [
-            "canOpenDispute",
-            "openDispute",
+            "canClaimCheck",
+            "claimCheck",
+            "canLapseClaim",
+            "lapseClaim",
+            "canObserveAssigned",
+            "observeAssigned",
+            "canObserveReopened",
+            "observeReopened",
+            "lawAssignmentToAnotherWalletIsNotTheClaim"
+          ]
+        },
+        {
+          "heading": "Story: Hold the check fee in the requester's own deposit and release 80 to 85 percent on accepted or undisputed completion / Delivery is the browser report plus the checker's on-chain delivery of its digest, and the requester sees the report only after a matching delivery lands",
+          "line": 431,
+          "definitions": [
+            "canDeliverCheck",
+            "deliverCheck",
+            "matchedDelivery",
+            "canObserveDelivered",
+            "observeDelivered",
+            "requesterSeesDelivery",
+            "alwaysReportHiddenUntilMatchingDeliveryLands",
+            "alwaysDeliveryNoticed"
+          ]
+        },
+        {
+          "heading": "Story: Hold the check fee in the requester's own deposit and release 80 to 85 percent on accepted or undisputed completion / The fee follows only finalized contract events: revoke and expiry refund it whole, release and collection pay the split",
+          "line": 471,
+          "definitions": [
+            "releaseEscrow",
+            "canObserveRevoked",
+            "observeRevoked",
+            "canObserveExpired",
+            "observeExpired",
+            "canObserveReleased",
+            "observeReleased",
+            "canObserveCollected",
+            "observeCollected",
+            "alwaysRevocableOnlyBeforeDelivery"
+          ]
+        },
+        {
+          "heading": "Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision / A dispute holds the fee within the 72-hour window, and Slopbot decides it only when the case is obvious and its reading is confident and recorded",
+          "line": 516,
+          "definitions": [
+            "ObviousCase",
+            "BotReading",
+            "botConfidenceHundredths",
+            "autoDecides",
+            "canObserveDisputed",
+            "observeDisputed",
+            "canAdjudicate",
+            "adjudicate",
+            "lawBotDecidesOnlyObviousConfidentRecordedCases",
+            "lawUnsureBotEmailsModerators",
+            "alwaysEscalationNoticed"
+          ]
+        },
+        {
+          "heading": "Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision / A moderator who is neither requester nor checker decides an escalated dispute once",
+          "line": 565,
+          "definitions": [
             "canResolveDispute",
             "resolveDispute",
+            "lawModeratorDecidesOnlyEscalatedDisputes"
+          ]
+        },
+        {
+          "heading": "Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision / The dispute resolver signs only a recorded decision, and the fee follows the finalized resolution",
+          "line": 584,
+          "definitions": [
+            "canSignResolution",
+            "signResolution",
+            "canObserveResolution",
+            "resolvedAsDecided",
+            "observeResolution",
+            "lawResolverSignsOnlyARecordedDecision",
             "alwaysMoneyConserved",
             "alwaysEscrowMatchesPhase",
             "alwaysRolesDistinct",
             "alwaysStrikeOnlyOnUpheldDispute",
+            "alwaysDecisionRecordedWithItsSource",
             "alwaysClockPositive",
             "stepTerminalIsIrreversible",
             "sometimesAcceptedRelease",
@@ -40395,6 +40708,17 @@
             "sometimesDisputeRejectedRelease",
             "sometimesExpiredRefund",
             "sometimesCancelledByRequester",
+            "sometimesBotRefundedFakeDelivery",
+            "sometimesBotPaidDisputedFinishedWork",
+            "sometimesRevokedWhileClaimHeld",
+            "sometimesUnmatchedAssignmentNoticed",
+            "sometimesDepositNotAdmitted"
+          ]
+        },
+        {
+          "heading": "Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision / Simulation samples exercise matching and mismatched chain events, wallets and readings",
+          "line": 669,
+          "definitions": [
             "validPkg",
             "pkgValues",
             "checkerOptedIn",
@@ -40406,11 +40730,23 @@
             "requestValues",
             "recordingEvidence",
             "evidenceValues",
+            "testTerms",
+            "termsValues",
+            "modeValues",
+            "checkIdValues",
+            "walletValues",
+            "goodDeposit",
+            "depositValues",
+            "fakeDeliveryReading",
+            "finishedWorkReading",
+            "readingValues",
             "byValues",
             "requesterValues",
             "feeMinorValues",
             "shareBpsValues",
             "secondsValues",
+            "eventKeyValues",
+            "digestValues",
             "eval_refuse_canElapse",
             "reportDigestValues",
             "reasonDigestValues",
@@ -40418,21 +40754,31 @@
             "eval_witness_sometimesAutoReleased",
             "eval_witness_sometimesDisputeUpheldRefund",
             "eval_witness_sometimesDisputeRejectedRelease",
+            "eval_witness_sometimesBotRefundedFakeDelivery",
+            "eval_witness_sometimesBotPaidDisputedFinishedWork",
             "eval_witness_sometimesExpiredRefund",
             "eval_witness_sometimesCancelledByRequester",
-            "eval_witness_canReclaimAbandoned",
+            "eval_witness_sometimesRevokedWhileClaimHeld",
+            "eval_witness_sometimesUnmatchedAssignmentNoticed",
+            "eval_witness_sometimesDepositNotAdmitted",
+            "eval_witness_canObserveReopened",
             "eval_witness_sometimesHandsOnReleasedWithEvidence",
             "eval_witness_sometimesDeviceTestDelivered"
           ]
         }
       ],
       "imports": [
-        "backend__checkerOptIn"
+        "backend__checkerOptIn",
+        "backend__submissionFeeTerms"
       ],
       "references": [
         {
           "target": "../backend/checkerOptIn.md",
           "line": 13
+        },
+        {
+          "target": "../contracts/humanCheckDeposits.md",
+          "line": 17
         }
       ]
     },

@@ -1,8 +1,10 @@
-// spec/slopbot/humanChecks.md, "Story: Only an independent, eligible human checker claims a check"; spec/slopbot/humanChecks.md, "Story: A checker sees only the bounded, secret-free change package"; spec/slopbot/humanChecks.md, "Story: Hold the check fee in escrow and release 80 to 85 percent on accepted completion"; spec/slopbot/humanChecks.md, "Story: An independent arbiter resolves a disputed check once"; spec/slopbot/humanChecks.md, "Story: Ask for a hands-on check that only a person can do"; spec/backend/checkerOptIn.md, "Story: Opt in to take paid checks"
+// spec/slopbot/humanChecks.md, "Story: Only an independent, eligible human checker claims a check"; spec/slopbot/humanChecks.md, "Story: A checker sees only the bounded, secret-free change package"; spec/slopbot/humanChecks.md, "Story: Open a request only where a paused-until-activated contract is published and the mode is live"; spec/slopbot/humanChecks.md, "Story: Hold the check fee in the requester's own deposit and release 80 to 85 percent on accepted or undisputed completion"; spec/slopbot/humanChecks.md, "Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision"; spec/slopbot/humanChecks.md, "Story: Ask for a hands-on check that only a person can do"; spec/backend/checkerOptIn.md, "Story: Opt in to take paid checks"
 import { assert, it } from "@effect/vitest"
-import { changeReviewRequest, deviceTestRequest, goodProfile, manualQaRequest, maxEvidenceBytes, maxPackageBytes, noEvidence, recordingEvidence, validPkg } from "../gen/slopbot__humanChecks.effect.vibe"
+import { type CheckRequest, type ReviewPackage, baseMainnetTerms, changeReviewRequest, deviceTestRequest, fakeDeliveryReading, finishedWorkReading, goodDeposit, goodProfile, manualQaRequest, maxEvidenceBytes, maxPackageBytes, noEvidence, recordingEvidence, requesterSeesDelivery, testTerms, validPkg } from "../gen/slopbot__humanChecks.effect.vibe"
 import { type CheckKind, allCheckKinds, initial as notOptedIn, optIn, optOut } from "../gen/backend__checkerOptIn.effect.vibe"
 import { humanCheckSession } from "../src/humanChecks/session.vibe"
+
+type Session = ReturnType<typeof humanCheckSession> extends Effect.Effect<infer S, infer _E, infer _R> ? S : never
 
 function checker(member: number, kinds: ReadonlyArray<CheckKind> = allCheckKinds) {
   return { ...goodProfile, optIn: optIn({ ...notOptedIn, member }, member, "BrowserSession", [...kinds]) }
@@ -10,58 +12,101 @@ function checker(member: number, kinds: ReadonlyArray<CheckKind> = allCheckKinds
 
 const checker202 = checker(202)
 
-it.effect('Human check refuses self-claiming, restricted, unverified, unqualified, and struck-out checkers while admitting an independent standing checker (spec/slopbot/humanChecks.md, "Story: Only an independent, eligible human checker claims a check")', () => effect {
+function opening(pkg: ReviewPackage, feeMinor: number, shareBps: number, request: CheckRequest) {
+  return { type: "openCheck" as const, pkg, feeMinor, shareBps, request, wallet: "0xrequester", terms: testTerms, mode: "ModeLive" as const, checkId: "check-1" }
+}
+
+effect function openAndDeposit(session: Session, by: number, feeMinor: number, request: CheckRequest = changeReviewRequest) {
+  try session.send(opening(validPkg, feeMinor, 8_500, request), by, "BrowserSession")
+  return try session.send({ type: "observeDeposit", deposit: { ...goodDeposit, amount: feeMinor } }, by, "BrowserSession")
+}
+
+effect function claimAndAssign(session: Session) {
+  try session.send({ type: "claimCheck", profile: checker202, channel: "BrowserSession" }, 202, "BrowserSession")
+  return try session.send({ type: "observeAssigned", wallet: "0xchecker", eventKey: 2, finalized: true }, 101, "BrowserSession")
+}
+
+it.effect('Human check refuses self-claiming, restricted, unverified, unqualified, struck-out and walletless checkers while admitting an independent standing checker (spec/slopbot/humanChecks.md, "Story: Only an independent, eligible human checker claims a check")', () => effect {
   const session = try humanCheckSession()
-  try session.send({ type: "openCheck", pkg: validPkg, feeMinor: 10_000_000, shareBps: 8_250, request: changeReviewRequest }, 101, "BrowserSession")
+  try openAndDeposit(session, 101, 10_000_000)
   const selfClaim = try exit(session.send({ type: "claimCheck", profile: checker(101), channel: "BrowserSession" }, 101, "BrowserSession"))
   const restrictedClaim = try exit(session.send({ type: "claimCheck", profile: { ...checker202, restricted: true }, channel: "BrowserSession" }, 202, "BrowserSession"))
   const unverifiedClaim = try exit(session.send({ type: "claimCheck", profile: { ...checker202, verifiedHuman: false }, channel: "BrowserSession" }, 202, "BrowserSession"))
   const unqualifiedClaim = try exit(session.send({ type: "claimCheck", profile: { ...checker202, repositoryQualified: false }, channel: "BrowserSession" }, 202, "BrowserSession"))
   const struckClaim = try exit(session.send({ type: "claimCheck", profile: { ...checker202, activeStrikes: 3 }, channel: "BrowserSession" }, 202, "BrowserSession"))
+  const walletlessClaim = try exit(session.send({ type: "claimCheck", profile: { ...checker202, baseWallet: "" }, channel: "BrowserSession" }, 202, "BrowserSession"))
   const claimed = try session.send({ type: "claimCheck", profile: checker202, channel: "BrowserSession" }, 202, "BrowserSession")
   assert.deepStrictEqual({
-    refusals: [Exit.isFailure(selfClaim), Exit.isFailure(restrictedClaim), Exit.isFailure(unverifiedClaim), Exit.isFailure(unqualifiedClaim), Exit.isFailure(struckClaim)],
+    refusals: [Exit.isFailure(selfClaim), Exit.isFailure(restrictedClaim), Exit.isFailure(unverifiedClaim), Exit.isFailure(unqualifiedClaim), Exit.isFailure(struckClaim), Exit.isFailure(walletlessClaim)],
     phase: claimed.phase,
     checker: claimed.checker,
+    checkerWallet: claimed.checkerWallet,
   }, {
-    refusals: [true, true, true, true, true],
+    refusals: [true, true, true, true, true, true],
     phase: "Claimed",
     checker: 202,
+    checkerWallet: "0xchecker",
   })
 })
 
 it.effect('Human check rejects unredacted or oversized review packages and fixes only the bounded redacted package digests (spec/slopbot/humanChecks.md, "Story: A checker sees only the bounded, secret-free change package")', () => effect {
   const session = try humanCheckSession()
-  const unredacted = try exit(session.send({ type: "openCheck", pkg: { ...validPkg, redacted: false }, feeMinor: 5_000_000, shareBps: 8_000, request: changeReviewRequest }, 101, "BrowserSession"))
-  const oversized = try exit(session.send({ type: "openCheck", pkg: { ...validPkg, sizeBytes: maxPackageBytes + 1 }, feeMinor: 5_000_000, shareBps: 8_000, request: changeReviewRequest }, 101, "BrowserSession"))
-  const emptyDiff = try exit(session.send({ type: "openCheck", pkg: { ...validPkg, diffDigest: "" }, feeMinor: 5_000_000, shareBps: 8_000, request: changeReviewRequest }, 101, "BrowserSession"))
-  const opened = try session.send({ type: "openCheck", pkg: validPkg, feeMinor: 5_000_000, shareBps: 8_000, request: changeReviewRequest }, 101, "BrowserSession")
+  const unredacted = try exit(session.send(opening({ ...validPkg, redacted: false }, 5_000_000, 8_500, changeReviewRequest), 101, "BrowserSession"))
+  const oversized = try exit(session.send(opening({ ...validPkg, sizeBytes: maxPackageBytes + 1 }, 5_000_000, 8_500, changeReviewRequest), 101, "BrowserSession"))
+  const emptyDiff = try exit(session.send(opening({ ...validPkg, diffDigest: "" }, 5_000_000, 8_500, changeReviewRequest), 101, "BrowserSession"))
+  const opened = try session.send(opening(validPkg, 5_000_000, 8_500, changeReviewRequest), 101, "BrowserSession")
   assert.deepStrictEqual({
     refusals: [Exit.isFailure(unredacted), Exit.isFailure(oversized), Exit.isFailure(emptyDiff)],
     phase: opened.phase,
     pkg: opened.pkg,
   }, {
     refusals: [true, true, true],
-    phase: "Open",
+    phase: "Requested",
     pkg: validPkg,
   })
 })
 
-it.effect('Human check locks bounded escrow, splits 80 to 85 percent on accepted completion, and refunds in full on unclaimed cancellation (spec/slopbot/humanChecks.md, "Story: Hold the check fee in escrow and release 80 to 85 percent on accepted completion")', () => effect {
+it.effect('Human check opens a request only live on deployed terms, and admits only the bound wallet\'s exact deposit (spec/slopbot/humanChecks.md, "Story: Open a request only where a paused-until-activated contract is published and the mode is live")', () => effect {
+  const session = try humanCheckSession()
+  const dryRun = try exit(session.send({ ...opening(validPkg, 10_000_000, 8_500, changeReviewRequest), mode: "ModeDryRun" }, 101, "BrowserSession"))
+  const undeployed = try exit(session.send({ ...opening(validPkg, 10_000_000, 8_500, changeReviewRequest), terms: baseMainnetTerms }, 101, "BrowserSession"))
+  try session.send(opening(validPkg, 10_000_000, 8_500, changeReviewRequest), 101, "BrowserSession")
+  const stranger = try session.send({ type: "observeDeposit", deposit: { ...goodDeposit, eventKey: 7, depositor: "0xstranger" } }, 101, "BrowserSession")
+  const wrongAmount = try session.send({ type: "observeDeposit", deposit: { ...goodDeposit, eventKey: 8, amount: 1_000_000 } }, 101, "BrowserSession")
+  const unfinalized = try exit(session.send({ type: "observeDeposit", deposit: { ...goodDeposit, finalized: false } }, 101, "BrowserSession"))
+  const admitted = try session.send({ type: "observeDeposit", deposit: goodDeposit }, 101, "BrowserSession")
+  const replayed = try exit(session.send({ type: "observeDeposit", deposit: goodDeposit }, 101, "BrowserSession"))
+  assert.deepStrictEqual({
+    openRefusals: [Exit.isFailure(dryRun), Exit.isFailure(undeployed)],
+    notAdmitted: [stranger.phase, stranger.escrowHeld, wrongAmount.phase, wrongAmount.notices],
+    eventRefusals: [Exit.isFailure(unfinalized), Exit.isFailure(replayed)],
+    admitted: [admitted.phase, admitted.escrowHeld],
+  }, {
+    openRefusals: [true, true],
+    notAdmitted: ["Requested", 0, "Requested", ["DepositNotAdmitted", "DepositNotAdmitted"]],
+    eventRefusals: [true, true],
+    admitted: ["Open", 10_000_000],
+  })
+})
+
+it.effect('Human check holds the requester\'s deposit, hides the report until the matching delivery lands, splits 85 percent on release, and refunds in full on revocation (spec/slopbot/humanChecks.md, "Story: Hold the check fee in the requester\'s own deposit and release 80 to 85 percent on accepted or undisputed completion")', () => effect {
   const accepted = try humanCheckSession()
-  const shareTooLow = try exit(accepted.send({ type: "openCheck", pkg: validPkg, feeMinor: 10_000_000, shareBps: 7_999, request: changeReviewRequest }, 101, "BrowserSession"))
-  const shareTooHigh = try exit(accepted.send({ type: "openCheck", pkg: validPkg, feeMinor: 10_000_000, shareBps: 8_501, request: changeReviewRequest }, 101, "BrowserSession"))
-  try accepted.send({ type: "openCheck", pkg: validPkg, feeMinor: 10_000_000, shareBps: 8_500, request: changeReviewRequest }, 101, "BrowserSession")
-  try accepted.send({ type: "claimCheck", profile: checker202, channel: "BrowserSession" }, 202, "BrowserSession")
-  try accepted.send({ type: "deliverCheck", verdict: "ReadyToSubmit", reportDigest: "report-sha-1", evidence: noEvidence, channel: "BrowserSession" }, 202, "BrowserSession")
-  const released = try accepted.send({ type: "acceptCheck" }, 101, "BrowserSession")
+  const shareTooLow = try exit(accepted.send(opening(validPkg, 10_000_000, 7_999, changeReviewRequest), 101, "BrowserSession"))
+  const shareTooHigh = try exit(accepted.send(opening(validPkg, 10_000_000, 8_501, changeReviewRequest), 101, "BrowserSession"))
+  try openAndDeposit(accepted, 101, 10_000_000)
+  try claimAndAssign(accepted)
+  const browserDelivered = try accepted.send({ type: "deliverCheck", verdict: "ReadyToSubmit", reportDigest: "report-sha-1", evidence: noEvidence, channel: "BrowserSession" }, 202, "BrowserSession")
+  const landed = try accepted.send({ type: "observeDelivered", digest: "report-sha-1", eventKey: 3, finalized: true }, 101, "BrowserSession")
+  const released = try accepted.send({ type: "observeReleased", eventKey: 4, finalized: true }, 101, "BrowserSession")
 
   const cancelled = try humanCheckSession()
-  try cancelled.send({ type: "openCheck", pkg: validPkg, feeMinor: 2_000_000, shareBps: 8_000, request: changeReviewRequest }, 101, "BrowserSession")
-  const refunded = try cancelled.send({ type: "cancelUnclaimed" }, 101, "BrowserSession")
+  try openAndDeposit(cancelled, 101, 2_000_000)
+  try cancelled.send({ type: "claimCheck", profile: checker202, channel: "BrowserSession" }, 202, "BrowserSession")
+  const refunded = try cancelled.send({ type: "observeRevoked", eventKey: 2, finalized: true }, 101, "BrowserSession")
 
   assert.deepStrictEqual({
     shareRefusals: [Exit.isFailure(shareTooLow), Exit.isFailure(shareTooHigh)],
+    reportShown: [requesterSeesDelivery(browserDelivered), requesterSeesDelivery(landed)],
     releasedPhase: released.phase,
     escrowAfterRelease: released.escrowHeld,
     checkerPaid: released.checkerPaid,
@@ -70,6 +115,7 @@ it.effect('Human check locks bounded escrow, splits 80 to 85 percent on accepted
     requesterRefunded: refunded.requesterRefunded,
   }, {
     shareRefusals: [true, true],
+    reportShown: [false, true],
     releasedPhase: "Released",
     escrowAfterRelease: 0,
     checkerPaid: 8_500_000,
@@ -79,57 +125,81 @@ it.effect('Human check locks bounded escrow, splits 80 to 85 percent on accepted
   })
 })
 
-it.effect('Human check dispute freezes escrow and is resolved once by an independent moderator arbiter (spec/slopbot/humanChecks.md, "Story: An independent arbiter resolves a disputed check once")', () => effect {
+it.effect('Human check dispute holds the deposit, Slopbot escalates a doubtful case to an independent moderator and decides an obvious one, and the resolution follows the recorded decision (spec/slopbot/humanChecks.md, "Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision")', () => effect {
   const session = try humanCheckSession()
-  try session.send({ type: "openCheck", pkg: validPkg, feeMinor: 10_000_000, shareBps: 8_000, request: changeReviewRequest }, 101, "BrowserSession")
-  try session.send({ type: "claimCheck", profile: checker202, channel: "BrowserSession" }, 202, "BrowserSession")
+  try openAndDeposit(session, 101, 10_000_000)
+  try claimAndAssign(session)
   try session.send({ type: "deliverCheck", verdict: "NeedsChanges", reportDigest: "report-sha-2", evidence: noEvidence, channel: "BrowserSession" }, 202, "BrowserSession")
-  const disputed = try session.send({ type: "openDispute", reasonDigest: "reason-sha-1" }, 101, "BrowserSession")
+  try session.send({ type: "observeDelivered", digest: "report-sha-2", eventKey: 3, finalized: true }, 101, "BrowserSession")
+  const disputed = try session.send({ type: "observeDisputed", reasonDigest: "reason-sha-1", eventKey: 4, finalized: true }, 101, "BrowserSession")
+  const beforeEscalation = try exit(session.send({ type: "resolveDispute", isModerator: true, uphold: true }, 303, "BrowserSession"))
+  const escalated = try session.send({ type: "adjudicate", reading: { ...fakeDeliveryReading, obvious: "NotObvious" } }, 101, "BrowserSession")
   const requesterArbiter = try exit(session.send({ type: "resolveDispute", isModerator: true, uphold: true }, 101, "BrowserSession"))
   const checkerArbiter = try exit(session.send({ type: "resolveDispute", isModerator: true, uphold: false }, 202, "BrowserSession"))
   const nonModeratorArbiter = try exit(session.send({ type: "resolveDispute", isModerator: false, uphold: true }, 303, "BrowserSession"))
-  const upheld = try session.send({ type: "resolveDispute", isModerator: true, uphold: true }, 303, "BrowserSession")
+  const decided = try session.send({ type: "resolveDispute", isModerator: true, uphold: true }, 303, "BrowserSession")
   const secondDecision = try exit(session.send({ type: "resolveDispute", isModerator: true, uphold: false }, 404, "BrowserSession"))
+  try session.send({ type: "signResolution" }, 101, "BrowserSession")
+  const upheld = try session.send({ type: "observeResolution", refund: true, eventKey: 5, finalized: true }, 101, "BrowserSession")
+
+  const obvious = try humanCheckSession()
+  try openAndDeposit(obvious, 101, 10_000_000)
+  try claimAndAssign(obvious)
+  try obvious.send({ type: "deliverCheck", verdict: "ReadyToSubmit", reportDigest: "report-sha-3", evidence: noEvidence, channel: "BrowserSession" }, 202, "BrowserSession")
+  try obvious.send({ type: "observeDelivered", digest: "report-sha-3", eventKey: 3, finalized: true }, 101, "BrowserSession")
+  try obvious.send({ type: "observeDisputed", reasonDigest: "reason-sha-2", eventKey: 4, finalized: true }, 101, "BrowserSession")
+  const unsignedSoFar = try exit(obvious.send({ type: "signResolution" }, 101, "BrowserSession"))
+  const botDecided = try obvious.send({ type: "adjudicate", reading: finishedWorkReading }, 101, "BrowserSession")
+  try obvious.send({ type: "signResolution" }, 101, "BrowserSession")
+  const paid = try obvious.send({ type: "observeResolution", refund: false, eventKey: 5, finalized: true }, 101, "BrowserSession")
 
   assert.deepStrictEqual({
     disputedPhase: disputed.phase,
     escrowWhileDisputed: disputed.escrowHeld,
-    arbiterRefusals: [Exit.isFailure(requesterArbiter), Exit.isFailure(checkerArbiter), Exit.isFailure(nonModeratorArbiter), Exit.isFailure(secondDecision)],
+    escalated: [escalated.escalated, escalated.notices.includes("DisputeEscalated")],
+    arbiterRefusals: [Exit.isFailure(beforeEscalation), Exit.isFailure(requesterArbiter), Exit.isFailure(checkerArbiter), Exit.isFailure(nonModeratorArbiter), Exit.isFailure(secondDecision)],
+    decidedPhase: decided.phase,
     resolvedPhase: upheld.phase,
     arbiter: upheld.arbiter,
     resolution: upheld.resolution,
     requesterRefunded: upheld.requesterRefunded,
     checkerPaid: upheld.checkerPaid,
     checkerStrikeRecorded: upheld.checkerStrikeRecorded,
+    botDecision: [Exit.isFailure(unsignedSoFar), botDecided.decision.byBot, botDecided.decision.model, paid.phase, paid.resolution, paid.checkerPaid, paid.checkerStrikeRecorded],
   }, {
     disputedPhase: "Disputed",
     escrowWhileDisputed: 10_000_000,
-    arbiterRefusals: [true, true, true, true],
+    escalated: [true, true],
+    arbiterRefusals: [true, true, true, true, true],
+    decidedPhase: "Disputed",
     resolvedPhase: "Refunded",
     arbiter: 303,
     resolution: "DisputeUpheld",
     requesterRefunded: 10_000_000,
     checkerPaid: 0,
     checkerStrikeRecorded: true,
+    botDecision: [true, true, "model-x", "Released", "DisputeRejected", 8_500_000, false],
   })
 })
 
 it.effect('Human check opens a device test only with written steps and a named environment, offers it only to a member who takes that kind, and delivers it only with bounded SHA-256 evidence from the checker\'s own browser session (spec/slopbot/humanChecks.md, "Story: Ask for a hands-on check that only a person can do")', () => effect {
   const session = try humanCheckSession()
-  const noEnvironment = try exit(session.send({ type: "openCheck", pkg: validPkg, feeMinor: 20_000_000, shareBps: 8_000, request: { ...deviceTestRequest, environment: "" } }, 101, "BrowserSession"))
-  const noSteps = try exit(session.send({ type: "openCheck", pkg: validPkg, feeMinor: 20_000_000, shareBps: 8_000, request: { ...manualQaRequest, stepsDigest: "" } }, 101, "BrowserSession"))
-  const reviewWithEnvironment = try exit(session.send({ type: "openCheck", pkg: validPkg, feeMinor: 20_000_000, shareBps: 8_000, request: { ...changeReviewRequest, environment: "Pixel 8" } }, 101, "BrowserSession"))
-  const opened = try session.send({ type: "openCheck", pkg: validPkg, feeMinor: 20_000_000, shareBps: 8_000, request: deviceTestRequest }, 101, "BrowserSession")
+  const noEnvironment = try exit(session.send(opening(validPkg, 20_000_000, 8_500, { ...deviceTestRequest, environment: "" }), 101, "BrowserSession"))
+  const noSteps = try exit(session.send(opening(validPkg, 20_000_000, 8_500, { ...manualQaRequest, stepsDigest: "" }), 101, "BrowserSession"))
+  const reviewWithEnvironment = try exit(session.send(opening(validPkg, 20_000_000, 8_500, { ...changeReviewRequest, environment: "Pixel 8" }), 101, "BrowserSession"))
+  const opened = try openAndDeposit(session, 101, 20_000_000, deviceTestRequest)
   const notTakingKind = try exit(session.send({ type: "claimCheck", profile: checker(202, ["ChangeReview", "ManualQa"]), channel: "BrowserSession" }, 202, "BrowserSession"))
   const agentKeyClaim = try exit(session.send({ type: "claimCheck", profile: checker202, channel: "AgentKey" }, 202, "AgentKey"))
   const bearerPosingAsBrowser = try exit(session.send({ type: "claimCheck", profile: checker202, channel: "BrowserSession" }, 202, "BearerToken"))
   const claimed = try session.send({ type: "claimCheck", profile: checker202, channel: "BrowserSession" }, 202, "BrowserSession")
+  try session.send({ type: "observeAssigned", wallet: "0xchecker", eventKey: 2, finalized: true }, 101, "BrowserSession")
   const withoutEvidence = try exit(session.send({ type: "deliverCheck", verdict: "NeedsChanges", reportDigest: "notes-sha", evidence: noEvidence, channel: "BrowserSession" }, 202, "BrowserSession"))
   const oversizedEvidence = try exit(session.send({ type: "deliverCheck", verdict: "NeedsChanges", reportDigest: "notes-sha", evidence: { ...recordingEvidence, sizeBytes: maxEvidenceBytes + 1 }, channel: "BrowserSession" }, 202, "BrowserSession"))
   const notSha256 = try exit(session.send({ type: "deliverCheck", verdict: "NeedsChanges", reportDigest: "notes-sha", evidence: { ...recordingEvidence, digest: "recording-sha" }, channel: "BrowserSession" }, 202, "BrowserSession"))
   const agentDelivery = try exit(session.send({ type: "deliverCheck", verdict: "NeedsChanges", reportDigest: "notes-sha", evidence: recordingEvidence, channel: "AgentKey" }, 202, "AgentKey"))
-  const delivered = try session.send({ type: "deliverCheck", verdict: "NeedsChanges", reportDigest: "notes-sha", evidence: recordingEvidence, channel: "BrowserSession" }, 202, "BrowserSession")
-  const released = try session.send({ type: "acceptCheck" }, 101, "BrowserSession")
+  try session.send({ type: "deliverCheck", verdict: "NeedsChanges", reportDigest: "notes-sha", evidence: recordingEvidence, channel: "BrowserSession" }, 202, "BrowserSession")
+  const delivered = try session.send({ type: "observeDelivered", digest: "notes-sha", eventKey: 3, finalized: true }, 101, "BrowserSession")
+  const released = try session.send({ type: "observeReleased", eventKey: 4, finalized: true }, 101, "BrowserSession")
   assert.deepStrictEqual({
     openRefusals: [Exit.isFailure(noEnvironment), Exit.isFailure(noSteps), Exit.isFailure(reviewWithEnvironment)],
     checkerShownWhileOpen: opened.checker,
@@ -145,23 +215,25 @@ it.effect('Human check opens a device test only with written steps and a named e
     checkerShownOnceClaimed: 202,
     deliveryRefusals: [true, true, true, true],
     delivered: ["Delivered", deviceTestRequest, "NeedsChanges", recordingEvidence],
-    released: ["Released", 16_000_000, 4_000_000],
+    released: ["Released", 17_000_000, 3_000_000],
   })
 })
 
 it.effect('A claim reads the claimer\'s own opt-in: never opted in, opted out or someone else\'s opt-in is refused, and opting out leaves an already claimed check deliverable (spec/slopbot/humanChecks.md, "Story: Only an independent, eligible human checker claims a check"; spec/backend/checkerOptIn.md, "Story: Opt in to take paid checks")', () => effect {
   const carolOptIn = optIn({ ...notOptedIn, member: 202 }, 202, "BrowserSession", ["ManualQa"])
   const held = try humanCheckSession()
-  try held.send({ type: "openCheck", pkg: validPkg, feeMinor: 5_000_000, shareBps: 8_500, request: manualQaRequest }, 101, "BrowserSession")
+  try openAndDeposit(held, 101, 5_000_000, manualQaRequest)
   try held.send({ type: "claimCheck", profile: { ...goodProfile, optIn: carolOptIn }, channel: "BrowserSession" }, 202, "BrowserSession")
+  try held.send({ type: "observeAssigned", wallet: "0xchecker", eventKey: 2, finalized: true }, 101, "BrowserSession")
   const carolOptedOut = optOut(carolOptIn, 202, "BrowserSession")
   const fresh = try humanCheckSession()
-  try fresh.send({ type: "openCheck", pkg: validPkg, feeMinor: 5_000_000, shareBps: 8_500, request: manualQaRequest }, 303, "BrowserSession")
+  try openAndDeposit(fresh, 303, 5_000_000, manualQaRequest)
   const neverOptedIn = try exit(fresh.send({ type: "claimCheck", profile: { ...goodProfile, optIn: { ...notOptedIn, member: 202 } }, channel: "BrowserSession" }, 202, "BrowserSession"))
   const borrowedOptIn = try exit(fresh.send({ type: "claimCheck", profile: checker(404), channel: "BrowserSession" }, 202, "BrowserSession"))
   const afterOptOut = try exit(fresh.send({ type: "claimCheck", profile: { ...goodProfile, optIn: carolOptedOut }, channel: "BrowserSession" }, 202, "BrowserSession"))
   const stillOpen = try fresh.get()
-  const delivered = try held.send({ type: "deliverCheck", verdict: "ReadyToSubmit", reportDigest: "notes-sha", evidence: recordingEvidence, channel: "BrowserSession" }, 202, "BrowserSession")
+  try held.send({ type: "deliverCheck", verdict: "ReadyToSubmit", reportDigest: "notes-sha", evidence: recordingEvidence, channel: "BrowserSession" }, 202, "BrowserSession")
+  const delivered = try held.send({ type: "observeDelivered", digest: "notes-sha", eventKey: 3, finalized: true }, 101, "BrowserSession")
   assert.deepStrictEqual({
     optedOut: [carolOptedOut.optedIn, carolOptedOut.kinds],
     claimRefusals: [Exit.isFailure(neverOptedIn), Exit.isFailure(borrowedOptIn), Exit.isFailure(afterOptOut)],

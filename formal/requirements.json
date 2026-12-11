@@ -993,8 +993,8 @@
           "rules": [
             "Story: Only an independent, eligible human checker claims a check",
             "Story: A checker sees only the bounded, secret-free change package",
-            "Story: Hold the check fee in escrow and release 80 to 85 percent on accepted completion",
-            "Story: An independent arbiter resolves a disputed check once"
+            "Story: Hold the check fee in the requester's own deposit and release 80 to 85 percent on accepted or undisputed completion",
+            "Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision"
           ]
         }
       ],
