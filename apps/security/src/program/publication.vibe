@@ -38,6 +38,8 @@ const newProgramRefusals = {
   contacts: { kind: "ContactsRestrictedNew", message: "A new bounty names its signed-in creator as its private-case contact and sponsor; verified owners can manage contacts after setup" },
 } as const satisfies Readonly<Record<string, Refusal>>
 
+const returnedToDraft: Refusal = { kind: "InvalidManifest", message: "A published bounty program cannot return to draft; close it instead" }
+
 const pledged: Json = { state: "pledged" }
 
 function isTerms(value: unknown): value is Terms {
@@ -99,7 +101,10 @@ function publishRefusal(program: Program, offer: Offer): Refusal {
 effect function recorded(program: Program, change: ProgramChange, terms: Terms, administrator: boolean, nowMs: number) {
   const offer = offerOf(terms)
   if (!feeModeKept(program, offer)) try refuse(publishRefusal(program, offer))
-  if (offer.status === "Unpublished") return { securityBounty: terms }
+  if (offer.status === "Unpublished") {
+    if (program.revision > 0) try refuse(returnedToDraft)
+    return { securityBounty: terms }
+  }
   const by = githubNumber(change.actor.githubId)
   const approved = offer.split === "FullAward" && administrator ? (try stepped(program, { type: "approveFullSplit" }, by)) ?? program : program
   const owner = { actor: by, project: change.projectId, projectRevision: approved.projectRevision }
@@ -168,6 +173,7 @@ effect function keepsFeeMode(projectId: string, next: unknown) {
   if (canonical(after) === canonical(history.terms)) return
   const offer = offerOf(after)
   if (!feeModeKept(history.program, offer)) try refuse(publishRefusal(history.program, offer))
+  if (offer.status === "Unpublished" && history.program.revision > 0) try refuse(returnedToDraft)
 }
 
 export const SecurityProgramPublicationLive = Layer.effect(SecurityProgramPublication, effect {

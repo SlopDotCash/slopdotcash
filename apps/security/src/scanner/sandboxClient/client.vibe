@@ -1,6 +1,7 @@
 // spec/security/admission.md, "Risky artifacts run in an isolated sandbox without network or secrets"; spec/security/sandbox.md, "Story: Execute one verified artifact in isolation and always destroy the sandbox"
 import * as Base64 from "effect/encoding/Base64"
 import { randomId, sha256Hex } from "@repo/platform/crypto"
+import { sha256Of } from "@repo/platform/git/bytes"
 import type { Execution } from "../../admission/result.ts"
 import { type Interpreter, IsolatedArtifact } from "../../sandbox/run.vibe"
 import { withExecutionEvidence } from "../inspect/inspection.ts"
@@ -94,6 +95,7 @@ export interface IsolatedInspection {
   readonly inspection: RepositoryInspection
   readonly execution: Execution | null
   readonly reports: ReadonlyArray<Uint8Array>
+  readonly executionItemSha256s: ReadonlyArray<string>
   readonly executed: number
   readonly uncovered: number
 }
@@ -147,5 +149,5 @@ export effect function inspectIsolatedArtifacts(files: ReadonlyArray<ScanInputFi
   const execution: Execution | null = first === undefined || last === undefined ? null : { isolation: "sandbox", imageSha256: first.imageSha256, runId: `execution-${try randomId()}`, reason: "Inspect acquired native artifacts in disposable sandboxes", startedAt: first.startedAt, completedAt: last.completedAt, secretsProvided: false, egress: "default-deny" }
   const partial = gaps.size === 0 ? inspection.coverage : { ...inspection.coverage, downloads: { ...inspection.coverage.downloads, state: "partial" as const } }
   const extended = withExecutionEvidence({ ...inspection, coverage: partial }, added, [...gaps].map(([reason, count]) => `${reason}: ${count} artifact records`))
-  return { inspection: { ...extended, artifacts }, execution, reports, executed, uncovered } satisfies IsolatedInspection
+  return { inspection: { ...extended, artifacts }, execution, reports, executionItemSha256s: added.map(({ text }) => sha256Of(text)), executed, uncovered } satisfies IsolatedInspection
 }
