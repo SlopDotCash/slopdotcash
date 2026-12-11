@@ -8,6 +8,9 @@ import { type TokenProgram, awardAddress, awardId, bindingAddress, keyBytes, mon
 import { type AccountMeta, type Instruction, type ResolvedInstruction, resolveInstruction, resolvedKeys } from "./transactions.ts";
 
 export const ED25519_PROGRAM = "Ed25519SigVerify111111111111111111111111111" as Address;
+export const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111" as Address;
+export const BINDING_COMPUTE_UNITS = 200_000;
+export const BINDING_UNIT_PRICE_MICROLAMPORTS = 1n;
 export const INSTRUCTIONS_SYSVAR = "Sysvar1nstructions1111111111111111111111111" as Address;
 
 const NO_INSTRUCTION = 0xffff;
@@ -243,6 +246,24 @@ export function bindWallet(terms: WalletBindingTerms): Built<Instruction> {
     ],
     data: anchorData("bind_wallet", u64le(terms.actor), digestBytes(terms.network), u64le(terms.expectedVersion), digestBytes(terms.claimDigest), i64le(terms.expiresAt)),
   });
+}
+
+/** @throws {never} */
+export function computeUnitLimit(units: number): Instruction {
+  return { program: COMPUTE_BUDGET_PROGRAM, accounts: [], data: concat(Uint8Array.of(2), u32le(units)) };
+}
+
+/** @throws {never} */
+export function computeUnitPrice(microLamports: bigint): Instruction {
+  const data = new Uint8Array(9);
+  data[0] = 3;
+  new DataView(data.buffer).setBigUint64(1, microLamports, true);
+  return { program: COMPUTE_BUDGET_PROGRAM, accounts: [], data };
+}
+
+/** @throws {never} */
+export function bindingInstructions(bind: Instruction): ReadonlyArray<Instruction> {
+  return [computeUnitLimit(BINDING_COMPUTE_UNITS), computeUnitPrice(BINDING_UNIT_PRICE_MICROLAMPORTS), bind];
 }
 
 /** @throws {never} */

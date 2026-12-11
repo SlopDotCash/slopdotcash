@@ -7,9 +7,9 @@ export const STANDING_DEPOSIT_SLOP_DECIMALS = 18;
 /** @throws {never} */
 export function standingDepositItem(githubId: string, round: number): string {
   try {
-    if (!/^[0-9]+$/u.test(githubId) || !Number.isSafeInteger(round) || round < 0) return "";
+    if (!/^[0-9]+$/u.test(githubId) || !Number.isSafeInteger(round) || round <= 0) return "";
     const id = BigInt(githubId);
-    if (id > 0xffffffffffffffffn) return "";
+    if (id === 0n || id > 0xffffffffffffffffn) return "";
     const tag = new TextEncoder().encode("slop-standing-v1");
     const packed = new Uint8Array(tag.length + 16);
     packed.set(tag, 0);

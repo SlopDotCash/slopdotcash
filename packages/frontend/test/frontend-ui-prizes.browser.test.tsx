@@ -423,6 +423,25 @@ describe("Create a prize pot", () => {
     expect(typeof sent.requestKey).toBe("string");
   });
 
+  it("a network with a reviewed project token offers it, and the amount is sent in that token's decimals", async () => {
+    const created: string[] = [];
+    const newRoute: Route = { ...blank, kind: "PrizeNew" };
+    const backend = fakeBackend({ account: sponsor, pots: [] });
+    await render(newRoute, backend, (runtime) => <NewPrize runtime={runtime} open={["robinhood-mainnet"]} onCreated={(id) => created.push(id)} />);
+    await expect.element(page.getByRole("textbox", { name: "Amount (USDG)", exact: true })).toBeVisible();
+    await userEvent.click(page.getByRole("radio", { name: "SLOP (project token)", exact: true }));
+    await userEvent.fill(page.getByRole("textbox", { name: "Title", exact: true }), "Parser prize");
+    await userEvent.fill(page.getByRole("textbox", { name: "Description", exact: true }), "A prize for parser work merged in the window.");
+    await userEvent.fill(page.getByRole("searchbox", { name: "Find a repo", exact: true }), "pars");
+    await userEvent.click(page.getByRole("checkbox", { name: "acme/parser", exact: true }));
+    await userEvent.fill(page.getByRole("textbox", { name: "Amount (SLOP)", exact: true }), "250.5");
+    await userEvent.fill(page.getByLabelText("Window starts (UTC)", { exact: true }), "2027-01-04");
+    await userEvent.fill(page.getByLabelText("Window ends (UTC)", { exact: true }), "2027-02-01");
+    await userEvent.click(button("Create the prize"));
+    await expect.poll(() => created).toEqual(["pz_new"]);
+    expect(backend.posted.at(-1)?.body).toMatchObject({ network: "robinhood-mainnet", token: "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae", statedAmount: "250500000000000000000" });
+  });
+
   it("the prizes page starts a prize only while a network is open", async () => {
     await render(blank, fakeBackend({ pots: [] }), () => <PrizesLead />);
     expect(linkHref("Set up a prize")).toBe("mailto:hello@slop.cash?subject=Prize");

@@ -7,7 +7,7 @@ import type { Effect } from "effect";
 import { type ReactNode, useState } from "react";
 import { useMounted } from "../../app/hooks.ts";
 import { commitPicks, createVault, followRegistration, objectSplit, type PrizeRuntime, type PrizeServices, registerVault, submitPicks, waitPicks, withdrawUnused } from "./reads.vibe";
-import { amountOf, inReview, prizeDecimals, prizeText, refusedText, withdrawable } from "./text.ts";
+import { amountOf, decimalsOf, inReview, prizeText, refusedText, withdrawable } from "./text.ts";
 
 export interface Wallet {
   readonly id: number;
@@ -99,7 +99,7 @@ function PicksForm(props: Controls) {
     if (batch === undefined) return;
     const picks: PrizePick[] = [];
     for (const row of rows) {
-      const parsed = parseDecimalAmount({ text: row.amount.trim(), decimals: prizeDecimals });
+      const parsed = parseDecimalAmount({ text: row.amount.trim(), decimals: decimalsOf(pot) });
       if (parsed.kind === "Refused") return setProblem("Enter each amount as a positive number.");
       picks.push({ login: row.login.trim(), amount: parsed.amount.toString(), reason: row.reason.trim() });
     }
@@ -129,7 +129,8 @@ function PicksForm(props: Controls) {
       {problem ? <Alert variant="destructive">{problem}</Alert> : null}
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" disabled={busy || rows.length >= 50} onClick={() => setRows([...rows, emptyRow(Math.max(...rows.map((row) => row.key)) + 1)])}>Add a pick</Button>
-        <Button loading={busy} disabled={batch === undefined} onClick={submit}>Submit picks</Button>      </div>
+        <Button loading={busy} disabled={batch === undefined} onClick={submit}>Submit picks</Button>
+      </div>
     </section>
   );
   if (submitted === undefined) return form();
