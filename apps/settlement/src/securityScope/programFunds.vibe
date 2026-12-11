@@ -104,8 +104,9 @@ export effect function readSecurityProgramFunds(projectId: string, program: Prog
     if (asset === undefined || !sameAssetAddress(deployment.network, asset.address, deployment.asset)) continue
     const snapshot = try first(SnapshotRow, sql`SELECT asset_address, asset_decimals, observed_at, free_balance FROM security_vault_snapshots WHERE project_id = ${projectId} AND network = ${deployment.network} AND vault = ${deployment.vault}`)
     const free = snapshot === undefined ? undefined : baseUnits(snapshot.free_balance)
+    const ageMillis = snapshot === undefined ? Number.NaN : nowMillis - millisOf(snapshot.observed_at)
     if (snapshot === undefined || free === undefined || snapshot.asset_address !== deployment.asset || snapshot.asset_decimals !== program.amount.decimals
-      || !(nowMillis - millisOf(snapshot.observed_at) <= snapshotMaxAgeMillis)) continue
+      || !(ageMillis >= 0 && ageMillis <= snapshotMaxAgeMillis)) continue
     if (best === undefined || free > best.free) best = { deployment, snapshot, free }
   }
   if (best === undefined) return { funds: undefined, guards: [] } satisfies ProgramFundsRead
