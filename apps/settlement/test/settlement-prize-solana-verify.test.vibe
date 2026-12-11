@@ -1,27 +1,39 @@
 import { assert, layer } from "@effect/vitest"
-import type { Bytes32 } from "../src/chain/evm/abi.ts"
 import type { ReviewedSolanaPrizeProgram } from "@repo/platform/chain/reviewed"
-import { type Address, solanaRpc } from "@repo/platform/chain/solana"
+import { type Address, TOKEN_PROGRAM, solanaRpc } from "@repo/platform/chain/solana"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { outbound } from "@repo/platform/http"
-import { NETWORKS, PAYOUT_FEE_BASIS_POINTS, WITHDRAWAL_FEE_BASIS_POINTS } from "../src/kernels/networks.ts"
+import type { Bytes32 } from "../src/chain/evm/abi.ts"
+import { prizeAddresses } from "../src/chain/solana/prize/addresses.ts"
 import type { Instruction } from "../src/chain/solana/transactions.ts"
+import { NETWORKS, PAYOUT_FEE_BASIS_POINTS, WITHDRAWAL_FEE_BASIS_POINTS } from "../src/kernels/networks.ts"
+import { DeploymentRefused, SolanaPrizePin } from "../src/vault/pins.vibe"
 import { PolicyInvalid, reviewedEntries } from "../src/vault/policy.vibe"
-import { DeploymentRefused } from "../src/signer/evm.vibe"
-import { SolanaPrizePin } from "../src/vault/pins.vibe"
-import { verifySolanaPrize } from "../src/vault/solanaPrize.vibe"
-import { type PrizeChain, accountData, createPrize, deposit, freeze, prizeChain, proposeRotation, removeUpgradeAuthority, word } from "./support/solana/prize.ts"
-import { type Keypair, finalizedTime, keypair, submit } from "./support/solana/program.ts"
+import { type SolanaPrizeFacts, solanaPrizePin, verifySolanaPrize } from "../src/vault/solanaPrize.vibe"
+import { type PrizeChain, accountData, configBytes, createPrize, deposit, freeze, immutableProgramAccounts, prizeBytes, prizeChain, proposeRotation, removeUpgradeAuthority, setAllowedMint, word } from "./support/solana/prize.ts"
+import { type Keypair, classicMint, finalizedTime, keypair, submit } from "./support/solana/program.ts"
+
+interface Spoofs {
+  readonly foreignConfig: Address
+  readonly foreignPrize: Address
+  readonly foreignId: Bytes32
+  readonly wrongId: Bytes32
+}
 
 service Bench {
   readonly chain: PrizeChain
   readonly pin: SolanaPrizePin
   readonly review: ReviewedSolanaPrizeProgram
   readonly terms: { readonly windowStart: bigint; readonly windowEnd: bigint; readonly payoutDeadline: bigint }
+  readonly picksId: Bytes32
+  readonly otherMint: Address
+  readonly otherId: Bytes32
+  readonly spoofs: Spoofs
 }
 
 const DAY = 86_400n
 const AMOUNT = 1_000_000n
+const USDC = NETWORKS["solana-mainnet"].assets[0].address as Address
 const VERIFY = '(spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper")'
 
 effect function send(chain: PrizeChain, payer: Keypair, instructions: () => ReadonlyArray<Instruction>, keys: ReadonlyArray<Keypair> = []) {
@@ -34,17 +46,40 @@ effect function fresh() {
 }
 
 const Started = Layer.effect(Bench, effect {
-  const chain = try prizeChain()
+  const spoofs = { foreignConfig: try fresh(), foreignPrize: try fresh(), foreignId: word("a1".repeat(32)), wrongId: word("a2".repeat(32)) } satisfies Spoofs
+  const otherMint = try fresh()
+  const chain = try prizeChain({
+    mint: USDC,
+    preload: ({ keys, mint, network, bindingDelay, code }) => {
+      const config = configBytes({ registrar: keys.registrar.address, identityAuthority: keys.identityAuthority.address, splitSigner: keys.splitSigner.address, feeRecipient: keys.feeRecipient.address, network, bindingDelay })
+      const owner = keys.sponsor.address
+      const foreign = prizeAddresses(spoofs.foreignPrize)
+      return [
+        { address: otherMint, owner: TOKEN_PROGRAM, executable: false, bytes: classicMint(owner) },
+        ...immutableProgramAccounts(spoofs.foreignConfig, code),
+        { address: prizeAddresses(spoofs.foreignConfig).config(), owner: TOKEN_PROGRAM, executable: false, bytes: config },
+        ...immutableProgramAccounts(spoofs.foreignPrize, code),
+        { address: foreign.config(), owner: spoofs.foreignPrize, executable: false, bytes: config },
+        { address: foreign.prize(owner, spoofs.foreignId), owner: TOKEN_PROGRAM, executable: false, bytes: prizeBytes({ owner, prizeId: spoofs.foreignId, mint }) },
+        { address: foreign.prize(owner, spoofs.wrongId), owner: spoofs.foreignPrize, executable: false, bytes: prizeBytes({ owner, prizeId: spoofs.foreignId, mint }) },
+      ]
+    },
+  })
   const { addresses, keys, mint } = chain
   const owner = keys.sponsor.address
   const time = (try promise(() => finalizedTime(chain))).time
   const now = try Effect.try(() => BigInt(time))
   const terms = { windowStart: now - 10n, windowEnd: now + DAY, payoutDeadline: now + 16n * DAY }
   const prizeId = word("5e".repeat(32))
+  const picksId = word("5f".repeat(32))
+  const otherId = word("60".repeat(32))
   const prize = addresses.prize(owner, prizeId)
+  try send(chain, keys.authority, () => [setAllowedMint(addresses, { registrar: keys.registrar.address, payer: keys.authority.address, mint: otherMint, allowed: true })], [keys.registrar])
   try send(chain, keys.sponsor, () => [
     createPrize(addresses, { ...terms, owner, mint, prizeId, rule: "split", statedAmount: AMOUNT }),
     deposit(addresses, { depositor: owner, prize, mint, source: chain.sponsorTokens, amount: AMOUNT }),
+    createPrize(addresses, { ...terms, owner, mint, prizeId: picksId, rule: "sponsorPicks", statedAmount: AMOUNT }),
+    createPrize(addresses, { ...terms, owner, mint: otherMint, prizeId: otherId, rule: "split", statedAmount: AMOUNT }),
   ])
   const programData = try promise(() => accountData(chain, addresses.programData()))
   if (programData === undefined) return try die(new Error("No program data"))
@@ -65,17 +100,29 @@ const Started = Layer.effect(Bench, effect {
     chain: "solana", kind: "prize", network: "solana-mainnet", programId: chain.programId, prize, owner, prizeId, mint, networkDomain,
     genesisHash: NETWORKS["solana-mainnet"].genesisHash, splitSigner: keys.splitSigner.address,
   } satisfies SolanaPrizePin
-  return { chain, pin, review, terms }
+  return { chain, pin, review, terms, picksId, otherMint, otherId, spoofs }
 })
 
-effect function verdict(pin: SolanaPrizePin, reviews: ReadonlyArray<ReviewedSolanaPrizeProgram>, token: "test" | "network" = "test") {
+effect function verdict(pin: SolanaPrizePin, reviews: ReadonlyArray<ReviewedSolanaPrizeProgram>) {
   const { chain } = try Bench
   provide solanaRpc({ urls: Redacted.make([chain.validator.url]), genesis: chain.validator.genesis }) {
-    const checked = token === "test" ? verifySolanaPrize(pin, reviews, (_network, mint) => mint === chain.mint) : verifySolanaPrize(pin, reviews)
-    return checked catch effect (error) => match (error) {
+    return verifySolanaPrize(pin, reviews) catch effect (error) => match (error) {
       when DeploymentRefused: error.reason;
       default: throw error;
     }
+  }
+}
+
+effect function under(program: Address, prizeId: Bytes32) {
+  const { pin, review } = try Bench
+  const prize = try Effect.try(() => prizeAddresses(program).prize(pin.owner as Address, prizeId))
+  return try verdict({ ...pin, programId: program, prizeId, prize }, [{ ...review, programId: program }])
+}
+
+effect function decodedPin(value: unknown) {
+  return solanaPrizePin(value) catch effect (error) => match (error) {
+    when DeploymentRefused: error.reason;
+    default: throw error;
   }
 }
 
@@ -100,32 +147,52 @@ layer(Layer.provideMerge(Started, Layer.merge(webCrypto, outbound)), { excludeTe
     assert.strictEqual(try verdict({ ...pin, genesisHash: NETWORKS["solana-devnet"].genesisHash }, [review]), "Only Solana mainnet prizes are supported")
   })
 
-  it.effect(`a pinned prize the program derives is verified, and a project record holds it only in the prize pin shape ${VERIFY}`, () => effect {
-    const { chain, pin, review, terms } = try Bench
-    try send(chain, chain.keys.authority, () => [removeUpgradeAuthority(chain.addresses, { authority: chain.keys.authority.address })])
-    assert.deepStrictEqual(try verdict(pin, [review]), {
-      ...terms, rule: "split", mint: chain.mint, owner: chain.keys.sponsor.address, identityAuthority: chain.keys.identityAuthority.address,
-      splitSigner: chain.keys.splitSigner.address, free: AMOUNT, picksBatches: 0, frozen: false, rotationPending: false,
-    })
-    assert.strictEqual(try verdict(pin, [review], "network"), "Prize mint is not a prize token for the network")
+  it.effect(`a pinned prize the program derives is verified, a picks prize reads as picks, only USDC is a prize token, and a pin decodes only in its exact shape ${VERIFY}`, () => effect {
+    const { chain, pin, review, terms, picksId, otherMint, otherId } = try Bench
+    const { addresses, keys } = chain
+    try send(chain, keys.authority, () => [removeUpgradeAuthority(addresses, { authority: keys.authority.address })])
+    const facts = { ...terms, rule: "split" as const, mint: USDC, owner: keys.sponsor.address, identityAuthority: keys.identityAuthority.address, splitSigner: keys.splitSigner.address, free: AMOUNT, picksBatches: 0, frozen: false, rotationPending: false } satisfies SolanaPrizeFacts
+    assert.deepStrictEqual(try verdict(pin, [review]), facts)
+    const picksPrize = try Effect.try(() => addresses.prize(keys.sponsor.address, picksId))
+    assert.deepStrictEqual(try verdict({ ...pin, prizeId: picksId, prize: picksPrize }, [review]), { ...facts, rule: "picks", free: 0n })
+    const otherPrize = try Effect.try(() => addresses.prize(keys.sponsor.address, otherId))
+    assert.strictEqual(try verdict({ ...pin, prizeId: otherId, prize: otherPrize, mint: otherMint }, [review]), "Prize mint is not a prize token for the network")
+    assert.deepStrictEqual(try decodedPin(pin), pin)
+    assert.strictEqual(try decodedPin({ ...pin, vault: pin.prize }), "Malformed Solana prize pin")
+    assert.strictEqual(try decodedPin({ ...pin, kind: "escrow" }), "Malformed Solana prize pin")
     assert.deepStrictEqual(try policyVerdict([pin]), [])
     assert.strictEqual(try policyVerdict([{ ...pin, vault: pin.prize }]), "Invalid escrow policy fields")
     assert.strictEqual(try policyVerdict([{ ...pin, prizeId: `0x${pin.prizeId.slice(2).toUpperCase()}` }]), "Invalid prize deployment")
   })
 
-  it.effect(`a pin for another owner's address is refused ${VERIFY}`, () => effect {
-    const { chain, pin, review } = try Bench
+  it.effect(`a pin for another owner's address, a missing prize or a mint the prize does not hold is refused ${VERIFY}`, () => effect {
+    const { chain, pin, review, otherMint } = try Bench
     const other = chain.keys.authority.address
     assert.strictEqual(try verdict({ ...pin, owner: other }, [review]), "Prize address is not the program's prize for this owner and ID")
     const derived = try Effect.try(() => chain.addresses.prize(other, pin.prizeId as Bytes32))
     assert.strictEqual(try verdict({ ...pin, owner: other, prize: derived }, [review]), "Prize account differs from the pin")
+    const missingId = word("61".repeat(32))
+    const missing = try Effect.try(() => chain.addresses.prize(pin.owner as Address, missingId))
+    assert.strictEqual(try verdict({ ...pin, prizeId: missingId, prize: missing }, [review]), "Prize account differs from the pin")
+    assert.strictEqual(try verdict({ ...pin, mint: otherMint }, [review]), "Prize account differs from the pin")
   })
 
-  it.effect(`a Config whose fee recipient differs from the review is refused ${VERIFY}`, () => effect {
+  it.effect(`a Config or program that differs from the review is refused ${VERIFY}`, () => effect {
     const { pin, review } = try Bench
+    const otherDomain = "7b".repeat(32)
     assert.strictEqual(try verdict(pin, [{ ...review, feeRecipient: try fresh() }]), "Solana prize Config differs from the review")
+    assert.strictEqual(try verdict(pin, [{ ...review, registrar: try fresh() }]), "Solana prize Config differs from the review")
+    assert.strictEqual(try verdict(pin, [{ ...review, networkDomain: otherDomain }]), "Solana prize Config differs from the review")
+    assert.strictEqual(try verdict({ ...pin, networkDomain: otherDomain }, [review]), "Solana prize Config differs from the review")
     assert.strictEqual(try verdict(pin, [{ ...review, bindingDelaySeconds: 0n }]), "Solana prize Config differs from the review")
     assert.strictEqual(try verdict(pin, [{ ...review, codeSha256: "0".repeat(64) }]), "Solana prize program bytes differ from the review")
+  })
+
+  it.effect(`a Config or prize account owned by another program is refused, even when its bytes decode ${VERIFY}`, () => effect {
+    const { spoofs } = try Bench
+    assert.strictEqual(try under(spoofs.foreignConfig, spoofs.foreignId), "Solana prize Config missing")
+    assert.strictEqual(try under(spoofs.foreignPrize, spoofs.foreignId), "Prize account differs from the pin")
+    assert.strictEqual(try under(spoofs.foreignPrize, spoofs.wrongId), "Prize account differs from the pin")
   })
 
   it.effect(`a frozen program reports frozen and a pending rotation reports rotationPending (spec/contracts/solanaPrize.md, "The registrar freezes bindings, split proposals and commits, picks, award commits, payments, award reclaims and releases, and lifts the freeze only with no rotation pending"; spec/contracts/solanaPrize.md, "The registrar replaces the identity authority, the split signer or itself only after seven days, and the four keys stay distinct")`, () => effect {

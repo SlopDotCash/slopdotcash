@@ -9,9 +9,10 @@ import { sbfBuild, solanaValidator } from "@repo/platform/testing/chains";
 import { repoRoot } from "@repo/platform/testing/paths";
 import { Effect, Schedule, type Scope } from "effect";
 import type { Bytes32 } from "../../../src/chain/evm/abi.ts";
-import { type I64, i64le, utf8 } from "../../../src/chain/solana/bytes.ts";
+import { accountDiscriminator } from "../../../src/chain/solana/accounts.ts";
+import { type I64, concat, i64le, u32le, utf8 } from "../../../src/chain/solana/bytes.ts";
 import { type Built, INSTRUCTIONS_SYSVAR, anchorData, meta } from "../../../src/chain/solana/instructions.ts";
-import { UPGRADEABLE_LOADER, keyBytes, tokenAccountAddress } from "../../../src/chain/solana/pda.ts";
+import { UPGRADEABLE_LOADER, keyBytes, programDataAddress, tokenAccountAddress } from "../../../src/chain/solana/pda.ts";
 import { type PrizeAddresses, prizeAddresses } from "../../../src/chain/solana/prize/addresses.ts";
 import { type PrizeEntry, bytes32Bytes, u32Bytes, u64Bytes } from "../../../src/chain/solana/prize/tree.ts";
 import type { Instruction } from "../../../src/chain/solana/transactions.ts";
@@ -21,6 +22,7 @@ const contracts = join(repoRoot, "packages/contracts/solana");
 const FIXTURE_LAMPORTS = 10_000_000;
 const NETWORK = `0x${"5a".repeat(32)}` as Bytes32;
 const BINDING_DELAY = 86_400n;
+const PRELOAD_LAMPORTS = 100_000_000_000;
 
 export type PrizeRuleName = "split" | "sponsorPicks";
 
@@ -201,11 +203,48 @@ export function prizeFixtures(): PrizeFixtures {
   };
 }
 
-async function started(options: { readonly rehearsal?: boolean }): Promise<PrizeChain & { close(): Promise<void> }> {
+export interface PreloadedAccount {
+  readonly address: Address;
+  readonly owner: Address;
+  readonly executable: boolean;
+  readonly bytes: Uint8Array;
+}
+
+export interface PrizeChainOptions {
+  readonly rehearsal?: boolean;
+  readonly mint?: Address;
+  readonly preload?: (context: { readonly keys: Omit<PrizeKeys, "payer">; readonly mint: Address; readonly network: Bytes32; readonly bindingDelay: bigint; readonly code: Uint8Array }) => ReadonlyArray<PreloadedAccount>;
+}
+
+export function immutableProgramAccounts(program: Address, code: Uint8Array): ReadonlyArray<PreloadedAccount> {
+  const data = programDataAddress(program);
+  const header = new Uint8Array(45);
+  header.set(u32le(3), 0);
+  return [
+    { address: program, owner: UPGRADEABLE_LOADER, executable: true, bytes: concat(u32le(2), keyBytes(data)) },
+    { address: data, owner: UPGRADEABLE_LOADER, executable: false, bytes: concat(header, code) },
+  ];
+}
+
+export function configBytes(fields: { readonly registrar: Address; readonly identityAuthority: Address; readonly splitSigner: Address; readonly feeRecipient: Address; readonly network: Bytes32; readonly bindingDelay: bigint }): Uint8Array {
+  const data = new Uint8Array(298);
+  data.set(concat(accountDiscriminator("Config"), keyBytes(fields.registrar), keyBytes(fields.identityAuthority), keyBytes(fields.splitSigner), keyBytes(fields.feeRecipient), bytes32Bytes(fields.network), i64Bytes(fields.bindingDelay)), 0);
+  for (const pending of [177, 209, 241]) data.set(keyBytes(SYSTEM_PROGRAM), pending);
+  return data;
+}
+
+export function prizeBytes(fields: { readonly owner: Address; readonly prizeId: Bytes32; readonly mint: Address }): Uint8Array {
+  const data = new Uint8Array(256);
+  data.set(concat(accountDiscriminator("Prize"), keyBytes(fields.owner), bytes32Bytes(fields.prizeId), keyBytes(fields.mint)), 0);
+  return data;
+}
+
+async function started(options: PrizeChainOptions): Promise<PrizeChain & { close(): Promise<void> }> {
   const programId = prizeFixtures().programId;
   const addresses = prizeAddresses(programId);
   const keys = { authority: keypair(), registrar: keypair(), identityAuthority: keypair(), splitSigner: keypair(), feeRecipient: keypair(), sponsor: keypair() };
-  const mint = addressOf(sha256(utf8("slop-test-prize-usdc-mint"))) as Address;
+  const testMint = addressOf(sha256(utf8("slop-test-prize-usdc-mint"))) as Address;
+  const mint = options.mint ?? testMint;
   const sponsorTokens = tokenAccountAddress(keys.sponsor.address, mint, TOKEN_PROGRAM);
   const build = await sbfBuild(contracts, "programs/slop-prize/Cargo.toml", { features: options.rehearsal === true ? ["rehearsal"] : [] });
   const directory = await mkdtemp(join(tmpdir(), "slop-prize-accounts-"));
@@ -220,6 +259,7 @@ async function started(options: { readonly rehearsal?: boolean }): Promise<Prize
         ...programAccounts(programId, keys.authority.address, code),
         { address: mint, owner: TOKEN_PROGRAM, executable: false, lamports: FIXTURE_LAMPORTS, bytes: classicMint(keys.sponsor.address) },
         { address: sponsorTokens, owner: TOKEN_PROGRAM, executable: false, lamports: FIXTURE_LAMPORTS, bytes: tokenAccount(mint, keys.sponsor.address, undefined) },
+        ...(options.preload?.({ keys, mint, network: NETWORK, bindingDelay: BINDING_DELAY, code }) ?? []).map((account) => ({ ...account, lamports: PRELOAD_LAMPORTS })),
       ];
       const files = await Promise.all(accounts.map(async (account, at) => {
         const jsonPath = join(directory, `account-${at}.json`);
@@ -257,7 +297,7 @@ async function started(options: { readonly rehearsal?: boolean }): Promise<Prize
   }
 }
 
-export function prizeChain(options: { readonly rehearsal?: boolean } = {}): Effect.Effect<PrizeChain, never, Scope.Scope> {
+export function prizeChain(options: PrizeChainOptions = {}): Effect.Effect<PrizeChain, never, Scope.Scope> {
   return Effect.acquireRelease(Effect.promise(() => started(options)), (chain) => Effect.promise(() => chain.close()));
 }
 
