@@ -444,8 +444,10 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const oneScopeFailed = try inbox({ as: maintainer.githubId, query: deltaScoped })
     try failDelta()
     const pastFailedScope = try inbox({ as: maintainer.githubId, query: `${deltaScoped}&after=${encodeURIComponent(JSON.stringify(["delta", 7101, 31]))}` })
+    try orDie(Effect.try(() => github.failNext("/repos/ada/delta/installation", { status: 404 })))
+    const oneScopeUninstalled = try inbox({ as: maintainer.githubId, query: deltaScoped })
 
-    try same({ signedOut, shown, denied, configured, continued, unscoped, unregistered, uncheckedLookups, otherProject, otherLookups, uncertain, changedProject, changedActor, badCursor, badProject, otherMethod, completed, exhausted, exhaustedShown, storageFailed, bothScopes, oneScopeFailed, pastFailedScope }, {
+    try same({ signedOut, shown, denied, configured, continued, unscoped, unregistered, uncheckedLookups, otherProject, otherLookups, uncertain, changedProject, changedActor, badCursor, badProject, otherMethod, completed, exhausted, exhaustedShown, storageFailed, bothScopes, oneScopeFailed, pastFailedScope, oneScopeUninstalled }, {
       signedOut: { status: 401, cache: "private, no-store", body: { error: "not_signed_in" } },
       shown: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [item], next: null } },
       denied: { status: 200, cache: "private, no-store", body: { recipientGithubId: reader.githubId, items: [], next: null } },
@@ -469,6 +471,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       bothScopes: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [deltaItem, deltaTwoItem], next: null } },
       oneScopeFailed: { status: 503, cache: "private, no-store", body: { error: "github_unavailable" } },
       pastFailedScope: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [deltaTwoItem], next: null } },
+      oneScopeUninstalled: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [deltaTwoItem], next: null } },
     })
   })
 
