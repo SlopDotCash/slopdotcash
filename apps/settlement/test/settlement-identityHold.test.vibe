@@ -429,4 +429,14 @@ layer(Started)("settlement payout identity hold gate", (it) => {
       try same([...evalResults].sort(), ["Rejected", "ok:Held"])
     }
   })
-})
+
+        it.effect("counts identity-hold reason characters, not UTF-16 units", (world) =>
+          Effect.gen(function* () {
+            yield* world.setTime("2026-12-06T03:00:00Z")
+            const accepted = yield* world.call("POST", "/api/v1/operator/identity-holds/thresholds", { programme: "ordinary-monthly", thresholdMicro: null, reason: "🔐".repeat(600) }, { "x-test-github-id": OPERATOR_ID, origin: "https://slop.test" })
+            assert.strictEqual(accepted.status, 200)
+            const rejected = yield* world.call("POST", "/api/v1/operator/identity-holds/thresholds", { programme: "ordinary-monthly", thresholdMicro: null, reason: "🔐".repeat(1001) }, { "x-test-github-id": OPERATOR_ID, origin: "https://slop.test" })
+            assert.strictEqual(rejected.status, 400)
+          }),
+        )
+      })
