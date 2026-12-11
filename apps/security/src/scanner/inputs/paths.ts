@@ -74,26 +74,53 @@ export function followsImports(path: string): boolean {
 
 const SPECIFIER_BEFORE = /(?:from|import|require\s*\(|import\s*\()\s*$/u;
 
+type MaskFrame = { readonly kind: "template"; readonly keep: boolean } | { kind: "expression"; depth: number };
+
 /** @throws {never} */
 function maskNonCode(text: string): string {
   let out = "";
   let index = 0;
+  const stack: MaskFrame[] = [];
   const blank = (chunk: string): string => chunk.replace(/[^\n]/gu, " ");
   while (index < text.length) {
     const char = text[index] ?? "";
     const next = text[index + 1] ?? "";
+    const top = stack[stack.length - 1];
+    if (top?.kind === "template") {
+      if (char === "\\") {
+        out += top.keep ? text.slice(index, index + 2) : blank(text.slice(index, index + 2));
+        index += 2;
+      } else if (char === "`") {
+        out += char;
+        stack.pop();
+        index += 1;
+      } else if (char === "$" && next === "{") {
+        out += "${";
+        stack.push({ kind: "expression", depth: 1 });
+        index += 2;
+      } else {
+        out += top.keep || char === "\n" ? char : " ";
+        index += 1;
+      }
+      continue;
+    }
+    const tail = out.slice(-129).trimEnd();
     if (char === "/" && (next === "/" || next === "*")) {
       const end = next === "/" ? text.indexOf("\n", index) : text.indexOf("*/", index + 2);
       const stop = end === -1 ? text.length : next === "/" ? end : end + 2;
       out += blank(text.slice(index, stop));
       index = stop;
-    } else if (char === '"' || char === "'" || char === "`") {
+    } else if (char === '"' || char === "'") {
       let stop = index + 1;
       while (stop < text.length && text[stop] !== char && text[stop] !== "\n") stop += text[stop] === "\\" ? 2 : 1;
       const chunk = text.slice(index, Math.min(stop + 1, text.length));
-      out += SPECIFIER_BEFORE.test(out) ? chunk : `${char}${blank(chunk.slice(1, -1))}${chunk.endsWith(char) && chunk.length > 1 ? char : ""}`;
+      out += SPECIFIER_BEFORE.test(tail) ? chunk : `${char}${blank(chunk.slice(1, -1))}${chunk.endsWith(char) && chunk.length > 1 ? char : ""}`;
       index = Math.min(stop + 1, text.length);
-    } else if (char === "/" && (!/[\w$\])}"'`]/u.test(out.trimEnd().slice(-1)) || /\b(?:return|typeof|case|in|of|new|delete|void|yield|await|do|else)$/u.test(out.trimEnd()))) {
+    } else if (char === "`") {
+      out += char;
+      stack.push({ kind: "template", keep: SPECIFIER_BEFORE.test(tail) });
+      index += 1;
+    } else if (char === "/" && (!/[\w$\])}"'`]/u.test(tail.slice(-1)) || /\b(?:return|typeof|case|in|of|new|delete|void|yield|await|do|else)$/u.test(tail))) {
       let stop = index + 1;
       let inClass = false;
       while (stop < text.length && text[stop] !== "\n") {
@@ -106,6 +133,13 @@ function maskNonCode(text: string): string {
       out += blank(text.slice(index, Math.min(stop + 1, text.length)));
       index = Math.min(stop + 1, text.length);
     } else {
+      if (top?.kind === "expression") {
+        if (char === "{") top.depth += 1;
+        else if (char === "}") {
+          top.depth -= 1;
+          if (top.depth === 0) stack.pop();
+        }
+      }
       out += char;
       index += 1;
     }
