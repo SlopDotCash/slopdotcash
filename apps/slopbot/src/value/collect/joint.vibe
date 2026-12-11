@@ -6,16 +6,16 @@ import { isCreditEligibleCommitAuthor } from "@repo/points/client"
 import type { HeldWorkUnit, HistoricalClosedContext } from "@repo/ports/points"
 import { WorkUnitHistoryRow } from "@repo/ports/slopbot"
 import type { Event, History } from "../../../gen/slopbot__valueHistory.ts"
-import { apply, completeParents, digestRead, liveTarget, ownClaims, ownSources } from "../../../gen/slopbot__valueHistory.effect.vibe"
+import { apply, completeParents, liveTarget, ownClaims, ownSources } from "../../../gen/slopbot__valueHistory.effect.vibe"
 import { validContextSelections } from "../evidence/context.vibe"
 import { type Actor, EvidenceRefused, type RegisteredRepository } from "../evidence/types.vibe"
 import type { JournalRow } from "../history/read.vibe"
 import { type CurrentEvidence, type HistoryRead, observationOf, openHistory, pageEvent, rowEvent, sourceKey } from "../history/store.vibe"
-import { type WorkUnitAssessment, validateWorkUnitAssessment, valueRubricVersion } from "../inference/assessment.vibe"
-import { admittedProducers, producerIdentityName } from "../inference/publish.vibe"
-import { metadataCompatibleDigest, metadataCompatibleEvidence } from "../retained/repair.vibe"
-import { prepareWorkUnitEvidence, workUnitDigest } from "../workUnits/prepare.vibe"
-import { type WorkUnitRecord, workUnitIdentity, workUnitRecordVersion, workUnitSourceBindings } from "../workUnits/record.vibe"
+import { type WorkUnitAssessment, valueRubricVersion } from "../inference/assessment.vibe"
+import { admittedProducers, identifies, producerIdentityName, recordedAssessment, recordedEvidence } from "../inference/publish.vibe"
+import { metadataCompatibleEvidence } from "../retained/repair.vibe"
+import { prepareWorkUnitEvidence } from "../workUnits/prepare.vibe"
+import { type WorkUnitRecord, workUnitRecordVersion, workUnitSourceBindings } from "../workUnits/record.vibe"
 import type { WorkUnitClaim, WorkUnitEvidence, WorkUnitSource } from "../workUnits/types.vibe"
 import { rebindHistoricalStandaloneReview } from "./closedReview.vibe"
 
@@ -211,33 +211,6 @@ function invalidReason(bound: boolean, producer: boolean, assessment: WorkUnitAs
   return assessment === undefined ? "Current joint assessment does not validate against source" : "Current joint work-unit identity is invalid"
 }
 
-function jointAssessment(record: WorkUnitRecord, evidence: WorkUnitEvidence) {
-  return validateWorkUnitAssessment({ units: record.units.map(({ claimIds, assessment }) => ({ claimIds, assessment })) }, evidence)
-}
-
-function identifies(record: WorkUnitRecord, assessment: WorkUnitAssessment | undefined): assessment is WorkUnitAssessment {
-  return assessment !== undefined && assessment.units.every((unit, index) => workUnitIdentity(unit) === record.units[index]?.workUnitId)
-}
-
-effect function recordedEvidence(record: WorkUnitRecord, evidence: WorkUnitEvidence, repositories: ReadonlyArray<RegisteredRepository>) {
-  if (evidence.limitations.length > 0 || evidence.sourceDigest === record.sourceDigest || record.rubricVersion !== valueRubricVersion || !admittedProducers.includes(producerIdentityName(record.model))) return evidence
-  const bound = new Map(record.sources.map((source) => [source.pullRequestNodeId, source.sourceDigest]))
-  const sourceDigests = evidence.sourceDigests.map((entry) => ({ ...entry, digest: bound.get(entry.pullRequestNodeId) ?? entry.digest }))
-  const kept: WorkUnitEvidence = { ...evidence, sourceDigests, sourceDigest: workUnitDigest({ ...evidence, sourceDigests }) }
-  const bindings = workUnitSourceBindings(kept, repositories) catch () => undefined
-  const assessment = jointAssessment(record, kept)
-  const sameOutcome = kept.sourceDigest === record.sourceDigest && bindings !== undefined && JSON.stringify(record.sources) === JSON.stringify(bindings) && JSON.stringify(record.claims) === JSON.stringify(kept.claims)
-  if (!sameOutcome || !identifies(record, assessment)) return evidence
-  const merged = evidence.sources.every(({ evidence: source }) => source.pull.merged_at !== null)
-  const assessed = assessment.units.length > 0 && assessment.units.every((unit) => unit.assessment.status === "assessed")
-  for (const { evidence: source, policy } of evidence.sources) {
-    const recorded = bound.get(source.pull.node_id) ?? ""
-    const observed = try metadataCompatibleDigest(source, policy, recorded)
-    if (digestRead({ recorded, observed, merged, assessed, sameOutcome }) !== recorded) return evidence
-  }
-  return kept
-}
-
 export effect function consumeWorkUnitHistory(history: JointHistory, sources: ReadonlyArray<WorkUnitSource>, legacyDigests: ReadonlyMap<string, string | null>, repositories: ReadonlyArray<RegisteredRepository>) {
   const current = history.current
   const common: DecisionCommon = { history: history.read.rows, throughSequence: history.throughSequence, latestDigest: current?.row.record_digest ?? null }
@@ -245,7 +218,7 @@ export effect function consumeWorkUnitHistory(history: JointHistory, sources: Re
   const { record } = current
   const prepared = try prepareWorkUnitEvidence(sources, repositories)
   const compatible = prepared.limitations.length > 0 ? prepared : try metadataCompatibleEvidence(record, prepared, sources, repositories)
-  const evidence = try recordedEvidence(record, compatible, repositories)
+  const evidence = try recordedEvidence(compatible, record, repositories)
   const legacy: string[] = []
   const verifiedLegacy: string[] = []
   let legacyRefusal: string | undefined
@@ -261,7 +234,7 @@ export effect function consumeWorkUnitHistory(history: JointHistory, sources: Re
   }
   const bindings = workUnitSourceBindings(evidence, repositories) catch () => undefined
   const producer = producerIdentityName(record.model)
-  const assessment = jointAssessment(record, evidence)
+  const assessment = recordedAssessment(record, evidence)
   const identified = identifies(record, assessment)
   const observed = evidence.sources.map(({ evidence: source }) => sourceKey(source.repositoryNodeId, source.pull.node_id))
   const observation: CurrentEvidence = {

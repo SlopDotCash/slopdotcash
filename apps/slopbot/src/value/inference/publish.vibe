@@ -22,13 +22,14 @@ import { noChangePromotionMatches } from "../workUnits/acceptance.vibe"
 import { GroupReads, type GroupRepository } from "../workUnits/group.vibe"
 import { reuseMergeResolution } from "../workUnits/merge.vibe"
 import { nativeMergeCarrierMatches } from "../workUnits/native.vibe"
-import { sourceDigestOf } from "../workUnits/prepare.vibe"
+import { sourceDigestOf, workUnitDigest } from "../workUnits/prepare.vibe"
 import { PublicationChecks, type PublicationJob, type Registration } from "../workUnits/publish.vibe"
+import { workUnitIdentity, workUnitSourceBindings } from "../workUnits/record.vibe"
 import { appendSingleRecord, sourceKindOf } from "../workUnits/store.vibe"
-import type { Policy, WorkUnitSource } from "../workUnits/types.vibe"
+import type { Policy, WorkUnitEvidence, WorkUnitSource } from "../workUnits/types.vibe"
 import { digestRead } from "../../../gen/slopbot__valueHistory.effect.vibe"
 import type { Authority } from "../../../gen/slopbot__valueInference.effect.vibe"
-import { type ValueAssessment, validateEvidenceAssessment, valueRubricVersion } from "./assessment.vibe"
+import { type ValueAssessment, type WorkUnitAssessment, validateEvidenceAssessment, validateWorkUnitAssessment, valueRubricVersion } from "./assessment.vibe"
 import { type ProducerIdentity, producerIdentity } from "./run.vibe"
 
 export error ValueRefused { reason: string }
@@ -349,6 +350,42 @@ export effect function recordedReading(evidence: Evidence, policy: Policy, repos
   const observed = try metadataCompatibleDigest(evidence, policy, recorded)
   const read = digestRead({ recorded, observed, merged: pull.merged_at !== null, assessed: produced && assessment?.status === "assessed", sameOutcome })
   return read === recorded ? { produced, assessment } : "stale" as const
+}
+
+interface RecordedGroup {
+  readonly sourceDigest: string
+  readonly rubricVersion: string
+  readonly model: unknown
+  readonly sources: ReadonlyArray<{ readonly pullRequestNodeId: string; readonly sourceDigest: string }>
+  readonly claims: ReadonlyArray<unknown>
+  readonly units: ReadonlyArray<{ readonly workUnitId: string; readonly claimIds: ReadonlyArray<string>; readonly assessment: unknown }>
+}
+
+export function recordedAssessment({ units }: Pick<RecordedGroup, "units">, evidence: WorkUnitEvidence) {
+  return validateWorkUnitAssessment({ units: units.map(({ claimIds, assessment }) => ({ claimIds, assessment })) }, evidence)
+}
+
+export function identifies({ units }: Pick<RecordedGroup, "units">, assessment: WorkUnitAssessment | undefined): assessment is WorkUnitAssessment {
+  return assessment !== undefined && assessment.units.every((unit, index) => workUnitIdentity(unit) === units[index]?.workUnitId)
+}
+
+export effect function recordedEvidence(evidence: WorkUnitEvidence, record: RecordedGroup, repositories: ReadonlyArray<RegisteredRepository>) {
+  if (evidence.limitations.length > 0 || evidence.sourceDigest === record.sourceDigest || record.rubricVersion !== valueRubricVersion || !producerAdmitted(record.model)) return evidence
+  const bound = new Map(record.sources.map((source) => [source.pullRequestNodeId, source.sourceDigest]))
+  const sourceDigests = evidence.sourceDigests.map((entry) => ({ ...entry, digest: bound.get(entry.pullRequestNodeId) ?? entry.digest }))
+  const kept: WorkUnitEvidence = { ...evidence, sourceDigests, sourceDigest: workUnitDigest({ ...evidence, sourceDigests }) }
+  const bindings = workUnitSourceBindings(kept, repositories) catch () => undefined
+  const assessment = recordedAssessment(record, kept)
+  const sameOutcome = kept.sourceDigest === record.sourceDigest && bindings !== undefined && JSON.stringify(record.sources) === JSON.stringify(bindings) && JSON.stringify(record.claims) === JSON.stringify(kept.claims)
+  if (!sameOutcome || !identifies(record, assessment)) return evidence
+  const merged = evidence.sources.every(({ evidence: source }) => source.pull.merged_at !== null)
+  const assessed = assessment.units.length > 0 && assessment.units.every((unit) => unit.assessment.status === "assessed")
+  for (const { evidence: source, policy } of evidence.sources) {
+    const recorded = bound.get(source.pull.node_id) ?? ""
+    const observed = try metadataCompatibleDigest(source, policy, recorded)
+    if (digestRead({ recorded, observed, merged, assessed, sameOutcome }) !== recorded) return evidence
+  }
+  return kept
 }
 
 export effect function singleDecision(evidence: Evidence, policy: Policy, repository: RegisteredRepository) {

@@ -268,12 +268,17 @@ pure def lawPinnedAndUnpinnedAreOneSource(node: str): bool =
   nodePins("", node).includes(node) and nodePins(node, node).includes("")
 pure def lawPinOfAnotherNodeNeverMatches(pin: str, node: str): bool =
   (pin != "" and pin != node) implies not(nodePins(pin, node).includes(node))
+pure def lawPinReadsOnlyItselfOrTheObservedNode(pin: str, node: str): bool =
+  nodePins(pin, node).includes(pin) and nodePins(pin, node).every(form =>
+    form == pin or ((pin == "" or pin == node) and (form == "" or form == node)))
 pure def lawUnchangedSourceReadsCurrent(sourceRead: SourceRead): bool =
   sourceRead.observed == sourceRead.recorded implies digestRead(sourceRead) == sourceRead.recorded
 pure def lawChangedOutcomeIsNeverKept(sourceRead: SourceRead): bool =
   not(sourceRead.sameOutcome) implies digestRead(sourceRead) == sourceRead.observed
 pure def lawOnlyMergedAssessmentIsKept(sourceRead: SourceRead): bool =
   not(sourceRead.merged and sourceRead.assessed) implies digestRead(sourceRead) == sourceRead.observed
+pure def lawMergedAssessmentIsKept(sourceRead: SourceRead): bool =
+  (sourceRead.merged and sourceRead.assessed and sourceRead.sameOutcome) implies digestRead(sourceRead) == sourceRead.recorded
 pure val pinValues = Set("", "R_same", "R_other")
 pure val nodeValues = Set("R_same")
 pure val keptRead: SourceRead = { recorded: "d1", observed: "d2", merged: true, assessed: true, sameOutcome: true }

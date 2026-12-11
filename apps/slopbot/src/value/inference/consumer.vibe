@@ -1,4 +1,4 @@
-// spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "A retry or incomplete source keeps one fixed reason code"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueInference.md, "Take all source leases or none"; spec/slopbot/valueInference.md, "A remote membership lookup is followed by current local authority and lease checks"; spec/slopbot/valueInference.md, "A retained inference survives stale publication without another charge"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/jobQueue.md, "A value job runs at most once and leaves recovery to its claim's lease"; spec/slopbot/valueRequests.md, "A run claims for an installation only within its remaining GitHub allowance"
+// spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "A retry or incomplete source keeps one fixed reason code"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueInference.md, "Take all source leases or none"; spec/slopbot/valueInference.md, "A remote membership lookup is followed by current local authority and lease checks"; spec/slopbot/valueInference.md, "A retained inference survives stale publication without another charge"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/jobQueue.md, "A value job runs at most once and leaves recovery to its claim's lease"; spec/slopbot/valueRequests.md, "A run claims for an installation only within its remaining GitHub allowance"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way"
 import { millisOf } from "@repo/platform/clock"
 import { failureOf } from "@repo/platform/worker"
 import { D1, first, sql } from "@repo/platform/d1"
@@ -30,7 +30,7 @@ import type { Source } from "../../../gen/slopbot__valueInference.effect.vibe"
 import { Rejected as RequestRejected, apiStart, installationShare, runRequests, runSeconds } from "../../../gen/slopbot__valueRequests.effect.vibe"
 import { type ValueJob, send } from "../../jobs/job.vibe"
 import { jointValueCall, singleRouteAllowed, singleValueCall, validateWorkUnitAssessment, valueRubricVersion } from "./assessment.vibe"
-import { type Registered, ValueRefused, assertListed, groupReadsFor, listedSources, loadValuePolicy, localAuthority, admittedProducers, producerAdmitted, producerIdentityName, publishValueAssessment, registeredProject, registeredSource, singleDecision } from "./publish.vibe"
+import { type Registered, ValueRefused, assertListed, groupReadsFor, listedSources, loadValuePolicy, localAuthority, admittedProducers, producerIdentityName, publishValueAssessment, registeredProject, recordedEvidence, registeredSource, singleDecision } from "./publish.vibe"
 import { type InferenceChecks, type InferenceOutcome, producerIdentity, publishRetained, runValueInference } from "./run.vibe"
 import { InferenceConfig, budgetConfigured, subscriptionCutoff } from "./settings.vibe"
 
@@ -335,55 +335,20 @@ effect function logSourceIncomplete(job: ValueRequest, stage: SourceIncompleteSt
   }))
 }
 
-schema LockedJointSource {
-  readonly repositoryNodeId: string
-  readonly pullRequestNodeId: string
-  readonly headSha: string
-  readonly mergeSha: string | null
-  readonly occurredAt: string
-  readonly policySha: string
-}
-
-const LockedJointRecord = Schema.Struct({
-  schemaVersion: Schema.Literal("slop-work-unit-record:v1"),
-  projectId: Schema.String,
+const isRecordedGroup = Schema.is(Schema.Struct({
+  sourceDigest: Schema.String,
   rubricVersion: Schema.String,
-  producerRevision: Schema.String,
-  assessedAt: Schema.String,
   model: Schema.Unknown,
-  sources: Schema.Array(LockedJointSource),
-  units: Schema.Array(Schema.Struct({ assessment: Schema.Struct({ status: Schema.optionalKey(Schema.String) }) })),
-})
+  sources: Schema.Array(Schema.Struct({ pullRequestNodeId: Schema.String, sourceDigest: Schema.String })),
+  claims: Schema.Array(Schema.Unknown),
+  units: Schema.Array(Schema.Struct({ workUnitId: Schema.String, claimIds: Schema.Array(Schema.String), assessment: Schema.Unknown })),
+}))
 
-export effect function jointMergedAssessmentLocked(prepared: WorkUnitEvidence, repositories: ReadonlyArray<RegisteredRepository>) {
-  if (prepared.sources.length === 0 || prepared.sources.some(({ evidence }) => evidence.pull.merged_at === null)) return false
-  let sharedDigest: string | undefined = undefined
-  let sharedJson = ""
-  for (const { evidence } of prepared.sources) {
-    if (findRepository(repositories, evidence.repository) === undefined) return false
-    const stored = try currentWorkUnitRecord(evidence.repositoryNodeId, evidence.pull.node_id)
-    if (stored === undefined) return false
-    if (sharedDigest === undefined) {
-      sharedDigest = stored.record_digest
-      sharedJson = stored.record_json
-    } else if (sharedDigest !== stored.record_digest) return false
-  }
-  if (sharedDigest === undefined) return false
-  const parsed = Effect.try(() => JSON.parse(sharedJson) as unknown) catch () => undefined
-  const record = Schema.decodeUnknownEffect(LockedJointRecord)(parsed) catch () => undefined
-  if (record === undefined) return false
-  if (record.projectId !== prepared.projectId || record.rubricVersion !== valueRubricVersion) return false
-  if (!/^[a-f0-9]{40}$/u.test(record.producerRevision) || !Number.isFinite(millisOf(record.assessedAt)) || !producerAdmitted(record.model)) return false
-  if (record.units.length === 0 || !record.units.every((unit) => unit.assessment.status === "assessed")) return false
-  if (record.sources.length !== prepared.sources.length) return false
-  const bySource = new Map<string, LockedJointSource>(record.sources.map((entry) => [sourceKey(entry.repositoryNodeId, entry.pullRequestNodeId), entry] as const))
-  for (const { evidence, policy } of prepared.sources) {
-    const entry = bySource.get(sourceKey(evidence.repositoryNodeId, evidence.pull.node_id))
-    if (entry === undefined || evidence.pull.state !== "closed") return false
-    if (entry.headSha !== evidence.pull.head.sha || entry.mergeSha !== evidence.pull.merge_commit_sha ||
-      entry.occurredAt !== evidence.pull.merged_at || entry.policySha !== policy.sha || policy.sha !== evidence.pull.base.sha) return false
-  }
-  return true
+effect function recordedJoint(prepared: WorkUnitEvidence, repositories: ReadonlyArray<RegisteredRepository>) {
+  const [first] = prepared.sources
+  const stored = first === undefined ? undefined : try currentWorkUnitRecord(first.evidence.repositoryNodeId, first.evidence.pull.node_id)
+  const record = Effect.try(() => JSON.parse(stored?.record_json ?? "null") as unknown) catch () => undefined
+  return isRecordedGroup(record) ? try recordedEvidence(prepared, record, repositories) : prepared
 }
 
 const maxJointSpecBytes = 64 * 1024
@@ -439,8 +404,7 @@ effect function joint(job: ValueRequest, claim: Claim, registered: Registered, s
     return { ...base, groupComplete: false } satisfies Gathered
   }
   const predecessors = try expectedPredecessors(prepared.sources.map(({ evidence }) => [evidence.repositoryNodeId, evidence.pull.node_id] as const))
-  if (try jointCurrent(prepared, registered.repositories)) return { ...base, alreadyCurrent: true } satisfies Gathered
-  if (try jointMergedAssessmentLocked(prepared, registered.repositories)) return { ...base, alreadyCurrent: true } satisfies Gathered
+  if (try jointCurrent(try recordedJoint(prepared, registered.repositories), registered.repositories)) return { ...base, alreadyCurrent: true } satisfies Gathered
   const jointVibestack = try loadJointVibestackContext(prepared.sources)
   const call = try jointValueCall(prepared, jointVibestack)
   const digests = new Map(prepared.sourceDigests.map((entry) => [entry.pullRequestNodeId, entry.digest]))

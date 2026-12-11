@@ -20,7 +20,7 @@ export const repositoryId = 7001
 export const installationId = 501
 export const policyText = "# Contributing\n\nValue only retained, observed outcomes.\n"
 export const producerRevision = "e".repeat(40)
-export const pulls = [1, 2, 3, 4, 5, 6] as const
+export const pulls = [1, 2, 3, 4, 5, 6, 7] as const
 
 export interface World {
   readonly github: GitHubFake
@@ -163,8 +163,16 @@ export function unresolvedVerdict(number: number) {
   return JSON.stringify(verdictOf(number))
 }
 
+function assessedOf(number: number, evidenceUrls: ReadonlyArray<string>) {
+  return { ...verdictOf(number), status: "assessed", tier: "micro", evidenceUrls, limitations: [] }
+}
+
 export function assessedVerdict(number: number) {
-  return JSON.stringify({ ...verdictOf(number), status: "assessed", tier: "micro", evidenceUrls: [`https://github.com/${repository}/pull/${number}`], limitations: [] })
+  return JSON.stringify(assessedOf(number, [`https://github.com/${repository}/pull/${number}`]))
+}
+
+export function jointVerdict(number: number, claimIds: ReadonlyArray<string>, evidenceUrls: ReadonlyArray<string>) {
+  return JSON.stringify({ units: [{ claimIds, assessment: assessedOf(number, evidenceUrls) }] })
 }
 
 const providerHosts = new Set(["api.surplusintelligence.ai", "api.orbio.so"])
