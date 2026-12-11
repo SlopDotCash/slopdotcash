@@ -39,7 +39,11 @@ export function readLocalFile(
       }
       // A local copy stands in for the capped public read, so it carries the
       // same byte limit instead of loading an unbounded file into memory.
-      const tooLarge = { ok: false, message: `${flag} path "${file}" is larger than ${String(maxBytes)} bytes.`, exitCode: 2 } as const;
+      const tooLarge = {
+        ok: false,
+        message: `${flag} path "${file}" is larger than ${String(maxBytes)} bytes.`,
+        exitCode: 2,
+      } as const;
       if (stats.size > maxBytes) return tooLarge;
       const chunks: Buffer[] = [];
       let totalBytes = 0;
