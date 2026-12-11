@@ -40,11 +40,7 @@ export function evmExplorerOrigin(network: string): string {
 export function transactionUrl(network: string, id: string | null | undefined): string | undefined {
   const prefix = Object.hasOwn(TRANSACTION_PREFIX, network) ? TRANSACTION_PREFIX[network] : undefined;
   const suffix = Object.hasOwn(CLUSTER_SUFFIX, network) ? CLUSTER_SUFFIX[network] : "";
-  // A stored id that is only whitespace is no id at all, like the empty
-  // string: linking it would point at an explorer page for "%20%20".
-  // Padding around a real id is trimmed rather than encoded into the link.
-  const trimmed = id?.trim();
-  return trimmed && prefix ? `${prefix}${encodeURIComponent(trimmed)}${suffix}` : undefined;
+  return id && id === id.trim() && prefix ? `${prefix}${encodeURIComponent(id)}${suffix}` : undefined;
 }
 
 /** @throws {never} */
