@@ -65,14 +65,22 @@ function closingTickEnd(text: string, from: number, run: number): number {
   return -1;
 }
 
-const paragraphBreak = /^(?:[ \t]*$| {0,3}(?:#{1,6}(?:[ \t]|$)|[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|`{3,}|~{3,}|>|<!--|([-*_])(?:[ \t]*\1){2,}[ \t]*$))/u;
+const paragraphBreak = /^(?:[ \t]*$| {0,3}(?:#{1,6}(?:[ \t]|$)|[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|>|<!--|([-*_])(?:[ \t]*\1){2,}[ \t]*$))/u;
+
+function fenceOpener(line: string): string | undefined {
+  const delimiter = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
+  if (!delimiter?.[1]) return undefined;
+  if (delimiter[1].startsWith("`") && delimiter[2]?.includes("`")) return undefined;
+  return delimiter[1];
+}
 
 function paragraphEnds(lines: readonly string[]): number[] {
   const ends: number[] = new Array<number>(lines.length);
   let end = lines.length;
   for (let index = lines.length - 1; index >= 0; index -= 1) {
     ends[index] = end;
-    if (paragraphBreak.test(lines[index] ?? "")) end = index;
+    const line = lines[index] ?? "";
+    if (paragraphBreak.test(line) || fenceOpener(line) !== undefined) end = index;
   }
   return ends;
 }
@@ -138,9 +146,9 @@ function visibleLines(markdown: string): string[] {
       return "";
     }
     if (!state.inComment && state.codeRun === 0) {
-      const delimiter = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
-      if (delimiter?.[1] && !(delimiter[1].startsWith("`") && delimiter[2]?.includes("`"))) {
-        fence = delimiter[1];
+      const opener = fenceOpener(line);
+      if (opener !== undefined) {
+        fence = opener;
         return "";
       }
     }

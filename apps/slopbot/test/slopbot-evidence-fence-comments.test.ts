@@ -105,6 +105,12 @@ describe("evidence markdown visibility with fenced code blocks and HTML comments
     expect(hasSlopParticipationFooter(tildeFence)).toBe(false);
   });
 
+  it("keeps the footer after a multiline code span containing a fence-like line", () => {
+    const body = ["Quoted `<!--", "``` example`", "", "Made via @slopdotcash"].join("\n");
+
+    expect(hasSlopParticipationFooter(body)).toBe(true);
+  });
+
   it("still strips real HTML comments and fenced code blocks hiding the participation footer", () => {
     const hiddenByComment = [
       "<!--",
