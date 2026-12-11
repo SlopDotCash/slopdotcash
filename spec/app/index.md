@@ -194,6 +194,19 @@ pure def lawFrontendAddressesAreUnknownToTheShell(segment: str, withX: bool, sec
 pure val segmentValues = frontendAddresses.union(Set("points", "account", "wallet", "verification", "projects"))
 ```
 
+### The blog addresses are unknown to the shell
+
+`/blog`, a post at `/blog/<slug>`, and the publishing tools at
+`/blog/manage`, `/blog/manage/new` and `/blog/manage/<id>` name no route
+kind. The shell opens the unknown route for each, and the frontend shows the
+[blog page](../frontend/blog.md) the address names instead of the not-found
+page.
+
+```quint
+pure def lawBlogAddressesAreUnknownToTheShell(segments: List[str], withX: bool, securitySettings: bool): bool =
+  (segments.nthOr(0, "") == "blog" and segments.length() <= 3) implies parse(segments, withX, securitySettings).kind == Unknown
+```
+
 ### Every kind of page can be reached
 
 Each route kind, the home page and the unknown page included, is opened by
@@ -233,5 +246,6 @@ pure val segmentsValues = Set(
   List("contributors", "octocat"), List("cycles", "slop", "2026-11"), List("cycles", "slop"), List("projects", ""),
   List("requested"), List("requested", "x"), List("login"), List("earnings"), List("inbox"), List("vetting-evidence"),
   List("sponsors"), List("account"), List("admin"), List("verification"), List("record"),
-  List("prizes"), List("prizes", "new"), List("prizes", "pz_1"), List("prizes", "pz_1", "x"), List("prize-pots"))
+  List("prizes"), List("prizes", "new"), List("prizes", "pz_1"), List("prizes", "pz_1", "x"), List("prize-pots"),
+  List("blog"), List("blog", "how-slop-works"), List("blog", "manage"), List("blog", "manage", "new"))
 ```

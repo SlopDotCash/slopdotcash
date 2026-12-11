@@ -1,26 +1,28 @@
 // spec/operations/notifications.md, "Story: Deliver each attempt once and never resend an uncertain one"; spec/operations/notifications.md, "A claimed attempt has one owner; a stale claim becomes ambiguous"; spec/operations/intakeHealth.md, "Story: Renew the observation only from a usable GitHub answer"
 import type { D1Database, EmailMessage, SendEmail } from "@repo/platform/bindings"
+import { deploymentTier } from "@repo/platform/config"
 import { webCrypto } from "@repo/platform/crypto"
 import { d1 } from "@repo/platform/d1"
 import { Caller, Unauthenticated } from "@repo/platform/http"
 import { type RoleVars, rolesFrom } from "@repo/platform/roles"
 import { worker } from "@repo/platform/worker"
-import type { EmailConsent, EmailEnrollment, ProjectAudience, Registry } from "@repo/ports/backend"
+import type { BlogNotices, EmailConsent, EmailEnrollment, ProjectAudience, Registry } from "@repo/ports/backend"
 import type { ContributorAudience, DisputeAudience } from "@repo/ports/points"
 import type { SecurityNoticeAccess, VettingBans } from "@repo/ports/security"
 import type { SlopbotAudience } from "@repo/ports/slopbot"
 import { type IntakeVars, intakeToken } from "../intakeHealth/renewal.vibe"
 import { intakeRoutes } from "../intakeHealth/routes.vibe"
 import { type NotifyVars, notifySettings } from "../notify/config.vibe"
+import { drain } from "../notify/drain.vibe"
 import { notifyRoutes } from "../notify/routes.vibe"
-import { type OutgoingMail, drain, mailVia } from "../notify/send.vibe"
+import { type OutgoingMail, mailVia } from "../notify/send.vibe"
 
 export interface NotifyEnv extends NotifyVars, RoleVars, IntakeVars {
   readonly SLOP_DB: D1Database
   readonly ADMIN_EMAIL: SendEmail
 }
 
-export type NotifyPorts = EmailConsent | EmailEnrollment | Registry | ProjectAudience | ContributorAudience | DisputeAudience | SecurityNoticeAccess | VettingBans | SlopbotAudience
+export type NotifyPorts = BlogNotices | EmailConsent | EmailEnrollment | Registry | ProjectAudience | ContributorAudience | DisputeAudience | SecurityNoticeAccess | VettingBans | SlopbotAudience
 
 const noSessions = Layer.succeed(Caller, {
   current: () => effect {
@@ -29,7 +31,7 @@ const noSessions = Layer.succeed(Caller, {
 })
 
 function notifyBase(env: NotifyEnv, internet: Layer.Layer<HttpClient.HttpClient>, envelope: (mail: OutgoingMail) => EmailMessage) {
-  const platform = Layer.mergeAll(d1(env.SLOP_DB), webCrypto, internet, noSessions, rolesFrom(env), intakeToken(env), mailVia(env.ADMIN_EMAIL, envelope))
+  const platform = Layer.mergeAll(d1(env.SLOP_DB), webCrypto, internet, noSessions, rolesFrom(env), deploymentTier(env.SLOP_ENVIRONMENT), intakeToken(env), mailVia(env.ADMIN_EMAIL, envelope))
   return Layer.provideMerge(notifySettings(env), platform)
 }
 

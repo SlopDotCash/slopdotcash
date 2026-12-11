@@ -8,6 +8,8 @@
     "/secure-your-repo",
     "/prizes",
     "/prizes/*",
+    "/blog",
+    "/blog/*",
     "/sloperator",
     "/sponsors",
     "/sponsors/",

@@ -1,6 +1,6 @@
 // spec/operations/notifications.md, "Story: Deliver each attempt once and never resend an uncertain one"; spec/operations/notifications.md, "Preparation rechecks authority, consent and destination before any provider call"
 import { slopbotAccess } from "@repo/backend/live"
-import { AuthorityLive, EmailConsentLive, EmailEnrollmentLive, ProjectAudienceLive, RegistryLive, RestrictionsLive } from "@repo/backend/ports"
+import { AuthorityLive, BlogNoticesLive, EmailConsentLive, EmailEnrollmentLive, ProjectAudienceLive, RegistryLive, RestrictionsLive } from "@repo/backend/ports"
 import { noticePorts } from "@repo/operations/live"
 import { type NotifyEnv, notifyWorker } from "@repo/operations/notify"
 import type { Fetcher } from "@repo/platform/bindings"
@@ -22,6 +22,7 @@ function caseReads(env: Env) {
 
 function ports(env: Env) {
   return Layer.mergeAll(
+    BlogNoticesLive,
     EmailConsentLive,
     EmailEnrollmentLive,
     RegistryLive,

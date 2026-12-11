@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "689cd127f068ac850effa694dd0d19488fa05c53dfd7e6920543dfdc1c89749d",
+      "sha256": "622634ae0fdf02676b553d55e5b5e48e88f6f7cc056af851ca7a650779e9b565",
       "module": "app",
       "stories": [
         {
@@ -72,8 +72,15 @@
           ]
         },
         {
-          "heading": "Story: Open a page by its address / Every kind of page can be reached",
+          "heading": "Story: Open a page by its address / The blog addresses are unknown to the shell",
           "line": 197,
+          "definitions": [
+            "lawBlogAddressesAreUnknownToTheShell"
+          ]
+        },
+        {
+          "heading": "Story: Open a page by its address / Every kind of page can be reached",
+          "line": 210,
           "definitions": [
             "sometimesHome",
             "sometimesHowItWorks",
@@ -109,6 +116,10 @@
         {
           "target": "../frontend/",
           "line": 6
+        },
+        {
+          "target": "../frontend/blog.md",
+          "line": 202
         }
       ]
     },
@@ -1156,6 +1167,229 @@
       ]
     },
     {
+      "path": "spec/backend/blog.md",
+      "sha256": "2156429645253bdb79cf75f9d4794e015f6485e163ea1765785c3f5fb2a87e43",
+      "module": "backend__blog",
+      "stories": [
+        {
+          "heading": "Story: Write, publish and edit a post",
+          "line": 21
+        },
+        {
+          "heading": "Story: Schedule a post and hear when it is live",
+          "line": 157
+        },
+        {
+          "heading": "Story: Upload a video or image to R2 and attach it",
+          "line": 298
+        },
+        {
+          "heading": "Story: Share a post on X and embed it elsewhere",
+          "line": 388
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Write, publish and edit a post / Only an administrator creates, edits, renames, publishes, withdraws or attaches media to a post",
+          "line": 27,
+          "definitions": [
+            "BlogActor",
+            "PostStatus",
+            "UploadStatus",
+            "MediaKind",
+            "NoticeState",
+            "Post",
+            "maxBlocks",
+            "partMebibytes",
+            "maxVideoParts",
+            "maxImageParts",
+            "initial",
+            "writer",
+            "bodyFits",
+            "canCreate",
+            "create",
+            "canEdit",
+            "edit",
+            "lawOnlyAdministratorsWrite",
+            "stepRevisionsOnlyGrow",
+            "alwaysAWrittenPostHasARevision",
+            "alwaysNothingPrecedesThePost"
+          ]
+        },
+        {
+          "heading": "Story: Write, publish and edit a post / A post is published only with a title, a summary and a body, and stays complete while it is live",
+          "line": 103,
+          "definitions": [
+            "publishable",
+            "canPublish",
+            "publish",
+            "canWithdraw",
+            "withdraw",
+            "readable",
+            "alwaysAReadablePostIsComplete",
+            "alwaysAPublishedPostIsComplete",
+            "alwaysAPublishedPostWasPublished",
+            "sometimesPublished",
+            "sometimesEditedWhileLive",
+            "sometimesWithdrawn",
+            "eval_witness_sometimesEditedWhileLive"
+          ]
+        },
+        {
+          "heading": "Story: Write, publish and edit a post / A post's address never changes once it has been published",
+          "line": 136,
+          "definitions": [
+            "canRename",
+            "rename",
+            "stepPublishedSlugIsFixed",
+            "sometimesRenamedDraft",
+            "eval_witness_sometimesRenamedDraft"
+          ]
+        },
+        {
+          "heading": "Story: Schedule a post and hear when it is live / A scheduled post is public only from its live time, and a post keeps the time it first went live",
+          "line": 163,
+          "definitions": [
+            "maxScheduleAhead",
+            "maxFeedPosts",
+            "scheduled",
+            "wasLive",
+            "datable",
+            "liveTime",
+            "canWait",
+            "wait",
+            "alwaysAScheduledPostIsNotReadable",
+            "alwaysAPublishedPostHasALiveTime",
+            "alwaysOnlyAScheduleLiesAhead",
+            "stepTimeOnlyMovesForward",
+            "stepTheFirstLiveTimeIsKept",
+            "stepAScheduledPostGoesLiveByTimeOrPublishing",
+            "sometimesScheduled",
+            "sometimesRescheduled",
+            "sometimesLiveOnSchedule",
+            "sometimesWithdrawnBeforeLive",
+            "atValues",
+            "eval_witness_sometimesScheduled",
+            "eval_witness_sometimesRescheduled",
+            "eval_witness_sometimesLiveOnSchedule",
+            "eval_witness_sometimesWithdrawnBeforeLive"
+          ]
+        },
+        {
+          "heading": "Story: Schedule a post and hear when it is live / The administrators are emailed once, when a post is first live, and never again",
+          "line": 230,
+          "definitions": [
+            "maxNoticesPerRun",
+            "canClaimNotice",
+            "claimNotice",
+            "canSettleNotice",
+            "settleNotice",
+            "alwaysAnAnnouncedPostWasLive",
+            "stepANoticeNeverGoesBack",
+            "stepANoticeIsClaimedBeforeItIsSent",
+            "sometimesAnnounced",
+            "sometimesAnnouncedOnSchedule",
+            "sometimesNoticeFailed",
+            "sometimesRepublishedOnceAnnounced",
+            "eval_witness_sometimesAnnounced",
+            "eval_witness_sometimesAnnouncedOnSchedule",
+            "eval_witness_sometimesNoticeFailed",
+            "eval_witness_sometimesRepublishedOnceAnnounced"
+          ]
+        },
+        {
+          "heading": "Story: Upload a video or image to R2 and attach it / An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part",
+          "line": 303,
+          "definitions": [
+            "partsFor",
+            "canReserve",
+            "reserve",
+            "canStorePart",
+            "storePart",
+            "canComplete",
+            "complete",
+            "canAbandonUpload",
+            "abandonUpload",
+            "alwaysPartsStayWithinTheReservation",
+            "alwaysAnUploadHasParts",
+            "alwaysAStoredUploadHasEveryPart",
+            "sometimesUploading",
+            "sometimesAbandonedAndReservedAgain",
+            "eval_witness_sometimesAbandonedAndReservedAgain"
+          ]
+        },
+        {
+          "heading": "Story: Upload a video or image to R2 and attach it / A post shows a video only once its upload is stored, and a new video replaces it only after the old one is detached",
+          "line": 349,
+          "definitions": [
+            "canAttachVideo",
+            "attachVideo",
+            "canDetachVideo",
+            "detachVideo",
+            "alwaysAVideoIsStored",
+            "stepAVideoIsAttachedOnlyFromAStoredVideoUpload",
+            "sometimesPublishedWithVideo",
+            "eval_witness_sometimesPublishedWithVideo",
+            "slugValues",
+            "titledValues",
+            "blocksValues",
+            "partsValues",
+            "kindValues",
+            "byValues"
+          ]
+        },
+        {
+          "heading": "Story: Share a post on X and embed it elsewhere / A video post shares its video, and any other post shares its title",
+          "line": 393,
+          "definitions": [
+            "ShareCard",
+            "EmbedKind",
+            "shareCardOf",
+            "shareCarriesText",
+            "embedKindOf",
+            "lawAVideoPostSharesItsVideo",
+            "lawAPostWithoutVideoSharesItsTitle",
+            "hasVideoValues",
+            "hasCoverValues"
+          ]
+        },
+        {
+          "heading": "Story: Share a post on X and embed it elsewhere / oEmbed answers a published post's address with a player no larger than the consumer asked for",
+          "line": 438,
+          "definitions": [
+            "playerWidth",
+            "minEmbedWidth",
+            "limitedTo",
+            "embedWidth",
+            "embedHeight",
+            "embedFits",
+            "lawAnEmbedFitsWhatWasAsked",
+            "maxwidthValues",
+            "maxheightValues"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": [
+        {
+          "target": "../frontend/blog.md",
+          "line": 3
+        },
+        {
+          "target": "./projects.md",
+          "line": 5
+        },
+        {
+          "target": "../slopbot/spendAlerts.md",
+          "line": 246
+        },
+        {
+          "target": "../operations/notifications.md",
+          "line": 249
+        }
+      ]
+    },
+    {
       "path": "spec/backend/blueskyReply.md",
       "sha256": "74dff817f690eeea7d4331810f564f215942af6b2973d73e1b27407bb2984217",
       "module": "backend__blueskyReply",
@@ -1737,7 +1971,7 @@
     },
     {
       "path": "spec/backend/index.md",
-      "sha256": "d2568f0fa38ef07e6749663a07cc2ee772f5ce34ea60f99b5d87dd731ebfd5df",
+      "sha256": "7fbf8f02ec14e5803d86a56914f793ca4296e5515e1ad4b625d3061108f57324",
       "module": "backend",
       "stories": [],
       "rules": [],
@@ -1862,6 +2096,10 @@
         {
           "target": "./walletSignIn.md",
           "line": 36
+        },
+        {
+          "target": "./blog.md",
+          "line": 37
         }
       ]
     },
@@ -12017,6 +12255,121 @@
       ]
     },
     {
+      "path": "spec/frontend/blog.md",
+      "sha256": "2f5d71b2368e9404a241acbf5be6c61ef7001fce0fafeed43123ea72e1fe0d84",
+      "module": "frontend__blog",
+      "stories": [
+        {
+          "heading": "Story: Read the blog",
+          "line": 63
+        },
+        {
+          "heading": "Story: Publish and edit posts",
+          "line": 151
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Read the blog / A blog address names the index, a post, the manage list or the editor, and nothing else",
+          "line": 68,
+          "definitions": [
+            "BlogView",
+            "blogViewOf",
+            "privateBlogView",
+            "lawManageIsNeverAPost",
+            "lawOnlyBlogAddressesAreBlogPages",
+            "segmentsValues"
+          ]
+        },
+        {
+          "heading": "Story: Read the blog / A page read keeps a ready page on screen, settles only with its latest read, and a failed one offers Try again",
+          "line": 98,
+          "definitions": [
+            "ReadStatus",
+            "WriteNotice",
+            "BlogPage",
+            "countLimit",
+            "initial",
+            "canMount",
+            "mount",
+            "canReadAnswered",
+            "readAnswered",
+            "canRetry",
+            "retry",
+            "alwaysCountsArePositive",
+            "alwaysALoadingPageIsBeingRead",
+            "alwaysAFailedPageIsNotLoading",
+            "sometimesFailedPageOffersTryAgain",
+            "sometimesMissingPost",
+            "sometimesReadyPageReloading",
+            "okValues",
+            "foundValues",
+            "readValues",
+            "lifeValues",
+            "eval_witness_sometimesReadyPageReloading"
+          ]
+        },
+        {
+          "heading": "Story: Publish and edit posts / One save is in flight at a time, a success reloads the post and a refusal keeps the form",
+          "line": 156,
+          "definitions": [
+            "canSave",
+            "save",
+            "canWriteAnswered",
+            "writeAnswered",
+            "alwaysNoNoticeBesideAWrite",
+            "alwaysASaveAndAnUploadNeverOverlap",
+            "alwaysOnlyAReadyPageWrites",
+            "stepANewLifetimeDropsTheWrite",
+            "sometimesSavedAndReloading",
+            "sometimesRefusedKeepsTheForm",
+            "eval_witness_sometimesSavedAndReloading",
+            "eval_witness_sometimesRefusedKeepsTheForm"
+          ]
+        },
+        {
+          "heading": "Story: Publish and edit posts / An upload sends its parts in order, shows its progress, and one runs at a time",
+          "line": 185,
+          "definitions": [
+            "maxParts",
+            "canStartUpload",
+            "startUpload",
+            "canPartSent",
+            "partSent",
+            "canUploadEnded",
+            "uploadEnded",
+            "alwaysProgressIsWithinTheUpload",
+            "sometimesUploadHalfway",
+            "partsValues",
+            "eval_witness_sometimesUploadHalfway"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": [
+        {
+          "target": "../backend/blog.md",
+          "line": 4
+        },
+        {
+          "target": "../app/index.md",
+          "line": 5
+        },
+        {
+          "target": "../backend/blog.md",
+          "line": 11
+        },
+        {
+          "target": "../backend/blog.md",
+          "line": 20
+        },
+        {
+          "target": "../backend/blog.md",
+          "line": 32
+        }
+      ]
+    },
+    {
       "path": "spec/frontend/composition.md",
       "sha256": "e850aeaac087d04e4217f2da5edf6023a7d66d979e101de7fda8f822de761130",
       "module": "frontend__composition",
@@ -12627,7 +12980,7 @@
     },
     {
       "path": "spec/frontend/index.md",
-      "sha256": "e4b767964c542fe5b94a3d108e5d5ad45ee1897900bacd31094a1de5f476e730",
+      "sha256": "4ce9ac4931bfd21d99805e01a39f1bd69cf3af08caac17ed1c69abbafc700ec5",
       "module": "frontend",
       "stories": [],
       "rules": [],
@@ -12768,6 +13121,10 @@
         {
           "target": "./recordPages.md",
           "line": 45
+        },
+        {
+          "target": "./blog.md",
+          "line": 46
         }
       ]
     },
@@ -15287,7 +15644,7 @@
     },
     {
       "path": "spec/frontend/routes.md",
-      "sha256": "f187fc62ca8571d13116d67e298e282e216642ab2f6756fd080eca0ecb3bc71b",
+      "sha256": "e7aa17a3aa67530eef329de06b2e3da1b26d36dc35339e5116403382b1fc3ffb",
       "module": "frontend__routes",
       "stories": [
         {
@@ -15357,15 +15714,19 @@
         },
         {
           "target": "./feePages.md",
-          "line": 85
+          "line": 89
+        },
+        {
+          "target": "../backend/blog.md",
+          "line": 104
         },
         {
           "target": "../app/index.md",
-          "line": 102
+          "line": 108
         },
         {
           "target": "./navigation.md",
-          "line": 103
+          "line": 109
         }
       ]
     },
@@ -18327,7 +18688,7 @@
     },
     {
       "path": "spec/operations/release.md",
-      "sha256": "fe7050e89831be89aa7dcdac398d1c523f84fb0465b25f033fd92ef7680669c6",
+      "sha256": "7fda643a67391aa6232c897a273aa340bf79683c9b1c9e73537587a118dcce53",
       "module": "operations__release",
       "stories": [
         {
@@ -18530,7 +18891,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The submission-fee Worker publishes only its reviewed private configuration, and live mode only with every contract and the resolver key",
-          "line": 537,
+          "line": 539,
           "definitions": [
             "FeeMode",
             "SubmissionFeeConfig",
@@ -18544,7 +18905,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / A production fee-converter release keeps the RPC rotation of every active version",
-          "line": 591,
+          "line": 593,
           "definitions": [
             "FeeVersion",
             "FeeVersions",
@@ -18559,7 +18920,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The static site publishes last and a lost response is reconciled from the provider",
-          "line": 633,
+          "line": 635,
           "definitions": [
             "ListedDeployment",
             "DeploymentListing",
@@ -18579,7 +18940,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Served bytes are verified against the deployment's own source",
-          "line": 668,
+          "line": 670,
           "definitions": [
             "ServedObservation",
             "canVerifyServed",
@@ -18594,7 +18955,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Simulation samples exercise admitted and refused runs and conflicting evidence",
-          "line": 698,
+          "line": 700,
           "definitions": [
             "goodRef",
             "refValues",
@@ -18690,8 +19051,12 @@
           "line": 319
         },
         {
+          "target": "../backend/blog.md",
+          "line": 455
+        },
+        {
           "target": "../points/retainedFreshness.md",
-          "line": 676
+          "line": 678
         }
       ]
     },

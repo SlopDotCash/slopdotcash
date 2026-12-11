@@ -73,6 +73,7 @@ export const site = {
   wheel: (dx: number, dy: number) => ask({ kind: "wheel", dx, dy }),
   scrollEnd: () => ask({ kind: "scrollEnd" }),
   reveal: (target: Target) => ask({ kind: "reveal", target }),
+  title: () => ask({ kind: "title" }),
   back: () => ask({ kind: "back" }),
   forward: () => ask({ kind: "forward" }),
   stamp: (value: string) => ask({ kind: "stamp", value }),

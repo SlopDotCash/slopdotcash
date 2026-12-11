@@ -57,12 +57,12 @@ const framing = (heading?: string) => (children?: ReactNode, title = heading) =>
 );
 const headingOnly: NonNullable<AppProps["content"]> = (_route, frame) => frame();
 
-function Head({ head }: { head: DocumentHead | undefined }) {
+function Head({ head, titled = true }: { head: DocumentHead | undefined; titled?: boolean }) {
   const notFound = useNotFoundMounted();
   if (head === undefined) return null;
   return (
     <>
-      <title>{head.title}</title>
+      {titled ? <title>{head.title}</title> : null}
       {notFound ? null : head.canonical === undefined ? <meta name="robots" content="noindex" /> : (
         <>
           <link rel="canonical" href={head.canonical} />
@@ -88,11 +88,12 @@ export function App({ runtime, hostname, content, account, registry, prize }: Ap
   const home = route.kind === "Home";
   const base = typeof location === "undefined" ? "https://slop.cash" : location.origin;
   const extra = route.kind === "Unknown" ? extraRouteOf(URL.parse(address, base)?.pathname ?? "/") : undefined;
-  const head = extra !== undefined ? extraRouteHead(extra) : documentHead(route, undefined);
+  const extraHead = extra === undefined ? undefined : extraRouteHead(extra);
+  const head = extraHead ?? documentHead(route, undefined);
   return (
     <div className="flex min-h-dvh flex-col">
       {head === undefined && route.kind === "Prize" && prize ? prize(route.prizeId, (pot) => <Head head={documentHead(route, undefined, pot)} />)
-        : head === undefined && registry ? registry((boot) => <Head head={documentHead(route, boot)} />) : <Head head={head} />}
+        : head === undefined && registry ? registry((boot) => <Head head={documentHead(route, boot)} />) : <Head head={head} titled={extraHead?.titledByPage !== true} />}
       <SiteHeader
         brand={<a href="/" aria-label="Slop home" className={cn(focusRing, "flex rounded-sm")}><Logo size="header" wordmark label={domainOf(hostname)} /></a>}
         nav={<Button asChild variant="outline" size="sm" className="max-md:h-11"><a href="/how-it-works" aria-label="How it works">How It Works</a></Button>}
@@ -106,6 +107,7 @@ export function App({ runtime, hostname, content, account, registry, prize }: Ap
         )}
       </div>
       <SiteFooter compact={!home} brand={<Logo variant="inverse" size={home ? "xl" : "lg"} />}>
+        <a href="/blog">Blog</a>
         <a href="/sloperator">Sloperator</a>
         <ExternalLink href={SOURCE_REPOSITORY}>GitHub</ExternalLink>
         <ExternalLink href="https://x.com/SlopCash">X</ExternalLink>

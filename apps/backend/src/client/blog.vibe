@@ -1,0 +1,320 @@
+// spec/backend/blog.md, "Only an administrator creates, edits, renames, publishes, withdraws or attaches media to a post"; spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"; spec/backend/blog.md, "oEmbed answers a published post's address with a player no larger than the consumer asked for"
+// spec/backend/blog.md, "A scheduled post is public only from its live time, and a post keeps the time it first went live"; spec/backend/blog.md, "The administrators are emailed once, when a post is first live, and never again"
+import { type AnyRoute, route } from "@repo/platform/route"
+import { embedKindOf, maxBlocks, maxImageParts, maxVideoParts, partMebibytes, shareCardOf, shareCarriesText } from "../../gen/backend__blog.effect.vibe"
+import { NoFields } from "./accounts.vibe"
+
+export { embedKindOf, maxBlocks, maxImageParts, maxVideoParts, partMebibytes, shareCardOf, shareCarriesText }
+
+export const blogPartBytes = partMebibytes * 1024 * 1024
+export const blogPage = "/blog"
+export const blogManagePage = "/blog/manage"
+
+export schema BlogPostStatus = "draft" | "scheduled" | "published" | "withdrawn"
+export schema BlogNotice = "none" | "claimed" | "sent" | "failed"
+export schema BlogMediaKind = "video" | "image"
+export schema BlogMediaType = "video/mp4" | "video/webm" | "image/png" | "image/jpeg" | "image/webp"
+
+export schema BlogBlock =
+  | { readonly kind: "paragraph"; readonly text: string }
+  | { readonly kind: "heading"; readonly level: 2 | 3; readonly text: string }
+  | { readonly kind: "list"; readonly ordered: boolean; readonly items: ReadonlyArray<string> }
+  | { readonly kind: "quote"; readonly text: string; readonly cite: string }
+  | { readonly kind: "code"; readonly text: string; readonly language: string }
+  | { readonly kind: "image"; readonly mediaId: string; readonly alt: string; readonly caption: string }
+  | { readonly kind: "video"; readonly mediaId: string; readonly caption: string }
+  | { readonly kind: "xpost"; readonly url: string; readonly author: string; readonly text: string }
+
+export schema BlogMedia {
+  readonly id: string
+  readonly kind: BlogMediaKind
+  readonly contentType: BlogMediaType
+  readonly sizeBytes: number
+  readonly width: number
+  readonly height: number
+  readonly url: string
+}
+
+export schema BlogPostSummary {
+  readonly id: string
+  readonly slug: string
+  readonly title: string
+  readonly summary: string
+  readonly authorName: string
+  readonly publishedAt: string | null
+  readonly updatedAt: string
+  readonly status: BlogPostStatus
+  readonly cover: BlogMedia | null
+  readonly video: BlogMedia | null
+  readonly notice?: BlogNotice
+  readonly noticeSent?: number
+}
+
+export schema BlogPost {
+  readonly id: string
+  readonly slug: string
+  readonly title: string
+  readonly summary: string
+  readonly authorName: string
+  readonly body: ReadonlyArray<BlogBlock>
+  readonly status: BlogPostStatus
+  readonly everPublished: boolean
+  readonly revision: number
+  readonly publishedAt: string | null
+  readonly updatedAt: string
+  readonly cover: BlogMedia | null
+  readonly video: BlogMedia | null
+  readonly notice?: BlogNotice
+  readonly noticeSent?: number
+}
+
+export schema BlogPostList {
+  readonly posts: ReadonlyArray<BlogPostSummary>
+}
+
+export schema BlogPostAnswer {
+  readonly post: BlogPost
+}
+
+export schema BlogPostFields {
+  readonly slug: string
+  readonly title: string
+  readonly summary: string
+  readonly authorName: string
+  readonly body: ReadonlyArray<BlogBlock>
+  readonly coverMediaId: string | null
+}
+
+export schema SaveBlogPostBody {
+  readonly post: BlogPostFields
+  readonly revision: number
+}
+
+export schema BlogPostAction = "publish" | "withdraw" | "detachVideo"
+
+export schema BlogPostActionBody {
+  readonly action: BlogPostAction
+  readonly revision: number
+  readonly publishAt: string | null
+}
+
+export schema AttachBlogVideoBody {
+  readonly mediaId: string
+  readonly revision: number
+}
+
+export schema ReserveBlogMediaBody {
+  readonly postId: string
+  readonly kind: BlogMediaKind
+  readonly contentType: BlogMediaType
+  readonly sizeBytes: number
+  readonly width: number
+  readonly height: number
+}
+
+export schema BlogUpload {
+  readonly media: BlogMedia
+  readonly uploadPath: string
+  readonly partBytes: number
+  readonly parts: number
+}
+
+export schema BlogPartStored {
+  readonly partNumber: number
+  readonly storedParts: number
+}
+
+export schema BlogMediaAnswer {
+  readonly media: BlogMedia
+}
+
+export schema OembedAnswer {
+  readonly version: "1.0"
+  readonly type: "video" | "link"
+  readonly title: string
+  readonly author_name: string
+  readonly author_url: string
+  readonly provider_name: "Slop"
+  readonly provider_url: string
+  readonly cache_age: number
+  readonly thumbnail_url: string
+  readonly thumbnail_width: number
+  readonly thumbnail_height: number
+  readonly html?: string
+  readonly width?: number
+  readonly height?: number
+}
+
+export const listBlogPosts = route({
+  method: "GET",
+  path: "/api/v1/blog/posts",
+  access: "public",
+  limitKib: 1,
+  request: undefined,
+  answer: BlogPostList,
+  rejected: "invalid_request",
+  cache: { browserSeconds: 60, edgeSeconds: 60, staleSeconds: 300 },
+})
+
+export const getBlogPost = route({
+  method: "GET",
+  path: "/api/v1/blog/posts/:slug",
+  access: "public",
+  limitKib: 1,
+  request: undefined,
+  answer: BlogPostAnswer,
+  rejected: "not_found",
+  cache: { browserSeconds: 60, edgeSeconds: 60, staleSeconds: 300 },
+})
+
+export const blogPlayer = route({
+  method: "GET",
+  path: "/api/v1/blog/posts/:slug/player",
+  access: "public",
+  limitKib: 1,
+  request: undefined,
+  answer: NoFields,
+  rejected: "not_found",
+  cache: { browserSeconds: 300, edgeSeconds: 300 },
+})
+
+export const blogOembed = route({
+  method: "GET",
+  path: "/api/v1/oembed",
+  access: "public",
+  limitKib: 1,
+  request: undefined,
+  answer: OembedAnswer,
+  rejected: "not_found",
+  cache: { browserSeconds: 300, edgeSeconds: 300 },
+  cors: ["*"],
+})
+
+export const getBlogMedia = route({
+  method: "GET",
+  path: "/api/v1/blog/media/:id",
+  access: "public",
+  limitKib: 1,
+  request: undefined,
+  answer: NoFields,
+  rejected: "not_found",
+  cache: { browserSeconds: 31536000, immutable: true },
+})
+
+export const listBlogDrafts = route({
+  method: "GET",
+  path: "/api/v1/blog/manage/posts",
+  access: "session",
+  limitKib: 1,
+  request: undefined,
+  answer: BlogPostList,
+  rejected: "admin_required",
+  cache: "private",
+})
+
+export const getBlogDraft = route({
+  method: "GET",
+  path: "/api/v1/blog/manage/posts/:id",
+  access: "session",
+  limitKib: 1,
+  request: undefined,
+  answer: BlogPostAnswer,
+  rejected: "admin_required",
+  cache: "private",
+})
+
+export const createBlogPost = route({
+  method: "POST",
+  path: "/api/v1/blog/manage/posts",
+  access: "sessionWrite",
+  limitKib: 256,
+  request: SaveBlogPostBody,
+  answer: BlogPostAnswer,
+  rejected: "admin_required",
+  cache: "private",
+  status: 201,
+})
+
+export const saveBlogPost = route({
+  method: "PUT",
+  path: "/api/v1/blog/manage/posts/:id",
+  access: "sessionWrite",
+  limitKib: 256,
+  request: SaveBlogPostBody,
+  answer: BlogPostAnswer,
+  rejected: "admin_required",
+  cache: "private",
+})
+
+export const actOnBlogPost = route({
+  method: "POST",
+  path: "/api/v1/blog/manage/posts/:id/actions",
+  access: "sessionWrite",
+  limitKib: 1,
+  request: BlogPostActionBody,
+  answer: BlogPostAnswer,
+  rejected: "admin_required",
+  cache: "private",
+})
+
+export const attachBlogVideo = route({
+  method: "POST",
+  path: "/api/v1/blog/manage/posts/:id/video",
+  access: "sessionWrite",
+  limitKib: 1,
+  request: AttachBlogVideoBody,
+  answer: BlogPostAnswer,
+  rejected: "admin_required",
+  cache: "private",
+})
+
+export const reserveBlogMedia = route({
+  method: "POST",
+  path: "/api/v1/blog/manage/media",
+  access: "sessionWrite",
+  limitKib: 1,
+  request: ReserveBlogMediaBody,
+  answer: BlogUpload,
+  rejected: "admin_required",
+  cache: "private",
+  status: 201,
+})
+
+export const completeBlogMedia = route({
+  method: "POST",
+  path: "/api/v1/blog/manage/media/:id/complete",
+  access: "sessionWrite",
+  limitKib: 1,
+  request: NoFields,
+  answer: BlogMediaAnswer,
+  rejected: "admin_required",
+  cache: "private",
+})
+
+export const uploadBlogPart = route({
+  method: "PUT",
+  path: "/api/v1/blog-uploads/:capability/:part",
+  access: "public",
+  limitKib: partMebibytes * 1024,
+  request: undefined,
+  answer: BlogPartStored,
+  rejected: "upload_not_found",
+  cache: "no-store",
+})
+
+export const api: ReadonlyArray<AnyRoute> = [
+  listBlogPosts,
+  getBlogPost,
+  blogPlayer,
+  blogOembed,
+  getBlogMedia,
+  listBlogDrafts,
+  getBlogDraft,
+  createBlogPost,
+  saveBlogPost,
+  actOnBlogPost,
+  attachBlogVideo,
+  reserveBlogMedia,
+  completeBlogMedia,
+  uploadBlogPart,
+]

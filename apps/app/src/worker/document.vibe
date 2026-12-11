@@ -1,10 +1,13 @@
-// spec/frontend/presentation.md, "Only production slop.cash loads the approved first-party Cloudflare beacon"; spec/frontend/presentation.md, "A blocked or failed beacon cannot block the page or its actions"; spec/frontend/presentation.md, "The wordmark and footer domain follow the serving host"; spec/points/retainedFreshness.md, "The site serves each data file from the live generation, and otherwise from its own release"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
-import type { Fetcher, R2Bucket } from "@repo/platform/bindings"
+// spec/frontend/presentation.md, "Only production slop.cash loads the approved first-party Cloudflare beacon"; spec/backend/blog.md, "A video post shares its video, and any other post shares its title"; spec/backend/blog.md, "oEmbed answers a published post's address with a player no larger than the consumer asked for"; spec/backend/blog.md, "A scheduled post is public only from its live time, and a post keeps the time it first went live"; spec/frontend/presentation.md, "A blocked or failed beacon cannot block the page or its actions"; spec/frontend/presentation.md, "The wordmark and footer domain follow the serving host"; spec/points/retainedFreshness.md, "The site serves each data file from the live generation, and otherwise from its own release"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
+import { type BlogPostHead, blogFeed, blogPostHead, blogSitemap } from "@repo/backend/live"
+import type { D1Database, Fetcher, R2Bucket } from "@repo/platform/bindings"
+import { d1 } from "@repo/platform/d1"
 import { liveDataResponse } from "@repo/points/live"
 import { boundedBytes } from "@repo/platform/browser"
 import { type Tier, productionBeaconTag, tierOf } from "@repo/platform/config"
-import { document, documentHeaders } from "./html.ts"
+import { document, documentHeaders, refusal, unconditional, unvalidated, xmlDocument } from "./html.ts"
 import { type BeaconEvidence, type SiteEnvironment, analyticsMayLoad } from "@repo/frontend/presentation"
+import { extraRouteHead, extraRouteOf } from "@repo/frontend/app/extraRouteHead"
 import { initial, open } from "../../gen/app.ts"
 import { segmentsOf } from "../address.ts"
 import { documentHead } from "../head.ts"
@@ -20,6 +23,13 @@ module subtle {
 import { fetcherOf } from subtle
 
 type Replacement = readonly [source: string, replacement: string, expected: number]
+
+type BlogFile = "/blog/sitemap.xml" | "/blog/feed.xml"
+
+export interface BlogReads {
+  readonly head: (slug: string) => (BlogPostHead | "missing" | undefined)!!
+  readonly file: (path: BlogFile) => (string | undefined)!!
+}
 
 export error ShellChanged { source: string; expected: number; found: number }
 
@@ -66,15 +76,87 @@ function sponsorPage(pathname: string) {
   return pathname === "/sponsors" || pathname === "/sponsors/"
 }
 
+const siteDescription = 'content="Contribute to open source or maintain your project with your coding agent."'
+const manifestLink = '<link rel="manifest"'
+const canonicalLink = '<link rel="canonical" href="https://slop.cash/" />'
+const blogFileTypes: Readonly<Record<BlogFile, string>> = { "/blog/sitemap.xml": "application/xml; charset=utf-8", "/blog/feed.xml": "application/rss+xml; charset=utf-8" }
+
 const homeAddress = `https://${cashDomain}/`
 
 function addressHead(pathname: string, search: string) {
   const segments = segmentsOf(pathname)
   if (segments === undefined) return undefined
   const withX = new URLSearchParams(search).has("x")
-  const canonical = documentHead(open(initial, segments, withX, false).route, undefined)?.canonical
+  const extraRoute = extraRouteOf(segments.length === 0 ? "/" : `/${segments.join("/")}`)
+  const extra = extraRoute?.kind === "Blog" ? extraRouteHead(extraRoute) : undefined
+  const canonical = extra === undefined ? documentHead(open(initial, segments, withX, false).route, undefined)?.canonical : extra.canonical
   if (canonical === undefined || canonical === homeAddress) return undefined
-  return [['href="https://slop.cash/"', `href="${canonical}"`, 1], ['content="https://slop.cash/"', `content="${canonical}"`, 1]] as const satisfies ReadonlyArray<Replacement>
+  const base: Array<Replacement> = [['href="https://slop.cash/"', `href="${canonical}"`, 1], ['content="https://slop.cash/"', `content="${canonical}"`, 1]]
+  if (extra !== undefined) {
+    base.push(
+      ["<title>Slop: ship and maintain open source</title>", `<title>${extra.title}</title>`, 1],
+      ['content="Slop: ship and maintain open source"', `content="${extra.title}"`, 2],
+    )
+  }
+  if (extra?.description !== undefined) base.push([siteDescription, `content="${attribute(extra.description)}"`, 3])
+  if (extra?.feed !== undefined) base.push([manifestLink, `<link rel="alternate" type="application/rss+xml" href="${extra.feed}" title="Slop blog" />\n    ${manifestLink}`, 1])
+  return base
+}
+
+function attribute(value: string) {
+  return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+}
+
+function blogSlugOf(pathname: string) {
+  const segments = segmentsOf(pathname)
+  const route = segments === undefined ? undefined : extraRouteOf(`/${segments.join("/")}`)
+  return route?.kind === "Blog" && route.target.view === "BlogPost" ? route.target.slug : undefined
+}
+
+const missingPostHead: ReadonlyArray<Replacement> = [
+  ["<title>Slop: ship and maintain open source</title>", "<title>Blog · Slop</title>", 1],
+  ['content="Slop: ship and maintain open source"', 'content="Blog · Slop"', 2],
+  [canonicalLink, '<meta name="robots" content="noindex" />', 1],
+]
+
+function blogHead(head: BlogPostHead): ReadonlyArray<Replacement> {
+  const title = attribute(head.title)
+  const address = attribute(head.address)
+  const video = head.video
+  const tags = [
+    `<link rel="alternate" type="application/json+oembed" href="${attribute(head.oembed)}" title="${title}" />`,
+    `<meta property="article:published_time" content="${attribute(head.publishedAt)}" />`,
+    `<meta property="article:modified_time" content="${attribute(head.modifiedAt)}" />`,
+    `<script type="application/ld+json">${head.posting}</script>`,
+  ]
+  if (video !== undefined) {
+    tags.push(
+      `<meta name="twitter:player" content="${attribute(video.player)}" />`,
+      `<meta name="twitter:player:width" content="${video.width}" />`,
+      `<meta name="twitter:player:height" content="${video.height}" />`,
+      `<meta name="twitter:player:stream" content="${attribute(video.url)}" />`,
+      `<meta name="twitter:player:stream:content_type" content="${attribute(video.contentType)}" />`,
+      `<meta property="og:video" content="${attribute(video.url)}" />`,
+      `<meta property="og:video:secure_url" content="${attribute(video.url)}" />`,
+      `<meta property="og:video:type" content="${attribute(video.contentType)}" />`,
+      `<meta property="og:video:width" content="${video.width}" />`,
+      `<meta property="og:video:height" content="${video.height}" />`,
+    )
+  }
+  return [
+    ["<title>Slop: ship and maintain open source</title>", `<title>${title} · Slop</title>`, 1],
+    ['content="Slop: ship and maintain open source"', `content="${title}"`, 2],
+    [siteDescription, `content="${attribute(head.summary)}"`, 3],
+    ['content="MAKE MONEY SHIPPING OPEN SOURCE."', `content="${title}"`, 2],
+    ['content="https://slop.cash/og-slop-cash.png"', `content="${attribute(head.image.url)}"`, 2],
+    ['<meta property="og:image:width" content="1200" />', `<meta property="og:image:width" content="${head.image.width}" />`, 1],
+    ['<meta property="og:image:height" content="630" />', `<meta property="og:image:height" content="${head.image.height}" />`, 1],
+    ['<meta property="og:type" content="website" />', '<meta property="og:type" content="article" />', 1],
+    ['<meta name="twitter:card" content="summary_large_image" />', `<meta name="twitter:card" content="${head.card === "PlayerCard" ? "player" : "summary_large_image"}" />`, 1],
+    ['href="https://slop.cash/"', `href="${address}"`, 1],
+    ['content="https://slop.cash/"', `content="${address}"`, 1],
+    [manifestLink, `${tags.join("\n    ")}\n    ${manifestLink}`, 1],
+  ]
 }
 
 effect function replacedExactly(contents: string, replacements: ReadonlyArray<Replacement>) {
@@ -82,14 +164,14 @@ effect function replacedExactly(contents: string, replacements: ReadonlyArray<Re
   for (const [source, replacement, expected] of replacements) {
     const found = occurrences(html, source)
     if (found !== expected) throw new ShellChanged({ source, expected, found })
-    html = html.replaceAll(source, replacement)
+    html = html.replaceAll(source, () => replacement)
   }
   return html
 }
 
 function withHead(contents: string, replacements: ReadonlyArray<Replacement>) {
   if (replacements.some(([source, , expected]) => occurrences(contents, source) !== expected)) return contents
-  return replacements.reduce((html, [source, replacement]) => html.replaceAll(source, replacement), contents)
+  return replacements.reduce((html, [source, replacement]) => html.replaceAll(source, () => replacement), contents)
 }
 
 effect function withBeacon(contents: string) {
@@ -102,17 +184,37 @@ effect function htmlOf(request: globalThis.Request, response: globalThis.Respons
   return new TextDecoder().decode(bytes)
 }
 
-effect function served(assets: Fetcher, environment: string | undefined, data: R2Bucket | undefined, request: globalThis.Request) {
+function blogFileOf(pathname: string): BlogFile | undefined {
+  return pathname === "/blog/sitemap.xml" || pathname === "/blog/feed.xml" ? pathname : undefined
+}
+
+effect function blogFileResponse(environment: string | undefined, blog: BlogReads, request: globalThis.Request) {
+  const { hostname, pathname } = new URL(request.url)
+  const path = blogFileOf(pathname)
+  if (path === undefined) return undefined
+  if (request.method !== "GET" && request.method !== "HEAD") return refusal(405, { allow: "GET, HEAD" })
+  if ((try tierOf(environment)) !== "production" || domainOf(hostOf(hostname)) !== cashDomain) return refusal(404)
+  const xml = try blog.file(path)
+  if (xml === undefined) return refusal(503, { "retry-after": "60" })
+  return xmlDocument(request.method === "HEAD" ? null : xml, blogFileTypes[path])
+}
+
+effect function served(assets: Fetcher, environment: string | undefined, data: R2Bucket | undefined, blog: BlogReads, request: globalThis.Request) {
   const live = try liveDataResponse(data, request)
   if (live !== undefined) return live
-  const response = try orDie(tryPromise(() => assets.fetch(request)))
-  if (request.method !== "GET" && request.method !== "HEAD") return response
-  if (response.status < 200 || response.status >= 300 || !(response.headers.get("content-type") ?? "").includes("text/html")) return response
+  const file = try blogFileResponse(environment, blog, request)
+  if (file !== undefined) return file
   const { hostname, pathname, search } = new URL(request.url)
   const host = hostOf(hostname)
   const cash = domainOf(host) === cashDomain
+  const slug = cash ? blogSlugOf(pathname) : undefined
+  const asset = try orDie(tryPromise(() => assets.fetch(slug === undefined ? request : unconditional(request))))
+  const response = slug === undefined ? asset : unvalidated(asset)
+  if (request.method !== "GET" && request.method !== "HEAD") return response
+  if (response.status < 200 || response.status >= 300 || !(response.headers.get("content-type") ?? "").includes("text/html")) return response
   const sponsor = cash && sponsorPage(pathname)
-  const head = cash && !sponsor ? addressHead(pathname, search) : undefined
+  const post = slug === undefined || request.method !== "GET" ? undefined : try blog.head(slug)
+  const head = post === "missing" ? missingPostHead : post !== undefined ? blogHead(post) : cash && !sponsor ? addressHead(pathname, search) : undefined
   const rewrite = (html: string) => sponsor ? withHead(html, sponsorHead) : head === undefined ? html : withHead(html, head)
   const headers = documentHeaders(response, !cash)
   if (request.method === "HEAD") return document(response, headers)
@@ -127,6 +229,18 @@ effect function served(assets: Fetcher, environment: string | undefined, data: R
   return document(response, headers, try replacedExactly(try htmlOf(request, response), techShell))
 }
 
-export function documents(assets: Fetcher, environment: string | undefined, data: R2Bucket | undefined) {
-  return fetcherOf((request) => served(assets, environment, data, request))
+export function blogReadsOf(db: D1Database): BlogReads {
+  return {
+    head: effect (slug: string) => {
+      const found = Effect.map(Effect.provide(blogPostHead(slug), d1(db)), (head) => head ?? "missing" as const) catch () => undefined
+      return found
+    },
+    file: effect (path: BlogFile) => {
+      return Effect.provide(path === "/blog/sitemap.xml" ? blogSitemap() : blogFeed(), d1(db)) catch () => undefined
+    },
+  }
+}
+
+export function documents(assets: Fetcher, environment: string | undefined, data: R2Bucket | undefined, blog: BlogReads) {
+  return fetcherOf((request) => served(assets, environment, data, blog, request))
 }

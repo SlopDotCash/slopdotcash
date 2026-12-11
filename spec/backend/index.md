@@ -34,3 +34,4 @@ verification remain external evidence boundaries for the future shell.
 - [Submission fee terms](./submissionFeeTerms.md)
 - [Submission fee settings](./submissionFeeSettings.md)
 - [Wallet sign-in](./walletSignIn.md)
+- [Blog posts and media](./blog.md)

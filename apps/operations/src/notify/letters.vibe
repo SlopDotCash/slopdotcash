@@ -1,4 +1,5 @@
-// spec/operations/notifications.md, "A failed or overdue case notice escalates once to a backup with current access"; spec/slopbot/spendAlerts.md, "One claim per run, in order, and an ambiguous send is never resent"
+// spec/operations/notifications.md, "A failed or overdue case notice escalates once to a backup with current access"; spec/slopbot/spendAlerts.md, "One claim per run, in order, and an ambiguous send is never resent"; spec/backend/blog.md, "The administrators are emailed once, when a post is first live, and never again"
+import type { BlogNoticePost } from "@repo/ports/backend"
 import { type ProjectApplicationNotice, type SlopbotFailureNotice, type SlopbotSpendNotice, safeProviderFailure, stripHeaderControls } from "../notifications/contracts.schema.vibe"
 import { adminMime, inboxMime } from "./mime.ts"
 import { utcText } from "./utc.ts"
@@ -67,12 +68,14 @@ export type AdminNotice =
   | { readonly kind: "spend"; readonly notice: SpendNotice }
   | { readonly kind: "failure"; readonly notice: FailureNotice }
   | { readonly kind: "application"; readonly notice: ApplicationNotice }
+  | { readonly kind: "blogPost"; readonly notice: BlogNoticePost; readonly site: string }
 
 function adminSubject(admin: AdminNotice): string {
   switch (admin.kind) {
     case "failure": return "Slopbot: Surplus request failed"
     case "spend": return `Slopbot API cost: ${admin.notice.month} crossed ${spendDollars(admin.notice.thresholdMicroUsd)}`
     case "application": return `New Slop project application: ${stripHeaderControls(admin.notice.projectName)}`
+    case "blogPost": return `New Slop blog post: ${stripHeaderControls(admin.notice.title)}`
     default: {
       const _exhaustive: never = admin
       return _exhaustive
@@ -81,6 +84,20 @@ function adminSubject(admin: AdminNotice): string {
 }
 
 function adminText(admin: AdminNotice): string {
+  if (admin.kind === "blogPost") {
+    const notice = admin.notice
+    return [
+      "A post is live on the Slop blog.",
+      "",
+      stripHeaderControls(notice.title),
+      notice.summary,
+      "",
+      `Read it: ${admin.site}/blog/${notice.slug}`,
+      `Live since: ${notice.liveAt}`,
+      `Edit it: ${admin.site}/blog/manage/${notice.id}`,
+      "",
+    ].join("\n")
+  }
   if (admin.kind === "application") {
     const notice = admin.notice
     const name = stripHeaderControls(notice.projectName)

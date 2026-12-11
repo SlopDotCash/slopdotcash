@@ -1,4 +1,5 @@
 import { assert, layer } from "@effect/vitest"
+import { BlogNoticesLive } from "@repo/backend/ports"
 import type { EmailMessage } from "@repo/platform/bindings"
 import { isoNow } from "@repo/platform/clock"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
@@ -20,6 +21,7 @@ import { noticeIdOf, observe, recipientScope } from "../src/notifications/store.
 import { mailAdmins } from "../src/notify/admin.vibe"
 import { claimOne } from "../src/notify/claim.vibe"
 import { NotifySettings, notifySettings, releaseFor } from "../src/notify/config.vibe"
+import { drain } from "../src/notify/drain.vibe"
 import { reconcile, reconcileRequest } from "../src/notify/reconcile.vibe"
 import { type OutgoingMail, deliver, dispatch, mailVia } from "../src/notify/send.vibe"
 import { sendVerification } from "../src/notify/verification.vibe"
@@ -97,12 +99,12 @@ const Database = Layer.unwrap(effect {
   return d1(try promise(() => database(mf, "SLOP_DB")))
 })
 
-const faults = { failingBatch: 0 }
+const faults = { failingBatch: 0, blogDown: false }
 
 const FaultyDatabase = Layer.provide(Layer.effect(D1, effect {
   const db = try D1
   return {
-    all: (statement) => db.all(statement),
+    all: (statement) => faults.blogDown && statement.text.includes("FROM blog_posts") ? fail(new DatabaseFailure({ operation: "all", message: "D1 unavailable" })) : db.all(statement),
     run: (statement) => db.run(statement),
     batch: (statements) => effect {
       if (faults.failingBatch === 1) {
@@ -124,6 +126,7 @@ const deliveryStates = { queued: "Queued", sending: "Sending", sent: "Sent", unk
 const storedDelivery = { Queued: "queued", Sending: "sending", Sent: "sent", DeliveryUnknown: "unknown" } as const
 
 const BackendPorts = Layer.mergeAll(
+  BlogNoticesLive,
   Layer.effect(EmailConsent, effect {
     const db = try D1
     return {
@@ -587,6 +590,17 @@ layer(World, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       optedOutWallet: ["suppressed", 0],
       activityOnlyWallet: ["provider-accepted", ["activity-only@slop.test"]],
     })
+  })
+
+  it.effect('Blog posts that cannot be read stop no inbox mail, and the run reports them (spec/backend/blog.md, "The administrators are emailed once, when a post is first live, and never again"; spec/operations/notifications.md, "Story: Deliver each attempt once and never resend an uncertain one")', () => effect {
+    plans.delete("first@slop.test")
+    try save([caseNotice("security-case:blog-down-1", first)])
+    faults.blogDown = true
+    const stopped = drain() catch (error) => error._tag
+    faults.blogDown = false
+    const notice = try outbox("security-case:blog-down-1", first)
+    const recovered = Effect.as(drain(), "drained") catch (error) => error._tag
+    try same([stopped, notice.state, sentTo(notice.id).length, recovered], ["BlogNoticesFailed", "provider-accepted", 1, "drained"])
   })
 
   it.effect('A routed security report reaches each recipient as one generic mail per report version (spec/security/reportNotices.md, "Routing saves one private case notice per eligible technical recipient"; spec/operations/notifications.md, "A replay of the same source change and recipient adds nothing"; spec/operations/notifications.md, "Story: Deliver each attempt once and never resend an uncertain one")', () => effect {
