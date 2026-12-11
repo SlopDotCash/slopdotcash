@@ -8,6 +8,7 @@ import { type FactsVault, type PoolFacts, poolFacts } from "./poolFacts.ts";
 const VAULT = "0x4F891b8c3d3fab9150fcdc94176b96863cd02899";
 const seconds = (iso: string) => Date.parse(iso) / 1000;
 const december: Period = periodContaining(seconds("2026-12-01T00:00:00Z"));
+const november: Period = periodContaining(seconds("2026-11-01T00:00:00Z"));
 const january: Period = periodContaining(seconds("2027-01-01T00:00:00Z"));
 const midDecember = seconds("2026-12-15T12:00:00Z");
 const cap = 250_000_000n;
@@ -44,7 +45,7 @@ const cases: ReadonlyArray<readonly [ReadonlyArray<FactsVault>, Shown]> = [
     { freeNow: cap, monthStartRead: true, freeAtStart: cap, withdrawnSince: false, pledgeSupport: false, pledged: 0n },
   ],
   [
-    [vault({ freeBalance: cap - 1n, totalGrossWithdrawn: 1n, monthStarts: [firstRead] })],
+    [vault({ freeBalance: cap - 1n, totalGrossWithdrawn: 1n, monthStarts: [{ ...firstRead, period: november }, firstRead] })],
     { freeNow: cap - 1n, monthStartRead: true, freeAtStart: cap, withdrawnSince: true, pledgeSupport: false, pledged: 0n },
   ],
   [
