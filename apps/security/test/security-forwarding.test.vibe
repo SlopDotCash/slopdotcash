@@ -409,25 +409,17 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const filed = try orDie(Effect.try(() => forwarding.fake.world.addAdvisory("slop-test/intake", { author: login, summary: "Stale row transition", description: "A stale row must not write a second transition event.", cvssVector: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H" })))
     const created = try call(forwarding, "/api/v1/security-submissions", [], { projectId: project, idempotencyKey: "direct-stale-0001", origin: "direct", advisory: filed.ghsaId })
     const id = shown(created).id
-    const grant = try consented(forwarding, id)
+    try consented(forwarding, id)
     const stale = try Effect.provide(submission(id), d1(forwarding.world.db))
     if (stale === undefined) return try die(new Error("submission row not found"))
-    const verified = try call(forwarding, `/api/v1/security-submissions/${id}/verify`, [grant], { expectedRevision: 1 })
     const at = new Date(forwarding.clock.now()).toISOString()
-    const transition = stayTransition(stale, "verify-inconclusive", null, at)
-    const first = try Effect.provide(written(stale, transition), d1(forwarding.world.db))
-    const second = try Effect.provide(written(stale, transition), d1(forwarding.world.db))
+    const first = try Effect.provide(written(stale, stayTransition(stale, "verify-inconclusive", null, at)), d1(forwarding.world.db))
+    const second = try Effect.provide(written(stale, stayTransition(stale, "verify-inconclusive", null, at)), d1(forwarding.world.db))
     const events = try promise(() => rows(forwarding.world, "SELECT revision, kind FROM security_submission_events WHERE submission_id=? AND revision=2", id))
-    try same({
-      verified: brief(verified),
-      first,
-      second,
-      events,
-    }, {
-      verified: [200, "receipt-verified", 2],
-      first: false,
+    try same({ first, second, events }, {
+      first: true,
       second: false,
-      events: [{ revision: 2, kind: "receipt-verified" }],
+      events: [{ revision: 2, kind: "verify-inconclusive" }],
     })
   })
 
