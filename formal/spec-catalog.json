@@ -1563,18 +1563,18 @@
     },
     {
       "path": "spec/backend/evaluationOptIn.md",
-      "sha256": "03bac911487c68caa10dd1a4be9b41ac3e6f82e43189fbcb42995c6b6d373ab5",
+      "sha256": "a4f233711860c7d5bc42eb34df6b94373e51048fe0d8330541a7cd35f4f01a8f",
       "module": "backend__evaluationOptIn",
       "stories": [
         {
           "heading": "Story: A project owner opts in before any evaluation run",
-          "line": 17
+          "line": 18
         }
       ],
       "rules": [
         {
           "heading": "Story: A project owner opts in before any evaluation run / A project accepts evaluation runs only after its owner saved Yes",
-          "line": 22,
+          "line": 23,
           "definitions": [
             "newProjectEvaluationRuns",
             "acceptsEvaluation",
@@ -1583,7 +1583,7 @@
         },
         {
           "heading": "Story: A project owner opts in before any evaluation run / The settings control shows only the saved Yes and saves the owner's choice",
-          "line": 36,
+          "line": 37,
           "definitions": [
             "evaluationCheckedOnLoad",
             "evaluationAfterEdit",
@@ -1607,6 +1607,10 @@
         {
           "target": "../contributor/evaluationRun.md",
           "line": 13
+        },
+        {
+          "target": "../contributor/evaluationRun.md",
+          "line": 15
         }
       ]
     },
@@ -6894,7 +6898,7 @@
     },
     {
       "path": "spec/contributor/evaluationRun.md",
-      "sha256": "cc85c808a1b7c79bddf3e371eb19ea6318efe30bc5e41b816a86297ab086be84",
+      "sha256": "6c165c6a3062995bac05e7c26deb0839e4ed8e2c542036468fa33d2ad4b2d7b5",
       "module": "contributor__evaluationRun",
       "stories": [
         {
@@ -6908,6 +6912,10 @@
         {
           "heading": "Story: List evaluation pull requests for the Points scoring",
           "line": 148
+        },
+        {
+          "heading": "Story: Publish the proving-ground method and results",
+          "line": 174
         }
       ],
       "rules": [
@@ -6974,6 +6982,27 @@
             "lawFeedListsEveryEvaluationPull",
             "lawOrdinaryRunsListNothing"
           ]
+        },
+        {
+          "heading": "Story: Publish the proving-ground method and results / The proving-ground page counts each project's evaluation pull requests as merged, rejected or open",
+          "line": 180,
+          "definitions": [
+            "EvaluationResult",
+            "ResultCounts",
+            "noResults",
+            "evaluationResult",
+            "joinedResult",
+            "countResult",
+            "resultTotal",
+            "lawEachPullCountsOnce",
+            "lawRepeatedListingKeepsResult",
+            "lawOnlyARecordedMergeOrCloseEndsIt",
+            "recordedValues",
+            "leftValues",
+            "rightValues",
+            "resultValues",
+            "countsValues"
+          ]
         }
       ],
       "imports": [
@@ -7001,6 +7030,14 @@
         {
           "target": "../points/workUnits.md",
           "line": 20
+        },
+        {
+          "target": "./traceServer.md",
+          "line": 156
+        },
+        {
+          "target": "../settlement/reviewFund.md",
+          "line": 184
         }
       ]
     },

@@ -118,7 +118,7 @@ effect function listTraces(query: URLSearchParams, githubId: string) {
     WHERE run.github_user_id = ${githubId} AND run.state = 'finalized'`)
   return {
     totals: { traces: totals?.traces ?? 0, eligible: totals?.eligible ?? 0 },
-    traces: shown.map((row) => ({
+    traces: shown.map((row, index) => ({
       runId: row.id,
       finalizedAt: row.finalized_at,
       projectId: row.project_id,
@@ -129,7 +129,7 @@ effect function listTraces(query: URLSearchParams, githubId: string) {
       termsVersion: isTraceTermsVersion(row.terms_version) ? row.terms_version : "private-trace-v1",
       doubling: isTraceDoubling(row.doubling) ? row.doubling : "not_checked",
       pullRequestUrl: row.pull_request_url,
-      pullRequest: outcomes.get(row.id) ?? null,
+      pullRequest: outcomes[index] ?? null,
     })),
     nextCursor: found.length > pageSize && last !== undefined ? `${last.finalized_at}|${last.id}` : null,
   }
@@ -190,9 +190,10 @@ effect function evaluationPullRequests(query: URLSearchParams) {
     LIMIT ${feedPageSize + 1}`)
   const shown = found.slice(0, feedPageSize)
   const last = shown[shown.length - 1]
+  const outcomes = try shownOutcomes(shown.map((row) => ({ runId: row.run_id, node: row.github_object_id })))
   return {
-    evaluations: shown.map((row) => ({ runId: row.run_id, githubUserId: row.github_user_id, projectId: row.project_id, repository: row.repository, pullRequestNodeId: row.github_object_id,
-      markRecordedAt: row.mark_recorded_at, openedRecordedAt: row.created_at })),
+    evaluations: shown.map((row, index) => ({ runId: row.run_id, githubUserId: row.github_user_id, projectId: row.project_id, repository: row.repository, pullRequestNodeId: row.github_object_id,
+      markRecordedAt: row.mark_recorded_at, openedRecordedAt: row.created_at, outcome: outcomes[index] ?? null })),
     nextCursor: found.length > feedPageSize && last !== undefined ? `${last.created_at}|${last.id}` : null,
   }
 }

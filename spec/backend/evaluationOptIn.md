@@ -11,8 +11,9 @@ creation records none, and only an owner revision at the expected revision
 under a current authority read, or an administrator exception that replaces
 the whole manifest, changes it. The
 [evaluation run record](../contributor/evaluationRun.md) reads the value of
-the project's current revision when the run is recorded. This unit sets no
-payment to maintainers and publishes no method page.
+the project's current revision when the run is recorded. The public method
+page [publishes the result](../contributor/evaluationRun.md) of the pilot. This
+unit sets no payment to maintainers.
 
 ## Story: A project owner opts in before any evaluation run
 

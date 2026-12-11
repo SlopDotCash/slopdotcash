@@ -226,8 +226,8 @@ describe("Open every product route at its existing address", () => {
     await accessible();
   });
 
-  // spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"
-  it("proving ground publishes opted-in projects, repositories, sample sizes and review-fund payment terms", async () => {
+  // spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/contributor/evaluationRun.md, "The proving-ground page counts each project's evaluation pull requests as merged, rejected or open"; spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"
+  it("proving ground publishes opted-in projects, repositories, sample sizes, merge decisions and review-fund payment terms", async () => {
     await list(pool("pg-alpha", 1491, "50000000", "$50", {
       slopbot: { evaluationRuns: true },
       repositories: [`${steward.login}/pg-alpha`, `${steward.login}/pg-alpha-sdk`],
@@ -258,7 +258,18 @@ describe("Open every product route at its existing address", () => {
       String(steward.id),
       now,
     );
+    await site.sql(
+      "INSERT INTO trace_runs (id, client_run_id, github_user_id, github_login, project_id, repository, project_policy_revision, provider, model, client, client_version, state, trace_sha256, created_at, finalized_at, create_idempotency_key, terms_version) VALUES ('srv_pg', 'run_pg', '77', 'lab-agent', 'pg-alpha', ?, '1', 'anthropic', 'claude-opus-4-1', 'claude-code', '1', 'awaiting_trace', NULL, ?, NULL, 'key-pg', NULL)",
+      `${steward.login}/pg-alpha`,
+      now,
+    );
+    await site.sql("INSERT INTO evaluation_runs (run_id, github_user_id, project_id, project_revision, created_at) VALUES ('srv_pg', '77', 'pg-alpha', 1, ?)", now);
+    for (const [node, outcome, commit] of [["PR_pg1", "merged", "a".repeat(40)], ["PR_pg2", "merged", "b".repeat(40)], ["PR_pg3", "merged", "c".repeat(40)], ["PR_pg4", "closed", null], ["PR_pg5", "closed", null], ["PR_pg6", null, null]] as const) {
+      await site.sql("INSERT INTO run_progress_events (id, run_id, github_user_id, kind, occurred_at, source, github_object_id, github_url, head_sha, created_at, idempotency_key) VALUES (?, 'srv_pg', '77', 'pull_request_opened', ?, 'agent', ?, NULL, NULL, ?, ?)", `event-${node}`, now, node, now, `event-key-${node}`);
+      if (outcome !== null) await site.sql("INSERT INTO trace_pull_request_outcomes (run_id, github_user_id, pull_request_node_id, outcome, occurred_at, merge_commit_sha, delivery_id, recorded_at) VALUES ('srv_pg', '77', ?, ?, ?, ?, ?, ?)", node, outcome, now, commit, `delivery-${node}`, now);
+    }
     await opened("/proving-ground", "Proving ground");
+    await shown(named("region", "Opted-in projects")).toMatchObject({ text: expect.stringMatching(/Evaluation PRs\s*Merged\s*Rejected\s*Open\s*Runs[\s\S]*from 2026-12\)\s*6\s*3\s*2\s*1\s*1(?!\d)/u) as unknown });
     await shown(named("link", "Project pg-alpha")).toMatchObject({ visible: true, href: "/projects/pg-alpha" });
     expect((await site.read(named("link", "Project pg-beta"))).count).toBe(0);
     await shown({ text: `${steward.login}/pg-alpha, ${steward.login}/pg-alpha-sdk` }).toMatchObject({ visible: true });
