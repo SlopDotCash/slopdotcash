@@ -38,7 +38,7 @@ export function targetIdOf(hash: string): string {
 function alignmentKeyOf(href: string, presentational: (path: string, parameter: string) => boolean): string {
   const url = URL.parse(href)
   if (url === null) return href
-  for (const parameter of [...url.searchParams.keys()]) if (presentational(url.pathname, parameter)) url.searchParams.delete(parameter)
+  url.search = new URLSearchParams([...url.searchParams].filter(([parameter]) => !presentational(url.pathname, parameter))).toString()
   return url.href
 }
 

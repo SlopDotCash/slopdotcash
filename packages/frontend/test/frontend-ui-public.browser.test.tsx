@@ -490,16 +490,28 @@ describe("Pick a project from the Featured and Community", () => {
     for (const project of [...listed, unvaulted]) await list(project);
     for (const project of listed) await vaulted(project);
     await site.view(1280, readingHeight, false);
-    expect((await site.open("/#projects")).status).toBe(200);
-    await shown(named("radio", "Funded", { within: projects })).toMatchObject({ visible: true, checked: true });
-    const aligned = await scrollSettled();
-    await site.wheel(0, -100);
-    await expect.poll(() => site.scrollY(), { timeout: journeyMs }).toBeLessThan(aligned);
+    const readFromProjects = async () => {
+      expect((await site.open("/?utm=a%20b#projects")).status).toBe(200);
+      await shown(named("radio", "Funded", { within: projects })).toMatchObject({ visible: true, checked: true });
+      const aligned = await scrollSettled();
+      await site.wheel(0, -100);
+      await expect.poll(() => site.scrollY(), { timeout: journeyMs }).toBeLessThan(aligned);
+    };
+
+    await readFromProjects();
     const reading = await scrollSettled();
     await site.click(named("radio", "All projects", { within: projects }));
-    await at("/?projects=all#projects");
+    await at("/?utm=a+b&projects=all#projects");
     await shown(named("link", nameOf(unvaulted), { exact: false, within: projects })).toMatchObject({ count: 1 });
     expect(await scrollSettled()).toBe(reading);
+
+    await readFromProjects();
+    await site.reveal(named("button", "Maintainer"));
+    const above = await scrollSettled();
+    await site.click(named("button", "Maintainer"));
+    await at("/?utm=a+b&audience=maintainer#projects");
+    await shown(maintainerHeading).toMatchObject({ visible: true });
+    expect(await scrollSettled()).toBe(above);
   });
 });
 
