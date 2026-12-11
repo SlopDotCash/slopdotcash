@@ -776,10 +776,29 @@ export function webmTrack(bytes: Uint8Array, tracks: Element): Media {
   return none();
 }
 
+export function clusterIntact(bytes: Uint8Array, cluster: Element): boolean {
+  //@ type bytes number[]
+  //@ requires cluster.payloadStart >= 0
+  //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
+  const end = cluster.availableEnd;
+  let offset = cluster.payloadStart;
+  while (offset < end) {
+    //@ invariant 0 <= offset
+    //@ decreases end - offset
+    const element = ebmlElement(bytes, offset, end);
+    if (!element.ok || element.truncated || element.payloadStart > end) return false;
+    const next = element.id === clusterId || element.id === blockGroupId ? element.payloadStart : element.end;
+    if (next <= offset) return false;
+    offset = next;
+  }
+  return true;
+}
+
 export function clusterHasPayload(bytes: Uint8Array, cluster: Element, complete: boolean): boolean {
   //@ type bytes number[]
   //@ requires cluster.payloadStart >= 0
   //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
+  if (complete && !clusterIntact(bytes, cluster)) return false;
   const children = ebmlChildren(bytes, cluster.payloadStart, cluster.availableEnd, complete);
   let i = 0;
   while (i < children.elements.length) {

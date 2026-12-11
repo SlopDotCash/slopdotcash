@@ -49,6 +49,18 @@ const secondCluster = element("1f43b675", concatBytes([element("e7", Uint8Array.
 const body = concatBytes([tracks, firstCluster, secondCluster]);
 const recording = concatBytes([header, hexBytes("18538067"), ebmlSize(body.length), body]);
 const unknownSizeRecording = concatBytes([header, hexBytes("18538067"), Uint8Array.of(0x7f, 0xff), body]);
+const unknownSizeClusterBody = concatBytes([
+  tracks,
+  hexBytes("1f43b67501ffffffffffffff"),
+  element("e7", Uint8Array.of(0)),
+  ...blocks,
+  hexBytes("1f43b67501ffffffffffffff"),
+  element("e7", Uint8Array.of(0x13, 0x88)),
+  simpleBlock(1, 4000),
+]);
+const unknownSizeClusterRecording = concatBytes([header, hexBytes("1853806701ffffffffffffff"), unknownSizeClusterBody]);
+const unknownSizeClusterBlockPayloadAt = unknownSizeClusterRecording.length - 4000;
+const unknownSizeClusterFirstPayloadAt = header.length + 12 + tracks.length + 12 + element("e7", Uint8Array.of(0)).length + (blocks[0].length - blockSizes[0]);
 const firstClusterBlocksAt = header.length + 4 + ebmlSize(body.length).length + tracks.length + (firstCluster.length - blocks.reduce((sum, block) => sum + block.length, 0));
 const secondClusterAt = header.length + 4 + ebmlSize(body.length).length + tracks.length + firstCluster.length;
 const firstBlockPayloadAt = firstClusterBlocksAt + (blocks[0].length - blockSizes[0]);
@@ -129,5 +141,30 @@ describe("points WebM ranged prefix that ends inside an element header", () => {
       expect([cut, mediaOf(unknownSizeRecording.subarray(0, cut), true).kind]).toEqual([cut, noKind]);
     }
     expect(mediaOf(unknownSizeRecording.subarray(0, secondBlockPayloadAt + 300), false).kind).toBe(videoKind);
+  });
+
+  it("recognizes a MediaRecorder recording with unknown-size Segment and Clusters as video", () => {
+    expect(mediaOf(unknownSizeClusterRecording, true).kind).toBe(videoKind);
+    expect(mediaOf(unknownSizeClusterRecording, false).kind).toBe(videoKind);
+  });
+
+  it("refuses every proper prefix of the unknown-size-Cluster recording cut inside an element when the response claims to be the whole file", () => {
+    const blocksAt = unknownSizeClusterFirstPayloadAt - (blocks[0].length - blockSizes[0]);
+    const blockEnds = blocks.map((_, index) => blocksAt + blocks.slice(0, index + 1).reduce((sum, block) => sum + block.length, 0));
+    const lastBlockEnd = blockEnds[blockEnds.length - 1];
+    const wholeFilePrefixes = [...blockEnds, lastBlockEnd + 12, lastBlockEnd + 12 + element("e7", Uint8Array.of(0x13, 0x88)).length];
+    const accepted: number[] = [];
+    for (let cut = 0; cut < unknownSizeClusterRecording.length; cut += 1) {
+      if (mediaOf(unknownSizeClusterRecording.subarray(0, cut), true).kind !== noKind) accepted.push(cut);
+    }
+    expect(accepted).toEqual(wholeFilePrefixes);
+  });
+
+  it("keeps a ranged prefix of the unknown-size-Cluster recording cut mid-payload a video", () => {
+    for (const from of [unknownSizeClusterFirstPayloadAt, unknownSizeClusterBlockPayloadAt]) {
+      for (let cut = from + 256; cut < from + 4000; cut += 37) {
+        expect([cut, mediaOf(unknownSizeClusterRecording.subarray(0, cut), false).kind]).toEqual([cut, videoKind]);
+      }
+    }
   });
 });
