@@ -125,12 +125,17 @@ export function templateSha256(inputs: TemplateInputs): string {
   );
 }
 
+function casefoldPath(path: string): string {
+  return path.normalize("NFC").toUpperCase().toLowerCase().replaceAll("\u00df", "ss").replaceAll("\u03c2", "\u03c3");
+}
+
 function safeTemplatePath(path: string): string | undefined {
   if (path.length === 0) return undefined;
   const normalized = path.replaceAll("\\", "/");
+  if (normalized.normalize("NFC") !== normalized) return undefined;
   const segments = normalized.split("/");
   if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) return undefined;
-  if (reservedTemplatePaths.some((reserved) => reserved.toLowerCase() === normalized.toLowerCase())) return undefined;
+  if (reservedTemplatePaths.some((reserved) => casefoldPath(reserved) === casefoldPath(normalized))) return undefined;
   return normalized;
 }
 
@@ -142,7 +147,7 @@ function boundedTree(paths: ReadonlyArray<string>): boolean {
     if (index > 0 && comparePaths(paths[index - 1] ?? "", path) >= 0) return false;
     const normalized = safeTemplatePath(path);
     if (normalized === undefined) return false;
-    const collisionKey = normalized.normalize("NFC").toLowerCase();
+    const collisionKey = casefoldPath(normalized);
     if (seen.has(collisionKey)) return false;
     seen.add(collisionKey);
   }
