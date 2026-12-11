@@ -339,6 +339,14 @@ describe("wire", () => {
     expect(() => decodeToBox(start({ tree: "short" }))).toThrow();
     expect(() => decodeToBox(start({ upstream: "short" }))).toThrow();
     expect(() => decodeToBox(start({ home: 42 }))).toThrow();
+    expect(() => decodeToBox(start({ agent: undefined }))).toThrow();
+    expect(() => decodeToBox(start({ worktree: 42 }))).toThrow();
+    expect(() => decodeToBox(start({ origin: 42 }))).toThrow();
+    expect(() => decodeToBox(start({ head: "short" }))).toThrow();
+    expect(() => decodeToBox(start({ delivered: "short" }))).toThrow();
+    expect(() => decodeToBox(start({ script: 42 }))).toThrow();
+    expect(() => decodeToBox(start({ env: "A=1" }))).toThrow();
+    expect(() => decodeToBox(start({ env: { A: 1 } }))).toThrow();
     expect(() => decodeToBox(start({ packs: { apiUrl: "https://x", token: "t", mode: "off" } }))).toThrow();
     expect(() => decodeToBox(start({ stayOn: { argv: [], everyMs: 1, idleMs: 1 } }))).toThrow();
     expect(() => decodeToBox(start({ needs: { ...run.needs, lifetime: { kind: "service" } } }))).toThrow();
