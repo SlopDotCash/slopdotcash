@@ -177,7 +177,7 @@ export function InlineMarkdown({ text, file = "", className }: { text: string; f
 }
 
 export function splitMarkdownBlocks(text: string): { at: number; block: string }[] {
-  const lines = text.trim().split("\n");
+  const lines = text.split("\n");
   const blocks: { at: number; block: string }[] = [];
   let current: string[] = [];
   let startLine = 0;
@@ -221,17 +221,29 @@ export function splitMarkdownBlocks(text: string): { at: number; block: string }
   return blocks;
 }
 
+function fenceBody(block: string): string | null {
+  const lines = block.split("\n");
+  const opening = /^ {0,3}(`{3,}|~{3,})/.exec(lines[0])?.[1];
+  if (!opening) return null;
+  const closing = lines.length > 1 ? /^ {0,3}(`{3,}|~{3,})\s*$/.exec(lines[lines.length - 1])?.[1] : undefined;
+  const closed = closing !== undefined && closing[0] === opening[0] && closing.length >= opening.length;
+  return lines.slice(1, closed ? -1 : undefined).join("\n");
+}
+
+
 /** Markdown, as far as specs use it: paragraphs, quotes, lists, code and tables kept as written. */
 export const Markdown = memo(function Markdown({ text, file, className }: { text: string; file: string; className?: string }) {
   useStudioSelector(structureVersion);
   return (
     <div className={cn("flex flex-col gap-2", className)}>
-      {splitMarkdownBlocks(text).map(({ block, at }) =>
-        /^\s*(`{3,}|~{3,})/.test(block) ? <Code key={at}>{block.split("\n").slice(1, /^\s*(`{3,}|~{3,})\s*$/.test(block.split("\n").at(-1) ?? "") ? -1 : undefined).join("\n")}</Code>
+      {splitMarkdownBlocks(text).map(({ block, at }) => {
+        const code = fenceBody(block);
+        return code !== null ? <Code key={at}>{code}</Code>
         : /^\|/.test(block) ? <Code key={at}>{block}</Code>
         : /^>/.test(block) ? <blockquote key={at} className="border-l-3 border-border pl-3">{inline(block.replace(/^>\s?/gm, ""), file)}</blockquote>
         : /^\s*[-*] /.test(block) ? <ul key={at} className="list-disc pl-5">{[...block.matchAll(/^\s*[-*] (.*(?:\n(?!\s*[-*] ).*)*)/gm)].map((l) => <li key={l.index}>{inline(l[1], file)}</li>)}</ul>
-        : <p key={at}>{inline(block, file)}</p>)}
+        : <p key={at}>{inline(block, file)}</p>;
+      })}
     </div>
   );
 });
