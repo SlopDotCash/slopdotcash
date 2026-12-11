@@ -118,11 +118,15 @@ export async function startLocal(start: LocalStart): Promise<LocalWorkers> {
     script: deployable.script,
     ...bindingsOf(config, start, servicesOf(config)),
   } satisfies ExtraWorker]));
+  const mainServices = servicesOf(main.config);
+  if (mainServices.SLOP_NOTIFY === undefined && configs.some(({ deployable }) => deployable.name === "notify")) {
+    mainServices.SLOP_NOTIFY = forwardTo("notify");
+  }
   const options: WorkerOptions = {
     script: main.deployable.script,
     compatibilityDate: main.config.compatibility_date,
     workers,
-    ...bindingsOf(main.config, start, servicesOf(main.config)),
+    ...bindingsOf(main.config, start, mainServices),
   };
   const mf = new Miniflare({ ...workerOptions(options, []), resourcePersistencePath: start.persistence });
   holder.mf = mf;
