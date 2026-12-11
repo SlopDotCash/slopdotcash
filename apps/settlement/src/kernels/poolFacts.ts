@@ -92,7 +92,10 @@ export function poolFacts({ pool, read, vaults, pays, nowSeconds }: {
   const firstReads = counted.flatMap((vault) => {
     const fresh = !earlier(vault);
     const first = vault.monthStarts?.find((start) => start.period === period && (fresh || start.blockTime - periodStartSeconds(period) < firstReadWindowSeconds));
-    return first === undefined ? [] : [{ first, held: fresh ? (vault.freeBalance ?? 0n) : first.freeBalance, withdrawnNow: vault.totalGrossWithdrawn }];
+    if (first === undefined) return [];
+    const withdrawn = vault.totalGrossWithdrawn !== undefined && vault.totalGrossWithdrawn > first.totalGrossWithdrawn ? vault.totalGrossWithdrawn - first.totalGrossWithdrawn : 0n;
+    const holds = (vault.freeBalance ?? 0n) + withdrawn;
+    return [{ first, held: fresh && holds > first.freeBalance ? holds : first.freeBalance, withdrawnNow: vault.totalGrossWithdrawn }];
   });
   const priorOwed = prior >= FIRST_PERIOD && counted.some(earlier);
   return {
