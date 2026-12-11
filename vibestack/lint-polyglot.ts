@@ -1292,10 +1292,9 @@ function checkRustEgressFnBody(
   }
 }
 
-function checkRustRequests(code: readonly RustToken[], rel: string, issues: PolyglotLintIssue[], isTestToken: (index: number) => boolean): void {
+function checkRustRequests(code: readonly RustToken[], rel: string, issues: PolyglotLintIssue[]): void {
   const tainted = new Set<string>();
   for (let i = 0; i < code.length; i += 1) {
-    if (isTestToken(i)) continue;
     const tok = code[i]!;
     if (tok.kind === "ident" && RUST_REQ_EXTRACTORS.has(tok.text) && code[i + 1]?.text === "(" && code[i + 2]?.kind === "ident") {
       tainted.add(code[i + 2]!.text);
@@ -1381,7 +1380,6 @@ function lintRustFile(
 
   const localModules = new Set<string>();
   for (let i = 0; i + 1 < code.length; i += 1) {
-    if (isTestToken(i)) continue;
     if (code[i]!.text === "mod" && code[i + 1]?.kind === "ident") {
       localModules.add(code[i + 1]!.text);
     }
@@ -1393,10 +1391,10 @@ function lintRustFile(
   }
 
   for (let i = 0; i < code.length; i += 1) {
-    if (isTestToken(i)) continue;
     const tok = code[i]!;
+    const inTest = isTestToken(i);
 
-    if (isSrc) {
+    if (isSrc && !inTest) {
       if (tok.text === "unsafe" && ["{", "fn", "impl", "trait"].includes(code[i + 1]?.text ?? "")) {
         issues.push({
           rule: "rust/unsafe",
@@ -1426,7 +1424,7 @@ function lintRustFile(
       }
     }
 
-    if (!isTests && !isAuth && tok.text === "authenticated" && code[i + 1]?.text === "(") {
+    if (!isTests && !inTest && !isAuth && tok.text === "authenticated" && code[i + 1]?.text === "(") {
       issues.push({
         rule: "machine/senders",
         file: rel,
@@ -1496,7 +1494,7 @@ function lintRustFile(
     }
   }
 
-  checkRustRequests(code, rel, issues, isTestToken);
+  checkRustRequests(code, rel, issues);
 }
 
 function lintRustOwner(ownerDir: string, lang: "rust" | "solana"): PolyglotLintResult {

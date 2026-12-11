@@ -373,8 +373,8 @@ describe("lintPolyglotOwner (Rust & Solana lexer linter)", () => {
     const res = await lintPolyglotOwner(dir, "rust");
     const byRule = (rule: string) => res.issues.filter((i) => i.rule === rule);
     expect(byRule("machine/senders").map((i) => i.line)).toEqual([3]);
-    expect(byRule("machine/egress")).toEqual([]);
-    expect(byRule("machine/requests")).toEqual([]);
+    expect(byRule("machine/egress").map((i) => i.line)).toEqual([13]);
+    expect(byRule("machine/requests").map((i) => i.line)).toEqual([14]);
     expect(byRule("rust/unsafe")).toEqual([]);
     expect(byRule("rust/hygiene").map((i) => i.line)).toEqual([4]);
     expect(byRule("machine/own")).toEqual([]);
@@ -419,7 +419,7 @@ describe("lintPolyglotOwner (Rust & Solana lexer linter)", () => {
     const res = await lintPolyglotOwner(dir, "rust");
     const byRule = (rule: string) => res.issues.filter((i) => i.rule === rule);
     expect(byRule("machine/senders").map((i) => i.line)).toEqual([3]);
-    expect(byRule("machine/egress")).toEqual([]);
+    expect(byRule("machine/egress").map((i) => i.line)).toEqual([13, 28]);
     expect(byRule("rust/unsafe")).toEqual([]);
     expect(byRule("rust/hygiene").map((i) => i.line)).toEqual([4]);
     expect(byRule("machine/own")).toEqual([]);
