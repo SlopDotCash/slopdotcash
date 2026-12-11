@@ -210,7 +210,6 @@
     "october-allocation": true,
     privacy: true,
     "secure-your-repo": true,
-    sloperator: true,
     "sponsored-pools": true,
   };
 
@@ -520,7 +519,7 @@
       '<a href="#cycles">Payment cycles</a>' +
       '<a href="#requested">Requested repos</a>' +
       '<a href="#record">Public record</a>' +
-      '<a href="#sloperator">Sloperator</a>' +
+      '<a href="https://app.slop.cash/" target="_blank" rel="noreferrer">Sloperator</a>' +
       '<a href="mailto:hello@slop.cash">hello@slop.cash</a>' +
       "</nav></div></footer>"
     );
@@ -2291,7 +2290,6 @@
       ["#october-allocation", "Terms: October Allocation (/october-allocation)"],
       ["#privacy", "Terms: Privacy Policy (/privacy)"],
       ["#secure-your-repo", "Terms: Secure Your Repo (/secure-your-repo)"],
-      ["#sloperator", "Terms: Sloperator (/sloperator)"],
       ["#unknown-path", "404 Not Found"],
     ];
 
