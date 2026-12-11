@@ -41,14 +41,20 @@ describe('review-fund positional and flag validation (spec/settlement/reviewFund
     }
   });
 
-  test("refuses malformed --project, --fund, and --month values with exit code 2 before hitting the network", async () => {
+  test("refuses --project, --fund, and --month values outside the kernel's grammar with exit code 2 before hitting the network", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const longSlug = "a".repeat(65);
     try {
       for (const [argv, expectedError] of [
-        [["review-fund", "list", "--project", "../other", "--json"], 'Invalid --project "../other".'],
-        [["review-fund", "report", "--project", "demo", "--fund", "a/b", "--month", "2026-12", "--json"], 'Invalid --fund "a/b".'],
-        [["review-fund", "report", "--project", "demo", "--fund", "fund-1", "--month", "2026-13", "--json"], "Pass --month as YYYY-MM."],
-        [["review-fund", "receipt", "--project", "demo", "--fund", "fund-1", "--month", "../2026-12", "--sequence", "1", "--json"], "Pass --month as YYYY-MM."],
+        [["review-fund", "list", "--project", "../other", "--json"], 'Invalid project id "../other"'],
+        [["review-fund", "list", "--project", "Demo", "--json"], 'Invalid project id "Demo"'],
+        [["review-fund", "list", "--project", "a..b", "--json"], 'Invalid project id "a..b"'],
+        [["review-fund", "list", "--project", longSlug, "--json"], `Invalid project id "${longSlug}"`],
+        [["review-fund", "report", "--project", "demo", "--fund", "a/b", "--month", "2026-12", "--json"], 'Invalid review fund id "a/b"'],
+        [["review-fund", "report", "--project", "demo", "--fund", "a_b", "--month", "2026-12", "--json"], 'Invalid review fund id "a_b"'],
+        [["review-fund", "report", "--project", "demo", "--fund", "fund-1", "--month", "2026-13", "--json"], 'Invalid month "2026-13"'],
+        [["review-fund", "report", "--project", "demo", "--fund", "fund-1", "--month", "1999-12", "--json"], 'Invalid month "1999-12"'],
+        [["review-fund", "receipt", "--project", "demo", "--fund", "fund-1", "--month", "../2026-12", "--sequence", "1", "--json"], 'Invalid month "../2026-12"'],
       ] as const) {
         const rec = createRecorder();
         const code = await runCli({
