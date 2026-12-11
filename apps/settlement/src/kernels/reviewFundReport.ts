@@ -11,6 +11,9 @@ const encoder = new TextEncoder();
 const maxReceiptPages = 1000;
 const slugPattern = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 const sha256Pattern = /^[0-9a-f]{64}$/u;
+const githubIdPattern = /^[1-9][0-9]{0,19}$/u;
+
+const canonicalGithubId = (id: string): boolean => githubIdPattern.test(id) && Number.isSafeInteger(Number(id));
 
 const ReviewFundReceiptStatusSchema = Schema.Literals(["paid", "stopped_at_maintainer_cap", "stopped_at_fund_budget", "excluded"]);
 const ReviewFundPayoutRailStateSchema = Schema.Literals(["pending-reservation", "reserved", "paid"]);
@@ -316,6 +319,9 @@ export function verifyDecisionReceipt(
   if (!sha256Pattern.test(payload.reportSha256)) {
     violations.push("Report SHA-256 is not a 64-character lowercase hex digest");
   }
+  if (!canonicalGithubId(payload.receipt.deciderGithubId)) {
+    violations.push(`Receipt #${String(payload.receipt.sequence)} deciderGithubId "${payload.receipt.deciderGithubId}" is not a canonical GitHub id`);
+  }
   if (payload.receipt.authorLogin.toLowerCase() === payload.receipt.deciderLogin.toLowerCase()) {
     violations.push(`Receipt #${String(payload.receipt.sequence)} is a self-decision by ${payload.receipt.deciderLogin}`);
   }
@@ -421,6 +427,11 @@ export function verifyGivingReport(
     }
     seenPulls.add(pullKey);
 
+    if (!canonicalGithubId(receipt.deciderGithubId)) {
+      maintainerCap = false;
+      violations.push(`Receipt #${String(receipt.sequence)} deciderGithubId "${receipt.deciderGithubId}" is not a canonical GitHub id`);
+    }
+
     if (receipt.authorLogin.toLowerCase() === receipt.deciderLogin.toLowerCase()) {
       noOwnPr = false;
       violations.push(`Own-PR receipt #${String(receipt.sequence)} for ${receipt.deciderLogin}`);
@@ -501,6 +512,10 @@ export function verifyGivingReport(
   let payoutGrossSum = 0n;
   const seenPayoutActors = new Set<string>();
   for (const payout of report.payouts) {
+    if (!canonicalGithubId(payout.githubUserId)) {
+      payoutsOk = false;
+      violations.push(`Payout githubUserId "${payout.githubUserId}" is not a canonical GitHub id`);
+    }
     if (seenPayoutActors.has(payout.githubUserId)) {
       payoutsOk = false;
       violations.push(`Duplicate payout row for maintainer ${payout.githubUserId}`);
