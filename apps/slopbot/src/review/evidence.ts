@@ -170,10 +170,28 @@ const placeholderHosts = /^(?:(?:[\w-]+\.)*example\.(?:com|net|org)|(?:[\w-]+\.)
 const placeholderPaths = /^\/(?:todo|tbd|placeholder|none|n\/?a|example|foo|bar|\.{2,})\/?$/iu;
 const placeholderPhrases = /^(?:will\s+(?:add|provide|update|upload)|coming\s+soon\b|to\s+be\s+(?:added|determined|provided|done)\b|see\s+(?:above|below|pr|description|diff)\b|placeholder\b|no\s+(?:changes?|evidence|logs?|tests?)\s+(?:needed|required|applicable)\b)/iu;
 
+function publicIpv6(host: string): boolean {
+  const address = host.slice(1, -1);
+  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/u.exec(address);
+  if (mapped !== null) {
+    const high = Number.parseInt(mapped[1] ?? "", 16);
+    const low = Number.parseInt(mapped[2] ?? "", 16);
+    const [a, b, c] = [high >> 8, high & 255, low >> 8];
+    return !(a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) ||
+      (a === 192 && b === 0 && c === 2) || (a === 198 && (b === 18 || b === 19)) ||
+      (a === 198 && b === 51 && c === 100) || (a === 203 && b === 0 && c === 113));
+  }
+  const first = Number.parseInt(address.split(":")[0] || "0", 16);
+  return address !== "::" && address !== "::1" && !(first >= 0xfe80 && first <= 0xfebf) &&
+    !(first >= 0xfc00 && first <= 0xfdff) && first < 0xff00 && !address.startsWith("2001:db8:");
+}
+
 function checkableLink(reference: string): boolean {
   const url = URL.parse(reference);
   const host = url?.hostname.replace(/\.+$/u, "") ?? "";
-  return url !== null && url.pathname.length > 1 && url.username === "" && url.password === "" && host.includes(".") &&
+  const dotted = host.startsWith("[") ? publicIpv6(host) : host.includes(".");
+  return url !== null && url.pathname.length > 1 && url.username === "" && url.password === "" && dotted &&
     !placeholderHosts.test(host) && !placeholderPaths.test(url.pathname);
 }
 
@@ -186,7 +204,7 @@ function substantiveInlineText(value: string): boolean {
 
 function hasEvidence(field: EvidenceField, value: string | undefined): boolean {
   if (!value) return false;
-  const linked = (value.match(/https:\/\/[^\s<>()[\]]+/giu) ?? []).some(checkableLink);
+  const linked = (value.match(/https:\/\/(?:\[[0-9a-f:]+\][^\s<>()[\]]*|[^\s<>()[\]]+)/giu) ?? []).some(checkableLink);
   if (/^(?:n\/?a\b|not applicable\b|none\b|tbd\b|todo\b|pending\b)/iu.test(value)) return false;
   if (/^not (?:run|tested)\b/iu.test(value)) return linked;
   if (field === "UiVideo" || field === "UiScreenshots") return linked;
