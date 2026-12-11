@@ -95,10 +95,13 @@ repository it stores belongs to that project, and its window is the event's:
 it starts at the event's start and ends at its deadline, each taken to the
 whole second. Nothing is stored for this, so a pot never becomes the pool of
 a second event and a project without an event has none. Several pots may be
-pools of one event. `GET /api/v1/prizes?project=<id>` answers the pools of
-that project that are funded, the first registered first and at most 100; a
+pools of one event. `GET /api/v1/prizes?project=<id>` answers the funded ones
+among the first 100 pools of that project registered, in that order; a
 pool that is not funded, or whose vault cannot be read, is left out, so
-nobody can put an unfunded amount on a project's page. The project and cycle
+nobody can put an unfunded amount on a project's page. A pool's list is scored
+as any split pot's, below, and not from the event's stored standing
+([rolling ledger](../points/window.md)), so a later penalty or correction can
+make the two differ. The project and cycle
 pages name each with its amount, its window, where its split stands, its own
 page with the frozen list, and its vault on the network's explorer, which
 shows every deposit and payment.
