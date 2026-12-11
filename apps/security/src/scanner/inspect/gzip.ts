@@ -1,7 +1,7 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { gunzipSync, inflateRawSync } from "node:zlib";
 import { hexOf, sha256Of } from "@repo/platform/git/bytes";
-import type { ScanInputFile, VettingArtifact } from "./model.ts";
+import { type ScanInputFile, type VettingArtifact, sanitizeResultText } from "./model.ts";
 
 interface Inflated {
   readonly buffer: Uint8Array;
@@ -183,7 +183,7 @@ export function expandGzipInputs(input: ReadonlyArray<ScanInputFile>, knownPath:
       sha256: digest,
       parentSha256: file.parentArtifactSha256 ?? null,
       origin: file.parentArtifactSha256 ? "archive" : "repository",
-      path: file.path.slice(0, 500),
+      path: sanitizeResultText(file.path, 500, digest),
       type: "archive",
       state: "released",
       analysis: "static-clean",

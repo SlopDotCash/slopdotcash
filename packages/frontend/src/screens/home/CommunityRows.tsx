@@ -1,5 +1,5 @@
 // spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"; spec/ui/pagination.md, "The page stays within the pages that exist"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"
-import { cn, focusRing, Pagination } from "@repo/ui";
+import { cn, focusRing, initialOf, Pagination } from "@repo/ui";
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { communityPageSize } from "../../../gen/frontend__poolListing.ts";
@@ -16,7 +16,7 @@ function RowImage({ project }: { project: ListedProject }) {
     <img src={image} alt="" aria-hidden width={44} height={44} loading="lazy" decoding="async" onError={() => setFailed(image)} className={cn(avatar, "object-cover")} />
   ) : (
     <span aria-hidden className={cn(avatar, "grid place-items-center text-lg font-extrabold")}>
-      {project.name.slice(0, 1)}
+      {initialOf(project.name)}
     </span>
   );
 }

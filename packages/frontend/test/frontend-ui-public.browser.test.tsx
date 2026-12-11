@@ -202,6 +202,7 @@ describe("Open every product route at its existing address", () => {
       ["/cycles", "Payment cycles"],
       ["/points", "Contributors"],
       ["/login", "Log in"],
+      ["/referrals", "Project referral program"],
       ["/prizes", "Prizes for open-source work"],
       ["/prizes/new", "Start a prize"],
       ["/prizes/pz_1", "Prize"],
@@ -210,6 +211,8 @@ describe("Open every product route at its existing address", () => {
       await opened(path, title);
       await accessible();
       await shown(named("link", "Sloperator")).toMatchObject({ visible: true, href: "https://app.slop.cash/" });
+      // spec/settlement/referralAccrual.md, "A complete immutable source snapshot is filed in ordinal-month order"
+      if (path === "/referrals") await shown({ text: "Payouts from a treasury-funded pool" }).toMatchObject({ visible: true });
     }
     expect((await site.open("/")).status).toBe(200);
     await shown(contributorHeading).toMatchObject({ visible: true });

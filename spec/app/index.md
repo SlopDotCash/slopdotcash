@@ -186,9 +186,9 @@ pure def alwaysOpenedIsNonnegative(s: Shell): bool = s.opened >= 0
 `/secure-your-repo` name no route kind. `/prize-pots`, the
 old address of the prizes explainer, is a permanent redirect to `/prizes`
 (operator decision, 8 December 2026), and `/sloperator`, the old address of
-Sloperator's page, is one to `https://app.slop.cash/` (owner decision,
-11 December 2026). The shell opens the unknown route for each, and the frontend shows
-the page the address names instead of the not-found page.
+Sloperator's page, redirects permanently to `https://app.slop.cash/` (owner
+decision, 11 December 2026). The shell opens the unknown route for each, and
+the frontend shows the page the address names instead of the not-found page.
 
 ```quint
 pure val frontendAddresses = Set("record", "receipts", "earnings-board", "deposit", "seasons", "proving-ground",

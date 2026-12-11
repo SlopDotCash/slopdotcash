@@ -259,7 +259,7 @@ export effect function exactReport(submissionId: string, version: number) {
 export effect function priorCases(projectId: string, caseId: string | null) {
   const found = try rows(PriorRow, sql`SELECT c.id, c.root_cause_key, (SELECT a.summary FROM security_case_analyses a
       LEFT JOIN security_submission_intake i ON i.case_id=a.case_id
-      WHERE a.case_id=c.id AND a.state='complete' AND a.report_version IS i.report_version
+      WHERE a.case_id=c.id AND a.state='complete' AND COALESCE(a.report_version, 1) = COALESCE(i.report_version, 1)
         AND (i.case_id IS NULL OR i.review_decision='forward'
              OR (i.review_decision IS NULL AND i.screening_state='legitimate'))
       ORDER BY a.attempt DESC LIMIT 1) AS summary
