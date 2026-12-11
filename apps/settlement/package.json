@@ -10,6 +10,14 @@
       "default": "./src/client/index.vibe"
     },
     "./kernels/*": "./src/kernels/*.ts",
+    "./monthly/store": {
+      "types": "./.vibe/declarations/src/monthly/store.d.vibe.ts",
+      "default": "./src/monthly/store.vibe"
+    },
+    "./slopDistribution/binding": {
+      "types": "./.vibe/declarations/src/slopDistribution/binding.d.vibe.ts",
+      "default": "./src/slopDistribution/binding.vibe"
+    },
     "./live": {
       "types": "./.vibe/declarations/src/live.d.vibe.ts",
       "default": "./src/live.vibe"
