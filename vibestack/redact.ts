@@ -98,7 +98,7 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
   {
     name: "rpc-provider-url-key",
-    regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
+    regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
   },
   {
     name: "private-key-pem",
@@ -113,7 +113,7 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
 ];
 
 const RPC_PATH_HOST_RE = /(?:\.g\.alchemy\.com|\.infura\.io)$/i;
-const RPC_PATH_KEY_RE = /^(\/v[23]\/)([A-Za-z0-9_-]{12,})(.*)$/;
+const RPC_PATH_KEY_RE = /^(\/(?:ws\/)?v[23]\/)([A-Za-z0-9_-]{12,})(.*)$/;
 const EVM_PRIVATE_KEY_CONTEXT_RE = /(?:private|signer|deployer|mnemonic|seed|secret|key)/i;
 const EVM_PRIVATE_KEY_RE = /\b(?:0x)?[0-9a-fA-F]{64}\b/g;
 const SOLANA_KEYPAIR_CONTEXT_RE = /(?:keypair|secret|private)/i;
