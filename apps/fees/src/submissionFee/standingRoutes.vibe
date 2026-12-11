@@ -1,4 +1,4 @@
-// spec/fees/submissionFeeStandingDeposits.md, "Coverage respects the cap, prior merge, withdrawal wait, and irreversible strikes"; spec/fees/submissionFeeDeposits.md, "A deposit pays its pull request only when it meets every term, and only one deposit pays it"
+// spec/fees/submissionFeeStandingDeposits.md, "Coverage respects the cap, prior merge, withdrawal wait, and irreversible strikes"; spec/fees/submissionFeeStandingDeposits.md, "Re-asking reprices an unpaid row unless a sent deposit awaits judging"; spec/fees/submissionFeeDeposits.md, "A deposit pays its pull request only when it meets every term, and only one deposit pays it"
 import { burnAddress, networkTerms, slopDecimals, slopRatesAt } from "@repo/backend/client"
 import { isoNow } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
@@ -6,7 +6,7 @@ import { ConstraintViolation, D1, first, rows, sql } from "@repo/platform/d1"
 import { Refused, handle } from "@repo/platform/http"
 import { SubmissionFeeRates } from "@repo/ports/backend"
 import { type StandingDepositAnswer, type StandingDepositCover, type StandingDepositRowAnswer, standingDepositAsk, standingDepositRead, standingDepositWithdraw } from "../client/standingDeposit.vibe"
-import { STANDING_DEPOSIT_CONTRACT, STANDING_DEPOSIT_COVER_LIMIT, STANDING_DEPOSIT_NETWORK, STANDING_DEPOSIT_START_BLOCK, standingDepositAmount, standingDepositDeployed, standingDepositItem } from "./standingTerms.ts"
+import { STANDING_DEPOSIT_CONTRACT, STANDING_DEPOSIT_COVER_LIMIT, STANDING_DEPOSIT_LEDGER, STANDING_DEPOSIT_NETWORK, STANDING_DEPOSIT_START_BLOCK, standingDepositAmount, standingDepositDeployed, standingDepositItem } from "./standingTerms.ts"
 
 schema StandingQueryRow {
   readonly id: string
@@ -153,7 +153,13 @@ effect function askDeposit(githubId: number) {
     throw new Refused({ status: 409, code: "no_rate", message: "Slop has no published SLOP rate yet, so a standing deposit cannot be asked. Try again later." })
   const current = try currentRow(githubId)
   if (current !== undefined && current.paid_at !== null) return
-  if (current !== undefined) return
+  if (current !== undefined) {
+    try (try D1).run(sql`UPDATE standing_deposits SET slop_amount = ${priced.amount}, slop_per_usd = ${priced.rate.slopPerUsd}
+      WHERE id = ${current.id} AND paid_at IS NULL AND cancelled_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM submission_fee_deposits d
+          WHERE d.network = ${STANDING_DEPOSIT_LEDGER} AND d.item = standing_deposits.item AND d.accepted IS NULL)`)
+    return
+  }
   const last = try first(RoundRow, sql`SELECT COALESCE(MAX(round), 0) AS round FROM standing_deposits WHERE github_id = ${githubId}`)
   const round = (last?.round ?? 0) + 1
   const item = standingDepositItem(githubId, round)

@@ -130,12 +130,12 @@ type CoverSlot = { open: bool, covered: bool, closed: bool, merged: bool, labell
   closedInWindow: bool, seen: bool, windowOver: bool, graceOver: bool, cover: CoverKind, asked: bool }
 type StandingState = { row: StandingRowState, withdrawn: bool, expired: bool, waitOver: bool,
   accepted: bool, mergedBefore: bool, outcome: StandingOutcome, pr0: CoverSlot, pr1: CoverSlot,
-  keptSent: int, refundSent: int, asked: int, firstAsked: int, priced: int }
+  keptSent: int, refundSent: int, asked: int, priced: int, sent: int, pending: bool, verdict: StandingRefusal }
 pure val emptySlot: CoverSlot = { open: false, covered: false, closed: false, merged: false, labelled: false, labelledInWindow: false,
   closedInWindow: false, seen: false, windowOver: false, graceOver: false, cover: Uncovered, asked: false }
 pure val initial: StandingState = { row: NoRow, withdrawn: false, expired: false, waitOver: false,
   accepted: true, mergedBefore: false, outcome: NoOutcome, pr0: emptySlot, pr1: emptySlot,
-  keptSent: 0, refundSent: 0, asked: 0, firstAsked: 0, priced: 100 }
+  keptSent: 0, refundSent: 0, asked: 0, priced: 100, sent: 0, pending: false, verdict: StandingNoRefusal }
 pure def slotOf(s: StandingState, slot: Slot): CoverSlot = if (slot == FirstSlot) s.pr0 else s.pr1
 pure def withSlot(slot: Slot, nextSlot: CoverSlot, s: StandingState): StandingState =
   if (slot == FirstSlot) { ...s, pr0: nextSlot } else { ...s, pr1: nextSlot }
@@ -164,7 +164,7 @@ pure def dueOutcomeOf(s: StandingState): StandingOutcome =
   else if (coverEnded(s) and s.waitOver and allCoveredClear(s)) RefundDue
   else NoOutcome
 pure def canPostRow(s: StandingState): bool = s.row == NoRow
-pure def postRow(s: StandingState): StandingState = { ...s, row: UnpaidRow, asked: s.priced, firstAsked: s.priced }
+pure def postRow(s: StandingState): StandingState = { ...s, row: UnpaidRow, asked: s.priced }
 pure def canCancelRow(s: StandingState): bool = s.row == UnpaidRow
 pure def cancelRow(s: StandingState): StandingState = { ...s, row: CancelledRow }
 pure def canPayRow(s: StandingState): bool = s.row == UnpaidRow
@@ -296,25 +296,40 @@ pure val slotValues = Set(FirstSlot, SecondSlot)
 pure val readableValues = Set(true, false)
 ```
 
-### Re-asking an unpaid row keeps the first asked amount
+### Re-asking reprices an unpaid row unless a sent deposit awaits judging
 
-A re-ask never reprices an unpaid row: the row keeps the SLOP amount priced
-at the first ask, which PRD section 5 fixes as worth 10 US dollars at Slop's
-published SLOP rate when the contributor asks for it. A later rate move and a
-later re-ask change neither the asked amount nor the amount first priced, so
-a deposit sent for the asked amount is never below due because a re-ask moved
-the row, and re-asking cannot ratchet the row down to the lowest historical
-amount.
+PRD section 5 prices the standing deposit as worth 10 US dollars at Slop's
+published SLOP rate when the contributor asks for it, so a re-ask of an
+unpaid row ("Update the amount", "Refresh quote") reprices the row at the rate
+in force. A re-ask leaves the row's amount unchanged while a deposit naming
+the row's item is recorded on `robinhood-standing` and not yet judged. A
+deposit sent for the asked amount is therefore never refused as
+`amount_below_due` because a re-ask moved the row after it was sent.
 
 ```quint
 pure def canChangeRate(s: StandingState, pricedNext: int): bool = pricedNext > 0
 pure def changeRate(s: StandingState, pricedNext: int): StandingState = { ...s, priced: pricedNext }
 pure def canReaskRow(s: StandingState): bool = s.row == UnpaidRow
-pure def reaskRow(s: StandingState): StandingState = s
-pure def alwaysReaskKeepsFirstAsked(s: StandingState): bool =
-  s.row != NoRow implies s.asked == s.firstAsked
+pure def reaskRow(s: StandingState): StandingState = if (s.pending) s else { ...s, asked: s.priced }
+pure def canSendDeposit(s: StandingState): bool = s.row == UnpaidRow and not(s.pending)
+pure def sendDeposit(s: StandingState): StandingState = { ...s, pending: true, sent: s.asked }
+pure def pendingDepositFacts(s: StandingState): StandingDepositFacts =
+  { kind: T::SlopToken, standingLedger: true, keptToBurn: true, rowKnown: true, cancelled: s.row == CancelledRow,
+    amountValid: s.asked > 0, paidAtLeastDue: s.sent >= s.asked,
+    paidBy: if (s.row == PaidRow) D::OtherDeposit else D::Unpaid, decided: false }
+pure def canJudgeDeposit(s: StandingState): bool = s.pending
+pure def judgeDeposit(s: StandingState): StandingState =
+  val judged = standingDepositVerdict(pendingDepositFacts(s))
+  { ...s, pending: false, verdict: judged, row: if (judged == StandingNoRefusal) PaidRow else s.row }
+pure def alwaysSentAskedAmountNeverBelowDue(s: StandingState): bool =
+  s.verdict != StandingAmountBelowDue and (s.pending implies s.sent == s.asked)
+pure def sometimesReaskReprices(s: StandingState): bool =
+  s.row == UnpaidRow and not(s.pending) and s.asked == s.priced and s.asked != initial.priced
 pure def sometimesReaskAfterRateRiseStillPays(s: StandingState): bool =
-  s.row == PaidRow and s.asked == s.firstAsked and s.firstAsked > 0 and s.priced > s.firstAsked
-pure val eval_witness_sometimesReaskAfterRateRiseStillPays = ("postRow", ("changeRate", 150), "reaskRow", "payRow")
+  s.row == PaidRow and s.verdict == StandingNoRefusal and s.sent == s.asked and s.sent > 0 and s.priced > s.sent
+pure val eval_witness_sometimesReaskReprices = ("postRow", ("changeRate", 150), "reaskRow")
+pure val eval_witness_sometimesReaskAfterRateRiseStillPays = (
+  "postRow", "sendDeposit", ("changeRate", 150), "reaskRow", "judgeDeposit"
+)
 pure val pricedNextValues = Set(100, 150)
 ```

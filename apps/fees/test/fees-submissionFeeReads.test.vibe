@@ -347,7 +347,7 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
     )
   }))
 
-  it.effect('Standing deposit routes gate on session, quote and ask round 1 from the active SLOP rate, keep the first asked amount on re-ask, cancel unpaid rows, and request withdrawal once for paid rows (spec/fees/submissionFeeStandingDeposits.md, "Story: Take and settle standing deposits only as burned SLOP on the standing ledger")', () => Effect.scoped(effect {
+  it.effect('Standing deposit routes gate on session, quote and ask round 1 from the active SLOP rate, reprice an unpaid row on re-ask, cancel unpaid rows, and request withdrawal once for paid rows (spec/fees/submissionFeeStandingDeposits.md, "Story: Take and settle standing deposits only as burned SLOP on the standing ledger")', () => Effect.scoped(effect {
     const world = try opened("fees-submission-fee-reads-standing")
     const contributor = "9500000011"
     const tokenOf = (githubId: string) => `fees-standing-session-${githubId}`.padEnd(48, "s")
@@ -414,7 +414,7 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
         noRateRead: [200, true, STANDING_DEPOSIT_CONTRACT, null],
         noRateAsk: [409, "no_rate"],
         askedFirst: [200, 1, standingDepositItem(Number(contributor), 1), standingDepositAmount("75")],
-        askedUpdated: [200, 1, standingDepositAmount("75")],
+        askedUpdated: [200, 1, round2Amount],
         cancelled: [200, null],
         withdrawEmpty: [409, "no_deposit"],
         askedRound2: [200, 2, round2Item],
@@ -425,7 +425,7 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
     )
   }))
 
-  it.effect('A deposit sent for the asked amount still pays after the rate rises and a re-ask, with no amount_below_due refund (spec/fees/submissionFeeStandingDeposits.md, "Re-asking an unpaid row keeps the first asked amount")', () => Effect.scoped(effect {
+  it.effect('A deposit sent for the asked amount still pays after the rate rises and a re-ask, with no amount_below_due refund (spec/fees/submissionFeeStandingDeposits.md, "Re-asking reprices an unpaid row unless a sent deposit awaits judging")', () => Effect.scoped(effect {
     const world = try opened("fees-submission-fee-reads-standing-reask-race")
     const contributor = "9500000012"
     const tokenOf = (githubId: string) => `fees-standing-session-${githubId}`.padEnd(48, "s")
