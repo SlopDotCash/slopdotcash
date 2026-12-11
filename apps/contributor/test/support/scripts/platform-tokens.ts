@@ -54,6 +54,7 @@ export async function theSessionCleanerRedactsPlatformApiTokens(): Promise<void>
       { kind: "assistant", text: `seed_phrase: ${recoveryWords}` },
       { kind: "tool_call", tool: "shell", args: { command: `WALLET_MNEMONIC="${recoveryWords}"` } },
       { kind: "assistant", text: `passphrase: ${recoveryWords}` },
+      { kind: "assistant", text: "passphrase: correcthorsebatterystaple99" },
       { kind: "assistant", text: seedPhraseDocs },
       { kind: "assistant", text: platformDocs },
     ],
@@ -64,7 +65,8 @@ export async function theSessionCleanerRedactsPlatformApiTokens(): Promise<void>
     expect(serialized).not.toContain(token)
   }
   expect(serialized).not.toContain(recoveryWords)
+  expect(serialized).not.toContain("correcthorsebatterystaple99")
   expect(serialized).toContain(seedPhraseDocs)
   expect(serialized).toContain(platformDocs)
-  expect(counts).toEqual({ CREDENTIAL: 14 })
+  expect(counts).toEqual({ CREDENTIAL: 15 })
 }
