@@ -1,4 +1,4 @@
-// spec/backend/walletSignIn.md, "Wallet sign-in starts on; turning it on needs a GitHub session; turning it off works from either session and ends every wallet session"; spec/backend/walletSignIn.md, "A sign-in challenge names one wallet, lasts five minutes and is used at most once"; spec/backend/walletSignIn.md, "A signed challenge opens a wallet session only for the one open, non-team account that authorized that wallet and allows wallet sign-in"
+// spec/backend/walletSignIn.md, "Wallet sign-in starts on; turning it on needs a GitHub session; turning it off works from either session and ends every wallet session"; spec/backend/walletSignIn.md, "A sign-in challenge names one wallet, lasts five minutes and is used at most once"; spec/backend/walletSignIn.md, "A signed challenge opens a wallet session only for the one open, non-team account that authorized that wallet and allows wallet sign-in"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
 import { type WalletSignInState, walletSignInChallenge, walletSignInComplete, walletSignInSetting, walletSignInSettingChange } from "@repo/backend/client"
 import { call } from "../../platform/api.vibe"
 import { BrowserSession } from "../../session/browserSession.vibe"
@@ -44,13 +44,19 @@ export effect function signInWithWallet(id: number, family: Family) {
 
 export type { WalletSignInState }
 
-export effect function watchWalletSignInSetting(show: (state: WalletSignInState | null) => void!!) {
-  const state = call(walletSignInSetting, {}, limits) catch effect () => null
-  try show(state)
+
+export error WalletSignInUiError {
+  readonly message: string
 }
 
-export effect function changeWalletSignIn(enabled: boolean) {
-  const state = try call(walletSignInSettingChange, { body: { enabled } }, limits)
+export effect function readWalletSignInSetting(expectedActor: string) {
+  return call(walletSignInSetting, {}, { ...limits, expectedActor }) catch effect () => {
+    throw new WalletSignInUiError({ message: "Wallet sign-in settings could not load. Try again." })
+  }
+}
+
+export effect function changeWalletSignIn(enabled: boolean, expectedActor: string) {
+  const state = try call(walletSignInSettingChange, { body: { enabled } }, { ...limits, expectedActor })
   if (state.signedInWith === "wallet") try (try BrowserSession).observe("changed")
   return state
 }

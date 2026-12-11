@@ -8,6 +8,7 @@ contract TestDollar is IERC20 {
     mapping(address => uint256) public balanceOf;
     mapping(address => mapping(address => uint256)) public allowance;
     address public blocked;
+    uint256 public shortBy;
 
     function decimals() external pure returns (uint8) {
         return 6;
@@ -19,6 +20,10 @@ contract TestDollar is IERC20 {
 
     function blockAddress(address who) external {
         blocked = who;
+    }
+
+    function setShortBy(uint256 amount) external {
+        shortBy = amount;
     }
 
     function approve(address who, uint256 amount) external returns (bool) {
@@ -40,6 +45,6 @@ contract TestDollar is IERC20 {
     function move(address from, address to, uint256 amount) private {
         require(to != blocked, "blocked");
         balanceOf[from] -= amount;
-        balanceOf[to] += amount;
+        balanceOf[to] += amount > shortBy ? amount - shortBy : 0;
     }
 }

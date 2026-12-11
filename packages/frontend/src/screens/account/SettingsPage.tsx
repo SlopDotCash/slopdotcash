@@ -16,6 +16,7 @@ import {
   confirmWalletChange,
   connectWallet,
   editEmail,
+  cancelEmailEdit,
   keepSavedWallet,
   reloadEmail,
   reloadWallets,
@@ -99,6 +100,7 @@ function Email({ section, signInHref, localMailHref }: { section: AccountRuntime
           localMailHref={localMailHref}
           onToggle={(field) => send(toggleEmail(field))}
           onEdit={() => send(editEmail())}
+          onCancel={() => send(cancelEmailEdit())}
           onRequest={(enrollment) => send(requestEmailVerification(enrollment))}
           onRetry={() => send(reloadEmail())}
         />
@@ -137,7 +139,7 @@ export function SettingsPage({ runtime }: PageProps) {
   const local = shown.deployment.localBackendOrigin;
   const walletSignIn = member ? (
     <SettingsSection id="wallet-sign-in" title="Wallet sign-in">
-      <WalletSignInSetting runtime={runtime} />
+      <WalletSignInSetting key={shown.view.session.githubId} runtime={runtime} githubId={shown.view.session.githubId} />
     </SettingsSection>
   ) : null;
   if (viaWallet) return <SettingsView>{walletSignIn}</SettingsView>;

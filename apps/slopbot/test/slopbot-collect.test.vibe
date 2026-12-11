@@ -210,12 +210,12 @@ effect function digestThrough(world: Seeded, handler: Handler, negotiate: boolea
   }
 }
 
-effect function loadRetainedDecision(world: Seeded, source: NegotiatedSource, handler: Handler, digest: string, model = "gpt-6.1-sol", options: InputOptions = {}, asked: string[] = []) {
+effect function loadRetainedDecision(world: Seeded, source: NegotiatedSource, handler: Handler, digest: string, model: string | object = "gpt-6.1-sol", options: InputOptions = {}, asked: string[] = []) {
   const record = {
     schemaVersion: "slop-value-record:v1", projectId: "widgets", repository, repositoryNodeId: world.repositoryNodeId, repositoryDatabaseId: 7397,
     pullRequestNodeId: source.nodeId, pullRequestNumber: 5, headSha: source.head, mergeSha: source.merge, occurredAt: mergedAt, policySha: source.base,
     sourceDigest: digest, rubricVersion: valueRubricVersion, assessedAt: "2026-11-11T00:00:00Z", producerRevision: "c".repeat(40),
-    model: { provider: "surplus", requested: model, reported: model }, supersedes: null, revisionReason: null,
+    model: typeof model === "string" ? { provider: "surplus", requested: model, reported: model } : model, supersedes: null, revisionReason: null,
     assessment: { status: "unresolved", tier: null, rationale: "No separate value evidence", dimensions: { alignment: "unknown", impact: "unknown", complexity: "unknown", verification: "unknown", maintenance: "unknown", overlap: "unknown" }, evidenceUrls: [], relatedPullRequests: [], limitations: ["Value not established"], reviews: [] },
   }
   const json = JSON.stringify(record)
@@ -243,6 +243,9 @@ it.live('retained assessment reads bind the ordinary and negotiated evidence for
   try same(try loadRetainedDecision(world, source, ordinary, negotiatedDigest), "stale")
   try same(try loadRetainedDecision(world, source, ordinary, ordinaryDigest, "claude-sonnet-5.5"), "unresolved")
   try same(try loadRetainedDecision(world, source, ordinary, ordinaryDigest, "unknown-model"), ["ValueEvidenceRefused", "Current value record has invalid producer identity"])
+  const subscription = { channel: "chatgpt-subscription", provider: "openai", model: "subagent", client: "chatgpt", exactVariant: null, identityEvidence: "self-reported", apiReceipt: null }
+  try same(try loadRetainedDecision(world, source, ordinary, ordinaryDigest, subscription), "unresolved")
+  try same(try loadRetainedDecision(world, source, ordinary, ordinaryDigest, { ...subscription, provider: "anthropic" }), ["ValueEvidenceRefused", "Current value record has invalid producer identity"])
 }, 90_000)
 
 it.live('Historical replay uses the audited repository ID without changing retained evidence (spec/points/assessmentAudit.md, "A replay qualifies only an exact merged scope, and its private review is staged only on request after exact readback")', () => effect {
