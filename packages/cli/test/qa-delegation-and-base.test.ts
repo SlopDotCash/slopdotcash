@@ -138,7 +138,7 @@ describe("qa --base git flag safety, target directory resolution, and delegated 
           commands,
           rootDir: root,
           cwd: root,
-        io: rec.io,
+          io: rec.io,
         }),
       ).toBe(0);
       expect(
@@ -148,8 +148,8 @@ describe("qa --base git flag safety, target directory resolution, and delegated 
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
-  
-test("refuses empty or extra positional arguments instead of falling back to rootDir and wiping .cache/qa", async () => {
+
+  test("refuses empty or extra positional arguments instead of falling back to rootDir and wiping .cache/qa", async () => {
     const root = createGitFixtureRepo();
     try {
       const cacheFile = path.join(root, ".cache", "qa", "receipts.json");
