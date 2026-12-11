@@ -1,5 +1,6 @@
 export * from "./lib/cn.ts";
 export * from "./lib/control.ts";
+export * from "./lib/initial.ts";
 export * from "./components/AccountMenu.tsx";
 export * from "./components/AgentMark.tsx";
 export * from "./components/Address.tsx";
