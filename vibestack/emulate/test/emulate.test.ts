@@ -1140,6 +1140,16 @@ describe("emulate/cli", () => {
       version: 1,
       entries: [
         {
+          service: "svc.a",
+          kind: "http",
+          provider: "vibestack-custom",
+          baseUrlEnv: "SVC_DOT_A_BASE_URL",
+          files: [],
+          status: "unverified",
+          contractHash: "",
+          startCommand: sleeper,
+        },
+        {
           service: "svc-a",
           kind: "http",
           provider: "vibestack-custom",
@@ -1160,7 +1170,6 @@ describe("emulate/cli", () => {
       expect(firstStarted[0]!.alreadyRunning).toBe(false);
       const pid = firstStarted[0]!.pid;
 
-      // Simulate a record written before the rename: move the state file to the pre-rename slug-only name.
       const files = fs.readdirSync(pidsDir).filter((f) => f.endsWith(".json"));
       expect(files).toHaveLength(1);
       fs.renameSync(path.join(pidsDir, files[0]!), path.join(pidsDir, "svc-a.json"));
@@ -1172,7 +1181,6 @@ describe("emulate/cli", () => {
       expect(againStarted[0]!.alreadyRunning).toBe(true);
       expect(againStarted[0]!.pid).toBe(pid);
 
-      // The pre-rename file is migrated away; exactly one state file remains, under the new name.
       expect(fs.existsSync(path.join(pidsDir, "svc-a.json"))).toBe(false);
       expect(fs.readdirSync(pidsDir).filter((f) => f.endsWith(".json"))).toHaveLength(1);
 
@@ -1182,7 +1190,6 @@ describe("emulate/cli", () => {
         { service: "svc-a", pid, stopped: true, wasRunning: true },
       ]);
 
-      // A pre-rename record whose pid is already dead is removed, not reused.
       const dead = spawnSync(process.execPath, ["-e", ""]);
       expect(dead.status).toBe(0);
       fs.mkdirSync(pidsDir, { recursive: true });
@@ -1204,6 +1211,25 @@ describe("emulate/cli", () => {
       expect(freshStarted[0]!.alreadyRunning).toBe(false);
       expect(freshStarted[0]!.pid).not.toBe(dead.pid);
       expect(fs.existsSync(path.join(pidsDir, "svc-a.json"))).toBe(false);
+
+      expect((await runCliAt(root, ["stop", "svc-a", "--json"])).code).toBe(0);
+      const other = await runCliAt(root, ["start", "svc.a", "--json"]);
+      expect(other.code).toBe(0);
+      const otherPid = (JSON.parse(other.stdout) as { started: { service: string; pid: number }[] }).started[0]!.pid;
+      const otherFiles = fs.readdirSync(pidsDir).filter((f) => f.endsWith(".json"));
+      expect(otherFiles).toHaveLength(1);
+      fs.renameSync(path.join(pidsDir, otherFiles[0]!), path.join(pidsDir, "svc-a.json"));
+      const otherRecord = fs.readFileSync(path.join(pidsDir, "svc-a.json"), "utf8");
+
+      const own = await runCliAt(root, ["start", "svc-a", "--json"]);
+      expect(own.code).toBe(0);
+      const ownStarted = (JSON.parse(own.stdout) as { started: { service: string; pid: number; alreadyRunning: boolean }[] }).started;
+      expect(ownStarted).toHaveLength(1);
+      expect(ownStarted[0]!.service).toBe("svc-a");
+      expect(ownStarted[0]!.alreadyRunning).toBe(false);
+      expect(ownStarted[0]!.pid).not.toBe(otherPid);
+      expect(fs.readFileSync(path.join(pidsDir, "svc-a.json"), "utf8")).toBe(otherRecord);
+      expect(() => process.kill(otherPid, 0)).not.toThrow();
     } finally {
       await runCliAt(root, ["stop", "--json"]);
     }

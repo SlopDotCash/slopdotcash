@@ -86,7 +86,6 @@ function logsDir(root: string): string {
   return path.join(path.resolve(root), EMULATE_STATE_DIR, "logs");
 }
 
-/** State-file stem that separates service names sharing a slug: the 64-bit digest prefix makes a stem collision between distinct names negligible, and the recorded-service checks fail closed if one ever occurs. */
 function stateFileStem(service: string): string {
   const slug = sanitizeServiceSlug(service);
   const digest = createHash("sha256").update(service, "utf8").digest("hex").slice(0, 16);
@@ -101,7 +100,6 @@ function logFileFor(root: string, service: string): string {
   return path.join(logsDir(root), `${stateFileStem(service)}.log`);
 }
 
-/** Pre-rename slug-only state file, kept as a fallback so emulators started before the rename stay visible. */
 function legacyPidFileFor(root: string, service: string): string {
   return path.join(pidsDir(root), `${sanitizeServiceSlug(service)}.json`);
 }
@@ -252,7 +250,6 @@ function readProcessRecord(filePath: string): ManagedEmulatorProcess | undefined
   }
 }
 
-/** Move a pre-rename slug-only state file onto the new per-name path when its pid is still alive, or remove it when dead. Returns the migrated record when the emulator is still running. */
 function migrateLegacyProcessRecord(
   resolvedRoot: string,
   service: string,
@@ -260,12 +257,7 @@ function migrateLegacyProcessRecord(
 ): ManagedEmulatorProcess | undefined {
   const legacyPath = legacyPidFileFor(resolvedRoot, service);
   const legacy = readProcessRecord(legacyPath);
-  if (!legacy) return undefined;
-  if (legacy.service !== service) {
-    throw new Error(
-      `Emulator state file for "${service}" belongs to "${legacy.service}"; refusing to reuse it`,
-    );
-  }
+  if (!legacy || legacy.service !== service) return undefined;
   if (!isPidAlive(legacy.pid)) {
     fs.rmSync(legacyPath, { force: true });
     return undefined;
