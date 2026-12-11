@@ -80,6 +80,8 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
   const firebaseLegacyServerKey = `AAAA${"b".repeat(7)}:APA91b${"C".repeat(120)}`;
   const alchemyDefaultKey = "_gg7wSSi0KMBsdKnGVfHDueq6xMB9EkC";
   const alchemyHexKey = "a1b2c3d4".repeat(4);
+  const infuraKey = "fedcba9876543210".repeat(2);
+  const infuraUrlWithoutKey = "https://mainnet.infura.io/v3/";
   const azureAccountKey = `eByt${"d".repeat(40)}==`;
   const alchemyUrlWithoutKey = "https://eth-mainnet.g.alchemy.com/v2/";
   const alchemyShortSegment = "https://g.alchemy.com/v2/a1b2c3d4";
@@ -127,7 +129,7 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
     { kind: "assistant", text: `config ${zaiKey} ${suiPrivateKey} ${firebaseLegacyServerKey}` },
     { kind: "tool_call", tool: "shell", args: { command: `AZURE_STORAGE_CONNECTION_STRING="DefaultEndpointsProtocol=https;AccountName=st;AccountKey=${azureAccountKey};EndpointSuffix=core.windows.net"` } },
     { kind: "tool_call", tool: "shell", args: { command: `az storage container list --account-key ${azureAccountKey}` } },
-    { kind: "tool_result", tool: "shell", text: `rpc ${alchemyUrlWithoutKey} ${alchemyShortSegment} ${alchemyLongSegment} https://eth-mainnet.g.alchemy.com/v2/${alchemyDefaultKey} https://g.alchemy.com/v2/${alchemyHexKey}` },
+    { kind: "tool_result", tool: "shell", text: `rpc ${alchemyUrlWithoutKey} ${alchemyShortSegment} ${alchemyLongSegment} https://eth-mainnet.g.alchemy.com/v2/${alchemyDefaultKey} https://g.alchemy.com/v2/${alchemyHexKey} https://mainnet.infura.io/v3/${infuraKey} wss://base-mainnet.infura.io/ws/v3/${infuraKey} ${infuraUrlWithoutKey}` },
     { kind: "tool_result", tool: "shell", text: `build 0123456789abcdef0123456789abcdef.ZYXWVUTSRQPONMLKQ` },
     { kind: "assistant", text: `wallet ${extendedPrivateKey} watches ${extendedPublicKey}` },
     { kind: "tool_result", tool: "shell", text: `bitcoin-cli listdescriptors true\nwpkh(${testnetExtendedPrivateKey}/84h/1h/0h/0/*) ${segwitExtendedPrivateKey}` },
@@ -138,11 +140,11 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
     { kind: "tool_result", tool: "shell", text: JSON.stringify({ "age.agekey": `# public key: ${ageRecipient}\n${ageSecretKey}\n` }) },
   ], context);
   const serialized = JSON.stringify(events);
-  for (const secret of [keypair, seed, botToken, eightDigitBotToken, groqKey, npmToken, discordBotToken, slackAppToken, gitlabPat, pypiToken, huggingfaceToken, googleOAuthSecret, stripeRestrictedKey, stripeLiveKey, stripeTestKey, stripeWebhookSecret, sendgridApiKey, solanaBase58Key, solanaBase58Key86, ethereumHexKey, digitalOceanToken, pulumiToken, googleApiKeyDash, discordBotTokenDash, botTokenDash, gitlabPatDash, huggingfaceTokenDash, pypiTokenDash, sendgridApiKeyDash, githubTokenItalic, githubTokenSuffixed, githubFineGrainedPatItalic, signingKey, payer, signer, signerTx, zaiKey, suiPrivateKey, firebaseLegacyServerKey, azureAccountKey, alchemyDefaultKey, alchemyHexKey, extendedPrivateKey, testnetExtendedPrivateKey, segwitExtendedPrivateKey, ageSecretKey, agePqSecretKey, tailscaleAuthKey, tailscaleApiKey]) {
+  for (const secret of [keypair, seed, botToken, eightDigitBotToken, groqKey, npmToken, discordBotToken, slackAppToken, gitlabPat, pypiToken, huggingfaceToken, googleOAuthSecret, stripeRestrictedKey, stripeLiveKey, stripeTestKey, stripeWebhookSecret, sendgridApiKey, solanaBase58Key, solanaBase58Key86, ethereumHexKey, digitalOceanToken, pulumiToken, googleApiKeyDash, discordBotTokenDash, botTokenDash, gitlabPatDash, huggingfaceTokenDash, pypiTokenDash, sendgridApiKeyDash, githubTokenItalic, githubTokenSuffixed, githubFineGrainedPatItalic, signingKey, payer, signer, signerTx, zaiKey, suiPrivateKey, firebaseLegacyServerKey, azureAccountKey, alchemyDefaultKey, alchemyHexKey, infuraKey, extendedPrivateKey, testnetExtendedPrivateKey, segwitExtendedPrivateKey, ageSecretKey, agePqSecretKey, tailscaleAuthKey, tailscaleApiKey]) {
     expect(serialized).not.toContain(secret);
   }
-  for (const kept of [publicKey, digest, publishableKey, txHash, txHash2, txHash3, blockHash, blockHash2, domainSeparator, signature, signature2, "[1, 2, 3]", neitherSeedNorKeypair, aboveByteRange, oneAboveByte, commitStamp, "AccountName=st", "EndpointSuffix=core.windows.net", alchemyUrlWithoutKey, alchemyShortSegment, alchemyLongSegment, "0123456789abcdef0123456789abcdef.ZYXWVUTSRQPONMLKQ", extendedPublicKey, ageRecipient, "tskey-auth-xxxxx"]) expect(serialized).toContain(kept);
-  expect(counts).toEqual({ CREDENTIAL: 62 });
+  for (const kept of [publicKey, digest, publishableKey, txHash, txHash2, txHash3, blockHash, blockHash2, domainSeparator, signature, signature2, "[1, 2, 3]", neitherSeedNorKeypair, aboveByteRange, oneAboveByte, commitStamp, "AccountName=st", "EndpointSuffix=core.windows.net", alchemyUrlWithoutKey, alchemyShortSegment, alchemyLongSegment, infuraUrlWithoutKey, "0123456789abcdef0123456789abcdef.ZYXWVUTSRQPONMLKQ", extendedPublicKey, ageRecipient, "tskey-auth-xxxxx"]) expect(serialized).toContain(kept);
+  expect(counts).toEqual({ CREDENTIAL: 64 });
 }
 
 export async function theSessionCleanerScansALongDottedRunInBoundedTime(): Promise<void> {
