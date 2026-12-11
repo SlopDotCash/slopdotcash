@@ -1,9 +1,10 @@
-// spec/security/cases.md, "A case is received once, from a Slop receipt, a verified GitHub receipt or a confirmed legacy claim"; spec/security/forwarding.md, "A separate exact advisory read links one verified receipt to the saved case"; spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"; spec/frontend/reportDetails.md, "An individual mount or close changes only its own submission"; spec/frontend/drafts.md, "Submitted report text is kept only while its submission can still be sent and is erased on sign-out"; spec/security/reportDeposit.md, "A deposit is asked only with a new case, at a rate in force, from a reporter who is not exempt"
+// spec/security/cases.md, "A case is received once, from a Slop receipt, a verified GitHub receipt or a confirmed legacy claim"; spec/security/forwarding.md, "A separate exact advisory read links one verified receipt to the saved case"; spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"; spec/frontend/reportDetails.md, "An individual mount or close changes only its own submission"; spec/frontend/drafts.md, "Submitted report text is kept only while its submission can still be sent and is erased on sign-out"; spec/security/reportDeposit.md, "A deposit is asked only with a new case, at a rate in force, from a reporter who is not exempt"; spec/frontend/routes.md, "A fragment destination opens its section and stays aligned until it settles or the reader takes over"
 import { Alert, Button, Checkbox, Disclosure, Field, Input, Label, Select, Skeleton } from "@repo/ui";
 import { GitBranch } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import type { SubmissionView } from "@repo/security/client";
 import type { PageRuntime } from "../../../app/runtime.vibe";
+import { useAddress } from "../../../app/useAddress.ts";
 import { type RecordRequest, importAdvisories, recordAdvisory } from "../../../flows/security/cases.vibe";
 import type { DetailHeadings } from "../../../flows/security/details.vibe";
 import { type ReportRead, type SubmissionsRead, closeSubmissionReport, loadSubmissions, openSubmissionReport, refusalMessage, verifyDirect } from "../../../flows/security/intake.vibe";
@@ -172,8 +173,14 @@ export type LinkReportsViewProps = {
 export function LinkReportsView({ projects, maintained, automatic, fallback, claim, onVerify, onRecord, onImport }: LinkReportsViewProps) {
   const [directUnavailable, setDirectUnavailable] = useState(false);
   const [toggled, setToggled] = useState<boolean | null>(null);
+  const [seenHash, setSeenHash] = useState(() => (typeof location === "undefined" ? "" : location.hash));
+  const hash = new URL(useAddress(), "https://slop.invalid").hash;
+  if (hash !== seenHash) {
+    setSeenHash(hash);
+    if (hash === "#security-link") setToggled(true);
+  }
   const linked = fallback || directUnavailable;
-  const open = toggled ?? (linked || location.hash === "#security-link");
+  const open = toggled ?? (linked || hash === "#security-link");
   return (
     <Disclosure summary="Link report" open={open} onOpenChange={setToggled}>
       <div className="flex flex-col gap-6 pt-2 text-foreground">

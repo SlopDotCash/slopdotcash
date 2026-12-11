@@ -85,6 +85,14 @@ it('rejects an empty-string field in project.security (spec/backend/projects.md,
   expect(definitionProblem({ ...projectWithAlias(undefined), security: { "": true } }, {})).toMatch(/project\.security has unexpected or missing fields/);
 });
 
+it('rejects the EVM router native sentinel as a token reward asset (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")', () => {
+  const sentinel = { network: "ethereum", kind: "token", address: "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", symbol: "FAKE", decimals: 6, chainId: "1", cluster: null, verifiedAt: "2026-11-01T00:00:00.000Z" };
+  const project = projectWithAlias(undefined);
+  const reward = { ...project.reward, currency: "FAKE", monthlyCapDisplay: "1,000 FAKE" };
+  expect(definitionProblem({ ...project, reward, rewardAsset: sentinel }, {})).toMatch(/project\.rewardAsset names the network native coin as a token/);
+  expect(definitionProblem({ ...project, reward, rewardAsset: { ...sentinel, address: "0x1111111111111111111111111111111111111111" } }, {})).toBeUndefined();
+});
+
 it('rejects NUL-joined field names in project.rewardAsset and project.repositories (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")', () => {
   expect(definitionProblem({
     ...projectWithAlias(undefined),
@@ -94,4 +102,22 @@ it('rejects NUL-joined field names in project.rewardAsset and project.repositori
     ...projectWithAlias(undefined),
     repositories: [{ "description\0displayName\0githubUrl\0id\0integrationBranch": "x" }],
   }, {})).toMatch(/project\.repositories\[0\] has unexpected or missing fields/);
+});
+
+it('rejects a project link whose host has an empty label, not only the website (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => {
+  const base = projectWithAlias(undefined);
+  const links = { repository: "https://github.com/owner/escrow-demo", issues: "https://github.com/owner/escrow-demo/issues" };
+  expect(definitionProblem({ ...base, links: { ...links, repository: "https://.example.com/owner/escrow-demo" } }, {})).toMatch(/project\.links\.repository is not an allowed HTTPS URL/);
+  expect(definitionProblem({ ...base, links: { ...links, issues: "https://example..com/issues" } }, {})).toMatch(/project\.links\.issues is not an allowed HTTPS URL/);
+  expect(definitionProblem({ ...base, links: { ...links, docs: "https://docs..example.com/guide" } }, {})).toMatch(/project\.links\.docs is not an allowed HTTPS URL/);
+  expect(definitionProblem({ ...base, links: { ...links, docs: "https://docs.example.com/guide", website: "https://example.com./" } }, {})).toBeUndefined();
+});
+
+it('refuses an empty host label in the steward website too (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => {
+  const p = projectWithAlias(undefined);
+  const withWebsite = (website: string) => ({ ...p, steward: { ...p.steward, website } });
+  expect(definitionProblem(withWebsite("https://example.org/"), {})).toBeUndefined();
+  expect(definitionProblem(withWebsite("https://example.org./"), {})).toBeUndefined();
+  expect(definitionProblem(withWebsite("https://.example.org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
+  expect(definitionProblem(withWebsite("https://example..org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
 });

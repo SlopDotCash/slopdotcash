@@ -2,7 +2,7 @@ import { webCrypto } from "@repo/platform/crypto";
 import { base58Encode, base64Decode, base64Encode } from "@repo/platform/chain/solana";
 import { bindingTypedData } from "@repo/settlement/chain/evm/typedData";
 import { type Digest, type I64, type U64, digest, i64, u64 } from "@repo/settlement/chain/solana/bytes";
-import { bindWallet } from "@repo/settlement/chain/solana/instructions";
+import { bindWallet, bindingInstructions } from "@repo/settlement/chain/solana/instructions";
 import { compileLegacy } from "@repo/settlement/chain/solana/transactions";
 import { getWallets } from "@wallet-standard/app";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
@@ -219,7 +219,7 @@ function fakeBackend(attester: Pair | undefined, alter: (path: string, body: Rec
       expiresAt: i64(1_800_000_000n) as I64,
     });
     if (built.kind !== "built") throw new Error("binding instruction refused");
-    const compiled = compileLegacy({ payer: attester.address as never, blockhash: base58Encode(new Uint8Array(32).fill(7)) as never, instructions: [built.value] });
+    const compiled = compileLegacy({ payer: attester.address as never, blockhash: base58Encode(new Uint8Array(32).fill(7)) as never, instructions: bindingInstructions(built.value) });
     if (compiled.kind !== "compiled") throw new Error("binding message refused");
     const wire = new Uint8Array(129 + compiled.bytes.length);
     wire[0] = 2;
