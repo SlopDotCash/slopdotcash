@@ -423,6 +423,7 @@ timeout() { echo "timeout $3"; shift 3; "$@"; }
 node() {
   case "$1 $2" in
     "apps/slopbot/dist/programs/main.js collect")
+      if [ ! -f public/data/leaderboard.json ]; then echo "collect without the published leaderboard"; return 1; fi
       echo "collect $SLOP_DISCUSSION_DEADLINE_MS\${SLOP_COLLECTION_MEMO:+ from \${SLOP_COLLECTION_MEMO#$RUNNER_TEMP/}}"
       calls=$((calls + 1))
       if [ "$calls" -eq 1 ]; then
@@ -437,7 +438,8 @@ node() {
       echo '{}' > public/data/leaderboard.json
       ;;
     "apps/points/dist/programs/main.js snapshot")
-      echo "fallback $4"
+      echo "restore $4 to \${5#$RUNNER_TEMP/}"
+      mkdir -p "$(dirname "$5")"
       echo '{}' > "$5"
       ;;
     *) return 1 ;;
@@ -450,9 +452,11 @@ mkdir -p "$BUNDLE/github"
   function deadline(prepare: Job, scenario: DeadlineScenario) {
     const context = contextOf({ ref: scenario.ref, collectorRunner: scenario.hosted ? "" : "slop-collector", hosted: scenario.hosted })
     const reserve = stepOf(prepare, "Reserve checked bundle time for hosted main collection")
+    const seed = stepOf(prepare, "Seed collection with the published leaderboard")
     const collect = stepOf(prepare, "Generate live contribution data")
     const reserved = runs(reserve.if, context) ? `${reserve.run ?? ""}\nsource "$GITHUB_ENV"` : ""
-    const script = [collectionStubs, reserved, "clock=$((clock + SETUP_TIME))", collect.run ?? ""].join("\n")
+    const seeded = runs(seed.if, context) ? seed.run ?? "" : ""
+    const script = [collectionStubs, reserved, "clock=$((clock + SETUP_TIME))", seeded, collect.run ?? ""].join("\n")
     const directory = mkdtempSync(join(tmpdir(), "slop-collection-deadline-"))
     const output = join(directory, "github-output")
     writeFileSync(output, "")
@@ -483,7 +487,9 @@ mkdir -p "$BUNDLE/github"
     const prepare = jobOf(deploy, "prepare")
     const restoreMemo = jobOf(deploy, "restore_memo")
     const reserve = stepOf(prepare, "Reserve checked bundle time for hosted main collection")
-    const mint = stepOf(prepare, "Mint collector token")
+    const seed = stepOf(prepare, "Seed collection with the published leaderboard")
+    const seeds = (run: Run) => runs(seed.if, contextOf(run))
+    const mint =stepOf(prepare, "Mint collector token")
     const mints = (run: Run) => runs(mint.if, contextOf(run))
     const memoSteps = [stepOf(prepare, "Save the collection memo for the next trusted collection"), stepOf(prepare, "Save accepted implementation evidence for the next trusted collection")]
     const savesMemo = (ref: string, outcome: string) => memoSteps.map((step) => runs(step.if, { ...contextOf({ ref }), steps: { live_ledger: { outcome } } }))
@@ -541,6 +547,12 @@ mkdir -p "$BUNDLE/github"
     }
     return {
       prepareNeedsMemo: (prepare.needs ?? []).includes("restore_memo"),
+      seedsCollection: {
+        justBeforeCollecting: prepare.steps.indexOf(seed) + 1 === prepare.steps.indexOf(stepOf(prepare, "Generate live contribution data")),
+        mainPush: seeds({ ref: "main", event: "push" }),
+        mainRetained: seeds({ ref: "main", event: "workflow_dispatch", inputs: { use_published_data: true } }),
+        developPush: seeds({ ref: "develop", event: "push" }),
+      },
       mintsCollectorToken: {
         mainPush: mints({ ref: "main", event: "push" }),
         mainManual: mints({ ref: "main", event: "workflow_dispatch", inputs: { use_published_data: false } }),
@@ -1310,7 +1322,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       coverage: { maintainerSkill: "pages=true", contributorSkill: "pages=true", readme: "pages=false" },
     }))
   }), { timeout: 180_000 })
-  it.effect('Keep published contribution data fresh without a person watching it (spec/operations/dailyCollection.md, "Story: Keep published contribution data fresh without a person watching it"; spec/operations/dailyCollection.md, "A daily tick starts one fresh collection only when none runs"; spec/operations/dailyCollection.md, "A superseded collection is published by a retained-data release at most three times and never replaces newer data"; spec/operations/dailyCollection.md, "A failed collection with a checkpoint is resumed once, never a resume of a resume"; spec/operations/dailyCollection.md, "A failed collection that cannot be resumed starts afresh, at most twice a UTC day"; spec/operations/dailyCollection.md, "A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh"; spec/operations/dailyCollection.md, "Live data older than 48 hours fails the daily run"; spec/points/retainedFreshness.md, "A manual main release on retained data prepares in its own concurrency group"; spec/points/collectionMemo.md, "A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach")', () => effect {
+  it.effect('Keep published contribution data fresh without a person watching it (spec/operations/dailyCollection.md, "Story: Keep published contribution data fresh without a person watching it"; spec/operations/dailyCollection.md, "A daily tick starts one fresh collection only when none runs"; spec/operations/dailyCollection.md, "A superseded collection is published by a retained-data release at most three times and never replaces newer data"; spec/operations/dailyCollection.md, "A failed collection with a checkpoint is resumed once, never a resume of a resume"; spec/operations/dailyCollection.md, "A failed collection that cannot be resumed starts afresh, at most twice a UTC day"; spec/operations/dailyCollection.md, "A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh"; spec/operations/dailyCollection.md, "Live data older than 48 hours fails the daily run"; spec/points/retainedFreshness.md, "A manual main release on retained data prepares in its own concurrency group"; spec/points/collectionMemo.md, "A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach"; spec/points/window.md, "A window spans exactly 35 days and never moves back")', () => effect {
     const fresh = "2026-11-19T01:00:00Z"
     const stale = "2026-11-07T12:34:00Z"
     const fast = { skip_proofs: "true", skip_browser_tests: "true" }
@@ -1373,6 +1385,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
     const resumed = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({ collect: "failure" }) }, artifacts: { 1: checkpoint } }, ["follow-up", "1"])
     const busyResume = try daily({ runs: [actionRun(3), actionRun(4, { status: "in_progress", conclusion: null, event: "push" })], jobs: { 3: actionJobs({ collect: "failure" }), 4: actionJobs({ prepare: "in_progress" }) }, artifacts: { 3: checkpoint } }, ["follow-up", "3"])
     const count = (ran: { readonly code: number; readonly world: World }) => ({ code: ran.code, dispatched: ran.world.dispatched.length, reruns: ran.world.reruns })
+    const seeded = "restore https://slop.cash/data/leaderboard.json to public/data/leaderboard.json"
     assert.deepStrictEqual({
       decided,
       started: { code: started.code, dispatched: started.world.dispatched, credentials: [...new Set(started.world.credentials)] },
@@ -1440,6 +1453,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       busyResume: { code: 1, dispatched: 0, reruns: [] },
       workflows: {
         prepareNeedsMemo: true,
+        seedsCollection: { justBeforeCollecting: true, mainPush: true, mainRetained: false, developPush: true },
         mintsCollectorToken: { mainPush: true, mainManual: true, mainRetained: false, developPush: false, developManual: false },
         savesMemo: { collected: [true, true], stopped: [true, true], skipped: [false, false], staging: [false, false] },
         lanes: {
@@ -1450,12 +1464,12 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
           staging: { runsOn: "ubuntu-24.04", group: "slop-quality-refs/heads/develop-push", timeout: "360", deadline: "19200", reserves: false, restoresMemo: false },
         },
         deadlines: {
-          hostedRetryKeepsDeadline: { code: 0, lines: ["timeout 19300", "collect 119700000", "sleep 60", "timeout 18540", "collect 119700000 from collection-memo/collection-memo.json"], freshDigest: "fresh_digest=ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356" },
-          slowSetupKeepsReservation: { code: 0, lines: ["timeout 18220", "collect 120820000", "sleep 60", "timeout 17460", "collect 120820000 from collection-memo/collection-memo.json"], freshDigest: "fresh_digest=ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356" },
-          retryThatCannotFitFallsBack: { code: 0, lines: ["timeout 19300", "collect 119700000", "fallback https://slop.cash/data/leaderboard.json"], freshDigest: "" },
-          setupExhaustsBudget: { code: 1, lines: [], freshDigest: "" },
-          collectorRunnerWindow: { code: 0, lines: ["timeout 72100", "collect 172500000", "sleep 60", "timeout 72100", "collect 172500000 from collection-memo/collection-memo.json"], freshDigest: "fresh_digest=ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356" },
-          stagingUnwrapped: { code: 0, lines: ["collect", "sleep 60", "collect"], freshDigest: "fresh_digest=ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356" },
+          hostedRetryKeepsDeadline: { code: 0, lines: [seeded, "timeout 19300", "collect 119700000", "sleep 60", "timeout 18540", "collect 119700000 from collection-memo/collection-memo.json"], freshDigest: "fresh_digest=ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356" },
+          slowSetupKeepsReservation: { code: 0, lines: [seeded, "timeout 18220", "collect 120820000", "sleep 60", "timeout 17460", "collect 120820000 from collection-memo/collection-memo.json"], freshDigest: "fresh_digest=ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356" },
+          retryThatCannotFitFallsBack: { code: 0, lines: [seeded, "timeout 19300", "collect 119700000", "restore https://slop.cash/data/leaderboard.json to bundle/github/leaderboard.json"], freshDigest: "" },
+          setupExhaustsBudget: { code: 1, lines: [seeded], freshDigest: "" },
+          collectorRunnerWindow: { code: 0, lines: [seeded, "timeout 72100", "collect 172500000", "sleep 60", "timeout 72100", "collect 172500000 from collection-memo/collection-memo.json"], freshDigest: "fresh_digest=ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356" },
+          stagingUnwrapped: { code: 0, lines: [seeded, "collect", "sleep 60", "collect"], freshDigest: "fresh_digest=ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356" },
         },
         daily: {
           schedule: { start: true, followUp: false },

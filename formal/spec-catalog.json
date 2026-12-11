@@ -24526,7 +24526,7 @@
     },
     {
       "path": "spec/points/window.md",
-      "sha256": "c1b3f2eb161029c92f9348c46ca85c5b8b1dbe7a69786f92c959ec94e8e9cdb6",
+      "sha256": "1143a2a302271680b3285406c225fc750d89f9aea53a1014d05459a4763e26f4",
       "module": "points__window",
       "stories": [
         {
@@ -24553,15 +24553,19 @@
             "alwaysExactWindow",
             "alwaysBuildingAhead",
             "cutoffNotEarlier",
+            "endsOnDay",
+            "keptAt",
             "lawEarlierCutoffRefused",
             "lawSameOrLaterCutoffAllowed",
             "publishedToMsValues",
-            "toMsValues"
+            "toMsValues",
+            "publishedDayValues",
+            "cutoffDayValues"
           ]
         },
         {
           "heading": "Story: Publish one complete window with exact counts / Each permanent ID is recorded once with the reason it counts or not",
-          "line": 61,
+          "line": 78,
           "definitions": [
             "outcomeOf",
             "inInventory",
@@ -24573,7 +24577,7 @@
         },
         {
           "heading": "Story: Publish one complete window with exact counts / Publication needs a verified complete census; a failure keeps the previous window",
-          "line": 84,
+          "line": 101,
           "definitions": [
             "censusVerified",
             "censusItems",
@@ -24598,7 +24602,7 @@
         },
         {
           "heading": "Story: Publish one complete window with exact counts / A hosted feed outage is read again on the configured delays; any other failure stops at once",
-          "line": 128,
+          "line": 145,
           "definitions": [
             "maxFeedDelays",
             "feedDelaysValid",
@@ -24616,7 +24620,7 @@
         },
         {
           "heading": "Story: Publish one complete window with exact counts / A pull request that stops assembly is held for the run, at most twenty of them",
-          "line": 169,
+          "line": 186,
           "definitions": [
             "maxAssemblyHolds",
             "assemblyRetried",
@@ -24629,7 +24633,7 @@
         },
         {
           "heading": "Story: Publish one complete window with exact counts / The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch",
-          "line": 216,
+          "line": 233,
           "definitions": [
             "assemblyHoldInMonth",
             "lawUnheldNeverReported",
@@ -24642,7 +24646,7 @@
         },
         {
           "heading": "Story: Publish one complete window with exact counts / Simulation samples include duplicates and every exclusion",
-          "line": 252,
+          "line": 269,
           "definitions": [
             "base",
             "eValues",

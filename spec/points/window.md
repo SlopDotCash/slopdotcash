@@ -25,11 +25,21 @@ and the [Points journal](./journal.md).
 The window ends at the collection's exact cutoff instant, and its days are
 counted from that instant. A collection whose cutoff is earlier than the
 published window's exact end, even by a millisecond on the same day, is
-refused: once before it collects, and again just before its snapshot
-replaces the published file, which a newer collection may have published
-meanwhile. A cutoff equal to the published end publishes again. Only a
-missing leaderboard file is a first publication; a published file that
-cannot be read stops the collection.
+refused. The window machine counts whole days, so it alone admits a cutoff
+earlier on the published end's day; the millisecond comparison refuses it,
+and a cutoff it allows is never refused by the machine and never ends before
+the published day. A cutoff equal to the published end publishes again.
+
+The collection reads the published window from its output file before it
+collects, and reads that file again just before its snapshot replaces it.
+The second read is a re-check, not a lock: it refuses a newer window that
+another collection wrote to the same file meanwhile, but a write between the
+re-check and the replacement is not refused. The release workflow first
+restores its environment's published leaderboard to the collector's output
+file, and a published leaderboard it cannot restore stops the release, so a
+release collection always starts from the published window. Only a missing
+output file, as in a collection outside the release, is a first publication;
+an output file that cannot be read stops the collection.
 
 ```quint
 import census as C from "./census"
@@ -50,12 +60,19 @@ pure def start(w: Window, upper: int): Window =
 pure def alwaysExactWindow(w: Window): bool = w.to - w.from == windowDays and w.publishedTo - w.publishedFrom == windowDays
 pure def alwaysBuildingAhead(w: Window): bool = w.phase == Building implies w.to >= w.publishedTo
 pure def cutoffNotEarlier(publishedToMs: int, toMs: int): bool = toMs >= publishedToMs
-pure def lawEarlierCutoffRefused(publishedToMs: int, toMs: int): bool =
-  toMs < publishedToMs implies not(cutoffNotEarlier(publishedToMs, toMs))
-pure def lawSameOrLaterCutoffAllowed(publishedToMs: int, toMs: int): bool =
-  toMs >= publishedToMs implies cutoffNotEarlier(publishedToMs, toMs)
+pure def endsOnDay(ms: int, day: int): bool = (day - 1) * 86400000 < ms and ms <= day * 86400000
+pure def keptAt(publishedDay: int): Window = { ...initial, phase: Failed, from: publishedDay - windowDays, to: publishedDay,
+  publishedFrom: publishedDay - windowDays, publishedTo: publishedDay }
+pure def lawEarlierCutoffRefused(publishedToMs: int, toMs: int, publishedDay: int, cutoffDay: int): bool =
+  (endsOnDay(publishedToMs, publishedDay) and endsOnDay(toMs, cutoffDay) and cutoffDay >= windowDays and toMs < publishedToMs) implies
+    (not(cutoffNotEarlier(publishedToMs, toMs)) and (canStart(keptAt(publishedDay), cutoffDay) iff cutoffDay == publishedDay))
+pure def lawSameOrLaterCutoffAllowed(publishedToMs: int, toMs: int, publishedDay: int, cutoffDay: int): bool =
+  (endsOnDay(publishedToMs, publishedDay) and endsOnDay(toMs, cutoffDay) and cutoffDay >= windowDays and cutoffNotEarlier(publishedToMs, toMs)) implies
+    (canStart(keptAt(publishedDay), cutoffDay) and start(keptAt(publishedDay), cutoffDay).to >= publishedDay)
 pure val publishedToMsValues = Set(1795262400000, 1795348800000)
 pure val toMsValues = Set(1795175999999, 1795262399999, 1795262400000, 1795348800000)
+pure val publishedDayValues = Set(20779, 20780)
+pure val cutoffDayValues = Set(20778, 20779, 20780)
 ```
 
 ### Each permanent ID is recorded once with the reason it counts or not

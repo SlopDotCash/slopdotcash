@@ -567,6 +567,10 @@ jobs:
             echo "directory=$root" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Seed collection with the published leaderboard
+        if: inputs.use_published_data != true
+        run: node apps/points/dist/programs/main.js snapshot restore "$SLOP_DATA_ORIGIN/data/leaderboard.json" public/data/leaderboard.json
+
       - name: Generate live contribution data
         id: live_ledger
         if: inputs.use_published_data != true
