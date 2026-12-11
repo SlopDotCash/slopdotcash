@@ -255,6 +255,51 @@ describe("publish-skill bearer token redaction, base URL routing, and frontmatte
     }
   });
 
+  test("refuses a registry response larger than the receipt cap instead of buffering it whole", async () => {
+    const scratch = makeCommittedSkillRepo();
+    const prevToken = process.env.SLOP_TEST_OVERSIZED_TOKEN;
+    const server = createServer((_req, res) => {
+      res.writeHead(201, { "content-type": "application/json" });
+      res.end(JSON.stringify({ published: true, padding: "x".repeat(1024 * 1024), tail: "oversized-tail-marker" }));
+    });
+    await new Promise<void>((resolve) => {
+      server.listen(0, "127.0.0.1", () => resolve());
+    });
+    const address = server.address() as AddressInfo;
+    try {
+      process.env.SLOP_TEST_OVERSIZED_TOKEN = "valid-oversized-secret";
+      const rec = createRecorder();
+      const code = await runCli({
+        argv: [
+          "publish-skill",
+          "publish",
+          "--skill",
+          "slop-contributor",
+          "--registry",
+          `http://127.0.0.1:${String(address.port)}/v1/skills`,
+          "--token-env",
+          "SLOP_TEST_OVERSIZED_TOKEN",
+          "--json",
+        ],
+        commands,
+        rootDir: scratch,
+        cwd: scratch,
+        io: rec.io,
+      });
+      expect(code).toBe(1);
+      expect(rec.out()).toContain("exceeded 1048576 bytes");
+      expect(rec.out()).not.toContain("oversized-tail-marker");
+      expect(rec.out().length).toBeLessThan(100_000);
+    } finally {
+      if (prevToken === undefined) delete process.env.SLOP_TEST_OVERSIZED_TOKEN;
+      else process.env.SLOP_TEST_OVERSIZED_TOKEN = prevToken;
+      await new Promise<void>((resolve) => {
+        server.close(() => resolve());
+      });
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
   test("accepts UTF-8 BOM and inline YAML comments in SKILL.md frontmatter", async () => {
     const scratch = makeCommittedSkillRepo(
       [

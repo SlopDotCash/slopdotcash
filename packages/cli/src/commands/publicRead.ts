@@ -41,7 +41,10 @@ export async function readText(origin: string, pathname: string, maxBytes: numbe
     await response.body?.cancel().catch(() => undefined);
     throw new Error(`${pathname} answered ${String(response.status)}`);
   }
-  const tooLarge = () => new Error(`${pathname} is larger than ${String(maxBytes)} bytes`);
+  return readResponseText(response, maxBytes, () => new Error(`${pathname} is larger than ${String(maxBytes)} bytes`));
+}
+
+export async function readResponseText(response: Response, maxBytes: number, tooLarge: () => Error): Promise<string> {
   const declared = declaredByteLength(response);
   if (declared !== undefined && declared > maxBytes) {
     await response.body?.cancel().catch(() => undefined);

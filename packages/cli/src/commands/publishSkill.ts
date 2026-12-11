@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { defineCommand } from "../runner.ts";
+import { readResponseText } from "./publicRead.ts";
 
 type SkillRoleName = "slop" | "slop-contributor" | "slop-maintainer";
 type SkillSelection = SkillRoleName | "all";
@@ -105,6 +106,7 @@ const DISCOVERY_INDEX_URL = `${PUBLIC_SITE_ORIGIN}/.well-known/agent-skills/inde
 const MAX_SKILL_NAME_LENGTH = 64;
 const MAX_DESCRIPTION_LENGTH = 1024;
 const MAX_SKILL_FILE_BYTES = 1024 * 1024;
+const MAX_REGISTRY_RESPONSE_BYTES = 1024 * 1024;
 const ALLOWED_FRONTMATTER_KEYS: ReadonlySet<string> = new Set(["name", "description", "license", "allowed-tools", "metadata"]);
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/u;
 const ENV_NAME_PATTERN = /^[A-Z][A-Z0-9_]*$/u;
@@ -549,7 +551,32 @@ async function submitSkill(
     },
     body: JSON.stringify(payload),
   });
-  const text = await response.text();
+  let text: string;
+  try {
+    text = await readResponseText(
+      response,
+      MAX_REGISTRY_RESPONSE_BYTES,
+      () => new Error(`Registry response exceeded ${String(MAX_REGISTRY_RESPONSE_BYTES)} bytes`),
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Registry response could not be read";
+    return {
+      ok: false,
+      message,
+      receipt: {
+        name: skill.name,
+        sha256: skill.sha256,
+        digest: skill.digest,
+        revision: skill.revision,
+        revisionStatus: skill.revisionStatus,
+        endpoint: registry.endpoint,
+        installCommand: registry.installCommand(skill.name),
+        published: false,
+        httpStatus: response.status,
+        response: message,
+      },
+    };
+  }
   let parsed: unknown;
   try {
     parsed = text.length > 0 ? (JSON.parse(text) as unknown) : null;
