@@ -928,16 +928,16 @@ export async function runQaCommand(
   }
 
   for (const [name, value] of [
-        ["--base", flags.base],
-        ["--story", flags.story],
-        ["--status", flags.status],
-        ["--evidence", flags.evidence],
-        ["--note", flags.note],
-        ["--branch", flags.branch],
-      ] as const) {
-        if (value !== undefined && value.trim().startsWith("-")) {
-                return fail(`${name} must not start with "-"`);
-        }
+    ["--base", flags.base],
+    ["--story", flags.story],
+    ["--status", flags.status],
+    ["--evidence", flags.evidence],
+    ["--note", flags.note],
+    ["--branch", flags.branch],
+  ] as const) {
+    if (value !== undefined && value.trim().startsWith("-")) {
+      return fail(`${name} must not start with "-"`);
+    }
   }
   if (flags.positionals.length > 1) {
     return fail(`unexpected positional argument: ${flags.positionals[1]}`);
