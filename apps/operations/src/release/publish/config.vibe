@@ -208,11 +208,23 @@ function stagingIssue(reviewed: Reviewed) {
   const converter = reviewed.app === "fees" || vars.FEE_CONVERTER_MODE !== undefined
   if (converter && vars.FEE_CONVERTER_MODE !== "dry_run") return `${reviewed.path} runs the staging fee converter in a mode other than dry run`
   if ((converter || vars.BUYBACK_MODE !== undefined) && vars.BUYBACK_MODE !== "off") return `${reviewed.path} enables a staging buyback`
+  if ((converter || vars.SLOP_DISTRIBUTION_MODE !== undefined) && vars.SLOP_DISTRIBUTION_MODE !== "off") return `${reviewed.path} enables a staging SLOP distribution`
   const texts = [reviewed.file.name, ...Object.keys(vars), ...Object.values(vars)]
   const marker = mainnetMarkers.find((name) => texts.some((text) => text.includes(name)))
   if (marker !== undefined) return `${reviewed.path} names the mainnet ${marker}`
   const chain = Object.entries(vars).find(([name, value]) => name.endsWith("_CHAIN_ID") && mainnetChainIds.has(value.trim()))
   return chain === undefined ? undefined : `${reviewed.path} names mainnet chain ${chain[1]}`
+}
+
+function distributionIssue(reviewed: Reviewed) {
+  const vars = reviewed.file.vars ?? {}
+  const converter = reviewed.app === "fees" && vars.FEE_CONVERTER_MODE !== undefined
+  if (!converter && vars.SLOP_DISTRIBUTION_MODE === undefined) return undefined
+  const mode = vars.SLOP_DISTRIBUTION_MODE
+  if (mode !== "off" && mode !== "dry_run" && mode !== "live") return `${reviewed.path} must set SLOP_DISTRIBUTION_MODE to off, dry_run or live`
+  const evidence = [vars.SLOP_DISTRIBUTION_BINDING, vars.SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE].every((text) => (text ?? "").trim() !== "")
+  if (mode === "live" && !evidence) return `${reviewed.path} sets a live SLOP distribution without the recorded binding and the owner's activation evidence`
+  return undefined
 }
 
 export function isolationIssue(reviewed: ReadonlyArray<Reviewed>) {
@@ -222,6 +234,8 @@ export function isolationIssue(reviewed: ReadonlyArray<Reviewed>) {
   const owners = new Map<string, Reviewed>()
   for (const entry of deployable.filter((candidate) => candidate.environment === "Production")) {
     for (const key of resourceKeys(entry.file)) owners.set(key, entry)
+    const distribution = distributionIssue(entry)
+    if (distribution !== undefined) return distribution
   }
   for (const entry of deployable.filter((candidate) => candidate.environment === "Staging")) {
     for (const key of resourceKeys(entry.file)) {
