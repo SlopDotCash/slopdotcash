@@ -102,51 +102,51 @@ describe("qa --base git flag safety, target directory resolution, and delegated 
   });
 
   test("refuses leading-dash value-flag values instead of swallowing the next flag", async () => {
-        const root = createGitFixtureRepo();
-        try {
-                for (const [argv, error] of [
-                          [
-                                      ["qa", "plan", "--story", "--json"],
-                                      '--story must not start with "-".',
-                                    ],
-                          [
-                                      ["qa", "record", "--status", "--json"],
-                                      '--status must not start with "-".',
-                                    ],
-                        ] as const) {
-                          const rec = createRecorder();
-                          expect(
-                                      await runCli({
-                                                    argv: [...argv],
-                                                    commands,
-                                                    rootDir: root,
-                                                    cwd: root,
-                                                    io: rec.io,
-                                                  ),
-                                    ).toBe(1);
-                          expect(JSON.parse(rec.out()) as unknown).toEqual({
-                                      ok: false,
-                                      command: "qa",
-                                      error,
-                                    );
-                }
+    const root = createGitFixtureRepo();
+    try {
+      for (const [argv, error] of [
+        [
+          ["qa", "plan", "--story", "--json"],
+          '--story must not start with "-".',
+        ],
+        [
+          ["qa", "record", "--status", "--json"],
+          '--status must not start with "-".',
+        ],
+      ] as const) {
+        const rec = createRecorder();
+        expect(
+          await runCli({
+            argv: [...argv],
+            commands,
+            rootDir: root,
+            cwd: root,
+            io: rec.io,
+          ),
+        ).toBe(1);
+        expect(JSON.parse(rec.out()) as unknown).toEqual({
+          ok: false,
+          command: "qa",
+          error,
+        );
+      }
 
-                const rec = createRecorder();
-                expect(
-                          await runCli({
-                                      argv: ["qa", "plan", "--story", "Manual check", "--json"],
-                                      commands,
-                                      rootDir: root,
-                                      cwd: root,
-                                      io: rec.io,
-                                    ),
-                        ).toBe(0);
-                expect(
-                          (JSON.parse(rec.out()) as { readonly ok: boolean }).ok,
-                        ).toBe(true);
-        } finally {
-                fs.rmSync(root, { recursive: true, force: true });
-        }
+      const rec = createRecorder();
+      expect(
+        await runCli({
+          argv: ["qa", "plan", "--story", "Manual check", "--json"],
+          commands,
+          rootDir: root,
+          cwd: root,
+          io: rec.io,
+        ),
+      ).toBe(0);
+      expect(
+        (JSON.parse(rec.out()) as { readonly ok: boolean }).ok,
+      ).toBe(true);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
   
                             test("refuses empty or extra positional arguments instead of falling back to rootDir and wiping .cache/qa", async () => {
