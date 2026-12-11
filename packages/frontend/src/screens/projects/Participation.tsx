@@ -6,6 +6,7 @@ import type { ShownProject } from "./project.schema.ts";
 export type ParticipationProps = {
   project: Pick<ShownProject, "slug" | "status" | "participation" | "steward">;
   successorName?: string;
+  successorHref?: string;
   install: ReactNode;
 };
 
@@ -19,7 +20,7 @@ function Start({ children }: { children: ReactNode }) {
   );
 }
 
-export function Participation({ project, successorName, install }: ParticipationProps) {
+export function Participation({ project, successorName, successorHref, install }: ParticipationProps) {
   const { participation, steward } = project;
   if (participation?.state === "archived")
     return (
@@ -27,7 +28,7 @@ export function Participation({ project, successorName, install }: Participation
         <h2 className="text-xl font-semibold text-foreground">Archived</h2>
         <p>
           Continue with{" "}
-          <a href={`/projects/${participation.successorProjectId}`} className={linkClass}>
+          <a href={successorHref} className={linkClass}>
             {successorName ?? participation.successorProjectId}
           </a>
           .
