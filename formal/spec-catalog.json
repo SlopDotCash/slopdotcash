@@ -29948,7 +29948,7 @@
     },
     {
       "path": "spec/settlement/directBounty.md",
-      "sha256": "de8b8efffd9172423f13dfbe9f1c7ca9afc7fb7652cf9591a73bb4befd126093",
+      "sha256": "e8c20c63e4b1b189f7b09521bf35534284595203f528e633236c8593f75e071c",
       "module": "settlement__directBounty",
       "stories": [
         {
@@ -30023,7 +30023,7 @@
         },
         {
           "heading": "Story: Authorize and retain each exact transfer of an approved direct award / A recovered request changes only an unpaid leg after exact retirement",
-          "line": 192,
+          "line": 195,
           "definitions": [
             "sameResearcherLeg",
             "sameFeeLeg",
@@ -30035,7 +30035,7 @@
         },
         {
           "heading": "Story: Authorize and retain each exact transfer of an approved direct award / Paid legs and prior intent generations remain permanent",
-          "line": 244,
+          "line": 247,
           "definitions": [
             "alwaysUnadmittedEmpty",
             "alwaysAdmittedTerms",
@@ -30060,7 +30060,7 @@
         },
         {
           "heading": "Story: Authorize and retain each exact transfer of an approved direct award / Simulation covers both payment shapes and conflicting evidence",
-          "line": 294,
+          "line": 297,
           "definitions": [
             "payerOne",
             "reporterOne",
