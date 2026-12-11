@@ -131,13 +131,14 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
     { kind: "tool_result", tool: "shell", text: `bitcoin-cli listdescriptors true\nwpkh(${testnetExtendedPrivateKey}/84h/1h/0h/0/*) ${segwitExtendedPrivateKey}` },
     { kind: "tool_result", tool: "shell", text: `# public key: ${ageRecipient}\n${ageSecretKey}` },
     { kind: "assistant", text: `identity ${agePqSecretKey}` },
+    { kind: "tool_result", tool: "shell", text: JSON.stringify({ "age.agekey": `# public key: ${ageRecipient}\n${ageSecretKey}\n` }) },
   ], context);
   const serialized = JSON.stringify(events);
   for (const secret of [keypair, seed, botToken, eightDigitBotToken, groqKey, npmToken, discordBotToken, slackAppToken, gitlabPat, pypiToken, huggingfaceToken, googleOAuthSecret, stripeRestrictedKey, stripeLiveKey, stripeTestKey, stripeWebhookSecret, sendgridApiKey, solanaBase58Key, solanaBase58Key86, ethereumHexKey, digitalOceanToken, pulumiToken, googleApiKeyDash, discordBotTokenDash, botTokenDash, gitlabPatDash, huggingfaceTokenDash, pypiTokenDash, sendgridApiKeyDash, githubTokenItalic, githubTokenSuffixed, githubFineGrainedPatItalic, signingKey, payer, signer, signerTx, zaiKey, suiPrivateKey, firebaseLegacyServerKey, azureAccountKey, alchemyDefaultKey, alchemyHexKey, extendedPrivateKey, testnetExtendedPrivateKey, segwitExtendedPrivateKey, ageSecretKey, agePqSecretKey]) {
     expect(serialized).not.toContain(secret);
   }
   for (const kept of [publicKey, digest, publishableKey, txHash, txHash2, txHash3, blockHash, blockHash2, domainSeparator, signature, signature2, "[1, 2, 3]", neitherSeedNorKeypair, aboveByteRange, oneAboveByte, commitStamp, "AccountName=st", "EndpointSuffix=core.windows.net", alchemyUrlWithoutKey, alchemyShortSegment, alchemyLongSegment, "0123456789abcdef0123456789abcdef.ZYXWVUTSRQPONMLKQ", extendedPublicKey, ageRecipient]) expect(serialized).toContain(kept);
-  expect(counts).toEqual({ CREDENTIAL: 59 });
+  expect(counts).toEqual({ CREDENTIAL: 60 });
 }
 
 export async function theSessionCleanerScansALongDottedRunInBoundedTime(): Promise<void> {
