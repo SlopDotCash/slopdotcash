@@ -141,19 +141,22 @@ export const allProjectsSortsAnUnfundedPoolAfterEveryPoolWithAnAmount = vectors<
 
 const unfunded = { amount: "No pool this month", tag: "Unfunded" } as const;
 
-export const anUnfundedCardShowsNoAmountAndOffersFundingOnlyThroughAVault = vectors<ListedProject, HomeCardView>([
+export const anUnfundedCardShowsNoAmountAndOpensTheFundingView = vectors<ListedProject, HomeCardView>([
   [pool, { reward: { amount: "$5k", unit: "/mo", tag: "Vaulted" }, lines: ["Maintainer share 10%"], href: "/projects/slopdotcash" }],
   [configured, { reward: unfunded, lines: ["Fund this project"], href: "/projects/configured-pool#funding" }],
   [promised, { reward: unfunded, lines: ["Fund this project"], href: "/projects/promised-pool#funding" }],
   [reviewed, { reward: { amount: "$5k", unit: "/mo", tag: "Vaulted" }, lines: ["+$300 reviews", "Maintainer share 10%"], href: "/projects/reviewed-pool" }],
   [{ ...reviewed, funding: withdrawn(5_000_000_000n) }, { reward: unfunded, lines: ["+$300 reviews", "Fund this project"], href: "/projects/reviewed-pool#funding" }],
+  [prize, { reward: { amount: "Points", unit: "+ external prize" }, lines: [], href: "/projects/prize-lab" }],
+], homeCardView);
+
+export const aCardOffersFundingOnlyWhenUnfundedWithAVault = vectors<ListedProject, HomeCardView>([
   [{ ...reviewed, escrow: undefined, funding: withdrawn(5_000_000_000n) }, { reward: unfunded, lines: ["+$300 reviews"], href: "/projects/reviewed-pool" }],
   [community[0], { reward: unfunded, lines: [], href: "/projects/community-1" }],
   [{ ...community[0], escrow: { deployments: [] } }, { reward: unfunded, lines: [], href: "/projects/community-1" }],
-  [prize, { reward: { amount: "Points", unit: "+ external prize" }, lines: [], href: "/projects/prize-lab" }],
-  [unreadable(promised, "PoolFailed"), { reward: { amount: "X" }, lines: [], href: "" }],
-  [unreadable(configured, "PoolFailed"), { reward: { amount: "X" }, lines: [], href: "" }],
-  [unreadable(unverified, "PoolFailed"), { reward: { amount: "X" }, lines: [], href: "" }],
+  [unreadable(promised, "PoolFailed"), { reward: { amount: "250 USDC", unit: "/mo", tag: "Promised", warning: "Not vaulted" }, lines: ["Maintainer share 10%"], href: "/projects/promised-pool" }],
+  [unreadable(configured, "PoolFailed"), { reward: { amount: "250 USDC", unit: "/mo", tag: "Configured", warning: "Not vaulted" }, lines: ["Maintainer share 10%"], href: "/projects/configured-pool" }],
+  [unreadable(unverified, "PoolFailed"), { reward: { amount: "250 USDC", unit: "/mo", tag: "Promised", warning: "Vault funding unverified" }, lines: ["Maintainer share 10%"], href: "/projects/unverified-pool" }],
 ], homeCardView);
 
 export const theProjectsViewRoundTripsThroughTheAddress = vectors<string, [string, string, string]>([
