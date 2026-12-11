@@ -942,7 +942,7 @@
     },
     {
       "path": "spec/backend/bindingConsent.md",
-      "sha256": "79515b01bed3eaed86bda49dd7be6337bb181f43749ce53e917af3af70b529a3",
+      "sha256": "ba13f8890c07a32c8937997eb984f57d093bc898f2b072fcf4aa715ba45b9842",
       "module": "backend__bindingConsent",
       "stories": [
         {
@@ -1040,7 +1040,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / A Solana prepare opens the obligation's first attempt for the current claim under a ready outbox",
-          "line": 305,
+          "line": 313,
           "definitions": [
             "canSolanaAdmitAttempt",
             "solanaAdmitAttempt",
@@ -1055,7 +1055,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / The wallet registries move underneath through their own guarded events",
-          "line": 354,
+          "line": 362,
           "definitions": [
             "canObserveTime",
             "observeTime",
@@ -1088,7 +1088,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / Renewal, replacement, expiry, private completion and a replaced Solana claim are reachable",
-          "line": 412,
+          "line": 420,
           "definitions": [
             "consumedSample",
             "authorizedSample",
@@ -1151,7 +1151,7 @@
         },
         {
           "target": "../settlement/paymentDispatch.md",
-          "line": 311
+          "line": 319
         }
       ]
     },
@@ -28172,7 +28172,7 @@
     },
     {
       "path": "spec/settlement/bindingAuthority.md",
-      "sha256": "3a7e2939e68042a18d04796447022dc5ffbe9bfa4245062e856e7d9dd6e996ad",
+      "sha256": "67c397b08f5ac6fc3d82ecf50433bc34396c5c30f62fd2f9594f4c88f7241f2a",
       "module": "settlement__bindingAuthority",
       "stories": [
         {
@@ -28185,11 +28185,11 @@
         },
         {
           "heading": "Story: Rotate the identity authority without the attester's cooperation",
-          "line": 191
+          "line": 194
         },
         {
           "heading": "Story: State the guarantees and the accepted risk",
-          "line": 234
+          "line": 237
         }
       ],
       "rules": [
@@ -28265,7 +28265,7 @@
         },
         {
           "heading": "Story: Rotate the identity authority without the attester's cooperation / The registrar on EVM, or the project owner on Solana, proposes and may cancel one rotation at a time",
-          "line": 193,
+          "line": 196,
           "definitions": [
             "rotationProposer",
             "excludedAuthority",
@@ -28277,7 +28277,7 @@
         },
         {
           "heading": "Story: Rotate the identity authority without the attester's cooperation / Solana needs the rotation authority's confirmation; anyone executes after the delay",
-          "line": 218,
+          "line": 221,
           "definitions": [
             "canConfirmRotation",
             "confirmRotation",
@@ -28287,7 +28287,7 @@
         },
         {
           "heading": "Story: State the guarantees and the accepted risk / Versions only grow, history is retained and the cancellation budget is bounded",
-          "line": 236,
+          "line": 239,
           "definitions": [
             "alwaysActorsUnique",
             "alwaysCancelBudget",
@@ -28305,7 +28305,7 @@
         },
         {
           "heading": "Story: State the guarantees and the accepted risk / With the owner-decision zero delay no cancellation window is ever open",
-          "line": 298,
+          "line": 301,
           "definitions": [
             "alwaysZeroDelayLeavesNoVeto",
             "sometimesCancelledWithDelay",
@@ -28319,7 +28319,7 @@
         },
         {
           "heading": "Story: State the guarantees and the accepted risk / Simulation samples",
-          "line": 324,
+          "line": 327,
           "definitions": [
             "byValues",
             "namedValues",
