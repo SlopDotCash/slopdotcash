@@ -11,6 +11,7 @@ export function workspaceGlobs(rootDir: string): readonly string[] {
   for (const line of lines.slice(start + 1)) {
     const item = /^\s*-\s+(["']?)([^"'#\s]+)\1\s*(?:#.*)?$/.exec(line);
     if (item?.[2] !== undefined) globs.push(item[2]);
+    else if (/^\s*#/.test(line)) continue;
     else if (/^\S/.test(line)) break;
   }
   return globs;
