@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "f0a759fd39a8bcae0c9c488ac1125f361463d83d4034e9411b862aa81762a5f8",
+      "sha256": "800e42b7644f04d417dd6ca573ce6fea3ab5ee406fd3a1074b3cc75fcdd3436c",
       "module": "app",
       "stories": [
         {
@@ -73,7 +73,7 @@
         },
         {
           "heading": "Story: Open a page by its address / Every kind of page can be reached",
-          "line": 200,
+          "line": 202,
           "definitions": [
             "sometimesHome",
             "sometimesHowItWorks",

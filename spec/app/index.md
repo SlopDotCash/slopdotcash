@@ -182,16 +182,18 @@ pure def alwaysOpenedIsNonnegative(s: Shell): bool = s.opened >= 0
 `/record`, `/receipts`, `/earnings-board`, `/deposit`, `/seasons`,
 `/proving-ground`, `/sponsor-programmes` (and `/sponsor-programmes/<id>`),
 `/recruiting` and the terms pages `/referrals`,
-`/buyback`, `/october-allocation`, `/sponsored-pools`, `/privacy`,
-`/secure-your-repo` and `/sloperator` name no route kind. `/prize-pots`, the
+`/buyback`, `/october-allocation`, `/sponsored-pools`, `/privacy` and
+`/secure-your-repo` name no route kind. `/prize-pots`, the
 old address of the prizes explainer, is a permanent redirect to `/prizes`
-(operator decision, 8 December 2026). The shell opens the unknown route for each, and the frontend shows
+(operator decision, 8 December 2026), and `/sloperator`, the old address of
+Sloperator's page, is one to `https://app.slop.cash/` (owner decision,
+11 December 2026). The shell opens the unknown route for each, and the frontend shows
 the page the address names instead of the not-found page.
 
 ```quint
 pure val frontendAddresses = Set("record", "receipts", "earnings-board", "deposit", "seasons", "proving-ground",
   "sponsor-programmes", "recruiting", "referrals", "buyback", "october-allocation",
-  "sponsored-pools", "privacy", "secure-your-repo", "sloperator")
+  "sponsored-pools", "privacy", "secure-your-repo")
 pure def lawFrontendAddressesAreUnknownToTheShell(segment: str, withX: bool, securitySettings: bool): bool =
   frontendAddresses.contains(segment) implies parse(List(segment), withX, securitySettings).kind == Unknown
 pure val segmentValues = frontendAddresses.union(Set("points", "account", "wallet", "verification", "projects"))
