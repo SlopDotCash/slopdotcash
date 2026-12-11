@@ -1,7 +1,7 @@
-// spec/security/admission.md, "A signed service request binds method, path, timestamp and body digest and is refused outside a five-minute window"; spec/security/admission.md, "The outcome and the per-assessment record are what enforcement reads"; spec/security/admission.md, "Publication records its intent, sends once, keeps uncertainty and records the result exactly once"; spec/security/enforcement.md, "A fresh clean scan of every repository lifts a flag-only pause"; spec/security/enforcement.md, "An administrator records an audited exemption only for a current authorized steward"
+// spec/security/admission.md, "A signed service request binds method, path, timestamp and body digest and is refused outside a five-minute window"; spec/security/admission.md, "The outcome and the per-assessment record are what enforcement reads"; spec/security/admission.md, "Publication records its intent, sends once, keeps uncertainty and records the result exactly once"; spec/security/enforcement.md, "A fresh clean scan of every repository lifts a flag-only pause"; spec/security/enforcement.md, "An administrator records an audited exemption only for a current authorized steward"; spec/security/enforcement.md, "Flagger standing is read at filing time and bound to the current revision"
 import type { D1Database, Fetcher, R2Bucket } from "@repo/platform/bindings"
 import { webCrypto } from "@repo/platform/crypto"
-import { d1, sql } from "@repo/platform/d1"
+import { D1, d1, first, sql } from "@repo/platform/d1"
 import { github } from "@repo/platform/github"
 import { outboundVia, serviceAuth } from "@repo/platform/http"
 import { rolesFrom } from "@repo/platform/roles"
@@ -17,7 +17,7 @@ import { EnforcementRowsLive, ProjectEventsLive } from "../../../src/enforcement
 import { enforcementRoutes } from "../../../src/enforcement/routes.vibe"
 import { evidenceBucket } from "../../../src/evidence/objects.vibe"
 
-interface Env {
+export interface Env {
   readonly SLOP_DB: D1Database
   readonly VETTING_EVIDENCE: R2Bucket
   readonly SANDBOX: Fetcher
@@ -28,19 +28,47 @@ interface Env {
   readonly PROJECT_MODERATOR_GITHUB_IDS: string
 }
 
-const otherAreas = Layer.mergeAll(
-  Layer.succeed(Notices, {
-    statements: () => succeed([]),
-    fanout: () => succeed([]),
-    payoutRecipient: (project) => succeed(project.stewardGithubId),
-  } satisfies Notices.Shape),
-  Layer.succeed(ContributorAudience, { affected: () => succeed(sql`SELECT NULL AS recipient WHERE 0`) } satisfies ContributorAudience.Shape),
-  Layer.succeed(Authority, { repository: (read) => succeed({ ...read, permission: read.actorGithubId === "900" ? "PermissionVerified" as const : "PermissionDenied" as const, installation: "Installed" as const }) } satisfies Authority.Shape),
-)
+schema TestAuthorityRead { permission: string; installation: string }
 
-function enforcement(env: Env) {
+function permissionOf(value: string) {
+  if (value === "PermissionVerified") return "PermissionVerified" as const
+  if (value === "PermissionUnavailable") return "PermissionUnavailable" as const
+  return "PermissionDenied" as const
+}
+
+function installationOf(value: string) {
+  if (value === "InstallationMissing") return "InstallationMissing" as const
+  if (value === "InstallationSuspended") return "InstallationSuspended" as const
+  if (value === "InstallationUnavailable") return "InstallationUnavailable" as const
+  return "Installed" as const
+}
+
+const testAuthority = Layer.effect(Authority, effect {
+  const db = try D1
+  return {
+    repository: (read) => provideService(effect {
+      const seeded = first(TestAuthorityRead, sql`SELECT permission, installation FROM test_authority_reads WHERE actor_github_id = ${read.actorGithubId} AND repository_id = ${read.repositoryId}`) catch effect () => undefined
+      if (seeded === undefined) return { ...read, permission: read.actorGithubId === "900" ? "PermissionVerified" as const : "PermissionDenied" as const, installation: "Installed" as const }
+      return { ...read, permission: permissionOf(seeded.permission), installation: installationOf(seeded.installation) }
+    }, D1, db),
+  } satisfies Authority.Shape
+})
+
+function otherAreas(database: D1Database) {
+  return Layer.mergeAll(
+    Layer.succeed(Notices, {
+      statements: () => succeed([]),
+      fanout: () => succeed([]),
+      payoutRecipient: (project) => succeed(project.stewardGithubId),
+    } satisfies Notices.Shape),
+    Layer.succeed(ContributorAudience, { affected: () => succeed(sql`SELECT NULL AS recipient WHERE 0`) } satisfies ContributorAudience.Shape),
+    Layer.provide(testAuthority, d1(database)),
+  )
+}
+
+export function enforcement(env: Env) {
   const gitHub = Layer.provide(github({ authority: "https://api.github.test", token: Redacted.make("ghs_admission_fixture"), userAgent: "security-admission-test" }), outboundVia(env.GITHUB))
-  const base = Layer.mergeAll(d1(env.SLOP_DB), webCrypto, rolesFrom(env), otherAreas, evidenceBucket(env.VETTING_EVIDENCE), skillTemplateFrom(env.ASSETS), gitHub)
+  const base = Layer.mergeAll(d1(env.SLOP_DB), webCrypto, rolesFrom(env), otherAreas(env.SLOP_DB), evidenceBucket(env.VETTING_EVIDENCE), skillTemplateFrom(env.ASSETS), gitHub)
   return Layer.provideMerge(Layer.mergeAll(ProjectEventsLive, RestrictionsLive), Layer.provideMerge(EnforcementRowsLive, base))
 }
 

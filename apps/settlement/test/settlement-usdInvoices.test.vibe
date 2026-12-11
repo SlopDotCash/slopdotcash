@@ -463,4 +463,113 @@ layer(Started)("settlement USD invoice ledger and funded-by attribution", (it) =
     const postPublic = try world.call("POST", "/api/v1/payments/projects/eliza/invoice-attributions", {}, { origin: "https://slop.test" })
     try same(postPublic.status, 405)
   })
+
+  it.effect("rejects duplicate invoice numbers, concurrent duplicate invoice ids, and concurrent duplicate vault deposit links with 409 instead of 503", () => effect {
+    const world = try InvoiceWorld
+    try world.setTime("2026-12-06T01:05:00.000Z")
+    const opHeaders = { "x-test-github-id": OPERATOR_ID, origin: "https://slop.test" }
+
+    const seedIssue = try world.call(
+      "POST",
+      "/api/v1/operator/usd-invoices",
+      { id: 15, invoiceNumber: "INV-15", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "Seed Funder", amountCents: 1000, gapLimitSeconds: 3600 },
+      opHeaders,
+    )
+    try same(seedIssue.status, 201)
+
+    const dupNumber = try world.call(
+      "POST",
+      "/api/v1/operator/usd-invoices",
+      { id: 11, invoiceNumber: "INV-15", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "Duplicate Number", amountCents: 1000, gapLimitSeconds: 3600 },
+      opHeaders,
+    )
+    try same(dupNumber.status, 409)
+    try same((dupNumber.body as { readonly error?: string }).error, "usd_invoice_rejected")
+
+    provide world.base {
+      const missing11 = try operatorInvoiceDetail(11, "2026-12-06T01:05:00.000Z")
+      try same(missing11, null)
+    }
+
+    const concurrentIssue = try Effect.all([
+      world.call(
+        "POST",
+        "/api/v1/operator/usd-invoices",
+        { id: 12, invoiceNumber: "INV-12", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "Concurrent Issue", amountCents: 2000, gapLimitSeconds: 3600 },
+        opHeaders,
+      ),
+      world.call(
+        "POST",
+        "/api/v1/operator/usd-invoices",
+        { id: 12, invoiceNumber: "INV-12", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "Concurrent Issue", amountCents: 2000, gapLimitSeconds: 3600 },
+        opHeaders,
+      ),
+    ], { concurrency: "unbounded" })
+    try same([concurrentIssue[0].status, concurrentIssue[1].status].sort((a, b) => a - b), [201, 409])
+    const rejectedIssue = concurrentIssue.find((res) => res.status === 409)
+    try same((rejectedIssue?.body as { readonly error?: string } | undefined)?.error, "usd_invoice_rejected")
+
+    provide world.base {
+      const detail12 = try operatorInvoiceDetail(12, "2026-12-06T01:05:00.000Z")
+      try same(detail12?.events.map((ev) => ev.eventType), ["issued"])
+
+      try (try D1).batch([
+        sql`INSERT OR IGNORE INTO vault_snapshots (project_id, network, chain, vault, asset_address, asset_decimals, total_deposited, total_paid, total_payout_fees, total_gross_withdrawn, total_withdrawal_fees, total_service_fees, block_number, block_time, observed_at)
+          VALUES ('eliza', 'base-mainnet', 'base', ${VAULT}, ${BASE_USDC}, 6, '5001000000', '0', '0', '0', '0', '0', '100', '2026-12-06T00:05:00.000Z', '2026-12-06T00:05:10.000Z')`,
+        sql`INSERT INTO vault_deposits (project_id, network, chain, vault, transaction_id, event_index, depositor, amount, block_number, block_time, recorded_at)
+          VALUES ('eliza', 'base-mainnet', 'base', ${VAULT}, ${TX_2}, 0, ${VAULT}, '5000000000', '102', '2026-12-06T01:01:00.000Z', '2026-12-06T01:01:10.000Z')`,
+      ])
+    }
+
+    const issue13 = try world.call(
+      "POST",
+      "/api/v1/operator/usd-invoices",
+      { id: 13, invoiceNumber: "INV-13", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "Race Funder A", amountCents: 500_000, gapLimitSeconds: 3600 },
+      opHeaders,
+    )
+    try same(issue13.status, 201)
+
+    const issue14 = try world.call(
+      "POST",
+      "/api/v1/operator/usd-invoices",
+      { id: 14, invoiceNumber: "INV-14", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "Race Funder B", amountCents: 500_000, gapLimitSeconds: 3600 },
+      opHeaders,
+    )
+    try same(issue14.status, 201)
+
+    const pay13 = try world.call("POST", "/api/v1/operator/usd-invoices/13/payment", { paymentRef: "wire-race-13" }, opHeaders)
+    try same(pay13.status, 200)
+
+    const pay14 = try world.call("POST", "/api/v1/operator/usd-invoices/14/payment", { paymentRef: "wire-race-14" }, opHeaders)
+    try same(pay14.status, 200)
+
+    const concurrentFund = try Effect.all([
+      world.call(
+        "POST",
+        "/api/v1/operator/usd-invoices/13/vault-funding",
+        { network: "base-mainnet", vault: VAULT, transactionId: TX_2, eventIndex: 0 },
+        opHeaders,
+      ),
+      world.call(
+        "POST",
+        "/api/v1/operator/usd-invoices/14/vault-funding",
+        { network: "base-mainnet", vault: VAULT, transactionId: TX_2, eventIndex: 0 },
+        opHeaders,
+      ),
+    ], { concurrency: "unbounded" })
+    try same([concurrentFund[0].status, concurrentFund[1].status].sort((a, b) => a - b), [200, 409])
+    const rejectedFund = concurrentFund.find((res) => res.status === 409)
+    try same((rejectedFund?.body as { readonly error?: string } | undefined)?.error, "usd_invoice_rejected")
+
+    provide world.base {
+      const detail13 = try operatorInvoiceDetail(13, "2026-12-06T01:05:00.000Z")
+      const detail14 = try operatorInvoiceDetail(14, "2026-12-06T01:05:00.000Z")
+      const statuses = [detail13?.invoice.status, detail14?.invoice.status].sort()
+      try same(statuses, ["paid_awaiting_funding", "vault_funded"])
+      const fundedDetail = detail13?.invoice.status === "vault_funded" ? detail13 : detail14
+      const waitingDetail = detail13?.invoice.status === "paid_awaiting_funding" ? detail13 : detail14
+      try same(fundedDetail?.events.map((ev) => ev.eventType), ["issued", "payment_recorded", "vault_funded"])
+      try same(waitingDetail?.events.map((ev) => ev.eventType), ["issued", "payment_recorded"])
+    }
+  })
 })

@@ -2628,41 +2628,41 @@ lemma CommitXLinkReserved(s: Accounts, after: Accounts, i: int, xIdentity: backe
   }
 }
 
-lemma startX_ensures(s: Accounts, by_: int)
-  ensures (inv(s) ==> canStartX(s, by_) ==> alwaysMembersIdentified(startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> alwaysSessionsBelongToOpenMembers(startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> alwaysClockShared(startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> alwaysIdentityStoreValid(startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> alwaysRefusalsConsumed(startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> alwaysPublicMembershipIsOpen(startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> alwaysClosedPrivate(startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> alwaysParticipationAwardsHistorical(startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> alwaysXRegistryValid(startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> alwaysXLinkReserved(startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> alwaysXLinkPublicWhenRecent(startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> alwaysEmailValid(startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> alwaysOutboxSeesCurrentConsent(startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> stepMembersPermanent(s, startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> stepSessionIdsFresh(s, startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> stepSignInPreservesEmail(s, "startX", startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> stepPublicationOnlyBySignIn(s, "startX", startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> stepSessionLifetimeFixedAtSignIn(s, startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> stepRevocationStaysInAccount(s, "startX", startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> stepActiveMembershipNeverHidden(s, startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> stepClosureCancelsWaitingMail(s, startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> stepClosedAtStable(s, startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> stepTelegramFrozen(s, startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> stepNoNewParticipationAward(s, startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> stepXReservationsPermanent(s, startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> stepXConfersNoOtherAuthority(s, "startX", startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> stepFailedXKeepsLink(s, "startX", startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> stepConsentOnlyFromExplicitChoice(s, "startX", startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> stepEmailHistoryRetained(s, startX(s, by_)))
+lemma startX_ensures(s: Accounts, by_: int, requestPublic: bool)
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> alwaysMembersIdentified(startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> alwaysSessionsBelongToOpenMembers(startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> alwaysClockShared(startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> alwaysIdentityStoreValid(startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> alwaysRefusalsConsumed(startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> alwaysPublicMembershipIsOpen(startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> alwaysClosedPrivate(startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> alwaysParticipationAwardsHistorical(startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> alwaysXRegistryValid(startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> alwaysXLinkReserved(startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> alwaysXLinkPublicWhenRecent(startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> alwaysEmailValid(startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> alwaysOutboxSeesCurrentConsent(startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> stepMembersPermanent(s, startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> stepSessionIdsFresh(s, startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> stepSignInPreservesEmail(s, "startX", startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> stepPublicationOnlyBySignIn(s, "startX", startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> stepSessionLifetimeFixedAtSignIn(s, startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> stepRevocationStaysInAccount(s, "startX", startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> stepActiveMembershipNeverHidden(s, startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> stepClosureCancelsWaitingMail(s, startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> stepClosedAtStable(s, startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> stepTelegramFrozen(s, startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> stepNoNewParticipationAward(s, startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> stepXReservationsPermanent(s, startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> stepXConfersNoOtherAuthority(s, "startX", startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> stepFailedXKeepsLink(s, "startX", startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> stepConsentOnlyFromExplicitChoice(s, "startX", startX(s, by_, requestPublic)))
+  ensures (inv(s) ==> canStartX(s, by_, requestPublic) ==> stepEmailHistoryRetained(s, startX(s, by_, requestPublic)))
 {
   hide *;
-  if inv(s) && canStartX(s, by_) {
+  if inv(s) && canStartX(s, by_, requestPublic) {
     reveal inv, canStartX, startX, backend__xConnection_startX, ProofLib.Filter;
-    var after := startX(s, by_);
+    var after := startX(s, by_, requestPublic);
     SenderActorMember(s, by_);
     var actor := senderActor(s, by_);
     var id := s.xRegistry.lastFlow + 1;
