@@ -55,7 +55,7 @@ function categoryOf(text: string): CategoryName | undefined {
   return categories.find((category) => category === text)
 }
 
-function flagsRead(identity: ReviewIdentity) {
+export function flagsRead(identity: ReviewIdentity) {
   return sql`SELECT
       (SELECT count(*) FROM slopbot_deliveries WHERE reopen_confirmed_at IS NOT NULL AND json_extract(reopen_source, '$.itemNodeId') = ${identity.itemNode}
         AND json_extract(reopen_source, '$.revision') = ${identity.revision}) AS reopened,
