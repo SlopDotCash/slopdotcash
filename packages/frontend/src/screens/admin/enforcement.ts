@@ -50,7 +50,7 @@ export function appealLabel(appeal: string): string {
 
 /** @throws {never} */
 export function stateLabel(state: string): string {
-  return state === "clear" ? "No restriction" : state === "quarantined" ? "Quarantined" : "Banned";
+  return state === "clear" ? "No restriction" : state === "quarantined" ? "Quarantined" : state === "banned" ? "Banned" : state;
 }
 
 /** @throws {never} */

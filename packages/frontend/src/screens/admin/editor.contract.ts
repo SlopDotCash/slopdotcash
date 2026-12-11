@@ -1,7 +1,7 @@
-// spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project"; spec/frontend/navigation.md, "Administration sections and project selection are parameters of the one Administration page"; spec/security/enforcement.md, "A moderator quarantines a clear project or bans it, and decides a service ban"; spec/fees/feeReport.md, "The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target"
+// spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project"; spec/frontend/navigation.md, "Administration sections and project selection are parameters of the one Administration page"; spec/security/enforcement.md, "A moderator quarantines a clear project or bans it, and decides a service ban"; spec/security/enforcement.md, "Each repository clears on its own admission, exemption or retained clean scan"; spec/fees/feeReport.md, "The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target"
 import { vectors } from "../../kernels/vectors.ts";
 import { builtManifest, changedFields, editorMessages, initialDraft, type ManifestDraft, withProjectField } from "./editor.ts";
-import { appealLabel, availableActions, resultLabel } from "./enforcement.ts";
+import { appealLabel, availableActions, resultLabel, stateLabel } from "./enforcement.ts";
 import { clearanceStateLabel } from "./vetting.ts";
 import { networkConversions, wellFormedReport } from "./feeReport.ts";
 import { clearEnforcement, decisionEnforcement, feeReport, projects } from "./fixtures.ts";
@@ -106,15 +106,21 @@ export const feeTotalsShowExactAmountsAndRobinhoodIsNotConverted = vectors<strin
   },
 );
 
-export const adminLabelsFallBackToTheValueItself = vectors<readonly [string, string], string>(
+export const enforcementLabelsNameOnlyKnownStates = vectors<string, string>(
   [
-    [["result", "revision_appended"], "Revision appended"],
-    [["result", "constructor"], "constructor"],
-    [["appeal", "requested"], "Reinstatement requested"],
-    [["appeal", "toString"], "toString"],
-    [["state", "cleared"], "Cleared"],
-    [["state", "__proto__"], "__proto__"],
-    [["state", "unknown-state"], "unknown-state"],
+    ["clear", "No restriction"],
+    ["quarantined", "Quarantined"],
+    ["banned", "Banned"],
+    ["suspended", "suspended"],
+    ["result:revision_appended", "Revision appended"],
+    ["result:constructor", "constructor"],
+    ["appeal:requested", "Reinstatement requested"],
+    ["appeal:toString", "toString"],
+    ["clearance:cleared", "Cleared"],
+    ["clearance:constructor", "constructor"],
+    ["clearance:toString", "toString"],
+    ["clearance:__proto__", "__proto__"],
+    ["clearance:unknown", "unknown"],
   ],
-  ([kind, value]) => (kind === "result" ? resultLabel(value) : kind === "appeal" ? appealLabel(value) : clearanceStateLabel(value)),
+  (name) => name.startsWith("result:") ? resultLabel(name.slice(7)) : name.startsWith("appeal:") ? appealLabel(name.slice(7)) : name.startsWith("clearance:") ? clearanceStateLabel(name.slice(10)) : stateLabel(name),
 );
