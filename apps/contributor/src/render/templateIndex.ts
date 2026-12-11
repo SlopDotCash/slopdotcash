@@ -130,7 +130,7 @@ function safeTemplatePath(path: string): string | undefined {
   const normalized = path.replaceAll("\\", "/");
   const segments = normalized.split("/");
   if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) return undefined;
-  if (reservedTemplatePaths.includes(normalized)) return undefined;
+  if (reservedTemplatePaths.some((reserved) => reserved.toLowerCase() === normalized.toLowerCase())) return undefined;
   return normalized;
 }
 
@@ -141,8 +141,10 @@ function boundedTree(paths: ReadonlyArray<string>): boolean {
     const path = paths[index] ?? "";
     if (index > 0 && comparePaths(paths[index - 1] ?? "", path) >= 0) return false;
     const normalized = safeTemplatePath(path);
-    if (normalized === undefined || seen.has(normalized)) return false;
-    seen.add(normalized);
+    if (normalized === undefined) return false;
+    const collisionKey = normalized.normalize("NFC").toLowerCase();
+    if (seen.has(collisionKey)) return false;
+    seen.add(collisionKey);
   }
   return true;
 }
