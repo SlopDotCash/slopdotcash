@@ -65,14 +65,22 @@ function closingTickEnd(text: string, from: number, run: number): number {
   return -1;
 }
 
-const paragraphBreak = /^(?:[ \t]*$| {0,3}(?:#{1,6}(?:[ \t]|$)|[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|`{3,}|~{3,}|>|<!--|([-*_])(?:[ \t]*\1){2,}[ \t]*$))/u;
+const paragraphBreak = /^(?:[ \t]*$| {0,3}(?:#{1,6}(?:[ \t]|$)|[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|>|<!--|([-*_])(?:[ \t]*\1){2,}[ \t]*$))/u;
+
+function fenceOpener(line: string): string | undefined {
+  const delimiter = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
+  if (!delimiter?.[1]) return undefined;
+  if (delimiter[1].startsWith("`") && delimiter[2]?.includes("`")) return undefined;
+  return delimiter[1];
+}
 
 function paragraphEnds(lines: readonly string[]): number[] {
   const ends: number[] = new Array<number>(lines.length);
   let end = lines.length;
   for (let index = lines.length - 1; index >= 0; index -= 1) {
     ends[index] = end;
-    if (paragraphBreak.test(lines[index] ?? "")) end = index;
+    const line = lines[index] ?? "";
+    if (paragraphBreak.test(line) || fenceOpener(line) !== undefined) end = index;
   }
   return ends;
 }
@@ -138,9 +146,9 @@ function visibleLines(markdown: string): string[] {
       return "";
     }
     if (!state.inComment && state.codeRun === 0) {
-      const delimiter = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
-      if (delimiter?.[1]) {
-        fence = delimiter[1];
+      const opener = fenceOpener(line);
+      if (opener !== undefined) {
+        fence = opener;
         return "";
       }
     }
@@ -166,14 +174,15 @@ function evidenceValue(section: string[], label: string): string | undefined {
   return values.length === 1 ? values[0] : undefined;
 }
 
-const placeholderHosts = /^(?:(?:[\w-]+\.)*example\.(?:com|net|org)|(?:[\w-]+\.)*(?:example|invalid|localhost)|localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|(?:www\.)?(?:placeholder|dummy|fake)\.[a-z]+|foo\.bar|test\.com)$/iu;
+const placeholderHosts = /^(?:(?:[\w-]+\.)*example\.(?:com|net|org)|(?:[\w-]+\.)*(?:example|invalid|localhost)|localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|10\.\d+\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|192\.168\.\d+\.\d+|169\.254\.\d+\.\d+|(?:www\.)?(?:placeholder|dummy|fake)\.[a-z]+|foo\.bar|test\.com)$/iu;
 const placeholderPaths = /^\/(?:todo|tbd|placeholder|none|n\/?a|example|foo|bar|\.{2,})\/?$/iu;
 const placeholderPhrases = /^(?:will\s+(?:add|provide|update|upload)|coming\s+soon\b|to\s+be\s+(?:added|determined|provided|done)\b|see\s+(?:above|below|pr|description|diff)\b|placeholder\b|no\s+(?:changes?|evidence|logs?|tests?)\s+(?:needed|required|applicable)\b)/iu;
 
 function checkableLink(reference: string): boolean {
   const url = URL.parse(reference);
-  return url !== null && url.pathname.length > 1 && url.username === "" && url.password === "" && url.hostname.includes(".") &&
-    !placeholderHosts.test(url.hostname) && !placeholderPaths.test(url.pathname);
+  const host = url?.hostname.replace(/\.+$/u, "") ?? "";
+  return url !== null && url.pathname.length > 1 && url.username === "" && url.password === "" && host.includes(".") &&
+    !placeholderHosts.test(host) && !placeholderPaths.test(url.pathname);
 }
 
 function substantiveInlineText(value: string): boolean {

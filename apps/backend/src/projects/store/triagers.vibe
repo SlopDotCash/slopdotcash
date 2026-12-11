@@ -1,0 +1,42 @@
+// spec/security/continuity.md, "A transfer or role loss replaces the roles and keeps every commitment"; spec/security/cases.md, "Authority snapshots advance and triager membership is audited at the next revision"
+import { type Statement, sql } from "@repo/platform/d1"
+
+function field(value: unknown, key: string): unknown {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? Object.getOwnPropertyDescriptor(value, key)?.value : undefined
+}
+
+function parsed(text: string | undefined): unknown {
+  if (text === undefined) return undefined
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+export function caseRolesOf(text: string | undefined) {
+  const manifest = parsed(text)
+  const steward = field(field(field(manifest, "steward"), "github"), "actorId")
+  const entries = field(field(field(manifest, "securityBounty"), "approvers"), "technical")
+  const technical = Array.isArray(entries) ? entries.flatMap((entry: unknown) => {
+    const id = field(entry, "githubId")
+    return typeof id === "string" ? [id] : []
+  }) : []
+  return JSON.stringify({ steward: typeof steward === "string" ? steward : null, technical: [...new Set(technical)].sort() })
+}
+
+export function triagerRevocations(projectId: string, revision: number, previousText: string | undefined, nextText: string, actorGithubId: string | undefined, at: string, applied: Statement): ReadonlyArray<Statement> {
+  if (previousText === undefined || caseRolesOf(previousText) === caseRolesOf(nextText)) return []
+  const actor = actorGithubId ?? "0"
+  const key = `authority-change:${revision}:${projectId}`.slice(0, 80)
+  const active = sql`EXISTS (SELECT 1 FROM security_case_members m WHERE m.case_id = c.id AND m.role = 'triager' AND m.revoked_at IS NULL)`
+  const reason = "The project's security roles changed, so every triager assigned under the old roles was removed. A current technical approver may assign them again."
+  return [
+    sql`INSERT INTO security_case_events (case_id, case_revision, kind, actor_github_id, actor_role, idempotency_key, reason, evidence_reference, detail, at)
+      SELECT c.id, c.revision + 1, 'authority-change', ${actor}, 'security-maintainer', ${key}, ${reason}, NULL,
+        json_object('projectRevision', ${revision}, 'revokedTriagers', (SELECT json_group_array(m.github_id) FROM security_case_members m WHERE m.case_id = c.id AND m.role = 'triager' AND m.revoked_at IS NULL)), ${at}
+      FROM security_cases c WHERE c.project_id = ${projectId} AND ${active} AND ${applied}`,
+    sql`UPDATE security_cases AS c SET revision = c.revision + 1, updated_at = ${at} WHERE c.project_id = ${projectId} AND ${active} AND ${applied}`,
+    sql`UPDATE security_case_members SET revoked_at = ${at}, revoked_by_github_id = ${actor} WHERE role = 'triager' AND revoked_at IS NULL AND case_id IN (SELECT id FROM security_cases WHERE project_id = ${projectId}) AND ${applied}`,
+  ]
+}

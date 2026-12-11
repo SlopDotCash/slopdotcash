@@ -88,6 +88,29 @@ describe("evidence markdown visibility with fenced code blocks and HTML comments
     expect(missingSubmissionEvidence(body, [guide])).toBeNull();
   });
 
+  it("does not treat a backtick run whose info string contains a backtick as a fence opener", () => {
+    const body = [
+      "``` `pnpm test` output quoted inline, not a fence",
+      "",
+      completeEvidence,
+    ].join("\n");
+    const tildeFence = [
+      "~~~ `pnpm test`",
+      completeEvidence,
+      "~~~",
+    ].join("\n");
+
+    expect(hasSlopParticipationFooter(body)).toBe(true);
+    expect(missingSubmissionEvidence(body, [guide])).toBeNull();
+    expect(hasSlopParticipationFooter(tildeFence)).toBe(false);
+  });
+
+  it("keeps the footer after a multiline code span containing a fence-like line", () => {
+    const body = ["Quoted `<!--", "``` example`", "", "Made via @slopdotcash"].join("\n");
+
+    expect(hasSlopParticipationFooter(body)).toBe(true);
+  });
+
   it("still strips real HTML comments and fenced code blocks hiding the participation footer", () => {
     const hiddenByComment = [
       "<!--",
@@ -123,6 +146,15 @@ describe("evidence markdown visibility with fenced code blocks and HTML comments
       "",
       "Made via @slopdotcash",
     ].join("\n");
+    const privateLinks = [
+      "## Evidence",
+      "- Change types: ui",
+      "- Test results: pnpm test passed all forty retry cases",
+      "- Proof of change: https://example.com./proof/1",
+      "- UI video: https://172.16.0.1/clip",
+      "",
+      "Made via @slopdotcash",
+    ].join("\n");
 
     expect(missingSubmissionEvidence(repeatedWords, [guide])?.fields).toEqual([
       "Test results",
@@ -130,6 +162,10 @@ describe("evidence markdown visibility with fenced code blocks and HTML comments
       "Runtime logs",
     ]);
     expect(missingSubmissionEvidence(dummyLinks, [guide])?.fields).toEqual([
+      "Proof of change",
+      "UI video",
+    ]);
+    expect(missingSubmissionEvidence(privateLinks, [guide])?.fields).toEqual([
       "Proof of change",
       "UI video",
     ]);

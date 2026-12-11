@@ -14,7 +14,7 @@ import { ContributorAudience, DisputeAudience } from "@repo/ports/points"
 import { SecurityNoticeAccess, VettingBans } from "@repo/ports/security"
 import { SlopbotAudience } from "@repo/ports/slopbot"
 import { Request as WebRequest, Response as WebResponse } from "miniflare"
-import { type IntakeVars, intakeRenewal, intakeToken } from "../src/intakeHealth/renewal.vibe"
+import { type IntakeVars, intakeRenewal, intakeToken, renewIntake } from "../src/intakeHealth/renewal.vibe"
 import { IntakeHealthLive } from "../src/intakeHealth/store.vibe"
 import { intakeWatch, productionWatch } from "../src/watch/checks.vibe"
 import { type NotifyEnv, notifyWorker } from "../src/workers/notify.vibe"
@@ -144,6 +144,21 @@ effect function renewed(...answers: ReadonlyArray<Scripted>) {
   return { job, credentials: seen.map((request) => request.authorization === "" ? "anonymous" : request.authorization === `Bearer ${statusToken}` ? "token" : "other"), row: row === undefined ? undefined : { enabled: row.enabled, fresh: row.verified_at >= before } }
 }
 
+const overlapClock = settableClock(1000)
+
+effect function overlapped(gap: number) {
+  try seed(1, "1970-01-01T00:00:00.500Z")
+  const storage = d1((try Journey).db)
+  const run = (fetch: Fetcher["fetch"]) => Effect.runPromise(Effect.provide(renewIntake("OperatorScript", undefined), Layer.mergeAll(storage, overlapClock.layer, outboundVia({ fetch }))))
+  const first: string[] = []
+  const late = try promise(() => run(async () => {
+    overlapClock.advance(gap)
+    first.push((await run(() => answered(status(false)))).result.tag)
+    return answered(status(true))
+  }))
+  return { first, late: { result: late.result.tag, observation: late.observation }, row: try stored() }
+}
+
 const identityKey = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
 
 const identityVars = { SLOP_ENVIRONMENT: "production", GITHUB_APP_CLIENT_ID: "Iv1.notifyjourney", GITHUB_APP_CLIENT_SECRET: "notify-journey-secret", IDENTITY_STATE_KEY: identityKey, IDENTITY_ASSERTION_KEY: identityKey }
@@ -245,7 +260,9 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     try seed(0, "2100-01-01T00:00:00.000Z")
     const late = try renewed(status(true))
     const port = try intakePort()
-    try Effect.try(() => assert.deepStrictEqual({ routeOutside: routeOutside.status, route: { status: route.status, result: (route.body as { readonly result?: string } | null)?.result }, staging, elsewhere, offProductionReads, enabled, disabled, refusedToken, rateLimited, malformed, unavailable, unreachable, unauthorized, identityJob, badToken, badTokenReads, late, port }, {
+    const sameMillisecond = try overlapped(0)
+    const millisecondBehind = try overlapped(1)
+    try Effect.try(() => assert.deepStrictEqual({ routeOutside: routeOutside.status, route: { status: route.status, result: (route.body as { readonly result?: string } | null)?.result }, staging, elsewhere, offProductionReads, enabled, disabled, refusedToken, rateLimited, malformed, unavailable, unreachable, unauthorized, identityJob, badToken, badTokenReads, late, port, sameMillisecond, millisecondBehind }, {
       routeOutside: 404,
       route: { status: 200, result: "Renewed" },
       staging: "renewed",
@@ -264,6 +281,8 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       badTokenReads: [""],
       late: { job: "renewed", credentials: ["token"], row: { enabled: 0, fresh: true } },
       port: { status: { enabled: false, verifiedAt: "2100-01-01T00:00:00.000Z" }, version: "0:2100-01-01T00:00:00.000Z" },
+      sameMillisecond: { first: ["Renewed"], late: { result: "OlderThanStored", observation: { tag: "Observed", enabled: false, verifiedAt: 1000 } }, row: { enabled: 0, verified_at: "1970-01-01T00:00:01.000Z" } },
+      millisecondBehind: { first: ["Renewed"], late: { result: "OlderThanStored", observation: { tag: "Observed", enabled: false, verifiedAt: 1001 } }, row: { enabled: 0, verified_at: "1970-01-01T00:00:01.001Z" } },
     }))
   })
 
