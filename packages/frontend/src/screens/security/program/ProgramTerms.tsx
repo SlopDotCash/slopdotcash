@@ -1,8 +1,9 @@
-// spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"; spec/security/terms.md, "Exclusions are frozen with the terms and stay advice"; spec/security/routineDecisions.md, "Story: Decide routine reports with an audit record and leave the rest to the owner"; spec/security/program.md, "Receipt terms come only from the open published revision"
+// spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"; spec/security/terms.md, "Exclusions are frozen with the terms and stay advice"; spec/security/routineDecisions.md, "Story: Decide routine reports with an audit record and leave the rest to the owner"; spec/security/program.md, "Receipt terms come only from the open published revision"; spec/frontend/routes.md, "A fragment destination opens its section and stays aligned until it settles or the reader takes over"
 import { CopyButton, cn, ExternalLink, focusRing, Status, target } from "@repo/ui";
 import { SECURITY_ROUTINE_DECISION_NOTICE, splitLabels } from "@repo/security/client";
 import { ChevronDown } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { useAddress } from "../../../app/useAddress.ts";
 import { NetworkName } from "../../funding/vault/index.ts";
 import { programShares } from "./amounts.ts";
 import { ProgramExclusions } from "./ProgramExclusions.tsx";
@@ -31,6 +32,12 @@ function critical(terms: ProgramTerms): boolean {
 
 function TermsDetails({ id, summary, children }: { id: string; summary: string; children: ReactNode }) {
   const [open, setOpen] = useState(() => location.hash === `#${id}`);
+    const [seenHash, setSeenHash] = useState(() => (typeof location === "undefined" ? "" : location.hash));
+    const hash = new URL(useAddress(), "https://slop.invalid").hash;
+    if (hash !== seenHash) {
+      setSeenHash(hash);
+      if (hash === `#${id}`) setOpen(true);
+    }
   return (
     <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)} className="group flex flex-col gap-2">
       <summary id={id} className={cn(focusRing, target, "inline-flex cursor-pointer list-none items-center gap-1 self-start rounded-sm text-lg font-semibold text-foreground hover:text-primary [&::-webkit-details-marker]:hidden")}>
