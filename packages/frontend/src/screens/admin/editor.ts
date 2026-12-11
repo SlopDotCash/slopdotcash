@@ -147,7 +147,7 @@ export function skillErrors(skill: SkillDraft): Readonly<Record<ContributionFiel
   const started = skillStarted(skill);
   return Object.fromEntries(
     contributionFields.map((field) => {
-      const length = skill[field].trim().length;
+      const length = [...skill[field].trim()].length;
       const minimum = field === "approvedScope" ? 6 : 0;
       return [field, started && (length < minimum || length > 2000)];
     }),
