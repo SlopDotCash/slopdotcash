@@ -15,12 +15,28 @@ interface EmulateFlags {
   readonly path: string | undefined;
   readonly "allow-extra-keys": boolean;
   readonly "ignore-key": readonly string[];
+  readonly timeout: string | undefined;
+}
+
+function parsePositiveTimeout(raw: string): string | undefined {
+  const trimmed = raw.trim();
+  if (!/^\d+$/u.test(trimmed)) return undefined;
+  const parsed = Number(trimmed);
+  return Number.isSafeInteger(parsed) && parsed >= 1 ? String(parsed) : undefined;
 }
 
 export async function runEmulate(
   { flags, positionals }: { readonly flags: EmulateFlags; readonly positionals: readonly string[] },
   ctx: CliContext,
 ): Promise<CommandResult> {
+  const { findUnexpectedEmulatePositional, runEmulateCommand } = await import("vibestack/emulate");
+  const subcommand = positionals[0];
+  if (subcommand !== undefined) {
+    const unexpected = findUnexpectedEmulatePositional(subcommand, positionals.slice(1), flags.service);
+    if (unexpected !== undefined) {
+      return { ok: false, message: `Unexpected positional argument "${unexpected}".`, exitCode: 2 };
+    }
+  }
   for (const [name, value] of [
     ["--manifest", flags.manifest],
     ["--service", flags.service],
@@ -31,12 +47,23 @@ export async function runEmulate(
     ["--capture", flags.capture],
     ["--emulator-url", flags["emulator-url"]],
     ["--path", flags.path],
+    ["--timeout", flags.timeout],
   ] as const) {
     if (value !== undefined && value.trim() === "") {
       return { ok: false, message: `${name} must not be empty.`, exitCode: 2 };
     }
   }
-  const { runEmulateCommand } = await import("vibestack/emulate");
+  let normalizedTimeout: string | undefined;
+  if (flags.timeout !== undefined) {
+    normalizedTimeout = parsePositiveTimeout(flags.timeout);
+    if (normalizedTimeout === undefined) {
+      return {
+        ok: false,
+        message: `--timeout must be a positive integer (got ${flags.timeout})`,
+        exitCode: 2,
+      };
+    }
+  }
   const args = buildDelegatedArgs({
     positionals,
     strings: [
@@ -49,6 +76,7 @@ export async function runEmulate(
       ["--capture", flags.capture],
       ["--emulator-url", flags["emulator-url"]],
       ["--path", flags.path],
+      ["--timeout", normalizedTimeout],
     ],
     multiStrings: [
       ["--header", flags.header],

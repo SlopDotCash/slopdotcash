@@ -16,6 +16,7 @@ import { idOf } from "../store/codec.vibe"
 import { accountStanding } from "../store/facts.vibe"
 import { loadProject } from "../store/store.vibe"
 import { type ItemRow, addItem, finishItem, openCount, openItems } from "./store.vibe"
+import { characterCount } from "./text.ts"
 
 interface Row {
   readonly status: number
@@ -43,13 +44,30 @@ function itemOf(row: ItemRow, origin: string): WantedItem {
   return { number: row.number, repository: row.repository, title: row.title, description: row.description, link: wantedItemLink(origin, row.project_id, row.number), state: row.state, createdAt: row.created_at }
 }
 
+function identitiesOf(entry: unknown): ReadonlyArray<string> {
+  const repository = objectOf(entry) ?? {}
+  const aliases = Array.isArray(repository.aliases) ? repository.aliases.filter((alias): alias is string => typeof alias === "string") : []
+  const paths = [currentPath(typeof repository.githubUrl === "string" ? repository.githubUrl : undefined), typeof repository.id === "string" ? repository.id : undefined, ...aliases]
+  return paths.flatMap((path) => path === undefined ? [] : [path.toLowerCase()])
+}
+
+function currentOf(entry: unknown): string | undefined {
+  const repository = objectOf(entry) ?? {}
+  return (currentPath(typeof repository.githubUrl === "string" ? repository.githubUrl : undefined) ?? (typeof repository.id === "string" ? repository.id : undefined))?.toLowerCase()
+}
+
 export function listedPaths(manifest: Json): ReadonlyArray<string> {
   const listed = Array.isArray(manifest.repositories) ? manifest.repositories : []
-  return listed.flatMap((entry) => {
-    const repository = objectOf(entry) ?? {}
-    const path = currentPath(typeof repository.githubUrl === "string" ? repository.githubUrl : undefined) ?? (typeof repository.id === "string" ? repository.id : undefined)
-    return path === undefined ? [] : [path.toLowerCase()]
-  })
+  return listed.flatMap((entry) => identitiesOf(entry))
+}
+
+export function canonicalRepositoryPath(manifest: Json, repository: string): string | undefined {
+  const listed = Array.isArray(manifest.repositories) ? manifest.repositories : []
+  const wanted = repository.toLowerCase()
+  for (const entry of listed) {
+    if (identitiesOf(entry).includes(wanted)) return currentOf(entry)
+  }
+  return undefined
 }
 
 effect function ownedProject(projectId: string, actor: Actor) {
@@ -64,7 +82,7 @@ effect function ownedProject(projectId: string, actor: Actor) {
   const account = try accountStanding({ actor: by, steward: state.project.steward })
   if (account.actorBan === "BanUnavailable" || account.stewardBan === "BanUnavailable") throw new Refused(admission.service)
   if (!unbanned(by, account.steward, account) || state.security.restriction !== "Clear" || project.manifest.listingTier === "retired") throw refused(writeRows.ownerRequired)
-  return listedPaths(project.manifest)
+  return { paths: listedPaths(project.manifest), manifest: project.manifest }
 }
 
 type Write =
@@ -88,13 +106,15 @@ function trimmed(value: unknown): string {
   return typeof value === "string" ? value.trim() : ""
 }
 
-effect function added(projectId: string, actor: Actor, paths: ReadonlyArray<string>, write: Extract<Write, { action: "add" }>) {
+effect function added(projectId: string, actor: Actor, owned: { readonly paths: ReadonlyArray<string>; readonly manifest: Json }, write: Extract<Write, { action: "add" }>) {
   const repository = trimmed(write.repository).toLowerCase()
   const title = trimmed(write.title)
   const description = trimmed(write.description)
   const open = try openCount(projectId)
-  if (!titleFits(title.length) || !descriptionFits(description.length) || !mayAdd(true, paths.includes(repository), title.length, description.length, open)) throw refused(writeRows.invalidItem)
-  const row = try addItem({ projectId, repository, title, description, by: actor.githubId }, try Clock.currentTimeMillis)
+  const titleCharacters = try Effect.try(() => characterCount(title))
+  const descriptionCharacters = try Effect.try(() => characterCount(description))
+  if (!titleFits(titleCharacters) || !descriptionFits(descriptionCharacters) || !mayAdd(true, owned.paths.includes(repository), titleCharacters, descriptionCharacters, open)) throw refused(writeRows.invalidItem)
+  const row = try addItem({ projectId, repository: canonicalRepositoryPath(owned.manifest, repository) ?? repository, title, description, by: actor.githubId }, try Clock.currentTimeMillis)
   if (row === undefined) throw refused(writeRows.invalidItem)
   return json(itemOf(row, try originOf()), 201, privateAnswer)
 }
@@ -108,14 +128,14 @@ effect function finished(projectId: string, actor: Actor, write: Extract<Write, 
 }
 
 effect function written(projectId: string, actor: Actor) {
-  const paths = try ownedProject(projectId, actor)
+  const owned = try ownedProject(projectId, actor)
   const value = jsonBody(writeWantedItem.limitKib) catch effect () => {
     throw refused(writeRows.invalidRequestNotAnObject)
   }
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw refused(writeRows.invalidRequestNotAnObject)
   const write = writeOf(value)
   if (write === undefined) throw refused(writeRows.invalidRequestFields)
-  return write.action === "add" ? try added(projectId, actor, paths, write) : try finished(projectId, actor, write)
+  return write.action === "add" ? try added(projectId, actor, owned, write) : try finished(projectId, actor, write)
 }
 
 effect function listed(projectId: string) {

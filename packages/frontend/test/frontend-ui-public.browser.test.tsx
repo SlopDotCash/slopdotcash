@@ -203,6 +203,7 @@ describe("Open every product route at its existing address", () => {
       ["/points", "Contributors"],
       ["/login", "Log in"],
       ["/sloperator", "Sloperator for macOS"],
+      ["/referrals", "Project referral program"],
       ["/prizes", "Prizes for open-source work"],
       ["/prizes/new", "Start a prize"],
       ["/prizes/pz_1", "Prize"],
@@ -217,6 +218,8 @@ describe("Open every product route at its existing address", () => {
         });
         await shown(named("link", "Sloperator")).toMatchObject({ visible: true, href: "/sloperator" });
       }
+      // spec/settlement/referralAccrual.md, "A complete immutable source snapshot is filed in ordinal-month order"
+      if (path === "/referrals") await shown({ text: "Payouts from a treasury-funded pool" }).toMatchObject({ visible: true });
     }
     expect((await site.open("/")).status).toBe(200);
     await shown(contributorHeading).toMatchObject({ visible: true });

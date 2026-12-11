@@ -257,7 +257,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       digest: /^0x[0-9a-f]{64}$/u.test(digest),
       canonical: canonicalSignature(personal),
       zeroBased: [canonicalSignature(zeroBased), recoverPersonalSign(message, zeroBased)],
-      highS: canonicalSignature(highS),
+      highS: [canonicalSignature(highS), recoverPersonalSign(message, highS)],
       malformed: [canonicalSignature("0x1234"), recoverPersonalSign(message, "0x1234")],
       checksummed: [checksum(owner.toLowerCase()), checksum("0x1234"), checksum(zero)],
     }, {
@@ -267,7 +267,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       digest: true,
       canonical: personal.toLowerCase(),
       zeroBased: [personal.toLowerCase(), owner],
-      highS: undefined,
+      highS: [undefined, undefined],
       malformed: [undefined, undefined],
       checksummed: [owner, undefined, zero],
     }))
