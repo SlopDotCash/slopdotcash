@@ -494,21 +494,30 @@ effect function freeOf(row: PotRow & { readonly vault: string }, review: PrizeRe
 
 const rewritable = (list: PicksListRow) => list.status === "refused" && list.refusal !== "already_signed"
 
-effect function samePicks(list: PicksListRow, picks: ReadonlyArray<PrizePick>) {
+effect function pickMatches(entry: StoredPick, pick: PrizePick | undefined) {
+  if (pick === undefined || pick.amount !== entry.gross || pick.reason.trim() !== (entry.reason ?? "")) return false
+  if (entry.login !== undefined && entry.login.toLowerCase() === pick.login.trim().toLowerCase()) return true
+  const resolved = pickActor(pick.login.trim()) catch () => undefined
+  return resolved?.actorId === entry.actorId
+}
+
+effect function samePicks(list: PicksListRow, picks: ReadonlyArray<PrizePick>, ordered: boolean) {
   const stored = try Schema.decodeUnknownEffect(StoredPicks)(list.entries)
   if (stored.length !== picks.length) return false
+  const unused = new Set(picks.keys())
   for (const [index, entry] of stored.entries()) {
-    const pick = picks[index]
-    if (pick === undefined || pick.amount !== entry.gross || pick.reason.trim() !== (entry.reason ?? "")) return false
-    if (entry.login !== undefined && entry.login.toLowerCase() === pick.login.trim().toLowerCase()) continue
-    const resolved = pickActor(pick.login.trim()) catch () => undefined
-    if (resolved?.actorId !== entry.actorId) return false
+    let found: number | undefined = undefined
+    for (const candidate of ordered ? [index] : [...unused]) {
+      if (found === undefined && (try pickMatches(entry, picks[candidate]))) found = candidate
+    }
+    if (found === undefined) return false
+    unused.delete(found)
   }
   return true
 }
 
-effect function storedAnswer(list: PicksListRow, picks: ReadonlyArray<PrizePick>) {
-  if (!(try samePicks(list, picks))) throw refusal(409, "picks_pending", "This batch already has different picks waiting. Follow that list, or submit them again only if Slop refuses it.")
+effect function storedAnswer(list: PicksListRow, picks: ReadonlyArray<PrizePick>, ordered: boolean) {
+  if (!(try samePicks(list, picks, ordered))) throw refusal(409, "picks_pending", "This batch already has different picks waiting. Follow that list, or submit them again only if Slop refuses it.")
   return { listId: list.id, status: list.status, created: false }
 }
 
@@ -525,7 +534,8 @@ export effect function submitPrizePicksFor(actor: { readonly githubId: string; r
   const wrongBatch = refusal(422, "wrong_batch", "This is not the next batch of picks.")
   const wholeBatch = Number.isInteger(batch) && batch >= 1 && batch <= U32_MAX
   const earlier = wholeBatch ? try picksList(row.network, vault, batch) : undefined
-  if (earlier !== undefined && !rewritable(earlier)) return try storedAnswer(earlier, input.picks)
+  const ordered = row.network !== "solana-mainnet"
+  if (earlier !== undefined && !rewritable(earlier)) return try storedAnswer(earlier, input.picks, ordered)
   const now = try nowSeconds()
   if (now < row.window_end) throw refusal(422, "window_open", "Picks open when the window ends.")
   if (now >= row.payout_deadline) throw refusal(422, "past_deadline", "The payout deadline has passed.")
@@ -555,6 +565,7 @@ export effect function submitPrizePicksFor(actor: { readonly githubId: string; r
     sourceDigest: row.network === "solana-mainnet" ? pickSourceDigestSolana(vault as Address, batch, BigInt(actors[index]?.actorId ?? "0")) : pickSourceDigest(vault as EvmAddress, batch, BigInt(actors[index]?.actorId ?? "0")),
     reason: pick.reason.trim(),
   })))
+  if (!ordered) entries.sort((left, right) => left.sourceDigest < right.sourceDigest ? -1 : left.sourceDigest > right.sourceDigest ? 1 : 0)
   const listId = earlier?.id ?? `pl_${row.network}_${vault}_picks_${batch}`
   const createdAt = new Date(now * 1000).toISOString()
   const written = try (try D1).run(sql`INSERT INTO prize_award_lists (id, network, vault, kind, sequence, entries, excluded_actor_ids, total, count, status, created_at) VALUES (${listId}, ${row.network}, ${vault}, 'picks', ${batch}, ${JSON.stringify(entries)}, ${JSON.stringify(recordExcluded)}, ${String(total)}, ${entries.length}, 'ready', ${createdAt})
@@ -562,7 +573,7 @@ export effect function submitPrizePicksFor(actor: { readonly githubId: string; r
     WHERE prize_award_lists.status = 'refused' AND prize_award_lists.refusal <> 'already_signed'`)
   const saved = try picksList(row.network, vault, batch)
   if (saved === undefined) return try die(new Error("picks list was not saved"))
-  if (written === 0) return try storedAnswer(saved, input.picks)
+  if (written === 0) return try storedAnswer(saved, input.picks, ordered)
   return { listId: saved.id, status: saved.status, created: true }
 }
 

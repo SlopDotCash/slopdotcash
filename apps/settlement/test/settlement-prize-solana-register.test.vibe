@@ -6,30 +6,31 @@ import type { ReviewedSolanaPrizeProgram } from "@repo/platform/chain/reviewed"
 import type { Address } from "@repo/platform/chain/solana"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { D1, d1, sql } from "@repo/platform/d1"
-import { GitHub } from "@repo/platform/github"
+import { GitHub, NotFound } from "@repo/platform/github"
 import { Caller, Refused, Unauthenticated } from "@repo/platform/http"
 import { database, migrate, startWorker } from "@repo/platform/testing"
 import { settableClock } from "@repo/platform/testing/clock"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import { worker } from "@repo/platform/worker"
 import type { Bytes32 } from "../src/chain/evm/abi.ts"
-import { splitSourceDigestSolana } from "../src/chain/solana/prize/tree.ts"
+import { pickSourceDigestSolana, splitSourceDigestSolana } from "../src/chain/solana/prize/tree.ts"
 import { NETWORKS } from "../src/kernels/networks.ts"
 import { PaymentNetworks } from "../src/owner/networks.vibe"
 import { PrizeChain, PrizeChainLive } from "../src/prizes/chainView.vibe"
 import type { PrizeDraftBody, PrizePot } from "../src/prizes/client.vibe"
-import { PrizeFactories, type SolanaPrizePrograms, createPrizePotFor, prizePotRead, registerPrizeVaultFor } from "../src/prizes/pots.vibe"
+import { PrizeFactories, type SolanaPrizePrograms, createPrizePotFor, prizePotRead, registerPrizeVaultFor, submitPrizePicksFor } from "../src/prizes/pots.vibe"
 import { prizeRoutes } from "../src/prizes/publication.vibe"
 import { splitList } from "../src/prizes/splitList.ts"
 import { solanaPrizePin } from "../src/vault/solanaPrize.vibe"
 import { migrationsSplitAt } from "./support/migrations.ts"
-import { type PrizeChain as PrizeValidator, accountData, createPrize, prizeChain, removeUpgradeAuthority } from "./support/solana/prize.ts"
+import { type PrizeChain as PrizeValidator, accountData, createPrize, deposit, prizeChain, removeUpgradeAuthority } from "./support/solana/prize.ts"
 import { type Keypair, finalizedTime, submit } from "./support/solana/program.ts"
 
 const DAY = 86_400
 const SPONSOR = { githubId: "501", login: "sponsor" }
 const USDC = NETWORKS["solana-mainnet"].assets[0].address as Address
 const context: ExecutionContext = { waitUntil: () => undefined }
+const USERS = new Map([["carol", 701], ["dave", 702], ["erin", 703]])
 
 interface Env {
   readonly DB: D1Database
@@ -77,7 +78,14 @@ const Started = Layer.effect(Bench, effect {
   const open: { solana: SolanaPrizePrograms | undefined } = { solana: undefined }
   const networks = Layer.succeed(PaymentNetworks, { served: [], urls: () => Effect.succeed(Redacted.make([chain.validator.url] as ReadonlyArray<string>)) })
   const services = Layer.mergeAll(
-    Layer.succeed(GitHub, { json: () => die(new Error("not used")) } as unknown as GitHub.Shape),
+    Layer.succeed(GitHub, {
+      json: (path: string) => effect {
+        const login = try orDie(Effect.try(() => path.replace("/users/", "").toLowerCase()))
+        const id = USERS.get(login)
+        if (id === undefined) throw new NotFound({ path })
+        return { id, login }
+      },
+    } as unknown as GitHub.Shape),
     Layer.succeed(PrizeFactories, { factories: [], get solana() { return open.solana } }),
     Layer.provide(PrizeChainLive, Layer.mergeAll(networks, FetchHttpClient.layer)),
     networks,
@@ -101,14 +109,14 @@ effect function seedSponsor() {
   try db.run(sql`INSERT INTO wallet_claims (id, github_user_id, github_login, wallet_address, source, source_body_sha256, observed_at, record_sha256, created_at, chain) VALUES ('claim-sponsor', ${SPONSOR.githubId}, ${SPONSOR.login}, ${chain.keys.sponsor.address}, 'd1_registry', ${"1".repeat(64)}, '2026-11-01T00:00:00.000Z', ${"2".repeat(64)}, '2026-11-01T00:00:00.000Z', 'solana')`)
 }
 
-effect function body(requestKey: string) {
+effect function body(requestKey: string, rule: "split" | "picks" = "split") {
   const { start } = try Bench
   return {
     title: "Solana contributors cup",
     description: "A prize for contributors whose work the maintainers merged in the window.",
     repositories: ["acme/widget"],
     network: "solana-mainnet",
-    rule: "split",
+    rule,
     statedAmount: "500000000",
     windowStart: start,
     windowEnd: start + 30 * DAY,
@@ -122,8 +130,8 @@ effect function refusalOf<A, E, R>(attempt: A!E!R) {
   return attempt catch (error) => error instanceof Refused ? `${error.status} ${error.code}` : String(error)
 }
 
-effect function draftPot(requestKey: string) {
-  return (try createPrizePotFor(SPONSOR, try body(requestKey))).pot
+effect function draftPot(requestKey: string, rule: "split" | "picks" = "split") {
+  return (try createPrizePotFor(SPONSOR, try body(requestKey, rule))).pot
 }
 
 effect function created(owner: Keypair, pot: PrizePot, windowEnd = pot.windowEnd) {
@@ -211,6 +219,45 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
       const pot = try draftPot("solana-key-0004")
       const signature = try created(bench.chain.keys.authority, pot)
       try same({ answer: try registration(pot.id, signature), row: try stored(pot.id) }, { answer: "422 creation_wallet", row: [{ status: "draft", hashed: 0, vaulted: 0 }] })
+    }
+  })
+
+  it.effect('Solana picks are stored and served in source order whatever order the sponsor gave (spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault")', () => effect {
+    const bench = try Bench
+    const { chain } = bench
+    provide bench.clock.layer, bench.layer {
+      const pot = try draftPot("solana-key-0005", "picks")
+      const prize = chain.addresses.prize(chain.keys.sponsor.address, pot.prizeId as Bytes32)
+      const signature = try created(chain.keys.sponsor, pot)
+      const funding = try Effect.try(() => deposit(chain.addresses, { depositor: chain.keys.sponsor.address, prize, mint: chain.mint, source: chain.sponsorTokens, amount: BigInt(pot.statedAmount) }))
+      try promise(() => submit(chain, chain.keys.sponsor, [funding]))
+      try registerPrizeVaultFor(SPONSOR, pot.id, signature)
+      try sync(() => bench.clock.set((pot.windowEnd + DAY) * 1000))
+      const reversed = try Effect.try(() => [...USERS].map(([login, id]) => ({ login, digest: pickSourceDigestSolana(prize, 1, BigInt(id)) })).sort((left, right) => left.digest < right.digest ? 1 : -1))
+      const picks = reversed.map((entry, index) => ({ login: entry.login, amount: String(1_000_000 * (index + 1)), reason: `A careful fix of the ${entry.login} module, merged.` }))
+      const made = try submitPrizePicksFor(SPONSOR, pot.id, { batch: 1, picks })
+      const again = try submitPrizePicksFor(SPONSOR, pot.id, { batch: 1, picks: [...picks].reverse() })
+      const rows = try (try D1).all(sql`SELECT entries FROM prize_award_lists WHERE network = 'solana-mainnet' AND vault = ${prize} AND kind = 'picks' AND sequence = 1`)
+      const stored = try orDie(Effect.try(() => JSON.parse(String(rows[0]?.entries)) as ReadonlyArray<{ readonly sourceDigest: string; readonly login: string; readonly reason: string; readonly gross: string }>))
+      const attestation = JSON.stringify({ signature: "a".repeat(128), root: `0x${"b".repeat(64)}`, signer: chain.keys.splitSigner.address })
+      try (try D1).run(sql`UPDATE prize_award_lists SET status = 'signed', attestation = ${attestation}, signer = ${chain.keys.splitSigner.address}, signed_at = 'now' WHERE network = 'solana-mainnet' AND vault = ${prize} AND kind = 'picks'`)
+      const answer = try published(`/api/v1/prizes/${prize}/attestation/solana-mainnet`)
+      const served = (answer.body as { readonly entries: ReadonlyArray<{ readonly sourceDigest: string }> }).entries.map((entry) => entry.sourceDigest)
+      const ascending = [...reversed].reverse().map((entry) => entry.digest)
+      try sync(() => bench.clock.set(bench.start * 1000))
+      try same({
+        made: [made.status, made.created],
+        again: [again.status, again.created],
+        stored: stored.map((entry) => entry.sourceDigest),
+        kept: stored.map((entry) => [entry.login, entry.gross, entry.reason]),
+        served,
+      }, {
+        made: ["ready", true],
+        again: ["ready", false],
+        stored: ascending,
+        kept: [...picks].reverse().map((pick) => [pick.login, pick.amount, pick.reason]),
+        served: ascending,
+      })
     }
   })
 

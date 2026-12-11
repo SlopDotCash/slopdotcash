@@ -89,5 +89,8 @@ export function splitSourceDigestSolana(prize: Address, actorId: bigint): Bytes3
 
 /** @throws {RangeError} */
 export function pickSourceDigestSolana(prize: Address, batch: number, actorId: bigint): Bytes32 {
-  return bytes32Of(sha256(concat(utf8("slop-prize-pick-v1"), keyBytes(prize), u32Bytes(batch), u64Bytes(actorId))));
+  const order = new Uint8Array(4);
+  new DataView(order.buffer).setUint32(0, batch);
+  const digest = sha256(concat(utf8("slop-prize-pick-v1"), keyBytes(prize), u32Bytes(batch), u64Bytes(actorId)));
+  return bytes32Of(concat(order, digest.slice(0, 28)));
 }
