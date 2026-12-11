@@ -107,7 +107,13 @@ pages; the open count is capped when the seventh count page still has a next
 page (`COUNT_PAGE`, `COUNT_PAGES`). Merged pull requests are read from 30
 days back, at most 3 pages of 100 (Slop development
 `backend/projects/merge-activity.ts`, `OPEN_PAGE`, `OPEN_PAGES`,
-`MERGED_PAGE`, `MERGED_PAGES`).
+`MERGED_PAGE`, `MERGED_PAGES`). Each waiting-eligible open pull request's
+reviews and comments are read to find a maintainer reply: the first page of
+reviews (40) and of comments (60) arrives with the open read, and further
+pages are read for that pull request, at most `responsePages` pages in total;
+when the limit is reached with more pages left, a reply may still be unread.
+The pull request is left out of the waiting count, which is marked capped
+and remains a lower bound. It still counts toward the open total.
 
 ```quint
 type Table = MergeActivityRows | GithubLabel | Scores | ProjectStatus | Payments
@@ -131,10 +137,19 @@ pure val openPageSize = 50
 pure val openPages = 6
 pure val mergedPageSize = 100
 pure val mergedPages = 3
+pure val responsePages = 3
 pure def openReadCapped(page: int, hasNextPage: bool, reachedRecent: bool): bool =
   page == openPages and hasNextPage and not(reachedRecent)
 pure def lawCapNeedsTheLastOpenPage(page: int, hasNextPage: bool, reachedRecent: bool): bool =
   openReadCapped(page, hasNextPage, reachedRecent) implies (page == openPages and not(reachedRecent))
+pure def responseReadCapped(page: int, hasNextPage: bool): bool = page == responsePages and hasNextPage
+pure def waitingResponseExcluded(responded: bool, capped: bool): bool = responded or capped
+pure def lawCappedResponseKeepsWaitingMinimum(page: int, hasNextPage: bool): bool =
+  val capped = responseReadCapped(page, hasNextPage)
+  val pull: OpenPull = { association: Contributor, bot: false, draft: false, openedAt: 0,
+    maintainerResponded: waitingResponseExcluded(false, capped) }
+  val summary = summarize(List(pull), capped, List(), waitingHours, 0, false)
+  capped implies (summary.waitingCapped and summary.waitingOutside == 0 and summary.openOutside == 1)
 pure def countReadCapped(page: int, hasNextPage: bool): bool = page == countPages and hasNextPage
 pure val maxCountedBeyond = countPageSize * countPages
 pure val noSummary: Summary = { lastMergedAt: 0, waitingOutside: 0, waitingCapped: false, mergedOutside30d: 0, medianDoubled: -1,
