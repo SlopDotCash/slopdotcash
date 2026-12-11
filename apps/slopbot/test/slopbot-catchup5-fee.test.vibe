@@ -62,6 +62,9 @@ module host {
       return new WorkerResponse(JSON.stringify({ ...pull, ...report }), { status: 200, headers: answer.headers })
     }
   }
+  export function failPullReadOnce(fake: GitHubFake, repositoryId: number, pullNumber: number): void {
+    fake.alterNext(new RegExp(`^GET /repositories/${repositoryId}/pulls/${pullNumber}$`, "u"), () => new globalThis.Response("{\"message\":\"unavailable\"}", { status: 500, headers: { "content-type": "application/json" } }))
+  }
   export function keepLabelCreatedOnce(fake: GitHubFake, repo: string, repositoryId: number): void {
     fake.alterNext(new RegExp(`^POST /repositories/${repositoryId}/labels$`, "u"), () => {
       const label = fake.world.addLabel(repo, { name: "slop-keep-fee", color: "b60205" })
@@ -92,7 +95,7 @@ module host {
     })
   }
 }
-import { type Wire, handlerOf, keepLabelCreatedOnce, emptyIssueTimelinePageOnce, sameCursorIssueTimelinePageOnce } from host
+import { type Wire, handlerOf, failPullReadOnce, keepLabelCreatedOnce, emptyIssueTimelinePageOnce, sameCursorIssueTimelinePageOnce } from host
 
 interface Fees extends Wire {
   readonly db: D1Database
@@ -402,7 +405,7 @@ layer(World, { timeout: "240 seconds" })((it) => {
     const askedAgain = try opened("Asked then the setting turns off", t0 - 1000)
     const askedAgainWaits = try gated(askedAgain, t0 + 4000)
     fees.manifest = settingOn(false)
-    try Effect.try(() => fees.fake.alterNext(new RegExp(`^GET /repositories/${repositoryId}/pulls/${askedAgain}$`, "u"), () => new globalThis.Response("{\"message\":\"unavailable\"}", { status: 500, headers: { "content-type": "application/json" } })))
+    try Effect.try(() => failPullReadOnce(fees.fake, repositoryId, askedAgain))
     const unreadReleaseWaits = try gated(askedAgain, t0 + 5000, depositor(t0 - 1000))
     fees.manifest = settingOn(true)
     try same({ waits, again, asked, solanaChecks, failed, retried, flaky: try seen(flaky), olderWaits, older: try seen(older), unreadWaits, unread: try seen(unread), recordWaits, recorded: try seen(recorded), releasedWaits, released: try seen(first), releasedWhy: (try gateOf(first))?.reason, coveredWaits, coveredReads, covered: try seen(covered), covers, cleared, clearedCovers: try coveredPulls(), askedAgainWaits, unreadReleaseWaits, unreadReleased: try seen(askedAgain), unreadReleasedWhy: (try gateOf(askedAgain))?.reason }, {
