@@ -5,7 +5,7 @@ import { BundleRefused, FileRecord, type Bounds, canonicalJson, checkedRecords, 
 export const releaseManifestName = "release-manifest.json"
 export const collectionName = "collection.json"
 
-export const releaseBounds: Bounds = { directories: 512, files: 2_048, fileBytes: 25 * 1024 * 1024, totalBytes: 512 * 1024 * 1024 }
+export const releaseBounds: Bounds = { directories: 512, files: 2_048, fileBytes: 64 * 1024 * 1024, totalBytes: 512 * 1024 * 1024 }
 
 const reserved: ReadonlySet<string> = new Set([releaseManifestName])
 const revision = /^[0-9a-f]{40}$/u

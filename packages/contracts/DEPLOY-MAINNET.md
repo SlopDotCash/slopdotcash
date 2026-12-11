@@ -301,6 +301,19 @@ Workers; neither was displayed. The vault code SHA-256 with immutables masked is
 `ab6f4b88aba1bebccf3be721af9c8b643ed3ee0247d77d9dc4ccfba43328b9bb`, checked against a
 vault created on a fork of Base.
 
+#### Adding a prize token
+
+Adding a project token for prizes takes two steps, in this order. First the
+registrar Safe calls `setAllowedToken(token, true)` on that network's prize
+factory; read `allowedToken(token)` back. Then a pull request adds the token's
+address, symbol and decimals to `apps/settlement/src/kernels/prizeTokens.ts`
+and is released. The site offers only listed tokens and the factory refuses
+any token it does not allow, so a token listed before the Safe call would
+fail at vault creation. A token that takes a cut on transfer cannot be used:
+the vault's deposit and payout balance checks refuse it. First token: SLOP
+(`0xfeb4E36FA4a2A494FF25ae4a63491e4c584A67AE`, 18 decimals) on Robinhood
+Chain, factory `0x668933DF476F2eF370a76D607dd61689B61C4725`.
+
 #### Prize factory operations
 
 Do these steps in order, once for Base and once for Robinhood Chain.

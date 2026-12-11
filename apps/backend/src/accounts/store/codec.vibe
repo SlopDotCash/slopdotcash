@@ -142,7 +142,7 @@ export function accountVersion(scope: Statement): Statement {
     (SELECT json_group_array(json_array(github_id, enabled, security_enabled, destination_version, revision)) FROM notification_email_preferences WHERE github_id IN (${githubScope})),
     (SELECT json_group_array(json_array(github_id, email, destination_version, verified_at)) FROM notification_email_destinations WHERE github_id IN (${githubScope})),
     (SELECT json_group_array(json_array(id, request_key, state, cancelled_at, consumed_at, destination_version)) FROM notification_email_verifications WHERE github_id IN (${githubScope})),
-    (SELECT count(*) FROM notification_email_unsubscribe_tokens)
+    (SELECT count(*) FROM notification_email_unsubscribe_tokens WHERE destination_version IN (SELECT destination_version FROM notification_email_destinations WHERE github_id IN (${githubScope}) UNION SELECT destination_version FROM notification_email_verifications WHERE github_id IN (${githubScope}) UNION SELECT destination_version FROM notification_email_preferences WHERE github_id IN (${githubScope})))
   ) AS version`
 }
 
