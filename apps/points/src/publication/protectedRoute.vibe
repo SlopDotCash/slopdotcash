@@ -62,11 +62,11 @@ effect function finalizedTraceRuns() {
   const listed = try rows(ListedTraceRun, sql`SELECT run.id, run.client_run_id, run.github_login, run.trace_sha256, last_opened.github_object_id AS pull_request_node_id
     FROM trace_runs run ${lastOpenedJoin} WHERE run.state = 'finalized' ORDER BY run.id`)
   const outcomes = try shownOutcomes(listed.map((row) => ({ runId: row.id, node: row.pull_request_node_id })))
-  return listed.flatMap((row) => {
+  return listed.flatMap((row, index) => {
     if (row.trace_sha256 === null || !sha256Pattern.test(row.trace_sha256)) return []
     const run = { serverRunId: row.id, clientRunId: row.client_run_id, githubLogin: row.github_login, sha256: row.trace_sha256 }
-    const outcome = outcomes.get(row.id)
-    return [outcome === undefined || row.pull_request_node_id === null ? run : { ...run, pullRequest: { nodeId: row.pull_request_node_id, ...outcome } }]
+    const outcome = outcomes[index] ?? null
+    return [outcome === null || row.pull_request_node_id === null ? run : { ...run, pullRequest: { nodeId: row.pull_request_node_id, ...outcome } }]
   })
 }
 

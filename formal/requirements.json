@@ -759,7 +759,8 @@
           "rules": [
             "Story: Mark a run as an evaluation run only on a project that opted in",
             "Story: Open no evaluation pull request on a project that has not opted in",
-            "Story: List evaluation pull requests for the Points scoring"
+            "Story: List evaluation pull requests for the Points scoring",
+            "Story: Publish the proving-ground method and results"
           ]
         },
         {

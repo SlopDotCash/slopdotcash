@@ -1,4 +1,4 @@
-// spec/contributor/evaluationRun.md, "A run records its evaluation mark once, with the revision that accepted it"; spec/contributor/evaluationRun.md, "The server accepts the evaluation run before any branch, and a refused PR is closed"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"
+// spec/contributor/evaluationRun.md, "A run records its evaluation mark once, with the revision that accepted it"; spec/contributor/evaluationRun.md, "The server accepts the evaluation run before any branch, and a refused PR is closed"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/contributor/traceServer.md, "A pull request's merge or close reaches the runs that opened it from GitHub, never from the agent"; spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"
 import { createHash } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -109,10 +109,39 @@ export async function anEvaluationRunNeedsTheProjectsSavedYes(): Promise<void> {
       started.serverRunId,
     );
     expect([typeof times?.["markRecordedAt"], typeof times?.["openedRecordedAt"]]).toEqual(["string", "string"]);
-    expect(await feed()).toEqual({
-      evaluations: [{ runId: started.serverRunId, githubUserId: author.githubId, projectId: "slop-test", repository: "slop-test/widget", pullRequestNodeId: evaluated.pullRequestNodeId, ...times }],
-      nextCursor: null,
-    });
+    const second: OpenedOptions = { ...evaluated, pullRequest: "https://github.com/slop-test/widget/pull/9", pullRequestNodeId: "PR_kwDOevaluationMarked9" };
+    await site.rows(
+      "INSERT INTO run_progress_events (id, run_id, github_user_id, kind, occurred_at, source, github_object_id, github_url, head_sha, created_at, idempotency_key) SELECT 'event-second', run_id, github_user_id, kind, occurred_at, source, ?, ?, NULL, '2099-01-01T00:00:00.000Z', 'event-key-second' FROM run_progress_events WHERE run_id = ? AND kind = 'pull_request_opened'",
+      second.pullRequestNodeId,
+      second.pullRequest,
+      started.serverRunId,
+    );
+    const report = async (deliveryId: string, outcome: "merged" | "closed" | "reopened", occurredAt: string, pullRequestNodeId = evaluated.pullRequestNodeId) => {
+      const answer = await site.call("/api/v1/test/pull-request-outcome", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ deliveryId, pullRequestNodeId, authorGithubId: author.githubId, outcome, occurredAt, mergeCommitSha: outcome === "merged" ? "c".repeat(40) : null }),
+      });
+      expect(answer).toMatchObject({ status: 200, body: { recorded: 1 } });
+    };
+    const listing = { runId: started.serverRunId, githubUserId: author.githubId, projectId: "slop-test", repository: "slop-test/widget", pullRequestNodeId: evaluated.pullRequestNodeId, ...times };
+    const feedShows = async (first: unknown, other: unknown) => {
+      expect(await feed()).toEqual({
+        evaluations: [
+          { ...listing, outcome: first },
+          { ...listing, pullRequestNodeId: second.pullRequestNodeId, openedRecordedAt: "2099-01-01T00:00:00.000Z", outcome: other },
+        ],
+        nextCursor: null,
+      });
+    };
+    await feedShows(null, null);
+    await report("evaluation-closed", "closed", "2026-12-03T10:00:00Z");
+    await feedShows({ outcome: "closed", at: "2026-12-03T10:00:00.000Z", mergeCommitSha: null }, null);
+    await report("evaluation-reopened", "reopened", "2026-12-03T11:00:00Z");
+    await feedShows(null, null);
+    await report("evaluation-merged", "merged", "2026-12-03T12:00:00Z");
+    await report("evaluation-second", "closed", "2026-12-03T13:00:00Z", second.pullRequestNodeId);
+    await feedShows({ outcome: "merged", at: "2026-12-03T12:00:00.000Z", mergeCommitSha: "c".repeat(40) }, { outcome: "closed", at: "2026-12-03T13:00:00.000Z", mergeCommitSha: null });
     await expect(site.rows("UPDATE evaluation_runs SET project_revision = 4")).rejects.toThrow("evaluation runs are append-only");
     await expect(site.rows("DELETE FROM evaluation_runs")).rejects.toThrow("evaluation runs are append-only");
     expect(await marks()).toHaveLength(1);

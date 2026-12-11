@@ -1,5 +1,5 @@
-// spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
-import { EvaluationPullRequestsAnswer, evaluationPullRequestsRoute } from "@repo/contributor/client"
+// spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/contributor/evaluationRun.md, "The proving-ground page counts each project's evaluation pull requests as merged, rejected or open"; spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
+import { type EvaluationPullRequest, EvaluationPullRequestsAnswer, type EvaluationResult, type ResultCounts, countResult, evaluationPullRequestsRoute, evaluationResult, joinedResult, noResults } from "@repo/contributor/client"
 import { ProjectReviewFunds, projectReviewFunds } from "@repo/settlement/client"
 import { parseBaseUnits } from "@repo/settlement/kernels/amounts"
 import { fetchBounded } from "../platform/bounded.vibe"
@@ -35,6 +35,7 @@ export interface ProvingGroundProject {
   readonly repositories: ReadonlyArray<string>
   readonly evaluationPullRequests: number
   readonly evaluationRuns: number
+  readonly results: ResultCounts | null
   readonly paymentTerms: ProvingGroundPaymentTerms
 }
 
@@ -64,7 +65,7 @@ function projectRepositories(project: RegistryProject): ReadonlyArray<string> {
 }
 
 effect function readEvaluationFeed() {
-  const rows: Array<{ readonly runId: string; readonly projectId: string; readonly pullRequestNodeId: string }> = []
+  const rows: EvaluationPullRequest[] = []
   let cursor: string | null = null
   for (let page = 0; page < maxFeedPages; page += 1) {
     const url = cursor === null ? evaluationPullRequestsRoute.path : `${evaluationPullRequestsRoute.path}?cursor=${encodeURIComponent(cursor)}`
@@ -72,9 +73,7 @@ effect function readEvaluationFeed() {
     const answer = Schema.decodeUnknownEffect(EvaluationPullRequestsAnswer)(body) catch effect () => {
       throw new Unreadable({ message: "The evaluation pull request feed is not in the expected shape." })
     }
-    for (const entry of answer.evaluations) {
-      rows.push({ runId: entry.runId, projectId: entry.projectId, pullRequestNodeId: entry.pullRequestNodeId })
-    }
+    rows.push(...answer.evaluations)
     if (answer.nextCursor === null) return { rows, truncated: false }
     if (answer.nextCursor === cursor) throw new Unreadable({ message: "The evaluation pull request feed repeated a pagination cursor." })
     cursor = answer.nextCursor
@@ -118,6 +117,16 @@ effect function readProjectPaymentTerms(projectId: string) {
   return funds.length === 0 ? ({ kind: "none" } satisfies ProvingGroundPaymentTerms) : ({ kind: "published", funds } satisfies ProvingGroundPaymentTerms)
 }
 
+function resultsOf(rows: ReadonlyArray<EvaluationPullRequest>): ResultCounts | null {
+  const byPull = new Map<string, EvaluationResult>()
+  for (const { pullRequestNodeId, outcome } of rows) {
+    if (outcome === undefined) return null
+    const result = evaluationResult(outcome?.outcome ?? "")
+    byPull.set(pullRequestNodeId, joinedResult(byPull.get(pullRequestNodeId) ?? result, result))
+  }
+  return [...byPull.values()].reduce(countResult, noResults)
+}
+
 export effect function loadProvingGround() {
   const boot = try bootedRegistry()
   if (boot.error !== undefined) throw new Unreadable({ message: boot.error })
@@ -154,6 +163,7 @@ export effect function loadProvingGround() {
       repositories: projectRepositories(project),
       evaluationPullRequests: byProjectPrs.get(id)?.size ?? 0,
       evaluationRuns: byProjectRuns.get(id)?.size ?? 0,
+      results: feed === undefined ? null : resultsOf(feed.rows.filter((row) => row.projectId === id)),
       paymentTerms,
     })
   }
