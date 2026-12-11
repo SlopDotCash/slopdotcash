@@ -1,9 +1,10 @@
-import { assert, layer } from "@effect/vitest"
-import { REVIEWED_PRIZE_FACTORIES } from "@repo/platform/chain/reviewed"
+import { assert, it, layer } from "@effect/vitest"
+import { REVIEWED_PRIZE_FACTORIES, REVIEWED_SOLANA_PRIZE_PROGRAMS, reviewedSolanaPrizeProgram } from "@repo/platform/chain/reviewed"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { anvil, refuseMainnet } from "@repo/platform/testing/chains"
 import { type EvmAddress } from "../src/chain/evm/abi.ts"
 import { maskedCode } from "../src/chain/evm/prizeFactory.ts"
+import { prizeTokenOf, prizeTokensOf } from "../src/kernels/prizeTokens.ts"
 import { type PrizeStack, prizeStack, word } from "./support/evm/deploy.ts"
 
 service Bench {
@@ -32,6 +33,13 @@ function hexBytes(hex: string): Uint8Array {
 function sorted(regions: ReadonlyArray<{ readonly start: number; readonly length: number }>): string {
   return JSON.stringify([...regions].sort((a, b) => a.start - b.start).map(({ start, length }) => [start, length]))
 }
+
+it.effect('No Solana prize program is reviewed yet, and a Solana prize pays only in USDC, matched by its exact mint (spec/settlement/prizePots.md, "A pot pays in the network\'s stablecoin or a reviewed project token")', () => effect {
+  const usdc = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+  assert.deepStrictEqual({ reviewed: REVIEWED_SOLANA_PRIZE_PROGRAMS.length, found: reviewedSolanaPrizeProgram("solana-mainnet") }, { reviewed: 0, found: undefined })
+  assert.deepStrictEqual(prizeTokensOf("solana-mainnet"), [{ address: usdc, symbol: "USDC", decimals: 6, stablecoin: true }])
+  assert.deepStrictEqual([prizeTokenOf("solana-mainnet", usdc)?.symbol, prizeTokenOf("solana-mainnet", usdc.toLowerCase()), prizeTokenOf("base-mainnet", "0x833589FCD6EDB6E08F4C7C32D4F71B54BDA02913")?.symbol, prizeTokenOf("solana-devnet", usdc)], ["USDC", undefined, "USDC", undefined])
+})
 
 layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
   it.effect(`Every reviewed prize factory names the immutable regions and masked vault code of the PrizeVault built from this source (spec/settlement/keeperScan.md, "A prize vault is served only while its reviewed factory maps it and is not frozen"; spec/settlement/prizeSigner.md, "Only the live split signer signs, and never with the identity authority's key")`, () => effect {

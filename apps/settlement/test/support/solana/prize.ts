@@ -11,7 +11,7 @@ import { Effect, Schedule, type Scope } from "effect";
 import type { Bytes32 } from "../../../src/chain/evm/abi.ts";
 import { type I64, i64le, utf8 } from "../../../src/chain/solana/bytes.ts";
 import { type Built, INSTRUCTIONS_SYSVAR, anchorData, meta } from "../../../src/chain/solana/instructions.ts";
-import { keyBytes, tokenAccountAddress } from "../../../src/chain/solana/pda.ts";
+import { UPGRADEABLE_LOADER, keyBytes, tokenAccountAddress } from "../../../src/chain/solana/pda.ts";
 import { type PrizeAddresses, prizeAddresses } from "../../../src/chain/solana/prize/addresses.ts";
 import { type PrizeEntry, bytes32Bytes, u32Bytes, u64Bytes } from "../../../src/chain/solana/prize/tree.ts";
 import type { Instruction } from "../../../src/chain/solana/transactions.ts";
@@ -60,6 +60,14 @@ export function setAllowedMint(at: PrizeAddresses, args: { readonly registrar: A
 }
 
 const registrarOnly = (at: PrizeAddresses, name: string, registrar: Address) => instruction(at, name, [meta(registrar, false, true), meta(at.config(), true)]);
+
+export function proposeRotation(at: PrizeAddresses, args: { readonly registrar: Address; readonly role: "registrar" | "identity_authority" | "split_signer"; readonly next: Address }): Instruction {
+  return instruction(at, `propose_${args.role}`, [meta(args.registrar, false, true), meta(at.config(), true)], keyBytes(args.next));
+}
+
+export function removeUpgradeAuthority(at: PrizeAddresses, args: { readonly authority: Address }): Instruction {
+  return { program: UPGRADEABLE_LOADER, accounts: [meta(at.programData(), true), meta(args.authority, false, true)], data: u32Bytes(4) };
+}
 
 export function freeze(at: PrizeAddresses, args: { readonly registrar: Address }): Instruction {
   return registrarOnly(at, "freeze", args.registrar);
