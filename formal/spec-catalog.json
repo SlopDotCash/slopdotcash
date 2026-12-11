@@ -31707,7 +31707,7 @@
     },
     {
       "path": "spec/settlement/keeperScan.md",
-      "sha256": "8d992dd61d74167ec7696322c037ad95e53d4dae1d38b7f06c48f0d508087a7f",
+      "sha256": "d05f64e8a37efe96e93107f78600d47120cb74dc2c850d83e24adee43d475d8d",
       "module": "settlement__keeperScan",
       "stories": [
         {
@@ -31780,7 +31780,7 @@
         },
         {
           "heading": "Story: Carry a prize vault from its signed split to payment / A prize split is proposed only from the next signed round and committed only after its review",
-          "line": 139,
+          "line": 142,
           "definitions": [
             "prizeSplitReviewSeconds",
             "prizeChunksPerRun",
@@ -31790,7 +31790,7 @@
         },
         {
           "heading": "Story: Carry a prize vault from its signed split to payment / Only an expected wait in the split step is waiting; any other fault fails the run",
-          "line": 165,
+          "line": 177,
           "definitions": [
             "SplitFault",
             "splitFaultFails"
