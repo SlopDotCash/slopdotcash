@@ -28,6 +28,7 @@ const providerMethods = {
     "simulateTransaction",
     "getGenesisHash",
     "getBlockHeight",
+    "getSlot",
     "getSignatureStatuses",
     "getSignaturesForAddress",
     "getTransaction",

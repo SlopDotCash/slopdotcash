@@ -37,11 +37,11 @@ export function claimWrite(claiming: Claiming): Statement {
       item_node_id, author_id, revision, content_digest, policy_digest, status, created_at, claim_token, lease_expires_at)
     VALUES (${row.reviewKey}, ${row.installationId}, ${row.repositoryId}, ${row.itemKind}, ${row.itemNumber}, ${row.itemNodeId}, ${row.authorId},
       ${row.revision}, ${row.contentDigest}, ${row.policyDigest}, 'running', ${at}, ${token}, ${expiresAt})`
-  if (claiming.prior === "skipped") return sql`UPDATE slopbot_reviews SET status = 'running', content_digest = ${row.contentDigest},
+  if (claiming.prior === "skipped") return sql`UPDATE slopbot_reviews SET status = 'running', installation_id = ${row.installationId}, content_digest = ${row.contentDigest},
       created_at = CASE WHEN EXISTS (SELECT 1 FROM slopbot_costs WHERE review_key = ${row.reviewKey}) THEN created_at ELSE ${at} END,
       skip_reason = NULL, completed_at = NULL, claim_token = ${token}, lease_expires_at = ${expiresAt}
     WHERE review_key = ${row.reviewKey} AND status = 'skipped'`
-  return sql`UPDATE slopbot_reviews SET status = 'running', skip_reason = NULL, completed_at = NULL, claim_token = ${token}, lease_expires_at = ${expiresAt}
+  return sql`UPDATE slopbot_reviews SET status = 'running', installation_id = ${row.installationId}, skip_reason = NULL, completed_at = NULL, claim_token = ${token}, lease_expires_at = ${expiresAt}
     WHERE review_key = ${row.reviewKey} AND (status = 'failed' OR (status = 'running' AND lease_expires_at <= ${at}))`
 }
 

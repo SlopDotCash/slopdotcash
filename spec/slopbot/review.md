@@ -618,8 +618,9 @@ the route step (or "deterministic pre-filter (no model)"), and names the
 served model as unverified. Every piece of model or repository text echoed
 into it is neutralized: each `@` is followed by a zero-width space, `<`
 becomes `&lt;`, `](` and `]:` gain a space after the bracket, `://`
-becomes `:` with a zero-width space before `//`, and the result is cut to
-1,500 characters.
+becomes `:` with a zero-width space before `//`, `www.` gains a
+zero-width space before the dot, and the result is cut to 1,500
+characters.
 
 ```quint
 type IssueComment = { commentId: int, botAuthor: bool, authorId: int, startsWithMarker: bool }
