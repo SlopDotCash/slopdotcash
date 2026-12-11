@@ -1,5 +1,5 @@
 // spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope"; spec/slopbot/eventLog.md, "The public page answers at most 1,000 records after a sequence, oldest first, with the newest sequence"; spec/slopbot/historicalImport.md, "The import needs an administrator, a deployed producer and registered accepted work before the API start"; spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes"; spec/slopbot/readyLabel.md, "A due row is claimed before its check is sent, every 10 minutes while pending for 14 days a head and every hour while ready"; spec/slopbot/jobQueue.md, "A failed or contended handler retries with a bounded delay"; spec/slopbot/closureActivation.md, "Only a reviewed production release switches closure on, with a qualified category, and any later release may switch it off"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"
-import type { Fetcher, Queue } from "@repo/platform/bindings"
+import type { Fetcher, Queue, R2Bucket } from "@repo/platform/bindings"
 import { webCrypto } from "@repo/platform/crypto"
 import { outbound } from "@repo/platform/http"
 import { entrypoint } from "@repo/platform/entrypoints"
@@ -37,6 +37,7 @@ import { ParticipationLive } from "../routing/facts.vibe"
 import { spendJobs } from "../spend/jobs.vibe"
 import { spendNotify } from "../spend/notify.vibe"
 import { dispatchValueRequests } from "../value/inference/consumer.vibe"
+import { githubReads } from "../value/reads/conditional.vibe"
 import { publicationChecks } from "../value/inference/publish.vibe"
 import { type ValueSettingsVars, inferenceConfig } from "../value/inference/settings.vibe"
 import { valueQueueAccess } from "../value/requests/operator.vibe"
@@ -58,6 +59,7 @@ export interface Env extends PublisherEnv, WebhookVars, ActivationVars, Provider
   readonly SLOP_NOTIFY: Fetcher
   readonly SUBMISSION_FEE_MODE?: string
   readonly OPERATOR_FEED_TOKEN?: string
+  readonly SLOPBOT_READS?: R2Bucket
 }
 
 const slopbotCron = "*/5 * * * *"
@@ -69,7 +71,7 @@ const jobSettings = Layer.effect(JobSettings, effect {
 })
 
 function services(env: Env) {
-  const base = Layer.mergeAll(appServices(env), rolesFrom(env), webhookSettings(env), closureActivation(env), inferenceConfig(env), jobQueue(env.SLOPBOT_QUEUE), submissionFeeMode(env.SUBMISSION_FEE_MODE), valueQueueAccess(env.OPERATOR_FEED_TOKEN))
+  const base = Layer.mergeAll(appServices(env), rolesFrom(env), webhookSettings(env), closureActivation(env), inferenceConfig(env), jobQueue(env.SLOPBOT_QUEUE), submissionFeeMode(env.SUBMISSION_FEE_MODE), valueQueueAccess(env.OPERATOR_FEED_TOKEN), githubReads(env.SLOPBOT_READS))
   const providers = Layer.provide(routeProviders(env), Layer.merge(outbound, webCrypto))
   const notices = Layer.provideMerge(Layer.merge(noticePorts, contributorAudience), base)
   const enforcement = Layer.provideMerge(EnforcementRowsLive, notices)

@@ -45,18 +45,20 @@ export function isReadOnlyGraphQLQuery(query: string): boolean {
   let index = 0
   let depth = 0
   let parenDepth = 0
-  let sawBlock = false
-  let sawOperation = false
+  let inFragment = false
+  let pendingQuery = false
+  let sawOperationBlock = false
   const length = query.length
   while (index < length) {
     const ch = query[index] ?? ""
     if (ch === "#") {
-      while (index < length && query[index] !== "\n") index += 1
+      while (index < length && query[index] !== "\n" && query[index] !== "\r") index += 1
       continue
     }
     if (ch === "\"") {
       if (query.slice(index, index + 3) === "\"\"\"") {
         index += 3
+        let closed = false
         while (index < length) {
           if (query[index] === "\\" && query.slice(index + 1, index + 4) === "\"\"\"") {
             index += 4
@@ -64,23 +66,32 @@ export function isReadOnlyGraphQLQuery(query: string): boolean {
           }
           if (query.slice(index, index + 3) === "\"\"\"") {
             index += 3
+            closed = true
             break
           }
           index += 1
         }
+        if (!closed) return false
       } else {
         index += 1
+        let closed = false
         while (index < length) {
-          if (query[index] === "\\") {
+          const current = query[index]
+          if (current === "\n" || current === "\r") return false
+          if (current === "\\") {
+            const escaped = query[index + 1]
+            if (escaped === undefined || escaped === "\n" || escaped === "\r") return false
             index += 2
             continue
           }
-          if (query[index] === "\"") {
+          if (current === "\"") {
             index += 1
+            closed = true
             break
           }
           index += 1
         }
+        if (!closed) return false
       }
       continue
     }
@@ -96,9 +107,14 @@ export function isReadOnlyGraphQLQuery(query: string): boolean {
       continue
     }
     if (ch === "{") {
-      if (depth === 0 && parenDepth === 0) sawOperation = true
+      if (depth === 0 && parenDepth === 0) {
+        if (inFragment) inFragment = false
+        else {
+          pendingQuery = false
+          sawOperationBlock = true
+        }
+      }
       depth += 1
-      sawBlock = true
       index += 1
       continue
     }
@@ -118,12 +134,13 @@ export function isReadOnlyGraphQLQuery(query: string): boolean {
       while (index < length && /[A-Za-z0-9_]/u.test(query[index] ?? "")) index += 1
       const token = query.slice(start, index)
       if (token === "mutation" || token === "subscription") return false
-      if (token === "query") sawOperation = true
+      if (token === "query" && !inFragment) pendingQuery = true
+      else if (token === "fragment" && !pendingQuery) inFragment = true
       continue
     }
     index += 1
   }
-  return depth === 0 && parenDepth === 0 && sawBlock && sawOperation
+  return depth === 0 && parenDepth === 0 && !inFragment && !pendingQuery && sawOperationBlock
 }
 
 function isRetryableRead(call: Call): boolean {
@@ -349,11 +366,8 @@ effect function retryWaitMs(error: GitHubFailure, attempt: number, retry: RetryO
       if (error.retryAfterSeconds > maxRetryAfterSeconds) return undefined
       return Math.max(0, error.retryAfterSeconds * 1_000) + jitter
     }
-    if (error.retryAfter !== undefined) {
-      if (error.retryAfter > maxRetryAfterSeconds * 1_000) return undefined
-      return Math.max(0, error.retryAfter) + jitter
-    }
-    return Math.min(maxDelayMs, exponential + jitter)
+    if (error.wait === undefined || error.wait > maxRetryAfterSeconds * 1_000) return undefined
+    return error.wait + jitter
   }
   return undefined
 }

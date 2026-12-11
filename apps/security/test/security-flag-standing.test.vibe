@@ -1,0 +1,89 @@
+import { assert, layer } from "@effect/vitest"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { type World, origin, started } from "./support/admission/harness.ts"
+
+service Standing { readonly world: World }
+
+const twoRepositories = "standing-two"
+const firstRepository = 7201
+const secondRepository = 7202
+const evidence = "Install script posts the wallet seed phrase to a remote host"
+const minute = 60_000
+const base = Date.now() - 4 * 60 * minute
+
+function at(minutes: number) {
+  return new Date(base + minutes * minute).toISOString()
+}
+
+function manifestOf(id: string, repositories: ReadonlyArray<Record<string, unknown>>) {
+  return JSON.stringify({
+    id,
+    name: `Standing fixture ${id}`,
+    status: "active",
+    listingTier: "community",
+    steward: { github: { type: "User", actorId: "900", login: "steward", nodeId: "U_steward" } },
+    authority: { repositoryId: firstRepository, repositoryNodeId: `R_${firstRepository}` },
+    terms: { repositoryLicense: { state: "verified", spdx: "MIT", url: "https://example.test/license", commitSha: "a".repeat(40), fileSha256: "b".repeat(64) } },
+    repositories,
+    reward: { chain: null, fundingState: "unfunded", committedMinor: "0", paymentMode: "none" },
+    funding: {},
+  })
+}
+
+function fixtures(world: World) {
+  const { db } = world
+  const listed = (id: string, repositories: ReadonlyArray<Record<string, unknown>>) => [
+    db.prepare("INSERT INTO project_revisions(project_id,revision,manifest,manifest_sha256,reason,actor_github_id,actor_github_login,created_at) VALUES(?,1,?,?,?,'900','steward',?)").bind(id, manifestOf(id, repositories), "a".repeat(64), "Standing fixture", at(0)),
+    db.prepare("INSERT INTO projects(id,status,revision,manifest,manifest_sha256,created_at,updated_at) VALUES(?,'active',1,?,?,?,?)").bind(id, manifestOf(id, repositories), "a".repeat(64), at(0), at(0)),
+  ]
+  return db.batch([
+    db.prepare("CREATE TABLE IF NOT EXISTS test_authority_reads(actor_github_id TEXT NOT NULL, repository_id TEXT NOT NULL, permission TEXT NOT NULL, installation TEXT NOT NULL, PRIMARY KEY(actor_github_id, repository_id))"),
+    db.prepare("INSERT INTO test_authority_reads(actor_github_id,repository_id,permission,installation) VALUES('601','7201','PermissionDenied','Installed')"),
+    db.prepare("INSERT INTO test_authority_reads(actor_github_id,repository_id,permission,installation) VALUES('601','7202','PermissionVerified','Installed')"),
+    db.prepare("INSERT INTO test_authority_reads(actor_github_id,repository_id,permission,installation) VALUES('602','7201','PermissionDenied','Installed')"),
+    db.prepare("INSERT INTO test_authority_reads(actor_github_id,repository_id,permission,installation) VALUES('602','7202','PermissionUnavailable','InstallationUnavailable')"),
+    ...listed(twoRepositories, [
+      { id: "slop-test/standing-first", integrationBranch: "main" },
+      { id: "slop-test/standing-second", githubId: String(secondRepository), nodeId: `R_${secondRepository}`, integrationBranch: "main" },
+    ]),
+  ])
+}
+
+const Started = Layer.effect(Standing, effect {
+  const world = try acquireRelease(promise(() => started()), (running) => promise(() => running.mf.dispose()))
+  try promise(() => fixtures(world))
+  return { world }
+})
+
+let sessions = 0
+
+effect function posted(world: World, path: string, body: unknown, as: string) {
+  sessions += 1
+  const token = `e${as.padStart(20, "0")}${String(sessions).padStart(8, "0")}${"z".repeat(35)}`
+  const hash = try Effect.provide(sha256Hex(new TextEncoder().encode(token)), webCrypto)
+  try promise(() => world.db.batch([
+    world.db.prepare("INSERT OR IGNORE INTO points_members(actor_id,github_id,login,joined_at,public) VALUES(?,?,?,?,0)").bind(`actor-${as}`, as, `member-${as}`, new Date().toISOString()),
+    world.db.prepare("INSERT INTO points_sessions(token_hash,actor_id,expires_at) VALUES(?,?,?)").bind(hash, `actor-${as}`, new Date(Date.now() + 3_600_000).toISOString()),
+  ]))
+  const response = try promise(() => world.mf.dispatchFetch(`${origin}${path}`, {
+    method: "POST",
+    headers: { cookie: `__Host-slop_points=${token}`, "x-slop-expected-github-id": as, origin, "content-type": "application/json" },
+    body: JSON.stringify(body),
+    redirect: "manual",
+  }))
+  const answered: unknown = try promise(() => response.json())
+  return { status: response.status, error: (answered as { readonly error?: string }).error ?? null }
+}
+
+layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect('A maintainer of only the second repository and an unavailable standing read are refused at filing time (spec/security/enforcement.md, "Flagger standing is read at filing time and bound to the current revision")', () => effect {
+    const { world } = try Standing
+    const body = { category: "wallet-drainer", evidence }
+    const maintainer = try posted(world, `/api/v1/project-flags/${twoRepositories}`, body, "601")
+    const unavailable = try posted(world, `/api/v1/project-flags/${twoRepositories}`, body, "602")
+    try Effect.try(() => assert.deepStrictEqual(
+      [maintainer, unavailable].map((answer) => [answer.status, answer.error]),
+      [[403, "maintainer_cannot_flag"], [503, "flagger_standing_unavailable"]],
+    ))
+  })
+})
