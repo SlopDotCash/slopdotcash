@@ -232,7 +232,7 @@ export effect function verifiedAsset(submitted: unknown, prior: (StoredAsset & {
   if (choice instanceof Refused) throw choice
   const definition = rewardNetworks[choice.network]
   const fixed = { chainId: definition.chainId, cluster: definition.cluster }
-  if (prior !== undefined && prior.network === choice.network && prior.kind === choice.kind && prior.address === choice.address) return { ...prior, network: choice.network, symbol: typeof prior.symbol === "string" ? prior.symbol : choice.symbol }
+  if (prior !== undefined && prior.network === choice.network && prior.kind === choice.kind && prior.address === choice.address) return { ...prior, network: choice.network, symbol: definition.family === "solana" ? choice.symbol : typeof prior.symbol === "string" ? prior.symbol : choice.symbol }
   const verifiedAt = try isoNow()
   if (choice.kind !== "token") {
     const decimals = choice.kind === "native" ? definition.native.decimals : definition.stablecoin.decimals
