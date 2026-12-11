@@ -264,9 +264,16 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
   const previous = input.previous ?? [];
   const teamIds = input.teamIds ?? TEAM_GITHUB_IDS;
   const nowIso = now.toISOString();
-  const before = new Map<string, ReceiptItem>(
-    previous.map((r) => [groupKey(r.projectId, r.month, r.network, r.assetAddress), r]),
-  );
+  // Two already-published receipts can share one canonical key when the
+  // old code split a month by EVM address case. Keep the earliest
+  // published one as the anchor source; keepPublished retires both
+  // anchors once the combined receipt replaces them.
+  const before = new Map<string, ReceiptItem>();
+  for (const r of previous) {
+    const key = groupKey(r.projectId, r.month, r.network, r.assetAddress);
+    const existing = before.get(key);
+    if (existing === undefined || r.publishedAt < existing.publishedAt) before.set(key, r);
+  }
   const groups = new Map<string, VaultPayment[]>();
   const publicByAsset = new Map<string, VaultPayment[]>();
   for (const p of payments) {

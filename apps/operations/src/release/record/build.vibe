@@ -1,6 +1,6 @@
 // spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"
 import { type CycleSnapshotCounts, type JsonFetcher, type RecordSources, SOURCES, assembleLeaderboardManifest, discover, loadAll } from "./agg.ts"
-import { RECEIPTS_PAGE, type ReceiptItem, type ReceiptsBundle, type RpcCaller, heldOnLatest, loadReceipts } from "./receipts.ts"
+import { RECEIPTS_PAGE, type ReceiptItem, type ReceiptsBundle, type RpcCaller, groupKey, heldOnLatest, loadReceipts } from "./receipts.ts"
 
 export const recordFile = "data/record.json"
 export const leaderboardFile = "data/leaderboard.json"
@@ -43,8 +43,16 @@ export function keepPublished(
   page = RECEIPTS_PAGE,
 ): ReadonlyArray<ReceiptItem> {
   const anchors = new Set(items.map((item) => item.anchor))
+  // A rebuilt receipt also replaces every previous receipt with the
+  // same canonical group key, not just the same anchor: two published
+  // case-variant receipts for one month must not survive beside the
+  // combined receipt and double-count their payments.
+  const replaced = new Set(items.map((item) => groupKey(item.projectId, item.month, item.network, item.assetAddress)))
   const kept = (Array.isArray(previousItems) ? previousItems : []).filter(
-    (item) => typeof item.anchor === "string" && !anchors.has(item.anchor),
+    (item) => typeof item.anchor === "string" && !anchors.has(item.anchor)
+      && !(typeof item.projectId === "string" && typeof item.month === "string"
+        && typeof item.network === "string" && typeof item.assetAddress === "string"
+        && replaced.has(groupKey(item.projectId, item.month, item.network, item.assetAddress))),
   )
   return heldOnLatest([...items, ...kept]).map((item) => ({
     ...item,
