@@ -1336,6 +1336,8 @@ effect function wantedWorld(fake: GitHubFake) {
     world.addIssue({ repo: `${org}/wanted`, number: 7, author: "maint", title: "Port the baseline to JAX 0.6", createdAt: iso(-100), labels: ["slop-wanted"] })
     world.addIssue({ repo: `${org}/wanted`, number: 8, author: "maint", title: "Not wanted", createdAt: iso(-90) })
     world.addIssue({ repo: `${org}/wanted`, number: 9, author: "maint", title: "Seed-controlled comparison for PPO", createdAt: iso(-50), labels: ["slop-wanted"] })
+    world.addIssue({ repo: `${org}/wanted`, number: 10, author: "maint", title: `${"a".repeat(199)}🚀${"b".repeat(50)}`, createdAt: iso(-30), labels: ["slop-wanted"] })
+    world.addIssue({ repo: `${org}/wanted`, number: 11, author: "maint", title: "🚀".repeat(250), createdAt: iso(-20), labels: ["slop-wanted"] })
     world.addPull({ repo: `${org}/wanted`, number: 20, author: "alice", body: "Fixes #9", createdAt: iso(-5) })
     world.addRepo({ id: 7403, owner: org, name: "wanted2" })
     world.addIssue({ repo: `${org}/wanted2`, number: 3, author: "maint", title: "Write the guide", createdAt: iso(-40), labels: ["slop-wanted"] })
@@ -1486,6 +1488,8 @@ layer(activityStarted("merge-activity-catchup5-wanted", wantedWorld), { excludeT
         issues: [
           { number: 7, title: "Port the baseline to JAX 0.6", url: `https://github.com/${org}/wanted/issues/7`, openPullRequests: 0 },
           { number: 9, title: "Seed-controlled comparison for PPO", url: `https://github.com/${org}/wanted/issues/9`, openPullRequests: 1 },
+          { number: 10, title: `${"a".repeat(199)}🚀`, url: `https://github.com/${org}/wanted/issues/10`, openPullRequests: 0 },
+          { number: 11, title: "🚀".repeat(200), url: `https://github.com/${org}/wanted/issues/11`, openPullRequests: 0 },
         ],
         openOutside: 1,
       },
