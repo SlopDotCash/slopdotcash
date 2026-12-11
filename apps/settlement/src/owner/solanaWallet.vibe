@@ -139,10 +139,9 @@ effect function guardedKeys(wallet: Address, expectedBytes: Uint8Array, fetched:
   return { keys: actual.keys, prefix: (kinds.size > 0 ? "compute-budget" : "") as WalletPrefix }
 }
 
-export effect function checkWalletTransaction(wallet: Address, message: WalletMessage, transactionId: string, allowGuards: boolean) {
+export effect function checkWalletTransaction(wallet: Address, message: WalletMessage, transactionId: string) {
   const signature = base58Decode(transactionId)
   if (signature === undefined || signature.length !== 64) throw refused("Enter a Solana transaction signature from your wallet.")
-  if (!signedBy(message.bytes, signature, wallet) && !allowGuards) throw refused(mismatchMessage)
   const rpc = try SolanaRpc
   const [seen] = try rpc.signatureStatuses([transactionId as Signature])
   const expired = seen === undefined && !(try rpc.blockhashValid(message.blockhash, "finalized")).value
@@ -154,7 +153,6 @@ export effect function checkWalletTransaction(wallet: Address, message: WalletMe
   if (fetched.slot !== status.slot) throw refused("The finalized transaction could not be verified.")
   const expected = concat(Uint8Array.of(1), signature, message.bytes)
   const exact = sameBytes(fetched.wire, expected)
-  if (!exact && !allowGuards) throw refused("The finalized transaction differs from the reviewed action.")
   const wire = fetched.wire
   const resigned = exact || (wire[0] === 1 && wire.length > 65 && sameBytes(wire.slice(1, 65), signature) && signedBy(wire.slice(65), signature, wallet))
   if (!resigned) throw refused(mismatchMessage)
