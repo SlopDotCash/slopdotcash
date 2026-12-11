@@ -1,4 +1,4 @@
-// spec/security/forwarding.md, "A separate exact advisory read links one verified receipt to the saved case"
+// spec/security/cases.md, "A claimed link settles against GitHub when its reporter or a maintainer checks the receipt"
 
 const advisoryStateLabels: Readonly<Record<string, string>> = {
   triage: "Open, in triage",
@@ -10,5 +10,5 @@ const advisoryStateLabels: Readonly<Record<string, string>> = {
 /** @throws {never} */
 export function advisoryStateLabel(state: string | null | undefined): string | undefined {
   if (!state) return undefined;
-  return Object.hasOwn(advisoryStateLabels, state) ? advisoryStateLabels[state] : state;
+  return Object.hasOwn(advisoryStateLabels, state) ? advisoryStateLabels[state] : undefined;
 }

@@ -1,17 +1,17 @@
-// spec/security/forwarding.md, "A separate exact advisory read links one verified receipt to the saved case"
+// spec/security/cases.md, "A claimed link settles against GitHub when its reporter or a maintainer checks the receipt"
 import { vectors } from "../../../kernels/vectors.ts";
 import { advisoryStateLabel } from "./advisoryState.ts";
 
-export const advisoryStatesNameOnlyKnownStatesAndPassUnknownOnesThrough = vectors<string | null | undefined, string | undefined>(
+export const advisoryStatesNameOnlyKnownStates = vectors<string | null | undefined, string | undefined>(
   [
     ["triage", "Open, in triage"],
     ["draft", "Open, draft"],
     ["published", "Published"],
     ["closed", "Closed"],
-    ["reopened", "reopened"],
-    ["constructor", "constructor"],
-    ["toString", "toString"],
-    ["__proto__", "__proto__"],
+    ["reopened", undefined],
+    ["constructor", undefined],
+    ["toString", undefined],
+    ["__proto__", undefined],
     ["", undefined],
     [null, undefined],
     [undefined, undefined],
