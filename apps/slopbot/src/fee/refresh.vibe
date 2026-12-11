@@ -100,10 +100,10 @@ function outcomeNoteOf(settlement: string, paidAt: number, pull: PullFacts): Fee
 
 effect function linkedPull(checked: Checked) {
   const { job, target, pull, gateOnly } = checked
-  if (pull.open || pull.merged || gateOnly) return pull
+  if (pull.open || pull.merged) return pull
   const appeal = try slopbotCloseAppeal(job.repositoryId, target.itemNodeId)
   const wanted = try wantedLink(job, target.projectId, pull.keepMarked)
-  if (wanted.invited === "InvitedWork") try ensureKeepLabel(target)
+  if (wanted.invited === "InvitedWork") try ensureKeepLabel(target, gateOnly)
   return { ...pull, appealOpen: appeal?.open === true, appealUpheldAt: secondsOf(appeal?.upheldAt), invited: wanted.invited, keepMarkedAt: wanted.keepMarkedAt } satisfies PullFacts
 }
 
