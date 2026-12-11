@@ -1,5 +1,5 @@
 // spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/composition.md, "Account changes erase drafts and preserve every child invariant"
-import { Cause, type Effect, Exit, type Fiber, type ManagedRuntime } from "effect";
+import { Cause, Effect, Exit, type Fiber, type ManagedRuntime } from "effect";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { watchAccountEviction } from "./runtime.vibe";
 
@@ -34,6 +34,7 @@ export async function run<A, E, R>(
 interface Entry {
   shown: Settled<unknown>;
   started: boolean;
+  pending: boolean;
   fiber: Fiber.Fiber<unknown, unknown> | undefined;
   readonly listeners: Set<() => void>;
   readonly subscribe: (notify: () => void) => () => void;
@@ -43,6 +44,7 @@ interface Entry {
 const entries = new WeakMap<object, Map<string, Entry>>();
 const privateKeys = new WeakMap<object, Set<string>>();
 const watchedTargets = new WeakMap<object, WeakSet<object>>();
+const pendingSweeps = new WeakMap<object, Set<Entry>>();
 
 function evictEntry(existing: Entry): void {
   const active = existing.fiber;
@@ -53,11 +55,51 @@ function evictEntry(existing: Entry): void {
   for (const listener of existing.listeners) listener();
 }
 
+function trimCache(runtime: object, keyed: Map<string, Entry>): void {
+  while (keyed.size > MAX_CACHE_ENTRIES) {
+    let evictedAny = false;
+    for (const [oldest, evicted] of keyed) {
+      if (evicted.listeners.size > 0 || evicted.pending) continue;
+      keyed.delete(oldest);
+      privateKeys.get(runtime)?.delete(oldest);
+      evictEntry(evicted);
+      evictedAny = true;
+      break;
+    }
+    if (!evictedAny) return;
+  }
+}
+
+function schedulePendingSweep<R>(runtime: ManagedRuntime.ManagedRuntime<R, unknown>, keyed: Map<string, Entry>): void {
+  if (keyed.size <= MAX_CACHE_ENTRIES || pendingSweeps.has(runtime)) return;
+  const batch = new Set<Entry>();
+  for (const entry of keyed.values()) if (entry.pending) batch.add(entry);
+  pendingSweeps.set(runtime, batch);
+  runtime.runFork(
+    Effect.sleep(0).pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          pendingSweeps.delete(runtime);
+          for (const entry of batch) entry.pending = false;
+          trimCache(runtime, keyed);
+          for (const entry of keyed.values()) {
+            if (entry.pending) {
+              schedulePendingSweep(runtime, keyed);
+              break;
+            }
+          }
+        }),
+      ),
+    ),
+  );
+}
+
 function newEntry<A, E, R>(
   runtime: ManagedRuntime.ManagedRuntime<R, unknown>,
   work: () => Effect.Effect<A, E, R>,
   interruptOnUnsubscribe: boolean,
   onSubscribe?: () => void,
+  onRelease?: () => void,
 ): Entry {
   const notifyAll = () => {
     for (const listener of entry.listeners) listener();
@@ -81,9 +123,11 @@ function newEntry<A, E, R>(
   const entry: Entry = {
     shown: { status: "running" },
     started: false,
+    pending: true,
     fiber: undefined,
     listeners: new Set(),
     subscribe: (notify) => {
+      entry.pending = false;
       onSubscribe?.();
       entry.listeners.add(notify);
       if (!entry.started) start();
@@ -95,6 +139,7 @@ function newEntry<A, E, R>(
           entry.started = false;
           active.interruptUnsafe();
         }
+        if (entry.listeners.size === 0) onRelease?.();
       };
     },
     restart: () => {
@@ -127,19 +172,16 @@ function entryOf<A, E, R>(
   if (known !== undefined) {
     keyed.delete(key);
     keyed.set(key, known);
+    if (known.listeners.size === 0) {
+      known.pending = true;
+      schedulePendingSweep(runtime, keyed);
+    }
     return known;
   }
-  if (keyed.size >= MAX_CACHE_ENTRIES) {
-    for (const [oldest, evicted] of keyed) {
-      if (evicted.listeners.size > 0) continue;
-      keyed.delete(oldest);
-      privateKeys.get(runtime)?.delete(oldest);
-      evictEntry(evicted);
-      break;
-    }
-  }
-  const entry = newEntry(runtime, work, false, onSubscribe);
+  const entry = newEntry(runtime, work, false, onSubscribe, () => trimCache(runtime, keyed));
   keyed.set(key, entry);
+  schedulePendingSweep(runtime, keyed);
+  trimCache(runtime, keyed);
   return entry;
 }
 
