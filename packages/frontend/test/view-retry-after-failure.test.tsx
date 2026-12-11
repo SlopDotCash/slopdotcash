@@ -47,7 +47,7 @@ describe("a watched view after its watch fails", () => {
             <Probe />
           </Boundary>,
         );
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await Promise.resolve();
       });
       return container.textContent;
     };
