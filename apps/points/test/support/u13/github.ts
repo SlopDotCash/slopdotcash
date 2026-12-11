@@ -66,7 +66,7 @@ function operationOf(body: string): string {
 }
 
 const quietTurns = 20;
-const ioRequest = /(REQ|REQUEST|REQWRAP|JOB|FSREQCALLBACK)$/u;
+const ioRequest = /(REQ|REQUEST|REQWRAP|JOB)$/u;
 const pendingIo = new Set<number>();
 const ioWatch = createHook({
   init: (id, type) => {
