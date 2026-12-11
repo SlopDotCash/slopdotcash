@@ -148,7 +148,8 @@ function runDepth(gap, depth) {
 // run's first character, so long input is scanned in linear time.
 const URL_CREDENTIALS =
   /((?<![a-z0-9+.-])[a-z][a-z0-9+.-]{0,30}:\/\/)(?:[^\s/@:]*:[^\s/@]+|[^\s/@:]{16,})@/gi;
-const RPC_URL_KEY = /\b(alchemy\.com\/v2\/)[A-Za-z0-9_-]{32}(?![A-Za-z0-9_-])/gi;
+const RPC_URL_KEY =
+  /\b(?:(alchemy\.com\/v2\/)[A-Za-z0-9_-]{32}|(rpc\.ankr\.com\/(?:premium-http\/)?[a-z0-9_-]+\/)[0-9a-fA-F]{64})(?![A-Za-z0-9_-])/gi;
 const INCOMING_WEBHOOK_URL =
   /\b((?:hooks\.slack\.com\/(?:actions|services|triggers|workflows)|(?:discord|discordapp)\.com\/api(?:\/v\d+)?\/webhooks|hooks\.zapier\.com\/hooks\/catch)\/)[A-Za-z0-9/_-]+/gi;
 
@@ -389,9 +390,9 @@ function makeStringCleaner(ctx, counts) {
       bump(counts, "CREDENTIAL");
       return `${prefix}${CREDENTIAL}`;
     });
-    s = s.replace(RPC_URL_KEY, (_m, prefix) => {
+    s = s.replace(RPC_URL_KEY, (_m, alchemyPrefix, ankrPrefix) => {
       bump(counts, "CREDENTIAL");
-      return `${prefix}${CREDENTIAL}`;
+      return `${alchemyPrefix ?? ankrPrefix}${CREDENTIAL}`;
     });
     // The bare name last, so a secret that contains it is still matched
     // whole above.
