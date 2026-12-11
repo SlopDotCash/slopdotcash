@@ -66,6 +66,8 @@ export function activated(runtime: Runtime, intent: EvmIntent) {
     case "DlnCreateOrder":
     case "SlopBurn":
       return buybackSigns(runtime, intent.network)
+    case "SlopDistributionFunding":
+      return intent.network === "Robinhood" && buybackSigns(runtime, intent.network)
     case "EvmReplacement":
       return replacementSigns(runtime, intent.network)
   }

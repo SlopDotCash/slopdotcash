@@ -1,0 +1,173 @@
+// spec/fees/distributionFunding.md, "Each funding evaluation checks the distributor, the amount, the filings, the treasury balance and the gas, in order"; spec/fees/distributionFunding.md, "A live funding transfer is signed only by the Worker, one at a time, and counts only from its finalized receipt"; spec/fees/distributionFunding.md, "The mode is off, dry run or live; staging stays off and live needs the recorded binding and activation"
+import { EvmRpc, type Hex } from "@repo/platform/chain/evm"
+import { isoAt } from "@repo/platform/clock"
+import { D1, first, rows, sql } from "@repo/platform/d1"
+import { type Deployment, DistributorMismatch, onDistributor, readDistributor } from "@repo/settlement/referrals/distributor"
+import { isPeriod } from "@repo/settlement/kernels/calendar"
+import { deploymentOf } from "@repo/settlement/slopDistribution/binding"
+import { fromAmount, toAmount } from "@repo/settlement/kernels/amounts"
+import { type DistributorView, type Funding, type FundingDecision, type FundingRequest, type FundingReason, Rejected, apply } from "../../gen/fees__distributionFunding.effect.vibe"
+import { balanceCalldata, pausedCalldata, transferCalldata } from "../evm/abi.ts"
+import { signedIn } from "../sender.auth.vibe"
+import type { Distribution } from "./config.vibe"
+import { closeOf, storedFilings } from "./store.vibe"
+
+export error FundingSendUnavailable { root: number }
+
+schema DecisionRow {
+  readonly root: number
+  readonly state: "quoted" | "pending" | "skipped"
+  readonly reason: "none" | "distributor_mismatch" | "already_funded" | "token_paused" | "above_growth_cap" | "above_filed" | "above_share" | "below_treasury" | "gas_above"
+  readonly amount_base: string
+  readonly live: number
+}
+
+schema LiabilityRow {
+  readonly maximum_wei: string
+  readonly actual_wei: string | null
+  readonly settled_day: string | null
+}
+
+const reasons: ReadonlyArray<readonly [FundingReason, DecisionRow["reason"]]> = [
+  ["NoReason", "none"],
+  ["DistributorMismatch", "distributor_mismatch"],
+  ["AlreadyFunded", "already_funded"],
+  ["TokenPaused", "token_paused"],
+  ["AboveGrowthCap", "above_growth_cap"],
+  ["AboveFiled", "above_filed"],
+  ["AboveShare", "above_share"],
+  ["BelowTreasury", "below_treasury"],
+  ["GasAbove", "gas_above"],
+]
+
+const states = [["Quoted", "quoted"], ["Pending", "pending"], ["Skipped", "skipped"]] as const
+
+const gasUnitWei = 1_000_000n
+
+function rowReason(reason: FundingReason) {
+  return reasons.find(([model]) => model === reason)?.[1] ?? "none"
+}
+
+function modelReason(reason: DecisionRow["reason"]) {
+  return reasons.find(([, stored]) => stored === reason)?.[0] ?? "NoReason"
+}
+
+function rowState(state: FundingDecision["state"]) {
+  return states.find(([model]) => model === state)?.[1] ?? "skipped"
+}
+
+function modelState(state: DecisionRow["state"]) {
+  return states.find(([, stored]) => stored === state)?.[0] ?? "Skipped"
+}
+
+function units(wei: bigint) {
+  return (wei + gasUnitWei - 1n) / gasUnitWei
+}
+
+effect function amount(value: bigint) {
+  return try orDie(Effect.try(() => toAmount(value)))
+}
+
+effect function small(value: bigint) {
+  if (value > 9007199254740991n) return try Effect.die(new RangeError("the value exceeds a safe number"))
+  return Number(value)
+}
+
+effect function lastDecision() {
+  const row = try first(DecisionRow, sql`SELECT root, state, reason, amount_base, live FROM slop_distribution_funding_decisions ORDER BY seq DESC LIMIT 1`)
+  if (row === undefined) return []
+  const decision: FundingDecision = { root: row.root, state: modelState(row.state), reason: modelReason(row.reason), amount: try amount(try decimal(row.amount_base)), live: row.live === 1 }
+  return [decision]
+}
+
+effect function decimal(text: string) {
+  return try orDie(Effect.try(() => BigInt(text)))
+}
+
+effect function dayLiability(now: number) {
+  const today = (try isoAt(now)).slice(0, 10)
+  const held = try rows(LiabilityRow, sql`SELECT maximum_wei, actual_wei, settled_day FROM fee_native_gas WHERE network = 'robinhood' AND state <> 'abandoned' AND (actual_wei IS NULL OR settled_day = ${today})`)
+  let total = 0n
+  for (const row of held) total += units(try decimal(row.actual_wei ?? row.maximum_wei))
+  return try small(total)
+}
+
+effect function finalizedWord(to: Hex, data: Hex) {
+  const answer = try (try EvmRpc).call({ to, data, block: "finalized" })
+  return try decimal(answer === "0x" ? "0" : answer)
+}
+
+effect function tokenPaused(token: Hex) {
+  const paused = finalizedWord(token, pausedCalldata) catch () => 1n
+  return paused !== 0n
+}
+
+effect function transferGas(deployment: Deployment, wallet: Hex, needed: bigint) {
+  if (needed <= 0n) return 0
+  const rpc = try EvmRpc
+  const limit = rpc.estimateGas({ from: wallet, to: deployment.token, data: transferCalldata(deployment.distributor, needed), value: 0n }) catch () => 0n
+  if (limit === 0n) return 0
+  const price = try rpc.gasPrice()
+  return try small(units(limit * price * 2n))
+}
+
+effect function viewOf(deployment: Deployment, wallet: Hex) {
+  const read = readDistributor(deployment) catch effect (error) => match (error) {
+    when DistributorMismatch: undefined;
+    default: throw error;
+  }
+  const head = try (try EvmRpc).head("finalized")
+  const walletBalance = try finalizedWord(deployment.token, balanceCalldata(wallet))
+  const paused = try tokenPaused(deployment.token)
+  if (read === undefined) {
+    const mismatched: DistributorView = { address: deployment.distributor, codeHash: "", token: "", owner: "", poster: "", paused: true, balance: try amount(0n), claimed: try amount(0n), finalizedBlock: try small(head.number) }
+    return { view: mismatched, walletBalance, paused, balance: 0n, claimed: 0n, block: head.number }
+  }
+  const view: DistributorView = { address: deployment.distributor, codeHash: deployment.codeHash, token: read.model.token, owner: read.owner, poster: read.poster, paused: read.paused, balance: try amount(read.balance), claimed: try amount(read.totalClaimed), finalizedBlock: try small(read.head.number) }
+  return { view, walletBalance, paused, balance: read.balance, claimed: read.totalClaimed, block: read.head.number }
+}
+
+export effect function evaluateFunding(distribution: Distribution, treasury: bigint, rpcUrl: string | undefined) {
+  const bound = distribution.bound
+  if (distribution.mode === "Off" || bound === undefined) return undefined
+  const filings = try storedFilings()
+  const root = filings.filed.length
+  if (root === 0) return undefined
+  const period = filings.latestPeriod
+  if (!isPeriod(period)) return undefined
+  const close = try closeOf(period)
+  if (close === undefined) return undefined
+  const rootTotal = fromAmount(filings.placedTotal)
+  const deployment = deploymentOf(bound, rpcUrl)
+  const now = try Clock.currentTimeMillis
+  const decidedAt = try isoAt(now)
+  const observed = try onDistributor(deployment, effect {
+    const seen = try viewOf(deployment, bound.feeWallet)
+    const needed = rootTotal - seen.balance - seen.claimed
+    return { ...seen, gas: try transferGas(deployment, bound.feeWallet, needed) }
+  })
+  const request: FundingRequest = {
+    tx: 0,
+    root,
+    rootTotal: filings.placedTotal,
+    filedTotal: filings.placedTotal,
+    share: try amount(close.share),
+    view: observed.view,
+    walletBalance: try amount(observed.walletBalance),
+    treasuryInWallet: try amount(treasury),
+    tokenPaused: observed.paused,
+    gas: observed.gas,
+    dayLiability: try dayLiability(now),
+  }
+  const state: Funding = { ...distribution.funding, decisions: try lastDecision() }
+  const decided = apply(state, { type: "decideFunding", request }, signedIn("Worker")) catch effect (error) => match (error) {
+    when Rejected: throw new FundingSendUnavailable({ root });
+    default: throw error;
+  }
+  const decision = decided.decisions[decided.decisions.length - 1]
+  if (decision === undefined) return undefined
+  if (decided.decisions.length > state.decisions.length) {
+    try (try D1).batch([sql`INSERT INTO slop_distribution_funding_decisions (root, state, reason, amount_base, root_total_base, distributor_balance_base, claimed_base, wallet_balance_base, treasury_base, finalized_block, live, decided_at) VALUES (${decision.root}, ${rowState(decision.state)}, ${rowReason(decision.reason)}, ${fromAmount(decision.amount).toString()}, ${rootTotal.toString()}, ${observed.balance.toString()}, ${observed.claimed.toString()}, ${observed.walletBalance.toString()}, ${treasury.toString()}, ${try small(observed.block)}, ${decision.live ? 1 : 0}, ${decidedAt})`])
+  }
+  return decision
+}

@@ -19,9 +19,18 @@ export interface BuybackSigning {
   readonly maxBridgeCostBps: bigint
 }
 
+export interface DistributionSigning {
+  readonly distributor: Address
+  readonly token: Address
+  readonly codeHash: Hex
+  readonly live: boolean
+  readonly activated: boolean
+}
+
 export interface KyberSettings {
   readonly clientId: string
   readonly buyback: BuybackSigning | undefined
+  readonly distribution?: DistributionSigning
 }
 
 const responseLimitBytes = 2_000_000

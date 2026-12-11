@@ -14,6 +14,10 @@
       "types": "./.vibe/declarations/src/monthly/store.d.vibe.ts",
       "default": "./src/monthly/store.vibe"
     },
+    "./referrals/distributor": {
+      "types": "./.vibe/declarations/src/referrals/distributor.d.vibe.ts",
+      "default": "./src/referrals/distributor.vibe"
+    },
     "./slopDistribution/binding": {
       "types": "./.vibe/declarations/src/slopDistribution/binding.d.vibe.ts",
       "default": "./src/slopDistribution/binding.vibe"
