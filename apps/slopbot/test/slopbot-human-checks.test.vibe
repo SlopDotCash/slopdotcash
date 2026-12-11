@@ -89,7 +89,7 @@ it.effect('Human check opens a request only live on deployed terms, and admits o
   })
 })
 
-it.effect('Human check holds the requester\'s deposit, hides the report until the matching delivery lands, splits 85 percent on release, and refunds in full on revocation (spec/slopbot/humanChecks.md, "Story: Hold the check fee in the requester\'s own deposit and release 80 to 85 percent on accepted or undisputed completion")', () => effect {
+it.effect(`Human check holds the requester's deposit, hides the report until the matching delivery lands, splits 85 percent on release, and refunds in full on revocation (spec/slopbot/humanChecks.md, "Story: Hold the check fee in the requester's own deposit and release 80 to 85 percent on accepted or undisputed completion")`, () => effect {
   const accepted = try humanCheckSession()
   const shareTooLow = try exit(accepted.send(opening(validPkg, 10_000_000, 7_999, changeReviewRequest), 101, "BrowserSession"))
   const shareTooHigh = try exit(accepted.send(opening(validPkg, 10_000_000, 8_501, changeReviewRequest), 101, "BrowserSession"))
