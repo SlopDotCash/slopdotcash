@@ -285,7 +285,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
   })
 
   it.effect('the migration keeps every existing row and accepts a Solana row (spec/settlement/prizePots.md, "A pot pays in the network\'s stablecoin or a reviewed project token"; spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault")', () => effect {
-    const split = try acquireRelease(promise(() => migrationsSplitAt("0247_prize_solana.sql")), (made) => promise(() => made.close()))
+    const split = try acquireRelease(promise(() => migrationsSplitAt("0250_prize_solana.sql")), (made) => promise(() => made.close()))
     const mf = try acquireRelease(sync(() => startWorker({ d1: { OLD_DB: "settlement-prize-solana-migration" } })), (started) => promise(() => started.dispose()))
     const before = try promise(() => migrate(mf, "OLD_DB", split.before))
     if (before.some((file) => file.error !== undefined)) return try die(new Error("earlier migrations failed"))
@@ -308,7 +308,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
       shortVault: try write("INSERT INTO prize_award_lists (id, network, vault, kind, sequence, entries, total, count, status, created_at) VALUES ('pl_short', 'solana-mainnet', 'abc', 'split', 1, '[]', '1', 1, 'ready', 'made')"),
       upperEvm: try write(`INSERT INTO prize_award_lists (id, network, vault, kind, sequence, entries, total, count, status, created_at) VALUES ('pl_upper', 'base-mainnet', '0x${"B".repeat(40)}', 'split', 2, '[]', '1', 1, 'ready', 'made')`),
       solanaPot: try write(`INSERT INTO prize_pots (id, request_key, sponsor_github_id, sponsor_login, repositories, network, token, stated_amount, window_start, window_end, payout_deadline, prize_id, status, created_at) VALUES ('p_new', 'new-key-0001', 501, 'sponsor', '[]', 'solana-mainnet', '${solana}', '100', 1, 2, 3, '0xid', 'draft', 'now')`),
-      tables: (try promise(() => db.prepare("SELECT name FROM sqlite_master WHERE name LIKE '%0247%' OR name = 'prize_award_lists_ready' ORDER BY name").all())).results,
+      tables: (try promise(() => db.prepare("SELECT name FROM sqlite_master WHERE name LIKE '%0250%' OR name = 'prize_award_lists_ready' ORDER BY name").all())).results,
     }, { errors: [], rows: kept, solanaList: "ok", duplicate: "refused", shortVault: "refused", upperEvm: "refused", solanaPot: "ok", tables: [{ name: "prize_award_lists_ready" }] })
   })
 
