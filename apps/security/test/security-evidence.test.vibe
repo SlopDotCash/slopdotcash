@@ -54,6 +54,21 @@ effect function actions(world: World, id: string) {
   return found.map((row) => row.action)
 }
 
+async function reportHold(world: World, held: boolean): Promise<void> {
+  const answer = await request(world, "/api/v1/test/report-hold", { method: "POST", body: JSON.stringify({ held }), json: true });
+  if (answer.status !== 200) throw new Error(`report hold refused: ${answer.status}`);
+}
+
+effect function untilAudited(world: World, submissionId: string) {
+  const deadline = Date.now() + 10_000
+  while (Date.now() < deadline) {
+    const found = try promise(() => rows(world, "SELECT 1 AS one FROM security_intake_access_log WHERE submission_id=? LIMIT 1", submissionId))
+    if (found.length > 0) return
+    try sleep("25 millis")
+  }
+  return try die(new Error(`audit row missing for ${submissionId}`))
+}
+
 layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
   it.effect('Register, upload once and read small scanner evidence under a single-use fifteen-minute grant (spec/security/evidence.md, "References, permanent admission and pending uploads are separate"; spec/security/privacy.md, "A scanner evidence grant is redeemed once, and a download needs exactly one grant cookie, a same-origin GET and no range"; spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => effect {
     const world = (try Evidence).world
@@ -299,6 +314,35 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       trace: refusal(503, "report_unavailable", "Internal error"),
       revoked: missing,
       audited: [{ actor_github_id: "501", action: "read" }, { actor_github_id: "701", action: "read" }, { actor_github_id: "601", action: "read" }, { actor_github_id: "701", action: "read" }],
+    })
+  })
+
+  it.effect('A report read aborts when the case changes mid-stream and delivers when it does not (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => effect {
+    const world = (try Evidence).world
+    const report = JSON.stringify({ summary: "Harmless fixture finding", description: "A harmless fixture description for the mid-stream abort." })
+    const control = "sc_evidence_case_hold_control"
+    const changed = "sc_evidence_case_hold_changed"
+    try promise(() => reportCase(world, { caseId: control, submissionId: "ss_evidence_case_hold_control", reporter: "501", triagers: ["601"], text: report }))
+    try promise(() => reportCase(world, { caseId: changed, submissionId: "ss_evidence_case_hold_changed", reporter: "501", triagers: ["601"], text: report }))
+    const readStarted = (id: string) => request(world, `/api/v1/test/security-cases/${id}/report`, { as: "501" })
+    const missing = refusal(404, "not_found", "Report not found")
+    try promise(() => reportHold(world, true))
+    const controlReading = try Effect.try(() => readStarted(control))
+    try untilAudited(world, "ss_evidence_case_hold_control")
+    try promise(() => reportHold(world, false))
+    const controlAnswer = try promise(() => controlReading)
+    try promise(() => reportHold(world, true))
+    const changedReading = try Effect.try(() => readStarted(changed))
+    try untilAudited(world, "ss_evidence_case_hold_changed")
+    try promise(() => rows(world, "UPDATE security_cases SET appeal_state='upheld' WHERE id=?", changed))
+    try promise(() => reportHold(world, false))
+    const changedAnswer = try promise(() => changedReading)
+    try same({
+      control: shown(controlAnswer),
+      changed: shown(changedAnswer),
+    }, {
+      control: { status: 200, body: { submissionId: "ss_evidence_case_hold_control", version: 1, text: report } },
+      changed: missing,
     })
   })
 

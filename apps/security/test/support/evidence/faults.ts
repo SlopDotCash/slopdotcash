@@ -9,6 +9,7 @@ export interface HeldPart {
 
 export interface Faults {
   held: HeldPart | undefined;
+  reportHeld: boolean;
 }
 
 const pollMillis = 25;
@@ -16,7 +17,29 @@ const holdMillis = 60_000;
 
 /** @throws {never} */
 export function faults(): Faults {
-  return { held: undefined };
+  return { held: undefined, reportHeld: false };
+}
+
+/** @throws {never} */
+export function armReportGate(plan: Faults) {
+  plan.reportHeld = true;
+}
+
+/** @throws {never} */
+export function releaseReportGate(plan: Faults) {
+  plan.reportHeld = false;
+}
+
+/** @throws {never} */
+export function gatedReports(binding: R2Bucket, plan: Faults): R2Bucket {
+  return {
+    get: async (key) => {
+      while (plan.reportHeld) await Effect.runPromise(Effect.sleep(Duration.millis(pollMillis)));
+      return binding.get(key);
+    },
+    head: (key) => binding.head(key),
+    put: (key, value, options) => binding.put(key, value, options),
+  };
 }
 
 async function partOf(db: D1Database, key: string): Promise<number | undefined> {

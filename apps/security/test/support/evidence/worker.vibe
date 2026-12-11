@@ -13,7 +13,7 @@ import { EvidenceBucket, evidenceBucket, verifiedPart } from "../../../src/evide
 import { type BackupCopy, type RetirementReceipt, finish, freeze, pendingTargets, retireTarget } from "../../../src/evidence/retirement.vibe"
 import { evidenceRoutes } from "../../../src/evidence/routes.vibe"
 import { readReport, reportBucket } from "../../../src/privacy/reads.vibe"
-import { faults, faultyBucket } from "./faults.ts"
+import { armReportGate, faults, faultyBucket, gatedReports, releaseReportGate } from "./faults.ts"
 
 interface Env {
   readonly SLOP_DB: D1Database
@@ -72,6 +72,8 @@ schema ReportText { submissionId: string; version: number; text: string }
 schema Retired { frozen: string; retired: ReadonlyArray<string>; finished: string }
 schema HoldPlan { githubId: string; part: number }
 
+schema ReportHold { held: boolean }
+
 const plan = faults()
 
 const reportRoute = route({ method: "GET", path: "/api/v1/test/security-cases/:id/report", access: "session", limitKib: 1, request: undefined, answer: ReportText, rejected: "not_found", cache: "private" })
@@ -79,11 +81,18 @@ const retireRoute = route({ method: "POST", path: "/api/v1/test/evidence-generat
 
 const holdRoute = route({ method: "POST", path: "/api/v1/test/evidence-faults", access: "public", limitKib: 1, request: HoldPlan, answer: HoldPlan, rejected: "rejected", cache: "no-store" })
 
+const reportHoldRoute = route({ method: "POST", path: "/api/v1/test/report-hold", access: "public", limitKib: 1, request: ReportHold, answer: ReportHold, rejected: "rejected", cache: "no-store" })
+
 const notFound = getSecuritySubmissionsById.notFoundReportNotFound
 
 const testRoutes = Layer.mergeAll(
   handle(holdRoute, (input) => effect {
     plan.held = { githubId: input.body.githubId, part: input.body.part }
+    return input.body
+  }),
+  handle(reportHoldRoute, (input) => effect {
+    if (input.body.held) armReportGate(plan)
+    else releaseReportGate(plan)
     return input.body
   }),
   handleRaw(reportRoute, (input) => effect {
@@ -119,7 +128,7 @@ export default worker({
     d1(env.SLOP_DB),
     webCrypto,
     evidenceBucket(faultyBucket(env.VETTING_EVIDENCE, env.SLOP_DB, plan)),
-    reportBucket(env.SECURITY_REPORTS),
+    reportBucket(gatedReports(env.SECURITY_REPORTS, plan)),
     Layer.succeed(Backups, { binding: env.EVIDENCE_BACKUPS }),
     rolesFrom(env),
     Layer.provide(serviceAuth(env.VETTING_RESULT_PUBLIC_KEYS), webCrypto),
