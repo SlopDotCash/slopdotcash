@@ -179,17 +179,20 @@ pure def lawOrdinaryRunsListNothing(opened: PO::OpenedRun): bool = listed(initia
 
 ### The proving-ground page counts each project's evaluation pull requests as merged, rejected or open
 
-`/proving-ground` lists every registered project whose current revision
+`/proving-ground` shows every listed project whose current revision
 saved Yes, whether or not it has a run, with its repositories, its
 [review fund](../settlement/reviewFund.md) payment terms and its counts from
-the public evaluation feed. A pull request listed more than once counts
-once. GitHub's recorded outcome decides its result: a merge counts as
-merged, a close without a merge counts as rejected whoever closed it, and
-anything else, a reopened pull request included, counts as open. The three
+the public evaluation feed. GitHub's recorded outcome decides a pull
+request's result: a merge counts as merged, a close without a merge counts as
+rejected whoever closed it, and anything else, a reopened pull request
+included, counts as open. A pull request listed more than once counts once,
+as merged if any listing is, else as rejected if any is. The three
 counts add up to the project's evaluation pull requests. When the feed
 cannot be read, or answers without outcomes, the results show as
-unavailable and never as zero. The counts are the feed's own: the page does
-not repeat the timing check the Points scoring makes against GitHub.
+unavailable and never as zero. The counts are the feed's own, and the page
+says so: each run's author reported the pull request, and the page checks
+neither its repository nor the timing that the Points scoring checks against
+GitHub.
 
 ```quint
 type EvaluationResult = ResultMerged | ResultRejected | ResultOpen
@@ -209,11 +212,16 @@ pure def countResult(counts: ResultCounts, result: EvaluationResult): ResultCoun
   }
 pure def resultTotal(counts: ResultCounts): int = counts.merged + counts.rejected + counts.open
 pure def lawEachPullCountsOnce(counts: ResultCounts, result: EvaluationResult): bool =
-  resultTotal(countResult(counts, result)) == resultTotal(counts) + 1
+  val counted = countResult(counts, result)
+  resultTotal(counted) == resultTotal(counts) + 1
+    and counted.merged == counts.merged + (if (result == ResultMerged) 1 else 0)
+    and counted.rejected == counts.rejected + (if (result == ResultRejected) 1 else 0)
 pure def lawRepeatedListingKeepsResult(left: EvaluationResult, right: EvaluationResult): bool =
   joinedResult(left, left) == left and joinedResult(left, right) == joinedResult(right, left)
+    and joinedResult(ResultMerged, right) == ResultMerged and joinedResult(ResultOpen, right) == right
 pure def lawOnlyARecordedMergeOrCloseEndsIt(recorded: str): bool =
-  (evaluationResult(recorded) == ResultOpen) iff (recorded != "merged" and recorded != "closed")
+  ((evaluationResult(recorded) == ResultMerged) iff recorded == "merged")
+    and ((evaluationResult(recorded) == ResultRejected) iff recorded == "closed")
 pure val recordedValues = Set("merged", "closed", "reopened", "")
 pure val leftValues = Set(ResultMerged, ResultRejected, ResultOpen)
 pure val rightValues = leftValues

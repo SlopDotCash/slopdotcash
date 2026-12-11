@@ -270,6 +270,7 @@ describe("Open every product route at its existing address", () => {
     }
     await opened("/proving-ground", "Proving ground");
     await shown(named("region", "Opted-in projects")).toMatchObject({ text: expect.stringMatching(/Evaluation PRs\s*Merged\s*Rejected\s*Open\s*Runs[\s\S]*from 2026-12\)\s*6\s*3\s*2\s*1\s*1(?!\d)/u) as unknown });
+    await shown({ text: "reported its pull requests; these counts do not check their repository or timing" }).toMatchObject({ visible: true });
     await shown(named("link", "Project pg-alpha")).toMatchObject({ visible: true, href: "/projects/pg-alpha" });
     expect((await site.read(named("link", "Project pg-beta"))).count).toBe(0);
     await shown({ text: `${steward.login}/pg-alpha, ${steward.login}/pg-alpha-sdk` }).toMatchObject({ visible: true });

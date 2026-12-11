@@ -155,7 +155,7 @@ export function ProvingGroundPage({ runtime }: { runtime: PageRuntime }) {
               </Table>
             )}
             <p className="text-xs text-muted-foreground">
-              A project appears as soon as it opts in, with or without runs. Merged and rejected are what GitHub reported; rejected means closed without a merge, whoever closed it. Every other listed pull request counts as open.
+              A project is listed while it is opted in, with or without runs. Each run&apos;s author reported its pull requests; these counts do not check their repository or timing. Merged and rejected are what GitHub reported; rejected means closed without a merge, whoever closed it. Every other listed pull request counts as open.
             </p>
             <p className="text-xs text-muted-foreground">
               Public feed: <a href={state.value.feedPath} className={link}>{state.value.feedPath}</a> ·{" "}
