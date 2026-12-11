@@ -1,8 +1,9 @@
-// spec/security/program.md, "A program revision needs current owner authority and exact split rules"; spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/ownerMonthly.md, "The funds view is loading, error or ready for the current owner only"
+// spec/security/program.md, "A program revision needs current owner authority and exact split rules"; spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/ownerMonthly.md, "The funds view is loading, error or ready for the current owner only"; spec/frontend/routes.md, "A fragment destination opens its section and stays aligned until it settles or the reader takes over"
 import { Alert, Button, Disclosure, Skeleton } from "@repo/ui";
 import { useState } from "react";
 import type { PageProps } from "../../../app/pages.ts";
 import type { PageRuntime } from "../../../app/runtime.vibe";
+import { useAddress } from "../../../app/useAddress.ts";
 import { useSession } from "../../../app/useSession.ts";
 import { actorNumber } from "../../../session/session.vibe";
 import { BountyFunding } from "../../funding/awards/BountyFunding.tsx";
@@ -76,6 +77,12 @@ function Access({ runtime, projectId, actor, onPublished, onRetry }: EditorProps
 function Settings({ runtime, projectId, actor, onPublished }: Omit<EditorProps, "onRetry">) {
   const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState(() => location.hash === "#security-settings");
+    const [seenHash, setSeenHash] = useState(() => (typeof location === "undefined" ? "" : location.hash));
+    const hash = new URL(useAddress(), "https://slop.invalid").hash;
+    if (hash !== seenHash) {
+          setSeenHash(hash);
+      if (hash === "#security-settings") setOpen(true);
+    }
   return (
     <section id="security-settings" className="flex flex-col gap-2">
       <Disclosure summary="Manage security bounty" open={open} onOpenChange={setOpen}>
