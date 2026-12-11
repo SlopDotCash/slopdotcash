@@ -15,7 +15,7 @@ function stubPage() {
   vi.stubGlobal("location", { href: "https://example.test/page#section" });
   vi.stubGlobal("history", {
     state: null as unknown,
-    replaceState(state: unknown) {
+    replaceState(this: { state: unknown }, state: unknown) {
       this.state = state;
     },
   });
