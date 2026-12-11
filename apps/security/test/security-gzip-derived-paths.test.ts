@@ -71,6 +71,18 @@ describe('gzip derived path uniqueness and bounds (spec/security/admission.md, "
     expect(parsed).toBeDefined();
   });
 
+  it("refuses a nested gzip whose expansion exceeds the expanded-bytes budget instead of materializing it", () => {
+    const bomb = new Uint8Array(gzipSync(gzipSync(new Uint8Array(40 * 1024 * 1024))));
+    expect(bomb.byteLength).toBeLessThan(1024);
+    const inspection = inspectRepository({
+      files: [{ path: "fixture/bomb.js.gz", bytes: bomb }],
+    });
+    const derivedBytes = inspection.derivedFiles.reduce((total, file) => total + file.bytes.byteLength, 0);
+    expect(derivedBytes).toBeLessThanOrEqual(32 * 1024 * 1024);
+    expect(inspection.visibilityGaps.some((gap) => gap.includes("bomb.js"))).toBe(true);
+    expect(inspection.coverage.source.state).toBe("partial");
+  });
+
   it("keeps the canonical /slop-scan/gzip/<digest>/<name> path for ordinary non-colliding short gzip inputs", () => {
     const gz = new Uint8Array(gzipSync(utf8("export const x = 2;\n")));
     const inspection = inspectRepository({

@@ -12,7 +12,7 @@ const backstopSeconds = 90 * 86_400;
 export const prizeText = {
   empty: "No prizes are open yet.",
   missing: "This prize does not exist.",
-  depositNote: "Deposits are not refunded. Unused money goes back to the sponsor after the payout deadline, less 2%.",
+  depositNote: "Deposits are not refunded. Unused money goes back to the sponsor, less 2%, after the payout deadline, or 90 days after the window ends for a split prize whose split has not been committed.",
   standings: "No merged work in this window yet.",
   standingsLive: "Live standings, not final. Amounts are set when the window closes and the data for it is complete.",
   standingsWaiting: "Standings update after the next data refresh.",

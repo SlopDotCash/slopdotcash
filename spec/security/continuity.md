@@ -96,7 +96,12 @@ request prepared before the change is still credited. A replaced technical
 reviewer, or a triager assigned before the change, reads the report body
 afterwards only under a role of the new snapshot: the change revokes every
 triager ([case](./cases.md)), and a current technical approver may assign
-one again.
+one again. The project revision that changes the steward or a program's
+technical approvers writes that revocation in the same commit: every active
+triager of the project's cases is revoked, by the revision's actor, and each
+affected case advances one revision with an `authority-change` event naming
+the revoked triagers. A revision that changes neither keeps every triager
+(operator decision, 11 December 2026).
 
 ```quint
 pure def realActors(snapshot: C::Authority): bool = snapshot.technical.every(a => a > 0) and snapshot.financial.every(a => a > 0)
