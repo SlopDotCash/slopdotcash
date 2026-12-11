@@ -39,10 +39,39 @@ export const reviewFundCommand = defineCommand({
     if (action !== "list" && action !== "report" && action !== "receipt") {
       return { ok: false, message: "Pass a subcommand: list, report, or receipt.", exitCode: 2 };
     }
+    if (positionals.length > 1) {
+      return { ok: false, message: `Unexpected positional argument "${positionals[1] ?? ""}".`, exitCode: 2 };
+    }
     const origin = normalizeOrigin(flags.url ?? "https://slop.cash");
     if (origin === undefined) return { ok: false, message: `Invalid origin "${flags.url ?? ""}".`, exitCode: 2 };
     const project = flags.project?.trim() ?? "";
     if (project === "") return { ok: false, message: "Pass --project <id>.", exitCode: 2 };
+    if (!/^[A-Za-z0-9._-]+$/u.test(project) || project === "." || project === "..") {
+      return { ok: false, message: `Invalid --project "${project}".`, exitCode: 2 };
+    }
+
+    let fund = "";
+    let month = "";
+    let sequence = 0;
+    if (action !== "list") {
+      fund = flags.fund?.trim() ?? "";
+      month = flags.month?.trim() ?? "";
+      if (fund === "") return { ok: false, message: "Pass --fund <id>.", exitCode: 2 };
+      if (!/^[A-Za-z0-9._-]+$/u.test(fund) || fund === "." || fund === "..") {
+        return { ok: false, message: `Invalid --fund "${fund}".`, exitCode: 2 };
+      }
+      if (month === "") return { ok: false, message: "Pass --month <YYYY-MM>.", exitCode: 2 };
+      if (!/^\d{4}-(?:0[1-9]|1[0-2])$/u.test(month)) {
+        return { ok: false, message: "Pass --month as YYYY-MM.", exitCode: 2 };
+      }
+      if (action === "receipt") {
+        const rawSeq = flags.sequence?.trim() ?? "";
+        if (!/^[1-9][0-9]{0,9}$/u.test(rawSeq)) {
+          return { ok: false, message: "Pass --sequence as a positive integer.", exitCode: 2 };
+        }
+        sequence = Number(rawSeq);
+      }
+    }
 
     const kernel = await import("@repo/settlement/kernels/reviewFundReport");
     try {
@@ -66,11 +95,6 @@ export const reviewFundCommand = defineCommand({
             ];
         return { ok: true, data: listed, lines };
       }
-
-      const fund = flags.fund?.trim() ?? "";
-      const month = flags.month?.trim() ?? "";
-      if (fund === "") return { ok: false, message: "Pass --fund <id>.", exitCode: 2 };
-      if (month === "") return { ok: false, message: "Pass --month <YYYY-MM>.", exitCode: 2 };
 
       if (action === "report") {
         const report = await kernel.walkGivingReport({
@@ -96,9 +120,6 @@ export const reviewFundCommand = defineCommand({
         return { ok: true, data: verified, lines };
       }
 
-      const rawSeq = flags.sequence?.trim() ?? "";
-      if (!/^[1-9][0-9]{0,9}$/u.test(rawSeq)) return { ok: false, message: "Pass --sequence as a positive integer.", exitCode: 2 };
-      const sequence = Number(rawSeq);
       const payload = kernel.parseDecisionReceipt(await readJson(origin, kernel.reviewFundReceiptPath(project, fund, month, sequence)));
       const verified = kernel.verifyDecisionReceipt(payload, { projectId: project, fundId: fund, period: month, sequence });
       const decimals = payload.fund.assetDecimals;
