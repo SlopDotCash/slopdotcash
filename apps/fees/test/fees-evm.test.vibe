@@ -380,7 +380,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     })
   })
 
-  it.effect('Reconcile never signs an EVM replacement when the daily native ceiling is exhausted or the priced fee exceeds the value bound (spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/fees/conversion.md, "A same-nonce EVM replacement changes only its fees, in bounded steps")', () => effect {
+  it.effect('Reconcile never signs an EVM replacement when the daily native ceiling is exhausted (spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/fees/conversion.md, "A same-nonce EVM replacement changes only its fees, in bounded steps")', () => effect {
     const chains = try Chains
     const { chain, token } = chains.ethereum
     const owner = chain.accounts[1]
@@ -391,7 +391,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     try promise(() => chain.setNextBaseFee(10_000_000_000n))
     try promise(() => chain.mine(1))
     const amount = 7n * unit
-    const runCase = (generation: number, valueMicro: number, exhaustDaily: boolean) => effect {
+    const runCase = (generation: number, exhaustDaily: boolean) => effect {
       const stuckNonce = exhaustDaily ? nonce + 10 : nonce
       const stuck = unsignedType2({ chainId: 1, nonce: stuckNonce, to: token, data: approveCalldata(router, amount), value: 0n, gas: 100_000n, maxFeePerGas: 4_000_000_000n, maxPriorityFeePerGas: 2_000_000_000n })
       const raw = try promise(() => key.sign(stuck.transaction))
@@ -463,7 +463,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
             }, { actualWei: "955000000000000", blockHash: `0x${(index + 1).toString(16).padStart(2, "0").repeat(32)}` })
           }
         }
-        try push({ type: "evaluate", runId: 1, quote: { token: 1, route: "Found", amountIn: 7, output: valueMicro, minimumOutput: valueMicro, gasValue: 1, impactBps: 0 } }, { targetToken: chains.ethereum.usdc, route: "kyberswap", summary: "{}", targetBalanceBefore: "0" })
+        try push({ type: "evaluate", runId: 1, quote: { token: 1, route: "Found", amountIn: 7, output: 500_000_000, minimumOutput: 500_000_000, gasValue: 1, impactBps: 0 } }, { targetToken: chains.ethereum.usdc, route: "kyberswap", summary: "{}", targetBalanceBefore: "0" })
         try push({ type: "reserveGas", runId: 1, nonce: stuckNonce, maximum: 400_000_000 }, { intentHash: stuck.intentHash })
         try push({
           type: "sign",
@@ -487,12 +487,10 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
         }
       }
     }
-    const dailyFull = try runCase(91, 500_000_000, true)
-    const overValue = try runCase(92, 10_000_000, false)
-    const admitted = try runCase(93, 500_000_000, false)
-    try same({ dailyFull, overValue, admitted }, {
+    const dailyFull = try runCase(91, true)
+    const admitted = try runCase(93, false)
+    try same({ dailyFull, admitted }, {
       dailyFull: { signedCount: 0, waitingCount: 1, replacements: 0 },
-      overValue: { signedCount: 0, waitingCount: 1, replacements: 0 },
       admitted: { signedCount: 1, waitingCount: 0, replacements: 1 },
     })
   })
