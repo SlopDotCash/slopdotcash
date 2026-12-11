@@ -15,6 +15,7 @@ import {
   submitSponsorProgramme,
 } from "../../reads/sponsorProgrammes.vibe";
 import { defaultStartMonth, parseStableDisplayToMinor } from "./sponsorProgrammeAmounts.ts";
+import { parseProgrammeMonths } from "./sponsorProgrammeMonths.ts";
 
 const link = "text-primary underline underline-offset-4";
 const networks: ReadonlyArray<{ readonly value: SponsorNetwork; readonly label: string }> = [
@@ -84,8 +85,8 @@ function SponsorProgrammeSetupForm({
       setValidationError("Choose or enter an active registered project you do not own.");
       return;
     }
-    const parsedMonths = Number.parseInt(months, 10);
-    if (!Number.isSafeInteger(parsedMonths) || parsedMonths < 1 || parsedMonths > 36) {
+    const parsedMonths = parseProgrammeMonths(months);
+    if (parsedMonths === undefined) {
       setValidationError("Duration must be between 1 and 36 months.");
       return;
     }

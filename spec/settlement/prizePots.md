@@ -22,23 +22,44 @@ reviewed prize factory is published for it.
 A draft has a title of 4 to 80 characters and a description of 20 to 2,000
 characters, both plain text; 1 to 20 distinct repositories written as
 `owner/name`; a network of `base-mainnet` or `robinhood-mainnet`; a rule of
-`split` or `picks`; a stated amount of 100 to 10,000,000 tokens as a decimal
-string of minor units; a window that starts no earlier than one day before the
+`split` or `picks`; a token that is the network's stablecoin or a reviewed
+project token on that network (see "A pot pays in the network's stablecoin or
+a reviewed project token"); a stated amount of 100 to 10,000,000 whole tokens
+as a decimal string of the token's minor units, where one whole token is 10
+to the power of the token's decimals; a window that starts no earlier than one day before the
 request, ends after it starts and lasts at most 366 days; payout days of 14
 to 90 (the contract's `MIN_PAYOUT_PERIOD` is 14 days); and at most 10 excluded
 logins. The first failing check, in the order title, description,
-repositories, network, rule, amount, window, payout_days, excluded, names the
+repositories, network, rule, token, amount, window, payout_days, excluded, names the
 refusal.
 
 ```quint
-pure val minAmount = 100000000
-pure val maxAmount = 10000000000000
+pure val minWholeAmount = 100
+pure val maxWholeAmount = 10000000
 pure val minPayoutDays = 14
 pure val maxPayoutDays = 90
-pure def amountOk(amount: int): bool = amount >= minAmount and amount <= maxAmount
+pure def amountOk(amount: int, wholeToken: int): bool =
+  amount >= minWholeAmount * wholeToken and amount <= maxWholeAmount * wholeToken
 pure def payoutDaysOk(days: int): bool = days >= minPayoutDays and days <= maxPayoutDays
 pure def windowOk(now: int, start: int, end: int): bool =
   start >= now - 86400 and end > start and end <= start + 366 * 86400
+```
+
+### A pot pays in the network's stablecoin or a reviewed project token
+
+A draft that names no token pays in the network's stablecoin (USDC on Base,
+USDG on Robinhood Chain). A draft may instead name a project token from the
+reviewed list for its network, which records each token's address, symbol and
+decimals; any other address is refused as `token`. The list starts with SLOP
+on Robinhood Chain. A token joins the list only together with the registrar
+allowing it on that network's prize factory, since the factory refuses a
+prize in any other token. The stated amount, deposits, awards and the 2%
+taken from money returned to the sponsor are all in the pot's own token, and
+the pot's pages show amounts in that token's decimals and symbol (operator
+decision, 10 December 2026).
+
+```quint
+pure def tokenOk(named: bool, stablecoin: bool, reviewed: bool): bool = not(named) or stablecoin or reviewed
 ```
 
 ### A pot's repositories are all listed projects when it is created

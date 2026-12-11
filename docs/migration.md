@@ -376,6 +376,5 @@ Release-bundle deploys additionally read `SLOP_RELEASE_BUNDLE`,
 Services with optional-only secrets (`fees/submissionFee`,
 `settlement/referralAccrual`) and optional per-service integrations are
 declared under `optionalSecrets` in each reviewed `apps/*/wrangler/*.jsonc`.
-`operations/notify` optionally takes `GITHUB_INTAKE_STATUS_TOKEN` for intake
-renewal; operators moving an existing token there must remove the old
-`backend/identity` binding before release verification.
+`operations/notify` reads the optional `GITHUB_INTAKE_STATUS_TOKEN`;
+`backend/identity` allows its unused copy until an operator deletes it.
