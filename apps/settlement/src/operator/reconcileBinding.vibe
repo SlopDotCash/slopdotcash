@@ -34,7 +34,7 @@ export function isRecoveryInput(value: unknown): value is RecoveryInput {
 }
 
 export function reasonAccepted(reason: unknown): reason is string {
-  return typeof reason === "string" && reason.trim().length >= 8 && reason.length <= 500
+  return typeof reason === "string" && Array.from(reason.trim()).length >= 8 && Array.from(reason.trim()).length <= 500
 }
 
 export service BindingRecovery {

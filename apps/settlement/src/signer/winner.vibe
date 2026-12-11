@@ -168,8 +168,8 @@ function originalEvidence(attempt: number, receipt: Receipt): WinnerEvidence {
   }
 }
 
-function reasonLength(reason: string) {
-  return reason.length > 500 ? reason.length : reason.trim().length
+export function reasonLength(reason: string) {
+  return Array.from(reason.trim()).length
 }
 
 function scheduledSteps(state: Binding, record: BindingRecord, proof: Proof, original: string, evidence: WinnerEvidence | undefined) {
