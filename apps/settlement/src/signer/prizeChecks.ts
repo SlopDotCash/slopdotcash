@@ -72,6 +72,13 @@ function excludedIds(text: string): ReadonlyArray<bigint> | undefined {
 }
 
 /** @throws {never} */
+function reasonFits(reason: string | undefined): boolean {
+  if (reason === undefined) return false;
+  const length = Array.from(reason.trim()).length;
+  return length >= REASON_MIN && length <= REASON_MAX;
+}
+
+/** @throws {never} */
 function splitTiming(row: PrizeListRow, view: PrizeVaultView): PrizeRefusal | "wait" | undefined {
   const split = view.split;
   if (split === undefined || row.sequence <= split.round) return "wrong_round";
@@ -103,7 +110,7 @@ export function prizePrecheck(row: PrizeListRow, view: PrizeVaultView): PrizePre
   const excluded = excludedIds(row.excludedActorIds);
   if (parsed === undefined || excluded === undefined) return refused("bad_entries");
   if (row.kind === "picks") {
-    if (parsed.reasons.some((reason) => reason === undefined || reason.trim().length < REASON_MIN || reason.length > REASON_MAX)) return refused("reason_missing");
+    if (parsed.reasons.some((reason) => !reasonFits(reason))) return refused("reason_missing");
     if (parsed.awards.length > PRIZE_CHUNK_MAX) return refused("too_many");
   }
   return { kind: "entries", awards: parsed.awards, excluded };

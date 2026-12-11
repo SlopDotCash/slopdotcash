@@ -326,7 +326,13 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
 
   it.effect(`A pick without a reason of 20 to 500 characters is refused reason_missing (spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it")`, () => effect {
     const refused = try refusalOf(1, "picks", 1, [entry(1301n, 1_000n, 0x131n, true), { ...entry(1302n, 1_000n, 0x132n, false), reason: "too short" }])
-    try Effect.try(() => assert.strictEqual(refused.state?.refusal, "reason_missing"))
+    const fewEmoji = try refusalOf(1, "picks", 1, [{ ...entry(1303n, 1_000n, 0x133n, false), reason: "🎯".repeat(10) }])
+    const tooManyEmoji = try refusalOf(1, "picks", 1, [{ ...entry(1304n, 1_000n, 0x134n, false), reason: "🎯".repeat(501) }])
+    const { vault } = try pot(1, false)
+    const emojiId = try listed(vault, "picks", 1, [{ ...entry(1305n, 1_000n, 0x135n, false), reason: "🎯".repeat(300) }])
+    try signerRun()
+    const emoji = try stateOf(emojiId)
+    try Effect.try(() => assert.deepStrictEqual([refused.state?.refusal, fewEmoji.state?.refusal, tooManyEmoji.state?.refusal, emoji?.status], ["reason_missing", "reason_missing", "reason_missing", "signed"]))
   })
 
   it.effect(`A picks batch of more than 50 entries is refused too_many (spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it")`, () => effect {
