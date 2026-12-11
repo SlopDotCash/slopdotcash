@@ -28,6 +28,11 @@ is the live identity authority, or the reviewed factory's identity
 authority, stops the run for that vault and leaves its
 lists `ready`, also while the factory is frozen. A key that is not the live
 split signer refuses every list of the vault with `signer_not_split_signer`.
+On `solana-mainnet` the key is an Ed25519 seed (`SOLANA_SPLIT_SIGNER_SEED`),
+the pin is a reviewed `slop-prize` prize, and the live split signer and
+identity authority are read from the program's Config at the finalized slot;
+while a split signer rotation is pending in that Config the vault's lists stay
+`ready`.
 
 ```quint
 type SignerCheck = SignerOk | SignerIsIdentity | SignerNotSplitSigner
@@ -40,7 +45,8 @@ pure def signerCheck(key: str, splitSigner: str, identityAuthority: str): Signer
 ### A frozen factory leaves every list ready
 
 While the factory is frozen nothing is signed or refused for its vaults; the
-lists wait for a later run.
+lists wait for a later run. On Solana the program's Config is frozen for every
+prize at once, and each run logs `prize_list_frozen` for each vault it skips.
 
 ```quint
 pure def mayDecide(frozen: bool): bool = not(frozen)
@@ -62,7 +68,10 @@ as a fault. A picks list for a batch already committed is
 refused `wrong_batch`; one for a later batch than the next waits. It must
 come before the payout deadline (`past_deadline`), with a reason of 20 to 500
 characters on every entry (`reason_missing`) and at most 50 entries
-(`too_many`).
+(`too_many`). On Solana the times are the finalized slot's block time, a prize
+with no Split account is at round 0, the program keeps one Split account whose
+committed flag stands for the whole split, and a picks list whose first source
+is not above the prize's last committed pick source is `bad_entries`.
 
 ```quint
 type Timing = TimingOk | Wait | WrongRound | SplitCommitted | TooCloseToBackstop | WrongBatch | PastDeadline
@@ -91,7 +100,12 @@ Malformed entries, a zero actor or amount, or a list the chunking refuses are
 `bad_entries`, as are a total or count that differ from the row. A team
 account or an account in the row's excluded list is `excluded_actor`. A source
 the vault already used is `source_used`. A total above the vault's live free
-balance is `over_balance`.
+balance is `over_balance`. On Solana a list holds at most 500 entries, each
+gross and the total fit in 64 bits, sources must strictly increase as bytes in
+the order stored (the signer never re-sorts them), a source is used when its
+Award account exists, owned by the program, and the signer signs the program's
+163-byte split or picks message over the list's Merkle root with Ed25519,
+checking the signature before it is stored.
 
 ```quint
 type EntryCheck = EntriesOk | BadEntries | ExcludedActor | SourceUsed | OverBalance
@@ -110,7 +124,9 @@ The signer journals each signature under its network, vault, kind, sequence
 and its own address before marking the row `signed` and recording itself as
 the row's signer. The same row and digest again reuse the journaled
 attestation; any other list for that round or batch is refused with
-`already_signed`.
+`already_signed`. On Solana the vault is the prize address, the digest is the
+signed message, and the attestation is stored as
+`{"signature","root","signer"}` with the 64-byte signature in hex.
 
 ```quint
 type Journaled = { rowId: str, digest: str }
