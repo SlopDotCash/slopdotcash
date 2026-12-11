@@ -9,7 +9,7 @@ import type { PageProps } from "../../app/pages.ts";
 import type { RegistryBoot } from "../../reads/registry.vibe";
 import type { Shown } from "../home/listing.ts";
 import { useShownRead } from "../projects/hooks.ts";
-import { formatDate, formatMonth, projectName, VaultPaymentHistory } from "../projects/index.ts";
+import { formatDate, formatMonth, projectAsset, projectName, VaultPaymentHistory } from "../projects/index.ts";
 import { type ProjectRuntime, projectReads, projectRuntime } from "../projects/reads.vibe";
 import { contributorReads, contributorRuntime, registryBoot } from "../points/reads.vibe";
 import { useQuery, writeQuery } from "../points/query.ts";
@@ -146,7 +146,7 @@ function Loaded({ runtime, section, reads, boot }: { runtime: ProjectRuntime; se
       <Header>
         <IndexState cycles={cycles} nowMs={nowMs} />
       </Header>
-      <VaultPaymentHistory className="py-10 max-md:py-8" payments={payments} nameOf={(projectId) => (boot === undefined ? undefined : projectName(boot, projectId))} />
+      <VaultPaymentHistory className="py-10 max-md:py-8" payments={payments} nameOf={(projectId) => (boot === undefined ? undefined : projectName(boot, projectId))} assetOf={(projectId) => (boot === undefined ? undefined : projectAsset(boot, projectId))} />
       <Archive cycles={cycles} boot={boot} nowMs={nowMs} />
     </>
   );

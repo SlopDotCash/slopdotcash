@@ -5,7 +5,7 @@ import { Button, cn, ExternalLink, NetworkMark, Skeleton, Status, StatusIcon, ta
 import { ExternalLink as ExternalLinkIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { ReadStatus } from "../../../gen/frontend__requests.ts";
-import { CHAIN_NAMES, knownAssetSymbol } from "../../kernels/assetText.ts";
+import { CHAIN_NAMES, type NamedRewardAsset, paymentAssetSymbol } from "../../kernels/assetText.ts";
 import { transactionUrl } from "../../kernels/explorers.ts";
 import type { Shown } from "../home/listing.ts";
 import { PayoutAmount } from "../payouts/PayoutAmount.tsx";
@@ -34,6 +34,7 @@ export function PaymentRecord({ name, detail, amount, action }: PaymentRecordPro
 export type VaultPaymentRecordProps = {
   payment: PublicVaultPayment;
   projectName?: string;
+  asset?: NamedRewardAsset;
 };
 
 /** @throws {never} */
@@ -45,7 +46,7 @@ function Chip({ label }: { label: string }) {
   return <Status badge presentation={{ tone: "Neutral", icon: "Dot", label }} />;
 }
 
-export function VaultPaymentRecord({ payment, projectName }: VaultPaymentRecordProps) {
+export function VaultPaymentRecord({ payment, projectName, asset }: VaultPaymentRecordProps) {
   const href = transactionUrl(payment.network, payment.transactionId);
   return (
     <PaymentRecord
@@ -64,7 +65,7 @@ export function VaultPaymentRecord({ payment, projectName }: VaultPaymentRecordP
       amount={
         <>
           <small className="mt-1.25 text-ui leading-page text-muted-foreground">Net</small>
-          <PayoutAmount amount={payment.netBase} decimals={payment.assetDecimals} symbol={knownAssetSymbol(payment)} token={payment.assetAddress} />
+          <PayoutAmount amount={payment.netBase} decimals={payment.assetDecimals} symbol={paymentAssetSymbol(payment, asset)} token={payment.assetAddress} />
         </>
       }
       action={
@@ -83,6 +84,7 @@ export function VaultPaymentRecord({ payment, projectName }: VaultPaymentRecordP
 export type VaultPaymentHistoryProps = {
   payments: Shown<ReadonlyArray<PublicVaultPayment>>;
   nameOf: (projectId: string) => string | undefined;
+  assetOf?: (projectId: string) => NamedRewardAsset | undefined;
   className?: string;
 };
 
@@ -92,7 +94,7 @@ const pending: ReadonlySet<ReadStatus> = new Set(["Idle", "Loading"]);
 
 const settled: ReadonlySet<ReadStatus> = new Set(["Current", "Empty", "Stale"]);
 
-export function VaultPaymentHistory({ payments, nameOf, className }: VaultPaymentHistoryProps) {
+export function VaultPaymentHistory({ payments, nameOf, assetOf, className }: VaultPaymentHistoryProps) {
   const [showAll, setShowAll] = useState(false);
   const rows = payments.value ?? [];
   return (
@@ -113,7 +115,7 @@ export function VaultPaymentHistory({ payments, nameOf, className }: VaultPaymen
         <>
           <ul className="flex w-full flex-col">
             {(showAll ? rows : rows.slice(0, recentPayments)).map((payment) => (
-              <VaultPaymentRecord key={payment.id} payment={payment} projectName={nameOf(payment.projectId)} />
+              <VaultPaymentRecord key={payment.id} payment={payment} projectName={nameOf(payment.projectId)} asset={assetOf?.(payment.projectId)} />
             ))}
           </ul>
           {rows.length > recentPayments ? (
