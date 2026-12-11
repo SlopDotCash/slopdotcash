@@ -14,6 +14,7 @@ import {
   submitSponsorIntent,
 } from "../../reads/sponsorProgrammes.vibe";
 import { formatMinorAsset, formatMinorInput, parseStableDisplayToMinor } from "./sponsorProgrammeAmounts.ts";
+import { capCharacters } from "./sponsorText.ts";
 
 function SponsorControlsPanel({
   runtime,
@@ -128,7 +129,7 @@ function SponsorControlsPanel({
           </Field>
         </div>
         <Field label="Note (optional)">
-          <Input value={depositNote} maxLength={500} placeholder="Monthly funding tranche" onChange={(event) => setDepositNote(event.target.value)} />
+          <Input value={depositNote} placeholder="Monthly funding tranche" onChange={(event) => setDepositNote(capCharacters(event.target.value, 500))} />
         </Field>
         {depositError ? <Alert variant="destructive">{depositError}</Alert> : null}
         {depositAction.error ? <Alert variant="destructive">{depositAction.error}</Alert> : null}
@@ -220,7 +221,7 @@ function SponsorControlsPanel({
               </div>
             ) : null}
             <Field label="Note (optional)">
-              <Input value={intentNote} maxLength={500} placeholder="Move unspent balance after out-of-rotation" onChange={(event) => setIntentNote(event.target.value)} />
+              <Input value={intentNote} placeholder="Move unspent balance after out-of-rotation" onChange={(event) => setIntentNote(capCharacters(event.target.value, 500))} />
             </Field>
             <div>
               <Button type="submit" size="sm" loading={intentAction.busy}>
