@@ -259,6 +259,10 @@ effect function programChanges(program: Program.Shape) {
   const approvedByConfigured = try published(change(configured, "slopdotcash", undefined, fullTerms()))
   const newFullAward = try published(change(steward, "program-new", undefined, fullTerms(), true))
   const newStandard = try published(change(steward, "program-new", undefined, { ...fullTerms(), split: { researcherBasisPoints: 7500, slopBasisPoints: 2500 }, amount: { currency: "USDC", decimals: 6, grossMinor: "1000000", network: "base" } }, true))
+  try storedRevisions(program.world, "program-unpublished", [draft])
+  const draftEdited = try published(change(steward, "program-unpublished", draft, { ...draft, capacity: { ...draft.capacity, awards: 4 } }))
+  try storedRevisions(program.world, "program-republished", [draft, onTopTerms("paused")])
+  const returnedToDraft = try published(change(steward, "program-republished", onTopTerms("paused"), draft))
   try same({
     unfunded,
     prefunded: typeof prefunded === "string" ? prefunded : { status: (prefunded.securityBounty as { readonly status: unknown }).status, funding: (funding(prefunded) as { readonly state: unknown }).state },
@@ -267,6 +271,8 @@ effect function programChanges(program: Program.Shape) {
     approvedByConfigured: typeof approvedByConfigured === "string" ? approvedByConfigured : funding(approvedByConfigured),
     newFullAward,
     newStandard,
+    draftEdited: typeof draftEdited === "string" ? draftEdited : (draftEdited.securityBounty as { readonly status: unknown }).status,
+    returnedToDraft,
   }, {
     unfunded: "FundingUnavailable",
     prefunded: { status: "open", funding: "verified-available" },
@@ -276,6 +282,8 @@ effect function programChanges(program: Program.Shape) {
     approvedByConfigured: { state: "pledged" },
     newFullAward: "NewSplitRestricted",
     newStandard: "NewSplitRestricted",
+    draftEdited: "draft",
+    returnedToDraft: "A published bounty program cannot return to draft; close it instead",
   })
 }
 
@@ -326,6 +334,8 @@ effect function feeModeKept(program: Program.Shape) {
   const administratorNewOnTop = try kept("program-admin-new", onTopTerms("open"))
   try storedRevisions(world, "program-on-top", [onTopTerms("draft"), onTopTerms("open")])
   const administratorOnTop = try kept("program-on-top", standardTerms("open"))
+  const administratorToDraft = try kept("program-on-top", onTopTerms("draft"))
+  const administratorNewDraft = try kept("program-admin-new", onTopTerms("draft"))
   const onTopHistory = try programOf("program-on-top")
   try storedRevisions(world, "program-switched", [standardTerms("draft"), onTopTerms("open")])
   const switched = Effect.map(programOf("program-switched"), () => "Read") catch effect (error) => {
@@ -333,7 +343,7 @@ effect function feeModeKept(program: Program.Shape) {
     throw error
   }
   try same({
-    administratorOnEarlier, administratorKeepsEarlier, administratorNewStandard, administratorNewOnTop, administratorOnTop,
+    administratorOnEarlier, administratorKeepsEarlier, administratorNewStandard, administratorNewOnTop, administratorOnTop, administratorToDraft, administratorNewDraft,
     onTop: { feeOnTop: onTopHistory.program.feeOnTop, split: onTopHistory.program.offer.split },
     switched,
   }, {
@@ -342,6 +352,8 @@ effect function feeModeKept(program: Program.Shape) {
     administratorNewStandard: "NewSplitRestricted",
     administratorNewOnTop: "Kept",
     administratorOnTop: "SplitRestricted",
+    administratorToDraft: "InvalidManifest",
+    administratorNewDraft: "Kept",
     onTop: { feeOnTop: true, split: "FeeOnTop" },
     switched: "changes whether the program charges the security fee on top",
   })
@@ -526,7 +538,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     }
   })
 
-  it.effect('A draft opens prefunded from its own fresh finalized vault, only an administrator changes the split, a configured administrator approves a full award and a program is never deleted (spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"; spec/security/program.md, "Administrators approve a split exception for one exact future revision"; spec/security/program.md, "A program revision needs current owner authority and exact split rules")', () => effect {
+  it.effect('A draft opens prefunded from its own fresh finalized vault, only an administrator changes the split, a configured administrator approves a full award and a program is never deleted or returned to draft once published (spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"; spec/security/program.md, "Administrators approve a split exception for one exact future revision"; spec/security/program.md, "A program revision needs current owner authority and exact split rules")', () => effect {
     const program = try Program
     provide shellOf(program) {
       try programChanges(program)

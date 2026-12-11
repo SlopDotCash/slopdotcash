@@ -17,7 +17,7 @@ import { cutsKey, type MonthCuts } from "../../reads/payments.vibe";
 import { findHistoricalProject, findProject, historicalProjects, type RegistryBoot } from "../../reads/registry.vibe";
 import type { Shown } from "../home/listing.ts";
 import { useShownRead } from "../projects/hooks.ts";
-import { formatDate, formatMonth, ProjectNotFound, ProjectsUnavailable, projectOf, type ShownProject } from "../projects/index.ts";
+import { formatMonth, ProjectNotFound, ProjectsUnavailable, projectOf, type ShownProject } from "../projects/index.ts";
 import { type ProjectRuntime, projectReads, projectRuntime, type RepositoryRegistryOf, type Work } from "../projects/reads.vibe";
 import { capOf, projectFunding } from "../projects/summary.ts";
 import type { NetworkPays } from "../public/funding.ts";
@@ -33,7 +33,7 @@ import { OwnerCuts } from "./OwnerCuts.tsx";
 import { reminderLeadMs } from "../../../gen/frontend__views.ts";
 import { staleFrom, useBoundaryTime } from "./boundary.ts";
 import { loadLiveCycle } from "./live.vibe";
-import { type CycleFacts, cycleTerminal, lifecycleOf, ownerCutoffMs, payDayMs, reminderShown, reviewCutoffMs, shownCutoffMs, stagesOf, terminalMessage } from "./stages.ts";
+import { type CycleFacts, contributionWindowText, cycleTerminal, lifecycleOf, ownerCutoffMs, payDayMs, reminderShown, reviewCutoffMs, shownCutoffMs, stagesOf, terminalMessage } from "./stages.ts";
 
 export type CyclePageProps = PageProps & {
   repositoryRegistry: RepositoryRegistryOf;
@@ -216,11 +216,7 @@ function CycleBody({ found, record, view, index, snapshotAt, freshness, month }:
               {project.name}
             </a>
           }
-          lead={
-            <>
-              {formatDate(from)}–{formatDate(to)}
-            </>
-          }
+          lead={contributionWindowText(from, to)}
         >
           <Status className="mt-4 self-start" presentation={record ? cycleLifecyclePresentation(record, nowMs, monthlyCutoffMs) : { tone: lifecycle === "live" ? "Notice" : "Caution", icon: "Clock", label: lifecycle.replaceAll("-", " ") }} />
         </PageHeader>

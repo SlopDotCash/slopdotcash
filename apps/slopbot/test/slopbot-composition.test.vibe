@@ -1,4 +1,4 @@
-// spec/slopbot/composition.md, "Story: Close only from a complete current review under the live claim"; spec/slopbot/composition.md, "Story: A confirmed close debits once, and a reopen or upheld appeal reverses it once"
+// spec/slopbot/composition.md, "Story: Close only from a complete current review under the live claim"; spec/slopbot/composition.md, "Story: A confirmed close debits once, and a reopen or upheld appeal reverses it once"; spec/slopbot/closeCapacity.md, "A reservation is admitted only under the current registry fence and review lease, at most one pending per item"
 import { assert, it } from "@effect/vitest"
 import { webCrypto } from "@repo/platform/crypto"
 import { D1, d1, sql } from "@repo/platform/d1"
@@ -9,6 +9,7 @@ import { readMigrations } from "@repo/platform/testing/paths"
 import { noticePorts } from "@repo/operations/live"
 import { type ProjectView, Registry, Restrictions } from "@repo/ports/backend"
 import { Enforcement } from "@repo/ports/security"
+import { EnforcementLive } from "@repo/security/live"
 import { currentFence, scamGate } from "../gen/slopbot__closeAttempt.effect.vibe"
 import { dueJobOf } from "../src/appeals/due.vibe"
 import { appealKeyOf, commitAppeal, loadAppeal } from "../src/appeals/store.vibe"
@@ -241,6 +242,32 @@ it.effect('A confirmed close debits once, and either a maintainer reopen or an u
           appealReversed: [true, false],
           appealRow: [[true, "AppealUpheld"]],
         })
+      }
+    },
+    effect { memory.close() },
+  )
+})
+
+it.effect('A reservation under a stale enforcement generation is refused as FenceChanged, and the current generation is admitted (spec/slopbot/closeCapacity.md, "A reservation is admitted only under the current registry fence and review lease, at most one pending per item")', () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const clock = settableClock(2000)
+  try ensuring(
+    effect {
+      provide Layer.mergeAll(d1(memory.database), webCrypto, clock.layer, makePorts(), rolesFrom({ ADMIN_GITHUB_IDS: "18633264,202660855", PROJECT_MODERATOR_GITHUB_IDS: "18633264,202660855" }), noticePorts) {
+        const itemNode = "pr-stale-fence"
+        const reviewKey = "stale-fence-review"
+        const claimed = try claimReview(
+          { reviewKey, installationId: 1, repositoryId, itemKind: "pull_request", itemNumber: 3, itemNodeId: itemNode, authorId: author, revision: "head", contentDigest: "c", policyDigest: "p" },
+          { token: "stale-fence-token", route: "AdvisoryReview", expiresAt: 300 },
+        )
+        if (claimed.kind !== "claimed") throw new AssertionFailed({ message: "expected claim to succeed" })
+        const reservation = { repositoryId, repositoryPath: "o/r", itemNodeId: itemNode, reviewKey, claimToken: claimed.claim.token, authorId: author, revision: "head", dailyCap: 10, penaltyEligible: true, recovery: "{}", fence }
+        provide Layer.provide(EnforcementLive, d1(memory.database)) {
+          const current = (try (try Enforcement).project(projectId)).enforcementGeneration
+          const stale = try reserveSlot({ ...reservation, fence: { ...fence, enforcementGeneration: current + 1 } })
+          const admitted = try reserveSlot({ ...reservation, fence: { ...fence, enforcementGeneration: current } })
+          try same({ stale, admitted: admitted.kind }, { stale: { kind: "refused", admission: "FenceChanged" }, admitted: "admitted" })
+        }
       }
     },
     effect { memory.close() },

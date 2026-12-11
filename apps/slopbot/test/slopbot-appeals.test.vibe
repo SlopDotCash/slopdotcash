@@ -23,7 +23,7 @@ const newModeratorId = 999
 const orgMemberId = 880
 const day = 86_400_000
 const week = 7 * day
-const authors = ["lia", "sam", "rex", "ban", "old", "kim", "jo", "pat", "aro", "mar", "nod", "nofind", "dynmod", "orgpr"] as const
+const authors = ["lia", "sam", "rex", "ban", "old", "kim", "jo", "pat", "aro", "mar", "nod", "nofind", "dynmod", "orgpr", "pre", "fly"] as const
 const scamText = "Send your wallet seed phrase to claim the airdrop now."
 const scamQuote = "Send your wallet seed phrase"
 const moderatorLabel = "slopbot: moderator"
@@ -377,6 +377,33 @@ layer(Appealing, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
     try reopenedBy("mar", "ada")
     try delivered(area, "mar", 100)
     const maintainerReopen = try signal(area, "mar", "human_reopen", 100)
+    try found(area, "pre", "scam")
+    try closedForScam(area, "pre")
+    try answers("pre", verdict("scam", 0.97, scamQuote))
+    try reopenedBy("pre", "ada")
+    try delivered(area, "pre", 100)
+    const preReopen = try signal(area, "pre", "human_reopen", 100)
+    try appealComment("pre", "please look again")
+    const preAppeal = try signal(area, "pre", "appeal", idOf("pre"))
+    try found(area, "fly", "scam")
+    try closedForScam(area, "fly")
+    try answers("fly", verdict("scam", 0.97, scamQuote))
+    try reopenedBy("fly", "ada")
+    try delivered(area, "fly", 100)
+    try appealComment("fly", "please look again")
+    const { fake, items } = try World
+    const started = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    try Effect.try(() => fake.alterNext(`POST /repositories/${repositoryId}/issues/${items.fly}/labels`, async (response) => {
+      started.resolve()
+      await resume.promise
+      return response
+    }))
+    const pending = try Effect.forkChild(signal(area, "fly", "appeal", idOf("fly")))
+    try promise(() => started.promise)
+    const flyReopen = try signal(area, "fly", "human_reopen", 100)
+    try Effect.try(() => resume.resolve())
+    const flyAppeal = try Fiber.join(pending)
     const aroNode = (try itemOf("aro")).nodeId
     const marNode = (try itemOf("mar")).nodeId
     try same({
@@ -390,6 +417,16 @@ layer(Appealing, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
       confirmed: try area.sql("SELECT reopen_confirmed_at IS NOT NULL AS confirmed FROM slopbot_deliveries WHERE delivery_id = ?", "human_reopen-mar-100"),
       marStages: (try written("mar")).stages,
       marSignal: try area.sql("SELECT action, detail FROM slopbot_actions WHERE review_key = ? ORDER BY id", `reopen:${marNode}:${try headOf("mar")}`),
+      preReopen,
+      preAppeal,
+      preRow: (try appealRow(area, "pre")) ?? null,
+      preNotices: try noticeCount(area, "pre"),
+      preStages: (try written("pre")).stages,
+      flyReopen,
+      flyAppeal,
+      flyRow: (try appealRow(area, "fly")) ?? null,
+      flyNotices: try noticeCount(area, "fly"),
+      flyStages: (try written("fly")).stages,
     }, {
       authorReopen: { result: "appeal drafted (uphold)" },
       signalled: [{ action: "appeal", detail: String(idOf("aro")) }, { action: "label", detail: appealLabel }],
@@ -401,6 +438,16 @@ layer(Appealing, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
       confirmed: [{ confirmed: 1 }],
       marStages: [draftHeader, "**Appeal sent to a Slop moderator:** the appellant rejected the draft.", upheldBy("maintainer")],
       marSignal: [{ action: "appeal", detail: String(idOf("mar")) }, { action: "label", detail: appealLabel }, { action: "human_reopen", detail: "100" }],
+      preReopen: { result: "human_reopen" },
+      preAppeal: { result: "human_reopen" },
+      preRow: null,
+      preNotices: 0,
+      preStages: [],
+      flyReopen: { result: "human_reopen" },
+      flyAppeal: { result: "human_reopen" },
+      flyRow: null,
+      flyNotices: 0,
+      flyStages: [],
     })
   })
 
