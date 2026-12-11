@@ -82,7 +82,7 @@ function Settings({ runtime, projectId, actor, onPublished }: Omit<EditorProps, 
   if (hash !== seenHash) {
     setSeenHash(hash);
     if (hash === "#security-settings") setOpen(true);
-    }
+  }
   return (
     <section id="security-settings" className="flex flex-col gap-2">
       <Disclosure summary="Manage security bounty" open={open} onOpenChange={setOpen}>
