@@ -1,11 +1,12 @@
-// spec/fees/conversion.md, "Only a finalized receipt of one of the row's own attempts settles it"; spec/fees/conversion.md, "A recorded send without a reservation is imported at its own worst case"; spec/fees/conversion.md, "A claim delivers the accrued amount to the configured fee wallet and shares the native budget"; spec/fees/conversion.md, "An unknown send is rebroadcast unchanged; only proven expiry retires it"
-import { type Row, type SendReceipt, canAbandonIntent, isOpen, latestAttempt, replacementWaitMs, wallet } from "../../gen/fees__conversion.effect.vibe"
+// spec/fees/conversion.md, "A same-nonce EVM replacement changes only its fees, in bounded steps"; spec/fees/conversion.md, "Only a finalized receipt of one of the row's own attempts settles it"; spec/fees/conversion.md, "A recorded send without a reservation is imported at its own worst case"; spec/fees/conversion.md, "A claim delivers the accrued amount to the configured fee wallet and shares the native budget"; spec/fees/conversion.md, "An unknown send is rebroadcast unchanged; only proven expiry retires it"
+import { type Row, type SendReceipt, canAbandonIntent, canReplace, isOpen, latestAttempt, replacementWaitMs, wallet } from "../../gen/fees__conversion.effect.vibe"
 import { replacementSigns } from "../../gen/fees__runtime.effect.vibe"
 import { type Journal, type Unaccounted, networkNames, unitsOf } from "../journal/codec.vibe"
 import { type JournaledAttempt, journaledAttempts } from "../journal/queries.vibe"
 import { journal } from "../journal/store.vibe"
 import { expireUnlanded } from "../expiry/prove.vibe"
 import { observeBalance } from "../receipts/discover.vibe"
+import { unusedTx } from "../replacement/step.vibe"
 import { ChainUnavailable, ConversionChain, FeeCapTooLow, type Landed, type OpenSend, SendRefused, chainFailure, detailOf, rawTxLimit, safeNumber, tokenScale } from "./chain.vibe"
 import { type Session, renewed, step } from "./session.vibe"
 
@@ -71,7 +72,7 @@ effect function replaced(session: Session, id: number, send: OpenSend) {
   if (row === undefined || !replacementSigns(session.state.runtime, session.state.network) || !replaceable(session, row) || !withBytes(send)) return
   if (!(try renewed(session, true))) return
   const chain = try ConversionChain
-  const signed = chain.replacement(send, session.state.clock) catch effect (error) => { return error }
+  const signed = chain.replacement(send, session.state.clock, (networkFee) => canReplace(session.state, session.runId, id, unusedTx(session.state), networkFee, "Worker")) catch effect (error) => { return error }
   if (signed instanceof ChainUnavailable || signed instanceof SendRefused) return try waiting(session, row, send, detailOf(signed))
   if (signed.kind === "wait") return try waiting(session, row, send, signed.reason)
   if (signed.rawTx.length > rawTxLimit) return try waiting(session, row, send, "the replacement exceeds the storage limit")

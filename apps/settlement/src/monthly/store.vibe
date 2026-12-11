@@ -479,7 +479,7 @@ export effect function stateOf(key: MonthKey, rows: MonthRows, facts: MonthFacts
     publicCuts = publicCuts.filter((entry) => entry.actor !== actor)
     if (reason === undefined) continue
     if (reason.github_user_id !== row.github_user_id || reason.gross_base !== row.gross_base) throw new RowMismatch({ text: "monthly cut", issue: "the cut differs from its change" })
-    const entry: Cut = { actor, by, proposed: amountOf(try units(reason.proposed_gross_base, "monthly cut")), amount, reasonLength: reason.reason.length, at, sequence: row.sequence }
+    const entry: Cut = { actor, by, proposed: amountOf(try units(reason.proposed_gross_base, "monthly cut")), amount, reasonLength: Array.from(reason.reason).length, at, sequence: row.sequence }
     cuts.push(entry)
     publicCuts.push(entry)
     notices.push({ project, period, actor, sequence: row.sequence })
@@ -792,7 +792,7 @@ effect function changeWrite(key: MonthKey, next: Monthly, actor: number, amount:
 
 effect function cutWrites(key: MonthKey, next: Monthly, event: Extract<Event, { type: "cut" }>, reason: string | undefined) {
   const cut = next.cuts.find((entry) => entry.sequence === next.sequence)
-  if (cut === undefined || reason === undefined || reason.length !== event.reasonLength) throw new CutReasonMissing({ projectId: key.projectId, period: formatPeriod(key.period) })
+  if (cut === undefined || reason === undefined || Array.from(reason).length !== event.reasonLength) throw new CutReasonMissing({ projectId: key.projectId, period: formatPeriod(key.period) })
   const created = try isoAt(next.now * 1000)
   return [try changeWrite(key, next, event.actor, event.amount, event.fact.actor), sql`INSERT INTO monthly_allocation_cut_reasons (project_id, period, sequence, github_user_id, proposed_gross_base, gross_base, reason, actor_id, created_at) VALUES (${key.projectId}, ${formatPeriod(key.period)}, ${cut.sequence}, ${String(cut.actor)}, ${fromAmount(cut.proposed).toString()}, ${fromAmount(cut.amount).toString()}, ${reason}, ${String(event.fact.actor)}, ${created})`]
 }

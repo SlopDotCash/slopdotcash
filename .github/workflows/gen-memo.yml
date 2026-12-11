@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: ./.github/actions/setup
         with:
           job: lint
@@ -33,7 +33,7 @@ jobs:
           find .git/vibestack-spec-cache -type f -name '*.json.zst' -print -quit | grep -q . && echo "populated=true" >> "$GITHUB_OUTPUT"
           du -sh .git/vibestack-spec-cache
       - if: steps.overlay.outputs.populated == 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .git/vibestack-spec-cache
           key: spec-gen-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'pnpm-lock.yaml') }}-${{ github.sha }}

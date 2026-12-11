@@ -196,4 +196,37 @@ describe("status workspace discovery and --package path normalization", () => {
       fs.rmSync(scratch, { recursive: true, force: true });
     }
   });
+
+  test("parses flow-sequence pnpm-workspace.yaml packages", async () => {
+    for (const yaml of [
+      "packages: ['tools/*', '!tools/ignored', \"my dir/*\"] # members\nonlyBuiltDependencies: [esbuild]\n",
+      ["packages: [", "  'tools/*', # tools", '  "!tools/ignored",', "  'my dir/*',", "]", "onlyBuiltDependencies: [esbuild]", ""].join("\n"),
+    ]) {
+      const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-status-flow-ws-"));
+      try {
+        fs.writeFileSync(path.join(scratch, "package.json"), JSON.stringify({ name: "probe-root" }));
+        fs.writeFileSync(path.join(scratch, "pnpm-workspace.yaml"), yaml);
+        for (const [dir, name] of [
+          ["apps/app", "@repo/app"],
+          ["tools/cli", "@repo/tools-cli"],
+          ["tools/ignored", "@repo/ignored"],
+          ["my dir/pkg", "@repo/spaced"],
+          ["esbuild", "esbuild"],
+        ] as const) {
+          fs.mkdirSync(path.join(scratch, dir), { recursive: true });
+          fs.writeFileSync(path.join(scratch, dir, "package.json"), JSON.stringify({ name }));
+        }
+
+        const rec = createRecorder();
+        expect(await runCli({ argv: ["status", "--json"], commands, rootDir: scratch, cwd: scratch, io: rec.io })).toBe(0);
+        const payload = JSON.parse(rec.out()) as StatusPayload;
+        expect(payload.data?.packages).toEqual([
+          { name: "@repo/spaced", path: "my dir/pkg", scripts: [], hasGen: false },
+          { name: "@repo/tools-cli", path: "tools/cli", scripts: [], hasGen: false },
+        ]);
+      } finally {
+        fs.rmSync(scratch, { recursive: true, force: true });
+      }
+    }
+  });
 });

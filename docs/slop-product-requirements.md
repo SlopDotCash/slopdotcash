@@ -1025,7 +1025,7 @@ Requested repos (migration `0147_repo_requests.sql`, `backend/referrals/repo-req
 
 Accrue only from finalized project payouts recorded as `paid` in `payment_obligations`. The first period is November 2026. Only payouts within 12 months of the project's first paid obligation qualify. The initial rate is 3 program tokens per 1 USDC of gross payout, calculated per stablecoin micro-unit. The lifetime pool is 2,000,000 tokens; each referred project has a 250,000-token lifetime cap. Rate changes are prospective. Record each applied rate and never change filed accruals.
 
-Exclude team accounts (`lalalune`, `drew-dot-com`, administrators, and moderators), participation-banned accounts, non-stablecoin payouts, and projects with a public hold.
+Exclude team accounts (`lalalune`, `drew-dot-com`, administrators, and moderators), participation-banned accounts, non-stablecoin payouts, and projects with a public hold. Also exclude a payout from a treasury-funded pool: one whose paying vault recorded a finalized deposit from the Slop Cash S.P. treasury or operating wallet at or before the payout. Payouts made before the vault's first such deposit keep their credit (operator decision, 10 December 2026).
 
 File each closed UTC month once, in order, as an append-only public record that anyone can recompute from payment evidence. Publish through `workers/referral-accrual` and `GET /api/v1/referrals/accruals`. Include cumulative referrer totals and a Merkle root over authorized Robinhood Chain wallets. Carry walletless referrers into later roots.
 
