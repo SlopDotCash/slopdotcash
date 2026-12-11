@@ -19,7 +19,7 @@ import { outboundVia } from "@repo/platform/http"
 import { failingBucket, scriptedNetwork } from "./support/scriptedNetwork.ts"
 import { DirectPushRetryable, runDirectPushAssessment } from "../src/value/workUnits/directCommits.vibe"
 import { consumePendingValueRequests, dispatchedValueJobs } from "./support/valueJobs.vibe"
-import { type World, installed, qualificationProviders, repository, repositoryId, installationId, requested, revised, runOn, scripted, seeded, services, unresolvedVerdict } from "./support/inferenceWorker.vibe"
+import { type World, assessedVerdict, installed, qualificationProviders, repository, repositoryId, installationId, requested, revised, runOn, scripted, seeded, services, unresolvedVerdict } from "./support/inferenceWorker.vibe"
 
 module isolatedProgram {
   import { execFileSync } from "node:child_process"
@@ -167,6 +167,24 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
       afterFirst: [{ attempts: 1, reservations: 1, alertsOnly: 1, results: 1, completions: 1, reconciliations: 1, costs: 1, billed: 0 }],
       calls: ["surplus-anthropic gpt-6.1-sol 16000"],
       afterSecond: [{ attempts: 1, reservations: 1, alertsOnly: 1, results: 1, completions: 1, reconciliations: 1, costs: 1, billed: 0 }],
+    })
+  })
+
+  it.effect(`A merged pull request's assessment stays current when its title is edited after the merge, with no new call (spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way")`, () => effect {
+    const { world } = try Journey
+    try batch(requested("inference-6a", 6, "2026-11-10T00:02:00.000Z"))
+    try Effect.try(() => world.providers.reply((call) => sonnet(call) && about(6)(call), { text: assessedVerdict(6), model: "gpt-6.1-sol" }, { input: 120, output: 80, costMicro: 1500 }))
+    const first = try consumed(6)
+    const published = try journalOf(6)
+    try Effect.try(() => { world.github.world.pull(repository, 6).title = "Fix 6, renamed after the merge" })
+    try batch(requested("inference-6b", 6, "2026-11-10T00:03:00.000Z"))
+    const second = try consumed(6)
+    try same({ first, second, published, kept: (try journalOf(6)).length, calls: (try callsAbout(6)).length }, {
+      first: ["Published"],
+      second: ["Current"],
+      published: [{ pull: 6, status: "assessed", provider: "surplus", model: "gpt-6.1-sol", supersedes: null }],
+      kept: 1,
+      calls: 1,
     })
   })
 

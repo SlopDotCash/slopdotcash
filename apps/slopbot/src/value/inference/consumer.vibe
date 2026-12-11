@@ -30,7 +30,7 @@ import type { Source } from "../../../gen/slopbot__valueInference.effect.vibe"
 import { Rejected as RequestRejected, apiStart, installationShare, runRequests, runSeconds } from "../../../gen/slopbot__valueRequests.effect.vibe"
 import { type ValueJob, send } from "../../jobs/job.vibe"
 import { jointValueCall, singleRouteAllowed, singleValueCall, validateWorkUnitAssessment, valueRubricVersion } from "./assessment.vibe"
-import { type Registered, ValueRefused, assertListed, groupReadsFor, listedSources, loadValuePolicy, localAuthority, mergedAssessmentLocked, admittedProducers, producerAdmitted, producerIdentityName, publishValueAssessment, registeredProject, registeredSource, singleDecision } from "./publish.vibe"
+import { type Registered, ValueRefused, assertListed, groupReadsFor, listedSources, loadValuePolicy, localAuthority, admittedProducers, producerAdmitted, producerIdentityName, publishValueAssessment, registeredProject, registeredSource, singleDecision } from "./publish.vibe"
 import { type InferenceChecks, type InferenceOutcome, producerIdentity, publishRetained, runValueInference } from "./run.vibe"
 import { InferenceConfig, budgetConfigured, subscriptionCutoff } from "./settings.vibe"
 
@@ -228,9 +228,6 @@ effect function single(job: ValueRequest, claim: Claim, registered: Registered, 
   const { evidence, policy } = source
   const decision = try singleDecision(evidence, policy, repository)
   if (decision.status === "assessed" || decision.status === "unresolved") return { ...base, alreadyCurrent: true } satisfies Gathered
-  if (decision.status === "stale" && evidence.pull.merged_at !== null && (try mergedAssessmentLocked(evidence, policy, repository))) {
-    return { ...base, alreadyCurrent: true } satisfies Gathered
-  }
   const sourceDigest = try sourceDigestOf(evidence, policy)
   const vibestack = try loadVibestackContext(evidence.repositoryDatabaseId, evidence.pull.base.sha, vibestackFilesOf(evidence.files))
   const call = try singleValueCall(evidence, policy, vibestack)

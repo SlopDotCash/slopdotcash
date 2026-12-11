@@ -42290,7 +42290,7 @@
     },
     {
       "path": "spec/slopbot/valueHistory.md",
-      "sha256": "03df92e526db00deba19ac3511cd8d2b660b242b549026cc270625a3aa141b17",
+      "sha256": "e22565c021f84194dab96071d444fa77c3f49d78181918dc811b53d9eaf2e3d5",
       "module": "slopbot__valueHistory",
       "stories": [
         {
@@ -42381,15 +42381,34 @@
         },
         {
           "heading": "Story: Reuse the exact current assessment before spending again / A record from a retired producer stays readable and is reused without a new call",
-          "line": 217,
+          "line": 219,
           "definitions": [
             "lawRetiredProducerReadsAsCurrent",
             "lawUnadmittedProducerIsNeverReused"
           ]
         },
         {
+          "heading": "Story: Reuse the exact current assessment before spending again / The publisher and the collector read a record's source digest the same way",
+          "line": 239,
+          "definitions": [
+            "SourceRead",
+            "nodePins",
+            "keepsMergedAssessment",
+            "digestRead",
+            "lawPinnedAndUnpinnedAreOneSource",
+            "lawPinOfAnotherNodeNeverMatches",
+            "lawUnchangedSourceReadsCurrent",
+            "lawChangedOutcomeIsNeverKept",
+            "lawOnlyMergedAssessmentIsKept",
+            "pinValues",
+            "nodeValues",
+            "keptRead",
+            "sourceReadValues"
+          ]
+        },
+        {
           "heading": "Story: Reuse the exact current assessment before spending again / Simulation includes pinned pages, sibling roots and alternate evidence",
-          "line": 237,
+          "line": 284,
           "definitions": [
             "rootRecord",
             "siblingRecord",
