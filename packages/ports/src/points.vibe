@@ -103,8 +103,6 @@ export schema RetainedCommitCredit {
   readonly originalCommitSha: string
 }
 
-export const attributionSourceChanged = "Attribution source changed after the outcome census"
-
 export schema AttributionHold {
   readonly sourceId: string
   readonly limitations: ReadonlyArray<string>

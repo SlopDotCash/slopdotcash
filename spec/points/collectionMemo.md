@@ -282,9 +282,7 @@ carries the reads it was collected with into every later answer that uses it.
 A hold whose reads were all fenced follows from those reads alone, so it is
 recorded with its limitations like any other answer. The deferred retained
 attribution follows from the run's settings rather than its reads, and the
-shell treats it as unfenced. So is a hold for an attribution source that
-changed after the census: it follows from the census rather than its reads,
-and the next collection computes it again. So is a read outside the repository, a read that
+shell treats it as unfenced. So is a read outside the repository, a read that
 fails any other way, a read of bytes or a status at a path that can change, a
 read that answers differently twice within one computation, a text reference to a private, renamed or
 unreadable repository, an incoming timeline of several pages, more than

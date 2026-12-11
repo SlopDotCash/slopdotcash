@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import { type ValueInputsRead, attributionSourceChanged } from "@repo/ports/points"
+import type { ValueInputsRead } from "@repo/ports/points"
 import { AssemblyRefused, type Collection } from "../src/collect/run/pipeline.vibe"
 import type { ReviewRecord } from "../src/collect/merged/hydrate.vibe"
 import { importStatements } from "../src/publication/import.vibe"
@@ -61,7 +61,7 @@ it.effect('Assembly holds a named pull request and its joint partners, then fini
     decisions: last?.value.valueDecisions.map((row) => row.sourceId),
     joint: last?.value.jointValueDecisions.map((row) => row.sourceId),
     untouched: collection.value.attributionHolds.length,
-    listed: assemblyHoldsOf({ ...value, ...last?.value, attributionHolds: [...(last?.value.attributionHolds ?? []), { sourceId: "PR_2", limitations: ["evidence"] }] }, [
+    listed: assemblyHoldsOf([...(last?.value.attributionHolds ?? []), { sourceId: "PR_2", limitations: ["evidence"] }], [
       { id: "PR_4", repository: "SlopDotCash/slop", number: 4, url: url(4), acceptedAt: "2026-11-30T23:00:00.000Z", merged: undefined, author: null, reviews: [], externalPrize: false },
       { id: "PR_1", repository: "SlopDotCash/slop", number: 1, url: url(1), acceptedAt: "2026-11-20T00:00:00.000Z", merged: undefined, author: null, reviews: [], externalPrize: false },
       { id: "PR_2", repository: "SlopDotCash/slop", number: 2, url: url(2), acceptedAt: "2026-11-21T00:00:00.000Z", merged: undefined, author: null, reviews: [], externalPrize: false },
@@ -190,7 +190,7 @@ it.effect('A ratification record that stops assembly is held instead of ending a
 it.effect('A held pull request is listed with the month its qualifying review counts in, not only its merge month (spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch")', () => effect {
   const reviewer = { id: "U_reviewer", login: "reviewer", avatarUrl: "", url: "", kind: "User" }
   const author = { id: "U_author", login: "author", avatarUrl: "", url: "", kind: "User" }
-  const listedHolds = assemblyHoldsOf({ ...value, attributionHolds: [{ sourceId: "PR_7", limitations: [assemblyHoldLimitation] }] }, [
+  const listedHolds = assemblyHoldsOf([{ sourceId: "PR_7", limitations: [assemblyHoldLimitation] }], [
     {
       id: "PR_7",
       repository: "SlopDotCash/slop",
@@ -209,24 +209,10 @@ it.effect('A held pull request is listed with the month its qualifying review co
   ]))
 })
 
-it.effect('A pull request held because its source changed is listed with its joint partners, so the month it counts in waits (spec/points/window.md, "A pull request held because its source changed keeps its month open")', () => effect {
-  const source = (number: number, acceptedAt: string): CoverageSource => ({ id: `PR_${number}`, repository: "SlopDotCash/slop", number, url: url(number), acceptedAt, merged: undefined, author: null, reviews: [], externalPrize: false })
-  const listedHolds = assemblyHoldsOf({ ...value, attributionHolds: [{ sourceId: "PR_3", limitations: [attributionSourceChanged] }, { sourceId: "PR_2", limitations: ["evidence"] }] }, [
-    source(2, "2026-11-20T00:00:00.000Z"),
-    source(3, "2026-11-21T00:00:00.000Z"),
-    source(4, "2026-11-22T00:00:00.000Z"),
-    source(5, "2026-11-23T00:00:00.000Z"),
-  ])
-  try Effect.try(() => assert.deepStrictEqual(listedHolds, [
-    { pullRequestId: "PR_3", repository: "SlopDotCash/slop", occurredAt: "2026-11-21T00:00:00.000Z" },
-    { pullRequestId: "PR_4", repository: "SlopDotCash/slop", occurredAt: "2026-11-22T00:00:00.000Z" },
-  ]))
-})
-
 it.effect('A held pull request closed by its own author is listed only with its close month, because its reviews credit nothing (spec/points/reviews.md, "A pull request closed by its own author credits no review")', () => effect {
   const reviewer = { id: "U_reviewer", login: "reviewer", avatarUrl: "", url: "", kind: "User" }
   const author = { id: "U_author", login: "author", avatarUrl: "", url: "", kind: "User" }
-  const listedHolds = assemblyHoldsOf({ ...value, attributionHolds: [{ sourceId: "PR_8", limitations: [assemblyHoldLimitation] }] }, [
+  const listedHolds = assemblyHoldsOf([{ sourceId: "PR_8", limitations: [assemblyHoldLimitation] }], [
     {
       id: "PR_8",
       repository: "SlopDotCash/slop",

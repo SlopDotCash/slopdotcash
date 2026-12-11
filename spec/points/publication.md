@@ -145,15 +145,20 @@ pure val endValues = Set(1, 6)
 
 Collections run daily, and one reaches the site about twelve hours after the
 instant its work ends, so in ordinary operation the Points on the site are at
-most about 36 hours old. Points with no known end, or whose end is more than
-36 hours ago, are stale. The site marks or hides stale Points at this
-one age; the daily run's own alarm is separate.
+most about 36 hours old. Points are stale when the instant their work ends is
+unknown, is more than 36 hours ago, or is more than five minutes in the
+future, which allows for clocks that differ. Home uses this limit for the
+contributors it shows.
 
 ```quint
 pure val pointsStaleMillis = 129600000
-pure def pointsStale(known: bool, ageMillis: int): bool = not(known) or ageMillis > pointsStaleMillis
+pure val pointsClockSkewMillis = 300000
+pure def pointsStale(known: bool, ageMillis: int): bool =
+  not(known) or ageMillis > pointsStaleMillis or ageMillis < -pointsClockSkewMillis
 pure def lawUnknownPointsAreStale(ageMillis: int): bool = pointsStale(false, ageMillis)
-pure def lawPointsStaleOnlyPastTheLimit(ageMillis: int): bool =
-  pointsStale(true, ageMillis) == (ageMillis > pointsStaleMillis)
-pure val ageMillisValues = Set(0, 129600000, 129600001)
+pure def lawPointsStaleOnlyOutsideTheLimits(ageMillis: int): bool =
+  pointsStale(true, ageMillis) == (ageMillis > pointsStaleMillis or ageMillis < -pointsClockSkewMillis)
+pure def lawPointsFromTheFutureAreStale(ageMillis: int): bool =
+  ageMillis < -pointsClockSkewMillis implies pointsStale(true, ageMillis)
+pure val ageMillisValues = Set(-300001, -300000, 0, 129600000, 129600001)
 ```

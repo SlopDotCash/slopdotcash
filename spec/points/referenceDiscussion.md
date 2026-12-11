@@ -13,13 +13,9 @@ retained-copy binding from a merged pull request's references.
 Before retained-copy attribution reads a merged pull request's references,
 the pull request read must still be the one the outcome census saw: the same
 node ID, number, URL, head SHA, merge time and update time. Otherwise the
-source is held for this collection with the limitation "Attribution source
-changed after the outcome census": it keeps its earlier Points, is read
-again by the next collection, and the run goes on, because a comment on one
-merged pull request had ended a whole collection of several hours. The month
-it counts in stays open until a collection reads it
-([the window](./window.md#a-pull-request-held-because-its-source-changed-keeps-its-month-open)). The check runs before a counted discussion read
-and again on the discovered pull request. A counted discussion answer, when the head is known, replaces only
+run fails with "Attribution source changed after the outcome census"; the
+check runs before a counted discussion read and again on the discovered pull
+request. A counted discussion answer, when the head is known, replaces only
 the REST reads of issue comments and review comments; reviews are still
 read, and the comment and review-comment counts must still equal GitHub's
 reported totals, or the discovery carries a limitation and the source is
@@ -37,11 +33,8 @@ pure def discussionVerdict(discussion: ReferenceDiscussion): DiscussionVerdict =
   if (not(attributionSourceUnchanged(discussion.census, discussion.pull))) AttributionSourceChanged
   else if (discussion.comments != discussion.reportedComments or discussion.inline != discussion.reportedInline) DiscussionLimited
   else DiscussionComplete
-pure def discussionHeld(verdict: DiscussionVerdict): bool = verdict != DiscussionComplete
 pure def lawChangedSourceNeverCounts(discussion: ReferenceDiscussion): bool =
   discussion.pull != discussion.census implies discussionVerdict(discussion) == AttributionSourceChanged
-pure def lawChangedSourceIsHeld(discussion: ReferenceDiscussion): bool =
-  discussion.pull != discussion.census implies discussionHeld(discussionVerdict(discussion))
 pure def lawCountedRouteChangesNothingElse(discussion: ReferenceDiscussion): bool =
   discussionVerdict({ ...discussion, route: CountedDiscussion }) == discussionVerdict({ ...discussion, route: RestComments })
 pure def lawMissingCommentsAreALimitation(discussion: ReferenceDiscussion): bool =

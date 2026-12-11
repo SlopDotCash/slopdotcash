@@ -308,9 +308,7 @@ Operator decision, 4 December 2026. When the closed-month ledger reports a
 pull request of the project that the newest collection held at assembly
 (spec/points/window.md, "The snapshot lists every pull request held at
 assembly with the month it counts in, and the import stores the list with
-its batch"), or held because its source changed during the collection
-(spec/points/window.md, "A pull request held because its source changed
-keeps its month open"), and whose time falls in the month, that ledger is not a complete
+its batch") and whose time falls in the month, that ledger is not a complete
 accepted-work snapshot: the run proposes nothing for that project, logs the
 held pull requests, and leaves the month open, and every other project is
 proposed as usual. A later run whose newest collection no longer holds them

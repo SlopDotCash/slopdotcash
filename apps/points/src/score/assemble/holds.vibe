@@ -1,7 +1,6 @@
-// spec/points/window.md, "A pull request that stops assembly is held for the run, at most twenty of them"; spec/points/window.md, "A pull request held because its source changed keeps its month open"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/points/reviews.md, "A pull request closed by its own author credits no review"
+// spec/points/window.md, "A pull request that stops assembly is held for the run, at most twenty of them"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/points/reviews.md, "A pull request closed by its own author credits no review"
 import { millisOf } from "@repo/platform/clock"
-import { type AttributionHold, type HeldWorkUnit, type SourceDecision, type ValueInputsRead, attributionSourceChanged } from "@repo/ports/points"
-import { holdKeepsMonthOpen } from "../../../gen/points__window.effect.vibe"
+import type { AttributionHold, HeldWorkUnit, SourceDecision, ValueInputsRead } from "@repo/ports/points"
 import { closedReviewsCredit } from "../../../gen/points__reviews.effect.vibe"
 import { valuePolicyAt } from "../../kernels/scoring/legacyV2.ts"
 import { reviewExclusionReason } from "../../kernels/scoring/reviewBody.ts"
@@ -119,10 +118,8 @@ export function withAssemblyHolds(collection: Collection, refused: ReadonlySet<s
   }
 }
 
-export function assemblyHoldsOf(value: ValueInputsRead, sources: ReadonlyArray<CoverageSource>): ReadonlyArray<AssemblyHold> {
-  const held = heldClosure(value, new Set(value.attributionHolds
-    .filter(({ limitations }) => holdKeepsMonthOpen(limitations.includes(assemblyHoldLimitation), limitations.includes(attributionSourceChanged)))
-    .map((hold) => hold.sourceId)))
+export function assemblyHoldsOf(holds: ReadonlyArray<AttributionHold>, sources: ReadonlyArray<CoverageSource>): ReadonlyArray<AssemblyHold> {
+  const held = new Set(holds.filter((hold) => hold.limitations.includes(assemblyHoldLimitation)).map((hold) => hold.sourceId))
   const listed: AssemblyHold[] = []
   for (const source of sources) {
     if (!held.has(source.id)) continue
