@@ -36,7 +36,7 @@ function sorted(regions: ReadonlyArray<{ readonly start: number; readonly length
   return JSON.stringify([...regions].sort((a, b) => a.start - b.start).map(({ start, length }) => [start, length]))
 }
 
-it.effect('No Solana prize program is reviewed yet, and a Solana prize pays only in USDC, matched by its exact mint (spec/settlement/prizePots.md, "A pot pays in the network\'s stablecoin or a reviewed project token")', () => effect {
+it.effect(`No Solana prize program is reviewed yet, and a Solana prize pays only in USDC, matched by its exact mint (spec/settlement/prizePots.md, "A pot pays in the network's stablecoin or a reviewed project token")`, () => effect {
   const usdc = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
   assert.deepStrictEqual({ reviewed: REVIEWED_SOLANA_PRIZE_PROGRAMS.length, found: reviewedSolanaPrizeProgram("solana-mainnet") }, { reviewed: 0, found: undefined })
   assert.deepStrictEqual(prizeTokensOf("solana-mainnet"), [{ address: usdc, symbol: "USDC", decimals: 6, stablecoin: true }])

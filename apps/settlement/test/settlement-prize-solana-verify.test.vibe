@@ -35,7 +35,6 @@ service Bench {
 const DAY = 86_400n
 const AMOUNT = 1_000_000n
 const USDC = NETWORKS["solana-mainnet"].assets[0].address as Address
-const VERIFY = '(spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper")'
 
 effect function send(chain: PrizeChain, payer: Keypair, instructions: () => ReadonlyArray<Instruction>, keys: ReadonlyArray<Keypair> = []) {
   const built = try Effect.try(instructions)
@@ -141,14 +140,14 @@ layer(Layer.provideMerge(Started, Layer.merge(webCrypto, outbound)), { excludeTe
     assert.strictEqual(try verdict(pin, [review]), "Solana prize program: Upgrade authority mismatch")
   })
 
-  it.effect(`with no reviewed program every Solana prize pin is refused ${VERIFY}`, () => effect {
+  it.effect(`with no reviewed program every Solana prize pin is refused (spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper")`, () => effect {
     const { pin, review } = try Bench
     assert.strictEqual(try verdict(pin, []), "Solana prize program is not reviewed")
     assert.strictEqual(try verdict(pin, [{ ...review, programId: try fresh() }]), "Solana prize program is not reviewed")
     assert.strictEqual(try verdict({ ...pin, genesisHash: NETWORKS["solana-devnet"].genesisHash }, [review]), "Only Solana mainnet prizes are supported")
   })
 
-  it.effect(`a pinned prize the program derives is verified, a picks prize reads as picks, only USDC is a prize token, and a pin decodes only in its exact shape ${VERIFY}`, () => effect {
+  it.effect(`a pinned prize the program derives is verified, a picks prize reads as picks, only USDC is a prize token, and a pin decodes only in its exact shape (spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper")`, () => effect {
     const { chain, pin, review, terms, picksId, otherMint, otherId } = try Bench
     const { addresses, keys } = chain
     try send(chain, keys.authority, () => [removeUpgradeAuthority(addresses, { authority: keys.authority.address })])
@@ -166,7 +165,7 @@ layer(Layer.provideMerge(Started, Layer.merge(webCrypto, outbound)), { excludeTe
     assert.strictEqual(try policyVerdict([{ ...pin, prizeId: `0x${pin.prizeId.slice(2).toUpperCase()}` }]), "Invalid prize deployment")
   })
 
-  it.effect(`a pin for another owner's address, a missing prize or a mint the prize does not hold is refused ${VERIFY}`, () => effect {
+  it.effect(`a pin for another owner's address, a missing prize or a mint the prize does not hold is refused (spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper")`, () => effect {
     const { chain, pin, review, otherMint } = try Bench
     const other = chain.keys.authority.address
     assert.strictEqual(try verdict({ ...pin, owner: other }, [review]), "Prize address is not the program's prize for this owner and ID")
@@ -178,7 +177,7 @@ layer(Layer.provideMerge(Started, Layer.merge(webCrypto, outbound)), { excludeTe
     assert.strictEqual(try verdict({ ...pin, mint: otherMint }, [review]), "Prize account differs from the pin")
   })
 
-  it.effect(`a Config or program that differs from the review is refused ${VERIFY}`, () => effect {
+  it.effect(`a Config or program that differs from the review is refused (spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper")`, () => effect {
     const { pin, review } = try Bench
     const otherDomain = "7b".repeat(32)
     assert.strictEqual(try verdict(pin, [{ ...review, feeRecipient: try fresh() }]), "Solana prize Config differs from the review")
@@ -189,7 +188,7 @@ layer(Layer.provideMerge(Started, Layer.merge(webCrypto, outbound)), { excludeTe
     assert.strictEqual(try verdict(pin, [{ ...review, codeSha256: "0".repeat(64) }]), "Solana prize program bytes differ from the review")
   })
 
-  it.effect(`a Config or prize account owned by another program is refused, even when its bytes decode ${VERIFY}`, () => effect {
+  it.effect(`a Config or prize account owned by another program is refused, even when its bytes decode (spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper")`, () => effect {
     const { spoofs } = try Bench
     assert.strictEqual(try under(spoofs.foreignConfig, spoofs.foreignId), "Solana prize Config missing")
     assert.strictEqual(try under(spoofs.foreignPrize, spoofs.foreignId), "Prize account differs from the pin")

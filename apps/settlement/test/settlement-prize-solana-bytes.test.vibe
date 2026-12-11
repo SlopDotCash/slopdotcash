@@ -51,7 +51,7 @@ const builders: Readonly<Record<string, (inputs: never) => Built<Instruction> | 
   reclaim_award: (inputs) => reclaimAward(at, inputs),
 }
 
-it.effect('roots and proofs equal the program\'s for 1, 2, 3, 7, 50 and 500 entries (spec/contracts/solanaPrize.md, "Anyone commits each entry of a committed list once, with its proof, and the award\'s clock is its list\'s commit time")', () => effect {
+it.effect(`roots and proofs equal the program's for 1, 2, 3, 7, 50 and 500 entries (spec/contracts/solanaPrize.md, "Anyone commits each entry of a committed list once, with its proof, and the award's clock is its list's commit time")`, () => effect {
   const compared = try Effect.try(() => {
     const ours = fixtures.trees.map((tree) => {
       const entries = tree.entries.map(entryOf)
@@ -71,7 +71,7 @@ it.effect('roots and proofs equal the program\'s for 1, 2, 3, 7, 50 and 500 entr
   assert.deepStrictEqual(refusals, [true, true, true])
 })
 
-it.effect('split and picks messages equal the program\'s 163 bytes (spec/contracts/solanaPrize.md, "Anyone proposes its own staged list, with the split signer\'s attestation, as the split once the window has ended and at least 72 hours before the backstop"; spec/contracts/solanaPrize.md, "The owner commits attested picks from its own staged list between the window end and the payout deadline, and the batch reserves its total at once")', () => effect {
+it.effect(`split and picks messages equal the program's 163 bytes (spec/contracts/solanaPrize.md, "Anyone proposes its own staged list, with the split signer's attestation, as the split once the window has ended and at least 72 hours before the backstop"; spec/contracts/solanaPrize.md, "The owner commits attested picks from its own staged list between the window end and the payout deadline, and the batch reserves its total at once")`, () => effect {
   const ours = try Effect.try(() => fixtures.messages.map((message) => {
     const fields = { programId: fixtures.programId, prize: message.prize as Address, networkDomain: word(message.network), root: word(message.root), total: BigInt(message.total), count: message.count }
     return bytesToHex(message.kind === "split" ? prizeSplitMessage({ ...fields, round: message.number }) : prizePicksMessage({ ...fields, batch: message.number }))
@@ -81,7 +81,7 @@ it.effect('split and picks messages equal the program\'s 163 bytes (spec/contrac
   assert.deepStrictEqual(fixtures.messages.map((message) => message.kind), ["split", "split", "picks", "picks"])
 })
 
-it.effect('every service instruction equals the program client\'s accounts, flags and data (spec/contracts/solanaPrize.md, "Each stager writes its own list, and every staged entry has a positive actor and gross and a source above the one before"; spec/contracts/solanaPrize.md, "The identity authority binds a wallet that co-signed the binding, a replacement waits three days, and the owner cannot cancel an active binding before the payout deadline"; spec/contracts/solanaPrize.md, "Anyone pays a committed award to the wallet of its actor\'s payable binding, at the version the caller names"; spec/contracts/solanaPrize.md, "Anyone moves accrued fees to a token account the fee recipient owns")', () => effect {
+it.effect(`every service instruction equals the program client's accounts, flags and data (spec/contracts/solanaPrize.md, "Each stager writes its own list, and every staged entry has a positive actor and gross and a source above the one before"; spec/contracts/solanaPrize.md, "The identity authority binds a wallet that co-signed the binding, a replacement waits three days, and the owner cannot cancel an active binding before the payout deadline"; spec/contracts/solanaPrize.md, "Anyone pays a committed award to the wallet of its actor's payable binding, at the version the caller names"; spec/contracts/solanaPrize.md, "Anyone moves accrued fees to a token account the fee recipient owns")`, () => effect {
   const covered = fixtures.instructions.filter((fixture) => fixture.instruction in builders)
   const ours = try Effect.try(() => covered.map((fixture) => ({ case: fixture.case, ...shape(unwrap(builders[fixture.instruction](inputsOf(fixture.inputs) as never))) })))
   assert.deepStrictEqual(ours, covered.map((fixture) => ({ case: fixture.case, program: fixtures.programId, accounts: fixture.accounts, data: fixture.data })))
@@ -132,7 +132,7 @@ it.effect('source digests differ for another prize, batch or actor (spec/contrac
   assert.ok(batches.first.every((digest) => digest.startsWith("0x00000001")))
 })
 
-it.effect('payable binding is prior until the replacement activates (spec/contracts/solanaPrize.md, "Anyone pays a committed award to the wallet of its actor\'s payable binding, at the version the caller names"; spec/contracts/solanaPrize.md, "The identity authority binds a wallet that co-signed the binding, a replacement waits three days, and the owner cannot cancel an active binding before the payout deadline")', () => effect {
+it.effect(`payable binding is prior until the replacement activates (spec/contracts/solanaPrize.md, "Anyone pays a committed award to the wallet of its actor's payable binding, at the version the caller names"; spec/contracts/solanaPrize.md, "The identity authority binds a wallet that co-signed the binding, a replacement waits three days, and the owner cannot cancel an active binding before the payout deadline")`, () => effect {
   const [first, second] = try Effect.try(() => [keypair().address, keypair().address])
   const slot = (destination: Address, version: bigint, activatesAt: bigint, cancelled = false) => ({ destination, version, claimDigest: ZERO, activatesAt, cancelled })
   const empty = slot(SYSTEM_PROGRAM, 0n, 0n)
@@ -171,7 +171,7 @@ effect function send(payer: Keypair, instructions: () => ReadonlyArray<Instructi
 }
 
 layer(Started, { excludeTestServices: true, timeout: "900 seconds" })((it) => {
-  it.effect('decoders refuse a wrong discriminator and read back a prize, split, award and binding written on the validator (spec/contracts/solanaPrize.md, "Every credited unit stays in exactly one bucket and the vault covers them all"; spec/contracts/solanaPrize.md, "Anyone commits each entry of a committed list once, with its proof, and the award\'s clock is its list\'s commit time"; spec/contracts/solanaPrize.md, "The identity authority binds a wallet that co-signed the binding, a replacement waits three days, and the owner cannot cancel an active binding before the payout deadline")', () => effect {
+  it.effect(`decoders refuse a wrong discriminator and read back a prize, split, award and binding written on the validator (spec/contracts/solanaPrize.md, "Every credited unit stays in exactly one bucket and the vault covers them all"; spec/contracts/solanaPrize.md, "Anyone commits each entry of a committed list once, with its proof, and the award's clock is its list's commit time"; spec/contracts/solanaPrize.md, "The identity authority binds a wallet that co-signed the binding, a replacement waits three days, and the owner cannot cancel an active binding before the payout deadline")`, () => effect {
     const { chain } = try Chain
     const { addresses, keys, mint } = chain
     const sponsor = keys.sponsor.address
