@@ -361,13 +361,15 @@ Do these steps in order, once for Base and once for Robinhood Chain.
    `prizeVaultsFromSite: "https://slop.cash"` in its config so it reads the
    registered prize vaults from the site instead of a hand-written list.
 
-A Worker created by `wrangler secret put` holds no code, and Cloudflare
-refuses a versioned upload carrying a Durable Object migration to it (code
-10211; the 8 December 2026 lesson, met by all four EVM prize Workers). Before
-the first release that publishes a new prize Worker, run one plain
+Immediately after the `wrangler secret put` that creates a new prize Worker,
+in the same sitting and before any further release of `main`, run one plain
 `npx wrangler deploy` of a placeholder that only declares its Durable Object
 class (`PaymentSignerJournal` for an attester, `PrizeSplitSignerJournal` for a
-split signer); the release then replaces it.
+split signer); the release then replaces it. The reason: `wrangler secret put` creates the Worker, from then on every release publishes
+it unpinned as a versioned upload, and Cloudflare refuses that upload (code
+10211) until the Durable Object class exists, which fails the attester
+publication and the static site. This
+is the 8 December 2026 lesson, met by all four EVM prize Workers.
 
 ### Solana prize program operations
 
@@ -389,8 +391,12 @@ no HTTP input). Do these steps in order.
    authority and the split signer are three different keys, and neither
    prize key is the registrar or the fee recipient: the release refuses a
    plan otherwise.
-2. Give each new Worker the one plain placeholder deploy described above
-   before its first release.
+2. Immediately after each `wrangler secret put` above, in the same sitting
+   and before any further release of `main`, give that Worker the one plain
+   placeholder deploy described above: `secret put` creates the Worker, from
+   then on every release publishes it unpinned as a versioned upload, and
+   Cloudflare refuses that upload (code 10211) until the Durable Object class
+   exists, which fails the attester publication and the static site.
 3. Hold SOL: the identity authority pays the fee and rent of every wallet
    binding, about 0.0015 SOL each; the keeper pays about 0.0006 SOL per award
    committed, plus the rent of its staging account while a split is staged,
@@ -406,6 +412,9 @@ no HTTP input). Do these steps in order.
    `apps/app/wrangler/pages.production.jsonc` if one is written there. Until
    the record is released the two Workers run with no pins and no schedule,
    their secrets stay optional, and the release never creates them.
+   Removing a program from `REVIEWED_SOLANA_PRIZE_PROGRAMS` refuses every
+   release while any registered prize of that program is still in the
+   registry snapshot, so retire a program only after its prizes are delisted.
 5. Give the Solana keeper on toonbox `prizeVaultsFromSite: "https://slop.cash"`
    (or a `prizeVaults` entry whose `network` is `solana-mainnet` and whose
    `vault` is the base58 prize address) and, if wanted, `prizePerRun`, the
