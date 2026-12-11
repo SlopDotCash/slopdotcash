@@ -157,12 +157,14 @@ afterAll(() => {
   environment.IS_REACT_ACT_ENVIRONMENT = previous;
 });
 
-// spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"
+// spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"; spec/contracts/evmPrize.md, "The sponsor withdraws nothing while the pot is locked"
 describe("List funded prize pots", () => {
   it("an empty list sits under the explainer, and funded prizes show their terms", async () => {
     await render(blank, fakeBackend({ pots: [] }), (runtime) => <PrizesPage runtime={runtime} route={blank} />);
     await expect.element(text("No prizes are open yet.")).toBeVisible();
     await expect.element(page.getByRole("heading", { name: "Why prizes run through Slop", level: 2 })).toBeVisible();
+    expect(document.body.textContent?.replace(/\s+/gu, " ")).toContain("For a split prize whose split has not been committed, leftover money stays locked until 90 days after the window ends, even if the payout deadline is sooner.");
+    expect(document.body.textContent?.replace(/\s+/gu, " ")).toContain("Money left over goes back to you, less 2%, after the payout deadline, or 90 days after the window ends for a split prize whose split has not been committed.");
     expect(linkHref("See open prizes")).toBe("#open-prizes");
     for (const entry of opened.splice(0)) {
       await act(() => Promise.resolve(entry.root.unmount()));
@@ -183,6 +185,13 @@ describe("List funded prize pots", () => {
     expect(page.getByText("100 USDC on Base", { exact: true }).elements()).toHaveLength(2);
     expect(page.getByText("acme/parser, acme/lexer", { exact: true }).elements()).toHaveLength(2);
   });
+
+  it("a registered pot whose chain facts could not be read does not claim zero funding", async () => {
+    await openPot(fakeBackend({ pots: [potOf({ chain: undefined })] }));
+    await expect.element(page.getByRole("heading", { name: "Parser prize", level: 1 })).toBeVisible();
+    await expect.element(text("Not funded yet")).toBeVisible();
+    expect(page.getByText(/^Not funded yet:/u).elements()).toHaveLength(0);
+  });
 });
 
 // spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"; spec/contracts/evmPrize.md, "Anyone deposits the exact amount until the window ends, and a deposit gives no refund right"; spec/contracts/evmPrize.md, "The sponsor objects to one split proposal per vault, during its 72-hour review, and an objection never releases the pot early"; spec/contracts/evmPrize.md, "The sponsor withdraws nothing while the pot is locked"
@@ -198,7 +207,7 @@ describe("Create and fund a prize pot", () => {
     await expect.element(text("project paused")).toBeVisible();
     await expect.element(text("Live standings, not final. Amounts are set when the window closes and the data for it is complete.")).toBeVisible();
     await expect.element(text("No merged work in this window yet.")).toBeVisible();
-    await expect.element(text("Deposits are not refunded. Unused money goes back to the sponsor after the payout deadline, less 2%.")).toBeVisible();
+    await expect.element(text("Deposits are not refunded. Unused money goes back to the sponsor, less 2%, after the payout deadline, or 90 days after the window ends for a split prize whose split has not been committed.")).toBeVisible();
     expect(page.getByRole("button", { name: "Create the vault" }).elements()).toHaveLength(0);
     await userEvent.click(button("Connect Payer wallet"));
     await userEvent.fill(page.getByRole("textbox", { name: "Amount (USDC)", exact: true }), "60");
@@ -340,6 +349,16 @@ describe("Sponsor picks name their source", () => {
     await userEvent.click(button("Commit picks in wallet"));
     await expect.poll(() => wallet.sent.length).toBe(1);
     expect(wallet.sent[0]?.to).toBe(vault);
+  });
+
+  it("unread chain facts show no picks count and keep submission disabled", async () => {
+    const picks = potOf({ rule: "picks", windowEnd: now - day, chain: undefined });
+    await openPot(fakeBackend({ account: sponsor, pots: [picks] }));
+    await expect.element(page.getByRole("heading", { name: "Parser prize", level: 1 })).toBeVisible();
+    expect(document.body.textContent).not.toContain("Committed picks:");
+    await expect.element(text("The chain could not be read.")).toBeVisible();
+    await expect.element(button("Retry")).toBeVisible();
+    expect((button("Submit picks").element() as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("a refused list stops the wait and shows why", async () => {

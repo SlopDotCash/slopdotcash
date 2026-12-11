@@ -61,7 +61,8 @@ function Standings({ runtime, pot }: { runtime: PageRuntime; pot: PrizePot }) {
 
 function Settled({ runtime, pot }: { runtime: PageRuntime; pot: PrizePot }) {
   if (pot.rule === "picks") {
-    const batches = pot.chain?.picksBatches ?? 0;
+    const batches = pot.chain?.picksBatches;
+    if (batches === undefined) return null;
     return <p>Committed picks: {batches} {batches === 1 ? "batch" : "batches"}</p>;
   }
   const chain = splitText(pot);
