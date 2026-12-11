@@ -55,8 +55,17 @@ effect function populate(fake: GitHubFake) {
     const repo = `${owner}/alpha`
     world.addPull({ repo, author: "alice", createdAt: iso(-240) })
     const answered = world.addPull({ repo, author: "bob", createdAt: iso(-240) })
-    world.addReview(repo, answered, { author: "maint", state: "COMMENTED", submittedAt: iso(-216) })
-    world.addPull({ repo, author: "alice", draft: true, createdAt: iso(-240) })
+    for (let index = 0; index < 60; index++) world.addComment(repo, answered, { author: "alice", body: "ping", createdAt: iso(-230 + index) })
+    world.addComment(repo, answered, { author: "maint", body: "Looking at it.", createdAt: iso(-170) })
+    const reviewed = world.addPull({ repo, author: "alice", createdAt: iso(-240) })
+    const reviewers = ["alice", "bob", "carol"]
+    for (let index = 0; index < 41; index++) world.addReview(repo, reviewed, { author: reviewers[index % 3] ?? "alice", state: "COMMENTED", submittedAt: iso(-230 + index) })
+    world.addReview(repo, reviewed, { author: "maint", state: "COMMENTED", submittedAt: iso(-170) })
+    const capped = world.addPull({ repo, author: "bob", createdAt: iso(-240) })
+    for (let index = 0; index < 121; index++) world.addReview(repo, capped, { author: reviewers[index % 3] ?? "alice", state: "COMMENTED", submittedAt: iso(-230 + index) })
+    world.addReview(repo, capped, { author: "maint", state: "COMMENTED", submittedAt: iso(-100) })
+    const draft = world.addPull({ repo, author: "alice", draft: true, createdAt: iso(-240) })
+    for (let index = 0; index < 121; index++) world.addComment(repo, draft, { author: "alice", body: "ping", createdAt: iso(-230 + index) })
     world.addPull({ repo, author: "helper[bot]", createdAt: iso(-240) })
     world.addPull({ repo, author: "maint", createdAt: iso(-240) })
     world.addPull({ repo, author: "carol", createdAt: iso(-48) })
@@ -124,7 +133,7 @@ effect function refreshed(advanceMillis: number) {
 }
 
 function alphaAt(repository: string, observedAt: string, lastAttemptFailed: boolean) {
-  return { repository, observedAt, lastAttemptFailed, lastMergedAt: latestMerge, waitingOutside: 1, waitingCapped: false, mergedOutsideLast30Days: 2, medianHoursToMerge: 36, openOutside: 3, openOutsideCapped: false }
+  return { repository, observedAt, lastAttemptFailed, lastMergedAt: latestMerge, waitingOutside: 1, waitingCapped: true, mergedOutsideLast30Days: 2, medianHoursToMerge: 36, openOutside: 5, openOutsideCapped: false }
 }
 
 function emptyAt(repository: string, observedAt: string) {
@@ -183,7 +192,7 @@ layer(Layer.provideMerge(Shell, Started), { excludeTestServices: true, timeout: 
       rest,
       restMany: listedOf(restServed),
     }, {
-      first: { read: 2, failed: 1, graphql: 4, beta: true },
+      first: { read: 2, failed: 1, graphql: 8, beta: true },
       firstServed: answerOf([
         { projectId: "alpha", repositories: [alphaAt(`${owner}/alpha`, t0, false)] },
         { projectId: "beta", repositories: [emptyAt(`${owner}/beta`, t0)] },
@@ -200,7 +209,7 @@ layer(Layer.provideMerge(Shell, Started), { excludeTestServices: true, timeout: 
         { project_id: "alpha", repository: `${owner}/alpha`, failure: "github-502" },
         { project_id: "noapp", repository: "elsewhere/noapp", failure: "app-not-installed" },
       ],
-      moved: { read: 1, failed: 1, graphql: 2, beta: false },
+      moved: { read: 1, failed: 1, graphql: 6, beta: false },
       movedServed: answerOf([
         { projectId: "alpha", repositories: [alphaAt(`${owner}/alpha-renamed`, t43, false)] },
         { projectId: "beta", repositories: [emptyAt(`${owner}/beta`, t21)] },
@@ -250,5 +259,26 @@ layer(Layer.provideMerge(Shell, Started), { excludeTestServices: true, timeout: 
     try refreshed(48 * hour)
     const outNotices = try rows(Notice, sql`SELECT event_key, recipient_github_id, kind, subject, detail, action_path FROM notifications ORDER BY event_key`)
     try Effect.try(() => assert.deepStrictEqual(outNotices, [warnDelta, outGamma, previewGamma]))
+  })
+
+  it.effect('refreshMergeActivity preserves reward.cycleCaps for security-only backlog notice exemptions (spec/backend/backlogRule.md, "No recent read decides nothing, and nothing leaves rotation before 1 December 2026"; spec/backend/backlogRule.md, "The owner hears once before the rule starts, and once each time a project leaves rotation")', () => effect {
+    const db = try D1
+    const steward = { github: { actorId: "1", login: "member-1", nodeId: "MDQ6VXNlcjE=", profileUrl: "https://github.com/member-1", type: "User" } }
+    try project("cap-exempt", "active", [`${owner}/cap-exempt`], "monthly", {
+      steward,
+      securityBounty: { rewardMode: "monthly-and-bounty" },
+      reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", cycleCaps: [{ cycleId: "2026-12", monthlyCapMinor: "0" }] },
+    })
+    try project("cap-judged", "active", [`${owner}/cap-judged`], "monthly", {
+      steward,
+      securityBounty: { rewardMode: "monthly-and-bounty" },
+      reward: { kind: "monthly-pool", monthlyCapMinor: "0", cycleCaps: [{ cycleId: "2026-12", monthlyCapMinor: "500000000" }] },
+    })
+    try db.run(sql`INSERT INTO repository_merge_activity (project_id, repository, observed_at, attempted_at, failure, last_merged_at, open_outside, waiting_outside) VALUES ('cap-exempt', 'slop-test/cap-exempt', '2026-12-02T12:00:00.000Z', '2026-12-02T12:00:00.000Z', NULL, '2026-11-20T00:00:00.000Z', 55, 52), ('cap-judged', 'slop-test/cap-judged', '2026-12-02T12:00:00.000Z', '2026-12-02T12:00:00.000Z', NULL, '2026-11-20T00:00:00.000Z', 55, 52)`)
+    try refreshed(0)
+    const capNotices = try rows(Notice, sql`SELECT event_key, recipient_github_id, kind, subject, detail, action_path FROM notifications WHERE subject IN ('cap-exempt', 'cap-judged') ORDER BY event_key`)
+    try Effect.try(() => assert.deepStrictEqual(capNotices.map((row) => ({ event_key: row.event_key, subject: row.subject })), [
+      { event_key: "backlog-rule:cap-judged:out:backlog:2026-11-20T00:00:00.000Z", subject: "cap-judged" },
+    ]))
   })
 })

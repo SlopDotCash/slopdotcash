@@ -73,6 +73,7 @@ const eventLabels: Readonly<Record<string, string>> = {
   "receipt-mismatch": "Receipt mismatch",
   "assign-triager": "Triager +",
   "revoke-triager": "Triager −",
+  "authority-change": "Roles changed",
   triage: "Triage",
   "next-action": "Next action",
   "request-information": "Info requested",
@@ -149,6 +150,12 @@ export function receiptPresentation(state: string): Presentation {
 }
 
 /** @throws {never} */
+export function ownerResponsePresentation(record: Pick<SecurityCase, "submissionState" | "receivedAtSource" | "receiptState">): Presentation {
+  if (record.submissionState === "claimed" || record.submissionState === "link-rejected") return submissionPresentation(record);
+  return receiptPresentation(record.receiptState ?? "");
+}
+
+/** @throws {never} */
 export function submissionPresentation(record: Pick<SecurityCase, "submissionState" | "receivedAtSource">): Presentation {
   if (record.receivedAtSource === "slop-received") return badge("Slop received", record.submissionState === "verified" ? "Positive" : "Caution", "Check");
   const [label, tone] = submissionLabels[record.submissionState] ?? [record.submissionState, "Neutral"];
@@ -157,6 +164,8 @@ export function submissionPresentation(record: Pick<SecurityCase, "submissionSta
 
 /** @throws {never} */
 export function listPresentation(record: SecurityCase): Presentation {
+  const submission = submissionLabels[record.submissionState];
+  if ((record.submissionState === "claimed" || record.submissionState === "link-rejected") && submission !== undefined) return badge(submission[0], submission[1]);
   if (record.receiptState) return receiptPresentation(record.receiptState);
   return badge(submissionLabels[record.submissionState]?.[0] ?? record.submissionState, "Neutral");
 }
@@ -208,6 +217,7 @@ export function paymentLabel(record: SecurityCase): string {
     return confirmed > 0 ? `${confirmed}/${confirmed + (record.settlement.remainingTransfers?.length ?? 0)} paid` : "Ready";
   }
   if (record.paymentRail === "direct" && record.paymentState === "awaiting-owner-commitment") return "Payer";
+  if (record.paymentState === "not-applicable" && record.award !== null) return "Pending";
   return paymentLabels[record.paymentState] ?? record.paymentState;
 }
 
@@ -248,7 +258,7 @@ export function matchesReport(record: SecurityCase, filter: ReportFilter): boole
     case "award":
       return record.allowedActions.some((action) => ["award", "prepare-payment"].includes(action)) || (record.award !== null && record.paymentState !== "paid");
     case "resolved":
-      return record.paymentState === "paid" || ["rejected", "duplicate", "out-of-scope"].includes(record.receiptState ?? "") || record.awardState === "ineligible";
+      return record.paymentState === "paid" || ["rejected", "duplicate", "out-of-scope"].includes(record.receiptState ?? "") || record.awardState === "ineligible" || record.submissionState === "link-rejected";
     case "all":
       return true;
     default: {

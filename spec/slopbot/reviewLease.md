@@ -28,6 +28,8 @@ admission fact. The service generates a distinct token and stores its lease
 expiry before inference: a claim's lease ends after the current time and at
 most 1200 seconds (20 minutes) later. The positive integer token below orders successive
 generations for a single review key. Actual opaque tokens remain in the shell.
+A reclaim records the claiming installation, so a reinstalled App's review is
+never bound to the installation it replaced.
 
 ```quint
 import routing as R from "./routing"

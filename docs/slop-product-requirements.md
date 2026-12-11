@@ -406,6 +406,20 @@ A project-operated or permissionless executor submits payments. Slop operates no
 
 Mark an obligation paid only after finalized evidence reconciles its exact vault or direct-payment source, recipient, principal, fee, and asset. Reject replay, wrong owner, wrong asset, partial completion, failed transfers, duplicates, and overpayment. Keep uncertain attempts until reconciliation; a missing receipt is not failure proof.
 
+### Program and event pricing
+
+Operator decision, 9 December 2026. These are the prices Slop quotes to its first buyers by hand. The site does not show them and no code charges them yet. Revisit them after the first three paying buyers. Prices are in US dollars, invoiced by Slop Cash S.P. and payable in USDC or USDG.
+
+Security programs have three tiers:
+
+- Free: no monthly price. A listed program gets its program page, private report intake, the report deposit, and Slop's automatic first response (acknowledgement, duplicate close, request for proof). Each paid award carries the security fee that section 8 records for the program: the 75/25 split, or, for a program created after the sponsored bounty vault is released, 15% charged to the sponsor on top of the award (owner decision, 4 December 2026).
+- Program: 500 a month, or 5,000 a year paid in advance. Everything in Free, plus a weekly queue summary for the owner and a published response-time target. Awards carry no security fee: the program uses section 8's authorized full-award exception, so the researcher receives the whole award. Until the tier is built, an operator records that exception for each Program-tier program.
+- Managed: 2,500 a month, including 50 decided reports a month, then 40 for each further decided report. Slop triages each report and drafts its decision, and the owner signs off. Slop does not offer this tier until it can decide reports within a stated time.
+
+The report deposit is never revenue: a kept deposit is burned, as section 8 says.
+
+A prize event pays one flat fee, set by its total prize amount: 1,000 up to 25,000; 2,500 above 25,000 up to 100,000; 5,000 above 100,000. A sponsor's first event is free in exchange for a public write-up. The deployed prize contracts take 2% of every award and cannot be changed, so the 2% they take is credited against the flat fee and only the difference is invoiced. When the contract's 2% exceeds the flat fee, the sponsor owes nothing more.
+
 ### Service signer boundaries
 
 No application service may sign outside these limits. An owner-authorized agent may privately use necessary credentials for reviewed setup, testnet, or mainnet plans within the approved financial scope. Required acceptance, explicit activation, and release controls still apply. This permission does not expand service powers.
@@ -1011,7 +1025,7 @@ Requested repos (migration `0147_repo_requests.sql`, `backend/referrals/repo-req
 
 Accrue only from finalized project payouts recorded as `paid` in `payment_obligations`. The first period is November 2026. Only payouts within 12 months of the project's first paid obligation qualify. The initial rate is 3 program tokens per 1 USDC of gross payout, calculated per stablecoin micro-unit. The lifetime pool is 2,000,000 tokens; each referred project has a 250,000-token lifetime cap. Rate changes are prospective. Record each applied rate and never change filed accruals.
 
-Exclude team accounts (`lalalune`, `drew-dot-com`, administrators, and moderators), participation-banned accounts, non-stablecoin payouts, and projects with a public hold.
+Exclude team accounts (`lalalune`, `drew-dot-com`, administrators, and moderators), participation-banned accounts, non-stablecoin payouts, and projects with a public hold. Also exclude a payout from a treasury-funded pool: one whose paying vault recorded a finalized deposit from the Slop Cash S.P. treasury or operating wallet at or before the payout. Payouts made before the vault's first such deposit keep their credit (operator decision, 10 December 2026).
 
 File each closed UTC month once, in order, as an append-only public record that anyone can recompute from payment evidence. Publish through `workers/referral-accrual` and `GET /api/v1/referrals/accruals`. Include cumulative referrer totals and a Merkle root over authorized Robinhood Chain wallets. Carry walletless referrers into later roots.
 

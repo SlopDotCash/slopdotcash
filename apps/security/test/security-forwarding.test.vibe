@@ -19,7 +19,9 @@ import { privateRoute } from "../src/analysis/route.vibe"
 import { reportDepositSettings } from "../src/deposit/settings.vibe"
 import { IntakeApp } from "../src/forwarding/grant.vibe"
 import { forwardingRoutes } from "../src/forwarding/routes.vibe"
+import { stayTransition, written } from "../src/forwarding/store.vibe"
 import { intakeSettings } from "../src/intake/availability.vibe"
+import { submission } from "../src/intake/rows.vibe"
 import { intakeRoutes } from "../src/intake/routes.vibe"
 import { reportBucket } from "../src/privacy/reads.vibe"
 import { reportingProgramsLive } from "../src/receipt/program.vibe"
@@ -399,6 +401,56 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       inconclusive: [202, "draft", 2],
       mismatch: [200, "failed", 2],
       failures: [{ state: "draft", failure_code: null, case_id: null }, { state: "failed", failure_code: "author-mismatch", case_id: null }],
+    })
+  })
+
+  it.effect('A stale submission row writes nothing on a repeated transition (spec/security/forwarding.md, "A separate exact advisory read links one verified receipt to the saved case")', () => effect {
+    const forwarding = try Forwarding
+    const filed = try orDie(Effect.try(() => forwarding.fake.world.addAdvisory("slop-test/intake", { author: login, summary: "Stale row transition", description: "A stale row must not write a second transition event.", cvssVector: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H" })))
+    const created = try call(forwarding, "/api/v1/security-submissions", [], { projectId: project, idempotencyKey: "direct-stale-0001", origin: "direct", advisory: filed.ghsaId })
+    const id = shown(created).id
+    try consented(forwarding, id)
+    const stale = try Effect.provide(submission(id), d1(forwarding.world.db))
+    if (stale === undefined) return try die(new Error("submission row not found"))
+    const at = new Date(forwarding.clock.now()).toISOString()
+    const first = try Effect.provide(written(stale, stayTransition(stale, "verify-inconclusive", null, at)), d1(forwarding.world.db))
+    const second = try Effect.provide(written(stale, stayTransition(stale, "verify-inconclusive", null, at)), d1(forwarding.world.db))
+    const events = try promise(() => rows(forwarding.world, "SELECT revision, kind FROM security_submission_events WHERE submission_id=? AND revision=2", id))
+    try same({ first, second, events }, {
+      first: true,
+      second: false,
+      events: [{ revision: 2, kind: "verify-inconclusive" }],
+    })
+  })
+
+  it.effect('Two direct verifications of the same draft schedule one receipt analysis (spec/security/forwarding.md, "A separate exact advisory read links one verified receipt to the saved case")', () => effect {
+    const forwarding = try Forwarding
+    const filed = try orDie(Effect.try(() => forwarding.fake.world.addAdvisory("slop-test/intake", { author: login, summary: "Concurrent direct verification", description: "Two verifications of the same draft race for the receipt.", cvssVector: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H" })))
+    const created = try call(forwarding, "/api/v1/security-submissions", [], { projectId: project, idempotencyKey: "direct-race-0001", origin: "direct", advisory: filed.ghsaId })
+    const id = shown(created).id
+    const grant = try consented(forwarding, id)
+    const before = forwarding.pending.length
+    const verifyPath = `/api/v1/security-submissions/${id}/verify`
+    const [first, second] = try promise(() => Promise.all([
+      called(forwarding, verifyPath, reporter, [grant], { expectedRevision: 1 }),
+      called(forwarding, verifyPath, reporter, [grant], { expectedRevision: 1 }),
+    ]))
+    const cases = try promise(() => rows(forwarding.world, "SELECT COUNT(*) AS n FROM security_cases c JOIN security_submissions s ON s.case_id = c.id WHERE s.id=?", id))
+    const events = try promise(() => rows(forwarding.world, "SELECT revision, kind FROM security_submission_events WHERE submission_id=? AND revision=2", id))
+    const scheduled = forwarding.pending.length - before
+    try promise(() => Promise.allSettled(forwarding.pending.splice(0)))
+    try same({
+      first: brief(first),
+      second: brief(second),
+      cases: cases.map((entry) => entry.n),
+      events,
+      scheduled,
+    }, {
+      first: [200, "receipt-verified", 2],
+      second: [200, "receipt-verified", 2],
+      cases: [1],
+      events: [{ revision: 2, kind: "receipt-verified" }],
+      scheduled: 1,
     })
   })
 

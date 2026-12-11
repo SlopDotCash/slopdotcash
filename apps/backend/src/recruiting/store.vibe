@@ -1,4 +1,4 @@
-// spec/backend/recruitingOptIn.md, "Recruiting opt-in starts off by default and never exposes a member's email"; spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"
+// spec/backend/recruitingOptIn.md, "Recruiting opt-in starts off by default and never exposes a member's email"; spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"; spec/backend/accounts.md, "Public reads show only public open members and never publish anything"
 import { isoAt } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
 import { D1, first, rows, sql } from "@repo/platform/d1"
@@ -183,13 +183,17 @@ export effect function queryDirectory(languageFilter: string | undefined, projec
   } satisfies RecruitingDirectoryAnswer
 }
 
+function soleHolderOf(login: string) {
+  return sql`(SELECT count(*) FROM points_members held WHERE lower(held.login) = lower(${login})) = 1`
+}
+
 export effect function readProfileStatus(login: string) {
   const row = try first(
     MemberTargetRow,
     sql`SELECT m.github_id, m.login, m.public, r.opted_in, r.languages_json, r.projects_json, r.note
       FROM points_members m
       LEFT JOIN recruiting_opt_in r ON r.github_id = m.github_id
-      WHERE lower(m.login) = lower(${login}) AND m.closed_at IS NULL
+      WHERE lower(m.login) = lower(${login}) AND m.closed_at IS NULL AND ${soleHolderOf(login)}
       LIMIT 1`,
   )
   if (row === undefined || row.public !== 1 || row.opted_in !== 1) {
@@ -210,7 +214,7 @@ export effect function findOptedInTarget(targetLogin: string) {
     sql`SELECT m.github_id, m.login, m.public, r.opted_in, r.languages_json, r.projects_json, r.note
       FROM points_members m
       JOIN recruiting_opt_in r ON r.github_id = m.github_id
-      WHERE lower(m.login) = lower(${targetLogin}) AND m.closed_at IS NULL AND m.public = 1 AND r.opted_in = 1
+      WHERE lower(m.login) = lower(${targetLogin}) AND m.closed_at IS NULL AND m.public = 1 AND r.opted_in = 1 AND ${soleHolderOf(targetLogin)}
       LIMIT 1`,
   )
 }
@@ -244,25 +248,38 @@ export interface NewIntroduction {
   readonly projectId: string | null
 }
 
-export effect function deliverInboxIntroduction(input: NewIntroduction, nowMs: number) {
+export effect function deliverInboxIntroduction(input: NewIntroduction, nowMs: number, dailyLimit: number) {
   const at = try isoAt(nowMs)
+  const daySince = try isoAt(nowMs - dayMs)
+  const pairSince = try isoAt(nowMs - duplicateWindowMs)
   const id = `intro-${try randomId()}`
   const eventKey = `recruiting-intro:${id}`
-  const subject = input.company.slice(0, 80)
+  const subject = [...`@${input.requesterLogin} · ${input.company}`].slice(0, 80).join("")
   const projectSuffix = input.projectId === null ? "" : ` (project: ${input.projectId})`
-  const detail = `Recruiting introduction from @${input.requesterLogin} at ${input.company} for ${input.roleTitle}${projectSuffix}: ${input.message}`.slice(0, 1000)
+  const room = 1000 - [...input.message].length
+  const prefix = [
+    `Recruiting introduction from @${input.requesterLogin} at ${input.company} for ${input.roleTitle}${projectSuffix}: `,
+    `Recruiting introduction from @${input.requesterLogin} at ${input.company}…: `,
+    `Recruiting introduction from @${input.requesterLogin}…: `,
+  ].find((candidate) => [...candidate].length <= room) ?? ""
+  const detail = `${prefix}${input.message}`
   const db = try D1
-  try db.batch([
+  const results = try db.batch([
     sql`INSERT INTO recruiting_introductions (
       id, requester_github_id, requester_login, target_github_id, target_login,
       company, role_title, message, project_id, event_key, created_at
-    ) VALUES (
+    ) SELECT
       ${id}, ${input.requesterGithubId}, ${input.requesterLogin}, ${input.targetGithubId}, ${input.targetLogin},
       ${input.company}, ${input.roleTitle}, ${input.message}, ${input.projectId}, ${eventKey}, ${at}
-    )`,
+    WHERE NOT EXISTS (SELECT 1 FROM recruiting_introductions
+        WHERE requester_github_id = ${input.requesterGithubId} AND target_github_id = ${input.targetGithubId} AND created_at >= ${pairSince})
+      AND (SELECT count(*) FROM recruiting_introductions
+        WHERE requester_github_id = ${input.requesterGithubId} AND created_at >= ${daySince}) < ${dailyLimit}`,
     sql`INSERT INTO notifications (event_key, recipient_github_id, kind, subject, detail, action_path, source_at, created_at)
-      VALUES (${eventKey}, ${input.targetGithubId}, 'project_revision', ${subject}, ${detail}, '/account#recruiting', ${at}, ${at})`,
+      SELECT ${eventKey}, ${input.targetGithubId}, 'project_revision', ${subject}, ${detail}, '/account#recruiting', ${at}, ${at}
+      WHERE changes() = 1`,
   ])
+  if (results[0]?.changes !== 1 || results[1]?.changes !== 1) return undefined
   return {
     id,
     targetLogin: input.targetLogin,

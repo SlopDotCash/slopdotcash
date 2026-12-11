@@ -138,7 +138,7 @@ effect function appealInput(run: TriageRun) {
         AND e.kind IN ('decide', 'award', 'decide-related-party') ORDER BY e.case_revision DESC LIMIT 1) AS decision_reason,
       (SELECT a.summary FROM security_case_analyses a
         LEFT JOIN security_submission_intake i ON i.case_id = a.case_id
-        WHERE a.case_id = c.id AND a.state = 'complete' AND a.report_version IS i.report_version
+        WHERE a.case_id = c.id AND a.state = 'complete' AND COALESCE(a.report_version, 1) = COALESCE(i.report_version, 1)
           AND (i.case_id IS NULL OR i.review_decision = 'forward'
                OR (i.review_decision IS NULL AND i.screening_state = 'legitimate'))
         ORDER BY a.attempt DESC LIMIT 1) AS summary

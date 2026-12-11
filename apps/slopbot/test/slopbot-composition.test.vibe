@@ -1,4 +1,4 @@
-// spec/slopbot/composition.md, "Story: Close only from a complete current review under the live claim"; spec/slopbot/composition.md, "Story: A confirmed close debits once, and a reopen or upheld appeal reverses it once"
+// spec/slopbot/composition.md, "Story: Close only from a complete current review under the live claim"; spec/slopbot/composition.md, "Story: A confirmed close debits once, and a reopen or upheld appeal reverses it once"; spec/slopbot/closeCapacity.md, "A reservation is admitted only under the current registry fence and review lease, at most one pending per item"; spec/slopbot/reviewLease.md, "An expired claim can be replaced and cannot finalize while waiting for takeover"
 import { assert, it } from "@effect/vitest"
 import { webCrypto } from "@repo/platform/crypto"
 import { D1, d1, sql } from "@repo/platform/d1"
@@ -9,12 +9,14 @@ import { readMigrations } from "@repo/platform/testing/paths"
 import { noticePorts } from "@repo/operations/live"
 import { type ProjectView, Registry, Restrictions } from "@repo/ports/backend"
 import { Enforcement } from "@repo/ports/security"
+import { EnforcementLive } from "@repo/security/live"
 import { currentFence, scamGate } from "../gen/slopbot__closeAttempt.effect.vibe"
 import { dueJobOf } from "../src/appeals/due.vibe"
 import { appealKeyOf, commitAppeal, loadAppeal } from "../src/appeals/store.vibe"
 import { penaltiesOf, recordPenaltyStatements, reversePenalty } from "../src/closeAttempt/penalty.vibe"
 import { attemptState, openAttempt, sendAttempt } from "../src/closeAttempt/store.vibe"
 import { confirmSlot, reserveSlot } from "../src/closeCapacity/store.vibe"
+import { dueBudgetBlocks } from "../src/budget/store.vibe"
 import { assertReviewClaim, claimReview, finishReview, heldLease } from "../src/lease/store.vibe"
 
 const projectId = "comp-e2e-project"
@@ -241,6 +243,88 @@ it.effect('A confirmed close debits once, and either a maintainer reopen or an u
           appealReversed: [true, false],
           appealRow: [[true, "AppealUpheld"]],
         })
+      }
+    },
+    effect { memory.close() },
+  )
+})
+
+it.effect('A reservation under a stale enforcement generation is refused as FenceChanged, and the current generation is admitted (spec/slopbot/closeCapacity.md, "A reservation is admitted only under the current registry fence and review lease, at most one pending per item")', () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const clock = settableClock(2000)
+  try ensuring(
+    effect {
+      provide Layer.mergeAll(d1(memory.database), webCrypto, clock.layer, makePorts(), rolesFrom({ ADMIN_GITHUB_IDS: "18633264,202660855", PROJECT_MODERATOR_GITHUB_IDS: "18633264,202660855" }), noticePorts) {
+        const itemNode = "pr-stale-fence"
+        const reviewKey = "stale-fence-review"
+        const claimed = try claimReview(
+          { reviewKey, installationId: 1, repositoryId, itemKind: "pull_request", itemNumber: 3, itemNodeId: itemNode, authorId: author, revision: "head", contentDigest: "c", policyDigest: "p" },
+          { token: "stale-fence-token", route: "AdvisoryReview", expiresAt: 300 },
+        )
+        if (claimed.kind !== "claimed") throw new AssertionFailed({ message: "expected claim to succeed" })
+        const reservation = { repositoryId, repositoryPath: "o/r", itemNodeId: itemNode, reviewKey, claimToken: claimed.claim.token, authorId: author, revision: "head", dailyCap: 10, penaltyEligible: true, recovery: "{}", fence }
+        provide Layer.provide(EnforcementLive, d1(memory.database)) {
+          const current = (try (try Enforcement).project(projectId)).enforcementGeneration
+          const stale = try reserveSlot({ ...reservation, fence: { ...fence, enforcementGeneration: current + 1 } })
+          const admitted = try reserveSlot({ ...reservation, fence: { ...fence, enforcementGeneration: current } })
+          try same({ stale, admitted: admitted.kind }, { stale: { kind: "refused", admission: "FenceChanged" }, admitted: "admitted" })
+        }
+      }
+    },
+    effect { memory.close() },
+  )
+})
+
+it.effect('A reclaim from skipped, failed or expired running records the claiming installation, and a budget-blocked review reclaimed after a reinstall still resumes once the old installation is removed (spec/slopbot/reviewLease.md, "An expired claim can be replaced and cannot finalize while waiting for takeover"; spec/slopbot/budgetBlocks.md, "A due block is sent once while its claim is still the failed current one")', () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const startMs = Date.UTC(2026, 11, 6, 12, 0, 0)
+  const clock = settableClock(startMs)
+  const oldInstallation = 801
+  const newInstallation = 802
+  try ensuring(
+    effect {
+      provide Layer.mergeAll(d1(memory.database), webCrypto, clock.layer, makePorts(), rolesFrom({ ADMIN_GITHUB_IDS: "18633264,202660855", PROJECT_MODERATOR_GITHUB_IDS: "18633264,202660855" }), noticePorts) {
+        const db = try D1
+        const createdAt = "2026-12-06T11:00:00.000Z"
+        try db.run(sql`INSERT INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (${oldInstallation}, 100, 'ada', 'User', ${createdAt}, 1), (${newInstallation}, 100, 'ada', 'User', ${createdAt}, 2)`)
+        const rowOf = (reviewKey: string, authorId: number, installationId: number) => ({ reviewKey, installationId, repositoryId, itemKind: "pull_request" as const, itemNumber: authorId, itemNodeId: `pr-${reviewKey}`, authorId, revision: "head", contentDigest: "c", policyDigest: "p" })
+        const claimUnder = (reviewKey: string, authorId: number, installationId: number, token: string, leaseSeconds: number) => effect {
+          const claimed = try claimReview(rowOf(reviewKey, authorId, installationId), { token, route: "AdvisoryReview", expiresAt: Math.floor(clock.now() / 1000) + leaseSeconds })
+          if (claimed.kind !== "claimed") throw new AssertionFailed({ message: `expected ${reviewKey} to be claimed under ${installationId}` })
+          return claimed.claim
+        }
+        const installationOf = (reviewKey: string) => effect {
+          const found = try db.all(sql`SELECT installation_id, status FROM slopbot_reviews WHERE review_key = ${reviewKey}`)
+          return found.map((r) => [Number(r.installation_id), String(r.status)])
+        }
+
+        try finishReview(try claimUnder("reclaim-skipped", 41, oldInstallation, "skip-a", 600), "skipped", { skipReason: "not ready" })
+        try claimUnder("reclaim-skipped", 41, newInstallation, "skip-b", 600)
+
+        try finishReview(try claimUnder("reclaim-failed", 42, oldInstallation, "fail-a", 600), "failed", {})
+        const failedReclaim = try claimUnder("reclaim-failed", 42, newInstallation, "fail-b", 600)
+
+        try claimUnder("reclaim-expired", 43, oldInstallation, "expire-a", 60)
+        clock.set(startMs + 120_000)
+        try claimUnder("reclaim-expired", 43, newInstallation, "expire-b", 600)
+
+        try same({
+          skipped: try installationOf("reclaim-skipped"),
+          failed: try installationOf("reclaim-failed"),
+          expired: try installationOf("reclaim-expired"),
+        }, {
+          skipped: [[newInstallation, "running"]],
+          failed: [[newInstallation, "running"]],
+          expired: [[newInstallation, "running"]],
+        })
+
+        const blockedJob = JSON.stringify({ installationId: newInstallation, repositoryId, itemKind: "pull_request", number: 42 })
+        try db.run(sql`INSERT INTO slopbot_budget_blocks (review_key, claim_token, job_json, blocked_at, retry_at) VALUES ('reclaim-failed', ${failedReclaim.token}, ${blockedJob}, '2026-12-06T12:02:00.000Z', '2026-12-06T12:03:00.000Z')`)
+        try db.run(sql`UPDATE slopbot_installations SET removed_at = '2026-12-06T12:02:30.000Z' WHERE installation_id = ${oldInstallation}`)
+        clock.set(startMs + 240_000)
+        const due = try dueBudgetBlocks()
+
+        try same({ blocked: try installationOf("reclaim-failed"), due }, { blocked: [[newInstallation, "failed"]], due: ["reclaim-failed"] })
       }
     },
     effect { memory.close() },

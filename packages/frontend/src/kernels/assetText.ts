@@ -1,6 +1,6 @@
 // spec/frontend/presentation.md, "Project tokens have one dollar prefix while native and approved stablecoin tickers have none"; spec/frontend/presentation.md, "Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
-import { type Chain, EVM_NATIVE_ASSET, isNetworkKey, type Network, type NetworkKey, NETWORKS, SOLANA_NATIVE_ASSET } from "@repo/settlement/kernels/networks";
+import { type Chain, EVM_NATIVE_ASSET, EVM_ROUTER_NATIVE_ASSET, isNetworkKey, type Network, type NetworkKey, NETWORKS, SOLANA_NATIVE_ASSET } from "@repo/settlement/kernels/networks";
 import { type DecodedTicker, displayTicker, type TickerKind, type TickerView } from "../../gen/frontend__presentation.ts";
 
 export type AssetKind = "native" | "stablecoin" | "token";
@@ -12,6 +12,11 @@ export interface AssetTicker {
 
 export interface RewardAmountAsset extends AssetTicker {
   readonly decimals: number;
+}
+
+export interface NamedRewardAsset extends RewardAmountAsset {
+  readonly network: Chain;
+  readonly address: string;
 }
 
 export interface PaymentAsset {
@@ -43,8 +48,6 @@ export const MAINNETS = Object.freeze({
 } as const satisfies Record<Chain, NetworkKey>);
 
 export const SLOP_TOKEN = "0xfeb4E36FA4a2A494FF25ae4a63491e4c584A67AE";
-
-const EVM_ROUTER_NATIVE_ASSET = "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE";
 
 interface ListedAsset extends AssetTicker {
   readonly address: string;
@@ -101,7 +104,9 @@ export function formatRewardMinor(minor: bigint, asset?: RewardAmountAsset): str
 /** @throws {never} */
 export function formatRewardCapDisplay(display: string, asset?: AssetTicker): string {
   const ticker = asset && asset.kind !== "stablecoin" ? assetSymbol(asset) : undefined;
-  return ticker === undefined ? display : display.replace(/\S+$/u, () => ticker);
+  if (ticker === undefined) return display;
+  const trimmed = display.trimEnd();
+  return /\S\s+\S+$/u.test(trimmed) ? trimmed.replace(/\S+$/u, () => ticker) : display;
 }
 
 /** @throws {never} */
@@ -145,8 +150,16 @@ export function knownAssetSymbol(payment: PaymentAsset): string | undefined {
   return knownAsset(payment)?.symbol;
 }
 
+function sameAssetAddress(network: string, left: string, right: string): boolean {
+  return isNetworkKey(network) && NETWORKS[network].family === "evm" ? left.toLowerCase() === right.toLowerCase() : left === right;
+}
+
 /** @throws {RangeError} */
-export function formatAssetAmount(value: bigint, asset: PaymentAsset): string {
-  const label = knownAssetSymbol(asset) ?? `token ${asset.assetAddress.slice(0, 6)}…${asset.assetAddress.slice(-4)}`;
+export function formatAssetAmount(value: bigint, asset: PaymentAsset, named?: NamedRewardAsset): string {
+  const namedSymbol =
+    named !== undefined && MAINNETS[named.network] === asset.network && named.decimals === asset.assetDecimals && sameAssetAddress(asset.network, named.address, asset.assetAddress)
+      ? assetSymbol(named)
+      : undefined;
+  const label = knownAssetSymbol(asset) ?? namedSymbol ?? `token ${asset.assetAddress.slice(0, 6)}…${asset.assetAddress.slice(-4)}`;
   return `${formatBaseUnits({ value, decimals: asset.assetDecimals })} ${label}`;
 }

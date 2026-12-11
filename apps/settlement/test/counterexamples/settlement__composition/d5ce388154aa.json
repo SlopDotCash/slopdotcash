@@ -1,0 +1,29 @@
+{
+  "origin": "journey \"Story: Commit a canonical scanner payout across all three owners\" / \"An exact finalized event records one receipt and consumes the matching reserve\"",
+  "seed": 1,
+  "trace": [
+    [
+      "composition",
+      {
+        "type": "configure",
+        "purpose": "PrivateSponsored",
+        "rail": "SponsoredBountyVault",
+        "gross": [
+          115
+        ],
+        "target": {
+          "scope": "Ordinary",
+          "network": "Base",
+          "project": "project",
+          "vault": "vault",
+          "obligation": 2,
+          "actor": 8,
+          "asset": "asset",
+          "decimals": 9,
+          "sourceDigest": "source",
+          "termsDigest": "terms"
+        }
+      }
+    ]
+  ]
+}

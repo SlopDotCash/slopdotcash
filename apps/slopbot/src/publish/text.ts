@@ -6,12 +6,23 @@ export const zeroWidthSpace = "​";
 
 /** @throws {never} */
 //@ pure
+export function wwwDotAt(text: string, i: number): boolean {
+  //@ requires 0 <= i && i < text.length
+  return text.charCodeAt(i) === 46 && i >= 3 &&
+    (text.charCodeAt(i - 3) === 87 || text.charCodeAt(i - 3) === 119) &&
+    (text.charCodeAt(i - 2) === 87 || text.charCodeAt(i - 2) === 119) &&
+    (text.charCodeAt(i - 1) === 87 || text.charCodeAt(i - 1) === 119);
+}
+
+/** @throws {never} */
+//@ pure
 export function unsafeAt(text: string, i: number): boolean {
   //@ requires 0 <= i && i < text.length
   return text.charCodeAt(i) === 60 ||
     (text.charCodeAt(i) === 93 && i + 1 < text.length && (text.charCodeAt(i + 1) === 40 || text.charCodeAt(i + 1) === 58)) ||
     (text.charCodeAt(i) === 58 && i + 2 < text.length && text.charCodeAt(i + 1) === 47 && text.charCodeAt(i + 2) === 47) ||
-    (text.charCodeAt(i) === 64 && i + 1 < text.length && text.charCodeAt(i + 1) !== 8203);
+    (text.charCodeAt(i) === 64 && i + 1 < text.length && text.charCodeAt(i + 1) !== 8203) ||
+    wwwDotAt(text, i);
 }
 
 /** @throws {never} */
@@ -36,6 +47,7 @@ export function piece(text: string, i: number): string {
     : text.charCodeAt(i) === 60 ? "&lt;"
     : text.charCodeAt(i) === 93 && i + 1 < text.length && (text.charCodeAt(i + 1) === 40 || text.charCodeAt(i + 1) === 58) ? "] "
     : text.charCodeAt(i) === 58 && i + 2 < text.length && text.charCodeAt(i + 1) === 47 && text.charCodeAt(i + 2) === 47 ? ":" + zeroWidthSpace
+    : wwwDotAt(text, i) ? zeroWidthSpace + "."
     : text.slice(i, i + 1);
 }
 
@@ -56,7 +68,10 @@ export function boundedSource(text: string): string {
 /** @throws {never} */
 //@ pure
 export function cut(text: string): string {
-  return text.length > echoLimit ? text.slice(0, echoLimit) : text;
+  if (text.length <= echoLimit) return text;
+  const capped = text.slice(0, echoLimit);
+  const last = capped.charCodeAt(capped.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? capped.slice(0, capped.length - 1) : capped;
 }
 
 /** @throws {never} */

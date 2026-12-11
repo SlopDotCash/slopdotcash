@@ -87,7 +87,7 @@ effect function updateOptInHandler(actor: Actor) {
     : normalizeTokens(input.projects.map((entry) => entry.trim().toLowerCase()), maxProjects, projectIdPattern)
   if (projects === undefined) throw badRequest(`projects must contain at most ${maxProjects} valid project slugs.`)
   const note = input.note === undefined ? existing.note : input.note.trim()
-  if (note.length > 160) throw badRequest("note must be at most 160 characters.")
+  if ([...note].length > 160) throw badRequest("note must be at most 160 characters.")
   if (!existing.optedIn && !input.optedIn && sameTokens(existing.languages, languages) && sameTokens(existing.projects, projects) && existing.note === note) {
     return json(existing, 200, privateHeaders)
   }
@@ -127,11 +127,11 @@ effect function introductionHandler(actor: Actor) {
   const targetLogin = input.targetLogin.trim()
   if (!loginPattern.test(targetLogin)) throw badRequest("targetLogin is invalid.")
   const company = input.company.trim()
-  if (company.length < 2 || company.length > 100) throw badRequest("company must be 2 to 100 characters.")
+  if ([...company].length < 2 || [...company].length > 100) throw badRequest("company must be 2 to 100 characters.")
   const roleTitle = input.roleTitle.trim()
-  if (roleTitle.length < 2 || roleTitle.length > 100) throw badRequest("roleTitle must be 2 to 100 characters.")
+  if ([...roleTitle].length < 2 || [...roleTitle].length > 100) throw badRequest("roleTitle must be 2 to 100 characters.")
   const message = input.message.trim()
-  if (message.length < minMessageLength || message.length > maxMessageLength) {
+  if ([...message].length < minMessageLength || [...message].length > maxMessageLength) {
     throw badRequest(`message must be ${minMessageLength} to ${maxMessageLength} characters.`)
   }
   const projectId = input.projectId === undefined || input.projectId === null || input.projectId.trim() === ""
@@ -164,7 +164,14 @@ effect function introductionHandler(actor: Actor) {
       projectId,
     },
     nowMs,
+    dailyIntroLimit,
   )
+  if (delivered === undefined) {
+    if ((try recentIntroCountForRequester(actor.githubId, nowMs)) >= dailyIntroLimit) {
+      throw refused(429, "rate_limited", "Too many introduction requests today. Try again tomorrow.")
+    }
+    throw refused(409, "introduction_already_sent", "You have already sent an introduction request to this contributor recently.")
+  }
   return json(delivered, 201, privateHeaders)
 }
 

@@ -12,6 +12,10 @@ export const pastedRepositoryLinksBecomeOwnerAndName = vectors<string, string>([
   ["git@github.com:slop/tool.git", "slop/tool"],
   ["ssh://git@github.com/slop/tool/", "slop/tool"],
   ["slop/tool", "slop/tool"],
+  ["slop/tool/", "slop/tool"],
+  ["github.com/slop/", "github.com/slop/"],
+  ["www.github.com/slop/", "www.github.com/slop/"],
+  ["gitlab.com/slop/", "gitlab.com/slop/"],
   ["github.com/git@github.com:slop/tool", "slop/tool"],
   ["https://gitlab.com/slop/tool", "https://gitlab.com/slop/tool"],
   ["", ""],
@@ -71,8 +75,17 @@ export const monthlyPoolsShowTheirOwnAssetAndRefuseNonPositiveAmounts = vectors<
   [{ value: "0.00" }, { display: "$0", minor: "0", valid: false, error: "Enter a positive amount." }],
   [{ value: "1.5", token: { symbol: "ETH", decimals: 18 } }, { display: "1.5 ETH", minor: "1500000000000000000", valid: true }],
   [{ value: "1.5", token: { symbol: "SOL", decimals: 0 } }, { display: "0 SOL", minor: "0", valid: false, error: "amount has more decimal places than the asset's 0" }],
+  [{ value: "1.5", token: { symbol: "TOK", decimals: 6.5 } }, { display: "0 TOK", minor: "0", valid: false, error: "token decimals are invalid" }],
+  [{ value: "1.5", token: { symbol: "TOK", decimals: -1 } }, { display: "0 TOK", minor: "0", valid: false, error: "token decimals are invalid" }],
+  [{ value: "1.5", token: { symbol: "TOK", decimals: 37 } }, { display: "0 TOK", minor: "0", valid: false, error: "token decimals are invalid" }],
   [{ value: "abc", token: { symbol: "TOK" } }, { display: "0 TOK", minor: "0", valid: false, error: "amount must be a plain decimal number" }],
   [{ value: "25", token: { symbol: "TOK" } }, { display: "25 TOK", minor: "0", valid: true }],
+  [{ value: " 1500 " }, { display: "$1,500", minor: "1500000000", valid: true }],
+  [{ value: "1500\n" }, { display: "$1,500", minor: "1500000000", valid: true }],
+  [{ value: " 0 " }, { display: "$0", minor: "0", valid: false, error: "Enter a positive amount." }],
+  [{ value: " 25 ", token: { symbol: "TOK" } }, { display: "25 TOK", minor: "0", valid: true }],
+  [{ value: "1000000", token: { symbol: "TOK" } }, { display: "1,000,000 TOK", minor: "0", valid: true }],
+  [{ value: "1.500", token: { symbol: "TOK" } }, { display: "1.5 TOK", minor: "0", valid: true }],
 ], ({ value, token }) => monthlyPoolValue(value, token));
 
 export const projectImagesAreSmallWebpOrJpeg = vectors<string, string | undefined>([
