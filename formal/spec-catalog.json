@@ -14210,7 +14210,7 @@
     },
     {
       "path": "spec/frontend/poolListing.md",
-      "sha256": "1aeb67c0d0a5e81a3af4042e58a99ae4e384e90f4fb7c2465e01c93cd7052a61",
+      "sha256": "d5c0d40454c8137787342fe2bdfdad63dcbd832ba359bd55340826de7049101d",
       "module": "frontend__poolListing",
       "stories": [
         {
@@ -14292,7 +14292,7 @@
         },
         {
           "heading": "Story: Pick a project from the Featured and Community sections / Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount",
-          "line": 215,
+          "line": 217,
           "definitions": [
             "ProjectsView",
             "HomeCardLabel",
@@ -14301,6 +14301,8 @@
             "unfundedTagText",
             "fundProjectText",
             "noFundedProjectsText",
+            "UnfundedLine",
+            "UnfundedTarget",
             "projectsViewOf",
             "projectsViewQuery",
             "projectsViewChanges",
@@ -14308,6 +14310,8 @@
             "homeCardLabel",
             "shownAmount",
             "emptyProjectsText",
+            "unfundedLines",
+            "unfundedTarget",
             "lawFundedViewIsTheHomeListing",
             "lawAllProjectsKeepsEveryFundedProject",
             "lawAllProjectsAddsOnlyUnfundedProjects",
@@ -14318,13 +14322,16 @@
             "lawUnknownProjectsQueryIsFunded",
             "lawProjectsViewRoundTrips",
             "lawEmptyAllProjectsSaysNoProjects",
+            "lawUnfundedCardKeepsACommittedReviewBudget",
+            "lawFundCallOnlyWhereAVaultTakesDeposits",
+            "lawFundCallOpensTheFundingSection",
             "projectsQueryValues",
             "allProjectsCountValues"
           ]
         },
         {
           "heading": "Story: Pick a project from the Featured and Community sections / Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order",
-          "line": 281,
+          "line": 300,
           "definitions": [
             "HomeGroup",
             "HomeCard",
@@ -14389,11 +14396,15 @@
         },
         {
           "target": "../backend/projects.md",
-          "line": 168
+          "line": 170
+        },
+        {
+          "target": "./views.md",
+          "line": 235
         },
         {
           "target": "./projections.md",
-          "line": 284
+          "line": 303
         }
       ]
     },
@@ -16173,7 +16184,7 @@
     },
     {
       "path": "spec/frontend/routes.md",
-      "sha256": "67c84f3aa9cbd78797fd48b479de8c71450bff4209f9e921aaee2f16a4090d8f",
+      "sha256": "5d5cef6c03d105e681111f592354e9f7439b37386abbf7e46f1c89e737f85e09",
       "module": "frontend__routes",
       "stories": [
         {
@@ -16182,7 +16193,7 @@
         },
         {
           "heading": "Story: Give every route one title and canonical address",
-          "line": 63
+          "line": 65
         }
       ],
       "rules": [
@@ -16196,6 +16207,7 @@
             "stillAligning",
             "alignTo",
             "inPageNavigation",
+            "presentationQuery",
             "lawReaderInputEndsAlignment",
             "lawAlignmentSettlesAfterTenSeconds",
             "lawHistoryRestoresItsOwnPosition",
@@ -16207,7 +16219,7 @@
         },
         {
           "heading": "Story: Give every route one title and canonical address / Each route has one title, canonical and index policy, and private routes never name a private identifier",
-          "line": 69,
+          "line": 71,
           "definitions": [
             "RouteHead",
             "pageOf",
@@ -16243,15 +16255,15 @@
         },
         {
           "target": "./feePages.md",
-          "line": 88
+          "line": 90
         },
         {
           "target": "../app/index.md",
-          "line": 105
+          "line": 107
         },
         {
           "target": "./navigation.md",
-          "line": 106
+          "line": 108
         }
       ]
     },
