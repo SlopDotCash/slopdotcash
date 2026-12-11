@@ -174,7 +174,6 @@ export function segments(command: string, cwd: string): Segment[] {
     words = simple(words);
     if (words.length || writes.length) out.push({ words, dir, writes });
     if (words[0] === "cd") {
-      // `cd -P dir`, `cd -L dir` and `cd -- dir` name the same directory as `cd dir`.
       let operand: string | undefined;
       for (let at = 1; at < words.length; at++) {
         if (words[at] === "--") { operand = words[at + 1]; break; }
@@ -215,10 +214,12 @@ export function segments(command: string, cwd: string): Segment[] {
       endWord();
       if (command[i + 1] === ">") i++;
       if (command[i + 1] === "&") {
-        // `>&2` and `>&-` duplicate or close a descriptor; `>&file` writes both streams to the file.
         let at = i + 2;
         while (command[at] === " " || command[at] === "\t") at++;
-        if (/[\d-]/.test(command[at] ?? "") && /[\s;|&)]/.test(command[at + 1] ?? " ")) { i = at; continue; }
+        let end = at;
+        if (command[end] === "-") end++;
+        else while (/\d/.test(command[end] ?? "")) end++;
+        if (end > at && /[\s;|&)]/.test(command[end] ?? " ")) { i = end - 1; continue; }
         i++;
       }
       redirect = true;

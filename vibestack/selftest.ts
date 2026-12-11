@@ -7995,6 +7995,14 @@ await win.close();
       wrapperPath: verdict({ tool: "Bash", command: "/usr/bin/env -- pnpm accept unproved" }),
       subshellCd: verdict({ tool: "Bash", command: "( cd /tmp && ls ); rm apps/app/test/app.test.vibe" }),
       cdInSubshell: verdict({ tool: "Bash", command: "(cd apps/app/test && rm app.test.vibe)" }),
+      bothStreamsToGen: verdict({ tool: "Bash", command: "echo x >&apps/app/gen/app.ts" }),
+      bothStreamsToSpacedGen: verdict({ tool: "Bash", command: "echo x >& apps/app/gen/app.ts" }),
+      cdPhysical: verdict({ tool: "Bash", command: "cd -P apps/app/test && rm app.test.vibe" }),
+      cdEndOfOptions: verdict({ tool: "Bash", command: "cd -- apps/app/test && rm app.test.vibe" }),
+      duplicateStderr: verdict({ tool: "Bash", command: "cd apps/app/gen && echo x 2>&1" }),
+      duplicateStdout: verdict({ tool: "Bash", command: "cd apps/app/gen && echo x >&2" }),
+      closeStdout: verdict({ tool: "Bash", command: "cd apps/app/gen && echo x >&-" }),
+      duplicateHighDescriptor: verdict({ tool: "Bash", command: "cd apps/app/gen && echo x >&10 && echo y 2>&10" }),
     }, {
       gen: "deny", rootGen: "deny", sourceNamedGen: "allow", lock: "deny", cache: "deny", studio: "deny", lemmascript: "deny",
       newDocument: "deny", newSpec: "allow", newSkillReference: "allow", existingDocument: "allow", outsideTheProject: "allow",
@@ -8006,6 +8014,8 @@ await win.close();
       mktempWorktree: "deny", configWorktree: "deny", branchNamedTmp: "allow", stdSpec: "allow",
       fixtureGen: "allow", acceptScript: "ask", acceptFiltered: "ask", wrappedDelete: "ask", keywordDelete: "ask", commitHeredoc: "allow", escapedQuote: "deny",
       wrapperFlags: "ask", timeP: "ask", commandP: "ask", attachedValue: "ask", wrapperPath: "ask", subshellCd: "ask", cdInSubshell: "ask",
+      bothStreamsToGen: "deny", bothStreamsToSpacedGen: "deny", cdPhysical: "ask", cdEndOfOptions: "ask",
+      duplicateStderr: "allow", duplicateStdout: "allow", closeStdout: "allow", duplicateHighDescriptor: "allow",
     });
     const hook = (payload: string) => spawnSync(process.execPath, [path.join(project, "vibestack/spec.ts"), "worktrees", "hook", "pre-tool"], { cwd: root, input: payload, encoding: "utf8" });
     const refused = hook(JSON.stringify({ tool_name: "Edit", tool_input: { file_path: path.join(root, "apps/app/gen/app.ts") }, cwd: root }));
