@@ -1668,6 +1668,28 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       confirmed: new Set([`base-mainnet:${txHash}`]),
       now: new Date("2026-11-02T01:00:00.000Z"),
     }))
+    const ownTx = `0x${"cd".repeat(32)}`
+    const pendingOwnTx = `0x${"ef".repeat(32)}`
+    const ownPayment = (id: string, netBase: string, transactionId: string) => payment({
+      id,
+      projectId: "feed",
+      network: "base-mainnet",
+      contributionMonth: "2026-10",
+      assetAddress: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      assetDecimals: 6,
+      netBase,
+      transactionId,
+      indexedAt: "2026-11-02T00:00:00.000Z",
+    })
+    const ownPayments = [parsedPayment, ownPayment("pay-2", "30000000", ownTx), ownPayment("pay-3", "50000000", pendingOwnTx)]
+    const ownReceipts = ownPayments.some((p) => p === null) ? [] : try Effect.try(() => receiptsFrom({
+      payments: ownPayments.flatMap((p) => p === null ? [] : [p]),
+      recipients: new Map([["pay-1", { actor: "55555", login: "alice" }], ["pay-2", { actor: "99999", login: "steward" }], ["pay-3", { actor: "99999", login: "steward" }]]),
+      projects: new Map([["feed", { id: "feed", name: "Feed", steward: { github: { type: "User", actorId: "99999" } } }]]),
+      totals: new Map([["feed|base-mainnet|0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", { paid: 180000000n, fees: fee + feeOn(30000000n) + feeOn(50000000n), reserved: 0n }]]),
+      confirmed: new Set([`base-mainnet:${txHash}`, `base-mainnet:${ownTx}`]),
+      now: new Date("2026-11-02T01:00:00.000Z"),
+    }))
     const lbSample = {
       generatedAt: "2026-11-23T00:00:00.000Z",
       ruleVersion: "v2",
@@ -1691,6 +1713,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       kept: keptReceipts.map((item) => [item.anchor, item.total, item.url]),
       isRecordChecks: [isRecord(previous), isRecord({ builtAt: "x" }), isRecord(null), isRecord([])],
       receipts: computedReceipts.map((r) => [r.anchor, r.total, r.fee, r.feeExact, r.contributors, r.url]),
+      ownReceipts: ownReceipts.map((r) => [r.total, r.own]),
       amountFormatting,
       leaderboardCounts: [leaderboard.contributors, leaderboard.mergedPullRequests, models.totals.mergedPullRequestsWithModel, models.top[0]?.key],
       inheritedModelKeys: inheritedModels.top.map((row) => row.key).sort(),
@@ -1706,6 +1729,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       ],
       isRecordChecks: [true, false, false, false],
       receipts: [["feed-2026-10", "100", "2.04", true, 1, "https://slop.cash/receipts#feed-2026-10"]],
+      ownReceipts: [["100", { payments: 1, total: "30" }]],
       amountFormatting: ["245", "382.44", "0.50"],
       leaderboardCounts: [1, 1, 1, "anthropic/claude-sonnet-4.5"],
       inheritedModelKeys: ["__proto__/glm-5", "constructor/gpt-5"],
