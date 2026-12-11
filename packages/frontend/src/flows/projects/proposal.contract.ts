@@ -15,6 +15,7 @@ export const pastedRepositoryLinksBecomeOwnerAndName = vectors<string, string>([
   ["slop/tool/", "slop/tool"],
   ["github.com/slop/", "github.com/slop/"],
   ["www.github.com/slop/", "www.github.com/slop/"],
+  ["gitlab.com/slop/", "gitlab.com/slop/"],
   ["github.com/git@github.com:slop/tool", "slop/tool"],
   ["https://gitlab.com/slop/tool", "https://gitlab.com/slop/tool"],
   ["", ""],
