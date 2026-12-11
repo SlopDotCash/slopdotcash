@@ -1068,6 +1068,32 @@ describe("emulate/cli", () => {
       }
     }
   });
+
+  it("refuses extra positional arguments at the vibestack entry point instead of silently discarding them", async () => {
+    const root = makeTempDir("vs-emu-cli-positional-");
+    fs.mkdirSync(path.join(root, "emulators"), { recursive: true });
+    fs.writeFileSync(path.join(root, "emulators", "manifest.json"), '{"version":1,"entries":[]}\n');
+    for (const [args, message] of [
+      [["ps", "svc-a", "svc-b", "--json"], 'Unexpected positional argument "svc-b".'],
+      [["start", "svc-a", "svc-b", "--json"], 'Unexpected positional argument "svc-b".'],
+      [["stop", "svc-a", "svc-b", "--json"], 'Unexpected positional argument "svc-b".'],
+      [["audit", "extra", "--json"], 'Unexpected positional argument "extra".'],
+      [["status", "extra", "--json"], 'Unexpected positional argument "extra".'],
+      [["capture", "extra", "--json"], 'Unexpected positional argument "extra".'],
+      [["verify", "extra", "--json"], 'Unexpected positional argument "extra".'],
+      [
+        ["start", "--service", "svc-a", "svc-b", "svc-c", "--json"],
+        'Unexpected positional argument "svc-b".',
+      ],
+    ] as const) {
+      const result = await runCliAt(root, [...args]);
+      expect(result.code).toBe(2);
+      expect((JSON.parse(result.stdout) as { ok: boolean; error: string })).toEqual({ ok: false, error: message });
+    }
+    const single = await runCliAt(root, ["ps", "svc-a", "--json"]);
+    expect(single.code).toBe(0);
+    expect((JSON.parse(single.stdout) as { ok: boolean }).ok).toBe(true);
+  });
 });
 
 // ---------------------------------------------------------------------------
