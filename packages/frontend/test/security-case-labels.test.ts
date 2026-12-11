@@ -18,20 +18,35 @@ import { githubSubmissionStatus, submissionStatus } from "../src/screens/securit
 
 const unknownStates = ["not-a-state", "toString", "constructor", "hasOwnProperty", "__proto__"];
 
-const record = (change: Record<string, unknown> = {}) =>
-  caseOf({
-    caseId: "case-1",
+const record = (change: Record<string, unknown> = {}) => {
+  const decoded = caseOf({
+    id: "sc_probe0001",
+    projectId: "slopdotcash",
+    revision: 1,
+    view: "reporter",
+    viewerRoles: ["reporter"],
+    allowedActions: [],
+    nextStep: "Slop is confirming this report with GitHub.",
+    nextStepDueAt: null,
     submissionState: "verified",
-    receiptState: null,
+    receivedAt: null,
+    receivedAtSource: null,
+    policyRevision: null,
+    terms: null,
     awardState: "pending",
     award: null,
-    awardTerms: null,
+    relatedParty: "not-applicable",
+    relatedPartyReview: "not-applicable",
     paymentState: "unpaid",
     paymentRail: "escrow",
-    receivedAtSource: null,
-    createdAt: "2026-01-01T00:00:00Z",
+    settlement: null,
+    paymentNetworks: [],
+    paymentDeadline: null,
     ...change,
-  })!;
+  });
+  if (decoded === undefined) throw new Error("fixture did not decode");
+  return decoded;
+};
 
 const failed = (failureCode: string) =>
   githubSubmissionStatus(
@@ -70,14 +85,14 @@ describe("security case labels", () => {
     expect(listPresentation(record({ submissionState: "claimed" }))).toEqual({
       label: "Checking",
       tone: "Caution",
-      icon: "Clock",
+      icon: "Dot",
     });
-    expect(listPresentation(record())).toEqual({ label: "Received", tone: "Neutral", icon: "Clock" });
+    expect(listPresentation(record())).toEqual({ label: "Received", tone: "Neutral", icon: "Dot" });
     for (const state of unknownStates) {
       expect(listPresentation(record({ submissionState: state }))).toEqual({
         label: state,
         tone: "Neutral",
-        icon: "Clock",
+        icon: "Dot",
       });
     }
   });
