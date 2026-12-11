@@ -40,7 +40,10 @@ export effect function sessionMember() {
 export effect function walletSessionMember() {
   const hash = try presentedTokenHash()
   if (hash === "") return undefined
-  return try first(SessionMember, sql`SELECT m.actor_id, m.github_id, m.login, w.token_hash FROM points_members m JOIN wallet_sessions w ON w.actor_id = m.actor_id WHERE w.token_hash = ${hash} AND w.expires_at > ${try isoNow()} AND m.closed_at IS NULL AND NOT EXISTS (SELECT 1 FROM wallet_sign_in_off o WHERE o.actor_id = m.actor_id)`)
+  return first(SessionMember, sql`SELECT m.actor_id, m.github_id, m.login, w.token_hash FROM points_members m JOIN wallet_sessions w ON w.actor_id = m.actor_id WHERE w.token_hash = ${hash} AND w.expires_at > ${try isoNow()} AND m.closed_at IS NULL AND NOT EXISTS (SELECT 1 FROM wallet_sign_in_off o WHERE o.actor_id = m.actor_id)`) catch effect (error) => {
+    if (error._tag === "DatabaseFailure" && /no such table/iu.test(error.message)) return undefined
+    throw error
+  }
 }
 
 export effect function endWalletSession() {
