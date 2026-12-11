@@ -174,7 +174,15 @@ export function segments(command: string, cwd: string): Segment[] {
     words = simple(words);
     if (words.length || writes.length) out.push({ words, dir, writes });
     if (words[0] === "cd") {
-      const target = words[1] === undefined ? os.homedir() : words[1].replace(/^~(?=$|\/)/, os.homedir());
+      // `cd -P dir`, `cd -L dir` and `cd -- dir` name the same directory as `cd dir`.
+      let operand: string | undefined;
+      for (let at = 1; at < words.length; at++) {
+        if (words[at] === "--") { operand = words[at + 1]; break; }
+        if (/^-[LPe@]+$/.test(words[at]!)) continue;
+        operand = words[at];
+        break;
+      }
+      const target = operand === undefined ? os.homedir() : operand.replace(/^~(?=$|\/)/, os.homedir());
       if (!/[$`]/.test(target) && target !== "-") dir = path.resolve(dir, target);
     }
     words = []; writes = [];
@@ -206,7 +214,13 @@ export function segments(command: string, cwd: string): Segment[] {
       if (/^\d+$/.test(word) || word === "&") word = "";
       endWord();
       if (command[i + 1] === ">") i++;
-      if (command[i + 1] === "&") { for (i++; /[\d-]/.test(command[i + 1] ?? ""); i++); continue; }
+      if (command[i + 1] === "&") {
+        // `>&2` and `>&-` duplicate or close a descriptor; `>&file` writes both streams to the file.
+        let at = i + 2;
+        while (command[at] === " " || command[at] === "\t") at++;
+        if (/[\d-]/.test(command[at] ?? "") && /[\s;|&)]/.test(command[at + 1] ?? " ")) { i = at; continue; }
+        i++;
+      }
       redirect = true;
       continue;
     }
