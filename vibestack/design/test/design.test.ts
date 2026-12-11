@@ -62,6 +62,16 @@ test("apply accepts a valid change and rejects an unknown path, an invalid color
   expect(() => parseTokens({ ...tokens, text: { body: "20" } })).toThrow("text.body: expected a length in rem or px")
   expect(() => parseTokens({ ...tokens, keyframes: { blink: "opacity:0" } })).toThrow("keyframes.blink: expected keyframe stops")
   expect(() => parseTokens({ ...tokens, text: { ...tokens.text, primary: "1rem" } })).toThrow("text.primary: also a color")
+  // A free-form value is one declaration value: it may not end the declaration, close the block, or open a comment.
+  for (const [path, value] of [
+    ["shadow.panel", "0 0 0 red; } body { display: none } /*"],
+    ["font.sans", "Inter /*"],
+    ["animate.caret", "caret 1s; --primary: red"],
+    ["motion.ease.standard", "cubic-bezier(0.4, 0, 0.2, 1)\n} body { display: none"],
+    ["shadow.glow", "0 0 0 3px color-mix(in oklch, var(--primary) 25%, transparent"],
+    ["font.mono", "\"JetBrains Mono, monospace"],
+  ] as const) expect(() => applyChanges(tokens, [{ path, value, reason: "break out" }]), path).toThrow(/expected a value/)
+  expect(() => parseTokens({ ...tokens, gradient: { sky: "linear-gradient(red, blue); } body { display: none" } })).toThrow(/gradient\.sky: expected a value/)
 })
 
 test("a palette color, radius, size, blur, drop shadow and gradient each become a utility; a palette color without a dark value keeps its light one", () => {

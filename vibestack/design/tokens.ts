@@ -51,21 +51,41 @@ export interface TextSize { size: string; leading?: string; tracking?: string }
 /** The only way a proposed change enters: a token's dotted path, its new value and why. */
 interface TokenChange { path: string; value: string; reason: string }
 
-const text: [RegExp, string] = [/\S/, "a value"]
-const length: [RegExp, string] = [/^\d*\.?\d+(?:rem|px)$/, "a length in rem or px"]
-const leading: [RegExp, string] = [/^\d*\.?\d+(?:rem|px)?$/, "a line height: a number, or a length in rem or px"]
-const tracking: [RegExp, string] = [/^(?:0|-?\d*\.?\d+em)$/, "a letter spacing in em"]
+type Kind = [(value: string) => boolean, string]
+const matches = (regex: RegExp, expected: string): Kind => [(value) => regex.test(value), expected]
+/** One declaration value: it may not end the declaration, close the block, open a comment, or leave a bracket or quote open to swallow what follows. */
+const isValue = (value: string) => {
+  if (!/\S/.test(value) || /[;{}\r\n]|\/\*|\*\//.test(value)) return false
+  const open: string[] = []
+  let quote = ""
+  for (let at = 0; at < value.length; at += 1) {
+    const char = value[at]!
+    if (quote) {
+      if (char === "\\") at += 1
+      else if (char === quote) quote = ""
+    } else if (char === '"' || char === "'") quote = char
+    else if (char === "(" || char === "[") open.push(char)
+    else if (char === ")" || char === "]") {
+      if (open.pop() !== (char === ")" ? "(" : "[")) return false
+    }
+  }
+  return !quote && open.length === 0
+}
+const text: Kind = [isValue, "a value"]
+const length = matches(/^\d*\.?\d+(?:rem|px)$/, "a length in rem or px")
+const leading = matches(/^\d*\.?\d+(?:rem|px)?$/, "a line height: a number, or a length in rem or px")
+const tracking = matches(/^(?:0|-?\d*\.?\d+em)$/, "a letter spacing in em")
 /** What each token path holds; `*` is a name the project chooses, `#` one that may also start with a digit (`2xl`, `10`). */
-const kinds: [path: string, [RegExp, string]][] = [
-  ["color.(?:light|dark).*", [/^oklch\((?:0|1|0?\.\d+) (?:0|0?\.\d+) \d{1,3}(?:\.\d+)?\)$/, "oklch(L C H), opaque, with L from 0 to 1"]],
+const kinds: [path: string, Kind][] = [
+  ["color.(?:light|dark).*", matches(/^oklch\((?:0|1|0?\.\d+) (?:0|0?\.\d+) \d{1,3}(?:\.\d+)?\)$/, "oklch(L C H), opaque, with L from 0 to 1")],
   ["radius", length], ["font.*", text], ["shadow.*", text], ["dropShadow.*", text],
-  ["motion.duration.*", [/^\d+ms$/, "a duration in ms"]], ["motion.ease.*", text], ["breakpoint.*", length],
+  ["motion.duration.*", matches(/^\d+ms$/, "a duration in ms")], ["motion.ease.*", text], ["breakpoint.*", length],
   ["rounded.*", length], ["gradient.*", text], ["text.#", length], ["blur.*", length],
   ["text.#.size", length], ["text.#.leading", leading], ["text.#.tracking", tracking],
-  ["weight.#", [/^(?:[1-9]\d{0,2}|1000)$/, "a font weight from 1 to 1000"]], ["leading.#", leading], ["tracking.#", tracking],
-  ["z.#", [/^-?(?:0|[1-9]\d{0,8})$/, "an integer z-index"]], ["focus.width", length], ["focus.offset", [/^-?\d*\.?\d+(?:rem|px)$/, "a length in rem or px"]],
+  ["weight.#", matches(/^(?:[1-9]\d{0,2}|1000)$/, "a font weight from 1 to 1000")], ["leading.#", leading], ["tracking.#", tracking],
+  ["z.#", matches(/^-?(?:0|[1-9]\d{0,8})$/, "an integer z-index")], ["focus.width", length], ["focus.offset", matches(/^-?\d*\.?\d+(?:rem|px)$/, "a length in rem or px")],
   ["safe.top", text], ["safe.bottom", text], ["safe.left", text], ["safe.right", text],
-  ["keyframes.*", [/^(?:[^{}]*\{[^{}]*\})+$/, "keyframe stops, such as 50%{opacity:0}"]], ["animate.*", text],
+  ["keyframes.*", matches(/^(?:[^{}]*\{[^{}]*\})+$/, "keyframe stops, such as 50%{opacity:0}")], ["animate.*", text],
 ]
 const tokenPath = (pattern: string) => new RegExp(`^${pattern.replaceAll(".", "\\.").replace("*", "[a-z][a-z0-9-]*").replace("#", "[a-z0-9][a-z0-9-]*")}$`)
 const tokenKinds = kinds.map(([pattern, kind]) => ({ path: tokenPath(pattern), kind }))
@@ -112,7 +132,7 @@ export function parseTokens(input: unknown): Tokens {
   const problems = found.concat(holes(input, "").filter(([path]) => path && !(tokenGroups.some((pattern) => pattern.test(path)) && !kindOf(path)))).flatMap(([path, value]) => {
     const kind = kindOf(path)
     if (!kind) return [`unknown token path: ${path}`]
-    return typeof value === "string" && kind[0].test(value) ? [] : [`${path}: expected ${kind[1]}, got ${JSON.stringify(value)}`]
+    return typeof value === "string" && kind[0](value) ? [] : [`${path}: expected ${kind[1]}, got ${JSON.stringify(value)}`]
   }).concat(required.filter((path) => !found.some(([at]) => at === path)).map((path) => `${path}: missing`))
     // A dark value overrides a light one, so a dark-only color would have nothing to stand for in light.
     .concat(found.filter(([path]) => path.startsWith("color.dark.") && !found.some(([at]) => at === path.replace("dark", "light"))).map(([path]) => `${path}: no light value`))
