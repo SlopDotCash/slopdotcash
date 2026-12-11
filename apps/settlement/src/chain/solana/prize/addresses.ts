@@ -1,7 +1,9 @@
 // spec/contracts/solanaPrize.md, "The signer becomes the owner of a prize over an allowed mint whose window ends in the future and whose payout deadline falls 14 to 90 days after it"; spec/contracts/solanaPrize.md, "Each stager writes its own list, and every staged entry has a positive actor and gross and a source above the one before"
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import { type Address, type ProgramAddress, findPda } from "@repo/platform/chain/solanaWire";
 import type { Bytes32 } from "../../evm/abi.ts";
-import { utf8 } from "../bytes.ts";
+import { concat, utf8 } from "../bytes.ts";
 import { keyBytes, programDataAddress } from "../pda.ts";
 import { bytes32Bytes, u32Bytes, u64Bytes } from "./tree.ts";
 
@@ -45,4 +47,9 @@ export function prizeAddresses(programId: Address): PrizeAddresses {
     binding: (prize, actorId) => derive(utf8("binding"), keyBytes(prize), u64Bytes(actorId)),
     programData: () => programDataAddress(programId),
   };
+}
+
+/** @throws {never} */
+export function prizeAwardObligationId(prize: Address, source: Bytes32): string {
+  return bytesToHex(sha256(concat(utf8("slop-prize-award"), keyBytes(prize), bytes32Bytes(source))));
 }

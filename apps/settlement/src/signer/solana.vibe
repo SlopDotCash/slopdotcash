@@ -559,14 +559,19 @@ export effect function reviewedSolanaPrize(network: string, vault: string) {
   return pin
 }
 
-export effect function onSolanaPrize<A, E, R>(pin: SolanaPrizePin, program: (facts: SolanaPrizeFacts) => A!E!R) {
+export effect function onVerifiedSolanaPrize<A, E, R>(pin: SolanaPrizePin, program: (facts: SolanaPrizeFacts) => A!E!R) {
   const { prizeReviews, prizeGenesis } = try SolanaAttesterConfig
   const urls = try rpcUrlOf("solana-mainnet")
   provide solanaRpc({ urls, genesis: prizeGenesis }) {
-    const facts = try verifySolanaPrize(pin, prizeReviews)
+    return try program(try verifySolanaPrize(pin, prizeReviews))
+  }
+}
+
+export effect function onSolanaPrize<A, E, R>(pin: SolanaPrizePin, program: (facts: SolanaPrizeFacts) => A!E!R) {
+  return try onVerifiedSolanaPrize(pin, (facts) => effect {
     if (facts.frozen) throw held("Solana prize program is frozen")
     return try program(facts)
-  }
+  })
 }
 
 export interface PrizeBindingContext {

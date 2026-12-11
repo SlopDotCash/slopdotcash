@@ -6,7 +6,7 @@ import type { ReviewedSolanaPrizeProgram } from "@repo/platform/chain/reviewed"
 import { type Address, TOKEN_PROGRAM, base64Decode, base64Encode } from "@repo/platform/chain/solana"
 import { decodeTokenAccount, decodeTransaction } from "@repo/platform/chain/solanaWire"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
-import { d1 } from "@repo/platform/d1"
+import { d1, rows, sql } from "@repo/platform/d1"
 import { outbound } from "@repo/platform/http"
 import { fileJournal } from "@repo/platform/journal"
 import { database, migrate, startWorker } from "@repo/platform/testing"
@@ -18,12 +18,14 @@ import { tokenAccountAddress } from "../src/chain/solana/pda.ts"
 import { decodeBinding } from "../src/chain/solana/prize/accounts.ts"
 import { commitPickAward, openStaging, prizePay, stageEntries } from "../src/chain/solana/prize/instructions.ts"
 import { prizePicksMessage } from "../src/chain/solana/prize/messages.ts"
+import { prizeAwardObligationId } from "../src/chain/solana/prize/addresses.ts"
 import { pickSourceDigestSolana, prizeProof, prizeRoot } from "../src/chain/solana/prize/tree.ts"
 import { resolveInstruction, withSignature } from "../src/chain/solana/transactions.ts"
 import { createJournal, ordinaryScope, within } from "../src/journal/journal.vibe"
 import { NETWORKS } from "../src/kernels/networks.ts"
 import { attesterNetwork } from "../src/signer/attester.vibe"
 import { paymentWalletMessage } from "../src/signer/binding.vibe"
+import { recordSolanaPrizeAwards } from "../src/signer/prizeAwards.vibe"
 import { ORDINARY_SCOPE } from "../src/signer/privateScope.vibe"
 import { type BindingRequest, type PreparedBinding, SolanaAttesterConfig, completeSolanaPrizeBinding, prepareSolanaBinding, prepareSolanaPrizeBinding, solanaAttesterConfig } from "../src/signer/solana.vibe"
 import { type PrizeChain, accountData, commitPicks, createPrize, deposit, freeze, prizeChain, removeUpgradeAuthority, unwrap, untilTime, word } from "./support/solana/prize.ts"
@@ -109,24 +111,24 @@ const Started = Layer.effect(Bench, effect {
   const wallet = try Effect.try(() => keypair())
   const walletSignature = try Effect.try(() => base64Encode(ed25519.sign(new TextEncoder().encode(paymentWalletMessage({ actorId: githubUserId, chain: "solana", address: wallet.address, claimId, claimDigest, nonce: `challenge-${claimId}`, expiresAt })), wallet.seed)))
   const walletMessage = paymentWalletMessage({ actorId: githubUserId, chain: "solana", address: wallet.address, claimId, claimDigest, nonce: `challenge-${claimId}`, expiresAt })
-  const obligationId = try sha256Hex(`prize-obligation:${pick.sourceDigest}`)
+  const obligationId = prizeAwardObligationId(prize, pick.sourceDigest)
   try seeded(db, "INSERT INTO wallet_claims (id, github_user_id, github_login, wallet_address, source, source_body_sha256, observed_at, record_sha256, supersedes_claim_id, created_at, chain) VALUES (?, ?, 'prize-member', ?, 'd1_registry', ?, ?, ?, NULL, ?, 'solana')", claimId, githubUserId, wallet.address, "b".repeat(64), at, claimDigest, at)
   try seeded(db, "INSERT INTO payment_wallet_challenges (id, claim_id, github_user_id, message, expires_at, consumed_at) VALUES (?, ?, ?, ?, ?, ?)", `challenge-${claimId}`, claimId, githubUserId, walletMessage, expiresAt, at)
   try seeded(db, "INSERT INTO payment_wallet_authorizations (claim_id, github_user_id, authorized_at, challenge_id, signature) VALUES (?, ?, ?, ?, ?)", claimId, githubUserId, at, `challenge-${claimId}`, walletSignature)
-  try seeded(db, "INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction) VALUES (?, 'p_solana_prize', ?, ?, 'solana', ?, ?, 6, '700000', '14000', ?, 'reserved', ?, NULL)", obligationId, githubUserId, network, prize, USDC, pick.sourceDigest.slice(2), at)
-  try seeded(db, "INSERT INTO payment_attempts (id, obligation_id, claim_id, created_at, transaction_id, state) VALUES (?, ?, ?, ?, NULL, 'prepared')", idempotencyKey, obligationId, claimId, at)
+  try seeded(db, "INSERT INTO prize_pots (id, request_key, sponsor_github_id, sponsor_login, title, description, repositories, network, token, rule, stated_amount, window_start, window_end, payout_deadline, prize_id, creation_tx, vault, owner, deployment, status, created_at, registered_at) VALUES ('p_solana_prize', 'prize-solana-binding', 9, 'sponsor', 'A prize', 'A prize for contributors in the window.', '[]', ?, ?, 'picks', '3000000', 1, 2, 3, ?, ?, ?, ?, '{}', 'registered', ?, ?)", network, USDC, prizeId, "5".repeat(88), prize, sponsor, at, at)
+  try seeded(db, "INSERT INTO prize_award_lists (id, network, vault, kind, sequence, entries, total, count, status, signer, signed_at, created_at) VALUES ('list-solana-1', ?, ?, 'picks', 1, ?, '700000', 1, 'signed', ?, ?, ?)", network, prize, JSON.stringify([{ actorId: githubUserId, gross: pick.gross.toString(), sourceDigest: pick.sourceDigest }]), keys.splitSigner.address, at, at)
   const pin = { chain: "solana", kind: "prize", network, programId: chain.programId, prize, owner: sponsor, prizeId, mint: USDC, networkDomain: review.networkDomain, genesisHash: NETWORKS[network].genesisHash, splitSigner: keys.splitSigner.address }
   const scratch = try acquireRelease(Effect.try(() => frozenCopy([])), (copy) => orDie(Effect.try(() => copy.dispose())))
   const request: BindingRequest = { obligationId, network, vault: prize, githubUserId, claimId, claimDigest, destination: wallet.address, idempotencyKey }
   return { chain, review, db, journalPath: `${scratch.root}/prize-attester.sqlite`, wallet, prize, pin, request, source: pick.sourceDigest }
 })
 
-effect function attester(options: { readonly stack?: string; readonly seed?: Uint8Array; readonly pins?: ReadonlyArray<unknown> } = {}) {
+effect function attester(options: { readonly stack?: string; readonly seed?: Uint8Array; readonly pins?: ReadonlyArray<unknown>; readonly reviews?: ReadonlyArray<ReviewedSolanaPrizeProgram> } = {}) {
   const { chain, review, db, journalPath, pin } = try Bench
   const urls = try Effect.try(() => JSON.stringify({ [network]: chain.validator.url }))
   const seed = try Effect.try(() => bytesToHex(options.seed ?? chain.keys.identityAuthority.seed))
   const base = try solanaAttesterConfig({ SIGNER_STACK: options.stack ?? "prize", PAYMENT_RPC_URLS: urls, SOLANA_SIGNER_SEED: seed }, try Effect.try(() => JSON.stringify(options.pins ?? [pin])))
-  return Layer.mergeAll(d1(db), fileJournal(journalPath), webCrypto, outbound, Layer.succeed(SolanaAttesterConfig, { ...base, prizeReviews: [review], prizeGenesis: chain.validator.genesis }))
+  return Layer.mergeAll(d1(db), fileJournal(journalPath), webCrypto, outbound, Layer.succeed(SolanaAttesterConfig, { ...base, prizeReviews: options.reviews ?? [review], prizeGenesis: chain.validator.genesis }))
 }
 
 function why(error: unknown) {
@@ -150,6 +152,34 @@ effect function journalled() {
     try createJournal()
     return try within(ordinaryScope, (entries) => entries.get(attemptKey))
   }
+}
+
+schema LedgerRow {
+  readonly id: string
+  readonly project_id: string
+  readonly github_user_id: string
+  readonly network: string
+  readonly chain: string
+  readonly vault: string
+  readonly asset_address: string
+  readonly asset_decimals: number
+  readonly gross_base: string
+  readonly fee_base: string
+  readonly source_digest: string
+  readonly state: string
+}
+
+effect function ledger() {
+  const { db } = try Bench
+  provide d1(db) {
+    return (try rows(LedgerRow, sql`SELECT id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state FROM payment_obligations ORDER BY id`)).map((row) => ({ ...row }))
+  }
+}
+
+effect function awardRun(options: Parameters<typeof attester>[0] = {}) {
+  const failures: string[] = []
+  try inside(options, () => recordSolanaPrizeAwards(failures))
+  return failures
 }
 
 effect function preparedNow() {
@@ -177,6 +207,24 @@ effect function finalizedBinding() {
 }
 
 layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "900 seconds" })((it) => {
+  it.effect('an award committed on chain appears as a reserved payout after one attester run, and nothing is written for a prize that does not verify (spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper")', () => effect {
+    const { db, prize, source, request } = try Bench
+    const unverified = try awardRun({ reviews: [] })
+    const before = try ledger()
+    const verified = try awardRun()
+    const after = try ledger()
+    const repeated = try awardRun()
+    try seeded(db, "INSERT INTO payment_attempts (id, obligation_id, claim_id, created_at, transaction_id, state) VALUES (?, ?, ?, ?, NULL, 'prepared')", idempotencyKey, request.obligationId, claimId, at)
+    try same({ unverified: unverified.length, before, verified, after, repeated, again: try ledger() }, {
+      unverified: 1,
+      before: [],
+      verified: [],
+      after: [{ id: request.obligationId, project_id: "p_solana_prize", github_user_id: githubUserId, network, chain: "solana", vault: prize, asset_address: USDC, asset_decimals: 6, gross_base: "700000", fee_base: "14000", source_digest: source.slice(2), state: "reserved" }],
+      repeated: [],
+      again: after,
+    })
+  })
+
   it.effect('a seed that is not the live identity authority prepares nothing (spec/settlement/signer.md, "Only the identity authority in force signs; a rotated-out authority cannot sign or cancel")', () => effect {
     const { request, chain } = try Bench
     const refused = try attempted({ seed: chain.keys.splitSigner.seed }, () => prepareSolanaPrizeBinding(ORDINARY_SCOPE, request))
@@ -258,7 +306,7 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     try same({ refused, stillHalfSigned: typeof entry === "object" && entry !== null && "cosigner" in entry }, { refused: "Destination wallet signature rejected", stillHalfSigned: true })
   })
 
-  it.effect('the prize attester prepares a bind the wallet completes, and the binding account names the wallet (spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"; spec/contracts/solanaPrize.md, "The identity authority binds a wallet that co-signed the binding, a replacement waits three days, and the owner cannot cancel an active binding before the payout deadline"; spec/contracts/solanaPrize.md, "Anyone pays a committed award to the wallet of its actor\'s payable binding, at the version the caller names")', () => effect {
+  it.effect('the prize attester prepares a bind the wallet completes, the binding account names the wallet, and the paid award is not offered again (spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"; spec/contracts/solanaPrize.md, "The identity authority binds a wallet that co-signed the binding, a replacement waits three days, and the owner cannot cancel an active binding before the payout deadline"; spec/contracts/solanaPrize.md, "Anyone pays a committed award to the wallet of its actor\'s payable binding, at the version the caller names")', () => effect {
     const { request, wallet, chain, prize, source } = try Bench
     const { answer, handed } = try preparedNow()
     const signed = walletSigned(handed, wallet)
@@ -270,23 +318,33 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     try promise(() => submit(chain, third, [unwrap(prizePay(chain.addresses, { payer: third.address, prize, sourceDigest: source, actorId: actor, mint: chain.mint, destination: wallet.address, expectedVersion: 1n }))]))
     const tokens = try promise(() => accountData(chain, tokenAccountAddress(wallet.address, chain.mint, TOKEN_PROGRAM)))
     const received = tokens === undefined ? undefined : decodeTokenAccount(tokens)
+    const paidState = effect {
+      try awardRun()
+      const states = (try ledger()).map((row) => row.state)
+      if (states[0] !== "paid") throw new Error("payment not finalized yet")
+      return states
+    }
+    const states = try paidState.pipe(Effect.retry({ times: 600, schedule: Schedule.spaced("250 millis") }), Effect.orDie)
     try same({
       finished: typeof finished === "string" ? finished : (finished satisfies PreparedBinding).transactionId,
       latest: binding?.latest === undefined ? undefined : { destination: binding.latest.destination, version: binding.latest.version, claimDigest: binding.latest.claimDigest, cancelled: binding.latest.cancelled },
       received: received?.kind === "decoded" ? received.value.amount : undefined,
+      states,
     }, {
       finished: answer.transactionId,
       latest: { destination: wallet.address, version: 1n, claimDigest: `0x${claimDigest}`, cancelled: false },
       received: 686_000n,
+      states: ["paid"],
     })
   })
 
-  it.effect('a frozen program prepares nothing (spec/contracts/solanaPrize.md, "The registrar freezes bindings, split proposals and commits, picks, award commits, payments, award reclaims and releases, and lifts the freeze only with no rotation pending")', () => effect {
+  it.effect('a frozen program prepares nothing and its awards are still recorded (spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/contracts/solanaPrize.md, "The registrar freezes bindings, split proposals and commits, picks, award commits, payments, award reclaims and releases, and lifts the freeze only with no rotation pending")', () => effect {
     const { request, chain } = try Bench
     try promise(() => submit(chain, chain.keys.authority, [freeze(chain.addresses, { registrar: chain.keys.registrar.address })], [chain.keys.registrar]))
     const before = try journalled()
     const refused = try attempted({}, () => prepareSolanaPrizeBinding(ORDINARY_SCOPE, { ...request, idempotencyKey: "prize-attempt-frozen" }))
     const frozenEntry = try attempted({}, () => within(ordinaryScope, (entries) => entries.get(`solana:attester:${network}:prize-attempt-frozen`)))
-    try same({ refused, frozenEntry, unchanged: JSON.stringify(try journalled()) === JSON.stringify(before) }, { refused: "Solana prize program is frozen", frozenEntry: undefined, unchanged: true })
+    const recorded = try awardRun()
+    try same({ refused, frozenEntry, recorded, unchanged: JSON.stringify(try journalled()) === JSON.stringify(before) }, { refused: "Solana prize program is frozen", frozenEntry: undefined, recorded: [], unchanged: true })
   })
 })
