@@ -29,7 +29,6 @@ export interface Served extends AsyncDisposable {
 
 const requestLimit = 1024 * 1024;
 const json = { "content-type": "application/json" };
-const rpcHeaders = { "content-type": "application/json", connection: "close" };
 const solanaDevnet = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 const solanaTestnet = "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY";
 
@@ -91,7 +90,7 @@ export async function mapResults(
 export async function rpc(url: string, method: string, params: ReadonlyArray<unknown> = [], timeoutMs = 60_000): Promise<unknown> {
   const response = await fetch(url, {
     method: "POST",
-    headers: rpcHeaders,
+    headers: json,
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
     signal: AbortSignal.timeout(timeoutMs),
   });
@@ -103,7 +102,7 @@ export async function rpc(url: string, method: string, params: ReadonlyArray<unk
 
 /** @throws {never} */
 export function forward(url: string): Handler {
-  return async (request) => fetch(url, { method: "POST", headers: rpcHeaders, body: new Uint8Array(await request.arrayBuffer()), signal: request.signal });
+  return async (request) => fetch(url, { method: "POST", headers: json, body: new Uint8Array(await request.arrayBuffer()), signal: request.signal });
 }
 
 const aborted = (signal: AbortSignal) =>
@@ -314,8 +313,6 @@ export async function freePort(): Promise<number> {
 export async function serve(handler: Handler): Promise<Served> {
   const pending = new Set<AbortController>();
   const server = createServer((incoming, outgoing) => void answer(handler, incoming, outgoing, pending));
-  server.keepAliveTimeout = 60_000;
-  server.headersTimeout = 65_000;
   const port = await listen(server, 0);
   let closing: Promise<void> | undefined;
   const close = () => {
