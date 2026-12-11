@@ -88,18 +88,18 @@ function consentRows(where: Statement, ids: ReadonlyArray<string>): Statement {
     ORDER BY i.place`
 }
 
-function referenceRows(): Statement {
-  return sql`SELECT evidence_reference FROM (
-      SELECT evidence_reference FROM security_notification_delivery_events WHERE evidence_reference IS NOT NULL
-      UNION SELECT evidence_reference FROM activity_notification_delivery_events WHERE evidence_reference IS NOT NULL
-    ) ORDER BY evidence_reference`
+function referenceRows(candidate: string | undefined): Statement {
+  return candidate === undefined
+    ? sql`SELECT NULL AS evidence_reference WHERE 0`
+    : sql`SELECT evidence_reference FROM security_notification_delivery_events WHERE evidence_reference = ${candidate}
+      UNION SELECT evidence_reference FROM activity_notification_delivery_events WHERE evidence_reference = ${candidate}`
 }
 
-export function aggregate(scope: Scope, release: Release): Aggregate<Projection, RowMismatch | NotAState, never> {
+export function aggregate(scope: Scope, release: Release, candidate?: string): Aggregate<Projection, RowMismatch | NotAState, never> {
   const notices = noticeRows(scope.where)
   const events = eventRows(scope.where)
   const consents = consentRows(scope.where, involved(scope, release))
-  const references = referenceRows()
+  const references = referenceRows(candidate)
   return {
     name: scope.name,
     version: sql`SELECT json_array(
@@ -370,7 +370,7 @@ export effect function observe(scope: Scope, release: Release) {
 }
 
 export effect function send(scope: Scope, change: Change, by: string, release: Release) {
-  return try update(aggregate(scope, release), (projection) => decide(projection, change, by))
+  return try update(aggregate(scope, release, change.type === "reconcile" ? change.evidence.reference : undefined), (projection) => decide(projection, change, by))
 }
 
 export effect function readMany(request: ReadMany, release: Release) {
