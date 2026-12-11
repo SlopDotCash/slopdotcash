@@ -46,6 +46,7 @@ export const aStoredXLinkShowsAsItsHandle = vectors<string | undefined, readonly
 
 export const aWebsiteIsAnHttpsAddressAndABareDomainGainsHttps = vectors<string, LinkInput>([
   ["https://ntwrk.party", { ok: true, value: "https://ntwrk.party" }],
+  ["https://1.1.1.1", { ok: true, value: "https://1.1.1.1" }],
   [" example.org/docs?lang=en ", { ok: true, value: "https://example.org/docs?lang=en" }],
   ["example.org:8443/docs", { ok: true, value: "https://example.org:8443/docs" }],
   ["", none],
@@ -64,6 +65,15 @@ export const otherSchemesCredentialsSectionsAndLongAddressesAreRefused = vectors
   ["https://user:pass@example.org", false],
   ["https://example.org/#about", false],
   ["https://localhost", false],
+  ["https://127.0.0.1/admin", false],
+  ["127.1", false],
+  ["https://10.0.0.5", false],
+  ["https://172.16.0.1", false],
+  ["https://192.168.1.1", false],
+  ["https://169.254.1.1", false],
+  ["https://100.64.0.1", false],
+  ["https://0.0.0.0", false],
+  ["https://224.0.0.1", false],
   [".example.org", false],
   ["example..org", false],
   ["https://.example.org/docs", false],
