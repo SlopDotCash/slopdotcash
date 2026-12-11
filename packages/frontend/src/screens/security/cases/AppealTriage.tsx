@@ -1,7 +1,7 @@
 // spec/security/cases.md, "Slopbot drafts advice for each appeal and always escalates a private case"; spec/security/cases.md, "An independent moderator upholds or returns the appeal"
 import { Alert, Progress, Spinner, Status } from "@repo/ui";
 import { Bot } from "lucide-react";
-import { badge, escalationLabels } from "./labels.ts";
+import { badge, escalationLabel } from "./labels.ts";
 import { RetryButton, type RetryProps } from "./parts.tsx";
 
 export function AppealTriage({ record, busy, error, onRetry }: RetryProps) {
@@ -28,7 +28,7 @@ export function AppealTriage({ record, busy, error, onRetry }: RetryProps) {
             )}
             <Status presentation={badge("Moderator decides")} />
           </div>
-          {triage.escalationReasons.length === 0 ? null : <p>{triage.escalationReasons.map((reason) => escalationLabels[reason] ?? reason).join("; ")}</p>}
+          {triage.escalationReasons.length === 0 ? null : <p>{triage.escalationReasons.map((reason) => escalationLabel(reason)).join("; ")}</p>}
           <p>{triage.rationale}</p>
         </>
       ) : (
