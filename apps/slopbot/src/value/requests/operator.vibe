@@ -3,7 +3,7 @@ import { isoAt, isoNow, nowSeconds } from "@repo/platform/clock"
 import { operatorBearerAuthorized } from "@repo/platform/crypto"
 import { rows, sql } from "@repo/platform/d1"
 import { answered, json } from "@repo/platform/http"
-import { VALUE_QUEUE_PATH, VALUE_QUEUE_SCHEMA, type ValueQueueRow } from "../../client/queue.vibe"
+import { VALUE_QUEUE_PATH, VALUE_QUEUE_SCHEMA, type ValueQueueRow, type ValueQueueTotals } from "../../client/queue.vibe"
 
 const cacheHeaders = { "cache-control": "no-store" }
 
@@ -40,11 +40,40 @@ export effect function readValueQueue() {
   return found.map(({ owner, repo, ...count }) => ({ repository: `${owner}/${repo}`, ...count }) satisfies ValueQueueRow)
 }
 
+schema ProcessingCount {
+  state: "running" | "waiting" | "completed"
+  outcome: string
+  requests: number
+  due: number
+}
+
+schema RequestCount {
+  requests: number
+}
+
+export effect function readValueQueueTotals() {
+  const now = try isoAt((try nowSeconds()) * 1000)
+  const processed = try rows(ProcessingCount, sql`SELECT state, coalesce(outcome, '') AS outcome, count(*) AS requests,
+      sum(CASE WHEN (state = 'waiting' AND retry_at <= ${now}) OR (state = 'running' AND lease_until <= ${now}) THEN 1 ELSE 0 END) AS due
+    FROM slopbot_value_processing GROUP BY 1, 2`)
+  const [received] = try rows(RequestCount, sql`SELECT count(*) AS requests FROM slopbot_value_requests`)
+  const requests = received?.requests ?? 0
+  const claimed = processed.reduce((sum, row) => sum + row.requests, 0)
+  return {
+    requests,
+    due: processed.reduce((sum, row) => sum + row.due, 0) + Math.max(0, requests - claimed),
+    completed: processed.filter((row) => row.state === "completed").reduce((sum, row) => sum + row.requests, 0),
+    ended: processed.filter((row) => row.outcome === "attempts-exhausted").reduce((sum, row) => sum + row.requests, 0),
+  } satisfies ValueQueueTotals
+}
+
 effect function answer() {
   const request = try HttpServerRequest.HttpServerRequest
   if (!(try (try ValueQueueAccess).authorized(request.headers.authorization))) return json({ error: "not_found" }, 404)
   if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, 405, cacheHeaders)
-  return json({ schema: VALUE_QUEUE_SCHEMA, generatedAt: try isoNow(), rows: try readValueQueue() }, 200, cacheHeaders)
+  const detail = new URL(request.originalUrl).searchParams.get("rows") === "1"
+  const totals = try readValueQueueTotals()
+  return json({ schema: VALUE_QUEUE_SCHEMA, generatedAt: try isoNow(), totals, rows: detail ? try readValueQueue() : [] }, 200, cacheHeaders)
 }
 
 export const valueQueueRoutes = HttpRouter.add("*", VALUE_QUEUE_PATH, answered(answer()))
