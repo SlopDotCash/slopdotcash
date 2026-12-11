@@ -37,8 +37,13 @@ function hasControl(text: string): boolean {
   return false;
 }
 
+/** @throws {never} */
+export function trimmedCharacters(text: string): number {
+  return Array.from(text.trim()).length;
+}
+
 function plain(text: string, min: number, max: number, lines: boolean): boolean {
-  const length = text.trim().length;
+  const length = trimmedCharacters(text);
   return length >= min && length <= max && !hasControl(text) && (lines || !/[\r\n]/.test(text));
 }
 

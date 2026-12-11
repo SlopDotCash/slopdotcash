@@ -1,4 +1,5 @@
 // spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/settlement/publicRecords.md, "Disclosed direct transfers are paged and never counted as vault payments"; spec/settlement/money.md, "The legacy floor fee is exactly one base unit below the ordinary fee when 50 does not divide the gross, and equal to it otherwise"; spec/settlement/contributorAllocation.md, "A timely first wallet confirmation survives replacement"; spec/settlement/bindingAuthority.md, "Payouts reopens with the current wallet authorization or finalized binding"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor"
+import { isoAt } from "@repo/platform/clock"
 import { D1, RowMismatch, first, sql } from "@repo/platform/d1"
 import { RegistryManifests } from "@repo/ports/backend"
 import { ContributorEarnings } from "@repo/ports/settlement"
@@ -9,6 +10,8 @@ import { CHAINS, NETWORKS, isNetworkKey } from "../kernels/networks.ts"
 import { PaymentNetworks } from "../owner/networks.vibe"
 import { PayoutConsentRow, payoutBindingKey, payoutBindings } from "./payoutConsent.vibe"
 import { InvalidPaymentRecord, linkedContributionMonth } from "./records.vibe"
+
+const sentBindingShownMs = 15 * 60 * 1000
 
 schema AccountRows {
   readonly wallets: string
@@ -74,7 +77,7 @@ function accountWalletQuery(githubId: string) {
     FROM effective_payment_wallet_claims w LEFT JOIN payment_wallet_authorizations a ON a.claim_id = w.id AND a.github_user_id = w.github_user_id WHERE w.github_user_id = ${githubId}`
 }
 
-function accountQuery(githubId: string, separateDirectHistory: boolean) {
+function accountQuery(githubId: string, separateDirectHistory: boolean, sentSince: string) {
   return sql`SELECT
   (${accountWalletQuery(githubId)}) AS wallets,
   (SELECT json_group_array(json_object('id', o.id, 'vault', o.vault, 'projectId', o.project_id, 'network', o.network, 'chain', o.chain,
@@ -83,7 +86,7 @@ function accountQuery(githubId: string, separateDirectHistory: boolean) {
     'transactionId', o.paid_transaction,
     'submittedTransactionId', (SELECT transaction_id FROM payment_attempts a WHERE a.obligation_id = o.id AND a.transaction_id IS NOT NULL ORDER BY created_at DESC LIMIT 1),
     'deliveryState', CASE WHEN o.state = 'paid' THEN 'paid' WHEN q.state = 'submitted' THEN 'submitted' WHEN q.state = 'held' THEN 'held' WHEN q.state IS NULL THEN 'needs_wallet' ELSE 'ready' END,
-    'solanaBinding', CASE WHEN EXISTS(SELECT 1 FROM payment_attempts a WHERE a.obligation_id = o.id AND a.state = 'finalized' AND a.transaction_id IS NOT NULL) THEN 'finalized' WHEN EXISTS(SELECT 1 FROM payment_attempts a WHERE a.obligation_id = o.id AND a.state = 'submitted' AND a.transaction_id IS NOT NULL) THEN 'pending' ELSE NULL END))
+    'solanaBinding', CASE WHEN EXISTS(SELECT 1 FROM payment_attempts a WHERE a.obligation_id = o.id AND a.state = 'finalized' AND a.transaction_id IS NOT NULL) THEN 'finalized' WHEN EXISTS(SELECT 1 FROM payment_attempts a WHERE a.obligation_id = o.id AND a.state = 'submitted' AND a.transaction_id IS NOT NULL) THEN 'pending' WHEN EXISTS(SELECT 1 FROM payment_solana_bind_submissions s WHERE s.obligation_id = o.id AND s.recorded_at > ${sentSince}) THEN 'pending' ELSE NULL END))
     FROM payment_obligations o LEFT JOIN payment_outbox q ON q.obligation_id = o.id
     LEFT JOIN monthly_payment_obligations m ON m.project_id = o.project_id AND m.network = o.network AND m.vault = o.vault
       AND m.source_digest = o.source_digest AND m.github_user_id = o.github_user_id AND m.gross_base = o.gross_base
@@ -156,7 +159,7 @@ function balancesOf(payments: ReadonlyArray<{ readonly payment: AccountPayment; 
 }
 
 export effect function paymentsAccount(githubId: string, separateDirectHistory: boolean) {
-  const found = try first(AccountRows, accountQuery(githubId, separateDirectHistory))
+  const found = try first(AccountRows, accountQuery(githubId, separateDirectHistory, try isoAt((try Clock.currentTimeMillis) - sentBindingShownMs)))
   if (found === undefined) throw new RowMismatch({ text: "payments account", issue: "Payment account projection is unavailable" })
   const payments: Array<{ readonly payment: AccountPayment; readonly net: bigint; readonly solanaBinding: "pending" | "finalized" | null }> = []
   for (const row of try listOf(PaymentRow, found.payments, "account payments")) payments.push(try paymentOf(row))
