@@ -196,6 +196,21 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     }
   })
 
+  it.effect(`a pot may pay in a reviewed project token, in that token's decimals (spec/settlement/prizePots.md, "A pot pays in the network's stablecoin or a reviewed project token")`, () => effect {
+    const world = try World
+    provide world.clock.layer, world.layer {
+      const slop = "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae"
+      world.factories.list = [reviewed, { ...reviewed, network: "robinhood-mainnet" }]
+      const made = try createPrizePotFor(SPONSOR, draft({ requestKey: "request-key-0150", network: "robinhood-mainnet", token: "0xfeb4E36FA4a2A494FF25ae4a63491e4c584A67AE", statedAmount: "500000000000000000000" }))
+      const unlisted = try refusalOf(SPONSOR, draft({ requestKey: "request-key-0151", network: "robinhood-mainnet", token: "0x0000000000000000000000000000000000000001" }))
+      const otherNetwork = try refusalOf(SPONSOR, draft({ requestKey: "request-key-0152", token: slop }))
+      const stableUnits = try refusalOf(SPONSOR, draft({ requestKey: "request-key-0153", network: "robinhood-mainnet", token: slop }))
+      world.factories.list = [reviewed]
+      try same({ token: made.pot.token, statedAmount: made.pot.statedAmount, call: made.pot.createCall?.data.includes(slop.slice(2)) }, { token: slop, statedAmount: "500000000000000000000", call: true })
+      try same([unlisted, otherNetwork, stableUnits].map((text) => text.split(" ").slice(0, 2).join(" ")), ["422 token", "422 token", "422 amount"])
+    }
+  })
+
   it.effect(`a repo that is not on an active listed project is refused (spec/settlement/prizePots.md, "A pot's repositories are all listed projects when it is created")`, () => effect {
     const world = try World
     provide world.clock.layer, world.layer {
