@@ -83,6 +83,7 @@ export function directoryRecords(bytes: Uint8Array, end: number): ZipDirectory {
   const directorySize = uint32At(bytes, end + 12);
   let at = uint32At(bytes, end + 16);
   if (count === maximumUint16 || directorySize === maximumUint32 || at === maximumUint32 || at + directorySize > end) return { error: 1, records };
+  const directoryEnd = at + directorySize;
   let i = 0;
   while (i < count) {
     //@ invariant 0 <= i && i <= count && count < 65535 && records.length == i && 0 <= at
@@ -94,7 +95,7 @@ export function directoryRecords(bytes: Uint8Array, end: number): ZipDirectory {
     const nameLength = uint16At(bytes, at + 28);
     const extraLength = uint16At(bytes, at + 30);
     const commentLength = uint16At(bytes, at + 32);
-    if (at + 46 + nameLength > end) return { error: 3, records };
+    if (at + 46 + nameLength + extraLength + commentLength > directoryEnd) return { error: 3, records };
     const flags = uint16At(bytes, at + 8);
     const method = uint16At(bytes, at + 10);
     const crc = uint32At(bytes, at + 16);
