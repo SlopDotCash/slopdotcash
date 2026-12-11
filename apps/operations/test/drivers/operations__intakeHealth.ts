@@ -1,6 +1,6 @@
 // spec/operations/intakeHealth.md, "A usable answer replaces the observation; anything else leaves it to expire"; spec/operations/intakeHealth.md, "The hourly watch only reads and alerts after three hours"
 import { Effect, Layer, ManagedRuntime } from "effect";
-import { D1, type D1Error, type RowMismatch, d1, sql } from "@repo/platform/d1";
+import { D1, d1, sql } from "@repo/platform/d1";
 import { database, migrate, startWorker } from "@repo/platform/testing";
 import { migrationsDir } from "@repo/platform/testing/paths";
 import type { Driver, Options } from "../../gen/operations__intakeHealth.conformance.ts";
@@ -18,7 +18,7 @@ type Run = ManagedRuntime.ManagedRuntime<Machine | D1, never>;
 
 let run: Run = ManagedRuntime.make(Layer.mergeAll(healthState(), storage));
 
-const sent = (event: Event, by: Renewer): Effect.Effect<Health, Rejected | D1Error | RowMismatch, Machine | D1> => {
+const sent = (event: Event, by: Renewer): Effect.Effect<Health, Rejected, Machine | D1> => {
   switch (event.type) {
     case "advanceClock":
       return advanceClock(event.now, by);
