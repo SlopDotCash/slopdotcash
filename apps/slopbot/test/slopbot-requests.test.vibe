@@ -638,12 +638,21 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     try recordOutcome(sibling.claim, { ...publishable, pull: "PullMissing" }, [])
     const settled = try (try D1).all(sql`SELECT delivery_id, state, outcome, unfinished_claims FROM slopbot_value_processing WHERE delivery_id IN ('bq-b1', 'bq-b2') ORDER BY delivery_id`)
 
-    const queue = effect {
-      const answer = try promise(() => inboxSite.fetch(new WebRequest(`${origin}/api/v1/operator/value-queue`, { headers: { authorization: `Bearer ${operatorSecret}` } }) as unknown as globalThis.Request, env, idle))
+    const queue = (query: string) => effect {
+      const answer = try promise(() => inboxSite.fetch(new WebRequest(`${origin}/api/v1/operator/value-queue${query}`, { headers: { authorization: `Bearer ${operatorSecret}` } }) as unknown as globalThis.Request, env, idle))
       const body: unknown = try promise(() => answer.json())
       return { status: answer.status, body }
     }
-    const read = try queue
+    const read = try queue("?rows=1")
+    const plain = try queue("")
+    const bodyOf = (body: unknown) => typeof body === "object" && body !== null ? body as Readonly<Record<string, unknown>> : {}
+    const listed = Array.isArray(bodyOf(read.body).rows) ? bodyOf(read.body).rows as ReadonlyArray<Readonly<Record<string, number | string>>> : []
+    const summed = {
+      requests: listed.reduce((sum, row) => sum + Number(row.requests), 0),
+      due: listed.reduce((sum, row) => sum + Number(row.due), 0),
+      completed: listed.filter((row) => row.state === "completed").reduce((sum, row) => sum + Number(row.requests), 0),
+      ended: listed.filter((row) => row.outcome === "attempts-exhausted").reduce((sum, row) => sum + Number(row.requests), 0),
+    }
     const closed = try promise(() => inboxSite.fetch(new WebRequest(`${origin}/api/v1/operator/value-queue`) as unknown as globalThis.Request, env, idle))
     const rows = typeof read.body === "object" && read.body !== null && "rows" in read.body && Array.isArray(read.body.rows) ? read.body.rows as ReadonlyArray<Readonly<Record<string, unknown>>> : []
 
@@ -659,6 +668,8 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       settled,
       status: read.status,
       closed: closed.status,
+      plainRows: bodyOf(plain.body).rows,
+      totalsMatchRows: JSON.stringify(bodyOf(plain.body).totals) === JSON.stringify(summed) && JSON.stringify(bodyOf(read.body).totals) === JSON.stringify(summed) && summed.requests > 0,
       incomplete: rows.filter((row) => row.reason === "group:carrier-too-large").map(({ due: counted, ...row }) => ({ ...row, dueCounted: typeof counted === "number" })),
     }, {
       heldDue: false,
@@ -681,6 +692,8 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       ],
       status: 200,
       closed: 404,
+      plainRows: [],
+      totalsMatchRows: true,
       incomplete: [{ repository: "ada/alpha", state: "waiting", outcome: "source-incomplete", reason: "group:carrier-too-large", requests: 2, pulls: 1, dueCounted: true }],
     })
   })
