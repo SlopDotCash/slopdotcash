@@ -53,7 +53,7 @@ export interface RegisteredCommand {
   readonly summary: string;
   readonly usage?: string;
   readonly flags: FlagSpecs;
-  readonly execute: (argv: readonly string[], ctx: CliContext) => Promise<CommandResult>;
+  readonly execute: (argv: readonly string[], ctx: CliContext) => Promise<CommandResult | "help">;
 }
 
 export interface RunCliOptions {
@@ -124,6 +124,7 @@ export function defineCommand<const F extends FlagSpecs = Record<never, never>>(
         const message = error instanceof Error ? error.message : String(error);
         return { ok: false, message, exitCode: 2 };
       }
+      if (parsed.values.help === true) return "help";
       try {
         return await spec.run(
           {
@@ -233,7 +234,7 @@ function extractGlobalFlags(
       json = true;
       continue;
     }
-    if (token === "-h" || token === "--help") {
+    if (token === "--help" || /^-h+$/.test(token)) {
       help = true;
       continue;
     }
@@ -263,6 +264,15 @@ function emitFailure(io: CliIo, json: boolean, command: string | undefined, mess
     return;
   }
   io.writeErr(`error: ${message}\n`);
+}
+
+function emitCommandHelp(io: CliIo, json: boolean, command: RegisteredCommand): number {
+  if (json) {
+    emitJson(io, { ok: true, command: "help", data: commandManifest(command) });
+  } else {
+    io.writeOut(formatCommandHelp(command));
+  }
+  return 0;
 }
 
 export async function runCli(options: RunCliOptions): Promise<number> {
@@ -300,14 +310,7 @@ export async function runCli(options: RunCliOptions): Promise<number> {
     return 2;
   }
 
-  if (help) {
-    if (json) {
-      emitJson(options.io, { ok: true, command: "help", data: commandManifest(command) });
-    } else {
-      options.io.writeOut(formatCommandHelp(command));
-    }
-    return 0;
-  }
+  if (help) return emitCommandHelp(options.io, json, command);
 
   const ctx: CliContext = {
     rootDir: options.rootDir,
@@ -316,6 +319,7 @@ export async function runCli(options: RunCliOptions): Promise<number> {
     io: options.io,
   };
   const result = await command.execute(tail, ctx);
+  if (result === "help") return emitCommandHelp(options.io, json, command);
   if (!result.ok) {
     emitFailure(options.io, json, command.name, result.message, result.data);
     return result.exitCode ?? 1;

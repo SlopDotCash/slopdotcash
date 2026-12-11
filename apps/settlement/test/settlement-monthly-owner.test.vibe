@@ -16,6 +16,7 @@ import { monthlyRoutes } from "../src/monthly/routes.vibe"
 import { monthlyFacts } from "../src/monthly/store.vibe"
 import { PaymentNetworks } from "../src/owner/networks.vibe"
 import { admitted } from "../src/owner/vaultSetup.vibe"
+import { withUnavailableDraftRead } from "./support/monthlyOwnerDb.ts"
 
 interface Env {
   readonly SLOP_DB: D1Database
@@ -509,6 +510,13 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
       atCutoff: { hotel: "frozen", india: "frozen", juliet: "frozen", kilo: "automatic-off", lima: "automatic-off", mike: "automatic-off", november: "frozen", romeo: "automatic-off" },
       romeoAfterNotice: ["automatic-off"],
       earlyOn: [409, "cut_notice_window"], settingsAfterEarlyOn: 1, lateOn: [200, { automatic: true }], settingsAfterLateOn: 2, triggers: 4,
+    })
+    const unavailableDraft: Env = { SLOP_DB: withUnavailableDraftRead(env.SLOP_DB) }
+    const missingDraft = try ask(unavailableDraft, "/romeo/monthly/2026-11", { as: steward })
+    const optOut = try ask(unavailableDraft, "/romeo/monthly-settings", { as: steward, json: { automatic: false } })
+    const settingsAfterOptOut = try count(env, settingsRows)
+    try same({ draft: missingDraft.status, optOut: [optOut.status, optOut.body], settingsAdded: settingsAfterOptOut - settingsAfterLateOn }, {
+      draft: 503, optOut: [200, { automatic: false }], settingsAdded: 1,
     })
   })
 

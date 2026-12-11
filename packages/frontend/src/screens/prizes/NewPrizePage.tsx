@@ -1,6 +1,6 @@
 // spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "A pot's repositories are all listed projects when it is created"; spec/settlement/prizePots.md, "A record moves from draft to sent to registered, and only while prizes are open"; spec/frontend/navigation.md, "Every existing product route is one Page and only private destinations need an account"
 import { parseDecimalAmount } from "@repo/settlement/kernels/amounts";
-import { NETWORKS } from "@repo/settlement/kernels/networks";
+import { prizeTokensOf } from "@repo/settlement/kernels/prizeTokens";
 import { Alert, Button, Checkbox, Field, Input, Label, PageHeader, RadioGroup, Skeleton, Textarea } from "@repo/ui";
 import { useId, useState } from "react";
 import { useAction, useOnce } from "../../app/hooks.ts";
@@ -8,12 +8,12 @@ import type { PageProps } from "../../app/pages.ts";
 import { PageShell } from "../../app/PageShell.tsx";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import { loginHrefFor, useSession } from "../../app/useSession.ts";
-import { knownAssetSymbol, networkLabel } from "../../kernels/assetText.ts";
+import { networkLabel } from "../../kernels/assetText.ts";
 import { listedProjects, loadRegistry, type RegistryBoot } from "../../reads/registry.vibe";
 import { projectRuntime } from "../projects/reads.vibe";
 import { openPrizeNetworks, type PrizeNetwork } from "./gate.ts";
 import { createPot, prizeRuntime } from "./reads.vibe";
-import { prizeDecimals, prizeText } from "./text.ts";
+import { prizeText } from "./text.ts";
 
 const maxRepositories = 20;
 const shownMatches = 30;
@@ -71,6 +71,7 @@ export function NewPrize({ runtime, open, onCreated }: { runtime: PageRuntime; o
   const [description, setDescription] = useState("");
   const [picked, setPicked] = useState<ReadonlyArray<string>>([]);
   const [network, setNetwork] = useState<PrizeNetwork | undefined>(open[0]);
+  const [tokenAddress, setTokenAddress] = useState<string | undefined>(undefined);
   const [rule, setRule] = useState<"split" | "picks">("split");
   const [amount, setAmount] = useState("");
   const [start, setStart] = useState("");
@@ -89,8 +90,10 @@ export function NewPrize({ runtime, open, onCreated }: { runtime: PageRuntime; o
       );
     if (open.length === 0 || network === undefined) return <p>{prizeText.closed}</p>;
     const actor = view.session.githubId;
+    const tokens = prizeTokensOf(network);
+    const token = tokens.find((entry) => entry.address === tokenAddress) ?? tokens[0];
     const submit = () => {
-      const parsed = parseDecimalAmount({ text: amount.trim(), decimals: prizeDecimals });
+      const parsed = parseDecimalAmount({ text: amount.trim(), decimals: token.decimals });
       const windowStart = secondsOf(start);
       const windowEnd = secondsOf(end);
       if (parsed.kind === "Refused") return setProblem("Enter the amount as a positive number.");
@@ -104,6 +107,7 @@ export function NewPrize({ runtime, open, onCreated }: { runtime: PageRuntime; o
           repositories: picked,
           network,
           rule,
+          token: token.address,
           statedAmount: parsed.amount.toString(),
           windowStart,
           windowEnd,
@@ -123,9 +127,10 @@ export function NewPrize({ runtime, open, onCreated }: { runtime: PageRuntime; o
           <Textarea value={description} maxLength={2000} onChange={(event) => setDescription(event.target.value)} />
         </Field>
         {boot.status === "done" ? <RepositoryPicker names={activeRepositories(boot.value)} picked={picked} onChange={setPicked} /> : <Skeleton shape="form" label="Loading listed repos" />}
-        <RadioGroup legend="Network" value={network} onValueChange={(value) => setNetwork(open.find((entry) => entry === value))} options={open.map((entry) => ({ value: entry, label: networkLabel(entry) }))} />
+        <RadioGroup legend="Network" value={network} onValueChange={(value) => { setNetwork(open.find((entry) => entry === value)); setTokenAddress(undefined); }} options={open.map((entry) => ({ value: entry, label: networkLabel(entry) }))} />
         <RadioGroup legend="How the prize pays" value={rule} onValueChange={(value) => setRule(value === "picks" ? "picks" : "split")} options={[{ value: "split", label: "Split by merged work" }, { value: "picks", label: "Sponsor picks winners" }]} />
-        <Field label={`Amount (${knownAssetSymbol({ network, assetAddress: NETWORKS[network].assets[0].address, assetDecimals: prizeDecimals }) ?? "tokens"})`} hint="At least 100.">
+        {tokens.length > 1 ? <RadioGroup legend="Paid in" value={token.address} onValueChange={setTokenAddress} options={tokens.map((entry) => ({ value: entry.address, label: entry.stablecoin ? entry.symbol : `${entry.symbol} (project token)` }))} /> : null}
+        <Field label={`Amount (${token.symbol})`} hint="At least 100.">
           <Input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
         </Field>
         <div className="grid gap-5 md:grid-cols-2">
