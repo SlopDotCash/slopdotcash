@@ -58,7 +58,7 @@ export function fundingText(pot: PrizePot): string | undefined {
   return `Not funded yet: ${amountOf(pot, pot.chain?.totalDeposited ?? "0")} of ${amountOf(pot, pot.statedAmount)}`;
 }
 
-export const splitCommitted = (pot: PrizePot) => pot.chain?.split !== undefined && pot.chain.split.chunks > 0 && pot.chain.split.committedChunks === pot.chain.split.chunks;
+export const splitCommitted = (pot: PrizePot) => pot.chain?.split !== undefined && pot.chain.split.chunks > 0 && pot.chain.split.committedChunks === 2 ** pot.chain.split.chunks - 1;
 
 export function splitText(pot: PrizePot): string | undefined {
   const split = pot.chain?.split;
