@@ -389,7 +389,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
       ],
       replayed: [20, 300],
     })
-    const short =try ask(env, "/foxtrot/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "101", grossBase: "450000000", expectedSequence: 0, reason: "too short" } })
+    const short = try ask(env, "/foxtrot/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "101", grossBase: "450000000", expectedSequence: 0, reason: "too short" } })
     const cut = try ask(env, "/foxtrot/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "101", grossBase: "450000000", expectedSequence: 0, reason: "  Half of the reviewed work was reverted upstream.  " } })
     const publicList = try ask(env, "/foxtrot/monthly/2026-11/cuts")
     const early = try ask(env, "/foxtrot/monthly/2026-11/finalize", { as: steward, json: { expectedSequence: 1 } })
