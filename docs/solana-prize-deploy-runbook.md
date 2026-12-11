@@ -37,7 +37,7 @@ prize-input.json`, run from `packages/contracts/solana`. The planner only reads
 the cluster and prints unsigned transactions and read-backs. It never reads a
 key file, never signs and never sends. Its output is checked byte for byte
 against the instruction builders of `integration/prize.mjs` by
-`integration/prize-plan.test.mjs`.
+`integration/prize-plan.unit.mjs`.
 
 ## 1. Decide and prepare
 
