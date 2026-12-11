@@ -1,4 +1,4 @@
-// spec/backend/blog.md, "Only an administrator creates, edits, renames, publishes, withdraws or attaches media to a post"; spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"; spec/frontend/blog.md, "oEmbed answers a published post's address with a player no larger than the consumer asked for"
+// spec/backend/blog.md, "Only an administrator creates, edits, renames, publishes, withdraws or attaches media to a post"; spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"; spec/backend/blog.md, "oEmbed answers a published post's address with a player no larger than the consumer asked for"
 import { type AnyRoute, route } from "@repo/platform/route"
 import { embedKindOf, maxBlocks, maxImageParts, maxVideoParts, partMebibytes, shareCardOf, shareCarriesText } from "../../gen/backend__blog.effect.vibe"
 import { NoFields } from "./accounts.vibe"

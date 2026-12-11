@@ -1,4 +1,4 @@
-// spec/backend/blog.md, "Only an administrator creates, edits, renames, publishes, withdraws or attaches media to a post"; spec/backend/blog.md, "A post is published only with a title, a summary and a body, and stays complete while it is live"; spec/backend/blog.md, "A post's address never changes once it has been published"; spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"; spec/backend/blog.md, "A post shows a video only once its upload is stored, and a new video replaces it only after the old one is detached"; spec/frontend/blog.md, "oEmbed answers a published post's address with a player no larger than the consumer asked for"; spec/frontend/blog.md, "A video post shares its video, and any other post shares its title"
+// spec/backend/blog.md, "Only an administrator creates, edits, renames, publishes, withdraws or attaches media to a post"; spec/backend/blog.md, "A post is published only with a title, a summary and a body, and stays complete while it is live"; spec/backend/blog.md, "A post's address never changes once it has been published"; spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"; spec/backend/blog.md, "A post shows a video only once its upload is stored, and a new video replaces it only after the old one is detached"; spec/backend/blog.md, "oEmbed answers a published post's address with a player no larger than the consumer asked for"; spec/backend/blog.md, "A video post shares its video, and any other post shares its title"
 import { isoAt } from "@repo/platform/clock"
 import { randomToken, sha256Hex } from "@repo/platform/crypto"
 import { ConstraintViolation, DatabaseFailure, databaseTemporarilyUnavailable } from "@repo/platform/d1"
@@ -51,8 +51,6 @@ import {
 import { escapedHtml, expectedPartBytes, fieldsProblem, mediaIdPattern, parsedRange, partsFor, referencedMedia, titled, validSlug } from "./body.ts"
 import { BlogMedia } from "./media.vibe"
 import {
-  type StoredMedia,
-  type StoredPost,
   abandonUploads,
   everyPost,
   insertPost,
@@ -385,5 +383,3 @@ export const BlogRoutes = Layer.mergeAll(
   handle(completeBlogMedia, (input) => guarded(completed(input.params.id ?? "", input.actor))),
   handle(uploadBlogPart, (input) => guarded(partStored(input.params.capability ?? "", input.params.part ?? ""))),
 )
-
-export type { StoredMedia, StoredPost }

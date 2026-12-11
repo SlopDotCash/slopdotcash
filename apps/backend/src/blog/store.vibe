@@ -47,8 +47,6 @@ schema CountRow { readonly parts: number }
 
 const Body = Schema.Array(BlogBlock)
 
-export type StoredPost = PostRow
-export type StoredMedia = MediaRow
 
 const postColumns = sql`id, slug, title, summary, author_name, body_json, block_count, cover_media_id, video_media_id, status, ever_published, revision, created_at, updated_at, published_at`
 const mediaColumns = sql`id, kind, content_type, size_bytes, width, height, part_count, object_key, upload_id, status, post_id, created_at`
