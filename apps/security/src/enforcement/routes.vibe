@@ -204,7 +204,7 @@ effect function decisionOf(body: Readonly<Record<string, unknown>>) {
   if (body.confirmation !== true) throw refused(rows.confirmationRequiredConfirmTheExplicitHuman)
   const reason = typeof body.reason === "string" ? body.reason.trim() : ""
   const decisionReference = typeof body.decisionReference === "string" ? body.decisionReference.trim() : ""
-  if (reason.length < 1 || reason.length > 1000 || decisionReference.length < 1 || decisionReference.length > 500) throw refused(rows.invalidRequestProvideAReason1)
+  if ([...reason].length < 1 || [...reason].length > 1000 || [...decisionReference].length < 1 || [...decisionReference].length > 500) throw refused(rows.invalidRequestProvideAReason1)
   return { reason, decisionReference }
 }
 
