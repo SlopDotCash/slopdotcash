@@ -136,13 +136,13 @@ export function BlogPostView({ view, onRetry, onCopy }: { view: BlogScreen; onRe
   const post = view.post;
   if (post === undefined) return <Skeleton shape="lines" count={8} label="Loading post" />;
   return (
-    <>
+    <div className="mx-auto flex w-full max-w-[72ch] flex-col gap-6">
       <nav aria-label="Breadcrumb" className="text-sm">
         {back}
       </nav>
       <PostArticle post={post}>
         <ShareBar post={post} {...(onCopy === undefined ? {} : { onCopy })} />
       </PostArticle>
-    </>
+    </div>
   );
 }
