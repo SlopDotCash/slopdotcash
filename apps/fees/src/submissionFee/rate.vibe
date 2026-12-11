@@ -173,6 +173,7 @@ export effect function ratePass(config: SubmissionFeeConfig) {
     sample = stored.written ? "stored" : "already_read"
   }
   const sampled = sample === "stored"
+  if (sample === "source_unavailable") return { sampled, sample, rate: null } satisfies RateResult
   const averages = try averagesAt(at, label, book.newest?.slopPerUsd)
   const change = nextRate(ledger.rates.length > 0, ageOf(ledger), averages.window)
   const chosen = change === "WeeklyRate" ? averages.week : averages.day

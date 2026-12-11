@@ -13,8 +13,9 @@ lemma neutralize_ensures(text: string)
     ensures !unsafeAt(out, k)
   {
     if |n| > echoLimit {
-      assert out == n[0..echoLimit];
-      PrefixUnsafe(n, echoLimit, k);
+      assert out == n[0..echoLimit] || out == n[0..echoLimit - 1];
+      assert out == n[0..|out|];
+      PrefixUnsafe(n, |out|, k);
     }
   }
   NeutralFromAll(out, 0);

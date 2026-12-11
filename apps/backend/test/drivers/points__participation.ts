@@ -118,7 +118,7 @@ async function reopen(actor: number): Promise<Outcome> {
 async function connectX(actor: number, xId: number): Promise<Outcome> {
   const session = await liveSession(actor);
   const flow = { stateHash: hex(), browserHash: hex() };
-  const started = await settled({ kind: "startX", ...flow, verifier: "sealed", iv: "iv" }, session);
+  const started = await settled({ kind: "startX", requestPublic: true, ...flow, verifier: "sealed", iv: "iv" }, session);
   if (started === undefined) return "refused";
   const claimed = await settled({ kind: "claimXCallback", ...flow }, { kind: "session", hash: "" });
   if (claimed === undefined) return "refused";
