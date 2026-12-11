@@ -51,16 +51,14 @@ export const addingOrRemovingAProtoFieldIsAChange = vectors<string, unknown>(
   (name) => {
     const fixture = projects.find((listed) => listed.id === "engine");
     if (fixture === undefined) return "no fixture";
-    const project = name === "removed" || name === "unchanged" ? { ...fixture, raw: { ...fixture.raw, ...JSON.parse('{"__proto__":{}}') } } : fixture;
+    const protoField = JSON.parse('{"__proto__":{}}') as Record<string, unknown>;
+    const project = name === "removed" || name === "unchanged" ? { ...fixture, raw: { ...fixture.raw, ...protoField } } : fixture;
     const draft = initialDraft(project, undefined);
     const fields = JSON.parse(draft.text) as Record<string, unknown>;
     let text = draft.text;
     if (name === "added") text = withProjectField(fields, "__proto__", {});
     if (name === "custom added") text = withProjectField(fields, "customField", {});
-    if (name === "removed") {
-      delete fields["__proto__"];
-      text = JSON.stringify(fields, null, 2);
-    }
+    if (name === "removed") text = JSON.stringify(Object.fromEntries(Object.entries(fields).filter(([key]) => key !== "__proto__")), null, 2);
     const built = builtManifest(project, { ...draft, text });
     return built.kind === "invalid" ? built.message : changedFields(project.raw, built.manifest);
   },
