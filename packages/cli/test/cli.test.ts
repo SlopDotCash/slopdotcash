@@ -445,6 +445,27 @@ describe("project CLI", () => {
       });
     }
 
+    for (const [argv, message] of [
+      [
+        ["verify-live", "https://example.invalid", "--json"],
+        'Unexpected positional argument "https://example.invalid". Pass --url <origin> instead.',
+      ],
+      [
+        ["verify-live", "--stage", "staging", "https://example.invalid", "--json"],
+        'Unexpected positional argument "https://example.invalid". Pass --url <origin> instead.',
+      ],
+    ] as const) {
+      const recorder = createRecorder();
+      expect(
+        await runCli({ argv: [...argv], commands, rootDir: templateRoot, cwd: templateRoot, io: recorder.io }),
+      ).toBe(2);
+      expect(parseJson(recorder.out())).toEqual({
+        ok: false,
+        command: "verify-live",
+        error: message,
+      });
+    }
+
     const missingUrl = createRecorder();
     expect(
       await runCli({
