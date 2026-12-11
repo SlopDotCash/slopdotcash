@@ -96,7 +96,7 @@ const SECRET_SHAPES = [
   /AGE-SECRET-KEY-(?:PQ-)?1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}/g,
   /\btskey-(?:auth|api|client|oauth|webhook|scim)-[A-Za-z0-9_-]{16,}/g,
   /\bAAAA[A-Za-z0-9_-]{7}:APA91b[A-Za-z0-9_-]{100,}/g,
-  /["']?(?<![A-Za-z0-9-])[\w-]*?(?:mnemonic|seed[ _-]?phrase|recovery[ _-]?phrase|backup[ _-]?phrase|passphrase)\b["']?\s*[:=]\s*["']?(?:[a-z]{3,8}\s+){11,23}[a-z]{3,8}\b/gi,
+  /["']?(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,40}?(?:mnemonic|seed[ _-]?phrase|recovery[ _-]?phrase|backup[ _-]?phrase|passphrase)\b["']?\s*[:=]\s*["']?(?:[a-z]{3,8}\s+){11,23}[a-z]{3,8}\b/gi,
   /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,40}(?:api[_-]?key|account[_-]?key|secret|token|passw(?:or)?d|passphrase|private[_-]?key)[A-Za-z0-9_-]{0,40}["']?\s*[:=]\s*["']?[A-Za-z0-9._~+/=-]{12,}/gi,
   /(?<!-)--[A-Za-z0-9_-]{0,40}(?:api[_-]?key|account[_-]?key|secret|token|passw(?:or)?d|passphrase|private[_-]?key)[A-Za-z0-9_-]{0,40}\s+["']?[A-Za-z0-9._~+/=-]{12,}/gi,
   /\b[A-Za-z0-9]{4,32}\.atlasv1\.[A-Za-z0-9_-]{40,}/g,
