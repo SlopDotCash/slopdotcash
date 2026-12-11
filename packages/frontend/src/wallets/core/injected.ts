@@ -120,7 +120,7 @@ export function listenProviders(): ProviderFeed {
     for (const wake of [...waiting]) wake();
   };
   const page = browserWindow();
-  if (page === undefined) return { announcements, standard: () => [], changed: () => new Promise<void>(() => undefined), stop: () => undefined };
+  if (page === undefined) return { announcements, standard: () => [], changed: (signal) => (signal.aborted ? Promise.resolve() : new Promise<void>(() => undefined)), stop: () => undefined };
   const standard = getWallets();
   const announce = (event: Event) => {
     const parsed = announcementOf((event as CustomEvent<unknown>).detail);
@@ -136,15 +136,17 @@ export function listenProviders(): ProviderFeed {
     announcements,
     standard: () => standard.get(),
     changed: (signal) =>
-      new Promise<void>((resolve) => {
-        const wake = () => {
-          waiting.delete(wake);
-          signal.removeEventListener("abort", wake);
-          resolve();
-        };
-        waiting.add(wake);
-        signal.addEventListener("abort", wake, { once: true });
-      }),
+      signal.aborted
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => {
+            const wake = () => {
+              waiting.delete(wake);
+              signal.removeEventListener("abort", wake);
+              resolve();
+            };
+            waiting.add(wake);
+            signal.addEventListener("abort", wake, { once: true });
+          }),
     stop: () => {
       offRegister();
       offUnregister();
