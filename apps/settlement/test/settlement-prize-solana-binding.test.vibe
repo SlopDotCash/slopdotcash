@@ -15,7 +15,7 @@ import { migrationsDir } from "@repo/platform/testing/paths"
 import type { Bytes32 } from "../src/chain/evm/abi.ts"
 import { COMPUTE_BUDGET_PROGRAM, anchorDiscriminator, ed25519Verification } from "../src/chain/solana/instructions.ts"
 import { tokenAccountAddress } from "../src/chain/solana/pda.ts"
-import { decodeBinding } from "../src/chain/solana/prize/accounts.ts"
+import { decodeBinding, payableBinding } from "../src/chain/solana/prize/accounts.ts"
 import { commitPickAward, openStaging, prizePay, stageEntries } from "../src/chain/solana/prize/instructions.ts"
 import { prizePicksMessage } from "../src/chain/solana/prize/messages.ts"
 import { prizeAwardObligationId } from "../src/chain/solana/prize/addresses.ts"
@@ -182,9 +182,9 @@ effect function awardRun(options: Parameters<typeof attester>[0] = {}) {
   return failures
 }
 
-effect function preparedNow() {
+effect function preparedNow(asked?: BindingRequest) {
   const { request } = try Bench
-  const answer = try attempted({}, () => prepareSolanaPrizeBinding(ORDINARY_SCOPE, request))
+  const answer = try attempted({}, () => prepareSolanaPrizeBinding(ORDINARY_SCOPE, asked ?? request))
   if (typeof answer === "string" || answer.transaction === undefined || answer.attesterSignature === undefined) return try die(new Error(`no prepared binding: ${JSON.stringify(answer)}`))
   const handed = base64Decode(answer.transaction)
   if (handed === undefined) return try die(new Error("unreadable prepared transaction"))
@@ -195,15 +195,38 @@ function walletSigned(handed: Uint8Array, wallet: Keypair, message = handed.slic
   return withSignature(handed, wallet.address, ed25519.sign(message, wallet.seed))
 }
 
-effect function finalizedBinding() {
+effect function finalizedBinding(version = 1n) {
   const { chain, prize } = try Bench
   const address = try Effect.try(() => chain.addresses.binding(prize, actor))
   const read = effect {
     const data = try promise(() => accountData(chain, address))
-    if (data === undefined) throw new Error("binding not finalized yet")
-    return data
+    const binding = data === undefined ? undefined : decodeBinding(data)
+    if (binding === undefined || binding.latest.version < version) throw new Error("binding not finalized yet")
+    return binding
   }
-  return decodeBinding(try read.pipe(Effect.retry({ times: 600, schedule: Schedule.spaced("250 millis") }), Effect.orDie))
+  return try read.pipe(Effect.retry({ times: 600, schedule: Schedule.spaced("250 millis") }), Effect.orDie)
+}
+
+effect function chainNow() {
+  const { chain } = try Bench
+  const time = (try promise(() => finalizedTime(chain))).time
+  return try Effect.try(() => BigInt(time))
+}
+
+effect function replacedWallet(bound: string) {
+  const { db, request } = try Bench
+  const successor = try Effect.try(() => keypair())
+  const successorClaim = "claim-prize-601-b"
+  const successorDigest = "c2".repeat(32)
+  const challengeId = `challenge-${successorClaim}`
+  const message = paymentWalletMessage({ actorId: githubUserId, chain: "solana", address: successor.address, claimId: successorClaim, claimDigest: successorDigest, nonce: challengeId, expiresAt })
+  const signature = try Effect.try(() => base64Encode(ed25519.sign(new TextEncoder().encode(message), successor.seed)))
+  try seeded(db, "UPDATE payment_attempts SET state = 'finalized', transaction_id = ? WHERE id = ?", bound, idempotencyKey)
+  try seeded(db, "INSERT INTO wallet_claims (id, github_user_id, github_login, wallet_address, source, source_body_sha256, observed_at, record_sha256, supersedes_claim_id, created_at, chain) VALUES (?, ?, 'prize-member', ?, 'd1_registry', ?, ?, ?, ?, ?, 'solana')", successorClaim, githubUserId, successor.address, "b".repeat(64), at, successorDigest, claimId, at)
+  try seeded(db, "INSERT INTO payment_wallet_challenges (id, claim_id, github_user_id, message, expires_at, consumed_at) VALUES (?, ?, ?, ?, ?, ?)", challengeId, successorClaim, githubUserId, message, expiresAt, at)
+  try seeded(db, "INSERT INTO payment_wallet_authorizations (claim_id, github_user_id, authorized_at, challenge_id, signature) VALUES (?, ?, ?, ?, ?)", successorClaim, githubUserId, at, challengeId, signature)
+  try seeded(db, "INSERT INTO payment_attempts (id, obligation_id, claim_id, created_at, transaction_id, state) VALUES (?, ?, ?, ?, NULL, 'prepared')", "prize-attempt-2", request.obligationId, successorClaim, at)
+  return { successor, asked: { ...request, claimId: successorClaim, claimDigest: successorDigest, destination: successor.address, idempotencyKey: "prize-attempt-2" } satisfies BindingRequest }
 }
 
 layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "900 seconds" })((it) => {
@@ -313,6 +336,14 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     if (signed === undefined) return try die(new Error("the wallet could not sign"))
     const finished = try attempted({}, () => completeSolanaPrizeBinding(ORDINARY_SCOPE, request, base64Encode(signed)))
     const binding = try finalizedBinding()
+    const { successor, asked } = try replacedWallet(answer.transactionId)
+    const before = try chainNow()
+    const second = try preparedNow(asked)
+    const secondSigned = walletSigned(second.handed, successor)
+    if (secondSigned === undefined) return try die(new Error("the successor wallet could not sign"))
+    const replacing = try attempted({}, () => completeSolanaPrizeBinding(ORDINARY_SCOPE, asked, base64Encode(secondSigned)))
+    const replaced = try finalizedBinding(2n)
+    const after = try chainNow()
     const third = try Effect.try(() => keypair())
     try promise(() => chain.validator.airdrop(third.address, 1_000_000_000n))
     try promise(() => submit(chain, third, [unwrap(prizePay(chain.addresses, { payer: third.address, prize, sourceDigest: source, actorId: actor, mint: chain.mint, destination: wallet.address, expectedVersion: 1n }))]))
@@ -330,11 +361,17 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       latest: binding?.latest === undefined ? undefined : { destination: binding.latest.destination, version: binding.latest.version, claimDigest: binding.latest.claimDigest, cancelled: binding.latest.cancelled },
       received: received?.kind === "decoded" ? received.value.amount : undefined,
       states,
+      replacing: typeof replacing === "string" ? replacing : (replacing satisfies PreparedBinding).transactionId,
+      replaced: { destination: replaced.latest.destination, version: replaced.latest.version, claimDigest: replaced.latest.claimDigest, prior: replaced.prior.destination, waitsThreeDays: replaced.latest.activatesAt - 3n * DAY >= before && replaced.latest.activatesAt - 3n * DAY <= after },
+      payable: payableBinding(replaced, after),
     }, {
       finished: answer.transactionId,
       latest: { destination: wallet.address, version: 1n, claimDigest: `0x${claimDigest}`, cancelled: false },
       received: 686_000n,
       states: ["paid"],
+      replacing: second.answer.transactionId,
+      replaced: { destination: successor.address, version: 2n, claimDigest: `0x${"c2".repeat(32)}`, prior: wallet.address, waitsThreeDays: true },
+      payable: { destination: wallet.address, version: 1n },
     })
   })
 
