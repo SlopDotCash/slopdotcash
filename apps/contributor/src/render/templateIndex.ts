@@ -125,24 +125,87 @@ export function templateSha256(inputs: TemplateInputs): string {
   );
 }
 
+const caseFoldSpecials: Readonly<Record<string, string>> = {
+  "\u00b5": "\u03bc",
+  "\u00df": "ss",
+  "\u0149": "\u02bcn",
+  "\u017f": "s",
+  "\u0345": "\u03b9",
+  "\u03c2": "\u03c3",
+  "\u03d0": "\u03b2",
+  "\u03d1": "\u03b8",
+  "\u03d5": "\u03c6",
+  "\u03d6": "\u03c0",
+  "\u03f0": "\u03ba",
+  "\u03f1": "\u03c1",
+  "\u03f5": "\u03b5",
+  "\u0587": "\u0565\u0582",
+  "\u1c80": "\u0432",
+  "\u1c81": "\u0434",
+  "\u1c82": "\u043e",
+  "\u1c83": "\u0441",
+  "\u1c84": "\u0442",
+  "\u1c85": "\u0442",
+  "\u1c86": "\u044a",
+  "\u1c87": "\u0463",
+  "\u1c88": "\ua64b",
+  "\u1e9b": "\u1e61",
+  "\u1e9e": "ss",
+  "\u1fb3": "\u03b1\u03b9",
+  "\u1fbe": "\u03b9",
+  "\u1fc3": "\u03b7\u03b9",
+  "\u1ff3": "\u03c9\u03b9",
+  "\ufb00": "ff",
+  "\ufb01": "fi",
+  "\ufb02": "fl",
+  "\ufb03": "ffi",
+  "\ufb04": "ffl",
+  "\ufb05": "st",
+  "\ufb06": "st",
+  "\ufb13": "\u0574\u0576",
+  "\ufb14": "\u0574\u0565",
+  "\ufb15": "\u0574\u056b",
+  "\ufb16": "\u057e\u0576",
+  "\ufb17": "\u0574\u056d",
+};
+
+function pathIdentity(path: string): string {
+  return [...path.normalize("NFC").toLowerCase()]
+    .map((character) => {
+      const code = character.codePointAt(0) ?? 0;
+      if (code >= 0xab70 && code <= 0xabbf) return String.fromCodePoint(code - 0x97d0);
+      return caseFoldSpecials[character] ?? character;
+    })
+    .join("");
+}
+
 function safeTemplatePath(path: string): string | undefined {
   if (path.length === 0) return undefined;
   const normalized = path.replaceAll("\\", "/");
   const segments = normalized.split("/");
   if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) return undefined;
-  if (reservedTemplatePaths.some((reserved) => reserved.toLowerCase() === normalized.toLowerCase())) return undefined;
+  if (normalized.normalize("NFC") !== normalized) return undefined;
+  if (reservedTemplatePaths.some((reserved) => pathIdentity(reserved) === pathIdentity(normalized))) return undefined;
   return normalized;
 }
 
 function boundedTree(paths: ReadonlyArray<string>): boolean {
   if (paths.length === 0 || paths.length > maxTemplateFiles) return false;
-  const seen = new Set<string>();
+  const identities = new Set<string>(reservedTemplatePaths.map(pathIdentity));
+  const normalizedPaths: string[] = [];
   for (let index = 0; index < paths.length; index += 1) {
     const path = paths[index] ?? "";
     if (index > 0 && comparePaths(paths[index - 1] ?? "", path) >= 0) return false;
     const normalized = safeTemplatePath(path);
-    if (normalized === undefined || seen.has(normalized.toLowerCase())) return false;
-    seen.add(normalized.toLowerCase());
+    if (normalized === undefined || identities.has(pathIdentity(normalized))) return false;
+    identities.add(pathIdentity(normalized));
+    normalizedPaths.push(normalized);
+  }
+  for (const normalized of normalizedPaths) {
+    const segments = normalized.split("/");
+    for (let depth = 1; depth < segments.length; depth += 1) {
+      if (identities.has(pathIdentity(segments.slice(0, depth).join("/")))) return false;
+    }
   }
   return true;
 }

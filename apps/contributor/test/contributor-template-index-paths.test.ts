@@ -83,6 +83,27 @@ describe("templateIndex path validation", () => {
     expect(decodeTemplateIndex(buildRawIndex(sortedPaths))).toEqual({ kind: "unboundedTree", role: "contributor" });
   });
 
+  it.each([
+    ["references/Σ.md", "references/ς.md"],
+    ["references/straße.md", "references/STRASSE.md"],
+    ["references/caf\u00e9.md", "references/cafe\u0301.md"],
+    ["Guide", "guide/intro.md"],
+    ["guide/intro.md", "GUIDE"],
+    ["Project.json/guide.md"],
+    ["provenance.json/guide.md"],
+    ["references/cafe\u0301.md"],
+  ])("refuses an archive path collision: %j", (...extra) => {
+    const paths = ["SKILL.md", ...extra].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    const files = paths.map((path) => ({ path, bytes: bytes(path) }));
+    expect(templateGroup("contributor", files)).toEqual({ kind: "unboundedTree" });
+    expect(decodeTemplateIndex(buildRawIndex(paths))).toEqual({ kind: "unboundedTree", role: "contributor" });
+  });
+
+  it("continues to accept siblings that share a directory", () => {
+    const valid = ["SKILL.md", "references/a.md", "references/b.md"];
+    expect(decodeTemplateIndex(buildRawIndex(valid)).kind).toBe("decoded");
+  });
+
   it("continues to accept valid sorted relative template paths", () => {
     const valid = ["SKILL.md", "references/security-report.md"];
     const decoded = decodeTemplateIndex(buildRawIndex(valid));
