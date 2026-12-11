@@ -17598,7 +17598,7 @@
     },
     {
       "path": "spec/operations/dailyCollection.md",
-      "sha256": "5b8899d338dff9e4a7ae20c813912bf5fce28f5b77eb5ad0fb246374e08d5a8c",
+      "sha256": "66921ae3255f457dd564929b58e9b8604da61d89625366b0d89e5d9da3b9de35",
       "module": "operations__dailyCollection",
       "stories": [
         {
@@ -17624,8 +17624,17 @@
           ]
         },
         {
-          "heading": "Story: Keep published contribution data fresh without a person watching it / A superseded collection is published by a retained-data release at most three times and never replaces newer data",
+          "heading": "Story: Keep published contribution data fresh without a person watching it / A release that publishes retained data is not a running collection",
           "line": 83,
+          "definitions": [
+            "releaseCollecting",
+            "lawPublishingReleaseIsNotCollecting",
+            "lawUndecidedReleaseMayCollect"
+          ]
+        },
+        {
+          "heading": "Story: Keep published contribution data fresh without a person watching it / A superseded collection is published by a retained-data release at most three times and never replaces newer data",
+          "line": 100,
           "definitions": [
             "maxPublishAttempts",
             "failedJobReruns",
@@ -17646,7 +17655,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A failed collection with a checkpoint is resumed once, never a resume of a resume",
-          "line": 137,
+          "line": 156,
           "definitions": [
             "resumeQuietMinutes",
             "resumePollMinutes",
@@ -17660,7 +17669,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A failed collection that cannot be resumed starts afresh, at most twice a UTC day",
-          "line": 163,
+          "line": 182,
           "definitions": [
             "maxFreshStartsPerDay",
             "freshStartAllowed",
@@ -17674,7 +17683,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh",
-          "line": 199,
+          "line": 218,
           "definitions": [
             "FollowedRun",
             "ReleaseRead",
@@ -17688,8 +17697,17 @@
           ]
         },
         {
+          "heading": "Story: Keep published contribution data fresh without a person watching it / A collection its own release lost after it finished counts as failed",
+          "line": 258,
+          "definitions": [
+            "collectionFailedBy",
+            "lawLostCollectionIsCollectedAgain",
+            "lawKeptCollectionDidNotFail"
+          ]
+        },
+        {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A dispatched collection defers the retained-copy check only once the month's closing data is imported",
-          "line": 238,
+          "line": 279,
           "definitions": [
             "monthEndGuardMillis",
             "catchUpWeekday",
@@ -17703,7 +17721,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Live data older than 48 hours fails the daily run",
-          "line": 276,
+          "line": 317,
           "definitions": [
             "staleLiveMillis",
             "liveDataStale",
@@ -17713,7 +17731,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Simulation samples cover trusted and untrusted runs and the stale boundary",
-          "line": 291,
+          "line": 332,
           "definitions": [
             "trustedRun",
             "followedValues",
@@ -17742,7 +17760,7 @@
         },
         {
           "target": "../points/retainedFreshness.md",
-          "line": 90
+          "line": 107
         }
       ]
     },
@@ -22879,7 +22897,7 @@
     },
     {
       "path": "spec/points/payoutRecognition.md",
-      "sha256": "c409be90dbb1a545af338ff4b3fcf87c4335f4476d0bfab23a6f69bdb6da9195",
+      "sha256": "4c9f46fc9f7963b38d90579f95f9363a6189cf9899ff980532da6a65d208773c",
       "module": "points__payoutRecognition",
       "stories": [
         {
@@ -22919,6 +22937,17 @@
             "vaultSample",
             "vValues",
             "netBaseValues"
+          ]
+        },
+        {
+          "heading": "Story: Recognize a verified payout once per recipient, project and cycle / A payout page the site does not answer is read again at most twice",
+          "line": 94,
+          "definitions": [
+            "payoutPageReads",
+            "payoutPageReadAgain",
+            "lawThirdUnansweredReadFails",
+            "lawInvalidPageIsNotReadAgain",
+            "readCountValues"
           ]
         }
       ],

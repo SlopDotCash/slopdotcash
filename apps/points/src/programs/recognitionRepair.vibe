@@ -55,7 +55,7 @@ export effect function verifyRecognitionSuffix(checkpoint: Journal, projection: 
     }
     seen.add(scope)
   }
-  const vaults = try loadVaultPayouts(suffix.map((row) => row.award.actor), origins.Production)
+  const vaults = try loadVaultPayouts(suffix.map((row) => row.award.actor), origins.Production, waitFor)
   const first = new Map<string, Award>()
   for (const { award } of try vaultRecognitions(vaults, projectionDigest)) {
     const scope = recognitionScope(award)
