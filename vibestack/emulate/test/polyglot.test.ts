@@ -273,6 +273,23 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect(() => assertNoSecrets(redactUrl(alchemyUrl))).not.toThrow();
     expect(() => assertNoSecrets(redactUrl(infuraUrl))).not.toThrow();
     expect(() => assertNoSecrets(redactUrl(heliusUrl))).not.toThrow();
+
+    const ankrKey = "f00dcafe".repeat(8);
+    const ankrUrls = [
+      `https://rpc.ankr.com/eth/${ankrKey}`,
+      `wss://rpc.ankr.com/base/${ankrKey}`,
+      `wss://rpc.ankr.com/eth/ws/${ankrKey}`,
+      `wss://rpc.ankr.com/premium-ws/eth/${ankrKey}`,
+      `https://rpc.ankr.com/premium-http/gnosis_beacon/${ankrKey}/eth/v1/node/version`,
+    ];
+    for (const ankrUrl of ankrUrls) {
+      expect(redactUrl(ankrUrl)).not.toContain(ankrKey);
+      expect(redactStringSecrets(`rpc ${ankrUrl} end`)).not.toContain(ankrKey);
+      expect(findSecrets(ankrUrl).some((m) => m.reason === "rpc-provider-url-key")).toBe(true);
+      expect(() => assertNoSecrets(redactUrl(ankrUrl))).not.toThrow();
+    }
+    expect(redactUrl("https://rpc.ankr.com/eth")).toBe("https://rpc.ankr.com/eth");
+    expect(redactUrl("https://rpc.ankr.com/eth/a1b2c3d4")).toBe("https://rpc.ankr.com/eth/a1b2c3d4");
   });
 
   it("redacts contextual EVM private keys, Solana 64-byte keypairs, and Web3 headers without false positives", () => {
