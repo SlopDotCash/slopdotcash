@@ -3,7 +3,7 @@ import { isoAt, millisOf } from "@repo/platform/clock"
 import { GitHub, type GitHubFailure } from "@repo/platform/github"
 import { GitHubApp, type Scope } from "@repo/platform/github/app"
 import type { Association, MergedPull, OpenPull } from "../../../gen/backend__mergeActivity.ts"
-import { countPageSize, countPages, countReadCapped, medianWindowHours, mergedPageSize, mergedPages, openPageSize, openPages, openReadCapped, outsideAuthor, waitingHours, wantedIssuesStored, wantedTitleLength } from "../../../gen/backend__mergeActivity.effect.vibe"
+import { countPageSize, countPages, countReadCapped, medianWindowHours, mergedPageSize, mergedPages, openPageSize, openPages, openReadCapped, outsideAuthor, responsePages, responseReadCapped, waitingHours, wantedIssuesStored, wantedTitleLength, waitingResponseExcluded } from "../../../gen/backend__mergeActivity.effect.vibe"
 import type { WantedIssue } from "../../client/projects.vibe"
 
 export const hourMillis = 3_600_000
@@ -23,11 +23,20 @@ const openQuery = `query($owner:String!,$name:String!,$after:String){
   repository(owner:$owner,name:$name){
     pullRequests(states:OPEN,first:${openPageSize},after:$after,orderBy:{field:CREATED_AT,direction:ASC}){
       pageInfo{hasNextPage endCursor}
-      nodes{createdAt isDraft authorAssociation author{__typename}
-        reviews(first:40){nodes{authorAssociation author{__typename}}}
-        comments(first:60){nodes{authorAssociation author{__typename}}}}
+      nodes{number createdAt isDraft authorAssociation author{__typename}
+        reviews(first:40){pageInfo{hasNextPage endCursor} nodes{authorAssociation author{__typename}}}
+        comments(first:60){pageInfo{hasNextPage endCursor} nodes{authorAssociation author{__typename}}}}
     }
     latest:pullRequests(states:MERGED,first:10,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{createdAt mergedAt authorAssociation author{__typename}}}
+  }
+}`
+
+const responseQuery = `query($owner:String!,$name:String!,$number:Int!,$reviewsAfter:String,$commentsAfter:String){
+  repository(owner:$owner,name:$name){
+    pullRequest(number:$number){
+      reviews(first:40,after:$reviewsAfter){pageInfo{hasNextPage endCursor} nodes{authorAssociation author{__typename}}}
+      comments(first:60,after:$commentsAfter){pageInfo{hasNextPage endCursor} nodes{authorAssociation author{__typename}}}
+    }
   }
 }`
 
@@ -58,14 +67,17 @@ const mergedQuery = `query($q:String!,$after:String){
 
 schema Actor { __typename?: string }
 schema Associated { authorAssociation?: string; author?: Actor | null }
-schema Responses { nodes: ReadonlyArray<Associated> }
 schema PageInfo { hasNextPage: boolean; endCursor: string | null }
-schema OpenNode { createdAt: string; isDraft: boolean; authorAssociation?: string; author?: Actor | null; reviews: Responses; comments: Responses }
+schema Responses { pageInfo: PageInfo; nodes: ReadonlyArray<Associated> }
+schema OpenNode { number: number; createdAt: string; isDraft: boolean; authorAssociation?: string; author?: Actor | null; reviews: Responses; comments: Responses }
 schema OpenConnection { pageInfo: PageInfo; nodes: ReadonlyArray<OpenNode> }
 schema MergedNode { createdAt?: string; mergedAt?: string | null; authorAssociation?: string; author?: Actor | null }
 schema Latest { nodes: ReadonlyArray<MergedNode> }
 schema OpenRepository { pullRequests: OpenConnection; latest: Latest }
 schema OpenData { repository: OpenRepository | null }
+schema ResponsePull { reviews: Responses; comments: Responses }
+schema ResponseRepository { pullRequest: ResponsePull | null }
+schema ResponseData { repository: ResponseRepository | null }
 schema SearchConnection { pageInfo: PageInfo; nodes: ReadonlyArray<MergedNode> }
 schema MergedData { search: SearchConnection }
 schema CountNode { isDraft: boolean; authorAssociation?: string; author?: Actor | null }
@@ -145,6 +157,24 @@ effect function asked<S extends Schema.ConstraintDecoder<unknown>>(query: string
   }
 }
 
+// spec/backend/mergeActivity.md, "A bounded daily run reads due repositories of active projects"
+effect function maintainerResponded(owner: string, name: string, node: OpenNode) {
+  if (node.reviews.nodes.some(maintainer) || node.comments.nodes.some(maintainer)) return { responded: true, capped: false }
+  let reviewsAfter = node.reviews.pageInfo.hasNextPage ? node.reviews.pageInfo.endCursor : null
+  let commentsAfter = node.comments.pageInfo.hasNextPage ? node.comments.pageInfo.endCursor : null
+  let page = 1
+  while (page < responsePages && (reviewsAfter !== null || commentsAfter !== null)) {
+    const data: ResponseData = try asked(responseQuery, { owner, name, number: node.number, reviewsAfter, commentsAfter }, ResponseData)
+    const pull = data.repository?.pullRequest
+    if (pull === null || pull === undefined) throw new ReadFailed({ failure: "github-repository-missing" })
+    if (pull.reviews.nodes.some(maintainer) || pull.comments.nodes.some(maintainer)) return { responded: true, capped: false }
+    reviewsAfter = reviewsAfter !== null && pull.reviews.pageInfo.hasNextPage ? pull.reviews.pageInfo.endCursor : null
+    commentsAfter = commentsAfter !== null && pull.comments.pageInfo.hasNextPage ? pull.comments.pageInfo.endCursor : null
+    page = page + 1
+  }
+  return { responded: false, capped: responseReadCapped(page, reviewsAfter !== null || commentsAfter !== null) }
+}
+
 effect function openPulls(owner: string, name: string, nowMillis: number) {
   const waitingBefore = nowMillis - waitingHours * hourMillis
   const open: OpenPull[] = []
@@ -160,12 +190,18 @@ effect function openPulls(owner: string, name: string, nowMillis: number) {
     let reachedRecent = false
     for (const node of repository.pullRequests.nodes) {
       if (millisOf(node.createdAt) > waitingBefore) reachedRecent = true
+      const association = associationOf(node)
+      const bot = botOf(node)
+      const openedAt = hourOf(millisOf(node.createdAt))
+      const waitingEligible = outsideAuthor(association, bot) && !node.isDraft && openedAt <= hourOf(nowMillis) - waitingHours
+      const response = waitingEligible ? try maintainerResponded(owner, name, node) : { responded: false, capped: false }
+      if (response.capped) capped = true
       open.push({
-        association: associationOf(node),
-        bot: botOf(node),
+        association,
+        bot,
         draft: node.isDraft,
-        openedAt: hourOf(millisOf(node.createdAt)),
-        maintainerResponded: node.reviews.nodes.some((response) => maintainer(response)) || node.comments.nodes.some((response) => maintainer(response)),
+        openedAt,
+        maintainerResponded: waitingResponseExcluded(response.responded, response.capped),
       })
     }
     const info: PageInfo = repository.pullRequests.pageInfo

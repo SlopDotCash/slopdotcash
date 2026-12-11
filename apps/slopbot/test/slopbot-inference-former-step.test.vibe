@@ -5,7 +5,7 @@ import { D1, type Statement, d1, sql } from "@repo/platform/d1"
 import { database, migrate, startWorker } from "@repo/platform/testing"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import type { ProviderCall } from "@repo/platform/testing/providers"
-import { producerRecognized } from "../src/value/inference/publish.vibe"
+import { producerAdmitted } from "../src/value/inference/publish.vibe"
 import { consumePendingValueRequests } from "./support/valueJobs.vibe"
 import { type World, installed, repository, requested, revised, runOn, scripted, seeded, services, unresolvedVerdict } from "./support/inferenceWorker.vibe"
 
@@ -70,7 +70,7 @@ effect function servedByTheFormerFirstStep(db: D1Database) {
 }
 
 const recognized = () => {
-  const by = (provider: string, model: string) => producerRecognized({ provider, requested: model, reported: model })
+  const by = (provider: string, model: string) => producerAdmitted({ provider, requested: model, reported: model })
   return { former: by("surplus", formerModel), otherGateway: by("orbio", formerModel), laterSonnet: by("surplus", "claude-sonnet-5.6"), earlierSonnet: by("surplus", "claude-sonnet-4.5") }
 }
 
