@@ -2,6 +2,7 @@
 import { ConfigInvalid } from "@repo/platform/config"
 import type { Hex } from "@repo/platform/chain/evm"
 import type { Binding } from "../../gen/fees__distributionFilings.ts"
+import type { Watcher } from "../../gen/settlement__slopDistribution.ts"
 import { validBinding } from "../../gen/fees__distributionFilings.effect.vibe"
 import { toAmount } from "../kernels/amounts.ts"
 import { type Deployment, type NetworkKey, wide } from "../referrals/distributor.vibe"
@@ -100,4 +101,19 @@ export function deploymentOf(bound: Bound, rpcUrl: string | undefined): Deployme
     codeHash: bound.codeHash,
     urls: Redacted.make([url]),
   }
+}
+
+schema WatcherRecord {
+  readonly operator: string
+  readonly heartbeatBlock: number
+}
+
+export const watcherVar = "SLOP_DISTRIBUTION_WATCHER_EVIDENCE"
+
+export effect function decodeWatcher(text: string | undefined) {
+  if ((text ?? "").trim() === "") return undefined
+  const parsed = try Effect.try({ try: () => JSON.parse(text ?? "") as unknown, catch: () => new ConfigInvalid({ name: watcherVar, issue: "is not a JSON watcher record" }) })
+  const record = Schema.decodeUnknownEffect(WatcherRecord)(parsed) catch effect () => { throw new ConfigInvalid({ name: watcherVar, issue: "is not a watcher record" }) }
+  if (!address.test(record.operator) || !Number.isSafeInteger(record.heartbeatBlock) || record.heartbeatBlock <= 0) throw new ConfigInvalid({ name: watcherVar, issue: "must name the watcher's operator address and a finalized heartbeat block" })
+  return { operator: record.operator, host: "ScheduledWorkflow", holdsSigningKey: false, heartbeatBlock: record.heartbeatBlock } satisfies Watcher
 }

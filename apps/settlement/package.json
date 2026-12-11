@@ -18,6 +18,10 @@
       "types": "./.vibe/declarations/src/referrals/distributor.d.vibe.ts",
       "default": "./src/referrals/distributor.vibe"
     },
+    "./slopDistribution/trees": {
+      "types": "./.vibe/declarations/src/slopDistribution/trees.d.vibe.ts",
+      "default": "./src/slopDistribution/trees.vibe"
+    },
     "./slopDistribution/binding": {
       "types": "./.vibe/declarations/src/slopDistribution/binding.d.vibe.ts",
       "default": "./src/slopDistribution/binding.vibe"

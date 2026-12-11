@@ -1,6 +1,7 @@
 // spec/fees/distributionFunding.md, "The mode is off, dry run or live; staging stays off and live needs the recorded binding and activation"; spec/fees/distributionFilings.md, "The binding pins this deployment's own distributor, code hash, owner and poster, apart from the referral program and the fee wallet"
 import { ConfigInvalid } from "@repo/platform/config"
-import { type Bound, decodeBinding } from "@repo/settlement/slopDistribution/binding"
+import { type Bound, decodeBinding, decodeWatcher } from "@repo/settlement/slopDistribution/binding"
+import type { DistributionSetup } from "@repo/settlement/slopDistribution/trees"
 import { type Event, type Funding, Rejected, apply, initial } from "../../gen/fees__distributionFunding.effect.vibe"
 import type { Environment, Mode } from "../../gen/fees__runtime.ts"
 import type { FeeVars } from "../runtime/networks.vibe"
@@ -10,6 +11,7 @@ export interface Distribution {
   readonly mode: Mode
   readonly bound: Bound | undefined
   readonly funding: Funding
+  readonly setup: DistributionSetup
 }
 
 const modes = new Map<string, Mode>([["off", "Off"], ["dry_run", "DryRun"], ["live", "Live"]])
@@ -43,5 +45,6 @@ export effect function decodeDistribution(vars: FeeVars, environment: Environmen
   if (mode !== "Off") funding = try step(funding, { type: "setMode", mode: "DryRun" })
   if (activation !== "") funding = try step(funding, { type: "recordActivation" })
   if (mode === "Live") funding = try step(funding, { type: "setMode", mode: "Live" })
-  return { mode, bound, funding } satisfies Distribution
+  const watcher = try decodeWatcher(vars.SLOP_DISTRIBUTION_WATCHER_EVIDENCE)
+  return { mode, bound, funding, setup: { mode, environment, bound, activated: funding.activated, watcher } } satisfies Distribution
 }

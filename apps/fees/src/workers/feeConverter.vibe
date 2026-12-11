@@ -21,10 +21,12 @@ import { decodeDistribution } from "../buybackDistribution/config.vibe"
 import { fileDistributionMonths, recordCloses } from "../buybackDistribution/job.vibe"
 import { DistributionMonthLive } from "../buybackDistribution/month.vibe"
 import { evaluateFunding } from "../buybackDistribution/funding.vibe"
+import { storedFilings } from "../buybackDistribution/store.vibe"
+import { buildDistributionTree } from "@repo/settlement/slopDistribution/trees"
 import { treasuryHeld } from "../../gen/fees__buybackPool.effect.vibe"
 import { fromAmount } from "@repo/settlement/kernels/amounts"
 import type { Pool } from "../../gen/fees__buybackPool.ts"
-import { RegistryManifestsLive } from "@repo/backend/ports"
+import { RegistryManifestsLive, WalletsLive } from "@repo/backend/ports"
 import { ClosedMonthLive } from "@repo/points/live"
 import { ownClaims, vaultCounters, withoutOwnClaims } from "../claims/accrual.vibe"
 import { evmVaultDeployments, solanaVaultDeployments } from "../claims/deployments.vibe"
@@ -267,6 +269,8 @@ effect function distributed(run: Run, pool: Pool, rpcUrl: string) {
     const outcomes = try fileDistributionMonths(distribution.mode)
     if (outcomes.length > 0) try Effect.logInfo("slop_distribution_filing_run", { outcomes })
   }
+  const tree = try Effect.provide(buildDistributionTree(distribution.setup, try storedFilings(), rpcUrl), WalletsLive)
+  if (tree.kind === "built") try Effect.logInfo("slop_distribution_tree", tree)
   const decision = try evaluateFunding(distribution, fromAmount(treasuryHeld(pool)), rpcUrl)
   if (decision !== undefined) try Effect.logInfo("slop_distribution_funding", { root: decision.root, state: decision.state, reason: decision.reason, live: decision.live })
 }

@@ -1,0 +1,102 @@
+import { assert, layer } from "@effect/vitest"
+import type { D1Database } from "@repo/platform/bindings"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1, rows, sql } from "@repo/platform/d1"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { type EffectiveWallet, Wallets } from "@repo/ports/backend"
+import type { Filed, Filings } from "../gen/fees__distributionFilings.ts"
+import { noFilings } from "../gen/fees__distributionFilings.effect.vibe"
+import { toAmount } from "../src/kernels/amounts.ts"
+import { verifyProof, buildTree as merkleTree } from "../src/referrals/merkle.ts"
+import { decodeBinding } from "../src/slopDistribution/binding.vibe"
+import { DistributionRefused, buildDistributionTree } from "../src/slopDistribution/trees.vibe"
+import { type ReferralChain, referralChain } from "./support/referralAnvil.ts"
+
+error SetupFailed { message: string }
+
+interface Benched {
+  readonly db: D1Database
+  readonly chain: ReferralChain
+}
+
+service Bench: Benched {}
+
+const unit = 10n ** 18n
+const alice = "0x00000000000000000000000000000000000a11ce"
+const bob = "0x0000000000000000000000000000000000000b0b"
+const wallets = new Map<string, EffectiveWallet>([["11", { address: alice, claimId: "claim-11", digest: "d".repeat(64) }], ["12", { address: bob, claimId: "claim-12", digest: "e".repeat(64) }]])
+
+const Started = Layer.effect(Bench, effect {
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { SETTLEMENT_DB: "distribution-trees" } })), (started) => promise(() => started.dispose()))
+  const applied = try promise(() => migrate(mf, "SETTLEMENT_DB", migrationsDir))
+  const failed = applied.find((entry) => entry.error !== undefined)
+  if (failed !== undefined) throw new SetupFailed({ message: `migration ${failed.file} failed: ${failed.error}` })
+  const chain = try acquireRelease(promise(() => referralChain()), (started) => promise(() => started.close()))
+  return { db: try promise(() => database(mf, "SETTLEMENT_DB")), chain }
+})
+
+const walletPort = Layer.succeed(Wallets, {
+  effective: ({ githubId }) => effect { return wallets.get(githubId) },
+  payable: ({ githubId }) => effect { return githubId === "12" ? undefined : wallets.get(githubId) },
+  authorized: ({ githubId }) => effect { return [...wallets.entries()].flatMap(([owner, wallet]) => owner === githubId ? [wallet] : []) },
+  fence: ({ githubId }) => effect { return sql`${wallets.has(githubId) ? 1 : 0} = 1` },
+})
+
+effect function filingsOf(placed: ReadonlyArray<readonly [number, bigint]>) {
+  const entries = []
+  let total = 0n
+  for (const [actor, value] of placed) {
+    entries.push({ actor, role: "Contributor" as const, project: "alpha", amount: try orDie(Effect.try(() => toAmount(value))) })
+    total += value
+  }
+  const amount = try orDie(Effect.try(() => toAmount(total)))
+  const share = try orDie(Effect.try(() => toAmount(100n * unit)))
+  const filed: Filed = { period: 202612, kind: "OriginalFiling", share, placedBefore: noFilings.placedTotal, total: share, entries, placed: amount, carry: try orDie(Effect.try(() => toAmount(100n * unit - total))), inputDigest: "c".repeat(64), filedAt: 1_798_848_000, reasonLength: 0 }
+  const filings: Filings = { filed: [filed], effective: [filed], placedTotal: amount, latestShare: share, latestPeriod: 202612 }
+  return filings
+}
+
+schema PinCount { readonly pins: number }
+schema TreeRow { readonly id: number; readonly live: number; readonly merkle_root: string; readonly total_base: string; readonly entries: string }
+
+layer(Started, { timeout: 300_000 })("SLOP distribution claim trees", (it) => {
+  it.effect(`A dry-run tree is built once per filing from payable wallets read at the distributor's finalized block, pins nothing permanently, proves against the referral Merkle format and is refused on staging (spec/settlement/slopDistribution.md, "A tree pins only finalized payable wallets, provisionally in dry run and for the distributor's lifetime once live"; spec/settlement/slopDistribution.md, "The mode is off, dry run or live, and live is the referral program's Posting"; spec/settlement/slopDistribution.md, "The Worker files each closed month once; the owner alone files a correction, which never lowers an account below what it claimed")`, () => effect {
+    const bench = try Bench
+    const { chain } = bench
+    const bound = try decodeBinding(JSON.stringify({ distributor: chain.distributor, network: "robinhood-testnet", deployBlock: Number(chain.deploymentBlock), codeHash: chain.codeHash, codeHashBlock: Number(chain.deploymentBlock), token: chain.token, tokenDecimals: 18, owner: chain.owner.address.toLowerCase(), poster: chain.poster.address.toLowerCase(), feeWallet: chain.funder.address.toLowerCase(), referralPoster: "0x000000000000000000000000000000000000beef" }))
+    assert.isDefined(bound)
+    const setup = { mode: "DryRun" as const, environment: "Production" as const, bound, activated: false, watcher: undefined }
+    const clock = settableClock(Date.UTC(2027, 0, 5))
+    provide d1(bench.db), webCrypto, clock.layer, walletPort, FetchHttpClient.layer {
+      const filings = try filingsOf([[11, 30n * unit], [12, 10n * unit]])
+      assert.deepStrictEqual(try buildDistributionTree({ ...setup, mode: "Off" }, filings, chain.chain.url), { kind: "off" })
+      const built = try buildDistributionTree(setup, filings, chain.chain.url)
+      assert.deepInclude(built, { kind: "built", tree: 1, live: false, total: (30n * unit).toString(), members: 1 })
+      assert.deepStrictEqual(try buildDistributionTree(setup, filings, chain.chain.url), { kind: "unchanged", tree: 1 })
+      const stored = try rows(TreeRow, sql`SELECT id, live, merkle_root, total_base, entries FROM slop_distribution_trees`)
+      assert.strictEqual(stored.length, 1)
+      assert.deepStrictEqual(try orDie(Effect.try(() => JSON.parse(stored[0]?.entries ?? "[]") as unknown)), [{ actor: 11, wallet: alice, amount: (30n * unit).toString() }])
+      const leaf = { address: alice, cumulativeBase: 30n * unit }
+      const tree = try orDie(Effect.try(() => merkleTree([leaf])))
+      assert.strictEqual(tree?.root, stored[0]?.merkle_root)
+      assert.isTrue(try orDie(Effect.try(() => verifyProof(stored[0]?.merkle_root as `0x${string}`, leaf, tree?.leaves[0]?.proof ?? []))))
+      assert.deepStrictEqual(try rows(PinCount, sql`SELECT count(*) AS pins FROM slop_distribution_pins`), [{ pins: 0 }])
+
+      const later = try filingsOf([[11, 45n * unit], [12, 10n * unit]])
+      assert.deepInclude(try buildDistributionTree(setup, later, chain.chain.url), { kind: "built", tree: 2, live: false, total: (45n * unit).toString() })
+
+      const db = try D1
+      const pinned = try Effect.exit(db.batch([sql`INSERT INTO slop_distribution_pins (github_id, wallet, block, tree_id, pinned_at) VALUES ('11', ${alice}, 5, 2, '2027-01-05T00:00:00.000Z')`]))
+      assert.isTrue(Exit.isFailure(pinned))
+      const rewritten = try Effect.exit(db.batch([sql`UPDATE slop_distribution_trees SET total_base = '1'`]))
+      assert.isTrue(Exit.isFailure(rewritten))
+
+      const staging = try Effect.exit(buildDistributionTree({ ...setup, environment: "Staging" }, later, chain.chain.url))
+      assert.isTrue(Exit.isFailure(staging) && Cause.squash(staging.cause) instanceof DistributionRefused)
+      const unwatched = try Effect.exit(buildDistributionTree({ ...setup, mode: "Live", activated: true }, later, chain.chain.url))
+      assert.isTrue(Exit.isFailure(unwatched) && Cause.squash(unwatched.cause) instanceof DistributionRefused)
+    }
+  })
+})

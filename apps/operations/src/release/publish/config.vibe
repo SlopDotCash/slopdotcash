@@ -222,8 +222,8 @@ function distributionIssue(reviewed: Reviewed) {
   if (!converter && vars.SLOP_DISTRIBUTION_MODE === undefined) return undefined
   const mode = vars.SLOP_DISTRIBUTION_MODE
   if (mode !== "off" && mode !== "dry_run" && mode !== "live") return `${reviewed.path} must set SLOP_DISTRIBUTION_MODE to off, dry_run or live`
-  const evidence = [vars.SLOP_DISTRIBUTION_BINDING, vars.SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE].every((text) => (text ?? "").trim() !== "")
-  if (mode === "live" && !evidence) return `${reviewed.path} sets a live SLOP distribution without the recorded binding and the owner's activation evidence`
+  const evidence = [vars.SLOP_DISTRIBUTION_BINDING, vars.SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE, vars.SLOP_DISTRIBUTION_WATCHER_EVIDENCE].every((text) => (text ?? "").trim() !== "")
+  if (mode === "live" && !evidence) return `${reviewed.path} sets a live SLOP distribution without the recorded binding, the owner's activation evidence and the independent watcher's evidence`
   return undefined
 }
 
