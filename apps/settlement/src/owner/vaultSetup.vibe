@@ -109,7 +109,8 @@ function isFullAward(terms: Terms): boolean {
 
 function deploymentsOf(terms: Terms, scope: PolicyScope): ReadonlyArray<unknown> {
   const holder = scope === "security-bounty" ? fieldsOf(terms.bounty?.settlement) : fieldsOf(terms.manifest.escrow)
-  return Array.isArray(holder?.deployments) ? holder.deployments : []
+  if (!Array.isArray(holder?.deployments)) return []
+  return scope === "security-bounty" ? holder.deployments : holder.deployments.filter((entry) => fieldsOf(entry)?.kind !== "prize")
 }
 
 function chainOf(terms: Terms, scope: PolicyScope): string | undefined {

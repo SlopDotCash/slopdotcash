@@ -465,4 +465,21 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       })
     }
   })
+
+  it.effect(`A prize deployment in escrow.deployments does not block ordinary vault setup review (spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault")`, () => effect {
+    const world = try World
+    provide world.clock.layer, world.layer {
+      const project = "vault-setup-with-prize"
+      try listed(project)
+      const current = world.projects.get(project)
+      if (current === undefined) return try die(new Error("project missing"))
+      const prizeDeployment = { network: "base-mainnet", vault: "0x00000000000000000000000000000000000000f9", kind: "prize", prizeId: `0x${"1".repeat(64)}` }
+      world.projects.set(project, {
+        view: current.view,
+        manifest: { ...current.manifest, escrow: { deployments: [prizeDeployment] } },
+      })
+      const reviewed = try ownerVaultPost(project, OWNER, try body(project, "review"))
+      try same("review" in reviewed && reviewed.review.family, "evm")
+    }
+  })
 })
