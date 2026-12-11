@@ -36475,7 +36475,7 @@
     },
     {
       "path": "spec/settlement/unsafeDestinations.md",
-      "sha256": "e9cda2396bf4af6a8c6b657f181e89d90785f93dd491249d7db08e33e7a9269c",
+      "sha256": "271a78caf11b14d20616223927aa20a950c8aac8b0469c863567bb820ffefad6",
       "module": "settlement__unsafeDestinations",
       "stories": [
         {
@@ -36533,8 +36533,16 @@
           ]
         },
         {
-          "heading": "Story: Keep accepted cycle files and unsafe-destination evidence on a trusted base / A changed cycle amount restarts its public review after the accepted proposal's last change and an unchanged one keeps its window",
+          "heading": "Story: Keep accepted cycle files and unsafe-destination evidence on a trusted base / A report in a cycle manifest belongs to that manifest's project and month",
           "line": 119,
+          "definitions": [
+            "reportsBound",
+            "lawReportsAreBound"
+          ]
+        },
+        {
+          "heading": "Story: Keep accepted cycle files and unsafe-destination evidence on a trusted base / A changed cycle amount restarts its public review after the accepted proposal's last change and an unchanged one keeps its window",
+          "line": 136,
           "definitions": [
             "lawChangedAmountRestartsReview",
             "lawUnchangedAmountKeepsWindow",

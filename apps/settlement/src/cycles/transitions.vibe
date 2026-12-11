@@ -1,7 +1,7 @@
-// spec/settlement/unsafeDestinations.md, "An existing cycle manifest keeps its identity"; spec/settlement/unsafeDestinations.md, "A new or changed cycle row keeps every trusted unsafe-destination report as an append-only prefix"; spec/settlement/unsafeDestinations.md, "An accepted unsafe-destination hold keeps its wallet, amount and zero approval"; spec/settlement/unsafeDestinations.md, "A changed cycle amount restarts its public review after the accepted proposal's last change and an unchanged one keeps its window"
+// spec/settlement/unsafeDestinations.md, "An existing cycle manifest keeps its identity"; spec/settlement/unsafeDestinations.md, "A report in a cycle manifest belongs to that manifest's project and month"; spec/settlement/unsafeDestinations.md, "A new or changed cycle row keeps every trusted unsafe-destination report as an append-only prefix"; spec/settlement/unsafeDestinations.md, "An accepted unsafe-destination hold keeps its wallet, amount and zero approval"; spec/settlement/unsafeDestinations.md, "A changed cycle amount restarts its public review after the accepted proposal's last change and an unchanged one keeps its window"
 import { gitBytes } from "@repo/platform/git"
 import { lossyText, parsedJson, utf8Text } from "@repo/platform/git/bytes"
-import { type CycleRow, type Manifest, type TrustedReport, type UnsafeReport, everyPathKept, evidenceRow, holdKept, keepsTrustedHistory, manifestAdmitted, maxManifestBytes, maxManifests, maxReports, namedByPath, newManifestAllowed, prefixOf, reviewKept, sameAmounts, sameIdentity } from "../../gen/settlement__unsafeDestinations.effect.vibe"
+import { type CycleRow, type Manifest, type TrustedReport, type UnsafeReport, everyPathKept, evidenceRow, holdKept, keepsTrustedHistory, manifestAdmitted, maxManifestBytes, maxManifests, maxReports, namedByPath, newManifestAllowed, prefixOf, reportsBound, reviewKept, sameAmounts, sameIdentity } from "../../gen/settlement__unsafeDestinations.effect.vibe"
 import { type UnsafeDestinationReport, minorValid, refusal, reportOf, utc, verifyReport } from "./reportProof.vibe"
 
 module limbs {
@@ -120,7 +120,7 @@ function periodOf(cycleId: string) {
 }
 
 function reportModel(report: UnsafeDestinationReport): UnsafeReport {
-  return { commit: report.sourceCommit, period: periodOf(report.cycleId) }
+  return { commit: report.sourceCommit, project: report.projectId, period: periodOf(report.cycleId) }
 }
 
 function actorNumber(actors: Map<string, number>, actorId: string) {
@@ -199,9 +199,6 @@ effect function parsedManifest(bytes: Uint8Array, actors: Map<string, number>) {
     const row = manifest.allocations[index]
     if (row !== undefined) rows.push(try rowOf(row, index, actors))
   }
-  for (const row of rows) for (const report of row.reports)
-    if (report.projectId !== manifest.projectId || periodOf(report.cycleId) > period)
-      throw refusal("Unsafe destination report is not bound to its containing cycle manifest")
   const model: Manifest = {
     project: manifest.projectId,
     period,
@@ -210,6 +207,7 @@ effect function parsedManifest(bytes: Uint8Array, actors: Map<string, number>) {
     lastChange: Date.parse(manifest.review.lastMaterialChangeAt),
     endsAt: Date.parse(manifest.review.endsAt),
   }
+  if (!reportsBound(model)) throw refusal("Unsafe destination report is not bound to its containing cycle manifest")
   return { projectId: manifest.projectId, rows, model } satisfies Parsed
 }
 

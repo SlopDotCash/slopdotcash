@@ -40,7 +40,7 @@ signed commit not already in the reviewed proposal.
 ```quint
 import money as M from "./money"
 type ManifestKind = RewardAllocation | ExternalContributionShare
-type UnsafeReport = { commit: str, period: int }
+type UnsafeReport = { commit: str, project: str, period: int }
 type CycleRow = { intent: str, actor: int, wallet: str, suggested: M::Amount, accrued: M::Amount, approved: M::Amount,
   held: bool, hold: str, lines: str, reports: List[UnsafeReport] }
 type Manifest = { project: str, period: int, kind: ManifestKind, rows: List[CycleRow], lastChange: int, endsAt: int }
@@ -72,7 +72,7 @@ intent and contributor, and its reports begin with exactly the reports it
 had, in order; later reports may only be appended.
 
 ```quint
-pure val noReport: UnsafeReport = { commit: "", period: 0 }
+pure val noReport: UnsafeReport = { commit: "", project: "", period: 0 }
 pure def prefixOf(earlier: List[UnsafeReport], later: List[UnsafeReport]): bool =
   earlier.length() <= later.length() and earlier.foldl({ matches: true, position: 0 }, (scan, r) =>
     { matches: scan.matches and later.nthOr(scan.position, noReport) == r, position: scan.position + 1 }).matches
@@ -116,6 +116,23 @@ pure def lawHistoryIsAppendOnly(before: Manifest, after: Manifest, trusted: List
     before.rows.every(p => p.reports.length() > 0 implies after.rows.some(n => n.intent == p.intent and prefixOf(p.reports, n.reports)))
 ```
 
+### A report in a cycle manifest belongs to that manifest's project and month
+
+Every report carried by a cycle manifest names the manifest's project and a
+month no later than the manifest's month. A report signed for another project
+or for a later month is not bound to the manifest that carries it, so the
+manifest is refused: without this, a future-dated report could sit in an
+earlier manifest and escape the trusted-history carry check, and a report
+signed for another project could be transplanted into a manifest that never
+enters the signed project's trusted history.
+
+```quint
+pure def reportsBound(m: Manifest): bool =
+  m.rows.every(r => r.reports.every(rep => rep.project == m.project and rep.period <= m.period))
+pure def lawReportsAreBound(before: Manifest, after: Manifest, trusted: List[TrustedReport]): bool =
+  (transitionAllowed(before, after, trusted) or newManifestAllowed(after, trusted)) implies reportsBound(after)
+```
+
 ### A changed cycle amount restarts its public review after the accepted proposal's last change and an unchanged one keeps its window
 
 Every change of a suggested amount restarts the 14-day public review
@@ -130,13 +147,13 @@ pure def lawChangedAmountRestartsReview(before: Manifest, after: Manifest, trust
 pure def lawUnchangedAmountKeepsWindow(before: Manifest, after: Manifest, trusted: List[TrustedReport]): bool =
   (transitionAllowed(before, after, trusted) and before.kind == RewardAllocation and sameAmounts(before, after))
     implies (after.lastChange == before.lastChange and after.endsAt == before.endsAt)
-pure val reportOne: UnsafeReport = { commit: "c1", period: 202611 }
+pure val reportOne: UnsafeReport = { commit: "c1", project: "asi", period: 202611 }
 pure val heldRow: CycleRow = { intent: "i1", actor: 1, wallet: "w1", suggested: List(5), accrued: List(5), approved: List(0),
   held: true, hold: "h1", lines: "l1", reports: List(reportOne) }
 pure val accepted: Manifest = { project: "asi", period: 202611, kind: RewardAllocation, rows: List(heldRow), lastChange: 10, endsAt: 20 }
 pure val beforeValues = Set(accepted)
 pure val afterValues = Set(accepted, { ...accepted, rows: List({ ...heldRow, wallet: "w2" }) },
-  { ...accepted, rows: List({ ...heldRow, reports: List(reportOne, { commit: "c2", period: 202611 }) }) },
+  { ...accepted, rows: List({ ...heldRow, reports: List(reportOne, { commit: "c2", project: "asi", period: 202611 }) }) },
   { ...accepted, rows: List({ ...heldRow, reports: List() }) }, { ...accepted, rows: List({ ...heldRow, suggested: List(6) }), lastChange: 11 },
   { ...accepted, rows: List({ ...heldRow, suggested: List(6) }) }, { ...accepted, lastChange: 11 }, { ...accepted, period: 202612 })
 pure val trustedValues = Set(List(), List({ project: "asi", actor: 1, report: reportOne }))
