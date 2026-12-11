@@ -1,5 +1,6 @@
 // spec/backend/projectFeed.md, "A stranger's post or reply is served only without a moderation label and with text left after cleaning"
 import { feedTextLimit } from "../../../gen/backend__projectFeed.ts";
+import { showsNothing } from "../../client/visibleText.ts";
 
 export type Lines = "kept" | "joined";
 
@@ -27,6 +28,7 @@ export function cleanText(input: unknown, lines: Lines): string {
     .replace(stackedMarks, "$1");
   const spaced = lines === "joined" ? visible.replace(anyBlank, " ") : visible.replace(blanks, " ").replace(edgeBlanks, "").replace(paragraphGaps, "\n\n");
   const trimmed = spaced.trim();
+  if (showsNothing(trimmed)) return "";
   if (Array.from(trimmed).length <= feedTextLimit) return trimmed;
   let kept = "";
   let used = 0;

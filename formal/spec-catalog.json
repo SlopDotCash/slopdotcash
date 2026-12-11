@@ -1157,7 +1157,7 @@
     },
     {
       "path": "spec/backend/blueskyReply.md",
-      "sha256": "74dff817f690eeea7d4331810f564f215942af6b2973d73e1b27407bb2984217",
+      "sha256": "889624e224ef81aef094177135b58b4fc9db5493927935ea6836584553e84709",
       "module": "backend__blueskyReply",
       "stories": [
         {
@@ -1294,7 +1294,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / An account posts at most five replies in ten minutes and thirty in a day, and an address starts at most ten sign-ins in ten minutes",
-          "line": 264,
+          "line": 267,
           "definitions": [
             "replyBurstLimit",
             "replyBurstSeconds",
@@ -1314,7 +1314,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / A reply goes only to a top-level post now in a listed project's feed",
-          "line": 290,
+          "line": 293,
           "definitions": [
             "ReplyAnswer",
             "ReplyAsk",
@@ -1330,7 +1330,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / A reply never changes points, standings or pay, and Slop stores no reply text",
-          "line": 335,
+          "line": 338,
           "definitions": [
             "storedAccountFields",
             "pointsAfterReply",
@@ -2752,7 +2752,7 @@
     },
     {
       "path": "spec/backend/projectFeed.md",
-      "sha256": "a83f07c995a498c1b8dd436681a96f46867896eb5ce99c258e5d7869ebf03833",
+      "sha256": "916d401ea4184287b3fd0dea39bfd046d47d392906f4c2bea0729e8537bf2970",
       "module": "backend__projectFeed",
       "stories": [
         {
@@ -14752,7 +14752,7 @@
     },
     {
       "path": "spec/frontend/projectFeed.md",
-      "sha256": "461129409a4fa241ee61705b660922a84e318b6f0dd2cfad49371175a63e7dde",
+      "sha256": "3c94bf42d0d8518186995ef41dc6e6f0c8294e4afb8fac18469c19d9f2432953",
       "module": "frontend__projectFeed",
       "stories": [
         {
@@ -14806,7 +14806,7 @@
         },
         {
           "heading": "Story: Reply to a project's post without leaving its page / A draft is kept through the sign-in, restored once after a connected return and then cleared",
-          "line": 108,
+          "line": 109,
           "definitions": [
             "BlueskyReturn",
             "draftRestored",

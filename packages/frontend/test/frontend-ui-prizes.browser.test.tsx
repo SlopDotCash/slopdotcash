@@ -185,6 +185,13 @@ describe("List funded prize pots", () => {
     expect(page.getByText("100 USDC on Base", { exact: true }).elements()).toHaveLength(2);
     expect(page.getByText("acme/parser, acme/lexer", { exact: true }).elements()).toHaveLength(2);
   });
+
+  it("a registered pot whose chain facts could not be read does not claim zero funding", async () => {
+    await openPot(fakeBackend({ pots: [potOf({ chain: undefined })] }));
+    await expect.element(page.getByRole("heading", { name: "Parser prize", level: 1 })).toBeVisible();
+    await expect.element(text("Not funded yet")).toBeVisible();
+    expect(page.getByText(/^Not funded yet:/u).elements()).toHaveLength(0);
+  });
 });
 
 // spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"; spec/contracts/evmPrize.md, "Anyone deposits the exact amount until the window ends, and a deposit gives no refund right"; spec/contracts/evmPrize.md, "The sponsor objects to one split proposal per vault, during its 72-hour review, and an objection never releases the pot early"; spec/contracts/evmPrize.md, "The sponsor withdraws nothing while the pot is locked"
@@ -342,6 +349,16 @@ describe("Sponsor picks name their source", () => {
     await userEvent.click(button("Commit picks in wallet"));
     await expect.poll(() => wallet.sent.length).toBe(1);
     expect(wallet.sent[0]?.to).toBe(vault);
+  });
+
+  it("unread chain facts show no picks count and keep submission disabled", async () => {
+    const picks = potOf({ rule: "picks", windowEnd: now - day, chain: undefined });
+    await openPot(fakeBackend({ account: sponsor, pots: [picks] }));
+    await expect.element(page.getByRole("heading", { name: "Parser prize", level: 1 })).toBeVisible();
+    expect(document.body.textContent).not.toContain("Committed picks:");
+    await expect.element(text("The chain could not be read.")).toBeVisible();
+    await expect.element(button("Retry")).toBeVisible();
+    expect((button("Submit picks").element() as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("a refused list stops the wait and shows why", async () => {
