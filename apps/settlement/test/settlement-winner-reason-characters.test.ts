@@ -20,4 +20,10 @@ describe("winner reconcile reason length", () => {
     assert.strictEqual(reasonAccepted("x".repeat(501)), false);
     assert.strictEqual(reasonAccepted("🏆".repeat(7)), false);
   });
+
+  it("refuses a padded reason whose raw length exceeds 500 characters", () => {
+    const padded = `${"x".repeat(300)}${" ".repeat(300)}`;
+    assert.strictEqual(reasonAccepted(padded), false);
+    assert.strictEqual(reasonLength(padded), 600);
+  });
 });
