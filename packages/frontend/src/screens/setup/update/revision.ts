@@ -347,7 +347,8 @@ function nextFee(current: Json | undefined, on: boolean, amount: FeeAmount, stan
 function entriesOf(manifest: ManagedManifest, value: UpdateDraft): Entries {
   const cap = entryOf(value.intakeCap.trim(), capDigits);
   const capValid = intakeCapEntryValid(cap);
-  const shareText = value.maintainerShare.trim().replace(/%$/u, "").trim();
+  const shareTrimmed = value.maintainerShare.trim();
+  const shareText = shareTrimmed === "%" ? shareTrimmed : shareTrimmed.replace(/%$/u, "").trim();
   const share = entryOf(shareText, shareDigits);
   const publishedShare = manifest.reward.maintainerShare ?? 0;
   const unchangedShare = shareBasisPointsOf(shareText) === publishedShare && publishedShare % 100 !== 0;

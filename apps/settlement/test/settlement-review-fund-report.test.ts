@@ -24,13 +24,17 @@ const fund: ReviewFundMetadataPayload = {
 };
 const period = "2027-01";
 
-const receipt = (sequence: number, deciderGithubId: string): ReviewFundReceiptPayload => {
+const receipt = (
+  sequence: number,
+  deciderGithubId: string,
+  decidedAt = "2027-01-05T10:00:00.000Z",
+): ReviewFundReceiptPayload => {
   const entry: ReviewFundReceiptPayload = {
     sequence,
     repository: "acme/demo",
     pullNumber: sequence,
     outcome: "merged",
-    decidedAt: "2027-01-05T10:00:00.000Z",
+    decidedAt,
     authorLogin: `ext${String(sequence)}`,
     deciderGithubId,
     deciderLogin: "alice",
@@ -106,5 +110,25 @@ describe("review fund giving report verification", () => {
     );
     assert.strictEqual(canonical.ok, true);
     assert.deepStrictEqual(canonical.violations, []);
+  });
+
+  it('refuses a receipt decided outside the report month (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision")', () => {
+    const outOfMonth = verifyGivingReport(
+      report(
+        [
+          receipt(1, "101"),
+          receipt(2, "101"),
+          receipt(3, "102", "2026-12-20T10:00:00.000Z"),
+        ],
+        [
+          ["101", 2, "50000000"],
+          ["102", 1, "25000000"],
+        ],
+      ),
+    );
+    assert.strictEqual(outOfMonth.ok, false);
+    assert.deepStrictEqual(outOfMonth.violations, [
+      'Receipt #3 decidedAt "2026-12-20T10:00:00.000Z" is outside report period "2027-01"',
+    ]);
   });
 });
