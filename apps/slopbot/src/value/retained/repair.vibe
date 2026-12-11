@@ -1,7 +1,8 @@
-// spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/points/authorship.md, "A verified October carry goes to the original contributor; otherwise primary authorship precedes the fallbacks"; spec/slopbot/valueHistory.md, "Incomplete, stale and unresolved decisions remain distinct"
+// spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/points/authorship.md, "A verified October carry goes to the original contributor; otherwise primary authorship precedes the fallbacks"; spec/slopbot/valueHistory.md, "Incomplete, stale and unresolved decisions remain distinct"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way"
 import { sha256Of } from "@repo/platform/git/bytes"
 import { isCreditEligibleCommitAuthor } from "@repo/points/client"
 import { githubLinkDestinations, sameRepositoryCommitHints } from "@repo/points/corrections"
+import { nodePins } from "../../../gen/slopbot__valueHistory.effect.vibe"
 import type { Commit, Evidence, Pull, RegisteredRepository, RepairBodyEdit } from "../evidence/types.vibe"
 import { prepareWorkUnitEvidence, sourceDigestOf } from "../workUnits/prepare.vibe"
 import { type WorkUnitRecord, workUnitSourceBindings } from "../workUnits/record.vibe"
@@ -185,10 +186,21 @@ function withoutRepairMetadata(evidence: Evidence): Evidence {
   return historical
 }
 
+function pinnedForms(evidence: Evidence): ReadonlyArray<Evidence> {
+  const registration = evidence.repositoryPolicy
+  if (registration === null) return [evidence]
+  return nodePins(registration.expectedNodeId ?? "", evidence.repositoryNodeId)
+    .map((pin) => ({ ...evidence, repositoryPolicy: { ...registration, expectedNodeId: pin === "" ? null : pin } }))
+}
+
 export effect function metadataCompatibleDigest(evidence: Evidence, policy: Policy, recordedDigest: string) {
   const current = try sourceDigestOf(evidence, policy)
-  if (current === recordedDigest || evidence.repairBodyEdit === undefined) return current
-  return (try sourceDigestOf(withoutRepairMetadata(evidence), policy)) === recordedDigest ? recordedDigest : current
+  if (current === recordedDigest) return current
+  const forms = [...pinnedForms(evidence), ...(evidence.repairBodyEdit === undefined ? [] : pinnedForms(withoutRepairMetadata(evidence)))]
+  for (const form of forms) {
+    if ((try sourceDigestOf(form, policy)) === recordedDigest) return recordedDigest
+  }
+  return current
 }
 
 effect function historicalSource(source: WorkUnitSource, record: WorkUnitRecord) {

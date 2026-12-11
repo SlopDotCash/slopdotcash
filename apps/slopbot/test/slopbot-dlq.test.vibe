@@ -1,4 +1,4 @@
-// spec/slopbot/jobQueue.md, "A dead-lettered job stays visible and has no recovery route until the owner decides one"; spec/slopbot/budgetBlocks.md, "A due block is sent once while its claim is still the failed current one"
+// spec/slopbot/jobQueue.md, "A dead-lettered job stays visible and the operator replays it from the dead-letter queue"; spec/slopbot/budgetBlocks.md, "A due block is sent once while its claim is still the failed current one"
 import { assert, it } from "@effect/vitest"
 import { Request as WebRequest } from "miniflare"
 import type { Fetcher, QueueMessage } from "@repo/platform/bindings"
@@ -40,7 +40,7 @@ function makeMessage(id: string, body: unknown, attempts: number): QueueMessage 
   }
 }
 
-it.effect('Dead-lettered jobs persist idempotently in slopbot_dlq_jobs, stay visible to operator routes, and replay onto SLOPBOT_QUEUE (spec/slopbot/jobQueue.md, "A dead-lettered job stays visible and has no recovery route until the owner decides one")', () => effect {
+it.effect('Dead-lettered jobs persist idempotently in slopbot_dlq_jobs, stay visible to operator routes, and replay onto SLOPBOT_QUEUE (spec/slopbot/jobQueue.md, "A dead-lettered job stays visible and the operator replays it from the dead-letter queue")', () => effect {
   const memory = try Effect.try(() => openMemoryD1(readMigrations()))
   const replayedJobs: Array<{ readonly job: Job; readonly delaySeconds: number }> = []
   const queueLayer = Layer.succeed(JobQueue, {

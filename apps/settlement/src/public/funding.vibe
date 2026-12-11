@@ -77,7 +77,7 @@ export effect function fundedProjects(now: number) {
   const shown = try includeTestnets()
   const [previous, current] = try periodsNow(now)
   const snapshots = try rows(SnapshotRow, sql`SELECT project_id, network, vault, free_balance, total_gross_withdrawn, block_time, observed_at, open_pledged_gross FROM vault_snapshots WHERE 1 = 1${testnetFilter(sql`network`, shown)} ORDER BY project_id, network, vault`)
-  const starts = try rows(StartRow, sql`SELECT project_id, network, vault, period, free_balance, total_gross_withdrawn, block_time FROM vault_month_starts WHERE period IN (${previous}, ${current}) ORDER BY period`)
+  const starts = try rows(StartRow, sql`SELECT project_id, network, vault, period, free_balance, total_gross_withdrawn, block_time FROM vault_month_starts WHERE period = ${current} OR period = (SELECT MAX(earlier.period) FROM vault_month_starts earlier WHERE earlier.project_id = vault_month_starts.project_id AND earlier.network = vault_month_starts.network AND earlier.vault = vault_month_starts.vault AND earlier.period < ${current}) ORDER BY period`)
   const startsOf = new Map<string, MonthStart[]>()
   for (const row of starts) {
     const list = startsOf.get(vaultKey(row)) ?? []

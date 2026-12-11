@@ -291,7 +291,7 @@ layer(ingressArea({ SLOPBOT_EVIDENCE_CLOSURE_ENABLED: "true" }), { excludeTestSe
     })
   })
 
-  it.effect('A contended job retries with its bounded delay until the dead-letter queue keeps it, and a malformed copy is retried (spec/slopbot/jobQueue.md, "Story: Deliver a job at least once and stop after the retry limit"; spec/slopbot/jobQueue.md, "A failed or contended handler retries with a bounded delay"; spec/slopbot/jobQueue.md, "A dead-lettered job stays visible and has no recovery route until the owner decides one")', () => effect {
+  it.effect('A contended job retries with its bounded delay until the dead-letter queue keeps it, and a malformed copy is retried (spec/slopbot/jobQueue.md, "Story: Deliver a job at least once and stop after the retry limit"; spec/slopbot/jobQueue.md, "A failed or contended handler retries with a bounded delay"; spec/slopbot/jobQueue.md, "A dead-lettered job stays visible and the operator replays it from the dead-letter queue")', () => effect {
     const area = try Area
     try prepared(area)
     const sent = try delivered(area, "pull_request", pullEvent("opened", "ada/widgets", 7001, busyNumber), { deliveryId: "q-busy" })
