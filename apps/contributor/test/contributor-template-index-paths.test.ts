@@ -47,6 +47,8 @@ describe("templateIndex path validation", () => {
     "./SKILL.md",
     "./project.json",
     "./PROVENANCE.json",
+    "Project.json",
+    "provenance.json",
     "references/.",
   ])("rejects unsafe template path %j in templateGroup and decodeTemplateIndex", (badPath) => {
     const files = [
@@ -67,6 +69,17 @@ describe("templateIndex path validation", () => {
     ];
     expect(templateGroup("contributor", files)).toEqual({ kind: "unboundedTree" });
     const sortedPaths = ["SKILL.md", "references/a.md", "references\\a.md"].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    expect(decodeTemplateIndex(buildRawIndex(sortedPaths))).toEqual({ kind: "unboundedTree", role: "contributor" });
+  });
+
+  it("rejects duplicate paths that collide on a case-insensitive filesystem", () => {
+    const files = [
+      { path: "SKILL.md", bytes: bytes("skill") },
+      { path: "references/Guide.md", bytes: bytes("one") },
+      { path: "references/guide.md", bytes: bytes("two") },
+    ];
+    expect(templateGroup("contributor", files)).toEqual({ kind: "unboundedTree" });
+    const sortedPaths = files.map((file) => file.path).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     expect(decodeTemplateIndex(buildRawIndex(sortedPaths))).toEqual({ kind: "unboundedTree", role: "contributor" });
   });
 
