@@ -127,7 +127,7 @@ describe("qa --base git flag safety, target directory resolution, and delegated 
         expect(JSON.parse(rec.out()) as unknown).toEqual({
           ok: false,
           command: "qa",
-          error: expect.stringContaining(flag),
+          error: expect.stringContaining(flag) as string,
         });
       }
 
