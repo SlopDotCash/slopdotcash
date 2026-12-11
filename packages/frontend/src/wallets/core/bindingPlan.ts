@@ -5,7 +5,7 @@ import { NETWORKS, isNetworkKey } from "@repo/settlement/kernels/networks";
 import { PRIZE_DOMAIN_NAME } from "@repo/settlement/chain/evm/prizeTypedData";
 import { bindingTypedData } from "@repo/settlement/chain/evm/typedData";
 import { digest, i64, u64 } from "@repo/settlement/chain/solana/bytes";
-import { bindWallet } from "@repo/settlement/chain/solana/instructions";
+import { bindWallet, bindingInstructions } from "@repo/settlement/chain/solana/instructions";
 import { compileLegacy } from "@repo/settlement/chain/solana/transactions";
 import { destinationAt, payloadLength, preparedBindingShape, signaturesEnd } from "./solanaWire.ts";
 
@@ -136,6 +136,6 @@ export function expectedSolanaMessage(prepared: Uint8Array, context: SolanaBindi
     expiresAt,
   });
   if (built.kind !== "built") return undefined;
-  const compiled = compileLegacy({ payer, blockhash, instructions: [built.value] });
+  const compiled = compileLegacy({ payer, blockhash, instructions: bindingInstructions(built.value) });
   return compiled.kind === "compiled" ? compiled.bytes : undefined;
 }

@@ -1,6 +1,6 @@
 // spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"; spec/backend/sponsorProgrammes.md, "Only an out-of-rotation project unlocks a sponsor reallocation or refund intent"
 const positiveMinorPattern = /^[1-9][0-9]{0,38}$/u;
-const nonNegativeMinorPattern = /^(?:0|[1-9][0-9]{0,38})$/u;
+const nonNegativeMinorPattern = /^(?:0|[1-9][0-9]*)$/u;
 const maxMinorAmount = (1n << 128n) - 1n;
 
 /** @throws {never} */

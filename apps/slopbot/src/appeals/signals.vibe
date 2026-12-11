@@ -13,7 +13,7 @@ import { dueJobOf } from "./due.vibe"
 import { reopenSubjectOf } from "./finish.vibe"
 import { labelOnce, publishStage } from "./publication.vibe"
 import { type AppealHooks, type AppealSession, type AppealSettings, AppealFailed, appealSession, maintainerRole, projectScopeOf, reversalOnly } from "./session.vibe"
-import { type Opening, appealKeyOf, commitAppeal, latestFinding, loadAppeal } from "./store.vibe"
+import { type Opening, appealKeyOf, commitAppeal, latestFinding, loadAppeal, maintainerReopened } from "./store.vibe"
 
 export const appealLabel = "slopbot: appeal"
 
@@ -81,10 +81,11 @@ effect function maintainerDecision(session: AppealSession, job: AppealJob, retai
 }
 
 effect function retiredAppeal(session: AppealSession, appealKey: string, opening: Opening) {
-  const opened = try commitAppeal(appealKey, { opening }, (current) => [
+  const opened = try commitAppeal(appealKey, { opening }, (current) => current.reopened ? [] : [
     { event: { type: "open", subject: current.candidate }, by: opening.author, optional: true },
     { event: { type: "escalateRetired" }, by: 0, optional: true },
   ])
+  if (opened.reopened) return "human_reopen"
   if (!opened.appeal.opened) return "project is retired; no review"
   try reopenKeptFee(appealKey, try isoNow())
   if (opened.appeal.resolution !== "Unresolved") return "appeal already resolved"
@@ -93,7 +94,8 @@ effect function retiredAppeal(session: AppealSession, appealKey: string, opening
 }
 
 effect function openedAppeal(session: AppealSession, appealKey: string, opening: Opening) {
-  const opened = try commitAppeal(appealKey, { opening }, (current) => [{ event: { type: "open", subject: current.candidate }, by: opening.author, optional: true }])
+  const opened = try commitAppeal(appealKey, { opening }, (current) => current.reopened ? [] : [{ event: { type: "open", subject: current.candidate }, by: opening.author, optional: true }])
+  if (opened.reopened) return "human_reopen"
   if (!opened.appeal.opened) throw new AppealFailed({ reason: "Appeal was not stored" })
   try reopenKeptFee(appealKey, try isoNow())
   if (opened.appeal.resolution !== "Unresolved") return "appeal already resolved"
@@ -144,8 +146,9 @@ export effect function recordHumanSignal<E, R>(job: AppealJob, settings: AppealS
   const finding = try latestFinding(itemNodeId)
   const beforeFinding = finding?.revision !== revision
   const signalKey = `${beforeFinding ? "appeal-before-finding" : "reopen"}:${itemNodeId}:${revision}`
-  try recordAction({ reviewKey: signalKey, repositoryId: job.repositoryId, itemNodeId, action: "appeal", detail: String(job.senderId) })
   const appealKey = appealKeyOf(itemNodeId, revision)
+  if (try maintainerReopened(appealKey)) return "human_reopen"
+  try recordAction({ reviewKey: signalKey, repositoryId: job.repositoryId, itemNodeId, action: "appeal", detail: String(job.senderId) })
   const opening = openingOf(session, appealKey, job)
   if (reversalOnly(session)) return try retiredAppeal(session, appealKey, opening)
   if (finding === undefined) return "appeal"
