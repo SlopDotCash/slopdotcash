@@ -5,7 +5,7 @@
     "resolvedBranch": "main",
     "commit": "1ab0580604d66f57f662a6b47fab89b2a11e7da3",
     "path": "docs/slop-product-requirements.md",
-    "sha256": "e2d937fac436c39a112fa371266c296ea6e1e9270aebcdba7e5d001d4fd35602",
+    "sha256": "743898a118ec753bcc84ea75c0029d40a6e5332a6bd315ce95d3ec173fe44359",
     "matchingMainCommit": "1ab0580604d66f57f662a6b47fab89b2a11e7da3"
   },
   "meaning": "Every source subsection is retained. Domain mapping is not transition equivalence or implementation acceptance.",
@@ -1619,6 +1619,32 @@
             "Story: Award the pot only after the window closes",
             "Story: Pay awards and release what is left"
           ]
+        },
+        {
+          "spec": "spec/contracts/solanaPrize.md",
+          "rules": [
+            "Story: Create and fund a prize",
+            "Story: Stage an award list on chain",
+            "Story: Award the prize only after the window closes",
+            "Story: Pay awards and release what is left"
+          ]
+        },
+        {
+          "spec": "spec/settlement/prizeSigner.md",
+          "rules": [
+            "Story: Sign a ready prize award list once"
+          ]
+        },
+        {
+          "spec": "spec/settlement/prizePots.md",
+          "rules": [
+            "Story: Create a prize pot",
+            "Story: Register the vault of a prize pot",
+            "Story: List funded prize pots",
+            "Story: Sponsor picks name their source",
+            "Story: Score a split pot's window into a ready award list",
+            "Story: Anyone sees a split pot's standings and its proposed split"
+          ]
         }
       ],
       "status": "source-preserved-domain-mapped",
@@ -1722,6 +1748,12 @@
           "spec": "spec/contracts/evmPrize.md",
           "rules": [
             "Story: Deploy a prize factory that nobody can upgrade"
+          ]
+        },
+        {
+          "spec": "spec/contracts/solanaPrize.md",
+          "rules": [
+            "Story: Pin the program's keys"
           ]
         }
       ],

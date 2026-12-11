@@ -24,6 +24,7 @@ import { type Journal, type Revision, journalText } from "../src/kernels/records
 import { pointKey, pointRevisionId } from "../src/kernels/records/ids.vibe"
 import { assembleSnapshot, createHistoricalSnapshot, rollingRepositories, snapshotAssembly } from "../src/score/assemble/assemble.vibe"
 import type { ValueDecision } from "../src/score/assemble/decisions.vibe"
+import { assemblyInputs } from "../src/score/assemble/inputs.vibe"
 import { reviewedUnitsBySource } from "../src/score/assemble/membership.vibe"
 import { type Seeded, closedAt, day, repository, seeded, start } from "./support/u5/github.ts"
 import { extractCollectedData, restoreLocal } from "../src/snapshot/restoreLocal.vibe"
@@ -283,10 +284,47 @@ effect function rewrittenCredit(forcePushed: boolean) {
   }
 }
 
-it.live('A merger who force-pushed their own commit onto another author\'s pull request leaves the merge credit with that author (spec/points/authorship.md, "A branch its merger rewrote keeps the pull request author\'s credit")', () => effect {
+effect function rewrittenContextCredit(authorWrote: boolean) {
+  const world = try Effect.try(() => seeded())
+  provide Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world)) {
+    return try scoped(effect {
+      const { collection } = try collected(world)
+      const template = collection.work.collections.flatMap((entry) => [...entry.detailed, ...entry.reviewed]).find((record) => record.author !== null)
+      if (template === undefined || template.author === null) throw new CensusFixtureMissing({ message: "the census has no authored pull request" })
+      const author = template.author
+      const merger = { id: "U_context_merger", login: "grace", avatarUrl: "https://avatars.githubusercontent.com/u/7", url: "https://github.com/grace", kind: "User" }
+      const id = "PR_joint_context_rewritten"
+      const number = 900
+      const mergedAt = new Date(start - day / 2).toISOString()
+      const url = `https://github.com/${repository}/pull/${number}`
+      const record = { ...template, id, number, url, title: "Rewritten context change", mergedAt, updatedAt: mergedAt, closedAt: mergedAt, headRefOid: "c".repeat(40), mergedBy: merger, forcePushedBy: [merger], comments: [], reviews: [] }
+      const evidenceOf = (actor: { readonly id: string; readonly login: string }) => ({ node_id: actor.id, login: actor.login, type: "User" })
+      const commits = [
+        { sha: "d".repeat(40), author: evidenceOf(merger), parents: [{ sha: "e".repeat(40) }] },
+        ...(authorWrote ? [{ sha: "c".repeat(40), author: evidenceOf(author), parents: [{ sha: "d".repeat(40) }] }] : []),
+      ]
+      const pull = { node_id: id, number, html_url: url, title: record.title, user: evidenceOf(author), merged_at: mergedAt, closed_at: mergedAt, updated_at: mergedAt, head: { sha: record.headRefOid } }
+      const jointRecord = { rubricVersion: "slop-value-2026-11-01", model: { reported: "fixture" }, sources: [{ pullRequestNodeId: id }], units: [] }
+      const recordJson = JSON.stringify(jointRecord)
+      const digest = try sha256Hex(recordJson)
+      const decision = {
+        status: "assessed", latestDigest: digest,
+        history: [{ sequence: 1, record_digest: digest, record_json: recordJson, recorded_at: collection.generatedAt }],
+        record: jointRecord,
+        evidence: { sources: [{ evidence: { pull, commits, commitAttribution: [], reviews: [], comments: [] } }], claims: [] },
+      }
+      const inputs = try assemblyInputs({ ...withJoint(collection, [{ sourceId: id, decision }]), valueContextPullRequests: [record] }, "rolling", {})
+      return (inputs.facts.contexts.find((context) => context.id === id)?.commits ?? []).map((commit) => commit.author?.id === author.id ? "author" : commit.author?.login)
+    })
+  }
+}
+
+it.live(`A merger who force-pushed their own commit onto another author's pull request leaves the merge credit with that author (spec/points/authorship.md, "A branch its merger rewrote keeps the pull request author's credit")`, () => effect {
   const rewritten = try rewrittenCredit(true)
   const ordinary = try rewrittenCredit(false)
-  try same({ rewritten, ordinary }, { rewritten: ["linus"], ordinary: ["grace"] })
+  const context = try rewrittenContextCredit(false)
+  const contextAuthorWrote = try rewrittenContextCredit(true)
+  try same({ rewritten, ordinary, context, contextAuthorWrote }, { rewritten: ["linus"], ordinary: ["grace"], context: ["author"], contextAuthorWrote: ["grace", "author"] })
 })
 
 it.live('A collected unmerged closure retains its exact review-only assessment and minimum pool, also when its record names the repository by a registered alias, and credits no review when its own author closed it (spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID"; spec/points/reviews.md, "Pool shares use ten-Point largest remainder and the original review order"; spec/points/reviews.md, "A pull request closed by its own author credits no review"; spec/slopbot/valueInference.md, "A proposal is retained only with an allowed band, review bands only for eligible reviews, and citations found in the collected evidence")', () => effect {

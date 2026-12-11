@@ -464,6 +464,14 @@ released without a publication. Beginning publication creates the
 environment's deployment record of the tested source. That the referral
 service keeps its reviewed `Off` mode is the [referral
 publication](../settlement/referralPublication.md) machine's rule.
+Production publishes, with the payment attesters, the prize attester and
+the prize split signer of each mainnet that has a reviewed configuration for
+them. Each takes as pins only the prize vaults that the registry snapshot
+records for its network under a reviewed prize factory, and runs with no
+pins, no schedule and optional secrets until there is one; it is published
+only once it exists and is never created by the release. The release refuses
+a prize vault whose identity authority is also an escrow identity authority
+on the same network.
 
 ```quint
 pure def feeVariable(r: Release): bool = r.environment == Staging or r.fee.variableEnabled

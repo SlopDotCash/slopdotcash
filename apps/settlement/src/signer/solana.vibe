@@ -12,14 +12,13 @@ import { type Digest, type U64, digest, i64, u64 } from "../chain/solana/bytes.t
 import { bindingMessage } from "../chain/solana/messages.ts"
 import { awardAddress, awardId, bindingAddress } from "../chain/solana/pda.ts"
 import { SolanaReadRefused, broadcastSolana as broadcastSolanaRaw, finalizedAccount, finalizedProject as finalizedProjectRaw, statusOf as statusOfRaw } from "../chain/solana/reads.vibe"
-import { completesPrepared, transactionId, unsignedTransaction, withSignature } from "../chain/solana/transactions.ts"
-import { payoutFeeAccepted } from "../kernels/fees.ts"
+import { completesPrepared, feePayerOf, signatureFor, transactionId, unsignedTransaction, withSignature, withoutSignature } from "../chain/solana/transactions.ts"
 import { NETWORKS, type NetworkKey } from "../kernels/networks.ts"
 import { type BindingRecord, type Step, advance, attemptOf, fresh, loadBinding, withAttempt, withAuthority } from "../journal/bindings.vibe"
 import { type Entries, within } from "../journal/journal.vibe"
 import { DeploymentUnverified, type VerifiedDeployment, verifiedDeployment } from "../owner/solanaDeployment.vibe"
 import { SolanaPin } from "../vault/pins.vibe"
-import type { SolanaDeployment } from "../vault/policy.vibe"
+import { type SolanaDeployment, awardFeeAccepted } from "../vault/policy.vibe"
 import { type PaymentTables, paymentWalletMessage } from "./binding.vibe"
 import { AttemptHeld, DeploymentRefused, NotActivated, SIGNER_STACKS, SignerUnavailable, activation, signerStack } from "./evm.vibe"
 import type { IntentKind } from "./intents.ts"
@@ -73,6 +72,7 @@ export effect function reviewedSolana(network: string, vault: string, intent: In
   const [pin] = selected
   if (pin === undefined || selected.length !== 1 || registry.family !== "solana") throw new DeploymentRefused({ reason: "Ambiguous Solana deployment" })
   if (pin.genesisHash !== registry.genesisHash) throw new DeploymentRefused({ reason: "Only approved Solana test clusters are supported" })
+  if (pin.feeMode === "charged-on-top" && pin.payoutPolicy !== "security-bounty") throw new DeploymentRefused({ reason: "Invalid fee mode for payout policy" })
   const deployment = {
     projectId: pin.projectId,
     scope: pin.payoutPolicy ?? "ordinary",
@@ -86,6 +86,7 @@ export effect function reviewedSolana(network: string, vault: string, intent: In
     sourceCommit: pin.sourceCommit,
     codeSha256: pin.codeSha256,
     bindingDelaySeconds: pin.bindingDelaySeconds,
+    ...(pin.feeMode === "charged-on-top" ? { feeMode: "charged-on-top" as const } : {}),
     family: "solana",
     chain: "solana",
     genesisHash: registry.genesisHash,
@@ -182,6 +183,7 @@ export schema BindingRequest {
 export interface PreparedBinding {
   readonly transactionId: string
   readonly transaction?: string
+  readonly attesterSignature?: string
 }
 
 schema SolanaAttempt {
@@ -298,7 +300,7 @@ export effect function authorizedBinding(tables: PaymentTables, reviewed: Review
   if (award.kind !== "decoded") throw held("Finalized award mismatch")
   const state = award.value
   if (state.gross === 0n || awardId(verified.project, state.source) !== checked.obligation || state.project !== verified.project || state.actor !== checked.actor
-    || !payoutFeeAccepted(state.gross, state.fee, reviewed.bounty) || state.principal + state.fee !== state.gross)
+    || !awardFeeAccepted(reviewed.deployment, state.gross, state.fee) || state.principal + state.fee !== state.gross)
     throw held("Finalized award mismatch")
   if (reviewed.deployment.projectId !== authorization.projectId || state.gross.toString() !== authorization.grossBase || state.fee.toString() !== authorization.feeBase || state.source !== authorization.sourceDigest.toLowerCase())
     throw held("Finalized award differs from authorized ledger")
@@ -320,8 +322,26 @@ effect function readSolanaAttempt(entries: Entries, key: string) {
   return Schema.decodeUnknownEffect(SolanaAttempt)(stored) catch effect () => { throw held("Journaled attempt is malformed") }
 }
 
-function prepared(attempt: SolanaAttempt): PreparedBinding {
-  return attempt.cosigner === undefined ? { transactionId: attempt.transactionId } : { transactionId: attempt.transactionId, transaction: attempt.raw }
+interface WalletHandoff {
+  readonly authority: Address
+  readonly signature: Uint8Array
+  readonly unsigned: Uint8Array
+}
+
+function walletHandoff(raw: string): WalletHandoff | undefined {
+  const wire = base64Decode(raw)
+  const authority = wire === undefined ? undefined : feePayerOf(wire)
+  if (wire === undefined || authority === undefined) return undefined
+  const signature = signatureFor(wire, authority)
+  const unsigned = withoutSignature(wire, authority)
+  return signature === undefined || unsigned === undefined ? undefined : { authority, signature, unsigned }
+}
+
+effect function prepared(attempt: SolanaAttempt) {
+  if (attempt.cosigner === undefined) return { transactionId: attempt.transactionId } satisfies PreparedBinding
+  const handoff = walletHandoff(attempt.raw)
+  if (handoff === undefined) throw held("Journaled attempt is malformed")
+  return { transactionId: attempt.transactionId, transaction: base64Encode(handoff.unsigned), attesterSignature: base64Encode(handoff.signature) } satisfies PreparedBinding
 }
 
 effect function signedBinding(context: BindingContext, signer: { readonly address: Address; sign(message: Uint8Array): Uint8Array!SignerUnavailable }, expectedVersion: bigint, blockhash: LatestBlockhash) {
@@ -393,7 +413,7 @@ export effect function prepareSolanaBinding(scope: SignerScope, request: Binding
       if (status !== undefined && !status.failed) return { transactionId: existing.transactionId } satisfies PreparedBinding
       if (status !== undefined && !status.finalized) throw held("Existing transaction failed; reconcile before retry")
       const height = try (try SolanaRpc).blockHeight("finalized")
-      if (status === undefined && height <= existing.lastValidBlockHeight) return prepared(existing)
+      if (status === undefined && height <= existing.lastValidBlockHeight) return try prepared(existing)
       const refreshedAward = decodeAward(try finalizedAccount(awardAddress(verified.program, verified.project, context.obligation)), verified.program)
       if (refreshedAward.kind !== "decoded" || refreshedAward.value.paid) throw held("Paid outside known attempt; finalized receipt reconciliation required")
       const current = try bindingAt(verified, context.bindingAddress)
@@ -435,7 +455,7 @@ export effect function prepareSolanaBinding(scope: SignerScope, request: Binding
       try entries.put(key, candidate)
       return candidate
     })
-    return prepared(attempt)
+    return try prepared(attempt)
   })
 }
 
@@ -448,10 +468,15 @@ export effect function completeSolanaBinding(scope: SignerScope, request: Bindin
     if (attempt === undefined || attempt.obligationId !== request.obligationId) throw held("No prepared binding for this attempt")
     const reauthorized = () => effect { try solanaAuthorization(scope.tables, request) }
     if (attempt.cosigner === undefined) return { transactionId: try broadcastSolana(attempt, reauthorized) } satisfies PreparedBinding
-    const signed = BASE64.test(transaction) ? base64Decode(transaction) : undefined
+    const walletSigned = BASE64.test(transaction) ? base64Decode(transaction) : undefined
     const preparedWire = base64Decode(attempt.raw)
-    if (signed === undefined || preparedWire === undefined || signed.length !== preparedWire.length) throw held("Signed transaction differs from the prepared binding")
-    if (attempt.cosigner !== context.destination || !completesPrepared(preparedWire, signed, context.destination)) throw held("Destination wallet signature rejected")
+    const handoff = walletHandoff(attempt.raw)
+    if (walletSigned === undefined || preparedWire === undefined || handoff === undefined || walletSigned.length !== preparedWire.length) throw held("Signed transaction differs from the prepared binding")
+    if (attempt.cosigner !== context.destination) throw held("Destination wallet signature rejected")
+    const signed = completesPrepared(preparedWire, walletSigned, context.destination) ? walletSigned
+      : completesPrepared(handoff.unsigned, walletSigned, context.destination) ? withSignature(walletSigned, handoff.authority, handoff.signature)
+      : undefined
+    if (signed === undefined || !completesPrepared(preparedWire, signed, context.destination)) throw held("Destination wallet signature rejected")
     const completed = try within(scope.journal, (entries) => effect {
       const current = try readSolanaAttempt(entries, key)
       if (current === undefined || current.transactionId !== attempt.transactionId || current.generation !== attempt.generation) throw held("Prepared binding changed; retry")

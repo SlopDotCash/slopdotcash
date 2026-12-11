@@ -113,9 +113,14 @@ const attesterConfig = {
 
 const attesterSecrets = ["PAYMENT_RPC_URLS", "SIGNER_PRIVATE_KEY"]
 
+const prizeAttesterName = "slop-prizes-base-mainnet-attester"
+const splitSignerName = "slop-prize-base-mainnet-split-signer"
+const prizeAttesterConfig = { ...attesterConfig, name: prizeAttesterName, vars: { ...attesterConfig.vars, SIGNER_STACK: "prize" } }
+const splitSignerConfig = { ...attesterConfig, name: splitSignerName, main: "../dist/prizeSigner.js", vars: { SLOP_ENVIRONMENT: "production", PAYMENT_NETWORK: "base-mainnet", PAYMENT_DEPLOYMENTS: "[]" }, expectedSecrets: ["PAYMENT_RPC_URLS", "SPLIT_SIGNER_PRIVATE_KEY"] }
+
 const attesterPlan = [
-  { network: "base-mainnet", enabled: true, ordinary: [{ projectId: "journey", network: "base-mainnet", chain: "base", vault: `0x${"ab".repeat(20)}`, sourceCommit: "c".repeat(5_200) }], security: [], secrets: attesterSecrets },
-  { network: "ethereum", enabled: false, ordinary: [], security: [], secrets: attesterSecrets },
+  { network: "base-mainnet", enabled: true, ordinary: [{ projectId: "journey", network: "base-mainnet", chain: "base", vault: `0x${"ab".repeat(20)}`, sourceCommit: "c".repeat(5_200) }], security: [], prize: [], secrets: attesterSecrets },
+  { network: "ethereum", enabled: false, ordinary: [], security: [], prize: [], secrets: attesterSecrets },
 ]
 
 const privateSite = { ...siteConfig, d1_databases: [{ binding: "SLOP_DB", database_name: "slop-private", database_id: productionDatabase }] }
@@ -242,12 +247,12 @@ effect function secret(served: Served, method: "PUT" | "DELETE", name: string, s
 }
 
 layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { excludeTestServices: true, timeout: "600 seconds" })((it) => {
-  it.effect(`Publish Workers then the site and verify served bytes (spec/operations/release.md, "Story: Publish under the shared environment lock only while the tested source may still be deployed"; spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"; spec/operations/release.md, "The submission-fee Worker publishes only its reviewed private configuration, and live mode only with every contract and the resolver key"; spec/operations/release.md, "The static site publishes last and a lost response is reconciled from the provider"; spec/operations/release.md, "Served bytes are verified against the deployment's own source"; spec/operations/identityApp.md, "Story: Contributors can still find the unchanged Slop Identity App"; spec/operations/identityApp.md, "The public App lookup is retried on refusal and its contract fields must match exactly")`, () => scoped(effect {
+  it.effect(`Publish Workers (prize attesters and split signers with no pins and no cron while no prize vault is reviewed) then the site and verify served bytes (spec/operations/release.md, "Story: Publish under the shared environment lock only while the tested source may still be deployed"; spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"; spec/operations/release.md, "The submission-fee Worker publishes only its reviewed private configuration, and live mode only with every contract and the resolver key"; spec/operations/release.md, "The static site publishes last and a lost response is reconciled from the provider"; spec/operations/release.md, "Served bytes are verified against the deployment's own source"; spec/operations/identityApp.md, "Story: Contributors can still find the unchanged Slop Identity App"; spec/operations/identityApp.md, "The public App lookup is retried on refusal and its contract fields must match exactly")`, () => scoped(effect {
     const fs = try FileSystem.FileSystem
     const files = try Path.Path
     const api = cloudflareFake({ accountId })
     const served: Served = try acquireRelease(promise(() => serve(api.handler)), (server) => promise(() => server.close()))
-    for (const name of ["eliza-gate", "slop-notify", attesterName, "slop-payments-base-sepolia-staging-dispatcher", "slop-payments-solana-devnet-staging-relayer", "slop-testnet-keeper-base-sepolia"]) try existingWorker(served, name)
+    for (const name of ["eliza-gate", "slop-notify", attesterName, prizeAttesterName, splitSignerName, "slop-payments-base-sepolia-staging-dispatcher", "slop-payments-solana-devnet-staging-relayer", "slop-testnet-keeper-base-sepolia"]) try existingWorker(served, name)
     const directory = try fs.makeTempDirectoryScoped({ prefix: "slop-publish-" })
     const root = files.join(directory, "checkout")
     const bundle = files.join(directory, "bundle")
@@ -259,8 +264,11 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
     try written(files.join(root, "apps/operations/wrangler/notify.production.jsonc"), `// reviewed production notify Worker\n${JSON.stringify(notifyConfig("slop-notify", "production", productionDatabase), null, 2)}\n`)
     try written(files.join(root, "apps/operations/wrangler/notify.staging.jsonc"), `${JSON.stringify(notifyConfig("slop-notify-staging", "staging", productionDatabase), null, 2)}\n`)
     try written(files.join(root, "apps/settlement/wrangler/attester.base-mainnet.production.jsonc"), `${JSON.stringify(attesterConfig, null, 2)}\n`)
+    try written(files.join(root, "apps/settlement/wrangler/attester-prize.base-mainnet.production.jsonc"), `${JSON.stringify(prizeAttesterConfig, null, 2)}\n`)
+    try written(files.join(root, "apps/settlement/wrangler/prize-signer.base-mainnet.production.jsonc"), `${JSON.stringify(splitSignerConfig, null, 2)}\n`)
     try written(files.join(root, "apps/operations/src/tables.ts"), "export const writes = [\"security_notification_outbox\"]\n")
     try written(files.join(bundle, "apps/settlement/dist/attester.js"), "export default { scheduled: () => undefined }\n")
+    try written(files.join(bundle, "apps/settlement/dist/prizeSigner.js"), "export default { scheduled: () => undefined }\n")
     try written(files.join(bundle, "apps/app/dist/notify.js"), "export default { fetch: () => new Response(\"notify\") }\n")
     const disclosures = files.join(directory, "disclosures.jsonl")
     const plans = files.join(directory, "plans.jsonl")
@@ -341,7 +349,14 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
       const tag = publishing.publish("Notify", target) catch (error) => described(error)
       const [serving] = api.state.deployments["slop-notify"]?.at(-1)?.versions ?? []
       const version = (api.state.versions["slop-notify"] ?? []).find((candidate) => candidate.id === serving?.versionId)
+      try secret(served, "PUT", "SIGNER_PRIVATE_KEY", prizeAttesterName)
       const attesterTag = publishing.publish("PaymentAttesters", target) catch (error) => described(error)
+      const prizeWorkers = Object.fromEntries([prizeAttesterName, splitSignerName].map((name) => {
+        const [current] = api.state.deployments[name]?.at(-1)?.versions ?? []
+        const uploaded = (api.state.versions[name] ?? []).find((candidate) => candidate.id === current?.versionId)
+        const pinned = (uploaded?.bindings ?? []).filter((binding) => binding.type === "plain_text" && binding.name.startsWith("PAYMENT_DEPLOYMENTS")).map((binding) => [binding.name, binding.text])
+        return [name, { tag: uploaded?.tag, pins: pinned, schedules: [...api.state.schedules[name] ?? []] }]
+      }))
       const [attesterServing] = api.state.deployments[attesterName]?.at(-1)?.versions ?? []
       const attesterVersion = (api.state.versions[attesterName] ?? []).find((candidate) => candidate.id === attesterServing?.versionId)
       const pins = (attesterVersion?.bindings ?? []).filter((binding) => binding.type === "plain_text" && binding.name.startsWith("PAYMENT_DEPLOYMENTS"))
@@ -525,6 +540,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
         tag,
         serving: { percentage: serving?.percentage, tag: version?.tag },
         attester,
+        prizeWorkers,
         paymentNetworks,
         lost,
         published: pages.map((entry) => ({ branch: entry.branch, commitHash: entry.commitHash, commitDirty: entry.commitDirty, worker: entry.worker !== undefined })),
@@ -563,6 +579,10 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
       tag: sourceSha,
       serving: { percentage: 100, tag: sourceSha },
       attester: { tag: sourceSha, pins: ["PAYMENT_DEPLOYMENTS", "PAYMENT_DEPLOYMENTS_PART_1", "PAYMENT_DEPLOYMENTS_PART_2"], framed: true, schedules: ["*/5 * * * *"], unpinnedUploads: 0 },
+      prizeWorkers: {
+        [prizeAttesterName]: { tag: sourceSha, pins: [["PAYMENT_DEPLOYMENTS", "[]"]], schedules: [] },
+        [splitSignerName]: { tag: sourceSha, pins: [["PAYMENT_DEPLOYMENTS", "[]"]], schedules: [] },
+      },
       paymentNetworks: { type: "plain_text", value: "[\"base-mainnet\"]" },
       lost: [`POST /accounts/${accountId}/pages/projects/${siteProject}/deployments`],
       published: [{ branch: "main", commitHash: sourceSha, commitDirty: false, worker: true }],
@@ -615,7 +635,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
         schedules: [...feeCrons].sort(),
         liveStray: { outcome: "Submission fee resolver secret inventory is not ready", uploads: 0 },
       },
-      repoTables: { owned: 264, undeclared: undefined },
+      repoTables: { owned: 268, undeclared: undefined },
       sandboxContainer: {
         missingMerge: "the release bundle has no built apps/security/sandbox/.build/merge.mjs for slop-vetting-sandbox-staging",
         tag: sourceSha,

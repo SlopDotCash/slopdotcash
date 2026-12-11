@@ -2,10 +2,11 @@
 import { type WantedReference, keepFeeLabel, wantedReferences } from "@repo/backend/client"
 import { first, sql } from "@repo/platform/d1"
 import { GitHub } from "@repo/platform/github"
+import { RegistryManifests } from "@repo/ports/backend"
 import { wantedLabelName } from "../../gen/backend__mergeActivity.effect.vibe"
 import { type ClosingIssue, type LabelEvent, type NamedItem, type WantedLink, invitedOf, keepMarkAt } from "../../gen/slopbot__submissionFeeGate.effect.vibe"
 import { requireScope } from "../publish/scope.vibe"
-import { type FeeTarget, scopedOf } from "./gate.vibe"
+import { type FeeTarget, parsedManifest, recordOf, requireGateOnlyScope, scopedOf } from "./gate.vibe"
 import { type PullRef, secondsOf } from "./store.vibe"
 
 export const wantedQuery = `query($owner: String!, $repo: String!, $number: Int!, $before: String) {
@@ -95,12 +96,29 @@ function lastEventAt(nodes: ReadonlyArray<WantedEventRead>): number {
   return nodes.reduce((latest, event) => Math.max(latest, secondsOf(event.createdAt)), 0)
 }
 
+function repositoryIdentities(manifest: unknown): ReadonlyArray<ReadonlySet<string>> {
+  const listed = recordOf(manifest)?.repositories
+  if (!Array.isArray(listed)) return []
+  return listed.map((entry) => {
+    const repository = recordOf(entry) ?? {}
+    const aliases = Array.isArray(repository.aliases) ? repository.aliases.filter((alias): alias is string => typeof alias === "string") : []
+    const urlPath = typeof repository.githubUrl === "string" ? /github\.com\/([^/]+\/[^/#?]+)/u.exec(repository.githubUrl)?.[1]?.replace(/\.git$/u, "") : undefined
+    const paths = [urlPath, typeof repository.id === "string" ? repository.id : undefined, ...aliases]
+    return new Set(paths.flatMap((path) => path === undefined ? [] : [path.toLowerCase()]))
+  })
+}
+
 effect function namedItems(pull: PullRef, projectId: string, references: ReadonlyArray<WantedReference>) {
+  const named = references.filter((each) => each.projectId === projectId)
+  if (named.length === 0) return []
   const own = `${pull.owner}/${pull.repo}`.toLowerCase()
+  const registered = try (try RegistryManifests).project(projectId)
+  const manifest = registered === undefined ? undefined : parsedManifest(registered.manifest) catch () => undefined
+  const identities = repositoryIdentities(manifest)
   const items: NamedItem[] = []
-  for (const reference of references.filter((each) => each.projectId === projectId)) {
+  for (const reference of named) {
     const row = try first(NamedItemRow, sql`SELECT repository, created_at, finished_at FROM wanted_items WHERE project_id = ${reference.projectId} AND number = ${reference.number}`)
-    if (row !== undefined) items.push({ ownRepository: row.repository === own, addedAt: secondsOf(row.created_at), finishedAt: secondsOf(row.finished_at) })
+    if (row !== undefined) items.push({ ownRepository: row.repository === own || identities.some((identity) => identity.has(row.repository) && identity.has(own)), addedAt: secondsOf(row.created_at), finishedAt: secondsOf(row.finished_at) })
   }
   return items
 }
@@ -155,8 +173,9 @@ export effect function wantedLink(pull: PullRef, projectId: string, keepMarked =
   return { invited, keepMarkedAt: keepMarkAt(labelEventsOf(nodes, keepFeeLabel)) } satisfies WantedFacts
 }
 
-effect function createdKeepLabel(target: FeeTarget) {
-  try requireScope(scopedOf(target), "contributor")
+effect function createdKeepLabel(target: FeeTarget, gateOnly: boolean) {
+  if (gateOnly) try requireGateOnlyScope(target.pull)
+  else try requireScope(scopedOf(target), "contributor")
   const github = try GitHub
   const labels = `/repositories/${target.pull.repositoryId}/labels`
   const found: number = github.status(`${labels}/${encodeURIComponent(keepFeeLabel)}`) catch effect (error) => {
@@ -167,6 +186,6 @@ effect function createdKeepLabel(target: FeeTarget) {
   try github.send("POST", labels, { name: keepFeeLabel, color: keepLabelColor, description: keepLabelDescription })
 }
 
-export effect function ensureKeepLabel(target: FeeTarget) {
-  const _attempted = createdKeepLabel(target) catch () => undefined
+export effect function ensureKeepLabel(target: FeeTarget, gateOnly: boolean) {
+  const _attempted = createdKeepLabel(target, gateOnly) catch () => undefined
 }

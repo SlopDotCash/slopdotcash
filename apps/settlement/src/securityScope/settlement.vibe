@@ -1,22 +1,23 @@
-// spec/settlement/privateAward.md, "A vault-backed award reserves its bounty vault in the same step"; spec/settlement/privateAward.md, "Exact amounts are shown before authorization"; spec/settlement/directBounty.md, "A standard award freezes its network, asset and two split amounts"
+// spec/settlement/privateAward.md, "A vault-backed award reserves its bounty vault in the same step"; spec/settlement/privateAward.md, "Exact amounts are shown before authorization"; spec/settlement/directBounty.md, "A standard award freezes its network, asset and two split amounts"; spec/security/bounty.md, "A vault reservation needs a fresh finalized snapshot that still covers the award"
 import type { Address } from "@repo/platform/chain/solanaWire"
 import { isoNow, millisOf } from "@repo/platform/clock"
 import { randomToken } from "@repo/platform/crypto"
 import { ConstraintViolation, D1, RowMismatch, type Statement, first, sql } from "@repo/platform/d1"
 import { Conflict } from "@repo/platform/stored"
 import type { Json } from "@repo/ports/backend"
-import type { ApprovedAward, AwardAssetTerms } from "@repo/ports/security"
+import type { ApprovedAward, AwardAssetTerms, AwardSplit } from "@repo/ports/security"
 import { type CaseContext, type DirectRefusal, DirectRefused } from "@repo/ports/settlement"
+import { securityFeeOnTopBasisPoints } from "../../gen/settlement__money.effect.vibe"
 import { type PrivateAward, initial as privateAwardInitial, machineOver as privateAwardMachineOver } from "../../gen/settlement__privateAward.effect.vibe"
 import { bytes32, evmAddress, awardId as evmAwardId } from "../chain/evm/abi.ts"
 import { commitAwardCalldata } from "../chain/evm/actions.ts"
 import { digest } from "../chain/solana/bytes.ts"
 import { awardId as solanaAwardId } from "../chain/solana/pda.ts"
-import { bountyFeeBase } from "../kernels/fees.ts"
-import { NETWORKS, type NetworkKey, chainFamily, isChain } from "../kernels/networks.ts"
+import { bountyFeeBase, securityFeeOnTopBase, sponsoredReservedBase } from "../kernels/fees.ts"
+import { NETWORKS, type NetworkKey, chainFamily, isChain, maxBaseUnitsForChain } from "../kernels/networks.ts"
 import type { Alongside } from "../direct/journal.vibe"
 import { type ReviewedDeployment, reviewedPolicy } from "../vault/policy.vibe"
-import { awardAsset, sameAssetAddress, snapshotMaxAgeMillis } from "./programFunds.vibe"
+import { ReservationsUnreadable, awardAsset, outstandingReservations, sameAssetAddress, snapshotMaxAgeMillis } from "./programFunds.vibe"
 
 module limbs {
   import type { Json } from "@repo/ports/backend"
@@ -44,11 +45,17 @@ schema TermsAsset {
   readonly address: string
 }
 
+schema TermsSplit {
+  readonly researcherBasisPoints?: number
+  readonly slopBasisPoints?: number
+}
+
 schema CaseTerms {
   readonly currency: string
   readonly decimals: number
   readonly network?: string | null
   readonly asset?: TermsAsset
+  readonly split?: TermsSplit | null
 }
 
 schema ProgramRow {
@@ -88,6 +95,7 @@ schema StoredDeployment {
   readonly asset: string
   readonly owner?: string
   readonly programId?: string | null
+  readonly feeMode?: "deduct-from-gross" | "charged-on-top"
 }
 
 export interface EscrowDeployment {
@@ -98,6 +106,7 @@ export interface EscrowDeployment {
 export interface EscrowProgram {
   readonly projectId: string
   readonly terms: AwardAssetTerms | undefined
+  readonly split: AwardSplit | undefined
   readonly reservedGross: string | undefined
   readonly deployments: ReadonlyArray<EscrowDeployment>
 }
@@ -125,14 +134,21 @@ effect function refuse(reason: DirectRefusal): never!DirectRefused {
   throw new DirectRefused({ reason })
 }
 
+function splitOf(split: TermsSplit | null | undefined): AwardSplit {
+  if (split?.researcherBasisPoints === 10000 && split.slopBasisPoints === 0) return "FullAward"
+  if (split?.researcherBasisPoints === 10000 && split.slopBasisPoints === securityFeeOnTopBasisPoints) return "FeeOnTop"
+  return "StandardSplit"
+}
+
 effect function termsOf(text: string | null) {
   if (text === null) return undefined
   const decoded = Schema.decodeUnknownEffect(Schema.fromJsonString(CaseTerms))(text) catch () => undefined
   if (decoded === undefined) return undefined
-  return { currency: decoded.currency, decimals: decoded.decimals, network: decoded.network ?? null, ...decoded.asset === undefined ? {} : { asset: decoded.asset } } satisfies AwardAssetTerms
+  const terms: AwardAssetTerms = { currency: decoded.currency, decimals: decoded.decimals, network: decoded.network ?? null, ...decoded.asset === undefined ? {} : { asset: decoded.asset } }
+  return { terms, split: splitOf(decoded.split) }
 }
 
-function deploymentRecord(projectId: string, raw: Fields, network: NetworkKey): Fields {
+function deploymentRecord(projectId: string, raw: Fields, network: NetworkKey, feeMode?: "charged-on-top"): Fields {
   const facts = NETWORKS[network]
   return {
     projectId,
@@ -140,6 +156,7 @@ function deploymentRecord(projectId: string, raw: Fields, network: NetworkKey): 
     chain: facts.chain,
     ...facts.family === "evm" ? { chainId: String(facts.chainId), gasCeiling: String(facts.gasCeiling), scanPageBlocks: String(facts.scanPageBlocks) } : {},
     payoutPolicy: "security-bounty",
+    ...(feeMode === "charged-on-top" ? { feeMode: "charged-on-top" } : {}),
   }
 }
 
@@ -152,16 +169,27 @@ effect function bountyDeployments(projectId: string, manifest: string | null) {
   const listed = Array.isArray(policy.deployments) ? policy.deployments : []
   return reviewed.flatMap((deployment) => {
     const raw = listed.map(fieldsOf).find((entry) => entry?.network === deployment.network && entry.vault === deployment.vault)
-    return raw === undefined ? [] : [{ reviewed: deployment, record: deploymentRecord(projectId, raw, deployment.network) } satisfies EscrowDeployment]
+    return raw === undefined ? [] : [{ reviewed: deployment, record: deploymentRecord(projectId, raw, deployment.network, deployment.feeMode) } satisfies EscrowDeployment]
   })
+}
+
+export function compatibleEscrowDeployment(terms: AwardAssetTerms, split: AwardSplit, deployment: EscrowDeployment) {
+  if (split === "FullAward") return false
+  const { reviewed } = deployment
+  const onTop = split === "FeeOnTop"
+  if (onTop !== (reviewed.feeMode === "charged-on-top")) return false
+  const expected = awardAsset(terms, reviewed.network, reviewed.asset)
+  return expected !== undefined && sameAssetAddress(reviewed.network, expected.address, reviewed.asset) && terms.network === reviewed.chain
 }
 
 export effect function escrowProgram(caseId: string) {
   const row = try first(ProgramRow, sql`SELECT c.project_id, c.terms, r.gross_minor AS reserved_gross, p.manifest FROM security_cases c LEFT JOIN projects p ON p.id = c.project_id LEFT JOIN security_award_reservations r ON r.case_id = c.id WHERE c.id = ${caseId}`)
   if (row === undefined) return undefined
+  const parsed = try termsOf(row.terms)
   return {
     projectId: row.project_id,
-    terms: try termsOf(row.terms),
+    terms: parsed?.terms,
+    split: parsed?.split,
     reservedGross: row.reserved_gross ?? undefined,
     deployments: try bountyDeployments(row.project_id, row.manifest),
   } satisfies EscrowProgram
@@ -204,9 +232,9 @@ export effect function prepareEscrow(context: CaseContext, network: string, awar
   const terms = program?.terms
   const reserved = baseUnits(program?.reservedGross)
   if (award === undefined || program === undefined || deployment === undefined || terms === undefined || reserved === undefined) return try refuse("railUnavailableTheProgramHasNo")
+  if (!compatibleEscrowDeployment(terms, award.split, deployment)) return try refuse("paymentTermsMismatch")
   const { reviewed, record } = deployment
-  const expected = awardAsset(terms, reviewed.network, reviewed.asset)
-  if (expected === undefined || !sameAssetAddress(reviewed.network, expected.address, reviewed.asset) || terms.network !== reviewed.chain) return try refuse("paymentTermsMismatch")
+  const onTop = award.split === "FeeOnTop"
   const recordText = JSON.stringify(record)
   const consent = try first(Present, sql`SELECT 1 AS ok FROM security_payment_consents WHERE case_id = ${context.caseId} AND reporter_github_id = ${context.reporterGithubId} AND deployment = ${recordText}`)
   if (consent === undefined) return try refuse("paymentConsentRequiredTheReporterMustAccept")
@@ -216,9 +244,17 @@ export effect function prepareEscrow(context: CaseContext, network: string, awar
   const at = try isoNow()
   if (snapshot === undefined || snapshot.asset_address !== reviewed.asset || snapshot.asset_decimals !== terms.decimals || !(millisOf(at) - millisOf(snapshot.observed_at) <= snapshotMaxAgeMillis))
     return try refuse("paymentVaultUnverified")
+  if (reserved <= 0n || (!onTop && reserved % 4n !== 0n)) return try die(new Error(onTop ? "Sponsored bounty award must be positive" : "Bounty split must be exact"))
+  const fee = onTop ? securityFeeOnTopBase(reserved) : bountyFeeBase(reserved)
+  const vaultGross = onTop ? sponsoredReservedBase(reserved) : reserved
+  if (vaultGross > maxBaseUnitsForChain(reviewed.chain)) return try refuse("paymentTermsMismatch")
   const free = baseUnits(snapshot.free_balance)
-  if (free === undefined || free < reserved) return try refuse("paymentFundsUnavailable")
-  if (reserved <= 0n || reserved % 4n !== 0n) return try die(new Error("Bounty split must be exact"))
+  if (free === undefined) return try refuse("paymentFundsUnavailable")
+  const outstanding = outstandingReservations(program.projectId, terms, reviewed.network, snapshot, context.caseId) catch effect (error) => match (error) {
+    when ReservationsUnreadable: throw new RowMismatch({ text: "security_award_reservations", issue: error.reason });
+    default: throw error;
+  }
+  if (free - outstanding < vaultGross) return try refuse("paymentFundsUnavailable")
   const source = try randomToken(32)
   const obligationId = try obligationOf(reviewed, source)
   const revision = context.revision + 1
@@ -226,7 +262,7 @@ export effect function prepareEscrow(context: CaseContext, network: string, awar
   try written(context.caseId, [
     ...(try alongside(detail)),
     sql`INSERT INTO security_settlements (case_id, obligation_id, source_digest, network, vault, asset, asset_decimals, gross_base, fee_base, reporter_github_id, approved_by, approved_at, case_revision, deployment)
-      SELECT ${context.caseId}, ${obligationId}, ${source}, ${reviewed.network}, ${reviewed.vault}, ${reviewed.asset}, ${terms.decimals}, ${reserved.toString()}, ${bountyFeeBase(reserved).toString()}, ${context.reporterGithubId}, ${context.actorGithubId}, ${at}, ${revision}, ${recordText}
+      SELECT ${context.caseId}, ${obligationId}, ${source}, ${reviewed.network}, ${reviewed.vault}, ${reviewed.asset}, ${terms.decimals}, ${vaultGross.toString()}, ${fee.toString()}, ${context.reporterGithubId}, ${context.actorGithubId}, ${at}, ${revision}, ${recordText}
       WHERE EXISTS (SELECT 1 FROM security_cases c JOIN security_case_events e ON e.case_id = c.id AND e.case_revision = c.revision WHERE c.id = ${context.caseId} AND c.revision = ${revision} AND c.award_state = 'approved' AND e.kind = 'prepare-payment')`,
   ])
   return detail
@@ -244,22 +280,38 @@ effect function ownerRequestOf(row: SettlementRow, deployment: StoredDeployment)
   if (row.state !== null) return null
   const actor = baseUnits(row.reporter_github_id)
   const gross = baseUnits(row.gross_base)
-  if (!isChain(deployment.chain) || actor === undefined || gross === undefined) throw new RowMismatch({ text: "security_settlements", issue: "the settlement's chain, actor or amount is malformed" })
+  const fee = baseUnits(row.fee_base)
+  if (!isChain(deployment.chain) || actor === undefined || gross === undefined || fee === undefined || fee >= gross) throw new RowMismatch({ text: "security_settlements", issue: "the settlement's chain, actor or amount is malformed" })
+  const onTop = deployment.feeMode === "charged-on-top"
+  const award = gross - fee
   if (chainFamily(deployment.chain) === "solana") {
     const full = try Effect.try({ try: () => parsedJson(row.deployment), catch: () => new RowMismatch({ text: "security_settlements", issue: "the deployment is not JSON" }) })
-    const request: Json = {
-      network: deployment.network,
-      programId: deployment.programId ?? null,
-      operation: "commit-bounty",
-      deployment: full,
-      awards: [{ awardId: row.obligation_id, sourceDigest: row.source_digest, githubUserId: row.reporter_github_id, grossMicro: row.gross_base }],
-    }
+    const request: Json = onTop
+      ? {
+          network: deployment.network,
+          programId: deployment.programId ?? null,
+          operation: "commit-sponsored-bounty",
+          deployment: full,
+          awards: [{ awardId: row.obligation_id, sourceDigest: row.source_digest, githubUserId: row.reporter_github_id, awardMicro: award.toString(), grossMicro: row.gross_base }],
+        }
+      : {
+          network: deployment.network,
+          programId: deployment.programId ?? null,
+          operation: "commit-bounty",
+          deployment: full,
+          awards: [{ awardId: row.obligation_id, sourceDigest: row.source_digest, githubUserId: row.reporter_github_id, grossMicro: row.gross_base }],
+        }
     return request
   }
   const id = bytes32(row.obligation_id)
   const sourceDigest = bytes32(`0x${row.source_digest}`)
   if (id === undefined || sourceDigest === undefined || deployment.owner === undefined) throw new RowMismatch({ text: "security_settlements", issue: "the obligation, source commitment or owner is malformed" })
-  const data = try Effect.try({ try: () => commitAwardCalldata({ purpose: "BountyPurpose", id, actor, gross, sourceDigest }), catch: () => new RowMismatch({ text: "security_settlements", issue: "the award commitment does not encode" }) })
+  const data = try Effect.try({
+    try: () => onTop
+      ? commitAwardCalldata({ purpose: "SponsoredBountyPurpose", id, actor, award, sourceDigest })
+      : commitAwardCalldata({ purpose: "BountyPurpose", id, actor, gross, sourceDigest }),
+    catch: () => new RowMismatch({ text: "security_settlements", issue: "the award commitment does not encode" }),
+  })
   const request: Json = { network: deployment.network, from: deployment.owner, to: deployment.vault, data, value: "0x0" }
   return request
 }

@@ -3,7 +3,7 @@ import { CallerLive } from "@repo/backend/caller"
 import { type BackendVars, backend, backendServices } from "@repo/backend/live"
 import { RegistryLive, RegistryManifestsLive, RestrictionsLive } from "@repo/backend/ports"
 import { contributor, githubReadToken, siteAssets, traceObjects, traceServices } from "@repo/contributor/live"
-import { fees } from "@repo/fees/live"
+import { fees, solanaSubmissionFeeDeployment } from "@repo/fees/live"
 import { IntakeHealthLive, noticePorts, operations } from "@repo/operations/live"
 import type { D1Database, ExecutionContext, Fetcher, R2Bucket } from "@repo/platform/bindings"
 import { edgeCache } from "@repo/platform/cache"
@@ -83,6 +83,7 @@ function bindings(env: PagesEnv) {
     }),
     evmDirectRails(env.PAYMENT_RPC_URLS),
     solanaDirectRails({ paymentRpcUrls: env.PAYMENT_RPC_URLS, localSolanaGenesis: env.SLOP_LOCAL_SOLANA_GENESIS, recoveryRpcUrl: env.SOLANA_RECOVERY_RPC_URL }),
+    solanaSubmissionFeeDeployment(env),
     reservedAwardFeedAccess(env.OPERATOR_FEED_TOKEN),
     valueQueueAccess(env.OPERATOR_FEED_TOKEN),
     protectedMonthsAccess(env.POINTS_PROTECTION_TOKEN),

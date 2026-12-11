@@ -722,15 +722,14 @@ after finality …", from the saved creations of
 makes the project funded, which fixes its network and asset; a bounty vault
 does not. Recording a vault gives no payment by itself. A security program
 that charges its sponsor the fee on top (the owner decision of 4 December
-2026, [program terms](../security/program.md)) registers no bounty vault:
-vault setup creates and verifies only the 75/25 bounty vault, whose contract
-deducts a quarter of each award and refuses an award with the fee on top, and
-the binding could never be replaced. Setup offers such a program no network,
-and registration refuses it (422 `sponsored_vault_unavailable`) until the
-sponsored bounty vault's setup is released.
+2026, [program terms](../security/program.md)) registers a
+`SponsoredBountyVault` (EVM purpose 2, Solana `SponsoredBounty`), never a
+75/25 `BountyVault`; a 75/25 security program registers a `BountyVault`,
+never a `SponsoredBountyVault`. Registration refuses either cross-mode vault
+because the on-chain purpose is immutable and cannot be replaced.
 
 ```quint
-type VaultPurpose = OrdinaryVault | BountyVault
+type VaultPurpose = OrdinaryVault | BountyVault | SponsoredBountyVault
 type VaultRegistration = { authority: AuthorityRead, repositoryAdmin: bool, expectedRevision: int, purpose: VaultPurpose,
   finalized: bool, policyMatches: bool, feeOnTop: bool }
 pure val vaultSetup = -2
@@ -742,6 +741,7 @@ pure def canRegisterVault(p: Project, by: int, registration: VaultRegistration):
   currentAuthority(p, owner, registration.authority) and (owner == p.steward or registration.repositoryAdmin) and
   registration.finalized and not(vaultRecorded(p.vaults, registration.purpose)) and
   not(registration.purpose == BountyVault and registration.feeOnTop) and
+  not(registration.purpose == SponsoredBountyVault and not(registration.feeOnTop)) and
   (registration.expectedRevision == p.revision or
     (registration.expectedRevision > 0 and registration.expectedRevision < p.revision and registration.policyMatches))
 pure def registerVault(p: Project, by: int, registration: VaultRegistration): Project =
@@ -752,6 +752,8 @@ pure val registration1: VaultRegistration = { authority: owner1, repositoryAdmin
   finalized: true, policyMatches: true, feeOnTop: false }
 pure val registrationValues = Set(registration1, { ...registration1, purpose: BountyVault }, { ...registration1, finalized: false },
   { ...registration1, purpose: BountyVault, feeOnTop: true },
+  { ...registration1, purpose: SponsoredBountyVault, feeOnTop: true },
+  { ...registration1, purpose: SponsoredBountyVault, feeOnTop: false },
   { ...registration1, expectedRevision: 1 }, { ...registration1, expectedRevision: 1, policyMatches: false },
   { ...registration1, authority: { ...owner1, actor: 2 } }, { ...registration1, authority: { ...owner1, actor: 2 }, repositoryAdmin: true },
   { ...registration1, expectedRevision: 3 })
@@ -762,6 +764,8 @@ pure def lawUnfinalizedCreationRegistersNothing(p: Project, by: int, registratio
   not(registration.finalized) implies not(canRegisterVault(p, by, registration))
 pure def lawFeeOnTopProgramRegistersNoBountyVault(p: Project, by: int, registration: VaultRegistration): bool =
   (registration.purpose == BountyVault and registration.feeOnTop) implies not(canRegisterVault(p, by, registration))
+pure def lawStandardProgramRegistersNoSponsoredVault(p: Project, by: int, registration: VaultRegistration): bool =
+  (registration.purpose == SponsoredBountyVault and not(registration.feeOnTop)) implies not(canRegisterVault(p, by, registration))
 ```
 
 ### A current repository administrator moves the integration branch with a committed declaration

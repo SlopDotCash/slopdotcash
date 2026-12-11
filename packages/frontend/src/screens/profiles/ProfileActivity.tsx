@@ -59,8 +59,7 @@ function PullRequestBar({ counts, login }: { counts: Counts; login: string }) {
 export function ProfileActivity({ login, actorId, census, showIdentity, badges, children, payments }: ProfileActivityProps) {
   const matches = census.value === undefined ? [] : censusMatches(census.value.people, login, actorId);
   const person = matches.length === 1 ? matches[0] : undefined;
-  const id = actorId ?? person?.id;
-  const counts: Counts | undefined = person ? profileCounts(person) : id && census.value !== undefined ? { merged: 0, open: 0, closed: 0 } : undefined;
+  const counts: Counts | undefined = person ? profileCounts(person) : undefined;
   const shownLogin = person?.login ?? login;
   return (
     <section aria-label="Contributor profile" className="flex flex-col gap-5">

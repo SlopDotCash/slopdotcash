@@ -199,7 +199,7 @@ export effect function verifyDeployment(connection: EvmConnection, vault: EvmVau
       feeRecipient: addressText(review.feeRecipient),
       factory: addressWord(factory),
       bindingDelay: review.bindingDelaySeconds,
-      purpose: review.purpose === "BountyPurpose" ? 1n : 0n,
+      purpose: review.purpose === "SponsoredBountyPurpose" ? 2n : review.purpose === "BountyPurpose" ? 1n : 0n,
       vault: addressWord(at),
     },
   )

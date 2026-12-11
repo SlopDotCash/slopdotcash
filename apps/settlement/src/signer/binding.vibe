@@ -8,13 +8,13 @@ import { type BindingState, type EvmAddress, U64_MAX, awardCall, bindingCall, by
 import { type SignedType2, contractSignature, readSignedType2 } from "../chain/evm/transactions.ts"
 import { bindCalldata, bindingDigest } from "../chain/evm/typedData.ts"
 import { parseBaseUnits } from "../kernels/amounts.ts"
-import { payoutFeeAccepted } from "../kernels/fees.ts"
+import { awardFeeAccepted } from "../vault/policy.vibe"
 import { type Step, advance, attemptOf, authorityOf, fresh, loadBinding, withAttempt, withAuthority } from "../journal/bindings.vibe"
 import { type Entries, type Scope, within } from "../journal/journal.vibe"
 import { type PaymentTables, ordinaryTables } from "../journal/scopes.vibe"
 import { STORED_BINDING, adoptedBinding, addPending, bindingArguments, cancellationKey, checkedKey, consentCandidate, consentIdentity, pendingKeys, removePending, reserveConsent, retainedConsent, revertedKey, textDigest, unusedConsent } from "./stored.vibe"
 import { type ObsoleteIntent, cancelObsoleteStoredBinding } from "./cancellation.vibe"
-import { type Attempt, AttemptHeld, AttesterConfig, type Deployment, NotActivated, attesterAccount, authorityInForce, broadcast, onChain, preflight, prepareSend, readAttempt, reviewedDeployment, servedNetwork, signNext, signedWithin, signerMarker } from "./evm.vibe"
+import { type Attempt, AttemptHeld, AttesterConfig, type Deployment, NotActivated, type PinnedDeployment, PrizeFrozen, attesterAccount, authorityInForce, broadcast, onChain, preflight, prepareSend, readAttempt, reviewedDeployment, servedNetwork, signNext, signedWithin, signerMarker } from "./evm.vibe"
 
 export { type PaymentTables, ordinaryTables }
 
@@ -85,8 +85,7 @@ effect function wholeNumber(text: string) {
   return value
 }
 
-export effect function bindingCandidates(tables: PaymentTables) {
-  const { pins } = try AttesterConfig
+export effect function bindingCandidates(tables: PaymentTables, pins: ReadonlyArray<PinnedDeployment>) {
   const cutoff = (try nowSeconds()) + submissionWindow
   const found: BindingCandidate[] = []
   for (const pin of pins) {
@@ -148,7 +147,7 @@ effect function awardState(deployment: Deployment, authorization: AuthorizationR
   const gross = parseBaseUnits(authorization.grossBase)
   const fee = parseBaseUnits(authorization.feeBase)
   if (award === undefined || gross === undefined || fee === undefined || gross === 0n) throw held("Finalized award differs from approved ledger")
-  if (award.actor.toString() !== authorization.githubUserId || award.gross !== gross || award.fee !== fee || award.sourceDigest.slice(2) !== authorization.sourceDigest.toLowerCase() || !payoutFeeAccepted(gross, fee, deployment.bounty)) throw held("Finalized award differs from approved ledger")
+  if (award.actor.toString() !== authorization.githubUserId || award.gross !== gross || award.fee !== fee || award.sourceDigest.slice(2) !== authorization.sourceDigest.toLowerCase() || !awardFeeAccepted(deployment.review, gross, fee)) throw held("Finalized award differs from approved ledger")
   return award
 }
 
@@ -176,7 +175,7 @@ export effect function storedConsent(deployment: Deployment, candidate: Claimed,
   if (row === undefined) return undefined
   const input = { actor: try wholeNumber(candidate.githubUserId), destination, expectedVersion, claimDigest, expiresAt: try wholeNumber(row.expiresAt) }
   const walletSignature = contractSignature(row.signature)
-  const digest = try Effect.try({ try: () => bindingDigest({ chainId: deployment.chainId, vault: deployment.vault }, input), catch: () => held("Destination wallet signature rejected") })
+  const digest = try Effect.try({ try: () => bindingDigest({ chainId: deployment.chainId, vault: deployment.vault, kind: deployment.review.kind }, input), catch: () => held("Destination wallet signature rejected") })
   const signer = walletSignature === undefined ? undefined : recoverDigest(digest, walletSignature)?.toLowerCase()
   if (walletSignature === undefined || walletSignature !== row.signature.toLowerCase() || signer !== destination) throw held("Destination wallet signature rejected")
   const data = try Effect.try({ try: () => bindCalldata({ ...input, walletSignature }), catch: () => held("Destination wallet signature rejected") })
@@ -355,10 +354,14 @@ function settlement(settled: boolean, transactionId?: string): Settlement {
 export effect function reconcileStoredBinding(scope: Scope, tables: PaymentTables, key: string) {
   const attempt = try within(scope, (entries) => readAttempt(entries, key))
   if (attempt === undefined || attempt === null) return settlement(true)
-  const deployment = try reviewedDeployment(attempt.network, attempt.vault, "BindDestination")
-  const facts = { intent: () => storedBindingIntent(tables, deployment, key, attempt), successor: (intent: ObsoleteIntent) => successorClaim(deployment, intent) }
-  return try onChain(deployment, effect {
-    try preflight(deployment)
+  const reviewed = try reviewedDeployment(attempt.network, attempt.vault, "BindDestination")
+  return try onChain(reviewed, effect {
+    const deployment = preflight(reviewed) catch effect (error) => match (error) {
+      when PrizeFrozen: undefined;
+      default: throw error;
+    }
+    if (deployment === undefined) return settlement(false)
+    const facts = { intent: () => storedBindingIntent(tables, deployment, key, attempt), successor: (intent: ObsoleteIntent) => successorClaim(deployment, intent) }
     const archived = try within(scope, (entries) => effect {
       try adoptedBinding(entries, deployment, key, attempt)
       return (try entries.get(cancellationKey(attempt))) !== undefined
@@ -393,11 +396,15 @@ export effect function reconcileStoredBinding(scope: Scope, tables: PaymentTable
 export type BindingOutcome = { readonly state: "current" } | { readonly state: "waiting" } | { readonly state: "submitted"; readonly transactionId: string }
 
 export effect function bindStoredDestination(scope: Scope, tables: PaymentTables, candidate: BindingCandidate) {
-  const deployment = try reviewedDeployment(candidate.network, candidate.vault, "BindDestination")
+  const reviewed = try reviewedDeployment(candidate.network, candidate.vault, "BindDestination")
   if (!obligationPattern.test(candidate.obligationId) || evmAddress(candidate.destination) === undefined || !digestPattern.test(candidate.claimDigest)) throw held("Invalid payout request")
-  const authorization = try registryAuthorization(tables, candidate, deployment.pin.chain)
-  return try onChain(deployment, effect {
-    try preflight(deployment)
+  const authorization = try registryAuthorization(tables, candidate, reviewed.pin.chain)
+  return try onChain(reviewed, effect {
+    const deployment = preflight(reviewed) catch effect (error) => match (error) {
+      when PrizeFrozen: undefined;
+      default: throw error;
+    }
+    if (deployment === undefined) return { state: "waiting" } satisfies BindingOutcome
     if (deployment.pin.projectId !== authorization.projectId) throw held("Reviewed project deployment mismatch")
     const authority = try authorityInForce(deployment)
     if (authority !== deployment.identityAuthority) throw held("Wrong identity signer")
@@ -506,11 +513,17 @@ export effect function bindDestinations(scope: Scope, tables: PaymentTables) {
   const { pins } = try AttesterConfig
   if (pins.length === 0) throw new NotActivated({ network: "", intent: "BindDestination" })
   for (const pin of pins) try servedNetwork(pin.network, "BindDestination")
+  const open: PinnedDeployment[] = []
   for (const pin of pins) {
     const deployment = try reviewedDeployment(pin.network, pin.vault, "BindDestination")
-    try onChain(deployment, preflight(deployment))
+    const frozen = onChain(deployment, preflight(deployment)) catch effect (error) => match (error) {
+      when PrizeFrozen: true;
+      default: throw error;
+    }
+    if (frozen !== true) open.push(pin)
   }
-  const candidates = try bindingCandidates(tables)
+  if (open.length < pins.length) try Effect.logWarning("prize_factory_frozen", { skipped: pins.length - open.length, signer: signerMarker })
+  const candidates = try bindingCandidates(tables, open)
   if (candidates.length === 0 && (try within(scope, pendingKeys)).length === 0) return { candidates: 0, current: 0, waiting: 0, failed: 0, submitted: [] } satisfies BindingRunReport
   return try runStoredBindings(scope, tables, candidates)
 }

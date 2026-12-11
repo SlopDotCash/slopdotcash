@@ -788,19 +788,24 @@ lemma DecideAwardPart1a(s: PrivateAward, id: int, by_: int, checkedEpoch: int, a
   var c := caseOf(s, id);
   var clearance := security__bounty_clearanceFor(b, id, amount);
   var after := security__cases_decideAward(c, by_, checkedEpoch, amount, clearance);
+  var needed := security__bounty_vaultReserveFor(c, amount);
   assert id in security__bounty_caseIds;
   CaseRulesOf(b, id);
   assert settlement__money_validAmount(amount);
-  settlement__money_lawAddCongruence_ensures(s.settlement.vault.reserved, b.reserved, amount);
+  if c.terms.split.FeeOnTop? {
+    settlement__money_lawFullSponsoredConservation_ensures(amount);
+  }
+  assert settlement__money_validAmount(needed);
+  settlement__money_lawAddCongruence_ensures(s.settlement.vault.reserved, b.reserved, needed);
   assert vaultObligation(s, id, amount).vault == s.settlement.vault;
-  assert vaultObligation(s, id, amount).payment.gross == amount;
-  settlement__money_lawAdditionValid_ensures(b.reserved, amount);
-  settlement__money_lawAdditionValid_ensures(s.settlement.vault.reserved, amount);
-  settlement__money_lawSubtractionValid_ensures(s.settlement.vault.free, amount);
+  assert vaultObligation(s, id, amount).payment.gross == needed;
+  settlement__money_lawAdditionValid_ensures(b.reserved, needed);
+  settlement__money_lawAdditionValid_ensures(s.settlement.vault.reserved, needed);
+  settlement__money_lawSubtractionValid_ensures(s.settlement.vault.free, needed);
   if after.commitment.VaultReservation? {
-    assert security__bounty_fundsCover(b, amount);
+    assert security__bounty_fundsCover(b, needed);
     assert !(settlement__money_compareAmounts(b.reserved, b.funds.free) > 0);
-    ReservedCoverStaysVaultFree(b.funds.free, b.reserved, amount, s.settlement.vault.free);
+    ReservedCoverStaysVaultFree(b.funds.free, b.reserved, needed, s.settlement.vault.free);
   }
 }
 
@@ -809,12 +814,13 @@ lemma DecideAwardPart1b(s: PrivateAward, id: int, by_: int, checkedEpoch: int, a
   ensures alwaysVaultAwardReserved(decideAward(s, id, by_, checkedEpoch, amount))
 {
   hide *;
-  reveal inv, canDecideAward, decideAward, withCommitment, withInbox, withSettlement, withBounty, caseOf, vaultHold, vaultObligation, vaultCommitmentReady, awardTarget, alwaysHoldsKeepCaseRules, alwaysVaultAwardReserved, ProofLib.Filter, security__bounty_canDecideAward, security__bounty_decideAward, security__bounty_withHold, security__bounty_putCase, security__bounty_caseOf, security__bounty_caseIds, security__bounty_holdFor, security__bounty_clearanceFor, security__bounty_alwaysCasesKeepAwardRules, security__bounty_alwaysHoldsMatchCases, security__bounty_holdMatches, security__bounty_hasHold, security__bounty_known, security__cases_canDecideAward, security__cases_decideAward, security__cases_committedWith, security__cases_committed, security__cases_alwaysProposalCommitsNothing, security__cases_alwaysCommitmentMatchesAward, security__cases_alwaysFullAwardHeld, security__cases_alwaysStandardAwardRail, settlement__composition_canConfigure, settlement__composition_configure, settlement__composition_canReserve, settlement__composition_reserve, settlement__composition_hasReserve, settlement__payment_canConfigure, settlement__payment_configure, settlement__payment_reserveVault, settlement__vault_reserve, settlement__vault_reservationMatches, settlement__money_positiveAmount, settlement__money_lawEqualReflexive, security__bounty_railFor;
+  reveal inv, canDecideAward, decideAward, withCommitment, withInbox, withSettlement, withBounty, caseOf, vaultHold, vaultPurposeOf, vaultRailOf, vaultObligation, vaultCommitmentReady, awardTarget, alwaysHoldsKeepCaseRules, alwaysVaultAwardReserved, ProofLib.Filter, security__bounty_canDecideAward, security__bounty_decideAward, security__bounty_withHold, security__bounty_putCase, security__bounty_caseOf, security__bounty_caseIds, security__bounty_holdFor, security__bounty_clearanceFor, security__bounty_vaultReserveFor, security__bounty_alwaysCasesKeepAwardRules, security__bounty_alwaysHoldsMatchCases, security__bounty_holdMatches, security__bounty_hasHold, security__bounty_known, security__cases_canDecideAward, security__cases_decideAward, security__cases_committedWith, security__cases_committed, security__cases_alwaysProposalCommitsNothing, security__cases_alwaysCommitmentMatchesAward, security__cases_alwaysFullAwardHeld, security__cases_alwaysStandardAwardRail, settlement__composition_canConfigure, settlement__composition_configure, settlement__composition_canReserve, settlement__composition_reserve, settlement__composition_hasReserve, settlement__payment_canConfigure, settlement__payment_configure, settlement__payment_reserveVault, settlement__vault_reserve, settlement__vault_reservationMatches, settlement__money_positiveAmount, settlement__money_lawEqualReflexive, security__bounty_railFor;
   var b := s.bounty;
   var c := caseOf(s, id);
   var clearance := security__bounty_clearanceFor(b, id, amount);
   var after := security__cases_decideAward(c, by_, checkedEpoch, amount, clearance);
   var nb := security__bounty_decideAward(b, id, by_, checkedEpoch, amount);
+  var needed := security__bounty_vaultReserveFor(c, amount);
   assert nb == security__bounty_withHold(id, after, amount, b);
   assert id in security__bounty_caseIds;
   CaseRulesOf(b, id);
@@ -822,8 +828,8 @@ lemma DecideAwardPart1b(s: PrivateAward, id: int, by_: int, checkedEpoch: int, a
     ProofLib.FilterMember((h: security__bounty_Hold) => (h.caseId != id), b.holds, x);
   }
   assert vaultObligation(s, id, amount).vault == s.settlement.vault;
-  assert vaultObligation(s, id, amount).payment.gross == amount;
-  settlement__money_lawEqualReflexive_ensures(amount);
+  assert vaultObligation(s, id, amount).payment.gross == needed;
+  settlement__money_lawEqualReflexive_ensures(needed);
   assert s.vaultCase > 0 ==> s.vaultCase != id;
   RecordedHoldKeepsVaultHolds(b, nb, id);
 }
@@ -835,6 +841,8 @@ lemma DecideAwardPart1c(s: PrivateAward, id: int, by_: int, checkedEpoch: int, a
   ensures alwaysNothingAuthorizedBeforeAdmission(decideAward(s, id, by_, checkedEpoch, amount))
   ensures alwaysDirectJournalBound(decideAward(s, id, by_, checkedEpoch, amount))
 {
+  hide *;
+  reveal inv, canDecideAward, decideAward, withCommitment, withInbox, withSettlement, withBounty, caseOf, directCaseOf, vaultHold, directHold, vaultPurposeOf, vaultRailOf, vaultObligation, vaultCommitmentReady, awardTarget, alwaysVaultAwardReserved, alwaysCaseRevisionsCounted, alwaysVaultTargetMatchesAward, alwaysNothingAuthorizedBeforeAdmission, alwaysDirectJournalBound, alwaysHoldsKeepCaseRules, ProofLib.Filter, security__bounty_canDecideAward, security__bounty_decideAward, security__bounty_withHold, security__bounty_putCase, security__bounty_caseOf, security__bounty_caseIds, security__bounty_holdFor, security__bounty_clearanceFor, security__bounty_alwaysCasesKeepAwardRules, security__bounty_alwaysHoldsMatchCases, security__bounty_holdMatches, security__bounty_hasHold, security__bounty_known, security__cases_canDecideAward, security__cases_decideAward, security__cases_committedWith, security__cases_committed, security__cases_alwaysProposalCommitsNothing, security__cases_alwaysCommitmentMatchesAward, security__cases_alwaysFullAwardHeld, security__cases_alwaysStandardAwardRail, settlement__composition_configure, settlement__composition_reserve, settlement__payment_configure, settlement__payment_reserveVault, settlement__vault_reserve;
   var b := s.bounty;
   var c := caseOf(s, id);
   var clearance := security__bounty_clearanceFor(b, id, amount);
@@ -884,12 +892,13 @@ lemma DecideAwardPart2Steps(s: PrivateAward, id: int, by_: int, checkedEpoch: in
   ensures stepNoticesPermanent(s, decideAward(s, id, by_, checkedEpoch, amount))
 {
   hide *;
-  reveal inv, canDecideAward, decideAward, withCommitment, withInbox, withSettlement, withBounty, caseOf, amountsShownFor, amountsFor, vaultCommitmentReady, vaultObligation, lastDecider, nthOr0_settlement__privateAward, noticeKey, noticeCode, alwaysHoldsKeepCaseRules, stepVaultReservationNeedsCommitment, stepDirectPaymentNeedsFinancialApprover, stepAuthorizationFollowsDisplay, stepNoticesPermanent, operations__notifications_stepNoticesPermanent, security__bounty_canDecideAward, security__bounty_decideAward, security__bounty_withHold, security__bounty_putCase, security__bounty_caseOf, security__bounty_caseIds, security__bounty_clearanceFor, security__bounty_known, security__bounty_alwaysCasesKeepAwardRules, security__cases_canDecideAward, security__cases_decideAward, security__cases_committedWith, security__cases_committed, security__cases_alwaysProposalCommitsNothing, settlement__composition_configure, settlement__composition_reserve, settlement__payment_configure, settlement__payment_reserveVault, settlement__vault_reserve, settlement__money_lawEqualReflexive;
+  reveal inv, canDecideAward, decideAward, withCommitment, withInbox, withSettlement, withBounty, caseOf, amountsShownFor, amountsFor, vaultCommitmentReady, vaultObligation, lastDecider, nthOr0_settlement__privateAward, noticeKey, noticeCode, alwaysHoldsKeepCaseRules, stepVaultReservationNeedsCommitment, stepDirectPaymentNeedsFinancialApprover, stepAuthorizationFollowsDisplay, stepNoticesPermanent, operations__notifications_stepNoticesPermanent, security__bounty_canDecideAward, security__bounty_decideAward, security__bounty_withHold, security__bounty_putCase, security__bounty_caseOf, security__bounty_caseIds, security__bounty_clearanceFor, security__bounty_vaultReserveFor, security__bounty_known, security__bounty_alwaysCasesKeepAwardRules, security__cases_canDecideAward, security__cases_decideAward, security__cases_committedWith, security__cases_committed, security__cases_alwaysProposalCommitsNothing, settlement__composition_configure, settlement__composition_reserve, settlement__payment_configure, settlement__payment_reserveVault, settlement__vault_reserve, settlement__money_lawEqualReflexive;
   var b := s.bounty;
+  var c := caseOf(s, id);
   var nb := security__bounty_decideAward(b, id, by_, checkedEpoch, amount);
   assert id in security__bounty_caseIds;
   CaseRulesOf(b, id);
-  settlement__money_lawEqualReflexive_ensures(amount);
+  settlement__money_lawEqualReflexive_ensures(security__bounty_vaultReserveFor(c, amount));
   assert lastDecider(security__bounty_caseOf(nb, id)) == by_;
   NotifyCaseFacts(s.inbox, noticeKey(AwardNotice.AwardCommitted, id), security__bounty_caseOf(nb, id));
   PrefixKeepsNotices(s.inbox, notifyCase(s.inbox, noticeKey(AwardNotice.AwardCommitted, id), security__bounty_caseOf(nb, id)));
@@ -960,21 +969,26 @@ lemma ReviewRelatedPart1a(s: PrivateAward, id: int, by_: int, checkedEpoch: int,
   var gross := c.grossChosen;
   var clearance := security__bounty_clearanceFor(b, id, gross);
   var after := security__cases_reviewRelated(c, by_, checkedEpoch, approve, clearance);
+  var needed := security__bounty_vaultReserveFor(c, gross);
   assert id in security__bounty_caseIds;
   CaseRulesOf(b, id);
   assert security__terms_amountAllowed(c.terms, gross);
+  if c.terms.split.FeeOnTop? {
+    settlement__money_lawFullSponsoredConservation_ensures(gross);
+  }
+  assert settlement__money_validAmount(needed);
   if approve {
-    settlement__money_lawAddCongruence_ensures(s.settlement.vault.reserved, b.reserved, gross);
+    settlement__money_lawAddCongruence_ensures(s.settlement.vault.reserved, b.reserved, needed);
   }
   assert vaultObligation(s, id, gross).vault == s.settlement.vault;
-  assert vaultObligation(s, id, gross).payment.gross == gross;
-  settlement__money_lawAdditionValid_ensures(b.reserved, gross);
-  settlement__money_lawAdditionValid_ensures(s.settlement.vault.reserved, gross);
-  settlement__money_lawSubtractionValid_ensures(s.settlement.vault.free, gross);
+  assert vaultObligation(s, id, gross).payment.gross == needed;
+  settlement__money_lawAdditionValid_ensures(b.reserved, needed);
+  settlement__money_lawAdditionValid_ensures(s.settlement.vault.reserved, needed);
+  settlement__money_lawSubtractionValid_ensures(s.settlement.vault.free, needed);
   if approve && after.commitment.VaultReservation? {
-    assert security__bounty_fundsCover(b, gross);
+    assert security__bounty_fundsCover(b, needed);
     assert !(settlement__money_compareAmounts(b.reserved, b.funds.free) > 0);
-    ReservedCoverStaysVaultFree(b.funds.free, b.reserved, gross, s.settlement.vault.free);
+    ReservedCoverStaysVaultFree(b.funds.free, b.reserved, needed, s.settlement.vault.free);
   }
 }
 
@@ -995,13 +1009,14 @@ lemma ReviewRelatedPart1bApprove(s: PrivateAward, id: int, by_: int, checkedEpoc
   ensures alwaysVaultAwardReserved(reviewRelated(s, id, by_, checkedEpoch, true))
 {
   hide *;
-  reveal inv, canReviewRelated, reviewRelated, withCommitment, withInbox, withSettlement, withBounty, caseOf, vaultHold, vaultObligation, vaultCommitmentReady, awardTarget, alwaysHoldsKeepCaseRules, alwaysVaultAwardReserved, alwaysCommittedWithinTerms, ProofLib.Filter, security__bounty_canReviewRelated, security__bounty_reviewRelated, security__bounty_withHold, security__bounty_putCase, security__bounty_caseOf, security__bounty_caseIds, security__bounty_holdFor, security__bounty_clearanceFor, security__bounty_alwaysCasesKeepAwardRules, security__bounty_alwaysHoldsMatchCases, security__bounty_holdMatches, security__bounty_hasHold, security__bounty_known, security__cases_canReviewRelated, security__cases_reviewRelated, security__cases_committedWith, security__cases_committed, security__cases_alwaysProposalCommitsNothing, security__cases_alwaysCommitmentMatchesAward, security__cases_alwaysFullAwardHeld, security__cases_alwaysStandardAwardRail, security__cases_alwaysApprovedWithinTerms, security__terms_amountAllowed, settlement__composition_canConfigure, settlement__composition_configure, settlement__composition_canReserve, settlement__composition_reserve, settlement__composition_hasReserve, settlement__payment_canConfigure, settlement__payment_configure, settlement__payment_reserveVault, settlement__vault_reserve, settlement__vault_reservationMatches, settlement__money_positiveAmount, settlement__money_lawEqualReflexive, security__bounty_railFor;
+  reveal inv, canReviewRelated, reviewRelated, withCommitment, withInbox, withSettlement, withBounty, caseOf, vaultHold, vaultPurposeOf, vaultRailOf, vaultObligation, vaultCommitmentReady, awardTarget, alwaysHoldsKeepCaseRules, alwaysVaultAwardReserved, alwaysCommittedWithinTerms, ProofLib.Filter, security__bounty_canReviewRelated, security__bounty_reviewRelated, security__bounty_withHold, security__bounty_putCase, security__bounty_caseOf, security__bounty_caseIds, security__bounty_holdFor, security__bounty_clearanceFor, security__bounty_vaultReserveFor, security__bounty_alwaysCasesKeepAwardRules, security__bounty_alwaysHoldsMatchCases, security__bounty_holdMatches, security__bounty_hasHold, security__bounty_known, security__cases_canReviewRelated, security__cases_reviewRelated, security__cases_committedWith, security__cases_committed, security__cases_alwaysProposalCommitsNothing, security__cases_alwaysCommitmentMatchesAward, security__cases_alwaysFullAwardHeld, security__cases_alwaysStandardAwardRail, security__cases_alwaysApprovedWithinTerms, security__terms_amountAllowed, settlement__composition_canConfigure, settlement__composition_configure, settlement__composition_canReserve, settlement__composition_reserve, settlement__composition_hasReserve, settlement__payment_canConfigure, settlement__payment_configure, settlement__payment_reserveVault, settlement__vault_reserve, settlement__vault_reservationMatches, settlement__money_positiveAmount, settlement__money_lawEqualReflexive, security__bounty_railFor;
   var b := s.bounty;
   var c := caseOf(s, id);
   var gross := c.grossChosen;
   var clearance := security__bounty_clearanceFor(b, id, gross);
   var after := security__cases_reviewRelated(c, by_, checkedEpoch, true, clearance);
   var nb := security__bounty_reviewRelated(b, id, by_, checkedEpoch, true);
+  var needed := security__bounty_vaultReserveFor(c, gross);
   assert id in security__bounty_caseIds;
   CaseRulesOf(b, id);
   assert nb == security__bounty_withHold(id, after, gross, b);
@@ -1009,8 +1024,8 @@ lemma ReviewRelatedPart1bApprove(s: PrivateAward, id: int, by_: int, checkedEpoc
     ProofLib.FilterMember((h: security__bounty_Hold) => (h.caseId != id), b.holds, x);
   }
   assert vaultObligation(s, id, gross).vault == s.settlement.vault;
-  assert vaultObligation(s, id, gross).payment.gross == gross;
-  settlement__money_lawEqualReflexive_ensures(gross);
+  assert vaultObligation(s, id, gross).payment.gross == needed;
+  settlement__money_lawEqualReflexive_ensures(needed);
   assert s.vaultCase > 0 ==> s.vaultCase != id;
   RecordedHoldKeepsVaultHolds(b, nb, id);
 }
@@ -1073,7 +1088,7 @@ lemma ReviewRelatedPart2Always(s: PrivateAward, id: int, by_: int, checkedEpoch:
   ensures alwaysPaidNotified(reviewRelated(s, id, by_, checkedEpoch, approve))
 {
   hide *;
-  reveal inv, canReviewRelated, reviewRelated, withCommitment, withInbox, withSettlement, withBounty, caseOf, directCaseOf, directHold, vaultHold, amountsShownFor, amountsFor, vaultCommitmentReady, vaultObligation, lastDecider, nthOr0_settlement__privateAward, alwaysHoldsKeepCaseRules, alwaysShownAmountsExact, alwaysCommittedWithinTerms, alwaysShownCaseReceived, alwaysAwardNoticesArePrivateCaseNotices, alwaysCommitmentNotified, alwaysPaidNoticeOnlyWhenPaid, alwaysPaidNotified, alwaysVaultAwardReserved, alwaysDirectJournalBound, noticeKey, noticeCode, security__bounty_canReviewRelated, security__bounty_reviewRelated, security__bounty_withHold, security__bounty_putCase, security__bounty_caseOf, security__bounty_caseIds, security__bounty_clearanceFor, security__bounty_known, security__bounty_holdFor, security__bounty_alwaysCasesKeepAwardRules, security__bounty_alwaysHoldsMatchCases, security__bounty_holdMatches, security__bounty_hasHold, security__cases_canReviewRelated, security__cases_reviewRelated, security__cases_committedWith, security__cases_committed, security__cases_alwaysProposalCommitsNothing, security__cases_alwaysApprovedWithinTerms, security__terms_amountAllowed, settlement__composition_configure, settlement__composition_reserve, settlement__payment_configure, settlement__payment_reserveVault, settlement__vault_reserve, settlement__money_lawEqualReflexive;
+  reveal inv, canReviewRelated, reviewRelated, withCommitment, withInbox, withSettlement, withBounty, caseOf, directCaseOf, directHold, vaultHold, vaultPurposeOf, vaultRailOf, security__bounty_vaultReserveFor, amountsShownFor, amountsFor, vaultCommitmentReady, vaultObligation, lastDecider, nthOr0_settlement__privateAward, alwaysHoldsKeepCaseRules, alwaysShownAmountsExact, alwaysCommittedWithinTerms, alwaysShownCaseReceived, alwaysAwardNoticesArePrivateCaseNotices, alwaysCommitmentNotified, alwaysPaidNoticeOnlyWhenPaid, alwaysPaidNotified, alwaysVaultAwardReserved, alwaysDirectJournalBound, noticeKey, noticeCode, security__bounty_canReviewRelated, security__bounty_reviewRelated, security__bounty_withHold, security__bounty_putCase, security__bounty_caseOf, security__bounty_caseIds, security__bounty_clearanceFor, security__bounty_known, security__bounty_holdFor, security__bounty_alwaysCasesKeepAwardRules, security__bounty_alwaysHoldsMatchCases, security__bounty_holdMatches, security__bounty_hasHold, security__cases_canReviewRelated, security__cases_reviewRelated, security__cases_committedWith, security__cases_committed, security__cases_alwaysProposalCommitsNothing, security__cases_alwaysApprovedWithinTerms, security__terms_amountAllowed, settlement__composition_configure, settlement__composition_reserve, settlement__payment_configure, settlement__payment_reserveVault, settlement__vault_reserve, settlement__money_lawEqualReflexive;
   var b := s.bounty;
   var c := caseOf(s, id);
   var gross := c.grossChosen;
@@ -1099,13 +1114,13 @@ lemma ReviewRelatedPart2Steps(s: PrivateAward, id: int, by_: int, checkedEpoch: 
   ensures stepNoticesPermanent(s, reviewRelated(s, id, by_, checkedEpoch, approve))
 {
   hide *;
-  reveal inv, canReviewRelated, reviewRelated, withCommitment, withInbox, withSettlement, withBounty, caseOf, amountsShownFor, amountsFor, vaultCommitmentReady, vaultObligation, lastDecider, nthOr0_settlement__privateAward, noticeKey, noticeCode, alwaysHoldsKeepCaseRules, stepVaultReservationNeedsCommitment, stepDirectPaymentNeedsFinancialApprover, stepAuthorizationFollowsDisplay, stepNoticesPermanent, operations__notifications_stepNoticesPermanent, security__bounty_canReviewRelated, security__bounty_reviewRelated, security__bounty_withHold, security__bounty_putCase, security__bounty_caseOf, security__bounty_caseIds, security__bounty_clearanceFor, security__bounty_known, security__bounty_alwaysCasesKeepAwardRules, security__cases_canReviewRelated, security__cases_reviewRelated, security__cases_committedWith, security__cases_committed, security__cases_alwaysProposalCommitsNothing, settlement__composition_configure, settlement__composition_reserve, settlement__payment_configure, settlement__payment_reserveVault, settlement__vault_reserve, settlement__money_lawEqualReflexive;
+  reveal inv, canReviewRelated, reviewRelated, withCommitment, withInbox, withSettlement, withBounty, caseOf, amountsShownFor, amountsFor, vaultCommitmentReady, vaultObligation, lastDecider, nthOr0_settlement__privateAward, noticeKey, noticeCode, alwaysHoldsKeepCaseRules, stepVaultReservationNeedsCommitment, stepDirectPaymentNeedsFinancialApprover, stepAuthorizationFollowsDisplay, stepNoticesPermanent, operations__notifications_stepNoticesPermanent, security__bounty_canReviewRelated, security__bounty_reviewRelated, security__bounty_withHold, security__bounty_putCase, security__bounty_caseOf, security__bounty_caseIds, security__bounty_clearanceFor, security__bounty_vaultReserveFor, security__bounty_known, security__bounty_alwaysCasesKeepAwardRules, security__cases_canReviewRelated, security__cases_reviewRelated, security__cases_committedWith, security__cases_committed, security__cases_alwaysProposalCommitsNothing, settlement__composition_configure, settlement__composition_reserve, settlement__payment_configure, settlement__payment_reserveVault, settlement__vault_reserve, settlement__money_lawEqualReflexive;
   var b := s.bounty;
   var c := caseOf(s, id);
   var nb := security__bounty_reviewRelated(b, id, by_, checkedEpoch, approve);
   assert id in security__bounty_caseIds;
   CaseRulesOf(b, id);
-  settlement__money_lawEqualReflexive_ensures(c.grossChosen);
+  settlement__money_lawEqualReflexive_ensures(security__bounty_vaultReserveFor(c, c.grossChosen));
   assert lastDecider(security__bounty_caseOf(nb, id)) == by_;
   NotifyCaseFacts(s.inbox, noticeKey(AwardNotice.AwardCommitted, id), security__bounty_caseOf(nb, id));
   PrefixKeepsNotices(s.inbox, notifyCase(s.inbox, noticeKey(AwardNotice.AwardCommitted, id), security__bounty_caseOf(nb, id)));
@@ -1185,13 +1200,17 @@ lemma ReconcilePart1c(s: PrivateAward, evidence: settlement__composition_Finaliz
   assert settlement__money_validAmount(gross);
   settlement__money_lawSubtractionValid_ensures(s.bounty.reserved, gross);
   var paid := s.settlement.payment.gross;
-  var chosen := caseOf(s, s.vaultCase).grossChosen;
+  var vc := caseOf(s, s.vaultCase);
+  var chosen := security__bounty_vaultReserveFor(vc, vc.grossChosen);
   settlement__money_lawSubtractionValid_ensures(s.settlement.vault.reserved, paid);
   settlement__money_lawSubtractionValid_ensures(s.bounty.funds.free, gross);
   settlement__money_lawSubtractionValid_ensures(s.bounty.reserved, paid);
   assert s.vaultCase in security__bounty_caseIds;
   CaseRulesOf(s.bounty, s.vaultCase);
-  assert security__cases_alwaysApprovedWithinTerms(caseOf(s, s.vaultCase));
+  assert security__cases_alwaysApprovedWithinTerms(vc);
+  if vc.terms.split.FeeOnTop? {
+    settlement__money_lawFullSponsoredConservation_ensures(vc.grossChosen);
+  }
   assert settlement__money_validAmount(chosen) && settlement__money_validAmount(paid);
   settlement__money_lawEqualSymmetric_ensures(gross, chosen);
   settlement__money_lawEqualOrder_ensures(paid, chosen, gross);
@@ -1285,7 +1304,7 @@ lemma ReconcilePart1b(s: PrivateAward, evidence: settlement__composition_Finaliz
   ensures alwaysDirectJournalBound(reconcile(s, evidence))
 {
   hide *;
-  reveal inv, canReconcile, reconcile, withInbox, withBounty, withSettlement, caseOf, directCaseOf, vaultHold, directHold, awardTarget, alwaysVaultAwardReserved, alwaysCaseRevisionsCounted, alwaysVaultTargetMatchesAward, alwaysNothingAuthorizedBeforeAdmission, alwaysDirectJournalBound, security__bounty_settleVaultHold, security__bounty_caseOf, security__bounty_caseIds, settlement__composition_reconcile, settlement__payment_recordVaultPayment, settlement__vault_payReserved;
+  reveal inv, canReconcile, reconcile, withInbox, withBounty, withSettlement, caseOf, directCaseOf, vaultHold, vaultPurposeOf, vaultRailOf, security__bounty_vaultReserveFor, directHold, awardTarget, alwaysVaultAwardReserved, alwaysCaseRevisionsCounted, alwaysVaultTargetMatchesAward, alwaysNothingAuthorizedBeforeAdmission, alwaysDirectJournalBound, security__bounty_settleVaultHold, security__bounty_caseOf, security__bounty_caseIds, settlement__composition_reconcile, settlement__payment_recordVaultPayment, settlement__vault_payReserved;
   var nb := security__bounty_settleVaultHold(s.bounty, s.vaultCase, vaultPayout(evidence));
   assert |nb.holds| == |s.bounty.holds|;
   assert forall i :: 0 <= i < |s.bounty.holds| ==> nb.holds[i].caseId == s.bounty.holds[i].caseId && nb.holds[i].kind == s.bounty.holds[i].kind;
@@ -1548,7 +1567,7 @@ lemma RecordTransferPart2b(s: PrivateAward, transfer: settlement__directBounty_T
   ensures stepNoticesPermanent(s, recordTransfer(s, transfer, observedRevision, generation))
 {
   hide *;
-  reveal inv, canRecordTransfer, recordTransfer, alwaysVaultAwardReserved, alwaysDirectJournalBound, caseOf, directCaseOf, settlement__directBounty_canRecordTransfer, settlement__directBounty_recordTransfer, settlement__directBounty_paid;
+  reveal inv, canRecordTransfer, recordTransfer, alwaysVaultAwardReserved, vaultPurposeOf, vaultRailOf, security__bounty_vaultReserveFor, alwaysDirectJournalBound, caseOf, directCaseOf, settlement__directBounty_canRecordTransfer, settlement__directBounty_recordTransfer, settlement__directBounty_paid;
   var d := settlement__directBounty_recordTransfer(s.direct, transfer, observedRevision, generation, verifiedApprover(s));
   DirectLegsPart2b(s, "recordTransfer", d);
 }
@@ -1622,7 +1641,7 @@ lemma RecordPairPart2b(s: PrivateAward, pair: settlement__directBounty_ReceiptPa
   ensures stepNoticesPermanent(s, recordPair(s, pair, observedRevision, generation))
 {
   hide *;
-  reveal inv, canRecordPair, recordPair, alwaysVaultAwardReserved, alwaysDirectJournalBound, caseOf, directCaseOf, settlement__directBounty_canRecordPair, settlement__directBounty_canRecordTransfer, settlement__directBounty_recordPair, settlement__directBounty_paid;
+  reveal inv, canRecordPair, recordPair, alwaysVaultAwardReserved, vaultPurposeOf, vaultRailOf, security__bounty_vaultReserveFor, alwaysDirectJournalBound, caseOf, directCaseOf, settlement__directBounty_canRecordPair, settlement__directBounty_canRecordTransfer, settlement__directBounty_recordPair, settlement__directBounty_paid;
   var d := settlement__directBounty_recordPair(s.direct, pair, observedRevision, generation, verifiedApprover(s));
   DirectLegsPart2b(s, "recordPair", d);
 }
@@ -1666,6 +1685,13 @@ lemma showAmounts_ensures(s: PrivateAward, id: int, by_: int, checkedEpoch: int,
     if c.terms.split.FullAward? {
       settlement__money_lawZeroIdentity_ensures(gross);
       settlement__money_lawEqualSymmetric_ensures(settlement__money_addAmounts(gross, settlement__money_zero), gross);
+    } else if c.terms.split.FeeOnTop? {
+      var onTopFee := settlement__money_securityFeeOnTopAmount(gross);
+      var total := settlement__money_sponsoredReservedAmount(gross);
+      settlement__money_lawFullSponsoredConservation_ensures(gross);
+      settlement__money_lawPositiveAddition_ensures(gross, onTopFee);
+      settlement__money_lawEqualReflexive_ensures(total);
+      settlement__money_lawEqualReflexive_ensures(onTopFee);
     } else {
       settlement__money_lawFullPrivateConservation_ensures(gross);
       settlement__money_lawAddCommutative_ensures(researcher, fee);
@@ -1893,12 +1919,12 @@ lemma CaseRulesOf(b: security__bounty_Bounty, id: int)
 // Two bounties with the same holds, and the same gross amount behind every hold, have the same open vault gross.
 lemma OpenVaultGrossFrame(b: security__bounty_Bounty, nb: security__bounty_Bounty)
   requires nb.holds == b.holds
-  requires forall h :: h in b.holds ==> security__bounty_caseOf(nb, h.caseId).grossChosen == security__bounty_caseOf(b, h.caseId).grossChosen
+  requires forall h :: h in b.holds ==> security__bounty_caseOf(nb, h.caseId).grossChosen == security__bounty_caseOf(b, h.caseId).grossChosen && security__bounty_caseOf(nb, h.caseId).terms == security__bounty_caseOf(b, h.caseId).terms
   ensures security__bounty_openVaultGross(nb) == security__bounty_openVaultGross(b)
 {
   assert forall i :: 0 <= i < |b.holds| ==> b.holds[i] in b.holds;
-  ProofLib.FoldLeftPointwise((total: settlement__money_Amount, h: security__bounty_Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, security__bounty_caseOf(nb, h.caseId).grossChosen) else total),
-    (total: settlement__money_Amount, h: security__bounty_Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, security__bounty_caseOf(b, h.caseId).grossChosen) else total),
+  ProofLib.FoldLeftPointwise((total: seq<int>, h: security__bounty_Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, security__bounty_vaultReserveFor(security__bounty_caseOf(nb, h.caseId), security__bounty_caseOf(nb, h.caseId).grossChosen)) else total),
+    (total: seq<int>, h: security__bounty_Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, security__bounty_vaultReserveFor(security__bounty_caseOf(b, h.caseId), security__bounty_caseOf(b, h.caseId).grossChosen)) else total),
     settlement__money_zero, nb.holds, b.holds);
 }
 
@@ -1931,7 +1957,7 @@ lemma AuthorityKeepsCaseRules(b: security__bounty_Bounty, snapshot: security__ca
 {
   var nb := security__bounty_observeAuthority(b, snapshot);
   assert forall x :: x in security__bounty_caseIds ==> security__bounty_caseOf(nb, x) == security__cases_observeAuthority(security__bounty_caseOf(b, x), snapshot);
-  assert forall h :: h in b.holds ==> security__bounty_caseOf(nb, h.caseId).grossChosen == security__bounty_caseOf(b, h.caseId).grossChosen;
+  assert forall h :: h in b.holds ==> security__bounty_caseOf(nb, h.caseId).grossChosen == security__bounty_caseOf(b, h.caseId).grossChosen && security__bounty_caseOf(nb, h.caseId).terms == security__bounty_caseOf(b, h.caseId).terms;
   OpenVaultGrossFrame(b, nb);
   forall h | h in nb.holds ensures security__bounty_holdMatches(nb, h) {
     assert security__bounty_holdMatches(b, h);
@@ -1984,16 +2010,17 @@ lemma ObservedCoverIsVaultFree(vf: seq<int>, vr: seq<int>, r: seq<int>)
 // The open vault gross is a valid amount when every open vault hold's award is.
 lemma OpenGrossFoldValid(b: security__bounty_Bounty, hs: seq<security__bounty_Hold>, acc: seq<int>)
   requires settlement__money_validAmount(acc)
-  requires forall h :: h in hs && h.kind.VaultHold? && h.settledReceipt == 0 ==> settlement__money_validAmount(security__bounty_caseOf(b, h.caseId).grossChosen)
-  ensures settlement__money_validAmount(Std.Collections.Seq.FoldLeft((total: settlement__money_Amount, h: security__bounty_Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, security__bounty_caseOf(b, h.caseId).grossChosen) else total), acc, hs))
+  requires forall h :: h in hs && h.kind.VaultHold? && h.settledReceipt == 0 ==> settlement__money_validAmount(security__bounty_vaultReserveFor(security__bounty_caseOf(b, h.caseId), security__bounty_caseOf(b, h.caseId).grossChosen))
+  ensures settlement__money_validAmount(Std.Collections.Seq.FoldLeft((total: seq<int>, h: security__bounty_Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, security__bounty_vaultReserveFor(security__bounty_caseOf(b, h.caseId), security__bounty_caseOf(b, h.caseId).grossChosen)) else total), acc, hs))
   decreases |hs|
 {
   if |hs| > 0 {
     var h := hs[0];
     assert h in hs;
-    var next := if h.kind.VaultHold? && h.settledReceipt == 0 then settlement__money_addAmounts(acc, security__bounty_caseOf(b, h.caseId).grossChosen) else acc;
+    var r := security__bounty_vaultReserveFor(security__bounty_caseOf(b, h.caseId), security__bounty_caseOf(b, h.caseId).grossChosen);
+    var next := if h.kind.VaultHold? && h.settledReceipt == 0 then settlement__money_addAmounts(acc, r) else acc;
     if h.kind.VaultHold? && h.settledReceipt == 0 {
-      settlement__money_lawAdditionValid_ensures(acc, security__bounty_caseOf(b, h.caseId).grossChosen);
+      settlement__money_lawAdditionValid_ensures(acc, r);
     }
     assert forall x :: x in hs[1..] ==> x in hs;
     OpenGrossFoldValid(b, hs[1..], next);
@@ -2007,11 +2034,15 @@ lemma OpenVaultGrossValid(b: security__bounty_Bounty)
   ensures settlement__money_validAmount(security__bounty_openVaultGross(b))
 {
   forall h | h in b.holds && h.kind.VaultHold? && h.settledReceipt == 0
-    ensures settlement__money_validAmount(security__bounty_caseOf(b, h.caseId).grossChosen)
+    ensures settlement__money_validAmount(security__bounty_vaultReserveFor(security__bounty_caseOf(b, h.caseId), security__bounty_caseOf(b, h.caseId).grossChosen))
   {
     assert security__bounty_holdMatches(b, h);
     CaseRulesOf(b, h.caseId);
-    assert security__cases_alwaysApprovedWithinTerms(security__bounty_caseOf(b, h.caseId));
+    var c := security__bounty_caseOf(b, h.caseId);
+    assert security__cases_alwaysApprovedWithinTerms(c);
+    if c.terms.split.FeeOnTop? {
+      settlement__money_lawFullSponsoredConservation_ensures(c.grossChosen);
+    }
   }
   OpenGrossFoldValid(b, b.holds, settlement__money_zero);
 }
@@ -2019,9 +2050,9 @@ lemma OpenVaultGrossValid(b: security__bounty_Bounty)
 // Dropping a case's holds, none of them an open vault hold, leaves the open vault gross of the other cases.
 lemma FoldWithoutCase(b: security__bounty_Bounty, nb: security__bounty_Bounty, id: int, hs: seq<security__bounty_Hold>, acc: seq<int>)
   requires forall h :: h in hs && h.caseId == id ==> !(h.kind.VaultHold? && h.settledReceipt == 0)
-  requires forall h :: h in hs && h.caseId != id ==> security__bounty_caseOf(nb, h.caseId).grossChosen == security__bounty_caseOf(b, h.caseId).grossChosen
-  ensures Std.Collections.Seq.FoldLeft((total: settlement__money_Amount, h: security__bounty_Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, security__bounty_caseOf(nb, h.caseId).grossChosen) else total), acc, ProofLib.Filter((h: security__bounty_Hold) => (h.caseId != id), hs))
-    == Std.Collections.Seq.FoldLeft((total: settlement__money_Amount, h: security__bounty_Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, security__bounty_caseOf(b, h.caseId).grossChosen) else total), acc, hs)
+  requires forall h :: h in hs && h.caseId != id ==> security__bounty_caseOf(nb, h.caseId).grossChosen == security__bounty_caseOf(b, h.caseId).grossChosen && security__bounty_caseOf(nb, h.caseId).terms == security__bounty_caseOf(b, h.caseId).terms
+  ensures Std.Collections.Seq.FoldLeft((total: seq<int>, h: security__bounty_Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, security__bounty_vaultReserveFor(security__bounty_caseOf(nb, h.caseId), security__bounty_caseOf(nb, h.caseId).grossChosen)) else total), acc, ProofLib.Filter((h: security__bounty_Hold) => (h.caseId != id), hs))
+    == Std.Collections.Seq.FoldLeft((total: seq<int>, h: security__bounty_Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, security__bounty_vaultReserveFor(security__bounty_caseOf(b, h.caseId), security__bounty_caseOf(b, h.caseId).grossChosen)) else total), acc, hs)
   decreases |hs|
 {
   if |hs| == 0 {
@@ -2031,7 +2062,7 @@ lemma FoldWithoutCase(b: security__bounty_Bounty, nb: security__bounty_Bounty, i
     assert h in hs;
     assert forall x :: x in hs[1..] ==> x in hs;
     ProofLib.FilterCons((h: security__bounty_Hold) => (h.caseId != id), hs);
-    var next := if h.kind.VaultHold? && h.settledReceipt == 0 then settlement__money_addAmounts(acc, security__bounty_caseOf(b, h.caseId).grossChosen) else acc;
+    var next := if h.kind.VaultHold? && h.settledReceipt == 0 then settlement__money_addAmounts(acc, security__bounty_vaultReserveFor(security__bounty_caseOf(b, h.caseId), security__bounty_caseOf(b, h.caseId).grossChosen)) else acc;
     FoldWithoutCase(b, nb, id, hs[1..], next);
     var rest := ProofLib.Filter((h: security__bounty_Hold) => (h.caseId != id), hs[1..]);
     if h.caseId != id {
@@ -2050,19 +2081,19 @@ lemma WithHoldGross(id: int, after: security__cases_PrivateCase, amount: seq<int
   requires security__bounty_alwaysHoldsMatchCases(b) && id in security__bounty_caseIds
   requires forall h :: h in b.holds && h.caseId == id ==> !(h.kind.VaultHold? && h.settledReceipt == 0)
   ensures security__bounty_openVaultGross(security__bounty_withHold(id, after, amount, b)) ==
-    (if after.commitment.VaultReservation? then settlement__money_addAmounts(security__bounty_openVaultGross(b), after.grossChosen) else security__bounty_openVaultGross(b))
+    (if after.commitment.VaultReservation? then settlement__money_addAmounts(security__bounty_openVaultGross(b), security__bounty_vaultReserveFor(after, after.grossChosen)) else security__bounty_openVaultGross(b))
 {
   var nb := security__bounty_withHold(id, after, amount, b);
   var nh := security__bounty_holdFor(b, id, after);
   var kept := ProofLib.Filter((h: security__bounty_Hold) => (h.caseId != id), b.holds);
   assert nb.holds == kept + [nh];
   forall h | h in b.holds && h.caseId != id
-    ensures security__bounty_caseOf(nb, h.caseId).grossChosen == security__bounty_caseOf(b, h.caseId).grossChosen
+    ensures security__bounty_caseOf(nb, h.caseId).grossChosen == security__bounty_caseOf(b, h.caseId).grossChosen && security__bounty_caseOf(nb, h.caseId).terms == security__bounty_caseOf(b, h.caseId).terms
   {
     assert security__bounty_holdMatches(b, h);
   }
   FoldWithoutCase(b, nb, id, b.holds, settlement__money_zero);
-  ProofLib.FoldLeftAppend((total: settlement__money_Amount, h: security__bounty_Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, security__bounty_caseOf(nb, h.caseId).grossChosen) else total), settlement__money_zero, kept, nh);
+  ProofLib.FoldLeftAppend((total: seq<int>, h: security__bounty_Hold) => (if (h.kind.VaultHold? && (h.settledReceipt == 0)) then settlement__money_addAmounts(total, security__bounty_vaultReserveFor(security__bounty_caseOf(nb, h.caseId), security__bounty_caseOf(nb, h.caseId).grossChosen)) else total), settlement__money_zero, kept, nh);
   assert security__bounty_caseOf(nb, id) == after;
 }
 
@@ -2097,7 +2128,7 @@ lemma DroppedHoldKeepsRules(b: security__bounty_Bounty, id: int, by_: int, check
     assert security__bounty_holdMatches(b, h);
   }
   forall h | h in b.holds && h.caseId != id
-    ensures security__bounty_caseOf(nb, h.caseId).grossChosen == security__bounty_caseOf(b, h.caseId).grossChosen
+    ensures security__bounty_caseOf(nb, h.caseId).grossChosen == security__bounty_caseOf(b, h.caseId).grossChosen && security__bounty_caseOf(nb, h.caseId).terms == security__bounty_caseOf(b, h.caseId).terms
   {
     assert security__bounty_holdMatches(b, h);
   }

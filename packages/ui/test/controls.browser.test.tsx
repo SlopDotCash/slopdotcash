@@ -177,6 +177,7 @@ it("shows each control kind as `moves` and `showsRing` say, in every motion and 
   }
 });
 
+// spec/ui/index.md, "A shown control stands still under reduced motion, and keyboard focus shows its ring"
 it("stands the spinner, the skeleton and an unknown progress still under reduced motion, and moves them otherwise", async () => {
   const host = await show(<><Spinner /><Skeleton /><Progress aria-label="Upload" value={null} /></>);
   const indicators = () => [host.querySelector("svg")!, host.querySelector("[aria-hidden].h-4")!, host.querySelector("[role=progressbar] > div")!]

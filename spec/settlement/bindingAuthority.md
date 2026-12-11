@@ -175,6 +175,9 @@ this status. The read returns only a status, never proof bytes, and
 neither the signature nor the binding changes the award's payment state.
 If the effective claim changes while chain evidence is read, the
 retained status does not carry forward. The contributor can retry the read.
+A reserved Solana payout shows as pending while a payment attempt is
+submitted, or for fifteen minutes after the attester last reported its
+binding as sent (operator decision, 11 December 2026).
 
 ```quint
 import bindingConsent as Consent from "../backend/bindingConsent"

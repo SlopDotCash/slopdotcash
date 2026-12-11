@@ -1,4 +1,4 @@
-// spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"; spec/frontend/registry.md, "A failed live registry read installs the last published registry labelled stale with its sync time, and both failing shows the error"
+// spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/frontend/registry.md, "A failed live registry read installs the last published registry labelled stale with its sync time, and both failing shows the error"
 import { ProjectList, RevisionList } from "@repo/backend/client"
 import { boundedBytes } from "@repo/platform/browser"
 import { randomId, sha256Hex } from "@repo/platform/crypto"
@@ -21,9 +21,21 @@ const origins: Readonly<Record<EnvironmentName, string>> = { production: "https:
 type Manifest = Readonly<Record<string, unknown>>
 type Revision = (typeof RevisionList.Type)["revisions"][number]
 
+const DeploymentFields = Schema.Record(Schema.String, Schema.Unknown)
+
+schema PrizeEntry {
+  readonly id: string
+  readonly deployment?: DeploymentFields
+}
+
+schema PrizeList {
+  readonly pots: ReadonlyArray<PrizeEntry>
+}
+
 export interface Snapshot {
   readonly projects: ReadonlyArray<Manifest>
   readonly revisions: ReadonlyArray<Revision>
+  readonly prizes: ReadonlyArray<{ readonly id: string; readonly deployment: Manifest }>
   readonly withheld: ReadonlyArray<string>
 }
 
@@ -39,13 +51,14 @@ export effect function originFor(environment: EnvironmentName) {
   return parsed.origin
 }
 
-effect function fetched<S extends Schema.ConstraintDecoder<unknown>>(origin: string, path: string, key: string | undefined, schema: S) {
+effect function answered(origin: string, path: string, key: string | undefined, absentIsEmpty: boolean) {
   const url = new URL(path, origin)
   if (key !== undefined) url.searchParams.set("snapshot", key)
   const exchange = provideService(effect {
     const response = HttpClient.execute(HttpClientRequest.get(url.toString(), { headers: { accept: "application/json" } })) catch effect () => {
       throw new RegistryRefused({ message: `${path} is unreachable` })
     }
+    if (response.status === 404 && absentIsEmpty) return undefined
     if (response.status === 404 && response.headers[contractHeader] === undefined) {
       throw new RegistryRefused({ message: `${origin} does not serve the project registry API` })
     }
@@ -55,10 +68,18 @@ effect function fetched<S extends Schema.ConstraintDecoder<unknown>>(origin: str
     }
   }, FetchHttpClient.RequestInit, { redirect: "error", cache: "no-store" })
   const bytes = try Effect.timeoutOrElse(exchange, { duration: timeoutMs, orElse: () => Effect.fail(new RegistryRefused({ message: `${path} timed out` })) })
-  const value = try Effect.try({ try: () => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown, catch: () => new RegistryRefused({ message: `${path} is not JSON` }) })
-  return Schema.decodeUnknownEffect(schema)(value, { onExcessProperty: "error" }) catch effect () => {
+  if (bytes === undefined) return undefined
+  return try Effect.try({ try: () => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown, catch: () => new RegistryRefused({ message: `${path} is not JSON` }) })
+}
+
+effect function decoded<S extends Schema.ConstraintDecoder<unknown>>(value: unknown, schema: S, excess: "error" | "ignore") {
+  return Schema.decodeUnknownEffect(schema)(value, { onExcessProperty: excess }) catch effect () => {
     throw new RegistryRefused({ message: "Project registry response has an unexpected shape" })
   }
+}
+
+effect function fetched<S extends Schema.ConstraintDecoder<unknown>>(origin: string, path: string, key: string | undefined, schema: S) {
+  return try decoded(try answered(origin, path, key, false), schema, "error")
 }
 
 function restricted(project: Manifest): Manifest {
@@ -97,7 +118,7 @@ effect function pair(origin: string, key: string | undefined) {
     if (project.status !== "paused" || project.listingTier !== "retired") withheld.push(String(project.id))
   }
   const projects = registry.projects.map((project) => withheld.includes(String(project.id)) ? restricted(project) : project)
-  return { projects, revisions: history.revisions, withheld } satisfies Snapshot
+  return { projects, revisions: history.revisions, withheld }
 }
 
 export effect function consistentRegistry(origin: string, options: { readonly fresh?: boolean } = {}) {
@@ -113,10 +134,18 @@ export effect function consistentRegistry(origin: string, options: { readonly fr
   throw new RegistryRefused({ message: "project registry does not match its newest revisions after three reads" })
 }
 
+export effect function releaseRegistry(origin: string) {
+  const registry = try consistentRegistry(origin)
+  const listedValue = try answered(origin, "/api/v1/prizes?all=1", undefined, true)
+  const listed = listedValue === undefined ? { pots: [] } : try decoded(listedValue, PrizeList, "ignore")
+  const prizes = listed.pots.flatMap((pot) => pot.deployment === undefined ? [] : [{ id: pot.id, deployment: pot.deployment }])
+  return { ...registry, prizes } satisfies Snapshot
+}
+
 export function canonicalSnapshot(snapshot: Snapshot, syncedAt: string) {
   const projects = [...snapshot.projects].sort((left, right) => String(left.id).localeCompare(String(right.id)))
   const inactive = projects.find((project) => project.status === "active" && project.contribution === undefined)
-  return inactive === undefined ? canonicalJson({ schemaVersion: 1, syncedAt, projects, revisions: snapshot.revisions }) : undefined
+  return inactive === undefined ? canonicalJson({ schemaVersion: 1, syncedAt, projects, revisions: snapshot.revisions, prizes: [...snapshot.prizes].sort((left, right) => left.id.localeCompare(right.id)) }) : undefined
 }
 
 export effect function githubDigest(bundle: string) {
@@ -142,7 +171,7 @@ schema PublishedSnapshot {
 
 export const publishedSnapshotName = "leaderboard.json"
 
-const publishedBytesLimit = 25 * 1024 * 1024
+const publishedBytesLimit = 64 * 1024 * 1024
 const futureSkewMs = 5 * 60 * 1000
 const isoInstant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/u
 
@@ -175,7 +204,7 @@ schema RegistryHeader {
 export effect function snapshotRegistry(environment: EnvironmentName, bundle: string) {
   const fs = try FileSystem.FileSystem
   const files = try Path.Path
-  const snapshot = try consistentRegistry(try originFor(environment))
+  const snapshot = try releaseRegistry(try originFor(environment))
   const syncedAt = try isoNow()
   const text = canonicalSnapshot(snapshot, syncedAt)
   if (text === undefined) throw new RegistryRefused({ message: "An active project has no generated-skill content" })

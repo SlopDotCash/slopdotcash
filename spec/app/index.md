@@ -25,12 +25,12 @@ that does not decode opens the unknown page.
 ```quint
 type RouteKind = Home | HowItWorks | Sponsors | CycleArchive | Cycle | Points | Account | Login | Earnings | Inbox |
   Admin | NewProject | VettingEvidence | SecurityCases | Project | ManageProject | SecurityProgram | Profile |
-  Fee | FeeReport | Requested | Unknown
-type Route = { kind: RouteKind, projectId: str, cycleId: str, login: str, owner: str, repo: str, number: str, caseId: str }
+  Fee | FeeReport | Requested | Prizes | Prize | PrizeNew | Unknown
+type Route = { kind: RouteKind, projectId: str, cycleId: str, login: str, owner: str, repo: str, number: str, caseId: str, prizeId: str }
 type Shell = { route: Route, opened: int }
 
 pure def page(kind: RouteKind): Route =
-  { kind: kind, projectId: "", cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "" }
+  { kind: kind, projectId: "", cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "", prizeId: "" }
 pure val initial: Shell = { route: page(Home), opened: 0 }
 
 pure def canOpen(s: Shell, segments: List[str]): bool = segments.every(segment => segment != "")
@@ -82,13 +82,17 @@ page.
 `/requested` opens the Requested repos page, whose `?flag=<owner>/<name>`
 query is the page's to read, not the shell's.
 
+`/prizes` explains prizes and lists the open ones, `/prizes/new` starts one and
+`/prizes/<id>` opens one prize, carrying its record id as the page found it;
+whether that id names a pot is the page's to say.
+
 ```quint
 pure def namedKind(segment: str): RouteKind =
   if (segment == "how-it-works") HowItWorks else if (segment == "sponsors") Sponsors
   else if (segment == "cycles") CycleArchive else if (segment == "account") Account else if (segment == "login") Login
   else if (segment == "earnings") Earnings else if (segment == "inbox") Inbox else if (segment == "admin") Admin
   else if (segment == "vetting-evidence") VettingEvidence else if (segment == "security") SecurityCases
-  else if (segment == "requested") Requested else Unknown
+  else if (segment == "requested") Requested else if (segment == "prizes") Prizes else Unknown
 pure def namedPage(segment: str, kind: RouteKind): bool = kind != Unknown and namedKind(segment) == kind
 
 pure def matchesKnown(kind: RouteKind, segments: List[str], withX: bool, securitySettings: bool): bool =
@@ -109,12 +113,14 @@ pure def matchesKnown(kind: RouteKind, segments: List[str], withX: bool, securit
   else if (kind == Cycle) n == 3 and first == "cycles"
   else if (kind == FeeReport) n == 3 and first == "fee" and second == "report"
   else if (kind == Fee) n == 4 and first == "fee"
+  else if (kind == PrizeNew) n == 2 and first == "prizes" and second == "new"
+  else if (kind == Prize) n == 2 and first == "prizes" and second != "new"
   else if (kind == Unknown) false
   else n == 1 and namedPage(first, kind)
 
 pure val knownKinds = List(Home, HowItWorks, Sponsors, CycleArchive, Cycle, Points, Account, Login, Earnings, Inbox, Admin,
   NewProject, VettingEvidence, SecurityCases, Project, ManageProject, SecurityProgram, Profile, Fee, FeeReport,
-  Requested)
+  Requested, Prizes, Prize, PrizeNew)
 pure def kindMatches(kind: RouteKind, segments: List[str], withX: bool, securitySettings: bool): bool =
   if (kind == Unknown) not(knownKinds.some(known => matchesKnown(known, segments, withX, securitySettings)))
   else matchesKnown(kind, segments, withX, securitySettings)
@@ -133,6 +139,7 @@ pure def parse(segments: List[str], withX: bool, securitySettings: bool): Route 
   else if (n == 3 and first == "projects" and third == "manage") { ...page(ManageProject), projectId: second }
   else if (n == 3 and first == "projects" and third == "security") { ...page(SecurityProgram), projectId: second }
   else if (n == 2 and first == "contributors") { ...page(Profile), login: second }
+  else if (n == 2 and first == "prizes") (if (second == "new") page(PrizeNew) else { ...page(Prize), prizeId: second })
   else if (n == 3 and first == "cycles") { ...page(Cycle), projectId: second, cycleId: third }
   else if (n == 3 and first == "fee" and second == "report") { ...page(FeeReport), caseId: third }
   else if (n == 4 and first == "fee") { ...page(Fee), owner: second, repo: third, number: path.nthOr(3, "") }
@@ -146,8 +153,9 @@ pure def lawEachAddressNamesOneKind(kind: RouteKind, segments: List[str], withX:
 
 A project page, its settings and its security program carry the project, a
 cycle carries its project and its id, a profile carries the login, a
-submission fee carries the owner, repository and number, and a report's
-deposit carries the case. No other route carries any.
+submission fee carries the owner, repository and number, a report's
+deposit carries the case, and a prize pot carries its record id. No other
+route carries any.
 
 ```quint
 pure def needsProject(kind: RouteKind): bool = kind == Project or kind == ManageProject or kind == SecurityProgram or kind == Cycle
@@ -155,7 +163,7 @@ pure def alwaysRouteCarriesItsIdentifiers(s: Shell): bool =
   (s.route.projectId != "" iff needsProject(s.route.kind)) and (s.route.cycleId != "" iff s.route.kind == Cycle) and
   (s.route.login != "" iff s.route.kind == Profile) and (s.route.owner != "" iff s.route.kind == Fee) and
   (s.route.repo != "" iff s.route.kind == Fee) and (s.route.number != "" iff s.route.kind == Fee) and
-  (s.route.caseId != "" iff s.route.kind == FeeReport)
+  (s.route.caseId != "" iff s.route.kind == FeeReport) and (s.route.prizeId != "" iff s.route.kind == Prize)
 ```
 
 ### Every opening shows a page
@@ -175,13 +183,15 @@ pure def alwaysOpenedIsNonnegative(s: Shell): bool = s.opened >= 0
 `/proving-ground`, `/sponsor-programmes` (and `/sponsor-programmes/<id>`),
 `/recruiting` and the terms pages `/referrals`,
 `/buyback`, `/october-allocation`, `/sponsored-pools`, `/privacy`,
-`/secure-your-repo`, `/prize-pots` and `/sloperator` name no route kind. The shell opens the unknown route for each, and the frontend shows
+`/secure-your-repo` and `/sloperator` name no route kind. `/prize-pots`, the
+old address of the prizes explainer, is a permanent redirect to `/prizes`
+(operator decision, 8 December 2026). The shell opens the unknown route for each, and the frontend shows
 the page the address names instead of the not-found page.
 
 ```quint
 pure val frontendAddresses = Set("record", "receipts", "earnings-board", "deposit", "seasons", "proving-ground",
   "sponsor-programmes", "recruiting", "referrals", "buyback", "october-allocation",
-  "sponsored-pools", "privacy", "secure-your-repo", "prize-pots", "sloperator")
+  "sponsored-pools", "privacy", "secure-your-repo", "sloperator")
 pure def lawFrontendAddressesAreUnknownToTheShell(segment: str, withX: bool, securitySettings: bool): bool =
   frontendAddresses.contains(segment) implies parse(List(segment), withX, securitySettings).kind == Unknown
 pure val segmentValues = frontendAddresses.union(Set("points", "account", "wallet", "verification", "projects"))
@@ -228,6 +238,9 @@ pure def sometimesProfile(s: Shell): bool = s.route.kind == Profile
 pure def sometimesFee(s: Shell): bool = s.route.kind == Fee
 pure def sometimesFeeReport(s: Shell): bool = s.route.kind == FeeReport
 pure def sometimesRequested(s: Shell): bool = s.route.kind == Requested
+pure def sometimesPrizes(s: Shell): bool = s.route.kind == Prizes
+pure def sometimesPrize(s: Shell): bool = s.route.kind == Prize
+pure def sometimesPrizeNew(s: Shell): bool = s.route.kind == PrizeNew
 pure val segmentsValues = Set(
   List("fee", "octocat", "slop", "7"), List("fee", "report", "sc_abcdefgh"), List("fee", "report"), List("fee", "octocat", "slop"),
   List(), List("points"), List("wallet"), List("security"), List("cycles"), List("how-it-works"), List("projects"),
@@ -235,6 +248,7 @@ pure val segmentsValues = Set(
   List("projects", "slop", "awards"), List("projects", "new", "funding"), List("admin", "applications", "7"),
   List("contributors", "octocat"), List("cycles", "slop", "2026-11"), List("cycles", "slop"), List("projects", ""),
   List("requested"), List("requested", "x"), List("login"), List("earnings"), List("inbox"), List("vetting-evidence"),
-  List("sponsors"), List("account"), List("admin"), List("verification"), List("record"), List("blog"),
-  List("blog", "how-slop-works"), List("blog", "manage"), List("blog", "manage", "new"))
+  List("sponsors"), List("account"), List("admin"), List("verification"), List("record"),
+  List("prizes"), List("prizes", "new"), List("prizes", "pz_1"), List("prizes", "pz_1", "x"), List("prize-pots"),
+  List("blog"), List("blog", "how-slop-works"), List("blog", "manage"), List("blog", "manage", "new"))
 ```

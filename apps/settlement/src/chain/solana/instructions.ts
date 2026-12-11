@@ -4,10 +4,13 @@ import { type Address, type Decoded, type FetchedTransaction, ASSOCIATED_TOKEN_P
 import { type Period, isPeriod } from "../../kernels/calendar.ts";
 import { type AllocationNode, encodeProof } from "./allocationRoot.ts";
 import { type Digest, type I64, type U64, concat, digestBytes, digestOf, hex, i64le, isZeroDigest, readI64, readU32, readU64, sameBytes, u32le, u64, u64le, utf8 } from "./bytes.ts";
-import { type Purpose, type TokenProgram, awardAddress, awardId, bindingAddress, keyBytes, monthAddress, monthPledgeAddress, monthlySourceAddress, originAddress, settledAddress, tokenAccountAddress, vaultAddress, vetoAddress } from "./pda.ts";
+import { type TokenProgram, awardAddress, awardId, bindingAddress, keyBytes, monthAddress, monthPledgeAddress, monthlySourceAddress, originAddress, settledAddress, tokenAccountAddress, vaultAddress, vetoAddress } from "./pda.ts";
 import { type AccountMeta, type Instruction, type ResolvedInstruction, resolveInstruction, resolvedKeys } from "./transactions.ts";
 
 export const ED25519_PROGRAM = "Ed25519SigVerify111111111111111111111111111" as Address;
+export const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111" as Address;
+export const BINDING_COMPUTE_UNITS = 200_000;
+export const BINDING_UNIT_PRICE_MICROLAMPORTS = 1n;
 export const INSTRUCTIONS_SYSVAR = "Sysvar1nstructions1111111111111111111111111" as Address;
 
 const NO_INSTRUCTION = 0xffff;
@@ -152,10 +155,16 @@ export function releaseReserve(input: { readonly program: Address; readonly proj
   };
 }
 
+export type CommitAwardInput =
+  | { readonly program: Address; readonly project: Address; readonly owner: Address; readonly purpose: "Ordinary" | "Bounty"; readonly source: Digest; readonly actor: U64; readonly gross: U64 }
+  | { readonly program: Address; readonly project: Address; readonly owner: Address; readonly purpose: "SponsoredBounty"; readonly source: Digest; readonly actor: U64; readonly award: U64 };
+
 /** @throws {never} */
-export function commitAward(input: { readonly program: Address; readonly project: Address; readonly owner: Address; readonly purpose: Purpose; readonly source: Digest; readonly actor: U64; readonly gross: U64 }): Instruction {
+export function commitAward(input: CommitAwardInput): Instruction {
   const { program, project, source } = input;
   const award = awardId(project, source);
+  const name = input.purpose === "SponsoredBounty" ? "commit_sponsored_bounty" : input.purpose === "Bounty" ? "commit_bounty" : "commit";
+  const amount = input.purpose === "SponsoredBounty" ? input.award : input.gross;
   return {
     program,
     accounts: [
@@ -166,7 +175,7 @@ export function commitAward(input: { readonly program: Address; readonly project
       meta(awardAddress(program, project, award), true),
       meta(SYSTEM_PROGRAM, false),
     ],
-    data: anchorData(input.purpose === "Bounty" ? "commit_bounty" : "commit", digestBytes(award), digestBytes(source), u64le(input.actor), u64le(input.gross)),
+    data: anchorData(name, digestBytes(award), digestBytes(source), u64le(input.actor), u64le(amount)),
   };
 }
 
@@ -240,6 +249,24 @@ export function bindWallet(terms: WalletBindingTerms): Built<Instruction> {
 }
 
 /** @throws {never} */
+export function computeUnitLimit(units: number): Instruction {
+  return { program: COMPUTE_BUDGET_PROGRAM, accounts: [], data: concat(Uint8Array.of(2), u32le(units)) };
+}
+
+/** @throws {never} */
+export function computeUnitPrice(microLamports: bigint): Instruction {
+  const data = new Uint8Array(9);
+  data[0] = 3;
+  new DataView(data.buffer).setBigUint64(1, microLamports, true);
+  return { program: COMPUTE_BUDGET_PROGRAM, accounts: [], data };
+}
+
+/** @throws {never} */
+export function bindingInstructions(bind: Instruction): ReadonlyArray<Instruction> {
+  return [computeUnitLimit(BINDING_COMPUTE_UNITS), computeUnitPrice(BINDING_UNIT_PRICE_MICROLAMPORTS), bind];
+}
+
+/** @throws {never} */
 export function createTokenAccount(input: { readonly payer: Address; readonly owner: Address; readonly mint: Address; readonly tokenProgram: TokenProgram }): Instruction {
   return {
     program: ASSOCIATED_TOKEN_PROGRAM,
@@ -278,6 +305,7 @@ export function payAward(input: { readonly program: Address; readonly project: A
 export type EscrowCall =
   | { readonly name: "pay" | "pay_native"; readonly version: U64 }
   | { readonly name: "commit" | "commit_bounty"; readonly awardId: Digest; readonly source: Digest; readonly actor: U64; readonly gross: U64 }
+  | { readonly name: "commit_sponsored_bounty"; readonly awardId: Digest; readonly source: Digest; readonly actor: U64; readonly award: U64 }
   | { readonly name: "set_monthly_commitment"; readonly cap: U64; readonly enabled: boolean }
   | { readonly name: "commit_monthly"; readonly period: number; readonly root: Digest; readonly total: U64; readonly frozenAt: I64 }
   | ({ readonly name: "commit_monthly_award"; readonly awardId: Digest } & DecodedLeaf)
@@ -295,7 +323,7 @@ export interface DecodedLeaf {
   readonly proof: ReadonlyArray<AllocationNode>;
 }
 
-const callNames = ["pay", "pay_native", "commit", "commit_bounty", "set_monthly_commitment", "commit_monthly", "commit_monthly_award", "release_monthly_award", "release_monthly_reserve", "bind_wallet"] as const;
+const callNames = ["pay", "pay_native", "commit", "commit_bounty", "commit_sponsored_bounty", "set_monthly_commitment", "commit_monthly", "commit_monthly_award", "release_monthly_award", "release_monthly_reserve", "bind_wallet"] as const;
 
 type CallName = (typeof callNames)[number];
 
@@ -328,6 +356,8 @@ export function decodeEscrowCall(data: Uint8Array): EscrowCall | undefined {
     case "commit":
     case "commit_bounty":
       return sized(80) ? { name, awardId: digestAt(data, 8), source: digestAt(data, 40), actor: readU64(data, 72), gross: readU64(data, 80) } : undefined;
+    case "commit_sponsored_bounty":
+      return sized(80) ? { name, awardId: digestAt(data, 8), source: digestAt(data, 40), actor: readU64(data, 72), award: readU64(data, 80) } : undefined;
     case "set_monthly_commitment": {
       const enabled = flagAt(data, 16);
       return sized(9) && enabled !== undefined ? { name, cap: readU64(data, 8), enabled } : undefined;

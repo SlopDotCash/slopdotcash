@@ -3,15 +3,25 @@ import type { D1Database } from "@repo/platform/bindings"
 import { isoNow } from "@repo/platform/clock"
 import { webCrypto } from "@repo/platform/crypto"
 import { type Statement, d1, sql } from "@repo/platform/d1"
-import { outbound } from "@repo/platform/http"
+import { outbound, outboundVia } from "@repo/platform/http"
 import { database, migrate, startWorker } from "@repo/platform/testing"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import { type EffectiveWallet, type Json, Wallets } from "@repo/ports/backend"
 import { type ApprovedAward, ApprovedAwards } from "@repo/ports/security"
 import { type CaseContext, type DirectPaymentView, DirectPayments, DirectRefused, RecoveryRefused } from "@repo/ports/settlement"
+import { bytes32, evmAddress } from "../src/chain/evm/abi.ts"
+import { commitAwardCalldata } from "../src/chain/evm/actions.ts"
 import { evmDirectRails } from "../src/direct/evm.vibe"
 import { DirectPaymentsLive } from "../src/direct/port.vibe"
 import { solanaDirectRails } from "../src/direct/solana.vibe"
+import { readSecurityProgramFunds } from "../src/securityScope/programFunds.vibe"
+import { createEvmFixture, createSolanaFixture, hexHash, paymentPorts, routedFetcher, seedVaultSnapshot, solanaAddressFromSeed } from "./support/payments/rpc.ts"
+import { indexPaymentEvent } from "../src/payments/ledger.vibe"
+import { verifyFinalized } from "../src/payments/verify.vibe"
+import { PaymentIndexerLive } from "../src/scan/index.vibe"
+import { scanSolanaPayments, type SolanaScanDeployment } from "../src/scan/solana.vibe"
+import { PaymentRpc } from "../src/vault/rpc.vibe"
+import { type Digest } from "../src/chain/solana/bytes.ts"
 
 type JsonObject = { readonly [key: string]: Json }
 
@@ -54,7 +64,7 @@ const boundary = Layer.mergeAll(
   }),
 )
 
-function bountyManifest(projectId: string) {
+function bountyManifest(projectId: string, feeMode: "deduct-from-gross" | "charged-on-top" = "deduct-from-gross") {
   const deployment = {
     network: "base-mainnet", vault, programId: null, upgradeAuthority: null, projectPda: null, networkDomain: null, asset: usdc, owner,
     identityAuthority: `0x${"3".repeat(40)}`, feeRecipient: `0x${"4".repeat(40)}`, deploymentTransaction: `0x${"7".repeat(64)}`,
@@ -64,22 +74,47 @@ function bountyManifest(projectId: string) {
   return JSON.stringify({
     id: projectId,
     status: "active",
-    securityBounty: { settlement: { schemaVersion: "1", effectiveCycle: "2026-11", chain: "base", feeBasisPoints: 2500, withdrawalFeeBasisPoints: 200, feeMode: "deduct-from-gross", deployments: [deployment] } },
+    securityBounty: { settlement: { schemaVersion: "1", effectiveCycle: "2026-11", chain: "base", feeBasisPoints: feeMode === "charged-on-top" ? 1500 : 2500, withdrawalFeeBasisPoints: 200, feeMode, deployments: [deployment] } },
   })
 }
 
-effect function seedCase(db: D1Database, input: { readonly caseId: string; readonly projectId: string; readonly gross: string; readonly direct: boolean }) {
+function solanaBountyManifest(projectId: string, feeMode: "deduct-from-gross" | "charged-on-top") {
+  const solanaUsdc = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+  const solVault = solanaAddressFromSeed(`vault:${projectId}`)
+  const deployment = {
+    network: "solana-mainnet", vault: solVault, programId: solanaAddressFromSeed(`program:${projectId}`), upgradeAuthority: null,
+    projectPda: solanaAddressFromSeed(`project:${projectId}`), networkDomain: "d".repeat(64), asset: solanaUsdc,
+    owner: solanaAddressFromSeed(`owner:${projectId}`), identityAuthority: solanaAddressFromSeed(`authority:${projectId}`),
+    feeRecipient: solanaAddressFromSeed(`fee:${projectId}`), rotationAuthority: solanaAddressFromSeed(`rotation:${projectId}`),
+    deploymentTransaction: "2".repeat(88), sourceCommit: "a".repeat(40), codeSha256: "b".repeat(64),
+    bindingDelaySeconds: "0", rotationDelaySeconds: "0", factory: null, factoryCodeSha256: null, registrar: null,
+  }
+  return {
+    vault: solVault,
+    asset: solanaUsdc,
+    manifest: JSON.stringify({
+      id: projectId,
+      status: "active",
+      securityBounty: { settlement: { schemaVersion: "1", effectiveCycle: "2026-11", chain: "solana", feeBasisPoints: feeMode === "charged-on-top" ? 1500 : 2500, withdrawalFeeBasisPoints: 200, feeMode, deployments: [deployment] } },
+    }),
+  }
+}
+
+effect function seedCase(db: D1Database, input: { readonly caseId: string; readonly projectId: string; readonly gross: string; readonly direct: boolean; readonly feeMode?: "deduct-from-gross" | "charged-on-top"; readonly freeBalance?: string; readonly split?: { readonly researcherBasisPoints: number; readonly slopBasisPoints: number }; readonly projectSeeded?: boolean }) {
   const now = try isoNow()
-  const manifest = bountyManifest(input.projectId)
-  const terms = JSON.stringify({ currency: "USDC", decimals: 6, network: "base" })
+  const manifest = bountyManifest(input.projectId, input.feeMode ?? "deduct-from-gross")
+  const terms = JSON.stringify({ currency: "USDC", decimals: 6, network: "base", ...(input.split === undefined ? {} : { split: input.split }) })
+  const free = input.freeBalance ?? "10000000"
   try promise(() => db.batch([
-    db.prepare("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, 'seed', ?)").bind(input.projectId, manifest, "a".repeat(64), now),
-    db.prepare("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'active', 1, ?, ?, ?, ?)").bind(input.projectId, manifest, "a".repeat(64), now, now),
+    ...(input.projectSeeded === true ? [] : [
+      db.prepare("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, 'seed', ?)").bind(input.projectId, manifest, "a".repeat(64), now),
+      db.prepare("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'active', 1, ?, ?, ?, ?)").bind(input.projectId, manifest, "a".repeat(64), now, now),
+      db.prepare("INSERT INTO security_vault_snapshots (project_id, network, chain, vault, asset_address, asset_decimals, total_deposited, total_paid, total_payout_fees, total_gross_withdrawn, total_withdrawal_fees, total_service_fees, free_balance, block_number, block_time, observed_at) VALUES (?, 'base-mainnet', 'base', ?, ?, 6, ?, '0', '0', '0', '0', '0', ?, '1', ?, ?)").bind(input.projectId, vault, usdc, free, free, now, now),
+    ]),
     db.prepare("INSERT INTO security_cases (id, project_id, advisory_repository, reporter_github_id, reporter_github_login, submission_state, received_at, verified_at, verified_by_github_id, policy_revision, terms, receipt_state, remediation_state, award_state, payment_state, disclosure_state, recognition, appeal_state, revision, created_at, updated_at, root_cause_key) VALUES (?, ?, 'owner/repo', ?, 'reporter', 'verified', ?, ?, '7', 1, ?, 'confirmed', 'resolved', 'approved', 'not-applicable', 'embargoed', 'private', 'none', 3, ?, ?, ?)").bind(input.caseId, input.projectId, reporterId, now, now, terms, now, now, `root-${input.caseId}`),
     input.direct
       ? db.prepare("INSERT INTO security_direct_awards (case_id, project_id, root_cause_key, terms, gross_base, approved_at) VALUES (?, ?, ?, ?, ?, ?)").bind(input.caseId, input.projectId, `root-${input.caseId}`, terms, input.gross, now)
       : db.prepare("INSERT INTO security_award_reservations (case_id, project_id, root_cause_key, policy_revision, gross_minor, currency, reserved_at) VALUES (?, ?, ?, 1, ?, 'USDC', ?)").bind(input.caseId, input.projectId, `root-${input.caseId}`, input.gross, now),
-    db.prepare("INSERT INTO security_vault_snapshots (project_id, network, chain, vault, asset_address, asset_decimals, total_deposited, total_paid, total_payout_fees, total_gross_withdrawn, total_withdrawal_fees, total_service_fees, free_balance, block_number, block_time, observed_at) VALUES (?, 'base-mainnet', 'base', ?, ?, 6, '10000000', '0', '0', '0', '0', '0', '10000000', '1', ?, ?)").bind(input.projectId, vault, usdc, now, now),
   ]))
 }
 
@@ -180,6 +215,33 @@ layer(LedgerStarted, { excludeTestServices: true, timeout: "120 seconds" })((it)
     }
   })
 
+  it.effect('Preparing a vault award subtracts open reservations of other cases from the fresh free balance (spec/security/bounty.md, "A vault reservation needs a fresh finalized snapshot that still covers the award"; spec/settlement/privateAward.md, "A vault-backed award reserves its bounty vault in the same step")', () => effect {
+    const { db } = try Ledger
+    const seeded = [
+      { projectId: "shared-funds-short", freeBalance: "100", cases: ["sc_shared_short_a", "sc_shared_short_b"] },
+      { projectId: "shared-funds-covered", freeBalance: "120", cases: ["sc_shared_covered_a", "sc_shared_covered_b"] },
+    ]
+    for (const { projectId, freeBalance, cases } of seeded) {
+      for (const [index, caseId] of cases.entries()) {
+        try seedCase(db, { caseId, projectId, gross: "60", direct: false, freeBalance, projectSeeded: index > 0 })
+        awards.set(caseId, approved(caseId, projectId, { gross: "60", direct: false, split: "StandardSplit", asset: usdc }))
+      }
+    }
+    provide Layer.provide(DirectPaymentsLive, Layer.mergeAll(d1(db), rails)) {
+      const payments = try DirectPayments
+      const prepared: Record<string, string> = {}
+      for (const caseId of seeded.flatMap((project) => project.cases)) {
+        try payments.act("consent-payment", { caseId, revision: 3, reporterGithubId: reporterId, actorGithubId: reporterId }, body("consent-payment", { network: "base-mainnet", confirmation: true }), try event(caseId, 4, "consent-payment", reporterId, "reporter"))
+        prepared[caseId] = try reasonOf(payments.act("prepare-payment", { caseId, revision: 4, reporterGithubId: reporterId, actorGithubId: payerId }, body("prepare-payment", { network: "base-mainnet", confirmation: true }), try event(caseId, 5, "prepare-payment", payerId, "financial")))
+      }
+      const settled = try rowsOf(db, "SELECT case_id, gross_base FROM security_settlements WHERE case_id LIKE 'sc_shared_%' ORDER BY case_id")
+      try same({ prepared, settled }, {
+        prepared: { sc_shared_short_a: "paymentFundsUnavailable", sc_shared_short_b: "paymentFundsUnavailable", sc_shared_covered_a: "accepted", sc_shared_covered_b: "accepted" },
+        settled: [{ case_id: "sc_shared_covered_a", gross_base: "60" }, { case_id: "sc_shared_covered_b", gross_base: "60" }],
+      })
+    }
+  })
+
   it.effect('A direct award is dispatched to its journal and its payment actions are checked exactly (spec/settlement/privateAward.md, "Direct payment actions require a current financial approver"; spec/settlement/directBounty.md, "A standard award freezes its network, asset and two split amounts")', () => effect {
     const { db } = try Ledger
     const caseId = "sc_direct_award_dispatch"
@@ -208,4 +270,299 @@ layer(LedgerStarted, { excludeTestServices: true, timeout: "120 seconds" })((it)
       })
     }
   })
+
+  it.effect('A sponsored bounty award checks free funds against award plus 15% on-top fee, prepares EVM and Solana sponsored commitments, and verifies/indexes on-top receipts (spec/settlement/privateAward.md, "A vault-backed award reserves its bounty vault in the same step"; spec/settlement/privateAward.md, "Exact amounts are shown before authorization"; spec/security/bounty.md, "A vault reservation needs a fresh finalized snapshot that still covers the award"; spec/settlement/payment.md, "A reserved vault accepts an exact canonical scanner event")', () => effect {
+    const { db } = try Ledger
+    const onTopSplit = { researcherBasisPoints: 10000, slopBasisPoints: 1500 }
+
+    const shortCase = "sc_sponsored_short_funds"
+    const shortProject = "sponsored-short-project"
+    try seedCase(db, { caseId: shortCase, projectId: shortProject, gross: "1000000", direct: false, feeMode: "charged-on-top", freeBalance: "1100000", split: onTopSplit })
+    awards.set(shortCase, approved(shortCase, shortProject, { gross: "1000000", direct: false, split: "FeeOnTop", asset: usdc }))
+
+    const mismatchCase = "sc_sponsored_mode_mismatch"
+    const mismatchProject = "sponsored-mismatch-project"
+    try seedCase(db, { caseId: mismatchCase, projectId: mismatchProject, gross: "1000000", direct: false, feeMode: "deduct-from-gross", freeBalance: "5000000", split: onTopSplit })
+    awards.set(mismatchCase, approved(mismatchCase, mismatchProject, { gross: "1000000", direct: false, split: "FeeOnTop", asset: usdc }))
+
+    const evmCase = "sc_sponsored_evm_case"
+    const evmProject = "sponsored-evm-project"
+    try seedCase(db, { caseId: evmCase, projectId: evmProject, gross: "1000000", direct: false, feeMode: "charged-on-top", freeBalance: "2000000", split: onTopSplit })
+    awards.set(evmCase, approved(evmCase, evmProject, { gross: "1000000", direct: false, split: "FeeOnTop", asset: usdc }))
+
+    const solProject = "sponsored-solana-project"
+    const solCase = "sc_sponsored_solana_case"
+    const solBuilt = try orDie(Effect.try(() => solanaBountyManifest(solProject, "charged-on-top")))
+    const now = try isoNow()
+    const solTerms = JSON.stringify({ currency: "USDC", decimals: 6, network: "solana", split: onTopSplit })
+    try promise(() => db.batch([
+      db.prepare("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, 'seed', ?)").bind(solProject, solBuilt.manifest, "a".repeat(64), now),
+      db.prepare("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'active', 1, ?, ?, ?, ?)").bind(solProject, solBuilt.manifest, "a".repeat(64), now, now),
+      db.prepare("INSERT INTO security_cases (id, project_id, advisory_repository, reporter_github_id, reporter_github_login, submission_state, received_at, verified_at, verified_by_github_id, policy_revision, terms, receipt_state, remediation_state, award_state, payment_state, disclosure_state, recognition, appeal_state, revision, created_at, updated_at, root_cause_key) VALUES (?, ?, 'owner/repo', ?, 'reporter', 'verified', ?, ?, '7', 1, ?, 'confirmed', 'resolved', 'approved', 'not-applicable', 'embargoed', 'private', 'none', 3, ?, ?, ?)").bind(solCase, solProject, reporterId, now, now, solTerms, now, now, `root-${solCase}`),
+      db.prepare("INSERT INTO security_award_reservations (case_id, project_id, root_cause_key, policy_revision, gross_minor, currency, reserved_at) VALUES (?, ?, ?, 1, '1000000', 'USDC', ?)").bind(solCase, solProject, `root-${solCase}`, now),
+      db.prepare("INSERT INTO security_vault_snapshots (project_id, network, chain, vault, asset_address, asset_decimals, total_deposited, total_paid, total_payout_fees, total_gross_withdrawn, total_withdrawal_fees, total_service_fees, free_balance, block_number, block_time, observed_at) VALUES (?, 'solana-mainnet', 'solana', ?, ?, 6, '2000000', '0', '0', '0', '0', '0', '2000000', '1', ?, ?)").bind(solProject, solBuilt.vault, solBuilt.asset, now, now),
+    ]))
+    awards.set(solCase, { caseId: solCase, projectId: solProject, caseRevision: 3, termsRevision: 1, direct: false, split: "FeeOnTop", grossBaseUnits: "1000000", asset: solBuilt.asset, network: "Solana", rootCauseKey: `root-${solCase}`, approvedAt: "2026-11-22T00:00:00.000Z" })
+
+    provide Layer.provide(DirectPaymentsLive, Layer.mergeAll(d1(db), rails)) {
+      const payments = try DirectPayments
+      const fundsRead = try (effect { provide d1(db) { return try readSecurityProgramFunds(evmProject, { amount: { currency: "USDC", decimals: 6, network: "base" }, deployments: [{ network: "base-mainnet", vault, asset: usdc }] }, Date.now()) } })
+
+      try payments.act("consent-payment", { caseId: shortCase, revision: 3, reporterGithubId: reporterId, actorGithubId: reporterId }, body("consent-payment", { network: "base-mainnet", confirmation: true }), try event(shortCase, 4, "consent-payment", reporterId, "reporter"))
+      const shortFunds = try reasonOf(payments.act("prepare-payment", { caseId: shortCase, revision: 4, reporterGithubId: reporterId, actorGithubId: payerId }, body("prepare-payment", { network: "base-mainnet", confirmation: true }), try event(shortCase, 5, "prepare-payment", payerId, "financial")))
+      const modeMismatch = try reasonOf(payments.act("prepare-payment", { caseId: mismatchCase, revision: 3, reporterGithubId: reporterId, actorGithubId: payerId }, body("prepare-payment", { network: "base-mainnet", confirmation: true }), nothing))
+
+      try payments.act("consent-payment", { caseId: evmCase, revision: 3, reporterGithubId: reporterId, actorGithubId: reporterId }, body("consent-payment", { network: "base-mainnet", confirmation: true }), try event(evmCase, 4, "consent-payment", reporterId, "reporter"))
+      try payments.act("prepare-payment", { caseId: evmCase, revision: 4, reporterGithubId: reporterId, actorGithubId: payerId }, body("prepare-payment", { network: "base-mainnet", confirmation: true }), try event(evmCase, 5, "prepare-payment", payerId, "financial"))
+      const evmView = try payments.view({ caseContext: { caseId: evmCase, revision: 5, reporterGithubId: reporterId, actorGithubId: payerId }, viewer: { payer: true, reporter: false } })
+      const evmSettlement = isJsonObject(evmView.settlement) ? evmView.settlement : {}
+      const evmRequest = isJsonObject(evmSettlement.ownerRequest) ? evmSettlement.ownerRequest : {}
+      const [evmRow] = try rowsOf(db, "SELECT obligation_id, source_digest, gross_base, fee_base, json_extract(deployment, '$.feeMode') AS fee_mode FROM security_settlements WHERE case_id = ?", evmCase)
+      const expectedCalldata = try orDie(Effect.try(() => commitAwardCalldata({
+        purpose: "SponsoredBountyPurpose",
+        id: bytes32(String(evmRow?.obligation_id))!,
+        actor: 202n,
+        award: 1_000_000n,
+        sourceDigest: bytes32(`0x${String(evmRow?.source_digest)}`)!,
+      })))
+
+      try payments.act("consent-payment", { caseId: solCase, revision: 3, reporterGithubId: reporterId, actorGithubId: reporterId }, body("consent-payment", { network: "solana-mainnet", confirmation: true }), try event(solCase, 4, "consent-payment", reporterId, "reporter"))
+      try payments.act("prepare-payment", { caseId: solCase, revision: 4, reporterGithubId: reporterId, actorGithubId: payerId }, body("prepare-payment", { network: "solana-mainnet", confirmation: true }), try event(solCase, 5, "prepare-payment", payerId, "financial"))
+      const solView = try payments.view({ caseContext: { caseId: solCase, revision: 5, reporterGithubId: reporterId, actorGithubId: payerId }, viewer: { payer: true, reporter: false } })
+      const solSettlement = isJsonObject(solView.settlement) ? solView.settlement : {}
+      const solRequest = isJsonObject(solSettlement.ownerRequest) ? solSettlement.ownerRequest : {}
+      const solAwards = Array.isArray(solRequest.awards) && isJsonObject(solRequest.awards[0]) ? solRequest.awards[0] : {}
+
+      try same({
+        availableAfterOnTopHold: fundsRead.funds?.availableMinor,
+        shortFunds,
+        modeMismatch,
+        evmRow: { gross: evmRow?.gross_base, fee: evmRow?.fee_base, feeMode: evmRow?.fee_mode },
+        evmShown: { gross: evmSettlement.grossBase, fee: evmSettlement.feeBase, net: evmSettlement.netBase },
+        evmCalldataMatches: evmRequest.data === expectedCalldata,
+        solShown: { gross: solSettlement.grossBase, fee: solSettlement.feeBase, net: solSettlement.netBase },
+        solOperation: solRequest.operation,
+        solAwards: { awardMicro: solAwards.awardMicro, grossMicro: solAwards.grossMicro },
+      }, {
+        availableAfterOnTopHold: "850000",
+        shortFunds: "paymentFundsUnavailable",
+        modeMismatch: "paymentTermsMismatch",
+        evmRow: { gross: "1150000", fee: "150000", feeMode: "charged-on-top" },
+        evmShown: { gross: "1150000", fee: "150000", net: "1000000" },
+        evmCalldataMatches: true,
+        solShown: { gross: "1150000", fee: "150000", net: "1000000" },
+        solOperation: "commit-sponsored-bounty",
+        solAwards: { awardMicro: "1000000", grossMicro: "1150000" },
+      })
+    }
+
+    const evmRpcUrl = "https://sponsored-evm.test.invalid"
+    const solRpcUrl = "https://sponsored-sol.test.invalid"
+    const [evmRow] = try rowsOf(db, "SELECT obligation_id, source_digest FROM security_settlements WHERE case_id = ?", evmCase)
+    const evmObligation = bytes32(String(evmRow?.obligation_id))!
+    const evmSource = bytes32(`0x${String(evmRow?.source_digest)}`)!
+    const setupFixtures = try orDie(Effect.try(() => {
+      const evmFix = createEvmFixture({ projectId: evmProject, network: "base-mainnet", chain: "base", chainId: 8453n, scope: "PrivateBounty", feeMode: "charged-on-top", vault: evmAddress(vault)!, asset: evmAddress(usdc)!, decimals: 6, rpcUrl: evmRpcUrl })
+      const solFix = createSolanaFixture({ projectId: "sol-verify-sponsored", network: "solana-mainnet", scope: "PrivateBounty", feeMode: "charged-on-top", decimals: 9, rpcUrl: solRpcUrl })
+      const wrongPurposeSol = createSolanaFixture({ projectId: "sol-verify-bounty", network: "solana-mainnet", scope: "PrivateBounty", decimals: 9, rpcUrl: "https://wrong-sol.test.invalid" })
+      const evmTx = hexHash("sponsored:evm:reserve:1")
+      const badQuarterTx = hexHash("sponsored:evm:quarter:1")
+      const badQuarterOb = hexHash("sponsored:evm:quarter:ob")
+      evmFix.addCommitted({ txHash: evmTx, blockNumber: 10n, logIndex: 0, obligationId: evmObligation, actor: 202n, gross: 1_150_000n, fee: 150_000n, sourceDigest: evmSource })
+      evmFix.addCommitted({ txHash: badQuarterTx, blockNumber: 11n, logIndex: 0, obligationId: badQuarterOb, actor: 202n, gross: 1_000_000n, fee: 250_000n, sourceDigest: hexHash("sponsored:evm:quarter:src") })
+      const solSource = hexHash("sponsored:sol:source:1").slice(2) as Digest
+      const solObligation = solFix.obligationIdFor(solSource)
+      const wrongSolObligation = wrongPurposeSol.obligationIdFor(solSource)
+      const solSig = solFix.addCommitted({ txSeed: "sponsored:sol:tx:1", slot: 42, source: solSource, actor: 202n, gross: 1_150_000n, fee: 150_000n })
+      const wrongSig = wrongPurposeSol.addCommitted({ txSeed: "wrong:sol:tx:1", slot: 43, source: solSource, actor: 202n, gross: 1_000_000n, fee: 250_000n })
+      const fetcher = routedFetcher({ [evmRpcUrl]: evmFix.fetcher, [solRpcUrl]: solFix.fetcher, "https://wrong-sol.test.invalid": wrongPurposeSol.fetcher })
+      return { evmFix, solFix, wrongPurposeSol, evmTx, badQuarterTx, badQuarterOb, solObligation, wrongSolObligation, solSig, wrongSig, fetcher }
+    }))
+    const { evmFix, solFix, wrongPurposeSol, evmTx, badQuarterTx, badQuarterOb, solObligation, wrongSolObligation, solSig, wrongSig, fetcher } = setupFixtures
+
+    try promise(() => seedVaultSnapshot(db, evmFix.deployment, evmFix.asset, now))
+    const paymentLayer = Layer.provideMerge(
+      paymentPorts(),
+      Layer.mergeAll(d1(db), webCrypto, outboundVia(fetcher)),
+    )
+    provide paymentLayer {
+      const evmIndexed = try indexPaymentEvent(evmFix.deployment, { kind: "reserved", transactionId: evmTx, eventIndex: 0, obligationId: evmObligation })
+      const quarterRefused = indexPaymentEvent(evmFix.deployment, { kind: "reserved", transactionId: badQuarterTx, eventIndex: 0, obligationId: badQuarterOb }) catch (error) => error._tag
+      const solVerified = try verifyFinalized(solFix.deployment, { kind: "reserved", transactionId: solSig, eventIndex: 0, obligationId: solObligation }, undefined)
+      const solPurposeMismatch = verifyFinalized({ ...wrongPurposeSol.deployment, feeMode: "charged-on-top" }, { kind: "reserved", transactionId: wrongSig, eventIndex: 0, obligationId: wrongSolObligation }, undefined) catch (error) => error._tag
+
+      const solScanCase = "sc_sol_scan_sponsored"
+      const solScanManifest = JSON.stringify({ id: solFix.deployment.projectId, status: "active", repositories: [{ id: "owner/repo" }] })
+      try promise(() => db.batch([
+        db.prepare("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, 'seed', ?)").bind(solFix.deployment.projectId, solScanManifest, "a".repeat(64), now),
+        db.prepare("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'active', 1, ?, ?, ?, ?)").bind(solFix.deployment.projectId, solScanManifest, "a".repeat(64), now, now),
+        db.prepare("INSERT INTO security_cases (id, project_id, advisory_repository, reporter_github_id, reporter_github_login, submission_state, received_at, verified_at, verified_by_github_id, policy_revision, terms, receipt_state, remediation_state, award_state, payment_state, disclosure_state, recognition, appeal_state, revision, created_at, updated_at, root_cause_key) VALUES (?, ?, 'owner/repo', ?, 'reporter', 'verified', ?, ?, '7', 1, '{}', 'confirmed', 'resolved', 'approved', 'not-applicable', 'embargoed', 'private', 'none', 3, ?, ?, ?)").bind(solScanCase, solFix.deployment.projectId, reporterId, now, now, now, now, `root-${solScanCase}`),
+        db.prepare("INSERT INTO security_settlements (case_id, obligation_id, source_digest, network, vault, asset, asset_decimals, gross_base, fee_base, reporter_github_id, approved_by, approved_at, case_revision, deployment) VALUES (?, ?, ?, ?, ?, ?, 9, '1150000', '150000', ?, '101', ?, 3, ?)").bind(solScanCase, solObligation, solVerified.sourceDigest, solFix.deployment.network, solFix.deployment.vault, solFix.deployment.mint, reporterId, now, JSON.stringify({ projectId: solFix.deployment.projectId })),
+      ]))
+      try promise(() => seedVaultSnapshot(db, solFix.deployment, solFix.asset, now))
+      const solScanDeployment: SolanaScanDeployment = {
+        family: "solana",
+        chain: "solana",
+        projectId: solFix.deployment.projectId,
+        scope: "security-bounty",
+        feeMode: "charged-on-top",
+        network: "solana-mainnet",
+        vault: solFix.deployment.vault,
+        asset: solFix.deployment.mint,
+        owner: solFix.deployment.owner,
+        identityAuthority: solFix.deployment.owner,
+        feeRecipient: solFix.deployment.feeRecipient,
+        deploymentTransaction: "1".repeat(88),
+        sourceCommit: "a".repeat(40),
+        codeSha256: "b".repeat(64),
+        bindingDelaySeconds: "0",
+        genesisHash: solFix.deployment.genesis,
+        programId: solFix.deployment.program,
+        upgradeAuthority: null,
+        projectPda: solFix.deployment.project,
+        networkDomain: "d".repeat(64),
+        rotationAuthority: solFix.deployment.feeRecipient,
+        rotationDelaySeconds: "0",
+        revision: 1,
+      }
+      const scanRpcLayer = Layer.succeed(PaymentRpc, { urls: { "solana-mainnet": Redacted.make([solRpcUrl]) }, genesis: { "solana-mainnet": solFix.deployment.genesis } })
+      provide Layer.provideMerge(PaymentIndexerLive, scanRpcLayer) {
+        try scanSolanaPayments(solScanDeployment)
+        try scanSolanaPayments(solScanDeployment)
+      }
+      const scannedSol = try rowsOf(db, "SELECT gross_base, fee_base, state FROM payment_obligations WHERE id = ?", solObligation)
+      try same({
+        evmIndexed: evmIndexed.kind,
+        quarterRefused,
+        solVerified: { gross: solVerified.gross, net: solVerified.net, fee: solVerified.fee },
+        solPurposeMismatch,
+        scannedSol,
+      }, {
+        evmIndexed: "Recorded",
+        quarterRefused: "EvidenceRefused",
+        solVerified: { gross: 1_150_000n, net: 1_000_000n, fee: 150_000n },
+        solPurposeMismatch: "EvidenceRefused",
+        scannedSol: [{ gross_base: "1150000", fee_base: "150000", state: "reserved" }],
+      })
+    }
+  })
+
+  it.effect('Payment view and consent report escrow for vault-backed awards and refuse unpayable splits or mismatched vaults (spec/security/bounty.md, "A vault reservation needs a fresh finalized snapshot that still covers the award"; spec/settlement/privateAward.md, "A vault-backed award reserves its bounty vault in the same step")', () => effect {
+    const { db } = try Ledger
+    const onTopSplit = { researcherBasisPoints: 10000, slopBasisPoints: 1500 }
+    const fullSplit = { researcherBasisPoints: 10000, slopBasisPoints: 0 }
+    const now = try isoNow()
+    const payer: CaseContext = { caseId: "", revision: 3, reporterGithubId: reporterId, actorGithubId: payerId }
+    const reporter: CaseContext = { caseId: "", revision: 3, reporterGithubId: reporterId, actorGithubId: reporterId }
+    const viewer = { payer: true, reporter: false }
+
+    const stdCase = "sc_view_standard_vault"
+    const stdProject = "view-standard-vault"
+    try seedCase(db, { caseId: stdCase, projectId: stdProject, gross: "4000000", direct: false, feeMode: "deduct-from-gross" })
+    awards.set(stdCase, approved(stdCase, stdProject, { gross: "4000000", direct: false, split: "StandardSplit", asset: usdc }))
+
+    const sponsoredCase = "sc_view_sponsored_vault"
+    const sponsoredProject = "view-sponsored-vault"
+    try seedCase(db, { caseId: sponsoredCase, projectId: sponsoredProject, gross: "1000000", direct: false, feeMode: "charged-on-top", split: onTopSplit })
+    awards.set(sponsoredCase, approved(sponsoredCase, sponsoredProject, { gross: "1000000", direct: false, split: "FeeOnTop", asset: usdc }))
+
+    const solCase = "sc_view_sponsored_sol_vault"
+    const solProject = "view-sponsored-sol-vault"
+    const solBuilt = try orDie(Effect.try(() => solanaBountyManifest(solProject, "charged-on-top")))
+    const solTerms = JSON.stringify({ currency: "USDC", decimals: 6, network: "solana", split: onTopSplit })
+    try promise(() => db.batch([
+      db.prepare("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, 'seed', ?)").bind(solProject, solBuilt.manifest, "a".repeat(64), now),
+      db.prepare("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'active', 1, ?, ?, ?, ?)").bind(solProject, solBuilt.manifest, "a".repeat(64), now, now),
+      db.prepare("INSERT INTO security_cases (id, project_id, advisory_repository, reporter_github_id, reporter_github_login, submission_state, received_at, verified_at, verified_by_github_id, policy_revision, terms, receipt_state, remediation_state, award_state, payment_state, disclosure_state, recognition, appeal_state, revision, created_at, updated_at, root_cause_key) VALUES (?, ?, 'owner/repo', ?, 'reporter', 'verified', ?, ?, '7', 1, ?, 'confirmed', 'resolved', 'approved', 'not-applicable', 'embargoed', 'private', 'none', 3, ?, ?, ?)").bind(solCase, solProject, reporterId, now, now, solTerms, now, now, `root-${solCase}`),
+      db.prepare("INSERT INTO security_award_reservations (case_id, project_id, root_cause_key, policy_revision, gross_minor, currency, reserved_at) VALUES (?, ?, ?, 1, '1000000', 'USDC', ?)").bind(solCase, solProject, `root-${solCase}`, now),
+    ]))
+    awards.set(solCase, { caseId: solCase, projectId: solProject, caseRevision: 3, termsRevision: 1, direct: false, split: "FeeOnTop", grossBaseUnits: "1000000", asset: solBuilt.asset, network: "Solana", rootCauseKey: `root-${solCase}`, approvedAt: "2026-11-22T00:00:00.000Z" })
+
+    const mismatchCase = "sc_view_sponsored_mismatch"
+    const mismatchProject = "view-sponsored-mismatch"
+    try seedCase(db, { caseId: mismatchCase, projectId: mismatchProject, gross: "1000000", direct: false, feeMode: "deduct-from-gross", split: onTopSplit })
+    awards.set(mismatchCase, approved(mismatchCase, mismatchProject, { gross: "1000000", direct: false, split: "FeeOnTop", asset: usdc }))
+
+    const fullCase = "sc_view_full_award"
+    const fullProject = "view-full-award"
+    const fullManifest = bountyManifest(fullProject, "deduct-from-gross")
+    const fullTerms = JSON.stringify({ currency: "USDC", decimals: 6, network: "base", split: fullSplit })
+    try promise(() => db.batch([
+      db.prepare("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, 'seed', ?)").bind(fullProject, fullManifest, "a".repeat(64), now),
+      db.prepare("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'active', 1, ?, ?, ?, ?)").bind(fullProject, fullManifest, "a".repeat(64), now, now),
+      db.prepare("INSERT INTO security_cases (id, project_id, advisory_repository, reporter_github_id, reporter_github_login, submission_state, received_at, verified_at, verified_by_github_id, policy_revision, terms, receipt_state, remediation_state, award_state, payment_state, disclosure_state, recognition, appeal_state, revision, created_at, updated_at, root_cause_key) VALUES (?, ?, 'owner/repo', ?, 'reporter', 'verified', ?, ?, '7', 1, ?, 'confirmed', 'resolved', 'approved', 'not-applicable', 'embargoed', 'private', 'none', 3, ?, ?, ?)").bind(fullCase, fullProject, reporterId, now, now, fullTerms, now, now, `root-${fullCase}`),
+    ]))
+    awards.set(fullCase, approved(fullCase, fullProject, { gross: "4000000", direct: false, split: "FullAward", asset: usdc }))
+
+    const preVaultCase = "sc_view_preapproval_vault"
+    const preVaultProject = "view-preapproval-vault"
+    const preVaultManifest = bountyManifest(preVaultProject, "deduct-from-gross")
+    const stdTerms = JSON.stringify({ currency: "USDC", decimals: 6, network: "base" })
+
+    const preDirectCase = "sc_view_preapproval_direct"
+    const preDirectProject = "view-preapproval-direct"
+    const preDirectManifest = JSON.stringify({ id: preDirectProject, status: "active", repositories: [{ id: "owner/repo" }] })
+
+    const unpaidCase = "sc_view_unpaid"
+    const unpaidProject = "view-unpaid"
+    const unpaidManifest = bountyManifest(unpaidProject, "deduct-from-gross")
+
+    try promise(() => db.batch([
+      db.prepare("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, 'seed', ?)").bind(preVaultProject, preVaultManifest, "a".repeat(64), now),
+      db.prepare("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'active', 1, ?, ?, ?, ?)").bind(preVaultProject, preVaultManifest, "a".repeat(64), now, now),
+      db.prepare("INSERT INTO security_cases (id, project_id, advisory_repository, reporter_github_id, reporter_github_login, submission_state, received_at, verified_at, verified_by_github_id, policy_revision, terms, receipt_state, remediation_state, award_state, payment_state, disclosure_state, recognition, appeal_state, revision, created_at, updated_at, root_cause_key) VALUES (?, ?, 'owner/repo', ?, 'reporter', 'verified', ?, ?, '7', 1, ?, 'confirmed', 'resolved', 'pending', 'not-applicable', 'embargoed', 'private', 'none', 3, ?, ?, ?)").bind(preVaultCase, preVaultProject, reporterId, now, now, stdTerms, now, now, `root-${preVaultCase}`),
+      db.prepare("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, 'seed', ?)").bind(preDirectProject, preDirectManifest, "a".repeat(64), now),
+      db.prepare("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'active', 1, ?, ?, ?, ?)").bind(preDirectProject, preDirectManifest, "a".repeat(64), now, now),
+      db.prepare("INSERT INTO security_cases (id, project_id, advisory_repository, reporter_github_id, reporter_github_login, submission_state, received_at, verified_at, verified_by_github_id, policy_revision, terms, receipt_state, remediation_state, award_state, payment_state, disclosure_state, recognition, appeal_state, revision, created_at, updated_at, root_cause_key) VALUES (?, ?, 'owner/repo', ?, 'reporter', 'verified', ?, ?, '7', 1, ?, 'confirmed', 'resolved', 'pending', 'not-applicable', 'embargoed', 'private', 'none', 3, ?, ?, ?)").bind(preDirectCase, preDirectProject, reporterId, now, now, stdTerms, now, now, `root-${preDirectCase}`),
+      db.prepare("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, 'seed', ?)").bind(unpaidProject, unpaidManifest, "a".repeat(64), now),
+      db.prepare("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'active', 1, ?, ?, ?, ?)").bind(unpaidProject, unpaidManifest, "a".repeat(64), now, now),
+      db.prepare("INSERT INTO security_cases (id, project_id, advisory_repository, reporter_github_id, reporter_github_login, submission_state, received_at, verified_at, verified_by_github_id, policy_revision, terms, receipt_state, remediation_state, award_state, payment_state, disclosure_state, recognition, appeal_state, revision, created_at, updated_at, root_cause_key) VALUES (?, ?, 'owner/repo', ?, 'reporter', 'verified', ?, ?, '7', 1, NULL, 'confirmed', 'resolved', 'not-applicable', 'not-applicable', 'embargoed', 'private', 'none', 3, ?, ?, ?)").bind(unpaidCase, unpaidProject, reporterId, now, now, now, now, `root-${unpaidCase}`),
+    ]))
+
+    const summary = (view: DirectPaymentView) => ({
+      paymentRail: view.paymentRail,
+      railAvailable: view.railAvailable,
+      paymentNetworks: [...view.paymentNetworks],
+      actions: [...view.actions].sort(),
+    })
+
+    provide Layer.provide(DirectPaymentsLive, Layer.mergeAll(d1(db), rails)) {
+      const payments = try DirectPayments
+      const stdView = summary(try payments.view({ caseContext: { ...payer, caseId: stdCase }, viewer }))
+      const sponsoredView = summary(try payments.view({ caseContext: { ...payer, caseId: sponsoredCase }, viewer }))
+      const solView = summary(try payments.view({ caseContext: { ...payer, caseId: solCase }, viewer }))
+      const mismatchView = summary(try payments.view({ caseContext: { ...payer, caseId: mismatchCase }, viewer }))
+      const mismatchConsent = try reasonOf(payments.act("consent-payment", { ...reporter, caseId: mismatchCase }, body("consent-payment", { network: "base-mainnet", confirmation: true }), nothing))
+      const fullView = summary(try payments.view({ caseContext: { ...payer, caseId: fullCase }, viewer }))
+      const fullConsent = try reasonOf(payments.act("consent-payment", { ...reporter, caseId: fullCase }, body("consent-payment", { network: "base-mainnet", confirmation: true }), nothing))
+      const preVaultView = summary(try payments.view({ caseContext: { ...payer, caseId: preVaultCase }, viewer }))
+      const preDirectView = summary(try payments.view({ caseContext: { ...payer, caseId: preDirectCase }, viewer }))
+      const unpaidView = summary(try payments.view({ caseContext: { ...payer, caseId: unpaidCase }, viewer }))
+
+      try same({
+        stdView,
+        sponsoredView,
+        solView,
+        mismatchView,
+        mismatchConsent,
+        fullView,
+        fullConsent,
+        preVaultView,
+        preDirectView,
+        unpaidView,
+      }, {
+        stdView: { paymentRail: "escrow", railAvailable: true, paymentNetworks: ["base-mainnet"], actions: ["consent-payment", "prepare-payment"] },
+        sponsoredView: { paymentRail: "escrow", railAvailable: true, paymentNetworks: ["base-mainnet"], actions: ["consent-payment", "prepare-payment"] },
+        solView: { paymentRail: "escrow", railAvailable: true, paymentNetworks: ["solana-mainnet"], actions: ["consent-payment", "prepare-payment"] },
+        mismatchView: { paymentRail: "unavailable", railAvailable: false, paymentNetworks: [], actions: [] },
+        mismatchConsent: "paymentTermsMismatch",
+        fullView: { paymentRail: "unavailable", railAvailable: false, paymentNetworks: [], actions: [] },
+        fullConsent: "railUnavailableTheBountyVaultPays",
+        preVaultView: { paymentRail: "escrow", railAvailable: true, paymentNetworks: ["base-mainnet"], actions: ["consent-payment", "prepare-payment"] },
+        preDirectView: { paymentRail: "direct", railAvailable: true, paymentNetworks: ["base-mainnet"], actions: ["consent-payment", "prepare-payment"] },
+        unpaidView: { paymentRail: "unavailable", railAvailable: false, paymentNetworks: [], actions: [] },
+      })
+    }
+  })
 })
+

@@ -25,6 +25,7 @@ function reviewedAs(deployment: EvmPaymentDeployment) {
   return review.projectId === deployment.projectId && review.network === deployment.network && review.chain === deployment.chain && review.chainId === deployment.chainId
     && sameAddress(deployment.chain, review.vault, deployment.vault) && sameAddress(deployment.chain, review.owner, deployment.owner) && sameAddress(deployment.chain, review.feeRecipient, deployment.feeRecipient)
     && (review.scope === "security-bounty") === (deployment.scope === "PrivateBounty")
+    && review.feeMode === deployment.feeMode
 }
 
 effect function reviewedAt(deployment: EvmPaymentDeployment, block: bigint) {
@@ -196,18 +197,24 @@ effect function verifySolana(deployment: SolanaPaymentDeployment, reference: Eve
     const projectAccount = decodeProject(try rpc.account(project, "finalized"), program)
     if (projectAccount.kind !== "decoded") throw refused("Project account missing")
     const reviewed = projectAccount.value
+    const expectedPurpose = deployment.scope === "PrivateBounty" ? (deployment.feeMode === "charged-on-top" ? "SponsoredBounty" : "Bounty") : "Ordinary"
     if (reviewed.owner !== deployment.owner || reviewed.mint !== mint || reviewed.feeRecipient !== deployment.feeRecipient) throw refused("Escrow owner, mint or fee recipient does not match reviewed deployment")
+    if (reviewed.purpose !== expectedPurpose) throw refused("Escrow purpose does not match reviewed deployment")
     const holding = decodeVault(try rpc.account(deployment.vault as Address, "finalized"), { program, project, mint })
     if (holding.kind !== "decoded") throw refused("Escrow vault does not match reviewed deployment")
     const admitted = try admittedMint(deployment, holding.value)
     const accounts = invocation.accounts
     if (reference.kind === "reserved") {
+      const onTop = deployment.scope === "PrivateBounty" && deployment.feeMode === "charged-on-top"
       const monthly = call.name === "commit_monthly_award"
-      const direct = call.name === (deployment.scope === "PrivateBounty" ? "commit_bounty" : "commit")
+      const direct = call.name === (deployment.scope === "PrivateBounty" ? (onTop ? "commit_sponsored_bounty" : "commit_bounty") : "commit")
       if (!(monthly && deployment.scope === "Ordinary") && !direct) throw refused("Reservation differs from award")
-      const matches = (call.name === "commit_monthly_award" || call.name === "commit" || call.name === "commit_bounty")
-        && account(accounts, 1) === project && account(accounts, monthly ? 5 : 4) === awardAccount
-        && call.awardId === obligation && call.source === source && call.actor === actor && call.gross === gross
+      const matches = call.name === "commit_sponsored_bounty"
+        ? account(accounts, 1) === project && account(accounts, 4) === awardAccount
+          && call.awardId === obligation && call.source === source && call.actor === actor && call.award === principal
+        : (call.name === "commit_monthly_award" || call.name === "commit" || call.name === "commit_bounty")
+          && account(accounts, 1) === project && account(accounts, monthly ? 5 : 4) === awardAccount
+          && call.awardId === obligation && call.source === source && call.actor === actor && call.gross === gross
       if (!matches) throw refused("Reservation differs from award")
     } else {
       const native = admitted === undefined

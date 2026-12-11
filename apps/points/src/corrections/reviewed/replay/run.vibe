@@ -17,7 +17,7 @@ import { assertHistoricalAssessmentFreshness } from "../audit/catalog.vibe"
 import type { AssessmentAudit } from "../../../../gen/points__assessmentAudit.ts"
 import { advanceAudit } from "../audit/cut.vibe"
 import { historicalClosedContextBindings, historicalEmptyLegacyClosureBindings } from "./bindings.vibe"
-import { historicalAssessmentTransport } from "./history.vibe"
+import { type HistoryScope, historicalAssessmentTransport } from "./history.vibe"
 import { type HistoricalClosedOutcomeRefused, mergedHistoricalReplaySnapshot } from "./merged.vibe"
 import type { ReplaySummary } from "./receipt.vibe"
 import { verifyOrdinaryArchive } from "./archiveProducer.vibe"
@@ -32,9 +32,12 @@ export type ReplayPhase = "trusted invocation" | AuditPhase | "historical replay
   | `historical snapshot reconstruction (${HistoricalClosedOutcomeRefused["reason"]})`
   | "historical replay qualification" | "ordinary archive proof" | "private replay review staging"
 
-export type HistoryTransport = Layer.Layer<HttpClient.HttpClient, ReviewedRefused, HttpClient.HttpClient>
+export interface ReplayHistory {
+  readonly scope: HistoryScope
+  readonly transport: Layer.Layer<HttpClient.HttpClient, ReviewedRefused, HttpClient.HttpClient>
+}
 
-export type ReplayValueInputs<E, R> = (history: HistoryTransport) => Layer.Layer<ValueInputs, E, R>
+export type ReplayValueInputs<E, R> = (history: ReplayHistory) => Layer.Layer<ValueInputs, E, R>
 
 schema PinnedProject { readonly id: string; readonly status: string; readonly authority: { readonly repositoryNodeId?: string }; readonly repositories: ReadonlyArray<{ readonly id: string; readonly countsFrom?: string }> }
 
@@ -96,7 +99,8 @@ effect function replayed<E, R>(audited: AuditedScope, registryPath: string, valu
     return { summary: { snapshotSha256: null, valueCoverageCount: 0, closedUnmergedCoverageCount: 0, valueEventCount: 0, qualificationSha256 } satisfies ReplaySummary, valueSnapshot: null as unknown, valueKeys: [] as ReadonlyArray<string> }
   }
   const approved = historicalClosedContextBindings(receipt)
-  const history = historicalAssessmentTransport(audited.catalog, { projectId: audited.inputs.projectId, repository: audited.repository, repositoryNodeId: audited.scope.repositoryNodeId })
+  const scope = { projectId: context.pin.projectId, repository: context.pin.repository, repositoryNodeId: context.pin.repositoryNodeId }
+  const history = { scope, transport: historicalAssessmentTransport(audited.catalog, scope) } satisfies ReplayHistory
   const proofs = try nativeProofReader()
   const baseline = Schema.decodeUnknownEffect(PointsJournal)(audited.baseline) catch effect () => {
     throw refusal("Assessment audit Points baseline is not a valid points journal")

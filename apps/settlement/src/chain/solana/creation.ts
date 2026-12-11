@@ -61,7 +61,7 @@ export function matchesReviewedProgram(creation: SolanaCreation, reviewed: Revie
 /** @throws {never} */
 export function initializeVault(creation: SolanaCreation): PlannedCreation {
   if (creation.bindingDelay > MAX_BINDING_DELAY || creation.rotationDelay > MAX_ROTATION_DELAY) return { kind: "refused", issue: "delayOutOfRange" };
-  const bounty = creation.purpose === "Bounty";
+  const bounty = creation.purpose !== "Ordinary";
   if (bounty && creation.monthly !== undefined) return { kind: "refused", issue: "bountyHasNoMonthlyPolicy" };
   if (!bounty && creation.monthly === undefined) return { kind: "refused", issue: "monthlyPolicyRequired" };
   const { program, owner, asset } = creation;

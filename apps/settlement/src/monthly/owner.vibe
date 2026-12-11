@@ -240,7 +240,7 @@ effect function rawDeployment(manifestText: string, served: ReadonlySet<string>)
   const parsed = Effect.try(() => JSON.parse(manifestText) as unknown) catch () => undefined
   const escrow = typeof parsed === "object" && parsed !== null && "escrow" in parsed ? parsed.escrow : undefined
   const deployments = typeof escrow === "object" && escrow !== null && "deployments" in escrow && Array.isArray(escrow.deployments) ? escrow.deployments as ReadonlyArray<unknown> : []
-  const matches = deployments.filter((entry) => typeof entry === "object" && entry !== null && "network" in entry && typeof entry.network === "string" && served.has(entry.network))
+  const matches = deployments.filter((entry) => typeof entry === "object" && entry !== null && "network" in entry && typeof entry.network === "string" && served.has(entry.network) && !("kind" in entry && entry.kind === "prize"))
   const [only] = matches
   return matches.length === 1 && only !== undefined ? only : null
 }
@@ -495,7 +495,7 @@ export effect function setMonthlyAutomatic(projectId: string, actor: Actor, auto
   const expectedSequence = (try loadSettings(projectId)).state.sequence
   const authorized = try authorize(projectId, actor, "owner")
   if (authorized.fact.banned) throw refused(settingRows.accountBanned)
-  const blocked = try noticeBlocks(projectId, authorized.facts, expectedSequence + 1)
+  const blocked = automatic ? try noticeBlocks(projectId, authorized.facts, expectedSequence + 1) : undefined
   if (automatic && blocked !== undefined) throw refused(settingRows.cutNoticeWindow, `A cut in ${blocked.period} has less than 24 hours of notice before the cutoff. Automatic finalization can be turned on after ${try utcMinute(blocked.noticeEnds)}, or finalize the month yourself then.`)
   const next = setAutomatic(projectId, { automatic, expectedSequence, authority: settingsAuthority(authorized), lateCutNotice: blocked !== undefined }) catch effect (error) => match (error) {
     when SettingRejected: throw (try afterRace(authorized, settingRows.settingChanged));

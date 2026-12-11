@@ -11,7 +11,7 @@ import { type Handler, internet } from "@repo/platform/testing/internet"
 import { asFetch } from "@repo/platform/testing/quotes"
 import { graphqlClient } from "@repo/points/collect"
 import { type CensusOutcome, type ValueCensus, ValueInputs } from "@repo/ports/points"
-import { collectValueInputs } from "../src/value/collect/inputs.vibe"
+import { type ValueInputsOptions, collectValueInputs } from "../src/value/collect/inputs.vibe"
 import { recoverValueSourceFiles } from "../src/value/collect/recovery.vibe"
 import { attributionSourceChanged } from "../src/value/collect/discussion.vibe"
 import { collectEvidence, commitChanges } from "../src/value/evidence/collect.vibe"
@@ -32,6 +32,8 @@ interface Feed {
   readonly records?: ReadonlyArray<unknown>
 }
 
+type InputOptions = Partial<Pick<ValueInputsOptions, "repositories" | "historicalScope">>
+
 effect function same(actual: unknown, expected: unknown) {
   try Effect.try(() => assert.deepStrictEqual(actual, expected))
 }
@@ -44,9 +46,12 @@ function emptyHistory(feed: Feed): Handler {
     feed.asked.push(`${url.pathname}?${url.searchParams.toString()}`)
     if (feed.status !== 200) return new WebResponse("unavailable", { status: feed.status })
     const joint = url.pathname === "/v1/work-unit-assessments"
+    const route = url.searchParams.get("repository")
+    const node = url.searchParams.get("repositoryNodeId")
     return WebResponse.json({
       schemaVersion: joint ? "slop-work-unit-history:v1" : "slop-value-history:v1",
-      repositoryNodeId: url.searchParams.get("repositoryNodeId"),
+      ...(route === null ? {} : { repository: route }),
+      ...(node === null ? {} : { repositoryNodeId: node }),
       pullRequestNumber: Number(url.searchParams.get("pull")),
       records: joint ? [] : feed.records ?? [],
       nextAfter: null,
@@ -55,11 +60,11 @@ function emptyHistory(feed: Feed): Handler {
   }
 }
 
-function inputsOver(world: Seeded, feed: Feed, handler?: Handler) {
+function inputsOver(world: Seeded, feed: Feed, handler?: Handler, options: InputOptions = {}) {
   const net = internet({ github: handler ?? world.fake.handler, hosts: { [feedHost]: emptyHistory(feed) } })
   const outbound = outboundVia({ fetch: async (request) => asFetch(net.handler)(request) })
   const reads = Layer.mergeAll(Layer.provide(github({ token: Redacted.make(world.token), userAgent: "slopbot-evidence" }), outbound), Layer.provide(graphqlClient({ token: Redacted.make(world.token) }), outbound), acceptanceRecorder().layer)
-  return Layer.provide(collectValueInputs({ repositories: [policyOf(world)] }), Layer.mergeAll(reads, outbound, webCrypto, systemGit, NodeServices.layer))
+  return Layer.provide(collectValueInputs({ repositories: [policyOf(world)], ...options }), Layer.mergeAll(reads, outbound, webCrypto, systemGit, NodeServices.layer))
 }
 
 effect function outcomeOf(world: Seeded, overrides: Partial<CensusOutcome> = {}) {
@@ -194,10 +199,10 @@ effect function seededOmittedPatch(world: Seeded) {
   return { base, head, merge, nodeId: (try Effect.try(() => git.pull(repository, 5))).nodeId } satisfies NegotiatedSource
 }
 
-effect function digestThrough(world: Seeded, handler: Handler, negotiate: boolean) {
+effect function digestThrough(world: Seeded, handler: Handler, negotiate: boolean, policy = policyOf(world)) {
   const outbound = outboundVia({ fetch: async (request) => asFetch(handler)(request) })
   provide Layer.provide(github({ token: Redacted.make(world.token), userAgent: "slopbot-evidence" }), outbound), acceptanceRecorder().layer, webCrypto {
-    const evidence = try collectEvidence({ repository, number: 5, policy: policyOf(world), negotiatedDiff: negotiate })
+    const evidence = try collectEvidence({ repository, number: 5, policy, negotiatedDiff: negotiate })
     try same(evidence.limitations, [])
     const file = evidence.files.find((item) => item.filename === omittedPath)
     try same([file?.fullComparison !== undefined, file?.patch !== undefined], [!negotiate, negotiate])
@@ -205,18 +210,18 @@ effect function digestThrough(world: Seeded, handler: Handler, negotiate: boolea
   }
 }
 
-effect function loadRetainedDecision(world: Seeded, source: NegotiatedSource, handler: Handler, digest: string, model = "gpt-6.1-sol") {
+effect function loadRetainedDecision(world: Seeded, source: NegotiatedSource, handler: Handler, digest: string, model: string | object = "gpt-6.1-sol", options: InputOptions = {}, asked: string[] = []) {
   const record = {
     schemaVersion: "slop-value-record:v1", projectId: "widgets", repository, repositoryNodeId: world.repositoryNodeId, repositoryDatabaseId: 7397,
     pullRequestNodeId: source.nodeId, pullRequestNumber: 5, headSha: source.head, mergeSha: source.merge, occurredAt: mergedAt, policySha: source.base,
     sourceDigest: digest, rubricVersion: valueRubricVersion, assessedAt: "2026-11-11T00:00:00Z", producerRevision: "c".repeat(40),
-    model: { provider: "surplus", requested: model, reported: model }, supersedes: null, revisionReason: null,
+    model: typeof model === "string" ? { provider: "surplus", requested: model, reported: model } : model, supersedes: null, revisionReason: null,
     assessment: { status: "unresolved", tier: null, rationale: "No separate value evidence", dimensions: { alignment: "unknown", impact: "unknown", complexity: "unknown", verification: "unknown", maintenance: "unknown", overlap: "unknown" }, evidenceUrls: [], relatedPullRequests: [], limitations: ["Value not established"], reviews: [] },
   }
   const json = JSON.stringify(record)
   provide webCrypto {
-    const feed: Feed = { status: 200, asked: [], records: [{ sequence: 1, record_digest: try sha256Hex(json), record_json: json, recorded_at: "2026-11-11T00:00:00Z" }] }
-    provide inputsOver(world, feed, handler) {
+    const feed: Feed = { status: 200, asked, records: [{ sequence: 1, record_digest: try sha256Hex(json), record_json: json, recorded_at: "2026-11-11T00:00:00Z" }] }
+    provide inputsOver(world, feed, handler, options) {
       const read = try loaded({ value: [{ id: source.nodeId, url: `https://github.com/${repository}/pull/5`, number: 5, headRefOid: source.head, updatedAt: mergedAt, mergedAt, closedAt: null }], attribution: [] })
       if (read.kind !== "loaded") return [read.kind, read.message]
       const decision = read.inputs.valueDecisions[0]?.decision
@@ -238,6 +243,30 @@ it.live('retained assessment reads bind the ordinary and negotiated evidence for
   try same(try loadRetainedDecision(world, source, ordinary, negotiatedDigest), "stale")
   try same(try loadRetainedDecision(world, source, ordinary, ordinaryDigest, "claude-sonnet-5.5"), "unresolved")
   try same(try loadRetainedDecision(world, source, ordinary, ordinaryDigest, "unknown-model"), ["ValueEvidenceRefused", "Current value record has invalid producer identity"])
+  const subscription = { channel: "chatgpt-subscription", provider: "openai", model: "subagent", client: "chatgpt", exactVariant: null, identityEvidence: "self-reported", apiReceipt: null }
+  try same(try loadRetainedDecision(world, source, ordinary, ordinaryDigest, subscription), "unresolved")
+  try same(try loadRetainedDecision(world, source, ordinary, ordinaryDigest, { ...subscription, provider: "anthropic" }), ["ValueEvidenceRefused", "Current value record has invalid producer identity"])
+}, 90_000)
+
+it.live('Historical replay uses the audited repository ID without changing retained evidence (spec/points/assessmentAudit.md, "A replay qualifies only an exact merged scope, and its private review is staged only on request after exact readback")', () => effect {
+  const world = try seeded()
+  const source = try seededOmittedPatch(world)
+  const handler = omittedPatchReads(world, source, false)
+  const policy = { ...policyOf(world), expectedNodeId: null }
+  const repositories = [policy]
+  const historicalScope = { projectId: policy.projectId, repository, repositoryNodeId: world.repositoryNodeId }
+  const digest = try digestThrough(world, handler, false, policy)
+  const ordinary: string[] = []
+  try same(try loadRetainedDecision(world, source, handler, digest, "gpt-6.1-sol", { repositories }, ordinary), "unresolved")
+  try same(ordinary, ["/v1/work-unit-assessments", "/v1/value-assessments"].map((path) => `${path}?repository=${encodeURIComponent(repository)}&pull=5&after=0`))
+  const historical: string[] = []
+  try same(try loadRetainedDecision(world, source, handler, digest, "gpt-6.1-sol", { repositories, historicalScope }, historical), "unresolved")
+  try same(historical, ["/v1/work-unit-assessments", "/v1/value-assessments"].map((path) => `${path}?repositoryNodeId=${encodeURIComponent(world.repositoryNodeId)}&pull=5&after=0`))
+  const refused: string[] = []
+  const invalid = { ...historicalScope, repositoryNodeId: "R_other" }
+  try same(try loadRetainedDecision(world, source, handler, digest, "gpt-6.1-sol", { repositories, historicalScope: invalid }, refused),
+    ["ValueEvidenceRefused", "Value ingestion requires the registered public repository"])
+  try same(refused, [])
 }, 90_000)
 
 const changedLineCount = 1_600

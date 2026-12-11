@@ -116,7 +116,7 @@ function manifestOf(pin: { readonly vault: string; readonly asset: string; reado
     authority: { state: "verified" },
     terms: { receiptPolicy: { state: "active" } },
     reward: { kind: "monthly-pool", monthlyCapMinor: "50000000", rewardStartAt: "2026-10-01T00:00:00.000Z" },
-    escrow: { chain: "base", effectiveCycle: "2026-11", feeMode: "deduct-from-gross", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, deployments: [{ network, vault: pin.vault, asset: pin.asset, owner: pin.owner, identityAuthority: pin.identityAuthority, feeRecipient: pin.feeRecipient }] },
+    escrow: { chain: "base", effectiveCycle: "2026-11", feeMode: "deduct-from-gross", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, deployments: [{ network, vault: "0x00000000000000000000000000000000000f12e0", asset: pin.asset, kind: "prize", prizeId: `0x${"9".repeat(64)}` }, { network, vault: pin.vault, asset: pin.asset, owner: pin.owner, identityAuthority: pin.identityAuthority, feeRecipient: pin.feeRecipient }] },
   })
 }
 
@@ -458,7 +458,7 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     }))
   })
 
-  it.effect(`The attester signs a month once, replays the same signature, appends a V2 attempt after a source change and stops at admission (spec/settlement/monthlyCommitment.md, "EVM signs the remaining sources at one finalized block; a source change makes a new attempt"; spec/settlement/monthlyCommitment.md, "The attester re-reads the signing facts at the same finalized height and refuses without signing"; spec/settlement/monthlyCommitment.md, "A finalized admitted root that matches a signed attempt admits the month"; spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/settlement/monthPledges.md, "Publication, a newer attempt and on-chain admission need a pledge in the run's own vault or the automatic default on"; spec/settlement/monthPledges.md, "Only a stored pledge above zero in the vault that pays the month counts, and never for a retired project")`, () => effect {
+  it.effect(`The attester signs a month once, replays the same signature, appends a same-root attempt after an unrelated award, appends a V2 attempt after a source change and stops at admission (spec/settlement/monthlyCommitment.md, "EVM signs the remaining sources at one finalized block; a source change makes a new attempt"; spec/settlement/monthlyCommitment.md, "The attester re-reads the signing facts at the same finalized height and refuses without signing"; spec/settlement/monthlyCommitment.md, "A finalized admitted root that matches a signed attempt admits the month"; spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/settlement/monthPledges.md, "Publication, a newer attempt and on-chain admission need a pledge in the run's own vault or the automatic default on"; spec/settlement/monthPledges.md, "Only a stored pledge above zero in the vault that pays the month counts, and never for a retired project")`, () => effect {
     const { escrow, vault, sources } = try Bench
     const now = opensAt + 3600
     const refusedStack = try published("test", now)
@@ -468,6 +468,13 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     try finalize(escrow)
     const replayed = try published("production", now + 60)
     const afterReplay = try attempts()
+    const unrelatedDigest = bytes32(`0x${"7".repeat(64)}`)
+    if (unrelatedDigest === undefined) return try die(new Error("the unrelated source is not a digest"))
+    const unrelatedAward = try Effect.try(() => commitAwardCalldata({ purpose: "OrdinaryPurpose", id: awardId(escrow.chainId, vault, unrelatedDigest), actor: 999n, gross: 1_000_000n, sourceDigest: unrelatedDigest }))
+    try promise(() => escrow.send(escrow.roles.owner.address, vault, unrelatedAward))
+    try finalize(escrow)
+    const sameRoot = try published("production", now + 90)
+    const sameRootAttempts = try attempts()
     const handSource = bytes32(`0x${sources[0] ?? ""}`)
     if (handSource === undefined) return try die(new Error("the first source is not a digest"))
     const award = try Effect.try(() => commitAwardCalldata({ purpose: "OrdinaryPurpose", id: awardId(escrow.chainId, vault, handSource), actor: 101n, gross: 3_000_000n, sourceDigest: handSource }))
@@ -476,9 +483,9 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     const reattested = try published("production", now + 120, { restricted: true })
     const appended = try attempts()
     const retired = try published("production", now + 150, { restricted: true, retired: true })
-    const latest = appended[1]
+    const latest = appended[2]
     const reservation = latest === undefined ? undefined : reservationOf(latest)
-    if (latest === undefined || reservation === undefined) return try die(new Error("no second attempt was published"))
+    if (latest === undefined || reservation === undefined) return try die(new Error("no third attempt was published"))
     const admission = try Effect.try(() => reserveMonthlyCalldata(NOVEMBER_2026, reservation, `0x${latest.signatureHex}` as Hex))
     try promise(() => escrow.send(escrow.roles.donor.address, vault, admission))
     try finalize(escrow)
@@ -495,6 +502,10 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       replayed: replayed.published,
       replaySignature: afterReplay[0]?.signatureHex === signedOnce[0]?.signatureHex,
       journalled: journalledSignature === signedOnce[0]?.signatureHex,
+      sameRoot: sameRoot.published,
+      sameRootLeaves: sameRootAttempts.map((attempt) => [attempt.plan.evmReservation.count, attempt.plan.evmReservation.remainingGross]),
+      sameRootShared: sameRootAttempts[0]?.plan.allocationRoot === sameRootAttempts[1]?.plan.allocationRoot,
+      sameRootFresh: sameRootAttempts[0]?.signatureHex !== sameRootAttempts[1]?.signatureHex,
       reattested: reattested.published,
       retired: [retired.published, retired.refused],
       appended: appended.map((attempt) => [attempt.plan.evmReservation.count, attempt.plan.evmReservation.remainingGross]),
@@ -509,13 +520,17 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       replayed: [],
       replaySignature: true,
       journalled: true,
+      sameRoot: [`${projectId}/${period}/${network}`],
+      sameRootLeaves: [[2, "5000000"], [2, "5000000"]],
+      sameRootShared: true,
+      sameRootFresh: true,
       reattested: [`${projectId}/${period}/${network}`],
       retired: [[], [`${projectId}/${period}/${network} refused: project_restricted`]],
-      appended: [[2, "5000000"], [1, "2000000"]],
+      appended: [[2, "5000000"], [2, "5000000"], [1, "2000000"]],
       firstKept: true,
       admitted: [[], []],
-      afterAdmission: 2,
-      signers: [authority, authority],
+      afterAdmission: 3,
+      signers: [authority, authority, authority],
     }))
   })
 

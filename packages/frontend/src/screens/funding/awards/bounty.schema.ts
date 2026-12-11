@@ -7,7 +7,7 @@ export const BountyDeployment = FundingDeployment;
 export const BountyTerms = Schema.Struct({
   amount: Schema.Struct({ network: Schema.NullOr(Schema.String) }),
   intake: Schema.Struct({ repository: Schema.String }),
-  settlement: Schema.optional(Schema.Struct({ chain: Schema.optional(Schema.String), deployments: Schema.Array(BountyDeployment) })),
+  settlement: Schema.optional(Schema.Struct({ chain: Schema.optional(Schema.String), feeMode: Schema.optional(Schema.Literals(["deduct-from-gross", "charged-on-top"])), deployments: Schema.Array(BountyDeployment) })),
 });
 
 export const BountyProject = Schema.Struct({ id: Schema.String, slug: Schema.String, securityBounty: BountyTerms });
@@ -30,5 +30,5 @@ export function bountyChainOf(project: BountyProject): string | null {
 
 /** @throws {never} */
 export function bountyFundingOf(project: BountyProject): FundingProject {
-  return { id: project.id, slug: project.slug, reward: { kind: "security-bounty" } };
+  return { id: project.id, slug: project.slug, reward: { kind: "security-bounty" }, ...(project.securityBounty.settlement === undefined ? {} : { escrow: project.securityBounty.settlement }) };
 }

@@ -7,6 +7,8 @@ import { worker } from "@repo/platform/worker";
 import { adoptKeyValue } from "../journal/journal.vibe";
 import { NETWORKS, isNetworkKey } from "../kernels/networks.ts";
 import { type AttesterObjectEnv, attesterRoutes, attesterScheduled, attesterServices } from "../signer/attesterRoutes.vibe";
+import { signerStackName } from "../signer/evm.vibe";
+import { SIGNER_STACKS } from "../vault/pins.vibe";
 
 interface JournalStub {
   fetch(request: Request): Promise<Response>;
@@ -17,11 +19,9 @@ export interface AttesterWorkerEnv extends AttesterObjectEnv {
   readonly JOURNAL: DurableObjectNamespace<JournalStub>;
 }
 
-const JOURNALS = { test: "dedicated-test-signer-v1", production: "production-signer-v1" } as const;
-
 function journalOf(env: AttesterWorkerEnv): JournalStub | undefined {
-  const name = env.SIGNER_STACK === undefined || env.SIGNER_STACK === "test" ? JOURNALS.test : env.SIGNER_STACK === "production" ? JOURNALS.production : undefined;
-  return name === undefined || env.JOURNAL === undefined ? undefined : env.JOURNAL.get(env.JOURNAL.idFromName(name));
+  const stack = signerStackName(env.SIGNER_STACK);
+  return stack === undefined || env.JOURNAL === undefined ? undefined : env.JOURNAL.get(env.JOURNAL.idFromName(SIGNER_STACKS[stack].journal));
 }
 
 const notFound = (): Response => new Response("Not found", { status: 404 });

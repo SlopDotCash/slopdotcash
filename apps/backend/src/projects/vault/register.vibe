@@ -1,4 +1,4 @@
-// spec/backend/projects.md, "A finalized owner vault registration appends one revision for the current maintainer"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"; spec/backend/projectComposition.md, "Account bans and registry conflicts refuse new projects and owner writes"; spec/backend/projectComposition.md, "Activation needs current clearance and no restriction, and owner writes need a clear project"; spec/settlement/vaultSnapshots.md, "A register request answered pending is kept and repeated as the same account until it registers, is refused or is two days old"; spec/settlement/money.md, "Each fee rate is named once"
+// spec/backend/projects.md, "A finalized owner vault registration appends one revision for the current maintainer"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"; spec/backend/projectComposition.md, "Account bans and registry conflicts refuse new projects and owner writes"; spec/backend/projectComposition.md, "Activation needs current clearance and no restriction, and owner writes need a clear project"; spec/settlement/vaultSnapshots.md, "A register request answered pending is kept and repeated as the same account until it registers, is refused or is two days old"; spec/settlement/money.md, "Each fee rate is named once"; spec/security/program.md, "A program revision needs current owner authority and exact split rules"
 import { isoNow } from "@repo/platform/clock"
 import { D1 } from "@repo/platform/d1"
 import { type VaultRegistration, VaultRegistrationRefused } from "@repo/ports/backend"
@@ -25,7 +25,7 @@ function listOf(value: unknown): ReadonlyArray<unknown> {
 }
 
 function recordedDeployments(manifest: Json, ordinary: boolean): ReadonlyArray<unknown> {
-  if (ordinary) return listOf(objectOf(manifest.escrow)?.deployments)
+  if (ordinary) return listOf(objectOf(manifest.escrow)?.deployments).filter((entry) => objectOf(entry)?.kind !== "prize")
   return listOf(objectOf(objectOf(manifest.securityBounty)?.settlement)?.deployments)
 }
 
@@ -33,19 +33,30 @@ effect function attached(manifest: Json, deployment: Json, ordinary: boolean) {
   if (ordinary) {
     const escrow = objectOf(manifest.escrow)
     if (escrow === undefined) throw refused("vault_setup_unavailable")
-    const next: Json = { ...manifest, escrow: { ...escrow, deployments: [deployment] } }
+    const prizes = listOf(escrow.deployments).filter((entry) => objectOf(entry)?.kind === "prize")
+    const next: Json = { ...manifest, escrow: { ...escrow, deployments: [...prizes, deployment] } }
     return next
   }
   const program = objectOf(manifest.securityBounty)
   const amount = objectOf(program?.amount)
-  if (program === undefined || typeof amount?.network !== "string" || amount.network === "" || amount.currency !== "USDC") throw refused("vault_setup_unavailable")
+  if (program === undefined || isFullAward(manifest) || typeof amount?.network !== "string" || amount.network === "" || amount.currency !== "USDC") throw refused("vault_setup_unavailable")
   const settlement = objectOf(program.settlement) ?? {}
   const effectiveCycle = utcPeriod(try isoNow())
+  const onTop = chargesFeeOnTop(manifest)
   const next: Json = {
     ...manifest,
     securityBounty: {
       ...program,
-      settlement: { schemaVersion: "1", effectiveCycle, chain: amount.network, feeBasisPoints: 2500, withdrawalFeeBasisPoints, feeMode: "deduct-from-gross", ...settlement, deployments: [deployment] },
+      settlement: {
+        schemaVersion: "1",
+        effectiveCycle,
+        chain: amount.network,
+        withdrawalFeeBasisPoints,
+        ...settlement,
+        feeBasisPoints: onTop ? securityFeeOnTopBasisPoints : 2500,
+        feeMode: onTop ? "charged-on-top" : "deduct-from-gross",
+        deployments: [deployment],
+      },
     },
   }
   return next
@@ -54,6 +65,11 @@ effect function attached(manifest: Json, deployment: Json, ordinary: boolean) {
 function chargesFeeOnTop(manifest: Json): boolean {
   const split = objectOf(objectOf(manifest.securityBounty)?.split)
   return split?.researcherBasisPoints === 10000 && split.slopBasisPoints === securityFeeOnTopBasisPoints
+}
+
+function isFullAward(manifest: Json): boolean {
+  const split = objectOf(objectOf(manifest.securityBounty)?.split)
+  return split?.researcherBasisPoints === 10000 && split.slopBasisPoints === 0
 }
 
 function sameDeployment(entry: unknown, deployment: Json): boolean {
@@ -75,7 +91,7 @@ function samePolicy(reviewed: Json, current: Json, ordinary: boolean): boolean {
     const leftAmount = objectOf(left?.amount)
     const rightAmount = objectOf(right?.amount)
     return left !== undefined && right !== undefined && leftAmount?.currency === rightAmount?.currency && leftAmount?.network === rightAmount?.network &&
-      leftAmount?.decimals === rightAmount?.decimals && same(leftAmount?.asset, rightAmount?.asset) && same(left.settlement, right.settlement)
+      leftAmount?.decimals === rightAmount?.decimals && same(leftAmount?.asset, rightAmount?.asset) && same(left.settlement, right.settlement) && same(left.split, right.split)
   }
   const left = objectOf(reviewed.reward)
   const right = objectOf(current.reward)
@@ -100,7 +116,7 @@ function rejection(event: Event, state: Registry): VaultRegistrationRefused {
   if (account.actorBan === "AccountBanned" || account.stewardBan === "AccountBanned") return refused("maintainer_banned")
   if (state.security.restriction !== "Clear" || state.project.retirement !== "NotRetired") return refused("project_restricted")
   if (vaultRecorded(state.project.vaults, registration.purpose)) return refused("vault_already_registered")
-  if (registration.purpose === "BountyVault" && registration.feeOnTop) return refused("sponsored_vault_unavailable")
+  if ((registration.purpose === "BountyVault" && registration.feeOnTop) || (registration.purpose === "SponsoredBountyVault" && !registration.feeOnTop)) return refused("vault_policy_changed")
   if (registration.expectedRevision > 0 && registration.expectedRevision < state.project.revision && !registration.policyMatches) return refused("vault_policy_changed")
   return refused("stale_revision")
 }
@@ -133,9 +149,10 @@ export effect function registerOwnerVault(registration: VaultRegistration) {
   const reason = registration.path === "saved"
     ? "Slop finished the owner's saved vault registration after finality, verified against the reviewed factory and project policy."
     : "Owner registered a finalized vault verified against the reviewed factory and project policy."
+  const vaultPurpose = ordinary ? "OrdinaryVault" : registration.feeMode === "charged-on-top" ? "SponsoredBountyVault" : "BountyVault"
   send({
     projectId: registration.projectId,
-    event: { type: "registerVault", registration: { authority, repositoryAdmin: admin, expectedRevision: registration.expectedRevision, purpose: ordinary ? "OrdinaryVault" : "BountyVault", finalized: registration.evidence === "finalized", policyMatches: matches, feeOnTop: chargesFeeOnTop(current.manifest) }, account: unread },
+    event: { type: "registerVault", registration: { authority, repositoryAdmin: admin, expectedRevision: registration.expectedRevision, purpose: vaultPurpose, finalized: registration.evidence === "finalized", policyMatches: matches, feeOnTop: chargesFeeOnTop(current.manifest) }, account: unread },
     by: vaultSetup,
     basedOn: current.row.revision,
     revision: { manifestText: JSON.stringify(next), reason, actor: { githubId: registration.actor.githubId, login: registration.actor.login } },

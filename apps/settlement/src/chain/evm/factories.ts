@@ -36,7 +36,7 @@ export function decodeVault(data: string): EvmAddress | null | undefined {
 
 export type VaultCreation =
   | { readonly owner: EvmAddress; readonly projectId: Bytes32; readonly asset: EvmAddress; readonly purpose: "OrdinaryPurpose"; readonly monthlyCap: bigint; readonly monthlyEnabled: boolean }
-  | { readonly owner: EvmAddress; readonly projectId: Bytes32; readonly asset: EvmAddress; readonly purpose: "BountyPurpose" };
+  | { readonly owner: EvmAddress; readonly projectId: Bytes32; readonly asset: EvmAddress; readonly purpose: "BountyPurpose" | "SponsoredBountyPurpose" };
 
 /** @throws {RangeError} */
 export function monthlyCommitmentChecked(cap: bigint, enabled: boolean): bigint {
@@ -48,7 +48,7 @@ export function monthlyCommitmentChecked(cap: bigint, enabled: boolean): bigint 
 /** @throws {RangeError} */
 export function createVaultCalldata(creation: VaultCreation): Hex {
   if (isZero(creation.projectId)) throw new RangeError("Invalid vault input");
-  if (creation.purpose === "BountyPurpose") return encodeFunctionData({ abi: factoryAbi, functionName: "create", args: [creation.projectId, creation.asset, purposeNumber(creation.purpose)] });
+  if (creation.purpose !== "OrdinaryPurpose") return encodeFunctionData({ abi: factoryAbi, functionName: "create", args: [creation.projectId, creation.asset, purposeNumber(creation.purpose)] });
   return encodeFunctionData({
     abi: factoryAbi,
     functionName: "createWithMonthlyCommitment",

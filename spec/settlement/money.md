@@ -217,7 +217,12 @@ The researcher's principal is the whole award and the fee is paid to the
 network fee wallet. Reserved gross minus the fee is exactly the award, so a
 payment of principal and fee spends exactly what was reserved. A recorded
 gross and fee form a `sponsoredSplit` when the fee is the fee on top of what
-is left after it, and that is a positive award.
+is left after it, and that is a positive award. Because `sponsoredReservedAmount`
+is strictly increasing on positive awards and `basisPointsScale` is smaller than
+`basisPointsScale + securityFeeOnTopBasisPoints`, integer division of
+`gross * basisPointsScale` by `basisPointsScale + securityFeeOnTopBasisPoints`
+recovers the exact award `sponsoredPrincipalAmount(gross)` whenever `gross` is
+a reachable sponsored reservation (`sponsoredSplitPossible(gross)`).
 
 ```quint
 pure def securityFeeOnTop(scalarAward: int): int =
@@ -246,6 +251,20 @@ pure def sponsoredSplit(gross: Amount, fee: Amount): bool =
     and equalAmounts(fee, securityFeeOnTopAmount(subtractAmounts(gross, fee)))
 pure def lawSponsoredSplitHolds(a: Amount): bool = (validAmount(a) and positiveAmount(a)) implies
   sponsoredSplit(sponsoredReservedAmount(a), securityFeeOnTopAmount(a))
+pure def sponsoredPrincipalAmount(gross: Amount): Amount =
+  divideAmounts(multiplyAmounts(gross, smallAmount(basisPointsScale)),
+    smallAmount(basisPointsScale + securityFeeOnTopBasisPoints)).quotient
+pure def sponsoredFeeFromGross(gross: Amount): Amount = securityFeeOnTopAmount(sponsoredPrincipalAmount(gross))
+pure def sponsoredSplitPossible(gross: Amount): bool =
+  validAmount(gross) and positiveAmount(sponsoredPrincipalAmount(gross))
+    and equalAmounts(sponsoredReservedAmount(sponsoredPrincipalAmount(gross)), gross)
+pure def lawSponsoredPrincipalInverse(a: Amount): bool = (validAmount(a) and positiveAmount(a)) implies
+  equalAmounts(sponsoredPrincipalAmount(sponsoredReservedAmount(a)), a)
+    and sponsoredSplitPossible(sponsoredReservedAmount(a))
+pure def lawFullSponsoredGrossConservation(gross: Amount): bool = sponsoredSplitPossible(gross) implies
+  validAmount(sponsoredPrincipalAmount(gross)) and validAmount(sponsoredFeeFromGross(gross))
+    and equalAmounts(addAmounts(sponsoredPrincipalAmount(gross), sponsoredFeeFromGross(gross)), gross)
+    and sponsoredSplit(gross, sponsoredFeeFromGross(gross))
 ```
 
 ### Contract amounts stay inside the unsigned integer range of their network
@@ -448,7 +467,7 @@ pure val expectedProgramValues = Set("", "a", "b")
 pure val factorValues = Set(0, 1, 2)
 pure val scalarGrossValues = Set(0, 1, 2, 49, 50, 51)
 pure val scalarAwardValues = Set(0, 1, 6, 7, 100, 10000)
-pure val grossValues = Set(List(0), List(1), List(4), List(50), List(0, 1))
+pure val grossValues = Set(List(0), List(1), List(2), List(4), List(50), List(115), List(0, 1))
 pure val mintBytesValues = Set(0, 1, 2)
 pure val nValues = Set(0, 1, 2)
 pure val networkValues = Set("", "a", "b")

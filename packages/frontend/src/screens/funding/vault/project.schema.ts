@@ -1,4 +1,4 @@
-// spec/settlement/escrow.md, "A vault starts empty with an immutable network, asset, purpose, owner and fee recipient"; spec/settlement/vault.md, "Only the fixed refund destination receives free funds"; spec/frontend/monthLock.md, "Story: Lock months from the owner's wallet"
+// spec/settlement/escrow.md, "A vault starts empty with an immutable network, asset, purpose, owner and fee recipient"; spec/settlement/vault.md, "Only the fixed refund destination receives free funds"; spec/frontend/monthLock.md, "Story: Lock months from the owner's wallet"; spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"
 import { type Period, formatPeriod } from "@repo/settlement/kernels/calendar";
 import { Result, Schema } from "effect";
 
@@ -25,6 +25,7 @@ export const FundingDeployment = Schema.Struct({
   ),
   programId: Schema.optional(Schema.NullOr(Schema.String)),
   projectPda: Schema.optional(Schema.NullOr(Schema.String)),
+  kind: Schema.optional(Schema.String),
 });
 
 export const FundingAsset = Schema.Struct({ network: Schema.String, address: Schema.String, decimals: Schema.Number });
@@ -42,7 +43,7 @@ export const FundingProject = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
   reward: FundingReward,
-  escrow: Schema.optional(Schema.Struct({ chain: Schema.optional(Schema.String), deployments: Schema.Array(FundingDeployment) })),
+  escrow: Schema.optional(Schema.Struct({ chain: Schema.optional(Schema.String), feeMode: Schema.optional(Schema.Literals(["deduct-from-gross", "charged-on-top"])), deployments: Schema.Array(FundingDeployment) })),
 });
 
 export type FundingDeployment = typeof FundingDeployment.Type;
@@ -59,7 +60,7 @@ export function fundingProjectOf(record: unknown): FundingProject | undefined {
 
 /** @throws {never} */
 export function deploymentsOf(project: FundingProject): ReadonlyArray<FundingDeployment> {
-  return project.escrow?.deployments ?? [];
+  return (project.escrow?.deployments ?? []).filter((deployment) => deployment.kind !== "prize");
 }
 
 const minorPattern = /^(0|[1-9][0-9]*)$/u;

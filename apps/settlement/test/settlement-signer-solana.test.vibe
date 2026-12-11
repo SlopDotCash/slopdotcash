@@ -4,7 +4,7 @@ import { sha256 } from "@noble/hashes/sha2.js"
 import { bytesToHex } from "@noble/hashes/utils.js"
 import { Response } from "miniflare"
 import type { D1Database } from "@repo/platform/bindings"
-import { type Address, SYSTEM_PROGRAM, addressOf, base64Encode } from "@repo/platform/chain/solana"
+import { type Address, SYSTEM_PROGRAM, addressOf, base64Decode, base64Encode } from "@repo/platform/chain/solana"
 import { webCrypto } from "@repo/platform/crypto"
 import { d1 } from "@repo/platform/d1"
 import { outbound } from "@repo/platform/http"
@@ -17,12 +17,13 @@ import { accountDiscriminator } from "../src/chain/solana/accounts.ts"
 import { type Digest, type U64, digest, digestBytes, u64 } from "../src/chain/solana/bytes.ts"
 import { awardAddress, awardId, bindingAddress, configAddress, keyBytes, projectAddress, vaultAddress } from "../src/chain/solana/pda.ts"
 import { createJournal, ordinaryScope, within } from "../src/journal/journal.vibe"
-import { ordinaryFeeBase } from "../src/kernels/fees.ts"
+import { ordinaryFeeBase, securityFeeOnTopBase, sponsoredReservedBase } from "../src/kernels/fees.ts"
 import { NETWORKS } from "../src/kernels/networks.ts"
+import { transactionId, withSignature } from "../src/chain/solana/transactions.ts"
 import { registryProjectDigest } from "../src/owner/ownerInstructions.ts"
 import { paymentWalletMessage } from "../src/signer/binding.vibe"
 import { ORDINARY_SCOPE } from "../src/signer/privateScope.vibe"
-import { type BindingRequest, SolanaAttesterConfig, prepareSolanaBinding, solanaAttesterConfig } from "../src/signer/solana.vibe"
+import { type BindingRequest, SolanaAttesterConfig, completeSolanaBinding, prepareSolanaBinding, reviewedSolana, solanaAttesterConfig } from "../src/signer/solana.vibe"
 
 interface Wallet {
   readonly address: Address
@@ -118,6 +119,7 @@ const accounts = new Map<string, FakeAccount>([
 ])
 
 const asked: string[] = []
+const sent: string[] = []
 const fakeChain: { status: { readonly err: unknown; readonly confirmationStatus: string } | null; blockhash: string; lastValidBlockHeight: number; blockHeight: number; onBlockHeight?: () => void } = { status: null, blockhash: genesis, lastValidBlockHeight: 500, blockHeight: 10 }
 
 function accountAnswer(params: ReadonlyArray<unknown>) {
@@ -135,6 +137,11 @@ function chainAnswer(call: RpcCall): unknown {
       fakeChain.onBlockHeight = undefined
       if (hook !== undefined) hook()
       return fakeChain.blockHeight
+    }
+    case "sendTransaction": {
+      const wire = base64Decode(String(call.params[0]))
+      sent.push(String(call.params[0]))
+      return wire === undefined ? null : transactionId(wire)
     }
     case "getSignatureStatuses": return { context: { slot: 10 }, value: (Array.isArray(call.params[0]) ? call.params[0] : []).map(() => fakeChain.status === null ? null : { slot: 40, confirmations: null, ...fakeChain.status }) }
     default: return null
@@ -200,6 +207,16 @@ effect function prepared() {
   }
 }
 
+effect function completed(transaction: string) {
+  provide try signer() {
+    return completeSolanaBinding(ORDINARY_SCOPE, request, transaction) catch (error) => "reason" in error ? String(error.reason) : tagOf(error)
+  }
+}
+
+function walletSigned(handed: Uint8Array) {
+  return withSignature(handed, successorWallet.address, ed25519.sign(handed.slice(129), successorWallet.seed))
+}
+
 effect function refusal() {
   provide try signer() {
     try createJournal()
@@ -218,7 +235,7 @@ function transactionOf(entry: unknown) {
 }
 
 layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect(`A Solana rotation needs the registry authorization (spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"; spec/settlement/signer.md, "A binding needs the account's current intent and the wallet's own signature")`, () => effect {
+  it.effect(`A Solana rotation needs the registry authorization and the wallet signs before the attester (spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"; spec/settlement/signer.md, "A binding needs the account's current intent and the wallet's own signature")`, () => effect {
     try claim("claim-former", formerWallet, formerDigest, null)
     try authorize("claim-former", formerWallet, formerDigest)
     try claim("claim-successor", successorWallet, successorDigest, "claim-former")
@@ -232,16 +249,25 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     const answer = try prepared()
     const entry = try journalled(attemptKey)
     const stored = typeof entry === "object" && entry !== null ? entry as Readonly<Record<string, unknown>> : {}
+    const attested = base64Decode(String(stored.raw)) ?? new Uint8Array()
+    const handed = typeof answer === "string" || answer.transaction === undefined ? undefined : base64Decode(answer.transaction)
+    const signedByWallet = handed === undefined ? undefined : walletSigned(handed)
+    const finished = signedByWallet === undefined ? "unsigned" : try completed(base64Encode(signedByWallet))
+    const full = signedByWallet === undefined ? undefined : withSignature(signedByWallet, identity.address, attested.slice(1, 65))
     try Effect.try(() => assert.deepStrictEqual({
       unauthorized: [unauthorized, heldEntry],
-      prepared: typeof answer === "string" ? answer : { transactionId: answer.transactionId, transaction: answer.transaction },
-      journalled: { obligationId: stored.obligationId, transactionId: stored.transactionId, raw: stored.raw, cosigner: stored.cosigner },
-      broadcast: asked.filter((method) => method === "sendTransaction"),
+      prepared: typeof answer === "string" ? answer : { transactionId: answer.transactionId, attesterSignature: answer.attesterSignature },
+      handedBlank: handed === undefined ? undefined : [handed.slice(1, 65).every((byte) => byte === 0), base64Encode(handed.slice(65))],
+      finished: typeof finished === "string" ? finished : finished.transactionId,
+      broadcast: sent,
+      journalled: { obligationId: stored.obligationId, transactionId: stored.transactionId },
     }, {
       unauthorized: ["AttemptHeld", undefined],
-      prepared: { transactionId: stored.transactionId, transaction: stored.raw },
-      journalled: { obligationId, transactionId: stored.transactionId, raw: stored.raw, cosigner: successorWallet.address },
-      broadcast: [],
+      prepared: { transactionId: stored.transactionId, attesterSignature: base64Encode(attested.slice(1, 65)) },
+      handedBlank: [true, base64Encode(attested.slice(65))],
+      finished: stored.transactionId,
+      broadcast: full === undefined ? [] : [base64Encode(full)],
+      journalled: { obligationId, transactionId: stored.transactionId },
     }))
   })
 
@@ -275,7 +301,7 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       replaced: fresh,
       kept: [failed, false],
       landed: ["Binding changed; finalized receipt reconciliation required", fresh, undefined],
-      broadcast: [],
+      broadcast: ["sendTransaction"],
     }))
   })
 
@@ -303,6 +329,82 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       answer: "Paid outside known attempt; finalized receipt reconciliation required",
       unchanged: true,
       archived: undefined,
+    }))
+  })
+
+  it.effect('A Solana attester pin with feeMode charged-on-top binds 15%-on-top sponsored bounty awards and refuses mismatched modes (spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/settlement/money.md, "A security fee charged on top rounds up and leaves the whole award to the researcher")', () => effect {
+    const { db, rpc, journalPath } = try Bench
+    const sponsoredProject = projectAddress(program, owner, registryProjectDigest("sponsored-signer"), "SponsoredBounty")
+    const sponsoredVault = vaultAddress(program, sponsoredProject)
+    const sponsoredAward = 1_000_000n
+    const sponsoredFee = securityFeeOnTopBase(sponsoredAward)
+    const sponsoredGross = sponsoredReservedBase(sponsoredAward)
+    const sponsoredSource = try Effect.try(() => bytesToHex(sha256(new TextEncoder().encode("source:sponsored"))) as Digest)
+    const sponsoredObligation = awardId(sponsoredProject, sponsoredSource)
+    const sponsoredKey = "sponsored-attempt-1"
+    const sponsoredProjectData = anchored("Project", 340, [
+      [8, keyBytes(owner)], [40, digestBytes(registryProjectDigest("sponsored-signer"))], [72, domain()], [104, keyBytes(identity.address)], [136, keyBytes(feeRecipient)],
+      [168, keyBytes(SYSTEM_PROGRAM)], [249, word(bindingDelay)], [298, word(rotationDelay)], [306, new Uint8Array([2])],
+    ])
+    accounts.set(sponsoredProject, { owner: program, executable: false, data: sponsoredProjectData })
+    accounts.set(awardAddress(program, sponsoredProject, sponsoredObligation), { owner: program, executable: false, data: anchored("Obligation", 145, [
+      [8, word(sponsoredGross)], [16, digestBytes(sponsoredSource)], [48, keyBytes(sponsoredProject)], [80, digestBytes(sponsoredObligation)], [112, word(actor)], [120, word(sponsoredAward)], [128, word(sponsoredFee)],
+    ]) })
+    try seed("INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction) VALUES (?, 'sponsored-signer', ?, ?, 'solana', ?, ?, 9, ?, ?, ?, 'reserved', ?, NULL)",
+      sponsoredObligation, githubUserId, network, sponsoredVault, SYSTEM_PROGRAM, sponsoredGross.toString(), sponsoredFee.toString(), sponsoredSource, at)
+    try seed("INSERT INTO payment_attempts (id, obligation_id, claim_id, created_at, transaction_id, state) VALUES (?, ?, 'claim-successor', ?, NULL, 'prepared')", sponsoredKey, sponsoredObligation, at)
+
+    const sponsoredPin = { ...pin, projectId: "sponsored-signer", vault: sponsoredVault, projectPda: sponsoredProject, payoutPolicy: "security-bounty" as const, feeMode: "charged-on-top" as const }
+    const quarterPin = { ...pin, projectId: "sponsored-signer", vault: sponsoredVault, projectPda: sponsoredProject, payoutPolicy: "security-bounty" as const, feeMode: "deduct-from-gross" as const }
+    const invalidOrdinaryPin = { ...pin, feeMode: "charged-on-top" as const }
+    const urls = try Effect.try(() => JSON.stringify({ [network]: rpc }))
+    const sponsoredRequest: BindingRequest = { obligationId: sponsoredObligation, network, vault: sponsoredVault, githubUserId, claimId: "claim-successor", claimDigest: successorDigest, destination: successorWallet.address, idempotencyKey: sponsoredKey }
+
+    const invalidConfig = try solanaAttesterConfig({ SIGNER_STACK: "test", PAYMENT_RPC_URLS: urls, TEST_SOLANA_SIGNER_SEED: identitySeed }, try Effect.try(() => JSON.stringify([invalidOrdinaryPin])))
+    const quarterConfig = try solanaAttesterConfig({ SIGNER_STACK: "test", PAYMENT_RPC_URLS: urls, TEST_SOLANA_SIGNER_SEED: identitySeed }, try Effect.try(() => JSON.stringify([quarterPin])))
+    const sponsoredConfig = try solanaAttesterConfig({ SIGNER_STACK: "test", PAYMENT_RPC_URLS: urls, TEST_SOLANA_SIGNER_SEED: identitySeed }, try Effect.try(() => JSON.stringify([sponsoredPin])))
+
+    let ordinaryRefused: unknown
+    provide Layer.mergeAll(d1(db), fileJournal(journalPath), webCrypto, outbound, Layer.succeed(SolanaAttesterConfig, invalidConfig)) {
+      ordinaryRefused = reviewedSolana(network, vault, "SolanaBindingHalf") catch (error) => "reason" in error ? String(error.reason) : tagOf(error)
+    }
+    let quarterRefused: unknown
+    provide Layer.mergeAll(d1(db), fileJournal(journalPath), webCrypto, outbound, Layer.succeed(SolanaAttesterConfig, quarterConfig)) {
+      try createJournal()
+      quarterRefused = prepareSolanaBinding(ORDINARY_SCOPE, sponsoredRequest) catch (error) => "reason" in error ? String(error.reason) : tagOf(error)
+    }
+    let sponsoredPrepared: unknown
+    provide Layer.mergeAll(d1(db), fileJournal(journalPath), webCrypto, outbound, Layer.succeed(SolanaAttesterConfig, sponsoredConfig)) {
+      try createJournal()
+      sponsoredPrepared = prepareSolanaBinding(ORDINARY_SCOPE, sponsoredRequest) catch (error) => "reason" in error ? String(error.reason) : tagOf(error)
+    }
+
+    const wrongFeeSource = try Effect.try(() => bytesToHex(sha256(new TextEncoder().encode("source:sponsored-wrong-fee"))) as Digest)
+    const wrongFeeObligation = awardId(sponsoredProject, wrongFeeSource)
+    const wrongFeeKey = "sponsored-wrong-fee-1"
+    accounts.set(awardAddress(program, sponsoredProject, wrongFeeObligation), { owner: program, executable: false, data: anchored("Obligation", 145, [
+      [8, word(1_000_000n)], [16, digestBytes(wrongFeeSource)], [48, keyBytes(sponsoredProject)], [80, digestBytes(wrongFeeObligation)], [112, word(actor)], [120, word(750_000n)], [128, word(250_000n)],
+    ]) })
+    try seed("INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction) VALUES (?, 'sponsored-signer', ?, ?, 'solana', ?, ?, 9, '1000000', '250000', ?, 'reserved', ?, NULL)",
+      wrongFeeObligation, githubUserId, network, sponsoredVault, SYSTEM_PROGRAM, wrongFeeSource, at)
+    try seed("INSERT INTO payment_attempts (id, obligation_id, claim_id, created_at, transaction_id, state) VALUES (?, ?, 'claim-successor', ?, NULL, 'prepared')", wrongFeeKey, wrongFeeObligation, at)
+    const wrongFeeRequest: BindingRequest = { obligationId: wrongFeeObligation, network, vault: sponsoredVault, githubUserId, claimId: "claim-successor", claimDigest: successorDigest, destination: successorWallet.address, idempotencyKey: wrongFeeKey }
+    let quarterAwardRefused: unknown
+    provide Layer.mergeAll(d1(db), fileJournal(journalPath), webCrypto, outbound, Layer.succeed(SolanaAttesterConfig, sponsoredConfig)) {
+      try createJournal()
+      quarterAwardRefused = prepareSolanaBinding(ORDINARY_SCOPE, wrongFeeRequest) catch (error) => "reason" in error ? String(error.reason) : tagOf(error)
+    }
+
+    try Effect.try(() => assert.deepStrictEqual({
+      ordinaryRefused,
+      quarterRefused,
+      quarterAwardRefused,
+      sponsoredPrepared: typeof sponsoredPrepared === "object" && sponsoredPrepared !== null && "transactionId" in sponsoredPrepared,
+    }, {
+      ordinaryRefused: "Invalid fee mode for payout policy",
+      quarterRefused: "The vault belongs to a different registry project.",
+      quarterAwardRefused: "Finalized award mismatch",
+      sponsoredPrepared: true,
     }))
   })
 })
