@@ -112,7 +112,7 @@ describe("Publish and edit posts", () => {
     await shown({ ...named("img", "The Slop mark"), within: named("region", "Preview") }).toMatchObject({ visible: true });
 
     const publishDate = { label: "Publish date" };
-    const [first, second, third] = [localInput(2), localInput(4), localInput(6)];
+    const [first, second, third, fourth] = [localInput(2), localInput(4), localInput(6), localInput(8)];
     await shown(named("button", "Publish")).toMatchObject({ visible: true });
     await site.fill(publishDate, localInput(1200));
     await site.click(named("button", "Schedule"));
@@ -133,6 +133,10 @@ describe("Publish and edit posts", () => {
     await site.click(named("button", "Update"));
     await shown({ text: "Updated." }).toMatchObject({ visible: true });
     expect(await postsOf()).toMatchObject([{ status: "published", published_at: new Date(second).toISOString() }]);
+    await site.fill(publishDate, fourth);
+    await site.press("Enter");
+    await shown({ text: moment(fourth) }).toMatchObject({ visible: true });
+    expect(await postsOf()).toMatchObject([{ status: "published", published_at: new Date(fourth).toISOString() }]);
     await site.fill(publishDate, third);
     await site.click(named("button", "Update"));
     await shown({ text: moment(third) }).toMatchObject({ visible: true });
@@ -154,7 +158,7 @@ describe("Publish and edit posts", () => {
     await at(`/blog/manage/${String(draft?.id)}`);
     await shown(publishDate).toMatchObject({ value: third });
     await site.click(named("button", "Publish now"));
-    await shown({ text: "Published." }).toMatchObject({ visible: true });
+    await shown({ text: "Published.", exact: true }).toMatchObject({ visible: true });
     await shown(publishDate).toMatchObject({ count: 0 });
     await shown(named("button", "Update")).toMatchObject({ visible: true });
     await shown(named("textbox", "Slug")).toMatchObject({ disabled: true });
@@ -195,7 +199,7 @@ describe("Publish and edit posts", () => {
     const [withdrawn] = await postsOf();
     await site.open(`/blog/manage/${String(draft?.id)}`);
     await site.click(named("button", "Publish"));
-    await shown({ text: "Published." }).toMatchObject({ visible: true });
+    await shown({ text: "Published.", exact: true }).toMatchObject({ visible: true });
     expect(await postsOf()).toMatchObject([{ status: "published", published_at: withdrawn?.published_at }]);
 
     await site.fail("GET", "/api/v1/blog/manage/posts", 503, { error: "unavailable" });
@@ -209,6 +213,8 @@ describe("Publish and edit posts", () => {
       await site.click(named("link", "New post"));
       await at("/blog/manage/new");
       await shown(named("textbox", "Title")).toMatchObject({ value: "" });
+      await shown({ text: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }), within: named("region", "Preview") }).toMatchObject({ visible: true });
+      await shown({ text: "1970", within: named("region", "Preview") }).toMatchObject({ count: 0 });
       await site.fill(named("textbox", "Title"), title);
       await site.fill(named("textbox", "Slug"), slug);
       await site.fill(named("textbox", "Summary"), "Another post.");
@@ -221,7 +227,18 @@ describe("Publish and edit posts", () => {
       await at("/blog/manage");
       await shown(named("link", "Edit")).toMatchObject({ count: posts });
     }
+    const latest = (await postsOf()).at(-1);
+    await site.open(`/blog/manage/${String(latest?.id)}`);
+    await site.fill(publishDate, first);
+    await site.click(named("button", "Schedule"));
+    await shown({ text: "Scheduled." }).toMatchObject({ visible: true });
+    await site.sql("UPDATE blog_posts SET published_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 minute') WHERE id = ?", String(latest?.id));
+    await site.click(named("button", "Publish now"));
+    await shown({ text: "This post is already live." }).toMatchObject({ visible: true });
+    await shown(named("button", "Update")).toMatchObject({ visible: true });
+    await shown(publishDate).toMatchObject({ count: 0 });
     await site.open("/blog");
+    await shown(named("link", "A third post", { exact: false })).toMatchObject({ visible: true });
     await shown(named("link", "Manage blog")).toMatchObject({ href: "/blog/manage" });
   });
 });
