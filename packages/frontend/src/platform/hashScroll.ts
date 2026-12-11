@@ -150,7 +150,8 @@ export function listenForFragments(decide: (alignment: HashAlignment) => AlignTo
     history.replaceState({ ...currentState, __slopHashScroll: entry }, "")
     const restore = restoring ?? (queryOnly ? { left: scrollX, top: scrollY } : undefined)
     if (restore !== undefined) keepPosition(entry.key, restore)
-    active = { entry, targetId, restore, restoring: restoring !== undefined, queryOnly: restoring === undefined && queryOnly, startedMs: performance.now(), readerInput: false }
+    const alignment = { entry, targetId, restore, restoring: restoring !== undefined, queryOnly: restoring === undefined && queryOnly, startedMs: performance.now(), readerInput: false }
+    active = alignment
     for (const type of readerInputs) addEventListener(type, takeOver, { capture: true, passive: type !== "wheel" })
     if (document.body !== null) {
       observer = new MutationObserver(align)
@@ -161,7 +162,7 @@ export function listenForFragments(decide: (alignment: HashAlignment) => AlignTo
       }
     }
     align()
-    if (document.fonts !== undefined) void document.fonts.ready.then(align)
+    if (document.fonts !== undefined) void document.fonts.ready.then(() => { if (active === alignment) align() })
   }
 
   function traversed(event: PopStateEvent) {
@@ -180,6 +181,7 @@ export function listenForFragments(decide: (alignment: HashAlignment) => AlignTo
   open(traversedHere())
 
   return () => {
+    active = undefined
     settle()
     removeEventListener("popstate", traversed)
     removeEventListener("hashchange", onAddressChange)
