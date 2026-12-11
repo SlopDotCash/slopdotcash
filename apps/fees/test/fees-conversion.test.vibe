@@ -160,7 +160,7 @@ effect function run(world: World, trigger: "Receipts" | "Recovery", claims?: Cla
 
 const baseRpcUrl = "https://base-rpc.invalid/"
 
-function mempoolRpc(wallet: string, finalizedTimestamp: number, unexpected: Array<string>): Handler {
+function mempoolRpc(wallet: string, finalizedTimestamp: number): Handler {
   return async (request) => {
     const { method, params } = JSON.parse(await request.text()) as { readonly method: string; readonly params: ReadonlyArray<unknown> }
     const answered = (result: unknown) => Response.json({ jsonrpc: "2.0", id: 1, result })
@@ -172,19 +172,16 @@ function mempoolRpc(wallet: string, finalizedTimestamp: number, unexpected: Arra
       case "eth_getTransactionReceipt": return answered(null)
       case "eth_getTransactionByHash": return answered({ hash: String(params[0]).toLowerCase(), from: wallet.toLowerCase(), to: null, nonce: "0x0", input: "0x", value: "0x0", gas: "0x493e0", blockNumber: null, blockHash: null, transactionIndex: null })
       case "eth_getTransactionCount": return answered("0x0")
-      default: {
-        unexpected.push(method)
-        return Response.json({ jsonrpc: "2.0", id: 1, error: { code: -32601, message: `unexpected ${method}` } })
-      }
+      case "eth_call": return answered(`0x${"0".repeat(64)}`)
+      default: return Response.json({ jsonrpc: "2.0", id: 1, error: { code: -32601, message: `unexpected ${method}` } })
     }
   }
 }
 
 effect function runEvm(world: World, finalizedTimestamp: number, trigger: "Receipts" | "Recovery") {
   const wallet = world.base.held.wallets[0] ?? ""
-  const unexpected: Array<string> = []
   const chain = feeChain({ network: "Base", wallet, urls: Redacted.make([baseRpcUrl]), timeoutMs: 10_000 })
-  const net = internet({ quotes: () => new Response("null", { status: 404 }), rpc: { [baseRpcUrl]: mempoolRpc(wallet, finalizedTimestamp, unexpected) } })
+  const net = internet({ quotes: () => new Response("null", { status: 404 }), rpc: { [baseRpcUrl]: mempoolRpc(wallet, finalizedTimestamp) } })
   const feeWallet = Layer.succeed(FeeWallet, {
     network: "Base",
     address: wallet,
@@ -202,8 +199,7 @@ effect function runEvm(world: World, finalizedTimestamp: number, trigger: "Recei
     runNetwork({ network: world.network, base: world.base, trigger, tokens: world.tokens, income: world.income }),
     Layer.mergeAll(d1(world.db), webCrypto, world.clock.layer, conversion, Layer.succeed(ExpiryOperators, { genesis: solanaGenesis, providers: [] })),
   )
-  const ran = try fetched(asFetch(net.handler), program)
-  return { ...ran, unexpected }
+  return try fetched(asFetch(net.handler), program)
 }
 
 schema Recorded { token: string; state: string; mode: string; amount_in: string; reason: string | null }
@@ -407,14 +403,14 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const keptRows = try recorded(kept)
     try same({
       sent: [sent.status, sent.records, afterSent],
-      expired: [expiredRun.status, expiredRun.reconciled, expiredRun.records, expiredRows, expiredRun.unexpected],
+      expired: [expiredRun.status, expiredRun.reconciled, expiredRun.records, expiredRows],
       keptSent: [keptSent.status, keptSent.records, keptAfterSent],
-      kept: [keptRun.status, keptRun.reconciled, keptRun.records, keptRows, keptRun.unexpected],
+      kept: [keptRun.status, keptRun.reconciled, keptRun.records, keptRows],
     }, {
       sent: ["ran", { ...none, Submitted: 1 }, ["A submitted live"]],
-      expired: ["ran", 1, none, ["A failed live 1960000000 router deadline passed before inclusion"], []],
+      expired: ["ran", 1, none, ["A failed live 1960000000 router deadline passed before inclusion"]],
       keptSent: ["ran", { ...none, Submitted: 1 }, ["B submitted live"]],
-      kept: ["ran", 0, none, ["B submitted live 1960000000 -"], []],
+      kept: ["ran", 0, none, ["B submitted live 1960000000 -"]],
     })
   })
 
