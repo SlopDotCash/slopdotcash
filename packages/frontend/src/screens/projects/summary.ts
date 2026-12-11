@@ -245,9 +245,6 @@ export function projectPrompt(project: Pick<ShownProject, "repositories">, origi
 export function suggestedWork(queue: WorkQueue, project: Pick<ShownProject, "repositories">, wanted: ReadonlyArray<Pick<WantedIssue, "url">>): ReadonlyArray<WorkItem> {
   const canonical = new Map<string, string>();
   for (const repository of project.repositories) for (const name of namesOf(repository)) if (!canonical.has(name)) canonical.set(name, repository.id.toLowerCase());
-  // A renamed repository's old issue URL redirects to the new one, so the wanted
-  // exclusion compares canonical repository + kind + number, not the raw URL:
-  // org/old/issues/42 and org/new/issues/42 are the same wanted issue.
   const keyOf = (url: string): string => {
     const [owner, repository, kind, number] = URL.parse(url)?.pathname.replace(/^\/|\/$/gu, "").split("/") ?? [];
     const name = owner === undefined || repository === undefined ? undefined : canonical.get(`${owner}/${repository}`.toLowerCase());

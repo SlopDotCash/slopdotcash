@@ -126,8 +126,10 @@ closes them come first, then the others, each keeping that order, at most
 ten (development `src/lib/merge-activity.ts` `wantedIssues`,
 `src/lib/wanted-label.mjs` `WANTED_ISSUES_SHOWN` and `src/ProjectWork.tsx`
 at `8660a6121`); a taken one reads "Wanted · PR open". The public snapshot's
-suggestions follow, without any wanted issue's address (compared
-lowercased). A pending or failed wanted read lists no wanted issue and leaves
+suggestions follow, without any wanted issue: addresses are compared
+lowercased by canonical repository — under any of its names or aliases —
+kind and number, so a wanted issue named under a repository's old name
+still excludes the same issue under its current name, and vice versa. A pending or failed wanted read lists no wanted issue and leaves
 the snapshot's suggestions as they were; the snapshot's error shows only
 while no wanted issue is listed.
 
