@@ -1,0 +1,265 @@
+import { assert, it, layer } from "@effect/vitest"
+import { ed25519 } from "@noble/curves/ed25519.js"
+import { bytesToHex } from "@noble/hashes/utils.js"
+import { type Address, SYSTEM_PROGRAM } from "@repo/platform/chain/solana"
+import type { Bytes32 } from "../src/chain/evm/abi.ts"
+import { accountDiscriminator } from "../src/chain/solana/accounts.ts"
+import { type Built, ed25519Verification } from "../src/chain/solana/instructions.ts"
+import type { Instruction } from "../src/chain/solana/transactions.ts"
+import { prizeAddresses } from "../src/chain/solana/prize/addresses.ts"
+import { type BindingAccount, decodeAward, decodeBinding, decodeConfig, decodePicksBatch, decodePrize, decodeSplit, decodeStaging, payableBinding } from "../src/chain/solana/prize/accounts.ts"
+import { claimPrizeFees, closeStaging, commitPickAward, commitSplit, commitSplitAward, openStaging, prizeBindWallet, prizeBindingInstructions, prizePay, proposeSplit, stageEntries } from "../src/chain/solana/prize/instructions.ts"
+import { prizePicksMessage, prizeSplitMessage } from "../src/chain/solana/prize/messages.ts"
+import { pickSourceDigestSolana, prizeLeaf, prizeProof, prizeRoot, splitSourceDigestSolana } from "../src/chain/solana/prize/tree.ts"
+import { type PrizeChain, accountData, entryOf, inputsOf, sortedEntries, unwrap, word, cancelBinding, commitPicks, createPrize, deposit, freeze, initializeConfig, objectSplit, prizeChain, prizeFixtures, reclaimAward, setAllowedMint, unfreeze, untilTime, voidBinding, voidSplit, withdrawUnused } from "./support/solana/prize.ts"
+import { type Keypair, finalizedTime, keypair, submit } from "./support/solana/program.ts"
+
+const fixtures = prizeFixtures()
+const at = prizeAddresses(fixtures.programId)
+const DAY = 86_400n
+const ZERO = `0x${"00".repeat(32)}` as Bytes32
+
+function shape(instruction: Instruction) {
+  return { program: instruction.program, accounts: instruction.accounts.map((account) => ({ pubkey: account.key, signer: account.signer, writable: account.writable })), data: bytesToHex(instruction.data) }
+}
+
+const builders: Readonly<Record<string, (inputs: never) => Built<Instruction> | Instruction>> = {
+  initialize_config: (inputs) => initializeConfig(at, inputs),
+  set_allowed_mint: (inputs) => setAllowedMint(at, inputs),
+  freeze: (inputs) => freeze(at, inputs),
+  unfreeze: (inputs) => unfreeze(at, inputs),
+  create_prize: (inputs) => createPrize(at, inputs),
+  deposit: (inputs) => deposit(at, inputs),
+  withdraw_unused: (inputs) => withdrawUnused(at, inputs),
+  claim_fees: (inputs) => claimPrizeFees(at, inputs),
+  open_staging: (inputs) => openStaging(at, inputs),
+  stage_entries: (inputs) => stageEntries(at, inputs),
+  close_staging: (inputs) => closeStaging(at, inputs),
+  propose_split: (inputs) => proposeSplit(at, inputs),
+  object_split: (inputs) => objectSplit(at, inputs),
+  void_split: (inputs) => voidSplit(at, inputs),
+  commit_split: (inputs) => commitSplit(at, inputs),
+  commit_split_award: (inputs) => commitSplitAward(at, inputs),
+  commit_picks: (inputs) => commitPicks(at, inputs),
+  commit_pick_award: (inputs) => commitPickAward(at, inputs),
+  bind_wallet: (inputs) => prizeBindWallet(at, inputs),
+  cancel_binding: (inputs) => cancelBinding(at, inputs),
+  void_binding: (inputs) => voidBinding(at, inputs),
+  pay: (inputs) => prizePay(at, inputs),
+  reclaim_award: (inputs) => reclaimAward(at, inputs),
+}
+
+it.effect('roots and proofs equal the program\'s for 1, 2, 3, 7, 50 and 500 entries (spec/contracts/solanaPrize.md, "Anyone commits each entry of a committed list once, with its proof, and the award\'s clock is its list\'s commit time")', () => effect {
+  const compared = try Effect.try(() => {
+    const ours = fixtures.trees.map((tree) => {
+      const entries = tree.entries.map(entryOf)
+      return { count: tree.count, leaves: entries.map(prizeLeaf), root: prizeRoot(entries), proofs: tree.proofs.map(({ index }) => ({ index, proof: prizeProof(entries, index) })) }
+    })
+    const program = fixtures.trees.map((tree) => ({ count: tree.count, leaves: tree.leaves.map(word), root: word(tree.root), proofs: tree.proofs.map(({ index, proof }) => ({ index, proof: proof.map(word) })) }))
+    return { ours, program }
+  })
+  assert.deepStrictEqual(compared.ours, compared.program)
+  assert.deepStrictEqual(compared.ours.map((tree) => tree.count), [1, 2, 3, 7, 50, 500])
+  const many = try Effect.try(() => fixtures.trees[5].entries.map(entryOf))
+  const refusals = [
+    try Effect.flip(Effect.try({ try: () => prizeRoot([]), catch: (error) => error instanceof RangeError })),
+    try Effect.flip(Effect.try({ try: () => prizeRoot([...many, many[0]]), catch: (error) => error instanceof RangeError })),
+    try Effect.flip(Effect.try({ try: () => prizeProof(many, 500), catch: (error) => error instanceof RangeError })),
+  ]
+  assert.deepStrictEqual(refusals, [true, true, true])
+})
+
+it.effect('split and picks messages equal the program\'s 163 bytes (spec/contracts/solanaPrize.md, "Anyone proposes its own staged list, with the split signer\'s attestation, as the split once the window has ended and at least 72 hours before the backstop"; spec/contracts/solanaPrize.md, "The owner commits attested picks from its own staged list between the window end and the payout deadline, and the batch reserves its total at once")', () => effect {
+  const ours = try Effect.try(() => fixtures.messages.map((message) => {
+    const fields = { programId: fixtures.programId, prize: message.prize as Address, networkDomain: word(message.network), root: word(message.root), total: BigInt(message.total), count: message.count }
+    return bytesToHex(message.kind === "split" ? prizeSplitMessage({ ...fields, round: message.number }) : prizePicksMessage({ ...fields, batch: message.number }))
+  }))
+  assert.deepStrictEqual(ours, fixtures.messages.map((message) => message.message))
+  assert.deepStrictEqual(ours.map((hex) => hex.length / 2), [163, 163, 163, 163])
+  assert.deepStrictEqual(fixtures.messages.map((message) => message.kind), ["split", "split", "picks", "picks"])
+})
+
+it.effect('every service instruction equals the program client\'s accounts, flags and data (spec/contracts/solanaPrize.md, "Each stager writes its own list, and every staged entry has a positive actor and gross and a source above the one before"; spec/contracts/solanaPrize.md, "The identity authority binds a wallet that co-signed the binding, a replacement waits three days, and the owner cannot cancel an active binding before the payout deadline"; spec/contracts/solanaPrize.md, "Anyone pays a committed award to the wallet of its actor\'s payable binding, at the version the caller names"; spec/contracts/solanaPrize.md, "Anyone moves accrued fees to a token account the fee recipient owns")', () => effect {
+  const covered = fixtures.instructions.filter((fixture) => fixture.instruction in builders)
+  const ours = try Effect.try(() => covered.map((fixture) => ({ case: fixture.case, ...shape(unwrap(builders[fixture.instruction](inputsOf(fixture.inputs) as never))) })))
+  assert.deepStrictEqual(ours, covered.map((fixture) => ({ case: fixture.case, program: fixtures.programId, accounts: fixture.accounts, data: fixture.data })))
+  assert.deepStrictEqual(fixtures.instructions.filter((fixture) => !(fixture.instruction in builders)).map((fixture) => fixture.instruction), [
+    "propose_registrar", "cancel_registrar", "accept_registrar", "propose_identity_authority", "cancel_identity_authority", "execute_identity_authority",
+    "propose_split_signer", "cancel_split_signer", "execute_split_signer", "release_uncommitted_split", "release_uncommitted_picks",
+  ])
+  const bind = try Effect.try(() => inputsOf(fixtures.instructions.find((fixture) => fixture.case === "bind_wallet")?.inputs) as Parameters<typeof prizeBindWallet>[1])
+  const framed = prizeBindingInstructions(at, { ...bind, expectedVersion: 0n })
+  assert.deepStrictEqual(framed.kind === "built" ? framed.value.map((instruction) => instruction.program as string) : framed.issue, ["ComputeBudget111111111111111111111111111111", "ComputeBudget111111111111111111111111111111", fixtures.programId])
+  const refusals = [
+    stageEntries(at, { stager: bind.destination, prize: bind.prize, entries: [] }),
+    stageEntries(at, { stager: bind.destination, prize: bind.prize, entries: [{ actorId: 1n, gross: 0n, sourceDigest: ZERO }] }),
+    commitSplitAward(at, { payer: bind.destination, prize: bind.prize, entry: { actorId: 1n, gross: 1n, sourceDigest: ZERO }, index: -1, proof: [] }),
+    prizeBindWallet(at, { ...bind, actorId: 0n }),
+    prizeBindWallet(at, { ...bind, destination: bind.identityAuthority }),
+    prizeBindWallet(at, { ...bind, destination: at.vault(bind.prize) }),
+    prizeBindWallet(at, { ...bind, claimDigest: ZERO }),
+    prizeBindWallet(at, { ...bind, expectedVersion: 1n << 64n }),
+  ]
+  assert.deepStrictEqual(refusals.map((made) => made.kind === "refused" ? made.issue : made.kind), ["invalidEntries", "invalidEntries", "invalidLeafPosition", "invalidIdentity", "invalidIdentity", "invalidIdentity", "invalidIdentity", "outsideRange"])
+})
+
+it.effect('source digests differ for another prize, batch or actor (spec/contracts/solanaPrize.md, "Each stager writes its own list, and every staged entry has a positive actor and gross and a source above the one before")', () => effect {
+  const digests = try Effect.try(() => {
+    const prize = at.prize(SYSTEM_PROGRAM, word("11".repeat(32)))
+    const other = at.prize(SYSTEM_PROGRAM, word("12".repeat(32)))
+    return [
+      splitSourceDigestSolana(prize, 7n), splitSourceDigestSolana(prize, 8n), splitSourceDigestSolana(other, 7n),
+      pickSourceDigestSolana(prize, 1, 7n), pickSourceDigestSolana(prize, 2, 7n), pickSourceDigestSolana(prize, 1, 8n), pickSourceDigestSolana(other, 1, 7n),
+      splitSourceDigestSolana(prize, 7n),
+    ]
+  })
+  assert.strictEqual(new Set(digests.slice(0, 7)).size, 7)
+  assert.strictEqual(digests[7], digests[0])
+  assert.match(digests[0], /^0x[0-9a-f]{64}$/u)
+})
+
+it.effect('payable binding is prior until the replacement activates (spec/contracts/solanaPrize.md, "Anyone pays a committed award to the wallet of its actor\'s payable binding, at the version the caller names"; spec/contracts/solanaPrize.md, "The identity authority binds a wallet that co-signed the binding, a replacement waits three days, and the owner cannot cancel an active binding before the payout deadline")', () => effect {
+  const [first, second] = try Effect.try(() => [keypair().address, keypair().address])
+  const slot = (destination: Address, version: bigint, activatesAt: bigint, cancelled = false) => ({ destination, version, claimDigest: ZERO, activatesAt, cancelled })
+  const empty = slot(SYSTEM_PROGRAM, 0n, 0n)
+  const binding = (latest: BindingAccount["latest"], prior: BindingAccount["prior"]): BindingAccount => ({ prize: SYSTEM_PROGRAM, actorId: 9n, latest, prior, paidVersion: 0n, cancelCount: 0 })
+  const replaced = binding(slot(second, 2n, 1_000n), slot(first, 1n, 100n))
+  assert.deepStrictEqual([
+    payableBinding(replaced, 999n),
+    payableBinding(replaced, 1_000n),
+    payableBinding(binding(slot(second, 2n, 1_000n), slot(first, 1n, 100n, true)), 999n),
+    payableBinding(binding(slot(second, 2n, 1_000n, true), empty), 2_000n),
+    payableBinding(binding(slot(first, 1n, 100n), empty), 100n),
+    payableBinding(binding(empty, empty), 5n),
+  ], [{ destination: first, version: 1n }, { destination: second, version: 2n }, undefined, undefined, { destination: first, version: 1n }, undefined])
+})
+
+service Chain {
+  readonly chain: PrizeChain
+}
+
+const Started = Layer.effect(Chain, effect {
+  const chain = try prizeChain()
+  return { chain }
+})
+
+effect function read(address: Address) {
+  const { chain } = try Chain
+  const data = try promise(() => accountData(chain, address))
+  if (data === undefined) return try Effect.die(new Error(`No account at ${address}`))
+  return data
+}
+
+effect function send(payer: Keypair, instructions: () => ReadonlyArray<Instruction>, keys: ReadonlyArray<Keypair> = []) {
+  const { chain } = try Chain
+  const built = try Effect.try(instructions)
+  try promise(() => submit(chain, payer, built, keys))
+}
+
+layer(Started, { excludeTestServices: true, timeout: "900 seconds" })((it) => {
+  it.effect('decoders refuse a wrong discriminator and read back a prize, split, award and binding written on the validator (spec/contracts/solanaPrize.md, "Every credited unit stays in exactly one bucket and the vault covers them all"; spec/contracts/solanaPrize.md, "Anyone commits each entry of a committed list once, with its proof, and the award\'s clock is its list\'s commit time"; spec/contracts/solanaPrize.md, "The identity authority binds a wallet that co-signed the binding, a replacement waits three days, and the owner cannot cancel an active binding before the payout deadline")', () => effect {
+    const { chain } = try Chain
+    const { addresses, keys, mint } = chain
+    const sponsor = keys.sponsor.address
+    const payer = keys.payer.address
+    const time = (try promise(() => finalizedTime(chain))).time
+    const now = try Effect.try(() => BigInt(time))
+    const windowEnd = now + 60n
+    const terms = { owner: sponsor, mint, windowStart: now - 10n, windowEnd, payoutDeadline: windowEnd + 15n * DAY, statedAmount: 3_000_000n }
+    const splitId = word("11".repeat(32))
+    const picksId = word("22".repeat(32))
+    const splitPrize = addresses.prize(sponsor, splitId)
+    const picksPrize = addresses.prize(sponsor, picksId)
+    try send(keys.sponsor, () => [
+      createPrize(addresses, { ...terms, prizeId: splitId, rule: "split" }),
+      deposit(addresses, { depositor: sponsor, prize: splitPrize, mint, source: chain.sponsorTokens, amount: 3_000_000n }),
+      createPrize(addresses, { ...terms, prizeId: picksId, rule: "sponsorPicks" }),
+      deposit(addresses, { depositor: sponsor, prize: picksPrize, mint, source: chain.sponsorTokens, amount: 3_000_000n }),
+    ])
+    try untilTime(chain, windowEnd)
+
+    const plan = try Effect.try(() => {
+      const splitEntries = sortedEntries([7n, 8n].map((actorId) => ({ actorId, gross: actorId * 100_000n, sourceDigest: splitSourceDigestSolana(splitPrize, actorId) })))
+      const splitRoot = prizeRoot(splitEntries)
+      const splitMessage = prizeSplitMessage({ programId: chain.programId, prize: splitPrize, networkDomain: chain.config.network, root: splitRoot, total: 1_500_000n, count: 2, round: 1 })
+      const pick = { actorId: 9n, gross: 700_000n, sourceDigest: pickSourceDigestSolana(picksPrize, 1, 9n) }
+      const picksRoot = prizeRoot([pick])
+      const picksMessage = prizePicksMessage({ programId: chain.programId, prize: picksPrize, networkDomain: chain.config.network, root: picksRoot, total: pick.gross, count: 1, batch: 1 })
+      return { splitEntries, splitRoot, splitMessage, pick, picksRoot, picksMessage, proof: prizeProof([pick], 0), wallet: keypair(), attest: (message: Uint8Array) => ed25519Verification(keys.splitSigner.address, ed25519.sign(message, keys.splitSigner.seed), message) }
+    })
+    const { splitEntries, splitRoot, pick, picksRoot, wallet } = plan
+
+    try send(keys.payer, () => [unwrap(openStaging(addresses, { stager: payer, prize: splitPrize })), unwrap(stageEntries(addresses, { stager: payer, prize: splitPrize, entries: splitEntries }))])
+    const staging = decodeStaging(try read(addresses.staging(splitPrize, payer)))
+    try send(keys.payer, () => [plan.attest(plan.splitMessage), unwrap(proposeSplit(addresses, { proposer: payer, prize: splitPrize }))])
+
+    try send(keys.sponsor, () => [unwrap(openStaging(addresses, { stager: sponsor, prize: picksPrize })), unwrap(stageEntries(addresses, { stager: sponsor, prize: picksPrize, entries: [pick] }))])
+    try send(keys.sponsor, () => [
+      plan.attest(plan.picksMessage),
+      commitPicks(addresses, { owner: sponsor, prize: picksPrize, batch: 1 }),
+      unwrap(commitPickAward(addresses, { payer: sponsor, prize: picksPrize, batch: 1, entry: pick, index: 0, proof: plan.proof })),
+    ])
+
+    const claimDigest = word("33".repeat(32))
+    try send(keys.identityAuthority, () => {
+      const made = prizeBindingInstructions(addresses, { identityAuthority: keys.identityAuthority.address, destination: wallet.address, prize: picksPrize, actorId: 9n, expectedVersion: 0n, claimDigest, expiresAt: now + DAY })
+      return made.kind === "built" ? made.value : [unwrap(made)]
+    }, [wallet])
+
+    const batchAddress = try Effect.try(() => addresses.batch(picksPrize, 1))
+    const bindingAddress = try Effect.try(() => addresses.binding(picksPrize, 9n))
+    const raw = {
+      Config: try read(addresses.config()),
+      Prize: try read(picksPrize),
+      Split: try read(addresses.split(splitPrize)),
+      PicksBatch: try read(batchAddress),
+      Award: try read(addresses.award(picksPrize, pick.sourceDigest)),
+      Binding: try read(bindingAddress),
+    }
+    const splitPrizeData = try read(splitPrize)
+    const stagingAfter = try promise(() => accountData(chain, addresses.staging(splitPrize, payer)))
+    const split = decodeSplit(raw.Split)
+    const batch = decodePicksBatch(raw.PicksBatch)
+    const bound = decodeBinding(raw.Binding)
+    const committedAt = batch?.committedAt ?? 0n
+    const boundAt = bound?.latest.activatesAt ?? 0n
+    assert.ok((split?.proposedAt ?? 0n) >= windowEnd && committedAt >= windowEnd && boundAt >= committedAt)
+    const none = { destination: SYSTEM_PROGRAM, version: 0n, claimDigest: ZERO, activatesAt: 0n, cancelled: false }
+    const totals = { statedAmount: 3_000_000n, accruedFees: 0n, totalDeposited: 3_000_000n, totalPaid: 0n, totalPayoutFees: 0n, totalWithdrawn: 0n, totalWithdrawalFees: 0n, objectionUsed: false }
+    assert.deepStrictEqual({
+      config: decodeConfig(raw.Config),
+      splitPrize: decodePrize(splitPrizeData),
+      picksPrize: decodePrize(raw.Prize),
+      staging: staging === undefined ? undefined : { ...staging, frontier: staging.frontier.length },
+      split,
+      batch,
+      award: decodeAward(raw.Award),
+      bound,
+      payable: bound === undefined ? undefined : payableBinding(bound, boundAt),
+      stagingAfter,
+    }, {
+      config: { registrar: keys.registrar.address, identityAuthority: keys.identityAuthority.address, splitSigner: keys.splitSigner.address, feeRecipient: keys.feeRecipient.address, network: chain.config.network, bindingDelay: chain.config.bindingDelay, frozen: false, pendingRegistrar: SYSTEM_PROGRAM, pendingIdentityAuthority: SYSTEM_PROGRAM, pendingSplitSigner: SYSTEM_PROGRAM, registrarAt: 0n, identityAuthorityAt: 0n, splitSignerAt: 0n },
+      splitPrize: { ...totals, owner: sponsor, prizeId: splitId, mint, rule: "Split", windowStart: terms.windowStart, windowEnd, payoutDeadline: terms.payoutDeadline, free: 3_000_000n, reservedLists: 0n, reservedPrincipal: 0n, reservedFees: 0n, picksBatches: 0, lastPickSource: ZERO },
+      picksPrize: { ...totals, owner: sponsor, prizeId: picksId, mint, rule: "SponsorPicks", windowStart: terms.windowStart, windowEnd, payoutDeadline: terms.payoutDeadline, free: 2_300_000n, reservedLists: 0n, reservedPrincipal: 686_000n, reservedFees: 14_000n, picksBatches: 1, lastPickSource: pick.sourceDigest },
+      staging: { prize: splitPrize, stager: payer, count: 2, total: 1_500_000n, firstSource: splitEntries[0].sourceDigest, lastSource: splitEntries[1].sourceDigest, frontier: 9 },
+      split: { prize: splitPrize, root: splitRoot, total: 1_500_000n, count: 2, round: 1, proposedAt: split?.proposedAt ?? 0n, committedAt: 0n, awarded: 0n, objected: false, voided: false, committed: false, released: false },
+      batch: { prize: picksPrize, batch: 1, root: picksRoot, total: 700_000n, count: 1, committedAt, awarded: 700_000n, released: false },
+      award: { prize: picksPrize, sourceDigest: pick.sourceDigest, actorId: 9n, gross: 700_000n, fee: 14_000n, committedAt, paid: false, reclaimed: false },
+      bound: { prize: picksPrize, actorId: 9n, latest: { destination: wallet.address, version: 1n, claimDigest, activatesAt: boundAt, cancelled: false }, prior: none, paidVersion: 0n, cancelCount: 0 },
+      payable: { destination: wallet.address, version: 1n },
+      stagingAfter: undefined,
+    })
+
+    const decoders = { Config: decodeConfig, Prize: decodePrize, Split: decodeSplit, PicksBatch: decodePicksBatch, Award: decodeAward, Binding: decodeBinding }
+    const refusedRaw = Object.entries(raw).map(([name, data]) => {
+      const decode = decoders[name as keyof typeof decoders] as (bytes: Uint8Array) => unknown
+      const flipped = data.slice()
+      flipped[0] ^= 1
+      return [decode(flipped), decode(data.slice(0, -1))]
+    })
+    assert.deepStrictEqual(refusedRaw, Object.keys(raw).map(() => [undefined, undefined]))
+    assert.strictEqual(decodeStaging(raw.Config), undefined)
+    const discriminators = try Effect.try(() => Object.keys(decoders).map((name) => [[...accountDiscriminator(name)], [...(fixtures.idlAccounts.find((account) => account.name === name)?.discriminator ?? [])]]))
+    assert.deepStrictEqual(discriminators.map(([ours]) => ours), discriminators.map(([, idl]) => idl))
+  }, 600_000)
+})
