@@ -20,6 +20,8 @@ export const prizeText = {
   standingsFailed: "Standings could not load.",
   waitingVault: "Waiting for the network to finalize the vault.",
   waitingSignature: "Waiting for Slop's signature.",
+  pool: "Paid by Slop from its own vault and split by merged work during the event. It is apart from the outside prize.",
+  poolFailed: "The contributor pool could not load.",
   closed: "Prizes are not open yet. Write to hello@slop.cash to be one of the first sponsors.",
   notOpenHere: "Prizes are not open on this network yet.",
   endedDraft: "This window has ended; start a new prize",

@@ -1,0 +1,120 @@
+// spec/points/window.md, "An external prize's event standing is stored once, after its deadline and on complete data, and never changes"
+import { assert, layer } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import type { D1Database } from "@repo/platform/bindings"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { D1, d1, sql } from "@repo/platform/d1"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { RegistryManifestsLive } from "@repo/backend/ports"
+import { type RevisionBody, revisionText } from "../src/kernels/records/canonical.ts"
+import { batchDigest, pointKey, pointRevisionId } from "../src/kernels/records/ids.vibe"
+import { eventStandingOf, storeEventStandings } from "../src/rewardWeights/eventStanding.vibe"
+import { userNodeId } from "./support/u10/actors.ts"
+
+service Bench { readonly db: D1Database }
+const Started = Layer.effect(Bench, effect {
+  const worker = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "event-standing" } })), (started) => promise(() => started.dispose()))
+  const failed = (try promise(() => migrate(worker, "SLOP_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file}: ${failed.error}`))
+  return { db: try promise(() => database(worker, "SLOP_DB")) }
+})
+
+const startsAt = "2026-11-01T00:00:00Z"
+const deadlineAt = "2026-12-20T12:00:00Z"
+const repository = { id: "acme/widgets", githubUrl: "https://github.com/acme/widgets", displayName: "Widgets", description: "", integrationBranch: "main", aliases: [] }
+
+effect function merged(actor: number, login: string, sourceId: string, occurredAt: string, provisional: boolean) {
+  const actorId = userNodeId(actor)
+  const category = "merged-pull-request"
+  const body = {
+    previous: null, recordedAt: "2026-12-21T00:00:00.000Z", sourceDigest: sourceId.padStart(64, "a"), sourceRule: "slop-score-v2",
+    award: { key: try pointKey({ projectId: "event", actorId, category, sourceId }), actor: { id: actorId, login }, projectId: "event",
+      category, amount: 30, occurredAt, sourceId, sourceUrl: `https://github.com/acme/widgets/pull/${sourceId}`, workUnitId: sourceId, provisional },
+  } satisfies RevisionBody
+  return { id: try pointRevisionId(body), ...body }
+}
+
+effect function importBatch(generatedAt: string, coveredTo: string, work: ReadonlyArray<readonly [number, string, string, string, boolean]>) {
+  const { db } = try Bench
+  const revisions: Array<{ readonly id: string } & RevisionBody> = []
+  for (const [actor, login, sourceId, occurredAt, provisional] of work) revisions.push(try merged(actor, login, sourceId, occurredAt, provisional))
+  const coverage = [{ repository: repository.id, from: "2026-11-01T00:00:00.000Z", to: coveredTo, digest: "c".repeat(64) }]
+  const digest = try batchDigest({ schemaVersion: "1", ruleVersion: "slop-points-v1", generatedAt, coverage, revisions })
+  provide d1(db) {
+    try (try D1).batch([
+      ...revisions.map((row, sequence) => sql`INSERT INTO points_staging (batch_id, sequence, payload) VALUES (${digest}, ${sequence}, ${revisionText(row)})`),
+      sql`INSERT INTO points_batches (digest, generated_at, coverage, revision_count) VALUES (${digest}, ${generatedAt}, ${JSON.stringify(coverage)}, ${revisions.length})`,
+    ])
+  }
+  return digest
+}
+
+effect function storedAt(now: string) {
+  const { db } = try Bench
+  const clock = settableClock(Date.parse(now))
+  provide Layer.provideMerge(RegistryManifestsLive, d1(db)), clock.layer {
+    return try storeEventStandings()
+  }
+}
+
+effect function standing() {
+  const { db } = try Bench
+  provide d1(db) { return (eventStandingOf("event") catch () => undefined) }
+}
+
+effect function refusal(write: "update" | "delete") {
+  const { db } = try Bench
+  provide d1(db) {
+    const work = write === "update" ? sql`UPDATE event_standings SET contributors = '[]'` : sql`DELETE FROM event_standings`
+    return ((try D1).run(work) catch (error) => ({ refused: error.message.includes("event standings are immutable") }))
+  }
+}
+
+layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect(`An event's standing is stored after its deadline once its data is complete, and later Points never change it (spec/points/window.md, "An external prize's event standing is stored once, after its deadline and on complete data, and never changes")`, () => effect {
+    const { db } = try Bench
+    provide d1(db) {
+      const store = try D1
+      const prize = { kind: "external-prize-share", rewardStartAt: startsAt, externalOpportunity: { name: "Cup", deadlineAt, founderPledge: { githubId: "1200", basisPoints: 5000 } } }
+      for (const [id, reward] of [["event", prize], ["ordinary", {}]] as const) {
+        const manifest = JSON.stringify({ id, status: "active", reward, repositories: [repository] })
+        const digest = try sha256Hex(manifest)
+        try store.batch([
+          sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (${id}, 1, ${manifest}, ${digest}, 'seed', '2026-08-01T00:00:00.000Z')`,
+          sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (${id}, 'active', 1, ${manifest}, ${digest}, '2026-08-01T00:00:00.000Z', '2026-08-01T00:00:00.000Z')`,
+        ])
+      }
+    }
+    const work = [
+      [1201, "ada", "1", "2026-11-02T00:00:00.000Z", false],
+      [1201, "ada", "2", "2026-12-20T11:59:59.999Z", false],
+      [1200, "founder", "3", "2026-12-01T00:00:00.000Z", false],
+      [1202, "eve", "4", "2026-12-19T00:00:00.000Z", true],
+      [1203, "late", "5", "2026-12-20T12:00:00.000Z", false],
+    ] as const
+    const outcome = (text: string) => [{ projectId: "event", outcome: text }]
+    try importBatch("2026-12-20T11:00:00.000Z", "2026-12-20T11:00:00.000Z", work)
+    assert.deepStrictEqual(try storedAt("2026-12-20T11:59:59.000Z"), outcome("EventRunning"))
+    assert.deepStrictEqual(try storedAt("2026-12-20T12:00:00.000Z"), outcome("StandingIncomplete: batch_before_window_end"))
+    try importBatch("2026-12-20T13:00:00.000Z", "2026-12-20T11:00:00.000Z", work)
+    assert.deepStrictEqual(try storedAt("2026-12-20T13:00:00.000Z"), outcome("StandingIncomplete: not_covered"))
+    const complete = try importBatch("2026-12-20T14:00:00.000Z", "2026-12-20T14:00:00.000Z", work)
+    provide d1(db) { try (try D1).run(sql`INSERT INTO points_assembly_holds (batch_digest, pull_request_id, repository, occurred_at) VALUES (${complete}, 'PR_held', ${repository.id}, '2026-12-02T00:00:00.000Z')`) }
+    assert.deepStrictEqual(try storedAt("2026-12-20T14:00:00.000Z"), outcome("StandingIncomplete: held"))
+    try importBatch("2026-12-20T15:00:00.000Z", "2026-12-20T15:00:00.000Z", work)
+    assert.deepStrictEqual(try storedAt("2026-12-27T11:59:59.000Z"), outcome("StandingProvisional"))
+    assert.equal(try standing(), undefined)
+    assert.deepStrictEqual(try storedAt("2026-12-27T12:00:00.000Z"), outcome("StoreStanding"))
+    const kept = {
+      projectId: "event", startsAt: "2026-11-01T00:00:00.000Z", deadlineAt: "2026-12-20T12:00:00.000Z", storedAt: "2026-12-27T12:00:00.000Z",
+      contributors: [{ githubId: "1201", login: "ada", points: 60 }, { githubId: "1200", login: "founder", points: 30 }, { githubId: "1202", login: "eve", points: 30 }],
+    }
+    assert.deepStrictEqual(try standing(), kept)
+    try importBatch("2027-02-01T00:00:00.000Z", "2027-02-01T00:00:00.000Z", [...work, [1204, "recovered", "6", "2026-12-03T00:00:00.000Z", false]])
+    assert.deepStrictEqual(try storedAt("2027-02-01T00:00:00.000Z"), [])
+    assert.deepStrictEqual(try standing(), kept)
+    assert.deepStrictEqual([try refusal("update"), try refusal("delete")], [{ refused: true }, { refused: true }])
+  })
+})

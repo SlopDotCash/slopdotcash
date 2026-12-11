@@ -643,8 +643,8 @@ describe("Find a contributor in the public directory", () => {
   });
 });
 
-function pointsManifest(projectId: string, repositories: ReadonlyArray<RegisteredRepository>, skillSourcePath?: string) {
-  const manifest = manifestOf({ id: projectId, tier: "community", repositoryId: 0 });
+function pointsManifest(projectId: string, repositories: ReadonlyArray<RegisteredRepository>, skillSourcePath?: string, reward?: Listed["reward"]) {
+  const manifest = manifestOf({ id: projectId, tier: "community", repositoryId: 0, reward });
   return {
     ...manifest,
     authority: { ...manifest.authority, repositoryNodeId: repositories[0]?.nodeId ?? "" },
@@ -657,12 +657,12 @@ const censusCounts = { merged: 17, open: 3, closed: 2 } as const;
 const profileOnly = { id: "MDQ6VXNlcjEyMzQ1Njc=", login: "profile-only-contributor", avatarUrl: "https://avatars.githubusercontent.com/u/1234567", counts: { merged: 0, open: 3, closed: 2 } } as const;
 const pullRequestLinks = [["Merged", "is:merged", "merged"], ["Open", "is:open", "open"], ["Closed", "is:closed is:unmerged", "closed"]] as const;
 
-async function publishPoints(leaderboard: LeaderboardTransport = "whole") {
+async function publishPoints(leaderboard: LeaderboardTransport = "whole", reward?: Listed["reward"]) {
   const published = await site.published(leaderboard);
   const { registered, projects: registeredProjects } = published.registry;
   const projectIds = [...new Set(registered.map((repository) => repository.projectId))];
   const skillPaths = new Map(registeredProjects.map((project) => [project.id, project.skillSourcePath]));
-  await site.serve("/api/v1/projects", 200, { schemaVersion: "1", projects: projectIds.map((id) => pointsManifest(id, registered.filter((repository) => repository.projectId === id), skillPaths.get(id))) });
+  await site.serve("/api/v1/projects", 200, { schemaVersion: "1", projects: projectIds.map((id) => pointsManifest(id, registered.filter((repository) => repository.projectId === id), skillPaths.get(id), reward)) });
   const [leader] = published.leaders;
   const [primary] = registered;
   if (leader === undefined || primary === undefined) throw new Error("the published Points fixture has no leader or repository");
@@ -857,6 +857,34 @@ describe("Know when a month is due to be paid", () => {
 
     await index([record("2026-12-09T00:00:00.000Z")]);
     await stage("2026-12-11T00:00:00.000Z", "Paid Dec 9, 2026", ["still owed", "Pay day"]);
+    await accessible();
+  });
+});
+
+// spec/frontend/projections.md, "Story: Read Points standings with equal ranks for equal totals"
+describe("Read an external prize's final standing after the ledger moves on", () => {
+  // spec/frontend/projections.md, "An external prize's standing freezes at its deadline and gives its founder nothing"; spec/points/window.md, "An external prize's event standing is stored once, after its deadline and on complete data, and never changes"
+  it("a cycle page of an event the ledger no longer reaches shows the stored standing", async () => {
+    const startsAt = "2026-08-10T00:00:00.000Z";
+    const deadlineAt = "2026-08-25T12:00:00.000Z";
+    const { primary } = await publishPoints("whole", { kind: "external-prize-share", fundingState: "external-opportunity", feeBasisPoints: 1000, rewardStartAt: startsAt, externalOpportunity: { name: "Cup", advertisedAmountDisplay: "$100,000", deadlineAt, founderPledge: { githubId: "1200", basisPoints: 5000 } } });
+    await site.serve("/data/cycles/index.json", 200, { schemaVersion: "1", generatedAt: "2026-12-01T00:00:00.000Z", cycles: [] });
+    await site.clock("2026-12-11T00:00:00.000Z");
+    await site.sql(
+      "INSERT INTO event_standings(project_id,starts_at,deadline_at,contributors,source_sha256,stored_at) VALUES(?,?,?,?,?,'2026-08-26T00:00:00.000Z')",
+      primary.projectId,
+      startsAt,
+      deadlineAt,
+      JSON.stringify([{ githubId: "1201", login: "ada", points: 60 }, { githubId: "1200", login: "founder", points: 30 }, { githubId: "1202", login: "eve", points: 30 }]),
+      "a".repeat(64),
+    );
+    expect((await site.open(`/cycles/${primary.projectId}/2026-08`)).status).toBe(200);
+    await shown(heading(`Project ${primary.projectId} · ${formatMonth("2026-08")}`)).toMatchObject({ visible: true });
+    await shown({ text: "Final standing", exact: true }).toMatchObject({ visible: true });
+    await shown({ text: "External prize · not paid by Slop", exact: true }).toMatchObject({ visible: true });
+    const standing = { label: `Project ${primary.projectId} final standing` } satisfies Target;
+    const rows = await textOf(standing);
+    expect(rows.replace(/\s+/gu, " ")).toContain("#1 ada 60 30.00% share #2 founder 30 Excluded #2 eve 30 15.00% share");
     await accessible();
   });
 });
