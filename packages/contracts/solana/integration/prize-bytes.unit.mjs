@@ -158,3 +158,21 @@ test("numbers out of range are refused, not wrapped", () => {
   assert.equal(prize.feeFor(1), 1n);
   assert.equal(prize.feeFor(1_000_000), 20_000n);
 });
+
+test("createPrize refuses a rule that only Object.prototype provides", () => {
+  const fields = {
+    owner: prize.PROGRAM_ID,
+    mint: prize.PROGRAM_ID,
+    prizeId: "00".repeat(32),
+    windowStart: 0,
+    windowEnd: 1,
+    payoutDeadline: 2,
+    statedAmount: 1,
+  };
+  for (const rule of ["toString", "constructor", "__proto__", "hasOwnProperty"])
+    assert.throws(
+      () => prize.createPrize({ ...fields, rule }),
+      /rule is split or sponsorPicks/u,
+      rule,
+    );
+});

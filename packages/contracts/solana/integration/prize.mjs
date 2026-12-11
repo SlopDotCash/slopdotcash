@@ -334,7 +334,8 @@ export function createPrize({
   rule,
   statedAmount,
 }) {
-  if (!(rule in RULES)) throw new Error("rule is split or sponsorPicks");
+  if (!Object.hasOwn(RULES, rule))
+    throw new Error("rule is split or sponsorPicks");
   const prize = addresses.prize(owner, prizeId);
   return instruction(
     "create_prize",
