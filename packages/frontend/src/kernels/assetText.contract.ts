@@ -49,6 +49,10 @@ export const capDisplaysSwapOnlyTheirUnit = vectors<readonly [string, AssetTicke
   [["$1,000", usdc], "$1,000"],
   [["$1,000", undefined], "$1,000"],
   [["0 TOKEN", { kind: "token", symbol: "CREDIT" }], "0 $CREDIT"],
+  [["$250", { kind: "token", symbol: "CREDIT" }], "$250"],
+  [["250", { kind: "token", symbol: "CREDIT" }], "250"],
+  [["1,000.5 CREDIT ", { kind: "token", symbol: "CREDIT" }], "1,000.5 $CREDIT"],
+  [["", { kind: "token", symbol: "CREDIT" }], ""],
 ], ([display, asset]) => formatRewardCapDisplay(display, asset));
 
 export const monthlyPoolLabelsNameTheirFunding = vectors<readonly [PoolCommitment, RewardAmountAsset | undefined], string>([
